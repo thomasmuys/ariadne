@@ -500,6 +500,11 @@ export const agentRuns = sqliteTable(
       .default('computer'),
     /** A cloud run's session on claude.ai, once it has one. */
     cloudUrl: text('cloud_url'),
+    /**
+     * The commit a cloud run's branch on GitHub was at when its work last
+     * came back for review, so the next check brings back only newer work.
+     */
+    cloudHead: text('cloud_head'),
     /** The agent's session (Codex's thread) id, which replies resume. */
     sessionId: text('session_id'),
     error: text('error'),

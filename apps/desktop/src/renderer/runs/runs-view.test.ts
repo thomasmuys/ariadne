@@ -194,6 +194,7 @@ function setup({
       return () => listeners.delete(listener);
     },
     watchRuns: (ids: readonly string[]) => watched.push([...ids]),
+    copyText: vi.fn(() => Promise.resolve()),
   };
   const emit = (event: HostEvent) => {
     for (const listener of listeners) listener(event);
@@ -954,6 +955,55 @@ describe('runs view', () => {
     await flush();
     expect(t.calls.some((c) => c.method === 'runs.discard')).toBe(true);
     expect(t.q('.run-status').textContent).toBe('Discarded');
+  });
+
+  it('shows a cloud run’s work back for review, and how to continue here', async () => {
+    const t = setup({
+      run: makeRun({
+        status: 'done',
+        where: 'cloud',
+        sessionId: 'session_01CloudGame',
+        cloudUrl: 'https://claude.ai/code/session_01CloudGame',
+        branch: 'claude/higher-jump-Xk3pQ',
+        review: 'pending',
+      }),
+    });
+    await t.view.show();
+    await flush();
+    await flush();
+    expect(t.q('.run-review-state').textContent).toBe(
+      'Back from the cloud for your review, on the branch claude/higher-jump-Xk3pQ.',
+    );
+    expect(t.q('.run-teleport').hidden).toBe(true);
+    t.q('.run-continue-here').click();
+    expect(t.q('.run-continue-here').getAttribute('aria-expanded')).toBe(
+      'true',
+    );
+    expect(t.q('.run-teleport').hidden).toBe(false);
+    expect(t.q('.run-teleport').textContent).toContain(
+      'In a terminal in /work/game, run claude --teleport session_01CloudGame',
+    );
+    t.q<HTMLButtonElement>('.run-teleport button').click();
+    await flush();
+    expect(t.api.copyText).toHaveBeenCalledWith(
+      'claude --teleport session_01CloudGame',
+    );
+    expect(t.q('.run-teleport').textContent).toContain('Copied.');
+
+    t.q('.run-discard').click();
+    t.q('.run-discard').click();
+    await flush();
+    await flush();
+    expect(t.q('.run-review-state').textContent).toMatch(
+      /^Discarded here\. The branch claude\/higher-jump-Xk3pQ is still on GitHub/,
+    );
+  });
+
+  it('offers Continue here only for a cloud run with a session', async () => {
+    const t = setup({ run: makeRun({ status: 'done' }) });
+    await t.view.show();
+    await flush();
+    expect(t.q('.run-continue-here').hidden).toBe(true);
   });
 
   it('shows a queued run with a way out of the queue', async () => {

@@ -47,6 +47,19 @@ The cloud starts from GitHub's copy of the branch you are on, not your folder. I
 
 The run then shows **Working in the cloud** and **Open in Claude**, which opens the session on claude.ai to watch or steer it from any device. Its timeline shows what Ariadne sent and the session's link, not every step the session takes. A reply you send here goes to the cloud session.
 
+### When the cloud's work comes back
+
+The cloud session saves its work on a branch of its own on GitHub (its name starts with `claude/`). Ariadne looks on GitHub when it starts and every five minutes while it runs, so work done while your computer was off shows the next time you open Ariadne. Once the branch has new commits, the run moves to **To review** and its **Changes** tab shows the session's diff, as for a [queued run](#queue-and-review):
+
+- **Keep branch** keeps the branch in your repository;
+- **Open pull request** opens a pull request for it;
+- type what to change and **Send** it to the cloud session; its next work comes back the same way;
+- **Discard**, pressed twice, removes the copy on this computer. The branch stays on GitHub: delete it there if you no longer need it.
+
+Ariadne finds the branch by the session link Claude Code adds to each commit it makes (`Claude-Session:`). If you turned that off in Claude Code's `attribution` setting, the work does not come back here: open the session with **Open in Claude**, or continue it on this computer.
+
+To go on with the session on this computer instead, press **Continue here**. It shows the command to run in a terminal in the project's folder (`claude --teleport` and the session's id); **Copy** copies it. Claude Code then brings the session and its branch to the folder.
+
 If Claude Code is not signed in to your Claude account, or would use an API key, the run stops at once and says how to fix it. If Claude Code has not been opened in the folder before, it asks whether you trust the folder: open a terminal there, run `claude` once and trust it, then reply to the run.
 
 ## Saved prompts

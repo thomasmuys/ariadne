@@ -10,6 +10,7 @@ import {
 import type { RunsContext } from './context.ts';
 import { connectionSettings, statusOf } from '../../connection-checks.ts';
 import { button, el } from '../../dom.ts';
+import { createContinueHere } from './continue-here.ts';
 import { hasIdentities } from '../../identities/identity-setup.ts';
 
 export interface RunHeader {
@@ -68,6 +69,8 @@ export function createRunHeader({
     className: 'small run-open-cloud',
   });
   openCloud.hidden = true;
+  // Its command to go on with the session in a terminal here.
+  const continueHere = createContinueHere(context);
   // The task the run is for, opening it in the task view.
   const task = el('button', { type: 'button', className: 'run-task' });
   task.hidden = true;
@@ -102,7 +105,13 @@ export function createRunHeader({
       git,
       task,
       signIn,
-      openCloud,
+      el(
+        'div',
+        { className: 'run-cloud-actions' },
+        openCloud,
+        continueHere.toggle,
+      ),
+      continueHere.panel,
     ),
     status,
     stop,
@@ -126,6 +135,7 @@ export function createRunHeader({
       folder.textContent = whereLine(run);
       cloudUrl = run.cloudUrl ?? '';
       openCloud.hidden = cloudUrl === '' || !openUrl;
+      continueHere.render(run);
       const who = identityLine(run, statusOf(run.connection)?.account);
       identity.hidden = !who || !hasIdentities();
       identity.textContent = who ?? '';

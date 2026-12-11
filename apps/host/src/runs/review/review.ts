@@ -174,7 +174,10 @@ export class RunReview {
     });
   }
 
-  /** Throws a queued run's work away: its worktree and its branch. */
+  /**
+   * Throws a queued run's work away: its worktree and its branch. A cloud
+   * run's branch on GitHub is the user's to delete.
+   */
   async discard(id: string): Promise<AgentRun> {
     return this.#conclude(id, async (row, root) => {
       await removeWorktree(root, row.worktree!);
@@ -184,7 +187,12 @@ export class RunReview {
         worktree: null,
         workdir: null,
       });
-      this.#records.note(id, `Discarded the branch ${row.branch}.`);
+      this.#records.note(
+        id,
+        row.where === 'cloud'
+          ? `Discarded the copy of ${row.branch} on this computer. The branch is still on GitHub: delete it there if you no longer need it.`
+          : `Discarded the branch ${row.branch}.`,
+      );
     });
   }
 

@@ -35,8 +35,11 @@ import { ClaudeHarness } from './harness/claude.ts';
 import { CloudHarness } from './harness/cloud.ts';
 import type { OpenTerminal } from './harness/terminal.ts';
 import type { RunStatus as AuthStatusRun } from '../claude-code/claude-sign-in.ts';
+import { CloudReturns } from './cloud/returns.ts';
+import { ModelLists } from './harness/model-lists.ts';
 import {
   checkCloudStart,
+  type CloudBase,
   CLOUD_NOT_ALLOWED,
   cloudReadiness,
   pushForCloud,
@@ -63,9 +66,6 @@ import {
 } from '../ai/sign-in-folder.ts';
 
 export type { RunChange, RunQuery };
-
-/** How long an empty model list is kept before the harness is asked again. */
-const EMPTY_MODELS_MS = 60_000;
 
 export interface StartRun {
   projectId: string;
@@ -101,12 +101,12 @@ export class AgentRuns {
   readonly #harnesses: Record<RunHarness, Harness>;
   readonly #claude: ClaudeHarness;
   readonly #cloud: CloudHarness;
+  readonly #returns: CloudReturns;
   readonly #connections: ConnectionFinder;
   readonly #identities: IdentityStore;
   readonly #dataFolder: string | undefined;
   readonly #agentKeys: AgentKeys | undefined;
-  /** Each harness's models: a list on its way, or kept once it came. */
-  readonly #models = new Map<RunHarness, Promise<RunModel[]>>();
+  readonly #models: ModelLists;
   #closed = false;
 
   constructor({
@@ -188,6 +188,7 @@ export class AgentRuns {
       antigravity: new AcpHarness(acpAccess(ANTIGRAVITY_CLI, acp)),
       copilot: new AcpHarness(acpAccess(COPILOT_CLI, acp)),
     };
+    this.#models = new ModelLists(this.#harnesses);
     this.#sessions = new Sessions({
       records: this.#records,
       tracker,
@@ -215,6 +216,16 @@ export class AgentRuns {
       gitEnvOf: (row) => this.#gitEnvOf(readGitAs(row.gitAs)),
       working: (id) => this.#sessions.isLive(id) || this.#queue.isStarting(id),
     });
+    this.#returns = new CloudReturns({
+      db,
+      records: this.#records,
+      now,
+      worktrees,
+      gitEnvOf: (row) => this.#gitEnvOf(readGitAs(row.gitAs)),
+      busy: (id) => this.#sessions.isLive(id) || this.#review.isSettling(id),
+      closed: () => this.#closed,
+    });
+    this.#returns.schedule();
     this.#sessions.interruptStale();
     // Runs left in the queue by the last host start when there is room.
     queueMicrotask(() => this.#queue.pump());
@@ -252,34 +263,9 @@ export class AgentRuns {
     return this.#records.read(id, after, before);
   }
 
-  /**
-   * The models a harness offers, its default first. Windows asking at once
-   * share one answer, and a list is kept, so the picker does not start
-   * Codex each time; an empty one only for a minute, until it is installed.
-   */
+  /** The models a harness offers, its default first. */
   models(harness: RunHarness): Promise<RunModel[]> {
-    const kept = this.#models.get(harness);
-    if (kept) return kept;
-    const asked = this.#harnesses[harness].models().then(
-      (models) => {
-        if (models.length === 0)
-          setTimeout(
-            () => this.#forget(harness, asked),
-            EMPTY_MODELS_MS,
-          ).unref();
-        return models;
-      },
-      (error: unknown) => {
-        this.#forget(harness, asked);
-        throw error;
-      },
-    );
-    this.#models.set(harness, asked);
-    return asked;
-  }
-
-  #forget(harness: RunHarness, list: Promise<RunModel[]>): void {
-    if (this.#models.get(harness) === list) this.#models.delete(harness);
+    return this.#models.of(harness);
   }
 
   /** Starts an agent in one of the project's folders. */
@@ -299,8 +285,9 @@ export class AgentRuns {
     }
     if (params.alsoRun && !params.queue)
       throw new RunError('Only queued runs can run on two agents');
+    let cloudBase: CloudBase | undefined;
     if (params.where === 'cloud') {
-      await checkCloudStart(
+      cloudBase = await checkCloudStart(
         params,
         this.#projects.get(params.projectId),
         folder,
@@ -313,7 +300,7 @@ export class AgentRuns {
     }
     const id = randomUUID();
     const partner = params.alsoRun ? randomUUID() : null;
-    this.#insert(id, params, folder, partner);
+    this.#insert(id, params, { folder, pairedWith: partner, cloudBase });
     if (params.alsoRun && partner !== null)
       this.#insert(
         partner,
@@ -323,8 +310,7 @@ export class AgentRuns {
           model: params.alsoRun.model,
           alsoRun: undefined,
         },
-        folder,
-        id,
+        { folder, pairedWith: id },
       );
     this.#records.append(id, [{ kind: 'user', text: params.prompt }]);
     if (partner !== null)
@@ -338,6 +324,11 @@ export class AgentRuns {
     this.#assignIdentity(id);
     this.#sessions.launch(this.#records.require(id), params.prompt);
     return this.#records.announce(id);
+  }
+
+  /** Looks once for work that open cloud runs pushed to GitHub. */
+  checkCloud(): Promise<void> {
+    return this.#returns.check();
   }
 
   /** Whether a run in the project's folder can go to the cloud. */
@@ -422,13 +413,20 @@ export class AgentRuns {
     if (await this.#sessions.send(id, text)) return this.get(id);
     this.#refuseIfClosed();
     // A queued run goes back through the queue: sent back for changes.
-    if (this.#records.require(id).branch !== null)
+    const now = this.#records.require(id);
+    if (now.branch !== null && now.where !== 'cloud')
       return this.#queue.requeue(id, text);
     await checkFolder(this.#projects, this.#records.require(id));
     this.#refuseIfClosed();
     if (this.#sessions.isLive(id)) return this.reply(id, text); // Another reply won.
     const row = this.#records.require(id);
-    this.#records.update(id, { status: 'running', error: null, endedAt: null });
+    this.#records.update(id, {
+      status: 'running',
+      error: null,
+      endedAt: null,
+      // Work back from the cloud is sent back for changes: the next comes.
+      review: row.where === 'cloud' ? null : row.review,
+    });
     this.#records.append(id, [{ kind: 'user', text }]);
     this.#sessions.launch(
       this.#records.require(id),
@@ -463,6 +461,7 @@ export class AgentRuns {
    */
   async close(): Promise<void> {
     this.#closed = true;
+    await this.#returns.stop();
     await this.#sessions.close();
   }
 
@@ -470,8 +469,15 @@ export class AgentRuns {
   #insert(
     id: string,
     params: StartRun,
-    folder: string,
-    pairedWith: string | null,
+    {
+      folder,
+      pairedWith,
+      cloudBase,
+    }: {
+      folder: string;
+      pairedWith: string | null;
+      cloudBase?: CloudBase | undefined;
+    },
   ): void {
     const now = this.#now().toISOString();
     const title = runTitle(params.prompt);
@@ -490,6 +496,9 @@ export class AgentRuns {
       pairedWith,
       createdAt: now,
       updatedAt: now,
+      // Where a cloud run's work is compared from once it comes back.
+      baseCommit: cloudBase?.head ?? null,
+      baseBranch: cloudBase?.branch ?? null,
       ...(params.queue
         ? {
             branch: branchName(title, id),

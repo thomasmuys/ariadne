@@ -336,9 +336,11 @@ export class Sessions {
         harness: live.harness.name,
         error,
       });
-    // A queued run's work waits for review once it stops working.
+    // A queued run's work waits for review once it stops working; a cloud
+    // run's once its next work comes back from the cloud.
     const row = this.#records.require(live.id);
-    const review = row.worktree !== null ? 'pending' : row.review;
+    const review =
+      row.worktree !== null && status !== 'cloud' ? 'pending' : row.review;
     this.#records.update(live.id, {
       status,
       error:

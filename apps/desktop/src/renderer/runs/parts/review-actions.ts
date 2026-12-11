@@ -84,7 +84,9 @@ export function createReviewActions({
       runChanged(run);
       context.onNotice(
         how === 'discard'
-          ? 'Discarded the run’s branch.'
+          ? run.where === 'cloud'
+            ? 'Discarded the copy here. The branch stays on GitHub.'
+            : 'Discarded the run’s branch.'
           : how === 'pull'
             ? 'Opened a pull request.'
             : `Kept the branch ${run.branch ?? ''}.`,
