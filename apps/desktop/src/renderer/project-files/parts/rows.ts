@@ -1,11 +1,24 @@
 import { button, el } from '../../dom.ts';
 
+/** A line in a file, as a search inside files found it. */
+export interface FoundLine {
+  path: string;
+  /** Counted from 1. */
+  line: number;
+  text: string;
+}
+
 /** What a file's row offers, besides opening the file. */
 export interface FileActions {
   open(path: string): void;
   showInFolder(path: string): void;
-  /** Opens the panel that links the file into a page, after `row`. */
-  linkInPage(path: string, name: string, row: HTMLElement): void;
+  /**
+   * Opens the panel that links the file into a page, after `row`; the chip
+   * points at `line` when given.
+   */
+  linkInPage(path: string, name: string, row: HTMLElement, line?: number): void;
+  /** Opens a new agent run with the line in its prompt; left out, no button. */
+  askAgent?(found: FoundLine): void;
 }
 
 /** A small hint line inside a list, such as "Loading…". */

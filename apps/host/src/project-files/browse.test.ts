@@ -240,6 +240,30 @@ describe('ProjectFiles.linkInPage', () => {
     back.destroy();
   });
 
+  it('keeps the line a chip points at, as `path:42` for agents and back', async () => {
+    const page = pages.create(null, 'Notes');
+    const path = join(repo, 'src', 'Main.ts');
+    await files.linkInPage(projectId, path, page.id, 42);
+    const doc = content(page.id);
+    const last = doc.getXmlFragment(PAGE_CONTENT_FIELD).toArray().at(-1);
+    const chip = (last as Y.XmlElement).firstChild as Y.XmlElement;
+    expect(chip.getAttributes()).toEqual({ path, title: 'Main.ts', line: 42 });
+    const href = `${pathToFileURL(path).href}:42`;
+    expect(toMarkdown(doc)).toBe(`[Main.ts:42](${href})`);
+    const back = new Y.Doc();
+    const blocks = back.getXmlFragment(PAGE_CONTENT_FIELD);
+    blocks.insert(0, fromMarkdown(`See [Main.ts:42](${href})`));
+    const parsed = (blocks.get(0) as Y.XmlElement).get(1) as Y.XmlElement;
+    expect(parsed.getAttributes()).toEqual({
+      path,
+      title: 'Main.ts',
+      line: 42,
+    });
+    expect(toMarkdown(back)).toBe(`See [Main.ts:42](${href})`);
+    doc.destroy();
+    back.destroy();
+  });
+
   it('refuses a file outside the project', async () => {
     const page = pages.create(null, 'Notes');
     write(join(scratch, 'other.txt'));

@@ -78,6 +78,7 @@ function setup() {
     open: vi.fn(),
     showInFolder: vi.fn(),
     linkInPage: vi.fn(),
+    askAgent: vi.fn(),
   };
   const search = createFileSearch({
     api: { call } as unknown as FileSearchOptions['api'],
@@ -147,6 +148,26 @@ describe('searching inside files', () => {
     );
     line.click();
     expect(actions.open).toHaveBeenCalledWith('/work/game/src/Director.cs');
+    // Each line can be linked in a page or given to an agent.
+    const row = line.closest('.file-row')!;
+    const buttons = [...row.querySelectorAll('.file-actions button')];
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Link Director.cs:42 in a page',
+      'Ask an agent about Director.cs:42',
+    ]);
+    (buttons[0] as HTMLButtonElement).click();
+    expect(actions.linkInPage).toHaveBeenCalledWith(
+      '/work/game/src/Director.cs',
+      'Director.cs:42',
+      row,
+      42,
+    );
+    (buttons[1] as HTMLButtonElement).click();
+    expect(actions.askAgent).toHaveBeenCalledWith({
+      path: '/work/game/src/Director.cs',
+      line: 42,
+      text: '        SpawnWave(3);',
+    });
   });
 
   it('asks only for names below three letters, without group labels', async () => {

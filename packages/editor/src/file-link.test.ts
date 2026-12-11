@@ -46,7 +46,36 @@ describe('FileLink', () => {
     editor.commands.setContent(editor.getHTML());
     expect(editor.getJSON().content?.[0]?.content?.[0]).toEqual({
       type: 'fileLink',
-      attrs: { path: windows, title: 'build.log' },
+      attrs: { path: windows, title: 'build.log', line: null },
     });
+  });
+
+  it('shows the line it points at, and keeps it when copied', () => {
+    const { editor, chip, openProjectFile } = setup(
+      `<p><a data-file-link="${PATH}" data-line="42">x</a></p>`,
+    );
+    expect(chip()?.textContent).toBe('Design notes.pdf:42');
+    expect(chip()?.getAttribute('aria-label')).toBe(
+      'Design notes.pdf:42, file',
+    );
+    expect(editor.getText()).toBe('Design notes.pdf:42');
+    editor.commands.setContent(editor.getHTML());
+    expect(editor.getJSON().content?.[0]?.content?.[0]).toMatchObject({
+      attrs: {
+        path: PATH,
+        title: 'Design notes.pdf',
+        line: 42,
+      },
+    });
+    chip()?.click();
+    expect(openProjectFile).toHaveBeenCalledWith(PATH);
+  });
+
+  it('ignores a line that is not a line number', () => {
+    const { editor, chip } = setup(
+      `<p><a data-file-link="${PATH}" data-line="0">x</a> <a data-file-link="${PATH}" data-line="4a">y</a></p>`,
+    );
+    expect(chip()?.textContent).toBe('Design notes.pdf');
+    expect(editor.getHTML()).not.toContain('data-line');
   });
 });

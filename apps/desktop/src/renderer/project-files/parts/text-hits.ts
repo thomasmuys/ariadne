@@ -86,18 +86,53 @@ export function createTextHitRows(actions: FileActions) {
   const readingItem = hintItem('');
   readingItem.setAttribute('role', 'status');
 
-  function lineRow(hit: TextHit): HTMLLIElement {
+  /** Each line row's way to take the hit drawn into it. */
+  const lineHits = new WeakMap<HTMLLIElement, (hit: TextHit) => void>();
+
+  /**
+   * A found line's row: the line opens the file, and two quiet buttons link
+   * it into a page or ask an agent about it. `hit` is read when pressed, so
+   * a row kept across answers acts on the line as last drawn.
+   */
+  function lineRow(name: string, first: TextHit): HTMLLIElement {
+    let hit = first;
+    const key = `${first.path}:${first.line}`;
+    const label = `${name}:${first.line}`;
     const open = button('', () => actions.open(hit.path), {
       className: 'file-item file-line-item',
       title: 'Open in its app',
     });
-    open.dataset.focusKey = `line:${hit.path}:${hit.line}`;
-    return el('li', { className: 'file-line' }, open);
+    open.dataset.focusKey = `line:${key}`;
+    const row = el('div', { className: 'file-row' }, open);
+    const link = button(
+      'Link in page…',
+      () => actions.linkInPage(hit.path, label, row, hit.line),
+      { className: 'quiet small' },
+    );
+    link.dataset.focusKey = `link:${key}`;
+    link.setAttribute('aria-label', `Link ${label} in a page`);
+    const buttons = el('span', { className: 'file-actions' }, link);
+    const { askAgent } = actions;
+    if (askAgent) {
+      const ask = button(
+        'Ask an agent…',
+        () => askAgent({ path: hit.path, line: hit.line, text: hit.text }),
+        { className: 'quiet small' },
+      );
+      ask.dataset.focusKey = `ask:${key}`;
+      ask.setAttribute('aria-label', `Ask an agent about ${label}`);
+      buttons.append(ask);
+    }
+    row.append(buttons);
+    const item = el('li', { className: 'file-line' }, row);
+    lineHits.set(item, (next) => (hit = next));
+    return item;
   }
 
   /** Draws a line's number and words into its row, keeping the row itself. */
   function fillLine(row: HTMLLIElement, name: string, hit: TextHit): void {
-    const open = row.firstElementChild as HTMLButtonElement;
+    lineHits.get(row)?.(hit);
+    const open = row.querySelector<HTMLButtonElement>('.file-line-item')!;
     // Redrawn only when it changed: a poll must not replace what is pressed.
     const drawn = JSON.stringify([hit.text, hit.marks]);
     if (row.dataset.drawn === drawn) return;
@@ -135,7 +170,7 @@ export function createTextHitRows(actions: FileActions) {
       }
       const lines = new Map<number, HTMLLIElement>();
       for (const hit of found.lines) {
-        const row = kept.lines.get(hit.line) ?? lineRow(hit);
+        const row = kept.lines.get(hit.line) ?? lineRow(name, hit);
         fillLine(row, name, hit);
         lines.set(hit.line, row);
       }

@@ -474,7 +474,8 @@ const projects = createSidebarProjects(shell, {
   projectChanged: () => chat.projectChanged(),
   switched: () => runsView.setProject(),
   runs: {
-    start: (projectId) => showRuns({ start: { projectId, prompt: '' } }),
+    start: (projectId, prompt = '') =>
+      showRuns({ start: { projectId, prompt } }),
     open: (id) => showRuns({ run: id }),
     showAll: () => showRuns(),
   },

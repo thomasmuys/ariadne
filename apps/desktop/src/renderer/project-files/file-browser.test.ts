@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 import type { FolderEntry, Page, Project } from '@ariadne/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFileBrowser, type FileBrowserOptions } from './file-browser.ts';
+import {
+  createFileBrowser,
+  linePrompt,
+  type FileBrowserOptions,
+} from './file-browser.ts';
 import { pageChoices } from './parts/link-panel.ts';
 import { SEARCH_PAUSE_MS } from './parts/search.ts';
 
@@ -75,7 +79,18 @@ function setup(listings: Record<string, FolderEntry[]>) {
         };
       if (method === 'projectFiles.searchText')
         return {
-          hits: [],
+          hits: query!.includes('spawn')
+            ? [
+                {
+                  path: '/work/game/src/Main.ts',
+                  folder: '/work/game',
+                  within: 'src/Main.ts',
+                  line: 42,
+                  text: '    spawnWave(3);',
+                  marks: [{ start: 4, end: 9 }],
+                },
+              ]
+            : [],
           truncated: false,
           folders: [
             {
@@ -96,12 +111,14 @@ function setup(listings: Record<string, FolderEntry[]>) {
   };
   const openPage = vi.fn();
   const editProjects = vi.fn();
+  const askAgent = vi.fn();
   const errors: unknown[] = [];
   const browser = createFileBrowser({
     api: api as unknown as FileBrowserOptions['api'],
     pages: () => pages,
     openPage,
     editProjects,
+    askAgent,
     onError: (error) => errors.push(error),
   });
   document.body.replaceChildren(browser.element);
@@ -126,6 +143,7 @@ function setup(listings: Record<string, FolderEntry[]>) {
     folders,
     pages,
     openPage,
+    askAgent,
     errors,
     texts,
     press,
@@ -341,6 +359,69 @@ describe('linking a file into a page', () => {
     });
     expect(openPage).toHaveBeenCalledWith(pages[2]!.id);
     expect(root.querySelector('.file-link-panel')).toBeNull();
+  });
+
+  it('links a found line as a chip that keeps the line', async () => {
+    vi.useFakeTimers();
+    const { browser, root, call, pages, texts, press } = setup(GAME);
+    browser.show(project(['/work/game']));
+    await vi.advanceTimersByTimeAsync(0);
+    const field = root.querySelector<HTMLInputElement>('.file-search')!;
+    field.value = 'spawn';
+    field.dispatchEvent(new Event('input'));
+    await vi.advanceTimersByTimeAsync(SEARCH_PAUSE_MS);
+    expect(texts('.file-line-item')).toEqual(['42spawnWave(3);']);
+    press('Link Main.ts:42 in a page');
+    const panel = root.querySelector<HTMLElement>('.file-link-panel')!;
+    expect(panel.closest('.file-line')).not.toBeNull();
+    expect(texts('.file-link-title')).toEqual(['Link Main.ts:42 in…']);
+    // Escape gives the focus back to the line's own button.
+    panel.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(
+      'Link Main.ts:42 in a page',
+    );
+    press('Link Main.ts:42 in a page');
+    press('Story');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(call).toHaveBeenCalledWith('projectFiles.linkInPage', {
+      projectId: P1,
+      path: '/work/game/src/Main.ts',
+      pageId: pages[1]!.id,
+      line: 42,
+    });
+  });
+
+  it('asks an agent about a found line, with the file and line in the prompt', async () => {
+    vi.useFakeTimers();
+    const { browser, root, askAgent, press } = setup(GAME);
+    browser.show(project(['/work/game']));
+    await vi.advanceTimersByTimeAsync(0);
+    const field = root.querySelector<HTMLInputElement>('.file-search')!;
+    field.value = 'spawn';
+    field.dispatchEvent(new Event('input'));
+    await vi.advanceTimersByTimeAsync(SEARCH_PAUSE_MS);
+    press('Ask an agent about Main.ts:42');
+    expect(askAgent).toHaveBeenCalledWith(
+      P1,
+      '/work/game/src/Main.ts:42, which reads:\n> spawnWave(3);\n\n',
+    );
+  });
+
+  it('writes the prompt for a found line, cutting a long line short', () => {
+    expect(linePrompt({ path: '/a/b.cs', line: 7, text: '  ' })).toBe(
+      '/a/b.cs:7\n\n',
+    );
+    const long = linePrompt({
+      path: '/a/b.cs',
+      line: 7,
+      text: 'x'.repeat(900),
+    });
+    expect(long).toBe(`/a/b.cs:7, which reads:\n> ${'x'.repeat(500)}\n\n`);
+    expect(
+      linePrompt({ path: '/a/b.cs', line: 7, text: 'a\rb\u001b[31mc\td' }),
+    ).toBe('/a/b.cs:7, which reads:\n> a b [31mc\td\n\n');
   });
 
   it('closes on Escape and gives the focus back', async () => {

@@ -6,6 +6,7 @@ import { claudeAccess } from '../claude-code/claude-complete.ts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
 import { MailStore } from '../mail/store.ts';
 import { workspaceServer } from '../mcp.ts';
+import type { ProjectTextSearch } from '../project-files/mcp.ts';
 import type { RpcHandlers } from '../rpc.ts';
 import { acpAccess } from '../acp/acp-access.ts';
 import { ANTIGRAVITY_CLI } from '../acp/acp-agents.ts';
@@ -15,16 +16,14 @@ import { Conversations, type ConversationChange } from './conversations.ts';
 
 type ConversationMethod = Extract<RpcMethodName, `conversations.${string}`>;
 
-/** Chat conversations about the whole workspace, with its tools. */
-export function conversationFeature({
-  db,
-  workspace,
-  clients,
-  tracker,
-  claude,
-  aiModel,
-  dataFolder,
-}: HostContext): HostFeature<ConversationMethod | 'connections.test'> {
+/**
+ * Chat conversations about the whole workspace, with its tools, and a
+ * search inside projects' linked folders when given.
+ */
+export function conversationFeature(
+  { db, workspace, clients, tracker, claude, aiModel, dataFolder }: HostContext,
+  projectFiles?: ProjectTextSearch,
+): HostFeature<ConversationMethod | 'connections.test'> {
   const {
     pages,
     tasks,
@@ -63,6 +62,7 @@ export function conversationFeature({
         files: (id) => files.info(id),
         conversationTitle: (id) => conversations.title(id),
         mailSubject: (messageId) => mail.subjectOf(messageId),
+        projectFiles,
         around,
       }),
     ai,
