@@ -57,6 +57,9 @@ importers:
       '@ariadne/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@ariadne/database':
+        specifier: workspace:*
+        version: link:../../packages/database
       '@ariadne/editor':
         specifier: workspace:*
         version: link:../../packages/editor

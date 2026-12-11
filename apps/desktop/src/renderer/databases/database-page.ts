@@ -3,7 +3,9 @@ import { createPageFlag } from '../page-flags.ts';
 import { $, type Shell } from '../shell.ts';
 import type { Command } from '../commands/registry.ts';
 import { createPropertyBlock, type PropertyBlock } from './property-block.ts';
-import { createRowList, rowCount, rowsOf } from './row-list.ts';
+import { rowCount, rowsOf } from './rows.ts';
+import { tableCommands } from './table/table-commands.ts';
+import { DatabaseTable } from './table/database-table.ts';
 
 /**
  * Commands on the property whose value has the block's tab stop (#934):
@@ -85,12 +87,11 @@ function databaseOf(
 /**
  * Databases on the page (epic #882): Turn into database and Turn into page
  * from the header's Database button and Ctrl+K, each with Undo, the rows
- * listed under a database's title with New row, and a row's properties
- * under its title (#933).
+ * as a table under a database's title (#996), and a row's properties under
+ * its title (#933).
  */
 export function createDatabasePage(shell: Shell): DatabasePage {
   const { api, run } = shell;
-  const titleInput = $<HTMLTextAreaElement>('#page-title');
 
   const openPage = (): Page | undefined =>
     shell.current && shell.pages.find((p) => p.id === shell.current?.id);
@@ -106,7 +107,7 @@ export function createDatabasePage(shell: Shell): DatabasePage {
 
   /** Says what changed, with Undo, which turns it back without asking. */
   function announce(page: Page): void {
-    shell.showNotice(turnedText(page, rowsOf(page, shell.pages).length), {
+    shell.showNotice(turnedText(page, rowsOf(page.id, shell.pages).length), {
       label: 'Undo',
       name: page.isDatabase
         ? 'Undo, turn back into a page'
@@ -125,6 +126,7 @@ export function createDatabasePage(shell: Shell): DatabasePage {
     );
   }
 
+  /** Adds a row at the end, its title ready to type in its cell. */
   async function newRow(): Promise<void> {
     const database = openPage();
     if (!database?.isDatabase) return;
@@ -132,15 +134,16 @@ export function createDatabasePage(shell: Shell): DatabasePage {
     // The host's change event may have listed it already.
     if (!shell.pages.some((p) => p.id === row.id)) shell.pages.push(row);
     shell.renderTree();
-    await shell.openPage(row.id);
-    titleInput.focus();
+    table.focus(row.id);
+    table.act({ kind: 'edit' });
   }
 
-  const rows = createRowList({
-    root: $('#database-rows'),
-    openRow: (id) => run(shell.openPage(id)),
+  const table = new DatabaseTable({
+    shell,
+    root: $('#database-table'),
+    peekRoot: $('#row-peek'),
     newRow: () => run(newRow()),
-    onLeave: () => titleInput.focus(),
+    onLeave: () => shell.current?.editor.commands.focus('start'),
   });
 
   const properties = createPropertyBlock({
@@ -172,8 +175,8 @@ export function createDatabasePage(shell: Shell): DatabasePage {
       id: 'database.addProperty',
       title: 'Add a property',
       keywords: ['database', 'property', 'field', 'column', 'row'],
-      enabled: () => shell.connected && properties.showing,
-      run: () => properties.add(),
+      enabled: () => shell.connected && (properties.showing || table.showing),
+      run: () => (properties.showing ? properties.add() : table.addProperty()),
     },
     {
       id: 'database.toggleEmptyProperties',
@@ -190,13 +193,14 @@ export function createDatabasePage(shell: Shell): DatabasePage {
       enabled: can(true),
       run: () => run(newRow()),
     },
+    ...tableCommands(shell, table),
   );
 
   return {
     render() {
       toggle.render();
       const page = openPage();
-      rows.show(page?.isDatabase ? page : undefined, shell.pages);
+      table.show(page?.isDatabase ? page : undefined);
       const database = databaseOf(page, shell.pages);
       properties.show(
         page && database ? { id: page.id, databaseId: database.id } : undefined,
@@ -204,7 +208,7 @@ export function createDatabasePage(shell: Shell): DatabasePage {
     },
     setConnected(connected) {
       toggle.setConnected(connected);
-      rows.setConnected(connected);
+      table.setConnected(connected);
       properties.setConnected(connected);
     },
   };

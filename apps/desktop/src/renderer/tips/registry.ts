@@ -173,6 +173,14 @@ export const TIPS: readonly Tip[] = [
     guide: { page: 'reference/shortcuts' },
     where: 'anywhere',
   },
+  {
+    id: 'database-peek',
+    when: { action: 'database-row-opened', count: 3 },
+    learnedBy: 'database-row-peeked',
+    text: 'Press Space on a row of a table to open it beside the table, then J and K to go through the rows.',
+    guide: { page: 'use/databases', anchor: 'open-a-row' },
+    where: ['page'],
+  },
 ];
 
 /** A tip's words with its keys written for this computer. */

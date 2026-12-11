@@ -50,7 +50,8 @@ function setup() {
       <button id="page-database" aria-pressed="false">Database</button>
       <textarea id="page-title"></textarea>
       <section id="row-properties" hidden></section>
-      <section id="database-rows" hidden></section>
+      <section id="database-table" hidden></section>
+      <aside id="row-peek" hidden></aside>
     </article>`;
   let stored: Page[] = [
     page(GAME, 'Game', { projectId: LOOM, position: 0 }),

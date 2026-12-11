@@ -33,6 +33,8 @@ export interface PropertyMenuOptions {
   property: Property;
   canMoveUp: boolean;
   canMoveDown: boolean;
+  /** Moves read Move left and Move right, as in a table's header (#996). */
+  sideways?: boolean;
   /** Why a copy can't be made (the database is full), if it can't. */
   fullText?: string | undefined;
   rename(name: string): Promise<void>;
@@ -317,12 +319,12 @@ function actionList(options: PropertyMenuOptions): {
     { className: 'property-menu-actions' },
     item('Duplicate', options.duplicate, options.fullText),
     item(
-      'Move up',
+      options.sideways ? 'Move left' : 'Move up',
       () => options.move(-1),
       options.canMoveUp ? undefined : 'It is first already.',
     ),
     item(
-      'Move down',
+      options.sideways ? 'Move right' : 'Move down',
       () => options.move(1),
       options.canMoveDown ? undefined : 'It is last already.',
     ),

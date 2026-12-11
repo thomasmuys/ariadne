@@ -45,7 +45,7 @@ function nameButton(property: Property, menu: () => void): HTMLButtonElement {
 }
 
 /** Marks a value button for what it does: a tick, a menu, or nothing. */
-function markRole(
+export function markRole(
   value: HTMLButtonElement,
   property: Property,
   ticked: boolean,

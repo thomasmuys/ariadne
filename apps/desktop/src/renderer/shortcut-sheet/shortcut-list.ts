@@ -59,6 +59,7 @@ export function shortcutGroups({
     { title: 'Find in a page', entries: findInPage(mac) },
     { title: 'Tables', entries: tables() },
     { title: 'Page tree', entries: PAGE_TREE },
+    { title: 'Database tables', entries: DATABASE_TABLES },
     { title: 'Database row properties', entries: ROW_PROPERTIES },
     { title: 'Tasks', entries: TASKS },
     { title: 'Calendar', entries: CALENDAR },
@@ -189,6 +190,26 @@ const PAGE_TREE: readonly ShortcutEntry[] = [
     'Alt-ArrowRight',
     'Alt-ArrowLeft',
   ),
+];
+
+const DATABASE_TABLES: readonly ShortcutEntry[] = [
+  press(
+    'Move between cells',
+    'ArrowUp',
+    'ArrowDown',
+    'ArrowLeft',
+    'ArrowRight',
+  ),
+  press('First or last cell of the row', 'Home', 'End'),
+  press('First or last row', 'Mod-Home', 'Mod-End'),
+  press('Next or previous row', 'j', 'k'),
+  press('Open the row from its title, or edit the cell', 'Enter'),
+  press('Edit the cell, or rename the row from its title', 'F2'),
+  press('Open the row beside the table, or tick a checkbox', 'Space'),
+  press('Open the row from beside the table', 'Mod-Enter'),
+  press('Clear the cell', 'Delete'),
+  press('Open the column’s menu: rename, type, move, delete', 'Shift-F10'),
+  press('Close the row beside the table, then leave the table', 'Escape'),
 ];
 
 const ROW_PROPERTIES: readonly ShortcutEntry[] = [
