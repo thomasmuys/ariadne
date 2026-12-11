@@ -4,12 +4,7 @@
 // "Try it" steps.
 // Usage: node release-notes.mjs <owner/repo> <sha> <build-number>  (needs gh)
 import { execFileSync } from 'node:child_process';
-import {
-  CHANGE_KINDS,
-  guessKind,
-  plainLine,
-  whatsNewLines,
-} from '../../apps/desktop/src/renderer/whats-new/changelog.ts';
+import { notesByKind } from '../../apps/desktop/src/renderer/whats-new/changelog.ts';
 
 const [repo, sha, build] = process.argv.slice(2);
 const gh = (...args) =>
@@ -53,30 +48,15 @@ const lines = [
 if (prNumbers.length === 0)
   lines.push('- No pull requests merged since the last build.');
 const pulls = prNumbers.reverse().map((n) => api(`pulls/${n}`));
-const changes = pulls.flatMap((pr) => {
-  const found = whatsNewLines(pr.body ?? '') ?? [
-    { text: plainLine(pr.title), kind: undefined },
-  ];
-  return found.map(({ text, kind }) => ({
-    text,
-    kind: kind ?? guessKind(text),
-    number: pr.number,
-  }));
-});
-for (const { kind, label } of CHANGE_KINDS) {
-  const ofKind = changes.filter((change) => change.kind === kind);
-  if (ofKind.length === 0) continue;
-  lines.push(`### ${label}`, '');
-  for (const change of ofKind)
-    lines.push(`- ${change.text} (#${change.number})`);
-  lines.push('');
-}
-const upkeep = pulls.filter((pr) => whatsNewLines(pr.body ?? '')?.length === 0);
-if (upkeep.length > 0) {
-  lines.push('### Behind the scenes', '');
-  for (const pr of upkeep) lines.push(`- ${pr.title} (#${pr.number})`);
-  lines.push('');
-}
+lines.push(
+  ...notesByKind(
+    pulls.map((pr) => ({
+      number: pr.number,
+      title: pr.title,
+      body: pr.body ?? '',
+    })),
+  ),
+);
 const withSteps = pulls.flatMap((pr) => {
   const steps = tryIt(pr.body);
   return steps ? [{ pr, steps }] : [];

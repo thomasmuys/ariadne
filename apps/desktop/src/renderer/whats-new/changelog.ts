@@ -72,7 +72,7 @@ export function plainLine(text: string): string {
 }
 
 /** A change's line as the list shows it: capped, ending in a full stop. */
-function asLine(text: string): string {
+export function asLine(text: string): string {
   const line = plainLine(text).trim();
   const capped =
     line.length > MAX_LINE ? `${line.slice(0, MAX_LINE - 1)}…` : line;
@@ -111,8 +111,7 @@ export function guessKind(text: string): ChangeKind {
     /^(fix(es|ed)?|repair(s|ed)?)\b/i.test(text) ||
     /\b(no longer|any more|anymore|bug|crash(es|ed)?|broken|works? again|instead of (failing|crashing|freezing|hanging))\b/i.test(
       text,
-    ) ||
-    /\bagain\.?$/i.test(text)
+    )
   ) {
     return 'fixed';
   }
@@ -192,8 +191,9 @@ export function mergeChangelogs(base: Changelog, newer: Changelog): Changelog {
 
 /**
  * The lines of a pull request's `## What's new` section, one per change a
- * user notices, each with the kind its prefix names. An empty array means the section says it changes nothing
- * a user sees (or lists nothing); `undefined` means it has no such section.
+ * user notices, each with the kind its prefix names. An empty array means
+ * the section says it changes nothing a user sees (or lists nothing);
+ * `undefined` means it has no such section.
  */
 export function whatsNewLines(body: string): WhatsNewLine[] | undefined {
   const text = body.slice(0, MAX_BODY).replace(/\r\n?/g, '\n');
@@ -204,6 +204,7 @@ export function whatsNewLines(body: string): WhatsNewLine[] | undefined {
   if (start < 0) return undefined;
   const out: WhatsNewLine[] = [];
   let fenced = false;
+  let comment = false;
   for (const raw of lines.slice(start + 1)) {
     const trimmed = raw.trim();
     if (trimmed.startsWith('```') || trimmed.startsWith('~~~')) {
@@ -216,7 +217,12 @@ export function whatsNewLines(body: string): WhatsNewLine[] | undefined {
       .replace(/^(?:[-*+]|\d{1,3}[.)])\s+/, '')
       .replace(/^\[[ xX]\]\s+/, '')
       .trim();
-    if (!line || line.startsWith('<!--')) continue;
+    // An HTML comment, even one over several lines, is a note to the writer.
+    if (comment || line.startsWith('<!--')) {
+      comment = !line.includes('-->');
+      continue;
+    }
+    if (!line) continue;
     // "Nothing a user sees." as the first line: the section lists nothing.
     if (
       out.length === 0 &&
@@ -352,4 +358,31 @@ export function upkeepLine(
   return entry.changes.length === 0
     ? `${what}.`
     : `Plus ${what.toLowerCase()}.`;
+}
+
+/**
+ * The release notes' list of changes, as Markdown: each pull request's
+ * changes (as `entryFor` reads them) under New, Improved and Fixed, then the
+ * titles of those that changed nothing a user sees.
+ */
+export function notesByKind(pulls: readonly MergedPull[]): string[] {
+  const lines: string[] = [];
+  for (const group of groupChanges(
+    entryFor({ build: 0, date: '', pulls, previousThrough: 0 }).changes,
+  )) {
+    lines.push(`### ${group.label}`, '');
+    for (const change of group.changes) {
+      lines.push(`- ${change.text} (#${change.pr})`);
+    }
+    lines.push('');
+  }
+  const upkeep = pulls.filter(
+    (pull) => pull.body !== undefined && whatsNewLines(pull.body)?.length === 0,
+  );
+  if (upkeep.length > 0) {
+    lines.push('### Behind the scenes', '');
+    for (const pull of upkeep) lines.push(`- ${pull.title} (#${pull.number})`);
+    lines.push('');
+  }
+  return lines;
 }

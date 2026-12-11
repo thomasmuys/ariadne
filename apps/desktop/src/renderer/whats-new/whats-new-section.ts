@@ -213,6 +213,14 @@ export function createWhatsNew(
   groupBy.setAttribute('role', 'group');
   groupBy.setAttribute('aria-label', 'Group changes');
   root.append(summary, groupBy, list);
+  // Another window switched: follow it, as the list never holds focus.
+  window.addEventListener('storage', (event) => {
+    if (event.key !== GROUPING_KEY) return;
+    const next = storedGrouping();
+    if (next === grouping) return;
+    grouping = next;
+    draw();
+  });
 
   function draw(): void {
     summary.hidden = line === undefined;

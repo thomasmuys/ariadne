@@ -1,6 +1,24 @@
 {
   "builds": [
     {
+      "build": 381,
+      "date": "2026-12-11",
+      "through": 884,
+      "changes": [
+        {
+          "pr": 884,
+          "text": "Settings has a search box: type a word like dark or cookies to find the setting, then press Enter to go to it.",
+          "kind": "new"
+        },
+        {
+          "pr": 884,
+          "text": "Ctrl+F in Settings jumps to the search box.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
       "build": 380,
       "date": "2026-12-11",
       "through": 881,

@@ -155,6 +155,12 @@ describe("What's new", () => {
       'Plus 2 behind-the-scenes improvements.',
     );
 
+    // Another window switching back is followed.
+    localStorage.setItem(GROUPING_KEY, 'build');
+    window.dispatchEvent(new StorageEvent('storage', { key: GROUPING_KEY }));
+    expect(root.querySelectorAll('.whats-new-entry')).toHaveLength(3);
+    localStorage.setItem(GROUPING_KEY, 'day');
+
     // A new window opens on the grouping used last.
     const again = setup(undefined);
     await tick();

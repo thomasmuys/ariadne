@@ -8,6 +8,7 @@ import {
   guessKind,
   kindOf,
   mergeChangelogs,
+  notesByKind,
   parseChangelog,
   plainLine,
   pullsAfter,
@@ -127,6 +128,14 @@ describe('whatsNewLines', () => {
     expect(texts(body)).toEqual(['Faster pages.', 'Kept order.']);
   });
 
+  it('skips HTML comments, even over several lines', () => {
+    expect(
+      texts(
+        "## What's new\n<!-- one line\nper change -->\n- New: Real.\n<!-- note -->",
+      ),
+    ).toEqual(['Real.']);
+  });
+
   it('caps what it takes from an untrusted body', () => {
     const many = Array.from({ length: 50 }, (_, i) => `- Line ${i}`);
     const lines = texts(
@@ -171,7 +180,8 @@ describe('kinds', () => {
   it('guesses a kind for lines that name none', () => {
     expect(guessKind('Fix the board')).toBe('fixed');
     expect(guessKind('Typing no longer stutters.')).toBe('fixed');
-    expect(guessKind('Ariadne starts in a second again.')).toBe('fixed');
+    expect(guessKind('Search works again after an import.')).toBe('fixed');
+    expect(guessKind('Each site has Block again.')).toBe('improved');
     expect(guessKind('Opening it again is quicker.')).toBe('improved');
     expect(guessKind('Add a calendar view')).toBe('new');
     expect(guessKind('Boards scroll smoothly.')).toBe('improved');
@@ -299,6 +309,39 @@ describe('builds and lines', () => {
     expect(upkeepLine({ ...entry(1, 1), changes: [] })).toBe(
       'No changes listed.',
     );
+  });
+});
+
+describe('notesByKind', () => {
+  it('lists changes by kind, then the upkeep titles', () => {
+    expect(
+      notesByKind([
+        { number: 5, title: 'Fix the board', body: '## Try it\n1.' },
+        {
+          number: 6,
+          title: 'Comments',
+          body: "## What's new\n- New: Comment on a task\n- Improved: Faster",
+        },
+        { number: 7, title: 'Refactor', body: "## What's new\nNothing." },
+      ]),
+    ).toEqual([
+      '### New',
+      '',
+      '- Comment on a task. (#6)',
+      '',
+      '### Improved',
+      '',
+      '- Faster. (#6)',
+      '',
+      '### Fixed',
+      '',
+      '- Fix the board. (#5)',
+      '',
+      '### Behind the scenes',
+      '',
+      '- Refactor (#7)',
+      '',
+    ]);
   });
 });
 

@@ -89,6 +89,25 @@ Each build's changes are grouped under **New** (something to try), **Improved** 
   text-transform: uppercase;
 }
 
+.whats-new-kind::before {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--vp-c-brand-1);
+  vertical-align: middle;
+  content: '';
+}
+
+.whats-new-kind.kind-improved::before {
+  background: var(--vp-c-text-2);
+}
+
+.whats-new-kind.kind-fixed::before {
+  background: var(--vp-c-green-1);
+}
+
 .whats-new-upkeep {
   color: var(--vp-c-text-2);
 }
