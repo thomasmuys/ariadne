@@ -328,7 +328,7 @@ function row(
     el('p', { className: 'identity-group', textContent: 'Browser' }),
     el(
       'div',
-      { className: 'identity-connections' },
+      { className: 'identity-connections identity-browser' },
       browserField(identity, rows),
     ),
   );

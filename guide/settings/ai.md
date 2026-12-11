@@ -98,6 +98,8 @@ Under **Git and GitHub**, an identity can also say who its agent runs commit, pu
 
 Each identity keeps its own GitHub sign-in, so a Work run and a Personal run can push at the same time, each as its own account. Before it pushes a run's branch for **Open pull request**, Ariadne checks GitHub is signed in as the identity's account; if it isn't, nothing is pushed and Ariadne says who is signed in. An identity other than the default always uses its own sign-in, never your computer's: give it a GitHub account and sign in before it opens pull requests. Ariadne never stores a GitHub token: GitHub's own command line tool keeps it in your system's keychain.
 
+Under **Browser**, **Agents browse in** picks the [browser profile](/use/browser#profiles) the tabs its agent runs open use, such as your Work profile, so Work's agents browse signed in to your work accounts. **As in Settings › Browser** follows [Settings › Browser](/settings/apps#browser), as before identities. The choice applies the next time a run's agent starts or you reply to it. If you delete the profile, its agents go back to the one in Settings › Browser. Agents you start yourself outside Ariadne keep using the one in Settings › Browser.
+
 **Delete** (press it twice) removes an identity. If projects work as it, the second press names them, and they move to the default identity, and the identity's GitHub sign-in is signed out. Ariadne won't delete the default identity, or one a run is working as. A connection an identity picks can't be removed in **Connections** until you pick another one here.
 
 ## Agents

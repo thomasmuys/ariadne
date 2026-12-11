@@ -120,8 +120,12 @@ export function createIdentitySuggestions({
         el('span', {
           textContent: `This repository is under ${shown.owner} on GitHub, where ${shown.name} has worked before.`,
         }),
-        accept,
-        dismiss,
+        el(
+          'span',
+          { className: 'identity-suggestion-actions' },
+          accept,
+          dismiss,
+        ),
       );
     },
   };

@@ -80,7 +80,18 @@
   font-size: var(--text-sm);
 }
 
-.identity-suggestion > span {
+.identity-suggestion > span:first-child {
   flex: 1 1 16rem;
   min-width: 0;
+}
+
+/* Use and Not now wrap together. */
+.identity-suggestion-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* One picker alone: as wide as its longest choice needs, not the row. */
+.identity-connections.identity-browser {
+  grid-template-columns: minmax(0, 24rem);
 }
