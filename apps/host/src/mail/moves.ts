@@ -72,7 +72,8 @@ export class MailMoves {
         );
       const inboxUidValidity = this.#store.account()?.uidValidity ?? null;
       const moved: MovedRow[] = [];
-      for (const row of rows) {
+      let left = 0;
+      for (const [index, row] of rows.entries()) {
         try {
           const to = await session.move(row.uid, folder, {
             seen: row.seen,
@@ -84,6 +85,7 @@ export class MailMoves {
         } catch (error) {
           if (moved.length === 0) throw error;
           console.warn('[mail] moved part of a conversation', error);
+          left = rows.length - index;
           break;
         }
       }
@@ -97,6 +99,7 @@ export class MailMoves {
         folder: folderName(folder),
         undoable,
         moved: Math.max(moved.length, 1),
+        left,
       };
     });
   }
@@ -149,11 +152,15 @@ export class MailMoves {
   /** Marks the inbox messages of `id`'s conversation unread here and on the server. */
   markUnread(id: number): Promise<void> {
     return this.#mail.act(async (session, current) => {
-      for (const row of this.#inbox(id)) {
-        await session.markUnseen(row.uid);
-        if (current()) this.#store.markUnseen(row.id);
+      try {
+        for (const row of this.#inbox(id)) {
+          await session.markUnseen(row.uid);
+          if (current()) this.#store.markUnseen(row.id);
+        }
+      } finally {
+        // Those marked before a refusal show unread in every window too.
+        this.#mail.notify();
       }
-      this.#mail.notify();
     });
   }
 

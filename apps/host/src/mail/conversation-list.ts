@@ -9,16 +9,16 @@ import { onceEach, toSummary, type MessageRow } from './rows.ts';
 /**
  * The inbox's rows: one per conversation with at least one inbox message,
  * newest first by its newest message, the user's own replies included.
- * `groups` holds each conversation's messages oldest first, under the id
- * of its first inbox message.
+ * `groups` holds each conversation's messages oldest first, under its key
+ * (see `conversationKeys`), which becomes the row's id.
  */
 export function summarize(
-  groups: Iterable<MessageRow[]>,
+  groups: Iterable<[number, MessageRow[]]>,
   me: string,
 ): MailConversationSummary[] {
   const rows: { row: MailConversationSummary; uid: number }[] = [];
-  for (const group of groups) {
-    const row = conversationRow(group, me);
+  for (const [key, group] of groups) {
+    const row = conversationRow(key, group, me);
     // Among mail of the same time, the one the server got last goes first.
     const uid = group.findLast((message) => message.folder === 'inbox')?.uid;
     if (row && uid !== undefined) rows.push({ row, uid });
@@ -29,20 +29,20 @@ export function summarize(
 }
 
 function conversationRow(
+  key: number,
   group: readonly MessageRow[],
   me: string,
 ): MailConversationSummary | undefined {
   const inbox = group.filter((row) => row.folder === 'inbox');
-  const first = inbox[0];
   const newestInbox = inbox.at(-1);
   const newest = group.at(-1);
-  if (!first || !newestInbox || !newest) return undefined;
+  if (!newestInbox || !newest) return undefined;
   const unread = inbox.filter((row) => !row.seen).length;
   const sentLast = newest.folder === 'sent';
   const listed = toSummary(newestInbox);
   return {
     ...listed,
-    id: first.id,
+    id: key,
     // The subject the conversation started with, as mail apps show it.
     subject: group[0]?.subject ?? listed.subject,
     from: sentLast

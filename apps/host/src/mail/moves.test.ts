@@ -86,6 +86,7 @@ describe('MailMoves', () => {
       folder: 'Archive',
       undoable: true,
       moved: 1,
+      left: 0,
     });
     expect(subjects()).toEqual(['Newer']);
     expect(server.messages('Archive')).toMatchObject([
@@ -118,6 +119,7 @@ describe('MailMoves', () => {
       folder: 'Deleted Items',
       undoable: true,
       moved: 1,
+      left: 0,
     });
     expect(subjects('Deleted Items')).toEqual(['Newer']);
     // Left unread on the server, as it was.

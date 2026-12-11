@@ -265,7 +265,12 @@ export function createMessageCard(
     ),
     line,
   );
-  const content = el('div', { className: 'mail-card-content', hidden: true });
+  const content = el('div', {
+    className: 'mail-card-content',
+    id: `mail-card-${message.id}`,
+    hidden: true,
+  });
+  head.setAttribute('aria-controls', content.id);
   const element = el('li', { className: 'mail-card' }, head, content);
   element.dataset['messageId'] = String(message.id);
   element.dataset['seen'] = String(message.seen);

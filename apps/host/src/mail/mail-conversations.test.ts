@@ -169,6 +169,28 @@ describe('conversations', () => {
     expect(mail.list()[0]).toMatchObject({ id: plan, count: 4, unread: 2 });
   });
 
+  it('names a conversation the same way when a reply was stored before its start', async () => {
+    // The reply reaches the server first, so it gets the lower id.
+    server.add({
+      raw: raw({
+        subject: 'Re: Trip',
+        id: 'trip-reply@example.com',
+        day: 9,
+        answers: ['trip@example.com'],
+      }),
+    });
+    server.add({
+      raw: raw({ subject: 'Trip', id: 'trip@example.com', day: 8 }),
+    });
+    await mail.sync();
+    const trip = idOf('Trip');
+    expect(mail.conversation(trip).id).toBe(trip);
+    expect(mail.list().find((row) => row.id === trip)?.seen).toBe(true);
+    expect(await moves.move(trip, 'archive')).toMatchObject({ moved: 2 });
+    expect(mail.list().some((row) => row.id === trip)).toBe(false);
+    expect(await moves.undo(trip)).toEqual({ id: trip });
+  });
+
   it('shows a mail sent to oneself once', async () => {
     const self = raw({
       from: `Me <${USER}>`,
@@ -190,6 +212,7 @@ describe('conversations', () => {
       folder: 'Archive',
       undoable: true,
       moved: 2,
+      left: 0,
     });
     expect(server.messages('Archive').map((m) => m.subject)).toEqual([
       'Plan',

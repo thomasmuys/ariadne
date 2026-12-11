@@ -488,7 +488,8 @@ function imapSession(
             headers: message.headers ?? Buffer.alloc(0),
             seen: message.flags?.has('\\Seen') ?? false,
             internalDate: date instanceof Date ? date : undefined,
-            threadId: message.threadId || undefined,
+            // Server-made, so kept short: Gmail's are 19 digits.
+            threadId: message.threadId?.slice(0, 64) || undefined,
           });
         }
         return found;

@@ -330,6 +330,8 @@ export const MailMoved = z.object({
   folder: z.string(),
   undoable: z.boolean(),
   moved: z.number().int().positive(),
+  /** Messages of the conversation the server would not move; they stay listed. */
+  left: z.number().int().nonnegative(),
 });
 export type MailMoved = z.infer<typeof MailMoved>;
 

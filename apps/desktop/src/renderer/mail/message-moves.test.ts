@@ -126,20 +126,25 @@ describe('message moves', () => {
     expect(nextAfter(list, 1)).toBe(2);
     expect(nextAfter(list, 3)).toBe(2);
     expect(nextAfter([summary(1)], 1)).toBeUndefined();
-    expect(movedText('archive', { folder: 'Archive', moved: 1 }, 'Hi')).toBe(
-      'Archived “Hi”.',
-    );
-    expect(movedText('archive', { folder: 'Archive', moved: 3 }, 'Hi')).toBe(
-      'Archived “Hi” (3 messages).',
-    );
     expect(
-      movedText('trash', { folder: 'Deleted Items', moved: 1 }, 'Hi'),
+      movedText('archive', { folder: 'Archive', moved: 1, left: 0 }, 'Hi'),
+    ).toBe('Archived “Hi”.');
+    expect(
+      movedText('archive', { folder: 'Archive', moved: 3, left: 0 }, 'Hi'),
+    ).toBe('Archived “Hi” (3 messages).');
+    expect(
+      movedText('trash', { folder: 'Deleted Items', moved: 1, left: 0 }, 'Hi'),
     ).toBe('Moved “Hi” to Deleted Items.');
+    expect(
+      movedText('archive', { folder: 'Archive', moved: 2, left: 1 }, 'Hi'),
+    ).toBe(
+      'Archived “Hi” (2 of 3 messages). The mail server kept the rest in the inbox.',
+    );
   });
 
   it('archives the focused row with E, keeps the keyboard on the next row, and undoes', async () => {
     const app = setUp(() =>
-      Promise.resolve({ folder: 'Archive', undoable: true, moved: 1 }),
+      Promise.resolve({ folder: 'Archive', undoable: true, moved: 1, left: 0 }),
     );
     void app.view.show();
     await flush();
@@ -150,7 +155,12 @@ describe('message moves', () => {
         new Promise(
           (resolve) =>
             (finish = () =>
-              resolve({ folder: 'Archive', undoable: true, moved: 1 })),
+              resolve({
+                folder: 'Archive',
+                undoable: true,
+                moved: 1,
+                left: 0,
+              })),
         ),
     );
     press(row(app.root, 1) as HTMLElement, 'e');
@@ -190,7 +200,12 @@ describe('message moves', () => {
 
   it('deletes the open message from the reader and opens the next', async () => {
     const app = setUp(() =>
-      Promise.resolve({ folder: 'Deleted Items', undoable: false, moved: 1 }),
+      Promise.resolve({
+        folder: 'Deleted Items',
+        undoable: false,
+        moved: 1,
+        left: 0,
+      }),
     );
     app.setList([summary(1), summary(2)]);
     void app.view.show(2);
@@ -234,7 +249,7 @@ describe('message moves', () => {
 
   it('ignores a held key, so one press moves one message', async () => {
     const app = setUp(() =>
-      Promise.resolve({ folder: 'Archive', undoable: true, moved: 1 }),
+      Promise.resolve({ folder: 'Archive', undoable: true, moved: 1, left: 0 }),
     );
     void app.view.show();
     await flush();
@@ -247,7 +262,7 @@ describe('message moves', () => {
 
   it('keeps a message marked unread over an older list answer', async () => {
     const app = setUp(() =>
-      Promise.resolve({ folder: 'Archive', undoable: true, moved: 1 }),
+      Promise.resolve({ folder: 'Archive', undoable: true, moved: 1, left: 0 }),
     );
     void app.view.show();
     await flush();
@@ -260,7 +275,7 @@ describe('message moves', () => {
 
   it('marks a message unread with U at once', async () => {
     const app = setUp(() =>
-      Promise.resolve({ folder: 'Archive', undoable: true, moved: 1 }),
+      Promise.resolve({ folder: 'Archive', undoable: true, moved: 1, left: 0 }),
     );
     void app.view.show(1);
     await flush();

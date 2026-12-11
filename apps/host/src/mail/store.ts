@@ -140,7 +140,7 @@ export class MailStore {
 
   /** The inbox's conversations, newest first. */
   list(): MailConversationSummary[] {
-    return summarize(this.#grouped().values(), this.account()?.user ?? '');
+    return summarize(this.#grouped(), this.account()?.user ?? '');
   }
 
   /** The inbox messages, newest first, one row each. */
