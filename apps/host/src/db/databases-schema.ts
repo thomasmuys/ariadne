@@ -9,6 +9,7 @@ import {
 } from 'drizzle-orm/sqlite-core';
 import type {
   CustomFieldValue,
+  DatabaseViewSettings,
   PropertyOptions,
   PropertyType,
   PropertyValue,
@@ -129,7 +130,7 @@ export const pageAuthors = sqliteTable('page_authors', {
 
 /**
  * Saved layouts with their filters, sort and columns, as JSON: a project's
- * task views, all tasks' (no owner) or, later, a database's. Deleting the
+ * task views, all tasks' (no owner) or a database's (#997). Deleting the
  * owner deletes its views.
  */
 export const views = sqliteTable(
@@ -144,7 +145,7 @@ export const views = sqliteTable(
     }),
     name: text('name').notNull(),
     settings: text('settings', { mode: 'json' })
-      .$type<SavedViewSettings>()
+      .$type<SavedViewSettings | DatabaseViewSettings>()
       .notNull(),
     position: integer('position').notNull(),
     createdAt: text('created_at').notNull(),

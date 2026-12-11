@@ -60,6 +60,7 @@ export function shortcutGroups({
     { title: 'Tables', entries: tables() },
     { title: 'Page tree', entries: PAGE_TREE },
     { title: 'Database tables', entries: DATABASE_TABLES },
+    { title: 'Database views', entries: DATABASE_VIEWS },
     { title: 'Database row properties', entries: ROW_PROPERTIES },
     { title: 'Tasks', entries: TASKS },
     { title: 'Calendar', entries: CALENDAR },
@@ -210,11 +211,24 @@ const DATABASE_TABLES: readonly ShortcutEntry[] = [
   press('Open the row from beside the table', 'Mod-Enter'),
   press('Clear the cell', 'Delete', 'Backspace'),
   press(
-    'Open the column’s menu: rename, type, move, delete',
+    'Open the column’s menu: rename, type, move, hide, delete',
     'Shift-F10',
     'ContextMenu',
   ),
+  press('Open the view’s filters', 'f'),
   press('Close the row beside the table, then leave the table', 'Escape'),
+];
+
+const DATABASE_VIEWS: readonly ShortcutEntry[] = [
+  press('Move between the views', 'ArrowLeft', 'ArrowRight', 'Home', 'End'),
+  press('Rename the view', 'F2'),
+  press('Open the view’s menu', 'Shift-F10', 'ContextMenu'),
+  press(
+    'Move the view left or right',
+    'Mod-Shift-PageUp',
+    'Mod-Shift-PageDown',
+  ),
+  press('Move a sort up or down in Sort', 'Alt-ArrowUp', 'Alt-ArrowDown'),
 ];
 
 const ROW_PROPERTIES: readonly ShortcutEntry[] = [

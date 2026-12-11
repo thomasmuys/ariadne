@@ -2,15 +2,13 @@ import { Calculation } from '@ariadne/contracts';
 import { calculationsFor, type Field } from '@ariadne/database';
 
 /*
- * Which calculation each column's footer shows (#996), per database: kept
- * in the window's storage until views keep it (#997). Read entry by entry,
- * so one this build doesn't know drops only itself.
+ * Which calculation each column's footer shows (#996). Views keep them now
+ * (#997); before, each window kept them per database in its storage, which
+ * the database's first view takes over once. Read entry by entry, so one
+ * this build doesn't know drops only itself.
  */
 
 const KEY = 'ariadne.databaseCalculations';
-
-/** Most databases whose choices are kept; the oldest go first. */
-const MAX_DATABASES = 200;
 
 /** Calculations by column (a property id, or `title`). */
 export type ColumnCalculations = ReadonlyMap<string, Calculation>;
@@ -44,24 +42,16 @@ export function readCalculations(
   return choices;
 }
 
-/** Keeps database `id`'s footer choices, newest last. */
-export function writeCalculations(
-  storage: Storage,
-  id: string,
-  choices: ColumnCalculations,
-): void {
+/** Forgets database `id`'s footer choices once a view has taken them. */
+export function forgetCalculations(storage: Storage, id: string): void {
   const all = readAll(storage);
+  if (!(id in all)) return;
   delete all[id];
-  if (choices.size > 0) all[id] = Object.fromEntries(choices);
-  const ids = Object.keys(all);
-  for (const old of ids.slice(0, Math.max(0, ids.length - MAX_DATABASES))) {
-    delete all[old];
-  }
   try {
     storage.setItem(KEY, JSON.stringify(all));
   } catch (error) {
-    // A full storage keeps the choice for this session only.
-    console.warn('[databases] could not keep the calculations', error);
+    // A full storage: the view has them now, so a copy left is harmless.
+    console.warn('[databases] could not forget the calculations', error);
   }
 }
 

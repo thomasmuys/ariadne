@@ -2,7 +2,7 @@
 
 A database is a page whose subpages are its rows, such as a Recipes page with a page per recipe. Its rows show as a table under its title, a column per property. Each row is still an ordinary page you can open, write in, link to and search.
 
-![A Recipes database as a table, with a total under Minutes](/shots/database.png)
+![A Recipes database with its views as tabs, a filter on Minutes and a sort](/shots/database.png)
 
 ## Make a database
 
@@ -18,7 +18,8 @@ The table has the rows' titles first, then a column per property, in the propert
 - Click a cell to change its value, with the same controls as on a row page: a field for text, numbers, links, emails and phones, the list of options for a select, multi-select or status, the date editor for a date, and a tick for a checkbox. Created time, Edited time, Created by, Edited by and ID are filled in by Ariadne and can't be changed.
 - **New row** under the table (or **New row** in Ctrl+K) adds a row at the end, with its title ready to type. Press Enter to keep the title, or Escape to leave it.
 - The **+** at the end of the header row adds a property, as **Add a property** does on a row page.
-- Click a column's heading to rename the property, change its type, duplicate it, move it left or right, or delete it. See [Change a property](#change-a-property).
+- Click a column's heading to rename the property, change its type, duplicate it, move the column left or right, hide it in this view, or delete the property. See [Change a property](#change-a-property).
+- Drag a column's right edge to make it wider or narrower; double-click the edge to give it back its usual width. Drag a column by its heading to put it somewhere else.
 - **Delete row** in Ctrl+K moves the row your keyboard is on to the trash, with **Undo**.
 - Changes made in another window, by the assistant or by an agent show at once, without moving what you are typing in.
 
@@ -29,7 +30,7 @@ The table has the rows' titles first, then a column per property, in the propert
 
 ### Totals under each column
 
-Under each column, the footer can show a calculation over all rows: point at the footer and press **Calculate**, or choose **Calculate column** in Ctrl+K, then pick one. Every column can count all rows, empty and not empty values, their percentages and unique values. A number column can also show its sum, average, median, smallest and largest value and range; a date its earliest and latest day and the days between; a checkbox how many are ticked or not. Pick **None** to hide it again. Each database keeps its own choices.
+Under each column, the footer can show a calculation over all rows: point at the footer and press **Calculate**, or choose **Calculate column** in Ctrl+K, then pick one. Every column can count all rows, empty and not empty values, their percentages and unique values. A number column can also show its sum, average, median, smallest and largest value and range; a date its earliest and latest day and the days between; a checkbox how many are ticked or not. Pick **None** to hide it again. Each view keeps its own choices.
 
 ### From the keyboard
 
@@ -43,6 +44,45 @@ Press Tab to reach the table; one cell has the keyboard at a time.
 - Escape closes the row beside the table, then leaves the table for the page.
 
 Ctrl+K has a command for each of these while your keyboard is in the table: **Open row as page**, **Open row beside the table**, **Edit cell**, **Clear cell**, **Next row**, **Previous row**, **Calculate column**, **Delete row**, and **Close the row beside the table**. All keys are listed under [Database tables](/reference/shortcuts#database-tables) too.
+
+## Views
+
+Above the table, each **view** of the database is a tab: the same rows, filtered, sorted and shown its own way. A database starts with one view, **Table**, and every change you make to filters, sorts, columns and widths is kept in the view you are in, at once, for every window. Ariadne opens a database on the view you last looked at.
+
+- **+** after the tabs adds a view and lets you name it straight away. Click a tab to switch to it.
+- **…** after the tabs (or a right-click on a tab, or Shift+F10 on it) opens the view's menu: **Rename**, **Duplicate**, **Move left**, **Move right** and **Delete**. Deleting a view shows **Undo** in the notice; a database always keeps at least one view.
+- From the keyboard: Tab to the tabs, Left and Right move between them, F2 renames the view, and Ctrl+Shift+Page Up or Page Down moves it left or right.
+- Ctrl+K has **New view**, **Rename view**, **Duplicate view**, **Move view left**, **Move view right** and **Delete view** for the view shown.
+
+### Filter
+
+**Filter** (or F in the table, or **Filter rows** in Ctrl+K) opens the filters of the view. **Add filter** adds a condition: pick a property (or the title), how to compare, such as **is**, **contains**, **is less than**, **is before** or **is empty**, and a value. Values you type apply as you type. Dates can be compared with today, a week ago, next month and so on, or with an exact day.
+
+- Several filters are joined with **And** (every condition holds) or **Or** (any one holds): pick it on the second line.
+- **Add filter group** adds conditions joined their own way, such as _Stage is To try_ **and** (_Minutes is less than 30_ **or** _Tried_).
+- The filters in use show as chips under the toolbar; the **×** on a chip removes it and **Clear** removes them all.
+- A row you change so that it no longer matches stays in sight until you change the filters, sorts or search, so it doesn't vanish under you.
+
+### Sort
+
+**Sort** (or **Sort rows** in Ctrl+K) orders the rows. **Add sort** sorts on a property, **Ascending** or **Descending**; with several sorts the first decides first and the next ones break ties. Move a sort up or down with its arrows, or Alt+Up and Alt+Down. Without a sort, rows keep the database's order.
+
+### Display
+
+**Display** (or **Display options** in Ctrl+K) sets how the view shows its rows:
+
+- **Layout** is **Table** for now; board, list and gallery layouts are on their way, as is **Grouping**.
+- **Ordering** is the first sort, picked here in one go.
+- **Wrap long text** shows long values on several lines instead of cutting them off. It is in Ctrl+K as **Wrap long text** too.
+- **Properties shown** ticks the columns this view shows; **Show all** and **Hide all** do them at once. A hidden column stays in the database and on every row page.
+
+### Search
+
+**Search** at the end of the toolbar narrows the rows to those whose title or values contain the words, as you type. It belongs to the window rather than the view, and empties when you leave the database. **Search in database** in Ctrl+K puts the cursor there.
+
+### Columns from the keyboard
+
+With your keyboard on a cell, Ctrl+K has **Hide column**, **Move column left**, **Move column right**, **Make column wider** and **Make column narrower**.
 
 ## Properties
 
@@ -75,6 +115,6 @@ A database can have up to 100 properties; Ariadne says so when you try to add on
 
 [Search](/use/search) finds a row by its properties' words too: its options, text, web addresses, emails and phone numbers.
 
-Agents and the [assistant](/use/assistant) work with databases too: they list a database's rows, add rows, change many rows at once and add, change or delete properties. A row reads to them as Markdown that starts with its properties, one `Name: value` line each between `---` lines, and they can change a row by sending those lines back. See [Connect agents over MCP](/reference/mcp) for the tools.
+Agents and the [assistant](/use/assistant) work with databases too: they list a database's views and read its rows through one, save a new view with its filters and sorts, add rows, change many rows at once and add, change or delete properties. A row reads to them as Markdown that starts with its properties, one `Name: value` line each between `---` lines, and they can change a row by sending those lines back. See [Connect agents over MCP](/reference/mcp) for the tools.
 
-Filters, sorts and saved views, and board, gallery and calendar views of a database are on their way.
+Board, gallery and calendar layouts of a view, and grouping, are on their way.

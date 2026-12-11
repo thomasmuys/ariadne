@@ -61,6 +61,8 @@ export const ICON_PATHS = {
     'M8 10v4',
     'M8 12H3',
   ],
+  /** Sort a list. Lucide: arrow-up-down. */
+  sort: ['m21 16-4 4-4-4', 'M17 20V4', 'm3 8 4-4 4 4', 'M7 4v16'],
   /** Search (the title bar). Lucide: search. */
   search: ['m21 21-4.34-4.34', 'M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0Z'],
   /** The title bar's menu. Lucide: menu. */

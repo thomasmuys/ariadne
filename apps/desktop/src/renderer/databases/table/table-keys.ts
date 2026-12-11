@@ -4,7 +4,8 @@ import { TITLE_FIELD } from '@ariadne/contracts';
  * What a key does on a cell of a database's table (#996), as a pure
  * function: the arrows, Home and End move, J and K go to the next or
  * previous row, Enter edits (or opens the row from its title), Space peeks,
- * F2 edits, Delete takes a value off, Escape leaves the table.
+ * F2 edits, Delete takes a value off, Escape leaves the table, and F
+ * opens the view's Filter menu (#997).
  */
 
 /** Where the keyboard is: a row's place and a column's place, from 0. */
@@ -20,6 +21,7 @@ export type TableKeyAction =
   | { kind: 'peek' }
   | { kind: 'clear' }
   | { kind: 'menu' }
+  | { kind: 'filter' }
   | { kind: 'leave' };
 
 export interface TableKeyContext {
@@ -87,6 +89,8 @@ const ON_TITLE: Record<string, Act> = {
   F2: 'edit',
   ' ': 'peek',
   Escape: 'leave',
+  f: 'filter',
+  F: 'filter',
 };
 const ON_VALUE: Record<string, Act> = {
   ...ON_TITLE,
@@ -108,6 +112,8 @@ export function tableKeyAction(
   const to = moveTo(key, context);
   if (to) return { kind: 'move', to };
   if (key.key === ' ' && context.checkbox) return { kind: 'edit' };
+  // Ctrl+F and the like belong to the window.
+  if ((key.ctrlKey || key.metaKey) && key.key.length === 1) return undefined;
   const kind = (title ? ON_TITLE : ON_VALUE)[key.key];
   return kind ? { kind } : undefined;
 }

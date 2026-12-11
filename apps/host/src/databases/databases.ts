@@ -13,6 +13,7 @@ import { RowPropertyStore, type DatabaseChange } from './properties.ts';
 import { readRows, readTable } from './query.ts';
 import type { InputValue } from './row-input.ts';
 import { rowIdsOf } from './row-text.ts';
+import { DatabaseViewStore, type ViewsChange } from './views.ts';
 
 /** A row to add: its title, values by property name, and its blocks. */
 export interface NewRow {
@@ -31,6 +32,9 @@ export class Databases {
   readonly rows: RowPropertyStore;
   /** Properties renamed, retyped, duplicated, moved and deleted. */
   readonly properties: PropertyChangeStore;
+  /** Views: tabs with their own filters, sorts and columns (#997). */
+  readonly views: DatabaseViewStore;
+  #viewListeners = new Set<(change: ViewsChange) => void>();
   #listeners = new Set<(change: DatabaseChange) => void>();
   #db: WorkspaceDb;
   #pages: PageStore;
@@ -51,6 +55,9 @@ export class Databases {
     };
     this.rows = new RowPropertyStore(db, changed, pages.rowHistory);
     this.properties = new PropertyChangeStore(db, changed);
+    this.views = new DatabaseViewStore(db, (change) => {
+      for (const listener of this.#viewListeners) listener(change);
+    });
     pages.onChange((change) => {
       if (change.kind !== 'values') return;
       changed({
@@ -109,6 +116,12 @@ export class Databases {
         return ids;
       }),
     );
+  }
+
+  /** Calls `listener` after views change. Returns an unsubscribe. */
+  onViewsChange(listener: (change: ViewsChange) => void): () => void {
+    this.#viewListeners.add(listener);
+    return () => this.#viewListeners.delete(listener);
   }
 
   /** Calls `listener` after every change. Returns an unsubscribe. */

@@ -67,8 +67,9 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `rename_page`           | A new title                                                                           |
 | `delete_page`           | A page and its subpages moved to the trash, restorable for 30 days                    |
 | `list_databases`        | Databases with ids and their numbers of rows and properties                           |
-| `get_database`          | A database's properties: name, type, options and id                                   |
-| `query_database`        | A database's rows with their values, filtered, sorted and a page at a time            |
+| `get_database`          | A database's properties (name, type, options and id) and its views                    |
+| `create_view`           | A view of a database saved with its filter, sorts and hidden columns                  |
+| `query_database`        | A database's rows with their values, filtered, sorted (or through a view), paged      |
 | `add_rows`              | Up to 50 rows added to a database, with values and Markdown, all or none              |
 | `update_rows`           | Titles and values of up to 100 rows of one database changed in one call, all or none  |
 | `add_property`          | A property added to a database, with its options or number format                     |

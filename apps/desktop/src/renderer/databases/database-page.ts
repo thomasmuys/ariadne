@@ -6,6 +6,7 @@ import { createPropertyBlock, type PropertyBlock } from './property-block.ts';
 import { rowCount, rowsOf } from './rows.ts';
 import { tableCommands } from './table/table-commands.ts';
 import { DatabaseTable } from './table/database-table.ts';
+import { viewCommands } from './views/view-commands.ts';
 
 /**
  * Commands on the property whose value has the block's tab stop (#934):
@@ -194,6 +195,7 @@ export function createDatabasePage(shell: Shell): DatabasePage {
       run: () => run(newRow()),
     },
     ...tableCommands(shell, table),
+    ...viewCommands(shell, table),
   );
 
   return {

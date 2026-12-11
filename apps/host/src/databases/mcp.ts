@@ -20,13 +20,9 @@ import { PageError } from '../page-rows.ts';
 import type { PageStore } from '../pages.ts';
 import type { Databases, NewRow } from './databases.ts';
 import { readFrontMatter } from './front-matter.ts';
-import {
-  QueryShape,
-  resolveQuery,
-  totalsText,
-  type QueryInput,
-} from './query-input.ts';
+import { QueryShape, totalsText, type QueryInput } from './query-input.ts';
 import { findProperty, type InputValue } from './row-input.ts';
+import { createViewTool, queryFor, viewLine } from './view-tools.ts';
 
 /*
  * Databases for agents and the assistant (#935): list and read them, query
@@ -165,6 +161,7 @@ export function registerDatabaseTools(
     addProperty,
     changeProperty,
     deleteProperty,
+    createViewTool,
   ]) {
     register(server, context);
   }
@@ -207,14 +204,16 @@ function getDatabase(
     {
       title: 'Get database',
       description:
-        'Read a database’s properties: each name, type, options and id, and how many rows it has. Read its rows with query_database. A row reads as a page with read_page, its properties as front matter at the top.',
+        'Read a database’s properties: each name, type, options and id, how many rows it has, and its views with what each shows. Read its rows with query_database. A row reads as a page with read_page, its properties as front matter at the top.',
       inputSchema: { id: PageId },
       annotations: { readOnlyHint: true },
     },
     guard(({ id }: { id: string }) => {
       const { properties, rows } = databases.table(id);
+      // Makes the first view if it has none, as opening the database would.
+      const views = databases.views.list(id);
       return text(
-        `# ${titleOf(id)}\n\n${rows.length} rows.\n\nProperties:\n${properties.map(describe).join('\n') || 'None yet; add one with add_property.'}`,
+        `# ${titleOf(id)}\n\n${rows.length} rows.\n\nProperties:\n${properties.map(describe).join('\n') || 'None yet; add one with add_property.'}\n\nViews:\n${views.map((view) => viewLine(view, properties)).join('\n')}`,
       );
     }),
   );
@@ -229,10 +228,11 @@ function queryDatabase(
     {
       title: 'Query database',
       description:
-        'Read a database’s rows with their values, a page at a time (25 by default, at most 100), as a view of it would show them. `filter` keeps rows passing its items joined with `and` or `or`; an item is a condition `{property, operator, value}` (a property’s name or id, or `title`) or a group `{join, conditions}`. Operators by type: text, URL, email, phone and title take is, is_not, contains, does_not_contain, starts_with, ends_with; number and ID is, is_not, greater_than, less_than, at_least, at_most; select and status is, is_not (an option’s name); multi-select contains, does_not_contain; checkbox is true or false; date, created and edited time is, before, after, on_or_before, on_or_after (a day as 2026-12-31, or today, tomorrow, yesterday, one_week_ago, one_week_from_now, one_month_ago, one_month_from_now) and is_within (past_week, past_month, past_year, next_week, next_month, next_year); created and edited by is, is_not (you, assistant or agent). Every type people set also takes is_empty and is_not_empty, without a value. `sorts` order by several properties, the first deciding first; empty values go last. `search` keeps rows with every word in their title or values. `calculate` totals the matching rows: count, empty, filled, percent_empty, percent_filled, unique, and for numbers sum, average, median, min, max, range, for dates min, max, range, for checkboxes checked, unchecked, percent_checked. The answer says the offset of the next page.',
+        'Read a database’s rows with their values, a page at a time (25 by default, at most 100), as a view of it would show them. `filter` keeps rows passing its items joined with `and` or `or`; an item is a condition `{property, operator, value}` (a property’s name or id, or `title`) or a group `{join, conditions}`. Operators by type: text, URL, email, phone and title take is, is_not, contains, does_not_contain, starts_with, ends_with; number and ID is, is_not, greater_than, less_than, at_least, at_most; select and status is, is_not (an option’s name); multi-select contains, does_not_contain; checkbox is true or false; date, created and edited time is, before, after, on_or_before, on_or_after (a day as 2026-12-31, or today, tomorrow, yesterday, one_week_ago, one_week_from_now, one_month_ago, one_month_from_now) and is_within (past_week, past_month, past_year, next_week, next_month, next_year); created and edited by is, is_not (you, assistant or agent). Every type people set also takes is_empty and is_not_empty, without a value. `sorts` order by several properties, the first deciding first; empty values go last. `search` keeps rows with every word in their title or values. `calculate` totals the matching rows: count, empty, filled, percent_empty, percent_filled, unique, and for numbers sum, average, median, min, max, range, for dates min, max, range, for checkboxes checked, unchecked, percent_checked. `view` (a view’s name or id) starts from that view’s filter and sorts; a filter or sorts given replace the view’s. The answer says the offset of the next page.',
       inputSchema: {
         id: PageId,
         ...QueryShape,
+        view: z.string().max(100).optional(),
         limit: z.number().int().min(1).max(100).optional(),
         offset: z.number().int().min(0).optional(),
       },
@@ -246,6 +246,7 @@ function queryDatabase(
         ...input
       }: QueryInput & {
         id: string;
+        view?: string | undefined;
         limit?: number | undefined;
         offset?: number | undefined;
       }) => {
@@ -253,7 +254,7 @@ function queryDatabase(
         const now = today();
         const found = queryRows(
           table,
-          resolveQuery(table.properties, input, now),
+          queryFor(databases, { id, properties: table.properties }, input, now),
           { now },
         );
         const totals = input.calculate
