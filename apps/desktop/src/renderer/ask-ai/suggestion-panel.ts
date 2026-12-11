@@ -19,7 +19,7 @@ export interface SuggestionPanel {
   progress(preview: Node): void;
   /**
    * Shows the whole suggestion and what can be done with it; Replace only
-   * while the text it is for is still there.
+   * while the text it is for is still there, and why not when it is gone.
    */
   ready(preview: Node, canReplace: boolean): void;
   /** Says why there is no suggestion. */
@@ -125,10 +125,16 @@ export function createSuggestionPanel(
     ready(node, canReplace) {
       status.textContent = 'Suggestion';
       show(node);
+      lay('ready', canReplace);
+      // Without the text, only Insert below is left: say so on screen (the
+      // alert reads it out too).
       announcer.textContent = canReplace
         ? 'Suggestion ready. Replace, insert below, try again or discard.'
-        : 'Suggestion ready. The selected text is gone: insert below, try again or discard.';
-      lay('ready', canReplace);
+        : '';
+      problem.textContent = canReplace
+        ? ''
+        : 'The selected text is gone. Insert the suggestion below instead.';
+      problem.hidden = canReplace;
     },
     failed(message) {
       status.textContent = 'No suggestion';

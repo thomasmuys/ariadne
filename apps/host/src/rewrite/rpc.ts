@@ -8,6 +8,7 @@ import {
   type HostContext,
   type HostFeature,
 } from '../host-feature.ts';
+import { projectIdentity } from '../identities/store.ts';
 import { storedMarkdown } from '../stored-markdown.ts';
 import { labelNames } from '../tasks/label-names.ts';
 import { contentUpdate } from './content.ts';
@@ -50,11 +51,11 @@ export function rewriteFeature({
     db,
     claude: claudeAccess(claude),
     ...(aiModel ? { model: aiModel } : {}),
-    signIn: (projectId) => {
-      const project = projects.list().find((p) => p.id === projectId);
-      const identity = identities.resolve(project?.identityId ?? null);
-      return connectionEnv(connections, identity.connections.claude);
-    },
+    signIn: (projectId) =>
+      connectionEnv(
+        connections,
+        projectIdentity(identities, projects, projectId).connections.claude,
+      ),
   });
   const rewriter = new Rewriter({
     ai,
@@ -82,7 +83,9 @@ export function rewriteFeature({
         );
         return { id: params.id };
       },
-      'rewrite.stop': ({ id }) => ({ stopped: rewriter.stop(id) }),
+      'rewrite.stop': ({ id }, connection) => ({
+        stopped: rewriter.stop(id, connection),
+      }),
     },
     disconnect: (connection) => rewriter.drop(connection),
     close: () => {

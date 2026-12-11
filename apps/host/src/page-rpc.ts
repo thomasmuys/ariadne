@@ -1,6 +1,6 @@
 import type { HostEvent, RpcMethodName } from '@ariadne/contracts';
 import type { Clients, HostContext, HostFeature } from './host-feature.ts';
-import { AI_ORIGIN, isAutomated } from './origins.ts';
+import { isAutomated, senderOf, TakenSuggestion } from './origins.ts';
 import type { PageStore } from './pages.ts';
 import type { RpcHandlers } from './rpc.ts';
 import type { TemplateService } from './templates.ts';
@@ -62,7 +62,8 @@ function tellClients(pages: PageStore, clients: Clients): void {
     clients.broadcast(
       event,
       (connection) =>
-        connection !== change.origin && connection.watching.has(change.id),
+        connection !== senderOf(change.origin) &&
+        connection.watching.has(change.id),
     );
   });
 }
@@ -107,7 +108,7 @@ function pageHandlers<C extends { watching: Set<string> }>(
         id,
         Buffer.from(update, 'base64'),
         // A suggestion the user took is the assistant's change in History.
-        by === 'ai' ? AI_ORIGIN : connection,
+        by === 'ai' ? new TakenSuggestion(connection) : connection,
       ),
     }),
     'pages.watch': ({ ids }, connection) => {

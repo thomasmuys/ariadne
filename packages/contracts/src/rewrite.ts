@@ -93,7 +93,7 @@ export const RewriteEvents = [
   z.object({
     type: z.literal('event'),
     event: z.literal('rewrite.progress'),
-    data: z.object({ id: RewriteId, content: z.string() }),
+    data: z.object({ id: RewriteId, content: YjsUpdate }),
   }),
   /**
    * The rewrite ended: the whole suggestion, or why there is none in words
@@ -104,7 +104,7 @@ export const RewriteEvents = [
     event: z.literal('rewrite.done'),
     data: z.object({
       id: RewriteId,
-      content: z.string().nullable(),
+      content: YjsUpdate.nullable(),
       error: z.string().nullable(),
     }),
   }),

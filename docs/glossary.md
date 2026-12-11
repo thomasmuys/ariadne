@@ -299,7 +299,15 @@ Claude Code sign-in or a local model, each with the same workspace tools. It sho
 in code) or in the **assistant panel**, the side panel beside a page, which
 sends the open page along with a question. The sidebar row and Ctrl+J open
 the panel beside a page and the view anywhere else.
-_Avoid_: Chat, Ask AI, AI panel, copilot
+_Avoid_: Chat, Ask AI (that rewrites selected text), AI panel, copilot
+
+**Ask AI**: Asking the assistant to rewrite text selected in a page or a
+task's description (improve, shorten, translate, or an instruction of your
+own), from the formatting toolbar or Ctrl+Shift+J. Its answer is a
+**suggestion** under the text that changes nothing until the user picks
+Replace or Insert below. `rewrite.*` in the host and contracts, `ask-ai` in
+the renderer.
+_Avoid_: Rewrite (in UI text), AI edit, inline chat
 
 **Search by meaning**: Search that finds pages and tasks close in meaning to
 the query, from a model that runs on this computer. Shown under Related.

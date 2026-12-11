@@ -327,4 +327,40 @@ describe('Ask AI', () => {
     expect(started()).toEqual([]);
     expect(document.querySelector('.rewrite-target')).toBeNull();
   });
+
+  it('offers Insert below when the text went before Replace', () => {
+    const editor = setup('<p>Teh cat sat.</p><p>End</p>');
+    select(editor, 'Teh cat sat.');
+    askAi.open(editor);
+    press(field(), 'Enter');
+    hear(
+      event('rewrite.done', {
+        id: lastId(),
+        content: content('<p>The cat sat.</p>'),
+        error: null,
+      }),
+    );
+    // The user deletes the marked text while the suggestion waits.
+    editor.commands.setTextSelection({ from: 1, to: 13 });
+    editor.commands.deleteSelection();
+    named('Replace').click();
+    expect(named('Replace').hidden).toBe(true);
+    expect(named('Insert below').hidden).toBe(false);
+    expect(panel().querySelector('[role="alert"]')?.textContent).toContain(
+      'Insert the suggestion below',
+    );
+    named('Insert below').click();
+    expect(panel().hidden).toBe(true);
+    expect(editor.getText()).toContain('The cat sat.');
+  });
+
+  it('closes on Esc in the text too', () => {
+    const editor = setup('<p>Teh cat sat</p>');
+    select(editor, 'cat');
+    askAi.open(editor);
+    press(field(), 'Enter');
+    press(editor.view.dom, 'Escape');
+    expect(calls.at(-1)?.method).toBe('rewrite.stop');
+    expect(panel().hidden).toBe(true);
+  });
 });

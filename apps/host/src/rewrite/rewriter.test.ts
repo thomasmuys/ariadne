@@ -85,14 +85,17 @@ describe('Rewriter', () => {
   it('ends with neither text nor error when stopped', async () => {
     const rewrites = rewriter(streaming(['a', 'b', 'c'], 100));
     const { listener, progress, done } = listening();
-    rewrites.start(request(), {}, listener);
+    const window = {};
+    rewrites.start(request(), window, listener);
     await vi.advanceTimersByTimeAsync(140);
     expect(progress).toEqual(['<a>']);
-    expect(rewrites.stop('a')).toBe(true);
+    // Only the window that started it can stop it.
+    expect(rewrites.stop('a', {})).toBe(false);
+    expect(rewrites.stop('a', window)).toBe(true);
     await vi.runAllTimersAsync();
     expect(await done).toEqual({ content: null, error: null });
     expect(progress).toEqual(['<a>']);
-    expect(rewrites.stop('a')).toBe(false);
+    expect(rewrites.stop('a', window)).toBe(false);
   });
 
   it('says why the model could not answer, in its own words when it has them', async () => {
@@ -158,6 +161,17 @@ describe('Rewriter', () => {
     await vi.runAllTimersAsync();
     rewrites.start(request({ id: 'c' }), {}, listener);
     await vi.runAllTimersAsync();
+  });
+
+  it("frees a stopped rewrite's place at once", () => {
+    const rewrites = rewriter(streaming(['x'], 100), 1);
+    const { listener } = listening();
+    const window = {};
+    rewrites.start(request({ id: 'a' }), window, listener);
+    rewrites.stop('a', window);
+    expect(() =>
+      rewrites.start(request({ id: 'b' }), window, listener),
+    ).not.toThrow();
   });
 
   it('stops what a client started when it leaves, and nothing else', async () => {

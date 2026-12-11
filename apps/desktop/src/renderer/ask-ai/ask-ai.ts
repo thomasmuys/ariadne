@@ -110,16 +110,13 @@ export function createAskAi(options: AskAiOptions): AskAi {
     const { from, to } = editor.state.selection;
     if (from === to || editor.isDestroyed) return;
     holdRewriteTarget(editor, { from, to });
-    // Leaving the page or task closes it all: nothing is left to apply to.
-    const gone = () => {
-      if (session?.editor === editor) end({ focus: false });
-    };
-    editor.on('destroy', gone);
-    editor.on('transaction', place);
-    session = newSession(editor, () => {
-      editor.off('destroy', gone);
-      editor.off('transaction', place);
+    const unfollow = follow(editor, {
+      place,
+      close: (focus) => {
+        if (session?.editor === editor) end({ focus });
+      },
     });
+    session = newSession(editor, unfollow);
     panel.hide();
     menu.show();
     place();
@@ -178,8 +175,8 @@ export function createAskAi(options: AskAiOptions): AskAi {
     const { editor, suggestion } = current;
     const content = suggestionContent(editor, fromBase64(suggestion));
     if (takeSuggestion(editor, content, mode)) end({ focus: true });
-    else
-      panel.failed('The selected text is gone. Insert the suggestion below.');
+    // The text went while the suggestion waited: it can still go below.
+    else panel.ready(previewOf(editor, suggestion), false);
   }
 
   /**
@@ -226,8 +223,7 @@ function heard(
   )
     return;
   const { editor } = current;
-  const preview = (update: string) =>
-    suggestionPreview(editor, suggestionContent(editor, fromBase64(update)));
+  const preview = (update: string) => previewOf(editor, update);
   if (event.event === 'rewrite.progress') {
     current.latest = event.data.content;
     panel.progress(preview(event.data.content));
@@ -305,5 +301,44 @@ function askedOf(
     selection: toBase64(selectionContent(editor, range)),
     ...textAround(editor, range, MAX_REWRITE_CONTEXT_CHARS),
     ...(draft ? { draft } : {}),
+  };
+}
+
+/** Suggestion `update` (base64) as `editor` would show it. */
+function previewOf(editor: Editor, update: string): Node {
+  return suggestionPreview(
+    editor,
+    suggestionContent(editor, fromBase64(update)),
+  );
+}
+
+/**
+ * Follows `editor` while Ask AI is open on it: places the menu and panel as
+ * it changes, closes them when it goes (the page or task closed, or another
+ * view hid it), and on Esc in the text. Returns what stops following.
+ */
+function follow(
+  editor: Editor,
+  { place, close }: { place(): void; close(focus: boolean): void },
+): () => void {
+  const gone = () => close(false);
+  // A view switch hides the editor without closing it: nothing on screen
+  // is left to apply the suggestion to.
+  const shown = new ResizeObserver(() => {
+    if (editor.view.dom.getClientRects().length === 0) close(false);
+  });
+  // Before the editor's own keys, which may take Esc for themselves.
+  const escape = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') close(true);
+  };
+  editor.on('destroy', gone);
+  editor.on('transaction', place);
+  shown.observe(editor.view.dom);
+  editor.view.dom.addEventListener('keydown', escape, true);
+  return () => {
+    editor.off('destroy', gone);
+    editor.off('transaction', place);
+    shown.disconnect();
+    editor.view.dom.removeEventListener('keydown', escape, true);
   };
 }

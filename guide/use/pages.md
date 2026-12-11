@@ -40,7 +40,7 @@ See [Keyboard shortcuts](/reference/shortcuts#writing-in-a-page) for every forma
 
 ## Rewrite with Ask AI
 
-Select some text in a page or a task's description and choose **Ask AI** on the toolbar, or press **Ctrl+Shift+J** (⌘⇧J on macOS). A menu opens under the text:
+Select some text in a page or a task's description and choose **Ask AI** on the toolbar, press **Ctrl+Shift+J** (⌘⇧J on macOS), or pick **Ask AI to rewrite the selected text** in Ctrl+K. A menu opens under the text:
 
 - **Improve writing**, **Fix spelling and grammar**, **Make shorter**, **Make longer** and **Simplify language**.
 - **Change tone…** to make it **Professional**, **Casual**, **Friendly** or **Confident**.
@@ -53,14 +53,16 @@ The suggestion streams in under your text, formatted as the page will show it. N
 
 ![A suggestion under the selected text, with Replace, Insert below, Try again and Discard](/shots/ask-ai.png)
 
-- **Replace** puts the suggestion in place of your text. **Ctrl+Z** takes it back in one step, and the page's [History](#history) shows it as the assistant's change.
+- **Replace** puts the suggestion in place of your text. **Ctrl+Z** takes it back in one step, and in a page, [History](#history) shows it as the assistant's change.
 - **Insert below** keeps your text and adds the suggestion after it.
 - **Try again** asks for another suggestion.
-- **Discard**, or **Esc**, closes it and leaves your text as it was.
+- **Discard**, or **Esc** (in the suggestion or in your text), closes it and leaves your text as it was.
+
+If you change or delete the marked text before you choose, **Replace** goes away and the suggestion can still go below.
 
 To change the suggestion, type what to change in **Tell the AI what to change…**, such as `warmer` or `one sentence`, and press Enter. **Stop** ends a suggestion early and keeps what was written so far.
 
-Ask AI uses the [AI model](/start/projects#choose-a-project-s-ai-model) of the page's or task's project and signs in as that project's [identity](/settings/ai#identities). Outside a project, or when the project has no model, it uses the default in [Settings › AI](/settings/ai). When the model can't answer (Claude Code isn't signed in, or the local model server isn't running), the suggestion says why. Leaving the page or task stops it.
+Ask AI uses the [AI model](/start/projects#choose-a-project-s-ai-model) of the page's or task's project and signs in as that project's [identity](/settings/ai#identities). Outside a project, or when the project has no model, it uses the default in [Settings › AI](/settings/ai). When the model can't answer (Claude Code isn't signed in, or the local model server isn't running), the suggestion says why. Leaving the page or task, or switching to another view, stops it.
 
 ## Find and replace
 

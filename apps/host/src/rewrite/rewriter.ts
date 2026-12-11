@@ -85,25 +85,37 @@ export class Rewriter {
     void this.#run({ request, markdown, draft, running, listener })
       // A listener that throws (a client gone mid-send) ends only this one.
       .catch(() => undefined)
-      .finally(() => this.#running.delete(request.id));
+      .finally(() => this.#halt(request.id, running));
   }
 
-  /** Stops rewrite `id`; false when it is not running. */
-  stop(id: string): boolean {
+  /**
+   * Stops rewrite `id` if `owner` started it; false when it is not running.
+   */
+  stop(id: string, owner: object): boolean {
     const running = this.#running.get(id);
-    running?.abort.abort();
-    return running !== undefined;
+    if (running?.owner !== owner) return false;
+    this.#halt(id, running);
+    return true;
   }
 
   /** Stops every rewrite `owner` started, as when its window closes. */
   drop(owner: object): void {
-    for (const running of this.#running.values())
-      if (running.owner === owner) running.abort.abort();
+    for (const [id, running] of this.#running)
+      if (running.owner === owner) this.#halt(id, running);
   }
 
   /** Stops every rewrite before the host stops. */
   close(): void {
-    for (const running of this.#running.values()) running.abort.abort();
+    for (const [id, running] of this.#running) this.#halt(id, running);
+  }
+
+  /**
+   * Stops `running` and frees its place at once, so a stopped rewrite still
+   * winding down never counts against `maxRunning`.
+   */
+  #halt(id: string, running: Running): void {
+    running.abort.abort();
+    if (this.#running.get(id) === running) this.#running.delete(id);
   }
 
   /** `content` as Markdown, refused when unreadable or too long. */

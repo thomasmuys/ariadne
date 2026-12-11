@@ -1,5 +1,5 @@
 // What clients hear of changes to the page tree, page contents and tasks.
-import type { Page, Task } from '@ariadne/contracts';
+import type { HostEvent, Page, PageVersion, Task } from '@ariadne/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { startHost, type RunningHost } from './server.ts';
@@ -15,8 +15,13 @@ afterEach(async () => {
 });
 
 /** Two clients of a fresh in-memory host. */
-async function twoClients() {
-  host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
+async function twoClients(versionPauseMs?: number) {
+  host = await startHost({
+    token: TOKEN,
+    databasePath: ':memory:',
+    port: 0,
+    ...(versionPauseMs ? { versionPauseMs } : {}),
+  });
   const writer = await connectClient(host.url, TOKEN);
   const reader = await connectClient(host.url, TOKEN);
   return { writer, reader };
@@ -107,6 +112,51 @@ describe('change events', () => {
       changed(2, 'done'),
       deleted,
     ]);
+    writer.socket.close();
+    reader.socket.close();
+  });
+
+  it("keeps a suggestion a window took as the assistant's change, without echoing it", async () => {
+    const { writer, reader } = await twoClients(20);
+    const page = result<Page>(await writer.call('pages.create'));
+    await reader.call('pages.watch', { ids: [page.id] });
+    await writer.call('pages.watch', { ids: [page.id] });
+    const doc = new Y.Doc();
+    const content = doc.getXmlFragment('content');
+    const send = (by?: 'ai') =>
+      writer.call('pages.update', {
+        id: page.id,
+        update: Buffer.from(Y.encodeStateAsUpdate(doc)).toString('base64'),
+        ...(by ? { by } : {}),
+      });
+    content.insert(0, [new Y.XmlText('Teh cat.')]);
+    result(await send());
+    const fromWriter = writer.events.length;
+    const fromReader = reader.events.length;
+    (content.get(0) as Y.XmlText).delete(0, 3);
+    (content.get(0) as Y.XmlText).insert(0, 'The');
+    result(await send('ai'));
+    await reader.call('health');
+    await writer.call('health');
+    // Other windows hear it as the assistant's; the one that took it, not at all.
+    const edits = (events: HostEvent[]) =>
+      events.filter((event) => event.event === 'page.updated');
+    expect(edits(reader.events.slice(fromReader))).toMatchObject([
+      { data: { id: page.id, by: 'ai' } },
+    ]);
+    expect(edits(writer.events.slice(fromWriter))).toEqual([]);
+    await expect
+      .poll(
+        async () =>
+          result<PageVersion[]>(
+            await writer.call('pages.history', { id: page.id }),
+          ).length,
+      )
+      .toBe(2);
+    const versions = result<PageVersion[]>(
+      await writer.call('pages.history', { id: page.id }),
+    );
+    expect(versions.map((version) => version.author)).toEqual(['ai', 'user']);
     writer.socket.close();
     reader.socket.close();
   });

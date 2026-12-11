@@ -17,6 +17,7 @@ import {
 } from '@ariadne/editor';
 import type * as Y from 'yjs';
 import { createAskAi } from './ask-ai/ask-ai.ts';
+import { addAskAiCommand } from './ask-ai/command.ts';
 import { createFormatBar } from './format-bar/format-bar.ts';
 import { lastAiChoice } from './project-ai.ts';
 import { createPageFind } from './page-find/page-find.ts';
@@ -110,11 +111,16 @@ export function createTaskChips(
       return { ai: project?.ai ?? lastAiChoice(localStorage), projectId };
     },
   });
-  // One toolbar over selected text, for the page and task descriptions.
-  const formatBar = createFormatBar(isMac(), {
-    open: (editor) => askAi.open(editor),
+  const asking = {
+    open: (editor: Editor) => askAi.open(editor),
     available: () => shell.connected,
-  });
+  };
+  addAskAiCommand(shell.commands, asking, () => [
+    descriptionEditor,
+    shell.current?.editor,
+  ]);
+  // One toolbar over selected text, for the page and task descriptions.
+  const formatBar = createFormatBar(isMac(), asking);
   // And one find bar (Ctrl+F) for both.
   const pageFind = createPageFind(isMac());
 

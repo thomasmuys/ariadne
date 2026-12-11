@@ -22,10 +22,30 @@ export class ActorOrigin {
 /** The user, acting through something other than their window (an undo). */
 export const USER_ORIGIN = new ActorOrigin({ kind: 'user' });
 
+/**
+ * Origin of an assistant's suggestion a window took (Ask AI's Replace): the
+ * assistant's change, sent by `connection`, which already has it.
+ */
+export class TakenSuggestion {
+  readonly connection: unknown;
+  constructor(connection: unknown) {
+    this.connection = connection;
+  }
+}
+
 /** True for changes the AI or an agent made, which editors let the user undo. */
 export function isAutomated(origin: unknown): boolean {
   if (origin instanceof ActorOrigin) return origin.actor.kind !== 'user';
-  return origin === AI_ORIGIN || origin === AGENT_ORIGIN;
+  return (
+    origin === AI_ORIGIN ||
+    origin === AGENT_ORIGIN ||
+    origin instanceof TakenSuggestion
+  );
+}
+
+/** The client a change from `origin` came from, which needs no echo of it. */
+export function senderOf(origin: unknown): unknown {
+  return origin instanceof TakenSuggestion ? origin.connection : origin;
 }
 
 const AUTHORS: Record<TaskActor['kind'], PageVersionAuthor> = {
@@ -37,7 +57,7 @@ const AUTHORS: Record<TaskActor['kind'], PageVersionAuthor> = {
 /** Who a page's history names for a change from `origin`. */
 export function authorOf(origin: unknown): PageVersionAuthor {
   if (origin instanceof ActorOrigin) return AUTHORS[origin.actor.kind];
-  if (origin === AI_ORIGIN) return 'ai';
+  if (origin === AI_ORIGIN || origin instanceof TakenSuggestion) return 'ai';
   if (origin === AGENT_ORIGIN) return 'agent';
   return 'user';
 }

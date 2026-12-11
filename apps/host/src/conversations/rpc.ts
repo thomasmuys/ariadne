@@ -2,6 +2,7 @@ import type { HostEvent, RpcMethodName } from '@ariadne/contracts';
 import { AiService } from '../ai/ai.ts';
 import { claudeAccess } from '../claude-code/claude-complete.ts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
+import { projectIdentity } from '../identities/store.ts';
 import { MailStore } from '../mail/store.ts';
 import { workspaceServer } from '../mcp.ts';
 import type { ProjectTextSearch } from '../project-files/mcp.ts';
@@ -68,13 +69,7 @@ export function conversationFeature(
     ai,
     tracker,
     connections,
-    identityOf: (projectId) => {
-      const project =
-        projectId === null
-          ? undefined
-          : projects.list().find((p) => p.id === projectId);
-      return identities.resolve(project?.identityId ?? null);
-    },
+    identityOf: (projectId) => projectIdentity(identities, projects, projectId),
     ...claude,
   });
   conversations.onChange((change) =>

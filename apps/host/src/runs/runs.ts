@@ -53,7 +53,7 @@ import { checkFolder, folderFor } from './folders/folders.ts';
 import { Sessions } from './session/session.ts';
 import type { Runs } from './tracker.ts';
 import type { AgentKeys } from '../agent-keys.ts';
-import type { IdentityStore } from '../identities/store.ts';
+import { projectIdentity, type IdentityStore } from '../identities/store.ts';
 import { runKey } from './run-key.ts';
 import {
   gitAsEnv,
@@ -532,11 +532,11 @@ export class AgentRuns {
   #assignIdentity(id: string): void {
     const row = this.#records.require(id);
     if (row.identityId !== null || row.sessionId !== null) return;
-    const project =
-      row.projectId === null
-        ? undefined
-        : this.#projects.list().find((p) => p.id === row.projectId);
-    const identity = this.#identities.resolve(project?.identityId ?? null);
+    const identity = projectIdentity(
+      this.#identities,
+      this.#projects,
+      row.projectId,
+    );
     const isDefault = identity.id === this.#identities.setup().defaultId;
     const connection = identityConnection(identity, row.harness);
     this.#records.update(id, {

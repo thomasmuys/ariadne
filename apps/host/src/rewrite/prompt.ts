@@ -1,5 +1,5 @@
 import type { RewriteAsk, RewriteTone } from '@ariadne/contracts';
-import { inside } from '../conversations/prompt.ts';
+import { inside } from '../ai/prompt-blocks.ts';
 
 /** What one rewrite asks the model, as `AiService.complete` takes it. */
 export interface RewritePrompt {
