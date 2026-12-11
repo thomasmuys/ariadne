@@ -10,27 +10,46 @@
 
 import { spawn } from 'node:child_process';
 import { constants, setPriority } from 'node:os';
+import { delimiter, join } from 'node:path';
 
 const BACKGROUND_PRIORITY = constants.priority.PRIORITY_BELOW_NORMAL;
 
+// The repository's tools first on PATH, also when run as `node scripts/check.mjs`
+// (Windows spells it `Path`).
+const PATH_KEY =
+  Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ??
+  'PATH';
+const ENV = {
+  ...process.env,
+  [PATH_KEY]: [
+    join(import.meta.dirname, '..', 'node_modules', '.bin'),
+    process.env[PATH_KEY],
+  ].join(delimiter),
+};
+
 // Lint runs as three processes, one per large program: each builds the types
-// of only the files it lints, so together they take a third of the time.
+// of only the files it lints, so the longest takes half the time of one run.
 const LINT = 'eslint --max-warnings 0';
 const OTHERS =
   '--ignore-pattern "apps/host/**" --ignore-pattern "apps/desktop/**"';
 
 /**
- * `[name, command, background]`. Background checks run at a lower priority:
- * the tests often wait on processes and sockets they start, and the other
- * checks use the cores meanwhile without slowing the tests down.
+ * `[name, command, background]`. The longest checks (the tests, typecheck
+ * and the two big lint runs) set the pace; the short ones run at a lower
+ * priority and fill the gaps, so they never hold the long ones back.
  */
-const CHECKS = process.argv.includes('--slow')
+const slow = process.argv.includes('--slow');
+
+/** What `pnpm check` may take on a four-core machine (#871). */
+const BUDGET_SECONDS = 150;
+
+const CHECKS = slow
   ? [['slow tests', 'vitest run --project=slow', false]]
   : [
       ['tests', 'vitest run --project=!slow', false],
-      ['typecheck', 'pnpm -r --parallel typecheck', true],
-      ['lint (host)', `${LINT} apps/host`, true],
-      ['lint (desktop)', `${LINT} apps/desktop`, true],
+      ['typecheck', 'pnpm -r --parallel typecheck', false],
+      ['lint (host)', `${LINT} apps/host`, false],
+      ['lint (desktop)', `${LINT} apps/desktop`, false],
       ['lint (the rest)', `${LINT} . ${OTHERS}`, true],
       [
         'import rules',
@@ -52,7 +71,8 @@ function run([name, command, background]) {
     const child = spawn(command, {
       shell: true,
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, FORCE_COLOR: process.stdout.isTTY ? '1' : '0' },
+      // Output goes through a pipe: keep colours only for a terminal.
+      env: process.stdout.isTTY ? { ...ENV, FORCE_COLOR: '1' } : ENV,
     });
     if (background && child.pid !== undefined) {
       // Children it starts from now on inherit this; a race lost costs only speed.
@@ -79,7 +99,8 @@ function report({ name, ok, seconds, output }) {
   const mark = ok ? 'ok    ' : 'FAILED';
   const text = output.toString().trimEnd();
   console.log(`\n── ${mark} ${name} (${seconds.toFixed(1)} s)`);
-  if (text && !ok) console.log(text);
+  // Passing output still shows, for warnings and noise worth fixing.
+  if (text) console.log(text);
 }
 
 const started = Date.now();
@@ -101,4 +122,8 @@ console.log(
     ? `\n${failed.length} of ${results.length} checks failed (${total} s): ${failed.map((r) => r.name).join(', ')}`
     : `\nAll ${results.length} checks passed (${total} s).`,
 );
+if (!slow && Number(total) > BUDGET_SECONDS)
+  console.log(
+    `pnpm check should take under ${BUDGET_SECONDS} s; see "Checks" in docs/engineering.md for where the time goes.`,
+  );
 process.exitCode = failed.length ? 1 : 0;

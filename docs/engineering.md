@@ -107,7 +107,7 @@ A feature plugs into the app from its own module and adds one line to each list;
 | tests          | Vitest, all but the slow suites (`pnpm test`).                                                                                                                                                                     |
 | guide          | The user guide builds and its links resolve (`pnpm guide:build`).                                                                                                                                                  |
 
-Lint runs as three processes, for the host, the desktop app and the rest, since each builds the types of only what it lints. The checks other than the tests run at a lower priority, so the tests, which wait on the processes and sockets they start, keep their pace.
+Lint runs as three processes, for the host, the desktop app and the rest, since each builds the types of only what it lints. The short checks run at a lower priority and fill the gaps left by the long ones (the tests, typecheck and the two big lint runs).
 
 `pnpm check:slow` runs the suites that build a big workspace (the speed check and the benchmark's seeding, `SLOW` in `vitest.config.ts`). CI runs it on every pull request as its own job beside the check. Run it yourself when you change what they cover: the host's hot paths (see [Speed](#speed)) or the benchmark.
 
