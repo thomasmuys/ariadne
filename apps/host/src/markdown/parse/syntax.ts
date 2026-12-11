@@ -1,5 +1,7 @@
 /* The line patterns the parser reads blocks by. */
 
+import { opensMath } from '../math.ts';
+
 export const LINE_BREAK = /\r\n?|\n|\u2028|\u2029/;
 export const FENCE = /^\s*(`{3,}|~{3,})(.*)$/;
 export const HEADING = /^(#{1,6})[ \t]+(.*)$/;
@@ -66,6 +68,7 @@ export function isColumnLine(line: string): boolean {
 export function startsBlock(line: string): boolean {
   return (
     FENCE.test(line) ||
+    opensMath(line) ||
     HEADING.test(line) ||
     ITEM.test(line) ||
     QUOTE.test(line) ||

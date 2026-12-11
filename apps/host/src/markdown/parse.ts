@@ -1,6 +1,7 @@
 import * as Y from 'yjs';
 import { artifactFromLine } from '../artifacts/markdown.ts';
 import { fileFromLine, type FileLookup } from '../files/markdown.ts';
+import { readMathBlock } from './math.ts';
 import { type LabelNames, tasksBlockFromLine } from './tasks-block.ts';
 import { webEmbedFromLine } from './web-embed.ts';
 import { type Budget, count } from './parse/budget.ts';
@@ -99,6 +100,7 @@ type Reader = (source: Source, i: number) => Read | undefined;
 /** In the order they are tried; a paragraph is the fallback. */
 const READERS: Reader[] = [
   codeBlock,
+  mathBlock,
   columns,
   heading,
   rule,
@@ -156,6 +158,12 @@ function codeBlock(source: Source, i: number): Read | undefined {
   if (language) element.setAttribute('language', language);
   if (code.length > 0) element.insert(0, [new Y.XmlText(code.join('\n'))]);
   return counted(source, element, end + 1);
+}
+
+/** A block equation between `$$` lines, or `$$…$$` on one line. */
+function mathBlock(source: Source, i: number): Read | undefined {
+  const read = readMathBlock(source.lines, i);
+  return read && counted(source, read.element, read.next);
 }
 
 /**

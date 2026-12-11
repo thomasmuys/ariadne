@@ -1,6 +1,8 @@
 import {
   MATCH_END,
   MATCH_START,
+  MATH_BLOCK_NODE,
+  MATH_INLINE_NODE,
   PAGE_CONTENT_FIELD,
   type PageSearchHit,
 } from '@ariadne/contracts';
@@ -9,8 +11,29 @@ import type { WorkspaceDb } from './db/index.ts';
 import { scopeTerms, type SearchScope } from './search-scope.ts';
 
 /** Bumped when the way page text is extracted changes, to rebuild bodies. */
-const BODY_INDEX_VERSION = '1';
+const BODY_INDEX_VERSION = '2';
 const BODY_INDEX_KEY = 'search.body_version';
+
+const MATH_NODES = new Set([MATH_BLOCK_NODE, MATH_INLINE_NODE]);
+
+/** Nodes that keep their text in attributes; search finds them by it. */
+const ATTRIBUTE_TEXT = new Set([...MATH_NODES, 'linkCard']);
+
+/** The searchable text of an equation (its TeX) or a link card. */
+function attributeText(node: Y.XmlElement): string {
+  if (MATH_NODES.has(node.nodeName)) {
+    const latex: unknown = node.getAttribute('latex');
+    return typeof latex === 'string' ? latex.trim() : '';
+  }
+  const parts = ['title', 'description', 'siteName']
+    .map((name): unknown => node.getAttribute(name))
+    .filter((value): value is string => typeof value === 'string' && !!value);
+  const url: unknown = node.getAttribute('url');
+  if (typeof url === 'string' && URL.canParse(url)) {
+    parts.push(new URL(url).hostname.replace(/^www\./, ''));
+  }
+  return parts.join(' ');
+}
 
 /** The plain text of a page, one line per block. */
 export function pageText(doc: Y.Doc): string {
@@ -25,18 +48,9 @@ export function pageText(doc: Y.Doc): string {
       if (line.trim()) lines.push(line);
       return;
     }
-    // Link cards keep their text in attributes; search finds them by it.
-    if (node instanceof Y.XmlElement && node.nodeName === 'linkCard') {
-      const parts = ['title', 'description', 'siteName']
-        .map((name): unknown => node.getAttribute(name))
-        .filter(
-          (value): value is string => typeof value === 'string' && !!value,
-        );
-      const url: unknown = node.getAttribute('url');
-      if (typeof url === 'string' && URL.canParse(url)) {
-        parts.push(new URL(url).hostname.replace(/^www\./, ''));
-      }
-      if (parts.length > 0) lines.push(parts.join(' '));
+    if (node instanceof Y.XmlElement && ATTRIBUTE_TEXT.has(node.nodeName)) {
+      const text = attributeText(node);
+      if (text) lines.push(text);
       return;
     }
     for (const child of node.toArray()) {

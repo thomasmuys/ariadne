@@ -131,6 +131,8 @@ const WRITING: readonly ShortcutEntry[] = [
   type('Add a heading, list, table and more', '/'),
   type('Link a page or conversation', '[['),
   type('Mention a task (or type its key and a space)', '/task'),
+  type('Inline equation, in TeX', '$x^2$'),
+  type('Block equation (then a space)', '$$'),
   press('Bold', 'Mod-b'),
   press('Italic', 'Mod-i'),
   press('Underline', 'Mod-u'),
@@ -147,6 +149,7 @@ const WRITING: readonly ShortcutEntry[] = [
   press('Quote', 'Mod-Shift-b'),
   press('Indent or outdent a list item', 'Tab', 'Shift-Tab'),
   press('Code block', 'Mod-Alt-c'),
+  press('Inline equation', 'Mod-Shift-e'),
   press('Line break within a block', 'Shift-Enter', 'Mod-Enter'),
   press(
     'Move the block up or down',
@@ -164,7 +167,7 @@ const WRITING: readonly ShortcutEntry[] = [
   press('Make a task from the selected text', 'Mod-Shift-Enter'),
   press('Comment on the selected text', 'Mod-Alt-m'),
   press('Open a link', 'Mod-Click'),
-  press('Open the selected page or task chip', 'Enter'),
+  press('Open the selected page, task chip or equation', 'Enter'),
 ];
 
 function tables(): ShortcutEntry[] {

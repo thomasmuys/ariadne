@@ -10,6 +10,7 @@ import {
   type WebFrameMain,
 } from 'electron';
 import { join } from 'node:path';
+import { frameMayOpen } from './diagram-frames.ts';
 import { allowEmbeddedViews } from './embedded-views.ts';
 import { openPdfLinks } from './files/pdf-links.ts';
 import { mailNavigation } from './mail/frame.ts';
@@ -247,10 +248,15 @@ export class AppWindows {
     // Artifacts and web embeds run in views of their own, locked down as
     // they attach.
     allowEmbeddedViews(window.webContents);
-    // A message's frame only ever shows messages: its web links open like
-    // any other, and mail links in the mail app.
+    // Frames hold none of the app's own files but the diagram frame. A
+    // message's frame only ever shows messages: its web links open like any
+    // other, and mail links in the mail app.
     window.webContents.on('will-frame-navigate', (event) => {
       if (event.isMainFrame) return;
+      if (!frameMayOpen(event.url, import.meta.dirname)) {
+        event.preventDefault();
+        return;
+      }
       let from: string | undefined;
       try {
         from = event.frame?.url;

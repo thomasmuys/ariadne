@@ -66,6 +66,8 @@ describe('readClip, article', () => {
       <p>- not a list, 1. not either</p>
       <p>2) nor this</p>
       <p>[a](ariadne:page/x) *b* _c_ \`d\` ~e~ &lt;details&gt; a|b \\</p>
+      <p>$$</p>
+      <p>echo $HOME/$PATH</p>
     </main>`);
     expect(article()).toBe(
       [
@@ -73,6 +75,8 @@ describe('readClip, article', () => {
         '\\- not a list, 1. not either',
         '2\\) nor this',
         '\\[a\\](ariadne:page/x) \\*b\\* \\_c\\_ \\`d\\` \\~e\\~ \\<details\\> a\\|b \\\\',
+        '\\$\\$',
+        'echo \\$HOME/\\$PATH',
       ].join('\n\n'),
     );
   });

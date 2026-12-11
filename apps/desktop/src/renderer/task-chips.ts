@@ -27,6 +27,7 @@ import { createTaskMenu, type TaskChoice } from './task-menu.ts';
 import { createTasksBlocks } from './tasks-block/tasks-blocks.ts';
 import { followList, withRows } from './list-changes.ts';
 import { boardOrder } from './task-moves.ts';
+import { renderDiagram } from './diagrams/diagram-renderer.ts';
 import { createPicker } from './picker/picker.ts';
 import { isCommentKey } from './comment-key.ts';
 import { latestAnswer, type Asked } from './latest-answer.ts';
@@ -56,6 +57,7 @@ export interface TaskChips {
     taskMenu: ReturnType<typeof createTaskMenu>;
     tasksBlocks: TasksBlocks;
     createPicker: typeof createPicker;
+    renderDiagram: typeof renderDiagram;
   };
   loadTasks(): Promise<void>;
   /** Takes a newer list of tasks (from the task view) over any on its way. */
@@ -380,7 +382,12 @@ export function createTaskChips(
   return {
     chipOptions,
     taskMenu,
-    pageOptions: { taskMenu, tasksBlocks: blocks.editor, createPicker },
+    pageOptions: {
+      taskMenu,
+      tasksBlocks: blocks.editor,
+      createPicker,
+      renderDiagram,
+    },
     loadTasks,
     takeTasks,
     takeChanged: (changed) =>
@@ -399,6 +406,7 @@ export function createTaskChips(
         ...options,
         ...chipOptions,
         createPicker,
+        renderDiagram,
         label: () => label,
       });
       if (comment) {

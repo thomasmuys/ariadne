@@ -14,6 +14,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { buildGuide } from './src/help/build-guide.ts';
@@ -98,6 +99,19 @@ const builds = [
     format: 'iife',
     target: 'chrome130',
   }),
+  // The frame Mermaid draws diagrams in, loaded by a window only when a
+  // page first shows one (renderer/diagrams/), so the app starts without
+  // its megabytes.
+  build({
+    entryPoints: ['src/renderer/diagrams/diagram-frame.ts'],
+    outfile: `${out}/diagram-frame.js`,
+    bundle: true,
+    minify: true,
+    platform: 'browser',
+    format: 'iife',
+    target: 'chrome130',
+    write: false,
+  }).then(({ outputFiles }) => writeDiagramFrame(outputFiles[0].text)),
   // One sheet for the main window: index.css lists the others in cascade
   // order, and loading them through @import at run time would make tools
   // that read the page's CSS (axe) fetch each one.
@@ -284,6 +298,28 @@ for (const file of readdirSync(join(inter, 'files'))) {
     copyFileSync(join(inter, 'files', file), `${out}/fonts/${file}`);
 }
 copyFileSync(join(inter, 'LICENSE'), `${out}/fonts/LICENSE-Inter.txt`);
+// KaTeX's sheet and fonts for equations in pages, from the app's own files
+// like Inter. Each window that shows pages links katex.css. Only the woff2
+// fonts are copied, and the sheet asks for nothing else.
+const katex = packageRoot(createRequire(import.meta.url), 'katex');
+mkdirSync(`${out}/fonts/katex`, { recursive: true });
+for (const file of readdirSync(join(katex, 'dist', 'fonts'))) {
+  if (file.endsWith('.woff2'))
+    copyFileSync(
+      join(katex, 'dist', 'fonts', file),
+      `${out}/fonts/katex/${file}`,
+    );
+}
+copyFileSync(join(katex, 'LICENSE'), `${out}/fonts/LICENSE-KaTeX.txt`);
+writeFileSync(
+  `${out}/katex.css`,
+  readFileSync(join(katex, 'dist', 'katex.min.css'), 'utf8')
+    .replace(
+      /,url\(fonts\/[\w-]+\.(?:woff|ttf)\) format\("(?:woff|truetype)"\)/g,
+      '',
+    )
+    .replaceAll('url(fonts/', 'url(fonts/katex/'),
+);
 // The icons are copied into the code (THIRD-PARTY-NOTICES.md): their licence
 // goes along.
 copyFileSync('licenses/LICENSE-Lucide.txt', `${out}/LICENSE-Lucide.txt`);
@@ -316,4 +352,19 @@ for (const [name, file] of [
 // The window icon (see app-windows.ts); packaging reads icon/ directly.
 for (const file of ['icon.ico', 'icon.png']) {
   copyFileSync(`icon/${file}`, `${out}/${file}`);
+}
+
+/**
+ * The diagram frame's page with its script inside it: the frame is
+ * sandboxed (an opaque origin, in a process of its own), which may not load
+ * a script from a file, so its policy allows this one script by its hash.
+ */
+function writeDiagramFrame(script) {
+  if (/<\/script/i.test(script))
+    throw new Error('diagram-frame.js ends its script tag');
+  const hash = createHash('sha256').update(script).digest('base64');
+  const page = readFileSync('src/renderer/diagrams/diagram-frame.html', 'utf8')
+    .replace("'SCRIPT_HASH'", `'sha256-${hash}'`)
+    .replace('<script></script>', () => `<script>${script}</script>`);
+  writeFileSync(`${out}/diagram-frame.html`, page);
 }

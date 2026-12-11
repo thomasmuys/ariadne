@@ -1,3 +1,4 @@
+import { DIAGRAM_LANGUAGE, MATH_BLOCK_NODE } from '@ariadne/contracts';
 import { Extension, type Editor, type Range } from '@tiptap/core';
 import {
   dismissSuggest,
@@ -7,6 +8,7 @@ import {
   type SuggestMenu,
 } from './suggest.ts';
 import type { PageEditorOptions } from './editor-options.ts';
+import { blockInPlace, insertInlineMath } from './math.ts';
 
 /** A block the slash menu can make. */
 export type SlashCommandId =
@@ -20,6 +22,9 @@ export type SlashCommandId =
   | 'quote'
   | 'divider'
   | 'code'
+  | 'math'
+  | 'inlineMath'
+  | 'diagram'
   | 'table'
   | 'callout'
   | 'toggle'
@@ -104,6 +109,24 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     title: 'Code',
     hint: 'Code with highlighting',
     keywords: ['codeblock', 'pre', 'snippet', 'syntax'],
+  },
+  {
+    id: 'math',
+    title: 'Block equation',
+    hint: 'Math on its own line, in TeX',
+    keywords: ['math', 'equation', 'formula', 'latex', 'tex', 'katex'],
+  },
+  {
+    id: 'inlineMath',
+    title: 'Inline equation',
+    hint: 'Math inside a line of text',
+    keywords: ['math', 'equation', 'formula', 'latex', 'tex', 'katex'],
+  },
+  {
+    id: 'diagram',
+    title: 'Diagram',
+    hint: 'Flowchart or other Mermaid diagram',
+    keywords: ['mermaid', 'flowchart', 'chart', 'graph', 'sequence', 'state'],
   },
   {
     id: 'table',
@@ -322,7 +345,7 @@ export function applyBlockCommand(
   // A block that can't go here (a heading inside a list item) leaves the
   // typed text alone rather than deleting it and doing nothing.
   // Table cells hold plain paragraphs, as in a Markdown table.
-  if (inTable(editor) && id !== 'text') return false;
+  if (inTable(editor) && id !== 'text' && id !== 'inlineMath') return false;
   const tryChain = () => editor.can().chain().deleteRange(range);
   const fits: Record<string, () => boolean> = {
     text: () => editor.isActive('paragraph') || tryChain().setParagraph().run(),
@@ -333,6 +356,8 @@ export function applyBlockCommand(
       editor.isActive('blockquote') || tryChain().setBlockquote().run(),
     divider: () => tryChain().setHorizontalRule().run(),
     code: () => tryChain().setCodeBlock().run(),
+    diagram: () =>
+      tryChain().setCodeBlock({ language: DIAGRAM_LANGUAGE }).run(),
     table: () => tryChain().insertTable(TABLE).run(),
     callout: () => tryChain().setCallout().run(),
     toggle: () => tryChain().setDetails().run(),
@@ -370,6 +395,14 @@ export function applyBlockCommand(
       return chain.setHorizontalRule().run();
     case 'code':
       return chain.setCodeBlock().run();
+    case 'diagram':
+      return chain.setCodeBlock({ language: DIAGRAM_LANGUAGE }).run();
+    case 'math': {
+      const type = editor.schema.nodes[MATH_BLOCK_NODE];
+      return !!type && chain.command(({ tr }) => blockInPlace(tr, type)).run();
+    }
+    case 'inlineMath':
+      return chain.run() && insertInlineMath(editor);
     case 'table':
       return chain.insertTable(TABLE).run();
     case 'callout':
