@@ -1,8 +1,6 @@
 import type { RpcMethodName } from '@ariadne/contracts';
-import { AddedConnections } from '../ai/added-connections.ts';
 import { AiService } from '../ai/ai.ts';
 import { connectionEnv } from '../ai/sign-in-folder.ts';
-import { IdentityStore } from '../identities/store.ts';
 import { claudeAccess } from '../claude-code/claude-complete.ts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
 import { MailAssistant } from './assistant.ts';
@@ -24,10 +22,8 @@ export function mailFeature({
   clients,
   aiModel,
   claude,
-  dataFolder,
 }: HostContext): HostFeature<MailMethod> {
-  const connections = new AddedConnections({ db, dataFolder });
-  const identities = new IdentityStore({ db, connections });
+  const { connections, identities } = workspace;
   const changed = () =>
     clients.broadcast({
       type: 'event',

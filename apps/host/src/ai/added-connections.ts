@@ -18,6 +18,9 @@ import { RpcError } from '../rpc.ts';
  * kept in `ai_connections`. A folder Ariadne makes lives in its data folder
  * (`connections/<id>`), readable by the user only; a folder the user points
  * at is theirs and is never deleted.
+ *
+ * Build it only through `openWorkspace`: features must share the one
+ * store, or a second one misses connections being removed.
  */
 
 /** Longest a check of a folder the user typed may take (a network share). */
@@ -25,17 +28,16 @@ const FOLDER_CHECK_MS = 5_000;
 
 type Row = typeof aiConnections.$inferSelect;
 
-/**
- * Connections being removed, per workspace: gone for every finder (runs,
- * replies, conversations) from the moment removal starts, so nothing starts
- * on a folder that is about to be signed out and deleted.
- */
-const removing = new WeakMap<WorkspaceDb, Set<string>>();
-
 export class AddedConnections {
   readonly #db: WorkspaceDb;
   readonly #dataFolder: string | undefined;
   readonly #now: () => Date;
+  /**
+   * Connections being removed: gone for every finder (runs, replies,
+   * conversations share this one store) from the moment removal starts, so
+   * nothing starts on a folder that is about to be signed out and deleted.
+   */
+  readonly #removing = new Set<string>();
 
   constructor({
     db,
@@ -154,12 +156,6 @@ export class AddedConnections {
     } finally {
       this.#removing.delete(id);
     }
-  }
-
-  get #removing(): Set<string> {
-    let ids = removing.get(this.#db);
-    if (!ids) removing.set(this.#db, (ids = new Set()));
-    return ids;
   }
 
   #require(id: string): AddedConnection {

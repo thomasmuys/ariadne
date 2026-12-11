@@ -11,8 +11,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { WorkspaceDb } from '../db/index.ts';
 import { agentRuns, workspaceMeta } from '../db/schema.ts';
 import { RpcError } from '../rpc.ts';
-import { AddedConnections } from './added-connections.ts';
-import { IdentityStore } from '../identities/store.ts';
+import type { IdentityStore } from '../identities/store.ts';
 import { signInFolderEnv } from './sign-in-folder.ts';
 import { runSignOut, SIGN_OUT_ARGS, SignIns } from './sign-ins.ts';
 import { acpAccess } from '../acp/acp-access.ts';
@@ -99,7 +98,7 @@ export function connectionFeature({
   db,
   clients,
   claude,
-  dataFolder,
+  workspace,
 }: HostContext): HostFeature<
   Exclude<
     Extract<RpcMethodName, `connections.${string}`>,
@@ -107,8 +106,7 @@ export function connectionFeature({
   >
 > {
   const names = new ConnectionNameStore(db);
-  const added = new AddedConnections({ db, dataFolder });
-  const identities = new IdentityStore({ db, connections: added });
+  const { connections: added, identities } = workspace;
   const access: ConnectionAccess = {
     claude: claudeAccess(claude),
     codex: codexAccess(),

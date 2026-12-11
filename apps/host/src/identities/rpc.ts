@@ -1,8 +1,6 @@
 import type { IdentitySetup, RpcMethodName } from '@ariadne/contracts';
-import { AddedConnections } from '../ai/added-connections.ts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
 import { GitHubSignIns } from './github-sign-in.ts';
-import { IdentityStore } from './store.ts';
 import { suggestIdentity } from './suggest.ts';
 
 type IdentityMethod = Extract<RpcMethodName, `identities.${string}`>;
@@ -14,14 +12,10 @@ type IdentityMethod = Extract<RpcMethodName, `identities.${string}`>;
  */
 export function identityFeature({
   db,
-  workspace: { projects },
+  workspace: { projects, identities: store },
   clients,
   dataFolder,
 }: HostContext): HostFeature<IdentityMethod> {
-  const store = new IdentityStore({
-    db,
-    connections: new AddedConnections({ db, dataFolder }),
-  });
   /** The identities as they are now, told to every client but `connection`. */
   const changed = (setup: IdentitySetup, connection: unknown) => {
     clients.broadcast(
