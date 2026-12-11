@@ -122,16 +122,21 @@ export function createReport() {
   };
 }
 
+/** What a report runs on. */
+function thisMachine() {
+  return {
+    platform: `${os.platform()} ${os.release()}`,
+    cpus: `${os.cpus().length} × ${os.cpus()[0]?.model ?? 'unknown'}`,
+    memoryGb: Math.round(os.totalmem() / 1024 ** 3),
+  };
+}
+
 /** The report as kept in a file, with what it ran on. */
 export function reportFile({ results, sizes, seedSeconds, commit }) {
   return {
     date: new Date().toISOString(),
     commit,
-    machine: {
-      platform: `${os.platform()} ${os.release()}`,
-      cpus: `${os.cpus().length} × ${os.cpus()[0]?.model ?? 'unknown'}`,
-      memoryGb: Math.round(os.totalmem() / 1024 ** 3),
-    },
+    machine: thisMachine(),
     sizes,
     seedSeconds,
     results,
@@ -140,11 +145,43 @@ export function reportFile({ results, sizes, seedSeconds, commit }) {
 
 /**
  * Lines comparing `results` with an earlier report: what got more than
- * `SLOWER_BY` worse, and budgets that passed before and miss now.
+ * `SLOWER_BY` worse, and budgets that passed before and miss now. Its
+ * `caveats` say what besides the code differs between the two runs.
  */
 export function compare(results, earlierPath) {
   const earlier = JSON.parse(fs.readFileSync(earlierPath, 'utf8'));
-  return { file: earlierPath, ...differences(results, earlier) };
+  return {
+    file: earlierPath,
+    ...differences(results, earlier),
+    caveats: caveats(results, earlier, thisMachine()),
+  };
+}
+
+/**
+ * What makes two runs unlike besides the code (#870): another machine
+ * (cloud machines of the same size differed by half), or the first
+ * read of the linked folders running during one run's tours and not the
+ * other's, which makes everything timed meanwhile slower.
+ */
+export function caveats(results, earlier, machine) {
+  const lines = [];
+  const then = earlier.machine;
+  if (
+    then &&
+    (then.cpus !== machine.cpus || then.memoryGb !== machine.memoryGb)
+  ) {
+    lines.push(
+      `another machine: ${then.cpus}, ${then.memoryGb} GB then; ${machine.cpus}, ${machine.memoryGb} GB now. Run both commits here before calling anything slower.`,
+    );
+  }
+  const reading = (list) =>
+    list.some((result) => result.id === 'files.readAtToursEnd');
+  if (reading(results) !== reading(earlier.results)) {
+    lines.push(
+      `the first read of the linked folders ran during ${reading(results) ? 'these tours only' : 'the earlier tours only'}: what is timed meanwhile is slower then.`,
+    );
+  }
+  return lines;
 }
 
 /** Days back the report to compare with should be, when there is one. */
