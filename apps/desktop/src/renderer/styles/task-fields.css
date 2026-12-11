@@ -261,9 +261,11 @@ button.task-labels:focus-visible {
   max-width: 100%;
 }
 
+/* Raised on its column's well, with a hairline edge (#926). */
 .task-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--raised);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--elevation-1);
 }
 
 .task-card button.task-card-open {
@@ -272,7 +274,7 @@ button.task-labels:focus-visible {
 }
 
 .task-card:hover {
-  border-color: var(--text-2);
+  border-color: var(--border);
 }
 
 .task-detail-fields {

@@ -98,7 +98,7 @@ export function createTaskTableView(
       return row;
     },
     // A one-line row of `.task-table` in task-table.css, as drawn.
-    rowHeight: 33,
+    rowHeight: 40,
   });
 
   /** Done and all tasks inside each task, counted once per task list. */

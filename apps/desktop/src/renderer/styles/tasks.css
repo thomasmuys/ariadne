@@ -14,11 +14,58 @@ main[data-view='tasks'] > #empty {
   width: 100%;
 }
 
+/* Edge to edge (#926): while the tasks show, the view drops its side margins
+   so the list's rows and group bands, the table and the toolbar's hairline
+   run the panel's full width; everything else keeps the view's padding. */
+#tasks {
+  --view-inline: var(--space-6);
+}
+
+@media (width < 900px) {
+  #tasks {
+    --view-inline: var(--space-4);
+  }
+}
+
+#tasks:has(> .task-list:not([hidden])) {
+  max-width: none;
+  padding-inline: 0;
+}
+
+.task-list
+  > :not(.task-sections, .task-table-wrap, .task-bulk-bar, .visually-hidden) {
+  padding-inline: var(--view-inline);
+}
+
+.task-list > .task-bulk-bar {
+  margin-inline: var(--view-inline);
+}
+
+/* The toolbar ends on a hairline across the panel, like the saved views. */
+.task-list > .view-toolbar {
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.task-list > .new-task-box {
+  margin-bottom: var(--space-3);
+}
+
+.task-sections {
+  border-top: 1px solid var(--hairline);
+}
+
+/* A status group is a band on --sunken, a hairline under it. */
+.task-status > .task-group-head {
+  min-height: 36px;
+  padding-inline: var(--view-inline) calc(var(--view-inline) - var(--space-2));
+  border-bottom: 1px solid var(--hairline);
+  background: var(--sunken);
+}
+
 .task-status h2 {
-  margin: 24px 0 4px;
   font-size: var(--text-sm);
   font-weight: 600;
-  color: var(--text-2);
 }
 
 .task-status ul {
@@ -27,18 +74,22 @@ main[data-view='tasks'] > #empty {
   list-style: none;
 }
 
+/* Rows run the panel's width, 40 px high, a hairline under each. The row
+   draws its own border, so the virtual list's measure includes it. */
 .task {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 4px 6px;
-  border-radius: var(--radius);
+  min-height: 40px;
+  padding: 2px calc(var(--view-inline) - var(--space-2)) 2px
+    calc(var(--view-inline) - 3px);
+  border-bottom: 1px solid var(--hairline);
 }
 
 .task:hover,
 .task:focus-within {
-  background: var(--canvas);
+  background: var(--hover);
 }
 
 .task-key {
@@ -163,13 +214,14 @@ button.task-open:focus-visible {
   overflow-x: auto;
 }
 
+/* A column is a soft well on --sunken; its cards sit raised on it. */
 .task-column {
   display: flex;
   flex-direction: column;
   min-height: 50vh;
   padding: 8px;
-  background: var(--canvas);
-  border-radius: var(--radius);
+  background: var(--sunken);
+  border-radius: var(--radius-lg);
 }
 
 .task-column h2 {
@@ -214,10 +266,6 @@ button.task-card-open {
 
 .task-card-title {
   min-width: 0;
-}
-
-button.task-card-open:hover {
-  border-color: var(--text-2);
 }
 
 button.task-card-open:focus-visible {

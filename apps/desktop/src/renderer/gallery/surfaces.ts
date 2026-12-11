@@ -10,6 +10,7 @@ import { modalDialog, setOthersInert } from '../modal.ts';
 import { fillNavRow } from '../nav-row.ts';
 import { createTipCard } from '../tips/tip-card.ts';
 import { createPanelHead, createViewHead } from '../view-head.ts';
+import { listSamples } from './list-samples.ts';
 import { sampleEvent } from './sample-event.ts';
 import { type GallerySection, specimen, specimenRow } from './specimen.ts';
 import { taskSamples } from './task-samples.ts';
@@ -230,6 +231,7 @@ function rowRows(): HTMLElement[] {
       specimen('Icon button in a row', iconButton('more', 'More actions')),
     ),
     specimenRow('Task rows', ...taskRows),
+    specimenRow('Mail and run rows', ...listSamples()),
     specimenRow('Board cards', ...cards),
   ];
 }
