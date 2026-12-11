@@ -45,7 +45,7 @@ import { handleOpenLinks, type OpenLink } from './open-links.ts';
 import { outsideLinkOpener } from './outside-links.ts';
 import { setUpSitePermissions, type FoundTab } from './permission-setup.ts';
 import { setUpProfiles, type OnDownload } from './profile-sessions.ts';
-import { MAX_PINNED_FILE_CHARS, type PinStore } from './tab-pins.ts';
+import { setUpTabSession } from './session-files.ts';
 import { pageSeen } from './visits.ts';
 import { WindowTabs } from './window-tabs.ts';
 import { ZoomStore } from './zoom.ts';
@@ -131,6 +131,9 @@ export function setUpBrowserTabs(
     },
   );
   const extensions = setUpExtensions({ windows, tabsOfWindow }, profiles);
+  const sessionStore = setUpTabSession(windows, (profile) =>
+    profiles().check(profile),
+  );
 
   function tabsOf(event: IpcMainInvokeEvent): WindowTabs {
     const window = BrowserWindow.fromWebContents(event.sender);
@@ -167,10 +170,12 @@ export function setUpBrowserTabs(
       }),
       zoom: zoomStore(),
       agentProfile: (asked) => profiles().agentProfile(asked),
-      pins: pinStore((profile) => profiles().check(profile)),
+      session: sessionStore(),
       onPage: (tab, navigated) => recordVisit(client, pageSeen(tab, navigated)),
     });
     tabs.set(window, created);
+    // Before its pages close with it: they hold the tabs' Back and Forward.
+    window.on('close', () => created.keepSession());
     window.once('closed', () => {
       tabs.delete(window);
       created.dispose();
@@ -193,15 +198,7 @@ export function setUpBrowserTabs(
     return tabsOf(event).clip(request.id, request.mode);
   });
 
-  const agentWindows: AgentWindows = {
-    list: () =>
-      [...tabs].map(([window, own]) => ({ id: window.id, tabs: own })),
-    target() {
-      const window = windows.focusedOrFirst();
-      return window && { id: window.id, tabs: tabsOfWindow(window) };
-    },
-  };
-  serveAgents(client, agentWindows);
+  serveAgents(client, agentWindows(windows, tabs, tabsOfWindow));
   const openLink = handleOpenLinks(windows, tabsOfWindow);
   handleDefaultBrowser(windows);
   handleBookmarkImport(windows, client);
@@ -273,21 +270,20 @@ function lazyZoomStore(): () => ZoomStore {
 }
 
 /**
- * Pinned tabs, kept in a file for the next start; made once the app is
- * ready. `check` throws for a profile that no longer exists.
+ * The windows agents' tabs open in: every window with tabs to list, and the
+ * focused one, else the first, to open in.
  */
-function pinStore(check: (profile: string) => void): PinStore {
-  const file = join(app.getPath('userData'), 'browser-pinned-tabs.json');
+function agentWindows(
+  windows: AppWindows,
+  tabs: ReadonlyMap<BrowserWindow, WindowTabs>,
+  tabsOfWindow: (window: BrowserWindow) => WindowTabs,
+): AgentWindows {
   return {
-    load: () => readJsonFile(file, MAX_PINNED_FILE_CHARS),
-    save: (data) => writeJsonFile(file, data),
-    known(profile) {
-      try {
-        check(profile);
-        return true;
-      } catch {
-        return false;
-      }
+    list: () =>
+      [...tabs].map(([window, own]) => ({ id: window.id, tabs: own })),
+    target() {
+      const window = windows.focusedOrFirst();
+      return window && { id: window.id, tabs: tabsOfWindow(window) };
     },
   };
 }

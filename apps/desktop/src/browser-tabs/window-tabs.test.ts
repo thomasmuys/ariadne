@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { FakeContents } from './test-fixtures/fake-page.ts';
 import { BOUNDS, mac, setUp } from './test-fixtures/window-tabs-setup.ts';
 import { AGENT_PROFILE_ID } from './profiles.ts';
-import type { PinStore } from './tab-pins.ts';
 
 describe('WindowTabs', () => {
   it('loads a typed address in a hidden view, shown once placed', () => {
@@ -341,50 +340,6 @@ describe('WindowTabs', () => {
     expect(t.menus[0]!.template.map((each) => each.label)).toEqual([
       'Close tab',
     ]);
-  });
-
-  it('keeps pinned tabs for the next window, in their profile', () => {
-    let saved: unknown = {
-      tabs: [
-        { url: 'https://mail.example/', profile: 'p-work' },
-        { url: 'https://gone.example/', profile: 'p-gone' },
-        { url: 'javascript:alert(1)', profile: 'personal' },
-      ],
-    };
-    const save = vi.fn((data: unknown) => (saved = data));
-    const store: PinStore = {
-      load: () => saved,
-      save,
-      known: (profile) => profile !== 'p-gone',
-    };
-    const t = setUp(undefined, store);
-    t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
-    expect(t.state().tabs).toMatchObject([
-      { url: 'https://mail.example/', profile: 'p-work', pinned: true },
-    ]);
-    expect(t.views[0]!.webContents.loads).toEqual(['https://mail.example/']);
-    expect(t.views[0]!.webContents.calls).not.toContain('focus');
-    t.tabs.act({ type: 'open', text: 'news.example', profile: 'personal' });
-    const news = t.state().activeId!;
-    t.tabs.act({ type: 'tab-menu', id: news });
-    (t.menus[0]!.template[0]!.click as () => void)();
-    expect(saved).toEqual({
-      tabs: [
-        { url: 'https://mail.example/', profile: 'p-work' },
-        { url: 'https://news.example/', profile: 'personal' },
-      ],
-    });
-    // Saved only when the pinned tabs change.
-    const saves = save.mock.calls.length;
-    t.tabs.act({ type: 'select', id: t.state().tabs[0]!.id });
-    expect(save).toHaveBeenCalledTimes(saves);
-    t.tabs.closeProfile('p-work');
-    expect(saved).toEqual({
-      tabs: [{ url: 'https://news.example/', profile: 'personal' }],
-    });
-    // A window closing keeps them.
-    t.tabs.dispose();
-    expect(save).toHaveBeenCalledTimes(saves + 1);
   });
 
   it('reopens closed tabs, last first, in their profile, place and history', () => {

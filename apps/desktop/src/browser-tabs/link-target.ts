@@ -1,4 +1,4 @@
-import { readJsonFile, writeJsonFile } from '../json-file.ts';
+import { ChoiceFile } from './choice-file.ts';
 
 /**
  * Where web links clicked in Ariadne open (Settings › Browser): a new tab of
@@ -16,28 +16,13 @@ export const isLinkTarget = (value: unknown): value is LinkTarget =>
  * The chosen link target, kept as JSON in the app's data folder and read
  * once. A missing or unreadable file means the default.
  */
-export class LinkTargetStore {
-  readonly #file: string;
-  #target: LinkTarget | undefined;
-
+export class LinkTargetStore extends ChoiceFile<LinkTarget> {
   constructor(file: string) {
-    this.#file = file;
-  }
-
-  get(): LinkTarget {
-    if (this.#target) return this.#target;
-    const data = readJsonFile(this.#file);
-    const target =
-      typeof data === 'object' && data !== null
-        ? (data as { target?: unknown }).target
-        : undefined;
-    this.#target = isLinkTarget(target) ? target : DEFAULT_LINK_TARGET;
-    return this.#target;
-  }
-
-  /** Takes effect at once; throws when it could not be saved for next time. */
-  set(target: LinkTarget): void {
-    this.#target = target;
-    writeJsonFile(this.#file, { target });
+    super({
+      file,
+      key: 'target',
+      is: isLinkTarget,
+      fallback: DEFAULT_LINK_TARGET,
+    });
   }
 }
