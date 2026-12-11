@@ -75,8 +75,14 @@ export function createVirtualList<T>(
   let span: Span = { start: 0, end: 0 };
   /** A row `reveal` draws before it is scrolled to. */
   let revealing: string | undefined;
+  /** Draws so far, so a `follow` waiting for a frame knows if one came first. */
+  let drawCount = 0;
   /** `heights()` until rows are measured again or the items change. */
   let cachedHeights: number[] | undefined;
+  /** Each measured row's own height, to tell when one changed. */
+  const offsets = new Map<string, number>();
+  /** The list's height at its last resize: 0 while hidden. */
+  let lastHeight: number | undefined;
 
   const virtual = () => items.length > DRAW_ALL_UP_TO;
 
@@ -124,46 +130,23 @@ export function createVirtualList<T>(
    * `fresh`, and never moved: moving a node drops its focus.
    */
   function draw(fresh: boolean): void {
+    drawCount += 1;
     const rowHeights = heights();
     span = spanInView(rowHeights);
     const next = new Map<string, HTMLElement>();
-    /** Rows built by this draw: only they need measuring. */
-    const built = new Map<string, HTMLElement>();
     const nodes = segments(rowHeights, span, keptRows()).map((segment) => {
       if (segment.kind === 'gap') return gap(segment.height);
       const key = keys[segment.index]!;
       let row = fresh ? undefined : drawn.get(key);
-      if (!row) {
-        row = options.render(items[segment.index]!, segment.index);
-        built.set(key, row);
-      }
+      row ??= options.render(items[segment.index]!, segment.index);
       next.set(key, row);
       return row;
     });
-    // New rows go where the old ones stood, and the old ones leave after.
-    // Removing a focused row fires its blur at once; a handler that reads
-    // the layout then must find the list as tall, and the rows in view in
-    // place, or the scroll position jumps. The old rows may not anchor the
-    // scroll meanwhile: the browser would follow them down.
-    const keep = new Set<Element>(nodes);
-    const old = [...container.children].filter((child) => !keep.has(child));
-    for (const child of old) {
-      if (child instanceof HTMLElement) child.style.overflowAnchor = 'none';
-    }
-    let cursor = container.firstElementChild;
-    for (const node of nodes) {
-      if (node.parentElement === container) {
-        // A row kept from before: the new ones up to it are in.
-        while (cursor && cursor !== node) cursor = cursor.nextElementSibling;
-        cursor = node.nextElementSibling;
-      } else container.insertBefore(node, cursor);
-    }
-    for (const child of old) child.remove();
+    putInPlace(container, nodes);
     drawn = next;
-    // Rows drawn before keep their height; one that changes resizes the
-    // list, and the resize measures every row again.
-    if (virtual()) {
-      measure(built, measured);
+    // New rows, and any kept row that grew meanwhile: reading a height is
+    // cheap once the first read laid the list out.
+    if (virtual() && measure(next, measured, offsets)) {
       cachedHeights = undefined;
     }
   }
@@ -183,14 +166,30 @@ export function createVirtualList<T>(
     if (now.start !== span.start || now.end !== span.end) draw(false);
   }
 
+  /** A `follow` waiting for the next frame, if any. */
+  let followFrame: number | undefined;
   const stop = followScrolls(container, follow, () => {
     // A drawn row that grew or shrank (a tool's output opened) resizes the
-    // list: measure again then, not on every scroll.
-    if (virtual()) {
-      measure(drawn, measured);
+    // list. Only rows whose height changed are measured again: the list's
+    // own draws resize it on nearly every scroll (#799).
+    if (virtual() && measure(drawn, measured, offsets)) {
       cachedHeights = undefined;
     }
-    follow();
+    const height = container.offsetHeight;
+    const shown = lastHeight === 0 && height > 0;
+    lastHeight = height;
+    // A list shown again draws at once, or one frame shows only spacers.
+    if (shown) return follow();
+    // Otherwise drawing here would resize the list inside its own resize
+    // callback: the browser lays the page out twice and reports a
+    // "ResizeObserver loop" error, which the window sends to the host, on
+    // every frame that scrolls (#799). The next frame draws it, unless a
+    // scroll drew first: drawing again then would draw each frame twice.
+    const draws = drawCount;
+    followFrame ??= requestAnimationFrame(() => {
+      followFrame = undefined;
+      if (drawCount === draws) follow();
+    });
   });
 
   function show(next: readonly T[], fresh: boolean): void {
@@ -218,8 +217,37 @@ export function createVirtualList<T>(
       }
       return drawn.get(key);
     },
-    dispose: stop,
+    dispose() {
+      stop();
+      if (followFrame !== undefined) cancelAnimationFrame(followFrame);
+    },
   };
+}
+
+/**
+ * Makes `nodes` the children of `container`, in order, keeping those that
+ * are there already where they are.
+ */
+function putInPlace(container: HTMLElement, nodes: readonly Element[]): void {
+  // New rows go where the old ones stood, and the old ones leave after.
+  // Removing a focused row fires its blur at once; a handler that reads
+  // the layout then must find the list as tall, and the rows in view in
+  // place, or the scroll position jumps. The old rows may not anchor the
+  // scroll meanwhile: the browser would follow them down.
+  const keep = new Set<Element>(nodes);
+  const old = [...container.children].filter((child) => !keep.has(child));
+  for (const child of old) {
+    if (child instanceof HTMLElement) child.style.overflowAnchor = 'none';
+  }
+  let cursor = container.firstElementChild;
+  for (const node of nodes) {
+    if (node.parentElement === container) {
+      // A row kept from before: the new ones up to it are in.
+      while (cursor && cursor !== node) cursor = cursor.nextElementSibling;
+      cursor = node.nextElementSibling;
+    } else container.insertBefore(node, cursor);
+  }
+  for (const child of old) child.remove();
 }
 
 /**
@@ -259,18 +287,25 @@ function followScrolls(
 /**
  * Each drawn row's height with the space below it: a row's bottom margin
  * (a run's timeline spaces its events so) belongs to it, or a spacer
- * standing in for many rows comes out short and the rows jump.
+ * standing in for many rows comes out short and the rows jump. Only rows
+ * new to `offsets`, or whose height changed, are measured. Says whether
+ * any was.
  */
 function measure(
   drawn: ReadonlyMap<string, HTMLElement>,
   measured: Map<string, number>,
-): void {
+  offsets: Map<string, number>,
+): boolean {
+  let changed = false;
   for (const [key, row] of drawn) {
     const height = row.offsetHeight;
-    if (height > 0)
-      measured.set(
-        key,
-        height + parseFloat(getComputedStyle(row).marginBottom || '0'),
-      );
+    if (height === 0 || offsets.get(key) === height) continue;
+    offsets.set(key, height);
+    measured.set(
+      key,
+      height + parseFloat(getComputedStyle(row).marginBottom || '0'),
+    );
+    changed = true;
   }
+  return changed;
 }

@@ -83,9 +83,19 @@ describe('custom fields in the task view', () => {
     // A column per field in the table, edited in place.
     const header = t.root.querySelector('th[data-column^="field:"]');
     expect(header?.textContent).toBe('Engine');
+    // Each value shows as plain text until used; then it is a menu.
     const cells = [
-      ...t.root.querySelectorAll<Picker>('td[data-column^="field:"] .picker'),
-    ];
+      ...t.root.querySelectorAll<HTMLTableCellElement>(
+        'td[data-column^="field:"]',
+      ),
+    ].map((td) => {
+      const shown = td.querySelector<HTMLButtonElement>('.task-field-cell')!;
+      expect(shown.textContent).toBe('—');
+      shown.focus();
+      const picker = td.querySelector<Picker>('.picker')!;
+      expect(document.activeElement).toBe(picker);
+      return picker;
+    });
     expect(cells).toHaveLength(3);
     const picks = ['Godot', 'Unity', 'Godot'];
     cells.forEach((cell, i) => {
@@ -93,11 +103,21 @@ describe('custom fields in the task view', () => {
       cell.value = option.value;
       change(cell);
     });
+    // Redraws wait while the last menu has focus.
+    cells.at(-1)!.blur();
     await t.settle();
     await t.settle();
     expect(t.calls.filter((c) => c.method === 'tasks.setFields')).toHaveLength(
       3,
     );
+    // Drawn again, the values show as text.
+    expect(
+      [
+        ...t.root.querySelectorAll(
+          'td[data-column^="field:"] .task-field-cell',
+        ),
+      ].map((cell) => cell.textContent),
+    ).toEqual(['Godot', 'Unity', 'Godot']);
 
     const filter = t.root.querySelector<Picker>(
       '[aria-label="Filter by custom field"]',
