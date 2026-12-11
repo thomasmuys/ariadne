@@ -4,7 +4,7 @@ import type {
 } from '../../browser-tabs/browser-state.ts';
 import { attachTabDrag } from './tab-drag.ts';
 import { pinnedMark, tabLabel } from './tab-display.ts';
-import { icon } from '../icons.ts';
+import { icon, setIcon } from '../icons.ts';
 
 export interface TabStripOptions {
   /** The `role="tablist"` element. */
@@ -20,6 +20,8 @@ export interface TabStripOptions {
    * coordinates) when a key opened it.
    */
   menu(id: string, at?: { x: number; y: number }): void;
+  /** Turns a tab's sound off or on. */
+  mute(id: string, muted: boolean): void;
 }
 
 interface TabItem {
@@ -30,9 +32,13 @@ interface TabItem {
   /** In the tab while there are profiles to tell apart: the tab's. */
   profile: HTMLElement;
   label: HTMLElement;
+  /** Shown while the tab plays sound or is muted: pressing it turns it off or on. */
+  sound: HTMLButtonElement;
   close: HTMLButtonElement;
   /** As last drawn: a pinned tab is small and has no close button. */
   pinned: boolean;
+  /** As last drawn: what pressing `sound` changes. */
+  muted: boolean;
 }
 
 /**
@@ -108,6 +114,7 @@ export function createTabStrip(options: TabStripOptions): {
         entry = makeItem(tab.id, options, {
           key: (event) => onKey(event, tab.id),
           pinned: () => items.get(tab.id)?.pinned ?? false,
+          muted: () => items.get(tab.id)?.muted ?? false,
           menuByKey: () => openMenuByKey(tab.id),
         });
         items.set(tab.id, entry);
@@ -136,11 +143,13 @@ interface ItemParts {
   key(event: KeyboardEvent): void;
   /** Whether the tab is pinned, as last drawn. */
   pinned(): boolean;
+  /** Whether the tab is muted, as last drawn. */
+  muted(): boolean;
   /** Opens the tab's menu under it. */
   menuByKey(): void;
 }
 
-/** A tab's item: its title button, then its close button. */
+/** A tab's item: its title button, its sound button, then its close button. */
 function makeItem(
   id: string,
   options: TabStripOptions,
@@ -175,14 +184,34 @@ function makeItem(
     if (event.detail === 0) parts.menuByKey();
     else options.menu(id);
   });
+  // Off the Tab order like Close: the tab's menu mutes from the keyboard.
+  const sound = document.createElement('button');
+  sound.type = 'button';
+  sound.className = 'icon small browser-tab-sound';
+  sound.tabIndex = -1;
+  sound.hidden = true;
+  sound.addEventListener('click', () => options.mute(id, !parts.muted()));
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'icon small';
   close.tabIndex = -1;
   close.append(icon('close'));
   close.addEventListener('click', () => options.close(id));
-  item.append(tab, close);
-  return { item, tab, agent, profile, label, close, pinned: false };
+  item.append(tab, sound, close);
+  const entry = { item, tab, agent, profile, label, sound, close };
+  return { ...entry, pinned: false, muted: false };
+}
+
+/** What a tab's sound button and tooltip say: playing, muted, or nothing. */
+function showSound(entry: TabItem, tab: BrowserTab, label: string): string {
+  entry.muted = tab.muted;
+  const shown = tab.audible || tab.muted;
+  entry.sound.hidden = !shown;
+  entry.item.classList.toggle('sounding', shown);
+  if (!shown) return '';
+  if (tab.muted) setIcon(entry.sound, 'muted', `Unmute tab, ${label}`);
+  else setIcon(entry.sound, 'sound', `Mute tab, ${label}`);
+  return tab.muted ? 'Muted' : 'Playing sound';
 }
 
 /** Shows the tab's profile before its title, or none. */
@@ -219,6 +248,7 @@ function drawItem(
     else entry.agent.remove();
   }
   showProfile(entry, profile);
+  const sound = showSound(entry, tab, label);
   // A pinned tab shows one letter: its name says the rest.
   if (tab.pinned) {
     const name = [label, profile && `${profile} profile`, 'pinned'];
@@ -227,6 +257,7 @@ function drawItem(
   entry.tab.title = [
     tab.byAgent ? `Opened by an agent: ${label}` : label,
     tab.pinned && 'Pinned',
+    sound,
     tab.asleep && ASLEEP,
     profile && `${profile} profile`,
     tab.url,
@@ -236,7 +267,8 @@ function drawItem(
   entry.tab.setAttribute('aria-selected', String(active));
   entry.tab.tabIndex = active ? 0 : -1;
   entry.tab.setAttribute('aria-busy', String(tab.loading));
-  if (tab.asleep) entry.tab.setAttribute('aria-description', ASLEEP);
+  const described = [sound, tab.asleep && ASLEEP].filter(Boolean).join('. ');
+  if (described) entry.tab.setAttribute('aria-description', described);
   else entry.tab.removeAttribute('aria-description');
   entry.close.setAttribute('aria-label', `Close tab, ${label}`);
   entry.close.title = `Close tab, ${label}`;

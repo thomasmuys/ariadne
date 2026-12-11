@@ -27,12 +27,22 @@ const WORDS_AFTER_MS = 25;
 const SLOW_SOURCES_AFTER_MS = 60;
 
 /**
- * One row in the palette: a page, a task with its key, a command, a site
- * from the browser's bookmarks or history, a message in the inbox, a chat
- * conversation, an agent run, or a line inside a file of a project's linked folders.
+ * One row in the palette: a page, a task with its key, a command, a tab open
+ * in the browser, a site from the browser's bookmarks or history, a message
+ * in the inbox, a chat conversation, an agent run, or a line inside a file of
+ * a project's linked folders.
  */
 export interface PaletteHit {
-  kind: 'page' | 'task' | 'command' | 'site' | 'mail' | 'chat' | 'run' | 'file';
+  kind:
+    | 'page'
+    | 'task'
+    | 'command'
+    | 'tab'
+    | 'site'
+    | 'mail'
+    | 'chat'
+    | 'run'
+    | 'file';
   id: string;
   title: string;
   /** The title with its matched words marked by the host, when any matched. */
@@ -45,7 +55,7 @@ export interface PaletteHit {
   related?: boolean;
   /** A command's key, such as `Ctrl D`. */
   shortcut?: string;
-  /** A site's address, and the profile it was last visited in. */
+  /** A site's or open tab's address; the profile a site was last visited in. */
   url?: string;
   profile?: string;
   /** A file's path, for a line found inside it. */
@@ -53,7 +63,7 @@ export interface PaletteHit {
   /** The message a conversation opens at: the one its words matched in. */
   messageId?: number;
   /**
-   * Said after the title: Bookmark or Visited for a site, Mail for a
+   * Said after the title: Tab for an open tab, Bookmark or Visited for a site, Mail for a
    * message, Chat for a conversation, Run for an agent run, In files for a
    * line inside a file.
    */

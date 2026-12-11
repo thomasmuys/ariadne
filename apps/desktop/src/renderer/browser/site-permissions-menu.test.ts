@@ -25,6 +25,8 @@ const tab = (url: string): BrowserTab => ({
   pinned: false,
   pageId: undefined,
   asleep: false,
+  audible: false,
+  muted: false,
 });
 
 const ANSWERED: SitePermissionsState = {

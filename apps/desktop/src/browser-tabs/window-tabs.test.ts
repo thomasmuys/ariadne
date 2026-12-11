@@ -311,6 +311,7 @@ describe('WindowTabs', () => {
     expect(t.state().tabs).toHaveLength(2);
     expect(menu(b!).template.map((each) => each.label)).toEqual([
       'Unpin tab',
+      'Mute tab',
       undefined,
       'Close tab',
     ]);
@@ -338,6 +339,8 @@ describe('WindowTabs', () => {
     t.views[0]!.webContents.emit('did-stop-loading');
     t.tabs.act({ type: 'tab-menu', id: (await opening).id });
     expect(t.menus[0]!.template.map((each) => each.label)).toEqual([
+      'Mute tab',
+      undefined,
       'Close tab',
     ]);
   });

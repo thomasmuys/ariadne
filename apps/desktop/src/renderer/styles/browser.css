@@ -71,6 +71,28 @@ main[data-view='browser'] > #empty {
   display: none;
 }
 
+/* A tab that plays sound, or is muted, shows a speaker before its close
+   button: pressing it mutes or unmutes. A pinned tab grows to fit it beside
+   its letter, which keeps its square. */
+button.browser-tab-sound {
+  flex: none;
+  padding: 2px 4px;
+  color: var(--text-2);
+}
+
+button.browser-tab-sound:hover {
+  color: var(--text);
+}
+
+.browser-tab.pinned.sounding {
+  width: auto;
+}
+
+.browser-tab.pinned.sounding button.browser-tab-title {
+  flex: none;
+  width: var(--control-height);
+}
+
 /* A sleeping tab's page was freed; its name is quieter until it shows. */
 .browser-tab.asleep .browser-tab-label {
   color: var(--text-2);

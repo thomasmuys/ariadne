@@ -8,14 +8,24 @@ const labels = (change: Partial<BrowserTab>) =>
   tabMenu(tab(change), vi.fn()).map((item) => item.label ?? item.type);
 
 describe('tabMenu', () => {
-  it('pins or unpins the user’s tabs, never an agent’s', () => {
-    expect(labels({})).toEqual(['Pin tab', 'separator', 'Close tab']);
-    expect(labels({ pinned: true })).toEqual([
-      'Unpin tab',
+  it('pins or unpins the user’s tabs, never an agent’s, and mutes any', () => {
+    expect(labels({})).toEqual([
+      'Pin tab',
+      'Mute tab',
       'separator',
       'Close tab',
     ]);
-    expect(labels({ byAgent: true })).toEqual(['Close tab']);
+    expect(labels({ pinned: true, muted: true })).toEqual([
+      'Unpin tab',
+      'Unmute tab',
+      'separator',
+      'Close tab',
+    ]);
+    expect(labels({ byAgent: true })).toEqual([
+      'Mute tab',
+      'separator',
+      'Close tab',
+    ]);
   });
 
   it('runs the chosen action', () => {
@@ -23,5 +33,8 @@ describe('tabMenu', () => {
     const [pin] = tabMenu(tab({}), run);
     (pin!.click as () => void)();
     expect(run).toHaveBeenCalledWith('pin');
+    const [, mute] = tabMenu(tab({ audible: true }), run);
+    (mute!.click as () => void)();
+    expect(run).toHaveBeenLastCalledWith('mute');
   });
 });

@@ -6,6 +6,7 @@ import {
   type BrowserAnswer,
 } from '@ariadne/contracts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
 import type { BrowserTabs } from './bridge.ts';
 
 const text = (value: string, isError = false) => ({
@@ -26,6 +27,7 @@ function tabLine(tab: AgentTab): string {
     tab.active ? 'showing' : undefined,
     tab.byAgent ? 'opened by an agent' : undefined,
     tab.loading ? 'loading' : undefined,
+    tab.muted ? 'muted' : tab.audible ? 'playing sound' : undefined,
     tab.error ? `did not load: ${tab.error}` : undefined,
   ].filter((note) => note !== undefined);
   return `- ${tab.title.trim() || 'Untitled'} (id: ${tab.id})${
@@ -53,7 +55,8 @@ function pageText(
 
 /**
  * Lets agents use the web tabs of Ariadne's browser, where the user sees
- * them: list them, open a page, read one and close the tabs agents opened.
+ * them: list them, open a page, read one, mute one and close the tabs
+ * agents opened.
  */
 export function registerBrowserTools(
   server: McpServer,
@@ -147,6 +150,36 @@ export function registerBrowserTools(
       const answer = await browser.request({ kind: 'close', id });
       if (answer.kind !== 'closed') return failure(answer);
       return text(`Closed the tab (id: ${id}).`);
+    },
+  );
+
+  server.registerTool(
+    'mute_tab',
+    {
+      title: 'Mute browser tab',
+      description:
+        "Turn a web tab's sound off in Ariadne's browser, or on again with muted false. Works on any tab, the user's too; list_tabs says which ones play sound.",
+      inputSchema: { id: AgentTabId, muted: z.boolean().optional() },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({
+      id,
+      muted = true,
+    }: {
+      id: string;
+      muted?: boolean | undefined;
+    }) => {
+      const answer = await browser.request({ kind: 'mute', id, muted });
+      if (answer.kind !== 'tab') return failure(answer);
+      const name = answer.tab.title.trim() || answer.tab.url || 'New tab';
+      return text(
+        `${muted ? 'Muted' : 'Turned on the sound of'} “${name}” (id: ${id}).`,
+      );
     },
   );
 }

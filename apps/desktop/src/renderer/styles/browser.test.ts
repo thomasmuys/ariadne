@@ -23,3 +23,14 @@ describe('pinned tab', () => {
     expect(title).toMatch(/text-overflow:\s*clip;/);
   });
 });
+
+// A pinned tab playing sound shows its speaker beside its letter (#855): the
+// tab grows to fit both, and the letter keeps its square.
+describe('pinned tab playing sound', () => {
+  it('grows to fit the speaker and keeps the letter square', () => {
+    expect(body('.browser-tab.pinned.sounding')).toMatch(/width:\s*auto;/);
+    const title = body('.browser-tab.pinned.sounding button.browser-tab-title');
+    expect(title).toMatch(/flex:\s*none;/);
+    expect(title).toMatch(/width:\s*var\(--control-height\);/);
+  });
+});

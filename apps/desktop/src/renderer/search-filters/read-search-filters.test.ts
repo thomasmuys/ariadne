@@ -82,6 +82,7 @@ describe('readSearchFilters', () => {
       ['chat:', 'chat'],
       ['file:', 'file'],
       ['web:', 'web'],
+      ['tabs:', 'tab'],
       ['sites:', 'web'],
     ]) {
       expect(read(word!).found[0]?.filters).toEqual({ kind });

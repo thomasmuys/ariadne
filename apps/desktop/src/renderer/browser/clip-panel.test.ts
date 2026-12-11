@@ -42,6 +42,8 @@ const TAB: BrowserTab = {
   pinned: false,
   pageId: undefined,
   asleep: false,
+  audible: false,
+  muted: false,
 };
 
 function setUp(options: { current?: string; tab?: BrowserTab } = {}) {

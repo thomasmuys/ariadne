@@ -7,7 +7,13 @@ import type {
 } from 'electron';
 import { MAX_CLIP_MARKDOWN } from '@ariadne/contracts';
 import { webUrl } from './address.ts';
-import type { BrowserTab, ClipMode, PageClip } from './browser-state.ts';
+import type {
+  BrowserAction,
+  BrowserTab,
+  ClipMode,
+  PageClip,
+} from './browser-state.ts';
+import type { PermissionPrompts } from './permission-prompts.ts';
 import { certificateError } from './certificate-error.ts';
 import { clipScript, parseClipText } from './clip-reader.ts';
 import { printPage } from './tab-print.ts';
@@ -194,6 +200,11 @@ export class TabPage {
     if (this.alive) this.contents.stopFindInPage('keepSelection');
   }
 
+  /** Turns the page's sound off or on; it stays so across its pages. */
+  setMuted(muted: boolean): void {
+    if (this.alive) this.contents.setAudioMuted(muted);
+  }
+
   setZoom(factor: number): void {
     if (this.alive) this.contents.setZoomFactor(factor);
   }
@@ -271,6 +282,10 @@ export class TabPage {
     });
     contents.on('context-menu', (_event, params) => {
       events.contextMenu(params);
+    });
+    // Muted pages count too: the tab shows a crossed-out speaker.
+    contents.on('audio-state-changed', ({ audible }) => {
+      events.update({ audible });
     });
     // Ctrl with the mouse wheel.
     contents.on('zoom-changed', (_event, direction) => {
@@ -370,4 +385,31 @@ export class TabPage {
       this.#events.update({ found: { text: find.text, active, matches } });
     });
   }
+}
+
+/** A tab's clip: the text selected in its page, or its article. */
+export async function clipTab(
+  tab: BrowserTab | undefined,
+  page: TabPage | undefined,
+  mode: ClipMode,
+): Promise<PageClip> {
+  if (tab?.asleep)
+    throw new Error('This tab is asleep until the user shows it again.');
+  if (!tab || !page) throw new Error('This tab shows no page to clip.');
+  const text = await page.clip(mode);
+  return { url: tab.url, title: tab.title, ...text };
+}
+
+/** The user's answer on a tab's bar: a permission, or a sign-in. */
+export function answerBar(
+  action: Extract<BrowserAction, { type: 'permission' | 'sign-in' }>,
+  page: TabPage | undefined,
+  prompts: Pick<PermissionPrompts, 'answer'>,
+): void {
+  if (action.type === 'sign-in') {
+    page?.signIn(action.prompt, action.credentials);
+    return;
+  }
+  const { id, prompt, answer, source } = action;
+  prompts.answer(id, prompt, answer, source);
 }

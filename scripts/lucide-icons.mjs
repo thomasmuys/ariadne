@@ -71,6 +71,8 @@ const ICONS = [
   ['priorityMedium', 'signal-medium', 'Medium priority.'],
   ['priorityHigh', 'signal-high', 'High priority.'],
   ['priorityUrgent', 'square-exclamation-point', 'Urgent.'],
+  ['sound', 'volume-2', 'A web tab plays sound; pressing it mutes the tab.'],
+  ['muted', 'volume-x', 'A muted web tab; pressing it turns its sound on.'],
 ];
 
 const OUT = 'apps/desktop/src/renderer/icon-paths.ts';

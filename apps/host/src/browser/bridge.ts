@@ -10,6 +10,7 @@ const ANSWER_TIMEOUT_MS: Record<BrowserRequest['kind'], number> = {
   open: 30_000,
   read: 20_000,
   close: 10_000,
+  mute: 10_000,
 };
 
 /** The answer each request expects, besides an error. */
@@ -18,6 +19,7 @@ const EXPECTED: Record<BrowserRequest['kind'], BrowserAnswer['kind']> = {
   open: 'tab',
   read: 'text',
   close: 'closed',
+  mute: 'tab',
 };
 
 /** What agents' tools ask of the app's browser. */

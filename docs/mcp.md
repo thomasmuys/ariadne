@@ -99,6 +99,7 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `open_tab`              | A web page opened in a new browser tab, once it has loaded                            |
 | `read_tab`              | A tab's main text, or the text selected in it, as Markdown                            |
 | `close_tab`             | A tab an agent opened, closed                                                         |
+| `mute_tab`              | A tab's sound turned off, or on again                                                 |
 | `create_artifact`       | A small HTML page that runs live, with the line that embeds it                        |
 | `update_artifact`       | An artifact's new HTML or title, in every page that embeds it                         |
 | `list_artifacts`        | Artifacts with ids                                                                    |
@@ -124,7 +125,7 @@ A database's rows are pages, so `read_page` reads one, starting with its propert
 
 The mail tools need a connected mail account. **Nothing an agent does sends mail**: a reply or a new mail it writes waits as a draft until you read it in **Mail** and press **Send**. A reply goes to the message's own people unless the agent names others, and an agent never writes over a reply you started unless it asks to. Mail is written by other people, so its text reaches agents marked as such, cut to the newest 10 messages of a conversation and 6,000 characters each.
 
-The browser tools need the desktop app open. A tab an agent opens goes behind the one you are looking at and says **Agent** in the tab row, so you can click it and watch. It browses in agents' own profile, which starts signed out of every site, unless **Agents browse in** in Settings › Browser points agents at one of your profiles; then it is signed in where you are in that one. Agents can still list and read the tabs you opened in any profile. Agents may close only the tabs they opened.
+The browser tools need the desktop app open. A tab an agent opens goes behind the one you are looking at and says **Agent** in the tab row, so you can click it and watch. It browses in agents' own profile, which starts signed out of every site, unless **Agents browse in** in Settings › Browser points agents at one of your profiles; then it is signed in where you are in that one. Agents can still list and read the tabs you opened in any profile. Agents may close only the tabs they opened, and can mute or unmute any tab, as you can from its speaker.
 
 `list_pages`, `search_pages`, `search_by_meaning`, `create_page`, `list_tasks`, `search_tasks` and `create_task` take an optional `project`: its name, its id, or a full path inside one of its linked folders, such as the agent's working folder. With it, an agent sees and creates only that project's pages and tasks. Without it, they work on the whole workspace.
 
