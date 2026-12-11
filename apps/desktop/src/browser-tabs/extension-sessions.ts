@@ -156,11 +156,7 @@ export function setUpExtensions(
           : await session.extensions.loadExtension(folder);
         return { id: loaded.id, name: loaded.name, version: loaded.version };
       },
-      unload(session, id) {
-        if (!session.extensions.getExtension(id)) return false;
-        session.extensions.removeExtension(id);
-        return true;
-      },
+      unload: stopExtension,
       discard: (folder) => webStore.discard(folder),
       chooseFolder: () => chooseFolder(),
     });
@@ -207,6 +203,13 @@ export function setUpExtensions(
       support.get(page.session)?.selectTab(page);
     },
   };
+}
+
+/** Stops extension `id` in `session`; false when it wasn't running. */
+function stopExtension(session: Session, id: string): boolean {
+  if (!session.extensions.getExtension(id)) return false;
+  session.extensions.removeExtension(id);
+  return true;
 }
 
 /** A profile's name as the user sees it, or its id once it is gone. */
