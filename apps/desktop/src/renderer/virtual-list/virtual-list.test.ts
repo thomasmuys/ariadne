@@ -59,6 +59,10 @@ function setup(count: number, keep: () => (string | undefined)[] = () => []) {
       scrollTop = top;
       scroller.dispatchEvent(new Event('scroll'));
     },
+    /** Moves the scroll position before its scroll event comes. */
+    moveTo(top: number) {
+      scrollTop = top;
+    },
     drawn,
     atRemoval,
     gaps: () =>
@@ -175,7 +179,7 @@ describe('virtual list', () => {
     expect(t.drawn()[0]).toBe('row 0');
   });
 
-  it('measures the rows a draw adds, not those it keeps', () => {
+  it('measures at each draw the rows it adds and those that changed height', () => {
     const tall = new Set<string>();
     const heightOf = (row: HTMLElement) =>
       tall.has(row.dataset.key ?? '') ? 3 * ROW : ROW;
@@ -191,8 +195,7 @@ describe('virtual list', () => {
     });
     try {
       const t = setup(1000);
-      // Row 20 grows while it stays drawn: no resize told the list yet,
-      // and a scroll does not measure it again.
+      // Row 20 grows while it stays drawn: the next draw measures it.
       tall.add('row 20');
       t.scrollTo(600);
       expect(t.gaps()[0]).toBe('200px');
@@ -201,13 +204,125 @@ describe('virtual list', () => {
       t.scrollTo(1200);
       expect(t.drawn()).toContain('row 80');
       t.scrollTo(2400);
-      // Row 80, measured when drawn, is 40 px taller; row 20 as first seen.
+      // Rows 20 and 80 are each 40 px taller.
       const drawnHeight = t
         .drawn()
-        .reduce((sum, key) => sum + (key === 'row 80' ? 3 * ROW : ROW), 0);
+        .reduce((sum, key) => sum + (tall.has(key) ? 3 * ROW : ROW), 0);
       const gapHeight = t.gaps().reduce((sum, gap) => sum + parseFloat(gap), 0);
-      expect(drawnHeight + gapHeight).toBe(1000 * ROW + 2 * ROW);
+      expect(drawnHeight + gapHeight).toBe(1000 * ROW + 4 * ROW);
     } finally {
+      if (offset)
+        Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offset);
+    }
+  });
+
+  it('measures again only the rows whose height changed, and draws a list shown again at once', () => {
+    let resized: (() => void) | undefined;
+    const observer = globalThis.ResizeObserver;
+    const computed = globalThis.getComputedStyle;
+    globalThis.ResizeObserver = class {
+      constructor(callback: () => void) {
+        resized = callback;
+      }
+      observe() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    let listHeight = 1000 * ROW;
+    const tall = new Set<string>();
+    /** Rows whose style was read, to measure their margin. */
+    const styled: string[] = [];
+    globalThis.getComputedStyle = (element, pseudo) => {
+      if (element instanceof HTMLElement && element.dataset.key) {
+        styled.push(element.dataset.key);
+      }
+      return computed(element, pseudo);
+    };
+    const offset = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'offsetHeight',
+    );
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        if (this.tagName === 'UL') return listHeight;
+        return tall.has(this.dataset.key ?? '') ? 3 * ROW : ROW;
+      },
+    });
+    try {
+      const t = setup(1000);
+      t.scrollTo(600);
+      styled.length = 0;
+      // The list's own draw resized it: its rows are measured already (#799).
+      resized!();
+      expect(styled).toEqual([]);
+      // One drawn row grew: only it is measured again.
+      tall.add('row 20');
+      resized!();
+      expect(styled).toEqual(['row 20']);
+
+      // Hidden, then shown where it was scrolled meanwhile: it draws at once.
+      listHeight = 0;
+      resized!();
+      t.moveTo(8000);
+      listHeight = 1000 * ROW;
+      resized!();
+      expect(t.drawn()).toContain('row 400');
+    } finally {
+      globalThis.ResizeObserver = observer;
+      globalThis.getComputedStyle = computed;
+      if (offset)
+        Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offset);
+    }
+  });
+
+  it('draws after a resize in the next frame, unless a scroll drew first', () => {
+    let resized: (() => void) | undefined;
+    const frames: FrameRequestCallback[] = [];
+    const observer = globalThis.ResizeObserver;
+    const frame = globalThis.requestAnimationFrame;
+    globalThis.ResizeObserver = class {
+      constructor(callback: () => void) {
+        resized = callback;
+      }
+      observe() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    globalThis.requestAnimationFrame = (callback) => frames.push(callback);
+    let rowHeight = ROW;
+    const offset = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'offsetHeight',
+    );
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.tagName === 'UL' ? 1000 * rowHeight : rowHeight;
+      },
+    });
+    try {
+      const t = setup(1000);
+      // Every row grew: the list measures them, then draws in a frame,
+      // never inside the resize (#799).
+      rowHeight = 2 * ROW;
+      const before = t.drawn();
+      resized!();
+      expect(t.drawn()).toEqual(before);
+      expect(frames).toHaveLength(1);
+      frames.shift()!(0);
+      expect(t.drawn()).not.toEqual(before);
+
+      // A scroll that draws before the frame leaves it nothing to do.
+      rowHeight = ROW;
+      resized!();
+      t.scrollTo(4000);
+      const scrolled = t.built.length;
+      // Its own frame would draw what the next scroll event draws.
+      t.moveTo(8000);
+      frames.shift()!(0);
+      expect(t.built).toHaveLength(scrolled);
+    } finally {
+      globalThis.ResizeObserver = observer;
+      globalThis.requestAnimationFrame = frame;
       if (offset)
         Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offset);
     }

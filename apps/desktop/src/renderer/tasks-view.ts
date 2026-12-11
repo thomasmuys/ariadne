@@ -488,7 +488,9 @@ export function createTasksView({
 
   function render(): void {
     onTasks(context.tasks);
-    if (held()) {
+    // Hidden, it draws when shown: an agent's changes otherwise redraw it
+    // under every keystroke in a page (#799).
+    if (root.hidden || held()) {
       renderLater = true;
       return;
     }
@@ -539,6 +541,7 @@ export function createTasksView({
       board.endStrayDrag();
       calendar.endStrayDrag();
       root.hidden = false;
+      if (renderLater) render();
       // The saved view first, so the tasks never show in another layout.
       await savedViews.load().catch(onError);
       await refresh();

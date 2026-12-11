@@ -132,6 +132,32 @@ describe('tasks view', () => {
     expect(t.rows('todo')).toEqual(['New name']);
   });
 
+  it('draws changes made while hidden when shown again, not before', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const old = task('Old', 'todo', 0);
+    const t = setup([old]);
+    await t.view.show();
+    t.view.hide();
+    const before = t.root.querySelector('.task-title');
+    const renamed = { ...old, title: 'Renamed' };
+    t.setTasks([renamed]);
+    t.emit({
+      type: 'event',
+      event: 'tasks.changed',
+      data: {
+        version: 1,
+        trash: false,
+        rows: { changed: [renamed], removed: [] },
+      },
+    });
+    await vi.advanceTimersByTimeAsync(150);
+    // An agent's changes don't redraw a hidden view under the user (#799).
+    expect(t.root.querySelector('.task-title')).toBe(before);
+    const shown = t.view.show();
+    expect(t.rows('todo')).toEqual(['Renamed']);
+    await shown;
+  });
+
   it('keeps a row title on one line and saves it on Enter', async () => {
     const t = setup([task('Old', 'todo', 0)]);
     await t.view.show();

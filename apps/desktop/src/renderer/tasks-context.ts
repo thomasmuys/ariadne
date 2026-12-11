@@ -141,6 +141,27 @@ export interface TasksContext {
   focusKey(key: string): void;
 }
 
+/** Each list's tasks by id, built the first time the list is asked. */
+const indexes = new WeakMap<readonly Task[], Map<string, Task>>();
+
+/**
+ * The task of `id` in `tasks`. A table row asks for several, so the list is
+ * indexed once rather than read whole for each (#799); a new list (every
+ * change makes one) gets its own index.
+ */
+export function findTask(
+  tasks: readonly Task[],
+  id: string | null | undefined,
+): Task | undefined {
+  if (!id) return undefined;
+  let index = indexes.get(tasks);
+  if (!index) {
+    index = new Map(tasks.map((task) => [task.id, task]));
+    indexes.set(tasks, index);
+  }
+  return index.get(id);
+}
+
 /**
  * The tasks of the project shown. `tasks` keeps all of them, since moves are
  * numbered among every task in a status, as the host numbers them.

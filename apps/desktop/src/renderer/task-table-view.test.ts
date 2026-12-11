@@ -234,6 +234,65 @@ describe('table', () => {
     expect(document.activeElement?.textContent).toBe(hit.key);
   });
 
+  it('checks which type a row can take only once its menu is used', async () => {
+    const epic = { ...task('Combat', 'doing', 0), kind: 'epic' as const };
+    const hit = { ...task('Hit boxes', 'todo', 0), parentId: epic.id };
+    const draw = { ...task('Draw boxes', 'todo', 1), parentId: hit.id };
+    const t = tableSetup([epic, hit, draw]);
+    await t.view.show();
+    const kind = rowOf(t.root, 'Combat').querySelector<Picker>(
+      '.task-kind-select',
+    )!;
+    const asTask = () => kind.choices.find((o) => o.value === 'task')!;
+    // Checking reads the whole tree, so a drawn row leaves it out (#799).
+    expect(asTask().disabled).toBeFalsy();
+    kind.focus();
+    expect(asTask().disabled).toBe(true);
+    expect(asTask().title).toMatch(/only an epic/);
+    expect(kind.value).toBe('epic');
+  });
+
+  it("gives each run of other projects' field columns one empty cell", async () => {
+    const A = '00000000-0000-4000-c000-00000000000a';
+    const B = '00000000-0000-4000-c000-00000000000b';
+    const field = (n: number, projectId: string) => ({
+      id: `00000000-0000-4000-b000-00000000000${n}`,
+      projectId,
+      name: `Field ${n}`,
+      type: 'text' as const,
+      choices: [],
+    });
+    const inA = { ...task('In A', 'todo', 0), projectId: A };
+    const inB = { ...task('In B', 'todo', 1), projectId: B };
+    const t = tableSetup([inA, inB]);
+    t.setFields([field(1, A), field(2, B), field(3, B)]);
+    await t.view.show();
+    const shown = headers(t.root).length;
+    const cells = (title: string) =>
+      [...rowOf(t.root, title).cells].map((cell) =>
+        cell.classList.contains('task-table-others')
+          ? `others ${cell.colSpan}`
+          : cell.dataset.column!,
+      );
+    expect(cells('In A').slice(-2)).toEqual([
+      `field:${field(1, A).id}`,
+      'others 2',
+    ]);
+    expect(cells('In B').slice(-3)).toEqual([
+      'others 1',
+      `field:${field(2, B).id}`,
+      `field:${field(3, B).id}`,
+    ]);
+    // Every row still spans every column.
+    for (const title of ['In A', 'In B']) {
+      const span = [...rowOf(t.root, title).cells].reduce(
+        (sum, cell) => sum + cell.colSpan,
+        0,
+      );
+      expect(span).toBe(shown);
+    }
+  });
+
   it('applies the filters and says when nothing matches', async () => {
     const t = tableSetup(
       [

@@ -24,7 +24,12 @@ import {
 import { blockedMark } from './task-blocks.ts';
 import { repeatMark } from './task-repeat.ts';
 import { STATUS_LABELS } from './task-moves.ts';
-import { grouped, scoped, type TasksContext } from './tasks-context.ts';
+import {
+  findTask,
+  grouped,
+  scoped,
+  type TasksContext,
+} from './tasks-context.ts';
 import { el } from './dom.ts';
 import { labelled, type PickerChoice } from './picker/choices.ts';
 import { createPicker, type Picker } from './picker/picker.ts';
@@ -230,28 +235,32 @@ export function createTaskControls(
 
   function treeControls(task: Task, prefix: string, lazy = false) {
     const { tasks } = context;
-    const kinds = (
-      [
-        ['task', 'Task'],
-        ['epic', 'Epic'],
-      ] as const
-    ).map(([value, text]): PickerChoice => {
-      // A kind the hierarchy refuses is shown but cannot be picked. An
-      // epic leaves its parent, so only a task can be refused.
-      const problem =
-        value === task.kind
-          ? undefined
-          : placementProblem(tasks, task.id, {
-              kind: value,
-              parentId: value === 'epic' ? null : task.parentId,
-            });
-      return problem
-        ? { value, text, disabled: true, title: problem }
-        : { value, text };
-    });
+    /**
+     * The two kinds; with `checked`, one the hierarchy refuses is shown but
+     * cannot be picked. An epic leaves its parent, so only a task can be
+     * refused.
+     */
+    const kinds = (checked: boolean) =>
+      (
+        [
+          ['task', 'Task'],
+          ['epic', 'Epic'],
+        ] as const
+      ).map(([value, text]): PickerChoice => {
+        const problem =
+          !checked || value === task.kind
+            ? undefined
+            : placementProblem(tasks, task.id, {
+                kind: value,
+                parentId: value === 'epic' ? null : task.parentId,
+              });
+        return problem
+          ? { value, text, disabled: true, title: problem }
+          : { value, text };
+      });
     const kind = createPicker({
       className: 'task-kind-select',
-      choices: kinds,
+      choices: kinds(!lazy),
       value: task.kind,
     });
     kind.dataset.focusKey = `${prefix}:kind`;
@@ -272,7 +281,7 @@ export function createTaskControls(
       value: '',
       text: task.kind === 'epic' ? 'None (epics stay at the top)' : 'None',
     };
-    const current = tasks.find((t) => t.id === task.parentId);
+    const current = findTask(tasks, task.parentId);
     const fill = (all: boolean) => {
       // Every option costs a check of the whole tree, so many rows list
       // only the current parent until the menu is used.
@@ -291,14 +300,9 @@ export function createTaskControls(
     };
     fill(!lazy);
     if (lazy) {
-      let filled = false;
-      const fillAll = () => {
-        if (filled) return;
-        filled = true;
-        fill(true);
-      };
-      parent.addEventListener('focus', fillAll);
-      parent.addEventListener('pointerdown', fillAll);
+      // The kind's check reads the whole tree too (#799): once, when used.
+      once(kind, () => kind.setChoices(kinds(true)));
+      once(parent, () => fill(true));
     }
     parent.disabled = task.kind === 'epic';
     parent.addEventListener('change', () =>
@@ -319,9 +323,7 @@ export function createTaskControls(
       const badge = el('span', { className: 'task-kind', textContent: 'Epic' });
       marks.push(badge);
     }
-    const parent = task.parentId
-      ? tasks.find((t) => t.id === task.parentId)
-      : undefined;
+    const parent = findTask(tasks, task.parentId);
     // A grouped board already shows the epic as the row.
     if (parent && withParent && !(grouped(context) && parent.kind === 'epic')) {
       const chip = el('button', { type: 'button', className: 'task-parent' });
@@ -451,4 +453,16 @@ export function progressMark(
   });
   mark.append(bar, count, spoken);
   return mark;
+}
+
+/** Runs `fill` the first time `picker` is focused or pressed. */
+function once(picker: Picker, fill: () => void): void {
+  let filled = false;
+  const fillOnce = () => {
+    if (filled) return;
+    filled = true;
+    fill();
+  };
+  picker.addEventListener('focus', fillOnce);
+  picker.addEventListener('pointerdown', fillOnce);
 }

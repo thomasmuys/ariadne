@@ -84,7 +84,7 @@ At that time Ariadne shows a desktop notification with the task's key and title.
 
 ## Custom fields
 
-**Fields** at the top right adds fields of your own to the project's tasks, such as an **Engine** choice of Unity or Godot. Fields show as table columns, under **Filter** and on the open task.
+**Fields** at the top right adds fields of your own to the project's tasks, such as an **Engine** choice of Unity or Godot. Fields show as table columns, under **Filter** and on the open task. In the table, click a value or Tab to it to change it. With **All projects** chosen, a task's row leaves the columns of other projects' fields empty.
 
 ## Time tracking
 

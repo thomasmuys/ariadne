@@ -167,3 +167,65 @@
 .task-table input.task-field-value:focus::placeholder {
   opacity: 1;
 }
+
+/*
+ * A value in the table, as plain text until it is used (field-cell.ts):
+ * the same box as the control it becomes, so the column keeps its width.
+ */
+.task-table .task-field-cell {
+  display: block;
+  min-height: var(--control-height-sm);
+  padding: 1px 2px;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--text);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+}
+
+.task-table .task-field-cell[data-type='text'] {
+  width: 16ch;
+}
+
+.task-table .task-field-cell[data-type='number'] {
+  width: 9ch;
+}
+
+/* As wide as the date field, whose box holds a calendar button too. */
+.task-table .task-field-cell[data-type='date'] {
+  width: 9.5em;
+}
+
+.task-table .task-field-cell[data-type='choice'] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-1) 0 var(--space-2);
+  color: var(--text-2);
+}
+
+.task-table .task-field-cell > .icon-glyph {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--text-2);
+}
+
+/* An empty value shows on hover, as the fields' placeholders do; a
+   choice's dash always shows, as its menu's does. */
+.task-table .task-field-cell[data-empty]:not([data-type='choice']) {
+  color: transparent;
+}
+
+.task-table tr:hover .task-field-cell {
+  border-color: var(--border);
+}
+
+.task-table tr:hover .task-field-cell[data-empty] {
+  color: var(--text-2);
+}

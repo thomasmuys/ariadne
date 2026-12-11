@@ -1,4 +1,4 @@
-import type { Task } from '@ariadne/contracts';
+import type { CustomField, Task } from '@ariadne/contracts';
 import { blockedMark } from './task-blocks.ts';
 import { repeatMark } from './task-repeat.ts';
 import { progressMark, type TaskControls } from './task-controls.ts';
@@ -21,6 +21,7 @@ import {
 } from './task-table.ts';
 import { openKeyButton, visible, type TasksContext } from './tasks-context.ts';
 import { markSelected } from './task-selection/task-selection.ts';
+import { fieldCell } from './custom-fields/field-cell.ts';
 import { el } from './dom.ts';
 import { createVirtualList } from './virtual-list/virtual-list.ts';
 
@@ -274,30 +275,48 @@ export function createTaskTableView(
         return time;
       },
     };
-    tr.append(
-      ...columns.map((column) => {
-        const cell = document.createElement(column === 'key' ? 'th' : 'td');
-        if (cell instanceof HTMLTableCellElement && column === 'key') {
-          cell.scope = 'row';
-        }
-        cell.dataset.column = column;
-        const node = isFieldKey(column)
-          ? fieldCell(task, fieldIdOf(column))
-          : content[column]();
-        if (node) cell.append(node);
-        return cell;
-      }),
-    );
+    /** The empty cell spanning the run of other projects' fields here. */
+    let others: HTMLTableCellElement | undefined;
+    for (const column of columns) {
+      const field = isFieldKey(column)
+        ? ownField(task, fieldIdOf(column))
+        : undefined;
+      if (isFieldKey(column) && !field) {
+        // Another project's fields: one empty cell spans each run of them,
+        // since a table of every project has a column for each (#799).
+        if (others) others.colSpan += 1;
+        else tr.append((others = el('td', { className: 'task-table-others' })));
+        continue;
+      }
+      others = undefined;
+      const cell = document.createElement(column === 'key' ? 'th' : 'td');
+      if (cell instanceof HTMLTableCellElement && column === 'key') {
+        cell.scope = 'row';
+      }
+      cell.dataset.column = column;
+      const node = field
+        ? fieldCell(controls.fieldInput, task, field)
+        : content[column as keyof typeof content]();
+      if (node) cell.append(node);
+      tr.append(cell);
+    }
     markSelected(context, tr, tr.querySelector('.task-open') ?? tr);
     return tr;
   }
 
-  /** A task's value for a custom field, when the field is its project's. */
-  function fieldCell(task: Task, id: string | undefined): Node | undefined {
-    const field = context.fields.find(
-      (f) => f.id === id && f.projectId === task.projectId,
-    );
-    return field && controls.fieldInput(task, field, task.id);
+  /** Custom fields by id, as of `fieldsOf`. */
+  let fieldsById = new Map<string, CustomField>();
+  let fieldsOf: readonly CustomField[] | undefined;
+
+  /** The custom field of `id`, when it is the task's project's. */
+  function ownField(task: Task, id: string | undefined) {
+    // Asked for every field column of every row drawn.
+    if (fieldsOf !== context.fields) {
+      fieldsOf = context.fields;
+      fieldsById = new Map(context.fields.map((field) => [field.id, field]));
+    }
+    const field = id === undefined ? undefined : fieldsById.get(id);
+    return field?.projectId === task.projectId ? field : undefined;
   }
 
   /** A row per column: show or hide it, and move it up or down. */

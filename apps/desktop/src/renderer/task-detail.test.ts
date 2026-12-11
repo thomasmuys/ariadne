@@ -53,6 +53,7 @@ describe('epics and subtasks', () => {
 
     t.view.hide();
     t.root.querySelector<HTMLButtonElement>('[data-layout="board"]')!.click();
+    await t.view.show();
     expect(progress(t.cardOf('Combat'))).toContain('1/2');
     expect(t.cardOf('Hit boxes').querySelector('.task-parent')).not.toBeNull();
   });

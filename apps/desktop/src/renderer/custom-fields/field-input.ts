@@ -1,17 +1,35 @@
 import type { CustomField, CustomFieldValue, Task } from '@ariadne/contracts';
 import { el } from '../dom.ts';
 import { createPicker, type Picker } from '../picker/picker.ts';
-import type { TasksContext } from '../tasks-context.ts';
+import { findTask, type TasksContext } from '../tasks-context.ts';
 
 /** Makes the control that edits a task's value for one custom field. */
-export type FieldInputs = (
-  task: Task,
-  field: CustomField,
-  prefix: string,
-) => HTMLInputElement | Picker;
+export interface FieldInputs {
+  (task: Task, field: CustomField, prefix: string): HTMLInputElement | Picker;
+  /** Whether a value typed for a task's field waits to be stored. */
+  typing(taskId: string, fieldId: string): boolean;
+}
 
 /** How long a picked or typed day waits for the next keystroke. */
 const DATE_SETTLE_MS = 800;
+
+/** The value `text` stands for, or undefined when it is not one yet. */
+function parse(
+  field: CustomField,
+  text: string,
+): CustomFieldValue | null | undefined {
+  const trimmed = text.trim();
+  if (trimmed === '') return null;
+  if (field.type === 'number') {
+    const number = Number(trimmed);
+    return Number.isFinite(number) ? number : undefined;
+  }
+  // A year still being typed (0002, 0020...) is not a day anyone means.
+  if (field.type === 'date') {
+    return /^(19|2\d)\d\d-\d\d-\d\d$/.test(trimmed) ? trimmed : undefined;
+  }
+  return text;
+}
 
 /**
  * Controls for custom field values, in the task detail and the table. A
@@ -25,28 +43,10 @@ export function createFieldInputs(context: TasksContext): FieldInputs {
 
   /** The stored value as the field shows it, from the latest copy of `task`. */
   const stored = (task: Task, field: CustomField) => {
-    const latest = context.tasks.find((t) => t.id === task.id) ?? task;
+    const latest = findTask(context.tasks, task.id) ?? task;
     const value = latest.fieldValues[field.id];
     return value === undefined ? '' : String(value);
   };
-
-  /** The value `text` stands for, or undefined when it is not one yet. */
-  function parse(
-    field: CustomField,
-    text: string,
-  ): CustomFieldValue | null | undefined {
-    const trimmed = text.trim();
-    if (trimmed === '') return null;
-    if (field.type === 'number') {
-      const number = Number(trimmed);
-      return Number.isFinite(number) ? number : undefined;
-    }
-    // A year still being typed (0002, 0020...) is not a day anyone means.
-    if (field.type === 'date') {
-      return /^(19|2\d)\d\d-\d\d-\d\d$/.test(trimmed) ? trimmed : undefined;
-    }
-    return text;
-  }
 
   /** Stores what was typed for `task`'s `field`, if it is a new value. */
   function commit(task: Task, field: CustomField, final: boolean): void {
@@ -54,7 +54,7 @@ export function createFieldInputs(context: TasksContext): FieldInputs {
     clearTimeout(timers.get(key));
     timers.delete(key);
     const typed = typing.get(key);
-    const current = context.tasks.find((t) => t.id === task.id) ?? task;
+    const current = findTask(context.tasks, task.id) ?? task;
     if (typed === undefined) return;
     const value = parse(field, typed);
     if (value === undefined || String(value ?? '') === stored(task, field)) {
@@ -140,7 +140,7 @@ export function createFieldInputs(context: TasksContext): FieldInputs {
     return input;
   }
 
-  return (task, field, prefix) => {
+  const input = (task: Task, field: CustomField, prefix: string) => {
     const control =
       field.type === 'choice'
         ? choicePicker(task, field)
@@ -151,4 +151,8 @@ export function createFieldInputs(context: TasksContext): FieldInputs {
     control.setAttribute('aria-label', `${task.key} ${field.name}`);
     return control;
   };
+  return Object.assign(input, {
+    typing: (taskId: string, fieldId: string) =>
+      typing.has(`${taskId}:${fieldId}`),
+  });
 }
