@@ -1,6 +1,8 @@
 import {
   AiChoice,
+  CLAUDE_MODELS,
   PROVIDERS,
+  type RunModel,
   type Project,
   type ProviderId,
 } from '@ariadne/contracts';
@@ -102,21 +104,24 @@ export function choiceFrom(value: string): AiChoice | null {
 
 /**
  * Every provider's models, each under its connection's name and showing its
- * route once picked, valued by `choiceValue`. A model typed in elsewhere,
- * or no longer on the local server, still shows under its own name when it
- * is `choice`. A provider without models is left out.
+ * route once picked, valued by `choiceValue`: the models Claude Code lists
+ * (`claudeModels`, the current family until it has), then the local
+ * server's. A model typed in elsewhere, no longer listed or no longer on
+ * the local server still shows under its own name when it is `choice`. A
+ * provider without models is left out.
  */
 export function modelChoices(
   choice: AiChoice | null,
   localModels: readonly string[],
+  claudeModels: readonly RunModel[] = CLAUDE_MODELS,
 ): PickerChoice[] {
-  return PROVIDERS.flatMap(({ id, models }) => {
+  return PROVIDERS.flatMap(({ id }) => {
     const listed =
       id === 'local'
         ? localModels.map((model) => ({ id: model, label: model }))
-        : [...models];
+        : [...claudeModels];
     if (choice?.provider === id && !listed.some((m) => m.id === choice.model))
-      listed.push({ id: choice.model, label: choice.model });
+      listed.push({ id: choice.model, label: knownLabel(choice.model) });
     return listed.map((m) => ({
       value: choiceValue({ provider: id, model: m.id }),
       text: m.label,
@@ -124,4 +129,9 @@ export function modelChoices(
       shown: modelVia(m.label, id),
     }));
   });
+}
+
+/** A Claude model's name when it is one of the current family, else its id. */
+export function knownLabel(model: string): string {
+  return CLAUDE_MODELS.find((m) => m.id === model)?.label ?? model;
 }

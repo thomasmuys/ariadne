@@ -5,6 +5,8 @@ import {
   type ConnectionId,
   type ConnectionSetup,
   type DefaultConnectionId,
+  RunHarness,
+  type ConnectionStatus,
   type RpcMethodName,
 } from '@ariadne/contracts';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
@@ -94,12 +96,11 @@ export class ConnectionNameStore {
  * other client when one changes, and how each is set up. Its live test is
  * the assistant's (`conversations/connection-test.ts`).
  */
-export function connectionFeature({
-  db,
-  clients,
-  claude,
-  workspace,
-}: HostContext): HostFeature<
+export function connectionFeature(
+  { db, clients, claude, workspace }: HostContext,
+  /** Lists a tool's models again once its sign-in changed. */
+  models: { forgetModels(harness: RunHarness): void },
+): HostFeature<
   Exclude<
     Extract<RpcMethodName, `connections.${string}`>,
     'connections.test' | 'connections.installPlan' | 'connections.install'
@@ -131,6 +132,12 @@ export function connectionFeature({
         data: signIn,
       }),
   });
+  /** The pickers list the models of a tool's own sign-in, not an added one's. */
+  const forgetModelsOf = (id: ConnectionId) => {
+    const harness = RunHarness.safeParse(id);
+    if (harness.success) models.forgetModels(harness.data);
+  };
+  const signedIn = new SignedInWatch(forgetModelsOf);
   const setup = (): ConnectionSetup => ({
     names: names.names(),
     added: added.list(),
@@ -146,7 +153,11 @@ export function connectionFeature({
   };
   return {
     handlers: {
-      'connections.status': () => connectionStatuses(access, added.list()),
+      'connections.status': async () => {
+        const statuses = await connectionStatuses(access, added.list());
+        signedIn.saw(statuses);
+        return statuses;
+      },
       'connections.list': () => setup(),
       'connections.rename': ({ id, name }, connection) => {
         if (isAddedConnection(id)) added.rename(id, name);
@@ -176,6 +187,7 @@ export function connectionFeature({
       'connections.signOut': async ({ id }) => {
         refuseIfInUse(db, id, 'Sign out');
         await signIns.signOut(id);
+        forgetModelsOf(id);
         return null;
       },
     },
@@ -259,4 +271,26 @@ async function signOutBeforeRemoving(
       connection: connection.id,
       error: failure,
     });
+}
+
+/**
+ * Whether each connection was signed in when its status was last read: a
+ * change (a sign-in or sign-out in Settings or a terminal) means the models
+ * its tool offers may have changed too, as a plan's do.
+ */
+export class SignedInWatch {
+  readonly #changed: (id: ConnectionId) => void;
+  readonly #seen = new Map<ConnectionId, boolean | null>();
+
+  constructor(changed: (id: ConnectionId) => void) {
+    this.#changed = changed;
+  }
+
+  saw(statuses: readonly ConnectionStatus[]): void {
+    for (const { id, signedIn } of statuses) {
+      const before = this.#seen.get(id);
+      this.#seen.set(id, signedIn);
+      if (before !== undefined && before !== signedIn) this.#changed(id);
+    }
+  }
 }

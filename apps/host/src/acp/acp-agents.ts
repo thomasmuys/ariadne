@@ -61,8 +61,8 @@ export interface AcpAgent {
   blockedEnv?: { names: string[]; prefixes: string[] };
   /**
    * Whether the pickers list its models, which it names when it opens a
-   * session (Copilot CLI's `models`). A run or reply on a picked model sets
-   * it through its `model` config option before the first message.
+   * session (`models`). A run or reply on a picked model switches to it
+   * before the first message (`useModel`).
    */
   listsModels?: boolean;
   /** How the assistant starts it for one reply. */
@@ -145,6 +145,10 @@ export const GEMINI_CLI: AcpAgent = {
   signIn: GEMINI_SIGN_IN,
   modes: MODES,
   signInProblem: geminiSignInProblem,
+  // Checked on Gemini CLI 0.73: `session/new` lists Auto and each model
+  // the account may use (`models`), and `session/set_model` switches. An
+  // older one lists none, and runs keep its default.
+  listsModels: true,
   // Gemini CLI starts itself again in a child process with more memory
   // unless told not to; stopping a run would then leave that child running.
   extraEnv: { GEMINI_CLI_NO_RELAUNCH: 'true' },

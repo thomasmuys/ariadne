@@ -64,7 +64,7 @@ export function modeName(id: string): string {
 }
 
 /** JSON-RPC's error for a method the agent does not have. */
-const METHOD_NOT_FOUND = -32601;
+export const METHOD_NOT_FOUND = -32601;
 
 /** A setting's value in a list of ACP config options, if listed. */
 function valueIn(options: unknown, configId: string): unknown {

@@ -9,6 +9,11 @@ import type { RunModel, RunPermissionMode } from '@ariadne/contracts';
 import { randomUUID } from 'node:crypto';
 import { signInProblem, type RunQuery } from '../../claude-code/claude-code.ts';
 import { NO_CLAUDE_TEXT } from '../../claude-code/claude-program.ts';
+import {
+  listClaudeModels,
+  sdkModels,
+  type AskClaudeModels,
+} from '../../claude-code/claude-models.ts';
 import { InputQueue } from '../../claude-code/input-queue.ts';
 import { claudeUsage } from '../../usage/reports.ts';
 import {
@@ -33,18 +38,13 @@ const SDK_MODES: Record<RunPermissionMode, PermissionMode> = {
   plan: 'plan',
 };
 
-/** The model names every Claude Code takes; it picks its own by default. */
-const CLAUDE_MODELS: RunModel[] = [
-  { id: 'opus', label: 'Opus' },
-  { id: 'sonnet', label: 'Sonnet' },
-  { id: 'haiku', label: 'Haiku' },
-];
-
 export interface ClaudeOptions {
   query: RunQuery;
   /** Looks for the Claude Code to start, before each start. */
   path: () => Promise<string | undefined>;
   env: Record<string, string | undefined>;
+  /** Asks Claude Code for its models: the Agent SDK's, unless a test's. */
+  askModels?: AskClaudeModels | undefined;
 }
 
 /** Claude Code through the Agent SDK, on the user's own sign-in. */
@@ -56,8 +56,19 @@ export class ClaudeHarness implements Harness {
     this.#options = options;
   }
 
-  models(): Promise<RunModel[]> {
-    return Promise.resolve(CLAUDE_MODELS);
+  /**
+   * The models the user's Claude Code lists, its default first; none when
+   * it can't say, and the pickers offer the current family instead.
+   */
+  async models(): Promise<RunModel[]> {
+    const path = await this.#options.path();
+    if (!path) return [];
+    const listed = await listClaudeModels({
+      ask: this.#options.askModels ?? sdkModels,
+      path,
+      env: this.#options.env,
+    });
+    return listed ?? [];
   }
 
   start(params: HarnessStart, sink: HarnessSink): HarnessProcess {

@@ -34,6 +34,7 @@ import { codexAccess, type CodexAccess } from '../codex/codex.ts';
 import type { AcpStart } from '../acp/acp-access.ts';
 import { computerHarnesses } from './harness/computer.ts';
 import { ClaudeHarness } from './harness/claude.ts';
+import type { AskClaudeModels } from '../claude-code/claude-models.ts';
 import { CloudHarness } from './harness/cloud.ts';
 import { CodexCloudHarness } from './harness/codex-cloud.ts';
 import type { OpenTerminal } from './harness/terminal.ts';
@@ -126,6 +127,7 @@ export class AgentRuns {
     tasks,
     tracker,
     query = defaultQuery,
+    askClaudeModels,
     claudePath = process.env['ARIADNE_CLAUDE_PATH'] || undefined,
     findClaudePath = findClaude,
     env = claudeEnv(process.env),
@@ -147,6 +149,8 @@ export class AgentRuns {
     /** Counts runs as agent work, so an update waits for them. */
     tracker?: Runs | undefined;
     query?: RunQuery;
+    /** Asks Claude Code for its models: a stand-in in tests. */
+    askClaudeModels?: AskClaudeModels | undefined;
     /** Claude Code to start, instead of looking for one. */
     claudePath?: string | undefined;
     /** Looks for an installed Claude Code before each start. */
@@ -188,6 +192,7 @@ export class AgentRuns {
     });
     this.#claude = new ClaudeHarness({
       query,
+      askModels: askClaudeModels,
       // Looked for at each start, so installing Claude Code needs no restart.
       path: claudePath ? () => Promise.resolve(claudePath) : findClaudePath,
       env,
@@ -286,6 +291,11 @@ export class AgentRuns {
   /** The models a harness offers, its default first. */
   models(harness: RunHarness): Promise<RunModel[]> {
     return this.#models.of(harness);
+  }
+
+  /** Lists `harness`'s models again next time: its sign-in changed. */
+  forgetModels(harness: RunHarness): void {
+    this.#models.forget(harness);
   }
 
   /** Starts an agent in one of the project's folders. */
