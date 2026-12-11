@@ -94,7 +94,8 @@ function detailOf(by: UsageBreakdownBy, row: UsageBreakdownRow): string {
     case 'top': {
       const kind = row.session?.kind ?? 'session';
       const project = row.session?.project;
-      return [KIND_WORDS[kind], tools, project]
+      // A tool's own session is named Session already.
+      return [kind === 'session' ? '' : KIND_WORDS[kind], tools, project]
         .filter((part) => part)
         .join(' · ');
     }
