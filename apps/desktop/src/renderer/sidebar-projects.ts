@@ -16,6 +16,11 @@ import { movedProjects } from './rail/rail-moves.ts';
 import { createProjectRail } from './rail/project-rail.ts';
 import { saveFromRail, type RailSaveOptions } from './rail/rail-save.ts';
 import { latestAnswer } from './latest-answer.ts';
+import {
+  anyProject,
+  projectLabel,
+  splitArchived,
+} from './archived-projects.ts';
 
 export interface SidebarProjectsOptions {
   tasksView: TasksView;
@@ -26,6 +31,8 @@ export interface SidebarProjectsOptions {
   projectChanged(): void;
   /** The user switched to another project, or to all of them. */
   switched(): void;
+  /** Projects were changed in another window or by an agent, and loaded. */
+  changedElsewhere(): void;
   /** Agent runs on the project home. */
   runs: Omit<ProjectHomeRuns, 'api'>;
   /** Improve Ariadne on the Ariadne project's home. */
@@ -51,10 +58,6 @@ export interface SidebarProjects {
   readonly projectsVisible: boolean;
   /** Enables the project controls while the host is connected. */
   setConnected(connected: boolean): void;
-}
-
-function projectLabel(project: Project): string {
-  return project.icon ? `${project.icon} ${project.name}` : project.name;
 }
 
 /**
@@ -85,6 +88,34 @@ export function switchCommands(
 }
 
 /**
+ * Commands to archive the chosen project, and to restore each archived one.
+ */
+export function archiveCommands(
+  { projects, archivedProjects, selectedProject }: Shell,
+  set: (project: Project, archived: boolean) => void,
+): Command[] {
+  const chosen = projects.find((p) => p.id === selectedProject);
+  return [
+    ...(chosen
+      ? [
+          {
+            id: 'project.archive',
+            title: `Archive project ${projectLabel(chosen)}`,
+            keywords: ['finish', 'hide', 'done'],
+            run: () => set(chosen, true),
+          },
+        ]
+      : []),
+    ...archivedProjects.map((project) => ({
+      id: `project.restore.${project.id}`,
+      title: `Restore project ${projectLabel({ ...project, archivedAt: null })}`,
+      keywords: ['archived', 'unarchive', 'bring back'],
+      run: () => set(project, false),
+    })),
+  ];
+}
+
+/**
  * Projects in the main window: the project rail, the chosen project's name
  * atop the sidebar, the project an open page is in, the Projects view and
  * the chosen project's home.
@@ -97,6 +128,7 @@ export function createSidebarProjects(
     hideComments,
     projectChanged,
     switched,
+    changedElsewhere,
     runs,
     improve,
   }: SidebarProjectsOptions,
@@ -124,12 +156,19 @@ export function createSidebarProjects(
     setProjects(list);
   }
 
-  function setProjects(list: Project[]): void {
-    shell.projects = list;
+  /** Every project, archived ones too: what the host lists. */
+  const allProjects = () => [...shell.projects, ...shell.archivedProjects];
+
+  /** Takes the host's list of every project, archived ones too. */
+  function setProjects(list: readonly Project[]): void {
+    const { active, archived } = splitArchived(list);
+    shell.projects = active;
+    shell.archivedProjects = archived;
     renderChosen();
+    // An archived project stays chosen: it is how its pages are read.
     if (
       shell.selectedProject !== undefined &&
-      !shell.projects.some((p) => p.id === shell.selectedProject)
+      !list.some((p) => p.id === shell.selectedProject)
     ) {
       run(selectProject(undefined));
     } else {
@@ -137,14 +176,16 @@ export function createSidebarProjects(
       shell.showEmpty();
     }
     projectsView.render();
-    projectHome.render();
+    // Home, the project home and the daily note leave archived tasks out.
+    shell.renderHome();
+    shell.renderDaily();
     projectChanged();
     if (tasksView.visible) void tasksView.refresh().catch(shell.showError);
   }
 
   /** The rail's tiles and the chosen project's name atop the sidebar. */
   function renderChosen(): void {
-    const project = shell.projects.find((p) => p.id === shell.selectedProject);
+    const project = anyProject(shell, shell.selectedProject);
     sidebarProject.textContent = project
       ? projectLabel(project)
       : 'All projects';
@@ -184,7 +225,7 @@ export function createSidebarProjects(
 
   /** Pins and moves from the rail show at once, then the host's list. */
   const railSave: RailSaveOptions = {
-    get: () => shell.projects,
+    get: allProjects,
     set: setProjects,
     load: loadProjects,
     lists: projectLists,
@@ -203,7 +244,7 @@ export function createSidebarProjects(
       run(
         saveFromRail(
           railSave,
-          shell.projects.map((p) =>
+          allProjects().map((p) =>
             p.id === project.id ? { ...p, pinned } : p,
           ),
           () => api.call('projects.update', { id: project.id, pinned }),
@@ -213,11 +254,12 @@ export function createSidebarProjects(
       run(
         saveFromRail(
           railSave,
-          movedProjects(shell.projects, project.id, index),
+          movedProjects(allProjects(), project.id, index),
           () => api.call('projects.move', { id: project.id, index }),
         ),
       ),
     edit: (project) => showProjects(project.id),
+    archive: (project) => run(setArchived(project, true)),
   });
 
   const isSubpage = () =>
@@ -232,8 +274,12 @@ export function createSidebarProjects(
       { value: '', text: 'No project' },
       ...projects.map((p) => ({ value: p.id, text: projectLabel(p) })),
     ];
+    const archived = shell.archivedProjects.find(
+      (p) => p.id === page.projectId,
+    );
     if (page.projectId && !projects.some((p) => p.id === page.projectId)) {
-      choices.push({ value: page.projectId, text: 'Project' });
+      const text = archived ? projectLabel(archived) : 'Project';
+      choices.push({ value: page.projectId, text });
     }
     if (document.activeElement !== pageProject) {
       pageProject.setChoices(choices);
@@ -244,7 +290,7 @@ export function createSidebarProjects(
     const subpage = isSubpage();
     pageProject.hidden = subpage;
     pageProjectNote.hidden = !subpage || page.projectId === null;
-    const project = projects.find((p) => p.id === page.projectId);
+    const project = projects.find((p) => p.id === page.projectId) ?? archived;
     pageProjectNote.textContent = project
       ? `In ${projectLabel(project)}, with its top page`
       : '';
@@ -286,23 +332,100 @@ export function createSidebarProjects(
     run(movePageToProject(pageProject.value || null)),
   );
 
+  /** Shows a project this window created or changed, as the host answered. */
+  function takeProject(project: Project): void {
+    projectLists.drop();
+    const all = allProjects();
+    const known = all.some((p) => p.id === project.id);
+    setProjects(
+      known
+        ? all.map((p) => (p.id === project.id ? project : p))
+        : [...all, project],
+    );
+  }
+
+  /**
+   * Archives `project` or restores it to where it was, and offers Undo.
+   * Archiving the chosen project shows all of them instead.
+   */
+  async function setArchived(
+    project: Project,
+    archived: boolean,
+  ): Promise<void> {
+    const wasChosen = shell.selectedProject === project.id;
+    const updated = await api.call('projects.update', {
+      id: project.id,
+      archived,
+    });
+    takeProject(updated);
+    if (archived && wasChosen) await leaveProject(project.id);
+    const name = projectLabel({ ...project, archivedAt: null });
+    shell.showNotice(
+      archived
+        ? `Archived ${name}. It is under Archived projects in Projects.`
+        : `Restored ${name}.`,
+      {
+        label: 'Undo',
+        name: archived ? `Undo archiving ${name}` : `Undo restoring ${name}`,
+        // Undoing an archive goes back to the project if it was chosen.
+        run: () =>
+          run(
+            setArchived(updated, !archived).then(() =>
+              wasChosen ? selectProject(project.id) : undefined,
+            ),
+          ),
+      },
+    );
+  }
+
+  /**
+   * Shows all projects instead of project `id`, which was just archived,
+   * and leaves its open page, which the tree no longer lists.
+   */
+  async function leaveProject(id: string): Promise<void> {
+    await selectProject(undefined);
+    const page = shell.pages.find((p) => p.id === shell.current?.id);
+    if (page?.projectId !== id) return;
+    await shell.closePage();
+    await shell.openFirstShown();
+  }
+
+  // Changes from other windows and agents, a burst loaded once. This
+  // window lives as long as the app, so the listener is never removed.
+  let changedTimer: ReturnType<typeof setTimeout> | undefined;
+  api.onHostEvent((event) => {
+    if (event.event !== 'projects.changed') return;
+    clearTimeout(changedTimer);
+    changedTimer = setTimeout(() => {
+      if (!shell.connected) return;
+      const chosen = shell.selectedProject;
+      const inUse = shell.projects.some((p) => p.id === chosen);
+      run(
+        loadProjects().then(async () => {
+          // Archived elsewhere: leave it, as the window that archived it does.
+          if (
+            chosen !== undefined &&
+            inUse &&
+            shell.selectedProject === chosen &&
+            shell.archivedProjects.some((p) => p.id === chosen)
+          )
+            await leaveProject(chosen);
+          changedElsewhere();
+        }),
+      );
+    }, 100);
+  });
+
   const projectsView = createProjectsView({
     root: $('#projects'),
     api,
     projects: () => shell.projects,
-    onProject: (project) => {
-      projectLists.drop();
-      const { projects } = shell;
-      const known = projects.some((p) => p.id === project.id);
-      setProjects(
-        known
-          ? projects.map((p) => (p.id === project.id ? project : p))
-          : [...projects, project],
-      );
-    },
+    archived: () => shell.archivedProjects,
+    onArchive: setArchived,
+    onProject: takeProject,
     onDeleted: (id) => {
       projectLists.drop();
-      setProjects(shell.projects.filter((p) => p.id !== id));
+      setProjects(allProjects().filter((p) => p.id !== id));
       // Its pages and tasks are now in no project.
       run(shell.refresh());
       if (tasksView.visible) run(tasksView.refresh());
@@ -345,15 +468,21 @@ export function createSidebarProjects(
   });
   shell.commands.addSource(() =>
     shell.connected
-      ? switchCommands(shell.projects, shell.selectedProject, (id) =>
-          run(selectProject(id || undefined)),
-        )
+      ? [
+          ...switchCommands(shell.projects, shell.selectedProject, (id) =>
+            run(selectProject(id || undefined)),
+          ),
+          ...archiveCommands(shell, (project, archived) =>
+            run(setArchived(project, archived)),
+          ),
+        ]
       : [],
   );
 
   const projectHome = createProjectHome({
     root: $('#project-home'),
-    project: () => shell.projects.find((p) => p.id === shell.selectedProject),
+    // An archived project's home too: it is how its pages and tasks are read.
+    project: () => anyProject(shell, shell.selectedProject),
     // Titles still being typed, as the sidebar shows them.
     pages: () => shell.pages.map((page) => withLocalTitle(shell, page)),
     tasks: () => shell.taskList,

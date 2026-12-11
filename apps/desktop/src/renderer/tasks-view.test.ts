@@ -682,6 +682,7 @@ describe('tasks of one project', () => {
     identityId: null,
     cloudRuns: false,
     codexCloudRuns: false,
+    archivedAt: null,
     createdAt: '2026-12-09T00:00:00.000Z',
     updatedAt: '2026-12-09T00:00:00.000Z',
   });
@@ -746,6 +747,30 @@ describe('tasks of one project', () => {
 
     t.view.setProject(undefined);
     expect(t.rows('todo')).toEqual(['Game 1', 'Other', 'Loose', 'Game 3']);
+  });
+
+  it('leaves an archived project’s tasks out of All projects only', async () => {
+    const archived = {
+      ...project(OTHER, 'Other', '', 1),
+      archivedAt: '2026-12-11T10:00:00.000Z',
+    };
+    const t = setup(
+      [
+        inProject(task('Game 1', 'todo', 0), GAME),
+        inProject(task('Old', 'todo', 1), OTHER),
+        inProject(task('Loose', 'todo', 2), null),
+      ],
+      new Map(),
+      {
+        projects: () => [PROJECTS[0]!],
+        archivedProjects: () => [archived],
+      },
+    );
+    await t.view.show();
+    expect(t.rows('todo')).toEqual(['Game 1', 'Loose']);
+    // Chosen from Archived projects, it shows to be read.
+    t.view.setProject(OTHER);
+    expect(t.rows('todo')).toEqual(['Old']);
   });
 
   it('numbers a move among every task, as the host does', async () => {

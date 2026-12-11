@@ -1,8 +1,8 @@
-import type { Project } from '@ariadne/contracts';
+import { moveAmongActive, type Project } from '@ariadne/contracts';
 import { railSections } from './tile-look.ts';
 
 /** What the right-click menu on a project's tile can do. */
-export type TileAction = 'pin' | 'unpin' | 'up' | 'down' | 'edit';
+export type TileAction = 'pin' | 'unpin' | 'up' | 'down' | 'archive' | 'edit';
 
 export interface TileChoice {
   action: TileAction;
@@ -17,7 +17,7 @@ function sectionOf(projects: readonly Project[], project: Project): Project[] {
 
 /**
  * The right-click menu of `project`'s tile: pin or unpin it, move it up or
- * down within its section where there is room, and edit it.
+ * down within its section where there is room, archive it and edit it.
  */
 export function tileChoices(
   projects: readonly Project[],
@@ -33,14 +33,15 @@ export function tileChoices(
     ...(at >= 0 && at < section.length - 1
       ? [{ action: 'down', label: 'Move down' } as const]
       : []),
+    { action: 'archive', label: 'Archive project' },
     { action: 'edit', label: 'Edit project…' },
   ];
 }
 
 /**
- * Where project `id` goes among all projects (the index `projects.move`
- * takes) when dropped before or `after` project `target`. Undefined when
- * either is unknown or they are the same.
+ * Where project `id` goes among `projects`, the ones in use (the index
+ * `projects.move` takes), when dropped before or `after` project `target`.
+ * Undefined when either is unknown or they are the same.
  */
 export function dropIndex(
   projects: readonly Project[],
@@ -74,8 +75,9 @@ export function stepIndex(
 }
 
 /**
- * `projects` as they will be once `id` moved to `index`, with positions
- * renumbered: what the rail shows while the host saves the move.
+ * `projects` (archived ones too) as they will be once `id` moved to `index`
+ * among those in use, with positions renumbered: what the rail shows while
+ * the host saves the move.
  */
 export function movedProjects(
   projects: readonly Project[],
@@ -83,8 +85,6 @@ export function movedProjects(
   index: number,
 ): Project[] {
   const sorted = [...projects].sort((a, b) => a.position - b.position);
-  const from = sorted.findIndex((project) => project.id === id);
-  const [moved] = from < 0 ? [] : sorted.splice(from, 1);
-  if (moved) sorted.splice(Math.min(index, sorted.length), 0, moved);
-  return sorted.map((project, position) => ({ ...project, position }));
+  const moved = moveAmongActive(sorted, id, index) ?? sorted;
+  return moved.map((project, position) => ({ ...project, position }));
 }

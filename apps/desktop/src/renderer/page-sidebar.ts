@@ -12,6 +12,7 @@ import {
   type TreeRow,
 } from './page-tree.ts';
 import { $, LAST_PAGE_KEY, type Shell } from './shell.ts';
+import { anyProject } from './archived-projects.ts';
 import { FILE_ARCHIVE_COMMAND } from './file-archive/file-archive.ts';
 import { createTrashView } from './trash-view.ts';
 import { addsRows, followList, withRows } from './list-changes.ts';
@@ -190,9 +191,13 @@ export function createPageSidebar(
     rowHeight: 29,
   });
 
+  /** The pages the tree lists: the chosen project's, or all in use. */
+  const shownPages = () =>
+    pagesOf(shell.pages, shell.selectedProject, shell.archivedProjects);
+
   /** Opens the last page used if the sidebar shows it, else its first page. */
   async function openFirstShown(): Promise<void> {
-    const shown = pagesOf(shell.pages, shell.selectedProject);
+    const shown = shownPages();
     const last = localStorage.getItem(LAST_PAGE_KEY);
     const first = buildTree(shown, projectOrder())[0]?.page.id;
     const id = shown.some((p) => p.id === last) ? last : first;
@@ -201,9 +206,9 @@ export function createPageSidebar(
 
   /** Says there are no pages, or none in the project shown. */
   function showEmpty(): void {
-    const shown = pagesOf(shell.pages, shell.selectedProject);
+    const shown = shownPages();
     empty.hidden = shown.length > 0 || shell.current !== undefined;
-    const project = shell.projects.find((p) => p.id === shell.selectedProject);
+    const project = anyProject(shell, shell.selectedProject);
     empty.textContent = project
       ? `No pages in ${project.name} yet. Choose “New page” to start.`
       : 'No pages yet. Choose “New page” to start.';
@@ -213,9 +218,7 @@ export function createPageSidebar(
 
   function renderTree(): void {
     const hadFocus = tree.contains(document.activeElement);
-    rows = treeRows(
-      buildTree(pagesOf(shell.pages, shell.selectedProject), projectOrder()),
-    );
+    rows = treeRows(buildTree(shownPages(), projectOrder()));
     const shown = (id: string | undefined) =>
       rows.find((row) => row.page.id === id)?.page.id;
     roving =
@@ -546,7 +549,7 @@ export function createPageSidebar(
       shell.showNotice('Restored from the trash.');
     },
     onError: shell.showError,
-    projectName: (id) => shell.projects.find((p) => p.id === id)?.name,
+    projectName: (id) => anyProject(shell, id)?.name,
     openArchive: () => shell.commands.run(FILE_ARCHIVE_COMMAND),
   });
 

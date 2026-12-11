@@ -18,11 +18,11 @@ Press **Ctrl+/** in Ariadne for the full list, which always matches your build. 
 
 ## Project rail
 
-| Keys                  | What it does                               |
-| --------------------- | ------------------------------------------ |
-| ↑ ↓, Home, End        | Move between project tiles                 |
-| Alt+↑, Alt+↓          | Move the project up or down in its section |
-| Menu key or Shift+F10 | Open the project's menu (pin, move, edit)  |
+| Keys                  | What it does                                       |
+| --------------------- | -------------------------------------------------- |
+| ↑ ↓, Home, End        | Move between project tiles                         |
+| Alt+↑, Alt+↓          | Move the project up or down in its section         |
+| Menu key or Shift+F10 | Open the project's menu (pin, move, archive, edit) |
 
 ## Project files
 

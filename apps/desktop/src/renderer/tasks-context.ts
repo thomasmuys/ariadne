@@ -28,6 +28,7 @@ import { boardOrder, groupByStatus, STATUS_LABELS } from './task-moves.ts';
 import type { TableSettings } from './task-table.ts';
 import { didAction } from './tips/actions.ts';
 import type { LatestAnswer } from './latest-answer.ts';
+import { outsideArchived } from './archived-projects.ts';
 
 export const LAYOUT_KEY = 'ariadne.tasks.layout';
 
@@ -61,6 +62,8 @@ export interface TasksContext {
   readonly today: () => string;
   /** The projects a task can be moved to. */
   readonly projects: () => readonly Project[];
+  /** Archived projects: their tasks show only when one is chosen. */
+  readonly archivedProjects: () => readonly Project[];
 
   /** Every task, of every project. */
   tasks: Task[];
@@ -164,12 +167,13 @@ export function findTask(
 }
 
 /**
- * The tasks of the project shown. `tasks` keeps all of them, since moves are
- * numbered among every task in a status, as the host numbers them.
+ * The tasks of the project shown, or of every project in use. `tasks` keeps
+ * all of them, since moves are numbered among every task in a status, as
+ * the host numbers them.
  */
 export function scoped(context: TasksContext): Task[] {
   return context.project === undefined
-    ? context.tasks
+    ? [...outsideArchived(context.tasks, context.archivedProjects())]
     : context.tasks.filter((task) => task.projectId === context.project);
 }
 

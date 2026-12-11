@@ -1,4 +1,5 @@
-import type { Page } from '@ariadne/contracts';
+import type { Page, Project } from '@ariadne/contracts';
+import { outsideArchived } from './archived-projects.ts';
 
 export interface TreeNode {
   page: Page;
@@ -17,15 +18,17 @@ export function areSiblings(a: Page, b: Page): boolean {
 }
 
 /**
- * The pages a sidebar showing `project` lists: every page when it is
- * undefined (all projects), otherwise that project's pages.
+ * The pages a sidebar showing `project` lists: every page but those of
+ * `archived` projects when it is undefined (all projects), otherwise that
+ * project's pages.
  */
 export function pagesOf(
   pages: readonly Page[],
   project: string | undefined,
+  archived: readonly Pick<Project, 'id'>[] = [],
 ): Page[] {
   return project === undefined
-    ? [...pages]
+    ? [...outsideArchived(pages, archived)]
     : pages.filter((page) => page.projectId === project);
 }
 

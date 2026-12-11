@@ -1,4 +1,5 @@
 import type { HistoryStep } from '../../app-history/channels.ts';
+import { anyProject } from '../archived-projects.ts';
 import { browserShortcut } from '../../browser-tabs/shortcuts.ts';
 import { dialogOpen } from '../modal.ts';
 import { isMac, type Shell } from '../shell.ts';
@@ -88,7 +89,7 @@ export function createAppHistory(options: AppHistoryOptions): AppHistory {
       );
     }
     if (place.name === 'project-home') {
-      return shell.projects.some((project) => project.id === place.project);
+      return anyProject(shell, place.project) !== undefined;
     }
     return true;
   }

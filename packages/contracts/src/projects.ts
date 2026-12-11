@@ -69,13 +69,45 @@ export const Project = z.object({
   cloudRuns: z.boolean(),
   /** The same leave for its Codex runs, whose work goes to OpenAI. */
   codexCloudRuns: z.boolean(),
+  /**
+   * When it was archived: an archived project leaves the rail, the project
+   * lists, Home and search, keeps its pages and tasks and its place in the
+   * order, and starts no agent runs. Null while in use.
+   */
+  archivedAt: z.iso.datetime().nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
 export type Project = z.infer<typeof Project>;
 
+/** Whether `project` is archived. */
+export const isArchived = (project: Pick<Project, 'archivedAt'>): boolean =>
+  project.archivedAt !== null;
+
+/**
+ * `projects` (in order) with project `id` moved to `index` among those not
+ * archived, archived ones staying in their slots, as `projects.move` does.
+ * Undefined when `id` is not a project in use or the move changes nothing.
+ */
+export function moveAmongActive<T extends Pick<Project, 'id' | 'archivedAt'>>(
+  projects: readonly T[],
+  id: string,
+  index: number,
+): T[] | undefined {
+  const active = projects.filter((project) => !isArchived(project));
+  const from = active.findIndex((project) => project.id === id);
+  const [moved] = from < 0 ? [] : active.splice(from, 1);
+  const to = Math.min(index, active.length);
+  if (!moved || to === from) return undefined;
+  active.splice(to, 0, moved);
+  let next = 0;
+  return projects.map((project) =>
+    isArchived(project) ? project : active[next++]!,
+  );
+}
+
 export const ProjectMethods = {
-  /** Every project, in rail order. */
+  /** Every project, archived ones too, in rail order. */
   'projects.list': {
     params: z
       .undefined()
@@ -93,10 +125,10 @@ export const ProjectMethods = {
     result: Project,
   },
   /**
-   * Renames a project, changes its icon, colour, pin, AI model or identity.
-   * Fields left out stay as they are; `ai: null` clears the model,
-   * `identityId: null` goes back to the default identity and `color: null`
-   * to the colour picked from its name.
+   * Renames a project, changes its icon, colour, pin, AI model or identity,
+   * or archives or restores it. Fields left out stay as they are; `ai: null`
+   * clears the model, `identityId: null` goes back to the default identity
+   * and `color: null` to the colour picked from its name.
    */
   'projects.update': {
     params: z.object({
@@ -109,12 +141,15 @@ export const ProjectMethods = {
       identityId: IdentityId.nullable().optional(),
       cloudRuns: z.boolean().optional(),
       codexCloudRuns: z.boolean().optional(),
+      /** True archives it, false restores it to where it was. */
+      archived: z.boolean().optional(),
     }),
     result: Project,
   },
   /**
-   * Moves a project to `index` in the rail's order, counted among all
-   * projects, and returns them all in their new order.
+   * Moves a project to `index` in the rail's order, counted among the
+   * projects not archived (archived ones keep their places), and returns
+   * them all in their new order.
    */
   'projects.move': {
     params: z.object({

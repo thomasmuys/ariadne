@@ -15,6 +15,7 @@ const project = (name: string, position: number, pinned = false): Project => ({
   identityId: null,
   cloudRuns: false,
   codexCloudRuns: false,
+  archivedAt: null,
   createdAt: '2026-12-10T00:00:00.000Z',
   updatedAt: '2026-12-10T00:00:00.000Z',
 });
@@ -32,6 +33,7 @@ function setup(projects: Project[], selected?: string) {
   const pin = vi.fn();
   const move = vi.fn();
   const edit = vi.fn();
+  const archive = vi.fn();
   const rail = createProjectRail({
     pinnedList: $('pinned'),
     pinnedDivider: $('divider'),
@@ -44,6 +46,7 @@ function setup(projects: Project[], selected?: string) {
     pin,
     move,
     edit,
+    archive,
   });
   rail.setConnected(true);
   const names = (id: string) =>
@@ -60,7 +63,7 @@ function setup(projects: Project[], selected?: string) {
         ...init,
       }),
     );
-  return { $, rail, state, select, pin, move, edit, names, tile, key };
+  return { $, rail, state, select, pin, move, edit, archive, names, tile, key };
 }
 
 describe('project rail', () => {
@@ -120,7 +123,7 @@ describe('project rail', () => {
     expect(t.move).toHaveBeenCalledWith(projects[2], 0);
   });
 
-  it('opens a menu from the keyboard that pins and edits the project', () => {
+  it('opens a menu from the keyboard that pins, archives and edits the project', () => {
     const t = setup(projects);
     t.tile('Weave').focus();
     t.key(t.tile('Weave'), { key: 'F10', shiftKey: true });
@@ -131,6 +134,7 @@ describe('project rail', () => {
     expect(items().map((item) => item.textContent)).toEqual([
       'Pin to top',
       'Move down',
+      'Archive project',
       'Edit project…',
     ]);
     expect(t.tile('Weave').getAttribute('aria-expanded')).toBe('true');
@@ -146,9 +150,13 @@ describe('project rail', () => {
     );
     expect(items().map((item) => item.textContent)).toEqual([
       'Unpin',
+      'Archive project',
       'Edit project…',
     ]);
     items()[1]!.click();
+    expect(t.archive).toHaveBeenCalledWith(projects[1]);
+    t.key(t.tile('Loom'), { key: 'ContextMenu' });
+    items()[2]!.click();
     expect(t.edit).toHaveBeenCalledWith(projects[1]);
   });
 

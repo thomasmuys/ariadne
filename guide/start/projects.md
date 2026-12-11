@@ -2,7 +2,7 @@
 
 A project groups pages, tasks, saved task views and agent runs around one goal, and can link to folders on your computer. Your projects live in the **project rail**, the narrow column of square tiles on the far left.
 
-![The project rail with a pinned project, the menu of another one, and the Projects view](/shots/projects.png)
+![The project rail with a project's menu open, showing Archive project, beside the Projects view](/shots/projects.png)
 
 ## Create a project
 
@@ -43,6 +43,14 @@ Right-click a tile and choose **Pin to top** to keep it in its own section above
 With the keyboard, Tab to the tiles and use the Up and Down arrows, Home and End. **Alt+Up** and **Alt+Down** move the project, and the menu key or **Shift+F10** opens its menu.
 
 To move a page into a project, open it and pick the project in the menu above its title.
+
+## Archive a finished project
+
+When a project is done, archive it instead of deleting it. Right-click its tile and choose **Archive project**, or choose **Archive** next to its name in Projects (**+**). With the project chosen, **Archive project** in Ctrl+K does the same. A notice offers **Undo** for a few seconds.
+
+An archived project leaves the rail, the project menus, **All projects**, Home, the daily note and search. Nothing is deleted: its pages, tasks, folders and settings stay as they were. Agents can't start runs in it until you bring it back.
+
+To read it, open Projects (**+**) and find it under **Archived projects**: **Open** shows its pages and tasks, with _(archived)_ after its name at the top of the sidebar. **Restore** puts it back in the rail where it was, and **Delete project** deletes it as for any project. **Restore project** followed by its name in Ctrl+K works too.
 
 ## Project home
 

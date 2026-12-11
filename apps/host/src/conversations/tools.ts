@@ -76,6 +76,7 @@ export const TOOLS = {
     'resolve_comment',
     'edit_task_comment',
     'delete_task_comment',
+    'archive_project',
   ],
 };
 

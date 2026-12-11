@@ -11,7 +11,8 @@ export interface SearchScope extends SearchSpan {
 /**
  * SQL terms, each starting with `AND`, that keep rows to `scope`'s
  * project (in `project`) and span (on `changed`, stored by `toISOString`),
- * with the values for their `?`s. Column names come from code, never input.
+ * with the values for their `?`s. Without a project, rows of archived
+ * projects are left out. Column names come from code, never input.
  */
 export function scopeTerms(
   scope: Omit<SearchScope, 'limit'>,
@@ -22,6 +23,10 @@ export function scopeTerms(
   if (project !== undefined && scope.projectId !== undefined) {
     terms.push(`AND ${project} = ?`);
     args.push(scope.projectId);
+  } else if (project !== undefined) {
+    terms.push(
+      `AND (${project} IS NULL OR ${project} NOT IN (SELECT id FROM projects WHERE archived_at IS NOT NULL))`,
+    );
   }
   const span = storedSpan(scope);
   if (span.after !== undefined) {

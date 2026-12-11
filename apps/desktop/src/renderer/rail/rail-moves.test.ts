@@ -19,6 +19,7 @@ const project = (name: string, position: number, pinned = false): Project => ({
   identityId: null,
   cloudRuns: false,
   codexCloudRuns: false,
+  archivedAt: null,
   createdAt: '2026-12-10T00:00:00.000Z',
   updatedAt: '2026-12-10T00:00:00.000Z',
 });
@@ -36,18 +37,29 @@ const labels = (name: string) =>
 
 describe('tileChoices', () => {
   it('pins an unpinned project and moves it only where its list has room', () => {
-    expect(labels('A')).toEqual(['Pin to top', 'Move down', 'Edit project…']);
+    expect(labels('A')).toEqual([
+      'Pin to top',
+      'Move down',
+      'Archive project',
+      'Edit project…',
+    ]);
     expect(labels('C')).toEqual([
       'Pin to top',
       'Move up',
       'Move down',
+      'Archive project',
       'Edit project…',
     ]);
-    expect(labels('D')).toEqual(['Pin to top', 'Move up', 'Edit project…']);
+    expect(labels('D')).toEqual([
+      'Pin to top',
+      'Move up',
+      'Archive project',
+      'Edit project…',
+    ]);
   });
 
   it('unpins a pinned project, alone in its list', () => {
-    expect(labels('B')).toEqual(['Unpin', 'Edit project…']);
+    expect(labels('B')).toEqual(['Unpin', 'Archive project', 'Edit project…']);
   });
 });
 

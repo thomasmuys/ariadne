@@ -30,6 +30,7 @@ const project = (
   identityId: null,
   cloudRuns: false,
   codexCloudRuns: false,
+  archivedAt: null,
   createdAt: NOW,
   updatedAt: NOW,
 });

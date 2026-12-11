@@ -65,6 +65,8 @@ export interface HomeOptions {
   api: SetupGuideOptions['api'];
   /** Every task as last loaded, and whether they have loaded once. */
   tasks(): readonly Task[];
+  /** Whether a Recent item is left out: a page of an archived project. */
+  leftOut?(item: Shortcut): boolean;
   /** Projects the capture box's `#Name` can pick. */
   projects(): readonly Project[];
   tasksReady(): boolean;
@@ -205,13 +207,14 @@ export function createHomeView(options: HomeOptions): HomeView {
     const day = localDay(now());
     const ready = options.tasksReady();
     const { overdue, due } = dayTasks(options.tasks(), day, day);
+    const listed = recent?.filter((item) => !options.leftOut?.(item));
     const shown = JSON.stringify([
       day,
       ready,
       [overdue, due].map((list) =>
         list.map((t) => [t.id, t.key, t.title, t.dueDate]),
       ),
-      recent && recentItems(recent),
+      listed && recentItems(listed),
     ]);
     if (shown === drawn) return;
     drawn = shown;
@@ -231,7 +234,7 @@ export function createHomeView(options: HomeOptions): HomeView {
           openTasks: () => options.openTasks(),
         }),
       );
-      recentArea.replaceChildren(recentSection(recent, open));
+      recentArea.replaceChildren(recentSection(listed, open));
     });
   }
 

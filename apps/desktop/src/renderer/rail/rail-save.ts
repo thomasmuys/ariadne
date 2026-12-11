@@ -2,7 +2,7 @@ import type { Project } from '@ariadne/contracts';
 import type { LatestAnswer } from '../latest-answer.ts';
 
 export interface RailSaveOptions {
-  /** The projects shown now, and a way to show others. */
+  /** Every project now, archived ones too, and a way to show others. */
   get(): Project[];
   set(list: Project[]): void;
   /** Loads the whole list from the host (and shows it). */

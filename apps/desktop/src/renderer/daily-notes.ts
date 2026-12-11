@@ -1,4 +1,5 @@
 import { didAction } from './tips/actions.ts';
+import { outsideArchived } from './archived-projects.ts';
 import { dailyTitle, firstEmptyLine, localDay } from './daily-note.ts';
 import { createDailyPanel } from './daily-panel.ts';
 import { everyMidnight } from './midnight.ts';
@@ -43,7 +44,8 @@ export function createDailyNotes(shell: Shell): DailyNotes {
       day: note.date,
       today: localDay(),
       notes: dailyNotes,
-      tasks: shell.taskList,
+      // Like Home: tasks of archived projects stay out.
+      tasks: outsideArchived(shell.taskList, shell.archivedProjects),
       tasksReady: shell.tasksReady,
     });
   }
