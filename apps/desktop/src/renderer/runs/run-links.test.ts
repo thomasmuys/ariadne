@@ -40,6 +40,7 @@ function makeRun(fields: Partial<AgentRun> = {}): AgentRun {
   };
 }
 
+const at = () => new Date(Date.UTC(2026, 11, 9, 11, n++)).toISOString();
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function setup(lists: AgentRun[][], limit?: number) {
@@ -269,5 +270,25 @@ describe('run links', () => {
     t.changed(makeRun());
     await flush();
     expect(t.links.element.children).toHaveLength(0);
+  });
+
+  it('lists the run whose plan made the task, saying so, and follows it', async () => {
+    const planner = makeRun({ title: 'Planner', taskId: null, status: 'done' });
+    const started = makeRun({ title: 'Started' });
+    const t = setup([[started, planner]]);
+    const shown = t.links.show({ taskId: TASK, madeFrom: planner.id });
+    // The host finds the run that made it by the task alone.
+    expect(t.api.call).toHaveBeenCalledWith('runs.list', { taskId: TASK });
+    t.answer(0);
+    await shown;
+    expect(t.titles()).toEqual(['Started', 'Planner']);
+    expect(
+      t.links.element.querySelector(
+        `[data-run-id="${planner.id}"] .run-link-note`,
+      )?.textContent,
+    ).toBe('Its plan made this task');
+    expect(t.links.element.querySelectorAll('.run-link-note')).toHaveLength(1);
+    t.changed({ ...planner, title: 'Planner, renamed', updatedAt: at() });
+    expect(t.titles()).toContain('Planner, renamed');
   });
 });

@@ -10,7 +10,12 @@ import { createReviewPane } from './review-pane.ts';
 import { createRunComments } from './run-comments.ts';
 import { createRunHeader } from './run-header.ts';
 import { createRunStream, type RunPage, type RunStream } from './run-stream.ts';
-import { createChangedFiles, createTimeline } from './timeline.ts';
+import {
+  createChangedFiles,
+  createTimeline,
+  type Timeline,
+} from './timeline.ts';
+import { createPlanTasks, type PlanTaskLinks } from '../plan/plan-tasks.ts';
 
 /** How near the first event shown the user scrolls before older ones load. */
 const OLDER_MARGIN_PX = 1000;
@@ -39,6 +44,12 @@ export interface RunPane {
   /** Another window, or this one, changed a run's review comments. */
   commentsChanged(runId: string): void;
   setConnected(): void;
+  /** Dialogs the pane opens, for the view to place. */
+  readonly dialogs: readonly HTMLElement[];
+  /** Opens Make tasks for the run shown; false when it has no plan. */
+  makeTasks(): boolean;
+  /** Tasks changed in the window: the tasks made from the run follow. */
+  tasksChanged(): void;
 }
 
 interface RunPaneOptions {
@@ -51,6 +62,8 @@ interface RunPaneOptions {
   openUrl?: ((url: string) => void) | undefined;
   /** Opens Settings at `target`, such as a connection's row. */
   openSettings?: ((target: string) => void) | undefined;
+  /** The window's tasks, for Make tasks; left out, the pane offers none. */
+  planLinks?: PlanTaskLinks | undefined;
 }
 
 /**
@@ -65,10 +78,8 @@ export function createRunPane(options: RunPaneOptions): RunPane {
   const header = createRunHeader({ ...options, runChanged });
   const comments = createRunComments(context);
   const reply = createReplyForm({ context, runChanged, comments });
-  const { runError, timeline, requests, files, scroller, end } = conversation(
-    context,
-    reply,
-  );
+  const { runError, timeline, plan, requests, files, scroller, end } =
+    conversation(context, reply, options.planLinks);
   const review = createReviewPane({
     context,
     conversation: scroller,
@@ -77,15 +88,8 @@ export function createRunPane(options: RunPaneOptions): RunPane {
     comments,
     sendReview: reply.send,
   });
-  const element = el(
-    'article',
-    { className: 'run' },
-    header.element,
-    review.tabs,
-    review.element,
-    scroller,
-    reply.element,
-  );
+  const element = el('article', { className: 'run' }, header.element);
+  element.append(review.tabs, review.element, scroller, reply.element);
   let events = new RunEvents();
   const stream = createRunStream({
     context,
@@ -132,6 +136,7 @@ export function createRunPane(options: RunPaneOptions): RunPane {
     reply.render(run);
     if (requests.render(run)) end.scrollToEnd();
     review.render(run);
+    plan.render(run);
   }
 
   /** A run changed: the one shown, or the other run of its pair. */
@@ -157,6 +162,7 @@ export function createRunPane(options: RunPaneOptions): RunPane {
       requests.clear();
       files.show([]);
       review.reset();
+      plan.reset();
     },
     open() {
       const id = context.selected;
@@ -179,6 +185,7 @@ export function createRunPane(options: RunPaneOptions): RunPane {
     cancel() {
       stream.reset();
       review.cancel();
+      plan.reset();
     },
     saveDraft: reply.saveDraft,
     focusReply: () => reply.input.focus(),
@@ -190,6 +197,9 @@ export function createRunPane(options: RunPaneOptions): RunPane {
       header.setConnected();
       review.setConnected();
     },
+    dialogs: [plan.dialog],
+    makeTasks: plan.open,
+    tasksChanged: plan.tasksChanged,
   };
 }
 
@@ -220,10 +230,14 @@ function loadOlderNearStart(
   return check;
 }
 
-/** The run's conversation: its error, timeline, requests and files. */
+/**
+ * The run's conversation: its error, timeline, requests, files and plan.
+ * The plan hears every event the timeline shows.
+ */
 function conversation(
   context: RunsContext,
   reply: { readonly input: HTMLElement },
+  links: PlanTaskLinks | undefined,
 ) {
   const runError = el('p', { className: 'run-error' });
   runError.setAttribute('role', 'status');
@@ -233,6 +247,7 @@ function conversation(
     fallbackFocus: () => reply.input,
   });
   const files = createChangedFiles();
+  const plan = createPlanTasks({ context, links });
   const scroller = el(
     'div',
     { className: 'run-scroll' },
@@ -240,9 +255,19 @@ function conversation(
     timeline.element,
     requests.element,
     files.element,
+    plan.element,
   );
   const end = followEnd(scroller);
-  return { runError, timeline, requests, files, scroller, end };
+  const shown: Timeline = {
+    element: timeline.element,
+    append(events) {
+      timeline.append(events);
+      plan.heard(events);
+    },
+    prepend: (events) => timeline.prepend(events),
+    clear: () => timeline.clear(),
+  };
+  return { runError, timeline: shown, plan, requests, files, scroller, end };
 }
 
 /** Who speaks in the shown run: Claude or Codex. */

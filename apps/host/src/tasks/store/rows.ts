@@ -92,6 +92,7 @@ export function toTask(
       row.todayOn === null
         ? null
         : { day: row.todayOn, position: row.todayPosition ?? 0 },
+    fromRun: row.fromRun,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

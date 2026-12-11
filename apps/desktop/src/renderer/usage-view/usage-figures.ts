@@ -1,3 +1,4 @@
+import { plural } from '../plural.ts';
 import {
   totalTokens,
   usageToolName,
@@ -68,9 +69,6 @@ export const percent = new Intl.NumberFormat('en', {
   style: 'percent',
   maximumFractionDigits: 1,
 });
-
-export const plural = (count: number, one: string) =>
-  `${count.toLocaleString('en')} ${count === 1 ? one : `${one}s`}`;
 
 /** Dollars where any token had a price; else why there is no figure. */
 export function costFigure(cost: UsageCost): string {

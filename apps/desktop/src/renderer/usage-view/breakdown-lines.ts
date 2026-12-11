@@ -1,3 +1,4 @@
+import { plural } from '../plural.ts';
 import {
   MAX_TOP_SESSIONS,
   totalTokens,
@@ -11,7 +12,6 @@ import {
   bucketLabel,
   costFigure,
   percent,
-  plural,
   TOOL_COLORS,
   tokensShort,
   type UsageTab,

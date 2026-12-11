@@ -45,6 +45,7 @@ export function task(
     blockedBy: [],
     repeat: null,
     remindAt: null,
+    fromRun: null,
     today: null,
     createdAt: '2026-12-09T00:00:00.000Z',
     updatedAt: '2026-12-09T00:00:00.000Z',

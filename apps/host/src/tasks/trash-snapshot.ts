@@ -55,6 +55,7 @@ const TaskRowShape = z.object({
   remindAt: z.string().nullable(),
   todayOn: z.string().nullable().default(null),
   todayPosition: z.number().int().nullable().default(null),
+  fromRun: z.string().nullable().default(null),
   createdAt: z.string(),
   updatedAt: z.string(),
 }) satisfies z.ZodType<TaskRow>;
@@ -161,7 +162,11 @@ export function takeSnapshot(
   };
 }
 
-const exists = (tx: Tx, table: typeof projects | typeof sprints, id: string) =>
+const exists = (
+  tx: Tx,
+  table: typeof projects | typeof sprints | typeof agentRuns,
+  id: string,
+) =>
   tx.select({ id: table.id }).from(table).where(eq(table.id, id)).get() !==
   undefined;
 
@@ -213,6 +218,10 @@ function insertTasks(tx: Tx, snapshot: TrashSnapshot): TaskRow[] {
     ...row,
     projectId: place.projectId,
     sprintId: sprint(row.sprintId),
+    fromRun:
+      row.fromRun !== null && exists(tx, agentRuns, row.fromRun)
+        ? row.fromRun
+        : null,
   }));
   // The parent only once every task inside is back, so the depth check
   // sees them.

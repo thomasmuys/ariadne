@@ -56,6 +56,12 @@ export function createAgentRuns(options: AgentRunsOptions): AgentRuns {
       openUrl: (url) => void api.openWebLink(url).catch(onError),
       improve: options.improve,
       onShow: (id) => badge.seen(id),
+      planLinks: {
+        tasks: () => shell.taskList,
+        takeTasks: (tasks) => shell.takeTasks(tasks),
+        reloadTasks: () => shell.loadTasks(),
+        openTask: options.openTask,
+      },
       onNotice: options.onNotice,
       onError,
     }),
@@ -70,6 +76,16 @@ export function createAgentRuns(options: AgentRunsOptions): AgentRuns {
     run: () => {
       runs.show();
       view.focusFind();
+    },
+  });
+  shell.commands.add({
+    id: 'runs.makeTasks',
+    title: 'Make tasks from the run’s plan',
+    keywords: ['plan', 'steps', 'tasks', 'agent run'],
+    enabled: () => shell.connected && view.shownRun !== undefined,
+    run: () => {
+      if (!view.makeTasks())
+        options.onNotice('This run has no plan to make tasks of yet.');
     },
   });
   view.setConnected(shell.connected);
