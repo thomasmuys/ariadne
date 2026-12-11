@@ -9,6 +9,7 @@ import { el, keepingFocus } from '../dom.ts';
 import { drawnState, holdRedraws } from '../hold-redraws.ts';
 import { sizeText } from '../mail/attachments.ts';
 import type { SettingsSection } from '../settings/settings-section.ts';
+import { leftOutPart, type LeftOutActions } from './left-out-rules.ts';
 
 /** How often the list asks again while a folder is being read. */
 const READING_POLL_MS = 1000;
@@ -66,6 +67,30 @@ export function withPending(
     const on = pending.get(folder.folder);
     return on === undefined ? folder : { ...folder, on };
   });
+}
+
+/** Changes to what a folder leaves out, each answered with the whole section. */
+function leftOutActions(
+  api: FolderSearchContext['api'],
+  folder: string,
+  change: (send: () => Promise<FolderSearchSettings>) => void,
+): Omit<LeftOutActions, 'live'> {
+  return {
+    setRule(rule, leftOut) {
+      change(() =>
+        api.call('projectFiles.setLeftOut', { folder, rule, leftOut }),
+      );
+    },
+    setGeneratedSearch(within, searched) {
+      change(() =>
+        api.call('projectFiles.setGeneratedSearch', {
+          folder,
+          within,
+          searched,
+        }),
+      );
+    },
+  };
 }
 
 /** The section's fixed parts: the switch for new folders and the list. */
@@ -189,14 +214,15 @@ export function createFolderSearch(
 
   function row(folder: FolderSearchFolder): HTMLLIElement {
     const { api } = context;
+    const { folder: path } = folder;
     return folderRow(folder, {
       live: context.connected(),
+      ...leftOutActions(api, path, change),
       onSwitch(on) {
         pending.set(folder.folder, on);
         const sent = () => {
           if (pending.get(folder.folder) === on) pending.delete(folder.folder);
         };
-        const { folder: path } = folder;
         change(
           () => api.call('projectFiles.setFolderSearch', { folder: path, on }),
           sent,
@@ -240,12 +266,11 @@ export function createFolderSearch(
 
 /**
  * One linked folder: its switch, where it is and who links it, how far its
- * index is, and Read again while it is searched.
+ * index is, Read again while it is searched, and what it leaves out.
  */
 function folderRow(
   folder: FolderSearchFolder,
-  options: {
-    live: boolean;
+  options: LeftOutActions & {
     onSwitch(on: boolean): void;
     onReadAgain(): void;
   },
@@ -307,6 +332,7 @@ function folderRow(
     });
     item.append(el('div', { className: 'settings-actions' }, again));
   }
+  item.append(leftOutPart(folder, options));
   return item;
 }
 
@@ -317,7 +343,17 @@ export const folderSearchSection: SettingsSection = {
   group: 'Data',
   description:
     'Ariadne reads the text files in your projects’ linked folders, so a project’s search finds words inside them. The index stays on this computer and is not backed up.',
-  keywords: ['index', 'files', 'linked folders', 'search inside', 'disk'],
+  keywords: [
+    'index',
+    'files',
+    'linked folders',
+    'search inside',
+    'disk',
+    'left out',
+    'leave out',
+    'ignore',
+    'generated',
+  ],
   mount(root, context) {
     const part = createFolderSearch(context);
     root.append(part.element);

@@ -1,13 +1,12 @@
 import { MAX_FOLDER_ENTRIES, type FolderEntry } from '@ariadne/contracts';
 import type { Dirent } from 'node:fs';
 import { readdir, realpath, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { isInside } from '../projects.ts';
 import { ignoredPaths } from './git-ignore.ts';
 import { timed, type Located } from './inside.ts';
-
-/** Version-control folders: never shown, never searched. */
-export const HIDDEN_FOLDERS = new Set(['.git', '.hg', '.svn']);
+import { LeftOutFolders, type SearchRules } from './left-out.ts';
+import { childPath, HIDDEN_FOLDERS, noteMarkers } from './search.ts';
 
 const byName = new Intl.Collator(undefined, {
   numeric: true,
@@ -56,18 +55,72 @@ async function entryOf(
   return kind && { name, path, kind };
 }
 
+/** Where `at` is inside its linked folder, relative with `/`; '' for the top. */
+export function withinOf(at: Located): string {
+  return relative(at.realFolder, at.real).split(sep).join('/');
+}
+
+/** A folder's entries; a hang names `shown`, the path the user knows. */
+const readFolder = (real: string, shown = real) =>
+  timed(readdir(real, { withFileTypes: true }), shown);
+
+/**
+ * Why search leaves out the folder at `at`: whether it is generated (from
+ * the project markers beside it and in it), and the user's rule that
+ * matches it, if any.
+ */
+export async function whyLeftOut(
+  at: Located,
+  rules: SearchRules,
+): Promise<{ within: string; generated: boolean; rule: string | undefined }> {
+  const within = withinOf(at);
+  const leftOut = new LeftOutFolders(rules);
+  const parent = within.includes('/') ? dirname(within) : '';
+  for (const [where, real] of [
+    [parent, dirname(at.real)],
+    [within, at.real],
+  ] as const) {
+    const dirents = await readFolder(real).catch(() => []);
+    await noteMarkers({ root: at.realFolder, at: where, dirents, leftOut });
+  }
+  return {
+    within,
+    generated: leftOut.markers.isGenerated(within),
+    rule: leftOut.ruleFor(within),
+  };
+}
+
+/**
+ * Marks the folders among `entries` that search leaves out, from the
+ * linked folder's rules and the project markers in this folder.
+ */
+async function markLeftOut(
+  at: Located,
+  dirents: readonly Dirent[],
+  entries: FolderEntry[],
+  rules: SearchRules,
+): Promise<void> {
+  const within = withinOf(at);
+  const leftOut = new LeftOutFolders(rules);
+  await noteMarkers({ root: at.realFolder, at: within, dirents, leftOut });
+  for (const entry of entries) {
+    if (entry.kind !== 'folder') continue;
+    if (leftOut.leavesOutFolder(childPath(within, entry.name)))
+      entry.leftOut = true;
+  }
+}
+
 /**
  * What is in a folder inside a linked folder: folders first, then files,
  * without version-control folders and folders Git ignores. A folder with
- * more than `MAX_FOLDER_ENTRIES` is cut short.
+ * more than `MAX_FOLDER_ENTRIES` is cut short. Folders search leaves out
+ * under `rules` say so.
  */
 export async function listFolder(
   at: Located,
+  rules: SearchRules,
 ): Promise<{ entries: FolderEntry[]; truncated: boolean }> {
-  const dirents = await timed(
-    readdir(at.real, { withFileTypes: true }),
-    at.path,
-  );
+  const dirents = await readFolder(at.real, at.path);
   const found: FolderEntry[] = [];
   for (const dirent of dirents) {
     const entry = await entryOf(dirent, at);
@@ -79,10 +132,9 @@ export async function listFolder(
     at.real,
     shown.filter((e) => e.kind === 'folder').map((e) => `${e.name}/`),
   );
-  return {
-    entries: shown.filter(
-      (e) => e.kind === 'file' || !ignored.has(`${e.name}/`),
-    ),
-    truncated: found.length > shown.length,
-  };
+  const entries = shown.filter(
+    (e) => e.kind === 'file' || !ignored.has(`${e.name}/`),
+  );
+  await markLeftOut(at, dirents, entries, rules);
+  return { entries, truncated: found.length > shown.length };
 }

@@ -8,6 +8,8 @@
 
 /** A kind of project: the file that marks it and the folders its tools fill. */
 interface ProjectKind {
+  /** The kind's name, as Settings shows it. */
+  name: string;
   /**
    * The marker, relative to the project's folder, with `/`. A last part
    * starting with `*` matches any file name ending in the rest.
@@ -19,31 +21,38 @@ interface ProjectKind {
 
 /** Adding a kind of project is one line here. */
 const PROJECT_KINDS: readonly ProjectKind[] = [
-  // Unity
   {
+    name: 'Unity',
     marker: 'ProjectSettings/ProjectVersion.txt',
     generated: ['Library', 'Temp', 'Obj', 'Logs', 'UserSettings'],
   },
-  // Unreal
   {
+    name: 'Unreal',
     marker: '*.uproject',
     generated: ['Intermediate', 'Saved', 'DerivedDataCache', 'Binaries'],
   },
-  // Godot
-  { marker: 'project.godot', generated: ['.godot'] },
-  // .NET
-  { marker: '*.csproj', generated: ['bin', 'obj'] },
-  // Rust
-  { marker: 'Cargo.toml', generated: ['target'] },
+  { name: 'Godot', marker: 'project.godot', generated: ['.godot'] },
+  { name: '.NET', marker: '*.csproj', generated: ['bin', 'obj'] },
+  { name: 'Rust', marker: 'Cargo.toml', generated: ['target'] },
   // A Python virtual environment is generated as a whole.
-  { marker: 'pyvenv.cfg', generated: ['.'] },
-  // Gradle
-  { marker: 'settings.gradle', generated: ['build', '.gradle'] },
-  { marker: 'settings.gradle.kts', generated: ['build', '.gradle'] },
+  { name: 'Python', marker: 'pyvenv.cfg', generated: ['.'] },
+  {
+    name: 'Gradle',
+    marker: 'settings.gradle',
+    generated: ['build', '.gradle'],
+  },
+  {
+    name: 'Gradle',
+    marker: 'settings.gradle.kts',
+    generated: ['build', '.gradle'],
+  },
 ];
 
-/** Folders left out wherever they are. */
-const GENERATED_EVERYWHERE = new Set(['node_modules', '__pycache__']);
+/** Folders left out wherever they are, with the kind that fills them. */
+const GENERATED_EVERYWHERE = new Map([
+  ['node_modules', 'Node.js'],
+  ['__pycache__', 'Python'],
+]);
 
 /**
  * Names compare ignoring case: Windows and macOS do, and Unity writes
@@ -51,7 +60,8 @@ const GENERATED_EVERYWHERE = new Set(['node_modules', '__pycache__']);
  */
 const fold = (name: string) => name.toLowerCase();
 
-const KINDS = PROJECT_KINDS.map(({ marker, generated }) => ({
+const KINDS = PROJECT_KINDS.map(({ name, marker, generated }) => ({
+  name,
   parts: marker.split('/').map(fold),
   generated: generated.map(fold),
 }));
@@ -67,14 +77,20 @@ function partMatches(pattern: string, name: string): boolean {
     : name === pattern;
 }
 
-/**
- * The generated folders a file implies, as `{root, names}`: `root` is the
- * project's folder (relative, with `/`, '' for the top), when `path` is a
- * marker. `names` are folded.
- */
-function rulesOf(path: string): { root: string; names: readonly string[] }[] {
+/** The generated folders one marker implies. */
+interface MarkerRule {
+  /** The project's folder (relative, with `/`, '' for the top). */
+  root: string;
+  /** The kind of project. */
+  kind: string;
+  /** Folded names of the folders inside `root` it fills. */
+  names: readonly string[];
+}
+
+/** The generated folders a file implies, when `path` is a marker. */
+function rulesOf(path: string): MarkerRule[] {
   const parts = path.split('/').map(fold);
-  const found: { root: string; names: readonly string[] }[] = [];
+  const found: MarkerRule[] = [];
   for (const kind of KINDS) {
     const start = parts.length - kind.parts.length;
     if (start < 0) continue;
@@ -82,6 +98,7 @@ function rulesOf(path: string): { root: string; names: readonly string[] }[] {
       continue;
     found.push({
       root: parts.slice(0, start).join('/'),
+      kind: kind.name,
       names: kind.generated,
     });
   }
@@ -93,49 +110,36 @@ function rulesOf(path: string): { root: string; names: readonly string[] }[] {
  * project's folder (folded, relative) and the names left out inside it.
  */
 export class GeneratedFolders {
-  readonly #rules = new Map<string, Set<string>>();
+  /** Each project's folder, and its generated folders' names with their kind. */
+  readonly #rules = new Map<string, Map<string, string>>();
 
   /** Notes `path` (relative, with `/`) if it is a marker file. */
   noteFile(path: string): void {
-    for (const { root, names } of rulesOf(path)) {
-      const kept = this.#rules.get(root) ?? new Set<string>();
-      for (const name of names) kept.add(name);
+    for (const { root, kind, names } of rulesOf(path)) {
+      const kept = this.#rules.get(root) ?? new Map<string, string>();
+      for (const name of names) if (!kept.has(name)) kept.set(name, kind);
       this.#rules.set(root, kept);
     }
   }
 
   /**
-   * Whether the folder at `path` (relative, with `/`) is generated, from the
-   * markers noted so far. Its parents are not looked at.
+   * The kind of project that generated the folder at `path` (relative,
+   * with `/`), from the markers noted so far, or undefined when it is not
+   * generated. Its parents are not looked at.
    */
-  isGenerated(path: string): boolean {
+  generatedBy(path: string): string | undefined {
     const folded = fold(path);
     const cut = folded.lastIndexOf('/');
     const name = folded.slice(cut + 1);
-    if (GENERATED_EVERYWHERE.has(name)) return true;
     const parent = cut < 0 ? '' : folded.slice(0, cut);
     return (
-      (this.#rules.get(parent)?.has(name) ?? false) ||
-      (this.#rules.get(folded)?.has('.') ?? false)
+      GENERATED_EVERYWHERE.get(name) ??
+      this.#rules.get(parent)?.get(name) ??
+      this.#rules.get(folded)?.get('.')
     );
   }
 
-  /** Whether a file at `path` lies inside a generated folder. */
-  holds(path: string): boolean {
-    for (
-      let cut = path.indexOf('/');
-      cut >= 0;
-      cut = path.indexOf('/', cut + 1)
-    ) {
-      if (this.isGenerated(path.slice(0, cut))) return true;
-    }
-    return false;
+  isGenerated(path: string): boolean {
+    return this.generatedBy(path) !== undefined;
   }
-}
-
-/** `files` (relative, with `/`) without those in generated folders. */
-export function withoutGenerated(files: readonly string[]): string[] {
-  const generated = new GeneratedFolders();
-  for (const file of files) generated.noteFile(file);
-  return files.filter((file) => !generated.holds(file));
 }

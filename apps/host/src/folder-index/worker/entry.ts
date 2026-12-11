@@ -21,7 +21,10 @@ const send = (message: FromWorker) => port.postMessage(message);
 async function handle(message: ToWorker): Promise<void> {
   switch (message.type) {
     case 'folders':
-      await indexes.track(message.folders);
+      await indexes.track(
+        message.folders,
+        new Map(Object.entries(message.rules)),
+      );
       return;
     case 'search':
       send({

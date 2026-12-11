@@ -6,6 +6,7 @@ import {
   type TextHit,
 } from '@ariadne/contracts';
 import { createHash } from 'node:crypto';
+import { NO_RULES, type SearchRules } from '../../project-files/left-out.ts';
 import { mkdirSync } from 'node:fs';
 import { readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -62,15 +63,24 @@ export class FolderIndexes {
     this.#watch = settings.watch ? (options.watch ?? watchNatively) : undefined;
   }
 
-  /** Starts reading new folders and deletes the indexes of unlinked ones. */
-  track(folders: readonly string[]): Promise<void> {
-    const tracked = this.#tracking.then(() => this.#track(folders));
+  /**
+   * Starts reading new folders, deletes the indexes of unlinked ones, and
+   * gives each folder its rules (none when missing).
+   */
+  track(
+    folders: readonly string[],
+    rules: ReadonlyMap<string, SearchRules> = new Map(),
+  ): Promise<void> {
+    const tracked = this.#tracking.then(() => this.#track(folders, rules));
     // A failure must not hold back the changes queued after it.
     this.#tracking = tracked.catch(() => {});
     return tracked;
   }
 
-  async #track(folders: readonly string[]): Promise<void> {
+  async #track(
+    folders: readonly string[],
+    rules: ReadonlyMap<string, SearchRules>,
+  ): Promise<void> {
     if (this.#closed) return;
     const wanted = new Set(folders);
     const dropped = [...this.#folders.values()].filter(
@@ -80,7 +90,10 @@ export class FolderIndexes {
     if (this.#settings.folder && wanted.size > 0)
       mkdirSync(this.#settings.folder, { recursive: true });
     for (const folder of wanted) {
-      if (!this.#folders.has(folder)) this.#add(folder);
+      const own = rules.get(folder) ?? NO_RULES;
+      const indexed = this.#folders.get(folder);
+      if (indexed) indexed.setRules(own);
+      else this.#add(folder, own);
     }
     await Promise.all(
       dropped.map((indexed) => indexed.close({ deleteFile: true })),
@@ -89,9 +102,10 @@ export class FolderIndexes {
   }
 
   /** Starts keeping the index of `folder`, read in its turn. */
-  #add(folder: string): void {
+  #add(folder: string, rules: SearchRules): void {
     const indexed = new IndexedFolder({
       folder,
+      rules,
       file: this.#settings.folder
         ? join(this.#settings.folder, indexFileName(folder))
         : ':memory:',
@@ -118,7 +132,7 @@ export class FolderIndexes {
       if (!indexed || this.#closed) return;
       this.#folders.delete(folder);
       await indexed.close({ deleteFile: true });
-      if (!this.#isClosed()) this.#add(folder);
+      if (!this.#isClosed()) this.#add(folder, indexed.rules);
     });
     // A failure must not hold back the changes queued after it.
     this.#tracking = again.catch(() => {});

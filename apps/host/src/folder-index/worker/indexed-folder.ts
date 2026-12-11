@@ -3,8 +3,12 @@ import { rmSync } from 'node:fs';
 import { lstat, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { GeneratedFolders } from '../../project-files/generated.ts';
 import { locateInside, timed } from '../../project-files/inside.ts';
+import {
+  LeftOutFolders,
+  sameRules,
+  type SearchRules,
+} from '../../project-files/left-out.ts';
 import { filesOf } from '../../project-files/search.ts';
 import { IndexFile, type KnownFile } from './index-file.ts';
 import { readText } from './read-text.ts';
@@ -25,6 +29,8 @@ const WATCHED_FRESH_MS = 10 * 60_000;
 export interface IndexedFolderOptions {
   /** The linked folder, as the project stores it. */
   folder: string;
+  /** What search leaves out of it. */
+  rules: SearchRules;
   /** The index file, or `:memory:`. */
   file: string;
   pauseMs: number;
@@ -62,8 +68,8 @@ export class IndexedFolder {
   /** The whole check waiting or running, which a new one joins. */
   #checking: Promise<void> | undefined;
   readonly #changes: ChangeWatch | undefined;
-  /** Generated folders, from the markers the last listing held. */
-  #generated = new GeneratedFolders();
+  /** What is left out: the rules, and the markers the last listing held. */
+  #leftOut: LeftOutFolders;
   readonly #unlisted = new UnlistedPaths();
   /** A whole check a watch asked for, waiting for `freshMs` to pass. */
   #checkLater: NodeJS.Timeout | undefined;
@@ -74,6 +80,7 @@ export class IndexedFolder {
   constructor(options: IndexedFolderOptions) {
     this.folder = options.folder;
     this.#options = options;
+    this.#leftOut = new LeftOutFolders(options.rules);
     const { watch, quietMs } = options;
     this.#changes = watch
       ? new ChangeWatch({
@@ -86,6 +93,20 @@ export class IndexedFolder {
           },
         })
       : undefined;
+  }
+
+  get rules(): SearchRules {
+    return this.#leftOut.rules;
+  }
+
+  /**
+   * Follows new rules: what they leave out stops showing at once, and a
+   * check soon drops it from the index or reads what they let in.
+   */
+  setRules(rules: SearchRules): void {
+    if (sameRules(rules, this.rules)) return;
+    this.#leftOut = this.#leftOut.withRules(rules);
+    if (!this.#isClosed()) this.#options.requestCheck();
   }
 
   /** Whether changes on disk reach the index as they happen. */
@@ -112,8 +133,8 @@ export class IndexedFolder {
   /** Whether a change at `within` can't matter to the index. */
   #ignores(within: string): boolean {
     return (
-      this.#generated.isGenerated(within) ||
-      this.#generated.holds(within) ||
+      this.#leftOut.leavesOutFolder(within) ||
+      this.#leftOut.leavesOut(within) ||
       this.#unlisted.drops(within)
     );
   }
@@ -256,14 +277,13 @@ export class IndexedFolder {
     this.#real = realFolder;
     // Watched before listing, so nothing changed meanwhile is missed.
     if (!this.#isClosed()) this.#changes?.start(realFolder);
-    const listed = await filesOf(realFolder);
+    const listed = await filesOf(realFolder, this.rules);
     // A listing that failed outright must not empty the index.
     if (listed.cut && listed.files.length === 0)
       throw new Error(`${folder} could not be listed.`);
     if (this.#isClosed()) return;
-    const generated = new GeneratedFolders();
-    for (const within of listed.files) generated.noteFile(within);
-    this.#generated = generated;
+    // Rules that changed meanwhile apply now; a check they asked for follows.
+    this.#leftOut = listed.leftOut.withRules(this.rules);
     const index = this.#index();
     const known = index.known();
     const kept = new Set(listed.files);
@@ -273,6 +293,8 @@ export class IndexedFolder {
     for (const within of listed.files) {
       if (this.#isClosed()) return;
       this.#progress.read++;
+      // Rules changed during a long read: what they leave out waits for the next check.
+      if (this.#leftOut.leavesOut(within)) continue;
       if (await this.#update(realFolder, within, known.get(within))) {
         await yieldTurn();
         if (++read % PAUSE_EVERY === 0) await sleep(this.#options.pauseMs);
@@ -351,6 +373,7 @@ export class IndexedFolder {
     if (real === undefined || this.#isClosed()) return [];
     return this.#index()
       .candidates(query, limit)
+      .filter((within) => !this.#leftOut.leavesOut(within))
       .map((within) => ({
         path: join(real, ...within.split('/')),
         within,

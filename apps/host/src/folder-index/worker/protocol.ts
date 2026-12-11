@@ -1,4 +1,5 @@
 import type { FolderIndexState, RpcResult } from '@ariadne/contracts';
+import type { SearchRules } from '../../project-files/left-out.ts';
 
 /** What a search inside files answers. */
 export type TextSearchResult = RpcResult<'projectFiles.searchText'>;
@@ -25,8 +26,11 @@ export interface WorkerSettings {
 
 /** Messages to the worker. */
 export type ToWorker =
-  /** Every linked folder: new ones are read, the others' indexes deleted. */
-  | { type: 'folders'; folders: string[] }
+  /**
+   * Every linked folder, with what search leaves out of each (none when
+   * missing): new ones are read, the others' indexes deleted.
+   */
+  | { type: 'folders'; folders: string[]; rules: Record<string, SearchRules> }
   | { type: 'search'; id: number; folders: string[]; query: string }
   /** Answers each folder's state and disk use. */
   | { type: 'status'; id: number; folders: string[] }

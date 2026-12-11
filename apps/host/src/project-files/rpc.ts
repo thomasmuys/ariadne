@@ -6,9 +6,13 @@ import { RpcError } from '../rpc.ts';
 import { ProjectFiles } from './browse.ts';
 import {
   folderSearchChoices,
+  leaveOutFolder,
   searchedFolders,
   searchesNewFolders,
+  searchRules,
   setFolderSearch,
+  setGeneratedSearch,
+  setLeftOut,
   setSearchesNewFolders,
 } from '../project-folder-search.ts';
 
@@ -27,7 +31,7 @@ export function projectFileFeature({
   });
   // Folders switched off are not tracked, so their index files go.
   const retrack = () => {
-    index.track(searchedFolders(db));
+    index.track(searchedFolders(db), searchRules(db));
   };
   retrack();
   const stopTracking = projects.onChange(retrack);
@@ -36,17 +40,21 @@ export function projectFileFeature({
     pages,
     index,
     searched: () => new Set(searchedFolders(db)),
+    rules: () => searchRules(db),
   });
 
   /** Settings › Data › Folder search, as it is now. */
   async function settings(): Promise<FolderSearchSettings> {
     const choices = folderSearchChoices(db);
     const read = choices.filter((each) => each.on).map((each) => each.folder);
-    const statuses = await index.status(read);
+    const [statuses, generated] = await Promise.all([
+      index.status(read),
+      Promise.all(choices.map(({ folder }) => files.generatedIn(folder))),
+    ]);
     const byFolder = new Map(read.map((folder, at) => [folder, statuses[at]]));
     return {
       newFolders: searchesNewFolders(db),
-      folders: choices.map(({ folder, projects: names, on }) => {
+      folders: choices.map(({ folder, projects: names, on, rules }, at) => {
         const status = byFolder.get(folder);
         return {
           folder,
@@ -54,6 +62,8 @@ export function projectFileFeature({
           on,
           index: status?.state ?? { folder, state: 'off' },
           bytes: status?.bytes ?? 0,
+          leftOut: [...rules.leftOut],
+          generated: generated[at] ?? [],
         };
       }),
     };
@@ -80,6 +90,22 @@ export function projectFileFeature({
         setFolderSearch(db, folder, on);
         retrack();
         return settings();
+      },
+      'projectFiles.setLeftOut': (change) => {
+        setLeftOut(db, change);
+        retrack();
+        return settings();
+      },
+      'projectFiles.setGeneratedSearch': (change) => {
+        setGeneratedSearch(db, change);
+        retrack();
+        return settings();
+      },
+      'projectFiles.leaveOut': async ({ projectId, path, leftOut }) => {
+        const inside = await files.folderInside(projectId, path);
+        leaveOutFolder(db, { ...inside, leftOut });
+        retrack();
+        return {};
       },
       'projectFiles.readAgain': async ({ folder }) => {
         if (!searchedFolders(db).includes(folder))

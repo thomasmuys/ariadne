@@ -1,7 +1,7 @@
 import type { Project } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
 import { setIcon } from '../icons.ts';
-import { createMenu, type Menu } from '../menu-button.ts';
+import { createMenu, placeMenu, type Menu } from '../menu-button.ts';
 import { attachRailDrag } from './rail-drag.ts';
 import {
   stepIndex,
@@ -289,14 +289,7 @@ function createTileMenu(
     menu.close(false);
     menuFor = tile.dataset.id;
     menu.open();
-    // Beside the tile, or at the pointer, kept inside the window.
-    const box = tile.getBoundingClientRect();
-    const left = at ? at.clientX : box.right + 6;
-    const top = at ? at.clientY : box.top;
-    const right = innerWidth - element.offsetWidth - 8;
-    const bottom = innerHeight - element.offsetHeight - 8;
-    element.style.left = `${Math.max(4, Math.min(left, right))}px`;
-    element.style.top = `${Math.max(4, Math.min(top, bottom))}px`;
+    placeMenu(element, tile, at);
   }
 
   return {

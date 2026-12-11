@@ -289,15 +289,16 @@ button.picker > .icon-glyph {
   background: var(--hover);
 }
 
-/* Menus from menu-button.ts: New page from, a project tile's menu and
-   the run forms' Prompts. */
-:is(#template-menu, #project-rail-menu, .prompt-menu)
+/* Menus from menu-button.ts: New page from, a project tile's menu, the
+   run forms' Prompts and a folder's menu in Files. */
+:is(#template-menu, #project-rail-menu, .prompt-menu, .file-folder-menu)
   :is([role='menuitem'], [role='menuitemradio']):is(:hover, :focus) {
   background: var(--selected);
   outline: none;
 }
 
-:is(#template-menu, #project-rail-menu, .prompt-menu) .menu-group {
+:is(#template-menu, #project-rail-menu, .prompt-menu, .file-folder-menu)
+  .menu-group {
   margin-top: 4px;
   padding: 6px 10px 2px;
   border-top: 1px solid var(--border);

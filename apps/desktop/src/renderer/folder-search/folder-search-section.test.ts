@@ -21,6 +21,8 @@ const ready = (folder: string, on = true): FolderSearchFolder => ({
     ? { folder, state: 'ready', files: 1234, leftOut: NONE }
     : { folder, state: 'off' },
   bytes: on ? 3 * 1024 * 1024 : 0,
+  leftOut: [],
+  generated: [],
 });
 
 describe('folder words', () => {
@@ -81,9 +83,11 @@ describe('createFolderSearch', () => {
 
   const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
   const boxes = () =>
-    [...part.element.querySelectorAll<HTMLInputElement>('li input')].map(
-      (box) => box.checked,
-    );
+    [
+      ...part.element.querySelectorAll<HTMLInputElement>(
+        '.folder-search-name input',
+      ),
+    ].map((box) => box.checked);
 
   it('lists each folder with its switch and Read again, and sends a switch', async () => {
     part.show();
@@ -92,19 +96,21 @@ describe('createFolderSearch', () => {
       folders: [ready('/work/Ember'), ready('/work/Notes', false)],
     });
     await flush();
-    const rows = [...part.element.querySelectorAll('li')];
+    const rows = [...part.element.querySelectorAll('.folder-search-folder')];
     expect(rows.map((row) => row.textContent)).toEqual([
-      'Ember/work/Ember · Ember Run1,234 files read, 3.0 MB on disk.Read again',
-      'Notes/work/Notes · Ember RunNot searched inside.',
+      'Ember/work/Ember · Ember Run1,234 files read, 3.0 MB on disk.Read againLeft out of searchLeave out',
+      'Notes/work/Notes · Ember RunNot searched inside.Left out of searchLeave out',
     ]);
     expect(rows[0]?.querySelector('button')?.textContent).toBe('Read again');
-    expect(rows[1]?.querySelector('button')).toBeNull();
+    expect(rows[1]?.querySelector('button')?.textContent).toBe('Leave out');
     expect(
       part.element.querySelector<HTMLInputElement>('#folder-search-new')
         ?.checked,
     ).toBe(true);
 
-    const box = rows[0]?.querySelector('input');
+    const box = rows[0]?.querySelector<HTMLInputElement>(
+      '.folder-search-name input',
+    );
     if (!box) throw new Error('No switch');
     box.checked = false;
     box.dispatchEvent(new Event('change'));
@@ -114,11 +120,92 @@ describe('createFolderSearch', () => {
     });
   });
 
+  it('lists what a folder leaves out, and sends each change', async () => {
+    part.show();
+    answers[0]?.resolve({
+      newFolders: true,
+      folders: [
+        {
+          ...ready('/work/Ember'),
+          leftOut: ['/Assets/ThirdParty/'],
+          generated: [{ within: 'Library', project: 'Unity', searched: false }],
+        },
+      ],
+    });
+    await flush();
+    const left = part.element.querySelector('.left-out')!;
+    expect(left.textContent).toBe(
+      'Left out of searchGenerated folders. Tick one to search it after all.LibraryUnity/Assets/ThirdParty/RemoveLeave out',
+    );
+    const library = left.querySelector<HTMLInputElement>(
+      'input[aria-label="Search Library after all"]',
+    )!;
+    expect(library.checked).toBe(false);
+    library.checked = true;
+    library.dispatchEvent(new Event('change'));
+    expect(call).toHaveBeenLastCalledWith('projectFiles.setGeneratedSearch', {
+      folder: '/work/Ember',
+      within: 'Library',
+      searched: true,
+    });
+
+    left
+      .querySelector<HTMLButtonElement>(
+        'button[aria-label="Search /Assets/ThirdParty/ again"]',
+      )!
+      .click();
+    expect(call).toHaveBeenLastCalledWith('projectFiles.setLeftOut', {
+      folder: '/work/Ember',
+      rule: '/Assets/ThirdParty/',
+      leftOut: false,
+    });
+
+    const field = left.querySelector<HTMLInputElement>('.left-out-add input')!;
+    const form = left.querySelector('form')!;
+    field.value = '#notes';
+    field.dispatchEvent(new Event('input'));
+    form.requestSubmit();
+    expect(call).toHaveBeenCalledTimes(3);
+    expect(left.querySelector('.left-out-error')?.textContent).toBe(
+      'A rule can’t start with #.',
+    );
+    field.value = '  *.meta ';
+    field.dispatchEvent(new Event('input'));
+    form.requestSubmit();
+    expect(call).toHaveBeenLastCalledWith('projectFiles.setLeftOut', {
+      folder: '/work/Ember',
+      rule: '*.meta',
+      leftOut: true,
+    });
+    expect(field.value).toBe('');
+  });
+
+  it('holds redraws while a rule is being typed', async () => {
+    part.show();
+    answers[0]?.resolve({ newFolders: true, folders: [ready('/work/Ember')] });
+    await flush();
+    const field = part.element.querySelector<HTMLInputElement>(
+      '.left-out-add input',
+    )!;
+    field.value = 'Assets/Old';
+    field.dispatchEvent(new Event('input'));
+    part.show();
+    answers[1]?.resolve({
+      newFolders: true,
+      folders: [{ ...ready('/work/Ember'), leftOut: ['*.meta'] }],
+    });
+    await flush();
+    expect(part.element.querySelector('.left-out-add input')).toBe(field);
+    expect(field.value).toBe('Assets/Old');
+  });
+
   it('keeps a switch the user changed over an older answer', async () => {
     part.show();
     answers[0]?.resolve({ newFolders: true, folders: [ready('/work/Ember')] });
     await flush();
-    const box = part.element.querySelector<HTMLInputElement>('li input');
+    const box = part.element.querySelector<HTMLInputElement>(
+      '.folder-search-name input',
+    );
     if (!box) throw new Error('No switch');
     box.checked = false;
     box.dispatchEvent(new Event('change'));

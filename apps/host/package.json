@@ -24,6 +24,7 @@
     "better-sqlite3": "13.2.0",
     "drizzle-orm": "0.45.4",
     "ical.js": "2.2.1",
+    "ignore": "7.0.17",
     "imapflow": "2.12.2",
     "lib0": "0.2.120",
     "mailparser": "3.15.4",

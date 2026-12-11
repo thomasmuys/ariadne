@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
+import type { SearchRules } from '../project-files/left-out.ts';
 import { RpcError } from '../rpc.ts';
 import type {
   FolderIndexStatus,
@@ -70,6 +71,7 @@ export class FolderIndex {
   readonly #waiting = new Map<number, Waiting>();
   #nextId = 1;
   #folders: string[] = [];
+  #rules: Record<string, SearchRules> = {};
   #restarts = 0;
   #closed = false;
 
@@ -84,11 +86,21 @@ export class FolderIndex {
   }
 
   /**
-   * Every folder some project links: new ones are read, and the index of
-   * one no project links any more is deleted.
+   * Every folder some project links, with what search leaves out of each:
+   * new ones are read, one whose rules changed is checked again, and the
+   * index of one no project links any more is deleted.
    */
-  track(folders: readonly string[]): void {
+  track(
+    folders: readonly string[],
+    rules: ReadonlyMap<string, SearchRules> = new Map(),
+  ): void {
     this.#folders = [...new Set(folders)];
+    this.#rules = Object.fromEntries(
+      this.#folders.flatMap((folder) => {
+        const own = rules.get(folder);
+        return own ? [[folder, own]] : [];
+      }),
+    );
     if (this.#closed) return;
     const { folder } = this.#settings;
     // With nothing linked and nothing indexed before, no thread is needed.
@@ -96,7 +108,7 @@ export class FolderIndex {
     if (this.#folders.length === 0 && !this.#worker && !leftovers) return;
     try {
       // A worker starting now is sent the folders as it starts.
-      if (this.#worker) this.#post({ type: 'folders', folders: this.#folders });
+      if (this.#worker) this.#post(this.#foldersMessage());
       else this.#start();
     } catch (error) {
       console.error('[host] the folder index could not start', error);
@@ -174,11 +186,12 @@ export class FolderIndex {
     worker.unref();
     this.#worker = worker;
     // Sent even when empty, so index files of unlinked folders go.
-    worker.postMessage({
-      type: 'folders',
-      folders: this.#folders,
-    } satisfies ToWorker);
+    worker.postMessage(this.#foldersMessage());
     return worker;
+  }
+
+  #foldersMessage(): ToWorker {
+    return { type: 'folders', folders: this.#folders, rules: this.#rules };
   }
 
   /** A worker that died: whoever waits hears so, and the next call starts another. */

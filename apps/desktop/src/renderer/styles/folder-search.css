@@ -49,3 +49,66 @@
 .folder-search-folder .settings-actions {
   margin-top: var(--space-1);
 }
+
+/* What a linked folder leaves out of search. */
+.left-out {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.left-out-head {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.left-out-intro,
+.left-out-kind {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.left-out-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.left-out-list code {
+  overflow-wrap: anywhere;
+}
+
+.left-out-list .setting-check {
+  gap: var(--space-2);
+}
+
+.left-out-rule {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.left-out-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.left-out-add input {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.left-out-error {
+  flex-basis: 100%;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
