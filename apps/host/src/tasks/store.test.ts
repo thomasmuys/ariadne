@@ -8,6 +8,7 @@ import {
   type TaskChange,
   type TaskFilter,
 } from './store.ts';
+import { POSITION_STEP as STEP, type Task } from '@ariadne/contracts';
 
 let database: OpenedDatabase;
 let store: TaskStore;
@@ -51,7 +52,10 @@ describe('TaskStore', () => {
     // Only the moved task changes: it goes before X.
     expect(changed.map((task) => task.title)).toEqual(['A']);
     expect(store.list().map((task) => task.position)).toEqual([
-      1024, 2048, -1024, 0,
+      STEP,
+      2 * STEP,
+      -STEP,
+      0,
     ]);
 
     // An index past the end means the end.
@@ -66,9 +70,9 @@ describe('TaskStore', () => {
     store.delete(b.id);
     expect(store.list().map((task) => [task.title, task.position])).toEqual([
       ['A', 0],
-      ['C', 2048],
+      ['C', 2 * STEP],
     ]);
-    expect(store.create('D').position).toBe(3072);
+    expect(store.create('D').position).toBe(3 * STEP);
   });
 
   it('moves a task to the top of a long column without touching the rest', () => {
@@ -77,35 +81,39 @@ describe('TaskStore', () => {
     );
     const last = column.at(-1)!;
     expect(store.move(last.id, { status: 'todo', index: 0 })).toMatchObject([
-      { id: last.id, position: -1024 },
+      { id: last.id, position: -STEP },
     ]);
     // Between two others, halving the room each time.
     const changed = store.move(column[0]!.id, { status: 'todo', index: 2 });
-    expect(changed).toMatchObject([{ id: column[0]!.id, position: 1536 }]);
+    expect(changed).toMatchObject([
+      { id: column[0]!.id, position: 1.5 * STEP },
+    ]);
     expect(store.indexOf(column[0]!.id)).toBe(2);
     // Dropping it where it already is changes nothing.
     expect(store.move(column[0]!.id, { status: 'todo', index: 2 })).toEqual([]);
   });
 
-  it('spreads a column out again once two neighbours leave no room', () => {
-    const [a, b, c] = ['A', 'B', 'C'].map((title) => store.create(title));
-    // Ten moves between A and B use up the room between them.
-    for (let round = 0; round < 10; round += 1) {
-      const moving = round % 2 === 0 ? c! : b!;
-      expect(store.move(moving.id, { status: 'todo', index: 1 })).toHaveLength(
-        1,
-      );
+  it('spreads out only the tasks near a spot that has no room left', () => {
+    ['A', 'B', 'C', 'D', 'E'].forEach((title) => store.create(title));
+    const far = store.list().slice(3);
+    let spreadOut: Task[] = [];
+    // Each move goes between A and the task last put there, halving the room.
+    for (let round = 0; round < 40 && spreadOut.length === 0; round += 1) {
+      const order = board().todo!;
+      const moving = store.list()[2]!;
+      const changed = store.move(moving.id, { status: 'todo', index: 1 });
+      expect(board().todo).toEqual([
+        order[0],
+        order[2],
+        order[1],
+        ...order.slice(3),
+      ]);
+      if (changed.length > 1) spreadOut = changed;
     }
-    const before = store.list();
-    const changed = store.move(before[2]!.id, { status: 'todo', index: 1 });
-    expect(changed.length).toBeGreaterThan(1);
-    expect(board().todo).toEqual([
-      before[0]!.title,
-      before[2]!.title,
-      before[1]!.title,
-    ]);
-    expect(store.list().map((task) => task.position)).toEqual([0, 1024, 2048]);
-    expect(a!.position).toBe(0);
+    expect(spreadOut.length).toBeGreaterThan(1);
+    expect(spreadOut.length).toBeLessThanOrEqual(3);
+    // D and E are where they were.
+    expect(store.list().slice(3)).toEqual(far);
   });
 
   it('renames tasks and reports missing ones', () => {
@@ -337,10 +345,15 @@ describe('TaskStore', () => {
     // Each changed task is reported once, as it ended up.
     expect(changed.find((task) => task.id === b.id)).toMatchObject({
       status: 'done',
-      position: 3072,
+      position: 3 * STEP,
     });
     expect(store.list().map((task) => task.position)).toEqual([
-      2048, -1024, 0, 1024, 2048, 3072,
+      2 * STEP,
+      -STEP,
+      0,
+      STEP,
+      2 * STEP,
+      3 * STEP,
     ]);
   });
 

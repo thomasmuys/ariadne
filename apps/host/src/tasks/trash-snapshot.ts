@@ -4,9 +4,10 @@ import {
   TaskPriority,
   TaskRepeat,
   TaskStatus,
+  POSITION_STEP,
   TASK_STATUSES,
 } from '@ariadne/contracts';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, max, notInArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { customFields, taskFieldValues } from '../db/custom-fields-schema.ts';
 import {
@@ -21,7 +22,7 @@ import {
   timeEntries,
 } from '../db/schema.ts';
 import { setBlock } from './store/blocks.ts';
-import { moveTask } from './store/move.ts';
+import { countBelow, moveTask } from './store/move.ts';
 import { checkPlacement } from './store/placement.ts';
 import { TaskError, type TaskRow, type Tx } from './store/rows.ts';
 
@@ -40,6 +41,7 @@ const TaskRowShape = z.object({
   number: z.number().int(),
   title: z.string(),
   status: TaskStatus,
+  /** Its place among the other tasks in its status, from 0. */
   position: z.number().int(),
   priority: TaskPriority,
   dueDate: z.string().nullable(),
@@ -94,7 +96,14 @@ export function takeSnapshot(
   const rows = tx.select().from(tasks).where(inArray(tasks.id, list)).all();
   const byId = new Map(rows.map((row) => [row.id, row]));
   return {
-    tasks: list.flatMap((id) => byId.get(id) ?? []),
+    // Each with its place in its status as `position`; see `placeInColumns`.
+    tasks: list.flatMap((id) => {
+      const row = byId.get(id);
+      if (!row) return [];
+      return [
+        { ...row, position: countBelow(tx, row.status, id, row.position) },
+      ];
+    }),
     docs: tx
       .select()
       .from(taskDocs)
@@ -296,14 +305,36 @@ function fieldApplies(tx: Tx, value: TrashSnapshot['values'][number]): boolean {
 
 /**
  * Puts restored tasks back at their old places in their statuses, lowest
- * first: a task keeps its old position unless another task took it
- * meanwhile, and then goes just before that one.
+ * first. A snapshot keeps each task's place among the others in its status,
+ * not its position: positions shift when tasks are spread out.
  */
 function placeInColumns(tx: Tx, restored: readonly TaskRow[]): void {
-  const order = (row: TaskRow) => TASK_STATUSES.indexOf(row.status);
-  const returning = [...restored].sort(
-    (a, b) => order(a) - order(b) || a.position - b.position,
-  );
-  for (const row of returning)
-    moveTask(tx, row.id, { status: row.status, position: row.position });
+  for (const status of TASK_STATUSES) {
+    const returning = restored
+      .filter((row) => row.status === status)
+      .sort((a, b) => a.position - b.position);
+    if (returning.length === 0) continue;
+    // First after every task there, in their order, then each to its place.
+    const last = tx
+      .select({ value: max(tasks.position) })
+      .from(tasks)
+      .where(
+        and(
+          eq(tasks.status, status),
+          notInArray(
+            tasks.id,
+            returning.map((row) => row.id),
+          ),
+        ),
+      )
+      .get()?.value;
+    returning.forEach((row, at) => {
+      tx.update(tasks)
+        .set({ position: (last ?? 0) + (at + 1) * POSITION_STEP })
+        .where(eq(tasks.id, row.id))
+        .run();
+    });
+    for (const row of returning)
+      moveTask(tx, row.id, { status, index: row.position });
+  }
 }

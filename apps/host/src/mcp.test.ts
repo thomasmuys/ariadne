@@ -1,4 +1,4 @@
-import { localDay } from '@ariadne/contracts';
+import { localDay, POSITION_STEP as STEP } from '@ariadne/contracts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import {
@@ -287,7 +287,7 @@ describe('MCP server', () => {
     });
     expect(tasks.get(second.id)).toMatchObject({
       status: 'done',
-      position: 1024,
+      position: STEP,
     });
     // The app hears about it as an agent's change.
     expect(changes).toEqual([['list', AGENT_ORIGIN]]);
@@ -497,7 +497,7 @@ describe('MCP server', () => {
       isError: false,
     });
     expect(tasks.list().map((t) => [t.id, t.status, t.position])).toEqual([
-      [id, 'todo', -1024],
+      [id, 'todo', -STEP],
       [earlier.id, 'todo', 0],
     ]);
     expect((await call('update_task', { task: 'T-1', index: 5 })).text).toBe(

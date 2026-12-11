@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { Task } from '@ariadne/contracts';
+import { POSITION_STEP as STEP, type Task } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import { dropIndex, groupByStatus, planMove } from './task-moves.ts';
 import { task } from './tasks-test-setup.ts';
@@ -41,7 +41,7 @@ describe('planMove', () => {
       done: ['A', 'X'],
     });
     // Only the moved task changes: it goes before X.
-    expect(tasks.map((t) => t.position)).toEqual([-1024, 1, 2, 0]);
+    expect(tasks.map((t) => t.position)).toEqual([-STEP, 1, 2, 0]);
     // Tasks that did not move keep their object.
     expect(planMove(tasks, a.id, 'done', 0)).toEqual(tasks);
     expect(planMove(tasks, a.id, 'done', 0)[3]).toBe(tasks[3]);
@@ -56,12 +56,12 @@ describe('planMove', () => {
     const c = task('C', 'todo', 2);
     const tasks = planMove([a, b, c], c.id, 'todo', 1);
     expect(titles(tasks).todo).toEqual(['A', 'C', 'B']);
-    expect(tasks.map((t) => t.position)).toEqual([0, 2048, 1024]);
+    expect(tasks.map((t) => t.position)).toEqual([0, 2 * STEP, STEP]);
     // With room, the next move between them changes one task.
     const again = planMove(tasks, a.id, 'todo', 1);
     expect(titles(again).todo).toEqual(['C', 'A', 'B']);
     expect(again.filter((t, i) => t !== tasks[i])).toEqual([
-      { ...tasks[0], position: 1536 },
+      { ...tasks[0], position: 1.5 * STEP },
     ]);
   });
 });

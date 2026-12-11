@@ -19,11 +19,6 @@ export interface TaskMove {
    * in its own.
    */
   index?: number | undefined;
-  /**
-   * Instead of `index`, a position it had (for undo and restore): it takes
-   * that position again, or goes just before the task that took it since.
-   */
-  position?: number | undefined;
   /** Moving to Done: `done` also finishes every open task inside it. */
   subtasks?: SubtasksOnDone | undefined;
 }
@@ -36,18 +31,11 @@ export interface TaskMove {
 export function moveTask(tx: Tx, id: string, to: TaskMove): TaskRow[] {
   const task = requireTask(tx, id);
   const changed = new Map<string, TaskRow>();
-  if (to.position !== undefined && !taken(tx, to.status, id, to.position)) {
-    if (to.status !== task.status || to.position !== task.position)
-      write(tx, changed, { task, status: to.status, position: to.position });
-  } else {
-    const index =
-      to.position !== undefined
-        ? countBelow(tx, to.status, id, to.position)
-        : (to.index ??
-          (to.status === task.status ? undefined : Number.MAX_SAFE_INTEGER));
-    if (index !== undefined)
-      place(tx, changed, { task, status: to.status, index });
-  }
+  const index =
+    to.index ??
+    (to.status === task.status ? undefined : Number.MAX_SAFE_INTEGER);
+  if (index !== undefined)
+    place(tx, changed, { task, status: to.status, index });
   if (to.status === 'done' && to.subtasks === 'done') {
     const inside = descendantsOf(nodes(tx), id).map((node) => node.id);
     const open = tx
@@ -68,14 +56,20 @@ export function moveTask(tx: Tx, id: string, to: TaskMove): TaskRow[] {
   return [...changed.values()];
 }
 
-/** Where a new task goes at the end of `status`. */
+/**
+ * Where a new task goes at the end of `status`. Should the end run out of
+ * room, the column is spread out first.
+ */
 export function endPosition(tx: Tx, status: TaskStatus): number {
   const last = tx
     .select({ value: max(tasks.position) })
     .from(tasks)
     .where(eq(tasks.status, status))
     .get()?.value;
-  return positionBetween(last ?? undefined, undefined) ?? 0;
+  return (
+    positionBetween(last ?? undefined, undefined) ??
+    spread(tx, new Map(), { status, id: undefined, index: Infinity })
+  );
 }
 
 /** Moves one task, noting every row that changed. */
@@ -91,24 +85,38 @@ function place(
     (!before || before.position < task.position) &&
     (!after || task.position < after.position);
   if (stays) return;
-  let position = positionBetween(before?.position, after?.position);
-  if (position === undefined) {
-    // No room between them: spread the column out again.
-    const others = column(tx, status).filter((row) => row.id !== id);
-    const placed = placeAt(others, index);
-    position = placed.position;
-    for (const row of others) {
-      const shifted = placed.shifted.get(row.id);
-      if (shifted === undefined) continue;
-      const updatedAt = now();
-      tx.update(tasks)
-        .set({ position: shifted, updatedAt })
-        .where(eq(tasks.id, row.id))
-        .run();
-      changed.set(row.id, { ...row, position: shifted, updatedAt });
-    }
-  }
+  const position =
+    positionBetween(before?.position, after?.position) ??
+    spread(tx, changed, { status, id, index });
   write(tx, changed, { task, status, position });
+}
+
+/**
+ * Makes room at `index` among the tasks in `status` other than `id`, moving
+ * as few as `placeAt` needs, and returns the position there.
+ */
+function spread(
+  tx: Tx,
+  changed: Map<string, TaskRow>,
+  {
+    status,
+    id,
+    index,
+  }: { status: TaskStatus; id: string | undefined; index: number },
+): number {
+  const others = column(tx, status).filter((row) => row.id !== id);
+  const { position, shifted } = placeAt(others, index);
+  for (const row of others) {
+    const moved = shifted.get(row.id);
+    if (moved === undefined) continue;
+    const updatedAt = now();
+    tx.update(tasks)
+      .set({ position: moved, updatedAt })
+      .where(eq(tasks.id, row.id))
+      .run();
+    changed.set(row.id, { ...row, position: moved, updatedAt });
+  }
+  return position;
 }
 
 /** Gives `task` its new status and position. */
@@ -130,27 +138,6 @@ function write(
     .where(eq(tasks.id, task.id))
     .run();
   changed.set(task.id, { ...task, status, position, doneAt, updatedAt });
-}
-
-/** Whether a task in `status` other than `id` has `position`. */
-function taken(
-  tx: Tx,
-  status: TaskStatus,
-  id: string,
-  position: number,
-): boolean {
-  const row = tx
-    .select({ id: tasks.id })
-    .from(tasks)
-    .where(
-      and(
-        eq(tasks.status, status),
-        ne(tasks.id, id),
-        eq(tasks.position, position),
-      ),
-    )
-    .get();
-  return row !== undefined;
 }
 
 /**

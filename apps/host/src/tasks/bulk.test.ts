@@ -1,6 +1,8 @@
-import type { TaskRepeat } from '@ariadne/contracts';
+import { POSITION_STEP as STEP, type TaskRepeat } from '@ariadne/contracts';
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
+import { tasks as tasksTable } from '../db/schema.ts';
 import { PageStore } from '../pages.ts';
 import { ProjectStore } from '../projects.ts';
 import { BulkTaskChanges } from './bulk.ts';
@@ -127,9 +129,32 @@ describe('BulkTaskChanges', () => {
     expect(order('todo')).toEqual(['A', 'B', 'C', 'D']);
     expect(order('done')).toEqual(['Done before']);
     expect(tasks.get(done).status).toBe('done');
-    // Back at their old positions; B never moved.
-    expect(tasks.get(d).position).toBe(3072);
-    expect(tasks.get(b).position).toBe(1024);
+    // B and D never moved.
+    expect(tasks.get(d).position).toBe(3 * STEP);
+    expect(tasks.get(b).position).toBe(STEP);
+  });
+
+  it('puts moved tasks back at their places after the column was spread out', () => {
+    // Positions 0, 1, 2… as an older version left them: no room inside.
+    const ids = ['A', 'B', 'C', 'D'].map((t) => tasks.add(t).id);
+    ids.forEach((id, at) => {
+      database.db
+        .update(tasksTable)
+        .set({ position: at })
+        .where(eq(tasksTable.id, id))
+        .run();
+    });
+    const { undo } = bulk.change([ids[3]!], {
+      field: 'status',
+      status: 'done',
+    });
+    // Moving C between A and B spreads the column out.
+    tasks.move(ids[2]!, { status: 'todo', index: 1 });
+    const titles = () => tasks.list().map((t) => t.title);
+    expect(titles()).toEqual(['A', 'C', 'B', 'D']);
+    bulk.undo(undo!);
+    expect(titles()).toEqual(['A', 'C', 'B', 'D']);
+    expect(tasks.get(ids[3]!).status).toBe('todo');
   });
 
   it('leaves open subtasks open when their parent moves to Done', () => {
@@ -276,7 +301,7 @@ describe('BulkTaskChanges', () => {
     expect(trashed.sort()).toEqual([parent, other].sort());
     expect(tasks.list().map((t) => t.title)).toEqual(['Keep']);
     // Deleting moves no other task.
-    expect(tasks.get(keep).position).toBe(3072);
+    expect(tasks.get(keep).position).toBe(3 * STEP);
     tasks.trash.untrash(trashed);
     expect(tasks.list().map((t) => t.title)).toEqual([
       'Parent',
