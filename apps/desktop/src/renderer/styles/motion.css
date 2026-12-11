@@ -7,7 +7,9 @@
 /* Hovers and presses ease their colours. `:where` keeps this under any
    view's own `transition`. The item the keys are on in a menu or list moves
    at once, so arrow keys never trail behind. */
-:where(button, a, input, textarea) {
+:where(button, a, input, textarea):where(
+  :not(.menu-item, [role^='menuitem'], [role='option'])
+) {
   transition:
     background-color var(--duration-fast) var(--ease),
     border-color var(--duration-fast) var(--ease),
@@ -20,13 +22,14 @@ button.icon:active:not(:disabled) {
 }
 
 button.primary:active:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 75%, var(--text));
+  background: color-mix(in srgb, var(--accent) 80%, var(--on-accent));
 }
 
 /* Menus, popovers, the picker, the palette and dialogs fade and rise 4 px as
    they open, and fade as they close. Those shown by taking off `hidden` keep
-   showing through the fade (`display … allow-discrete`); those taken out of
-   the window on close go at once. */
+   showing through the fade (`display … allow-discrete`); the picker and the
+   date picker hide theirs the same way and take it out once it has faded
+   (`removeAfterFade` in motion.ts). */
 .menu,
 .dialog-backdrop,
 .dialog,
@@ -61,9 +64,11 @@ button.primary:active:not(:disabled) {
   interactivity: inert;
 }
 
-/* The assistant and comments panels slide in from the right. Beside the view
-   they close at once, as the view takes their room back; over it, in a
-   narrow window, they slide out too. */
+/* The assistant and comments panels slide in 12 px from the right as they
+   fade in. Beside the view their column opens and closes at once (a grid
+   track can't ease between three and four columns), so they close at once
+   as the view takes their room back; over it, in a narrow window, they
+   slide out too. */
 body > .side-panel {
   transition:
     opacity var(--duration) var(--ease),

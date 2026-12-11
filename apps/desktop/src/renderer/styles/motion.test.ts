@@ -47,7 +47,10 @@ describe('motion', () => {
 
   it('turns the tokens off when the system asks for reduced motion', () => {
     const theme = readFileSync(join(DIR, '../theme.css'), 'utf8');
-    const reduced = theme.slice(theme.indexOf('prefers-reduced-motion'));
+    const reduced =
+      /@media \(prefers-reduced-motion: reduce\) \{\s*:root \{([^}]*)\}/.exec(
+        theme,
+      )?.[1] ?? '';
     expect(reduced).toMatch(/--duration-fast:\s*0ms/);
     expect(reduced).toMatch(/--duration:\s*0ms/);
   });
