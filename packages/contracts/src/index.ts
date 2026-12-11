@@ -110,6 +110,7 @@ export * from './task-blocks.ts';
 export * from './task-bulk.ts';
 export * from './task-comments.ts';
 export * from './task-today.ts';
+export * from './task-upcoming.ts';
 export * from './task-trash.ts';
 export * from './positions.ts';
 export * from './task-repeat.ts';

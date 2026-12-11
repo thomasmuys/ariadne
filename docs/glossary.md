@@ -81,6 +81,11 @@ wait on the user or ended since the last visit, recent pages and
 conversations, and a capture box. Today's daily note is a link from it.
 _Avoid_: Dashboard, start page, Today (that is the daily note)
 
+**Upcoming**: The view of what is coming: overdue tasks, each of the next
+seven days with its events and the tasks due, then the tasks due later by
+week. Moving a task there changes its due date, not Today.
+_Avoid_: Agenda (that is today's events), planner, schedule
+
 **First-start guide**: The checklist at the top of Home in a new workspace:
 create a project, link a folder, sign in to Claude Code, choose an AI
 provider and try quick capture. Each step ticks off from the real state, and

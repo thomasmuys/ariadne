@@ -239,6 +239,14 @@ These work in a page and in a task's description. See [Find and replace](/use/pa
 | Alt+← → | On a task: move it a day            |
 | Alt+↑ ↓ | On a task: move it a week           |
 
+## Upcoming
+
+| Keys    | What it does              |
+| ------- | ------------------------- |
+| ↑ ↓     | Previous or next task     |
+| Alt+← → | On a task: move it a day  |
+| Alt+↑ ↓ | On a task: move it a week |
+
 ## Mail
 
 | Keys   | What it does                                |

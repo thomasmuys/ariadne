@@ -102,6 +102,7 @@ describe('MCP server', () => {
       'list_task_fields',
       'list_tasks',
       'list_today',
+      'list_upcoming',
       'page_links',
       'plan_today',
       'read_page',

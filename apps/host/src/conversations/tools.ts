@@ -27,6 +27,7 @@ export const TOOLS = {
     'read_task',
     'read_task_activity',
     'list_today',
+    'list_upcoming',
     'list_comments',
     'list_projects',
     'find_project',
