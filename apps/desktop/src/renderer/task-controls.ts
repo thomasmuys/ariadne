@@ -121,7 +121,6 @@ export function createTaskControls(
   }
 
   function fieldControls(task: Task, prefix: string) {
-    const today = context.today;
     const priority = createPicker({
       className: 'task-priority',
       choices: labelled(TASK_PRIORITIES, PRIORITY_LABELS),

@@ -44,20 +44,22 @@ describe('kept', () => {
 });
 
 describe('changeOf', () => {
+  // Thursday.
+  const today = '2026-12-10';
   it('reads each picker choice as a change', () => {
-    expect(changeOf('status:doing')).toEqual({
+    expect(changeOf('status:doing', today)).toEqual({
       field: 'status',
       status: 'doing',
     });
-    expect(changeOf('priority:urgent')).toEqual({
+    expect(changeOf('priority:urgent', today)).toEqual({
       field: 'priority',
       priority: 'urgent',
     });
-    expect(changeOf('project:')).toEqual({
+    expect(changeOf('project:', today)).toEqual({
       field: 'project',
       projectId: null,
     });
-    expect(changeOf('label-:l1')).toEqual({
+    expect(changeOf('label-:l1', today)).toEqual({
       field: 'label',
       labelId: 'l1',
       on: false,
@@ -69,8 +71,8 @@ describe('changeOf', () => {
     });
     expect(changeOf('today:off', today)).toMatchObject({ on: false });
     // The heading, and anything else, changes nothing.
-    expect(changeOf('')).toBeUndefined();
-    expect(changeOf('status:later')).toBeUndefined();
+    expect(changeOf('', today)).toBeUndefined();
+    expect(changeOf('status:later', today)).toBeUndefined();
   });
 
   it('gives every choice the bar offers a change', () => {
@@ -80,7 +82,7 @@ describe('changeOf', () => {
     });
     for (const list of Object.values(choices)) {
       for (const choice of list.slice(1))
-        expect(changeOf(choice.value)).toBeDefined();
+        expect(changeOf(choice.value, today)).toBeDefined();
     }
   });
 });
