@@ -176,7 +176,6 @@ describe('ProjectStore', () => {
     pages.create(null, 'A1', undefined, a.id);
     pages.create(null, 'loose 2');
     const a2 = pages.create(null, 'A2', undefined, a.id);
-    expect(a2.position).toBe(1);
     expect(roots(null)).toEqual(['loose 1', 'loose 2']);
     expect(roots(a.id)).toEqual(['A1', 'A2']);
     // A page inside another takes its parent's project.
@@ -202,8 +201,9 @@ describe('ProjectStore', () => {
     const byId = new Map(pages.list().map((p) => [p.id, p]));
     expect(byId.get(child.id)?.projectId).toBe(b.id);
     expect(byId.get(grandchild.id)?.projectId).toBe(b.id);
+    // B1 keeps its place: A2 takes a position before it.
     expect(changed.map((p) => p.title).sort()).toEqual(
-      ['A2', 'B1', 'child', 'grandchild'].sort(),
+      ['A2', 'child', 'grandchild'].sort(),
     );
 
     // Nesting under a page brings that page's project.
@@ -215,18 +215,16 @@ describe('ProjectStore', () => {
     expect(roots(b.id)).toEqual(['A2', 'B1', 'loose']);
   });
 
-  it('closes the gap among a project’s pages on delete', () => {
+  it('leaves a project’s other pages alone on delete', () => {
     const a = projects.create('A');
     const first = pages.create(null, 'A1', undefined, a.id);
-    pages.create(null, 'A2', undefined, a.id);
+    const second = pages.create(null, 'A2', undefined, a.id);
     pages.create(null, 'loose');
     pages.delete(first.id);
-    expect(
-      pages
-        .list()
-        .filter((p) => p.projectId === a.id)
-        .map((p) => p.position),
-    ).toEqual([0]);
+    expect(roots(a.id)).toEqual(['A2']);
+    expect(pages.list().find((p) => p.id === second.id)?.position).toBe(
+      second.position,
+    );
     expect(roots(null)).toEqual(['loose']);
   });
 

@@ -64,9 +64,9 @@ describe('daily notes', () => {
   it('puts the newest note at the top of Daily notes', () => {
     const older = daily.open('2026-12-08', 'Tuesday').page;
     const newer = daily.open('2026-12-09', 'Wednesday').page;
-    expect(newer.position).toBe(0);
     const byId = new Map(pages.list().map((p) => [p.id, p]));
-    expect(byId.get(older.id)?.position).toBe(1);
+    const position = (id: string) => byId.get(id)?.position ?? NaN;
+    expect(position(newer.id)).toBeLessThan(position(older.id));
     expect(byId.get(older.id)?.parentId).toBe(newer.parentId);
     expect(daily.list().map((n) => n.date)).toEqual([
       '2026-12-08',

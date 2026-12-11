@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { placeAt, POSITION_STEP, positionBetween } from './task-positions.ts';
+import { placeAt, POSITION_STEP, positionBetween } from './positions.ts';
 
 const STEP = POSITION_STEP;
 

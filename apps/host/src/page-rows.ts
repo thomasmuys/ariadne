@@ -1,5 +1,5 @@
 import type { Page } from '@ariadne/contracts';
-import { and, asc, eq, isNull, type SQL } from 'drizzle-orm';
+import { and, eq, isNull, type SQL } from 'drizzle-orm';
 import type { WorkspaceDb } from './db/index.ts';
 import { pages } from './db/schema.ts';
 import { RpcError } from './rpc.ts';
@@ -72,27 +72,6 @@ export function subtree(
     found.push(...(children.get(found[i]!) ?? []));
   }
   return found;
-}
-
-/** Numbers the pages among `parentId`'s children (or a top level) from 0. */
-export function renumber(
-  tx: Tx,
-  parentId: string | null,
-  projectId: string | null,
-): void {
-  tx.select()
-    .from(pages)
-    .where(siblingsWhere(parentId, projectId))
-    .orderBy(asc(pages.position))
-    .all()
-    .forEach((row, position) => {
-      if (row.position !== position) {
-        tx.update(pages)
-          .set({ position, updatedAt: now() })
-          .where(eq(pages.id, row.id))
-          .run();
-      }
-    });
 }
 
 /** The page, unless it is missing or in the trash. */

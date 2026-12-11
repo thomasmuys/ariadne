@@ -4,7 +4,7 @@ import {
   type PageRef,
   type PageVersion,
 } from '@ariadne/contracts';
-import { and, asc, eq, max } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import * as Y from 'yjs';
 import type { WorkspaceDb } from './db/index.ts';
@@ -14,12 +14,14 @@ import { authorOf } from './origins.ts';
 import { pageListChanges } from './page-changes.ts';
 import { PageHistory } from './page-history.ts';
 import { linkTargets, PageLinkIndex } from './page-links.ts';
+import { endPosition, indexAt, positionAt } from './page-positions.ts';
 import {
   live,
   now,
   PageError,
   requireLive,
   siblingsWhere,
+  subtree,
   toPage,
   type PageRow,
   type Tx,
@@ -196,17 +198,12 @@ export class PageStore {
       const project =
         parentId !== null ? this.#require(parentId, tx).projectId : projectId;
       if (parentId === null) this.#requireProject(project, tx);
-      const last = tx
-        .select({ value: max(pages.position) })
-        .from(pages)
-        .where(siblingsWhere(parentId, project))
-        .get();
       const row: PageRow = {
         id: randomUUID(),
         parentId,
         title,
         icon: '',
-        position: (last?.value ?? -1) + 1,
+        position: endPosition(tx, { parentId, projectId: project }),
         isTemplate: false,
         projectId: project,
         createdAt: now(),
@@ -260,10 +257,11 @@ export class PageStore {
 
   /**
    * Moves a page to `index` among the children of `parentId`, or among the
-   * top-level pages of a project, renumbering both the old and the new
-   * siblings. At the top level, `projectId` picks the project (left out, the
-   * page keeps its own); inside another page it takes that page's. Pages
-   * inside it move to the same project. Returns every page that changed.
+   * top-level pages of a project. It takes a position between its new
+   * neighbours, so usually no other page changes. At the top level,
+   * `projectId` picks the project (left out, the page keeps its own); inside
+   * another page it takes that page's. Pages inside it move to the same
+   * project. Returns every page that changed: none when it is already there.
    */
   move(
     id: string,
@@ -287,78 +285,54 @@ export class PageStore {
         this.#requireProject(project, tx);
       }
 
-      const siblings = (parent: string | null, inProject: string | null) =>
-        tx
+      const changed = new Map<string, PageRow>();
+      const stays = page.parentId === parentId && page.projectId === project;
+      const position = positionAt(tx, changed, {
+        at: { parentId, projectId: project },
+        id,
+        index,
+        current: stays ? page.position : undefined,
+      });
+      if (position === undefined) return [];
+      const updatedAt = now();
+      tx.update(pages)
+        .set({ parentId, projectId: project, position, updatedAt })
+        .where(eq(pages.id, id))
+        .run();
+      changed.set(id, {
+        ...page,
+        parentId,
+        projectId: project,
+        position,
+        updatedAt,
+      });
+      const inside =
+        page.projectId === project
+          ? []
+          : subtree(
+              id,
+              tx
+                .select({ id: pages.id, parentId: pages.parentId })
+                .from(pages)
+                .all(),
+            ).slice(1);
+      if (inside.length > 0) {
+        // Everything inside the page goes with it.
+        tx.update(pages)
+          .set({ projectId: project, updatedAt })
+          .where(inArray(pages.id, inside))
+          .run();
+        for (const row of tx
           .select()
           .from(pages)
-          .where(siblingsWhere(parent, inProject))
-          .orderBy(asc(pages.position))
-          .all()
-          .filter((row) => row.id !== id);
-
-      const target = siblings(parentId, project);
-      const at = Math.min(index, target.length);
-      target.splice(at, 0, { ...page, parentId, projectId: project });
-
-      const changed = new Map<string, PageRow>();
-      const renumber = (
-        rows: PageRow[],
-        parent: string | null,
-        inProject: string | null,
-      ) => {
-        rows.forEach((row, position) => {
-          if (
-            row.position !== position ||
-            row.parentId !== parent ||
-            row.id === id
-          ) {
-            const updated = {
-              ...row,
-              parentId: parent,
-              projectId: inProject,
-              position,
-              updatedAt: now(),
-            };
-            tx.update(pages)
-              .set({
-                parentId: parent,
-                projectId: inProject,
-                position,
-                updatedAt: updated.updatedAt,
-              })
-              .where(eq(pages.id, row.id))
-              .run();
-            changed.set(row.id, updated);
-          }
-        });
-      };
-      if (page.parentId !== parentId || page.projectId !== project)
-        renumber(
-          siblings(page.parentId, page.projectId),
-          page.parentId,
-          page.projectId,
-        );
-      renumber(target, parentId, project);
-      if (page.projectId !== project) {
-        // Everything inside the page goes with it.
-        const all = tx.select().from(pages).all();
-        const inside = [id];
-        for (let i = 0; i < inside.length; i++) {
-          for (const row of all) {
-            if (row.parentId !== inside[i]) continue;
-            inside.push(row.id);
-            const updated = { ...row, projectId: project, updatedAt: now() };
-            tx.update(pages)
-              .set({ projectId: project, updatedAt: updated.updatedAt })
-              .where(eq(pages.id, row.id))
-              .run();
-            changed.set(row.id, updated);
-          }
+          .where(inArray(pages.id, inside))
+          .all()) {
+          changed.set(row.id, row);
         }
       }
       return [...changed.values()].map(toPage);
     });
-    this.#emit({ kind: 'tree', origin });
+    if (moved.length > 0) this.#emit({ kind: 'tree', origin });
     return moved;
   }
 
@@ -374,17 +348,20 @@ export class PageStore {
       .where(siblingsWhere(null, projectId))
       .orderBy(asc(pages.position))
       .all();
-    const last = tx
-      .select({ value: max(pages.position) })
-      .from(pages)
-      .where(siblingsWhere(null, null))
-      .get();
-    let position = (last?.value ?? -1) + 1;
     const updatedAt = now();
-    // Pages in the trash follow them, so a restore puts them there too.
-    for (const row of [...roots, ...this.trash.roots(tx, projectId)]) {
+    for (const row of roots) {
+      const position = endPosition(tx, { parentId: null, projectId: null });
       tx.update(pages)
-        .set({ position: position++, projectId: null, updatedAt })
+        .set({ position, projectId: null, updatedAt })
+        .where(eq(pages.id, row.id))
+        .run();
+    }
+    // Pages in the trash follow them, so a restore puts them there too. A
+    // trashed page's position is its index among its siblings.
+    let index = indexAt(tx, { parentId: null, projectId: null });
+    for (const row of this.trash.roots(tx, projectId)) {
+      tx.update(pages)
+        .set({ position: index++, projectId: null, updatedAt })
         .where(eq(pages.id, row.id))
         .run();
     }

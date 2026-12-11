@@ -30,8 +30,11 @@ export const Page = z.object({
   parentId: PageId.nullable(),
   title: PageTitle,
   icon: PageIcon,
-  /** Position among siblings, from 0. */
-  position: z.number().int().nonnegative(),
+  /**
+   * Its place among its siblings: pages sort by it, with room between them
+   * (see `positionBetween`). It may be negative; only the order counts.
+   */
+  position: z.number().int(),
   /** New page offers it as a starting point. */
   isTemplate: z.boolean(),
   /** The project it belongs to, or null. A page's children share its project. */

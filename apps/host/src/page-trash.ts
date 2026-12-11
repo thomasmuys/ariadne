@@ -13,13 +13,12 @@ import {
 import type { WorkspaceDb } from './db/index.ts';
 import { purgeHourly, trashCutoff } from './trash-purge.ts';
 import { pages } from './db/schema.ts';
+import { indexAt, positionAt } from './page-positions.ts';
 import {
   live,
   now,
   PageError,
-  renumber,
   requireLive,
-  siblingsWhere,
   subtree,
   toPage,
   type PageRow,
@@ -72,11 +71,16 @@ export class PageTrash {
       );
       const trashedAt = now();
       tx.update(pages).set({ trashedAt }).where(inArray(pages.id, ids)).run();
+      // Its index among its siblings, since their positions may shift
+      // before it comes back.
+      const position = indexAt(tx, page, {
+        id,
+        position: page.position,
+      });
       tx.update(pages)
-        .set({ parentId: null, trashedParentId: page.parentId })
+        .set({ parentId: null, trashedParentId: page.parentId, position })
         .where(eq(pages.id, id))
         .run();
-      renumber(tx, page.parentId, page.projectId);
       return ids;
     });
     this.#changed(origin);
@@ -107,7 +111,9 @@ export class PageTrash {
    * Takes the trashed pages inside any of `parents` that are not among
    * `parents` themselves out of them, as trash entries of their own that
    * restore under the page they were in, so deleting `parents` for good
-   * leaves them. Returns their ids.
+   * leaves them. Returns their ids. They keep their sort key as `position`
+   * rather than an index: that parent is about to go, so they restore at
+   * the end of the top level anyway.
    */
   detachFrom(parents: ReadonlySet<string>): string[] {
     const ids = this.#db
@@ -134,7 +140,8 @@ export class PageTrash {
   /**
    * Puts a trashed page and the pages inside it back: under the parent it
    * had at the position it had, or at the end of its project's top level
-   * when that parent is gone or in the trash. Returns the restored pages.
+   * when that parent is gone or in the trash. Returns the restored pages;
+   * siblings spread out to make room reach clients through `pages.changed`.
    */
   untrash(id: string, origin?: unknown): Page[] {
     const restored = this.#db.transaction((tx) => {
@@ -163,24 +170,15 @@ export class PageTrash {
         .set({ trashedAt: null, projectId, updatedAt })
         .where(inArray(pages.id, ids))
         .run();
+      const position = positionAt(tx, new Map(), {
+        at: { parentId, projectId },
+        id,
+        index: lost ? Infinity : page.position,
+      });
       tx.update(pages)
-        .set({ parentId, trashedParentId: null })
+        .set({ parentId, trashedParentId: null, position })
         .where(eq(pages.id, id))
         .run();
-      const siblings = tx
-        .select({ id: pages.id })
-        .from(pages)
-        .where(siblingsWhere(parentId, projectId))
-        .orderBy(asc(pages.position))
-        .all()
-        .filter((row) => row.id !== id);
-      const at = lost
-        ? siblings.length
-        : Math.min(page.position, siblings.length);
-      siblings.splice(at, 0, { id });
-      siblings.forEach((row, position) => {
-        tx.update(pages).set({ position }).where(eq(pages.id, row.id)).run();
-      });
       return tx
         .select()
         .from(pages)

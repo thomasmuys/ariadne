@@ -2,8 +2,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
 import * as Y from 'yjs';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
+import { pages } from './db/schema.ts';
 import { PageError, PageStore } from './pages.ts';
 
 let database: OpenedDatabase;
@@ -47,15 +49,50 @@ describe('PageStore', () => {
     store.create(null, 'B');
     store.create(null, 'C');
     store.create(null, 'D');
-    store.move(a.id, null, 2);
+    const changed = store.move(a.id, null, 2);
     expect(children(null)).toEqual(['B', 'C', 'A', 'D']);
-    expect(
-      store
-        .list()
-        .filter((p) => p.parentId === null)
-        .map((p) => p.position)
-        .sort(),
-    ).toEqual([0, 1, 2, 3]);
+    // Only the moved page takes a new position.
+    expect(changed.map((p) => p.title)).toEqual(['A']);
+  });
+
+  it('changes nothing when a page moves to where it is', () => {
+    store.create(null, 'A');
+    const b = store.create(null, 'B');
+    store.create(null, 'C');
+    const kinds: string[] = [];
+    store.onChange((change) => kinds.push(change.kind));
+    expect(store.move(b.id, null, 1)).toEqual([]);
+    expect(kinds).toEqual([]);
+    expect(children(null)).toEqual(['A', 'B', 'C']);
+  });
+
+  it('spreads out pages numbered 0, 1, 2 the first time one moves between them', () => {
+    const titles = ['A', 'B', 'C', 'D', 'E'];
+    const made = titles.map((title) => store.create(null, title));
+    // Positions as they were before sort keys: each page's index.
+    made.forEach((page, index) =>
+      database.db
+        .update(pages)
+        .set({ position: index })
+        .where(eq(pages.id, page.id))
+        .run(),
+    );
+    store.move(made[4]!.id, null, 2);
+    expect(children(null)).toEqual(['A', 'B', 'E', 'C', 'D']);
+    // Now there is room: the next move writes one page.
+    expect(store.move(made[0]!.id, null, 3).map((p) => p.title)).toEqual(['A']);
+    expect(children(null)).toEqual(['B', 'E', 'C', 'A', 'D']);
+  });
+
+  it('keeps the order of many moves to the same spot', () => {
+    const expected = ['A', 'B'];
+    for (const title of expected) store.create(null, title);
+    for (let i = 0; i < 60; i++) {
+      const page = store.create(null, `P${i}`);
+      store.move(page.id, null, 1);
+      expected.splice(1, 0, `P${i}`);
+    }
+    expect(children(null)).toEqual(expected);
   });
 
   it('moves into another parent and closes the gap it leaves', () => {
@@ -63,10 +100,10 @@ describe('PageStore', () => {
     const b = store.create(null, 'B');
     store.create(null, 'C');
     store.create(a.id, 'A1');
-    store.move(b.id, a.id, 0);
+    const changed = store.move(b.id, a.id, 0);
     expect(children(null)).toEqual(['A', 'C']);
     expect(children(a.id)).toEqual(['B', 'A1']);
-    expect(store.list().find((p) => p.title === 'C')?.position).toBe(1);
+    expect(changed.map((p) => p.title)).toEqual(['B']);
   });
 
   it('refuses to move a page into its own subtree', () => {
@@ -84,7 +121,6 @@ describe('PageStore', () => {
     expect(store.delete(a.id).sort()).toEqual([a.id, a1.id, a1x.id].sort());
     expect(children(null)).toEqual(['B']);
     expect(store.list()).toHaveLength(1);
-    expect(store.list()[0]?.position).toBe(0);
     expect(() => store.load(a1x.id)).toThrow(PageError);
   });
 
@@ -150,6 +186,21 @@ describe('PageStore on disk', () => {
     const reader = new Y.Doc();
     Y.applyUpdate(reader, pagesAfter.load(page.id));
     expect(reader.getText('t').toString()).toBe('still here');
+    second.close();
+  });
+
+  it('keeps the order of moved pages across a restart', () => {
+    const path = join(dir, 'workspace.sqlite');
+    const first = openDatabase(path);
+    const before = new PageStore(first.db);
+    const [a, , c] = ['A', 'B', 'C'].map((title) => before.create(null, title));
+    before.move(c!.id, null, 0);
+    before.move(a!.id, null, 1);
+    first.close();
+
+    const second = openDatabase(path);
+    const after = new PageStore(second.db);
+    expect(after.list().map((p) => p.title)).toEqual(['C', 'A', 'B']);
     second.close();
   });
 });

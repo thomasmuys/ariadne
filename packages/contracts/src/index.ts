@@ -84,7 +84,7 @@ export * from './tasks.ts';
 export * from './task-blocks.ts';
 export * from './task-bulk.ts';
 export * from './task-trash.ts';
-export * from './task-positions.ts';
+export * from './positions.ts';
 export * from './task-repeat.ts';
 export * from './tasks-block.ts';
 export * from './web-embed.ts';

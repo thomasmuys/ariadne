@@ -1,9 +1,11 @@
 import { TRASH_DAYS } from '@ariadne/contracts';
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { commentOnPassage, CommentStore } from './comments.ts';
 import { DailyNotes } from './daily.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
+import { pages } from './db/schema.ts';
 import { addText } from './page-edit.ts';
 import { PageError, PageStore, type PageChange } from './pages.ts';
 import { ProjectStore } from './projects.ts';
@@ -60,7 +62,7 @@ const count = (table: string) =>
   ).n;
 
 describe('Trash', () => {
-  it('moves a page and its subpages to the trash and closes the gap', () => {
+  it('moves a page and its subpages to the trash', () => {
     const a = store.create(null, 'A');
     const a1 = store.create(a.id, 'A1');
     const a1x = store.create(a1.id, 'A1x');
@@ -70,7 +72,6 @@ describe('Trash', () => {
 
     expect(store.delete(a.id).sort()).toEqual([a.id, a1.id, a1x.id].sort());
     expect(children(null)).toEqual(['B']);
-    expect(store.list().map((p) => p.position)).toEqual([0]);
     expect(changes.map((c) => c.kind)).toEqual(['tree']);
     expect(store.trash.list()).toEqual([
       expect.objectContaining({ id: a.id, title: 'A', subpages: 2 }),
@@ -101,6 +102,26 @@ describe('Trash', () => {
       expect.objectContaining({ id: inside.id }),
     ]);
     expect(store.trash.list()).toEqual([]);
+  });
+
+  it('restores a page to its index when its siblings spread out meanwhile', () => {
+    const made = ['A', 'B', 'C', 'D', 'E'].map((title) =>
+      store.create(null, title),
+    );
+    // Positions with no room between them, as before sort keys.
+    made.forEach((page, index) =>
+      database.db
+        .update(pages)
+        .set({ position: index })
+        .where(eq(pages.id, page.id))
+        .run(),
+    );
+    store.delete(made[2]!.id);
+    // No room between A and B: the pages around them spread out.
+    store.move(made[4]!.id, null, 1);
+    expect(children(null)).toEqual(['A', 'E', 'B', 'D']);
+    store.trash.untrash(made[2]!.id);
+    expect(children(null)).toEqual(['A', 'E', 'C', 'B', 'D']);
   });
 
   it('restores to the top level when its parent is gone', () => {
