@@ -1,11 +1,7 @@
 import type { FolderSearchSettings, RpcMethodName } from '@ariadne/contracts';
 import { join } from 'node:path';
 import { FolderIndex } from '../folder-index/folder-index.ts';
-import type {
-  AgentTools,
-  HostContext,
-  HostFeature,
-} from '../host-feature.ts';
+import type { AgentTools, HostContext, HostFeature } from '../host-feature.ts';
 import { RpcError } from '../rpc.ts';
 import { ProjectFiles } from './browse.ts';
 import {

@@ -35,6 +35,10 @@ export function textHitsText(
       return [
         `${folder.folder} is still being read (${folder.read.toLocaleString('en')} of ${folder.total.toLocaleString('en')} files): search again later for more.`,
       ];
+    if (folder.state === 'off')
+      return [
+        `${folder.folder} is not searched: search inside files is off for it in Settings.`,
+      ];
     if (folder.state === 'failed')
       return [`${folder.folder} can’t be searched: ${folder.message}`];
     return [];

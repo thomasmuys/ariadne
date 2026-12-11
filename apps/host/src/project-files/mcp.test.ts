@@ -57,7 +57,12 @@ beforeEach(async () => {
     watch: false,
   });
   index.track([game, tools]);
-  files = new ProjectFiles({ projects, pages, index });
+  files = new ProjectFiles({
+    projects,
+    pages,
+    index,
+    searched: () => new Set([game, tools]),
+  });
   const server = workspaceServer({
     pages,
     tasks,
@@ -158,6 +163,7 @@ describe('textHitsText', () => {
           leftOut: { tooLarge: 0, binary: 0, notText: 0 },
         },
         { folder: '/x', state: 'failed', message: 'The folder is gone.' },
+        { folder: '/y', state: 'off' },
       ],
     });
     expect(text.split('\n').slice(2)).toEqual([
@@ -165,6 +171,7 @@ describe('textHitsText', () => {
       '',
       '/w is still being read (40,000 of 150,000 files): search again later for more.',
       '/x can’t be searched: The folder is gone.',
+      '/y is not searched: search inside files is off for it in Settings.',
       'Only the first matches show: search for more words to narrow them.',
     ]);
   });
