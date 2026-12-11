@@ -148,8 +148,8 @@ export function createTasksView({
     merge,
     mergeFields,
     move,
-    setFields: (task, fields, onDone) =>
-      sendFields(context, task, fields, onDone),
+    setFields: (task, fields, onDone, sent) =>
+      sendFields(context, task, fields, { onDone, sent }),
     openTask: (id, focus) => detail.open(id, focus),
     tasksChanged: () => onTasksChanged?.(),
     deleted: (text, trashed) => deleteUndo.deleted(text, trashed),
@@ -157,6 +157,7 @@ export function createTasksView({
     focusKey,
   };
   const deleteUndo = createDeleteUndo(context, trash);
+  const notify = trash?.notify;
 
   const picker = createLabelPicker({
     api,
@@ -199,7 +200,7 @@ export function createTasksView({
     if (renderLater) render();
   };
   const board = createTasksBoard(context, controls, drawWaiting, startIn);
-  const calendar = createTaskCalendar(context, controls, drawWaiting);
+  const calendar = createTaskCalendar(context, controls, drawWaiting, notify);
   const layouts = [list, board, table, calendar].map((part) => part.element);
   const empty = createTasksEmpty(context, [...layouts, board.hint], add);
   const listPane = el('div', { className: 'task-list' });
@@ -234,7 +235,7 @@ export function createTasksView({
     controls,
     picker,
     mountEditor,
-    notify: trash?.notify,
+    notify,
     starButton,
     onTaskShown,
     openPage,

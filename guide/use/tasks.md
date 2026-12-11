@@ -46,7 +46,7 @@ The switch under the title changes the layout. Each project remembers the one yo
 - **List**: tasks grouped by status, with full titles. Rows run the full width of the view with a thin line between them, and each status heads its group on a shaded band. Press a task's status circle to change its status.
 - **Board**: a column per status, each a shaded well with its cards raised on it. Drag cards between and within columns, or Tab to a card and use **Alt+arrow keys**. **Group by epic** puts each epic in its own row.
 - **Table**: sortable columns. Click a header to sort, and use **Columns** to hide and reorder them. Change cells in place.
-- **Calendar**: tasks on their due dates by **Month** or **Week**, with **Previous**, **Next** and **Today**. Drag a task to another day or onto **No date**. Events from your [calendars](/use/calendars) show beside them.
+- **Calendar**: tasks on their due dates by **Month** or **Week**, with **Previous**, **Next** and **Today**. Drag a task to another day or onto **No date**, or Tab to it and use **Alt+arrow keys** (a day, or a week with Up and Down). After a move, **Undo** in the message at the bottom puts it back. Events from your [calendars](/use/calendars) show beside them.
 
 ## Change several tasks at once
 

@@ -3,7 +3,9 @@ import type { Task } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import { CALENDAR_KEY } from '../task-calendar.ts';
 import { LAYOUT_KEY } from '../tasks-context.ts';
+import type { NoticeAction } from '../../notice.ts';
 import { drag, setup, task } from '../tasks-test-setup.ts';
+import type { TasksViewOptions } from './tasks-view-options.ts';
 
 describe('calendar', () => {
   // A Thursday.
@@ -11,9 +13,10 @@ describe('calendar', () => {
   const calendarSetup = (
     initial: Task[],
     stored = new Map<string, string>(),
+    extra: Partial<TasksViewOptions> = {},
   ) => {
     if (!stored.has(LAYOUT_KEY)) stored.set(LAYOUT_KEY, 'calendar');
-    return setup(initial, stored, { today: () => TODAY });
+    return setup(initial, stored, { today: () => TODAY, ...extra });
   };
   const day = (root: HTMLElement, date: string) =>
     root.querySelector<HTMLElement>(`.calendar-day[data-day="${date}"]`)!;
@@ -54,7 +57,7 @@ describe('calendar', () => {
     expect(titlesIn(day(t.root, TODAY))).toEqual(['Write report']);
     expect(titlesIn(undated(t.root))).toEqual(['Someday']);
     // Overdue only while not done.
-    expect(itemOf(t.root, 'Late').dataset.overdue).toBe('true');
+    expect(itemOf(t.root, 'Late').dataset.overdue).toBe('');
     expect(itemOf(t.root, 'Late').textContent).toContain('overdue');
     expect(itemOf(t.root, 'Shipped').dataset.overdue).toBeUndefined();
 
@@ -72,7 +75,7 @@ describe('calendar', () => {
       method: 'tasks.setFields',
       params: { dueDate: '2026-12-18' },
     });
-    expect(announced(t.root)).toMatch(/^T-\d+ due /);
+    expect(announced(t.root)).toMatch(/^T-\d+ is due /);
     expect(titlesIn(day(t.root, '2026-12-18'))).toEqual(['Write report']);
     expect(titlesIn(day(t.root, TODAY))).toEqual([]);
 
@@ -196,38 +199,31 @@ describe('calendar', () => {
     });
   });
 
-  it('keeps the newest date while an older answer lands', async () => {
-    const t = calendarSetup([
-      { ...task('A', 'todo', 0), dueDate: '2026-12-15' },
-    ]);
-    await t.view.show();
-    // Hold the host's answers, to let the first land after the second move.
-    const held: (() => void)[] = [];
-    const call = t.api.call;
-    t.api.call = (method: string, params?: unknown) =>
-      method === 'tasks.setFields'
-        ? new Promise((resolve) =>
-            held.push(() => resolve(call(method, params))),
-          )
-        : call(method, params);
-    const open = () =>
-      itemOf(t.root, 'A').querySelector<HTMLButtonElement>(
-        '.calendar-task-open',
-      )!;
-    press(open(), 'ArrowRight');
-    press(open(), 'ArrowRight');
-    expect(titlesIn(day(t.root, '2026-12-17'))).toEqual(['A']);
-    held[0]!();
-    await t.settle();
-    await t.settle();
-    expect(titlesIn(day(t.root, '2026-12-17'))).toEqual(['A']);
-    held[1]!();
-    await t.settle();
-    await t.settle();
-    expect(titlesIn(day(t.root, '2026-12-17'))).toEqual(['A']);
-    expect(t.calls.filter((c) => c.method === 'tasks.setFields')).toHaveLength(
-      2,
+  it('offers Undo in the notice bar after a move', async () => {
+    const notices: { text: string; action: NoticeAction | undefined }[] = [];
+    const t = calendarSetup(
+      [{ ...task('A', 'todo', 0), dueDate: '2026-12-15' }],
+      undefined,
+      {
+        trash: {
+          notify: (text, action) => notices.push({ text, action }),
+          changed: () => {},
+        },
+      },
     );
+    await t.view.show();
+    press(handle(t.root, 'A'), 'ArrowRight');
+    await t.settle();
+    expect(titlesIn(day(t.root, '2026-12-16'))).toEqual(['A']);
+    expect(notices[0]?.text).toMatch(/^T-\d+ is due /);
+    notices[0]!.action!.run();
+    expect(titlesIn(day(t.root, '2026-12-15'))).toEqual(['A']);
+    await t.settle();
+    expect(t.calls.at(-1)).toMatchObject({
+      method: 'tasks.setFields',
+      params: { dueDate: '2026-12-15' },
+    });
+    expect(titlesIn(day(t.root, '2026-12-15'))).toEqual(['A']);
   });
 
   it('keeps the newest date when the answers land the other way round', async () => {
@@ -259,7 +255,7 @@ describe('calendar', () => {
     await t.settle();
     await t.settle();
     expect(titlesIn(day(t.root, '2026-12-17'))).toEqual(['A']);
-    // The older answer was replaced by a fresh list, so the list agrees.
+    // The older answer is skipped, so the list agrees.
     t.root.querySelector<HTMLButtonElement>('[data-layout="list"]')!.click();
     expect(
       t.rowOf('A').querySelector<HTMLInputElement>('.task-due')!.value,

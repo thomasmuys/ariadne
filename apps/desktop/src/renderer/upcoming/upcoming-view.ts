@@ -6,7 +6,7 @@ import {
   type Task,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
-import { createTaskDues } from '../calendar-view/task-dues.ts';
+import { createTaskDues, saveWithHost } from '../task-dates/task-dues.ts';
 import { sourceEventDetails } from '../calendars/calendar-layer.ts';
 import {
   createCalendarSource,
@@ -94,10 +94,9 @@ export function createUpcomingView(options: UpcomingViewOptions): UpcomingView {
   });
   const guard = holdWhilePressed(frame.list, () => render());
   const dues = createTaskDues({
-    api,
-    takeTask: (task) => options.takeTasks([task]),
-    loadTasks: options.loadTasks,
-    showNotice: options.showNotice,
+    save: saveWithHost(api, (task) => options.takeTasks([task])),
+    reload: options.loadTasks,
+    tell: options.showNotice,
     onError: options.onError,
     changed: () => render(),
   });

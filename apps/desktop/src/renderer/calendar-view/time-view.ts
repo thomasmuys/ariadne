@@ -6,13 +6,9 @@ import {
 } from '../calendars/day-events.ts';
 import { button, el } from '../dom.ts';
 import { eventButton } from '../calendars/event-details.ts';
+import { taskChip } from '../task-dates/task-due-chip.ts';
 import { dayName, toTime } from '../tasks/task-calendar.ts';
-import {
-  dropOnColumns,
-  dropTarget,
-  taskItem,
-  type ItemScope,
-} from './calendar-items.ts';
+import { dropOnColumns, dropTarget, type ItemScope } from './calendar-items.ts';
 import {
   allDayBars,
   inAllDayRow,
@@ -182,7 +178,7 @@ function allDayRow(shown: DaysShown): HTMLElement[] {
   for (const bar of laid) {
     const li =
       bar.item.kind === 'task'
-        ? taskItem(shown.scope, bar.item.task)
+        ? taskChip(shown.scope, bar.item.task)
         : allDayEvent(bar.item.shown);
     li.style.gridColumn = `${bar.start + 1} / ${bar.end + 2}`;
     li.style.gridRow = String(bar.lane + 1);

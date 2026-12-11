@@ -27,7 +27,7 @@ import { followList, withRows, type ListFollower } from '../list-changes.ts';
 import { boardOrder, groupByStatus } from './task-moves.ts';
 import type { TableSettings } from './task-table.ts';
 import { didAction } from '../tips/actions.ts';
-import type { LatestAnswer } from '../latest-answer.ts';
+import type { Asked, LatestAnswer } from '../latest-answer.ts';
 import { outsideArchived } from '../archived-projects.ts';
 
 export const LAYOUT_KEY = 'ariadne.tasks.layout';
@@ -139,8 +139,17 @@ export interface TasksContext {
     index?: number,
     subtasks?: SubtasksOnDone,
   ): boolean;
-  /** Sends a change of fields; the answer settles it. */
-  setFields(task: Task, fields: TaskFieldChange, onDone?: () => void): void;
+  /**
+   * Sends a change of fields; the answer settles it. With `sent`, the
+   * answer is taken only while `sent` is not stale, so an older answer
+   * never undoes a newer change of the same field.
+   */
+  setFields(
+    task: Task,
+    fields: TaskFieldChange,
+    onDone?: () => void,
+    sent?: Asked,
+  ): void;
   /** Shows a task in the detail pane. */
   openTask(id: string, focus?: TaskFocus): Promise<void>;
   /** Called after this view renamed or deleted a task. */
@@ -300,7 +309,10 @@ export function sendFields(
   context: TasksContext,
   task: Task,
   fields: TaskFieldChange,
-  onDone?: () => void,
+  {
+    onDone,
+    sent,
+  }: { onDone?: (() => void) | undefined; sent?: Asked | undefined } = {},
 ): void {
   context.changes.drop();
   didAction('task-field-set');
@@ -308,6 +320,7 @@ export function sendFields(
   context.api.call('tasks.setFields', { id: task.id, ...fields }).then(
     (changed) => {
       onDone?.();
+      if (sent?.stale()) return;
       context.mergeFields(changed);
       if (
         context.project !== undefined &&
