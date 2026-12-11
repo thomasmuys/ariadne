@@ -33,7 +33,7 @@ const SETTINGS = {
   table: { order: ['title', `field:${ENGINE}`], hidden: [] },
 };
 
-describe('the databases migration (0077, 0078)', () => {
+describe('the databases migration (0078, 0079)', () => {
   let dir: string | undefined;
   afterEach(() => {
     if (dir) rmSync(dir, { recursive: true, force: true });
@@ -45,7 +45,7 @@ describe('the databases migration (0077, 0078)', () => {
     dir = mkdtempSync(join(tmpdir(), 'ariadne-databases-'));
     const file = join(dir, 'workspace.db');
     const old = openDatabase(file, {
-      migrationsFolder: migrationsBefore(dir, '0077_databases'),
+      migrationsFolder: migrationsBefore(dir, '0078_databases'),
     });
     const sqlite = old.db.$client;
     const project = sqlite.prepare(
