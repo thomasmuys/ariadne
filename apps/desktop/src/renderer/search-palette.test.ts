@@ -16,17 +16,29 @@ function setUp() {
     'search.meaning': { state: 'ready', hits: [] },
     'browserHistory.suggest': [],
     'mail.search': [],
+    'projectFiles.searchText': { hits: [], truncated: false, folders: [] },
   };
   const call = vi.fn(async (method: string) => answers[method]);
   const commands = createCommandRegistry(() => {});
   const newTask = vi.fn();
   commands.add({ id: 'tasks.new', title: 'New task', run: newTask });
   const browserAction = vi.fn(async () => undefined);
+  const openProjectFile = vi.fn(async () => undefined);
   const showView = vi.fn();
   const showTasks = vi.fn();
   const shell = {
     showTasks,
-    api: { call, browserAction, onHostState: () => () => undefined },
+    api: {
+      call,
+      browserAction,
+      openProjectFile,
+      onHostState: () => () => undefined,
+    },
+    projects: [
+      { id: 'game', name: 'Ember Run', folders: [{ path: '/work/ember' }] },
+      { id: 'empty', name: 'Notes', folders: [] },
+    ],
+    selectedProject: 'game',
     showView,
     commands,
     connected: true,
@@ -63,6 +75,8 @@ function setUp() {
     showView,
     showTasks,
     openMail,
+    openProjectFile,
+    shell,
   };
 }
 
@@ -167,6 +181,79 @@ describe('search palette', () => {
     t.enter();
     await vi.runAllTimersAsync();
     expect(t.showTasks).toHaveBeenCalledWith(id);
+  });
+
+  it('adds lines inside the chosen project’s files after pages, and opens the file', async () => {
+    const t = setUp();
+    t.answers['pages.search'] = [
+      { id: 'p1', title: 'Spawn notes', snippet: '' },
+    ];
+    t.answers['projectFiles.searchText'] = {
+      hits: [
+        {
+          path: '/work/ember/Scripts/Director.cs',
+          folder: '/work/ember',
+          within: 'Scripts/Director.cs',
+          line: 42,
+          text: '    void SpawnWave() {',
+          marks: [{ start: 9, end: 14 }],
+        },
+      ],
+      truncated: false,
+      folders: [],
+    };
+    await t.type('spawn');
+    expect(t.call).toHaveBeenCalledWith('projectFiles.searchText', {
+      projectId: 'game',
+      query: 'spawn',
+    });
+    expect(t.rows()).toEqual([
+      'Spawn notes',
+      'Director.cs:42In filesvoid SpawnWave() {',
+    ]);
+    expect(document.querySelector('li[data-kind=file] mark')?.textContent).toBe(
+      'Spawn',
+    );
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    t.enter();
+    await vi.runAllTimersAsync();
+    expect(t.openProjectFile).toHaveBeenCalledWith({
+      path: '/work/ember/Scripts/Director.cs',
+      show: false,
+    });
+  });
+
+  it('does not look inside files for All projects, a project without folders, or a short query', async () => {
+    const t = setUp();
+    await t.type('sp');
+    t.shell.selectedProject = 'empty';
+    await t.type('spawn');
+    t.shell.selectedProject = undefined;
+    await t.type('spawn');
+    expect(t.call).not.toHaveBeenCalledWith(
+      'projectFiles.searchText',
+      expect.anything(),
+    );
+  });
+
+  it('shows pages without waiting for files', async () => {
+    const t = setUp();
+    t.call.mockImplementation(async (method: string) => {
+      if (method === 'projectFiles.searchText') return new Promise(() => {});
+      return t.answers[method];
+    });
+    await t.type('new task');
+    expect(t.rows()).toEqual(['New task', 'New task ideas']);
+  });
+
+  it('still lists pages when file search fails', async () => {
+    const t = setUp();
+    t.call.mockImplementation(async (method: string) => {
+      if (method === 'projectFiles.searchText') throw new Error('gone');
+      return t.answers[method];
+    });
+    await t.type('new task');
+    expect(t.rows()).toEqual(['New task', 'New task ideas']);
   });
 
   it('still lists pages when mail search fails', async () => {
