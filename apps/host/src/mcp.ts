@@ -1,4 +1,5 @@
 import {
+  daySpan,
   hasSpan,
   inSpan,
   MATCH_END,
@@ -43,7 +44,7 @@ import { meaningHitsText } from './semantic-text.ts';
 import type { Runs } from './runs/tracker.ts';
 import type { TaskStore } from './tasks/store.ts';
 import { startMcpHttp, type RunningMcp } from './mcp-http.ts';
-import { daySpan, DaySpanInput } from './search-scope.ts';
+import { DaySpanInput } from './search-scope.ts';
 
 export type { RunningMcp } from './mcp-http.ts';
 
@@ -242,7 +243,7 @@ export function workspaceServer({
       description:
         'Find pages by words in their title or text. Returns ids, titles and a snippet with matches in **bold**. Give a project to search only its pages, and after or before to keep to pages last changed in those days.',
       inputSchema: {
-        query: z.string().min(1).max(200),
+        query: z.string().trim().min(1).max(200),
         limit: z.number().int().min(1).max(50).optional(),
         project: ProjectRef.optional(),
         ...DaySpanInput,

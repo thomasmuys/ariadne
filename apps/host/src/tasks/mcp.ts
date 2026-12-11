@@ -1,5 +1,6 @@
 import {
   childrenOf,
+  daySpan,
   DUE_FILTERS,
   localDay,
   PAGE_CONTENT_FIELD,
@@ -17,7 +18,7 @@ import type { FileLookup } from '../files/markdown.ts';
 import { fromMarkdown, MarkdownError } from '../markdown/parse.ts';
 import { toMarkdown } from '../markdown/write.ts';
 import { ProjectRef, projectName } from '../mcp-projects.ts';
-import { daySpan, DaySpanInput } from '../search-scope.ts';
+import { DaySpanInput } from '../search-scope.ts';
 import { AGENT_ORIGIN } from '../origins.ts';
 import type { PageStore } from '../pages.ts';
 import { ProjectError } from '../projects.ts';
@@ -86,7 +87,7 @@ const CreateInput = {
 };
 
 const SearchInput = {
-  query: z.string().min(1).max(200),
+  query: z.string().trim().min(1).max(200),
   limit: z.number().int().min(1).max(50).optional(),
   project: ProjectRef.optional(),
   ...DaySpanInput,

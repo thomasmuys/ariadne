@@ -57,8 +57,9 @@ export interface FoundFilter {
   start: number;
   end: number;
   /**
-   * Typing can no longer change it: a space follows, and no word to come
-   * could make it longer (`#Cave` while a project `Cave Game` exists).
+   * Typing can no longer change it: a space follows, and either no word to
+   * come could make it longer (`#Cave` while a project `Cave Game` exists)
+   * or the next word is typed in full and didn't.
    */
   settled: boolean;
 }
@@ -154,7 +155,10 @@ function readDay(
   return { filters: { [edge]: day }, count, open: found.open };
 }
 
-/** `#` and a project's name; open while a longer name could still come. */
+/**
+ * `#` and a project's name; open while a longer name could still come:
+ * `#cave g` may yet be `#Cave Game`, `#cave plan` no longer.
+ */
 function readProject(
   words: readonly Word[],
   i: number,
@@ -167,8 +171,10 @@ function readProject(
     .slice(i, i + found.count)
     .join(' ')
     .slice(1);
+  // A longer name could still come, with the next word as far as typed.
+  const next = keys[i + found.count] ?? '';
   const open = projects.some((p) =>
-    projectWords(p.name).join(' ').startsWith(`${typed} `),
+    projectWords(p.name).join(' ').startsWith(`${typed} ${next}`),
   );
   return {
     filters: { project: { id: found.project.id, name: found.project.name } },
@@ -211,7 +217,10 @@ export function readSearchFilters(
     }
     const last = words[i + read.count - 1]!;
     const end = read.end ?? last.end;
-    const more = i + read.count < words.length;
+    const next = words[i + read.count];
+    // A word typed in full after it, which would have made it longer if it
+    // could; one still being typed (`#cave g`) might yet.
+    const more = next !== undefined && next.end < text.length;
     // A space after it, and nothing still to come that could change it.
     const spaced = end < text.length && /\s/.test(text.charAt(end));
     found.push({

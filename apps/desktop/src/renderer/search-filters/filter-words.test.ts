@@ -51,6 +51,10 @@ describe('filterSuggestions', () => {
   it('offers projects by any word of their name after #', () => {
     expect(offered('plan #ga')).toEqual(['#Cave Game', '#Garden']);
     expect(offered('plan #gar')).toEqual(['#Garden']);
+    // A name of several words, still being typed.
+    expect(offered('plan #cave g')).toEqual(['#Cave Game']);
+    expect(offered('plan #cave x')).toHaveLength(6);
+    expect(offered('#nothing')).toEqual([]);
     const [first] = filterSuggestions('plan #gar', {
       projects,
       filters: {},

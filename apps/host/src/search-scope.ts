@@ -46,23 +46,3 @@ export const DaySpanInput = {
     .optional()
     .describe('Only what last changed before this day (YYYY-MM-DD).'),
 };
-
-/** Local midnight at the start of `day` (YYYY-MM-DD), as an ISO time. */
-const dayStart = (day: string): string => {
-  const [year, month, date] = day.split('-').map(Number);
-  return new Date(year!, month! - 1, date).toISOString();
-};
-
-/** A span of whole local days as the instants a search compares. */
-export function daySpan({
-  after,
-  before,
-}: {
-  after?: string | undefined;
-  before?: string | undefined;
-}): SearchSpan {
-  return {
-    ...(after === undefined ? {} : { after: dayStart(after) }),
-    ...(before === undefined ? {} : { before: dayStart(before) }),
-  };
-}

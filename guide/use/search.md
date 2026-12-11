@@ -25,9 +25,9 @@ Every search lists a mix of everything. To keep to one kind, one project or a sp
 
 A filter turns into a chip under the box as soon as it is complete, so `page: plan` leaves `plan` in the box and shows a **Pages** chip. While you type `#`, matching projects show under the box; press **Tab** to take the first. After `after:` or `before:`, **Today**, **Yesterday**, **This week**, **Last week**, **This month** and **Last month** show the same way. Days take the words a new task takes for its due date, looking back instead of ahead: `today`, `yesterday`, a weekday (the last one, today included), `last week`, `this month`, `3 days ago`, `2w`, `14 dec` (the last 14 December) or `2026-12-14`. A chip says the day it starts from, such as **From 7 Dec**.
 
-When search is narrowed to one kind, it lists up to 50 results instead of five, so `task:` alone lists your 50 most recently changed tasks, open ones first, and `#Cave Game after:monday` lists what changed in that project this week. Commands don't show in a narrowed search.
+When search is narrowed to one kind, it lists up to 50 results instead of five, so `task:` alone lists your 50 most recently changed tasks, open ones first, and `#Cave Game after:monday` lists what changed in that project this week. A project or a date filter alone lists up to 20 tasks instead of five. Commands don't show in a narrowed search.
 
-To take a filter off, click its chip, or press **Backspace** at the start of the box to take off the last one. **Ctrl+Z** puts it back. Each time you open search it starts without filters.
+To take a filter off, click its chip, or press **Backspace** at the start of the box to take off the last one. **Ctrl+Z** (**Cmd+Z** on a Mac) puts it back. Each time you open search it starts without filters.
 
 Mail, chats and sites belong to no project, so a project filter leaves them out. Lines in files have no date, so a date filter leaves them out; `file:` searches the project you name with `#`, or else the project chosen in the sidebar.
 

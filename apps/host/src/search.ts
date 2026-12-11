@@ -108,11 +108,11 @@ export class PageSearch {
    */
   search(input: string, scope: SearchScope): PageSearchHit[] {
     const sqlite = this.#db.$client;
-    // Pages in the trash are not found.
     const inScope = scopeTerms(scope, {
       project: 'project_id',
       changed: 'updated_at',
     });
+    // Pages in the trash are not found: both queries read `live_pages`.
     if (!input.trim()) {
       return sqlite
         .prepare(

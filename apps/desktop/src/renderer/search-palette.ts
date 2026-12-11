@@ -93,7 +93,7 @@ export function createSearchPalette(
       narrowedEmptyText(query, {
         hasFolders: !!filesProject(query)?.folders.length,
       }),
-    most: ({ filters: { kind } }) => (kind ? MAX_NARROWED_HITS : MAX_HITS),
+    most: ({ filters }) => (hasFilters(filters) ? MAX_NARROWED_HITS : MAX_HITS),
     recent: () => recentPages(shell.pages.map((p) => withLocalTitle(shell, p))),
     pageIcon: (id) => shell.pagesById.get(id)?.icon ?? '',
     open: (hit) => {

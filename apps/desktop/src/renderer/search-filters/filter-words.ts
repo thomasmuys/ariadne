@@ -85,6 +85,48 @@ const DAY_WORDS = [
 /** Most projects offered after `#`. */
 const MAX_PROJECT_SUGGESTIONS = 5;
 
+/** Most words of a project's name offered as it is typed. */
+const MAX_NAME_WORDS = 4;
+
+/**
+ * The project name being typed at the end of `text` after a `#` that
+ * starts a word, in lower case, and where the `#` is: `#cave g` while
+ * `Cave Game` is typed. Undefined when no `#` is that close to the end.
+ */
+function projectTyped(
+  text: string,
+): { typed: string; from: number } | undefined {
+  const from = text.lastIndexOf('#');
+  if (from < 0 || (from > 0 && !/\s/.test(text.charAt(from - 1)))) {
+    return undefined;
+  }
+  const typed = text.slice(from + 1).toLowerCase();
+  const words = typed.split(/\s+/);
+  // A finished word after it ends the name: `#cave plan ` is a search.
+  if (words.length > MAX_NAME_WORDS || /\s$/.test(typed)) return undefined;
+  return { typed, from };
+}
+
+/** Projects whose name starts as `typed` does, or has a word that does. */
+function projectsTyped(
+  projects: readonly FilterProject[],
+  { typed, from }: { typed: string; from: number },
+): FilterSuggestion[] {
+  return projects
+    .filter((project) => {
+      const name = projectWords(project.name);
+      return typed.includes(' ')
+        ? name.join(' ').startsWith(typed)
+        : name.some((each) => each.startsWith(typed));
+    })
+    .slice(0, MAX_PROJECT_SUGGESTIONS)
+    .map((project) => ({
+      label: `#${project.name}`,
+      filters: { project: { id: project.id, name: project.name } },
+      from,
+    }));
+}
+
 /** The last word of `text`, if it runs to the end, and where it starts. */
 function lastWord(text: string): { word: string; from: number } | undefined {
   const from = Math.max(text.lastIndexOf(' '), text.lastIndexOf('\t')) + 1;
@@ -111,19 +153,10 @@ export function filterSuggestions(
 ): FilterSuggestion[] {
   const last = lastWord(text);
   const word = last?.word.toLowerCase() ?? '';
-  if (last && word.startsWith('#')) {
-    const typed = word.slice(1);
-    return projects
-      .filter((project) =>
-        projectWords(project.name).some((each) => each.startsWith(typed)),
-      )
-      .slice(0, MAX_PROJECT_SUGGESTIONS)
-      .map((project) => ({
-        label: `#${project.name}`,
-        filters: { project: { id: project.id, name: project.name } },
-        from: last.from,
-      }));
-  }
+  const named = projectTyped(text);
+  const offered = named ? projectsTyped(projects, named) : [];
+  // `#` alone with no project like it is a word, such as `#tag`.
+  if (offered.length > 0 || word.startsWith('#')) return offered;
   const edge = /^(after|before):(.*)$/.exec(word);
   if (last && edge) {
     const name = edge[1] === 'after' ? 'after' : 'before';

@@ -1,4 +1,5 @@
 import {
+  daySpan,
   MAX_NARROWED_HITS,
   type ConversationSearchHit,
   type SearchKind,
@@ -42,14 +43,18 @@ export type SourceLimits = Record<HostKind, number>;
 
 /**
  * How many rows of each kind a search with `filters` lists: one kind up to
- * `MAX_NARROWED_HITS`, or the usual mix. Mail, chats and sites belong to
- * no project, so a project leaves them out.
+ * `MAX_NARROWED_HITS`, or the usual mix, with up to `MAX_HITS` tasks once
+ * a project or span narrows it. Mail, chats and sites belong to no
+ * project, so a project leaves them out.
  */
 export function sourceLimits(filters: SearchFilters): SourceLimits {
-  const { kind, project } = filters;
+  const { kind, project, after, before } = filters;
+  // A project or a span already narrows: more tasks than the usual few.
+  const narrowed =
+    project !== undefined || after !== undefined || before !== undefined;
   const mix: SourceLimits = {
     page: MAX_HITS,
-    task: MAX_TASK_HITS,
+    task: narrowed ? MAX_HITS : MAX_TASK_HITS,
     chat: project ? 0 : MAX_CHAT_HITS,
     mail: project ? 0 : MAX_MAIL_HITS,
     web: project ? 0 : MAX_SITE_HITS,
@@ -67,19 +72,9 @@ export function sourceLimits(filters: SearchFilters): SourceLimits {
   };
 }
 
-/** Local midnight at the start of `day` (YYYY-MM-DD), as an ISO time. */
-function dayStart(day: string): string {
-  const [year = 0, month = 1, date = 1] = day.split('-').map(Number);
-  return new Date(year, month - 1, date).toISOString();
-}
-
 /** The span the host keeps to: from the start of `after`, before `before`. */
-export function hostSpan({ after, before }: SearchFilters): SearchSpan {
-  return {
-    ...(after ? { after: dayStart(after.day) } : {}),
-    ...(before ? { before: dayStart(before.day) } : {}),
-  };
-}
+export const hostSpan = ({ after, before }: SearchFilters): SearchSpan =>
+  daySpan({ after: after?.day, before: before?.day });
 
 type Api = Pick<AriadneBridge, 'call'>;
 

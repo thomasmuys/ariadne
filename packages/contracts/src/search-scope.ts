@@ -57,3 +57,26 @@ export function storedSpan(span: SearchSpan): SearchSpan {
     ...(span.before === undefined ? {} : { before: stored(span.before) }),
   };
 }
+
+/** Local midnight at the start of `day` (YYYY-MM-DD), as an ISO time. */
+function dayStart(day: string): string {
+  const [year = 0, month = 1, date = 1] = day.split('-').map(Number);
+  return new Date(year, month - 1, date).toISOString();
+}
+
+/**
+ * A span of whole local days (YYYY-MM-DD) as the instants a search
+ * compares: from the start of `after`, up to the start of `before`.
+ */
+export function daySpan({
+  after,
+  before,
+}: {
+  after?: string | undefined;
+  before?: string | undefined;
+}): SearchSpan {
+  return {
+    ...(after === undefined ? {} : { after: dayStart(after) }),
+    ...(before === undefined ? {} : { before: dayStart(before) }),
+  };
+}

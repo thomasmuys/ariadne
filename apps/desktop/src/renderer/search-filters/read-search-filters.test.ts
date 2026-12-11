@@ -120,6 +120,13 @@ describe('readSearchFilters', () => {
       filters: { project: caveGame },
       settled: true,
     });
+    // The next word is still being typed: it may be `Game`.
+    expect(read('#cave g').found[0]?.settled).toBe(false);
+    expect(read('#cave ga').found[0]?.settled).toBe(false);
+    expect(read('#cave game').found[0]).toMatchObject({
+      filters: { project: caveGame },
+      settled: false,
+    });
     // No space yet: the name may go on.
     expect(read('#garden').found[0]?.settled).toBe(false);
     expect(read('#gard plan')).toEqual({ found: [], words: '#gard plan' });
@@ -146,6 +153,26 @@ describe('readSearchFilters', () => {
     expect(read('after:14 dec 2025 ').found[0]).toMatchObject({
       filters: { after: { day: '2025-12-14' } },
       settled: true,
+    });
+  });
+
+  it('keeps a year typed one key at a time', () => {
+    const text = 'after:14 dec 2024 plan';
+    const settledAt = [...text]
+      .map((_, at) => text.slice(0, at + 1))
+      .filter((typed) => read(typed).found[0]?.settled);
+    // Only once the year is typed in full and a space follows it.
+    expect(settledAt[0]).toBe('after:14 dec 2024 ');
+    expect(read(text)).toEqual({
+      found: [
+        {
+          filters: { after: { day: '2024-12-14', words: '14 dec 2024' } },
+          start: 0,
+          end: 17,
+          settled: true,
+        },
+      ],
+      words: 'plan',
     });
   });
 

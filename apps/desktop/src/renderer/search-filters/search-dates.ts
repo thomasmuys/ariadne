@@ -113,7 +113,8 @@ function monthDay(keys: readonly string[], today: Date): ReadDay | undefined {
   for (let back = 0; back <= 8; back += 1) {
     const day = calendarDay(today.getFullYear() - back, month, date);
     if (day && day.getTime() <= today.getTime()) {
-      return read(day, 2, third === undefined);
+      // A year may still be on its way: nothing yet, or `2` of `2024`.
+      return read(day, 2, third === undefined || /^\d{1,3}$/.test(third));
     }
   }
   return undefined;

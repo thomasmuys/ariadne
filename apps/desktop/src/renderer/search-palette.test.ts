@@ -338,9 +338,10 @@ describe('search palette filters', () => {
       limit: 20,
       projectId: 'game',
     });
+    // A project narrows: more tasks than the usual five.
     expect(t.call).toHaveBeenCalledWith('tasks.search', {
       query: 'plan',
-      limit: 5,
+      limit: 20,
       projectId: 'game',
     });
     expect(methods(t.call)).not.toContain('mail.search');
