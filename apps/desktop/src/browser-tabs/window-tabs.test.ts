@@ -7,13 +7,17 @@ import { describe, expect, it, vi } from 'vitest';
 import type { BrowserState } from './browser-state.ts';
 import { asView, FakeContents, FakeView } from './test-fixtures/fake-page.ts';
 import { AGENT_PROFILE_ID } from './profiles.ts';
+import type { PinStore } from './tab-pins.ts';
 import { WindowTabs } from './window-tabs.ts';
 import { ZoomStore } from './zoom.ts';
 
 const mac = process.platform === 'darwin';
 const BOUNDS = { x: 240, y: 80, width: 800, height: 600 };
 
-function setUp(agentProfile: () => string = () => AGENT_PROFILE_ID) {
+function setUp(
+  agentProfile: () => string = () => AGENT_PROFILE_ID,
+  pins?: PinStore,
+) {
   const views: FakeView[] = [];
   const windowContents = new FakeContents();
   const children = new Set<FakeView>();
@@ -55,6 +59,7 @@ function setUp(agentProfile: () => string = () => AGENT_PROFILE_ID) {
     onPage: (tab, navigated) => pages.push([tab.url, tab.title, navigated]),
     now: () => time,
     agentProfile,
+    ...(pins ? { pins } : {}),
   });
   const key = (target: FakeContents, k: string, mods: object = {}) => {
     const event = {
@@ -341,6 +346,128 @@ describe('WindowTabs', () => {
     expect(t.state().activeId).toBe(c);
     t.tabs.act({ type: 'layout', shown: false });
     expect(t.key(t.windowContents, 'Tab', ctrl)).toBe(false);
+  });
+
+  it('moves the shown tab with Ctrl+Shift+Page Up and Page Down', () => {
+    const t = setUp();
+    t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+    for (const text of ['a.example', 'b.example']) {
+      t.tabs.act({ type: 'open', text });
+    }
+    const [a, b] = t.state().tabs.map((tab) => tab.id);
+    const shift = { ...t.command, shift: true };
+    expect(t.key(t.views[1]!.webContents, 'PageUp', shift)).toBe(true);
+    expect(t.state().tabs.map((tab) => tab.id)).toEqual([b, a]);
+    t.key(t.windowContents, 'PageUp', shift);
+    expect(t.state().tabs.map((tab) => tab.id)).toEqual([b, a]);
+    t.key(t.windowContents, 'PageDown', shift);
+    expect(t.state().tabs.map((tab) => tab.id)).toEqual([a, b]);
+    t.tabs.act({ type: 'move', id: b!, over: a!, after: false });
+    expect(t.state().tabs.map((tab) => tab.id)).toEqual([b, a]);
+  });
+
+  it('pins a tab from its menu: first, kept on Ctrl+W, closed from the menu', () => {
+    const t = setUp();
+    t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+    for (const text of ['a.example', 'b.example']) {
+      t.tabs.act({ type: 'open', text });
+    }
+    const [a, b] = t.state().tabs.map((tab) => tab.id);
+    const menu = (id: string, at?: { x: number; y: number }) => {
+      t.tabs.act({ type: 'tab-menu', id, ...(at ? { at } : {}) });
+      return t.menus.at(-1)!;
+    };
+    const click = (id: string, label: string) => {
+      const item = menu(id).template.find((each) => each.label === label);
+      (item!.click as () => void)();
+    };
+    expect(menu(b!, { x: 5, y: 6 }).at).toEqual({ x: 5, y: 6 });
+    click(b!, 'Pin tab');
+    expect(t.state().tabs.map((tab) => [tab.id, tab.pinned])).toEqual([
+      [b, true],
+      [a, false],
+    ]);
+    // Neither a drag nor Ctrl+W takes it out of its place or closes it.
+    t.tabs.act({ type: 'move', id: a!, over: b!, after: false });
+    expect(t.state().tabs.map((tab) => tab.id)).toEqual([b, a]);
+    t.tabs.act({ type: 'select', id: b! });
+    expect(t.key(t.windowContents, 'w', t.command)).toBe(true);
+    expect(t.state().tabs).toHaveLength(2);
+    expect(menu(b!).template.map((each) => each.label)).toEqual([
+      'Unpin tab',
+      undefined,
+      'Close tab',
+    ]);
+    click(b!, 'Close tab');
+    expect(t.state().tabs.map((tab) => tab.id)).toEqual([a]);
+    // Reopened, it is pinned again.
+    t.key(t.windowContents, 'T', { ...t.command, shift: true });
+    expect(t.state().tabs[0]).toMatchObject({
+      url: 'https://b.example/',
+      pinned: true,
+    });
+    click(t.state().tabs[0]!.id, 'Unpin tab');
+    expect(t.state().tabs.map((tab) => tab.pinned)).toEqual([false, false]);
+    // Hidden, the browser shows no menus.
+    t.tabs.act({ type: 'layout', shown: false });
+    const count = t.menus.length;
+    t.tabs.act({ type: 'tab-menu', id: a! });
+    expect(t.menus).toHaveLength(count);
+  });
+
+  it("offers no pin for an agent's tab", async () => {
+    const t = setUp();
+    t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+    const opening = t.tabs.openForAgent('https://agent.example/', 1000);
+    t.views[0]!.webContents.emit('did-stop-loading');
+    t.tabs.act({ type: 'tab-menu', id: (await opening).id });
+    expect(t.menus[0]!.template.map((each) => each.label)).toEqual([
+      'Close tab',
+    ]);
+  });
+
+  it('keeps pinned tabs for the next window, in their profile', () => {
+    let saved: unknown = {
+      tabs: [
+        { url: 'https://mail.example/', profile: 'p-work' },
+        { url: 'https://gone.example/', profile: 'p-gone' },
+        { url: 'javascript:alert(1)', profile: 'personal' },
+      ],
+    };
+    const save = vi.fn((data: unknown) => (saved = data));
+    const store: PinStore = {
+      load: () => saved,
+      save,
+      known: (profile) => profile !== 'p-gone',
+    };
+    const t = setUp(undefined, store);
+    t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+    expect(t.state().tabs).toMatchObject([
+      { url: 'https://mail.example/', profile: 'p-work', pinned: true },
+    ]);
+    expect(t.views[0]!.webContents.loads).toEqual(['https://mail.example/']);
+    expect(t.views[0]!.webContents.calls).not.toContain('focus');
+    t.tabs.act({ type: 'open', text: 'news.example', profile: 'personal' });
+    const news = t.state().activeId!;
+    t.tabs.act({ type: 'tab-menu', id: news });
+    (t.menus[0]!.template[0]!.click as () => void)();
+    expect(saved).toEqual({
+      tabs: [
+        { url: 'https://mail.example/', profile: 'p-work' },
+        { url: 'https://news.example/', profile: 'personal' },
+      ],
+    });
+    // Saved only when the pinned tabs change.
+    const saves = save.mock.calls.length;
+    t.tabs.act({ type: 'select', id: t.state().tabs[0]!.id });
+    expect(save).toHaveBeenCalledTimes(saves);
+    t.tabs.closeProfile('p-work');
+    expect(saved).toEqual({
+      tabs: [{ url: 'https://news.example/', profile: 'personal' }],
+    });
+    // A window closing keeps them.
+    t.tabs.dispose();
+    expect(save).toHaveBeenCalledTimes(saves + 1);
   });
 
   it('reopens closed tabs, last first, in their profile, place and history', () => {

@@ -23,6 +23,7 @@ const tab = (url: string, profile = 'personal'): BrowserTab => ({
   zoom: 100,
   found: undefined,
   permission: undefined,
+  pinned: false,
 });
 
 const page = (url: string) => ({

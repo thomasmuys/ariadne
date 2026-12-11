@@ -21,10 +21,13 @@ import { ClosedTabs } from './closed-tabs.ts';
 import { menuTemplate, pageMenu, type PageMenuAction } from './context-menu.ts';
 import {
   browserShortcut,
+  isTabMove,
   isTabSwitch,
-  windowKey,
+  isZoomKey,
+  passWindowKey,
+  TAB_MOVES,
+  ZOOM_KEYS,
   type BrowserShortcut,
-  type KeyInput,
   type TabSwitch,
 } from './shortcuts.ts';
 import {
@@ -33,6 +36,7 @@ import {
 } from './permission-prompts.ts';
 import { MAX_TABS, TabList } from './tab-list.ts';
 import { TabPage } from './tab-page.ts';
+import { tabMenu, TabPins, type PinStore } from './tab-pins.ts';
 import { TabZoom } from './tab-zoom.ts';
 import type { SiteZoom } from './zoom.ts';
 
@@ -73,6 +77,8 @@ export interface WindowTabsOptions {
   onPage?(tab: BrowserTab, navigated: boolean): void;
   /** The profile agents' tabs open in, read at each open (Settings › Browser). */
   agentProfile(): string;
+  /** Where pinned tabs are kept, to open again in the next window. */
+  pins?: PinStore;
   /** Used to space out pop-ups; tests pass a fixed clock. */
   now?(): number;
 }
@@ -102,6 +108,7 @@ export class WindowTabs {
   readonly #zoom: TabZoom;
   /** Tabs the user closed, to reopen with Ctrl+Shift+T. */
   readonly #closed = new ClosedTabs();
+  readonly #pins: TabPins;
   /** Questions pages ask the user, on their tab's bar. */
   readonly #prompts = new PermissionPrompts((id, permission) => {
     if (this.#list.update(id, { permission })) this.#sync();
@@ -125,6 +132,11 @@ export class WindowTabs {
       update: (id, change) => this.#list.update(id, change),
       sync: () => this.#sync(),
     });
+    this.#pins = new TabPins(options.pins);
+    for (const { url, profile } of this.#pins.load()) {
+      const tab = this.#list.open({ profile, pinned: true, background: true });
+      if (tab) this.#load(tab.id, url, { focus: false });
+    }
   }
 
   state(): BrowserState {
@@ -150,7 +162,10 @@ export class WindowTabs {
       this.#stopFind(action.id, action.focusPage);
     } else if (action.type === 'zoom') {
       this.#zoom.step(action.id, action.change);
-    } else if (action.type === 'permission') {
+    } else if (action.type === 'move') {
+      this.#list.moveBeside(action.id, action.over, action.after);
+    } else if (action.type === 'tab-menu') this.#tabMenu(action.id, action.at);
+    else if (action.type === 'permission') {
       const { id, prompt, answer, source } = action;
       this.#prompts.answer(id, prompt, answer, source);
     } else this.#onTab(action.type, action.id);
@@ -347,15 +362,19 @@ export class WindowTabs {
     this.#close(id);
   }
 
+  #closeUnpinned(id: string): void {
+    if (!this.#list.get(id)?.pinned) this.#closeByUser(id);
+  }
+
   /** Ctrl+Shift+T: opens the tab closed last again, in its profile and place. */
   #reopen(repeat: boolean): void {
     // Held down, it would reopen every closed tab at once.
     if (repeat) return;
     const closed = this.#closed.takeLast();
     if (!closed) return;
-    const { profile, place, history } = closed;
+    const { profile, place, pinned, history } = closed;
     // The user opens it again, so it is theirs now, even if an agent's before.
-    const tab = this.#list.open({ profile, at: place });
+    const tab = this.#list.open({ profile, at: place, pinned });
     if (!tab) {
       this.#closed.putBack(closed);
       return;
@@ -399,7 +418,7 @@ export class WindowTabs {
       openWindow: (url, background) => this.#openFromPage(id, url, background),
       key: (event, input) => {
         if (!this.#shown || this.#onKey(event, input)) return;
-        this.#passWindowKey(event, input);
+        passWindowKey(this.#windowContents, event, input, this.#mac);
       },
       contextMenu: (params) => this.#contextMenu(id, params),
     });
@@ -423,6 +442,18 @@ export class WindowTabs {
     );
   }
 
+  /** Shows a tab's right-click menu: pin or unpin it, or close it. */
+  #tabMenu(id: string, at?: { x: number; y: number }): void {
+    const tab = this.#list.get(id);
+    if (!this.#shown || !tab) return;
+    const template = tabMenu(tab, (action) => {
+      if (action === 'close') this.#closeByUser(id);
+      else this.#list.pin(id, action === 'pin');
+      this.#sync();
+    });
+    this.#options.showMenu(template, at);
+  }
+
   /**
    * Runs a right-click menu item, if its tab still shows the page it was
    * opened on (`url`) in the shown browser: the spot it names is gone otherwise.
@@ -442,26 +473,6 @@ export class WindowTabs {
   #seen(id: string, navigated: boolean): void {
     const tab = this.#list.get(id);
     if (tab) this.#options.onPage?.(tab, navigated);
-  }
-
-  /**
-   * Hands the window's own command keys (search, the assistant, Today, the
-   * sidebar) from a page to the window, which would otherwise never see
-   * them. Each but the sidebar's opens something there, so the window takes
-   * focus first; hiding the sidebar leaves the keyboard in the page.
-   */
-  #passWindowKey(event: Event, input: KeyInput): void {
-    const key = windowKey(input, this.#mac);
-    if (!key) return;
-    event.preventDefault();
-    // Holding the keys down would repeat them; once is what was meant.
-    if (input.isAutoRepeat || this.#windowContents.isDestroyed()) return;
-    if (key !== '\\') this.#windowContents.focus();
-    const keyCode = key.toUpperCase();
-    const modifiers = [this.#mac ? ('meta' as const) : ('control' as const)];
-    for (const type of ['keyDown', 'keyUp'] as const) {
-      this.#windowContents.sendInputEvent({ type, keyCode, modifiers });
-    }
   }
 
   /** Runs a browser shortcut; true when the key was one. */
@@ -505,12 +516,12 @@ export class WindowTabs {
     } else if (shortcut === 'focus-address') this.#focusAddress();
     else if (shortcut === 'reopen-tab') this.#reopen(repeat);
     else if (!active) return;
-    else if (shortcut === 'close-tab') this.#closeByUser(active);
+    // A pinned tab stays open; its menu still closes it.
+    else if (shortcut === 'close-tab') this.#closeUnpinned(active);
+    else if (isTabMove(shortcut)) this.#list.step(active, TAB_MOVES[shortcut]);
     else if (isTabSwitch(shortcut)) this.#switchTo(shortcut);
     else if (shortcut === 'find') this.#openFind(active);
-    else if (shortcut === 'zoom-in') this.#zoom.step(active, 'in');
-    else if (shortcut === 'zoom-out') this.#zoom.step(active, 'out');
-    else if (shortcut === 'zoom-reset') this.#zoom.step(active, 'reset');
+    else if (isZoomKey(shortcut)) this.#zoom.step(active, ZOOM_KEYS[shortcut]);
     else this.#onTab(shortcut, active);
   }
 
@@ -573,6 +584,8 @@ export class WindowTabs {
       if (visible && this.#focusOnShow === id) view.webContents.focus();
     }
     this.#focusOnShow = undefined;
-    this.#options.send(this.#list.state());
+    const state = this.#list.state();
+    this.#pins.keep(state.tabs);
+    this.#options.send(state);
   }
 }

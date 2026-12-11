@@ -69,6 +69,13 @@ describe('browserShortcut', () => {
     expect(browserShortcut(key('T', { meta: true, ...shift }), true)).toBe(
       'reopen-tab',
     );
+    expect(browserShortcut(key('PageUp', { ...ctrl, ...shift }), false)).toBe(
+      'move-tab-left',
+    );
+    expect(browserShortcut(key('PageDown', { ...ctrl, ...shift }), false)).toBe(
+      'move-tab-right',
+    );
+    expect(browserShortcut(key('PageDown', ctrl), false)).toBeUndefined();
     // Ctrl+Tab takes Ctrl on macOS too, as in other browsers there.
     for (const mac of [false, true]) {
       expect(browserShortcut(key('Tab', ctrl), mac)).toBe('next-tab');

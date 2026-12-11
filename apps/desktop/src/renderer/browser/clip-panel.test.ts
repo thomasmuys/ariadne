@@ -36,6 +36,7 @@ const TAB: BrowserTab = {
   zoom: 100,
   found: undefined,
   permission: undefined,
+  pinned: false,
 };
 
 function setUp(options: { current?: string; tab?: BrowserTab } = {}) {

@@ -64,3 +64,17 @@ export function profileBadge(
   if (profiles.profiles.length < 2 && !tab.byAgent) return undefined;
   return profiles.profiles.find((profile) => profile.id === tab.profile)?.name;
 }
+
+/**
+ * What a pinned tab shows, small: the first letter of its site, without
+ * `www.`, else of its title; "N" for a new tab.
+ */
+export function pinnedMark(tab: BrowserTab): string {
+  let name = tabLabel(tab);
+  try {
+    name = new URL(tab.url).hostname.replace(/^www\./, '') || name;
+  } catch {
+    // Not an address: the label's first letter will do.
+  }
+  return Array.from(name.trim())[0]?.toUpperCase() ?? '?';
+}

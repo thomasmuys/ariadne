@@ -1,3 +1,6 @@
+import type { WebContents } from 'electron';
+import type { ZoomChange } from './zoom.ts';
+
 /** What a key press does to the browser, wherever focus is in the window. */
 export type BrowserShortcut =
   | 'new-tab'
@@ -11,6 +14,9 @@ export type BrowserShortcut =
   | 'zoom-out'
   | 'zoom-reset'
   | 'reopen-tab'
+  /** Ctrl+Shift+PageUp and PageDown: move the shown tab along the row. */
+  | 'move-tab-left'
+  | 'move-tab-right'
   | TabSwitch;
 
 /** Keys that show another tab. */
@@ -29,6 +35,28 @@ export function isTabSwitch(shortcut: BrowserShortcut): shortcut is TabSwitch {
     shortcut === 'last-tab' ||
     /^tab-[1-8]$/.test(shortcut)
   );
+}
+
+/** How far Ctrl+Shift+Page Up and Page Down move the shown tab. */
+export const TAB_MOVES = { 'move-tab-left': -1, 'move-tab-right': 1 } as const;
+
+export function isTabMove(
+  shortcut: BrowserShortcut,
+): shortcut is keyof typeof TAB_MOVES {
+  return shortcut in TAB_MOVES;
+}
+
+/** What the zoom keys do to the shown tab's page. */
+export const ZOOM_KEYS = {
+  'zoom-in': 'in',
+  'zoom-out': 'out',
+  'zoom-reset': 'reset',
+} as const satisfies Record<string, ZoomChange>;
+
+export function isZoomKey(
+  shortcut: BrowserShortcut,
+): shortcut is keyof typeof ZOOM_KEYS {
+  return shortcut in ZOOM_KEYS;
 }
 
 /** The tabs Ctrl with a digit shows, counted from 1. */
@@ -73,7 +101,7 @@ const COMMAND_KEYS: Record<string, BrowserShortcut> = {
 
 /**
  * The browser shortcut a key press means: Ctrl (Cmd on macOS) with T, W, L,
- * R, F, plus, minus, 0 or 1 to 9, Ctrl+Shift+T, Alt+Left and Alt+Right
+ * R, F, plus, minus, 0 or 1 to 9, Ctrl+Shift with T, Page Up or Page Down, Alt+Left and Alt+Right
  * (Cmd+[ and Cmd+] on macOS), and F5. Plus may come with Shift, which types
  * it on many keyboards. Ctrl+Tab and Ctrl+Shift+Tab use Ctrl on macOS too,
  * as other browsers there do.
@@ -103,6 +131,8 @@ export function browserShortcut(
 const SHIFT_KEYS: Record<string, BrowserShortcut> = {
   '+': 'zoom-in',
   t: 'reopen-tab',
+  pageup: 'move-tab-left',
+  pagedown: 'move-tab-right',
 };
 
 /** Ctrl+Tab and Ctrl+Shift+Tab, with no other modifier. */
@@ -173,6 +203,31 @@ export function windowKey(
   const key = input.key.toLowerCase();
   if (input.shift && !shiftAllowed(key)) return undefined;
   return WINDOW_KEYS.find((candidate) => candidate === key);
+}
+
+/**
+ * Hands the window's own command keys (search, the assistant, Today, the
+ * sidebar) from a page to the window (`contents`), which would otherwise
+ * never see them. Each but the sidebar's opens something there, so the
+ * window takes focus first; hiding the sidebar leaves the keyboard in the page.
+ */
+export function passWindowKey(
+  contents: WebContents,
+  event: { preventDefault(): void },
+  input: KeyInput,
+  mac: boolean,
+): void {
+  const key = windowKey(input, mac);
+  if (!key) return;
+  event.preventDefault();
+  // Holding the keys down would repeat them; once is what was meant.
+  if (input.isAutoRepeat || contents.isDestroyed()) return;
+  if (key !== '\\') contents.focus();
+  const keyCode = key.toUpperCase();
+  const modifiers = [mac ? ('meta' as const) : ('control' as const)];
+  for (const type of ['keyDown', 'keyUp'] as const) {
+    contents.sendInputEvent({ type, keyCode, modifiers });
+  }
 }
 
 /**

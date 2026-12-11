@@ -118,12 +118,13 @@ These work in a page and in a task's description. See [Find and replace](/use/pa
 | Keys                  | What it does                                                                                      |
 | --------------------- | ------------------------------------------------------------------------------------------------- |
 | Ctrl+T                | New tab                                                                                           |
-| Ctrl+W                | Close the tab                                                                                     |
+| Ctrl+W                | Close the tab (a pinned tab stays open)                                                           |
 | Ctrl+Shift+T          | Reopen the tab you closed last                                                                    |
 | Ctrl+Tab              | Next tab (Ctrl+Shift+Tab: previous), with Ctrl on macOS too                                       |
 | Ctrl+1 to Ctrl+8      | Go to that tab                                                                                    |
 | Ctrl+9                | Go to the last tab                                                                                |
-| Middle click          | On a tab: close it. On a link: open it in a new tab behind this one                               |
+| Ctrl+Shift+Page Up    | Move the tab one place left (Page Down: right)                                                    |
+| Middle click          | On a tab: close it, unless it is pinned. On a link: open it in a new tab behind this one          |
 | Ctrl+L                | Go to the address bar                                                                             |
 | Ctrl+R or F5          | Reload                                                                                            |
 | Alt+← →               | Back, forward (⌘[ and ⌘] on macOS); past the tab's first or last page, the places you were before |
@@ -132,7 +133,7 @@ These work in a page and in a task's description. See [Find and replace](/use/pa
 | Esc                   | Find: close                                                                                       |
 | Ctrl+plus, Ctrl+minus | Zoom in, zoom out                                                                                 |
 | Ctrl+0                | Back to 100%                                                                                      |
-| Menu key or Shift+F10 | The page's [right-click menu](/use/browser#right-click-menu)                                      |
+| Menu key or Shift+F10 | The page's [right-click menu](/use/browser#right-click-menu); on a tab, its menu (pin, close)     |
 
 ## Agents, assistant and comments
 

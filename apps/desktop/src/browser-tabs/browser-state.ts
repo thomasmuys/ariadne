@@ -28,6 +28,8 @@ export interface BrowserTab {
   found: FoundInPage | undefined;
   /** What the page asks to use, shown on a bar until the user answers. */
   permission: PermissionPrompt | undefined;
+  /** Pinned: small, kept before the other tabs, reopened at the next start. */
+  pinned: boolean;
 }
 
 /** Matches of a find in a page: the one selected (from 1) and how many. */
@@ -67,6 +69,16 @@ export type BrowserAction =
   /** Ends a find; `focusPage` hands the keyboard back to the page. */
   | { type: 'stop-find'; id: string; focusPage: boolean }
   | { type: 'zoom'; id: string; change: ZoomChange }
+  /**
+   * Moves a dropped tab before or `after` tab `over`, if both are pinned or
+   * both not. Named by id, so tabs that opened or closed meanwhile don't matter.
+   */
+  | { type: 'move'; id: string; over: string; after: boolean }
+  /**
+   * Opens the tab's right-click menu: at the pointer, or at `at` (window
+   * coordinates) when a key opened it.
+   */
+  | { type: 'tab-menu'; id: string; at?: { x: number; y: number } }
   /**
    * The user's answer to the tab's question `prompt` (`PermissionPrompt.id`),
    * with the screen or window picked when it asks to share one.
@@ -198,7 +210,28 @@ function parsePageAction(
     return { type, id, change };
   }
   if (type === 'permission') return parsePermissionAnswer(id, value);
-  return undefined;
+  return parseTabPlace(type, id, value);
+}
+
+/** A tab's move or its right-click menu. */
+function parseTabPlace(
+  type: string,
+  id: string,
+  { over, after, at }: Record<string, unknown>,
+): BrowserAction | undefined {
+  if (type === 'move') {
+    return isId(over) && typeof after === 'boolean'
+      ? { type, id, over, after }
+      : undefined;
+  }
+  if (type !== 'tab-menu') return undefined;
+  if (at === undefined) return { type, id };
+  if (!isRecord(at)) return undefined;
+  const x = pixels(at.x);
+  const y = pixels(at.y);
+  return x === undefined || y === undefined
+    ? undefined
+    : { type, id, at: { x, y } };
 }
 
 /** The user's answer to a tab's permission question. */

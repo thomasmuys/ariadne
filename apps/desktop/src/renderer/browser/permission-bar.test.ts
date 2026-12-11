@@ -20,6 +20,7 @@ const tab = (permission: PermissionPrompt | undefined): BrowserTab => ({
   zoom: 100,
   found: undefined,
   permission,
+  pinned: false,
 });
 
 const SHARE: PermissionPrompt = {

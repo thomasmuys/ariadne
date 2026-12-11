@@ -112,12 +112,13 @@ Calendars are subscriptions to ICS links. `calendars` keeps the **link** (a secr
 
 ## Browser
 
-Open tabs are not reopened at the next start. What Ariadne keeps:
+Open tabs are not reopened at the next start, except pinned ones. What Ariadne keeps:
 
 - **History** is in the workspace (`browser_visits`): one row per visit with the profile, address, title and time, recorded by main for the user's own tabs only (never a tab an agent opened, even in the user's profile). A reload or a quick return merges into the last visit. Kept 90 days and at most 20,000 visits; **Clear** forgets the last hour, day or all of a profile's history; deleting a profile clears its history.
 - **Bookmarks** are in the workspace too (`bookmarks`), one list for every profile.
 
 - **Profiles** are persistent Electron partitions: Personal is `persist:browser`, others `persist:browser-<id>`. Each holds its cookies, site storage and cache on disk under `userData/Partitions/`. The profile list is `browser-profiles.json`, which also keeps `agentProfile`, where agents' tabs open. Deleting a profile clears its storage.
+- **Pinned tabs** in `browser-pinned-tabs.json`: each one's address and profile, in order, written whenever they change and opened again in the next window's browser. A tab in a deleted profile is left out.
 - **Zoom** per site and profile in `browser-zoom.json` (sites at 100% are not kept).
 - **Site permissions** per site (origin) and profile in `browser-permissions.json`: camera, microphone, notifications, location and clipboard, each allowed or blocked. Sites with no answer are not kept.
 - **Downloads** go to the folder chosen in Settings (kept in `browser-downloads.json`) or the system's Downloads folder. The list of downloads is kept in memory for the session only.
@@ -138,6 +139,7 @@ Open tabs are not reopened at the next start. What Ariadne keeps:
 | `browser-profiles.json`                                                          | Browser profiles                                                                                                                                                                                                                                                                                          |
 | `browser-permissions.json`                                                       | What each site may use, per profile                                                                                                                                                                                                                                                                       |
 | `browser-zoom.json`                                                              | Zoom per site and profile                                                                                                                                                                                                                                                                                 |
+| `browser-pinned-tabs.json`                                                       | Pinned tabs: address and profile, in order                                                                                                                                                                                                                                                                |
 | `browser-downloads.json`                                                         | The download folder                                                                                                                                                                                                                                                                                       |
 | `mail-password`                                                                  | The mail secret, encrypted by the OS                                                                                                                                                                                                                                                                      |
 | `backup-passphrase`                                                              | The backup passphrase, encrypted by the OS; only there while backups are encrypted                                                                                                                                                                                                                        |
