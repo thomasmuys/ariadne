@@ -1,4 +1,5 @@
 import type { Fragment, Node as PMNode, Schema } from '@tiptap/pm/model';
+import type { StepMap } from '@tiptap/pm/transform';
 import {
   NodeSelection,
   Selection,
@@ -60,15 +61,55 @@ function deleteBlocks(tr: Transaction, range: BlockRange): void {
   else tr.delete(range.from, range.to);
 }
 
+/** A stretch of the document a change touched, in its latest positions. */
+export interface Touched {
+  from: number;
+  to: number;
+}
+
 /**
- * Tidies columns after a change: columns down to one turn back into normal
- * blocks, and widths are cleared once some column has none (a column added
- * or removed), so the row splits evenly. True when it changed anything.
+ * The stretches that the changes in `maps` touched, in positions after the
+ * last of them. Only maps with `own` set count; the others only move the
+ * stretches along.
  */
-export function normalizeColumns(tr: Transaction): boolean {
+export function touchedBy(
+  maps: readonly { map: StepMap; own: boolean }[],
+): Touched[] {
+  let touched: Touched[] = [];
+  for (const { map, own } of maps) {
+    touched = touched.map(({ from, to }) => ({
+      from: map.map(from, -1),
+      to: map.map(to, 1),
+    }));
+    if (!own) continue;
+    map.forEach((_oldStart, _oldEnd, newStart, newEnd) => {
+      touched.push({ from: newStart, to: newEnd });
+    });
+  }
+  return touched;
+}
+
+/**
+ * Tidies the rows of columns that `touched` reaches: a row down to one
+ * column turns back into normal blocks, and widths are cleared once some
+ * column has none (a column added or removed), so the row splits evenly.
+ * Rows nobody here changed are left alone, so two windows never both tidy
+ * the same row (each would add its blocks again). Without `touched`, the
+ * transaction's own steps say what changed. True when it changed anything.
+ */
+export function normalizeColumns(
+  tr: Transaction,
+  touched: Touched[] = touchedBy(
+    tr.mapping.maps.map((map) => ({ map, own: true })),
+  ),
+): boolean {
   const lists: { pos: number; node: PMNode }[] = [];
   tr.doc.forEach((node, pos) => {
-    if (node.type.name === COLUMN_LIST_NODE) lists.push({ pos, node });
+    if (node.type.name !== COLUMN_LIST_NODE) return;
+    const end = pos + node.nodeSize;
+    if (touched.some(({ from, to }) => from <= end && to >= pos)) {
+      lists.push({ pos, node });
+    }
   });
   let changed = false;
   // From the end, so earlier positions stay right.
@@ -185,6 +226,30 @@ function canPlaceBeside(
   if (content.childCount === 0 || holdsColumns(content)) return false;
   const $pos = doc.resolve(pos);
   return $pos.depth === 0 || $pos.parent.type.name === COLUMN_NODE;
+}
+
+/**
+ * Whether a drop beside the block at `pos` can go there, cheaply enough
+ * to ask on every move of a drag: `placeBesideTr` has the final word.
+ */
+export function canDropBeside(
+  state: EditorState,
+  range: BlockRange,
+  pos: number,
+): boolean {
+  if (!canPlaceBeside(state, range, pos)) return false;
+  const $pos = state.doc.resolve(pos);
+  if ($pos.depth === 0) return true;
+  // A full row takes no more, unless the move empties one of its columns.
+  const list = $pos.node($pos.depth - 1);
+  if (list.childCount < MAX_COLUMNS) return true;
+  const $from = state.doc.resolve(range.from);
+  return (
+    $from.parent.type.name === COLUMN_NODE &&
+    $from.node($from.depth - 1) === list &&
+    range.from === $from.start() &&
+    range.to === $from.end()
+  );
 }
 
 /**

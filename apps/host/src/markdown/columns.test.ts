@@ -142,6 +142,18 @@ describe('columns in Markdown', () => {
     ]);
   });
 
+  it('splits evenly instead of keeping a column narrower than a tenth', () => {
+    const json = editorJson(
+      pageFrom(
+        '<!-- columns -->\n<!-- column 1% -->\na\n<!-- column 99% -->\nb\n<!-- /columns -->',
+      ),
+    );
+    expect(json.content[0]!.content!.map((column) => column.attrs)).toEqual([
+      { width: null },
+      { width: null },
+    ]);
+  });
+
   it('reads one column as plain blocks, and an unclosed row as text', () => {
     expect(
       editorJson(

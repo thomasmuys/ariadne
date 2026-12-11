@@ -1,6 +1,12 @@
 import { Extension, Node, type Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
+import {
+  NodeSelection,
+  Plugin,
+  PluginKey,
+  TextSelection,
+  type Transaction,
+} from '@tiptap/pm/state';
 import type { NodeView } from '@tiptap/pm/view';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import {
@@ -11,6 +17,7 @@ import {
   MIN_COLUMN_SHARE,
   moveSidewaysTr,
   normalizeColumns,
+  touchedBy,
   removeEmptyColumnTr,
 } from './column-moves.ts';
 import { oneUndoStep } from './undo-step.ts';
@@ -336,6 +343,19 @@ function round(share: number): number {
   return Math.round(share * 1000) / 1000;
 }
 
+/**
+ * Alt+Shift+Left or Right, with a cursor or a selected block only: over
+ * selected text the keys keep extending it by words (Option+Shift on a
+ * Mac).
+ */
+function sideways(editor: Editor, dir: -1 | 1) {
+  const { selection } = editor.state;
+  if (!selection.empty && !(selection instanceof NodeSelection)) {
+    return undefined;
+  }
+  return moveSidewaysTr(editor.state, dir);
+}
+
 const tidyKey = new PluginKey('columnTidy');
 
 /**
@@ -348,17 +368,16 @@ function tidyPlugin(): Plugin {
   return new Plugin({
     key: tidyKey,
     appendTransaction(transactions, _old, state) {
-      const own = transactions.some(
-        (tr) =>
-          tr.docChanged &&
-          !(
-            tr.getMeta(ySyncPluginKey) as
-              { isChangeOrigin?: boolean } | undefined
-          )?.isChangeOrigin,
-      );
-      if (!own) return null;
+      const maps = transactions.flatMap((tr) => {
+        const sync = tr.getMeta(ySyncPluginKey) as
+          { isChangeOrigin?: boolean } | undefined;
+        const own = !sync?.isChangeOrigin;
+        return tr.mapping.maps.map((map) => ({ map, own }));
+      });
+      const touched = touchedBy(maps);
+      if (touched.length === 0) return null;
       const tr = state.tr;
-      return normalizeColumns(tr) ? tr : null;
+      return normalizeColumns(tr, touched) ? tr : null;
     },
   });
 }
@@ -379,14 +398,14 @@ export const Columns = [
     priority: 110,
 
     addKeyboardShortcuts() {
-      const run = (tr: ReturnType<typeof moveSidewaysTr>) => {
+      const run = (tr: Transaction | undefined) => {
         if (!tr) return false;
         oneUndoStep(this.editor, () => this.editor.view.dispatch(tr));
         return true;
       };
       return {
-        'Alt-Shift-ArrowLeft': () => run(moveSidewaysTr(this.editor.state, -1)),
-        'Alt-Shift-ArrowRight': () => run(moveSidewaysTr(this.editor.state, 1)),
+        'Alt-Shift-ArrowLeft': () => run(sideways(this.editor, -1)),
+        'Alt-Shift-ArrowRight': () => run(sideways(this.editor, 1)),
         Backspace: () => run(removeEmptyColumnTr(this.editor.state)),
       };
     },

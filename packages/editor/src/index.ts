@@ -484,8 +484,8 @@ export {
   type CalloutKind,
 } from './callout.ts';
 export { CODE_LANGUAGES, CodeBlock } from './code-block.ts';
-export * from './columns.ts';
-export * from './column-moves.ts';
+export { Column, ColumnList, Columns, PageDocument } from './columns.ts';
+export { COLUMN_LIST_NODE, COLUMN_NODE, MAX_COLUMNS } from './column-moves.ts';
 /** The highlight mark, which host tests need in the page's schema. */
 export { default as Highlight } from '@tiptap/extension-highlight';
 /** The selection toolbar's marks, links and Turn into. */

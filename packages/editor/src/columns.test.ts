@@ -86,9 +86,18 @@ function cursorText(editor: Editor): { text: string; offset: number } {
 }
 
 /** A key press as the editor gets it from the keyboard. */
-function press(editor: Editor, key: string): void {
+function press(
+  editor: Editor,
+  key: string,
+  modifiers: { altKey?: boolean; shiftKey?: boolean } = {},
+): void {
   editor.view.dom.dispatchEvent(
-    new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+    new KeyboardEvent('keydown', {
+      key,
+      bubbles: true,
+      cancelable: true,
+      ...modifiers,
+    }),
   );
 }
 
@@ -255,6 +264,18 @@ describe('keys', () => {
     expect(layout(editor)).toEqual(['[a1,a2 | b1,b2]']);
   });
 
+  it('leaves Alt+Shift+Right to the text when text is selected', () => {
+    const { editor } = setup(columns('<p>a1</p>', '<p>b1</p>'));
+    const from = blockPos(editor, 'a1') + 1;
+    editor.commands.setTextSelection({ from, to: from + 2 });
+    press(editor, 'ArrowRight', { altKey: true, shiftKey: true });
+    expect(layout(editor)).toEqual(['[a1 | b1]']);
+    // With a cursor, the block moves (and its emptied column goes).
+    editor.commands.setTextSelection(from);
+    press(editor, 'ArrowRight', { altKey: true, shiftKey: true });
+    expect(layout(editor)).toEqual(['a1', 'b1']);
+  });
+
   it('at the edge, moves the block into a new column there', () => {
     const { editor } = setup(columns('<p>a1</p><p>a2</p>', '<p>b</p>'));
     cursorIn(editor, 'a1');
@@ -349,24 +370,55 @@ describe('widths', () => {
 });
 
 describe('other windows', () => {
-  it('does not tidy changes from another window, so the blocks are not doubled', () => {
+  /** Two windows on one page; their changes meet only on `sync()`. */
+  function twoWindows(html: string) {
     const one = new Y.Doc();
     const two = new Y.Doc();
-    one.on('update', (update: Uint8Array) => Y.applyUpdate(two, update, 'one'));
-    two.on('update', (update: Uint8Array, origin: unknown) => {
-      if (origin !== 'one') Y.applyUpdate(one, update, 'two');
-    });
-    const a = setup(columns('<p>a</p>', '<p></p>'), one).editor;
+    const a = setup(html, one).editor;
+    Y.applyUpdate(two, Y.encodeStateAsUpdate(one));
     const b = setup('', two).editor;
-    expect(layout(b)).toEqual(['[a | ]']);
+    const sync = () => {
+      const fromOne = Y.encodeStateAsUpdate(one, Y.encodeStateVector(two));
+      const fromTwo = Y.encodeStateAsUpdate(two, Y.encodeStateVector(one));
+      Y.applyUpdate(two, fromOne, 'one');
+      Y.applyUpdate(one, fromTwo, 'two');
+    };
+    return { a, b, sync };
+  }
+
+  /** Puts the cursor in the empty paragraph of column `index`. */
+  function inColumn(editor: Editor, index: number): void {
     let pos = 0;
-    a.state.doc.firstChild!.forEach((_c, offset, i) => {
-      if (i === 1) pos = 1 + offset + 2;
+    editor.state.doc.forEach((node, at) => {
+      if (node.type.name !== 'columnList') return;
+      node.forEach((_column, offset, i) => {
+        if (i === index) pos = at + 1 + offset + 2;
+      });
     });
-    a.commands.setTextSelection(pos);
+    editor.commands.setTextSelection(pos);
+  }
+
+  it('leaves a row others emptied alone, so its blocks are never doubled', () => {
+    const { a, b, sync } = twoWindows(
+      `<p>top</p>${columns('<p>kept</p>', '<p></p>', '<p></p>')}`,
+    );
+    expect(layout(b)).toEqual(['top', '[kept |  | ]']);
+    // Each window removes a different empty column at the same time.
+    inColumn(a, 1);
     press(a, 'Backspace');
-    expect(layout(a)).toEqual(['a']);
-    expect(layout(b)).toEqual(['a']);
+    inColumn(b, 2);
+    press(b, 'Backspace');
+    expect(layout(a)).toEqual(['top', '[kept | ]']);
+    sync();
+    // Both now hold a row of one column, which neither tidies on arrival...
+    expect(layout(a)).toEqual(['top', '[kept]']);
+    expect(layout(b)).toEqual(['top', '[kept]']);
+    // ...nor on an edit elsewhere in the page.
+    a.commands.insertContentAt(4, '!');
+    b.commands.insertContentAt(4, '?');
+    sync();
+    expect(layout(a).join(' ').match(/kept/g)).toHaveLength(1);
+    expect(layout(b)).toEqual(layout(a));
   });
 });
 

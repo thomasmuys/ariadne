@@ -69,13 +69,20 @@ export function readColumns(
   return undefined;
 }
 
+/** The narrowest share a column may have, as in the editor. */
+const MIN_SHARE = 0.1;
+
 /**
  * The widths to store: each column's share, scaled so they fill the row,
- * when every column gave one; otherwise none.
+ * when every column gave one and none is narrower than a column may be;
+ * otherwise none, so the row splits evenly.
  */
 export function columnWidths(columns: ColumnLines[]): (number | null)[] {
   const widths = columns.map((column) => column.width);
-  if (widths.some((width) => width === null)) return widths.map(() => null);
+  const none = widths.map(() => null);
+  if (widths.some((width) => width === null)) return none;
   const total = widths.reduce<number>((sum, width) => sum + width!, 0);
-  return widths.map((width) => Math.round((width! / total) * 1000) / 1000);
+  const shares = widths.map((width) => width! / total);
+  if (shares.some((share) => share < MIN_SHARE)) return none;
+  return shares.map((share) => Math.round(share * 1000) / 1000);
 }

@@ -13,6 +13,7 @@ import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import {
   COLUMN_LIST_NODE,
   COLUMN_NODE,
+  canDropBeside,
   columnSpot,
   holdsColumns,
   moveBlocksTr,
@@ -263,8 +264,7 @@ export function besideTarget(
         : undefined;
   if (!side) return undefined;
   // Only where the drop can really go.
-  if (!placeBesideTr(view.state, drag, { pos: found.pos, side }))
-    return undefined;
+  if (!canDropBeside(view.state, drag, found.pos)) return undefined;
   return { pos: found.pos, side, rect };
 }
 

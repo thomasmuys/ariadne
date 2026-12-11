@@ -5,9 +5,10 @@
  * window's (side panels narrow it too).
  */
 .page-editor .column-list {
-  --column-gap: var(--space-6);
+  /* Room for the resize handle and, clear of it, the next column's grip. */
+  --column-gap: calc(var(--space-6) + var(--space-2));
   container-type: inline-size;
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-3);
 }
 
 .page-editor .column-row {
@@ -25,14 +26,18 @@
   margin-bottom: 0;
 }
 
-/* In the middle of the gap, over its full height; a line shows on hover. */
+/*
+ * In the left part of the gap, over its full height, so the grip of a
+ * block in the next column (26 to 8 px left of it) stays clear of it. A
+ * line shows on hover.
+ */
 .page-editor .column-resize {
   position: absolute;
   z-index: 4;
   top: 0;
-  right: calc(var(--column-gap) / -2 - 4px);
+  right: calc(-1 * var(--space-3));
   bottom: 0;
-  width: 8px;
+  width: var(--space-2);
   border-radius: var(--radius-sm);
   cursor: col-resize;
   outline: none;
@@ -45,7 +50,7 @@
   bottom: 0;
   left: 3px;
   width: 2px;
-  border-radius: 1px;
+  border-radius: var(--radius-sm);
 }
 
 .page-editor .column-resize:hover::before,
@@ -75,7 +80,7 @@
   }
 
   .page-editor .column + .column {
-    margin-top: 12px;
+    margin-top: var(--space-3);
   }
 
   .page-editor .column-resize {
@@ -88,7 +93,7 @@
   position: absolute;
   z-index: 6;
   width: 3px;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   background: var(--accent);
   pointer-events: none;
 }
