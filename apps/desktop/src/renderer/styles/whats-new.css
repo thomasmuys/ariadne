@@ -38,6 +38,22 @@
   padding: 0 var(--space-2);
 }
 
+/* New, Improved and Fixed: section labels. */
+.whats-new-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.whats-new-kind {
+  margin: var(--space-1) 0 0;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .whats-new-changes {
   display: flex;
   flex-direction: column;
@@ -47,6 +63,7 @@
 }
 
 .whats-new-upkeep {
+  margin: var(--space-1) 0 0;
   color: var(--text-2);
 }
 
@@ -65,4 +82,14 @@
   margin: 0;
   color: var(--text-2);
   font-size: var(--text-sm);
+}
+
+/* By build or By day, above the list. */
+.whats-new-grouping {
+  align-self: flex-start;
+  width: max-content;
+}
+
+p.whats-new-date {
+  margin: 0;
 }

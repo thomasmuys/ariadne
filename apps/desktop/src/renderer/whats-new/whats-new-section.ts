@@ -1,19 +1,28 @@
 import type { AriadneBridge } from '../../ipc.ts';
-import { el } from '../dom.ts';
+import { button, el } from '../dom.ts';
 import type { SettingsSection } from '../settings/settings-section.ts';
 import {
   buildOf,
   buildsSince,
+  daysOf,
+  groupChanges,
   parseChangelog,
   plainLine,
   upkeepLine,
   type BuildEntry,
+  type Change,
   type Changelog,
+  type DayEntry,
 } from './changelog.ts';
 import data from './changelog.json' with { type: 'json' };
 
 /** The newest build whose changes the user has seen in this section. */
 export const SEEN_KEY = 'ariadne:whats-new-seen';
+
+/** How the list was last grouped: `build` (the default) or `day`. */
+export const GROUPING_KEY = 'ariadne:whats-new-grouping';
+
+export type Grouping = 'build' | 'day';
 
 type WhatsNewApi = Pick<AriadneBridge, 'getUpdateState'>;
 
@@ -24,12 +33,62 @@ const DAY = new Intl.DateTimeFormat(undefined, {
   timeZone: 'UTC',
 });
 
+const WEEKDAY = new Intl.DateTimeFormat(undefined, {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
 /** `2026-12-10` as the user's locale writes a day. */
-function dayLabel(date: string): string {
-  return DAY.format(new Date(`${date}T00:00:00Z`));
+function dayLabel(date: string, format = DAY): string {
+  return format.format(new Date(`${date}T00:00:00Z`));
 }
 
-/** One build's heading and its list of changes. */
+/** The New badge after a heading. */
+function newBadge(heading: HTMLElement): void {
+  heading.append(
+    ' ',
+    el('span', { className: 'nav-badge', textContent: 'New' }),
+  );
+}
+
+/**
+ * Changes grouped under New, Improved and Fixed (each a heading one level
+ * below `level`), then the upkeep line.
+ */
+function drawChanges(
+  entry: { changes: Change[]; upkeep: number },
+  level: 'h3' | 'h4',
+): HTMLElement[] {
+  const groups = groupChanges(entry.changes).map((group) =>
+    el(
+      'div',
+      { className: 'whats-new-group' },
+      el(level === 'h3' ? 'h4' : 'h5', {
+        className: 'whats-new-kind',
+        textContent: group.label,
+      }),
+      el(
+        'ul',
+        { className: 'whats-new-changes' },
+        ...group.changes.map((change) =>
+          el('li', { textContent: plainLine(change.text) }),
+        ),
+      ),
+    ),
+  );
+  const upkeep = upkeepLine(entry);
+  return upkeep
+    ? [
+        ...groups,
+        el('p', { className: 'whats-new-upkeep', textContent: upkeep }),
+      ]
+    : groups;
+}
+
+/** One build's heading and its changes, grouped by kind. */
 export function drawBuild(
   entry: BuildEntry,
   isNew: boolean,
@@ -44,24 +103,37 @@ export function drawBuild(
       textContent: ` · ${dayLabel(entry.date)}`,
     }),
   );
-  if (isNew) {
-    heading.append(
-      ' ',
-      el('span', { className: 'nav-badge', textContent: 'New' }),
-    );
-  }
-  const upkeep = upkeepLine(entry);
-  const list = el(
-    'ul',
-    { className: 'whats-new-changes' },
-    ...entry.changes.map((change) =>
-      el('li', { textContent: plainLine(change.text) }),
-    ),
-    ...(upkeep
-      ? [el('li', { className: 'whats-new-upkeep', textContent: upkeep })]
-      : []),
+  if (isNew) newBadge(heading);
+  return el(
+    'section',
+    { className: 'whats-new-entry' },
+    heading,
+    ...drawChanges(entry, level),
   );
-  return el('section', { className: 'whats-new-entry' }, heading, list);
+}
+
+/** One day's heading, the builds it spans, and all their changes by kind. */
+export function drawDay(day: DayEntry, isNew: boolean): HTMLElement {
+  const heading = el(
+    'h3',
+    { className: 'whats-new-build' },
+    dayLabel(day.date, WEEKDAY),
+  );
+  if (isNew) newBadge(heading);
+  const newest = day.builds[0]?.build;
+  const oldest = day.builds.at(-1)?.build;
+  const span = el('p', {
+    className: 'whats-new-date',
+    textContent:
+      newest === oldest ? `Build ${newest}` : `Builds ${oldest} to ${newest}`,
+  });
+  return el(
+    'section',
+    { className: 'whats-new-entry' },
+    heading,
+    span,
+    ...drawChanges(day, 'h3'),
+  );
 }
 
 /**
@@ -82,6 +154,15 @@ export function newSince(
     builds: new Set(builds.map((entry) => entry.build)),
     summary: `New since build ${seen}, the one you had before: ${builds.length === 1 ? '1 build' : `${builds.length} builds`}.`,
   };
+}
+
+/** How the list was last grouped, or by build. */
+function storedGrouping(): Grouping {
+  try {
+    return localStorage.getItem(GROUPING_KEY) === 'day' ? 'day' : 'build';
+  } catch {
+    return 'build';
+  }
 }
 
 /** The build number stored as seen, if one is. */
@@ -106,18 +187,64 @@ export function createWhatsNew(
   let shown = false;
   const summary = el('p', { className: 'whats-new-summary', hidden: true });
   const list = el('div', { className: 'whats-new-list' });
-  root.append(summary, list);
+  let grouping = storedGrouping();
+  /** The builds marked New and the line that says so, kept for redraws. */
+  let fresh = new Set<number>();
+  let line: string | undefined;
+  const days = daysOf(changelog.builds);
 
-  function draw(fresh: Set<number>, line: string | undefined): void {
+  const switches = (['build', 'day'] as const).map((value) =>
+    button(value === 'build' ? 'By build' : 'By day', () => {
+      if (grouping === value) return;
+      grouping = value;
+      try {
+        localStorage.setItem(GROUPING_KEY, value);
+      } catch {
+        // Not kept: the list still switches.
+      }
+      draw();
+    }),
+  );
+  const groupBy = el(
+    'div',
+    { className: 'task-layouts whats-new-grouping' },
+    ...switches,
+  );
+  groupBy.setAttribute('role', 'group');
+  groupBy.setAttribute('aria-label', 'Group changes');
+  root.append(summary, groupBy, list);
+  // Another window switched: follow it, as the list never holds focus.
+  window.addEventListener('storage', (event) => {
+    if (event.key !== GROUPING_KEY) return;
+    const next = storedGrouping();
+    if (next === grouping) return;
+    grouping = next;
+    draw();
+  });
+
+  function draw(): void {
     summary.hidden = line === undefined;
     summary.textContent = line ?? '';
+    switches.forEach((control, index) => {
+      control.setAttribute(
+        'aria-pressed',
+        String((index === 0 ? 'build' : 'day') === grouping),
+      );
+    });
     list.replaceChildren(
-      ...changelog.builds.map((entry) =>
-        drawBuild(entry, fresh.has(entry.build)),
-      ),
+      ...(grouping === 'day'
+        ? days.map((day) =>
+            drawDay(
+              day,
+              day.builds.some((entry) => fresh.has(entry.build)),
+            ),
+          )
+        : changelog.builds.map((entry) =>
+            drawBuild(entry, fresh.has(entry.build)),
+          )),
     );
   }
-  draw(new Set(), undefined);
+  draw();
 
   void api.getUpdateState().then(
     (state) => {
@@ -129,9 +256,11 @@ export function createWhatsNew(
         localStorage.setItem(SEEN_KEY, String(current));
         return;
       }
-      const fresh = newSince(changelog, seen, current);
-      if (fresh.summary === undefined) return;
-      draw(fresh.builds, fresh.summary);
+      const since = newSince(changelog, seen, current);
+      if (since.summary === undefined) return;
+      fresh = since.builds;
+      line = since.summary;
+      draw();
       if (shown) markSeen();
       else attention(`Ariadne updated to build ${current}. See what's new.`);
     },
@@ -157,7 +286,7 @@ export function createWhatsNew(
   };
 }
 
-/** Settings > What's new: every build's changes, newest first. */
+/** Settings > What's new: every build's changes, newest first, by build or by day. */
 export const whatsNewSection: SettingsSection = {
   id: 'whats-new',
   label: "What's new",

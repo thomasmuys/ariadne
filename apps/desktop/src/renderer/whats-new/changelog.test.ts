@@ -2,11 +2,17 @@ import { describe, expect, it } from 'vitest';
 import {
   buildOf,
   buildsSince,
+  daysOf,
   entryFor,
+  groupChanges,
+  guessKind,
+  kindOf,
   mergeChangelogs,
+  notesByKind,
   parseChangelog,
   plainLine,
   pullsAfter,
+  splitKind,
   upkeepLine,
   whatsNewLines,
   type BuildEntry,
@@ -31,12 +37,21 @@ describe('the shipped changelog', () => {
     expect(changelog.builds.at(-1)?.changes[0]?.pr).toBe(300);
   });
 
+  it('gives every change a kind', () => {
+    for (const b of changelog.builds) {
+      for (const change of b.changes) expect(change.kind).toBeDefined();
+    }
+  });
+
   it('lists each pull request once, in a build after the one before', () => {
-    const prs = changelog.builds.flatMap((b) => b.changes.map((c) => c.pr));
+    // A pull request can list several changes, all in the build that shipped it.
+    const prs = changelog.builds.flatMap((b) => [
+      ...new Set(b.changes.map((c) => c.pr)),
+    ]);
     expect(new Set(prs).size).toBe(prs.length);
     for (const b of changelog.builds) {
       expect(b.changes.length + b.upkeep).toBeGreaterThan(0);
-      for (const change of b.changes) expect(change.text).toMatch(/\.$/);
+      for (const change of b.changes) expect(change.text).toMatch(/[.!?…]$/);
     }
   });
 });
@@ -63,6 +78,9 @@ describe('mergeChangelogs', () => {
   });
 });
 
+/** The words of each What's new line, for tests that don't look at kinds. */
+const texts = (body: string) => whatsNewLines(body)?.map((line) => line.text);
+
 describe('whatsNewLines', () => {
   it('reads the section up to the next heading', () => {
     const body = [
@@ -76,21 +94,21 @@ describe('whatsNewLines', () => {
       '## Try it',
       '1. Open a page.',
     ].join('\r\n');
-    expect(whatsNewLines(body)).toEqual([
+    expect(texts(body)).toEqual([
       'Pages open faster.',
       'Tasks keep their order.',
     ]);
   });
 
   it('tells a missing section from one that says nothing changed', () => {
-    expect(whatsNewLines('## Try it\n1. Open it.')).toBeUndefined();
-    expect(whatsNewLines('## What’s new\nNothing a user sees.')).toEqual([]);
-    expect(whatsNewLines("## what's new\n- None\n")).toEqual([]);
+    expect(texts('## Try it\n1. Open it.')).toBeUndefined();
+    expect(texts('## What’s new\nNothing a user sees.')).toEqual([]);
+    expect(texts("## what's new\n- None\n")).toEqual([]);
   });
 
   it('keeps real lines that start with Nothing', () => {
     expect(
-      whatsNewLines(
+      texts(
         "## What's new\n- Better sync.\n- Nothing is lost when the app crashes.",
       ),
     ).toEqual(['Better sync.', 'Nothing is lost when the app crashes.']);
@@ -107,16 +125,97 @@ describe('whatsNewLines', () => {
       '### Details',
       '- Not this.',
     ].join('\n');
-    expect(whatsNewLines(body)).toEqual(['Faster pages.', 'Kept order.']);
+    expect(texts(body)).toEqual(['Faster pages.', 'Kept order.']);
+  });
+
+  it('skips HTML comments, even over several lines', () => {
+    expect(
+      texts(
+        "## What's new\n<!-- one line\nper change -->\n- New: Real.\n<!-- note -->",
+      ),
+    ).toEqual(['Real.']);
   });
 
   it('caps what it takes from an untrusted body', () => {
     const many = Array.from({ length: 50 }, (_, i) => `- Line ${i}`);
-    const lines = whatsNewLines(
+    const lines = texts(
       ["## What's new", 'x'.repeat(1000), ...many].join('\n'),
     )!;
     expect(lines).toHaveLength(10);
     expect(lines[0]).toHaveLength(200);
+  });
+});
+
+describe('kinds', () => {
+  it('reads a kind prefix and leaves other lines alone', () => {
+    expect(splitKind('New: Comment on a task')).toEqual({
+      kind: 'new',
+      text: 'Comment on a task',
+    });
+    expect(splitKind('fixed - Tasks keep their order')).toEqual({
+      kind: 'fixed',
+      text: 'Tasks keep their order',
+    });
+    expect(splitKind('(Changed): Faster boards').kind).toBe('improved');
+    expect(splitKind('Added — Cc and Bcc').kind).toBe('new');
+    expect(splitKind('Note: this is a line')).toEqual({
+      kind: undefined,
+      text: 'Note: this is a line',
+    });
+    expect(splitKind('New pages open faster.').kind).toBeUndefined();
+  });
+
+  it('gives What’s new lines the kind they name, prefix taken off', () => {
+    expect(
+      whatsNewLines(
+        "## What's new\n- New: **Comment** on a task\n- Fixed: Tips no longer cover the board.\n- Faster boards.",
+      ),
+    ).toEqual([
+      { kind: 'new', text: 'Comment on a task.' },
+      { kind: 'fixed', text: 'Tips no longer cover the board.' },
+      { kind: undefined, text: 'Faster boards.' },
+    ]);
+  });
+
+  it('guesses a kind for lines that name none', () => {
+    expect(guessKind('Fix the board')).toBe('fixed');
+    expect(guessKind('Typing no longer stutters.')).toBe('fixed');
+    expect(guessKind('Search works again after an import.')).toBe('fixed');
+    expect(guessKind('Each site has Block again.')).toBe('improved');
+    expect(guessKind('Opening it again is quicker.')).toBe('improved');
+    expect(guessKind('Add a calendar view')).toBe('new');
+    expect(guessKind('Boards scroll smoothly.')).toBe('improved');
+    expect(kindOf({ pr: 1, text: 'Fix it.', kind: 'new' })).toBe('new');
+  });
+
+  it('groups changes New, Improved, Fixed, keeping their order', () => {
+    const groups = groupChanges([
+      { pr: 1, text: 'A.', kind: 'fixed' },
+      { pr: 2, text: 'B.', kind: 'new' },
+      { pr: 3, text: 'C.', kind: 'fixed' },
+    ]);
+    expect(groups.map((g) => [g.label, g.changes.map((c) => c.pr)])).toEqual([
+      ['New', [2]],
+      ['Fixed', [1, 3]],
+    ]);
+  });
+
+  it('reads kinds from the file and drops ones it does not know', () => {
+    const read = parseChangelog({
+      builds: [
+        {
+          ...entry(1, 1),
+          changes: [
+            { pr: 1, text: 'A.', kind: 'fixed' },
+            { pr: 2, text: 'B.', kind: 'removed' },
+          ],
+        },
+      ],
+    });
+    expect(read.builds[0]?.changes).toEqual([
+      { pr: 1, text: 'A.', kind: 'fixed' },
+      { pr: 2, text: 'B.' },
+    ]);
   });
 });
 
@@ -142,10 +241,10 @@ describe('entryFor', () => {
       date: '2026-12-11',
       through: 604,
       changes: [
-        { pr: 601, text: 'Show an update size.' },
-        { pr: 603, text: 'One.' },
-        { pr: 603, text: 'Two.' },
-        { pr: 604, text: 'Unread body.' },
+        { pr: 601, text: 'Show an update size.', kind: 'improved' },
+        { pr: 603, text: 'One.', kind: 'improved' },
+        { pr: 603, text: 'Two.', kind: 'improved' },
+        { pr: 604, text: 'Unread body.', kind: 'improved' },
       ],
       upkeep: 1,
     });
@@ -213,12 +312,62 @@ describe('builds and lines', () => {
   });
 });
 
+describe('notesByKind', () => {
+  it('lists changes by kind, then the upkeep titles', () => {
+    expect(
+      notesByKind([
+        { number: 5, title: 'Fix the board', body: '## Try it\n1.' },
+        {
+          number: 6,
+          title: 'Comments',
+          body: "## What's new\n- New: Comment on a task\n- Improved: Faster",
+        },
+        { number: 7, title: 'Refactor', body: "## What's new\nNothing." },
+      ]),
+    ).toEqual([
+      '### New',
+      '',
+      '- Comment on a task. (#6)',
+      '',
+      '### Improved',
+      '',
+      '- Faster. (#6)',
+      '',
+      '### Fixed',
+      '',
+      '- Fix the board. (#5)',
+      '',
+      '### Behind the scenes',
+      '',
+      '- Refactor (#7)',
+      '',
+    ]);
+  });
+});
+
+describe('daysOf', () => {
+  it('gathers builds by day, newest first, with their changes and upkeep', () => {
+    const days = daysOf([
+      { ...entry(9, 90, 1), date: '2026-12-11' },
+      { ...entry(8, 80), date: '2026-12-11' },
+      entry(7, 70, 2),
+    ]);
+    expect(
+      days.map((d) => [d.date, d.builds.map((b) => b.build), d.upkeep]),
+    ).toEqual([
+      ['2026-12-11', [9, 8], 1],
+      ['2026-12-10', [7], 2],
+    ]);
+    expect(days[0]?.changes.map((c) => c.pr)).toEqual([90, 80]);
+  });
+});
+
 describe('plainLine', () => {
   it('drops Markdown marks pull requests write', () => {
     expect(plainLine('**History** lists pages; pick one with `/file`.')).toBe(
       'History lists pages; pick one with /file.',
     );
-    expect(whatsNewLines("## What's new\n- Open **Help** with `F1`")).toEqual([
+    expect(texts("## What's new\n- Open **Help** with `F1`")).toEqual([
       'Open Help with F1.',
     ]);
   });

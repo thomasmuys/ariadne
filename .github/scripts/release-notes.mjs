@@ -1,7 +1,10 @@
-// Writes release notes for a desktop build: the pull requests merged since the
-// previous build, each with its "Try it" section when the PR has one.
+// Writes release notes for a desktop build: the changes since the previous
+// build grouped under New, Improved and Fixed (from each pull request's
+// "What's new" lines, like the app's changelog), then each pull request's
+// "Try it" steps.
 // Usage: node release-notes.mjs <owner/repo> <sha> <build-number>  (needs gh)
 import { execFileSync } from 'node:child_process';
+import { notesByKind } from '../../apps/desktop/src/renderer/whats-new/changelog.ts';
 
 const [repo, sha, build] = process.argv.slice(2);
 const gh = (...args) =>
@@ -44,12 +47,24 @@ const lines = [
 ];
 if (prNumbers.length === 0)
   lines.push('- No pull requests merged since the last build.');
-for (const n of prNumbers.reverse()) {
-  const pr = api(`pulls/${n}`);
-  lines.push(`- **${pr.title}** (#${n})`);
+const pulls = prNumbers.reverse().map((n) => api(`pulls/${n}`));
+lines.push(
+  ...notesByKind(
+    pulls.map((pr) => ({
+      number: pr.number,
+      title: pr.title,
+      body: pr.body ?? '',
+    })),
+  ),
+);
+const withSteps = pulls.flatMap((pr) => {
   const steps = tryIt(pr.body);
-  if (steps) {
-    lines.push('', ...steps.split('\n').map((l) => (l ? `  ${l}` : '')), '');
+  return steps ? [{ pr, steps }] : [];
+});
+if (withSteps.length > 0) {
+  lines.push('## Try it', '');
+  for (const { pr, steps } of withSteps) {
+    lines.push(`**${pr.title}** (#${pr.number})`, '', steps, '');
   }
 }
 process.stdout.write(`${lines.join('\n')}\n`);
