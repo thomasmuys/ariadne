@@ -58,7 +58,7 @@ function namesOf(property: Property, input: InputValue): string[] {
 }
 
 /** The option of `property` named (or with id) `name`, if it has one. */
-const choiceNamed = (
+export const choiceNamed = (
   property: Pick<Property, 'options'>,
   name: string,
 ): PropertyChoice | undefined =>
@@ -94,12 +94,18 @@ function dateOf(property: Property, input: InputValue): PropertyValue {
   return end === undefined ? { start } : { start, end };
 }
 
-/** A tick from words: yes, true, x, or no, false, nothing. */
+/** A tick from words: yes, true, x, or no, false, nothing; else undefined. */
+export function tickFrom(words: string): boolean | undefined {
+  if (YES.test(words.trim())) return true;
+  return NO.test(words.trim()) ? false : undefined;
+}
+
 function tickOf(property: Property, input: InputValue): boolean {
   if (typeof input === 'boolean') return input;
-  if (typeof input === 'string' && YES.test(input.trim())) return true;
-  if (typeof input === 'string' && NO.test(input.trim())) return false;
-  throw new PageError(`${property.name} is true or false.`);
+  const tick = typeof input === 'string' ? tickFrom(input) : undefined;
+  if (tick === undefined)
+    throw new PageError(`${property.name} is true or false.`);
+  return tick;
 }
 
 /** The option ids `input` names: one, or a multi-select's several. */

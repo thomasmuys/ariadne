@@ -10,13 +10,14 @@ How Ariadne's code is shaped, and how we keep it that way. The aim is a codebase
 
 A background **host** owns all data, AI calls and agent runs; every screen is a **client** that talks to it over one typed RPC API (see `AGENTS.md`). The desktop app has two more processes of its own: the Electron **main** process (windows, updates, the computer) and the **renderer** (the UI, sandboxed, no Node). Code never crosses a process line by import; it crosses it as a message defined in `packages/contracts`.
 
-| Package              | May import                                                                         |
-| -------------------- | ---------------------------------------------------------------------------------- |
-| `packages/contracts` | `zod` only. Every process shares it, so it stays pure.                             |
-| `packages/editor`    | contracts                                                                          |
-| `apps/host`          | contracts (tests may also use the editor)                                          |
-| `apps/desktop` main  | contracts; never the renderer or the host's code                                   |
-| desktop renderer     | contracts, editor, types from main, and the pure modules main shares (`theme.ts`…) |
+| Package              | May import                                                                                   |
+| -------------------- | -------------------------------------------------------------------------------------------- |
+| `packages/contracts` | `zod` only. Every process shares it, so it stays pure.                                       |
+| `packages/editor`    | contracts                                                                                    |
+| `packages/database`  | contracts only, no Node: the pure database rules the host and the app share.                 |
+| `apps/host`          | contracts (tests may also use the editor)                                                    |
+| `apps/desktop` main  | contracts; never the renderer or the host's code                                             |
+| desktop renderer     | contracts, editor, database, types from main, and the pure modules main shares (`theme.ts`…) |
 
 ### Feature modules
 

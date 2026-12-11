@@ -206,8 +206,11 @@ describe('database tools', () => {
     });
     const done = await call('query_database', {
       id: recipes,
-      filters: [{ property: 'stage', op: 'is', value: 'done' }],
-      sort: { property: 'Minutes', descending: true },
+      filter: {
+        join: 'and',
+        items: [{ property: 'stage', operator: 'is', value: 'done' }],
+      },
+      sorts: [{ property: 'Minutes', direction: 'descending' }],
     });
     expect(done.text).toBe(
       [
@@ -219,35 +222,115 @@ describe('database tools', () => {
     );
     const quick = await call('query_database', {
       id: recipes,
-      filters: [
-        { property: 'Tags', op: 'is', value: 'quick' },
-        { property: 'Minutes', op: 'less_than', value: 30 },
-      ],
+      filter: {
+        join: 'and',
+        items: [
+          { property: 'Tags', operator: 'contains', value: 'quick' },
+          { property: 'Minutes', operator: 'less_than', value: '30' },
+        ],
+      },
     });
     expect(quick.text).toContain('Rows 1 to 1 of 1');
     expect(quick.text).toContain('- Salad');
     const empty = await call('query_database', {
       id: recipes,
-      filters: [{ property: 'Minutes', op: 'is_empty' }],
+      filter: {
+        join: 'and',
+        items: [{ property: 'Minutes', operator: 'is_empty' }],
+      },
     });
     expect(empty.text).toContain('- Toast');
     const paged = await call('query_database', {
       id: recipes,
-      sort: { property: 'title' },
+      sorts: [{ property: 'title' }],
       limit: 2,
       offset: 1,
     });
     expect(paged.text).toMatch(
       /^Rows 2 to 3 of 4 in Recipes\. Next page: offset 3\.\n\n- Soup .*\n- Stew /,
     );
+    const problem = async (item: Record<string, unknown>) =>
+      (
+        await call('query_database', {
+          id: recipes,
+          filter: { join: 'and', items: [item] },
+        })
+      ).text;
+    expect(await problem({ property: 'Minutes', operator: 'is' })).toBe(
+      'Minutes compares with a number.',
+    );
+    expect(
+      await problem({ property: 'Stage', operator: 'is', value: 'Later' }),
+    ).toBe('Stage has no such option.');
+    expect(
+      await problem({ property: 'Tags', operator: 'is', value: 'Hot' }),
+    ).toBe("Tags (Multi-select) can't be filtered with is.");
+    expect(await problem({ property: 'Cost', operator: 'is_empty' })).toBe(
+      'This database has no property Cost. Its properties: Stage, Minutes, Tags, Served, Vegan.',
+    );
+  });
+
+  it('queries with or, groups and search, and totals what it finds', async () => {
+    await shape();
+    await call('add_rows', {
+      database_id: recipes,
+      rows: [
+        { title: 'Soup', properties: { Minutes: 45, Vegan: true } },
+        { title: 'Salad', properties: { Minutes: 10, Tags: ['Quick'] } },
+        { title: 'Stew', properties: { Minutes: 90, Stage: 'Done' } },
+      ],
+    });
+    // Vegan, or done and longer than an hour: Soup and Stew.
+    const found = await call('query_database', {
+      id: recipes,
+      filter: {
+        join: 'or',
+        items: [
+          { property: 'Vegan', operator: 'is', value: true },
+          {
+            join: 'and',
+            conditions: [
+              { property: 'Stage', operator: 'is', value: 'Done' },
+              { property: 'Minutes', operator: 'greater_than', value: 60 },
+            ],
+          },
+        ],
+      },
+      calculate: [
+        { property: 'Minutes', calculation: 'sum' },
+        { property: 'Vegan', calculation: 'percent_checked' },
+        { property: 'title', calculation: 'count' },
+      ],
+    });
+    expect(found.text).toBe(
+      [
+        'Rows 1 to 2 of 2 in Recipes.',
+        '',
+        `- Soup (id: ${idOf('Soup')}) | Minutes: 45 | Vegan: Yes`,
+        `- Stew (id: ${idOf('Stew')}) | Stage: Done | Minutes: 90`,
+        '',
+        'Minutes sum: 135',
+        'Vegan percent checked: 50%',
+        'Title count: 2',
+      ].join('\n'),
+    );
+    const searched = await call('query_database', {
+      id: recipes,
+      search: 'quick',
+      calculate: [{ property: 'Minutes', calculation: 'average' }],
+    });
+    expect(searched.text).toContain('Rows 1 to 1 of 1');
+    expect(searched.text).toContain('Minutes average: 10');
     expect(
       (
         await call('query_database', {
           id: recipes,
-          filters: [{ property: 'Minutes', op: 'is' }],
+          calculate: [{ property: 'Stage', calculation: 'sum' }],
         })
       ).text,
-    ).toBe('Give a value to compare Minutes with.');
+    ).toBe(
+      'Stage has no sum. It has: count, empty, filled, percent_empty, percent_filled, unique.',
+    );
   });
 
   it('updates many rows in one call, or none on a bad value', async () => {

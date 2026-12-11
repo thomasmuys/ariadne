@@ -12,6 +12,7 @@ A background **host** owns all data, AI calls and agent runs. Every screen is a 
 | `apps/desktop`       | Electron client: windows, editor UI, browser tabs                                                    |
 | `packages/contracts` | Zod schemas for everything that crosses the host/client boundary                                     |
 | `packages/editor`    | Tiptap editor, extensions and Yjs helpers                                                            |
+| `packages/database`  | Pure database rules shared by host and app: filters, sorts, search, calculations                     |
 | `docs/`              | Vision, glossary, engineering guide, design system and baseline, MCP setup, [data map](docs/data.md) |
 | `guide/`             | The user guide, published on GitHub Pages (VitePress)                                                |
 | `scripts/`           | Repository checks run by `pnpm check`                                                                |

@@ -29,6 +29,9 @@ export function databaseFeature({
     },
     handlers: {
       'databases.row': ({ id }) => rows.row(id),
+      'databases.table': ({ id }) => workspace.databases.table(id),
+      'databases.rows': ({ databaseId, ids }) =>
+        workspace.databases.rowsOf(databaseId, ids),
       'databases.rowVersion': ({ id, versionId }) =>
         rowVersion(db, id, versionId),
       'databases.setValue': ({ rowId, propertyId, value }, connection) =>

@@ -21,6 +21,7 @@ import { IdentityEvents, IdentityMethods } from './identities.ts';
 import { CustomFieldMethods } from './custom-fields.ts';
 import { DailyMethods } from './daily.ts';
 import { DatabaseEvents, DatabaseMethods } from './databases.ts';
+import { DatabaseRowMethods } from './database-queries.ts';
 import { DiagnosticMethods } from './diagnostics.ts';
 import { FileMethods } from './files.ts';
 import { ImproveMethods } from './improve.ts';
@@ -77,6 +78,7 @@ export * from './conversation-attachments.ts';
 export * from './conversation-answers.ts';
 export * from './custom-fields.ts';
 export * from './databases.ts';
+export * from './database-queries.ts';
 export * from './property-values.ts';
 export * from './property-convert.ts';
 export * from './daily.ts';
@@ -339,6 +341,7 @@ export const RpcMethods = {
   ...SprintMethods,
   ...CustomFieldMethods,
   ...DatabaseMethods,
+  ...DatabaseRowMethods,
   ...SavedViewMethods,
   ...TimeMethods,
   ...DailyMethods,
