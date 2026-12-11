@@ -4,7 +4,7 @@ Choose **Tasks** in the sidebar. Each task gets a key such as `T-12`, which you 
 
 ## Add and edit tasks
 
-Type a title in **Add a task** and press Enter. Words in it can set the task's due date, reminder, project and priority as you type; see [Dates, projects and priority as you type](#dates-projects-and-priority-as-you-type). Click a title to rename it. Each row starts with the task's status as a circle: grey for **To do**, amber for **Doing** and an indigo tick for **Done**. Click it to pick another status, or press **Space** on it to finish the task, or open a finished one again. After the title come its priority, as bars beside the word (from **Low** to **Urgent**), its due date as a small pill such as **16 Dec**, and **+ Label**. A due date in the past turns red. Each status group, in the list and on the board, shows its count and a **+** that starts a task in that status: type its title in **Add a task** and press Enter.
+Type a title in **Add a task** and press Enter. Words in it can set the task's due date, reminder, project and priority as you type; see [Dates, projects and priority as you type](#dates-projects-and-priority-as-you-type). Click a title to rename it. Each row starts with the task's status as a circle: grey for **To do**, amber for **Doing** and an indigo tick for **Done**. Click it to pick another status, or press **Space** on it to finish the task, or open a finished one again. After the title come its priority, as bars beside the word (from **Low** to **Urgent**), its due date as a small pill such as **16 Dec**, and **+ Label**. A due date in the past turns red. Each group, in the list and on the board, shows its count and a **+** that starts a task in it: type its title in **Add a task** and press Enter, and the task gets that group's status, priority, label or other value.
 
 ### Pick a due date
 
@@ -43,10 +43,24 @@ Press × on a task's row, then **Delete?** to confirm, to move it and its subtas
 
 The switch under the title changes the layout. Each project remembers the one you used.
 
-- **List**: tasks grouped by status, with full titles. Rows run the full width of the view with a thin line between them, and each status heads its group on a shaded band. Press a task's status circle to change its status.
-- **Board**: a column per status, each a shaded well with its cards raised on it. Drag cards between and within columns, or Tab to a card and use **Alt+arrow keys**. **Group by epic** puts each epic in its own row.
+- **List**: tasks in groups, by status unless you choose otherwise under **Display**, with full titles. Rows run the full width of the view with a thin line between them, and each group's name heads it on a shaded band. Press a task's status circle to change its status.
+- **Board**: a column per status, each a shaded well with its cards raised on it. Drag cards between and within columns, or Tab to a card and use **Alt+arrow keys**. **Grouping: Epic** under **Display** puts each epic in its own row.
 - **Table**: sortable columns. Click a header to sort, and use **Columns** to hide and reorder them. Change cells in place.
 - **Calendar**: tasks on their due dates by **Month** or **Week**, with **Previous**, **Next** and **Today**. Drag a task to another day or onto **No date**, or Tab to it and use **Alt+arrow keys** (a day, or a week with Up and Down). After a move, **Undo** in the message at the bottom puts it back. Events from your [calendars](/use/calendars) show beside them.
+
+## Group and order the list
+
+**Display**, at the right of the toolbar, sets how the list and board show tasks:
+
+- **Grouping** groups the list by **Status**, **Priority**, **Project**, **Label**, **Epic**, **Sprint**, **Due date** or one of your own choice fields (such as **Engine**), or **No grouping** for one plain list. A task with several labels shows under each of them. Due dates fall into **Overdue**, **Today**, **This week**, **Later**, **Past** (finished tasks that were due before today) and **No due date**. On the board, **Grouping** puts each epic in its own row, or not.
+- **Ordering** orders the tasks in each group: **Manual order** (the order you drag them in), **Priority**, **Due date**, **Created** (newest first), **Updated** (latest first), **Title** or one of your own fields.
+- **Show empty groups** shows groups with no tasks in them, so you can drop or add a task there.
+
+Click a group's name to fold it, and again to show it; each grouping remembers which groups you folded, and so does each saved view. **J** and **K** skip folded groups. **Ctrl+K** has **Fold every group**, **Show every group**, **Group tasks by…**, **Order tasks by…** and **Display options** too.
+
+Drag a task by its key onto another group to give it that group's value: drop it on **High** to make it high priority, on a label to swap the label it was under for that one (on **No labels** to take every label off), on a sprint, an epic, a project or a choice to move it there. A subtask moves with its parent, so drag the parent to another project or epic. Dropped on **Today** it is due today, and on **No due date** its date goes. **Ctrl+Z** takes back a priority, due date or project you changed this way. Groups that name no single value, such as **Overdue** or a closed sprint, don't take tasks. Grouped by status in **Manual order**, a task also lands where you drop it.
+
+![The task list grouped by priority, with the Display menu open](/shots/task-display.png)
 
 ## Change several tasks at once
 
@@ -70,7 +84,7 @@ The keys don't work while you type in a field, such as a task's title. See every
 
 **Filter** opens the filters: priority, due date, label, epic, sprint and your own fields. The button shows how many are on, and each one in use shows as a chip beside it, such as **Priority: Urgent**. Click a chip to remove that filter, or **Clear** to remove them all. Filters are kept when you restart.
 
-**Save view** stores the layout, filters and columns as a tab, such as "Bugs this sprint". When you change a saved view, its tab says **Edited**: **Save changes** keeps it and **Revert** goes back.
+**Save view** stores the layout, filters, grouping, ordering and columns as a tab, such as "Bugs this sprint". When you change a saved view, its tab says **Edited**: **Save changes** keeps it and **Revert** goes back.
 
 ## Epics and subtasks
 

@@ -31,6 +31,8 @@ import { createTasksBoard } from './parts/tasks-board.ts';
 import { followTasks, sendFields, type TasksContext } from './tasks-context.ts';
 import { createTasksEmpty } from './parts/tasks-empty.ts';
 import { createTasksList } from './parts/tasks-list.ts';
+import { createDisplayCommands } from './parts/display-commands.ts';
+import { editingField } from './parts/editing-field.ts';
 import { createTaskSelection } from '../task-selection/task-selection.ts';
 import { followTaskKeys } from '../task-keys/task-keys.ts';
 import type { CommandSource } from '../commands/registry.ts';
@@ -189,16 +191,18 @@ export function createTasksView({
   const table = createTaskTableView(context, controls);
   const filterBar = createTaskFilterBar(context, table.columnsMenu);
   const toolbar = createViewToolbar(layoutSwitch.element, filterBar.element);
+  const drawWaiting = () => {
+    if (renderLater) render();
+  };
   const list = createTasksList({
     context,
     controls,
     forget: (id) => detail.descriptions.forget(id),
     add,
     addIn: startIn,
+    change: (change, ids) => selection.change(change, ids),
+    drawWaiting,
   });
-  const drawWaiting = () => {
-    if (renderLater) render();
-  };
   const board = createTasksBoard(context, controls, drawWaiting, startIn);
   const calendar = createTaskCalendar(context, controls, drawWaiting, notify);
   const layouts = [list, board, table, calendar].map((part) => part.element);
@@ -224,6 +228,12 @@ export function createTasksView({
     announcer,
     selection.bar,
   );
+  const displayCommands = createDisplayCommands({
+    context,
+    display: filterBar.display,
+    foldAll: (folded) => list.foldAll(folded),
+    showing: () => !root.hidden && !listPane.hidden,
+  });
   const keys = followTaskKeys({
     context,
     pane: listPane,
@@ -290,26 +300,12 @@ export function createTasksView({
     if (renderLater) catchUpLater();
   });
 
-  /**
-   * A field the user is in: a redraw would rebuild it, losing a half-typed
-   * date or closing an open menu (any picker whose menu is open, or a date
-   * picker's popover).
-   */
-  function editingField(): boolean {
-    const active = document.activeElement;
-    return (
-      active instanceof HTMLElement &&
-      root.contains(active) &&
-      active.matches(
-        '.task-due, .task-priority, .task-kind-select, .task-parent-select, .task-sprint-select, .task-field-value, .task-repeat-gap-input, .task-reminder-at *, [aria-expanded="true"], .date-picker-panel *',
-      )
-    );
-  }
-
   /** True while redraws wait: a drag, a pressed button or a field in use. */
   function held(): boolean {
     return (
-      Boolean(board.dragging ?? calendar.dragging) || pressing || editingField()
+      Boolean(board.dragging ?? list.dragging ?? calendar.dragging) ||
+      pressing ||
+      editingField(root)
     );
   }
 
@@ -474,7 +470,8 @@ export function createTasksView({
       root.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`);
     let target = find();
     if (!target) {
-      const id = key.slice(0, key.indexOf(':'));
+      // A row's copy in another label group (`<id>~<group>:…`) is its task's.
+      const id = key.slice(0, key.indexOf(':')).split('~')[0] ?? '';
       if (list.reveal(id) || table.reveal(id) || board.reveal(id)) {
         target = find();
       }
@@ -523,20 +520,21 @@ export function createTasksView({
     sprints.render();
     fieldsDialog.render();
 
-    // A card moved out of the cards drawn (to another column) is drawn again.
-    if (focus && focusKey(focus)) {
-      const target = document.activeElement;
-      if (isTextField(target) && caret) {
-        target.setSelectionRange(caret[0] ?? null, caret[1] ?? null);
-      }
-    }
+    if (focus) restoreFocus(focus, caret);
+  }
+
+  /** Puts the keyboard back on `focus`, else on Add (its row is folded away). */
+  function restoreFocus(focus: string, caret?: (number | null)[]): void {
+    const target = focusKey(focus) ? document.activeElement : null;
+    if (isTextField(target) && caret) {
+      target.setSelectionRange(caret[0] ?? null, caret[1] ?? null);
+    } else if (document.activeElement === document.body) add.focus();
   }
 
   return {
     async show(taskId, focus) {
       const shown = shows.ask();
-      board.endStrayDrag();
-      calendar.endStrayDrag();
+      for (const part of [board, list, calendar]) part.endStrayDrag();
       root.hidden = false;
       if (renderLater) render();
       // The saved view first, so the tasks never show in another layout.
@@ -566,7 +564,7 @@ export function createTasksView({
     get openId() {
       return root.hidden ? undefined : context.openId;
     },
-    commands: keys.commands,
+    commands: () => [...keys.commands(), ...displayCommands()],
     today: {
       toggle,
       ready: () => context.selected.size > 0 || context.openId !== undefined,

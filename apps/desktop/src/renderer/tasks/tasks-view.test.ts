@@ -233,8 +233,10 @@ describe('tasks view', () => {
     del.click();
     await t.settle();
     expect(t.rows('todo')).toEqual([]);
-    // Focus goes to the add field when no row is left.
-    expect(document.activeElement).toBe(t.root.querySelector('.new-task'));
+    // Focus goes to the next row shown, here in the next group.
+    expect(document.activeElement).toBe(
+      t.rowOf('A').querySelector('.task-key'),
+    );
     expect(t.errors).toEqual([]);
   });
 

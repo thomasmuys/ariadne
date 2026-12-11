@@ -381,13 +381,16 @@ describe('changing a task with a letter key', () => {
 });
 
 describe('the palette on a task', () => {
+  /** The commands on the task, not the Display menu's. */
+  const onTask = (t: Harness) =>
+    t.view.commands().filter((c) => c.id.startsWith('tasks.key.'));
   it('lists the actions on the task with focus, and runs them', async () => {
     const t = setup([task('A', 'todo', 0)]);
     await t.view.show();
-    expect(t.view.commands()).toEqual([]);
+    expect(onTask(t)).toEqual([]);
     const key = keyOf(t, 'A');
     key.focus();
-    const commands = t.view.commands();
+    const commands = onTask(t);
     expect(commands.map((c) => [c.title, c.letter])).toEqual([
       [`Set the status of ${key.textContent}`, 's'],
       [`Set the priority of ${key.textContent}`, 'p'],
@@ -404,10 +407,10 @@ describe('the palette on a task', () => {
     palette.append(input);
     document.body.append(palette);
     input.focus();
-    expect(t.view.commands()).toHaveLength(6);
+    expect(onTask(t)).toHaveLength(6);
     // It gives the focus back before a command runs.
     key.focus();
-    t.view.commands()[1]!.run();
+    onTask(t)[1]!.run();
     expect(menu(t).hidden).toBe(false);
     press('Escape');
 
@@ -415,6 +418,6 @@ describe('the palette on a task', () => {
     const other = document.createElement('button');
     document.body.append(other);
     other.focus();
-    expect(t.view.commands()).toEqual([]);
+    expect(onTask(t)).toEqual([]);
   });
 });

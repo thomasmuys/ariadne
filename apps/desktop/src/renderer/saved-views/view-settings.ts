@@ -56,6 +56,8 @@ export function settingsOf({
       field: filters.field,
       sort: filters.sort,
       group: filters.group,
+      listGroup: filters.listGroup,
+      emptyGroups: filters.emptyGroups,
     },
     table: {
       order: [...table.order],

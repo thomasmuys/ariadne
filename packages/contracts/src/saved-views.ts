@@ -44,6 +44,10 @@ export const SavedViewSettings = z.object({
     field: SettingKey,
     sort: SettingKey,
     group: z.enum(['none', 'epic']),
+    /** What the list groups by; views saved before #820 group by status. */
+    listGroup: SettingKey.optional(),
+    /** Whether the list shows groups with no tasks; shown before #820. */
+    emptyGroups: z.boolean().optional(),
   }),
   table: z.object({
     order: Columns,

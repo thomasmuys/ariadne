@@ -237,9 +237,7 @@ describe('epics and subtasks', () => {
     epicFilter.value = 'any';
     epicFilter.dispatchEvent(new Event('change'));
 
-    const group = t.root.querySelector<Picker>(
-      '[aria-label="Group the board"]',
-    )!;
+    const group = t.root.querySelector<Picker>('[aria-label="Grouping"]')!;
     expect(group.hidden).toBe(false);
     group.value = 'epic';
     group.dispatchEvent(new Event('change'));

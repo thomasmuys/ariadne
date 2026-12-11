@@ -185,7 +185,7 @@ describe('custom fields in the task view', () => {
     t.dialog.querySelector('form')!.requestSubmit();
     await t.settle();
     await t.settle();
-    const sort = t.root.querySelector<Picker>('[aria-label="Sort by"]')!;
+    const sort = t.root.querySelector<Picker>('[aria-label="Ordering"]')!;
     expect([...sort.choices].map((o) => o.text).at(-1)).toBe('Engine');
     const filter = t.root.querySelector<Picker>(
       '[aria-label="Filter by custom field"]',

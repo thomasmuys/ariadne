@@ -1,19 +1,13 @@
 import { DUE_FILTERS, PRIORITY_FILTERS } from '@ariadne/contracts';
 import {
   fieldFilterOptions,
-  fieldKey,
   fieldsInScope,
 } from '../../custom-fields/field-filters.ts';
 import { sprintFilterOptions } from '../../sprints/sprint-text.ts';
 import {
   DUE_FILTER_LABELS,
-  GROUP_LABELS,
   isFiltered,
   PRIORITY_FILTER_LABELS,
-  SORT_LABELS,
-  sortLabel,
-  TASK_GROUPS,
-  TASK_SORTS,
   type TaskFilters,
 } from '../task-fields.ts';
 import {
@@ -26,17 +20,23 @@ import { el } from '../../dom.ts';
 import { labelled, type PickerChoice } from '../../picker/choices.ts';
 import { createPicker, type Picker } from '../../picker/picker.ts';
 import { createTaskFilterMenu } from '../task-filter-menu.ts';
+import {
+  createTaskDisplayMenu,
+  type TaskDisplayMenu,
+} from './task-display-menu.ts';
 
 export interface TaskFilterBar {
   readonly element: HTMLElement;
   /** Shows the filters in use, and drops one whose label or epic is gone. */
   render(): void;
+  /** The Display menu: grouping and ordering. */
+  readonly display: TaskDisplayMenu;
 }
 
 /**
  * Filters and order, shared by the list, the board and the table: priority,
- * due date, label, epic and sprint, the sort, how the board groups, and `extra`
- * (the table's column menu).
+ * due date, label, epic and sprint, the Display menu (grouping and
+ * ordering), and `extra` (the table's column menu).
  */
 export function createTaskFilterBar(
   context: TasksContext,
@@ -63,11 +63,6 @@ export function createTaskFilterBar(
   const epicFilter = menu('Filter by epic');
   const sprintFilter = menu('Filter by sprint');
   const fieldFilter = menu('Filter by custom field');
-  const groupSelect = menu(
-    'Group the board',
-    labelled(TASK_GROUPS, GROUP_LABELS),
-  );
-  const sortSelect = menu('Sort by');
   const onFilter = (change: Partial<TaskFilters>) => {
     context.filters = { ...context.filters, ...change };
     context.pinned.clear();
@@ -92,13 +87,8 @@ export function createTaskFilterBar(
   );
   const filterSummary = el('span', { className: 'filter-summary' });
   filterSummary.setAttribute('aria-live', 'polite');
-  const order = el(
-    'div',
-    { className: 'task-order' },
-    sortSelect,
-    groupSelect,
-    extra,
-  );
+  const display = createTaskDisplayMenu(context, onFilter);
+  const order = el('div', { className: 'task-order' }, display.element, extra);
   filterBar.append(filterMenu.element, filterSummary, order);
 
   const pickers: [Picker, keyof TaskFilters][] = [
@@ -108,8 +98,6 @@ export function createTaskFilterBar(
     [epicFilter, 'epic'],
     [sprintFilter, 'sprint'],
     [fieldFilter, 'field'],
-    [sortSelect, 'sort'],
-    [groupSelect, 'group'],
   ];
   for (const [picker, key] of pickers) {
     picker.addEventListener('change', () => onFilter({ [key]: picker.value }));
@@ -124,7 +112,7 @@ export function createTaskFilterBar(
   }
 
   function render(): void {
-    const { labels, tasks, layout } = context;
+    const { labels, tasks } = context;
     if (
       context.labelsLoaded &&
       context.filters.label !== 'any' &&
@@ -174,11 +162,8 @@ export function createTaskFilterBar(
     fillOptions(epicFilter, epics);
     epicFilter.value = context.filters.epic;
     renderSprintFilter();
-    renderFieldControls();
-    groupSelect.value = context.filters.group;
-    groupSelect.hidden = layout !== 'board';
-    // The table sorts by its headers instead.
-    sortSelect.hidden = layout === 'table';
+    renderFieldFilter();
+    display.render();
     filterMenu.render(context.filters);
     const shown = visible(context).length;
     filterSummary.textContent = isFiltered(context.filters)
@@ -201,40 +186,26 @@ export function createTaskFilterBar(
   }
 
   /**
-   * The custom field filter and the sorts by custom fields, for the fields
-   * of the project shown. A filter or sort whose field is gone goes too.
+   * The custom field filter, for the fields of the project shown. A filter
+   * whose field is gone goes too.
    */
-  function renderFieldControls(): void {
+  function renderFieldFilter(): void {
     const fields = fieldsInScope(context.fields, context.project);
-    const { field, sort } = context.filters;
+    const { field } = context.filters;
     const filters = fieldFilterOptions(fields);
-    const sorts: [string, string][] = [
-      ...TASK_SORTS.map((value): [string, string] => [
-        value,
-        SORT_LABELS[value],
-      ]),
-      ...fields.map((f): [string, string] => [fieldKey(f.id), f.name]),
-    ];
-    const lostFilter = !filters.some(([value]) => value === field);
-    const lostSort = !sorts.some(([value]) => value === sort);
-    if (context.tasksLoaded && (lostFilter || lostSort)) {
-      context.filters = {
-        ...context.filters,
-        ...(lostFilter ? { field: 'any' } : {}),
-        ...(lostSort ? { sort: 'manual' } : {}),
-      };
-      saveFilters(context);
-    } else {
-      // Until the fields load, keep a stored one so it survives.
-      if (lostFilter) filters.push([field, 'Custom field']);
-      if (lostSort) sorts.push([sort, sortLabel(sort, context.fields)]);
+    if (!filters.some(([value]) => value === field)) {
+      if (context.tasksLoaded) {
+        context.filters = { ...context.filters, field: 'any' };
+        saveFilters(context);
+      } else {
+        // Until the fields load, keep a stored one so it survives.
+        filters.push([field, 'Custom field']);
+      }
     }
     fillOptions(fieldFilter, filters);
     fieldFilter.value = context.filters.field;
     fieldFilter.hidden = filters.length === 1;
-    fillOptions(sortSelect, sorts);
-    sortSelect.value = context.filters.sort;
   }
 
-  return { element: filterBar, render };
+  return { element: filterBar, render, display };
 }

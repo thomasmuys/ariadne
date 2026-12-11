@@ -1,4 +1,4 @@
-import type { TaskStatus } from '@ariadne/contracts';
+import type { Task, TaskStatus } from '@ariadne/contracts';
 import { el } from './dom.ts';
 import { isFiltered } from './tasks/task-fields.ts';
 import { STATUS_LABELS } from './tasks/task-moves.ts';
@@ -10,10 +10,20 @@ export interface NewTaskBox {
   readonly element: HTMLElement;
   readonly input: HTMLInputElement;
   /**
-   * Moves the focus to the field to add tasks with `status` (a group's +),
-   * until the field is left empty.
+   * Moves the focus to the field to add tasks to a group (its +): with
+   * `status`, or into `target`, until the field is left empty.
    */
-  startIn(status: TaskStatus): void;
+  startIn(target: TaskStatus | NewTaskTarget): void;
+}
+
+/** A group of the list that new tasks go to (#820). */
+export interface NewTaskTarget {
+  /** The group's name, as the field's placeholder says it. */
+  name: string;
+  /** The status new tasks get; To do when left out. */
+  status?: TaskStatus;
+  /** Puts a task just made into the group, such as by setting a label. */
+  place?(task: Task): void;
 }
 
 const PLACEHOLDER = 'Add a task and press Enter';
@@ -22,28 +32,28 @@ const PLACEHOLDER = 'Add a task and press Enter';
  * The Tasks view's field that adds a task when Enter is pressed, to the
  * project shown unless its words name another (task words, shown as chips
  * under it). It stays in view even when the filters would hide it, and a
- * failed add gives the text back. A group's + makes it add to that status.
+ * failed add gives the text back. A group's + makes it add to that group.
  */
 export function createNewTaskBox(context: TasksContext): NewTaskBox {
   const input = el('input', {
     className: 'new-task field',
     placeholder: PLACEHOLDER,
   });
-  /** The status new tasks get, from a group's +; To do when unset. */
-  let status: TaskStatus | undefined;
-  const setStatus = (to: TaskStatus | undefined) => {
-    status = to;
+  /** The group new tasks go to, from its +; To do when unset. */
+  let target: NewTaskTarget | undefined;
+  const setTarget = (to: NewTaskTarget | undefined) => {
+    target = to;
     input.placeholder = to
-      ? `Add a task to ${STATUS_LABELS[to]} and press Enter`
+      ? `Add a task to ${to.name} and press Enter`
       : PLACEHOLDER;
     input.setAttribute(
       'aria-label',
-      to ? `New task in ${STATUS_LABELS[to]}` : 'New task',
+      to ? `New task in ${to.name}` : 'New task',
     );
   };
   // Left empty, the field goes back to adding to To do.
   input.addEventListener('blur', () => {
-    if (!input.value) setStatus(undefined);
+    if (!input.value) setTarget(undefined);
   });
   input.setAttribute('aria-label', 'New task');
   input.maxLength = 500;
@@ -62,6 +72,7 @@ export function createNewTaskBox(context: TasksContext): NewTaskBox {
     // the text back, to be read the same way.
     chips.update();
     const projectId = fields.projectId ?? context.project;
+    const { status, place } = target ?? {};
     context.run(
       context.api
         .call('tasks.create', {
@@ -79,6 +90,7 @@ export function createNewTaskBox(context: TasksContext): NewTaskBox {
             ];
             if (!input.value) chips.reset();
             if (isFiltered(context.filters)) context.pinned.add(task.id);
+            place?.(task);
             if (
               context.project !== undefined &&
               projectId !== context.project
@@ -102,7 +114,9 @@ export function createNewTaskBox(context: TasksContext): NewTaskBox {
     element: el('div', { className: 'new-task-box' }, input, chips.element),
     input,
     startIn(to) {
-      setStatus(to);
+      setTarget(
+        typeof to === 'string' ? { name: STATUS_LABELS[to], status: to } : to,
+      );
       input.focus();
     },
   };

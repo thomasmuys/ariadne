@@ -43,6 +43,8 @@ export interface TaskFieldChange {
   parentId?: string | null;
   projectId?: string | null;
   sprintId?: string | null;
+  /** Its labels' ids, all of them. */
+  labels?: string[];
   /** Custom field values by field id; null clears one. */
   fieldValues?: Record<string, CustomFieldValue | null>;
   /** How it repeats once done; null stops it. */
