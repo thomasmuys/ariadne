@@ -1,0 +1,18 @@
+/* Expressive Ariadne: Linear's structure with Ariadne's own warmth */
+:root { --canvas: #ecf1ec; --selected: #dfe9e2; --accent-glow: rgb(42 106 82 / 10%); }
+@media (prefers-color-scheme: dark) { :root { --canvas: #0b100e; --surface: #131816; --selected: #1d2723; --border: #232b28; --accent-glow: rgb(143 209 180 / 9%); } }
+main { background: radial-gradient(900px 260px at 12% -40px, var(--accent-glow), transparent 70%), var(--surface) !important; }
+button.nav-row[aria-pressed='true'] { background: var(--selected) !important; color: var(--text) !important; box-shadow: inset 2px 0 0 var(--accent); }
+button.nav-row[aria-pressed='true'] .proto-icon { color: var(--accent); opacity: 1; }
+.m-pill { background: var(--accent) !important; color: var(--on-accent) !important; }
+.m-pill kbd { color: var(--on-accent) !important; border-color: color-mix(in srgb, var(--on-accent) 35%, transparent) !important; opacity: .8; }
+.m-status[data-s=Done] { color: var(--accent) !important; }
+.m-status[data-s=Doing] { color: #e0a83a; }
+.m-tab.on { background: color-mix(in srgb, var(--accent) 16%, transparent) !important; color: var(--text) !important; }
+#tasks .task-status h2 { background: transparent !important; border-bottom: 1px solid var(--border); }
+#tasks .task-column li, .task-card { box-shadow: 0 0 0 1px var(--border), inset 0 1px 0 rgb(255 255 255 / 5%), 0 6px 18px -8px rgb(0 0 0 / 35%) !important; }
+.view-title, #page-title, .doc-title { font-family: var(--font-display) !important; }
+#page-title, .doc-title { font-size: 40px !important; font-weight: 700 !important; letter-spacing: -0.025em !important; }
+.mock-search { background: color-mix(in srgb, var(--surface) 70%, transparent) !important; box-shadow: 0 0 0 1px var(--border) inset; }
+#home .view-title { font-size: 30px !important; }
+.setup-guide { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, var(--surface)), var(--surface)) !important; }
