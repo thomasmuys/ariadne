@@ -1,4 +1,4 @@
-import { placeMenu as placeUnder } from './picker/place.ts';
+import { inside, placeMenu as placeUnder } from './picker/place.ts';
 
 /** One entry in a menu. */
 export interface MenuChoice {
@@ -267,9 +267,12 @@ function floatOver(
   menu.classList.add('menu-floating');
   let close = () => undefined as void;
   let shown = false;
+  // A redraw that took the button out (a new conversation in the reader)
+  // closes it at the next scroll anywhere, so nothing holds the old view.
   const scrolled = (event: Event) => {
     const target = event.target;
     if (
+      !button.isConnected ||
       target === document ||
       (target instanceof Node && target.contains(button))
     )
@@ -296,9 +299,15 @@ function floatOver(
         { width: menu.offsetWidth, height: menu.offsetHeight },
         { width: innerWidth, height: innerHeight },
       );
-      menu.style.left = `${across(left, menu.offsetWidth, within?.())}px`;
+      const panel = within?.()?.getBoundingClientRect();
+      menu.style.left = `${panel ? inside(left, menu.offsetWidth, panel) : left}px`;
       menu.style.top = `${top}px`;
       menu.style.setProperty('--menu-room', `${maxHeight}px`);
+      // Shorter now, so the item that has the keys (the last, for Up)
+      // must still show.
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && menu.contains(active))
+        active.scrollIntoView({ block: 'nearest' });
     },
     hide() {
       document.removeEventListener('scroll', scrolled, true);
@@ -307,20 +316,6 @@ function floatOver(
       shown = false;
     },
   };
-}
-
-/** Room kept between a floating menu and the edges around it. */
-const EDGE = 8;
-
-/**
- * `left` moved so a menu `width` wide never runs past the right edge of
- * `panel`; a panel narrower than the menu has it reach left over what is
- * beside it, still inside the window.
- */
-function across(left: number, width: number, panel?: Element | null): number {
-  if (!panel) return left;
-  const right = panel.getBoundingClientRect().right - EDGE - width;
-  return Math.max(EDGE, Math.min(left, right));
 }
 
 /** A group of items, named by the heading it starts with. */

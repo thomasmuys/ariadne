@@ -43,3 +43,16 @@ export function placeMenu(
   const height = Math.min(menu.height, above);
   return { left, top: anchor.top - GAP - height, maxHeight: above };
 }
+
+/**
+ * `left` moved so a menu `width` wide never runs past the right edge of
+ * `panel`; a panel narrower than the menu has it reach left over what is
+ * beside it, still inside the window.
+ */
+export function inside(
+  left: number,
+  width: number,
+  panel: { readonly right: number },
+): number {
+  return Math.max(MARGIN, Math.min(left, panel.right - MARGIN - width));
+}

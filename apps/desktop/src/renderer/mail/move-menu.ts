@@ -109,6 +109,7 @@ export function createMoveButtons(
             'Move the conversation to the account’s Trash (Delete)',
           ),
         ]),
+    // The menu right after its button, so Tab leaves it for the next one.
     el('span', {}, moveButton, menu),
     make(
       'Mark unread',

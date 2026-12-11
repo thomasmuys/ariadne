@@ -286,6 +286,17 @@ describe('createMenuButton, floating', () => {
     expect(menu.hidden).toBe(false);
   });
 
+  it('closes at the next scroll once a redraw took its button out', () => {
+    const hide = vi.spyOn(menu, 'hidePopover');
+    button.click();
+    holder.remove();
+    const elsewhere = document.createElement('div');
+    document.body.append(elsewhere);
+    elsewhere.dispatchEvent(new Event('scroll'));
+    expect(menu.hidden).toBe(true);
+    expect(hide).toHaveBeenCalledOnce();
+  });
+
   it('stops listening once closed', () => {
     const hide = vi.spyOn(menu, 'hidePopover');
     button.click();
@@ -342,5 +353,7 @@ describe('createMenuButton, floating within a panel', () => {
     panelRight = 200;
     button.click();
     expect(menu.style.left).toBe('8px');
+    button.click();
+    document.body.replaceChildren();
   });
 });
