@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // Motion takes its time only from the tokens (docs/design.md, Motion), which
@@ -40,7 +40,7 @@ describe('motion', () => {
     const sheets = readdirSync(DIR).filter((name) => name.endsWith('.css'));
     sheets.push('../theme.css', '../capture.css');
     const found = sheets.flatMap((name) =>
-      rawTimes(name.replace('../', ''), readFileSync(join(DIR, name), 'utf8')),
+      rawTimes(basename(name), readFileSync(join(DIR, name), 'utf8')),
     );
     expect(found).toEqual([]);
   });
