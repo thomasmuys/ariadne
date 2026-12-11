@@ -21,6 +21,14 @@ const toHit = ({ id, number, title, status }: HitRow): TaskSearchHit => ({
 });
 
 /**
+ * Stores what search reads of a task. Its row has the task's number as
+ * rowid (0071), found at once; by `task_id`, which FTS5 can't index, every
+ * row would be read.
+ */
+export const WRITE_BODY = `UPDATE task_search SET body = ?
+  WHERE rowid = (SELECT number FROM tasks WHERE id = ?)`;
+
+/**
  * Changed descriptions a search reads into the index before it looks:
  * enough for the ones just edited. A larger backlog (every description
  * after migration 0053, or a workspace filled by an import) is read by
@@ -96,7 +104,7 @@ export class TaskSearch {
         ? (sqlite
             .prepare(
               `SELECT t.id, t.number, t.title, t.status
-               FROM task_search s JOIN tasks t ON t.id = s.task_id
+               FROM task_search s JOIN tasks t ON t.number = s.rowid
                WHERE task_search MATCH ? AND t.id IS NOT ? ${inScope('t.').sql}
                ORDER BY t.status = 'done', bm25(task_search, 0, 1, 0) = 0,
                  t.updated_at DESC, t.number DESC
@@ -146,9 +154,7 @@ export class TaskSearch {
       `SELECT state FROM task_comments
        WHERE task_id = ? AND state IS NOT NULL ORDER BY entry_id`,
     );
-    const write = sqlite.prepare(
-      'UPDATE task_search SET body = ? WHERE task_id = ?',
-    );
+    const write = sqlite.prepare(WRITE_BODY);
     const done = sqlite.prepare(
       'DELETE FROM task_search_stale WHERE task_id = ?',
     );

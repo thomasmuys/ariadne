@@ -30,6 +30,13 @@ describe('versionTime', () => {
     );
   });
 
+  it('keeps each locale its own format', () => {
+    const day = at(2026, 11, 3, 8, 0);
+    expect(versionTime(day, now, 'en-GB')).toBe('3 Dec 08:00');
+    expect(versionTime(day, now, 'en-US')).toMatch(/^Dec 3 /);
+    expect(versionTime(day, now, 'en-GB')).toBe('3 Dec 08:00');
+  });
+
   it('names who made a version and what a restore brought back', () => {
     expect(authorLabel('user')).toBe('You');
     expect(authorLabel('ai')).toBe('Assistant');

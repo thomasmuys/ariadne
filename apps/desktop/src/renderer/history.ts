@@ -16,6 +16,41 @@ export function authorLabel(author: PageVersionAuthor): string {
   return { user: 'You', ai: 'Assistant', agent: 'Agent' }[author];
 }
 
+/** The formats `versionTime` uses, made once per locale. */
+interface VersionFormats {
+  time: Intl.DateTimeFormat;
+  day: Intl.DateTimeFormat;
+  dayInYear: Intl.DateTimeFormat;
+}
+
+/**
+ * Formats by locale (`''` for the system's, which stays as the window
+ * started). `toLocaleTimeString` makes a new formatter on every call, about
+ * half a millisecond each, every time History opened (#870).
+ */
+const formats = new Map<string, VersionFormats>();
+
+function formatsFor(locale: string | undefined): VersionFormats {
+  const key = locale ?? '';
+  let made = formats.get(key);
+  if (!made) {
+    made = {
+      time: new Intl.DateTimeFormat(locale, {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      day: new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }),
+      dayInYear: new Intl.DateTimeFormat(locale, {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }),
+    };
+    formats.set(key, made);
+  }
+  return made;
+}
+
 /** A version's time: "Today 14:02", "Yesterday 09:10" or "3 Dec 14:02". */
 export function versionTime(
   iso: string,
@@ -23,21 +58,15 @@ export function versionTime(
   locale?: string,
 ): string {
   const date = new Date(iso);
-  const time = date.toLocaleTimeString(locale, {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const format = formatsFor(locale);
+  const time = format.time.format(date);
   const day = (d: Date) =>
     new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const days = Math.round((day(now) - day(date)) / 86_400_000);
   if (days === 0) return `Today ${time}`;
   if (days === 1) return `Yesterday ${time}`;
   const sameYear = date.getFullYear() === now.getFullYear();
-  const dateText = date.toLocaleDateString(locale, {
-    day: 'numeric',
-    month: 'short',
-    ...(sameYear ? {} : { year: 'numeric' }),
-  });
+  const dateText = (sameYear ? format.day : format.dayInYear).format(date);
   return `${dateText} ${time}`;
 }
 

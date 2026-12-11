@@ -1,13 +1,17 @@
 import { randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
+import { migrationsBefore } from '../test-migrations.ts';
 import { PageStore } from '../pages.ts';
 import { ProjectStore } from '../projects.ts';
 import { startHost } from '../server.ts';
 import { connectClient, result } from '../test-client.ts';
 import { createHostToken } from '../token.ts';
-import { catchUpInBackground, TaskSearch } from './search.ts';
+import { catchUpInBackground, TaskSearch, WRITE_BODY } from './search.ts';
 import { TaskStore } from './store.ts';
 
 describe('TaskSearch', () => {
@@ -229,6 +233,92 @@ describe('TaskSearch', () => {
       times.push(performance.now() - started);
     }
     expect(Math.max(...times)).toBeLessThan(100);
+  });
+});
+
+describe('task_search rows', () => {
+  let dir: string;
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  const rows = (database: OpenedDatabase) =>
+    database.db.$client
+      .prepare(
+        `SELECT s.rowid AS row, t.number, s.title, s.body
+         FROM task_search s LEFT JOIN tasks t ON t.id = s.task_id
+         ORDER BY s.rowid`,
+      )
+      .all();
+
+  it('keeps each task under its number, so no change reads every row', () => {
+    dir = mkdtempSync(join(tmpdir(), 'ariadne-task-search-'));
+    const database = openDatabase(join(dir, 'workspace.db'));
+    try {
+      const store = new TaskStore(database.db);
+      const [first, second, third] = ['Ferry', 'Harbour', 'Crane'].map(
+        (title) => store.add(title),
+      );
+      store.rename(second!.id, 'Lighthouse');
+      store.delete(first!.id);
+      store.trash.put([third!.id]);
+      store.trash.untrash([third!.id]);
+      expect(rows(database)).toEqual([
+        { row: 2, number: 2, title: 'Lighthouse', body: null },
+        { row: 3, number: 3, title: 'Crane', body: null },
+      ]);
+      // The text is stored by rowid, not by reading every row. FTS5 names
+      // a rowid lookup `INDEX 0:=` and a full scan `INDEX 0:`.
+      const plan = database.db.$client
+        .prepare(`EXPLAIN QUERY PLAN ${WRITE_BODY}`)
+        .all('text', second!.id) as { detail: string }[];
+      expect(plan.map((step) => step.detail).join()).toContain('INDEX 0:=');
+    } finally {
+      database.close();
+    }
+  });
+
+  it('moves the rows to their numbers with the text already read (0071)', () => {
+    dir = mkdtempSync(join(tmpdir(), 'ariadne-task-search-'));
+    const file = join(dir, 'workspace.db');
+    const old = openDatabase(file, {
+      migrationsFolder: migrationsBefore(dir, '0071_task_search_by_number'),
+    });
+    const sqlite = old.db.$client;
+    const add = (id: string, number: number, title: string) =>
+      sqlite
+        .prepare(
+          `INSERT INTO tasks (id, number, title, status, position, created_at, updated_at)
+           VALUES (?, ?, ?, 'todo', ?, '2026-12-11', '2026-12-11')`,
+        )
+        .run(id, number, title, number);
+    // Gaps in the numbers, as after deletes: rowids and numbers differ.
+    add(randomUUID(), 4, 'Ferry');
+    add(randomUUID(), 9, 'Harbour');
+    sqlite
+      .prepare("UPDATE task_search SET body = 'timetable' WHERE title = ?")
+      .run('Ferry');
+    // A second row for one task and none for another, which no path makes
+    // today: the migration still leaves one row each.
+    sqlite
+      .prepare(
+        "INSERT INTO task_search (task_id, title) SELECT id, title FROM tasks WHERE title = 'Ferry'",
+      )
+      .run();
+    sqlite.prepare("DELETE FROM task_search WHERE title = 'Harbour'").run();
+    old.close();
+
+    const database = openDatabase(file);
+    try {
+      expect(rows(database)).toEqual([
+        { row: 4, number: 4, title: 'Ferry', body: 'timetable' },
+        { row: 9, number: 9, title: 'Harbour', body: null },
+      ]);
+      const search = new TaskSearch(database.db);
+      expect(
+        search.search('timetable', { limit: 5 }).map((hit) => hit.key),
+      ).toEqual(['T-4']);
+    } finally {
+      database.close();
+    }
   });
 });
 
