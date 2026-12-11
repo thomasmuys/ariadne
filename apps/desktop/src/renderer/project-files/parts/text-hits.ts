@@ -110,6 +110,9 @@ interface FileHitRows {
  */
 export function createTextHitRows(actions: FileActions) {
   let files = new Map<string, FileHitRows>();
+  // One note for the reading progress, kept so screen readers hear it change.
+  const readingItem = hintItem('');
+  readingItem.setAttribute('role', 'status');
 
   function lineRow(hit: TextHit): HTMLLIElement {
     const open = button('', () => actions.open(hit.path), {
@@ -123,6 +126,10 @@ export function createTextHitRows(actions: FileActions) {
   /** Draws a line's number and words into its row, keeping the row itself. */
   function fillLine(row: HTMLLIElement, name: string, hit: TextHit): void {
     const open = row.firstElementChild as HTMLButtonElement;
+    // Redrawn only when it changed: a poll must not replace what is pressed.
+    const drawn = JSON.stringify([hit.text, hit.marks]);
+    if (row.dataset.drawn === drawn) return;
+    row.dataset.drawn = drawn;
     const words = el('span', { className: 'file-line-text' });
     const parts = lineParts(hit);
     for (const part of parts)
@@ -177,8 +184,12 @@ export function createTextHitRows(actions: FileActions) {
     draw(list: HTMLElement, query: string, answer: TextAnswer): boolean {
       const { hits, truncated, folders } = answer;
       const reading = readingNote(folders);
-      const notes = failedNotes(folders);
-      if (reading) notes.unshift(reading);
+      const notes = failedNotes(folders).map(hintItem);
+      if (reading) {
+        if (readingItem.textContent !== reading)
+          readingItem.textContent = reading;
+        notes.unshift(readingItem);
+      }
       const hints = [];
       if (hits.length === 0 && !reading)
         hints.push(hintItem(`No files have “${query}” in them.`));
@@ -186,7 +197,7 @@ export function createTextHitRows(actions: FileActions) {
         hints.push(
           hintItem('Only the first matches show. Type more to narrow them.'),
         );
-      placeItems(list, [...notes.map(hintItem), ...rows(hits), ...hints]);
+      placeItems(list, [...notes, ...rows(hits), ...hints]);
       return reading !== undefined;
     },
     /** Forgets every row, for a new search. */

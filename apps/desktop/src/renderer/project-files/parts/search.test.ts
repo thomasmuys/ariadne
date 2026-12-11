@@ -175,16 +175,22 @@ describe('searching inside files', () => {
     expect(texts('.file-text-results > .file-hint')).toEqual([
       'Reading files: 40,000 of 150,000',
     ]);
+    expect(
+      search.results.querySelector('.file-text-results > [role="status"]'),
+    ).not.toBeNull();
     expect(texts('.file-line-text')).toEqual(['wave()']);
     const row =
       search.results.querySelector<HTMLButtonElement>('.file-line-item')!;
     row.focus();
+    const words = row.querySelector('.file-line-text');
     await vi.advanceTimersByTimeAsync(READING_POLL_MS);
     expect(asked('projectFiles.searchText')).toBe(2);
     expect(texts('.file-text-results > .file-hint')).toEqual([]);
     expect(texts('.file-line-text')).toEqual(['wave()', 'wave(2)']);
     // The row found again stays, focus and all.
     expect(document.activeElement).toBe(row);
+    // Its words were not drawn again: a press on them still lands.
+    expect(row.querySelector('.file-line-text')).toBe(words);
     await vi.advanceTimersByTimeAsync(READING_POLL_MS * 3);
     expect(asked('projectFiles.searchText')).toBe(2);
   });

@@ -116,8 +116,9 @@ export function createFileSearch({
           nameRows.draw(names.list, query, files, truncated);
       },
       (error: unknown) => {
-        if (mine === nameSequence)
-          placeItems(names.list, [hintItem(errorText(error))]);
+        if (mine !== nameSequence) return;
+        nameRows.clear();
+        placeItems(names.list, [hintItem(errorText(error))]);
       },
     );
   }
@@ -136,8 +137,9 @@ export function createFileSearch({
           }, READING_POLL_MS);
       },
       (error: unknown) => {
-        if (mine === textSequence)
-          placeItems(inFiles.list, [hintItem(errorText(error))]);
+        if (mine !== textSequence) return;
+        textRows.clear();
+        placeItems(inFiles.list, [hintItem(errorText(error))]);
       },
     );
   }

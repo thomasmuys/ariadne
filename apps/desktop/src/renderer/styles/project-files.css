@@ -24,6 +24,7 @@
 /* The name on the left, the row's quiet actions on the right; in a narrow
    window the actions wrap under the name together. */
 .file-row {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-2);
@@ -84,6 +85,14 @@ button.file-folder.folder-path {
   gap: var(--space-1);
   /* Hidden with opacity, not visibility, so screen readers still reach them. */
   opacity: 0;
+}
+
+/* Out of the flow until shown, so in a narrow window hidden actions don't
+   leave an empty line under every row. */
+.file-row:not(:hover, :focus-within) .file-actions {
+  position: absolute;
+  right: 0;
+  pointer-events: none;
 }
 
 .file-row:hover .file-actions,
