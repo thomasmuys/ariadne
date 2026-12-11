@@ -4,13 +4,23 @@ import {
   NodeSelection,
   Plugin,
   PluginKey,
-  Selection,
   type EditorState,
   type Transaction,
 } from '@tiptap/pm/state';
 import { dropPoint } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
 import { yUndoPluginKey } from '@tiptap/y-tiptap';
+import {
+  COLUMN_LIST_NODE,
+  COLUMN_NODE,
+  canDropBeside,
+  columnSpot,
+  holdsColumns,
+  moveBlocksTr,
+  moveOutOfColumnTr,
+  placeBesideTr,
+  type Side,
+} from './column-moves.ts';
 
 /** Dispatches a move as its own undo step, apart from typing around it. */
 function dispatchMove(view: EditorView, tr: Transaction): void {
@@ -20,13 +30,33 @@ function dispatchMove(view: EditorView, tr: Transaction): void {
   undo?.stopCapturing();
 }
 
-const LISTS = new Set(['bulletList', 'orderedList', 'taskList']);
+/** Blocks that hold blocks which Alt+Shift+Up/Down moves among. */
+const LISTS = new Set(['bulletList', 'orderedList', 'taskList', COLUMN_NODE]);
+
+/**
+ * The parents whose blocks a move could swap, innermost first: each list or
+ * column the selection is inside, then the page itself; for a selected
+ * block, only its parent.
+ */
+function candidateDepths({ selection }: EditorState): number[] {
+  const { $from, $to } = selection;
+  if (selection instanceof NodeSelection && selection.node.isBlock) {
+    return [$from.depth];
+  }
+  const depths: number[] = [];
+  for (let d = $from.sharedDepth($to.pos); d >= 0; d--) {
+    if (d === 0 || LISTS.has($from.node(d).type.name)) depths.push(d);
+  }
+  return depths;
+}
 
 /**
  * Moves the block the selection is in one place up (-1) or down (1) among
  * its neighbours: the list item it is in when that item can move, otherwise
- * the top-level block (or blocks, when the selection spans several). Returns
- * the transaction, or undefined when nothing can move that way.
+ * the block in its column or at the top of the page (or blocks, when the
+ * selection spans several). At a column's first or last block it moves out
+ * of the columns, above or below them. Returns the transaction, or
+ * undefined when nothing can move that way.
  *
  * Only the neighbour is taken out and put back on the other side, so the
  * moved blocks keep their identity in the shared document: edits arriving
@@ -40,24 +70,18 @@ export function moveBlockTr(
   const { $from, $to } = selection;
   const blockNode =
     selection instanceof NodeSelection && selection.node.isBlock;
-  // Candidate parents, innermost first: each list the selection is inside,
-  // then the page itself.
-  const depths: number[] = [];
-  if (blockNode) {
-    depths.push($from.depth);
-  } else {
-    for (let d = $from.sharedDepth($to.pos); d >= 0; d--) {
-      if (d === 0 || LISTS.has($from.node(d).type.name)) depths.push(d);
-    }
-  }
-  for (const depth of depths) {
+  for (const depth of candidateDepths(state)) {
     const parent = $from.node(depth);
     const first = $from.index(depth);
     // A block selection ends after its node; a text range ends inside one.
     const last = blockNode ? first : $to.index(depth);
     const start = depth === 0 ? 0 : $from.start(depth);
     const neighbour = dir < 0 ? first - 1 : last + 1;
-    if (neighbour < 0 || neighbour >= parent.childCount) continue;
+    if (neighbour < 0 || neighbour >= parent.childCount) {
+      if (parent.type.name !== COLUMN_NODE) continue;
+      const spot = columnSpot(state);
+      return spot && moveOutOfColumnTr(state, spot, dir);
+    }
     const offsetOf = (index: number) => {
       let pos = start;
       for (let i = 0; i < index; i++) pos += parent.child(i).nodeSize;
@@ -86,20 +110,30 @@ export function moveBlock(editor: Editor, dir: -1 | 1): boolean {
   return true;
 }
 
-/** The top-level block at a height on screen: its position and element. */
-export function blockAtY(
+/** A block on screen: its position and element. */
+export interface ShownBlock {
+  pos: number;
+  dom: HTMLElement;
+}
+
+/**
+ * The child of `parent` (which starts at `start`) at a height on screen.
+ * Margins between blocks belong to the block below; below the last block
+ * is still the last block.
+ */
+function childAtY(
   view: EditorView,
+  parent: PMNode,
+  start: number,
   y: number,
-): { pos: number; dom: HTMLElement } | undefined {
-  const { doc } = view.state;
-  let pos = 0;
-  for (let i = 0; i < doc.childCount; i++) {
-    const node = doc.child(i);
+): ShownBlock | undefined {
+  let pos = start;
+  for (let i = 0; i < parent.childCount; i++) {
+    const node = parent.child(i);
     const dom = view.nodeDOM(pos);
     if (dom instanceof HTMLElement) {
       const rect = dom.getBoundingClientRect();
-      // Margins between blocks belong to the block below.
-      if (y < rect.bottom || i === doc.childCount - 1) {
+      if (y < rect.bottom || i === parent.childCount - 1) {
         return y >= rect.top - 16 || i === 0 ? { pos, dom } : undefined;
       }
     }
@@ -108,10 +142,42 @@ export function blockAtY(
   return undefined;
 }
 
+/** The top-level block at a height on screen: its position and element. */
+export function blockAtY(view: EditorView, y: number): ShownBlock | undefined {
+  return childAtY(view, view.state.doc, 0, y);
+}
+
 /**
- * What dragging the top-level block at `pos` takes along: a heading brings
- * its section (the blocks up to the next heading of the same or a higher
- * level); any other block goes alone.
+ * The block under a point: a top-level block, or in a row of columns the
+ * block of the column nearest `x` at that height.
+ */
+export function blockAt(
+  view: EditorView,
+  x: number,
+  y: number,
+): ShownBlock | undefined {
+  const top = blockAtY(view, y);
+  const list = top && view.state.doc.nodeAt(top.pos);
+  if (!top || list?.type.name !== COLUMN_LIST_NODE) return top;
+  let nearest: { pos: number; column: PMNode; distance: number } | undefined;
+  list.forEach((column, offset) => {
+    const pos = top.pos + 1 + offset;
+    const dom = view.nodeDOM(pos);
+    if (!(dom instanceof HTMLElement)) return;
+    const rect = dom.getBoundingClientRect();
+    const distance = Math.max(rect.left - x, 0, x - rect.right);
+    if (!nearest || distance < nearest.distance) {
+      nearest = { pos, column, distance };
+    }
+  });
+  if (!nearest) return top;
+  return childAtY(view, nearest.column, nearest.pos + 1, y);
+}
+
+/**
+ * What dragging the block at `pos` takes along: a heading brings its
+ * section (the blocks after it, in the same column or page, up to the next
+ * heading of the same or a higher level); any other block goes alone.
  */
 export function dragRange(
   doc: PMNode,
@@ -122,8 +188,10 @@ export function dragRange(
   let to = pos + node.nodeSize;
   if (node.type.name === 'heading') {
     const level = Number(node.attrs.level) || 1;
-    for (let i = doc.resolve(to).index(0); i < doc.childCount; i++) {
-      const next = doc.child(i);
+    const $pos = doc.resolve(pos);
+    const parent = $pos.parent;
+    for (let i = $pos.index() + 1; i < parent.childCount; i++) {
+      const next = parent.child(i);
       if (
         next.type.name === 'heading' &&
         (Number(next.attrs.level) || 1) <= level
@@ -137,8 +205,10 @@ export function dragRange(
 }
 
 /**
- * Moves the top-level blocks in `[from, to)` to where a drop at `target`
- * lands (the line ProseMirror shows while dragging), at top level. Returns undefined when that is where they already are.
+ * Moves the blocks in `[from, to)` to where a drop at `target` lands (the
+ * line ProseMirror shows while dragging): between blocks of a column when
+ * it is in one, else at the top of the page. Columns themselves only move
+ * at the top. Returns undefined when that is where they already are.
  */
 export function moveRangeTr(
   state: EditorState,
@@ -150,27 +220,84 @@ export function moveRangeTr(
   const clamped = Math.min(Math.max(target, 0), doc.content.size);
   // Where ProseMirror's drop line shows it, so the block lands there.
   const $target = doc.resolve(dropPoint(doc, clamped, slice) ?? clamped);
-  // The nearest boundary between top-level blocks.
+  const movingColumns = holdsColumns(slice.content);
+  // The column the drop is in, if any: its blocks are the ones to land among.
+  let depth = 0;
+  for (let d = $target.depth; d > 0 && !movingColumns; d--) {
+    if ($target.node(d).type.name === COLUMN_NODE) {
+      depth = d;
+      break;
+    }
+  }
+  // The nearest boundary between blocks at that level.
   let at = $target.pos;
-  if ($target.depth > 0) {
-    const before = $target.before(1);
-    const after = $target.after(1);
+  if ($target.depth > depth) {
+    const before = $target.before(depth + 1);
+    const after = $target.after(depth + 1);
     at = $target.pos - before <= after - $target.pos ? before : after;
   }
-  if (at >= range.from && at <= range.to) return undefined;
-  const { content } = slice;
-  const tr = state.tr.delete(range.from, range.to);
-  const insertAt = tr.mapping.map(at);
-  tr.insert(insertAt, content);
-  tr.setSelection(
-    content.childCount === 1
-      ? NodeSelection.create(tr.doc, insertAt)
-      : Selection.near(tr.doc.resolve(insertAt + 1)),
-  );
-  return tr.scrollIntoView();
+  return moveBlocksTr(state, range, at);
+}
+
+/**
+ * Where a dragged block would go beside another, while the pointer is near
+ * the left or right edge of a block: the block and the side. Undefined over
+ * the middle of a block, where a drop moves it up or down as usual.
+ */
+export function besideTarget(
+  view: EditorView,
+  drag: { from: number; to: number },
+  x: number,
+  y: number,
+): { pos: number; side: Side; rect: DOMRect } | undefined {
+  const found = blockAt(view, x, y);
+  if (!found) return undefined;
+  const rect = found.dom.getBoundingClientRect();
+  // Edge zones a quarter of the block wide at most. The left one starts a
+  // little inside, as a drag from the grip passes just left of every block.
+  const zone = Math.min(96, rect.width / 4);
+  const side: Side | undefined =
+    x > rect.right - zone
+      ? 'right'
+      : x >= rect.left + 8 && x < rect.left + zone
+        ? 'left'
+        : undefined;
+  if (!side) return undefined;
+  // Only where the drop can really go.
+  if (!canDropBeside(view.state, drag, found.pos)) return undefined;
+  return { pos: found.pos, side, rect };
 }
 
 const handleKey = new PluginKey('blockHandle');
+
+/**
+ * The upright line that shows where a block dropped beside another goes,
+ * in place of ProseMirror's level drop line.
+ */
+function besideMarker(view: EditorView) {
+  const host = view.dom.parentElement;
+  const marker = document.createElement('div');
+  marker.className = 'column-drop-marker';
+  marker.hidden = true;
+  host?.append(marker);
+  return {
+    show(beside: { side: Side; rect: DOMRect } | undefined): void {
+      host?.classList.toggle('drop-beside', !!beside);
+      marker.hidden = !beside;
+      if (!beside || !host) return;
+      const hostRect = host.getBoundingClientRect();
+      const { rect, side } = beside;
+      const x = side === 'left' ? rect.left - 6 : rect.right + 4;
+      marker.style.left = `${x - hostRect.left}px`;
+      marker.style.top = `${rect.top - hostRect.top}px`;
+      marker.style.height = `${rect.height}px`;
+    },
+    remove(): void {
+      host?.classList.remove('drop-beside');
+      marker.remove();
+    },
+  };
+}
 
 /**
  * A grip that appears beside the block under the mouse. Dragging it moves
@@ -180,6 +307,8 @@ const handleKey = new PluginKey('blockHandle');
 function handlePlugin(): Plugin {
   /** The blocks a handle is dragging, so a drop knows it is ours. */
   let drag: { from: number; to: number } | undefined;
+  /** Shows or hides the marker for a drop beside a block, while dragging. */
+  let markBeside: (event: DragEvent | undefined) => void = () => {};
   return new Plugin({
     key: handleKey,
     view(view) {
@@ -189,13 +318,14 @@ function handlePlugin(): Plugin {
       handle.className = 'block-handle';
       handle.setAttribute('draggable', 'true');
       handle.hidden = true;
-      // Moving blocks by keyboard is Alt+Shift+Up/Down; the grip is for mice.
+      // Moving blocks by keyboard is Alt+Shift+arrows; the grip is for mice.
       handle.setAttribute('aria-hidden', 'true');
       handle.title =
-        'Drag to move (a heading takes its section). Click to select. Alt+Shift+↑/↓ moves too.';
+        'Drag to move (a heading takes its section), or to the side of a block for columns. Click to select. Alt+Shift+arrows move too.';
+      const marker = besideMarker(view);
       host?.append(handle);
-      let block: { pos: number; dom: HTMLElement } | undefined;
-      let lastY: number | undefined;
+      let block: ShownBlock | undefined;
+      let last: { x: number; y: number } | undefined;
       let frame = 0;
 
       const hide = () => {
@@ -203,9 +333,9 @@ function handlePlugin(): Plugin {
         block = undefined;
       };
 
-      const show = (y: number) => {
+      const show = ({ x, y }: { x: number; y: number }) => {
         if (!host || !view.editable || drag) return;
-        const found = blockAtY(view, y);
+        const found = blockAt(view, x, y);
         if (!found) return hide();
         block = found;
         const hostRect = host.getBoundingClientRect();
@@ -222,18 +352,26 @@ function handlePlugin(): Plugin {
         handle.style.left = `${rect.left - hostRect.left}px`;
       };
 
+      markBeside = (event) => {
+        marker.show(
+          event && drag
+            ? besideTarget(view, drag, event.clientX, event.clientY)
+            : undefined,
+        );
+      };
+
       // Layout is read at most once a frame, however fast the mouse moves.
       const onMove = (event: MouseEvent) => {
-        lastY = event.clientY;
+        last = { x: event.clientX, y: event.clientY };
         if (frame) return;
         frame = requestAnimationFrame(() => {
           frame = 0;
-          if (lastY !== undefined) show(lastY);
+          if (last) show(last);
         });
       };
       const onLeave = (event: MouseEvent) => {
         if (!host?.contains(event.relatedTarget as Node | null)) {
-          lastY = undefined;
+          last = undefined;
           hide();
         }
       };
@@ -276,6 +414,7 @@ function handlePlugin(): Plugin {
         handle.classList.remove('dragging');
         if (drag) view.dragging = null;
         drag = undefined;
+        markBeside(undefined);
         hide();
       };
       handle.addEventListener('dragend', endDrag);
@@ -285,8 +424,8 @@ function handlePlugin(): Plugin {
         update(_view, previous) {
           // Blocks moved or changed size: place the grip again.
           if (previous.doc.eq(view.state.doc) || drag) return;
-          if (handle.hidden || lastY === undefined) hide();
-          else show(lastY);
+          if (handle.hidden || !last) hide();
+          else show(last);
         },
         destroy() {
           cancelAnimationFrame(frame);
@@ -294,7 +433,9 @@ function handlePlugin(): Plugin {
           host?.removeEventListener('mouseleave', onLeave);
           host?.classList.remove('has-block-handle');
           document.removeEventListener('drop', endDrag);
+          markBeside = () => {};
           handle.remove();
+          marker.remove();
         },
       };
     },
@@ -304,12 +445,16 @@ function handlePlugin(): Plugin {
         const range = drag;
         drag = undefined;
         view.dragging = null;
+        markBeside(undefined);
         event.preventDefault();
+        const beside = besideTarget(view, range, event.clientX, event.clientY);
         const found = view.posAtCoords({
           left: event.clientX,
           top: event.clientY,
         });
-        const tr = found && moveRangeTr(view.state, range, found.pos);
+        const tr = beside
+          ? placeBesideTr(view.state, range, beside)
+          : found && moveRangeTr(view.state, range, found.pos);
         if (tr) dispatchMove(view, tr);
         view.focus();
         return true;
@@ -323,6 +468,16 @@ function handlePlugin(): Plugin {
           if (handle) handle.hidden = true;
           return false;
         },
+        dragover: (_view, event) => {
+          if (drag) markBeside(event);
+          return false;
+        },
+        dragleave: (view, event) => {
+          if (!view.dom.contains(event.relatedTarget as Node | null)) {
+            markBeside(undefined);
+          }
+          return false;
+        },
       },
     },
   });
@@ -330,7 +485,7 @@ function handlePlugin(): Plugin {
 
 /**
  * Block handles beside each block, and Alt+Shift+Up/Down to move the block
- * the cursor is in.
+ * the cursor is in. Columns add Alt+Shift+Left/Right (columns.ts).
  */
 export const BlockHandle = Extension.create({
   name: 'blockHandle',

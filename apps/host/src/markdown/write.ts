@@ -87,6 +87,7 @@ const WRITERS: Record<string, Writer> = {
   horizontalRule: () => '---',
   callout,
   details: toggle,
+  columnList: columns,
   table,
   image: (node) =>
     `![${escape(attrText(node, 'alt'))}](${attrText(node, 'src')})`,
@@ -200,6 +201,32 @@ function childElements(node: Y.XmlElement): Y.XmlElement[] {
   return node
     .toArray()
     .filter((child): child is Y.XmlElement => child instanceof Y.XmlElement);
+}
+
+/**
+ * Columns between HTML comments, which any Markdown reader skips, so the
+ * columns' blocks read in order (see parse/columns.ts). Widths are written
+ * only once the user has set them.
+ */
+function columns(node: Y.XmlElement, chips: Chips): string {
+  const parts = childElements(node).filter(
+    (part) => part.nodeName === 'column',
+  );
+  const shares = parts.map((part) => part.getAttribute('width') as unknown);
+  const sized = shares.every((share) => typeof share === 'number' && share > 0);
+  const out = ['<!-- columns -->'];
+  parts.forEach((part, index) => {
+    const share = shares[index] as number;
+    out.push(
+      sized
+        ? `<!-- column ${Math.round(share * 1000) / 10}% -->`
+        : '<!-- column -->',
+    );
+    const text = body(part, chips);
+    if (text) out.push(text);
+  });
+  out.push('<!-- /columns -->');
+  return out.join('\n\n');
 }
 
 /** A toggle as HTML `<details>`, which GitHub folds too. */

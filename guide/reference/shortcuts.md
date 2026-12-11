@@ -58,30 +58,31 @@ Every menu that picks one value, such as a task's status, a label's colour or a 
 
 ## Writing in a page
 
-| Keys                           | What it does                                 |
-| ------------------------------ | -------------------------------------------- |
-| `/`                            | Add a heading, list, table and more          |
-| `[[`                           | Link a page or conversation                  |
-| `/task`                        | Mention a task (or type its key and a space) |
-| Ctrl+B, Ctrl+I, Ctrl+U         | Bold, italic, underline                      |
-| Ctrl+Shift+S                   | Strikethrough                                |
-| Ctrl+E                         | Inline code                                  |
-| Ctrl+Shift+H                   | Highlight                                    |
-| Ctrl+Shift+K                   | Link the selected text                       |
-| Alt+F10                        | Move to the toolbar above selected text      |
-| Ctrl+Alt+0                     | Normal text                                  |
-| Ctrl+Alt+1 to 6                | Heading 1 to 6                               |
-| Ctrl+Shift+7, 8, 9             | Numbered, bulleted and to-do list            |
-| Ctrl+Shift+B                   | Quote                                        |
-| Ctrl+Alt+C                     | Code block                                   |
-| Tab, Shift+Tab                 | Indent or outdent a list item                |
-| Shift+Enter or Ctrl+Enter      | Line break within a block                    |
-| Alt+Shift+↑ ↓                  | Move the block up or down                    |
-| Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | Undo, redo                                   |
-| Ctrl+Shift+J                   | Ask AI to rewrite the selected text          |
-| Ctrl+Shift+Enter               | Make a task from the selected text           |
-| Ctrl+Alt+M                     | Comment on the selected text                 |
-| Ctrl+click                     | Open a link                                  |
+| Keys                           | What it does                                                 |
+| ------------------------------ | ------------------------------------------------------------ |
+| `/`                            | Add a heading, list, table and more                          |
+| `[[`                           | Link a page or conversation                                  |
+| `/task`                        | Mention a task (or type its key and a space)                 |
+| Ctrl+B, Ctrl+I, Ctrl+U         | Bold, italic, underline                                      |
+| Ctrl+Shift+S                   | Strikethrough                                                |
+| Ctrl+E                         | Inline code                                                  |
+| Ctrl+Shift+H                   | Highlight                                                    |
+| Ctrl+Shift+K                   | Link the selected text                                       |
+| Alt+F10                        | Move to the toolbar above selected text                      |
+| Ctrl+Alt+0                     | Normal text                                                  |
+| Ctrl+Alt+1 to 6                | Heading 1 to 6                                               |
+| Ctrl+Shift+7, 8, 9             | Numbered, bulleted and to-do list                            |
+| Ctrl+Shift+B                   | Quote                                                        |
+| Ctrl+Alt+C                     | Code block                                                   |
+| Tab, Shift+Tab                 | Indent or outdent a list item                                |
+| Shift+Enter or Ctrl+Enter      | Line break within a block                                    |
+| Alt+Shift+↑ ↓                  | Move the block up or down                                    |
+| Alt+Shift+← →                  | Move the block to the next column, or beside the block above |
+| Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | Undo, redo                                                   |
+| Ctrl+Shift+J                   | Ask AI to rewrite the selected text                          |
+| Ctrl+Shift+Enter               | Make a task from the selected text                           |
+| Ctrl+Alt+M                     | Comment on the selected text                                 |
+| Ctrl+click                     | Open a link                                                  |
 
 In a table, Tab and Shift+Tab move between cells, and Ctrl+Alt+↓ adds a row. The toolbar above a table shows the keys for its other actions.
 
