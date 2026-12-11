@@ -94,15 +94,15 @@ A feature plugs into the app from its own module and adds one line to each list;
 
 `pnpm check` runs, in order:
 
-| Step                  | What it enforces                                                                                                                                                    |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm typecheck`      | Strict TypeScript, including `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`.                                                                           |
+| Step                  | What it enforces                                                                                                                                                                                                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm typecheck`      | Strict TypeScript, including `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`.                                                                                                                          |
 | `pnpm lint`           | ESLint with type-aware rules: unawaited promises, unsafe `any`, impossible conditions, non-exhaustive switches, `innerHTML`, `==`, request counters written by hand in the renderer; function size and complexity. |
-| `pnpm lint:imports`   | dependency-cruiser (`.dependency-cruiser.cjs`): the package table above, feature-module interfaces, no cycles, no Node in the renderer, no undeclared dependencies. |
-| `pnpm budgets`        | File sizes (`scripts/file-budgets.mjs`).                                                                                                                            |
-| `pnpm actions:pinned` | Every GitHub Action a workflow runs is pinned to a full commit SHA with its version in a comment (`scripts/pinned-actions.mjs`).                                    |
-| `pnpm format:check`   | Prettier.                                                                                                                                                           |
-| `pnpm test`           | Vitest.                                                                                                                                                             |
+| `pnpm lint:imports`   | dependency-cruiser (`.dependency-cruiser.cjs`): the package table above, feature-module interfaces, no cycles, no Node in the renderer, no undeclared dependencies.                                                |
+| `pnpm budgets`        | File sizes (`scripts/file-budgets.mjs`).                                                                                                                                                                           |
+| `pnpm actions:pinned` | Every GitHub Action a workflow runs is pinned to a full commit SHA with its version in a comment (`scripts/pinned-actions.mjs`).                                                                                   |
+| `pnpm format:check`   | Prettier.                                                                                                                                                                                                          |
+| `pnpm test`           | Vitest.                                                                                                                                                                                                            |
 
 ### Budgets
 

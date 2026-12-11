@@ -14,7 +14,7 @@ export class ArtifactList {
   readonly #fetches = latestAnswer();
   #ready = false;
 
-  /** Starts a fetch of the whole list, for `take`. */
+  /** Tags a fetch of the whole list, for `take`: a change since makes it stale. */
   fetching(): Asked {
     return this.#fetches.last();
   }

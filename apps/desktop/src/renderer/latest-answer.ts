@@ -12,7 +12,10 @@
  * business: keep them and lay them over whatever answer lands.
  */
 export interface Asked {
-  /** This request's place among requests of its kind, oldest first. */
+  /**
+   * Grows with every request and every `drop` of this kind, so a larger
+   * `order` was asked for, or dropped the others, later.
+   */
   readonly order: number;
   /** Whether a newer request or a `drop` came since, or the view closed. */
   stale(): boolean;
@@ -30,7 +33,11 @@ export interface LatestAnswer {
   drop(): void;
 }
 
-/** One kind of request per key (a task, a folder), each with its newest answer. */
+/**
+ * One kind of request per key (a task, a folder), each with its newest
+ * answer. It remembers every key asked for until `drop()`, so keep keys to
+ * things a view has a handful or a few thousand of.
+ */
 export interface LatestAnswerPer<K> {
   /** Sends a new request for `key`: earlier ones for it go stale. */
   ask(key: K): Asked;

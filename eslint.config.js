@@ -19,12 +19,14 @@ const NO_INNER_HTML = {
 
 // A counter bumped by hand to drop late answers (`++sequence`,
 // `seq.list += 1`): the renderer's views share latestAnswer() for that (#802).
+// Names alone miss some (views also said `opened`, `visit`, `session`), so
+// the shape `const mine = ++anything` is refused whatever its name.
 const COUNTER =
-  '/^(seqs?|asked|requested)$|[Ss]eq(uence)?s?$|[Gg]eneration$|[Tt]icket$|Requests$/';
+  '/^(seqs?|sequences?|generation|tickets?|asked|requested|requests|opened|seen|visits?|sessions?|versions?|loads|pushes|saves)$|[a-z](Seqs?|Sequences?|Generation|Tickets?|Requests)$/';
 const BUMPS = ['UpdateExpression', "AssignmentExpression[operator='+=']"];
 const NO_REQUEST_COUNTERS = [
-  // `const mine = ++anything`: the shape of a request counter, whatever its name.
-  ...BUMPS.map((bump) => `VariableDeclarator > ${bump}`),
+  'VariableDeclarator > UpdateExpression[prefix=true]',
+  "VariableDeclarator > AssignmentExpression[operator='+=']",
   ...BUMPS.flatMap((bump) => {
     const target = bump.startsWith('Update') ? 'argument' : 'left';
     return ['', '.property', '.object'].map(
