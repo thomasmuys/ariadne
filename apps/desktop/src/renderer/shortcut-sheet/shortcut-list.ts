@@ -292,6 +292,10 @@ const COMMENTS: readonly ShortcutEntry[] = [
 const CAPTURE_BOX: readonly ShortcutEntry[] = [
   press('Save', 'Enter'),
   press('Switch between note and task', 'Tab'),
+  type('Send a note to a page', '>'),
+  type("Send a note to a project's Inbox", '#'),
+  press('Add the web page in front (and its selected text)', 'Mod-l'),
+  press('Add a copied picture', 'Mod-v'),
   press('Close', 'Escape'),
 ];
 

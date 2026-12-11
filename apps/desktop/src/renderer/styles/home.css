@@ -38,9 +38,30 @@ main[data-view='home'] > #empty {
   min-width: 0;
 }
 
+/* The `>` list opens over what follows, under the box. */
+.home-capture-box {
+  position: relative;
+}
+
+.home-capture-box > .capture-picker {
+  position: absolute;
+  z-index: 2;
+  top: 100%;
+  left: 0;
+  right: 0;
+  box-shadow: var(--elevation-2);
+}
+
+.home-capture-said {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height-sm);
+  margin-top: var(--space-1);
+}
+
 .home-capture-status {
-  min-height: 1lh;
-  margin: var(--space-1) 0 0;
+  margin: 0;
   font-size: var(--text-sm);
 }
 

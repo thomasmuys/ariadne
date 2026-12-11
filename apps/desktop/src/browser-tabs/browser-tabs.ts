@@ -35,7 +35,11 @@ import { pdfSaver } from './tab-print.ts';
 import { parseDownloadAction } from './downloads.ts';
 import { setUpAdBlocking } from './ad-block-setup.ts';
 import { serveAgents, type AgentWindows } from './agent-tabs.ts';
-import { parseBrowserAction, parseClipRequest } from './browser-state.ts';
+import {
+  parseBrowserAction,
+  parseClipRequest,
+  type PageClip,
+} from './browser-state.ts';
 import { handleBookmarkImport } from './bookmark-import-ipc.ts';
 import { handleDefaultBrowser } from './default-browser.ts';
 import {
@@ -78,6 +82,8 @@ export interface BrowserTabs {
    * tabs and brings the window forward.
    */
   openOutsideLinks: (links: readonly string[]) => void;
+  /** The user's web page showing in `window`, for quick capture to offer. */
+  frontPage: (window: BrowserWindow) => Promise<PageClip | undefined>;
 }
 
 /**
@@ -210,7 +216,31 @@ export function setUpBrowserTabs(
     stepTab: (window, step) => tabs.get(window)?.stepHistory(step) ?? false,
     openLink,
     openOutsideLinks: outsideLinkOpener(windows, tabsOfWindow, profiles),
+    frontPage: (window) => frontPage(tabs.get(window)),
   };
+}
+
+/**
+ * The user's web page showing in a window, for quick capture to offer:
+ * its address, title and selected text. None while the browser is hidden.
+ */
+async function frontPage(
+  own: WindowTabs | undefined,
+): Promise<PageClip | undefined> {
+  const { tabs = [], activeId } = own?.state() ?? {};
+  const tab = tabs.find((each) => each.id === activeId);
+  if (!own?.shown || !tab?.url || tab.error || tab.asleep || tab.byAgent)
+    return undefined;
+  // Without the selection, the address alone is still worth offering.
+  const selected = await own.clip(tab.id, 'selection').catch(() => undefined);
+  return (
+    selected ?? {
+      url: tab.url,
+      title: tab.title,
+      markdown: '',
+      truncated: false,
+    }
+  );
 }
 
 /**

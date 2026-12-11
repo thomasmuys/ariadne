@@ -71,6 +71,7 @@ function run(): void {
   const quickCapture = setUpQuickCapture({
     windows,
     capture,
+    frontPage: browserTabs.frontPage,
     onShortcutChange: () => appMenu?.rebuild(),
   });
   setUpTheme({ windows, capture });
@@ -89,7 +90,7 @@ function run(): void {
     quickCapture.start();
     appMenu = setUpAppMenu({
       windows,
-      quickCapture: () => capture.show(),
+      quickCapture: quickCapture.show,
       captureKey: quickCapture.accelerator,
     });
     windows.create();

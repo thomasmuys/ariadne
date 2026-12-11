@@ -11,6 +11,8 @@ import { DEFAULT_THEME, type ThemeInput } from './theme-palette.ts';
 
 const WIDTH = 560;
 const HEIGHT = 104;
+/** Tallest the window grows, for the list `>` opens. */
+const MAX_HEIGHT = 420;
 
 /**
  * The small always-on-top window that captures a note or a task from any app,
@@ -21,6 +23,7 @@ const HEIGHT = 104;
  */
 export class CaptureWindow {
   #window: BrowserWindow | null = null;
+  #height = HEIGHT;
   /** The chosen accent and contrast, for the native background. */
   #theme: ThemeInput = DEFAULT_THEME;
 
@@ -35,14 +38,23 @@ export class CaptureWindow {
     );
   }
 
-  /** Opens the window, or hides it when it already has focus. */
-  toggle(): void {
+  /** Whether the window shows and has the keyboard. */
+  isFocused(): boolean {
     const window = this.#window;
-    if (window && !window.isDestroyed() && window.isFocused()) {
-      this.hide();
-      return;
-    }
-    this.show();
+    return !!window && !window.isDestroyed() && window.isFocused();
+  }
+
+  /**
+   * Grows or shrinks the window to `height` pixels of content, within its
+   * bounds, keeping its top where it is.
+   */
+  setHeight(height: number): void {
+    const window = this.#window;
+    if (!Number.isFinite(height) || !window || window.isDestroyed()) return;
+    this.#height = Math.round(Math.min(MAX_HEIGHT, Math.max(HEIGHT, height)));
+    const bounds = window.getBounds();
+    if (bounds.height !== this.#height)
+      window.setBounds({ ...bounds, height: this.#height });
   }
 
   show(): void {
@@ -141,7 +153,7 @@ export class CaptureWindow {
       x: Math.round(workArea.x + (workArea.width - WIDTH) / 2),
       y: Math.round(workArea.y + workArea.height * 0.25),
       width: WIDTH,
-      height: HEIGHT,
+      height: this.#height,
     });
   }
 }

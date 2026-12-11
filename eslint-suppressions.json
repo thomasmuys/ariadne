@@ -12,11 +12,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/capture.ts": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/history-view.ts": {
     "max-lines-per-function": {
       "count": 1

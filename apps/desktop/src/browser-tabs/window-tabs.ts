@@ -244,6 +244,11 @@ export class WindowTabs {
     this.#prompts.answer(id, prompt, answer, source);
   }
 
+  /** Whether the browser shows in the window. */
+  get shown(): boolean {
+    return this.#shown;
+  }
+
   /** Reads the text selected in a tab's page, or its article, for a clip. */
   async clip(id: string, mode: ClipMode): Promise<PageClip> {
     const tab = this.#list.get(id);
