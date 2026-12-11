@@ -68,6 +68,7 @@ Every menu ends with **Inspect**, which opens the developer tools on what you cl
 - **Ctrl+K** finds them too: a bookmark says **Bookmark** and a page you visited says **Visited**. Enter opens it in a new tab, in the profile you last visited it in.
 - **History** at the right of the address bar lists the pages you visited in the current tab's profile, newest first, with when you were there. Type to search it, and click a page to open it in the current tab. **Clear** at the bottom forgets the **Last hour**, the **Last day** or **All** of that profile's history; click twice to confirm.
 - **Bookmarks** next to it lists your bookmarks to search, open or **Remove**.
+- To bring in your bookmarks from Chrome, Edge or a bookmarks file, use **Import bookmarks** in [Settings › Browser](/settings/apps#browser).
 - Each profile keeps its own history, and removing a profile forgets its history. Ariadne keeps 90 days of history. Pages that agents open are never added to it, even in your profile.
 - Bookmarks and history are part of your workspace, so [backups](/use/backups) include them.
 

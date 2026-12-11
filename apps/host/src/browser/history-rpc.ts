@@ -45,6 +45,7 @@ export function browserHistoryFeature({
       'bookmarks.list': ({ query }) => bookmarks.matching(query, MAX_BOOKMARKS),
       'bookmarks.add': ({ url, title }, connection) =>
         bookmarks.add(url, title, connection),
+      'bookmarks.import': ({ bookmarks: found }) => bookmarks.import(found),
       'bookmarks.remove': ({ url }, connection) => ({
         removed: bookmarks.remove(url, connection),
       }),

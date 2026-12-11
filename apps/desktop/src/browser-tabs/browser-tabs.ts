@@ -34,6 +34,7 @@ import { pdfSaver } from './tab-print.ts';
 import { parseDownloadAction } from './downloads.ts';
 import { serveAgents, type AgentWindows } from './agent-tabs.ts';
 import { parseBrowserAction, parseClipRequest } from './browser-state.ts';
+import { handleBookmarkImport } from './bookmark-import-ipc.ts';
 import { handleDefaultBrowser } from './default-browser.ts';
 import {
   setUpExtensions,
@@ -199,6 +200,7 @@ export function setUpBrowserTabs(
   serveAgents(client, agentWindows);
   const openLink = handleOpenLinks(windows, tabsOfWindow);
   handleDefaultBrowser(windows);
+  handleBookmarkImport(windows, client);
   return {
     stepTab: (window, step) => tabs.get(window)?.stepHistory(step) ?? false,
     openLink,
