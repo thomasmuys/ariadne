@@ -33,7 +33,7 @@ import { createLayoutSwitch, storedLayout } from './task-layout-switch.ts';
 import { storedTable } from './task-table.ts';
 import { createTaskTableView } from './task-table-view.ts';
 import { createTasksBoard } from './tasks-board.ts';
-import { sendFields, type TasksContext } from './tasks-context.ts';
+import { followTasks, sendFields, type TasksContext } from './tasks-context.ts';
 import { createTasksEmpty } from './tasks-empty.ts';
 import { createTasksList } from './tasks-list.ts';
 import { createTaskSelection } from './task-selection/task-selection.ts';
@@ -122,7 +122,6 @@ export function createTasksView({
   today = () => localDay(),
   projects = () => [],
 }: TasksViewOptions): TasksView {
-  let refreshTimer: ReturnType<typeof setTimeout> | undefined;
   /** Counts lists asked for, so an older answer never replaces a newer one. */
   let requested = 0;
   /** A redraw asked for while held; it waits so nothing moves under the user. */
@@ -328,6 +327,9 @@ export function createTasksView({
     render();
   }
 
+  // Changes a burst at a time, once this view's own moves have landed.
+  const taskChanges = followTasks(context, () => movesInFlight > 0);
+
   async function refresh(): Promise<void> {
     const ticket = ++requested;
     let listed: Task[];
@@ -338,7 +340,7 @@ export function createTasksView({
     do {
       before = context.changes;
       [listed, listedLabels, listedSprints, listedFields] = await Promise.all([
-        api.call('tasks.list'),
+        taskChanges.load(() => api.call('tasks.list')),
         api.call('taskLabels.list'),
         api.call('sprints.list'),
         api.call('customFields.list'),
@@ -371,10 +373,7 @@ export function createTasksView({
       run(detail.loadMentions());
     }
     if (event.event === 'savedViews.changed') run(loadViews());
-    if (event.event !== 'tasks.changed') return;
-    // A burst of changes needs only one list.
-    clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(() => run(refresh()), 100);
+    if (event.event === 'tasks.changed') taskChanges.add(event.data);
   });
 
   /** Applies a task's fields (not its status) from the host. */

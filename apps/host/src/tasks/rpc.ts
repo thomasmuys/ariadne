@@ -39,18 +39,25 @@ export function taskFeature(
   const time = new TimeEntryStore(db);
   time.follow(tasks);
   tasks.onChange((change) => {
-    const event: HostEvent =
-      change.kind === 'description'
-        ? {
-            type: 'event',
-            event: 'task.updated',
-            data: {
-              id: change.id,
-              update: Buffer.from(change.update).toString('base64'),
-              ...(isAutomated(change.origin) ? { by: 'ai' as const } : {}),
-            },
-          }
-        : { type: 'event', event: 'tasks.changed', data: {} };
+    if (change.kind === 'list') {
+      // Every client, the one that made the change too: its windows share
+      // one connection, and the version must count every change for each.
+      clients.broadcast({
+        type: 'event',
+        event: 'tasks.changed',
+        data: tasks.changes.next(),
+      });
+      return;
+    }
+    const event: HostEvent = {
+      type: 'event',
+      event: 'task.updated',
+      data: {
+        id: change.id,
+        update: Buffer.from(change.update).toString('base64'),
+        ...(isAutomated(change.origin) ? { by: 'ai' as const } : {}),
+      },
+    };
     clients.broadcast(event, (connection) => connection !== change.origin);
   });
   // Every client, the maker too: its other windows show the timer as well.

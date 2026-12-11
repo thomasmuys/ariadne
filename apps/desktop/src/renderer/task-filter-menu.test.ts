@@ -148,7 +148,11 @@ describe('the Filter button', () => {
     const focused = chip(t.root, 'Label: Bug');
     focused.focus();
     t.setLabels([{ ...BUG, name: 'Defect' }]);
-    t.emit({ type: 'event', event: 'tasks.changed', data: {} });
+    t.emit({
+      type: 'event',
+      event: 'tasks.changed',
+      data: { version: 1, trash: false },
+    });
     await refreshed(t);
     expect(chips(t.root)).toEqual(['Priority: Urgent', 'Label: Defect']);
     expect(chip(t.root, 'Label: Defect')).toBe(focused);
@@ -156,7 +160,11 @@ describe('the Filter button', () => {
 
     // The label goes: so does its chip, and the keyboard moves to the one left.
     t.setLabels([]);
-    t.emit({ type: 'event', event: 'tasks.changed', data: {} });
+    t.emit({
+      type: 'event',
+      event: 'tasks.changed',
+      data: { version: 1, trash: false },
+    });
     await refreshed(t);
     expect(chips(t.root)).toEqual(['Priority: Urgent']);
     expect(document.activeElement).toBe(chip(t.root, 'Priority: Urgent'));

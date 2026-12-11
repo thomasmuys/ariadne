@@ -1,4 +1,4 @@
-import type { Task } from '@ariadne/contracts';
+import type { ListChange, ListRows, Task } from '@ariadne/contracts';
 import {
   applyAiUpdate,
   createPageEditor,
@@ -22,6 +22,8 @@ import { $, commandKey, isMac, type Shell } from './shell.ts';
 import type { MountedEditor } from './task-descriptions.ts';
 import { createTaskMenu, type TaskChoice } from './task-menu.ts';
 import { createTasksBlocks } from './tasks-block/tasks-blocks.ts';
+import { followList, withRows } from './list-changes.ts';
+import { boardOrder } from './task-moves.ts';
 import { createPicker } from './picker/picker.ts';
 
 export interface TaskChipsOptions {
@@ -53,6 +55,8 @@ export interface TaskChips {
   loadTasks(): Promise<void>;
   /** Takes a newer list of tasks (from the task view) over any on its way. */
   takeTasks(list: readonly Task[]): void;
+  /** Takes a `tasks.changed` event: what another change did to the tasks. */
+  tasksChanged(change: ListChange<Task>): void;
   /**
    * Shows a task's description in an editor with task chips, which redraw
    * with the tasks until it is destroyed. `options` are the rest of what a
@@ -103,12 +107,27 @@ export function createTaskChips(
     );
   }
 
-  /** Keeps the tasks chips show, and redraws the chips. */
-  function setTasks(list: readonly Task[]): void {
+  /**
+   * Keeps the tasks chips show, and redraws the chips. Given the `rows` that
+   * changed, it updates the lookups for those alone.
+   */
+  function setTasks(list: readonly Task[], rows?: ListRows<Task>): void {
     shell.tasksReady = true;
     shell.taskList = list;
-    tasksById = new Map(list.map((task) => [task.id, task]));
-    tasksByKey = new Map(list.map((task) => [task.key, task]));
+    if (rows) {
+      for (const id of rows.removed) {
+        const task = tasksById.get(id);
+        tasksById.delete(id);
+        if (task) tasksByKey.delete(task.key);
+      }
+      for (const task of rows.changed) {
+        tasksById.set(task.id, task);
+        tasksByKey.set(task.key, task);
+      }
+    } else {
+      tasksById = new Map(list.map((task) => [task.id, task]));
+      tasksByKey = new Map(list.map((task) => [task.key, task]));
+    }
     if (shell.current) refreshTaskMentions(shell.current.editor);
     if (descriptionEditor) refreshTaskMentions(descriptionEditor);
     blocks.refresh();
@@ -122,15 +141,31 @@ export function createTaskChips(
     setTasks(list);
   }
 
+  /**
+   * Applies the tasks changes touched (`tasks.changed`), a burst at a time,
+   * or loads them all again after a change without rows or a missed one.
+   */
+  const taskChanges = followList<Task>(
+    (taken) => {
+      if (!shell.connected) return;
+      if (taken.reload) run(loadTasks());
+      else if (shell.tasksReady)
+        setTasks(withRows(shell.taskList, taken.rows, boardOrder), taken.rows);
+    },
+    { order: boardOrder },
+  );
+
   /** The latest load still on its way, if any. */
   let loading = 0;
 
   async function loadTasks(): Promise<void> {
     const sequence = ++tasksSequence;
     loading = sequence;
-    const list = await api.call('tasks.list').finally(() => {
-      if (loading === sequence) loading = 0;
-    });
+    const list = await taskChanges
+      .load(() => api.call('tasks.list'))
+      .finally(() => {
+        if (loading === sequence) loading = 0;
+      });
     if (sequence !== tasksSequence) return;
     setTasks(list);
     blocks.reloadLabels();
@@ -321,6 +356,7 @@ export function createTaskChips(
     pageOptions: { taskMenu, tasksBlocks: blocks.editor, createPicker },
     loadTasks,
     takeTasks,
+    tasksChanged: (change) => taskChanges.add(change),
     mountDescription(element, doc, label, options) {
       const editor = createPageEditor({
         element,

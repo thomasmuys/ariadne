@@ -26,6 +26,8 @@ import {
 
 const WORDS = ['harbour', 'lantern', 'glacier', 'orchard', 'compass'];
 const SENTENCE = 'the quick brown fox jumps over the lazy dog ';
+/** Tasks the agent moves, one by one, while the user types in a page. */
+const AGENT_MOVES = 100;
 
 /** Types all of `word` but its last letter, then times that letter. */
 async function lastLetter(window, word, measure) {
@@ -325,11 +327,12 @@ async function agentChanges({ window, report, agent }, seeded) {
         .filter((t) => !t.parentId)
         .slice(0, 40);
       await recordKeys(window);
-      let typed = false;
-      const typingDone = window.keyboard
-        .type(SENTENCE, { delay: 40 })
-        .then(() => (typed = true));
-      for (let at = 0; !typed; at++) {
+      // Keeps typing until the agent has made all its moves (#703).
+      let moving = true;
+      const typingDone = (async () => {
+        while (moving) await window.keyboard.type(SENTENCE, { delay: 40 });
+      })();
+      for (let at = 0; at < AGENT_MOVES; at++) {
         const task = tasks[at % tasks.length];
         await agent.call('tasks.move', {
           id: task.id,
@@ -338,10 +341,11 @@ async function agentChanges({ window, report, agent }, seeded) {
         });
         await window.waitForTimeout(100);
       }
+      moving = false;
       await typingDone;
       report.frames(
         'typing.whileAgent',
-        'typing in a page while an agent moves tasks',
+        `typing in a page while an agent moves ${AGENT_MOVES} tasks`,
         await recordedKeys(window),
         BUDGETS.typing,
       );

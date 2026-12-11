@@ -109,7 +109,11 @@ describe('board', () => {
       ...((await t.api.call('tasks.list')) as Task[]),
       task('New', 'doing', 0),
     ]);
-    t.emit({ type: 'event', event: 'tasks.changed', data: {} });
+    t.emit({
+      type: 'event',
+      event: 'tasks.changed',
+      data: { version: 1, trash: false },
+    });
     await vi.advanceTimersByTimeAsync(150);
     // The dragged card is still the same element.
     expect(card.isConnected).toBe(true);
@@ -242,7 +246,11 @@ describe('board', () => {
       ...((await t.api.call('tasks.list')) as Task[]),
       task('New', 'doing', 0),
     ]);
-    t.emit({ type: 'event', event: 'tasks.changed', data: {} });
+    t.emit({
+      type: 'event',
+      event: 'tasks.changed',
+      data: { version: 1, trash: false },
+    });
     await vi.advanceTimersByTimeAsync(150);
     // The card is gone before its dragend: the document still hears it.
     card.remove();
@@ -364,7 +372,11 @@ describe('board', () => {
     const t = setup([a], new Map([[LAYOUT_KEY, 'board']]));
     await t.view.show();
     t.setTasks([{ ...a, status: 'done' }]);
-    t.emit({ type: 'event', event: 'tasks.changed', data: {} });
+    t.emit({
+      type: 'event',
+      event: 'tasks.changed',
+      data: { version: 1, trash: false },
+    });
     await vi.advanceTimersByTimeAsync(150);
     expect(t.cards('todo')).toEqual([]);
     expect(t.cards('done')).toEqual(['A']);

@@ -15,6 +15,7 @@ import { eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import * as Y from 'yjs';
 import type { WorkspaceDb } from '../db/index.ts';
+import type { ListChanges } from '../list-changes.ts';
 import { taskDocs, taskLabels, tasks } from '../db/schema.ts';
 import {
   changeLabel,
@@ -40,6 +41,7 @@ import { TaskTrash } from './trash.ts';
 import { TaskSearch, type TaskSearchScope } from './search.ts';
 import { writeValues } from './store/field-values.ts';
 import { replaceLinks, setBlock } from './store/blocks.ts';
+import { taskListChanges } from './store/changes.ts';
 import { loadAround, loadTasks } from './store/load.ts';
 import { openRepeating, repeatFinished } from './store/repeat.ts';
 import { hasDueReminders, takeDueReminders } from './store/reminders.ts';
@@ -121,9 +123,12 @@ export class TaskStore {
   /** Deleted tasks, until restored or deleted for good. */
   readonly trash: TaskTrash;
   #search: TaskSearch;
+  /** Which tasks each list change touched, for `tasks.changed`. */
+  readonly changes: ListChanges<Task>;
 
   constructor(db: WorkspaceDb) {
     this.#db = db;
+    this.changes = taskListChanges(db);
     const changed = (origin: unknown) => this.#emit({ kind: 'list', origin });
     this.sprints = new SprintStore(db, changed);
     this.fields = new CustomFieldStore(db, changed);

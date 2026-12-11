@@ -92,11 +92,14 @@ export function createPageLinks(
     if (choice.kind === 'page') {
       page = choice.page;
     } else if (choice.kind === 'create') {
-      page = await api.call('pages.create', {
+      const created = await api.call('pages.create', {
         parentId: null,
         title: choice.title,
       });
-      shell.pages.push(page);
+      page = created;
+      // The host's change event may have listed it already.
+      if (!shell.pages.some((p) => p.id === created.id))
+        shell.pages.push(created);
       shell.renderTree();
       empty.hidden = true;
     }

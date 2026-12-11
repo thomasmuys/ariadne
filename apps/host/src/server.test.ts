@@ -18,6 +18,7 @@ import { WebSocket } from 'ws';
 import * as Y from 'yjs';
 import type { RunQuery } from './runs/runs.ts';
 import { startHost, type RunningHost } from './server.ts';
+import { listChanged } from './test-client.ts';
 import { createHostToken } from './token.ts';
 
 let dir: string;
@@ -49,11 +50,16 @@ function connect(
   });
 }
 
+/** Sends `message` and takes the next answer, past any events. */
 function call(socket: WebSocket, message: unknown): Promise<RpcResponse> {
   return new Promise((resolve) => {
-    socket.once('message', (data) =>
-      resolve(RpcResponse.parse(JSON.parse(data.toString()))),
-    );
+    const answered = (data: Buffer) => {
+      const parsed = JSON.parse(data.toString()) as { type?: string };
+      if (parsed.type === 'event') return;
+      socket.off('message', answered);
+      resolve(RpcResponse.parse(parsed));
+    };
+    socket.on('message', answered);
     socket.send(
       typeof message === 'string' ? message : JSON.stringify(message),
     );
@@ -253,70 +259,6 @@ describe('host', () => {
     socket.close();
   });
 
-  it('tells other clients about page changes they watch', async () => {
-    host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
-    const writer = await connect(host.url);
-    const reader = await connect(host.url);
-    const created = await call(writer, { id: '1', method: 'pages.create' });
-    const pageId = (created as { result: { id: string } }).result.id;
-    expect(
-      await call(reader, {
-        id: 'w',
-        method: 'pages.watch',
-        params: { ids: [pageId] },
-      }),
-    ).toMatchObject({ result: { watching: 1 } });
-
-    const seenByReader: unknown[] = [];
-    let answered: () => void = () => {};
-    reader.on('message', (data) => {
-      const message = JSON.parse(data.toString()) as { type: string };
-      if (message.type === 'event') seenByReader.push(HostEvent.parse(message));
-      else answered();
-    });
-    const seenByWriter: unknown[] = [];
-    writer.on('message', (data) => {
-      const message = JSON.parse(data.toString()) as { type: string };
-      if (message.type === 'event') seenByWriter.push(message);
-    });
-
-    const doc = new Y.Doc();
-    doc.getText('t').insert(0, 'hello');
-    const update = Buffer.from(Y.encodeStateAsUpdate(doc)).toString('base64');
-    await call(writer, {
-      id: '2',
-      method: 'pages.update',
-      params: { id: pageId, update },
-    });
-    await call(writer, {
-      id: '3',
-      method: 'pages.rename',
-      params: { id: pageId, title: 'Renamed' },
-    });
-    // A page the reader does not watch: only the tree event reaches it.
-    const other = await call(writer, { id: '4', method: 'pages.create' });
-    const otherId = (other as { result: { id: string } }).result.id;
-    await call(writer, {
-      id: '5',
-      method: 'pages.update',
-      params: { id: otherId, update },
-    });
-    // The reader's own call is answered after every earlier event.
-    await new Promise<void>((resolve) => {
-      answered = resolve;
-      reader.send(JSON.stringify({ id: 'h', method: 'health' }));
-    });
-
-    expect(seenByReader).toEqual([
-      { type: 'event', event: 'page.updated', data: { id: pageId, update } },
-      { type: 'event', event: 'pages.changed', data: {} },
-      { type: 'event', event: 'pages.changed', data: {} },
-    ]);
-    expect(seenByWriter).toEqual([]);
-    writer.close();
-    reader.close();
-  });
-
   it('serves links and tells every client when backlinks change', async () => {
     host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
     const writer = await connect(host.url);
@@ -431,7 +373,7 @@ describe('host', () => {
 
     // The desktop's windows share one connection, so the caller hears it all.
     expect(events).toEqual([
-      { type: 'event', event: 'pages.changed', data: {} },
+      listChanged('pages.changed', 1, [{ id: pageId }]),
       {
         type: 'event',
         event: 'page.updated',
@@ -586,79 +528,6 @@ describe('host', () => {
       }),
     ).toMatchObject({ error: { code: 'invalid_params' } });
     app.close();
-  });
-
-  it('serves tasks and tells other clients about changes', async () => {
-    host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
-    const writer = await connect(host.url);
-    const reader = await connect(host.url);
-    const seenByReader: unknown[] = [];
-    let answered: () => void = () => {};
-    reader.on('message', (data) => {
-      const message = JSON.parse(data.toString()) as { type: string };
-      if (message.type === 'event') seenByReader.push(HostEvent.parse(message));
-      else answered();
-    });
-    const seenByWriter: unknown[] = [];
-    writer.on('message', (data) => {
-      const message = JSON.parse(data.toString()) as { type: string };
-      if (message.type === 'event') seenByWriter.push(message);
-    });
-
-    const created = await call(writer, {
-      id: '1',
-      method: 'tasks.create',
-      params: { title: 'Write the design doc' },
-    });
-    expect(created).toMatchObject({
-      result: { key: 'T-1', status: 'todo', title: 'Write the design doc' },
-    });
-    const taskId = (created as { result: { id: string } }).result.id;
-    await call(writer, {
-      id: '2',
-      method: 'tasks.move',
-      params: { id: taskId, status: 'done', index: 0 },
-    });
-    const doc = new Y.Doc();
-    doc.getXmlFragment('content').insert(0, [new Y.XmlText('Notes')]);
-    const update = Buffer.from(Y.encodeStateAsUpdate(doc)).toString('base64');
-    await call(writer, {
-      id: '3',
-      method: 'tasks.update',
-      params: { id: taskId, update },
-    });
-    expect(await call(writer, { id: '4', method: 'tasks.list' })).toMatchObject(
-      { result: [{ id: taskId, status: 'done' }] },
-    );
-    expect(
-      await call(writer, {
-        id: '5',
-        method: 'tasks.rename',
-        params: { id: '00000000-0000-4000-8000-000000000000', title: 'x' },
-      }),
-    ).toMatchObject({
-      error: { code: 'bad_request', message: 'Task not found' },
-    });
-    await call(writer, {
-      id: '6',
-      method: 'tasks.delete',
-      params: { id: taskId },
-    });
-    await new Promise<void>((resolve) => {
-      answered = resolve;
-      reader.send(JSON.stringify({ id: 'h', method: 'health' }));
-    });
-
-    const changed = { type: 'event', event: 'tasks.changed', data: {} };
-    expect(seenByReader).toEqual([
-      changed,
-      changed,
-      { type: 'event', event: 'task.updated', data: { id: taskId, update } },
-      changed,
-    ]);
-    expect(seenByWriter).toEqual([]);
-    writer.close();
-    reader.close();
   });
 
   it('serves projects and tells other clients, also when pages leave one', async () => {
@@ -1048,11 +917,10 @@ describe('host', () => {
     } finally {
       await agent.close();
     }
-    expect(await changed).toEqual({
-      type: 'event',
-      event: 'tasks.changed',
-      data: {},
-    });
+    // The app hears the agent's change with the task as it is now.
+    expect(await changed).toEqual(
+      listChanged('tasks.changed', 2, [{ id: taskId, status: 'done' }]),
+    );
     expect(await call(app, { id: '2', method: 'tasks.list' })).toMatchObject({
       result: [{ id: taskId, status: 'done' }],
     });

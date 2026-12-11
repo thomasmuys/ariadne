@@ -164,8 +164,6 @@ followIdentities(api, showError);
 
 // ── Changes made elsewhere ─────────────────────────────────────────────────
 
-let refreshTimer: ReturnType<typeof setTimeout> | undefined;
-let tasksTimer: ReturnType<typeof setTimeout> | undefined;
 let projectsTimer: ReturnType<typeof setTimeout> | undefined;
 
 api.onHostEvent((event) => {
@@ -179,10 +177,7 @@ api.onHostEvent((event) => {
   }
   if (event.event === 'tasks.changed') {
     // Task chips show each task's current title and status.
-    clearTimeout(tasksTimer);
-    tasksTimer = setTimeout(() => {
-      if (shell.connected) run(chips.loadTasks());
-    }, 100);
+    chips.tasksChanged(event.data);
     return;
   }
   if (event.event === 'comments.changed') {
@@ -196,11 +191,7 @@ api.onHostEvent((event) => {
     return;
   }
   if (event.event === 'pages.changed') {
-    // A burst of moves or renames needs only one list.
-    clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(() => {
-      if (shell.connected) run(sidebar.refresh());
-    }, 100);
+    sidebar.pagesChanged(event.data);
     return;
   }
   if (event.event !== 'page.updated') return;
