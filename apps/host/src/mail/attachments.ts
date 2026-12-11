@@ -1,6 +1,7 @@
 import {
   attachmentFits,
   MAX_MAIL_ATTACHMENT_BYTES,
+  MAX_MAIL_ATTACHMENTS,
   PAGE_CONTENT_FIELD,
   type MailAttachmentRef,
   type StoredFile,
@@ -96,6 +97,51 @@ export class MailAttachments {
     return stored;
   }
 
+  /**
+   * Every file a message carries, fetched for a forward: as many bytes as
+   * one attachment may have, all together, or none at all.
+   */
+  all(id: number): Promise<AttachmentFile[]> {
+    const row = this.#store.find(id);
+    const at = row && this.#store.where(row);
+    if (!at) return Promise.reject(new RpcError('bad_request', GONE));
+    return this.#mail.act(async (session, current) => {
+      const structure = await session.structure(at);
+      if (!structure) throw new RpcError('bad_request', GONE);
+      const parts = listedParts(structure);
+      // The list stops at the most the reader shows: forwarding only those
+      // would drop the rest without a word.
+      if (parts.length >= MAX_MAIL_ATTACHMENTS)
+        throw new RpcError(
+          'bad_request',
+          `The message has ${MAX_MAIL_ATTACHMENTS} files or more, more than Ariadne forwards.`,
+        );
+      const files: AttachmentFile[] = [];
+      // One part at a time, each bounded by what is left of the budget,
+      // so a message whose listed sizes lie can't make the host hold more.
+      let left = MAX_PART_BYTES;
+      for (const part of parts) {
+        if (part.encodedSize > left) throw tooLargeTogether();
+        const sections = await session.sections(at, [
+          { section: part.section, start: 0, length: left + 1 },
+        ]);
+        const raw = sections?.get(part.section);
+        if (!raw) throw new RpcError('bad_request', GONE);
+        if (raw.length > left) throw tooLargeTogether();
+        left -= raw.length;
+        files.push({
+          name: part.name,
+          content: decodePart(part.encoding, raw),
+        });
+      }
+      const size = files.reduce((sum, file) => sum + file.content.length, 0);
+      if (size > MAX_MAIL_ATTACHMENT_BYTES) throw tooLargeTogether();
+      if (!current())
+        throw new RpcError('bad_request', 'The mail account changed.');
+      return files;
+    });
+  }
+
   /** Forgets the kept attachments: the account went, or the host stops. */
   close(): void {
     clearTimeout(this.#drop);
@@ -184,6 +230,13 @@ export class MailAttachments {
       return { name: part.name, content };
     });
   }
+}
+
+function tooLargeTogether(): RpcError {
+  return new RpcError(
+    'bad_request',
+    `The message’s files are larger than ${MAX_MAIL_ATTACHMENT_BYTES / 1024 / 1024} MB together, the most Ariadne forwards.`,
+  );
 }
 
 function tooLarge(name: string): RpcError {

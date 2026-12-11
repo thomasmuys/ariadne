@@ -1,15 +1,33 @@
-import type { MailAddress, MailSignIn, SmtpServer } from '@ariadne/contracts';
+import {
+  allRecipients,
+  type MailAddress,
+  type MailSignIn,
+  type SmtpServer,
+} from '@ariadne/contracts';
 import { createTransport } from 'nodemailer';
 import { RpcError } from '../rpc.ts';
 import { isLoopback } from './imap.ts';
 
-/** A reply or a new mail on its way out. */
+/** A file a forward carries along. */
+export interface OutgoingFile {
+  name: string;
+  content: Buffer;
+}
+
+/** A reply, forward or new mail on its way out. */
 export interface OutgoingMail {
   from: string;
-  /** Everyone it goes to; nobody else, whatever the text says. */
+  /**
+   * Everyone it goes to, nobody else, whatever the text says. Bcc goes in
+   * the envelope only, never in the headers the others get.
+   */
   to: MailAddress[];
+  cc: MailAddress[];
+  bcc: MailAddress[];
   subject: string;
   text: string;
+  /** Files sent along; a forward's are the message's own. */
+  files: OutgoingFile[];
   /** The Message-ID of the message it answers, for a reply that had one. */
   inReplyTo: string | undefined;
   references: string[];
@@ -61,16 +79,31 @@ export const sendWithSmtp: SendMail = async ({
   });
   // Errors also reject `sendMail`; without a listener one would crash the host.
   transport.on('error', () => undefined);
+  const named = (list: MailAddress[]) =>
+    list.map(({ name, address }) => ({ name, address }));
   try {
     await transport.sendMail({
       from: mail.from,
-      to: mail.to.map(({ name, address }) => ({ name, address })),
+      to: named(mail.to),
+      ...(mail.cc.length > 0 ? { cc: named(mail.cc) } : {}),
       subject: mail.subject,
       text: mail.text,
       ...(mail.inReplyTo ? { inReplyTo: mail.inReplyTo } : {}),
       ...(mail.references.length > 0 ? { references: mail.references } : {}),
-      // Only the given recipients: never addresses found in the text.
-      envelope: { from: mail.from, to: mail.to.map((to) => to.address) },
+      ...(mail.files.length > 0
+        ? {
+            attachments: mail.files.map(({ name, content }) => ({
+              filename: name,
+              content,
+            })),
+          }
+        : {}),
+      // Only the given recipients, Bcc among them: never addresses found
+      // in the text. Bcc is left out of the headers by not naming it there.
+      envelope: {
+        from: mail.from,
+        to: allRecipients(mail).map((to) => to.address),
+      },
     });
   } catch (error) {
     throw smtpError(error, server.host, signIn);
@@ -95,6 +128,11 @@ function smtpError(error: unknown, host: string, signIn: MailSignIn): RpcError {
     return new RpcError(
       'bad_request',
       `${host} refused to send to that address.`,
+    );
+  if (details.responseCode === 552)
+    return new RpcError(
+      'bad_request',
+      `${host} refused the mail as too large. Forward fewer or smaller files.`,
     );
   if (
     details.code === 'ETLS' ||

@@ -1,4 +1,5 @@
 import {
+  MailReplyHead,
   MailSignIn,
   type MailAccount,
   type MailConversationMessage,
@@ -41,10 +42,13 @@ export type NewMessage = Pick<
 };
 
 /** A stored message: its list row, server UID, draft and when it was answered. */
-export type StoredMessage = MailConversationMessage & {
+export type StoredMessage = Omit<MailConversationMessage, 'drafted'> & {
   uid: number;
   draft: string | null;
+  /** The draft's kind and fields; null for a plain reply to the sender. */
+  draftHead: MailReplyHead | null;
   repliedAt: string | null;
+  forwardedAt: string | null;
 };
 
 /** Where a stored message is on the server: its folder's path and UID. */
@@ -235,10 +239,16 @@ export class MailStore {
       .run();
   }
 
-  setDraft(id: number, draft: string | null): void {
+  /**
+   * Keeps the draft's text, and its kind and fields when given; a null
+   * draft drops both.
+   */
+  setDraft(id: number, draft: string | null, head?: MailReplyHead): void {
+    const draftHead =
+      draft === null ? null : head && JSON.stringify(MailReplyHead.parse(head));
     this.#db
       .update(mailMessages)
-      .set({ draft })
+      .set({ draft, ...(draftHead === undefined ? {} : { draftHead }) })
       .where(eq(mailMessages.id, id))
       .run();
   }
@@ -247,7 +257,16 @@ export class MailStore {
   markReplied(id: number, at: string): void {
     this.#db
       .update(mailMessages)
-      .set({ draft: null, repliedAt: at })
+      .set({ draft: null, draftHead: null, repliedAt: at })
+      .where(eq(mailMessages.id, id))
+      .run();
+  }
+
+  /** The forward went out: the draft goes. */
+  markForwarded(id: number, at: string): void {
+    this.#db
+      .update(mailMessages)
+      .set({ draft: null, draftHead: null, forwardedAt: at })
       .where(eq(mailMessages.id, id))
       .run();
   }
@@ -517,6 +536,19 @@ function toStored(row: MessageRow): StoredMessage {
     recipients: row.recipients,
     uid: row.uid,
     draft: row.draft,
+    draftHead: row.draft === null ? null : headOf(row.draftHead),
     repliedAt: row.repliedAt,
+    forwardedAt: row.forwardedAt,
   };
+}
+
+/** A stored draft head, or null when there is none or it no longer reads. */
+function headOf(json: string | null): MailReplyHead | null {
+  if (json === null) return null;
+  try {
+    return MailReplyHead.safeParse(JSON.parse(json)).data ?? null;
+  } catch {
+    // Written by this store as JSON; a broken one counts as none.
+    return null;
+  }
 }

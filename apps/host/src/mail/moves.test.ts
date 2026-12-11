@@ -10,7 +10,7 @@ import {
 } from './imap-stand-in.ts';
 import { Mail } from './mail.ts';
 import { MailMoves, UNDO_FOR_MS } from './moves.ts';
-import { sendWithSmtp } from './smtp.ts';
+import { MailStore } from './store.ts';
 
 const USER = 'me@example.com';
 const PASSWORD = 'app pass 1';
@@ -44,7 +44,6 @@ async function setUp(
     db: database.db,
     tasks: new TaskStore(database.db),
     open: openImapSession,
-    send: sendWithSmtp,
     changed: () => (changes += 1),
   });
   clock = 1_000_000;
@@ -80,7 +79,13 @@ describe('MailMoves', () => {
     await setUp();
     const id = idOf('Older');
     await mail.get(id);
-    mail.saveDraft(id, 'Half a reply');
+    const store = new MailStore(database.db);
+    store.setDraft(id, 'Half a reply', {
+      kind: 'replyAll',
+      to: 'ann@example.com',
+      cc: 'bo@example.com',
+      bcc: '',
+    });
 
     expect(await moves.move(id, 'archive')).toEqual({
       folder: 'Archive',
@@ -98,7 +103,10 @@ describe('MailMoves', () => {
     expect(await moves.undo(id)).toEqual({ id });
     expect(subjects()).toEqual(['Newer', 'Older']);
     expect(subjects('Archive')).toEqual([]);
-    expect(mail.reply(id).draft).toBe('Half a reply');
+    expect(store.find(id)).toMatchObject({
+      draft: 'Half a reply',
+      draftHead: { kind: 'replyAll', cc: 'bo@example.com' },
+    });
     // A check keeps it under its new UID, which sorts it first on the same date.
     await mail.sync();
     expect(mail.list().map((m) => m.subject)).toEqual(['Older', 'Newer']);

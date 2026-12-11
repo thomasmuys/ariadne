@@ -9,7 +9,6 @@ import { MailAttachments } from './attachments.ts';
 import { openImapSession } from './imap.ts';
 import { startImapStandIn, type ImapStandIn } from './imap-stand-in.ts';
 import { Mail } from './mail.ts';
-import { sendWithSmtp } from './smtp.ts';
 
 const USER = 'me@example.com';
 const PASSWORD = 'app pass 1';
@@ -81,7 +80,6 @@ async function setUp(raw = withFiles('Files'), noStructure = false) {
     db: database.db,
     tasks: new TaskStore(database.db),
     open: openImapSession,
-    send: sendWithSmtp,
     changed: () => undefined,
   });
   pages = new PageStore(database.db);

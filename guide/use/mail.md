@@ -1,6 +1,6 @@
 # Mail
 
-**Mail** reads one inbox as conversations, sorts it with AI, drafts replies and sends new mail. Choose **Mail** in the sidebar.
+**Mail** reads one inbox as conversations, sorts it with AI, drafts replies, replies to everyone, forwards mail with its files and sends new mail. Choose **Mail** in the sidebar.
 
 ## Connect an account
 
@@ -45,19 +45,35 @@ Each acts on the whole conversation: every message of it in your inbox. Each cha
 
 The buttons sit above the open conversation. The keys work on the conversation you are reading, or on the row you moved to with ↑ and ↓. After archiving or deleting, the next conversation takes its place. A notice under the list says how many messages moved and offers **Undo** for a few seconds, which puts them back in the inbox with their triage labels and drafts. You can also run **Archive conversation**, **Delete conversation** and **Mark conversation unread** from Ctrl+K.
 
-## Triage and reply
+## Triage
 
 - **Triage** sorts unread mail into **Needs reply**, **FYI** and **Newsletter**, each with a one-line summary, and leaves it unread.
-- **Reply** and **Draft reply** above a conversation answer its newest message in your inbox. **Draft reply** writes a reply you can edit. **Send**, then **Send now?**, sends it, and the conversation shows **Replied**.
 - **Make task**, on each open message, turns that message into a task with its subject as the title and the sender and text in its description.
+
+## Reply, reply all and forward
+
+Each open message has **Reply**, **Reply all** and **Forward**. A form opens under the conversation:
+
+- **Reply** (R) answers the sender, or the address the message asks replies to go to.
+- **Reply all** (A) answers the sender and everyone in **To** and **Cc**, except you.
+- **Forward** (F) sends the message on with its files. **To** starts empty, and a forward can go without words of your own.
+
+The keys answer the message you moved to, or else the newest message in your inbox; you can also run **Reply**, **Reply all** and **Forward** from Ctrl+K. Pressing another of the three on the same message switches the form and keeps what you wrote. Replying to one of your own messages from **Sent** answers the people it went to.
+
+The form has **To**, **Cc** and **Bcc**, which suggest people as you type, like a new mail. **Cc** and **Bcc** are buttons beside **To** until you need them. People in **Bcc** get the mail without the others seeing them. **Draft reply**, in the form or above the conversation, has AI write a reply you can edit.
+
+What you type is saved as a draft with the message, also who it goes to, and comes back when you open the conversation again, even after closing Ariadne. **Send**, then **Send now?**, sends it to the addresses in the form and nobody else. A reply quotes the message under your words; a forward puts the whole message, with who sent it and when, under them. The message then notes that you replied or forwarded it from Ariadne. **Discard**, pressed twice, drops the draft. Each message keeps one draft, a reply or a forward.
+
+![A reply to all with To, Cc and Bcc filled in under the message](/shots/mail-reply-all.png)
 
 ## Write a new mail
 
 Press **New mail** above the inbox, or run **New mail** from Ctrl+K. A form takes the place of the open message:
 
 - **To**: type two letters of a name or address and Ariadne suggests people you have mail from. Use ↓ and Enter, or click, to pick one. Separate several addresses with commas.
+- **Cc** and **Bcc**: press them beside **To** to add people who get a copy. Those in **Bcc** stay hidden from the others.
 - **Subject** and **Message**: plain text.
 
-**Send**, then **Send now?**, sends it to the addresses in **To** and nobody else; the header then says who it went to. **Discard**, pressed twice, clears the form. If you open a message before sending, what you typed stays: press **New mail** to get back to it. It is kept until you close Ariadne.
+**Send**, then **Send now?**, sends it to the addresses in **To**, **Cc** and **Bcc** and nobody else; the header then says who it went to. **Discard**, pressed twice, clears the form. If you open a message before sending, what you typed stays: press **New mail** to get back to it. It is kept until you close Ariadne.
 
 Triage and drafts use the AI model of the chosen project, or the default in [Settings › AI](/settings/ai).

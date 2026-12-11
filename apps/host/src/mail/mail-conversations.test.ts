@@ -41,7 +41,6 @@ async function connect(): Promise<void> {
     db: database.db,
     tasks: new TaskStore(database.db),
     open: openImapSession,
-    send: () => Promise.resolve(),
     changed: () => undefined,
   });
   moves = new MailMoves({ db: database.db, mail });

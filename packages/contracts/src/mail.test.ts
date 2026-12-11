@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
   MailNew,
+  MailReplySend,
   isMailAddress,
+  messageIdFromLink,
+  messageLinkHref,
+} from './mail.ts';
+import {
   mailFromUrl,
   mailLinkTarget,
   mailLinkUrl,
   mailUrl,
-  messageIdFromLink,
-  messageLinkHref,
-} from './mail.ts';
+} from './mail-urls.ts';
 
 describe('mail URLs', () => {
   it('reads back a message address with and without images', () => {
@@ -108,10 +111,54 @@ describe('new mail', () => {
   });
 
   it('needs an address and some text', () => {
-    const ok = { to: ['ann@example.com'], subject: '', text: 'Hi' };
+    const ok = {
+      to: ['ann@example.com'],
+      cc: [],
+      bcc: [],
+      subject: '',
+      text: 'Hi',
+    };
     expect(MailNew.safeParse(ok).success).toBe(true);
     expect(MailNew.safeParse({ ...ok, to: [] }).success).toBe(false);
     expect(MailNew.safeParse({ ...ok, to: ['nope'] }).success).toBe(false);
+    expect(MailNew.safeParse({ ...ok, cc: ['nope'] }).success).toBe(false);
     expect(MailNew.safeParse({ ...ok, text: '  ' }).success).toBe(false);
+    // Only Bcc is still someone to send to.
+    expect(
+      MailNew.safeParse({ ...ok, to: [], bcc: ['bo@example.com'] }).success,
+    ).toBe(true);
+  });
+
+  it('counts To, Cc and Bcc together against the cap', () => {
+    const many = (prefix: string, count: number) =>
+      Array.from({ length: count }, (_, at) => `${prefix}${at}@example.com`);
+    const send = {
+      id: 1,
+      kind: 'replyAll' as const,
+      to: many('to', 30),
+      cc: many('cc', 20),
+      bcc: [],
+      text: 'Hi',
+    };
+    expect(MailReplySend.safeParse(send).success).toBe(true);
+    expect(
+      MailReplySend.safeParse({ ...send, bcc: ['one@example.com'] }).success,
+    ).toBe(false);
+  });
+
+  it('lets a forward go without words, but not a reply', () => {
+    const send = {
+      id: 1,
+      to: ['ann@example.com'],
+      cc: [],
+      bcc: [],
+      text: ' ',
+    };
+    expect(MailReplySend.safeParse({ ...send, kind: 'forward' }).success).toBe(
+      true,
+    );
+    expect(MailReplySend.safeParse({ ...send, kind: 'reply' }).success).toBe(
+      false,
+    );
   });
 });

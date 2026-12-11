@@ -87,6 +87,13 @@ export const TIPS: readonly Tip[] = [
     guide: { page: 'use/mail', anchor: 'archive-delete-and-mark-unread' },
   },
   {
+    id: 'mail-reply-keys',
+    when: { action: 'mail-reply-button-used', count: 3 },
+    learnedBy: 'mail-reply-key-used',
+    text: 'In Mail, press R to reply, A to reply all and F to forward.',
+    guide: { page: 'use/mail', anchor: 'reply-reply-all-and-forward' },
+  },
+  {
     id: 'change-many-tasks',
     when: { action: 'task-field-set', count: 8 },
     learnedBy: 'tasks-selected',

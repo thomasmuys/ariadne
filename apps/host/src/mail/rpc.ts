@@ -8,6 +8,7 @@ import { MailAttachments } from './attachments.ts';
 import { openImapSession } from './imap.ts';
 import { Mail } from './mail.ts';
 import { MailMoves } from './moves.ts';
+import { MailOutbox } from './outbox.ts';
 import { sendWithSmtp } from './smtp.ts';
 
 type MailMethod = Extract<RpcMethodName, `mail.${string}`>;
@@ -34,7 +35,6 @@ export function mailFeature({
     db,
     tasks: workspace.tasks,
     open: openImapSession,
-    send: sendWithSmtp,
     changed,
   });
   const moves = new MailMoves({ db, mail });
@@ -43,6 +43,12 @@ export function mailFeature({
     mail,
     files: workspace.files,
     pages: workspace.pages,
+  });
+  const outbox = new MailOutbox({
+    db,
+    mail,
+    send: sendWithSmtp,
+    files: (id) => attachments.all(id),
   });
   const assistant = new MailAssistant({
     db,
@@ -64,14 +70,21 @@ export function mailFeature({
       'mail.status': () => mail.status(),
       'mail.list': () => mail.list(),
       'mail.search': (asked) => mail.search(asked),
-      'mail.get': ({ id }) => mail.get(id),
+      'mail.get': async ({ id }) => {
+        const message = await mail.get(id);
+        return { ...message, reply: await outbox.current(id) };
+      },
       'mail.conversation': ({ id }) => mail.conversation(id),
       'mail.sync': () => mail.sync(),
       'mail.triage': ({ ai }) => assistant.triage(ai),
       'mail.writeDraft': ({ id, ai }) => assistant.writeDraft(id, ai),
-      'mail.saveDraft': ({ id, draft }) => mail.saveDraft(id, draft),
-      'mail.send': ({ id, text }) => mail.send(id, text),
-      'mail.sendNew': (draft) => mail.sendNew(draft),
+      'mail.reply': ({ id, kind }) => outbox.reply(id, kind),
+      'mail.saveDraft': ({ id, draft, head }) => {
+        outbox.saveDraft(id, draft, head);
+        return null;
+      },
+      'mail.send': (asked) => outbox.send(asked),
+      'mail.sendNew': (draft) => outbox.sendNew(draft),
       'mail.makeTask': ({ id }) => mail.makeTask(id),
       'mail.move': ({ id, to }) => moves.move(id, to),
       'mail.undoMove': ({ id }) => moves.undo(id),

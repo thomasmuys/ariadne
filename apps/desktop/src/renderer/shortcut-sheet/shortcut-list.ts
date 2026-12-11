@@ -272,9 +272,15 @@ const CALENDAR: readonly ShortcutEntry[] = [
   press('On a task: move it a week', 'Alt-ArrowUp', 'Alt-ArrowDown'),
 ];
 
-/** Listened for in the Mail view (`MAIL_KEYS` in mail/message-moves.ts). */
+/**
+ * Listened for in the Mail view (`MAIL_KEYS` in mail/message-moves.ts and
+ * `REPLY_KEYS` in mail/reply-keys.ts).
+ */
 const MAIL: readonly ShortcutEntry[] = [
   press('Next or previous conversation', 'ArrowUp', 'ArrowDown'),
+  press('Reply to the message', 'r'),
+  press('Reply to everyone on the message', 'a'),
+  press('Forward the message', 'f'),
   press('Archive the conversation', 'e'),
   press('Delete the conversation (moves it to Trash)', 'Delete'),
   press('Mark the conversation unread', 'u'),

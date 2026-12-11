@@ -63,8 +63,15 @@ export const mailMessages = sqliteTable(
     summary: text('summary'),
     /** The reply draft the user is writing; null for none. */
     draft: text('draft'),
+    /**
+     * The draft's `MailReplyHead` as JSON: reply, reply all or forward, and
+     * its To, Cc and Bcc as typed. Null for a plain reply to the sender.
+     */
+    draftHead: text('draft_head'),
     /** When a reply was sent from Ariadne. */
     repliedAt: text('replied_at'),
+    /** When it was forwarded from Ariadne. */
+    forwardedAt: text('forwarded_at'),
     /**
      * The Message-ID header, which pages link by; '' when the message has
      * none, null until its headers are read again (kept from before links).

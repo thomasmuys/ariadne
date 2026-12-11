@@ -19,6 +19,10 @@ export type TipAction =
   | 'mail-button-used'
   /** The same with E, Delete or U. */
   | 'mail-key-used'
+  /** A reply, reply to all or forward started with its button. */
+  | 'mail-reply-button-used'
+  /** The same with R, A or F. */
+  | 'mail-reply-key-used'
   /** One task's priority, due date or other field set from its own control. */
   | 'task-field-set'
   /** Two or more tasks selected for a change to all of them. */

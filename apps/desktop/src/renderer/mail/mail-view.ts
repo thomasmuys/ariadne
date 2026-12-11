@@ -2,13 +2,14 @@ import type {
   AiChoice,
   Page,
   MailConversationSummary,
+  MailReplyKind,
   MailStatus,
   MailTriageResult,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { errorText } from '../error-text.ts';
 import { pastAddresses } from './address-book.ts';
-import { recipientsPhrase } from './compose-box.ts';
+import { recipientsPhrase } from './recipient-fields.ts';
 import { clipTargets } from '../browser/clip-targets.ts';
 import type { AttachmentActions } from './attachments.ts';
 import type { MainAreaView } from '../main-view.ts';
@@ -22,6 +23,7 @@ import {
   listenForMailKeys,
   type MailAct,
 } from './message-moves.ts';
+import { listenForReplyKeys } from './reply-keys.ts';
 import { mailScreen, statusProblem, statusWord } from './status-line.ts';
 import { ReadMarks } from './read-marks.ts';
 import { latestAnswer, type LatestAnswer } from '../latest-answer.ts';
@@ -143,6 +145,7 @@ function messageActions(
   | 'openTask'
   | 'triage'
   | 'writeDraft'
+  | 'reply'
   | 'saveDraft'
   | 'send'
   | 'sendNew'
@@ -155,8 +158,10 @@ function messageActions(
         .call('mail.triage', { ai: aiChoice() })
         .then(triageOutcome, errorText),
     writeDraft: (id) => api.call('mail.writeDraft', { id, ai: aiChoice() }),
-    saveDraft: (id, draft) => api.call('mail.saveDraft', { id, draft }),
-    send: (id, text) => api.call('mail.send', { id, text }),
+    reply: (id, kind) => api.call('mail.reply', { id, kind }),
+    saveDraft: (id, draft, head) =>
+      api.call('mail.saveDraft', { id, draft, head }),
+    send: (asked) => api.call('mail.send', asked),
     sendNew: (draft) => api.call('mail.sendNew', draft),
   };
 }
@@ -373,12 +378,31 @@ function mailAnswers(state: MailState) {
   };
 }
 
+/**
+ * E, Delete and U act on the focused row or the open conversation; R, A
+ * and F answer a message of the open one.
+ */
+function listenForKeys(
+  layout: MailLayout,
+  act: (act: MailAct, id: number) => void,
+  openId: () => number | undefined,
+): void {
+  listenForMailKeys(layout.columns, act, openId);
+  listenForReplyKeys(
+    layout.columns,
+    (kind, id) => layout.reader.answer(kind, id),
+    openId,
+  );
+}
+
 /** The Mail view, and what the palette's mail commands do in it. */
 export interface MailView extends MainAreaView<number> {
   /** Whether a conversation is open to act on. */
   canAct(): boolean;
   /** Archives, deletes or marks unread the open conversation. */
   act(act: MailAct): void;
+  /** Replies to, replies to all or forwards the open conversation's newest message. */
+  answer(kind: MailReplyKind): void;
   /** Starts a new mail, or goes back to the one being written. */
   compose(): void;
 }
@@ -474,7 +498,7 @@ export function createMailView(options: MailViewOptions): MailView {
     onError,
   });
 
-  listenForMailKeys(layout.columns, act, () => state.openId);
+  listenForKeys(layout, act, () => state.openId);
 
   api.onHostEvent((event) => {
     if (event.event === 'mail.changed') apply(event.data.status);
@@ -490,6 +514,7 @@ export function createMailView(options: MailViewOptions): MailView {
     act(kind) {
       if (state.openId !== undefined) act(kind, state.openId);
     },
+    answer: (kind) => layout.reader.answer(kind),
     show(id) {
       state.visible = true;
       root.hidden = false;
@@ -515,9 +540,7 @@ export function createMailView(options: MailViewOptions): MailView {
       state.visible = false;
       root.hidden = true;
       // Drop answers to requests made while the view showed.
-      answers.status.drop();
-      answers.list.drop();
-      answers.message.drop();
+      for (const answer of Object.values(answers)) answer.drop();
     },
     async catchUp() {
       if (state.visible) await Promise.all([loadStatus(), loadList()]);

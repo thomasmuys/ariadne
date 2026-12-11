@@ -48,6 +48,7 @@ export function mailItem(
   return {
     ...mailSummary(id, { seen: true }),
     recipients: 'me@example.com',
+    drafted: false,
     ...fields,
   };
 }
@@ -61,16 +62,22 @@ export function mailMessage(
   return {
     ...row,
     to: 'me@example.com',
+    cc: '',
     text: `Text of ${id}`,
     html: null,
     remoteImages: false,
     truncated: false,
     attachments: [],
     reply: {
-      to: row.from,
+      kind: 'reply',
+      to: 'Ann Lee <ann@example.com>',
+      cc: '',
+      bcc: '',
       subject: `Re: Subject ${id}`,
       draft: null,
-      sentAt: null,
+      replyTo: null,
+      repliedAt: null,
+      forwardedAt: null,
     },
     ...fields,
   };

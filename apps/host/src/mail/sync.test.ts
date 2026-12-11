@@ -52,7 +52,6 @@ beforeEach(async () => {
     db: database.db,
     tasks: new TaskStore(database.db),
     open,
-    send: () => Promise.resolve(),
     changed: () => undefined,
   });
   await mail.connect({
