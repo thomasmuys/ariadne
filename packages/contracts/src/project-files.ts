@@ -21,9 +21,25 @@ export const MAX_LINES_PER_FILE = 5;
 
 /**
  * The page node of a chip that opens a file in a project's folder. It keeps
- * the file's absolute `path` and its name as `title`.
+ * the file's absolute `path`, its name as `title`, and the `line` it points
+ * at, if any.
  */
 export const FILE_LINK_NODE = 'fileLink';
+
+/** A line in a file, counted from 1. */
+export const FileLine = z.number().int().positive().max(100_000_000);
+
+/**
+ * The line a file chip keeps, from its stored attribute (a number, or a
+ * number as text in a copied chip), or undefined for none.
+ */
+export function fileLineOf(value: unknown): number | undefined {
+  const line =
+    typeof value === 'string' && /^\d{1,9}$/.test(value)
+      ? Number(value)
+      : value;
+  return FileLine.safeParse(line).success ? (line as number) : undefined;
+}
 
 /** A file or folder inside a project's linked folder. */
 export const FolderEntry = z.object({
@@ -210,6 +226,8 @@ export const ProjectFileMethods = {
       projectId: ProjectId,
       path: FolderPath,
       pageId: PageId,
+      /** The line the chip points at, such as a line search found. */
+      line: FileLine.optional(),
     }),
     result: z.object({ pageId: PageId }),
   },

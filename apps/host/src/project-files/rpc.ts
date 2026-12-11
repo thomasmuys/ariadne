@@ -1,7 +1,11 @@
 import type { FolderSearchSettings, RpcMethodName } from '@ariadne/contracts';
 import { join } from 'node:path';
 import { FolderIndex } from '../folder-index/folder-index.ts';
-import type { HostContext, HostFeature } from '../host-feature.ts';
+import type {
+  AgentTools,
+  HostContext,
+  HostFeature,
+} from '../host-feature.ts';
 import { RpcError } from '../rpc.ts';
 import { ProjectFiles } from './browse.ts';
 import {
@@ -19,7 +23,9 @@ export function projectFileFeature({
   db,
   workspace: { projects, pages },
   dataFolder,
-}: HostContext): HostFeature<ProjectFileMethod> {
+}: HostContext): HostFeature<ProjectFileMethod> & {
+  agentTools: Required<Pick<AgentTools, 'projectFiles'>>;
+} {
   const index = new FolderIndex({
     folder: dataFolder && join(dataFolder, 'folder-index'),
   });
@@ -64,8 +70,8 @@ export function projectFileFeature({
         files.search(projectId, query),
       'projectFiles.searchText': ({ projectId, query }) =>
         files.searchText(projectId, query),
-      'projectFiles.linkInPage': async ({ projectId, path, pageId }) => {
-        await files.linkInPage(projectId, path, pageId);
+      'projectFiles.linkInPage': async ({ projectId, path, pageId, line }) => {
+        await files.linkInPage(projectId, path, pageId, line);
         return { pageId };
       },
       'projectFiles.locate': ({ path }) => files.locate(path),
@@ -88,6 +94,10 @@ export function projectFileFeature({
         await index.readAgain(folder);
         return settings();
       },
+    },
+    // The same search as Files, for agents and the assistant.
+    agentTools: {
+      projectFiles: (projectId, query) => files.searchText(projectId, query),
     },
     close: async () => {
       stopTracking();

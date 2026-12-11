@@ -17,8 +17,8 @@ import { button, el } from './dom.ts';
 /** Agent runs on the home: the latest few, and ways to start more. */
 export interface ProjectHomeRuns {
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
-  /** Opens the new run form for the project. */
-  start(projectId: string): void;
+  /** Opens the new run form for the project, with `prompt` filled in. */
+  start(projectId: string, prompt?: string): void;
   /** Opens a run. */
   open(id: string): void;
   /** Opens the runs view on the project's runs. */
@@ -280,6 +280,9 @@ export function createProjectHome({
     },
     openPage,
     editProjects,
+    ...(runs
+      ? { askAgent: (id: string, prompt: string) => runs.start(id, prompt) }
+      : {}),
     onError,
   });
   root.replaceChildren(head.element, body, fileBrowser.element);

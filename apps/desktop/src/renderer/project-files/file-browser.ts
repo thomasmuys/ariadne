@@ -1,8 +1,12 @@
-import type { Page, Project } from '@ariadne/contracts';
+import {
+  MAX_RUN_PROMPT_CHARS,
+  type Page,
+  type Project,
+} from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { button, el } from '../dom.ts';
 import { createLinkPanel } from './parts/link-panel.ts';
-import type { FileActions } from './parts/rows.ts';
+import type { FileActions, FoundLine } from './parts/rows.ts';
 import { createFileSearch } from './parts/search.ts';
 import { createFileTree } from './parts/tree.ts';
 
@@ -13,6 +17,11 @@ export interface FileBrowserOptions {
   openPage(id: string): void;
   /** Opens the projects list, to link folders. */
   editProjects(): void;
+  /**
+   * Opens a new agent run in the project with `prompt` filled in. Left out,
+   * found lines offer no agent.
+   */
+  askAgent?(projectId: string, prompt: string): void;
   onError(error: unknown): void;
 }
 
@@ -25,6 +34,20 @@ export interface FileBrowser {
   update(project: Project): void;
   /** Drops answers still on their way, and closes the link panel. */
   hide(): void;
+}
+
+/**
+ * The prompt a run about a found line begins with: the file and line the
+ * way agents name them (`/…/Director.cs:42`), the line as quoted text, then
+ * an empty line for the user's question.
+ */
+export function linePrompt({ path, line, text }: FoundLine): string {
+  const quoted = text.trim().slice(0, 500);
+  const head = `${path}:${line}`;
+  return `${quoted ? `${head}\n> ${quoted}` : head}\n\n`.slice(
+    0,
+    MAX_RUN_PROMPT_CHARS,
+  );
 }
 
 /**
@@ -48,8 +71,12 @@ export function createFileBrowser(options: FileBrowserOptions): FileBrowser {
       void api.openProjectFile({ path, show: false }).catch(onError),
     showInFolder: (path) =>
       void api.openProjectFile({ path, show: true }).catch(onError),
-    linkInPage: (path, name, row) => linkPanel.open(path, name, row),
+    linkInPage: (path, name, row, line) =>
+      linkPanel.open(path, name, row, line),
   };
+  const { askAgent } = options;
+  if (askAgent)
+    actions.askAgent = (found) => askAgent(projectId, linePrompt(found));
   const tree = createFileTree({ api, actions, onError });
   const search = createFileSearch({
     api,

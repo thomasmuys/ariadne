@@ -14,8 +14,11 @@ export interface LinkPanelOptions {
 }
 
 export interface LinkPanel {
-  /** Opens the panel for a file, after its `row`; closes any other. */
-  open(path: string, name: string, row: HTMLElement): void;
+  /**
+   * Opens the panel for a file, after its `row`; closes any other. The chip
+   * points at `line` when given.
+   */
+  open(path: string, name: string, row: HTMLElement, line?: number): void;
   close(returnFocus: boolean): void;
 }
 
@@ -68,13 +71,18 @@ export function createLinkPanel(options: LinkPanelOptions): LinkPanel {
       row.querySelector<HTMLElement>('[data-focus-key^="link:"]')?.focus();
   }
 
-  async function link(path: string, pageId: string): Promise<void> {
+  async function link(
+    path: string,
+    line: number | undefined,
+    pageId: string,
+  ): Promise<void> {
     const mine = ++sequence;
     try {
       await options.api.call('projectFiles.linkInPage', {
         projectId: options.projectId(),
         path,
         pageId,
+        ...(line === undefined ? {} : { line }),
       });
     } catch (error) {
       if (mine === sequence) options.onError(error);
@@ -85,7 +93,11 @@ export function createLinkPanel(options: LinkPanelOptions): LinkPanel {
     options.openPage(pageId);
   }
 
-  function list(path: string, filter: string): HTMLElement {
+  function list(
+    path: string,
+    line: number | undefined,
+    filter: string,
+  ): HTMLElement {
     const choices = pageChoices(options.pages(), filter);
     if (choices.length === 0) {
       return el('p', {
@@ -100,7 +112,7 @@ export function createLinkPanel(options: LinkPanelOptions): LinkPanel {
     for (const { page, depth } of choices) {
       const choose = button(
         page.title || 'Untitled',
-        () => void link(path, page.id),
+        () => void link(path, line, page.id),
         { className: 'file-item' },
       );
       choose.style.paddingLeft = `calc(var(--space-2) + ${depth} * var(--space-4))`;
@@ -109,7 +121,12 @@ export function createLinkPanel(options: LinkPanelOptions): LinkPanel {
     return ul;
   }
 
-  function open(path: string, name: string, row: HTMLElement): void {
+  function open(
+    path: string,
+    name: string,
+    row: HTMLElement,
+    line?: number,
+  ): void {
     close(false);
     const find = el('input', {
       type: 'search',
@@ -117,9 +134,9 @@ export function createLinkPanel(options: LinkPanelOptions): LinkPanel {
       placeholder: 'Find a page',
     });
     find.setAttribute('aria-label', 'Find a page');
-    let pages = list(path, '');
+    let pages = list(path, line, '');
     find.addEventListener('input', () => {
-      const next = list(path, find.value);
+      const next = list(path, line, find.value);
       pages.replaceWith(next);
       pages = next;
     });

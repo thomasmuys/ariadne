@@ -31,7 +31,7 @@ While it works, the run streams its messages and tool calls. When it asks permis
 
 A run opens at its latest messages, however long it is. Scroll up to read what came before: older messages load as you go. A tool call you opened stays open while you scroll.
 
-You can also start a run from a task (**Start run…** under **Agent runs** in the open task, with the task as the prompt) or from a project's home.
+You can also start a run from a task (**Start run…** under **Agent runs** in the open task, with the task as the prompt), from a project's home, or from a line found inside a file (**Ask an agent…** next to the line under [Files](/start/projects#files), with the file and line as the prompt). Agents can search inside a project's files themselves too, with the same search as **Files**.
 
 ## Saved prompts
 

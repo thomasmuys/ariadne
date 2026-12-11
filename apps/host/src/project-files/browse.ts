@@ -135,18 +135,26 @@ export class ProjectFiles {
     return { path: real, executable };
   }
 
-  /** Adds a chip that opens the file to the end of the page. */
+  /**
+   * Adds a chip that opens the file to the end of the page, pointing at
+   * `line` when given.
+   */
   async linkInPage(
     projectId: string,
     path: string,
     pageId: string,
+    line?: number,
   ): Promise<void> {
     const file = await locateFile(path, this.#foldersOf(projectId));
-    const chip = new Y.XmlElement(FILE_LINK_NODE);
+    // The line is kept as a number, as the editor keeps it.
+    const chip = new Y.XmlElement<Record<string, string | number>>(
+      FILE_LINK_NODE,
+    );
     chip.setAttribute('path', file.path);
     chip.setAttribute('title', fileNameOf(file.path));
+    if (line !== undefined) chip.setAttribute('line', line);
     const paragraph = new Y.XmlElement('paragraph');
-    paragraph.insert(0, [chip]);
+    paragraph.insert(0, [chip as Y.XmlElement]);
     // The user's own edit: every client hears of it, the asking one too.
     editPage(this.#pages, pageId, (doc) => {
       const content = doc.getXmlFragment(PAGE_CONTENT_FIELD);

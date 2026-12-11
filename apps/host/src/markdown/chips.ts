@@ -2,6 +2,7 @@ import {
   CONVERSATION_LINK_PREFIX,
   ConversationId,
   FILE_LINK_NODE,
+  fileLineOf,
   fileNameOf,
   MessageIdHeader,
   messageIdFromLink,
@@ -77,7 +78,11 @@ export function chipMarkdown(node: Y.XmlElement, chips: Chips): string {
       return `[${escape(oneLine(subject))}](${messageLinkHref(id)})`;
     }
     case FILE_LINK_NODE:
-      return fileLinkMarkdown(stored('path'), stored('title'));
+      return fileLinkMarkdown(
+        stored('path'),
+        stored('title'),
+        fileLineOf(node.getAttribute('line')),
+      );
     case 'taskMention': {
       const id = stored('taskId');
       if (!TaskId.safeParse(id).success) return '';
@@ -92,11 +97,19 @@ export function chipMarkdown(node: Y.XmlElement, chips: Chips): string {
   }
 }
 
-/** `[name](file:///…)`: a link to the file agents can follow. */
-function fileLinkMarkdown(path: string, title: string): string {
+/**
+ * `[name](file:///…)`: a link to the file agents can follow. A chip that
+ * points at a line ends both with `:42`, the way tools name a line.
+ */
+function fileLinkMarkdown(
+  path: string,
+  title: string,
+  line: number | undefined,
+): string {
   if (!isAbsolute(path)) return '';
-  const name = oneLine(title || fileNameOf(path));
-  return `[${escape(name)}](${pathToFileURL(path).href})`;
+  const at = line === undefined ? '' : `:${line}`;
+  const name = oneLine(title || fileNameOf(path)) + at;
+  return `[${escape(name)}](${pathToFileURL(path).href}${at})`;
 }
 
 /** `[Title](ariadne:page/<id>)`, on one line: a line break would end it. */
@@ -139,8 +152,16 @@ export function chipFromLink(
       title: text,
     });
   }
-  const path = filePath(href);
-  if (path) return chip(FILE_LINK_NODE, { path, title: text });
+  const file = filePath(href);
+  if (file) {
+    const at = file.line === undefined ? '' : `:${file.line}`;
+    return chip(FILE_LINK_NODE, {
+      path: file.path,
+      // The label repeats the line; the chip shows it after the name.
+      title: at && text.endsWith(at) ? text.slice(0, -at.length) : text,
+      ...(file.line === undefined ? {} : { line: file.line }),
+    });
+  }
   const message = messageIdFromLink(href);
   if (message) return chip('mailLink', { messageId: message, title: text });
   const task = linkedId(href, TASK_LINK_PREFIX, TaskId);
@@ -155,14 +176,23 @@ export function chipFromLink(
 }
 
 /**
- * The absolute path in a `file:///` link, if it is one. Links without the
- * three slashes (`file:a.md`, a share's `file://server/…`) stay links.
+ * The absolute path in a `file:///` link, and the line after it (`…/a.cs:42`),
+ * if it is one. Links without the three slashes (`file:a.md`, a share's
+ * `file://server/…`) stay links.
  */
-function filePath(href: string): string | undefined {
+function filePath(
+  href: string,
+): { path: string; line: number | undefined } | undefined {
   if (!href.startsWith('file:///')) return undefined;
+  const at = /:(\d{1,9})$/.exec(href);
+  const line = at ? fileLineOf(at[1]) : undefined;
   try {
-    const path = fileURLToPath(href);
-    return isAbsolute(path) && !path.includes('\0') ? path : undefined;
+    const path = fileURLToPath(
+      at && line !== undefined ? href.slice(0, at.index) : href,
+    );
+    return isAbsolute(path) && !path.includes('\0')
+      ? { path, line }
+      : undefined;
   } catch {
     return undefined;
   }
@@ -179,10 +209,14 @@ function linkedId(
   return schema.safeParse(id).success ? id : undefined;
 }
 
-function chip(name: string, attributes: Record<string, string>): Y.XmlElement {
-  const element = new Y.XmlElement(name);
+function chip(
+  name: string,
+  attributes: Record<string, string | number>,
+): Y.XmlElement {
+  // Numbers (a file's line) are kept as numbers, as the editor keeps them.
+  const element = new Y.XmlElement<Record<string, string | number>>(name);
   for (const [key, value] of Object.entries(attributes)) {
     element.setAttribute(key, value);
   }
-  return element;
+  return element as Y.XmlElement;
 }

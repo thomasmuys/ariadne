@@ -55,44 +55,47 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 
 ## Tools
 
-| Tool                 | What it does                                                                       |
-| -------------------- | ---------------------------------------------------------------------------------- |
-| `list_pages`         | The page tree with ids                                                             |
-| `search_pages`       | Pages matching words in their title or text                                        |
-| `search_by_meaning`  | Pages and tasks about a topic, even in other words or languages                    |
-| `read_page`          | A page as Markdown                                                                 |
-| `create_page`        | A new page, optionally inside another and with Markdown content                    |
-| `append_to_page`     | Markdown added to the end of a page                                                |
-| `replace_in_page`    | One exact piece of text replaced, keeping its formatting                           |
-| `rename_page`        | A new title                                                                        |
-| `delete_page`        | A page and its subpages moved to the trash, restorable for 30 days                 |
-| `list_tasks`         | Open tasks (or one status, or all) with key, status and id                         |
-| `search_tasks`       | Tasks matching a key or words in their title or description, as the search palette |
-| `read_task`          | A task with its description as Markdown                                            |
-| `create_task`        | A new task, optionally with a status and Markdown description                      |
-| `update_task`        | A new title, or a move to another status or position                               |
-| `delete_task`        | A task and its subtasks moved to the trash, restorable for 30 days                 |
-| `list_comments`      | Open comment threads on every page, or all threads on one page                     |
-| `add_comment`        | A comment on one exact passage of a page                                           |
-| `reply_to_comment`   | A reply in a comment thread                                                        |
-| `resolve_comment`    | A thread resolved, or reopened                                                     |
-| `list_projects`      | Projects with ids, linked folders, and page and task counts                        |
-| `find_project`       | The project whose linked folder holds a path                                       |
-| `list_tabs`          | The web tabs open in Ariadne's browser, with ids and addresses                     |
-| `open_tab`           | A web page opened in a new browser tab, once it has loaded                         |
-| `read_tab`           | A tab's main text, or the text selected in it, as Markdown                         |
-| `close_tab`          | A tab an agent opened, closed                                                      |
-| `create_artifact`    | A small HTML page that runs live, with the line that embeds it                     |
-| `update_artifact`    | An artifact's new HTML or title, in every page that embeds it                      |
-| `list_artifacts`     | Artifacts with ids                                                                 |
-| `read_artifact`      | An artifact's title and HTML                                                       |
-| `recent_diagnostics` | The diagnostics log, newest first, by level, source, kind (`slow`), words and time |
+| Tool                   | What it does                                                                       |
+| ---------------------- | ---------------------------------------------------------------------------------- |
+| `list_pages`           | The page tree with ids                                                             |
+| `search_pages`         | Pages matching words in their title or text                                        |
+| `search_by_meaning`    | Pages and tasks about a topic, even in other words or languages                    |
+| `read_page`            | A page as Markdown                                                                 |
+| `create_page`          | A new page, optionally inside another and with Markdown content                    |
+| `append_to_page`       | Markdown added to the end of a page                                                |
+| `replace_in_page`      | One exact piece of text replaced, keeping its formatting                           |
+| `rename_page`          | A new title                                                                        |
+| `delete_page`          | A page and its subpages moved to the trash, restorable for 30 days                 |
+| `list_tasks`           | Open tasks (or one status, or all) with key, status and id                         |
+| `search_tasks`         | Tasks matching a key or words in their title or description, as the search palette |
+| `read_task`            | A task with its description as Markdown                                            |
+| `create_task`          | A new task, optionally with a status and Markdown description                      |
+| `update_task`          | A new title, or a move to another status or position                               |
+| `delete_task`          | A task and its subtasks moved to the trash, restorable for 30 days                 |
+| `list_comments`        | Open comment threads on every page, or all threads on one page                     |
+| `add_comment`          | A comment on one exact passage of a page                                           |
+| `reply_to_comment`     | A reply in a comment thread                                                        |
+| `resolve_comment`      | A thread resolved, or reopened                                                     |
+| `list_projects`        | Projects with ids, linked folders, and page and task counts                        |
+| `find_project`         | The project whose linked folder holds a path                                       |
+| `search_project_files` | Lines inside the files of one project's linked folders, as `path:line: text`       |
+| `list_tabs`            | The web tabs open in Ariadne's browser, with ids and addresses                     |
+| `open_tab`             | A web page opened in a new browser tab, once it has loaded                         |
+| `read_tab`             | A tab's main text, or the text selected in it, as Markdown                         |
+| `close_tab`            | A tab an agent opened, closed                                                      |
+| `create_artifact`      | A small HTML page that runs live, with the line that embeds it                     |
+| `update_artifact`      | An artifact's new HTML or title, in every page that embeds it                      |
+| `list_artifacts`       | Artifacts with ids                                                                 |
+| `read_artifact`        | An artifact's title and HTML                                                       |
+| `recent_diagnostics`   | The diagnostics log, newest first, by level, source, kind (`slow`), words and time |
 
 Tools that take a task accept its key, such as `T-12`, or its id.
 
 The browser tools need the desktop app open. A tab an agent opens goes behind the one you are looking at and says **Agent** in the tab row, so you can click it and watch. It browses in agents' own profile, which starts signed out of every site, unless **Agents browse in** in Settings › Browser points agents at one of your profiles; then it is signed in where you are in that one. Agents can still list and read the tabs you opened in any profile. Agents may close only the tabs they opened.
 
 `list_pages`, `search_pages`, `search_by_meaning`, `create_page`, `list_tasks`, `search_tasks` and `create_task` take an optional `project`: its name, its id, or a full path inside one of its linked folders, such as the agent's working folder. With it, an agent sees and creates only that project's pages and tasks. Without it, they work on the whole workspace.
+
+`search_project_files` takes a `project` (the same three ways) and at least three letters, and searches inside its linked folders through the same index as **Find a file or words in files** on the project home, so it gives the same lines. The assistant gets it too, so it can quote a project's code even though it has no folder of its own.
 
 Pages read and write GitHub-flavoured Markdown. Besides headings, lists, to-dos, quotes, code blocks and links:
 
@@ -102,6 +105,7 @@ Pages read and write GitHub-flavoured Markdown. Besides headings, lists, to-dos,
 - An artifact is embedded with `[Title](ariadne:artifact/<id>)` alone in its paragraph. It runs in a sandbox: no network unless the user allows it, and no access to the workspace.
 - A live task list is `[Task list](ariadne:tasks?status=open&epic=<id>)` alone in its paragraph. The query is its filter: `project` (an id), `status` (`open`, `todo`, `doing` or `done`), `label` and `epic` (an id, or `none`), and `layout=board` for columns per status; leave a field out to show every task. The app shows the matching tasks and keeps them current; read them with `list_tasks`.
 - A live web page is `[Site name](ariadne:web?height=480&url=<address>)` alone in its paragraph, the address URL-encoded (`https%3A%2F%2F…`) and the height in pixels, 160 to 1600. The app shows the page itself, in a session of its own, kept up to date.
+- A file in a project's linked folder is `[name](file:///<path>)`, and a link to one line in it ends both with the line: `[Director.cs:42](file:///…/Director.cs:42)`. Writing either makes the same chip the app makes with **Link in page…**.
 - A file in a page (a PDF, a sound or video clip, or any other file) is `[name](ariadne-file://files/<id>)` alone in its paragraph. Writing that line, as `read_page` showed it, places the same file again, in that page, another page or a task's description, with its viewer, player or card. Only files already in the workspace can be placed this way: a link to an id it does not have stays plain text, and nothing is downloaded.
 
 `ARIADNE_MCP_PORT` changes the port. If the port is taken, Ariadne still starts, without MCP, and the status line at the bottom of the sidebar says "Agent access off: port 47701 is in use" (or the port you set). Another program on this computer could be the one holding the port, and an agent would then send it the token. If agents stop seeing your pages after a restart, check that Ariadne is the program listening on 47701.

@@ -566,6 +566,33 @@ describe('file links', () => {
       { path: '/work/game/a.md', title: 'a' },
     ]);
   });
+
+  it('reads a line after the path, and writes it back the same', () => {
+    const markdown = [
+      '[Director.cs:42](file:///work/game/Director.cs:42)',
+      '[at line 7](file:///work/game/a%20b.md:7)',
+      '[Notes:2026](file:///work/Notes:2026/)',
+      '[zero](file:///work/z.md:0)',
+    ].join(' ');
+    const doc = pageFrom(markdown);
+    const parts = (doc.getXmlFragment('content').get(0) as Y.XmlElement)
+      .toArray()
+      .filter((part): part is Y.XmlElement => part instanceof Y.XmlElement);
+    expect(parts.map((part) => part.getAttributes())).toEqual([
+      { path: '/work/game/Director.cs', title: 'Director.cs', line: 42 },
+      { path: '/work/game/a b.md', title: 'at line 7', line: 7 },
+      { path: '/work/Notes:2026/', title: 'Notes:2026' },
+      { path: '/work/z.md:0', title: 'zero' },
+    ]);
+    expect(toMarkdown(doc)).toBe(
+      [
+        '[Director.cs:42](file:///work/game/Director.cs:42)',
+        '[at line 7:7](file:///work/game/a%20b.md:7)',
+        '[Notes:2026](file:///work/Notes:2026/)',
+        '[zero](file:///work/z.md:0)',
+      ].join(' '),
+    );
+  });
 });
 
 describe('task chips', () => {

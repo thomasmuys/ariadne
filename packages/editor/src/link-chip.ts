@@ -40,6 +40,20 @@ export interface LinkChipSpec {
    * the chip is not a page link.
    */
   kindLabel?: string;
+  /**
+   * A second attribute that tells apart links to the same item, such as
+   * the line of a file, kept as `data-<attribute>` when copied.
+   */
+  detail?: ChipDetail;
+}
+
+/** A second attribute of a chip, shown after its title. */
+export interface ChipDetail {
+  attribute: string;
+  /** The stored value read from a copied chip, or null for none. */
+  parse(value: string | null): unknown;
+  /** What follows the title, such as `:42`, or '' for none. */
+  suffix(value: unknown): string;
 }
 
 /**
@@ -75,6 +89,7 @@ export function linkChipNode(spec: LinkChipSpec) {
       return {
         [spec.idAttribute]: { default: '' },
         title: { default: '' },
+        ...(spec.detail ? { [spec.detail.attribute]: { default: null } } : {}),
       };
     },
 
@@ -84,12 +99,7 @@ export function linkChipNode(spec: LinkChipSpec) {
           tag: `a[data-${spec.dataAttribute}]`,
           // Ahead of the Link mark, which also matches <a>.
           priority: 60,
-          getAttrs: (element) => {
-            const id = element.getAttribute(`data-${spec.dataAttribute}`);
-            return spec.valid(id)
-              ? { [spec.idAttribute]: id, title: element.textContent }
-              : false;
-          },
+          getAttrs: (element) => parseChip(spec, element),
         },
       ];
     },
@@ -100,15 +110,19 @@ export function linkChipNode(spec: LinkChipSpec) {
       const title = this.options.titleOf(id) ?? String(node.attrs.title);
       return [
         'a',
-        { class: spec.className, [`data-${spec.dataAttribute}`]: id },
-        title || 'Untitled',
+        {
+          class: spec.className,
+          [`data-${spec.dataAttribute}`]: id,
+          ...detailData(spec, node.attrs),
+        },
+        (title || 'Untitled') + suffixOf(spec, node.attrs),
       ];
     },
 
     renderText({ node }) {
       return (
-        this.options.titleOf(String(node.attrs[spec.idAttribute])) ??
-        String(node.attrs.title)
+        (this.options.titleOf(String(node.attrs[spec.idAttribute])) ??
+          String(node.attrs.title)) + suffixOf(spec, node.attrs)
       );
     },
 
@@ -126,6 +140,7 @@ export function linkChipNode(spec: LinkChipSpec) {
           drawChip(dom, spec, this.options, {
             id,
             stored: String(node.attrs.title),
+            suffix: suffixOf(spec, node.attrs),
           });
         };
         draw();
@@ -186,12 +201,51 @@ function canOpen(
   );
 }
 
-/** Draws a chip for item `id`: its current title, or the stored one once gone. */
+/** A copied chip's attributes, or false when it is not one of this kind. */
+function parseChip(
+  spec: LinkChipSpec,
+  element: HTMLElement,
+): Record<string, unknown> | false {
+  const id = element.getAttribute(`data-${spec.dataAttribute}`);
+  if (!spec.valid(id)) return false;
+  const { detail } = spec;
+  if (!detail) return { [spec.idAttribute]: id, title: element.textContent };
+  const value = detail.parse(element.getAttribute(`data-${detail.attribute}`));
+  // The copied text carries the detail; the title is without it.
+  const text = element.textContent;
+  const suffix = detail.suffix(value);
+  return {
+    [spec.idAttribute]: id,
+    title:
+      suffix && text.endsWith(suffix) ? text.slice(0, -suffix.length) : text,
+    [detail.attribute]: value,
+  };
+}
+
+/** The `data-` attribute that keeps a chip's detail when copied, if any. */
+function detailData(
+  spec: LinkChipSpec,
+  attrs: Record<string, unknown>,
+): Record<string, string> {
+  const { detail } = spec;
+  if (!detail?.suffix(attrs[detail.attribute])) return {};
+  return { [`data-${detail.attribute}`]: String(attrs[detail.attribute]) };
+}
+
+/** What follows a chip's title: its detail, such as a file's `:42`. */
+function suffixOf(spec: LinkChipSpec, attrs: Record<string, unknown>): string {
+  return spec.detail ? spec.detail.suffix(attrs[spec.detail.attribute]) : '';
+}
+
+/**
+ * Draws a chip for item `id`: its current title, or the stored one once
+ * gone, then `suffix`.
+ */
 function drawChip(
   dom: HTMLElement,
   spec: LinkChipSpec,
   options: LinkChipOptions,
-  { id, stored }: { id: string; stored: string },
+  { id, stored, suffix }: { id: string; stored: string; suffix: string },
 ): void {
   const title = options.titleOf(id);
   const gone = title === undefined && options.ready();
@@ -200,9 +254,8 @@ function drawChip(
   const icon = gone ? '' : options.iconOf(id);
   if (icon) dom.dataset.icon = icon;
   else delete dom.dataset.icon;
-  dom.textContent = gone
-    ? stored || spec.goneText
-    : (title ?? stored) || 'Untitled';
+  dom.textContent =
+    (gone ? stored || spec.goneText : (title ?? stored) || 'Untitled') + suffix;
   dom.title = gone ? spec.goneTitle : spec.openTitle;
   if (spec.kindLabel) {
     dom.setAttribute('aria-label', `${dom.textContent}, ${spec.kindLabel}`);

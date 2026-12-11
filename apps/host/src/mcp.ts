@@ -20,6 +20,10 @@ import {
   registerProjectTools,
 } from './mcp-projects.ts';
 import { registerTrashTools } from './mcp-trash.ts';
+import {
+  registerProjectFileTools,
+  type ProjectTextSearch,
+} from './project-files/mcp.ts';
 import { registerTaskTools } from './tasks/mcp.ts';
 import { storedMarkdown } from './stored-markdown.ts';
 import { labelNames } from './tasks/label-names.ts';
@@ -68,6 +72,8 @@ export interface McpOptions {
   files?: FileLookup;
   /** The diagnostics log; agents get a tool to read it when given. */
   diagnostics?: DiagnosticsLog;
+  /** Search inside projects' linked folders; agents get a tool for it when given. */
+  projectFiles?: ProjectTextSearch;
 }
 
 /**
@@ -117,6 +123,8 @@ export interface WorkspaceTools {
   files?: FileLookup | undefined;
   /** The diagnostics log. Only agents get it, like the browser. */
   diagnostics?: DiagnosticsLog | undefined;
+  /** Search inside projects' linked folders, for agents and the chat. */
+  projectFiles?: ProjectTextSearch | undefined;
 }
 
 /** The tools an agent gets. Writes go through the stores like the app's own. */
@@ -133,6 +141,7 @@ export function workspaceServer({
   artifacts,
   files,
   diagnostics,
+  projectFiles,
 }: WorkspaceTools): McpServer {
   const server = new McpServer({ name: 'ariadne', version: '0.1.0' });
   if (around) hookTools(server, around);
@@ -478,6 +487,7 @@ export function workspaceServer({
   registerTaskTools(server, { tasks, pages, scope, files });
   if (comments) registerCommentTools(server, comments, pages);
   if (projects) registerProjectTools(server, projects, pages, tasks);
+  if (projectFiles) registerProjectFileTools(server, projects, projectFiles);
   if (browser) registerBrowserTools(server, browser);
   if (artifacts) registerArtifactTools(server, artifacts);
   if (diagnostics) registerDiagnosticsTools(server, diagnostics);
