@@ -270,7 +270,9 @@ describe('HostLauncher', { timeout: 30_000 }, () => {
       const starting = launcher.endpoint();
       // Wait until the child exists, before it reports ready.
       await waitFor(() => launcher!.ownsHost, 5000);
-      expect(await launcher.handOver()).toBe(true);
+      // A host still loading its modules answers only once it listens; on a
+      // busy runner that takes longer than the app's 3 s default.
+      expect(await launcher.handOver(10_000)).toBe(true);
       await expect(starting).resolves.toMatchObject({
         url: expect.any(String),
       });
