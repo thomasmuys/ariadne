@@ -15,6 +15,9 @@ export function teleportCommand(run: Pick<AgentRun, 'sessionId'>): string {
   return `claude --teleport ${run.sessionId ?? ''}`;
 }
 
+/** Ids for each panel, which its toggle names. */
+let made = 0;
+
 /**
  * Continue here: the `claude --teleport` command that brings a cloud run's
  * session to a terminal on this computer, to copy. Teleporting is
@@ -22,6 +25,7 @@ export function teleportCommand(run: Pick<AgentRun, 'sessionId'>): string {
  * command rather than running it.
  */
 export function createContinueHere(context: RunsContext): ContinueHere {
+  const id = `run-teleport-${++made}`;
   const folder = el('span');
   const command = el('code', { className: 'run-teleport-command' });
   const said = el('span', { className: 'run-teleport-said hint' });
@@ -39,7 +43,7 @@ export function createContinueHere(context: RunsContext): ContinueHere {
   copy.setAttribute('aria-label', 'Copy the command');
   const panel = el(
     'p',
-    { className: 'run-teleport', id: 'run-teleport' },
+    { className: 'run-teleport', id },
     folder,
     command,
     copy,
@@ -56,7 +60,7 @@ export function createContinueHere(context: RunsContext): ContinueHere {
     { className: 'small run-continue-here' },
   );
   toggle.setAttribute('aria-expanded', 'false');
-  toggle.setAttribute('aria-controls', 'run-teleport');
+  toggle.setAttribute('aria-controls', id);
   /** The run the panel was drawn for: another run closes it. */
   let shown = '';
 

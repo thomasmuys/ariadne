@@ -1,5 +1,5 @@
 import type { Env } from '../../ai/sign-in-folder.ts';
-import { gitAs } from '../../git.ts';
+import { deleteBranch, gitAs, removeWorktree } from '../../git.ts';
 
 /**
  * Finding a cloud run's work on GitHub. A Claude Code cloud session works
@@ -17,11 +17,15 @@ const CLOUD_REMOTES = 'refs/remotes/origin/claude/';
 /** Most commits read when looking for the sessions' links. */
 const MAX_COMMITS = 1_000;
 
+/** Most of a commit's session lines read: one link is a few dozen characters. */
+const MAX_TRAILERS_CHARS = 1_000;
+
 /**
- * A session's link in a commit message. The session id after its prefix is
- * the same whether Claude Code names it `session_` or `cse_`.
+ * A `Claude-Session` line's value: the session's link. The session id after
+ * its prefix is the same whether Claude Code names it `session_` or `cse_`.
  */
-const SESSION_LINK = /claude\.ai\/code\/(?:session|cse)_([A-Za-z0-9]{1,128})/g;
+const SESSION_TRAILER =
+  /^https:\/\/claude\.ai\/code\/(?:session|cse)_([A-Za-z0-9]{1,128})(?:[?#]\S{0,200})?$/;
 
 /** The part of a session id both of its forms share. */
 export function sessionKey(sessionId: string): string | undefined {
@@ -55,12 +59,16 @@ export async function fetchCloudBranches(
 }
 
 /**
- * The fetched cloud branches, by the sessions their commits since `since`
- * link. The newest commit wins when two branches link the same session.
+ * The fetched cloud branches of the sessions in `wanted` (by `sessionKey`),
+ * found by the `Claude-Session` lines of their commits since `since`. Only
+ * that line of each message is read: the rest comes from the network and
+ * may quote other sessions' links. The newest commit wins when two
+ * branches link the same session.
  */
 export async function sessionBranches(
   root: string,
   since: string,
+  wanted: ReadonlySet<string>,
 ): Promise<Map<string, CloudBranch>> {
   const out = await gitAs(
     {},
@@ -71,8 +79,8 @@ export async function sessionBranches(
     `--remotes=origin/claude/*`,
     `--since=${since}`,
     `--max-count=${MAX_COMMITS}`,
-    // NUL between commits: the only byte a commit message cannot hold.
-    '--format=%S%x1f%B',
+    // NUL between commits; only the session trailers, a 0x1e between them.
+    '--format=%S%x1f%(trailers:key=Claude-Session,valueonly,separator=%x1e)',
   );
   const found = new Map<string, string>();
   for (const record of out.split('\0')) {
@@ -82,18 +90,42 @@ export async function sessionBranches(
     const source = record.slice(0, split).trim();
     const ref = source.startsWith('refs/') ? source : `refs/remotes/${source}`;
     if (!ref.startsWith(CLOUD_REMOTES)) continue;
-    for (const [, key] of record.slice(split + 1).matchAll(SESSION_LINK))
-      if (key && !found.has(key)) found.set(key, ref);
+    for (const value of record
+      .slice(split + 1, split + 1 + MAX_TRAILERS_CHARS)
+      .split('\x1e')) {
+      const key = SESSION_TRAILER.exec(value.trim())?.[1];
+      if (key && wanted.has(key) && !found.has(key)) found.set(key, ref);
+    }
   }
+  if (found.size === 0) return new Map();
+  const heads = await cloudHeads(root);
   const branches = new Map<string, CloudBranch>();
   for (const [key, ref] of found) {
-    const head = (await gitAs({}, root, 'rev-parse', '--verify', ref)).trim();
-    branches.set(key, {
-      branch: `claude/${ref.slice(CLOUD_REMOTES.length)}`,
-      head,
-    });
+    const head = heads.get(ref);
+    if (head)
+      branches.set(key, {
+        branch: `claude/${ref.slice(CLOUD_REMOTES.length)}`,
+        head,
+      });
   }
   return branches;
+}
+
+/** The commit each fetched cloud branch is at, by its remote-tracking ref. */
+async function cloudHeads(root: string): Promise<Map<string, string>> {
+  const heads = new Map<string, string>();
+  const listed = await gitAs(
+    {},
+    root,
+    'for-each-ref',
+    '--format=%(refname)%09%(objectname)',
+    CLOUD_REMOTES,
+  );
+  for (const line of listed.split('\n')) {
+    const [ref, head] = line.split('\t');
+    if (ref && head) heads.set(ref, head.trim());
+  }
+  return heads;
 }
 
 /** Where `branch` and the commit a run started from meet. */
@@ -118,9 +150,10 @@ export async function hasCommitsSince(
 
 /**
  * Checks out the cloud branch's latest commit in the run's worktree: makes
- * the worktree, with a local branch of the same name, the first time, and
- * moves it on after. A local branch by that name that the cloud's does not
- * build on is the user's own: it is left alone and the work waits.
+ * the worktree, with a new local branch of the same name, the first time,
+ * and moves it on after. A local branch by that name that is not the run's
+ * own is the user's (continued here with `claude --teleport`, say): it is
+ * left alone and the work waits.
  */
 export async function checkOutCloudWork(
   root: string,
@@ -139,38 +172,46 @@ export async function checkOutCloudWork(
     '--quiet',
     `refs/heads/${cloud.branch}`,
   ).then(
-    (out) => out.trim(),
-    () => undefined,
+    () => true,
+    () => false,
   );
-  if (local !== undefined && local !== cloud.head) {
-    const behind = await gitAs(
-      {},
-      root,
-      'merge-base',
-      '--is-ancestor',
-      local,
-      cloud.head,
-    ).then(
-      () => true,
-      () => false,
+  if (local)
+    throw new CloudBranchTaken(
+      `The branch ${cloud.branch} is already in the folder (continued here, or made by hand), so the cloud session’s work is not brought back for review. Look at it in the folder, or rename that branch to bring the work back.`,
     );
-    if (!behind)
-      throw new CloudBranchTaken(
-        `A branch named ${cloud.branch} is already in the folder with other commits, so the cloud session’s work can’t be brought back next to it. Rename or delete that branch, or continue the session here.`,
-      );
-  }
-  // `-B` only moves a branch the cloud's builds on, checked just above.
   await gitAs(
     {},
     root,
     'worktree',
     'add',
-    '-B',
+    '-b',
     cloud.branch,
     '--',
     worktree.dir,
     cloud.head,
   );
+}
+
+/**
+ * Takes back what `checkOutCloudWork` made the first time, for an answer
+ * that came too late: the worktree and the branch it made.
+ */
+export async function undoCloudWork(
+  root: string,
+  dir: string,
+  branch: string,
+): Promise<void> {
+  await removeWorktree(root, dir).catch(() => {});
+  await deleteBranch(root, branch).catch(() => {});
+}
+
+/** Whether `branch` is checked out in a worktree, the folder's own included. */
+export async function isCheckedOut(
+  root: string,
+  branch: string,
+): Promise<boolean> {
+  const out = await gitAs({}, root, 'worktree', 'list', '--porcelain');
+  return out.split('\n').some((line) => line === `branch refs/heads/${branch}`);
 }
 
 /** A local branch of the user's has the cloud branch's name. */

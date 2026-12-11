@@ -24,7 +24,13 @@ export const RUN_STATUS_LABEL: Record<RunStatus, string> = {
  * run has stopped working.
  */
 export function runBadge(run: AgentRun): { text: string; className: string } {
-  if (run.review !== null && run.status !== 'queued' && !isRunLive(run.status))
+  // A cloud run sent back to its session says so, though earlier work waits.
+  if (
+    run.review !== null &&
+    run.status !== 'queued' &&
+    run.status !== 'cloud' &&
+    !isRunLive(run.status)
+  )
     return {
       text: {
         pending: 'To review',

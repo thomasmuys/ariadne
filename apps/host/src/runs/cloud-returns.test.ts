@@ -136,17 +136,34 @@ describe.skipIf(process.platform === 'win32')('cloud run work back', () => {
     await runs.checkCloud();
     expect(runs.get(id)).toMatchObject({ status: 'cloud', branch: null });
 
-    // Same session, but a branch of that name with other commits is here.
+    // A commit that only quotes the session's link in its text is not its.
+    cloudPush('quote.txt', 'q\n', {
+      session: `session_01SomeoneElse\n\nSee https://claude.ai/code/${SESSION}`,
+      branch: 'claude/quoting-Cd34',
+    });
+    await runs.checkCloud();
+    expect(runs.get(id)).toMatchObject({ status: 'cloud', branch: null });
+
+    // Same session, but the user has a branch of that name here (continued
+    // here with claude --teleport): it is left alone.
     git(folder, 'branch', BRANCH, 'main');
     git(folder, 'checkout', '-q', BRANCH);
     commit('Mine');
-    git(folder, 'checkout', '-q', 'main');
     cloudPush('jump.txt', 'higher\n');
     await runs.checkCloud();
     expect(runs.get(id)).toMatchObject({ status: 'cloud', review: null });
     const notes = runs.read(id).events.map((e) => ('text' in e ? e.text : ''));
-    expect(notes.at(-1)).toMatch(/already in the folder with other commits/);
+    expect(notes.at(-1)).toMatch(/is already in the folder/);
     expect(git(folder, 'log', '-1', '--format=%s', BRANCH).trim()).toBe('Mine');
+    // Said once, not at every look.
+    await runs.checkCloud();
+    expect(
+      runs
+        .read(id)
+        .events.filter(
+          (e) => 'text' in e && /already in the folder/.test(e.text),
+        ),
+    ).toHaveLength(1);
   });
 
   it('sends a reply back to the session, then brings back its next work', async () => {
@@ -162,7 +179,8 @@ describe.skipIf(process.platform === 'win32')('cloud run work back', () => {
       args: ['-p', '--cloud', SESSION, '--output-format', 'json'],
       input: 'Also add a sound',
     });
-    expect(runs.get(id)).toMatchObject({ status: 'cloud', review: null });
+    // What came back so far can still be kept or discarded meanwhile.
+    expect(runs.get(id)).toMatchObject({ status: 'cloud', review: 'pending' });
     // Nothing new on GitHub yet: it stays in the cloud.
     await runs.checkCloud();
     expect(runs.get(id).status).toBe('cloud');
@@ -207,7 +225,53 @@ describe.skipIf(process.platform === 'win32')('cloud run work back', () => {
     await runs.reply(id, 'Wait, use a spring instead');
     await checking;
     await until(runs, () => runs.get(id).status === 'cloud');
-    // Whichever finished first, the run is back in the cloud, not in review.
-    expect(runs.get(id)).toMatchObject({ status: 'cloud', review: null });
+    // Whichever finished first, the run is back in the cloud.
+    expect(runs.get(id).status).toBe('cloud');
+  });
+
+  it('discards work that came back while the run is sent back to the session', async () => {
+    const claude = standIn(SIGNED_IN);
+    const { runs, id } = await startCloudRun(claude.path);
+    cloudPush('jump.txt', 'higher\n');
+    await runs.checkCloud();
+    await runs.reply(id, 'Also add a sound');
+    await until(runs, () => runs.get(id).status === 'cloud');
+
+    const discarded = await runs.discard(id);
+    expect(discarded).toMatchObject({ status: 'done', review: 'discarded' });
+    expect(git(folder, 'branch', '--list', BRANCH).trim()).toBe('');
+  });
+
+  it('keeps a branch checked out in the folder on Discard', async () => {
+    const claude = standIn(SIGNED_IN);
+    const { runs, id } = await startCloudRun(claude.path);
+    cloudPush('jump.txt', 'higher\n');
+    await runs.checkCloud();
+    // The user continues the session here, as claude --teleport does.
+    git(join(worktrees, id), 'checkout', '-q', '--detach');
+    git(folder, 'checkout', '-q', BRANCH);
+
+    const discarded = await runs.discard(id);
+    expect(discarded.review).toBe('discarded');
+    expect(git(folder, 'branch', '--show-current').trim()).toBe(BRANCH);
+    const notes = runs.read(id).events.map((e) => ('text' in e ? e.text : ''));
+    expect(notes.at(-1)).toMatch(/checked out in the folder/);
+  });
+
+  it('compares with GitHub’s copy when the folder was behind it', async () => {
+    // Someone else pushed to main; the folder has not pulled it.
+    git(cloud, 'checkout', '-q', 'main');
+    writeFileSync(join(cloud, 'theirs.txt'), 'theirs\n');
+    git(cloud, 'add', '.');
+    git(cloud, 'commit', '-q', '-m', 'Theirs');
+    git(cloud, 'push', '-q', 'origin', 'main');
+    git(folder, 'fetch', '-q', remote, 'main:refs/remotes/origin/main');
+    const claude = standIn(SIGNED_IN);
+    const { runs, id } = await startCloudRun(claude.path);
+    cloudPush('jump.txt', 'higher\n');
+    await runs.checkCloud();
+
+    const review = await runs.review(id);
+    expect(review.files.map((file) => file.path)).toEqual(['jump.txt']);
   });
 });

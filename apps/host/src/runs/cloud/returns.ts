@@ -4,7 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import type { Env } from '../../ai/sign-in-folder.ts';
 import type { WorkspaceDb } from '../../db/index.ts';
 import { agentRuns } from '../../db/schema.ts';
-import { GitError, removeWorktree, repositoryOf } from '../../git.ts';
+import { GitError, repositoryOf } from '../../git.ts';
 import type { RunRecords, RunRow } from '../records/records.ts';
 import { cap, MAX_ERROR_CHARS } from '../records/text.ts';
 import {
@@ -15,6 +15,7 @@ import {
   hasCommitsSince,
   sessionBranches,
   sessionKey,
+  undoCloudWork,
   type CloudBranch,
 } from './cloud-branch.ts';
 
@@ -94,7 +95,8 @@ export class CloudReturns {
       .from(agentRuns)
       .where(and(eq(agentRuns.where, 'cloud'), eq(agentRuns.status, 'cloud')))
       .all()
-      .filter((row) => row.sessionId !== null);
+      // Runs from before this check knew where they started are left out.
+      .filter((row) => row.sessionId !== null && row.baseCommit !== null);
     // One fetch for the runs that share a repository.
     const byRoot = new Map<string, RunRow[]>();
     for (const row of open) {
@@ -114,18 +116,24 @@ export class CloudReturns {
     rows: RunRow[],
     worktrees: string,
   ): Promise<void> {
-    try {
-      await fetchCloudBranches(root, this.#options.gitEnvOf(rows[0]!));
-    } catch (error) {
-      // Offline, or signed out of GitHub: the next look tries again.
-      this.#sayOnce(rows, `fetch:${root}`, error, false);
-      return;
-    }
     const since = new Date(
       Math.min(...rows.map((row) => Date.parse(row.createdAt))) -
         CLOCK_SLACK_MS,
     ).toISOString();
-    const branches = await sessionBranches(root, since);
+    const wanted = new Set(
+      rows.map((row) => sessionKey(row.sessionId ?? '') ?? ''),
+    );
+    let branches: Map<string, CloudBranch>;
+    try {
+      // As the first run's identity: one fetch serves all runs here.
+      await fetchCloudBranches(root, this.#options.gitEnvOf(rows[0]!));
+      branches = await sessionBranches(root, since, wanted);
+    } catch (error) {
+      // Offline, or signed out of GitHub: said once, tried again later.
+      this.#sayOnce(rows, `fetch:${root}`, error, 'fetch');
+      return;
+    }
+    this.#said.delete(`fetch:${root}`);
     for (const row of rows) {
       const key = sessionKey(row.sessionId ?? '');
       const cloud = key === undefined ? undefined : branches.get(key);
@@ -133,7 +141,7 @@ export class CloudReturns {
       try {
         await this.#bringBack(row, root, cloud, worktrees);
       } catch (error) {
-        this.#sayOnce([row], `run:${row.id}`, error, true);
+        this.#sayOnce([row], `run:${row.id}`, error, 'bring');
       }
     }
   }
@@ -145,7 +153,7 @@ export class CloudReturns {
     cloud: CloudBranch,
     worktrees: string,
   ): Promise<void> {
-    const base = await forkPoint(root, row.baseCommit ?? 'HEAD', cloud.head);
+    const base = await forkPoint(root, row.baseCommit!, cloud.head);
     if (!base || !(await hasCommitsSince(root, base, cloud.head))) return;
     if (!this.#stillOpen(row.id)) return;
     const repository = await repositoryOf(row.folder);
@@ -155,8 +163,7 @@ export class CloudReturns {
     await checkOutCloudWork(root, { dir, exists }, cloud);
     // Replied to, stopped or deleted while Git worked: the answer is old.
     if (!this.#stillOpen(row.id)) {
-      // Its local branch stays: it holds nothing but the cloud's commits.
-      if (!exists) await removeWorktree(root, dir).catch(() => {});
+      if (!exists) await undoCloudWork(root, dir, cloud.branch);
       return;
     }
     const prefix = repository?.prefix ?? '';
@@ -175,6 +182,7 @@ export class CloudReturns {
       `The cloud session’s work on ${cloud.branch} is back for review.`,
     );
     this.#options.records.announce(row.id);
+    this.#said.delete(`run:${row.id}`);
   }
 
   /** Whether the run still waits on the cloud, with nothing else at work on it. */
@@ -182,14 +190,20 @@ export class CloudReturns {
     if (this.#options.closed() || !this.#options.records.exists(id))
       return false;
     const now = this.#options.records.require(id);
-    return now.status === 'cloud' && !this.#options.busy(id);
+    return (
+      now.status === 'cloud' &&
+      (now.review === null || now.review === 'pending') &&
+      !this.#options.busy(id)
+    );
   }
 
-  /**
-   * Logs a problem once until it changes, and with `tell` notes it on the
-   * runs: a fetch that fails offline is only tried again.
-   */
-  #sayOnce(rows: RunRow[], key: string, error: unknown, tell: boolean): void {
+  /** Logs a problem and notes it on the runs, once until it changes. */
+  #sayOnce(
+    rows: RunRow[],
+    key: string,
+    error: unknown,
+    step: 'fetch' | 'bring',
+  ): void {
     const text =
       error instanceof GitError || error instanceof CloudBranchTaken
         ? error.message
@@ -197,11 +211,12 @@ export class CloudReturns {
     if (this.#said.get(key) === text) return;
     this.#said.set(key, text);
     console.warn('[runs] could not bring back a cloud run’s work', text);
-    if (!tell) return;
     const said =
       error instanceof CloudBranchTaken
         ? text
-        : `Could not bring the cloud session’s work back: ${text}`;
+        : step === 'fetch'
+          ? `Could not look on GitHub for the cloud session’s work: ${text}. Ariadne tries again every few minutes.`
+          : `Could not bring the cloud session’s work back: ${text}`;
     for (const row of rows)
       if (this.#options.records.exists(row.id))
         this.#options.records.note(row.id, cap(said, MAX_ERROR_CHARS));

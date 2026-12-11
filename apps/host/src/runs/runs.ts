@@ -397,19 +397,7 @@ export class AgentRuns {
    */
   async reply(id: string, text: string): Promise<AgentRun> {
     this.#refuseIfClosed();
-    const asked = this.#records.require(id);
-    if (asked.review === 'accepted' || asked.review === 'discarded')
-      throw new RunError(
-        `This run’s work was already ${asked.review}. Start a new run to go on.`,
-      );
-    if (this.#review.isSettling(id))
-      throw new RunError('This run’s work is being accepted or discarded');
-    if (
-      asked.where === 'cloud' &&
-      (asked.projectId === null ||
-        !this.#projects.get(asked.projectId).cloudRuns)
-    )
-      throw new RunError(CLOUD_NOT_ALLOWED);
+    this.#refuseReply(id);
     if (await this.#sessions.send(id, text)) return this.get(id);
     this.#refuseIfClosed();
     // A queued run goes back through the queue: sent back for changes.
@@ -419,14 +407,10 @@ export class AgentRuns {
     await checkFolder(this.#projects, this.#records.require(id));
     this.#refuseIfClosed();
     if (this.#sessions.isLive(id)) return this.reply(id, text); // Another reply won.
+    // Accepted or discarded meanwhile; work back from the cloud still waits.
+    this.#refuseReply(id);
     const row = this.#records.require(id);
-    this.#records.update(id, {
-      status: 'running',
-      error: null,
-      endedAt: null,
-      // Work back from the cloud is sent back for changes: the next comes.
-      review: row.where === 'cloud' ? null : row.review,
-    });
+    this.#records.update(id, { status: 'running', error: null, endedAt: null });
     this.#records.append(id, [{ kind: 'user', text }]);
     this.#sessions.launch(
       this.#records.require(id),
@@ -434,6 +418,22 @@ export class AgentRuns {
       row.sessionId ?? undefined,
     );
     return this.#records.announce(id);
+  }
+
+  /** Refuses a reply to work already settled or being settled. */
+  #refuseReply(id: string): void {
+    const row = this.#records.require(id);
+    if (row.review === 'accepted' || row.review === 'discarded')
+      throw new RunError(
+        `This run’s work was already ${row.review}. Start a new run to go on.`,
+      );
+    if (this.#review.isSettling(id))
+      throw new RunError('This run’s work is being accepted or discarded');
+    if (
+      row.where === 'cloud' &&
+      (row.projectId === null || !this.#projects.get(row.projectId).cloudRuns)
+    )
+      throw new RunError(CLOUD_NOT_ALLOWED);
   }
 
   /** Stops a working run; does nothing to one that is not working. */
