@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
-import { mailScheduled } from '../db/mail-schema.ts';
+import { eq } from 'drizzle-orm';
+import { mailMessages, mailScheduled } from '../db/mail-schema.ts';
 import { RpcError } from '../rpc.ts';
 import { TaskStore } from '../tasks/store.ts';
 import { MailDrafts } from './drafts.ts';
@@ -42,11 +43,15 @@ let told: SentLater[];
 let now: Date;
 /** Makes every send fail when set. */
 let refuse: string | undefined;
+/** Runs once the SMTP server took a mail. */
+let afterSend: (() => void) | undefined;
 
-const send: SendMail = (asked) =>
-  refuse === undefined
-    ? sendWithSmtp(asked)
-    : Promise.reject(new RpcError('bad_request', refuse));
+const send: SendMail = async (asked) => {
+  if (refuse !== undefined) throw new RpcError('bad_request', refuse);
+  const sent = await sendWithSmtp(asked);
+  afterSend?.();
+  return sent;
+};
 
 /** A schedule over the same database, as a fresh start makes one. */
 function startSchedule(): MailSchedule {
@@ -71,6 +76,7 @@ function startSchedule(): MailSchedule {
 beforeEach(async () => {
   now = new Date('2026-12-11T10:00:00.000Z');
   refuse = undefined;
+  afterSend = undefined;
   told = [];
   database = openDatabase(':memory:');
   smtp = await startSmtpStandIn({ user: USER, password: PASSWORD });
@@ -366,6 +372,50 @@ describe('send later', () => {
       cc: 'cy@example.com',
       draft: 'Thanks!',
     });
+  });
+
+  it('never writes over a reply written since, on Cancel or when it goes out', async () => {
+    await connect();
+    const id = idOf('Report');
+    const scheduled = schedule.scheduleReply({
+      mail: reply(id, 'Thanks!'),
+      sendAt: later,
+    });
+    const outbox = new MailOutbox({
+      db: database.db,
+      mail,
+      send,
+      files: () => Promise.resolve([]),
+    });
+    outbox.saveDraft(id, 'One more thing.', {
+      kind: 'reply',
+      to: 'ann@example.com',
+      cc: '',
+      bcc: '',
+    });
+    expect(() => schedule.unschedule(scheduled.id)).toThrow(/another reply/);
+    at('2026-12-11T12:00:30Z');
+    await schedule.sendDue();
+    expect(smtp.received).toHaveLength(1);
+    expect((await outbox.current(id)).draft).toBe('One more thing.');
+  });
+
+  it('never sends again what the SMTP server took, whatever fails after', async () => {
+    await connect();
+    const id = idOf('Tickets');
+    schedule.scheduleReply({ mail: reply(id), sendAt: later });
+    // The message goes from Ariadne right as the reply leaves.
+    afterSend = () => {
+      database.db.delete(mailMessages).where(eq(mailMessages.id, id)).run();
+    };
+    at('2026-12-11T12:00:30Z');
+    await schedule.sendDue();
+    at('2026-12-11T12:30:00Z');
+    await schedule.sendDue();
+    expect(smtp.received).toHaveLength(1);
+    expect(schedule.list()).toEqual([]);
+    expect(told).toMatchObject([{ subject: 'Re: Tickets' }]);
+    expect(told[0]?.error).toBeUndefined();
   });
 
   it('sends at once on Send now', async () => {

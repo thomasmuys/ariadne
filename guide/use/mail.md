@@ -76,7 +76,7 @@ Snoozing is kept in Ariadne on this computer, not on the mail server, so Outlook
 - **Edit** takes it off the schedule and opens it as a draft to change. Send it, or pick **Send later** again.
 - **Cancel** takes it off the schedule and keeps it as a draft: a reply on its message, a new mail under **Drafts**.
 
-Ariadne has to be running for the mail to go out. If it was closed at that time, the mail goes when Ariadne next starts, and a notification says it went out late. If the server turns it down, Ariadne tries twice more, five minutes apart; then the row says why it wasn't sent, and a notification says so too. You can run **Go to Scheduled** from Ctrl+K.
+Ariadne has to be running for the mail to go out. If it was closed at that time, the mail goes when Ariadne next starts, and a notification says it went out late. If the server turns it down, Ariadne tries twice more, five minutes apart; then the row says why it wasn't sent, and a notification says so too. When you disconnect or connect an account again, scheduled mail stops and waits under **Scheduled** for you to press **Send now**, **Edit** or **Cancel**, so nothing goes out from the wrong account. Edit and Cancel need the message's reply box free: if you started another reply there, send or discard it first. You can run **Go to Scheduled** from Ctrl+K.
 
 ![A reply waiting under Scheduled, with Send now, Edit and Cancel](/shots/mail-scheduled.png)
 

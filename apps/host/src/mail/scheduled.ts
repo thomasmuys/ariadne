@@ -162,18 +162,21 @@ export class MailSchedule {
     sendAt: string;
   }): MailScheduled {
     const at = laterTime(sendAt, this.#now(), 'send it');
-    const row = this.#insert({
-      kind: 'new',
-      answers: null,
-      answersHeader: '',
-      to,
-      cc,
-      bcc,
-      subject: oneLineSubject(subject),
-      text,
-      sendAt: at,
+    const row = this.#db.transaction(() => {
+      const kept = this.#insert({
+        kind: 'new',
+        answers: null,
+        answersHeader: '',
+        to,
+        cc,
+        bcc,
+        subject: oneLineSubject(subject),
+        text,
+        sendAt: at,
+      });
+      if (draftId !== undefined) this.#drafts.delete(draftId);
+      return kept;
     });
-    if (draftId !== undefined) this.#drafts.delete(draftId);
     this.#mail.notify();
     return this.#toScheduled(row);
   }
@@ -191,6 +194,11 @@ export class MailSchedule {
     const bcc = addressesOf(row.bcc).join(', ');
     const kind = MailScheduledKind.safeParse(row.kind).data ?? 'new';
     const message = kind === 'new' ? undefined : this.#answered(row);
+    if (message?.draft)
+      throw new RpcError(
+        'bad_request',
+        'Its message has another reply being written. Send or discard that one first.',
+      );
     const back: MailUnscheduled = this.#db.transaction(() => {
       this.#db.delete(mailScheduled).where(eq(mailScheduled.id, id)).run();
       if (message && kind !== 'new') {
@@ -212,6 +220,8 @@ export class MailSchedule {
 
   /** Sends a scheduled mail now, on the user's press; throws why it failed. */
   async sendNow(id: string): Promise<{ sentAt: string }> {
+    // After a pass that is going out, so the two never race for the outbox.
+    await this.#passing?.catch(() => undefined);
     const row = this.#claim(this.#row(id));
     if (!row) throw new RpcError('bad_request', 'It is being sent right now.');
     try {
@@ -303,21 +313,37 @@ export class MailSchedule {
     return taken[0];
   }
 
-  /** Sends it and drops it from the schedule. */
+  /**
+   * Sends it and drops it from the schedule as soon as the SMTP server
+   * took it: what fails after that (marking its message replied) never
+   * sends it again.
+   */
   async #deliver(row: ScheduledRow): Promise<void> {
+    const handed = { yes: false };
+    const sent = () => {
+      handed.yes = true;
+      this.#db.delete(mailScheduled).where(eq(mailScheduled.id, row.id)).run();
+    };
+    try {
+      await this.#send(row, sent);
+    } catch (error) {
+      if (!handed.yes) throw error;
+    }
+    this.#mail.notify();
+  }
+
+  async #send(row: ScheduledRow, sent: () => void): Promise<void> {
     const to = addressesOf(row.to);
     const cc = addressesOf(row.cc);
     const bcc = addressesOf(row.bcc);
     const kind = MailScheduledKind.safeParse(row.kind).data ?? 'new';
-    if (kind === 'new')
-      await this.#outbox.sendNew({
-        to,
-        cc,
-        bcc,
-        subject: row.subject,
-        text: row.text,
-      });
-    else {
+    if (kind === 'new') {
+      await this.#outbox.sendNew(
+        { to, cc, bcc, subject: row.subject, text: row.text },
+        { scheduled: true },
+      );
+      sent();
+    } else {
       const message = this.#answered(row);
       if (!message)
         throw new RpcError(
@@ -326,11 +352,9 @@ export class MailSchedule {
         );
       await this.#outbox.send(
         { id: message.id, kind, to, cc, bcc, text: row.text },
-        { keepDraft: false },
+        { keepDraft: false, sent },
       );
     }
-    this.#db.delete(mailScheduled).where(eq(mailScheduled.id, row.id)).run();
-    this.#mail.notify();
   }
 
   /** Keeps why it failed; says whether a later check tries again. */

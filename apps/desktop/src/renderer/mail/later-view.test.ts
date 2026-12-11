@@ -190,6 +190,10 @@ describe('mail for later', () => {
     expect(
       laterPicks(new Date(2026, 11, 11, 22)).map((pick) => pick.pick),
     ).toEqual(['tomorrow', 'week']);
+    // Sunday: Monday morning is tomorrow, once.
+    expect(
+      laterPicks(new Date(2026, 11, 13, 22)).map((pick) => pick.pick),
+    ).toEqual(['tomorrow']);
   });
 
   it('lists Snoozed and Scheduled under the inbox with their counts', async () => {

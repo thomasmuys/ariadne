@@ -341,19 +341,25 @@ export class MailStore {
   }
 
   /** The reply went out: the draft goes and the message counts as answered. */
-  markReplied(id: number, at: string): void {
+  markReplied(id: number, at: string, dropDraft = true): void {
     this.#db
       .update(mailMessages)
-      .set({ draft: null, draftHead: null, repliedAt: at })
+      .set({
+        ...(dropDraft ? { draft: null, draftHead: null } : {}),
+        repliedAt: at,
+      })
       .where(eq(mailMessages.id, id))
       .run();
   }
 
   /** The forward went out: the draft goes. */
-  markForwarded(id: number, at: string): void {
+  markForwarded(id: number, at: string, dropDraft = true): void {
     this.#db
       .update(mailMessages)
-      .set({ draft: null, draftHead: null, forwardedAt: at })
+      .set({
+        ...(dropDraft ? { draft: null, draftHead: null } : {}),
+        forwardedAt: at,
+      })
       .where(eq(mailMessages.id, id))
       .run();
   }

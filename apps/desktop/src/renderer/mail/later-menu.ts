@@ -50,11 +50,13 @@ export function laterPicks(
       at: dayAt(now, 6 - day, MORNING),
       name: 'This weekend',
     });
-  picks.push({
-    pick: 'week',
-    at: dayAt(now, (8 - day) % 7 || 7, MORNING),
-    name: 'Next week',
-  });
+  // On a Sunday, Monday morning is tomorrow: that pick says so already.
+  if (day !== 0)
+    picks.push({
+      pick: 'week',
+      at: dayAt(now, 8 - day, MORNING),
+      name: 'Next week',
+    });
   return picks.map(({ pick, at, name }) => ({
     pick,
     at,
@@ -137,9 +139,11 @@ export function createLaterMenu({
       }
       // Worked out again: the menu may have opened a while ago.
       const at = laterPicks(now()).find((each) => each.pick === choice.pick);
+      // Later today ran out while the menu was open: pick the time instead.
+      if (!at) return custom.open();
       // The menu let go of the keyboard: it stays where the user was.
       opener.focus();
-      if (at) choose(at.at);
+      choose(at.at);
     },
     label: name,
     floating: true,

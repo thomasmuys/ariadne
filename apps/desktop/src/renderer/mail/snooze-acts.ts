@@ -40,7 +40,7 @@ export function createSnoozeActs(
           .layout()
           .undo.show(
             `Snoozed “${subjectLine(message.subject)}” until ${laterWords(new Date(until))}.`,
-            () => unsnooze(id, true),
+            () => putBack(id, message.snoozedUntil),
           );
       },
       (error: unknown) => {
@@ -48,6 +48,15 @@ export function createSnoozeActs(
         onError(error);
         reload();
       },
+    );
+  }
+
+  /** Undo of a snooze: the snooze it had before, or back in the inbox. */
+  function putBack(id: number, before: string | undefined): void {
+    if (before === undefined) return unsnooze(id, true);
+    api.call('mail.snooze', { id, until: before }).then(reload, () =>
+      // That time went by meanwhile: back in the inbox, as it would be now.
+      unsnooze(id, true),
     );
   }
 
