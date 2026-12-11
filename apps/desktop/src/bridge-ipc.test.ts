@@ -23,12 +23,13 @@ describe('sharedListener', () => {
   });
 
   it('subscribes the same function twice as two subscribers', () => {
-    const { ipc, fromMain } = fakeIpc();
+    const { ipc, handlers, fromMain } = fakeIpc();
     const subscribe = sharedListener<number>(ipc, 'numbers');
     const heard: number[] = [];
     const listener = (value: number) => heard.push(value);
     const first = subscribe(listener);
     subscribe(listener);
+    expect(handlers.size).toBe(1);
     fromMain(1);
     first();
     fromMain(2);

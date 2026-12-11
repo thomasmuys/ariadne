@@ -33,7 +33,7 @@ export function listen<T>(
 /**
  * Like `listen`, for a channel many views follow: one IPC listener hands each
  * value to all of them. `ipcRenderer` is an event emitter, so a listener per
- * view passes Node's limit of ten and prints a leak warning (PR for #349).
+ * view passes Node's limit of ten and prints a leak warning (#349).
  * Each call of the returned function adds one subscriber and returns its own
  * unsubscribe function. A subscriber that throws does not keep the value from
  * the others; its error is thrown again on its own.
