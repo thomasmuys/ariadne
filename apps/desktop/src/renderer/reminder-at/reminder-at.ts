@@ -1,7 +1,7 @@
 import { localDay } from '@ariadne/contracts';
-import { createDatePicker } from '../../date-picker/date-picker.ts';
-import { el } from '../../dom.ts';
-import { createTimeField } from '../../time-field/time-field.ts';
+import { createDatePicker } from '../date-picker/date-picker.ts';
+import { el } from '../dom.ts';
+import { createTimeField } from '../time-field/time-field.ts';
 
 /** The moment a day (`YYYY-MM-DD`) and a time (`HH:MM`) mean, locally. */
 export function reminderAt(day: string, time: string): Date | undefined {

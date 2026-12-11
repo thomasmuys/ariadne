@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DatePicker } from '../date-picker/date-picker.ts';
 import type { Picker } from '../picker/picker.ts';
-import { clockOf, reminderAt } from './parts/task-reminder-at.ts';
+import { clockOf, reminderAt } from '../reminder-at/reminder-at.ts';
 import {
   openRemindedTasks,
   quickReminders,

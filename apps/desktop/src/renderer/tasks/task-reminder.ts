@@ -4,7 +4,7 @@ import { el } from '../dom.ts';
 import { followHost, type FollowHostApi } from '../follow-host.ts';
 import type { PickerChoice } from '../picker/choices.ts';
 import { createPicker } from '../picker/picker.ts';
-import { createReminderAt } from './parts/task-reminder-at.ts';
+import { createReminderAt } from '../reminder-at/reminder-at.ts';
 
 /** A quick pick in the Remind me menu. */
 type QuickPick = 'hour' | 'evening' | 'tomorrow' | 'monday';

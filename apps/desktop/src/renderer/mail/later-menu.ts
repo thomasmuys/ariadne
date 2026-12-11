@@ -1,7 +1,7 @@
 import { button, el } from '../dom.ts';
 import { createMenuButton, type MenuChoice } from '../menu-button.ts';
 import { reminderText, reminderTime } from '../tasks/task-reminder.ts';
-import { createReminderAt } from '../tasks/parts/task-reminder-at.ts';
+import { createReminderAt } from '../reminder-at/reminder-at.ts';
 
 /** A quick pick in the Snooze and Send later menus. */
 type LaterPick = 'today' | 'tomorrow' | 'weekend' | 'week';
