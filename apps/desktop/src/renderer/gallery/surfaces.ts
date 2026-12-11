@@ -62,7 +62,7 @@ function menuRows(): HTMLElement[] {
     specimenRow(
       'Menu',
       specimen('Drawn open, with a separator', staticMenu()),
-      specimen('Menu button (press it)', liveMenu()),
+      specimen('Menu button (press it, then ↑ ↓)', liveMenu()),
     ),
   ];
 }
