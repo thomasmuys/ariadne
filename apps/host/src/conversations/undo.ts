@@ -94,12 +94,8 @@ function undoOne(
   id: string,
   undo: Exclude<Undo, DatabaseUndo>,
 ): void | Promise<void> {
+  if (isMailUndo(undo)) return undoMail(stores.mail, id, undo);
   switch (undo.kind) {
-    case 'mail-moved':
-    case 'mail-unread':
-    case 'mail-reply-drafted':
-    case 'mail-draft-created':
-      return undoMail(stores.mail, id, undo);
     case 'page-created':
     case 'page-edited':
     case 'page-renamed':
@@ -228,10 +224,16 @@ function undoArtifact(
  * server still has it, read mail is read again, a reply draft is as it
  * was, and a new draft goes unless the user changed it since.
  */
+type MailUndo = Extract<Undo, { kind: `mail-${string}` }>;
+
+function isMailUndo(undo: Undo): undo is MailUndo {
+  return undo.kind.startsWith('mail-');
+}
+
 function undoMail(
   mail: MailAgent | undefined,
   id: string,
-  undo: Extract<Undo, { kind: `mail-${string}` }>,
+  undo: MailUndo,
 ): void | Promise<void> {
   if (!mail) throw new RpcError('bad_request', 'mail is not available');
   switch (undo.kind) {
@@ -239,6 +241,9 @@ function undoMail(
       return mail.undoMove(undo.id);
     case 'mail-unread':
       mail.markRead(undo.ids);
+      return;
+    case 'mail-snoozed':
+      mail.restoreSnooze(undo.id, undo.before);
       return;
     case 'mail-reply-drafted':
       mail.restoreDraft(undo, undo.written);

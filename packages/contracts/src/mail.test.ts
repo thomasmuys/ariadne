@@ -1,12 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { MailNew, MailReplySend, isMailAddress } from './mail.ts';
 import {
-  MailNew,
-  MailReplySend,
-  isMailAddress,
   messageIdFromLink,
   messageLinkHref,
-} from './mail.ts';
-import {
   mailFromUrl,
   mailLinkTarget,
   mailLinkUrl,

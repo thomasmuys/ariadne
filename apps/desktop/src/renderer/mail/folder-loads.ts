@@ -9,15 +9,30 @@ import type { AriadneBridge } from '../../ipc.ts';
 import { errorText } from '../error-text.ts';
 import type { LatestAnswer, LatestAnswerPer } from '../latest-answer.ts';
 import { INBOX_EMPTY, type MailLayout } from './layout.ts';
-import { olderLeft } from './folder-list.ts';
+import {
+  isFolder,
+  LATER_LISTS,
+  olderLeft,
+  type LaterList,
+  type MailList,
+} from './folder-list.ts';
 import { drawDrafts, type DraftState } from './view-drafts.ts';
+import { laterCounts, type LaterState } from './view-later.ts';
+
+/** What Snoozed and Scheduled say while they hold nothing. */
+const LATER_EMPTY: Record<LaterList, string> = {
+  snoozed:
+    'Nothing is snoozed. Press H on a conversation to take it out of the inbox until later.',
+  scheduled:
+    'Nothing is scheduled. Use Send later in a reply or a new mail to send it at a time you pick.',
+};
 
 /** The parts of the Mail view's state that folders change. */
 export interface FolderState {
   visible: boolean;
   folders: MailFolderInfo[];
-  /** The folder the list shows: the inbox, or a browsed one. */
-  folder: MailFolder;
+  /** The list the column shows: a folder, or Snoozed or Scheduled. */
+  folder: MailList;
   /** Why the shown folder could not be read from the server. */
   folderProblem: string | undefined;
   /** Older messages of the shown folder are being fetched. */
@@ -31,6 +46,19 @@ function shownRole(state: FolderState): MailFolderRole | null | undefined {
   return state.folders.find((folder) => folder.key === state.folder)?.role;
 }
 
+/** What the list says when the shown folder or list holds nothing. */
+function emptyText(
+  folder: MailList,
+  name = 'this folder',
+  status: MailStatus | undefined,
+): string {
+  if (!isFolder(folder)) return LATER_EMPTY[folder];
+  if (folder === 'inbox') return INBOX_EMPTY;
+  return status?.loading?.folder === folder
+    ? `Reading ${name} from the server…`
+    : `Nothing in ${name}.`;
+}
+
 /**
  * Draws the folder list, the shown folder's head and foot, the drafts
  * written here (above the inbox and in Drafts alike) and what an empty
@@ -38,7 +66,9 @@ function shownRole(state: FolderState): MailFolderRole | null | undefined {
  */
 export function drawFolders(
   layout: MailLayout,
-  state: FolderState & DraftState & { status: MailStatus | undefined },
+  state: FolderState &
+    DraftState &
+    LaterState & { status: MailStatus | undefined },
   shows: boolean,
 ): void {
   const { status, folder, drafts, messages } = state;
@@ -46,6 +76,7 @@ export function drawFolders(
   layout.folders.render({
     folders: state.folders,
     current: folder,
+    later: laterCounts(state),
     drafts: drafts.length,
     loading: status?.loading,
     problem: state.folderProblem,
@@ -53,16 +84,14 @@ export function drawFolders(
   });
   const inDrafts = shown?.role === 'drafts';
   drawDrafts(layout, state, shows && (folder === 'inbox' || inDrafts));
-  const name = shown?.name ?? 'this folder';
-  layout.empty.say(
-    folder === 'inbox'
-      ? INBOX_EMPTY
-      : status?.loading?.folder === folder
-        ? `Reading ${name} from the server…`
-        : `Nothing in ${name}.`,
-  );
+  const inScheduled = folder === 'scheduled';
+  layout.scheduled.render(shows && inScheduled ? state.scheduled : []);
+  layout.empty.say(emptyText(folder, shown?.name, status));
   // Drafts written here fill an otherwise empty Drafts folder.
-  const filled = messages.length > 0 || (inDrafts && drafts.length > 0);
+  const filled =
+    messages.length > 0 ||
+    (inDrafts && drafts.length > 0) ||
+    (inScheduled && state.scheduled.length > 0);
   layout.empty.show(shows && !filled);
 }
 
@@ -132,7 +161,8 @@ export function folderLoads({
   async function read(more = false): Promise<void> {
     const key = state.folder;
     const id = shownId();
-    if (folderIdOf(key) === undefined || id === undefined) return;
+    if (!isFolder(key) || folderIdOf(key) === undefined || id === undefined)
+      return;
     const asked = answers.read.ask(key);
     if (more) state.paging = true;
     state.folderProblem = undefined;
@@ -152,12 +182,12 @@ export function folderLoads({
   }
 
   function open(
-    key: MailFolder,
+    key: MailList,
     { keepOpen = false }: { keepOpen?: boolean } = {},
   ): Promise<void> {
     if (key === state.folder) return Promise.resolve();
     answers.list.drop();
-    answers.read.drop(state.folder);
+    if (isFolder(state.folder)) answers.read.drop(state.folder);
     state.folder = key;
     state.messages = [];
     state.folderProblem = undefined;
@@ -186,7 +216,7 @@ export function folderLoads({
     known: () => firstList,
     /** What the layout's parts call. */
     actions: (onError: (error: unknown) => void) => ({
-      openFolder: (key: MailFolder) => void open(key).catch(onError),
+      openFolder: (key: MailList) => void open(key).catch(onError),
       moreFolder: more,
       // Sent and Drafts hold the user's own mail: rows name whom it went to.
       toLine: () => {
@@ -203,6 +233,12 @@ export function folderLoads({
       const found = state.folders.find((f) => f.role === role);
       const key = role === 'inbox' ? 'inbox' : found?.key;
       if (key !== undefined) void open(key).catch(onError);
+      layout().folders.focusCurrent();
+    },
+    /** Shows Snoozed or Scheduled, with the keyboard on its row. */
+    goToList(list: LaterList, onError: (error: unknown) => void): void {
+      if (!LATER_LISTS.some((each) => each.key === list)) return;
+      void open(list).catch(onError);
       layout().folders.focusCurrent();
     },
   };

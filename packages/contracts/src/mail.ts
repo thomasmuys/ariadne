@@ -108,35 +108,6 @@ export type MailMessageId = z.infer<typeof MailMessageId>;
  */
 export const MessageIdHeader = z.string().regex(/^<[^<>\s]{1,250}>$/);
 
-/** How a page links to a message: `[Subject](ariadne:mail/<Message-ID>)`. */
-export const MESSAGE_LINK_PREFIX = 'ariadne:mail/';
-
-/**
- * The link to a message, its Message-ID without the brackets and encoded,
- * parentheses too, so the address cannot end a Markdown link early.
- */
-export function messageLinkHref(messageId: string): string {
-  const encoded = encodeURIComponent(messageId.slice(1, -1)).replace(
-    /[!'()*]/g,
-    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
-  );
-  return `${MESSAGE_LINK_PREFIX}${encoded}`;
-}
-
-/** The Message-ID in a link made by `messageLinkHref`, or undefined. */
-export function messageIdFromLink(href: string): string | undefined {
-  if (!href.startsWith(MESSAGE_LINK_PREFIX) || href.length > 2_000)
-    return undefined;
-  let bare: string;
-  try {
-    bare = decodeURIComponent(href.slice(MESSAGE_LINK_PREFIX.length));
-  } catch {
-    return undefined;
-  }
-  const id = `<${bare}>`;
-  return MessageIdHeader.safeParse(id).success ? id : undefined;
-}
-
 export const MailAddress = z.object({
   name: z.string(),
   address: z.string(),
@@ -196,6 +167,10 @@ export const MailConversationSummary = MailSummary.extend({
   messageIds: z.array(MessageIdHeader).max(MAX_MAIL_CONVERSATION_IDS),
   /** To and Cc of its newest message, which Sent and Drafts show. */
   recipients: z.string().optional(),
+  /** While snoozed: when it comes back to the inbox. */
+  snoozedUntil: z.iso.datetime().optional(),
+  /** When it came back from a snooze, which lists it as if it arrived then. */
+  wokeAt: z.iso.datetime().optional(),
 });
 export type MailConversationSummary = z.infer<typeof MailConversationSummary>;
 
@@ -220,6 +195,8 @@ export const MailConversation = z.object({
   messages: z.array(MailConversationMessage).min(1),
   /** Its newest message in `folder`, which Reply answers. */
   replyTo: MailMessageId,
+  /** While snoozed: when it comes back to the inbox. */
+  snoozedUntil: z.iso.datetime().optional(),
 });
 export type MailConversation = z.infer<typeof MailConversation>;
 

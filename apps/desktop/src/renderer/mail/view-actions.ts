@@ -1,4 +1,5 @@
-import type { MailStatus, Page } from '@ariadne/contracts';
+import type { MailStatus, MailTriageResult, Page } from '@ariadne/contracts';
+import type { AriadneBridge } from '../../ipc.ts';
 import { clipTargets } from '../browser/clip-targets.ts';
 import { errorText } from '../error-text.ts';
 import type { AttachmentActions } from './attachments.ts';
@@ -100,5 +101,57 @@ export function accountActions(
       state.reconnecting = shown;
       render();
     },
+  };
+}
+
+/** What to tell the user after a press of Triage. */
+function triageOutcome({ triaged, skipped, error }: MailTriageResult): string {
+  const parts = [
+    triaged === 0 && !error && skipped === 0
+      ? 'No unread mail to triage.'
+      : `Triaged ${triaged} ${triaged === 1 ? 'message' : 'messages'}.`,
+    skipped > 0 ? `${skipped} could not be read; try again later.` : '',
+    error ?? '',
+  ];
+  return parts.filter(Boolean).join(' ');
+}
+
+/**
+ * What the user does with messages: tasks, triage and replies, the last two
+ * with the model chosen at the time.
+ */
+export function messageActions(
+  api: Pick<AriadneBridge, 'call'>,
+  { aiChoice, openTask }: Pick<MailViewOptions, 'aiChoice' | 'openTask'>,
+): Pick<
+  MailActions,
+  | 'makeTask'
+  | 'openTask'
+  | 'triage'
+  | 'writeDraft'
+  | 'reply'
+  | 'saveDraft'
+  | 'send'
+  | 'sendNew'
+  | 'scheduleReply'
+  | 'scheduleNew'
+> {
+  return {
+    makeTask: (message) => api.call('mail.makeTask', { id: message.id }),
+    openTask,
+    triage: () =>
+      api
+        .call('mail.triage', { ai: aiChoice() })
+        .then(triageOutcome, errorText),
+    writeDraft: (id) => api.call('mail.writeDraft', { id, ai: aiChoice() }),
+    reply: (id, kind) => api.call('mail.reply', { id, kind }),
+    saveDraft: (id, draft, head) =>
+      api.call('mail.saveDraft', { id, draft, head }),
+    send: (asked) => api.call('mail.send', asked),
+    sendNew: (draft) => api.call('mail.sendNew', draft),
+    scheduleReply: (mail, sendAt) =>
+      api.call('mail.scheduleReply', { mail, sendAt }),
+    scheduleNew: (mail, sendAt) =>
+      api.call('mail.scheduleNew', { mail, sendAt }),
   };
 }

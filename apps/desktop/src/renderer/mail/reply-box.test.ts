@@ -1,5 +1,10 @@
 // @vitest-environment happy-dom
-import type { MailMessage, MailReply, MailReplyKind } from '@ariadne/contracts';
+import type {
+  MailMessage,
+  MailReply,
+  MailReplyKind,
+  MailReplySend,
+} from '@ariadne/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mailMessage } from './mail-test-setup.ts';
 import { createReplyBox, type ReplyActions } from './reply-box.ts';
@@ -41,6 +46,23 @@ const message = (
 
 const flush = () => new Promise((resolve) => setTimeout(resolve));
 
+/** What the host answers when a reply is scheduled. */
+const scheduled = (asked: MailReplySend, sendAt: string) =>
+  Promise.resolve({
+    id: '00000000-0000-4000-8000-000000000001',
+    kind: asked.kind,
+    answers: asked.id,
+    to: asked.to,
+    cc: asked.cc,
+    bcc: asked.bcc,
+    subject: 'Re: Lunch?',
+    text: asked.text,
+    sendAt,
+    state: 'waiting' as const,
+    error: null,
+    retrying: false,
+  });
+
 function setUp(
   overrides: Partial<MailReply> = {},
   actions: Partial<ReplyActions> = {},
@@ -57,6 +79,7 @@ function setUp(
     send: vi.fn(() =>
       Promise.resolve(reply({ repliedAt: '2026-12-10T10:00:00.000Z' })),
     ),
+    scheduleReply: vi.fn(scheduled),
     addresses: () => [
       { name: 'Bo Berg', address: 'bo@example.com' },
       { name: 'Cy', address: 'cy@example.com' },
@@ -328,6 +351,28 @@ describe('reply box', () => {
     expect(app.rowShown('bcc')).toBe(true);
     expect(app.rowShown('cc')).toBe(false);
     expect(app.text()?.value).toBe('Noted.');
+  });
+
+  it('schedules the reply for a time picked under Send later, and closes', async () => {
+    const scheduleReply = vi.fn(scheduled);
+    const app = setUp({ draft: 'Friday works.' }, { scheduleReply });
+    app.box.start('reply', true);
+    app.find('Send later')?.click();
+    const tomorrow = [
+      ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    ].find((item) => item.textContent?.startsWith('Tomorrow'));
+    tomorrow?.click();
+    await flush();
+    const [asked, sendAt] = scheduleReply.mock.calls[0]!;
+    expect(asked).toMatchObject({ kind: 'reply', text: 'Friday works.' });
+    const at = new Date(sendAt);
+    expect(at.getHours()).toBe(9);
+    expect(at.getTime()).toBeGreaterThan(Date.now());
+    expect(app.status()).toMatch(
+      /^Scheduled for tomorrow, .+ It waits under Scheduled/,
+    );
+    expect(app.closed).toHaveBeenCalledWith();
+    expect(app.calls.send).not.toHaveBeenCalled();
   });
 
   it('keeps everything and says why when sending fails', async () => {

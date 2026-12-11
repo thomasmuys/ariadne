@@ -8,6 +8,7 @@ import { MailAssistant } from './assistant.ts';
 import { MailAttachments } from './attachments.ts';
 import { MailDrafts } from './drafts.ts';
 import { MailFolderBrowser } from './folders.ts';
+import { mailLater } from './later-rpc.ts';
 import { openImapSession } from './imap.ts';
 import { Mail } from './mail.ts';
 import { MailMoves } from './moves.ts';
@@ -15,6 +16,35 @@ import { MailOutbox } from './outbox.ts';
 import { sendWithSmtp } from './smtp.ts';
 
 type MailMethod = Extract<RpcMethodName, `mail.${string}`>;
+
+/** Triage and drafted replies, on the default identity's AI. */
+function mailAssistant(
+  {
+    db,
+    workspace,
+    aiModel,
+    claude,
+  }: Pick<HostContext, 'db' | 'workspace' | 'aiModel' | 'claude'>,
+  mail: Mail,
+  changed: () => void,
+): MailAssistant {
+  const { connections, identities } = workspace;
+  return new MailAssistant({
+    db,
+    mail,
+    ai: new AiService({
+      db,
+      claude: claudeAccess(claude),
+      ...(aiModel ? { model: aiModel } : {}),
+      // Mail is outside every project: it works as the default identity.
+      signIn: () =>
+        connectionEnv(connections, identities.resolve(null).connections.claude),
+    }),
+    semantic: workspace.semantic,
+    memory: workspace.memory,
+    changed,
+  });
+}
 
 /**
  * Mail: one IMAP account's inbox, triage and replies. Every client hears
@@ -27,7 +57,6 @@ export function mailFeature({
   aiModel,
   claude,
 }: HostContext): HostFeature<MailMethod> & { agentTools: { mail: MailAgent } } {
-  const { connections, identities } = workspace;
   const changed = () =>
     clients.broadcast({
       type: 'event',
@@ -56,21 +85,12 @@ export function mailFeature({
     files: (id) => attachments.all(id),
     drafts,
   });
-  const assistant = new MailAssistant({
-    db,
+  const later = mailLater({ db, mail, outbox, drafts, clients });
+  const assistant = mailAssistant(
+    { db, workspace, aiModel, claude },
     mail,
-    ai: new AiService({
-      db,
-      claude: claudeAccess(claude),
-      ...(aiModel ? { model: aiModel } : {}),
-      // Mail is outside every project: it works as the default identity.
-      signIn: () =>
-        connectionEnv(connections, identities.resolve(null).connections.claude),
-    }),
-    semantic: workspace.semantic,
-    memory: workspace.memory,
     changed,
-  });
+  );
   return {
     handlers: {
       'mail.status': () => mail.status(),
@@ -99,6 +119,7 @@ export function mailFeature({
         drafts.delete(id);
         return null;
       },
+      ...later.handlers,
       'mail.makeTask': ({ id }) => mail.makeTask(id),
       'mail.move': ({ id, to }) => moves.move(id, to),
       'mail.undoMove': ({ id }) => moves.undo(id),
@@ -123,12 +144,22 @@ export function mailFeature({
     },
     agentTools: {
       mailSubject: (messageId) => mail.subjectOf(messageId),
-      mail: new MailAgent({ db, mail, moves, outbox, drafts, folders }),
+      mail: new MailAgent({
+        db,
+        mail,
+        moves,
+        outbox,
+        drafts,
+        folders,
+        snoozes: later.snoozes,
+        schedule: later.schedule,
+      }),
     },
-    close: () => {
+    close: async () => {
       assistant.close();
       attachments.close();
-      return mail.close();
+      await later.close();
+      await mail.close();
     },
   };
 }

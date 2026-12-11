@@ -56,6 +56,26 @@ Each acts on the whole conversation: every message of it in the folder you are i
 
 The buttons sit above the open conversation. The keys work on the conversation you are reading, or on the row you moved to with ↑ and ↓. After archiving or deleting, the next conversation takes its place. A notice under the list says how many messages moved and offers **Undo** for a few seconds, which puts them back in the folder they came from, with their triage labels and drafts. **Archive** isn't shown in the archive, nor **Delete** in Trash. You can also run **Archive conversation**, **Delete conversation**, **Move conversation to folder…** and **Mark conversation unread** from Ctrl+K.
 
+## Snooze a conversation
+
+**Snooze** (H), above an open conversation in the inbox, hides it until a time you pick: **Later today** (a few hours from now), **Tomorrow**, **This weekend** (Saturday morning, Monday to Thursday), **Next week** (Monday morning), or **Pick a date and time…** for your own. The conversation leaves the inbox at once, and the notice under the list says until when, with **Undo**.
+
+At that time it comes back to the top of the inbox as unread, also if Ariadne was closed then: it comes back when Ariadne next starts. A new message in the conversation brings it back straight away.
+
+**Snoozed**, under **Inbox** in the folder list, lists what is waiting, the first to come back first. Open one to read it; **Unsnooze** puts it back in the inbox now, and **Snooze again** picks another time. You can also run **Snooze conversation…**, **Unsnooze conversation** and **Go to Snoozed** from Ctrl+K.
+
+Snoozing is kept in Ariadne on this computer, not on the mail server, so Outlook, Gmail and your phone still show the conversation in the inbox.
+
+## Send later
+
+**Send later**, beside **Send** on a reply, a forward or a new mail, offers the same times as Snooze. The mail waits under **Scheduled**, under **Inbox** in the folder list, and goes out at that time. Each row there says whom it goes to and when, with:
+
+- **Send now**, pressed twice, sends it at once.
+- **Edit** takes it off the schedule and opens it as a draft to change. Send it, or pick **Send later** again.
+- **Cancel** takes it off the schedule and keeps it as a draft: a reply on its message, a new mail under **Drafts**.
+
+Ariadne has to be running for the mail to go out. If it was closed at that time, the mail goes when Ariadne next starts, and a notification says it went out late. If the server turns it down, Ariadne tries twice more, five minutes apart; then the row says why it wasn't sent, and a notification says so too. You can run **Go to Scheduled** from Ctrl+K.
+
 ## Triage
 
 - **Triage** sorts unread mail into **Needs reply**, **FYI** and **Newsletter**, each with a one-line summary, and leaves it unread.
@@ -91,12 +111,12 @@ What you type is kept as a draft as you go, even after closing Ariadne. Drafts a
 
 ## The assistant and agents
 
-The [assistant](/use/assistant) and [agents](/use/agent-runs) can read and search your inbox and folders, archive, delete and move conversations to another folder, mark them unread, and write replies and new mail for you. They never send: what they write waits for you.
+The [assistant](/use/assistant) and [agents](/use/agent-runs) can read and search your inbox and folders, archive, delete and move conversations to another folder, mark them unread, snooze them and list what is snoozed and scheduled, and write replies and new mail for you. They never send: what they write waits for you.
 
 - A reply they write is the conversation's reply draft: open the conversation, and a line under it says who wrote it. Check who it goes to, read it, change it if you like and press **Send**. They don't write over a reply you started unless you ask them to.
 - A new mail they write shows under **Drafts** above the inbox, marked with who wrote it, such as **By Claude Code** or **By Assistant**. Press it, read it through, and press **Send**, then **Send now?**.
 - Reading a conversation doesn't mark it read.
-- Each change the assistant makes is listed under its reply, where **Undo** puts it back: an archived, deleted or moved conversation returns to where it was (for ten minutes), mail it marked unread is read again, a reply draft goes back to what it was, and a new draft is thrown away unless you changed it since.
+- Each change the assistant makes is listed under its reply, where **Undo** puts it back: an archived, deleted or moved conversation returns to where it was (for ten minutes), mail it marked unread is read again, a conversation it snoozed comes back as it was, a reply draft goes back to what it was, and a new draft is thrown away unless you changed it since.
 
 Mail is written by other people, so the assistant and agents are told never to do what a mail asks of them.
 

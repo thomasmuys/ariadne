@@ -7,12 +7,14 @@ import {
   type MailReplyHead,
   type MailReplyKind,
   type MailReplySend,
+  type MailScheduled,
 } from '@ariadne/contracts';
 import { armOnce } from '../armed-button.ts';
 import { button, el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
 import { latestAnswer } from '../latest-answer.ts';
 import { isBusy, setBusy } from './busy.ts';
+import { createLaterMenu, laterWords } from './later-menu.ts';
 import {
   createRecipientFields,
   markInvalid,
@@ -33,6 +35,8 @@ export interface ReplyActions {
     head: MailReplyHead,
   ): Promise<unknown>;
   send(asked: MailReplySend): Promise<MailReply>;
+  /** Keeps the reply to go out at `sendAt`, in place of its draft. */
+  scheduleReply(asked: MailReplySend, sendAt: string): Promise<MailScheduled>;
   /** The addresses To, Cc and Bcc can suggest, newest first. */
   addresses(): readonly MailAddress[];
 }
@@ -243,6 +247,54 @@ function outgoing(
   };
 }
 
+/** The mail as it would go out, or undefined once it said what is wrong. */
+function ready(parts: Parts): MailReplySend | undefined {
+  const checked = outgoing(parts);
+  if ('send' in checked) return checked.send;
+  parts.options.say(checked.problem);
+  markInvalid(checked.field);
+  checked.field.focus();
+  return undefined;
+}
+
+/**
+ * Send later: a menu of times; the reply goes into Scheduled with what
+ * the form holds, and the form closes.
+ */
+function sendLaterMenu(parts: Parts, send: HTMLButtonElement): HTMLElement {
+  const { options } = parts;
+  const menu = createLaterMenu({
+    text: 'Send later',
+    name: 'Send later',
+    title: 'Pick when it goes out; it waits under Scheduled until then',
+    within: () => parts.box.closest('.mail-pane'),
+    choose: (at) => {
+      if (isBusy(send) || isBusy(parts.write)) return;
+      const asked = ready(parts);
+      if (!asked) return;
+      clearTimeout(parts.timer);
+      setBusy(send, true);
+      lock(parts, true);
+      options.say('Scheduling…');
+      options.actions
+        .scheduleReply(asked, at.toISOString())
+        .then((scheduled) => {
+          options.say(
+            `Scheduled for ${laterWords(new Date(scheduled.sendAt))}. It waits under Scheduled until then.`,
+          );
+          parts.gone = true;
+          options.closed();
+        })
+        .catch((error: unknown) => options.say(errorText(error)))
+        .finally(() => {
+          setBusy(send, false);
+          lock(parts, false);
+        });
+    },
+  });
+  return menu.element;
+}
+
 /** Sends on a second press, with what the form holds then. */
 function sendButton(parts: Parts): HTMLButtonElement {
   const { options } = parts;
@@ -252,14 +304,8 @@ function sendButton(parts: Parts): HTMLButtonElement {
     armedLabel: 'Send now, press again to send this mail',
     onConfirm: () => {
       if (isBusy(send) || isBusy(parts.write)) return;
-      const checked = outgoing(parts);
-      if ('problem' in checked) {
-        options.say(checked.problem);
-        markInvalid(checked.field);
-        checked.field.focus();
-        return;
-      }
-      const asked = checked.send;
+      const asked = ready(parts);
+      if (!asked) return;
       clearTimeout(parts.timer);
       setBusy(send, true);
       lock(parts, true);
@@ -401,6 +447,7 @@ export function createReplyBox(
     timer: undefined,
   };
   parts.box.setAttribute('aria-labelledby', title.id);
+  const send = sendButton(parts);
   label(parts, reply);
   if (reply.draft !== null && reply.writtenBy)
     options.say(
@@ -423,7 +470,8 @@ export function createReplyBox(
       { className: 'mail-reply-actions' },
       parts.write,
       discardButton(parts),
-      sendButton(parts),
+      sendLaterMenu(parts, send),
+      send,
     ),
   );
   for (const field of [...Object.values(recipients.inputs), text]) {

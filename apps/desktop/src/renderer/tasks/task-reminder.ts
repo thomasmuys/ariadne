@@ -156,7 +156,12 @@ export function createReminderField({
       if (drafts.sent.get(task.id) === next) drafts.sent.delete(task.id);
     });
   };
-  const custom = createReminderAt(task, { current, now, send, close });
+  const custom = createReminderAt(`${task.key} reminder`, {
+    current,
+    now,
+    send,
+    close,
+  });
   custom.element.hidden = !drafts.picking.has(task.id);
   field.append(custom.element);
   picker.addEventListener('change', () => {

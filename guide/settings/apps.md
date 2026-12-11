@@ -28,6 +28,8 @@ Under **Import bookmarks**, bring in the bookmarks you already have. **Import fr
 
 Shows which account [Mail](/use/mail) reads and opens Mail, where you connect, reconnect or disconnect the account.
 
+**Snoozed and scheduled mail** says where they are kept: in Ariadne on this computer, not on the mail server, so your other mail apps still show snoozed mail in the inbox. [Scheduled mail](/use/mail#send-later) goes out only while Ariadne runs; mail due while it was closed goes at the next start, and Ariadne says so.
+
 ## Calendars
 
 Shows your [calendar subscriptions](/use/calendars). **Add a calendar** (or **Manage calendars**, once you have one) opens the calendars dialog, where you add, rename, recolour and remove them.

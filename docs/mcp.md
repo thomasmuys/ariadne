@@ -109,6 +109,9 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `archive_mail`          | A conversation moved to the account's archive on the mail server                      |
 | `delete_mail`           | A conversation moved to the account's Trash, never erased                             |
 | `mark_mail_unread`      | A conversation marked unread here and on the mail server                              |
+| `snooze_mail`           | A conversation out of the inbox until a time, then back on top, unread                |
+| `unsnooze_mail`         | A snoozed conversation back in the inbox now                                          |
+| `list_mail_for_later`   | Snoozed conversations and mail scheduled to go out later, with when                   |
 | `draft_mail_reply`      | A reply, reply all or forward kept as the conversation's draft, not sent              |
 | `draft_new_mail`        | A new mail kept under Drafts in the Mail view, not sent                               |
 | `find_runs`             | Agent runs by words in prompts and messages, project, agent, state and start day      |

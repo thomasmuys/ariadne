@@ -1,5 +1,5 @@
 import { outsideLink } from './links.ts';
-import { MailMessageId } from './mail.ts';
+import { MailMessageId, MessageIdHeader } from './mail.ts';
 
 /*
  * The addresses a message's HTML is shown from in the desktop app, and the
@@ -51,4 +51,33 @@ export function mailLinkTarget(url: string): string | undefined {
     return undefined;
   }
   return outsideLink(target)?.url;
+}
+
+/** How a page links to a message: `[Subject](ariadne:mail/<Message-ID>)`. */
+export const MESSAGE_LINK_PREFIX = 'ariadne:mail/';
+
+/**
+ * The link to a message, its Message-ID without the brackets and encoded,
+ * parentheses too, so the address cannot end a Markdown link early.
+ */
+export function messageLinkHref(messageId: string): string {
+  const encoded = encodeURIComponent(messageId.slice(1, -1)).replace(
+    /[!'()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `${MESSAGE_LINK_PREFIX}${encoded}`;
+}
+
+/** The Message-ID in a link made by `messageLinkHref`, or undefined. */
+export function messageIdFromLink(href: string): string | undefined {
+  if (!href.startsWith(MESSAGE_LINK_PREFIX) || href.length > 2_000)
+    return undefined;
+  let bare: string;
+  try {
+    bare = decodeURIComponent(href.slice(MESSAGE_LINK_PREFIX.length));
+  } catch {
+    return undefined;
+  }
+  const id = `<${bare}>`;
+  return MessageIdHeader.safeParse(id).success ? id : undefined;
 }

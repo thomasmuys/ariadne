@@ -121,6 +121,16 @@ export class Mail {
     return this.#store.list(folder);
   }
 
+  /** The snoozed conversations of the inbox, the first back first. */
+  snoozed(): MailConversationSummary[] {
+    return this.#store.snoozed();
+  }
+
+  /** When the inbox was last checked on the server; null before the first. */
+  syncedAt(): string | null {
+    return this.#store.account()?.syncedAt ?? null;
+  }
+
   /**
    * The account's folders as of the last check. The inbox counts unread
    * conversations, as the sidebar does.
@@ -257,7 +267,7 @@ export class Mail {
     const found = this.#store.conversation(id);
     if (!found)
       throw new RpcError('bad_request', 'That message is no longer there.');
-    const { key, home, messages } = found;
+    const { key, home, messages, snoozedUntil } = found;
     const inbox = messages.filter((message) => message.folder === home);
     const newest = inbox.at(-1);
     if (!newest)
@@ -282,6 +292,7 @@ export class Mail {
         drafted: message.draft !== null,
       })),
       replyTo: newest.id,
+      ...(snoozedUntil === undefined ? {} : { snoozedUntil }),
     };
   }
 
@@ -336,6 +347,11 @@ export class Mail {
       secret: this.#secret,
       signIn: account.signIn,
     };
+  }
+
+  /** Whether mail can go out now: an account with its secret handed over. */
+  canSend(): boolean {
+    return this.#secret !== undefined && !this.#closed;
   }
 
   #found(id: number): StoredMessage {

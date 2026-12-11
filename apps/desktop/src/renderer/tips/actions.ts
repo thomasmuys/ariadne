@@ -19,6 +19,10 @@ export type TipAction =
   | 'mail-button-used'
   /** The same with E, Delete or U. */
   | 'mail-key-used'
+  /** A conversation snoozed with the reader's Snooze button. */
+  | 'mail-snooze-button-used'
+  /** Snooze opened with H. */
+  | 'mail-snooze-key-used'
   /** A reply, reply to all or forward started with its button. */
   | 'mail-reply-button-used'
   /** The same with R, A or F. */

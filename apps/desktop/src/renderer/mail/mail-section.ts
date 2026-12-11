@@ -14,6 +14,10 @@ export function mailSummary(status: MailStatus | undefined): string {
     : `Connected as ${user}.`;
 }
 
+/** Where snoozed and scheduled mail are kept, as Settings says it. */
+const LATER_WHERE =
+  'Snoozed and scheduled mail are kept in Ariadne on this computer, not on the mail server. Other mail apps still show snoozed mail in the inbox. Scheduled mail goes out only while Ariadne runs; mail due while it was closed goes at its next start, and Ariadne says so.';
+
 /**
  * Settings > Mail: which account is connected. Connecting, reconnecting and
  * disconnecting happen in Mail itself, which this opens.
@@ -32,13 +36,32 @@ export const mailSection: SettingsSection = {
       keywords: ['connect', 'imap', 'smtp', 'password'],
       anchor: 'settings-open-mail',
     },
+    {
+      label: 'Snoozed and scheduled mail',
+      help: 'Kept in Ariadne on this computer; scheduled mail goes out while Ariadne runs.',
+      keywords: ['snooze', 'later', 'schedule', 'send later', 'remind'],
+      anchor: 'settings-mail-later',
+    },
   ],
   mount(root, { api, connected, openView, onError }) {
     const summary = el('p', { className: 'settings-status' });
     const open = button('Open Mail', () => openView('mail'), {
       id: 'settings-open-mail',
     });
-    root.append(summary, el('div', { className: 'settings-actions' }, open));
+    const later = el('p', {
+      id: 'settings-mail-later',
+      className: 'settings-intro',
+      textContent: LATER_WHERE,
+    });
+    root.append(
+      summary,
+      el('div', { className: 'settings-actions' }, open),
+      el('h3', {
+        className: 'settings-subhead',
+        textContent: 'Snoozed and scheduled mail',
+      }),
+      later,
+    );
     /** Answers to older requests are dropped. */
     const statuses = latestAnswer();
 

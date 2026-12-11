@@ -77,6 +77,12 @@ export const Undo = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('mail-moved'), id: MailMessageId }),
   /** Messages marked unread that were read; undo marks them read again. */
   z.object({ kind: z.literal('mail-unread'), ids: z.array(MailMessageId) }),
+  /** A conversation snoozed; undo puts back the snooze it had, or none. */
+  z.object({
+    kind: z.literal('mail-snoozed'),
+    id: MailMessageId,
+    before: z.string().nullable(),
+  }),
   /** The reply draft before the chat wrote one, which undo puts back. */
   z.object({
     kind: z.literal('mail-reply-drafted'),

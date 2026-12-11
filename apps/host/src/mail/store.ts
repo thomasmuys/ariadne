@@ -14,9 +14,16 @@ import type { WorkspaceDb } from '../db/index.ts';
 import { mailAccounts, mailFolders, mailMessages } from '../db/mail-schema.ts';
 import { conversationKeys } from './conversations.ts';
 import type { MessagePlace } from './imap.ts';
-import { summarize } from './conversation-list.ts';
+import { snoozedUntil, summarize } from './conversation-list.ts';
 import { folderOf, onceEach, toSummary, type MessageRow } from './rows.ts';
-import { replaceRows, updateSeen, type NewMessage } from './store-writes.ts';
+import {
+  holdScheduled,
+  replaceRows,
+  restoreSnoozes,
+  snoozesOf,
+  updateSeen,
+  type NewMessage,
+} from './store-writes.ts';
 
 export { mergeSeen, type NewMessage } from './store-writes.ts';
 
@@ -121,6 +128,7 @@ export class MailStore {
       tx.delete(mailMessages).run();
       tx.delete(mailFolders).run();
       tx.delete(mailAccounts).run();
+      holdScheduled(tx);
       tx.insert(mailAccounts)
         .values({
           id: ACCOUNT_ID,
@@ -142,14 +150,28 @@ export class MailStore {
       tx.delete(mailMessages).run();
       tx.delete(mailFolders).run();
       tx.delete(mailAccounts).run();
+      holdScheduled(tx);
     });
   }
 
-  /** The conversations of the inbox or a browsed folder, newest first. */
+  /**
+   * The conversations of the inbox, but the snoozed ones, or of a browsed
+   * folder, newest first.
+   */
   list(folder: MailFolder = 'inbox'): MailConversationSummary[] {
     const groups =
       folder === 'inbox' ? this.#grouped() : this.#groupedIn(folder);
     return summarize(groups, this.account()?.user ?? '', folder);
+  }
+
+  /** The snoozed conversations of the inbox, the first back first. */
+  snoozed(): MailConversationSummary[] {
+    return summarize(
+      this.#grouped(),
+      this.account()?.user ?? '',
+      'inbox',
+      'only',
+    );
   }
 
   /**
@@ -170,7 +192,11 @@ export class MailStore {
   unread(): number {
     let unread = 0;
     for (const group of this.#grouped().values())
-      if (group.some((row) => row.folder === 'inbox' && !row.seen)) unread += 1;
+      if (
+        group.some((row) => row.folder === 'inbox' && !row.seen) &&
+        snoozedUntil(group, 'inbox') === undefined
+      )
+        unread += 1;
     return unread;
   }
 
@@ -179,9 +205,15 @@ export class MailStore {
    * the message is gone. A message kept twice (sent to oneself, in the
    * inbox and in Sent) shows once, from the inbox.
    */
-  conversation(
-    id: number,
-  ): { key: number; home: MailFolder; messages: StoredMessage[] } | undefined {
+  conversation(id: number):
+    | {
+        key: number;
+        home: MailFolder;
+        messages: StoredMessage[];
+        /** While it is snoozed: when it comes back. */
+        snoozedUntil: string | undefined;
+      }
+    | undefined {
     const row = this.find(id);
     if (!row) return undefined;
     // A browsed folder's conversations hold its own messages only.
@@ -189,8 +221,28 @@ export class MailStore {
     const groups = home === 'inbox' ? this.#grouped() : this.#groupedIn(home);
     for (const [key, group] of groups)
       if (group.some((each) => each.id === id))
-        return { key, home, messages: onceEach(group).map(toStored) };
+        return {
+          key,
+          home,
+          messages: onceEach(group).map(toStored),
+          snoozedUntil: snoozedUntil(group, home),
+        };
     return undefined;
+  }
+
+  /**
+   * Snoozed inbox messages whose conversation a newer message brought
+   * back to the inbox.
+   */
+  broughtBack(): number[] {
+    const ids: number[] = [];
+    for (const group of this.#grouped().values()) {
+      if (snoozedUntil(group, 'inbox') !== undefined) continue;
+      for (const row of group)
+        if (row.folder === 'inbox' && row.snoozedUntil !== null)
+          ids.push(row.id);
+    }
+    return ids;
   }
 
   /** The conversation of each kept message, by message id. */
@@ -334,6 +386,23 @@ export class MailStore {
       .map((row) => row.uid);
   }
 
+  /** The newest kept message with this Message-ID, outside Sent. */
+  findByMessageId(messageId: string): StoredMessage | undefined {
+    const row = this.#db
+      .select()
+      .from(mailMessages)
+      .where(
+        and(
+          eq(mailMessages.messageId, messageId),
+          ne(mailMessages.folder, 'sent'),
+        ),
+      )
+      .orderBy(desc(mailMessages.date), desc(mailMessages.uid))
+      .limit(1)
+      .all()[0];
+    return row && toStored(row);
+  }
+
   /** The subject of the newest message with this Message-ID, if one is kept. */
   subjectOf(messageId: string): string | undefined {
     return this.#db
@@ -374,9 +443,12 @@ export class MailStore {
         .from(mailAccounts)
         .get();
       if (!account) return;
-      if (account.uidValidity !== uidValidity)
-        tx.delete(mailMessages).where(inInbox).run();
+      const renumbered = account.uidValidity !== uidValidity;
+      // Snoozes outlast the server renumbering its inbox, by Message-ID.
+      const snoozes = renumbered ? snoozesOf(tx) : [];
+      if (renumbered) tx.delete(mailMessages).where(inInbox).run();
       replaceRows(tx, 'inbox', remove, add);
+      restoreSnoozes(tx, snoozes);
       if (account.uidValidity === uidValidity && seen.size > 0)
         updateSeen(tx, 'inbox', seen, touched);
       tx.update(mailAccounts).set({ uidValidity, syncedAt }).run();

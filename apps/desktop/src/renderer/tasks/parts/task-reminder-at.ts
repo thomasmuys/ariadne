@@ -1,4 +1,4 @@
-import { localDay, type Task } from '@ariadne/contracts';
+import { localDay } from '@ariadne/contracts';
 import { createDatePicker } from '../../date-picker/date-picker.ts';
 import { el } from '../../dom.ts';
 import { createTimeField } from '../../time-field/time-field.ts';
@@ -26,13 +26,14 @@ export interface ReminderAtFields {
 }
 
 /**
- * The Remind me field's own day and time: the app's date picker and time
- * field side by side. Picking a day moves on to the time; Enter, or leaving
+ * A day and time field for a moment ahead, named `name` (such as "T-4
+ * reminder" or "Snooze"): the app's date picker and time field side by
+ * side. Remind me and Mail's Snooze and Send later use it. Picking a day moves on to the time; Enter, or leaving
  * both after a change, saves; Escape closes them unsaved. A time already
  * past is refused, with the time field saying why.
  */
 export function createReminderAt(
-  task: Task,
+  name: string,
   {
     current,
     now,
@@ -57,10 +58,10 @@ export function createReminderAt(
   // Its class holds the view's redraws while someone is in it.
   const element = el('div', { className: 'task-reminder-at' });
   element.setAttribute('role', 'group');
-  element.setAttribute('aria-label', `${task.key} reminder date and time`);
+  element.setAttribute('aria-label', `${name} date and time`);
   const day = createDatePicker({
     className: 'field small',
-    label: `${task.key} reminder day`,
+    label: `${name} day`,
     value: localDay(shown),
     clearable: false,
     today: () => localDay(now()),
@@ -68,7 +69,7 @@ export function createReminderAt(
   day.dataset.focusKey = 'detail:reminder-day';
   const time = createTimeField({
     className: 'small',
-    label: `${task.key} reminder time`,
+    label: `${name} time`,
     value: clockOf(shown),
     required: true,
   });

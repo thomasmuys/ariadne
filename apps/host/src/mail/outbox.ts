@@ -43,7 +43,7 @@ function recipientsOf({ to, cc, bcc }: Pick<MailNew, 'to' | 'cc' | 'bcc'>) {
 }
 
 /** One line: a header can't hold a line break. */
-const oneLineSubject = (subject: string) =>
+export const oneLineSubject = (subject: string) =>
   subject.replace(/[\r\n]+/g, ' ').trim();
 
 /**
@@ -98,28 +98,37 @@ export class MailOutbox {
   /**
    * Sends the reply or forward through the account's SMTP server, to the
    * addresses given and nobody else. A forward carries the message's files.
+   * `keepDraft` false sends without keeping the text as the message's
+   * draft first, for scheduled mail, which keeps its own copy.
    */
-  async send(asked: MailReplySend): Promise<MailReply> {
+  async send(
+    asked: MailReplySend,
+    { keepDraft = true }: { keepDraft?: boolean } = {},
+  ): Promise<MailReply> {
     const { id } = asked;
     if (this.#sending.has(id))
       throw new RpcError('bad_request', 'That reply is already being sent.');
     this.#sending.add(id);
     try {
-      return await this.#sendNow(asked);
+      return await this.#sendNow(asked, keepDraft);
     } finally {
       this.#sending.delete(id);
     }
   }
 
-  async #sendNow({ id, kind, text, ...fields }: MailReplySend) {
+  async #sendNow(
+    { id, kind, text, ...fields }: MailReplySend,
+    keepDraft: boolean,
+  ) {
     const account = this.#mail.sender();
     // Keep what the user wrote even if sending fails.
-    this.#store.setDraft(id, text, {
-      kind,
-      to: fields.to.join(', '),
-      cc: fields.cc.join(', '),
-      bcc: fields.bcc.join(', '),
-    });
+    if (keepDraft)
+      this.#store.setDraft(id, text, {
+        kind,
+        to: fields.to.join(', '),
+        cc: fields.cc.join(', '),
+        bcc: fields.bcc.join(', '),
+      });
     const opened = await this.#mail.open(id);
     const { row, body, thread } = opened;
     const forward = kind === 'forward';

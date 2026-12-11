@@ -7,28 +7,73 @@ import {
 } from '@ariadne/contracts';
 import { onceEach, toSummary, type MessageRow } from './rows.ts';
 
+/** Which conversations a list takes by their snooze: none, the rest, or only those. */
+export type SnoozedRows = 'hide' | 'only' | 'keep';
+
+/**
+ * When a conversation's messages in `home` come back from a snooze, or
+ * undefined when one of them is not snoozed: a message that came in
+ * since brought it back.
+ */
+export function snoozedUntil(
+  group: readonly MessageRow[],
+  home: MailFolder,
+): string | undefined {
+  let until: string | undefined;
+  for (const row of group) {
+    if (row.folder !== home) continue;
+    if (row.snoozedUntil === null) return undefined;
+    if (until === undefined || row.snoozedUntil < until)
+      until = row.snoozedUntil;
+  }
+  return until;
+}
+
 /**
  * The rows of folder `home` (the inbox, or a browsed folder): one per
  * conversation with at least one message there, newest first by its
- * newest message, the user's own replies from Sent included in the
- * inbox's. `groups` holds each conversation's messages oldest first,
- * under its key (see `conversationKeys`), which becomes the row's id.
+ * newest message (or when it came back from a snooze, if later), the
+ * user's own replies from Sent included in the inbox's. `groups` holds
+ * each conversation's messages oldest first, under its key (see
+ * `conversationKeys`), which becomes the row's id. Snoozed ones are left
+ * out, or listed alone (`snoozed: 'only'`), the first back first.
  */
 export function summarize(
   groups: Iterable<[number, MessageRow[]]>,
   me: string,
   home: MailFolder = 'inbox',
+  snoozed: SnoozedRows = 'hide',
 ): MailConversationSummary[] {
-  const rows: { row: MailConversationSummary; uid: number }[] = [];
+  const rows: { row: MailConversationSummary; uid: number; at: string }[] = [];
   for (const [key, group] of groups) {
+    const until = snoozedUntil(group, home);
+    if (!listed(until, snoozed)) continue;
     const row = conversationRow(key, group, me, home);
     // Among mail of the same time, the one the server got last goes first.
     const uid = group.findLast((message) => message.folder === home)?.uid;
-    if (row && uid !== undefined) rows.push({ row, uid });
+    if (!row || uid === undefined) continue;
+    if (until !== undefined) row.snoozedUntil = until;
+    rows.push({ row, uid, at: sortsAt(row, until, snoozed) });
   }
+  const sign = snoozed === 'only' ? -1 : 1;
   return rows
-    .sort((a, b) => b.row.date.localeCompare(a.row.date) || b.uid - a.uid)
+    .sort((a, b) => sign * b.at.localeCompare(a.at) || b.uid - a.uid)
     .map(({ row }) => row);
+}
+
+function listed(until: string | undefined, snoozed: SnoozedRows): boolean {
+  if (snoozed === 'keep') return true;
+  return (until !== undefined) === (snoozed === 'only');
+}
+
+/** The time a row sorts by: its newest mail, or when it comes or came back. */
+function sortsAt(
+  row: MailConversationSummary,
+  until: string | undefined,
+  snoozed: SnoozedRows,
+): string {
+  if (snoozed === 'only') return until ?? '';
+  return row.wokeAt && row.wokeAt > row.date ? row.wokeAt : row.date;
 }
 
 function conversationRow(
@@ -65,7 +110,17 @@ function conversationRow(
       ),
     ].slice(-MAX_MAIL_CONVERSATION_IDS),
     recipients: newest.recipients,
+    ...wokeAt(inbox),
   };
+}
+
+/** When the conversation last came back from a snooze, if it did. */
+function wokeAt(rows: readonly MessageRow[]): { wokeAt?: string } {
+  let at: string | undefined;
+  for (const row of rows)
+    if (row.wokeAt !== null && (at === undefined || row.wokeAt > at))
+      at = row.wokeAt;
+  return at === undefined ? {} : { wokeAt: at };
 }
 
 /** Who wrote, each once by address, first to write first; the user too. */
