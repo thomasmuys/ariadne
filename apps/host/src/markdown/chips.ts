@@ -99,7 +99,10 @@ export function chipMarkdown(node: Y.XmlElement, chips: Chips): string {
 
 /**
  * `[name](file:///…)`: a link to the file agents can follow. A chip that
- * points at a line ends both with `:42`, the way tools name a line.
+ * points at a line ends the address with `:42`, the way tools name a line,
+ * and the file's name too unless an agent gave the link words of its own.
+ * A path that itself ends in `:<digits>` has that colon written as `%3A`,
+ * so it never reads back as a line.
  */
 function fileLinkMarkdown(
   path: string,
@@ -108,8 +111,10 @@ function fileLinkMarkdown(
 ): string {
   if (!isAbsolute(path)) return '';
   const at = line === undefined ? '' : `:${line}`;
-  const name = oneLine(title || fileNameOf(path)) + at;
-  return `[${escape(name)}](${pathToFileURL(path).href}${at})`;
+  const own = oneLine(title || fileNameOf(path));
+  const name = own === fileNameOf(path) ? own + at : own;
+  const href = pathToFileURL(path).href.replace(/:(\d+)$/, '%3A$1');
+  return `[${escape(name)}](${href}${at})`;
 }
 
 /** `[Title](ariadne:page/<id>)`, on one line: a line break would end it. */

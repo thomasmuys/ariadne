@@ -375,6 +375,14 @@ describe('linking a file into a page', () => {
     const panel = root.querySelector<HTMLElement>('.file-link-panel')!;
     expect(panel.closest('.file-line')).not.toBeNull();
     expect(texts('.file-link-title')).toEqual(['Link Main.ts:42 in…']);
+    // Escape gives the focus back to the line's own button.
+    panel.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(
+      'Link Main.ts:42 in a page',
+    );
+    press('Link Main.ts:42 in a page');
     press('Story');
     await vi.advanceTimersByTimeAsync(0);
     expect(call).toHaveBeenCalledWith('projectFiles.linkInPage', {
@@ -397,7 +405,7 @@ describe('linking a file into a page', () => {
     press('Ask an agent about Main.ts:42');
     expect(askAgent).toHaveBeenCalledWith(
       P1,
-      '/work/game/src/Main.ts:42\n> spawnWave(3);\n\n',
+      '/work/game/src/Main.ts:42, which reads:\n> spawnWave(3);\n\n',
     );
   });
 
@@ -410,7 +418,10 @@ describe('linking a file into a page', () => {
       line: 7,
       text: 'x'.repeat(900),
     });
-    expect(long).toBe(`/a/b.cs:7\n> ${'x'.repeat(500)}\n\n`);
+    expect(long).toBe(`/a/b.cs:7, which reads:\n> ${'x'.repeat(500)}\n\n`);
+    expect(
+      linePrompt({ path: '/a/b.cs', line: 7, text: 'a\rb\u001b[31mc\td' }),
+    ).toBe('/a/b.cs:7, which reads:\n> a b [31mc\td\n\n');
   });
 
   it('closes on Escape and gives the focus back', async () => {

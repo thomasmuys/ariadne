@@ -39,12 +39,15 @@ export interface FileBrowser {
 /**
  * The prompt a run about a found line begins with: the file and line the
  * way agents name them (`/…/Director.cs:42`), the line as quoted text, then
- * an empty line for the user's question.
+ * an empty line for the user's question. The user sees and edits it first.
  */
 export function linePrompt({ path, line, text }: FoundLine): string {
-  const quoted = text.trim().slice(0, 500);
+  // The file's words, without control characters (a lone \r, escapes).
+  // eslint-disable-next-line no-control-regex -- control characters are what it removes
+  const quoted = text.replace(/[\u0000-\u0008\u000a-\u001f\u007f]/g, ' ');
+  const words = quoted.trim().slice(0, 500);
   const head = `${path}:${line}`;
-  return `${quoted ? `${head}\n> ${quoted}` : head}\n\n`.slice(
+  return `${words ? `${head}, which reads:\n> ${words}` : head}\n\n`.slice(
     0,
     MAX_RUN_PROMPT_CHARS,
   );
