@@ -253,6 +253,29 @@ describe('attachments', () => {
     });
   });
 
+  it('keeps a PDF readable when the question is stopped while reading it', async () => {
+    const pdf = store(testPdf(['Revenue grew 12%']));
+    const idle = new Promise<void>((resolve) => {
+      const off = service.onChange((change) => {
+        if (change.kind === 'progress') void service.stop(ID);
+        if (
+          change.kind === 'conversation' &&
+          change.conversation.status === 'idle'
+        ) {
+          off();
+          resolve();
+        }
+      });
+    });
+    service.send(ID, 'Read it', {
+      attachments: [{ kind: 'file', id: pdf, name: 'report.pdf' }],
+    });
+    await idle;
+    const question = service.get(ID).messages.find((m) => m.role === 'user');
+    expect(question?.attachments[0]).toMatchObject({ leftOut: false });
+    expect(claude.sent).toEqual([]);
+  });
+
   it('refuses what it cannot send before storing the question', () => {
     const binary = store(new Uint8Array([1, 0, 2, 3]));
     const send = (attachments: AttachmentInput[]) => () =>

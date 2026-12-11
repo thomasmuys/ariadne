@@ -35,6 +35,15 @@ export function mentionAt(
   return { start, query };
 }
 
+/** The `@word` at the caret, when nothing is selected. */
+function mentionAtCaret(
+  input: HTMLTextAreaElement,
+): { start: number; query: string } | undefined {
+  return input.selectionStart === input.selectionEnd
+    ? mentionAt(input.value, input.selectionStart)
+    : undefined;
+}
+
 const KIND_WORDS: Record<AttachedItemKind, string> = {
   page: 'Page',
   task: 'Task',
@@ -108,6 +117,8 @@ export function createMentionMenu({
   let active = 0;
   let mention: { start: number; query: string } | undefined;
   let pending: Promise<MentionHit[] | undefined> | undefined;
+  /** Words with a space that found nothing: longer ones close the menu. */
+  let foundNothing: string | undefined;
 
   function draw(): void {
     drawHits(list, input, {
@@ -129,6 +140,12 @@ export function createMentionMenu({
     void answer.then((found) => {
       if (!found) return;
       pending = undefined;
+      if (found.length === 0 && query.includes(' ')) {
+        // Most likely prose after an @, not the name of an item.
+        foundNothing = query;
+        close();
+        return;
+      }
       hits = found;
       active = 0;
       draw();
@@ -136,14 +153,12 @@ export function createMentionMenu({
   }
 
   function update(): void {
-    const found =
-      input.selectionStart === input.selectionEnd
-        ? mentionAt(input.value, input.selectionStart)
-        : undefined;
-    if (!found) {
+    const found = mentionAtCaret(input);
+    if (!found || (foundNothing && found.query.startsWith(foundNothing))) {
       close();
       return;
     }
+    foundNothing = undefined;
     if (found.query !== mention?.query) search(found.query);
     mention = found;
     draw();
@@ -189,16 +204,20 @@ export function createMentionMenu({
       }
       if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') {
         if (pending) {
-          // The newest search decides, not the list on screen.
+          // Words with a space may be prose: Enter sends them as typed.
+          if (mention.query.includes(' ')) return false;
+          // The newest search decides, not the list on screen, while the
+          // menu is still open on the same words.
+          const at = mention;
           void pending.then((found) => {
             const first = found?.[0];
-            if (first) choose(first);
+            if (first && mention === at) choose(first);
           });
           return true;
         }
         const hit = hits[active];
-        if (hit) choose(hit);
-        else if (event.key === 'Tab') return false;
+        if (!hit) return false;
+        choose(hit);
         return true;
       }
       return false;

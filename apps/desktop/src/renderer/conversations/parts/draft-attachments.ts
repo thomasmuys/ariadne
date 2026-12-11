@@ -1,4 +1,5 @@
 import {
+  MAX_UPLOAD_BYTES,
   attachedFileType,
   fileIdFromUrl,
   MAX_ATTACHMENTS,
@@ -147,21 +148,18 @@ export function createDraftAttachments({
     removed = { draft, index };
     say(`Removed ${nameOf(draft)}.`, restore);
     changed();
-    if (!hadFocus) return;
-    // Focus goes to the chip that took its place, or the box.
-    const next = drafts[Math.min(index, drafts.length - 1)];
-    const target =
-      next &&
-      list.querySelector<HTMLElement>(`[data-key="${next.key}"] button`);
-    if (target) target.focus();
-    else focusInput();
+    if (hadFocus)
+      focusAfter(list, drafts[Math.min(index, drafts.length - 1)], focusInput);
   }
 
   function restore(): void {
     if (!removed) return;
     const { draft, index } = removed;
     removed = undefined;
-    if (!room()) return;
+    if (!room()) {
+      forget(draft);
+      return;
+    }
     drafts.splice(Math.min(index, drafts.length), 0, draft);
     say(`Put back ${nameOf(draft)}.`);
     changed();
@@ -205,6 +203,19 @@ export function createDraftAttachments({
       draw();
     },
   };
+}
+
+/** Focus goes to the chip that took a removed one's place, or the box. */
+function focusAfter(
+  within: HTMLElement,
+  next: Draft | undefined,
+  focusInput: () => void,
+): void {
+  const target =
+    next &&
+    within.querySelector<HTMLElement>(`[data-key="${next.key}"] button`);
+  if (target) target.focus();
+  else focusInput();
 }
 
 function nameOf(draft: Draft): string {
@@ -304,6 +315,9 @@ async function upload(
   file: File,
 ): Promise<void> {
   try {
+    // A file larger than any upload is refused before it is decoded.
+    if (file.size > MAX_UPLOAD_BYTES)
+      throw new Error(`Too large: up to ${sizeLabel(MAX_UPLOAD_BYTES)}.`);
     const shrunk = type === 'picture' ? await shrinkPicture(file) : file;
     const most = maxAttachmentBytes(type);
     if (shrunk.size > most)

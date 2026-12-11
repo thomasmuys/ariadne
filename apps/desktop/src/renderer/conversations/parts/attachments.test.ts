@@ -19,7 +19,7 @@ function fakeHost({ holdUploads = false } = {}) {
   let release: () => void = () => {};
   const uploaded = new Promise<void>((resolve) => (release = resolve));
   const call = vi.fn<(method: string, params?: unknown) => Promise<unknown>>(
-    async (method) => {
+    async (method, params) => {
       if (method === 'files.begin') return { upload: 'u1' };
       if (method === 'files.append') return null;
       if (method === 'files.finish') {
@@ -27,7 +27,9 @@ function fakeHost({ holdUploads = false } = {}) {
         return { id: FILE_ID, type: 'application/octet-stream', size: 5 };
       }
       if (method === 'pages.search')
-        return [{ id: PAGE_ID, title: 'Roadmap', snippet: '' }];
+        return (params as { query: string }).query.startsWith('road')
+          ? [{ id: PAGE_ID, title: 'Roadmap', snippet: '' }]
+          : [];
       if (method === 'tasks.search' || method === 'conversations.search')
         return [];
       throw new Error(`unexpected ${method}`);
@@ -212,6 +214,32 @@ describe('attaching to a question', () => {
     sendButton.click();
     await flush();
     expect(send.mock.calls[0]?.[2]).toEqual([{ kind: 'page', id: PAGE_ID }]);
+  });
+
+  it('sends prose after an @ as typed when nothing matches it', async () => {
+    const { input, press, chips, send } = setUp();
+    input.value = 'ping @sam about';
+    input.setSelectionRange(15, 15);
+    input.dispatchEvent(new Event('input'));
+    await flush();
+    await flush();
+    expect(
+      document.querySelector<HTMLElement>('.chat-mention-menu')?.hidden,
+    ).toBe(true);
+    press('Enter');
+    await flush();
+    expect(chips()).toEqual([]);
+    expect(send.mock.calls[0]?.[0]).toBe('ping @sam about');
+  });
+
+  it('lets Enter send while a search for words with a space is on its way', async () => {
+    const { input, press, send } = setUp();
+    input.value = 'ping @sam a';
+    input.setSelectionRange(11, 11);
+    input.dispatchEvent(new Event('input'));
+    press('Enter');
+    await flush();
+    expect(send.mock.calls[0]?.[0]).toBe('ping @sam a');
   });
 });
 

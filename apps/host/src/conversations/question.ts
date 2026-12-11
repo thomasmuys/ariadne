@@ -112,11 +112,19 @@ export async function askingFor(
       const picture = attachment.leftOut
         ? undefined
         : pictureOf(files, attachment.id);
-      if (picture && pictures.length < MAX_PICTURES) pictures.push(picture);
-      items.push({ attachment: { ...attachment, leftOut: !picture } });
+      const sent = picture !== undefined && pictures.length < MAX_PICTURES;
+      if (sent) pictures.push(picture);
+      else if (!attachment.leftOut) {
+        // Gone from the files, or one too many: the question says so.
+        keepFileText(db, question.id, attachment.id, undefined);
+        changed = true;
+      }
+      items.push({ attachment: { ...attachment, leftOut: !sent } });
     } else {
       onStep(`Reading ${attachment.name}`);
       const read = await fileText(files, attachment, signal);
+      // Stopped while reading: the file is fine, so nothing is marked.
+      if (signal.aborted) break;
       const problem = 'problem' in read;
       keepFileText(
         db,
