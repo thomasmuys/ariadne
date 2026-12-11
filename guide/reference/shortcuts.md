@@ -174,6 +174,8 @@ On a [row page's properties](/use/pages#properties):
 | Enter (in a field)  | Save the value                                                                  |
 | Esc                 | Leave the field as it was, then leave the properties                            |
 | Delete or Backspace | Take the value off; Undo in the notice puts it back                             |
+| Shift+F10 or Menu   | Open the property's menu: rename, change the type, duplicate, move, delete      |
+| Alt+↑ ↓             | Move the property up or down                                                    |
 
 ## Tasks
 
