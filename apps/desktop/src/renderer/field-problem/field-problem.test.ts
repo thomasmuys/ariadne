@@ -46,6 +46,16 @@ describe('showing what is wrong with a field', () => {
     expect(input.getAttribute('aria-describedby')).toBe('hint');
   });
 
+  it('puts the words after a label around the field, not in its name', () => {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    label.append('From ', input);
+    document.body.append(label);
+    showFieldProblem(input, 'Type a time.');
+    expect(label.textContent).toBe('From ');
+    expect(label.nextElementSibling?.textContent).toBe('Type a time.');
+  });
+
   it('gives each field its own words', () => {
     const one = field();
     const two = field();

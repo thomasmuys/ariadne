@@ -57,13 +57,12 @@ export interface ReplyBox {
   dispose(): void;
 }
 
-/** The id of the status line `say` writes to, in the conversation around the box. */
-export const REPLY_STATUS_ID = 'mail-reply-status';
-
 export interface ReplyBoxOptions {
   actions: ReplyActions;
-  /** Says what happened, in the status line `REPLY_STATUS_ID` that outlives the box. */
+  /** Says what happened, in a status line that outlives the box. */
   say(words: string): void;
+  /** That status line's id, which describes the recipient fields. */
+  statusId: string;
   /**
    * The box is done: its mail went out (the host's reply after it), or it
    * was discarded.
@@ -374,7 +373,7 @@ export function createReplyBox(
   recipients.set(reply);
   // A field at fault is described by the status line that says why.
   for (const field of Object.values(recipients.inputs))
-    field.setAttribute('aria-describedby', REPLY_STATUS_ID);
+    field.setAttribute('aria-describedby', options.statusId);
   const meta = (hidden = false) => el('p', { className: 'mail-meta', hidden });
   const title = el('p', {
     id: 'mail-reply-title',

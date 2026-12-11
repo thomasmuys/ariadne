@@ -29,7 +29,9 @@ export function showFieldProblem(field: HTMLElement, words: string): void {
     shown.set(field, line);
   }
   line.textContent = words;
-  if (line.previousElementSibling !== field) field.after(line);
+  // Outside a label around the field, or the words join its name.
+  const after = field.closest('label') ?? field;
+  if (line.previousElementSibling !== after) after.after(line);
   field.setAttribute('aria-invalid', 'true');
   describe(field, line.id, true);
 }

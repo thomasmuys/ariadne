@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 // Every invalid field looks the same, from one rule in base.css keyed on
 // `aria-invalid`, so a new field can't miss it and no view draws its own
-// (docs/design.md, Field).
+// (docs/design.md, Field). Covers the main window's sheets and theme.css.
 const DIR = import.meta.dirname;
 const read = (path: string) => readFileSync(join(DIR, path), 'utf8');
 const sheets = [

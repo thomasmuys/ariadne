@@ -95,9 +95,11 @@ describe('date picker', () => {
     const { picker, changes } = setup();
     picker.click();
     type('soonish');
-    expect(input().getAttribute('aria-invalid')).toBe('true');
+    // Red only once Enter finds no day, not under each letter typed.
+    expect(input().hasAttribute('aria-invalid')).toBe(false);
     expect(preview().textContent).toContain('soonish');
     press(input(), 'Enter');
+    expect(input().getAttribute('aria-invalid')).toBe('true');
     expect(panel()).not.toBeNull();
     expect(changes).toEqual([]);
   });
@@ -161,8 +163,8 @@ describe('date picker', () => {
     picker.click();
     expect(panel()!.textContent).not.toContain('No date');
     type('none');
-    expect(input().getAttribute('aria-invalid')).toBe('true');
     press(input(), 'Enter');
+    expect(input().getAttribute('aria-invalid')).toBe('true');
     expect(changes).toEqual([]);
   });
 

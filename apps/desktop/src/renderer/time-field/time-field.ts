@@ -60,6 +60,13 @@ export class TimeField extends HTMLInputElement {
       field.#say();
     });
     field.addEventListener('keydown', (event) => field.#key(event));
+    // A form's own check on submit says why after the field too, not in
+    // the browser's bubble.
+    field.addEventListener('invalid', (event) => {
+      event.preventDefault();
+      field.#say();
+    });
+    field.check();
     return field;
   }
 
@@ -76,13 +83,15 @@ export class TimeField extends HTMLInputElement {
   }
 
   /**
-   * Words that are no time make the field invalid, saying what it takes;
+   * Words that are no time, or none in a required field, make the field
+   * invalid, saying what it takes;
    * otherwise any message set from outside is cleared. Words already shown
    * follow along, and go once the field is fixed.
    */
   check(): void {
     const text = super.value.trim();
-    this.setCustomValidity(text && !readClock(text) ? PROBLEM : '');
+    const wrong = text ? !readClock(text) : this.required;
+    this.setCustomValidity(wrong ? PROBLEM : '');
     if (this.getAttribute('aria-invalid') === 'true') this.#say();
   }
 
