@@ -227,6 +227,7 @@ export const RENDERER_METHODS = [
   'conversations.delete',
   'conversations.undo',
   'conversations.answerMemory',
+  'conversations.saveToPage',
   'rewrite.start',
   'rewrite.stop',
   'memory.open',

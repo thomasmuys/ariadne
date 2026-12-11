@@ -123,6 +123,11 @@ export function pageLinkMarkdown(id: string, title: string): string {
   return linkMarkdown(PAGE_LINK_PREFIX, id, title);
 }
 
+/** `[Title](ariadne:conversation/<id>)`, on one line. */
+export function conversationLinkMarkdown(id: string, title: string): string {
+  return linkMarkdown(CONVERSATION_LINK_PREFIX, id, title);
+}
+
 /** `[T-12 Title](ariadne:task/<id>)`, a task chip as agents write it. */
 export function taskLinkMarkdown(
   id: string,

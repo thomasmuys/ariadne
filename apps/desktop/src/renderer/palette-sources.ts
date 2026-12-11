@@ -34,6 +34,7 @@ const chatHit = (hit: ConversationSearchHit): PaletteHit => ({
   title: hit.title,
   snippet: hit.snippet,
   tag: CHAT_TAG,
+  ...(hit.messageId === null ? {} : { messageId: hit.messageId }),
 });
 
 /** Most agent runs the palette lists for one search of every kind. */

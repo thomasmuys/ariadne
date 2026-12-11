@@ -14,7 +14,7 @@ import { onConnectionNames } from '../connection-names.ts';
 import { RunList } from './state/run-list.ts';
 import { createSavedPrompts } from './parts/saved-prompts.ts';
 import { createViewHead } from '../view-head.ts';
-import { onFindKey } from './find-key.ts';
+import { onFindKey } from '../find-key.ts';
 
 export const RUN_KEY = 'ariadne:run';
 

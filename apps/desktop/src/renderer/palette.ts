@@ -47,6 +47,8 @@ export interface PaletteHit {
   profile?: string;
   /** A file's path, for a line found inside it. */
   path?: string;
+  /** The message a conversation opens at: the one its words matched in. */
+  messageId?: number;
   /**
    * Said after the title: Bookmark or Visited for a site, Mail for a
    * message, Chat for a conversation, Run for an agent run, In files for a

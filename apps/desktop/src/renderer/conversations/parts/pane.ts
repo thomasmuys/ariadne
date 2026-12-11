@@ -26,7 +26,8 @@ import {
   createMemoryAnswers,
   type MemoryAnswers,
 } from './memory-suggestions.ts';
-import { createTranscript } from './transcript.ts';
+import { createSaveToPage, type SaveToPageOptions } from './save-to-page.ts';
+import { createTranscript, type Transcript } from './transcript.ts';
 import { createUndo } from './undo.ts';
 import { assistantValue } from '../state/assistant-choice.ts';
 import { latestAnswer, type Asked } from '../../latest-answer.ts';
@@ -54,6 +55,8 @@ export interface ConversationPaneOptions {
   onRender?(openId: string | undefined): void;
   /** The chosen project: replies sign in as its identity. */
   project?: ProjectOf | undefined;
+  /** Save to page under answers; left out, answers have none. */
+  saveTo?: SaveToPageOptions | undefined;
   onError(error: unknown): void;
 }
 
@@ -65,6 +68,10 @@ export interface LastAnswer {
   retryLast(): boolean;
   /** Whether the open conversation has a question and is not answering. */
   canChange(): boolean;
+  /** Opens Save to page under the last answer shown; false when there is none. */
+  saveLast(): boolean;
+  /** Whether an answer on screen can be saved to a page. */
+  canSave(): boolean;
 }
 
 /** One conversation on screen and the list it belongs to, kept with the host. */
@@ -73,8 +80,11 @@ export interface ConversationPane extends LastAnswer {
   readonly composer: Composer;
   /** The saved conversation shown; undefined for a new one not asked in yet. */
   readonly openId: string | undefined;
-  /** Shows conversation `id`, loading its messages. */
-  select(id: string): void;
+  /**
+   * Shows conversation `id`, loading its messages, and scrolls to message
+   * `messageId` once it shows, when given.
+   */
+  select(id: string, messageId?: number): void;
   /** Shows a new, empty conversation. */
   startNew(): void;
   render(): void;
@@ -127,12 +137,10 @@ export function createConversationPane(
     changeable: () =>
       !current.isNew && connected && stored()?.status !== 'answering',
   });
-  const { head, usage, transcript, composer, element } = paneParts(
-    options,
-    actions,
-    redraw,
-  );
+  const parts = paneParts(options, actions, redraw);
+  const { head, usage, transcript, composer, element, saveTo } = parts;
   const choice = createChoice(composer);
+  const found = foundMessage(transcript);
 
   const stored = () => list.get(current.id);
   const openId = () => (current.isNew ? undefined : current.id);
@@ -146,6 +154,7 @@ export function createConversationPane(
     const editing = composer.editing;
     head.render(stored());
     transcript.render(current, { answering, editing });
+    found.show();
     composer.render({
       answering,
       connected,
@@ -171,10 +180,12 @@ export function createConversationPane(
   async function loadMessages(): Promise<void> {
     if (current.isNew) return;
     const asked = messageLoads.ask();
-    if (await fetchMessages(api, current, asked)) render();
+    if (await fetchMessages(api, current, asked))
+      found.after(render, current.messages());
   }
 
-  function select(id: string): void {
+  function select(id: string, messageId?: number): void {
+    found.want(messageId);
     if (id === current.id && !current.isNew) {
       // Another pane or window may have asked someone else in it meanwhile.
       choice.learned(id, stored());
@@ -218,7 +229,7 @@ export function createConversationPane(
     render,
     loadList,
     loadMessages,
-    leave: () => messageLoads.drop(),
+    leave: () => void (messageLoads.drop(), saveTo?.close()),
     setConnected(value) {
       connected = value;
       redraw();
@@ -230,12 +241,60 @@ export function createConversationPane(
       await Promise.all([loadList(), loadMessages()]);
     },
     openMemory: () => actions.openMemory(),
-    editLast: actions.editLast,
-    retryLast: actions.retryLast,
-    canChange: actions.canChange,
+    ...lastAnswerOf(actions, parts.transcript.element),
     useDefault: (ai) => {
       composer.rename();
       choice.useDefault(ai, current.id, stored());
+    },
+  };
+}
+
+/** Save to page under the last answer the transcript shows. */
+const lastSaveButton = (transcript: HTMLElement) =>
+  [
+    ...transcript.querySelectorAll<HTMLButtonElement>(
+      '[data-focus-key^="save-"]',
+    ),
+  ].at(-1);
+
+const lastAnswerOf = (
+  { editLast, retryLast, canChange }: ReturnType<typeof paneActions>,
+  transcript: HTMLElement,
+): LastAnswer => ({
+  editLast,
+  retryLast,
+  canChange,
+  saveLast() {
+    const last = lastSaveButton(transcript);
+    last?.click();
+    return last !== undefined;
+  },
+  canSave: () => lastSaveButton(transcript) !== undefined,
+});
+
+/**
+ * The message a search opened the conversation at: shown (scrolled to and
+ * marked) once the transcript draws it, then forgotten.
+ */
+function foundMessage(transcript: Pick<Transcript, 'reveal'>) {
+  let wanted: number | undefined;
+  const show = () => {
+    if (wanted !== undefined && transcript.reveal(wanted)) wanted = undefined;
+  };
+  return {
+    /** Looks for message `id`, at once if it is drawn (ids are unique across conversations). */
+    want(id: number | undefined) {
+      wanted = id;
+      show();
+    },
+    show,
+    /**
+     * Draws the messages just loaded. One gone since the search is not
+     * looked for again; one a held redraw left out shows at the next.
+     */
+    after(draw: () => void, loaded: readonly { id: number }[]) {
+      draw();
+      if (!loaded.some((message) => message.id === wanted)) wanted = undefined;
     },
   };
 }
@@ -384,7 +443,14 @@ function paneParts(
     star: options.star,
     usage,
   });
-  const transcript = createTranscript(actions);
+  const saveTo =
+    options.saveTo &&
+    createSaveToPage(options.api, {
+      ...options.saveTo,
+      onError: options.onError,
+      closed: redraw,
+    });
+  const transcript = createTranscript({ ...actions, saveTo });
   const composer = createComposer({
     ...actions,
     api: options.api,
@@ -400,7 +466,7 @@ function paneParts(
     composer.element,
   );
   element.setAttribute('aria-label', 'Conversation');
-  return { head, usage, transcript, composer, element };
+  return { head, usage, transcript, composer, element, saveTo };
 }
 
 /**

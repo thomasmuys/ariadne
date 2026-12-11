@@ -1,6 +1,6 @@
-import { dialogOpen } from '../modal.ts';
-import { findKeyAction } from '../page-find/find-keys.ts';
-import { isMac } from '../shell.ts';
+import { dialogOpen } from './modal.ts';
+import { findKeyAction } from './page-find/find-keys.ts';
+import { isMac } from './shell.ts';
 
 /**
  * Ctrl+F (Cmd+F) runs `find` while `active` says the view shows, unless a

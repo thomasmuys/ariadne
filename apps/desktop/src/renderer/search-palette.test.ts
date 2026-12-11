@@ -481,13 +481,14 @@ describe('search palette filters', () => {
     expect(t.rows()).toEqual(['New task ideas']);
   });
 
-  it('finds chat conversations, marked Chat, and opens one in the Assistant', async () => {
+  it('finds chat conversations, marked Chat, and opens one at the message that matched', async () => {
     const t = setUp();
     t.answers['conversations.search'] = [
       {
         id: 'c-1',
         title: 'Cave ideas',
         snippet: 'how deep is the \u0002cave\u0003',
+        messageId: 12,
         updatedAt: '2026-12-10T08:00:00.000Z',
       },
     ];
@@ -495,7 +496,7 @@ describe('search palette filters', () => {
     expect(t.rows()).toEqual(['Cave ideasChathow deep is the cave']);
     t.enter();
     await vi.runAllTimersAsync();
-    expect(t.openConversation).toHaveBeenCalledWith('c-1');
+    expect(t.openConversation).toHaveBeenCalledWith('c-1', 12);
   });
 
   it('says why a narrowed search can find nothing', async () => {
@@ -578,7 +579,7 @@ describe('search palette before anything is typed', () => {
     const t = setUp({ opened: [opened[2]!] });
     await t.type('');
     t.enter();
-    expect(t.openConversation).toHaveBeenCalledWith('c-1');
+    expect(t.openConversation).toHaveBeenCalledWith('c-1', undefined);
   });
 
   it('leaves out items of archived projects', async () => {

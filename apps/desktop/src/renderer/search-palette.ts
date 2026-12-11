@@ -33,8 +33,8 @@ import { $, isMac, onCommandKey, type Shell } from './shell.ts';
 export interface SearchPaletteOptions {
   /** Shows a message in Mail. */
   openMail(id: number): void;
-  /** Shows a chat conversation in the Assistant. */
-  openConversation(id: string): void;
+  /** Shows a chat conversation in the Assistant, at a message when given. */
+  openConversation(id: string, messageId?: number): void;
   /**
    * The sidebar's Recent and the item marked open, made after the palette:
    * asked for only once it opens.
@@ -141,7 +141,7 @@ export function createSearchPalette(
         return;
       }
       if (hit.kind === 'chat') {
-        openConversation(hit.id);
+        openConversation(hit.id, hit.messageId);
         return;
       }
       if (hit.kind === 'run') {

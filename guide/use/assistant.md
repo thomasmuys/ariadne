@@ -10,6 +10,18 @@ The assistant answers questions about your whole workspace and changes pages and
 
 The full view lists your **Conversations**. Rename, delete or star one from its header; starred ones show in the sidebar's Favourites, and `[[` links to them from pages. Beside its title, a conversation shows how many tokens its answers took (every answer counts, an answer you asked again too) and what they would have cost at API prices; point at it to see them by type. A model with no known price shows **Unpriced**, and a local model **Local**.
 
+## Find a past conversation
+
+Type in **Search conversations** above the list (or press **Ctrl+F** in the full view) to find conversations by words in their title, your questions and the answers. Each one found shows the line where your words matched, and opens with that message in the middle of the screen, glowing for a moment. Each word you type finds words that start with it, so `bow` finds **bowline**. Press **↓** to move from the box into the list, **Enter** in the box to open the first one found, and **Esc** to clear the search and see every conversation again. The same box is in the panel beside a page, under **Conversations**.
+
+You can also find conversations from anywhere with **Ctrl+K** (type `chat:` to see only them): they open at the message that matched too. Ctrl+K's **Search conversations** opens the full view with the box ready. Agents, and the assistant itself, can look up past conversations the same way, with the `find_conversations` tool.
+
+![The Assistant view with a search for “bowline”, each conversation found with the line that matched](/shots/assistant-search.png)
+
+## Save an answer to a page
+
+To keep an answer, press **Save to page** under it. Type to find a page by its title, or type a new name to make a page, then press **Enter** or click it. The page open behind the assistant, and the page you saved to last, come first. The answer goes at the end of the page, under a line **From** with a link back to the conversation. A notice says where it went, with **Undo**, which takes the answer out again (or moves a page it made to the trash). **Esc** closes the list without saving. From the keyboard, **Save the last answer to a page** in Ctrl+K opens the same list under the last answer.
+
 ## Ask and change
 
 Ask things like "What did I decide about the inventory system?" or "Add three tasks for the inventory epic". The assistant searches and reads your pages, shows the pages it read as links, and can create and edit pages, tasks and comments. In a [database](/use/databases) it can add rows, change many rows' properties at once, and add, change or delete properties. It can also read your [mail](/use/mail#the-assistant-and-agents), archive or delete conversations, mark them unread and write replies and new mail as drafts, which only you send. Under the reply, **Changed** lists each change; **Undo** puts back exactly what was there. If someone wrote in a comment thread since, Undo says so instead of removing their words.
