@@ -217,8 +217,19 @@ function openedParts(
 function preview(message: MailConversationMessage): string {
   if (message.summary) return message.summary;
   // Names only, as a folded line has room for: "To Thomas, Sam".
-  const names = message.recipients.replace(/\s*<[^<>]*>/g, '');
+  const names = withoutAddresses(message.recipients);
   return names ? `To ${names}` : '';
+}
+
+/** "Sam <sam@x.org>, Ann <ann@x.org>" as "Sam, Ann"; bare addresses stay. */
+function withoutAddresses(recipients: string): string {
+  return recipients
+    .split(', ')
+    .map((one) => {
+      const open = one.lastIndexOf(' <');
+      return open > 0 && one.endsWith('>') ? one.slice(0, open) : one;
+    })
+    .join(', ');
 }
 
 /**

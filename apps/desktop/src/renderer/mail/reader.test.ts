@@ -92,7 +92,11 @@ describe('the conversation reader', () => {
       kind: 'conversation',
       conversation: conversation([
         item(1),
-        item(2, { folder: 'sent', from: { name: 'Me', address: ME } }),
+        item(2, {
+          folder: 'sent',
+          from: { name: 'Me', address: ME },
+          recipients: 'Ann Lee <ann@example.com>, bob@example.com',
+        }),
         item(3),
       ]),
     });
@@ -101,6 +105,7 @@ describe('the conversation reader', () => {
     expect(t.actions.load).toHaveBeenCalledTimes(1);
     expect(t.reader.element.textContent).toContain('3 messages');
     expect(t.cards()[0]?.textContent).toContain('To me@example.com');
+    expect(t.cards()[1]?.textContent).toContain('To Ann Lee, bob@example.com');
     // The user's own message names them as me.
     expect(t.cards()[1]?.querySelector('.mail-card-from')?.textContent).toBe(
       'me',
