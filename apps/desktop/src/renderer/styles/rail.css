@@ -166,32 +166,126 @@ button.rail-tile[data-drop='after'] {
   background: var(--accent);
 }
 
-/* The host's status as a dot, only while the sidebar, which says it in
-   words, is hidden. The word stays its accessible name. */
-#rail-host-status {
-  display: none;
-  margin: 0 0 var(--space-1);
-  width: 8px;
-  height: 8px;
-  overflow: hidden;
+/* The app's status icon: quiet while all is well. Starting (once it lasts),
+   Reconnecting and Agent access off mark it with a dot, Offline too; its
+   name and panel say which in words. */
+#app-status[data-tone]::after {
+  content: '';
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  width: 7px;
+  height: 7px;
   border-radius: var(--radius-full);
-  font-size: 0;
+  box-shadow: 0 0 0 2px var(--canvas);
 }
 
-body.sidebar-collapsed #rail-host-status {
-  display: block;
+#app-status[data-tone='pending'] {
+  color: var(--text);
 }
 
-#rail-host-status[data-tone='ok'] {
-  background: var(--status-ok);
-}
-
-#rail-host-status[data-tone='pending'] {
+#app-status[data-tone='pending']::after {
   background: var(--status-pending);
 }
 
-#rail-host-status[data-tone='off'] {
+#app-status[data-tone='off'] {
+  color: var(--danger);
+}
+
+#app-status[data-tone='off']::after {
   background: var(--status-off);
+}
+
+/* Its panel: beside the icon, its foot level with the icon's. */
+.app-status-panel {
+  position: fixed;
+  z-index: 30;
+  width: 280px;
+  max-width: calc(100vw - var(--app-rail) - var(--space-4));
+  padding: var(--space-3);
+}
+
+.app-status-title {
+  margin: 0 0 var(--space-2);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.app-status-word {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-weight: 600;
+}
+
+.app-status-word::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+}
+
+.app-status-word[data-tone='ok']::before {
+  background: var(--status-ok);
+}
+
+.app-status-word[data-tone='pending']::before {
+  background: var(--status-pending);
+}
+
+.app-status-word[data-tone='off']::before {
+  background: var(--status-off);
+}
+
+.app-status-detail {
+  margin: var(--space-1) 0 0 14px;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.app-status-heading {
+  margin: var(--space-3) 0 var(--space-1);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.app-status-needs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* One section that needs the user: its name, why, and a click opens it. */
+button.app-status-need {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  height: auto;
+  padding: var(--space-1) var(--space-2);
+  text-align: left;
+}
+
+.app-status-need-label {
+  font-weight: 600;
+}
+
+.app-status-need-reason {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  white-space: normal;
+}
+
+button.app-status-details {
+  margin-top: var(--space-2);
 }
 
 /* A project's right-click menu, beside its tile. */

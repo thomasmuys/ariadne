@@ -1,10 +1,12 @@
 import type { HostConnectionState } from '../host-client.ts';
 
 export interface HostStateText {
-  /** One or two words for the sidebar's footer. */
+  /** One or two words: the status icon's name and its panel's headline. */
   word: string;
   /** The whole story, with the version and reasons, for Settings. */
   label: string;
+  /** What the status panel says under the word: the version or the reason. */
+  detail: string;
   tone: 'ok' | 'pending' | 'off';
 }
 
@@ -15,30 +17,46 @@ export function describeHostState(state: HostConnectionState): HostStateText {
       return {
         word: 'Starting',
         label: 'Connecting to the host…',
+        detail: 'Starting the background service that keeps your workspace.',
         tone: 'pending',
       };
     case 'connected': {
-      const label = `Connected to host ${state.health.hostVersion}`;
+      const version = state.health.hostVersion;
+      const label = `Connected to host ${version}`;
       const access = state.health.agentAccess;
       // The app works, but Claude Code and Codex cannot reach the workspace.
       if (access?.status === 'off') {
         return {
           word: 'Agent access off',
           label: `${label}. Agent access off: ${access.reason}`,
+          detail: `Agents connected over MCP can't reach your workspace: ${access.reason}.`,
           tone: 'pending',
         };
       }
-      return { word: 'Connected', label, tone: 'ok' };
+      return {
+        word: 'Connected',
+        label,
+        detail: `Host ${version}`,
+        tone: 'ok',
+      };
     }
-    case 'reconnecting':
+    case 'reconnecting': {
+      const retry =
+        `retrying in ${Math.ceil(state.retryInMs / 1000)} s (attempt ${state.attempt})` +
+        (state.reason ? `: ${state.reason}` : '');
       return {
         word: 'Reconnecting',
-        label:
-          `Host unavailable, retrying in ${Math.ceil(state.retryInMs / 1000)} s (attempt ${state.attempt})` +
-          (state.reason ? `: ${state.reason}` : ''),
+        label: `Host unavailable, ${retry}`,
+        detail: `The background service isn't answering, ${retry}. Changes wait until it is back.`,
         tone: 'pending',
       };
+    }
     case 'stopped':
-      return { word: 'Offline', label: 'Disconnected', tone: 'off' };
+      return {
+        word: 'Offline',
+        label: 'Disconnected',
+        detail: 'Not connected to the background service.',
+        tone: 'off',
+      };
   }
 }

@@ -16,6 +16,7 @@ describe('describeHostState', () => {
     ).toEqual({
       word: 'Connected',
       label: 'Connected to host 0.0.0',
+      detail: 'Host 0.0.0',
       tone: 'ok',
     });
   });
@@ -35,6 +36,8 @@ describe('describeHostState', () => {
     ).toEqual({
       word: 'Agent access off',
       label: 'Connected to host 0.0.0. Agent access off: port 47701 is in use',
+      detail:
+        "Agents connected over MCP can't reach your workspace: port 47701 is in use.",
       tone: 'pending',
     });
   });
@@ -46,7 +49,7 @@ describe('describeHostState', () => {
     ).toBe('Host unavailable, retrying in 2 s (attempt 3)');
   });
 
-  it('keeps the footer to one short word when offline', () => {
+  it("keeps the status icon's name to one short word", () => {
     expect(describeHostState({ status: 'stopped' }).word).toBe('Offline');
     expect(describeHostState({ status: 'connecting' }).word).toBe('Starting');
   });

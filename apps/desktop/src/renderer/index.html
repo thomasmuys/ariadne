@@ -50,9 +50,10 @@
       </div>
       <div class="rail-bottom">
         <button id="toggle-sidebar" class="rail-button" type="button"></button>
-        <p id="rail-host-status" data-tone="pending">Starting</p>
+        <button id="app-status" class="rail-button" type="button"></button>
         <button id="open-settings" class="rail-button" type="button"></button>
       </div>
+      <div id="app-status-panel" hidden></div>
       <div
         id="project-rail-menu"
         class="menu"
@@ -116,9 +117,6 @@
         <details id="trash"></details>
       </div>
       <p id="notice" role="status" hidden></p>
-      <footer class="sidebar-foot">
-        <p id="host-status" data-tone="pending">Starting</p>
-      </footer>
     </aside>
     <main>
       <p id="empty" hidden>No pages yet. Choose “New page” to start.</p>

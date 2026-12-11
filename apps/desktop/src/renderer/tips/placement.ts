@@ -1,9 +1,9 @@
 import { currentView } from '../current-view.ts';
 
 /**
- * Where the tip card lives: at the foot of the sidebar, above notices and
- * the host's status, so it never covers a view's controls, the message box
- * or a scrollbar, at any width (docs/design.md, Tip).
+ * Where the tip card lives: at the foot of the sidebar, above notices, so
+ * it never covers a view's controls, the message box or a scrollbar, at any
+ * width (docs/design.md, Tip).
  */
 export function placeCard(card: HTMLElement): void {
   const notice = document.getElementById('notice');

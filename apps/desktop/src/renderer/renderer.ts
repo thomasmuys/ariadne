@@ -125,7 +125,7 @@ const shell: Shell = {
 
 // ── Host connection ────────────────────────────────────────────────────────
 
-const rail = createAppRail(api);
+const rail = createAppRail(api, (id) => openSettings(id));
 
 function showHostState(state: HostConnectionState): void {
   rail.showHostState(state);
@@ -529,6 +529,7 @@ const openSettings = addSettings({
   views,
   sections: [...SETTINGS_SECTIONS, rail.aboutSection],
   button: rail.settings,
+  onNeeds: rail.showNeeds,
   api,
   commands: shell.commands,
   connected: () => shell.connected,
