@@ -3,7 +3,8 @@ import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { taskFieldValues } from '../../db/custom-fields-schema.ts';
 import { taskDocs, taskLabelLinks, tasks } from '../../db/schema.ts';
-import { columnLength, labelsOf, takeNumber } from './queries.ts';
+import { endPosition } from './move.ts';
+import { labelsOf, takeNumber } from './queries.ts';
 import { now, type TaskRow, type Tx } from './rows.ts';
 import { inheritedSprint, requireSprint } from './sprint.ts';
 
@@ -62,7 +63,7 @@ function copyOf(tx: Tx, row: TaskRow, today: string): TaskRow | undefined {
     id: randomUUID(),
     number: takeNumber(tx),
     status: 'todo',
-    position: columnLength(tx, 'todo'),
+    position: endPosition(tx, 'todo'),
     dueDate: nextDueDate(repeat, { dueDate: row.dueDate, doneDay: today }),
     doneAt: null,
     sprintId: copySprint(tx, row),

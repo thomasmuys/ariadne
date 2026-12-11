@@ -119,8 +119,11 @@ export const Task = z.object({
   key: TaskKey,
   title: TaskTitle,
   status: TaskStatus,
-  /** Position within its status, from 0. */
-  position: z.number().int().nonnegative(),
+  /**
+   * Its place within its status: tasks sort by it, with room between them
+   * (see `positionBetween`). It may be negative; only the order counts.
+   */
+  position: z.number().int(),
   priority: TaskPriority,
   /** The day it is due, or null. */
   dueDate: TaskDueDate.nullable(),

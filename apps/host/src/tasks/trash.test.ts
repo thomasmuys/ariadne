@@ -43,7 +43,8 @@ describe('TaskTrash', () => {
     expect(deleted[0]).toBe(epic);
     expect(trashed).toEqual([epic]);
     expect(titles()).toEqual(['Keep']);
-    expect(tasks.get(tasks.list()[0]!.id).position).toBe(0);
+    // Deleting moves no other task.
+    expect(tasks.get(tasks.list()[0]!.id).position).toBe(3072);
     expect(() => tasks.get(task)).toThrow('Task not found');
     expect(tasks.search('Proofread', { limit: 5 })).toEqual([]);
     expect(changes).toEqual([{ kind: 'list', origin: 'app' }]);
@@ -96,6 +97,18 @@ describe('TaskTrash', () => {
     tasks.add('F');
     tasks.trash.untrash(trashed);
     expect(titles()).toEqual(['A', 'B', 'C', 'D', 'E', 'F']);
+  });
+
+  it('puts a task back just before the one that took its old position', () => {
+    const [a, b, c] = ['A', 'B', 'C'].map((title) => tasks.add(title).id);
+    const { trashed } = tasks.trash.put([a!]);
+    // C moves to the top and takes the position A had.
+    tasks.move(c!, { status: 'todo', index: 0 });
+    expect(tasks.get(c!).position).toBe(0);
+    tasks.trash.untrash(trashed);
+    expect(titles()).toEqual(['A', 'C', 'B']);
+    expect(tasks.get(a!).position).toBe(-1024);
+    expect(tasks.get(b!).position).toBe(1024);
   });
 
   it('keeps time entries, stopping a running timer, and custom field values', () => {

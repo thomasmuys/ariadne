@@ -127,8 +127,9 @@ describe('BulkTaskChanges', () => {
     expect(order('todo')).toEqual(['A', 'B', 'C', 'D']);
     expect(order('done')).toEqual(['Done before']);
     expect(tasks.get(done).status).toBe('done');
-    expect(tasks.get(d).position).toBe(3);
-    expect(tasks.get(b).position).toBe(1);
+    // Back at their old positions; B never moved.
+    expect(tasks.get(d).position).toBe(3072);
+    expect(tasks.get(b).position).toBe(1024);
   });
 
   it('leaves open subtasks open when their parent moves to Done', () => {
@@ -274,7 +275,8 @@ describe('BulkTaskChanges', () => {
     // The child goes with its parent, not as an entry of its own.
     expect(trashed.sort()).toEqual([parent, other].sort());
     expect(tasks.list().map((t) => t.title)).toEqual(['Keep']);
-    expect(tasks.get(keep).position).toBe(0);
+    // Deleting moves no other task.
+    expect(tasks.get(keep).position).toBe(3072);
     tasks.trash.untrash(trashed);
     expect(tasks.list().map((t) => t.title)).toEqual([
       'Parent',

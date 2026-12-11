@@ -27,7 +27,7 @@ describe('planMove', () => {
     };
   };
 
-  it('numbers tasks the way the host does', () => {
+  it('places tasks the way the host does', () => {
     const a = task('A', 'todo', 0);
     const start = [a, task('B', 'todo', 1), task('C', 'todo', 2)];
     const x = task('X', 'done', 0);
@@ -40,13 +40,29 @@ describe('planMove', () => {
       doing: [],
       done: ['A', 'X'],
     });
-    expect(tasks.map((t) => t.position)).toEqual([0, 0, 1, 1]);
+    // Only the moved task changes: it goes before X.
+    expect(tasks.map((t) => t.position)).toEqual([-1024, 1, 2, 0]);
     // Tasks that did not move keep their object.
     expect(planMove(tasks, a.id, 'done', 0)).toEqual(tasks);
     expect(planMove(tasks, a.id, 'done', 0)[3]).toBe(tasks[3]);
 
     // An index past the end means the end.
     expect(titles(planMove(tasks, a.id, 'doing', 99)).doing).toEqual(['A']);
+  });
+
+  it('spreads a column out when two neighbours leave no room', () => {
+    const a = task('A', 'todo', 0);
+    const b = task('B', 'todo', 1);
+    const c = task('C', 'todo', 2);
+    const tasks = planMove([a, b, c], c.id, 'todo', 1);
+    expect(titles(tasks).todo).toEqual(['A', 'C', 'B']);
+    expect(tasks.map((t) => t.position)).toEqual([0, 2048, 1024]);
+    // With room, the next move between them changes one task.
+    const again = planMove(tasks, a.id, 'todo', 1);
+    expect(titles(again).todo).toEqual(['C', 'A', 'B']);
+    expect(again.filter((t, i) => t !== tasks[i])).toEqual([
+      { ...tasks[0], position: 1536 },
+    ]);
   });
 });
 

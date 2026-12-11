@@ -48,23 +48,64 @@ describe('TaskStore', () => {
 
     const changed = store.move(a.id, { status: 'done', index: 0 });
     expect(board()).toEqual({ todo: ['B', 'C'], doing: [], done: ['A', 'X'] });
-    expect(changed.map((task) => task.title).sort()).toEqual(['A', 'X']);
-    expect(store.list().map((task) => task.position)).toEqual([0, 1, 0, 1]);
+    // Only the moved task changes: it goes before X.
+    expect(changed.map((task) => task.title)).toEqual(['A']);
+    expect(store.list().map((task) => task.position)).toEqual([
+      1024, 2048, -1024, 0,
+    ]);
 
     // An index past the end means the end.
     store.move(a.id, { status: 'doing', index: 99 });
     expect(board().doing).toEqual(['A']);
   });
 
-  it('closes the gap when a task is deleted', () => {
+  it('leaves the place of a deleted task empty', () => {
     store.create('A');
     const b = store.create('B');
     store.create('C');
     store.delete(b.id);
     expect(store.list().map((task) => [task.title, task.position])).toEqual([
       ['A', 0],
-      ['C', 1],
+      ['C', 2048],
     ]);
+    expect(store.create('D').position).toBe(3072);
+  });
+
+  it('moves a task to the top of a long column without touching the rest', () => {
+    const column = Array.from({ length: 50 }, (_, at) =>
+      store.create(`T${String(at)}`),
+    );
+    const last = column.at(-1)!;
+    expect(store.move(last.id, { status: 'todo', index: 0 })).toMatchObject([
+      { id: last.id, position: -1024 },
+    ]);
+    // Between two others, halving the room each time.
+    const changed = store.move(column[0]!.id, { status: 'todo', index: 2 });
+    expect(changed).toMatchObject([{ id: column[0]!.id, position: 1536 }]);
+    expect(store.indexOf(column[0]!.id)).toBe(2);
+    // Dropping it where it already is changes nothing.
+    expect(store.move(column[0]!.id, { status: 'todo', index: 2 })).toEqual([]);
+  });
+
+  it('spreads a column out again once two neighbours leave no room', () => {
+    const [a, b, c] = ['A', 'B', 'C'].map((title) => store.create(title));
+    // Ten moves between A and B use up the room between them.
+    for (let round = 0; round < 10; round += 1) {
+      const moving = round % 2 === 0 ? c! : b!;
+      expect(store.move(moving.id, { status: 'todo', index: 1 })).toHaveLength(
+        1,
+      );
+    }
+    const before = store.list();
+    const changed = store.move(before[2]!.id, { status: 'todo', index: 1 });
+    expect(changed.length).toBeGreaterThan(1);
+    expect(board().todo).toEqual([
+      before[0]!.title,
+      before[2]!.title,
+      before[1]!.title,
+    ]);
+    expect(store.list().map((task) => task.position)).toEqual([0, 1024, 2048]);
+    expect(a!.position).toBe(0);
   });
 
   it('renames tasks and reports missing ones', () => {
@@ -291,17 +332,15 @@ describe('TaskStore', () => {
       'A',
       'A1',
       'B',
-      'Done before',
       'Epic',
-      'Other',
     ]);
     // Each changed task is reported once, as it ended up.
     expect(changed.find((task) => task.id === b.id)).toMatchObject({
       status: 'done',
-      position: 4,
+      position: 3072,
     });
     expect(store.list().map((task) => task.position)).toEqual([
-      0, 0, 1, 2, 3, 4,
+      2048, -1024, 0, 1024, 2048, 3072,
     ]);
   });
 

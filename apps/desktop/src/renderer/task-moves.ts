@@ -1,5 +1,6 @@
 import {
   descendantsOf,
+  placeAt,
   TASK_STATUSES,
   type SubtasksOnDone,
   type Task,
@@ -25,9 +26,9 @@ export function groupByStatus(
 }
 
 /**
- * The tasks after moving `id` to `index` within `status`, numbered the way
- * the host numbers them: the index counts the other tasks in that status, and
- * the column the task left closes its gap.
+ * The tasks after moving `id` to `index` within `status`, placed the way the
+ * host places them: the index counts the other tasks in that status, and
+ * the task takes a position between its new neighbours (`placeAt`).
  */
 export function planMove(
   tasks: readonly Task[],
@@ -37,17 +38,19 @@ export function planMove(
 ): Task[] {
   const moved = tasks.find((task) => task.id === id);
   if (!moved) return [...tasks];
-  const columns = groupByStatus(tasks.filter((task) => task.id !== id));
-  const target = columns[status];
-  target.splice(Math.min(index, target.length), 0, { ...moved, status });
-  const placed = new Map<string, Task>();
-  for (const column of TASK_STATUSES) {
-    columns[column].forEach((task, position) => {
-      const same = task.position === position && task.status === column;
-      placed.set(task.id, same ? task : { ...task, status: column, position });
-    });
-  }
-  return tasks.map((task) => placed.get(task.id) ?? task);
+  const others = groupByStatus(tasks.filter((task) => task.id !== id))[status];
+  const at = Math.min(index, others.length);
+  const stays =
+    moved.status === status &&
+    (others[at - 1]?.position ?? -Infinity) < moved.position &&
+    moved.position < (others[at]?.position ?? Infinity);
+  if (stays) return [...tasks];
+  const { position, shifted } = placeAt(others, at);
+  return tasks.map((task) => {
+    if (task.id === id) return { ...task, status, position };
+    const next = shifted.get(task.id);
+    return next === undefined ? task : { ...task, position: next };
+  });
 }
 
 /**

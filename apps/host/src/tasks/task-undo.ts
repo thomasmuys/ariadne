@@ -14,7 +14,7 @@ import type { TaskFields, TaskStore } from './store.ts';
 const TrackedFields = z.object({
   title: z.string(),
   status: TaskStatus,
-  position: z.number().int().nonnegative(),
+  position: z.number().int(),
   priority: TaskPriority,
   dueDate: z.string().nullable(),
   labels: z.array(z.string()),
@@ -188,7 +188,8 @@ export function restoreTasks(
         // Moved to another status, or within its own.
         const moved =
           'status' in before ? still('status') : 'position' in before;
-        if (moved) tasks.move(id, { status, index: before.position }, origin);
+        if (moved)
+          tasks.move(id, { status, position: before.position }, origin);
       }
     }),
   );

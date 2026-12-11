@@ -6,7 +6,7 @@ import {
   TaskStatus,
   TASK_STATUSES,
 } from '@ariadne/contracts';
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { customFields, taskFieldValues } from '../db/custom-fields-schema.ts';
 import {
@@ -21,8 +21,9 @@ import {
   timeEntries,
 } from '../db/schema.ts';
 import { setBlock } from './store/blocks.ts';
+import { moveTask } from './store/move.ts';
 import { checkPlacement } from './store/placement.ts';
-import { now, TaskError, type TaskRow, type Tx } from './store/rows.ts';
+import { TaskError, type TaskRow, type Tx } from './store/rows.ts';
 
 /*
  * What a deleted task leaves in the trash: its rows and those of the tasks
@@ -295,33 +296,14 @@ function fieldApplies(tx: Tx, value: TrashSnapshot['values'][number]): boolean {
 
 /**
  * Puts restored tasks back at their old places in their statuses, lowest
- * first, between the tasks there now, and numbers each status again.
+ * first: a task keeps its old position unless another task took it
+ * meanwhile, and then goes just before that one.
  */
 function placeInColumns(tx: Tx, restored: readonly TaskRow[]): void {
-  const back = new Set(restored.map((row) => row.id));
-  for (const status of TASK_STATUSES) {
-    const returning = restored
-      .filter((row) => row.status === status)
-      .sort((a, b) => a.position - b.position);
-    if (returning.length === 0) continue;
-    const order = tx
-      .select({ id: tasks.id, position: tasks.position })
-      .from(tasks)
-      .where(eq(tasks.status, status))
-      .orderBy(asc(tasks.position))
-      .all()
-      .filter((row) => !back.has(row.id));
-    for (const row of returning)
-      order.splice(Math.min(row.position, order.length), 0, {
-        id: row.id,
-        position: -1,
-      });
-    order.forEach((row, position) => {
-      if (row.position === position) return;
-      tx.update(tasks)
-        .set({ position, updatedAt: now() })
-        .where(eq(tasks.id, row.id))
-        .run();
-    });
-  }
+  const order = (row: TaskRow) => TASK_STATUSES.indexOf(row.status);
+  const returning = [...restored].sort(
+    (a, b) => order(a) - order(b) || a.position - b.position,
+  );
+  for (const row of returning)
+    moveTask(tx, row.id, { status: row.status, position: row.position });
 }

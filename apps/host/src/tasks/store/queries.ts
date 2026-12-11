@@ -1,5 +1,5 @@
 import type { TaskNode, TaskStatus } from '@ariadne/contracts';
-import { asc, count, eq, inArray } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import {
   projects,
   taskLabelLinks,
@@ -7,7 +7,7 @@ import {
   tasks,
   workspaceMeta,
 } from '../../db/schema.ts';
-import { byName, now, TaskError, type TaskRow, type Tx } from './rows.ts';
+import { byName, TaskError, type TaskRow, type Tx } from './rows.ts';
 
 const NEXT_NUMBER_KEY = 'next_task_number';
 
@@ -36,25 +36,6 @@ export function column(tx: Tx, status: TaskStatus): TaskRow[] {
     .where(eq(tasks.status, status))
     .orderBy(asc(tasks.position))
     .all();
-}
-
-/** How many tasks have `status`: the position at the end of its column. */
-export function columnLength(tx: Tx, status: TaskStatus): number {
-  return (
-    tx.select({ n: count() }).from(tasks).where(eq(tasks.status, status)).get()
-      ?.n ?? 0
-  );
-}
-
-/** Numbers the tasks in `status` from 0 again, after some left it. */
-export function closeGap(tx: Tx, status: TaskStatus): void {
-  column(tx, status).forEach((row, position) => {
-    if (row.position === position) return;
-    tx.update(tasks)
-      .set({ position, updatedAt: now() })
-      .where(eq(tasks.id, row.id))
-      .run();
-  });
 }
 
 /** Every task's place in the hierarchy. */

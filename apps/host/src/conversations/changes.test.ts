@@ -220,13 +220,13 @@ describe('recordChanges and undoChange', () => {
             },
             {
               id: first.id,
-              before: { status: 'todo', position: 1 },
-              after: { status: 'done', position: 1 },
+              before: { status: 'todo', position: 1024 },
+              after: { status: 'done', position: 1024 },
             },
             {
               id: second.id,
-              before: { status: 'todo', position: 2 },
-              after: { status: 'done', position: 2 },
+              before: { status: 'todo', position: 2048 },
+              after: { status: 'done', position: 2048 },
             },
           ],
         },
@@ -239,8 +239,8 @@ describe('recordChanges and undoChange', () => {
       tasks.list().map((t) => [t.title, t.status, t.position, t.priority]),
     ).toEqual([
       ['Launch', 'todo', 0, 'high'],
-      ['Trailer', 'todo', 1, 'none'],
-      ['Press kit', 'todo', 2, 'none'],
+      ['Trailer', 'todo', 1024, 'none'],
+      ['Press kit', 'todo', 2048, 'none'],
     ]);
   });
 

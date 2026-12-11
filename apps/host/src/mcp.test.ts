@@ -285,7 +285,10 @@ describe('MCP server', () => {
       text: 'T-2 moved to Done.',
       isError: false,
     });
-    expect(tasks.get(second.id)).toMatchObject({ status: 'done', position: 1 });
+    expect(tasks.get(second.id)).toMatchObject({
+      status: 'done',
+      position: 1024,
+    });
     // The app hears about it as an agent's change.
     expect(changes).toEqual([['list', AGENT_ORIGIN]]);
     expect((await call('list_tasks')).text).not.toContain('T-2');
@@ -494,8 +497,8 @@ describe('MCP server', () => {
       isError: false,
     });
     expect(tasks.list().map((t) => [t.id, t.status, t.position])).toEqual([
-      [id, 'todo', 0],
-      [earlier.id, 'todo', 1],
+      [id, 'todo', -1024],
+      [earlier.id, 'todo', 0],
     ]);
     expect((await call('update_task', { task: 'T-1', index: 5 })).text).toBe(
       'T-1 moved to To do, position 2.',

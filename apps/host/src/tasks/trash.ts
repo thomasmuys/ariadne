@@ -1,7 +1,6 @@
 import {
   descendantsOf,
   insideAny,
-  TASK_STATUSES,
   TRASH_DAYS,
   type Task,
   type TrashedTask,
@@ -12,7 +11,7 @@ import { tasks } from '../db/schema.ts';
 import { taskTrash } from '../db/task-trash-schema.ts';
 import { purgeHourly, trashCutoff } from '../trash-purge.ts';
 import { loadTasks } from './store/load.ts';
-import { closeGap, nodes, requireTask } from './store/queries.ts';
+import { nodes, requireTask } from './store/queries.ts';
 import { boardOrder, now, TaskError } from './store/rows.ts';
 import {
   restoreSnapshots,
@@ -83,7 +82,6 @@ export class TaskTrash {
       });
       const deleted = groups.flat();
       tx.delete(tasks).where(inArray(tasks.id, deleted)).run();
-      for (const status of TASK_STATUSES) closeGap(tx, status);
       return { deleted, trashed: roots };
     });
     this.#changed(origin);

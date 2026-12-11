@@ -23,7 +23,12 @@ import {
   MAX_LABELS,
 } from './store/labels.ts';
 import { filterTasks, type TaskFilter } from './store/filter.ts';
-import { moveTask, type TaskMove } from './store/move.ts';
+import {
+  countBelow,
+  endPosition,
+  moveTask,
+  type TaskMove,
+} from './store/move.ts';
 import {
   inheritedSprint,
   leaveClosedSprints,
@@ -44,8 +49,6 @@ import {
   type PlacementFields,
 } from './store/placement.ts';
 import {
-  closeGap,
-  columnLength,
   replaceLabels,
   requireProject,
   requireTask,
@@ -186,6 +189,12 @@ export class TaskStore {
 
   get(id: string): Task {
     return this.#toTask(requireTask(this.#db, id));
+  }
+
+  /** How many tasks come before task `id` in its status. */
+  indexOf(id: string): number {
+    const { status, position } = requireTask(this.#db, id);
+    return countBelow(this.#db, status, id, position);
   }
 
   /** Finds a task by key (any case, `T-01` works too) or id. */
@@ -375,7 +384,7 @@ export class TaskStore {
         number: takeNumber(tx),
         title,
         status,
-        position: columnLength(tx, status),
+        position: endPosition(tx, status),
         priority: 'none',
         dueDate: null,
         kind,
@@ -487,10 +496,9 @@ export class TaskStore {
    */
   delete(id: string, origin?: unknown): string {
     this.#db.transaction((tx) => {
-      const task = requireTask(tx, id);
+      requireTask(tx, id);
       // The description goes with it (foreign key cascade).
       tx.delete(tasks).where(eq(tasks.id, id)).run();
-      closeGap(tx, task.status);
     });
     this.#emit({ kind: 'list', origin });
     return id;
