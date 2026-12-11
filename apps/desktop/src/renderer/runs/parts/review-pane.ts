@@ -166,7 +166,11 @@ function reviewState(
   openUrl: ((url: string) => void) | undefined,
 ): (Node | string)[] {
   if (run.review === 'discarded')
-    return ['Discarded: its branch and changes are gone.'];
+    return [
+      run.where === 'cloud'
+        ? `Discarded here. The branch ${run.branch} is still on GitHub: delete it there if you no longer need it.`
+        : 'Discarded: its branch and changes are gone.',
+    ];
   if (run.review === 'accepted') {
     const url = run.pullRequestUrl;
     if (!url) return [`Accepted: its work is on the branch ${run.branch}.`];
@@ -178,7 +182,15 @@ function reviewState(
     link.addEventListener('click', () => openUrl?.(url));
     return ['Accepted. Pull request: ', link];
   }
+  if (run.status === 'cloud')
+    return [
+      'Sent back to the cloud session; its next work shows here once it pushes. You can still keep or discard what came back so far.',
+    ];
   if (run.status === 'queued' || isRunLive(run.status))
     return ['Sent back. Its changes show here once it stops.'];
-  return [`Waiting for your review, on the branch ${run.branch}.`];
+  return [
+    run.where === 'cloud'
+      ? `Back from the cloud for your review, on the branch ${run.branch}.`
+      : `Waiting for your review, on the branch ${run.branch}.`,
+  ];
 }

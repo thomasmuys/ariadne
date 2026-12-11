@@ -13,11 +13,20 @@ import {
   repositoryOf,
 } from '../../git.ts';
 import { openPullRequest } from '../../github.ts';
+import { isCheckedOut } from '../cloud/cloud-branch.ts';
 import { gitWork, repositoryFor } from '../git/git-work.ts';
 import type { Env } from '../../ai/sign-in-folder.ts';
 import { pushAs, readGitAs } from '../../identities/git-as.ts';
 import type { RunRecords, RunRow } from '../records/records.ts';
 import { RunError } from '../run-error.ts';
+
+/**
+ * A cloud run sent back to its session can still have earlier work kept or
+ * discarded: it then stops waiting on the cloud.
+ */
+function settledStatus(row: RunRow): Partial<RunRow> {
+  return row.status === 'cloud' ? { status: 'done' } : {};
+}
 
 /** Longest pull request description, taken from the run's summary. */
 const MAX_PR_BODY_CHARS = 20_000;
@@ -160,6 +169,7 @@ export class RunReview {
       }
       await removeWorktree(root, row.worktree!);
       this.#records.update(id, {
+        ...settledStatus(row),
         review: 'accepted',
         worktree: null,
         workdir: null,
@@ -174,17 +184,31 @@ export class RunReview {
     });
   }
 
-  /** Throws a queued run's work away: its worktree and its branch. */
+  /**
+   * Throws a queued run's work away: its worktree and its branch. A cloud
+   * run's branch on GitHub is the user's to delete.
+   */
   async discard(id: string): Promise<AgentRun> {
     return this.#conclude(id, async (row, root) => {
       await removeWorktree(root, row.worktree!);
-      await deleteBranch(root, row.branch!);
+      // A cloud run's branch may since be checked out here (Continue here).
+      const kept =
+        row.where === 'cloud' && (await isCheckedOut(root, row.branch!));
+      if (!kept) await deleteBranch(root, row.branch!);
       this.#records.update(id, {
+        ...settledStatus(row),
         review: 'discarded',
         worktree: null,
         workdir: null,
       });
-      this.#records.note(id, `Discarded the branch ${row.branch}.`);
+      this.#records.note(
+        id,
+        row.where !== 'cloud'
+          ? `Discarded the branch ${row.branch}.`
+          : kept
+            ? `Discarded the run’s copy. The branch ${row.branch} stays, since it is checked out in the folder, and on GitHub.`
+            : `Discarded the copy of ${row.branch} on this computer. The branch is still on GitHub: delete it there if you no longer need it.`,
+      );
     });
   }
 

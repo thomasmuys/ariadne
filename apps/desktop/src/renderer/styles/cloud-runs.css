@@ -22,3 +22,33 @@
   padding: 0;
   list-style: none;
 }
+
+/* A cloud run's Open in Claude and Continue here, and its command. */
+.run-cloud-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.run-cloud-actions:not(:has(button:not([hidden]))),
+.run-cloud-actions button[hidden],
+.run-teleport[hidden] {
+  display: none;
+}
+
+.run-teleport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: var(--space-2) 0 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.run-teleport-command {
+  color: var(--text);
+  user-select: all;
+}

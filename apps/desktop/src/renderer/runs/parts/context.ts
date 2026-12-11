@@ -3,7 +3,10 @@ import type { AriadneBridge } from '../../../ipc.ts';
 import type { RunList } from '../state/run-list.ts';
 import type { SavedPrompts } from './saved-prompts.ts';
 
-export type RunsApi = Pick<AriadneBridge, 'call' | 'onHostEvent' | 'watchRuns'>;
+export type RunsApi = Pick<
+  AriadneBridge,
+  'call' | 'copyText' | 'onHostEvent' | 'watchRuns'
+>;
 
 /**
  * What the runs view's parts share. The view changes the fields as the user

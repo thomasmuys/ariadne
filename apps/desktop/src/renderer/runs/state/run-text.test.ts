@@ -72,6 +72,10 @@ describe('runBadge', () => {
     expect(runBadge({ ...run, status: 'queued', review: null }).text).toBe(
       'Queued',
     );
+    // Sent back to its cloud session, with earlier work still to review.
+    expect(runBadge({ ...run, status: 'cloud', where: 'cloud' }).text).toBe(
+      'Working in the cloud',
+    );
   });
 });
 

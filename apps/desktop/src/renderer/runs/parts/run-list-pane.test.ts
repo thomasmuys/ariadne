@@ -46,6 +46,7 @@ function setup(runs: AgentRun[]) {
   const context: RunsContext = {
     api: {
       call: () => Promise.reject(new Error('not in this test')),
+      copyText: () => Promise.resolve(),
       onHostEvent: () => () => {},
       watchRuns: () => {},
     },

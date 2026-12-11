@@ -110,10 +110,17 @@ export const MAX_CLOUD_PROMPT_CHARS = 20_000;
 export const CLOUD_NOT_ALLOWED =
   'This project does not send runs to the cloud. Allow it when you start a cloud run, or in Settings › Agents.';
 
+/** The commit and branch a cloud run starts from. */
+export interface CloudBase {
+  head: string;
+  branch: string | null;
+}
+
 /**
  * Refuses a cloud run that can't start: another agent than Claude Code, the
  * queue, a project that has not allowed cloud runs, a prompt too long or a
- * folder whose repository is not on GitHub.
+ * folder whose repository is not on GitHub. Says where the folder stands,
+ * which the run's work is compared with once it comes back.
  */
 export async function checkCloudStart(
   params: {
@@ -124,7 +131,7 @@ export async function checkCloudStart(
   },
   project: Pick<Project, 'cloudRuns'>,
   folder: string,
-): Promise<void> {
+): Promise<CloudBase> {
   if ((params.harness ?? 'claude') !== 'claude')
     throw new RunError('Only Claude Code runs can work in the cloud for now.');
   if (params.queue || params.alsoRun)
@@ -138,4 +145,29 @@ export async function checkCloudStart(
     );
   const readiness = await cloudReadiness(folder);
   if (readiness.state !== 'ready') throw new RunError(readiness.reason);
+  const repository = await repositoryOf(folder);
+  if (!repository) throw new RunError(NOT_GIT);
+  return { head: await startPoint(repository), branch: repository.branch };
+}
+
+/**
+ * The commit a cloud session starts from, as far as Git last heard: GitHub's
+ * copy of the branch, which may be ahead of or behind the folder's, else
+ * the folder's own commit.
+ */
+async function startPoint(repository: {
+  root: string;
+  head: string;
+  branch: string | null;
+}): Promise<string> {
+  if (repository.branch === null) return repository.head;
+  const remote = await gitAs(
+    {},
+    repository.root,
+    'rev-parse',
+    '--verify',
+    '--quiet',
+    `refs/remotes/origin/${repository.branch}`,
+  ).catch(() => '');
+  return remote.trim() || repository.head;
 }
