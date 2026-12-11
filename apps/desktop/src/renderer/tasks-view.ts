@@ -298,7 +298,7 @@ export function createTasksView({
       active instanceof HTMLElement &&
       root.contains(active) &&
       active.matches(
-        '.task-due, .task-priority, .task-kind-select, .task-parent-select, .task-sprint-select, .task-field-value, .task-repeat-gap-input, .task-reminder-at, [aria-expanded="true"], .date-picker-panel *',
+        '.task-due, .task-priority, .task-kind-select, .task-parent-select, .task-sprint-select, .task-field-value, .task-repeat-gap-input, .task-reminder-at *, [aria-expanded="true"], .date-picker-panel *',
       )
     );
   }

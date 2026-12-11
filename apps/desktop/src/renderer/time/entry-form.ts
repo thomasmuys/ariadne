@@ -7,6 +7,7 @@ import {
   timesFromInputs,
 } from './time-text.ts';
 import { latestAnswer } from '../latest-answer.ts';
+import { createTimeField } from '../time-field/time-field.ts';
 
 export interface EntryForm {
   readonly element: HTMLFormElement;
@@ -44,12 +45,8 @@ export function createEntryForm({
     form.append(label);
     return input;
   };
-  const field = (name: string) => {
-    const input = document.createElement('input');
-    input.type = 'time';
-    input.required = name === 'From';
-    return labelled(name, input);
-  };
+  const field = (name: string) =>
+    labelled(name, createTimeField({ required: name === 'From' }));
   const legend = document.createElement('p');
   legend.className = 'task-time-form-title';
   legend.id = 'task-time-form-title';

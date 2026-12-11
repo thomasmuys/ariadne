@@ -181,7 +181,7 @@ function readDue(
 }
 
 /** 14:00, 9:30, 2pm, 2:30pm: hours and minutes, or undefined. */
-function clockTime(key: string): [number, number] | undefined {
+export function clockTime(key: string): [number, number] | undefined {
   const parts = /^(\d{1,2})(?::(\d{2}))?(am|pm)?$/.exec(key);
   if (!parts || (parts[2] === undefined && parts[3] === undefined)) {
     return undefined;

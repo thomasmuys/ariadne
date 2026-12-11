@@ -100,23 +100,6 @@ main[data-view='history'] > #empty {
   display: none;
 }
 
-.history-modes {
-  display: flex;
-}
-
-.history-modes button:first-child {
-  border-radius: var(--radius) 0 0 var(--radius);
-}
-
-.history-modes button:last-child {
-  margin-left: -1px;
-  border-radius: 0 var(--radius) var(--radius) 0;
-}
-
-.history-modes button[aria-pressed='true'] {
-  background: var(--selected);
-}
-
 .history-body {
   width: 100%;
   max-width: calc(68ch + 64px);

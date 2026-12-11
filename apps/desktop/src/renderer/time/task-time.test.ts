@@ -170,7 +170,7 @@ describe('task time', () => {
     const form = t.$<HTMLFormElement>('.task-time-form');
     expect(form.hidden).toBe(false);
     const day = form.querySelector<HTMLButtonElement>('.date-picker');
-    const [from, to] = form.querySelectorAll('input');
+    const [from, to] = form.querySelectorAll<HTMLInputElement>('.time-field');
     // The hour before now, by default.
     expect([day!.value, from!.value, to!.value]).toEqual([
       '2026-12-10',

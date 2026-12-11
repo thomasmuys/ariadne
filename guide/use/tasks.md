@@ -41,7 +41,7 @@ Press × on a task's row, then **Delete?** to confirm, to move it and its subtas
 
 ## Layouts
 
-The switch at the top right changes the layout. Each project remembers the one you used.
+The switch under the title changes the layout. Each project remembers the one you used.
 
 - **List**: tasks grouped by status, with full titles. Tick a task to finish it.
 - **Board**: a column per status. Drag cards between and within columns, or Tab to a card and use **Alt+arrow keys**. **Group by epic** puts each epic in its own row.
@@ -94,7 +94,7 @@ A small repeat icon marks a repeating task in the list, on the board and beside 
 
 ## Reminders
 
-To hear about a task at a set time, open it and pick a time under **Remind me**: **In 1 hour**, **This evening** at 18:00 (offered until 17:00), **Tomorrow** at 9:00 or **Next Monday** at 9:00. For any other time, pick **Pick a date and time…**, choose the day and time, and press Enter. **Remind me** then shows when the reminder is set; pick **No reminder** to remove it.
+To hear about a task at a set time, open it and pick a time under **Remind me**: **In 1 hour**, **This evening** at 18:00 (offered until 17:00), **Tomorrow** at 9:00 or **Next Monday** at 9:00. For any other time, pick **Pick a date and time…**: a calendar opens for the day (type words like `fri` or pick one), then the time box takes what you type, such as `16:30`, `930` or `4:30pm`, and Enter sets the reminder. Leaving both boxes sets it too, and **Esc** closes them without a change. **Remind me** then shows when the reminder is set; pick **No reminder** to remove it.
 
 At that time Ariadne shows a desktop notification with the task's key and title. Click it to open the task. A reminder that comes due while Ariadne is closed shows once when you open it again. A reminder fires once and then clears, a task already done gets none, and the next copy of a repeating task starts without one. Reminders follow the same switch as agent run notifications, in [Settings › General › Notifications](/settings/general#notifications): with it off, or on a system that can't show notifications, a reminder still clears at its time without one.
 
@@ -108,7 +108,7 @@ At that time Ariadne shows a desktop notification with the task's key and title.
 
 ## Time tracking
 
-In an open task, **Start timer** starts counting; the window title shows the running task. **Stop timer** records the entry, and **Add time** adds one by hand. Starting another task's timer stops the first. The task's **Total** adds it all up.
+In an open task, **Start timer** starts counting; the window title shows the running task. **Stop timer** records the entry, and **Add time** adds one by hand: type its times as `9`, `930`, `14:30` or `2pm`, or press **↑** and **↓** to move a quarter of an hour (with **Shift**, an hour). Starting another task's timer stops the first. The task's **Total** adds it all up.
 
 ## Code
 

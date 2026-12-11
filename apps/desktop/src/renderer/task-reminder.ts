@@ -4,6 +4,7 @@ import { el } from './dom.ts';
 import { followHost, type FollowHostApi } from './follow-host.ts';
 import type { PickerChoice } from './picker/choices.ts';
 import { createPicker } from './picker/picker.ts';
+import { createReminderAt } from './task-reminder-at.ts';
 
 /** A quick pick in the Remind me menu. */
 type QuickPick = 'hour' | 'evening' | 'tomorrow' | 'monday';
@@ -12,8 +13,6 @@ type QuickPick = 'hour' | 'evening' | 'tomorrow' | 'monday';
 const EVENING = 18;
 /** Hour of "tomorrow" and "next Monday". */
 const MORNING = 9;
-/** How long to wait for more typing after a full date and time. */
-const SETTLE_MS = 800;
 
 /** `date` at `hour`:00, `days` days on, in local time. */
 function dayAt(date: Date, days: number, hour: number): Date {
@@ -76,24 +75,6 @@ const QUICK_LABELS: Record<QuickPick, (at: Date) => string> = {
   tomorrow: (at) => `Tomorrow, ${reminderTime(at)}`,
   monday: (at) => `Next Monday, ${reminderTime(at)}`,
 };
-
-/** `date` as a `datetime-local` value, in local time. */
-export function localInputValue(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-    date.getDate(),
-  )}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-/**
- * The reminder a `datetime-local` value means, as an ISO time; undefined for
- * one still being typed (a year like 0002) or not a time at all.
- */
-export function typedReminder(value: string): string | undefined {
-  if (!/^(19|2\d)\d\d-\d\d-\d\dT\d\d:\d\d$/.test(value)) return undefined;
-  const at = new Date(value);
-  return Number.isNaN(at.getTime()) ? undefined : at.toISOString();
-}
 
 /**
  * What the Remind me field keeps between redraws, by task id: reminders sent
@@ -164,10 +145,8 @@ export function createReminderField({
    */
   const close = () => {
     drafts.picking.delete(task.id);
-    const focused = document.activeElement === input;
-    input.hidden = true;
+    custom.hide(picker);
     picker.value = current ? 'set' : 'none';
-    if (focused) picker.focus();
   };
   const send = (next: string | null) => {
     close();
@@ -177,15 +156,14 @@ export function createReminderField({
       if (drafts.sent.get(task.id) === next) drafts.sent.delete(task.id);
     });
   };
-  const input = timeInput(task, { current, now, send, close });
-  input.hidden = !drafts.picking.has(task.id);
-  field.append(input);
+  const custom = createReminderAt(task, { current, now, send, close });
+  custom.element.hidden = !drafts.picking.has(task.id);
+  field.append(custom.element);
   picker.addEventListener('change', () => {
     const value = picker.value;
     if (value === 'custom') {
       drafts.picking.add(task.id);
-      input.hidden = false;
-      input.focus();
+      custom.open();
       return;
     }
     if (value === 'none') return send(null);
@@ -196,85 +174,6 @@ export function createReminderField({
     if (time) send(time.toISOString());
   });
   return field;
-}
-
-/**
- * The date and time field: saved on blur or Enter once changed, or a moment
- * after a whole date and time is picked; Escape closes it unsaved. A time
- * already past is refused, with the field saying why.
- */
-function timeInput(
-  task: Task,
-  {
-    current,
-    now,
-    send,
-    close,
-  }: {
-    current: string | null;
-    now: () => Date;
-    send: (next: string | null) => void;
-    close: () => void;
-  },
-): HTMLInputElement {
-  // Without a reminder it starts at the next whole hour after the next one.
-  const shown = current
-    ? new Date(current)
-    : dayAt(now(), 0, now().getHours() + 2);
-  const input = el('input', {
-    type: 'datetime-local',
-    // Its class holds the view's redraws while someone types in it.
-    className: 'field small task-reminder-at',
-    value: localInputValue(shown),
-    min: localInputValue(now()),
-  });
-  input.dataset.focusKey = 'detail:reminder-at';
-  input.setAttribute('aria-label', `${task.key} reminder date and time`);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let edited = false;
-  const commit = () => {
-    clearTimeout(timer);
-    if (!edited) return;
-    const typed = input.validity.badInput
-      ? undefined
-      : typedReminder(input.value);
-    if (!typed) return;
-    if (new Date(typed).getTime() <= now().getTime()) {
-      input.setCustomValidity('Pick a time from now on.');
-      input.reportValidity();
-      return;
-    }
-    // Sending hides the field, and its blur must not send again.
-    edited = false;
-    send(typed);
-  };
-  input.addEventListener('input', () => {
-    edited = true;
-    input.setCustomValidity('');
-  });
-  input.addEventListener('change', () => {
-    edited = true;
-    clearTimeout(timer);
-    timer = setTimeout(commit, SETTLE_MS);
-  });
-  input.addEventListener('blur', () => {
-    if (input.isConnected) commit();
-  });
-  input.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && !event.isComposing) {
-      event.preventDefault();
-      commit();
-    }
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      clearTimeout(timer);
-      // Hiding the field blurs it: that must not save what was typed.
-      edited = false;
-      close();
-    }
-  });
-  return input;
 }
 
 /**

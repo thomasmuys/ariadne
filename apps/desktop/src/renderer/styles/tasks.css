@@ -139,36 +139,6 @@ button.task-open:focus-visible {
   max-width: calc(var(--measure) + 2 * var(--space-6));
 }
 
-.task-layouts {
-  display: flex;
-}
-
-.task-layouts button {
-  color: var(--text-2);
-  font-size: 13px;
-}
-
-.task-layouts button:first-child {
-  border-radius: var(--radius) 0 0 var(--radius);
-}
-
-.task-layouts button + button {
-  margin-left: -1px;
-}
-
-.task-layouts button:not(:first-child):not(:last-child) {
-  border-radius: 0;
-}
-
-.task-layouts button:last-child {
-  border-radius: 0 var(--radius) var(--radius) 0;
-}
-
-.task-layouts button[aria-pressed='true'] {
-  background: var(--selected);
-  color: var(--text);
-}
-
 .task-board-hint {
   margin: 8px 0 0;
   color: var(--text-2);

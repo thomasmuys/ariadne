@@ -33,8 +33,9 @@
 }
 
 .calendar-toggle input {
-  margin: 0;
-  accent-color: var(--color-fg);
+  --check-fill: var(--color-fg);
+  --check-mark: var(--color-bg);
+  border-color: var(--color-fg);
 }
 
 .calendar-toggle-problem {
@@ -178,7 +179,7 @@
 
 /* Fields per docs/design.md (Field): the control height, a border
    and the theme's surface. */
-.calendars-dialog input {
+.calendars-dialog input:not([type='checkbox'], [type='radio']) {
   height: var(--control-height);
   padding: 0 var(--space-2);
   font-size: var(--text-base);
