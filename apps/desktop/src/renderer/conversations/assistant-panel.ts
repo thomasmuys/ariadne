@@ -11,6 +11,7 @@ import { createPanelHead } from '../view-head.ts';
 import { createListPane } from './parts/list-pane.ts';
 import { createConversationPane } from './parts/pane.ts';
 import type { LinkTarget } from './state/markdown.ts';
+import type { ProjectOf } from './parts/connection-note.ts';
 
 /** The page open in front, as the side panel offers it to a question. */
 export interface OpenPage {
@@ -37,6 +38,8 @@ export interface AssistantPanelOptions {
   openFullScreen(id: string | undefined, draft: string): void;
   /** Shows connection `id`'s row in Settings, where its problem is fixed. */
   openConnection(id: ConnectionId): void;
+  /** The chosen project: replies sign in as its identity. */
+  project?: ProjectOf;
   onError(error: unknown): void;
 }
 
@@ -76,6 +79,7 @@ export function createAssistantPanel(
     openConnection: options.openConnection,
     visible: () => !root.hidden,
     renderList: (list, openId) => listPane.render(list, openId),
+    project: options.project,
     onError,
   });
   const listButton = button('Conversations', () => showList(!listOpen), {

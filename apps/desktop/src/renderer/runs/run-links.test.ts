@@ -19,6 +19,7 @@ function makeRun(fields: Partial<AgentRun> = {}): AgentRun {
     model: null,
     harness: 'claude',
     connection: 'claude',
+    identity: null,
     permissionMode: 'acceptEdits',
     status: 'running',
     sessionId: null,

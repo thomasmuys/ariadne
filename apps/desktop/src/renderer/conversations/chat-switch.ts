@@ -113,6 +113,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
         openConnection,
         // One conversation on screen at a time: the view takes the panel's.
         onOpen: () => panel.hide(),
+        project: () => options.projectAi().project,
         onShown: (id) => {
           shortcuts.setCurrent(id ? { kind: 'conversation', id } : undefined);
           if (id) shortcuts.opened({ kind: 'conversation', id });
@@ -138,6 +139,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
         : options.open(target),
     page: options.pageInFront,
     beforeSend: options.beforeSend,
+    project: () => options.projectAi().project,
     openFullScreen(id, draft) {
       chatSwitch.show(id);
       if (id) view.carryDraft(draft);

@@ -13,6 +13,7 @@ import {
   OpenConversation,
 } from '../state/conversation-state.ts';
 import { createComposer, type Composer } from './composer.ts';
+import type { ProjectOf } from './connection-note.ts';
 import {
   createConversationHead,
   type ConversationStar,
@@ -43,6 +44,8 @@ export interface ConversationPaneOptions {
   renderList(list: Conversation[], openId: string | undefined): void;
   /** Each redraw, with the saved conversation shown (none for a new one). */
   onRender?(openId: string | undefined): void;
+  /** The chosen project: replies sign in as its identity. */
+  project?: ProjectOf | undefined;
   onError(error: unknown): void;
 }
 
@@ -88,25 +91,22 @@ export function createConversationPane(
   let connected = false;
   /** Bumped by every fetch of a conversation's messages, and by leaving. */
   let messagesSequence = 0;
-  const redraw = () => {
-    if (visible()) render();
-  };
+  const redraw = () => (visible() ? render() : undefined);
   const actions = {
     openConnection: options.openConnection,
     open: (target: LinkTarget) =>
       target.kind === 'conversation' ? select(target.id) : options.open(target),
     ...createUndo({ api, onError, open: () => current, redraw }),
     ...memoryAnswers(options, () => current, redraw),
-    ...hostActions(api, {
-      open: () => current,
-      took,
-      onError,
-      aboutPage: options.aboutPage,
-    }),
+    ...hostActions(api, { ...options, open: () => current, took }),
   };
   const head = createConversationHead({ ...actions, star: options.star });
   const transcript = createTranscript(actions);
-  const composer = createComposer({ ...actions, label: options.askLabel });
+  const composer = createComposer({
+    ...actions,
+    label: options.askLabel,
+    project: options.project,
+  });
   const element = el(
     'section',
     { className: 'chat-pane' },
@@ -208,7 +208,10 @@ export function createConversationPane(
       await Promise.all([loadList(), loadMessages()]);
     },
     openMemory: () => actions.openMemory(),
-    useDefault: (ai) => choice.useDefault(ai, current.id, stored()),
+    useDefault: (ai) => {
+      composer.rename();
+      choice.useDefault(ai, current.id, stored());
+    },
   };
 }
 
@@ -282,11 +285,13 @@ function hostActions(
     took,
     onError,
     aboutPage,
+    project,
   }: {
     open: () => OpenConversation;
     took: (conversation: Conversation) => void;
     onError: (error: unknown) => void;
     aboutPage?: (() => Promise<ConversationPage | undefined>) | undefined;
+    project?: ProjectOf | undefined;
   },
 ) {
   return {
@@ -302,6 +307,7 @@ function hostActions(
             text,
             ...(ai ? { ai } : {}),
             ...(page ? { page } : {}),
+            projectId: project?.()?.id ?? null,
           }),
         )
         .catch((error: unknown) => void onError(error));

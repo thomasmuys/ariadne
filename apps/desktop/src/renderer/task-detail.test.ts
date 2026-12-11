@@ -368,6 +368,7 @@ describe('Claude Code runs of a task', () => {
     model: null,
     harness: 'claude',
     connection: 'claude',
+    identity: null,
     permissionMode: 'acceptEdits',
     status: 'running',
     sessionId: null,

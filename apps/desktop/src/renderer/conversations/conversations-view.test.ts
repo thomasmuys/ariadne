@@ -6,6 +6,11 @@ import type {
   ReplyChange,
 } from '@ariadne/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useConnectionNames } from '../connection-names.ts';
+import {
+  resetIdentities,
+  useIdentitySetup,
+} from '../identities/identity-setup.ts';
 import type { Picker } from '../picker/picker.ts';
 import {
   createConversationsView,
@@ -14,6 +19,7 @@ import {
 
 const ID = '00000000-0000-4000-8000-0000000000a1';
 const PAGE = '00000000-0000-4000-8000-0000000000b1';
+const PROJECT_ID = '00000000-0000-4000-8000-0000000000c1';
 
 const conversation = (fields: Partial<Conversation> = {}): Conversation => ({
   id: ID,
@@ -184,7 +190,11 @@ describe('the Assistant view', () => {
     await flush();
     const sent = call.mock.calls.find(([m]) => m === 'conversations.send');
     const id = (sent![1] as { id: string }).id;
-    expect(sent![1]).toEqual({ id, text: 'What did I decide?' });
+    expect(sent![1]).toEqual({
+      id,
+      text: 'What did I decide?',
+      projectId: null,
+    });
     expect(input.value).toBe('');
     emit({
       type: 'event',
@@ -252,6 +262,57 @@ describe('the Assistant view', () => {
     expect(model.textContent).toBe('gemma-9 · Local model server');
     view.useDefault(undefined);
     expect(model.value).toBe('');
+  });
+
+  it('names each tool by the project identity’s connection, and asks in that project', async () => {
+    useConnectionNames({}, [
+      {
+        id: 'claude-0a1b2c3d',
+        harness: 'claude',
+        name: 'Claude at work',
+        folder: '/w',
+        own: true,
+      },
+    ]);
+    const WORK = '00000000-0000-4000-8000-0000000000a2';
+    useIdentitySetup({
+      defaultId: '00000000-0000-4000-8000-0000000000a1',
+      identities: [
+        {
+          id: '00000000-0000-4000-8000-0000000000a1',
+          name: 'Personal',
+          connections: { claude: 'claude', codex: 'codex', gemini: 'gemini' },
+        },
+        {
+          id: WORK,
+          name: 'Work',
+          connections: {
+            claude: 'claude-0a1b2c3d',
+            codex: 'codex',
+            gemini: 'gemini',
+          },
+        },
+      ],
+    });
+    const dayJob = { id: PROJECT_ID, identityId: WORK };
+    const { root, view, call } = setup([], [], undefined, {
+      project: () => dayJob,
+    });
+    await view.show();
+    const model = root.querySelector<Picker>('.chat-model')!;
+    expect(model.textContent).toBe('Default model · Claude at work');
+    // Only the identity's connections: none added for another identity.
+    expect(model.choices.some((c) => c.value.startsWith('claude-'))).toBe(
+      false,
+    );
+    const input = root.querySelector<HTMLTextAreaElement>('.chat-input')!;
+    input.value = 'Hi';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await flush();
+    const sent = call.mock.calls.find(([m]) => m === 'conversations.send');
+    expect(sent![1]).toMatchObject({ projectId: PROJECT_ID });
+    resetIdentities();
+    useConnectionNames({});
   });
 
   it('keeps who answers in each conversation, whatever the default', async () => {

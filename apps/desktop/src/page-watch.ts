@@ -1,4 +1,8 @@
-import type { ConnectionSetup, HostEvent } from '@ariadne/contracts';
+import type {
+  ConnectionSetup,
+  HostEvent,
+  IdentitySetup,
+} from '@ariadne/contracts';
 
 /** The host accepts at most this many watched pages per connection. */
 export const MAX_WATCHED_PAGES = 100;
@@ -117,6 +121,15 @@ export class PageWatch<Window> {
           type: 'event',
           event: 'connections.changed',
           data: result as ConnectionSetup,
+        };
+      case 'identities.add':
+      case 'identities.update':
+      case 'identities.setDefault':
+      case 'identities.remove':
+        return {
+          type: 'event',
+          event: 'identities.changed',
+          data: result as IdentitySetup,
         };
       case 'bookmarks.add':
       case 'bookmarks.remove':

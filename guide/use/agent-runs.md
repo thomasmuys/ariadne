@@ -4,7 +4,7 @@
 
 ## Agents you can use
 
-Pick one under **Agent** in the new run form. Each uses your own subscription through its sign-in, and shows under the name you gave its connection in [Settings › AI](/settings/ai#assistant-and-subscriptions), if any. A second account of the same tool, such as a work account next to your personal one, shows as its own entry once you [add it as a connection](/settings/ai#more-than-one-account-of-a-tool); a run and its replies stay on the connection it started on.
+Pick one under **Agent** in the new run form. Each uses your own subscription through its sign-in, and shows under the name you gave its connection in [Settings › AI](/settings/ai#assistant-and-subscriptions), if any. Which account each agent signs in with comes from the project's [identity](/settings/ai#identities), and the menu names each agent by that connection, such as **Work Claude**. A run takes its identity when it starts (a queued run when its turn comes), shows **Works as** with the identity and the account it is signed in as in its header, and keeps it for its replies; changing the identity later applies to the next run.
 
 The agents:
 
@@ -16,7 +16,7 @@ The agents:
 | Antigravity CLI | [Antigravity's installer](https://antigravity.google/docs/cli/install)                                                                              | `agy`, then sign in with your Google account (signing in to the Antigravity app does this too) |
 | Copilot CLI     | `npm i -g @github/copilot`, or [GitHub's other ways](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli) | `copilot login`, then sign in with your GitHub account                                         |
 
-If an agent is not signed in, or is set to use an API key, the run stops at once and tells you what to do. **Model** picks one of the agent's models; without one, the run's first note names the model it used.
+If an agent is not signed in, or is set to use an API key, the run stops at once and tells you what to do. Ariadne never quietly switches to another account: if the identity's connection is signed out or removed, the run stops, names the identity and the tool, and **Sign in…** opens that connection in Settings. **Model** picks one of the agent's models; without one, the run's first note names the model it used.
 
 ## Start a run
 

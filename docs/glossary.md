@@ -257,6 +257,16 @@ can **install** or **update** a connection's tool (`InstallTool`, through
 _Avoid_: Provider in the UI, route (in code), account (that is who the tool
 is signed in as), profile (browser profiles)
 
+**Identity**: Who Ariadne works as: a name and one connection each for
+Claude Code, Codex and Gemini CLI (`Identity`, `identities` table). One is
+the **default identity** (Personal at first, made from each tool's default
+connection), used outside projects, by Mail and by projects that pick none.
+A project picks its identity (`identityId`); its runs and assistant replies
+sign in with that identity's connections. A run records its identity when
+it starts and keeps it for its replies.
+_Avoid_: Profile (browser profiles), account (who a tool is signed in as),
+persona
+
 **ACP agent**: An agent program that speaks the Agent Client Protocol over
 stdio: Gemini CLI (`gemini --acp`), Antigravity CLI (`agy acp`) and
 GitHub Copilot CLI (`copilot --acp --stdio`). Runs drive them all through

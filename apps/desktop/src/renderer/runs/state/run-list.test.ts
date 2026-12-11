@@ -17,6 +17,7 @@ function makeRun(
     model: null,
     harness: 'claude',
     connection: 'claude',
+    identity: null,
     permissionMode: 'acceptEdits',
     status,
     sessionId: null,

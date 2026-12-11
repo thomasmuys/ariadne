@@ -128,7 +128,7 @@ function setup(
     projects: () => [project],
     selectedProject: () => selected,
     editProjects: vi.fn(),
-    openQueueSettings: vi.fn(),
+    openSettings: vi.fn(),
     onNotice: (text) => notices.push(text),
     onError: (error) => {
       throw error;

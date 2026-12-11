@@ -11,6 +11,7 @@ import { createIconPicker } from './page-icons/icon-picker.ts';
 import { createPicker, Picker } from './picker/picker.ts';
 import { colorFromName, paintTile } from './rail/tile-look.ts';
 import { projectAiField } from './project-ai-field.ts';
+import { projectIdentityField } from './identities/project-identity-field.ts';
 import { createViewHead } from './view-head.ts';
 
 export interface ProjectsViewOptions {
@@ -28,8 +29,11 @@ export interface ProjectsViewOptions {
 }
 
 export interface ProjectsView {
-  /** Shows the view, with project `id`'s name field focused when given. */
-  show(id?: string): void;
+  /**
+   * Shows the view, with project `id`'s name field (or its `field`)
+   * focused when given.
+   */
+  show(id?: string, field?: 'identity'): void;
   hide(): void;
   readonly visible: boolean;
   /** Redraws with the current projects, once nothing is being typed. */
@@ -418,7 +422,14 @@ export function createProjectsView({
       },
       localModels,
     );
-    li.append(head, colorField(project), ai, folders, add);
+    const identity = projectIdentityField(project, (identityId) => {
+      const work = api
+        .call('projects.update', { id: project.id, identityId })
+        .then(onProject);
+      run(work);
+      return work;
+    });
+    li.append(head, colorField(project), ai, identity, folders, add);
     return li;
   }
 
@@ -446,14 +457,14 @@ export function createProjectsView({
   }
 
   return {
-    show(id) {
+    show(id, on: 'name' | 'identity' = 'name') {
       root.hidden = false;
       render();
       void loadLocalModels();
       const field =
         id &&
         root.querySelector<HTMLElement>(
-          `[data-focus-key="${CSS.escape(`${id}:name`)}"]`,
+          `[data-focus-key="${CSS.escape(`${id}:${on}`)}"]`,
         );
       if (field) {
         field.focus();

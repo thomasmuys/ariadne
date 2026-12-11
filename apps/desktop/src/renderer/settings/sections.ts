@@ -5,6 +5,7 @@ import { calendarsSection } from '../calendars/calendars-section.ts';
 import { captureSection } from '../capture-panel.ts';
 import { diagnosticsSection } from '../diagnostics/diagnostics-section.ts';
 import { helpSection } from '../help/help-section.ts';
+import { identitiesSection } from '../identities/identities-section.ts';
 import { tipsSection } from '../tips/tips-section.ts';
 import { mailSection } from '../mail/mail-section.ts';
 import { notificationsSection } from '../runs/notice-setting.ts';
@@ -27,6 +28,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   captureSection,
   shortcutsSection,
   assistantSection,
+  identitiesSection,
   agentsSection,
   browserSection,
   mailSection,

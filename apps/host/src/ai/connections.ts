@@ -12,6 +12,7 @@ import type { WorkspaceDb } from '../db/index.ts';
 import { agentRuns, workspaceMeta } from '../db/schema.ts';
 import { RpcError } from '../rpc.ts';
 import { AddedConnections } from './added-connections.ts';
+import { IdentityStore } from '../identities/store.ts';
 import { signInFolderEnv } from './sign-in-folder.ts';
 import { runSignOut, SIGN_OUT_ARGS, SignIns } from './sign-ins.ts';
 import { acpAccess } from '../acp/acp-access.ts';
@@ -107,6 +108,7 @@ export function connectionFeature({
 > {
   const names = new ConnectionNameStore(db);
   const added = new AddedConnections({ db, dataFolder });
+  const identities = new IdentityStore({ db, connections: added });
   const access: ConnectionAccess = {
     claude: claudeAccess(claude),
     codex: codexAccess(),
@@ -159,6 +161,7 @@ export function connectionFeature({
       },
       'connections.remove': async ({ id }, connection) => {
         refuseIfInUse(db, id, 'Remove it');
+        refuseIfPicked(identities, id);
         signIns.stop(id);
         await added.remove(id, (found) => signOutBeforeRemoving(access, found));
         return changed(connection);
@@ -215,6 +218,19 @@ export function refuseIfInUse(
     throw new RpcError(
       'bad_request',
       `${busy === 1 ? 'A run is' : `${busy} runs are`} working on this connection. ${step} once ${busy === 1 ? 'it ends' : 'they end'}.`,
+    );
+}
+
+/**
+ * Refuses to remove a connection an identity picks: its projects would have
+ * nothing to sign in with, and must not fall back to another account.
+ */
+function refuseIfPicked(identities: IdentityStore, id: string): void {
+  const names = identities.usingConnection(id);
+  if (names.length > 0)
+    throw new RpcError(
+      'bad_request',
+      `${names.join(', ')} ${names.length === 1 ? 'uses' : 'use'} this connection. Pick another one in Settings › Identities first.`,
     );
 }
 

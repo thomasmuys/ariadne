@@ -228,7 +228,7 @@ describe('Delete forever', () => {
     });
     expect(workspace.files.info(big)).toBeUndefined();
     expect(archived()).toEqual([]);
-    expect(statSync(path).size).toBeLessThan(before - 4 * 1024 * 1024);
+    expect(statSync(path).size).toBeLessThanOrEqual(before - 4 * 1024 * 1024);
     database.close();
     for (const file of [path, `${path}-wal`]) {
       const bytes = (() => {

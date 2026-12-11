@@ -190,6 +190,9 @@ function create(
     connections?: NonNullable<
       ConstructorParameters<typeof Conversations>[0]['connections']
     >;
+    identityOf?: NonNullable<
+      ConstructorParameters<typeof Conversations>[0]['identityOf']
+    >;
   } = {},
 ): Conversations {
   service = new Conversations({
@@ -331,7 +334,7 @@ describe('Conversations', () => {
     });
   });
 
-  it('answers on an added connection from its own sign-in folder', async () => {
+  it('answers in a project on its identity’s connection, from that sign-in folder', async () => {
     const query = fakeClaude(() => [assistant({ type: 'text', text: 'Hi' })]);
     const work = {
       id: 'claude-0a1b2c3d' as const,
@@ -343,23 +346,41 @@ describe('Conversations', () => {
     let kept: typeof work | undefined = work;
     const conversations = create(query, {
       connections: { find: (id) => (id === work.id ? kept : undefined) },
+      identityOf: (projectId) => ({
+        connections: {
+          claude: projectId === 'day-job' ? work.id : 'claude',
+          codex: 'codex',
+          gemini: 'gemini',
+        },
+      }),
     });
-    const ai = { provider: 'claude' as const, connection: work.id };
+    const ai = { provider: 'claude' as const, model: 'claude-haiku-5-5' };
     const reply = replied(conversations);
-    conversations.send(ID, 'Hello', { ai });
+    conversations.send(ID, 'Hello', { ai, projectId: 'day-job' });
     await reply;
     expect(query.calls[0]!.options.env?.['CLAUDE_CONFIG_DIR']).toBe(
       work.folder,
     );
+    expect(query.calls[0]!.options.model).toBe('claude-haiku-5-5');
     expect(conversations.get(ID).conversation.ai).toEqual(ai);
+
+    // Outside the project, the default identity answers, even when the
+    // choice names Work's connection.
+    let again = replied(conversations);
+    await idle(conversations);
+    conversations.send(ID, 'And here?', {
+      ai: { provider: 'claude', connection: work.id },
+    });
+    await again;
+    expect(query.calls[1]!.options.env).not.toHaveProperty('CLAUDE_CONFIG_DIR');
 
     // Removed: the reply says so, and nothing answers on another sign-in.
     kept = undefined;
-    const again = replied(conversations);
+    again = replied(conversations);
     await idle(conversations);
-    conversations.send(ID, 'Hello again', { ai });
+    conversations.send(ID, 'Hello again', { ai, projectId: 'day-job' });
     expect((await again).error).toContain('was removed');
-    expect(query.calls).toHaveLength(1);
+    expect(query.calls).toHaveLength(2);
   });
 
   it('sends the page a question is about, and lists it on the question', async () => {

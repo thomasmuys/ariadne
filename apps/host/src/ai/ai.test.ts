@@ -119,6 +119,28 @@ describe('complete', () => {
     });
   });
 
+  it('signs Claude Code in as the default identity, and never falls back', async () => {
+    const calls: Record<string, unknown>[] = [];
+    let overlay: Record<string, string | undefined> | undefined = {
+      CLAUDE_CONFIG_DIR: '/home/ada/.claude-work',
+    };
+    const ai = new AiService({
+      db: database.db,
+      claude: claudeSaying('Sure.', { calls }),
+      signIn: () => overlay,
+    });
+    const choice = { provider: 'claude', model: 'claude-haiku-5-5' } as const;
+    await ai.complete(choice, completion);
+    expect(calls[0]).toMatchObject({
+      env: { CLAUDE_CONFIG_DIR: '/home/ada/.claude-work' },
+    });
+    overlay = undefined;
+    await expect(ai.complete(choice, completion)).rejects.toThrow(
+      'The Claude Code connection of your default identity was removed',
+    );
+    expect(calls).toHaveLength(1);
+  });
+
   it('refuses a Claude Code that would use an API key', async () => {
     const ai = new AiService({
       db: database.db,

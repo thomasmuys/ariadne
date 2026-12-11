@@ -46,6 +46,8 @@ interface RunPaneOptions {
   taskOf?:
     ((id: string) => { key: string; title: string } | undefined) | undefined;
   openUrl?: ((url: string) => void) | undefined;
+  /** Opens Settings at `target`, such as a connection's row. */
+  openSettings?: ((target: string) => void) | undefined;
 }
 
 /**
@@ -54,15 +56,10 @@ interface RunPaneOptions {
  * reply box. Made once, so streaming never replaces what the user is typing
  * in or pressing.
  */
-export function createRunPane({
-  context,
-  listChanged,
-  openTask,
-  taskOf,
-  openUrl,
-}: RunPaneOptions): RunPane {
+export function createRunPane(options: RunPaneOptions): RunPane {
+  const { context, listChanged, openUrl } = options;
   const { list } = context;
-  const header = createRunHeader({ context, openTask, taskOf, runChanged });
+  const header = createRunHeader({ ...options, runChanged });
   const reply = createReplyForm({ context, runChanged });
   const { runError, timeline, requests, files, scroller, end } = conversation(
     context,

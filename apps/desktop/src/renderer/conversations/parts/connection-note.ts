@@ -1,10 +1,11 @@
-import type { ConnectionId } from '@ariadne/contracts';
+import type { ConnectionId, Project } from '@ariadne/contracts';
 import {
   connectionWords,
   onConnectionChecks,
   statusOf,
 } from '../../connection-checks.ts';
 import { nameOf } from '../../connection-names.ts';
+import { connectionIn } from '../../identities/identity-setup.ts';
 import { button, el } from '../../dom.ts';
 import type { PickerChoice } from '../../picker/choices.ts';
 import type { Picker } from '../../picker/picker.ts';
@@ -17,12 +18,16 @@ import { assistantChoiceFrom } from '../state/assistant-choice.ts';
  * under the picker names the picked one's problem with a way to Settings.
  */
 
-/** The connection a picker value answers through. */
-function connectionOf(value: string): ConnectionId {
-  const choice = assistantChoiceFrom(value);
-  if (choice && 'connection' in choice && choice.connection)
-    return choice.connection;
-  return choice?.provider ?? 'claude';
+/** Who the assistant works as: the identity of a project, or the default. */
+export type ProjectOf = () => Pick<Project, 'id' | 'identityId'> | undefined;
+
+/**
+ * The connection a picker value answers through: the one the identity of
+ * `project` picks for its tool.
+ */
+export function connectionOf(value: string, project: ProjectOf): ConnectionId {
+  const provider = assistantChoiceFrom(value)?.provider ?? 'claude';
+  return provider === 'local' ? 'local' : connectionIn(project(), provider);
 }
 
 /**
@@ -44,9 +49,10 @@ function trouble(
  */
 export function markConnections(
   choices: readonly PickerChoice[],
+  project: ProjectOf,
 ): PickerChoice[] {
   return choices.map((choice) => {
-    const id = connectionOf(choice.value);
+    const id = connectionOf(choice.value, project);
     const found = trouble(id);
     if (!found) return choice;
     return {
@@ -74,6 +80,7 @@ export function createConnectionNote(
   picker: Picker,
   openConnection: (id: ConnectionId) => void,
   refill: (choice: 'keep') => void,
+  project: ProjectOf,
 ): ConnectionNote {
   const text = el('span');
   let shown: ConnectionId = 'claude';
@@ -90,7 +97,7 @@ export function createConnectionNote(
   element.setAttribute('role', 'status');
 
   function show(): void {
-    const id = connectionOf(picker.value);
+    const id = connectionOf(picker.value, project);
     const found = trouble(id);
     // Kept while focused, so the keyboard isn't dropped on the way out.
     if (!found && element.contains(document.activeElement)) return;

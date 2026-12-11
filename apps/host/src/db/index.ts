@@ -12,6 +12,7 @@ import * as browserTables from './browser-schema.ts';
 import * as calendarTables from './calendars-schema.ts';
 import * as connectionTables from './connections-schema.ts';
 import * as customFieldTables from './custom-fields-schema.ts';
+import * as identityTables from './identities-schema.ts';
 import * as mailTables from './mail-schema.ts';
 import * as promptTables from './prompts-schema.ts';
 import * as savedViewTables from './saved-views-schema.ts';
@@ -29,6 +30,7 @@ const schema = {
   ...promptTables,
   ...browserTables,
   ...connectionTables,
+  ...identityTables,
   ...taskTrashTables,
 };
 

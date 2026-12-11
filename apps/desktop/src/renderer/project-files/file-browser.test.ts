@@ -17,6 +17,7 @@ const project = (folders: string[]): Project => ({
   position: 0,
   folders: folders.map((path) => ({ path, missing: path.includes('gone') })),
   ai: null,
+  identityId: null,
   createdAt: NOW,
   updatedAt: NOW,
 });

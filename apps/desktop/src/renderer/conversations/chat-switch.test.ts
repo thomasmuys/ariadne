@@ -72,6 +72,7 @@ function setUp() {
     openSettings: () => {},
     projectAi: () => ({
       key: `${state.project}|${state.choice?.model}`,
+      project: undefined,
       choice: state.choice,
     }),
     run: () => {},

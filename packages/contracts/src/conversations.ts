@@ -1,7 +1,9 @@
 import { z } from 'zod';
-import { AddedConnectionId } from './connection-ids.ts';
+import { AddedConnectionId, isAddedConnection } from './connection-ids.ts';
+import { identityConnection, type Identity } from './identities.ts';
 import { MemorySuggestion } from './memory.ts';
 import { AiChoice, ModelId } from './models.ts';
+import { ProjectId } from './projects.ts';
 
 /**
  * Conversations: chats with the assistant about the whole workspace, in the
@@ -70,6 +72,30 @@ export const AssistantChoice = z.union([
   AiChoice,
 ]);
 export type AssistantChoice = z.infer<typeof AssistantChoice>;
+
+/**
+ * `choice` as `identity` answers it: on the identity's connection of the
+ * chosen tool, whatever connection the choice named. A local model has no
+ * sign-in, and Antigravity CLI and Copilot CLI one each, so those stay.
+ */
+export function onIdentity(
+  choice: AssistantChoice,
+  identity: Pick<Identity, 'connections'>,
+): AssistantChoice {
+  if (
+    choice.provider === 'local' ||
+    choice.provider === 'antigravity' ||
+    choice.provider === 'copilot'
+  )
+    return choice;
+  const connection = identityConnection(identity, choice.provider);
+  const added = isAddedConnection(connection) ? { connection } : {};
+  if (choice.provider === 'gemini') return { provider: 'gemini', ...added };
+  const model = choice.model === undefined ? {} : { model: choice.model };
+  return choice.provider === 'codex'
+    ? { provider: 'codex', ...model, ...added }
+    : { provider: 'claude', ...model, ...added };
+}
 
 export const ConversationTitle = z
   .string()
@@ -182,6 +208,11 @@ export const ConversationMethods = {
       ai: AssistantChoice.optional(),
       /** The page the question is about, from the assistant panel. */
       page: ConversationPage.optional(),
+      /**
+       * The project it is asked in: the reply signs in as that project's
+       * identity. Left out or null, as the default identity.
+       */
+      projectId: ProjectId.nullable().optional(),
     }),
     result: Conversation,
   },

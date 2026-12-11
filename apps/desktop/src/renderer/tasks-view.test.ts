@@ -609,6 +609,7 @@ describe('tasks of one project', () => {
     position,
     folders: [],
     ai: null,
+    identityId: null,
     createdAt: '2026-12-09T00:00:00.000Z',
     updatedAt: '2026-12-09T00:00:00.000Z',
   });

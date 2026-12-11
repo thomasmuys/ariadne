@@ -345,6 +345,10 @@ export class RunRecords {
         row.connection !== null && isAddedConnection(row.connection)
           ? row.connection
           : row.harness,
+      identity:
+        row.identityId === null
+          ? null
+          : { id: row.identityId, name: row.identityName ?? '' },
       model: row.model,
       permissionMode: row.permissionMode,
       status: row.status,

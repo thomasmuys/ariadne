@@ -45,7 +45,27 @@ async function within(promise: Promise<unknown>, ms: number): Promise<void> {
 }
 
 const REMOVED_CONNECTION_TEXT =
-  'The connection this run used was removed in Settings › AI. Start a new run to go on.';
+  'The connection this run signs in with was removed in Settings › AI. Pick another one for its identity in Settings › Identities, then start a new run.';
+
+/**
+ * A signed-out tool, in words that name who the run works as once the user
+ * has more than one identity (`named`). An added connection signs in from
+ * its own folder, so the tool's own command would sign in the wrong
+ * account: Settings shows the right one. With one identity the tool's own
+ * words stay, so nothing changes for a user who added none.
+ */
+function signedOutText(
+  error: string,
+  row: { identityName: string | null; connection: string | null },
+  tool: string,
+  named: boolean,
+): string {
+  const who = row.identityName;
+  if (!who || !/\bnot signed in\b/i.test(error)) return error;
+  if (row.connection !== null)
+    return `${who} is not signed in to ${tool} on this connection. Choose Sign in… to sign it in from Settings, then reply to try again.`;
+  return named ? `Working as ${who}: ${error}` : error;
+}
 
 /** A run that cannot start: it fails with `text` and has nothing to stop. */
 function refused(sink: HarnessSink, text: string): HarnessProcess {
@@ -95,6 +115,7 @@ export class Sessions {
   readonly #live = new Map<string, Live>();
   readonly #closed: () => boolean;
   readonly #envOf: (row: RunRow) => Env | undefined;
+  readonly #namesIdentities: () => boolean;
 
   constructor(options: {
     records: RunRecords;
@@ -110,6 +131,8 @@ export class Sessions {
      * sign-in folder); undefined once that connection is removed.
      */
     envOf: (row: RunRow) => Env | undefined;
+    /** Whether the user has more than one identity, to name it on errors. */
+    namesIdentities?: () => boolean;
   }) {
     this.#records = options.records;
     this.#tracker = options.tracker;
@@ -118,6 +141,7 @@ export class Sessions {
     this.#onEnd = options.onEnd;
     this.#closed = options.closed;
     this.#envOf = options.envOf;
+    this.#namesIdentities = options.namesIdentities ?? (() => false);
   }
 
   /** Whether the run's agent is working now. */
@@ -289,7 +313,9 @@ export class Sessions {
     const review = row.worktree !== null ? 'pending' : row.review;
     this.#records.update(live.id, {
       status,
-      error,
+      error:
+        error &&
+        signedOutText(error, row, live.harness.name, this.#namesIdentities()),
       endedAt: this.#now().toISOString(),
       review,
     });

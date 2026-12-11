@@ -50,8 +50,8 @@ interface NewRunFormOptions {
   context: RunsContext;
   /** Opens the projects list, to link a folder. */
   editProjects: () => void;
-  /** Opens Settings > Agents, where the queue's limit is set. */
-  openQueueSettings: () => void;
+  /** Opens a section of Settings, such as `agents` for the queue's limit. */
+  openSettings: (target: string) => void;
   /** A run started from the form; `queued` when it went to the queue. */
   started(run: AgentRun, queued: boolean): void;
 }
@@ -60,10 +60,10 @@ interface NewRunFormOptions {
 export function createNewRunForm({
   context,
   editProjects,
-  openQueueSettings,
+  openSettings,
   started,
 }: NewRunFormOptions): NewRunForm {
-  const parts = layout(context, { editProjects, openQueueSettings });
+  const parts = layout(context, { editProjects, openSettings });
   const { element, choice, promptInput } = parts;
   const { startButton, queueButton, task, agent, also } = parts;
   /** Bumped whenever the form is filled in or cleared. */
@@ -74,6 +74,7 @@ export function createNewRunForm({
 
   function render(): void {
     choice.render();
+    agent.rename();
     renderState();
   }
 
@@ -143,6 +144,7 @@ export function createNewRunForm({
       // An empty draft (from a project's home) keeps what the user typed.
       if (draft.prompt) promptInput.value = draft.prompt;
       choice.pick(draft.projectId);
+      agent.rename();
       renderState();
       void draft.fullPrompt?.then(
         (full) => {
@@ -205,7 +207,6 @@ function startParams(
     projectId,
     prompt,
     harness: agent.harness,
-    ...(agent.connection === undefined ? {} : { connection: agent.connection }),
     ...(agent.model === undefined ? {} : { model: agent.model }),
     permissionMode: RunPermissionMode.parse(modeSelect.value),
     ...(folder === undefined ? {} : { folder }),
@@ -251,7 +252,7 @@ function onSubmit(
 /** The form's fields, made once. */
 function layout(
   context: RunsContext,
-  links: Pick<NewRunFormOptions, 'editProjects' | 'openQueueSettings'>,
+  links: Pick<NewRunFormOptions, 'editProjects' | 'openSettings'>,
 ) {
   const choice = createProjectChoice(context);
   const modeSelect = createPicker({
@@ -259,7 +260,12 @@ function layout(
     choices: labelled(RunPermissionMode.options, PERMISSION_MODE_LABEL),
     value: 'acceptEdits',
   });
-  const agent = createAgentChoice(context, { connections: true });
+  // Each agent by the connection the chosen project's identity picks.
+  const agent = createAgentChoice(context, {
+    project: () =>
+      context.projects().find((project) => project.id === choice.projectId),
+  });
+  choice.onChange(() => agent.rename());
   const also = createAlsoChoice(context);
   const promptInput = el('textarea', {
     className: 'field new-run-prompt',
@@ -323,7 +329,7 @@ function layout(
         type: 'button',
         className: 'new-run-link',
         textContent: 'How many run at a time',
-        onclick: () => links.openQueueSettings(),
+        onclick: () => links.openSettings('agents'),
       }),
     ),
   );

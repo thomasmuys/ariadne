@@ -312,14 +312,17 @@ export function createSidebarProjects(
     onError: shell.showError,
   });
 
-  /** Shows the Projects view, on project `id`'s name when given. */
-  function showProjects(id?: string): void {
+  /**
+   * Shows the Projects view, on project `id`'s name (or its `field`) when
+   * given.
+   */
+  function showProjects(id?: string, field?: 'identity'): void {
     if (!shell.connected) return;
     shell.showPages();
     hideComments();
     mainArea.dataset.view = 'projects';
     projectsButton.setAttribute('aria-pressed', 'true');
-    projectsView.show(id);
+    projectsView.show(id, field);
   }
 
   function hideProjects(): void {
@@ -368,7 +371,7 @@ export function createSidebarProjects(
     },
     openTask: (id) => shell.showTasks(id),
     files: api,
-    editProjects: () => showProjects(shell.selectedProject),
+    editProjects: (field) => showProjects(shell.selectedProject, field),
     runs: { api, ...runs },
     improve,
     onError: shell.showError,

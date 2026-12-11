@@ -33,6 +33,7 @@ export class RunQueue {
   readonly #worktrees: string | undefined;
   /** Queued runs whose worktree is being set up. */
   readonly #starting = new Set<string>();
+  readonly #assignIdentity: (id: string) => void;
 
   constructor(options: {
     db: WorkspaceDb;
@@ -43,7 +44,10 @@ export class RunQueue {
     /** True once the host is shutting down: nothing more starts. */
     closed: () => boolean;
     worktrees: string | undefined;
+    /** Records who a run works as, as it first starts. */
+    assignIdentity: (id: string) => void;
   }) {
+    this.#assignIdentity = options.assignIdentity;
     this.#db = options.db;
     this.#records = options.records;
     this.#sessions = options.sessions;
@@ -212,6 +216,7 @@ export class RunQueue {
     }
     if (this.#closed()) return;
     const prompt = row.queuedPrompt ?? '';
+    this.#assignIdentity(id);
     this.#records.update(id, {
       status: 'running',
       queuedPrompt: null,

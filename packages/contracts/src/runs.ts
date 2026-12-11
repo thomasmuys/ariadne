@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ConnectionId, RunHarness } from './connection-ids.ts';
+import { IdentityId } from './identities.ts';
 import { ModelId } from './models.ts';
 import { FolderPath, ProjectId } from './projects.ts';
 import { TaskId } from './tasks.ts';
@@ -183,6 +184,12 @@ export const AgentRun = z.object({
    * on the same one, since the session lives in its sign-in folder.
    */
   connection: ConnectionId,
+  /**
+   * Who it works as: its project's identity when it first started, named
+   * as it was then. Replies keep it. Null until a queued run starts, and
+   * for runs from before identities.
+   */
+  identity: z.object({ id: IdentityId, name: z.string() }).nullable(),
   /** Null for the harness's own default model. */
   model: ModelId.nullable(),
   permissionMode: RunPermissionMode,
@@ -377,12 +384,11 @@ export const RunMethods = {
       folder: FolderPath.optional(),
       taskId: TaskId.optional(),
       prompt: RunPrompt,
-      harness: RunHarness.default('claude'),
       /**
-       * An added connection of `harness` to run on; the harness's own when
-       * left out.
+       * The agent; it signs in with the connection the project's identity
+       * picks for it, when the run starts.
        */
-      connection: ConnectionId.optional(),
+      harness: RunHarness.default('claude'),
       model: ModelId.optional(),
       permissionMode: RunPermissionMode.default('acceptEdits'),
       /**

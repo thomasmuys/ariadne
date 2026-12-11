@@ -27,6 +27,7 @@ const project = (
   position: 0,
   folders: folders.map((path) => ({ path, missing: path.includes('gone') })),
   ai: null,
+  identityId: null,
   createdAt: NOW,
   updatedAt: NOW,
 });
@@ -267,6 +268,7 @@ describe('Claude Code runs on the project home', () => {
     model: null,
     harness: 'claude',
     connection: 'claude',
+    identity: null,
     permissionMode: 'acceptEdits',
     status: 'done',
     sessionId: null,

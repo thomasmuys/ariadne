@@ -14,6 +14,7 @@ import { CommentEvents, CommentMethods } from './comments.ts';
 import { ConnectionEvents, ConnectionMethods } from './connections.ts';
 import { ToolInstallEvents, ToolInstallMethods } from './tool-install.ts';
 import { ConversationEvents, ConversationMethods } from './conversations.ts';
+import { IdentityEvents, IdentityMethods } from './identities.ts';
 import { CustomFieldMethods } from './custom-fields.ts';
 import { DailyMethods } from './daily.ts';
 import { DiagnosticMethods } from './diagnostics.ts';
@@ -57,6 +58,7 @@ export * from './daily.ts';
 export * from './diagnostics.ts';
 export * from './diagnostic-redact.ts';
 export * from './files.ts';
+export * from './identities.ts';
 export * from './file-types.ts';
 export * from './improve.ts';
 export * from './links.ts';
@@ -262,6 +264,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   ...CalendarEvents,
   ...MailEvents,
   ...ConnectionEvents,
+  ...IdentityEvents,
   ...ToolInstallEvents,
 ]);
 export type HostEvent = z.infer<typeof HostEvent>;
@@ -292,6 +295,7 @@ export const RpcMethods = {
   ...ProjectFileMethods,
   ...AiMethods,
   ...ConnectionMethods,
+  ...IdentityMethods,
   ...ToolInstallMethods,
   ...CommentMethods,
   ...RunMethods,
