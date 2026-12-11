@@ -143,7 +143,11 @@ export function createMenu<C extends MenuChoice>({
   });
   // The pointer over an item gives it the keys, as in the app menu, so the
   // highlight (`--selected`, styles/base.css) marks one item, never two.
+  // Only a pointer that moved, while the menu has the keys: one resting where
+  // the menu opened, or a field that took the keys, keeps them.
   menu.addEventListener('pointermove', (event) => {
+    if (event.movementX === 0 && event.movementY === 0) return;
+    if (!menu.contains(document.activeElement)) return;
     const at = items.indexOf(event.target as HTMLElement);
     if (at >= 0 && document.activeElement !== items[at]) focusItem(at);
   });

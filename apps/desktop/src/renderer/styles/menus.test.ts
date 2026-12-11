@@ -7,21 +7,48 @@ import { describe, expect, it } from 'vitest';
 const DIR = import.meta.dirname;
 const sheets = readdirSync(DIR).filter((name) => name.endsWith('.css'));
 const read = (name: string) => readFileSync(join(DIR, name), 'utf8');
+// Look like menu items but aren't in a `role="menu"`: a property's choices
+// are a listbox, its actions buttons in a dialog.
+const NOT_MENUS = [
+  'row-properties.css: .choice-menu-item:hover',
+  'row-properties.css: .property-menu-item:focus-visible',
+];
+
+/** Each rule's selector and body in `css`, comments taken out. */
+function rules(css: string): { selector: string; body: string }[] {
+  const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  return [...plain.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(
+    ([, selector = '', body = '']) => ({ selector: selector.trim(), body }),
+  );
+}
 
 describe('menu highlight', () => {
-  it('has one rule in base.css for the item the keys are on', () => {
-    expect(read('base.css')).toContain(
-      "[role='menu'] :is([role='menuitem'], [role='menuitemradio']):focus {",
+  it('has one rule in base.css, keyed on the menu role', () => {
+    const found = rules(read('base.css')).filter(
+      ({ selector, body }) =>
+        /\[role='menu'\][^,]*menuitem/.test(selector) &&
+        /:focus\b/.test(selector) &&
+        body.includes('var(--selected)'),
     );
+    expect(found).toHaveLength(1);
   });
 
   it('is not restyled menu by menu in other sheets', () => {
-    // motion.css only keeps menu items out of the colour easing.
-    const others = sheets.filter(
-      (name) =>
-        !['base.css', 'motion.css'].includes(name) &&
-        /role=['"]?menuitem/.test(read(name)),
-    );
+    // A rule that paints a menu item when focused or pointed at, other than
+    // the shared ones in base.css. motion.css only names menu items to keep
+    // them out of the colour easing.
+    const others = sheets
+      .filter((name) => !['base.css', 'motion.css'].includes(name))
+      .flatMap((name) =>
+        rules(read(name))
+          .filter(
+            ({ selector, body }) =>
+              /(menuitem|menu-item)[^,]*:(focus|hover)/.test(selector) &&
+              /background/.test(body),
+          )
+          .map(({ selector }) => `${name}: ${selector}`),
+      )
+      .filter((rule) => !NOT_MENUS.includes(rule));
     expect(others).toEqual([]);
   });
 });
