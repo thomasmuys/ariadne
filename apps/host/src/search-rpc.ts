@@ -13,13 +13,19 @@ export interface MeaningScope extends Omit<SearchScope, 'limit'> {
 
 /**
  * Which pages and tasks a search by meaning may return under `scope`, or
- * undefined when it keeps them all. Pages in the trash are never kept.
+ * undefined when it keeps them all. Pages in the trash, and without a
+ * project in scope those of archived projects, are never kept.
  */
 export function meaningFilter(
   db: WorkspaceDb,
   { kind, ...scope }: MeaningScope,
 ): MeaningFilter | undefined {
-  if (kind === undefined && scope.projectId === undefined && !hasSpan(scope))
+  if (
+    kind === undefined &&
+    scope.projectId === undefined &&
+    !hasSpan(scope) &&
+    !anyArchived(db)
+  )
     return undefined;
   const terms = scopeTerms(scope, {
     project: 'project_id',
@@ -33,6 +39,15 @@ export function meaningFilter(
   return (itemKind, id) =>
     (kind === undefined || kind === itemKind) &&
     found[itemKind].get(id, ...terms.args) !== undefined;
+}
+
+/** Whether any project is archived, so a search must leave some out. */
+function anyArchived(db: WorkspaceDb): boolean {
+  return (
+    db.$client
+      .prepare('SELECT 1 FROM projects WHERE archived_at IS NOT NULL LIMIT 1')
+      .get() !== undefined
+  );
 }
 
 /** Search by meaning, when the host has a model. */

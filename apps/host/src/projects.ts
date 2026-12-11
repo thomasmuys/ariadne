@@ -2,6 +2,7 @@ import {
   AiChoice,
   LabelColor,
   MAX_PROJECT_FOLDERS,
+  moveAmongActive,
   type Project,
 } from '@ariadne/contracts';
 import { and, asc, eq, inArray, max } from 'drizzle-orm';
@@ -44,6 +45,8 @@ export interface ProjectFields {
   cloudRuns?: boolean | undefined;
   /** Whether its Codex runs may go to the cloud. */
   codexCloudRuns?: boolean | undefined;
+  /** True archives it, false restores it. */
+  archived?: boolean | undefined;
 }
 
 const now = () => new Date().toISOString();
@@ -214,6 +217,7 @@ export class ProjectStore {
         identityId: null,
         cloudRuns: false,
         codexCloudRuns: false,
+        archivedAt: null,
         createdAt: now(),
         updatedAt: now(),
       };
@@ -238,9 +242,10 @@ export class ProjectStore {
 
   /**
    * Renames a project, changes its icon, colour, pin, AI model, identity
-   * or leave to send runs to the cloud; fields
+   * or leave to send runs to the cloud, or archives or restores it; fields
    * left out stay, `ai: null` clears the model and `color: null` goes back
-   * to the colour from its name.
+   * to the colour from its name. Archiving keeps its place in the order, so
+   * a restore puts it back where it was.
    */
   update(id: string, fields: ProjectFields, origin?: unknown): Project {
     const before = this.#require(id);
@@ -259,24 +264,22 @@ export class ProjectStore {
   }
 
   /**
-   * Moves a project to `index` among all projects (past the end means
-   * last) and returns them all in their new order. Pinned projects show
+   * Moves a project to `index` among the projects not archived (past the
+   * end means last) and returns them all in their new order. Archived
+   * projects keep their places among the others. Pinned projects show
    * first in the rail whatever their position.
    */
   move(id: string, index: number, origin?: unknown): Project[] {
     const moved = this.#db.transaction((tx) => {
-      this.#require(id, tx);
-      const rows = tx
+      if (this.#require(id, tx).archivedAt !== null)
+        throw new ProjectError('Restore the project before moving it');
+      const all = tx
         .select()
         .from(projects)
         .orderBy(asc(projects.position))
         .all();
-      const from = rows.findIndex((row) => row.id === id);
-      const [row] = rows.splice(from, 1);
-      if (!row) return false;
-      const to = Math.min(index, rows.length);
-      if (to === from) return false;
-      rows.splice(to, 0, row);
+      const rows = moveAmongActive(all, id, index);
+      if (!rows) return false;
       rows.forEach((each, position) => {
         if (each.position === position) return;
         tx.update(projects)
@@ -450,6 +453,7 @@ export class ProjectStore {
       identityId: row.identityId,
       cloudRuns: row.cloudRuns,
       codexCloudRuns: row.codexCloudRuns,
+      archivedAt: row.archivedAt,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     };
@@ -530,7 +534,21 @@ function changedFields(
     fields.identityId !== before.identityId
   )
     set.identityId = fields.identityId;
-  return { ...set, ...changedAi(before, fields.ai) };
+  return {
+    ...set,
+    ...changedAi(before, fields.ai),
+    ...changedArchive(before, fields.archived),
+  };
+}
+
+/** The archive column `archived` changes: archived now, or back in use. */
+function changedArchive(
+  before: ProjectRow,
+  archived: boolean | undefined,
+): Partial<ProjectRow> {
+  if (archived === undefined || archived === (before.archivedAt !== null))
+    return {};
+  return { archivedAt: archived ? now() : null };
 }
 
 /** The AI model columns `ai` changes; `null` clears them. */

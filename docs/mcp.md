@@ -79,6 +79,7 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `resolve_comment`      | A thread resolved, or reopened                                                     |
 | `list_projects`        | Projects with ids, linked folders, and page and task counts                        |
 | `find_project`         | The project whose linked folder holds a path                                       |
+| `archive_project`      | A finished project archived, or an archived one restored                           |
 | `search_project_files` | Lines inside the files of one project's linked folders, as `path:line: text`       |
 | `list_tabs`            | The web tabs open in Ariadne's browser, with ids and addresses                     |
 | `open_tab`             | A web page opened in a new browser tab, once it has loaded                         |

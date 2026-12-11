@@ -15,6 +15,7 @@ import {
   type FieldInputs,
 } from './custom-fields/field-input.ts';
 import type { LabelPicker } from './label-picker.ts';
+import { projectLabel } from './archived-projects.ts';
 import {
   dueText,
   isOverdue,
@@ -223,7 +224,12 @@ export function createTaskControls(
       })),
     ];
     if (task.projectId && !choices.some((c) => c.value === task.projectId)) {
-      choices.push({ value: task.projectId, text: 'Project' });
+      // An archived project, which can't be picked for another task.
+      const archived = context
+        .archivedProjects()
+        .find((p) => p.id === task.projectId);
+      const text = archived ? projectLabel(archived) : 'Project';
+      choices.push({ value: task.projectId, text });
     }
     select.setChoices(choices);
     select.value = task.projectId ?? '';

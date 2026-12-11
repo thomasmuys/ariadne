@@ -1,7 +1,8 @@
-import { FolderPath, type Project } from '@ariadne/contracts';
+import { FolderPath, isArchived, type Project } from '@ariadne/contracts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
+import { AGENT_ORIGIN } from './origins.ts';
 import type { PageStore } from './pages.ts';
 import { ProjectError, type ProjectStore } from './projects.ts';
 import type { TaskStore } from './tasks/store.ts';
@@ -115,7 +116,8 @@ export function registerProjectTools(
               (folder) => `${folder.path}${folder.missing ? ' (missing)' : ''}`,
             )
             .join(', ')}`;
-    return `- ${projectName(project)} (id: ${project.id})\n  ${counts}; ${folders}`;
+    const archived = isArchived(project) ? ' (archived)' : '';
+    return `- ${projectName(project)}${archived} (id: ${project.id})\n  ${counts}; ${folders}`;
   };
 
   server.registerTool(
@@ -123,7 +125,7 @@ export function registerProjectTools(
     {
       title: 'List projects',
       description:
-        'List the projects (games or products) with their ids, linked folders and how many pages and open tasks each has. Pass a project to the page and task tools to see and create only its items.',
+        'List the projects (games or products) with their ids, linked folders and how many pages and open tasks each has. Archived projects say so: they are finished, left out of searches without a project, and agents cannot run in them. Pass a project to the page and task tools to see and create only its items.',
       annotations: { readOnlyHint: true },
     },
     () => {
@@ -162,6 +164,45 @@ export function registerProjectTools(
           ? lines
           : `That folder is linked to ${found.length} projects; pass the id of the one you mean:\n${lines}`,
       );
+    },
+  );
+  registerArchiveTool(server, projects);
+}
+
+/** Lets agents archive a finished project and restore it. */
+function registerArchiveTool(server: McpServer, projects: ProjectStore): void {
+  server.registerTool(
+    'archive_project',
+    {
+      title: 'Archive or restore project',
+      description:
+        'Archive a finished project, or restore an archived one. Archiving takes it out of the rail, the project lists, Home and searches without a project; its pages, tasks and folders stay, and the user can restore it from Projects. Agents cannot run in an archived project.',
+      inputSchema: {
+        project: ProjectRef,
+        archived: z
+          .boolean()
+          .default(true)
+          .describe('True archives it, false restores it'),
+      },
+      annotations: { idempotentHint: true },
+    },
+    ({ project: ref, archived }) => {
+      try {
+        const project = findProject(projects, ref);
+        if (isArchived(project) === archived)
+          return text(
+            `${projectName(project)} is already ${archived ? 'archived' : 'in use'}.`,
+          );
+        projects.update(project.id, { archived }, AGENT_ORIGIN);
+        return text(
+          archived
+            ? `Archived ${projectName(project)}. Its pages and tasks stay; restore it from Projects in the app.`
+            : `Restored ${projectName(project)} to where it was.`,
+        );
+      } catch (error) {
+        if (error instanceof ProjectError) return failure(error.message);
+        throw error;
+      }
     },
   );
 }

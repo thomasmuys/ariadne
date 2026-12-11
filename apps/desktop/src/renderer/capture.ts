@@ -1,4 +1,4 @@
-import { TaskTitle, type Project } from '@ariadne/contracts';
+import { isArchived, TaskTitle, type Project } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import { el } from './dom.ts';
 import { errorText } from './error-text.ts';
@@ -119,7 +119,8 @@ function createCaptureWords(
         const answer = await api.call('projects.list');
         // Each show asks again; only the latest answer counts.
         if (asked.stale()) return;
-        projects = answer;
+        // `#Name` picks only projects in use.
+        projects = answer.filter((project) => !isArchived(project));
       } catch {
         // Without them, `#Name` stays in the title; the save still works.
         return;

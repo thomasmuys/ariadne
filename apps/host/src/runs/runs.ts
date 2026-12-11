@@ -49,7 +49,7 @@ import {
 } from './cloud/readiness.ts';
 import { CodexHarness } from './harness/codex.ts';
 import type { Harness } from './harness/harness.ts';
-import { checkFolder, folderFor } from './folders/folders.ts';
+import { checkFolder, folderFor, refuseArchived } from './folders/folders.ts';
 import { Sessions } from './session/session.ts';
 import type { Runs } from './tracker.ts';
 import type { AgentKeys } from '../agent-keys.ts';
@@ -425,6 +425,8 @@ export class AgentRuns {
     this.#refuseIfClosed();
     // A queued run goes back through the queue: sent back for changes.
     const now = this.#records.require(id);
+    // Refused at once, not when its turn in the queue comes.
+    refuseArchived(this.#projects, now.projectId);
     if (now.branch !== null && now.where !== 'cloud')
       return this.#queue.requeue(id, text);
     await checkFolder(this.#projects, this.#records.require(id));

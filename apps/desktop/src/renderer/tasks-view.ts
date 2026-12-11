@@ -1,19 +1,15 @@
 import {
   localDay,
   type HostEvent,
-  type Project,
   type SubtasksOnDone,
   type Task,
   type TaskStatus,
 } from '@ariadne/contracts';
-import type { AriadneBridge } from '../ipc.ts';
 import { createLabelPicker } from './label-picker.ts';
-import type { StarButton } from './shortcuts.ts';
 import { createFieldsDialog } from './custom-fields/fields-dialog.ts';
 import { createSprintsDialog } from './sprints/sprints-dialog.ts';
 import { createSubtasksConfirm } from './subtasks-confirm.ts';
 import { createTaskControls } from './task-controls.ts';
-import type { MountEditor } from './task-descriptions.ts';
 import { createTaskDetail, type TaskFocus } from './task-detail.ts';
 import { createSavedViews } from './saved-views/saved-views.ts';
 import { createViewTabs } from './saved-views/view-tabs.ts';
@@ -40,41 +36,11 @@ import { createNewTaskBox } from './new-task.ts';
 import { createViewHead, createViewToolbar } from './view-head.ts';
 import { el, isTextField } from './dom.ts';
 import { everyMidnight } from './midnight.ts';
-import { createDeleteUndo, type TaskTrashOptions } from './task-delete-undo.ts';
+import { createDeleteUndo } from './task-delete-undo.ts';
 import { latestAnswer, type Asked } from './latest-answer.ts';
+import type { TasksViewOptions } from './tasks-view-options.ts';
 
-export interface TasksViewOptions {
-  root: HTMLElement;
-  api: Pick<AriadneBridge, 'call' | 'onHostEvent' | 'openWebLink'>;
-  onError: (error: unknown) => void;
-  /** Shows a task's description, or a comment on it, in an editor. */
-  mountEditor: MountEditor;
-  /**
-   * Remembers the layout, the filters, the table's columns and the saved view
-   * each project shows. Defaults to `localStorage`.
-   */
-  storage?: Pick<Storage, 'getItem' | 'setItem'>;
-  /** Stars the open task; shown next to its title. */
-  starButton?: StarButton;
-  /** Called with the task the detail pane shows, or undefined when it closes. */
-  onTaskShown?(id: string | undefined): void;
-  /** Called after this view renamed or deleted a task. */
-  onTasksChanged?(): void;
-  /** The notice that offers Undo after a delete, and the sidebar's Trash. */
-  trash?: TaskTrashOptions;
-  /** Opens a page that mentions the open task. */
-  openPage?: (id: string) => void;
-  /** Opens the new run form for a task; the open task lists its runs. */
-  startRun?: (task: Task) => void;
-  /** Opens one of the open task's runs. */
-  openRun?: (id: string) => void;
-  /** Called with the tasks whenever the view's copy of them changes. */
-  onTasks?: (tasks: readonly Task[]) => void;
-  /** Today as `YYYY-MM-DD`; for tests. */
-  today?: () => string;
-  /** The projects a task can be moved to. */
-  projects?: () => readonly Project[];
-}
+export type { TasksViewOptions } from './tasks-view-options.ts';
 
 export interface TasksView {
   /**
@@ -123,6 +89,7 @@ export function createTasksView({
   onTasks = () => {},
   today = () => localDay(),
   projects = () => [],
+  archivedProjects = () => [],
 }: TasksViewOptions): TasksView {
   /** Only the newest list asked for is shown. */
   const lists = latestAnswer();
@@ -146,6 +113,7 @@ export function createTasksView({
     storage,
     today,
     projects,
+    archivedProjects,
     tasks: [],
     labels: [],
     sprints: [],

@@ -14,13 +14,18 @@ import { projectAiField } from './project-ai-field.ts';
 import { createIdentitySuggestions } from './identities/identity-suggestions.ts';
 import { projectIdentityField } from './identities/project-identity-field.ts';
 import { createViewHead } from './view-head.ts';
+import { createArchivedList } from './projects-archived.ts';
 import { latestAnswer } from './latest-answer.ts';
 
 export interface ProjectsViewOptions {
   root: HTMLElement;
   api: Pick<AriadneBridge, 'call' | 'pickFolders'>;
-  /** The projects as last loaded. */
+  /** The projects in use, as last loaded. */
   projects: () => readonly Project[];
+  /** The archived projects, as last loaded. */
+  archived: () => readonly Project[];
+  /** Archives a project, or restores it; settles once the host answered. */
+  onArchive: (project: Project, archived: boolean) => Promise<void>;
   /** Called with a project this view created or changed. */
   onProject: (project: Project) => void;
   /** Called after this view deleted a project. */
@@ -41,6 +46,9 @@ export interface ProjectsView {
   /** Redraws with the current projects, once nothing is being typed. */
   render(): void;
 }
+
+const EMPTY_TEXT =
+  'No projects yet. Name your first one above and press Create project.';
 
 /** The words for each tile colour in the colour picker. */
 const COLOR_NAMES: Readonly<Record<LabelColor, string>> = {
@@ -66,6 +74,8 @@ export function createProjectsView({
   root,
   api,
   projects,
+  archived,
+  onArchive,
   onProject,
   onDeleted,
   onSelect,
@@ -94,18 +104,22 @@ export function createProjectsView({
   list.className = 'project-list';
   list.setAttribute('aria-label', 'Projects');
   // The name field above is the action that adds the first one.
-  const empty = createEmptyState({
-    text: 'No projects yet. Name your first one above and press Create project.',
-  });
+  const empty = createEmptyState({ text: EMPTY_TEXT });
   const announcer = document.createElement('p');
   announcer.className = 'visually-hidden';
   announcer.setAttribute('role', 'status');
+  const archivedList = createArchivedList({
+    open: (project) => onSelect(project.id),
+    restore: (project) => setArchived(project, false),
+    remove: (project) => remove(project),
+  });
   root.replaceChildren(
     head.element,
     intro,
     form,
     list,
     empty.element,
+    archivedList.element,
     announcer,
   );
 
@@ -354,6 +368,33 @@ export function createProjectsView({
     );
   }
 
+  /**
+   * Archives or restores `project`, then keeps the keyboard nearby: on the
+   * next project in the list it left, else on what it became.
+   */
+  function setArchived(project: Project, archive: boolean): void {
+    const from = archive ? projects() : archived();
+    const at = from.findIndex((p) => p.id === project.id);
+    const next = from[at + 1] ?? from[at - 1];
+    run(
+      onArchive(project, archive).then(() => {
+        render();
+        const key = next
+          ? `${next.id}:${archive ? 'archive' : 'restore'}`
+          : archive
+            ? undefined
+            : `${project.id}:name`;
+        const target =
+          key &&
+          root.querySelector<HTMLElement>(
+            `[data-focus-key="${CSS.escape(key)}"]`,
+          );
+        if (target) target.focus();
+        else if (archive) nameInput.focus();
+      }),
+    );
+  }
+
   function item(project: Project): HTMLLIElement {
     const li = document.createElement('li');
     li.className = 'project';
@@ -376,7 +417,13 @@ export function createProjectsView({
       armedText: 'Delete? Pages and tasks stay',
       onConfirm: () => remove(project),
     });
-    head.append(tileButton(project), nameField(project), open, del);
+    const archive = button('Archive', () => setArchived(project, true), {
+      title:
+        'Take it out of the rail, lists, Home and search; its pages and tasks stay',
+    });
+    archive.setAttribute('aria-label', `Archive ${project.name}`);
+    archive.dataset.focusKey = `${project.id}:archive`;
+    head.append(tileButton(project), nameField(project), open, archive, del);
 
     const folders = document.createElement('ul');
     folders.className = 'project-folders';
@@ -458,6 +505,12 @@ export function createProjectsView({
     list.replaceChildren(...all.map(item));
     list.hidden = all.length === 0;
     empty.show(all.length === 0);
+    empty.say(
+      archived().length === 0
+        ? EMPTY_TEXT
+        : 'Every project is archived. Name a new one above, or restore one below.',
+    );
+    archivedList.render(archived());
     // The last project went: keep the keyboard in the view.
     if (all.length === 0 && wasInList) nameInput.focus();
     if (focus) {

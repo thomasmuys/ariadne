@@ -520,11 +520,16 @@ export function createTaskDetail({
    */
   function renderRunStart(task: Task): void {
     const project = context.projects().find((p) => p.id === task.projectId);
-    const why = !project
-      ? 'Put this task in a project with a linked folder to start a run.'
-      : project.folders.length === 0
-        ? `Link a folder to ${project.name} to start a run.`
-        : '';
+    const archived = context
+      .archivedProjects()
+      .some((p) => p.id === task.projectId);
+    const why = archived
+      ? 'Its project is archived. Restore it in Projects to start a run.'
+      : !project
+        ? 'Put this task in a project with a linked folder to start a run.'
+        : project.folders.length === 0
+          ? `Link a folder to ${project.name} to start a run.`
+          : '';
     startButton.disabled = why !== '';
     runsHint.textContent = why;
     runsHint.hidden = why === '';

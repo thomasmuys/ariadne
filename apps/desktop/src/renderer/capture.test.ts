@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createCapture } from './capture.ts';
 
-const CAVE = { id: 'p-cave', name: 'Cave Game' };
+const CAVE = { id: 'p-cave', name: 'Cave Game', archivedAt: null };
 
 function setup(fail?: Error) {
   document.body.innerHTML = '<main id="root"></main>';

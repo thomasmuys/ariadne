@@ -43,6 +43,11 @@ import { addSettings } from './settings/settings-view.ts';
 import { SETTINGS_SECTIONS } from './settings/sections.ts';
 import { projectAi } from './project-ai.ts';
 import { createSidebarProjects } from './sidebar-projects.ts';
+import {
+  anyProjects,
+  inArchivedProject,
+  outsideArchived,
+} from './archived-projects.ts';
 import { createTaskChips } from './task-chips.ts';
 import { showTimerInTitle } from './time/timer-title.ts';
 import { createTasksView } from './tasks-view.ts';
@@ -77,6 +82,7 @@ const shell: Shell = {
   commands: createCommandRegistry(onCommandKey),
   pages: [],
   projects: [],
+  archivedProjects: [],
   selectedProject: localStorage.getItem(PROJECT_KEY) ?? undefined,
   connected: false,
   current: undefined,
@@ -168,17 +174,7 @@ followIdentities(api, showError);
 
 // ── Changes made elsewhere ─────────────────────────────────────────────────
 
-let projectsTimer: ReturnType<typeof setTimeout> | undefined;
-
 api.onHostEvent((event) => {
-  if (event.event === 'projects.changed') {
-    clearTimeout(projectsTimer);
-    projectsTimer = setTimeout(() => {
-      if (shell.connected)
-        run(projects.loadProjects().then(() => runsView.projectsChanged()));
-    }, 100);
-    return;
-  }
   if (event.event === 'tasks.changed') {
     // Task chips show each task's current title and status.
     chips.tasksChanged(event.data);
@@ -381,6 +377,7 @@ const tasksView = createTasksView({
     if (id) shortcuts.opened({ kind: 'task', id });
   },
   projects: () => shell.projects,
+  archivedProjects: () => shell.archivedProjects,
   startRun: (task) => agentRuns.startFor(task),
   openRun: (id) => showRuns({ run: id }),
 });
@@ -473,6 +470,7 @@ const projects = createSidebarProjects(shell, {
   hideComments: () => commentsPanel.hide(),
   projectChanged: () => chat.projectChanged(),
   switched: () => runsView.setProject(),
+  changedElsewhere: () => runsView.projectsChanged(),
   runs: {
     start: (projectId, prompt = '') =>
       showRuns({ start: { projectId, prompt } }),
@@ -506,7 +504,8 @@ const homeSwitch = views.add(
     createHomeView({
       root,
       api: { ...api, call: start.later },
-      tasks: () => shell.taskList,
+      tasks: () => outsideArchived(shell.taskList, shell.archivedProjects),
+      leftOut: (item) => inArchivedProject(shell, item),
       projects: () => shell.projects,
       tasksReady: () => shell.tasksReady,
       loadTasks: () => chips.loadTasks(),
@@ -573,7 +572,7 @@ const chat = createChatSwitch({
       : undefined,
   beforeSend: () => sessions.saveNow(),
   connected: () => shell.connected,
-  projectAi: () => projectAi(shell.projects, shell.selectedProject),
+  projectAi: () => projectAi(anyProjects(shell), shell.selectedProject),
   openSettings,
   run,
   onError: showError,

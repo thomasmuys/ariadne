@@ -1,3 +1,4 @@
+import { isArchived, type Project } from '@ariadne/contracts';
 import {
   folderExists,
   isInside,
@@ -7,13 +8,32 @@ import {
 import type { RunRow } from '../records/records.ts';
 import { RunError } from '../run-error.ts';
 
+/** Why an archived project starts no runs, and what to do. */
+export const ARCHIVED_PROJECT =
+  'This project is archived. Restore it in Projects to run agents in it.';
+
+/** Throws when project `id` is archived: agents don't work in those. */
+export function refuseArchived(
+  projects: ProjectStore,
+  id: string | null,
+): void {
+  if (id !== null) activeProject(projects, id);
+}
+
+/** Project `id`, unless it is archived: agents don't work in those. */
+function activeProject(projects: ProjectStore, id: string): Project {
+  const project = projects.get(id);
+  if (isArchived(project)) throw new RunError(ARCHIVED_PROJECT);
+  return project;
+}
+
 /** The folder a new run works in: the one asked for, or the project's only one. */
 export async function folderFor(
   projects: ProjectStore,
   projectId: string,
   asked?: string,
 ): Promise<string> {
-  const project = projects.get(projectId);
+  const project = activeProject(projects, projectId);
   const folders = project.folders.map((folder) => folder.path);
   let folder: string;
   if (asked !== undefined) {
@@ -38,9 +58,9 @@ export async function checkFolder(
   row: RunRow,
 ): Promise<void> {
   if (row.projectId !== null) {
-    const linked = projects
-      .get(row.projectId)
-      .folders.map((folder) => folder.path);
+    const linked = activeProject(projects, row.projectId).folders.map(
+      (folder) => folder.path,
+    );
     if (!linked.some((folder) => isInside(row.folder, folder)))
       throw new RunError('That folder is no longer linked to the project');
   }

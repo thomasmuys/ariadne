@@ -30,6 +30,8 @@ export interface ProjectRailOptions {
   move(project: Project, index: number): void;
   /** Opens the project's settings. */
   edit(project: Project): void;
+  /** Takes the project out of the rail, to Archived projects. */
+  archive(project: Project): void;
 }
 
 export interface ProjectRail {
@@ -128,6 +130,8 @@ export function createProjectRail(options: ProjectRailOptions): ProjectRail {
       }
       case 'edit':
         return options.edit(project);
+      case 'archive':
+        return options.archive(project);
     }
   }
 
