@@ -67,7 +67,7 @@ Every menu that picks one value, such as a task's status, a label's colour or a 
 
 ## Date fields
 
-A due date, your own date fields, a sprint's days and a time entry's day open the same [date picker](/use/tasks#pick-a-due-date).
+A due date, a reminder's day, your own date fields, a sprint's days and a time entry's day open the same [date picker](/use/tasks#pick-a-due-date).
 
 | Keys                    | What it does                                          |
 | ----------------------- | ----------------------------------------------------- |
@@ -81,6 +81,15 @@ A due date, your own date fields, a sprint's days and a time entry's day open th
 | Enter or Space on a day | Set that day                                          |
 | Esc                     | Close without a change                                |
 | Delete or Backspace     | On a closed date field, take the date off             |
+
+## Time fields
+
+A reminder's time, a time entry's **From** and **To** and a schedule's **Time** take a time as you type it: `9`, `930`, `14:30`, `2pm` or `4:30 pm`.
+
+| Keys   | What it does                                    |
+| ------ | ----------------------------------------------- |
+| ↑ or ↓ | Move a quarter of an hour (with Shift, an hour) |
+| Enter  | Set a reminder's day and time                   |
 
 ## Search and commands
 

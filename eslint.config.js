@@ -39,6 +39,20 @@ const NO_REQUEST_COUNTERS = [
     'Count requests with latestAnswer() from renderer/latest-answer.ts, not by hand.',
 }));
 
+// The OS's date and time boxes (#924): the renderer draws its own, with
+// createDatePicker and createTimeField. Checkboxes and radio buttons stay
+// native elements, drawn by theme.css (theme-controls.test.ts checks it).
+const NATIVE_DATE_TYPES = '/^(date|datetime-local|time|month|week)$/';
+const NO_NATIVE_DATES = [
+  `Property[key.name='type'][value.value=${NATIVE_DATE_TYPES}]`,
+  `AssignmentExpression[left.property.name='type'][right.value=${NATIVE_DATE_TYPES}]`,
+  `CallExpression[callee.property.name='setAttribute'][arguments.0.value='type'][arguments.1.value=${NATIVE_DATE_TYPES}]`,
+].map((selector) => ({
+  selector,
+  message:
+    'Use createDatePicker (date-picker/) or createTimeField (time-field/), not a native date or time input.',
+}));
+
 export default tseslint.config(
   {
     ignores: [
@@ -126,7 +140,12 @@ export default tseslint.config(
   {
     files: ['apps/desktop/src/renderer/**/*.ts'],
     rules: {
-      'no-restricted-syntax': ['error', NO_INNER_HTML, ...NO_REQUEST_COUNTERS],
+      'no-restricted-syntax': [
+        'error',
+        NO_INNER_HTML,
+        ...NO_REQUEST_COUNTERS,
+        ...NO_NATIVE_DATES,
+      ],
     },
   },
   {

@@ -314,7 +314,7 @@ export function createWhatsNew(
   );
   const groupBy = el(
     'div',
-    { className: 'task-layouts whats-new-grouping' },
+    { className: 'segmented whats-new-grouping' },
     ...switches,
   );
   groupBy.setAttribute('role', 'group');

@@ -12,3 +12,9 @@
 .task-reminder-field [hidden] {
   display: none;
 }
+
+.task-reminder-at {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}

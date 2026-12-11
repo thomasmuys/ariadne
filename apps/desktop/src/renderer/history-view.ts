@@ -96,12 +96,7 @@ export function createHistoryView({
     type: 'button',
     textContent: 'Compare with now',
   });
-  const modes = el(
-    'div',
-    { className: 'history-modes' },
-    previewTab,
-    compareTab,
-  );
+  const modes = el('div', { className: 'segmented' }, previewTab, compareTab);
   modes.setAttribute('role', 'group');
   modes.setAttribute('aria-label', 'Show');
   const restore = el('button', {

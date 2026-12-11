@@ -136,7 +136,7 @@ A paired run has a **Compare** tab, with each agent's summary, tests and diff si
 A schedule starts a run on its own, for routines like "every weekday at 08:00, triage new issues". Choose **Schedules** in the Agent runs header, then **New schedule**, and fill in what a new run takes (project, agent, model, permissions, what to do) plus when:
 
 - **Repeat**: **Every day**, **Weekdays** (Monday to Friday) or **Every week** on a **Day** you pick;
-- **Time**: on this computer's clock.
+- **Time**: on this computer's clock. Type it as `9`, `14:30` or `2pm`.
 
 Tick **Add each run to the queue** to have each run work on its own branch for review, as [Add to queue](#queue-and-review) does; otherwise it starts at once, like **Start**.
 

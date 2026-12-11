@@ -7,6 +7,7 @@ import {
 import { button, el } from '../../dom.ts';
 import { labelled } from '../../picker/choices.ts';
 import { createPicker } from '../../picker/picker.ts';
+import { createTimeField } from '../../time-field/time-field.ts';
 import { PERMISSION_MODE_LABEL } from '../state/run-text.ts';
 import { REPEAT_LABEL, WEEKDAY_NAMES } from '../state/schedule-text.ts';
 import { createAgentChoice } from './agent-choice.ts';
@@ -237,9 +238,8 @@ function layout(context: RunsContext, closed: () => void) {
     dayField.hidden = repeatSelect.value !== 'weekly';
   };
   repeatSelect.addEventListener('change', showDay);
-  const timeInput = el('input', {
-    type: 'time',
-    className: 'field schedule-time',
+  const timeInput = createTimeField({
+    className: 'schedule-time',
     required: true,
   });
   const queueBox = el('input', { type: 'checkbox' });

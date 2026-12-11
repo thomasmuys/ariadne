@@ -87,3 +87,76 @@
   background-color: var(--surface);
   border: 1px solid var(--field-border);
 }
+
+/* Checkboxes and radio buttons are the app's own (docs/design.md, Checkbox):
+ * the native box keeps its keys, label and screen reader name, and draws a
+ * 16 px box with a monochrome tick instead of the OS's. A view may set
+ * `--check-fill` and `--check-mark` (a calendar's colour). Chromium draws
+ * ::before on an input once its appearance is none. */
+input:is([type='checkbox'], [type='radio']) {
+  appearance: none;
+  flex: none;
+  display: inline-grid;
+  place-content: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  vertical-align: -3px;
+  background: var(--surface);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease),
+    border-color var(--duration-fast) var(--ease);
+}
+
+input[type='radio'] {
+  border-radius: var(--radius-full);
+}
+
+input:is([type='checkbox'], [type='radio']):hover:not(:disabled) {
+  border-color: var(--text-2);
+}
+
+input:is([type='checkbox'], [type='radio']):is(:checked, :indeterminate) {
+  background: var(--check-fill, var(--accent));
+  border-color: var(--check-fill, var(--accent));
+}
+
+input:is([type='checkbox'], [type='radio'])::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  background: var(--check-mark, var(--on-accent));
+  transform: scale(0);
+  transition: transform var(--duration-fast) var(--ease);
+}
+
+/* A tick, cut from the square so it needs no picture. */
+input[type='checkbox']::before {
+  clip-path: polygon(14% 44%, 0 59%, 40% 96%, 100% 22%, 86% 8%, 39% 66%);
+}
+
+input[type='checkbox']:indeterminate::before {
+  height: 2px;
+  clip-path: none;
+}
+
+input[type='radio']::before {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+}
+
+input:is([type='checkbox'], [type='radio']):is(
+    :checked,
+    :indeterminate
+  )::before {
+  transform: scale(1);
+}
+
+input:is([type='checkbox'], [type='radio']):disabled {
+  opacity: 0.5;
+  cursor: default;
+}

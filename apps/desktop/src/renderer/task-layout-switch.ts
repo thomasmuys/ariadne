@@ -28,7 +28,7 @@ export interface LayoutSwitch {
 /** Buttons that switch between the layouts and remember the choice. */
 export function createLayoutSwitch(context: TasksContext): LayoutSwitch {
   const element = document.createElement('div');
-  element.className = 'task-layouts';
+  element.className = 'segmented';
   element.setAttribute('role', 'group');
   element.setAttribute('aria-label', 'Layout');
   const buttons = TASK_LAYOUTS.map((value) => {
