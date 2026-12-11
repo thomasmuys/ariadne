@@ -1,3 +1,4 @@
+import { PANEL_RADIUS } from '../theme.ts';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -233,6 +234,9 @@ function tabView(
       safeDialogs: true,
     },
   });
+  // The page fills the browser view down to the raised view's rounded
+  // corners, which CSS can't clip a native view to.
+  view.setBorderRadius(PANEL_RADIUS);
   const contents = view.webContents;
   if (!tab.byAgent) extensions.addTab(contents, tab.window);
   // Only the user's own pages: what agents browse stays out of history.

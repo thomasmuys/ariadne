@@ -10,6 +10,7 @@ import { createUnreadBadge } from './unread-badge.ts';
 const MAIL_VIEW: MainViewSpec = {
   name: 'mail',
   label: 'Mail',
+  icon: 'mail',
   title: 'Read your mail',
   region: 'Mail',
   className: 'view wide',

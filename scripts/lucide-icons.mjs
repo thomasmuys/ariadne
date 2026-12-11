@@ -48,6 +48,7 @@ const ICONS = [
   ['grid', 'layout-grid', 'All projects.'],
   ['inbox', 'inbox', 'Inbox.'],
   ['today', 'sun', 'Today.'],
+  ['upcoming', 'calendar-range', 'Upcoming: the next seven days.'],
   ['tasks', 'list-todo', 'Tasks.'],
   ['pages', 'file-text', 'Pages.'],
   ['chat', 'message-square', 'Chat.'],

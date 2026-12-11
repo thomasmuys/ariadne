@@ -24,6 +24,7 @@ export const RUN_KEY = 'ariadne:run';
 export const RUNS_VIEW: MainViewSpec = {
   name: 'runs',
   label: 'Agent runs',
+  icon: 'agents',
   title: 'Start and follow Claude Code and Codex runs in your project folders',
   region: 'Agent runs',
   className: 'view wide',

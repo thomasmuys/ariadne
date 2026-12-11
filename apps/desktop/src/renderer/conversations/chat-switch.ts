@@ -33,6 +33,7 @@ export type { ItemTarget } from './state/markdown.ts';
 export const CHAT_VIEW: MainViewSpec = {
   name: 'chat',
   label: 'Assistant',
+  icon: 'chat',
   title: 'Ask about the open page or your whole workspace',
   shortcut: 'Ctrl J',
   after: 'open-search',

@@ -38,8 +38,9 @@ export function createTodayRow(
 ): TodayRow {
   const badge = el('span', { className: 'nav-badge', hidden: true });
   badge.setAttribute('aria-hidden', 'true');
-  // Before the key hint, which stays at the row's end.
-  row.querySelector('kbd')?.before(badge);
+  // After the key, which is faded until hovered, so the count sits at the
+  // row's end like the other rows' counts.
+  row.append(badge);
 
   const carriesTask = (event: DragEvent) =>
     event.dataTransfer?.types.includes(TASK_DRAG_TYPE) ?? false;

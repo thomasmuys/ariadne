@@ -16,8 +16,8 @@ export function isThemeSource(value: unknown): value is ThemeSource {
  * flash in the dark theme: the same colour roles theme.css gets.
  */
 const BACKGROUNDS = {
-  /** The main window: its sidebar shows the canvas. */
-  main: 'canvas',
+  /** The main window: its title bar, rail and sidebar show the chrome. */
+  main: 'chrome',
   /** Quick capture: one surface. */
   capture: 'surface',
 } as const;
@@ -32,6 +32,13 @@ export function windowBackground(
   if (!colour) throw new Error(`No ${BACKGROUNDS[kind]} colour`);
   return colour;
 }
+
+/**
+ * The raised view's corner radius in px; theme.css's `--radius-lg`. A web
+ * tab's page is drawn over the window, so its view takes the same corners
+ * where it meets the view's.
+ */
+export const PANEL_RADIUS = 10;
 
 /** The slim title bar's height in px; theme.css's `--title-bar-height`. */
 export const TITLE_BAR_HEIGHT = 36;

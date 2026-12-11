@@ -8,6 +8,7 @@ const RUNS: MainViewSpec = {
   name: 'runs',
   label: 'Claude Code',
   title: 'Runs',
+  icon: 'agents',
   region: 'Claude Code runs',
   className: 'view wide',
   needsHost: true,
@@ -92,6 +93,29 @@ describe('createMainViews', () => {
     expect(ids.slice(0, 3)).toEqual(['open-home', 'open-search', 'open-ai']);
   });
 
+  it("draws a row's icon, words and key, with the key in its tooltip", () => {
+    const t = setUp();
+    t.views.add(
+      {
+        ...RUNS,
+        name: 'chat',
+        label: 'Chat',
+        title: 'Ask',
+        shortcut: 'Ctrl J',
+      },
+      fakeView,
+    );
+    const row = t.nav.querySelector<HTMLButtonElement>('#open-chat')!;
+    expect(row.querySelector('.icon-glyph')?.getAttribute('data-icon')).toBe(
+      'agents',
+    );
+    expect(row.querySelector('.nav-label')?.textContent).toBe('Chat');
+    expect(row.querySelector('kbd')?.textContent).toBe('Ctrl J');
+    expect(row.title).toBe('Ask (Ctrl J)');
+    expect(t.row.title).toBe('Runs');
+    expect(t.row.querySelector('kbd')).toBeNull();
+  });
+
   it('puts a row after the one it names, or at the end', () => {
     const t = setUp();
     t.views.add(
@@ -99,6 +123,7 @@ describe('createMainViews', () => {
         name: 'chat',
         label: 'Chat',
         title: 'Chat',
+        icon: 'chat',
         after: 'open-ai',
         region: 'Chat',
         needsHost: true,

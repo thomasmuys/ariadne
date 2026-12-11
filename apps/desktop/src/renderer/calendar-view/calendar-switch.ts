@@ -6,6 +6,7 @@ import { createCalendarView, type CalendarView } from './calendar-view.ts';
 const CALENDAR_VIEW: MainViewSpec = {
   name: 'calendar',
   label: 'Calendar',
+  icon: 'calendar',
   title: 'See your meetings and the tasks due by day, week or month',
   after: 'open-tasks',
   region: 'Calendar',

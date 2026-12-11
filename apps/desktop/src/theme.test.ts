@@ -54,11 +54,11 @@ describe('isThemeSource', () => {
 
 describe('windowBackground', () => {
   // The window paints this before the stylesheet: it must match the roles.
-  it('matches the canvas and surface of each theme', () => {
+  it('matches the chrome and surface of each theme', () => {
     for (const scheme of ['light', 'dark'] as const) {
       const colours = themeColours(DEFAULT_THEME, scheme);
       const dark = scheme === 'dark';
-      expect(windowBackground('main', dark)).toBe(colours.canvas);
+      expect(windowBackground('main', dark)).toBe(colours.chrome);
       expect(windowBackground('capture', dark)).toBe(colours.surface);
     }
     expect(windowBackground('main', true)).not.toBe(

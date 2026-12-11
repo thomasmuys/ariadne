@@ -9,8 +9,6 @@
   align-items: center;
   min-height: 0;
   padding: var(--space-2) 0;
-  border-right: 1px solid var(--border);
-  background: var(--canvas);
 }
 
 .rail-top,
@@ -177,7 +175,7 @@ button.rail-tile[data-drop='after'] {
   width: 7px;
   height: 7px;
   border-radius: var(--radius-full);
-  box-shadow: 0 0 0 2px var(--canvas);
+  box-shadow: 0 0 0 2px var(--chrome);
 }
 
 #app-status[data-tone] {

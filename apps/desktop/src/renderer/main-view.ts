@@ -2,6 +2,8 @@ import { openingView } from './diagnostics/slow-window.ts';
 import { didAction } from './tips/actions.ts';
 import type { CommandRegistry } from './commands/registry.ts';
 import { button, el } from './dom.ts';
+import type { IconName } from './icons.ts';
+import { drawNavRows, fillNavRow, navRowTitle } from './nav-row.ts';
 import type { Shell } from './shell.ts';
 
 /** A view that takes the page's place in the main area (runs, chat, browser). */
@@ -33,6 +35,11 @@ export interface MainViewSpec {
   /** The sidebar row's text and tooltip. */
   label: string;
   title: string;
+  /**
+   * The icon before the sidebar row's text. Left out by a view that opens
+   * from a button of its own (`MainViewHooks.row`) and has no row.
+   */
+  icon?: IconName;
   /** The row's keyboard shortcut, shown at its end, such as `Ctrl J`. */
   shortcut?: string;
   /** The id of the sidebar row this one follows; the end when left out. */
@@ -128,6 +135,7 @@ export interface MainViews {
  */
 export function createMainViews(options: MainViewsOptions): MainViews {
   const { main, nav, connected } = options;
+  drawNavRows(nav);
   const entries: {
     name: string;
     view: MainAreaView<never>;
@@ -203,16 +211,10 @@ export function createMainViews(options: MainViewsOptions): MainViews {
     const row = button('', onClick, {
       id: `open-${spec.name}`,
       className: 'nav-row',
-      title: spec.title,
+      title: navRowTitle(spec.title, spec.shortcut),
     });
-    row.append(
-      ...(spec.shortcut
-        ? [
-            el('span', { textContent: spec.label }),
-            el('kbd', { textContent: spec.shortcut }),
-          ]
-        : [spec.label]),
-    );
+    if (spec.icon) fillNavRow(row, spec.icon, spec.label, spec.shortcut);
+    else row.textContent = spec.label;
     const before = spec.before && nav.querySelector(`#${spec.before}`);
     const after = spec.after && nav.querySelector(`#${spec.after}`);
     if (before) before.before(row);

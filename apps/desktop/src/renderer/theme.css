@@ -43,6 +43,8 @@
   --elevation-1: 0 2px 6px var(--shadow-soft);
   --elevation-2: 0 4px 16px var(--shadow-soft);
   --elevation-3: 0 12px 32px var(--shadow);
+  /* The raised view and side panels: a hairline edge and a soft shadow. */
+  --elevation-panel: 0 0 0 1px var(--hairline), 0 1px 3px var(--shadow-soft);
 
   /* Motion: quick, and none at all when the system asks for less. */
   --ease: cubic-bezier(0.2, 0, 0, 1);
@@ -52,6 +54,8 @@
   --control-height: 28px;
   --control-height-sm: 24px;
   --sidebar-width: 240px;
+  /* Room between the raised view (and side panels) and the window's edges. */
+  --panel-gap: var(--space-2);
   /* The slim title bar; app-windows.ts gives Windows' buttons the same height.
      Where they show, it follows their real height, so zooming in leaves it be. */
   --title-bar-height: env(titlebar-area-height, 36px);
