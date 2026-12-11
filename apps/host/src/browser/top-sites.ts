@@ -92,6 +92,8 @@ export class TopSites {
     return this.#db.$client
       .prepare<[string, number], TopSiteRow>(
         `WITH pages AS (
+           -- With one MAX and no other min or max, SQLite takes the bare
+           -- title from the row with the latest visit: the page's latest title.
            SELECT ${siteSql()} AS origin, url, title,
              COUNT(*) AS visits, MAX(visited_at) AS latest
            FROM browser_visits WHERE profile = ? GROUP BY url

@@ -188,10 +188,11 @@ describe('history and bookmarks over RPC', () => {
     await other.call('health');
     expect(
       other.events.filter((event) => event.event === 'topSites.changed'),
-    ).toHaveLength(3);
+    ).toHaveLength(4);
+    // Clearing history tells the asking client too: its new tab may show them.
     expect(
       app.events.filter((event) => event.event === 'topSites.changed'),
-    ).toHaveLength(0);
+    ).toHaveLength(1);
   });
 });
 

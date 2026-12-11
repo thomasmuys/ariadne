@@ -139,6 +139,10 @@ describe('dataIcon', () => {
       data: Buffer.from('<svg xmlns="x"></svg>').toString('base64'),
     });
     expect(dataIcon('data:image/png;base64')).toBeUndefined();
+    expect(
+      dataIcon(`data:image/png;BASE64,${Buffer.from(PNG).toString('base64')}`)
+        ?.type,
+    ).toBe('image/png');
     expect(dataIcon('data:image/svg+xml,%E0%A4%A')).toBeUndefined();
   });
 });

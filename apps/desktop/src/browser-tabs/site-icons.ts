@@ -89,13 +89,14 @@ async function read(
   return fetched && iconOf(fetched.bytes, fetched.contentType);
 }
 
-/** Fetches an icon in a tab's session: no cookies are sent, as `net.fetch` does by default. */
+/** Fetches an icon in a tab's session, without its cookies or sign-ins. */
 export async function fetchIcon(
   session: Session,
   url: string,
 ): Promise<FetchedIcon | undefined> {
   const response = await session.fetch(url, {
     signal: AbortSignal.timeout(ICON_FETCH_TIMEOUT_MS),
+    credentials: 'omit',
   });
   const bytes = await readCapped(response);
   if (!bytes) return undefined;
@@ -114,7 +115,7 @@ const isIconAddress = (url: string) =>
 export function dataIcon(url: string): SiteIcon | undefined {
   const comma = url.indexOf(',');
   if (comma === -1 || url.length > MAX_DATA_URL) return undefined;
-  const header = url.slice(5, comma);
+  const header = url.slice(5, comma).toLowerCase();
   const body = url.slice(comma + 1);
   const [type = ''] = header.split(';');
   let bytes: Uint8Array;
@@ -174,7 +175,11 @@ export async function readCapped(
   response: Response,
   max = MAX_SITE_ICON_BYTES,
 ): Promise<Uint8Array | undefined> {
-  if (!response.ok || !response.body) return undefined;
+  if (!response.body) return undefined;
+  if (!response.ok) {
+    await response.body.cancel().catch(() => undefined);
+    return undefined;
+  }
   const reader = response.body.getReader();
   const parts: Uint8Array[] = [];
   let length = 0;

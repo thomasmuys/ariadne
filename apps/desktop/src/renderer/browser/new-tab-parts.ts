@@ -99,7 +99,7 @@ export function siteTile(
   close.title = 'Remove from top sites (Delete)';
   close.setAttribute('aria-label', `Remove ${name} from top sites`);
   tile.addEventListener('keydown', (event) => {
-    if (event.key !== 'Delete' && event.key !== 'Backspace') return;
+    if (event.key !== 'Delete') return;
     event.preventDefault();
     remove();
   });

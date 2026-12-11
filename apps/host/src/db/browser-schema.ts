@@ -58,7 +58,8 @@ export const browserHiddenSites = sqliteTable('browser_hidden_sites', {
 
 /**
  * The icon (favicon) each site's pages last showed in the user's own tabs,
- * by origin, for a new tab's tiles. Kept while the site is in history.
+ * by origin, for a new tab's tiles. Forgotten when history is cleared, and
+ * within a day of the site leaving history or bookmarks.
  */
 export const browserSiteIcons = sqliteTable(
   'browser_site_icons',

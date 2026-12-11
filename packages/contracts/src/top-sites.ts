@@ -14,8 +14,8 @@ import { WebUrl } from './links.ts';
 export const MAX_TOP_SITES = 8;
 /** Most bookmarks a new tab lists; the Bookmarks list has the rest. */
 export const NEW_TAB_BOOKMARKS = 8;
-/** Largest site icon kept, in bytes. */
-export const MAX_SITE_ICON_BYTES = 32 * 1024;
+/** Largest site icon kept, in bytes: a new tab sends up to 16 of them each time. */
+export const MAX_SITE_ICON_BYTES = 16 * 1024;
 /** Most site icons the workspace keeps; the ones updated longest ago go first. */
 export const MAX_SITE_ICONS = 2_000;
 

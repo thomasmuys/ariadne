@@ -32,6 +32,8 @@ export interface TopSiteTiles {
   element: HTMLElement;
   /** Draws the tiles of the host's latest answer, without those being removed. */
   draw(sites: NewTabSites | undefined): void;
+  /** An answer came, asked for after every removal the host took so far. */
+  landed(): void;
   /** The host's answer drew: a tile put back by Undo takes the keyboard. */
   loaded(): void;
 }
@@ -53,8 +55,13 @@ export function createTopSiteTiles(options: TopSiteTilesOptions): TopSiteTiles {
   });
   top.head.append(restore);
   top.list.addEventListener('keydown', moveAmongTiles);
-  /** Sites removed here whose answer from the host has not come yet. */
+  /**
+   * Sites removed here, kept off until an answer asked for after the host
+   * took the removal has drawn.
+   */
   const removing = new Set<string>();
+  /** Removals the host took; they leave `removing` at the next answer. */
+  const taken = new Set<string>();
   /** The tile to focus once the next answer drew it (after Undo). */
   let focusNext: string | undefined;
 
@@ -104,14 +111,13 @@ export function createTopSiteTiles(options: TopSiteTilesOptions): TopSiteTiles {
     if (next) findTile(next)?.focus();
     else if (hadKeyboard) options.focusAddress();
     const name = siteName(site.url);
-    const settled = () => removing.delete(site.origin);
     api.call('browserHistory.removeTopSite', { url: site.url }).then(
       () => {
-        settled();
+        taken.add(site.origin);
         options.reload();
       },
       (error: unknown) => {
-        settled();
+        removing.delete(site.origin);
         options.redraw();
         onError(error);
       },
@@ -163,6 +169,10 @@ export function createTopSiteTiles(options: TopSiteTilesOptions): TopSiteTiles {
   return {
     element: top.element,
     draw,
+    landed() {
+      for (const origin of taken) removing.delete(origin);
+      taken.clear();
+    },
     loaded() {
       const key = focusNext;
       focusNext = undefined;

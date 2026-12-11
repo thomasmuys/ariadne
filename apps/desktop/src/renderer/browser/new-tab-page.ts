@@ -105,6 +105,7 @@ export function createNewTabPage(options: NewTabPageOptions): NewTabPage {
       (sites) => {
         if (asked.stale()) return;
         known.set(profile, sites);
+        tiles.landed();
         parts.showProblem(undefined);
         draw();
         tiles.loaded();
@@ -118,8 +119,8 @@ export function createNewTabPage(options: NewTabPageOptions): NewTabPage {
   }
 
   function draw(): void {
-    if (holdDraws()) return;
     root.removeAttribute('aria-busy');
+    if (holdDraws()) return;
     keepingFocus(root, () => {
       icons.free();
       const sites = shown && known.get(shown.profile);
@@ -251,12 +252,14 @@ function whilePointerDown(root: HTMLElement, draw: () => void): () => boolean {
   let down = false;
   let held = false;
   root.addEventListener('pointerdown', () => (down = true));
-  document.addEventListener('pointerup', () => {
+  const up = () => {
     down = false;
     if (!held) return;
     held = false;
     draw();
-  });
+  };
+  document.addEventListener('pointerup', up);
+  document.addEventListener('pointercancel', up);
   return () => {
     if (down) held = true;
     return down;

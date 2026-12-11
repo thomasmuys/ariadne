@@ -10,6 +10,8 @@ import { Bookmarks } from './bookmarks.ts';
 import { BrowserHistory, type VisitedSite } from './history.ts';
 import { TopSites } from './top-sites.ts';
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 type SiteMethod = Extract<
   RpcMethodName,
   `browserHistory.${string}` | `bookmarks.${string}`
@@ -23,6 +25,8 @@ export function browserHistoryFeature({
   const history = new BrowserHistory(db);
   const bookmarks = new Bookmarks(db);
   const topSites = new TopSites(db, bookmarks);
+  /** When orphaned icons and removed sites were last forgotten (`forgetUnvisited`). */
+  let forgotAt = 0;
   /** Tells the other connections the tiles changed; the asking one knows. */
   const tilesChanged = (origin: Connection | undefined) =>
     clients.broadcast(
@@ -37,12 +41,26 @@ export function browserHistoryFeature({
   );
   return {
     handlers: {
-      'browserHistory.record': (seen) => ({ recorded: history.record(seen) }),
+      'browserHistory.record': (seen) => {
+        const recorded = history.record(seen);
+        // Visits age out as new ones come: once a day, so do their sites' icons.
+        if (Date.now() - forgotAt > DAY_MS) {
+          forgotAt = Date.now();
+          topSites.forgetUnvisited();
+        }
+        return { recorded };
+      },
       'browserHistory.list': ({ profile, query, limit }) =>
         history.list(profile, query, limit),
       'browserHistory.clear': ({ profile, range }) => {
         const removed = history.clear(profile, range);
         topSites.forgetUnvisited();
+        // Every window, the asking one too: a new tab may show the sites cleared.
+        clients.broadcast({
+          type: 'event',
+          event: 'topSites.changed',
+          data: {},
+        });
         return { removed };
       },
       'browserHistory.newTab': ({ profile }) => topSites.newTab(profile),

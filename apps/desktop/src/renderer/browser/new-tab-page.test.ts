@@ -200,6 +200,40 @@ describe('createNewTabPage', () => {
     ]);
   });
 
+  it('keeps a removed tile off until an answer after the removal came', async () => {
+    let answer: Promise<NewTabSites> = Promise.resolve(SITES);
+    const t = setUp(() => answer);
+    await flush();
+    t.view.render(blank(), [], true);
+    await flush();
+    let resolve: (sites: NewTabSites) => void = () => undefined;
+    answer = new Promise((done) => (resolve = done));
+    t.root.querySelector<HTMLElement>('.new-tab-remove')!.click();
+    await flush();
+    // The host took it; its fresh answer is still on its way when the list redraws.
+    t.view.render(blank(), CLOSED, true);
+    expect(t.tiles()).toEqual(['Nnews.example', 'Ddocs.example']);
+    resolve({ ...SITES, topSites: SITES.topSites.slice(1), removed: 1 });
+    await flush();
+    expect(t.tiles()).toEqual(['Nnews.example', 'Ddocs.example']);
+  });
+
+  it('draws again after a press that was cancelled', async () => {
+    const t = setUp();
+    await flush();
+    t.view.render(blank(), [], true);
+    await flush();
+    const closedRows = () =>
+      t.root.querySelectorAll(
+        'section[aria-labelledby=new-tab-closed] .new-tab-row',
+      );
+    t.root.dispatchEvent(new Event('pointerdown'));
+    t.view.render(blank(), CLOSED, true);
+    expect(closedRows()).toHaveLength(0);
+    document.dispatchEvent(new Event('pointercancel'));
+    expect(closedRows()).toHaveLength(1);
+  });
+
   it('sends the keyboard to the address when the last tile goes', async () => {
     const one = { ...SITES, topSites: SITES.topSites.slice(0, 1) };
     const t = setUp(() => Promise.resolve(one));
