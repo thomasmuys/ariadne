@@ -43,9 +43,23 @@ export function createEmbedPrompt(root: HTMLFormElement): EmbedPrompt {
   input.setAttribute('aria-label', 'Link to embed');
   const message = document.createElement('p');
   message.className = 'embed-message';
+  message.id = `${root.id || 'embed-prompt'}-message`;
   message.setAttribute('role', 'status');
-  message.textContent = 'Enter to embed, Escape to cancel';
+  input.setAttribute('aria-describedby', message.id);
   root.replaceChildren(input, message);
+
+  /** Says what is wrong in the message line and marks the field, or how to go on. */
+  const say = (problem?: string) => {
+    message.textContent = problem ?? 'Enter to embed, Escape to cancel';
+    if (problem) {
+      root.dataset.invalid = 'true';
+      input.setAttribute('aria-invalid', 'true');
+    } else {
+      delete root.dataset.invalid;
+      input.removeAttribute('aria-invalid');
+    }
+  };
+  say();
 
   let settle: ((url: string | undefined) => void) | undefined;
 
@@ -59,18 +73,11 @@ export function createEmbedPrompt(root: HTMLFormElement): EmbedPrompt {
   root.addEventListener('submit', (event) => {
     event.preventDefault();
     const value = input.value.trim();
-    if (!embedFor(value)) {
-      message.textContent =
-        'That is not a web link. Try one that starts with https://';
-      root.dataset.invalid = 'true';
-      return;
-    }
+    if (!embedFor(value))
+      return say('That is not a web link. Try one that starts with https://');
     close(value);
   });
-  input.addEventListener('input', () => {
-    delete root.dataset.invalid;
-    message.textContent = 'Enter to embed, Escape to cancel';
-  });
+  input.addEventListener('input', () => say());
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -94,8 +101,7 @@ export function createEmbedPrompt(root: HTMLFormElement): EmbedPrompt {
       root.setAttribute('aria-label', WORDING[kind].label);
       input.placeholder = WORDING[kind].placeholder;
       input.value = '';
-      delete root.dataset.invalid;
-      message.textContent = 'Enter to embed, Escape to cancel';
+      say();
       root.hidden = false;
       const width = Math.min(360, window.innerWidth - 16);
       root.style.width = `${width}px`;

@@ -621,7 +621,14 @@ describe('New mail', () => {
     expect(app.root.textContent).toContain(
       'This is not a mail address: Ann Lee.',
     );
+    // Marked at fault, the status saying why as a problem, until typed in.
+    const status = field(app.root, 'mail-compose-status');
+    expect(to.getAttribute('aria-invalid')).toBe('true');
+    expect(status.dataset.state).toBe('error');
     to.value = 'Ann Lee <ann@example.com>; bo@example.com';
+    to.dispatchEvent(new Event('input'));
+    expect(to.hasAttribute('aria-invalid')).toBe(false);
+    expect(status.dataset.state).toBeUndefined();
     press(app.root, 'Send');
     press(app.root, 'Send now?');
     await flush();

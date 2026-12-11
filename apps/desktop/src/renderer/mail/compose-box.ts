@@ -13,6 +13,7 @@ import { createDraftKeeper, type DraftKeeper } from './draft-keeper.ts';
 import {
   createRecipientFields,
   markInvalid,
+  sayInStatus,
   readFields,
   type RecipientFields,
 } from './recipient-fields.ts';
@@ -217,7 +218,7 @@ export function createComposeBox(actions: ComposeActions): ComposeBox {
       maxLength: MAX_MAIL_REPLY_CHARS,
     }),
     sending: false,
-    say: (words) => (status.textContent = words),
+    say: (words) => sayInStatus(status, words),
     keeper: createDraftKeeper({
       save: (draft) => actions.saveNewDraft(draft),
       remove: (id) => actions.deleteDraft(id),

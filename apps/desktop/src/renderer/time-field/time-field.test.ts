@@ -77,6 +77,40 @@ describe('the time field', () => {
     expect(field.value).toBe('09:30');
   });
 
+  it('says why after itself once left, and stops once fixed', () => {
+    const field = createTimeField();
+    const box = document.createElement('div');
+    box.append(field);
+    type(field, 'later');
+    expect(field.hasAttribute('aria-invalid')).toBe(false);
+    field.dispatchEvent(new Event('change'));
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(box.querySelector('.field-problem')?.textContent).toBe(
+      'Type a time, such as 9:30 or 14:00.',
+    );
+    type(field, '9:3');
+    expect(box.querySelector('.field-problem')?.textContent).toBe(
+      'Type a time, such as 9:30 or 14:00.',
+    );
+    type(field, '9:30');
+    expect(field.hasAttribute('aria-invalid')).toBe(false);
+    expect(box.querySelector('.field-problem')).toBeNull();
+  });
+
+  it('reports a message set from outside after itself, not in a bubble', () => {
+    const field = createTimeField({ value: '09:00' });
+    const box = document.createElement('div');
+    box.append(field);
+    field.setCustomValidity('Pick a time from now on.');
+    expect(field.reportValidity()).toBe(false);
+    expect(box.querySelector('.field-problem')?.textContent).toBe(
+      'Pick a time from now on.',
+    );
+    field.check();
+    expect(field.reportValidity()).toBe(true);
+    expect(box.querySelector('.field-problem')).toBeNull();
+  });
+
   it('writes a typed time back as the locale shows it once left', () => {
     const field = createTimeField();
     type(field, '1430');

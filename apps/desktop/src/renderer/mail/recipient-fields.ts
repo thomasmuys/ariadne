@@ -73,12 +73,30 @@ export function readFields(
   return { recipients };
 }
 
-/** Marks the field at fault until it is typed in, with the status as its description. */
+/**
+ * Marks the field at fault until it is typed in (docs/design.md, Field), and
+ * the status line that describes it, which says why, as a problem
+ * (`data-state="error"`) until it says something else.
+ */
 export function markInvalid(field: HTMLElement): void {
+  const id = field.getAttribute('aria-describedby');
+  const status = id ? document.getElementById(id) : null;
   field.setAttribute('aria-invalid', 'true');
-  field.addEventListener('input', () => field.removeAttribute('aria-invalid'), {
-    once: true,
-  });
+  if (status) status.dataset.state = 'error';
+  field.addEventListener(
+    'input',
+    () => {
+      field.removeAttribute('aria-invalid');
+      if (status) delete status.dataset.state;
+    },
+    { once: true },
+  );
+}
+
+/** Writes `words` in the status line, as news rather than a problem. */
+export function sayInStatus(status: HTMLElement, words: string): void {
+  status.textContent = words;
+  delete status.dataset.state;
 }
 
 /** Who a mail went to, as one phrase. */

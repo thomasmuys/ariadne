@@ -14,9 +14,11 @@ import {
 import { createMoveButtons, type MoveActions } from './move-menu.ts';
 import {
   createReplyBox,
+  REPLY_STATUS_ID,
   type ReplyActions,
   type ReplyBox,
 } from './reply-box.ts';
+import { sayInStatus } from './recipient-fields.ts';
 import { subjectLine } from './sender.ts';
 
 export interface ReaderActions
@@ -169,7 +171,7 @@ function startAnswer(
       shown.loaded.get(message.id) ?? message,
       {
         actions,
-        say: (words) => (shown.status.textContent = words),
+        say: (words) => sayInStatus(shown.status, words),
         closed: (sent) => closeBox(shown, box, sent),
       },
     );
@@ -291,7 +293,10 @@ function drawConversation(
 ): Shown {
   const newer = el('p', { className: 'mail-note', hidden: true });
   newer.setAttribute('role', 'status');
-  const status = el('p', { className: 'mail-reply-status' });
+  const status = el('p', {
+    id: REPLY_STATUS_ID,
+    className: 'mail-reply-status',
+  });
   status.setAttribute('role', 'status');
   const shown: Shown = {
     id: conversation.id,

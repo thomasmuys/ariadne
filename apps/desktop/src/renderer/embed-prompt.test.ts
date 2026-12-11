@@ -33,10 +33,16 @@ describe('embed prompt', () => {
     submit();
     expect(form.hidden).toBe(false);
     expect(form.dataset.invalid).toBe('true');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
     expect(form.textContent).toContain('not a web link');
+    const message = document.getElementById(
+      input.getAttribute('aria-describedby') ?? '',
+    );
+    expect(message?.textContent).toContain('not a web link');
     input.value = 'https://example.com';
     input.dispatchEvent(new Event('input'));
     expect(form.dataset.invalid).toBeUndefined();
+    expect(input.hasAttribute('aria-invalid')).toBe(false);
     submit();
     await expect(answer).resolves.toBe('https://example.com');
   });

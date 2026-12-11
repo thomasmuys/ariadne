@@ -517,6 +517,10 @@ button.mail-card-head:hover {
   font-size: var(--text-sm);
 }
 
+.mail-reply-status[data-state='error'] {
+  color: var(--danger);
+}
+
 .mail-reply-status:empty {
   display: none;
 }
