@@ -31,11 +31,17 @@ nsis:
   artifactName: Ariadne-Setup-${version}.${ext}
   shortcutName: Ariadne
   uninstallDisplayName: Ariadne
-  # A real uninstall also removes the update and host folders in %LOCALAPPDATA%.
-  include: installer/uninstall.nsh
+  # Registers Ariadne as a web browser for the user. A real uninstall takes
+  # that off again and removes the update and host folders in %LOCALAPPDATA%.
+  include: installer/installer.nsh
 linux:
   target: dir
   icon: icon/icon.png
 mac:
   target: dir
   icon: icon/icon.png
+  # Lets macOS offer Ariadne as the default browser (CFBundleURLTypes).
+  protocols:
+    - name: Web page
+      role: Viewer
+      schemes: [http, https]

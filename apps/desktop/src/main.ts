@@ -7,6 +7,7 @@ import { AppWindows } from './app-windows.ts';
 import { handleBackups } from './backups.ts';
 import { handleFiles } from './files/handlers.ts';
 import { setUpBrowserTabs } from './browser-tabs/browser-tabs.ts';
+import { handleLaunchLinks } from './browser-tabs/outside-links.ts';
 import { setUpHistoryButtons } from './app-history/history-buttons.ts';
 import { CaptureWindow } from './capture-window.ts';
 import { handleDesktopActions } from './desktop-actions.ts';
@@ -67,9 +68,12 @@ function run(): void {
   const quickCapture = setUpQuickCapture({ windows, capture });
   setUpTheme({ windows, capture });
 
-  // A second launch focuses this instance instead.
-  app.on('second-instance', () => {
-    if (!windows.focus() && app.isReady()) windows.create();
+  // A second launch focuses this instance instead, opening the links it
+  // carries (Ariadne as the default browser) in new tabs.
+  const openLaunchLinks = handleLaunchLinks({
+    focus: () => windows.focus(),
+    create: () => windows.create(),
+    open: (links) => browserTabs.openOutsideLinks(links),
   });
 
   void app.whenReady().then(() => {
@@ -77,6 +81,7 @@ function run(): void {
     client.start();
     quickCapture.start();
     windows.create();
+    openLaunchLinks();
     app.on('activate', () => {
       if (windows.count === 0) windows.create();
     });

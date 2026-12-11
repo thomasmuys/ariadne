@@ -66,7 +66,7 @@ jobs:
           grep -q "\"build\": $BUILD," changelog.json
           test -f win-unpacked/resources/app-update.yml
           # The app finds its downloads by this name (update-cleanup.ts), and
-          # the uninstaller removes the folder by it (installer/uninstall.nsh).
+          # the uninstaller removes the folder by it (installer/installer.nsh).
           grep -q "^updaterCacheDirName: '@ariadnedesktop-updater'" win-unpacked/resources/app-update.yml
       # Installs the build, breaks the install, then runs the rollback watchdog
       # the way an update does (Electron in Node mode, from a copy of the app
@@ -116,7 +116,8 @@ jobs:
       # An update (the installer run with --updated, which runs the old
       # uninstaller with /KEEP_APP_DATA) keeps the folders the app keeps in
       # %LOCALAPPDATA% and the update token builds before #521 kept. A real uninstall stops the host,
-      # removes them and keeps the workspace and the other settings.
+      # removes them and Ariadne's registration as a web browser, and keeps
+      # the workspace and the other settings.
       - name: Check uninstalling cleans up
         working-directory: apps/desktop/dist
         run: |
@@ -142,6 +143,15 @@ jobs:
             return 1
           }
           running() { tasklist | grep -qi "^$1"; }
+          # Ariadne's entries as a web browser (installer/installer.nsh).
+          reg_has() { MSYS_NO_PATHCONV=1 reg query "$@" > /dev/null 2>&1; }
+          browser_keys=('HKCU\Software\Clients\StartMenuInternet\Ariadne' 'HKCU\Software\Classes\AriadneURL')
+          registered() {
+            reg_has 'HKCU\Software\RegisteredApplications' /v Ariadne &&
+              reg_has "${browser_keys[0]}\Capabilities\URLAssociations" /v https &&
+              MSYS_NO_PATHCONV=1 reg query 'HKCU\Software\Classes\AriadneURL\shell\open\command' /ve |
+                grep -F 'ariadne.exe" -- "%1"'
+          }
           kept() {
             for folder in "${folders[@]}"; do
               test -f "$folder/pending/leftover"
@@ -155,6 +165,8 @@ jobs:
           MSYS_NO_PATHCONV=1 timeout 300 "$setup" /S
           kept
           echo "A reinstall kept the update and host folders."
+          registered
+          echo "The install registered Ariadne as a web browser."
           exe=$(find "$LOCALAPPDATA/Programs" -maxdepth 2 -iname ariadne.exe | head -1)
           test -n "$exe"
           installed=$(dirname "$exe")
@@ -191,7 +203,12 @@ jobs:
           test ! -e "$token"
           test -f "$APPDATA/Ariadne/other-setting"
           test -f "$workspace/ci-keep"
-          echo "Uninstalling stopped the host, removed the update and host folders, and kept the workspace."
+          # `! cmd` never stops a `set -e` script: fail by hand.
+          if reg_has 'HKCU\Software\RegisteredApplications' /v Ariadne; then exit 1; fi
+          for key in "${browser_keys[@]}"; do
+            if reg_has "$key"; then exit 1; fi
+          done
+          echo "Uninstalling stopped the host, removed the update and host folders and the browser registration, and kept the workspace."
       - name: Check the packaged host starts
         working-directory: apps/desktop/dist/win-unpacked
         run: |
