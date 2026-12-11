@@ -10,6 +10,9 @@ Web links you click elsewhere in Ariadne (in a page, a task, a mail message, the
 - **←**, **→** and **↻** go back, forward and reload; **+** opens a new tab. Hover a button to see its shortcut.
 - Your mouse's back and forward buttons, and **Alt+←** and **Alt+→**, go back and forward through the tab's pages. At its first page, back takes you to the place you were before the Browser, as it does [anywhere in Ariadne](/start/first-start#go-back-and-forward). On a Mac, the mouse buttons work only outside the web page itself (on the tab bar or the address bar); ⌘[ and ⌘] work everywhere.
 - **Ctrl+T** opens a tab, **Ctrl+W** closes it and **Ctrl+L** goes to the address bar. Links that open a new window open a new tab.
+- **Ctrl+Shift+T** reopens the tab you closed last, in its profile and place, with its back and forward pages. Press it again for the one before; Ariadne keeps the last 20 you closed in each window until you quit.
+- **Ctrl+Tab** and **Ctrl+Shift+Tab** go to the next and previous tab. **Ctrl+1** to **Ctrl+8** go to that tab in the row, and **Ctrl+9** to the last one. On a Mac, use ⌘ for the numbers and ⌘⇧T; Ctrl+Tab stays Ctrl.
+- Click a tab with the middle mouse button (the wheel) to close it. Middle-click a link, or Ctrl+click it (⌘-click on a Mac), to open it in a new tab behind the one you are reading.
 - Ariadne's own keys work over a web page: Ctrl+K searches, Ctrl+J opens the assistant, Ctrl+D opens today's note and Ctrl+\\ hides the sidebar.
 
 ## Right-click menu

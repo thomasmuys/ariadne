@@ -211,6 +211,11 @@ function browser(mac: boolean): ShortcutEntry[] {
   return [
     press('New tab', 'Mod-t'),
     press('Close the tab', 'Mod-w'),
+    press('Reopen the tab you closed last', 'Mod-Shift-t'),
+    // Ctrl on macOS too, as `browserShortcut` reads it.
+    press('Next or previous tab', 'Control-Tab', 'Control-Shift-Tab'),
+    press('Go to tab 1 to 8, or the last tab', 'Mod-1…8', 'Mod-9'),
+    press('Close a tab, or open a link behind this one', 'Middle click'),
     press('Go to the address bar', 'Mod-l'),
     press('Reload', 'Mod-r', 'F5'),
     mac ? press('Back', 'Mod-[') : press('Back', 'Alt-ArrowLeft'),

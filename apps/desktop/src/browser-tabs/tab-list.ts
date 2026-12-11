@@ -1,8 +1,15 @@
 import type { BrowserState, BrowserTab } from './browser-state.ts';
 import { profileForNewTab } from './profiles.ts';
+import type { TabSwitch } from './shortcuts.ts';
 
 /** Most tabs one window keeps open; opening more is refused. */
 export const MAX_TABS = 50;
+
+/** How far the next and previous tab keys move. */
+const STEPS: Partial<Record<TabSwitch, 1 | -1>> = {
+  'next-tab': 1,
+  'previous-tab': -1,
+};
 
 /**
  * One window's tabs in order and which one shows. Pure, so the rules for
@@ -26,10 +33,15 @@ export class TabList {
     return this.#tabs.find((tab) => tab.id === id);
   }
 
+  /** Where a tab is in the row, from 0; -1 when there is no such tab. */
+  indexOf(id: string): number {
+    return this.#tabs.findIndex((tab) => tab.id === id);
+  }
+
   /**
-   * Adds a tab right after the active one and returns it, or undefined when
-   * the window has `MAX_TABS` already. A background tab leaves the active
-   * one showing.
+   * Adds a tab right after the active one, or at place `at`, and returns
+   * it, or undefined when the window has `MAX_TABS` already. A background
+   * tab leaves the active one showing.
    */
   open(
     options: {
@@ -38,6 +50,8 @@ export class TabList {
       byAgent?: boolean;
       /** The tab's profile; by default the one `profileForNewTab` picks. */
       profile?: string;
+      /** Its place in the row, from 0; past the end means last. */
+      at?: number;
     } = {},
   ): BrowserTab | undefined {
     if (this.#tabs.length >= MAX_TABS) return undefined;
@@ -55,8 +69,9 @@ export class TabList {
       found: undefined,
       permission: undefined,
     };
-    const at = this.#tabs.findIndex((t) => t.id === this.#activeId);
-    this.#tabs.splice(at < 0 ? this.#tabs.length : at + 1, 0, tab);
+    const active = this.#tabs.findIndex((t) => t.id === this.#activeId);
+    const at = options.at ?? (active < 0 ? this.#tabs.length : active + 1);
+    this.#tabs.splice(Math.max(0, at), 0, tab);
     if (!options.background || !this.#activeId) this.#activeId = tab.id;
     this.#version++;
     return tab;
@@ -85,6 +100,23 @@ export class TabList {
       this.#version++;
     }
     return true;
+  }
+
+  /**
+   * Shows the tab a key asks for: the next or previous one, going round
+   * from the last to the first, the one at a place (from 1) or the last
+   * one. False when there is no tab there.
+   */
+  switchTo(key: TabSwitch): boolean {
+    const tabs = this.#tabs;
+    const step = STEPS[key];
+    const at = this.indexOf(this.#activeId ?? '');
+    let place: number;
+    if (step) place = at < 0 ? -1 : (at + step + tabs.length) % tabs.length;
+    else if (key === 'last-tab') place = tabs.length - 1;
+    else place = Number(key.slice('tab-'.length)) - 1;
+    const tab = tabs[place];
+    return tab ? this.select(tab.id) : false;
   }
 
   /** Changes a tab's fields; false when nothing changed. */
