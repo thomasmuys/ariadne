@@ -201,6 +201,8 @@ describe('settings view', () => {
       'capture',
       'backups',
     ]);
+    const row = t.root.querySelector<HTMLElement>('#settings-row-backups')!;
+    expect(row.dataset.attention).toBe('true');
   });
 
   it('adds a palette command for each section', () => {

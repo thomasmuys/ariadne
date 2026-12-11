@@ -61,7 +61,7 @@ Press **Ctrl+\\** to hide the sidebar and keep only the rail, and **Ctrl+/** to 
 
 ### See the app's status
 
-The **status** icon (a small heartbeat line) near the bottom of the rail says how Ariadne is doing. Rest the pointer on it, or press it, to see:
+The **status** icon (a small heartbeat line) near the bottom of the rail says how Ariadne is doing. Rest the pointer on it, move to it with Tab, or press it, to see:
 
 - whether the app is connected to its background service, the host, which keeps your workspace: **Starting**, **Connected**, **Reconnecting** or **Offline**, with the host's version or what went wrong;
 - **Agent access off** if agents you connect over [MCP](/reference/mcp) can't reach your workspace, for example because another program holds its port;

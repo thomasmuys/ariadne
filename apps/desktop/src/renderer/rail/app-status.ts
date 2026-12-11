@@ -186,6 +186,25 @@ function openOnHover(
     target.addEventListener('pointerenter', enter);
     target.addEventListener('pointerleave', leave);
   }
+  // A keyboard user who tabs onto the icon sees the panel too, as on hover.
+  toggle.addEventListener('focus', (event) => {
+    // Not when Escape or a choice in the panel hands the keyboard back.
+    const from = event.relatedTarget;
+    if (from instanceof Node && panel.contains(from)) return;
+    if (popover.open || !toggle.matches(':focus-visible')) return;
+    byHover = true;
+    popover.show(false);
+  });
+  toggle.addEventListener('blur', (event) => {
+    const next = event.relatedTarget;
+    if (!byHover || (next instanceof Node && panel.contains(next))) return;
+    popover.hide(false);
+  });
+  // Once the keyboard is inside, it stays open until Escape or a click away.
+  panel.addEventListener('focusin', () => {
+    clearTimeout(hoverTimer);
+    byHover = false;
+  });
   // A press or a key on a panel the pointer opened keeps it open until
   // Escape or a click elsewhere, and takes the keyboard into it.
   toggle.addEventListener(

@@ -29,7 +29,7 @@ export function describeHostState(state: HostConnectionState): HostStateText {
         return {
           word: 'Agent access off',
           label: `${label}. Agent access off: ${access.reason}`,
-          detail: `Agents connected over MCP can't reach your workspace: ${access.reason}.`,
+          detail: `Agents connected over MCP can't reach your workspace: ${access.reason.replace(/\.$/, '')}.`,
           tone: 'pending',
         };
       }

@@ -1,7 +1,7 @@
 /* The project rail (docs/design.md, Project rail): square tiles on the
  * window's left edge. Home and All projects at the top, the projects in a
- * list that scrolls on its own (pinned first), then Hide sidebar and
- * Settings at the bottom. */
+ * list that scrolls on its own (pinned first), then Hide sidebar, the
+ * app's status icon and Settings at the bottom. */
 
 #app-rail {
   display: flex;
@@ -204,10 +204,8 @@ button.rail-tile[data-drop='after'] {
 .app-status-title {
   margin: 0 0 var(--space-2);
   color: var(--text-2);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .app-status-word {
@@ -248,7 +246,7 @@ button.rail-tile[data-drop='after'] {
 .app-status-heading {
   margin: var(--space-3) 0 var(--space-1);
   color: var(--text-2);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 

@@ -96,12 +96,13 @@ describe('app status', () => {
 
   it('opens on hover without taking the keyboard, and closes after the pointer leaves', () => {
     const { button, panel } = setUp();
-    button.focus();
+    const elsewhere = document.querySelector<HTMLElement>('#elsewhere')!;
+    elsewhere.focus();
     hover(button, 'pointerenter');
     expect(panel.hidden).toBe(true);
     vi.advanceTimersByTime(HOVER_OPEN_MS);
     expect(panel.hidden).toBe(false);
-    expect(document.activeElement).toBe(button);
+    expect(document.activeElement).toBe(elsewhere);
 
     // Moving from the icon onto the panel keeps it open.
     hover(button, 'pointerleave');
@@ -110,6 +111,26 @@ describe('app status', () => {
     expect(panel.hidden).toBe(false);
     hover(panel, 'pointerleave');
     vi.advanceTimersByTime(HOVER_CLOSE_MS);
+    expect(panel.hidden).toBe(true);
+  });
+
+  it('stays open while the keyboard is inside a panel the pointer opened', () => {
+    const { button, panel } = setUp();
+    hover(button, 'pointerenter');
+    vi.advanceTimersByTime(HOVER_OPEN_MS);
+    panel.querySelector<HTMLButtonElement>('button')!.focus();
+    hover(button, 'pointerleave');
+    vi.advanceTimersByTime(HOVER_CLOSE_MS);
+    expect(panel.hidden).toBe(false);
+    expect(panel.contains(document.activeElement)).toBe(true);
+  });
+
+  it('shows on keyboard focus, and goes when the keyboard moves on', () => {
+    const { button, panel } = setUp();
+    button.focus();
+    expect(panel.hidden).toBe(false);
+    expect(document.activeElement).toBe(button);
+    document.querySelector<HTMLElement>('#elsewhere')!.focus();
     expect(panel.hidden).toBe(true);
   });
 

@@ -1,6 +1,6 @@
 /* The sidebar (docs/design.md, Layout): the chosen project and New page,
- * flat navigation rows, favourites, recent, the page tree and trash, and a
- * footer with the host status. */
+ * flat navigation rows, favourites, recent, the page tree and trash, and
+ * notices at the foot. */
 
 #sidebar {
   display: flex;

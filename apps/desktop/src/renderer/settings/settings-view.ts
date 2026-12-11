@@ -116,6 +116,8 @@ export function createSettingsView(options: SettingsViewOptions): SettingsView {
       }) ?? {};
     const entry = { section, row, pane, title, part };
     drawn.push(entry);
+    // A section can ask while it draws, before its row is in `drawn`.
+    markAttention(row, reasons.get(section.id));
     return entry;
   }
 

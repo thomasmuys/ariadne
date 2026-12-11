@@ -16,7 +16,7 @@ export interface AppRail {
   showHostState(state: HostConnectionState): void;
   /** Lists what in Settings needs the user in the status icon's panel. */
   showNeeds(needs: readonly SettingsNeed[]): void;
-  /** Settings > About: the full host status, the build and its updates, tips. */
+  /** Settings > Updates: the full host status, the build and its updates. */
   readonly aboutSection: SettingsSection;
 }
 
