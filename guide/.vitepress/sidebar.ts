@@ -32,6 +32,7 @@ export const SIDEBAR: SidebarGroup[] = [
     items: [
       { text: 'Home, Today and quick capture', link: '/use/home' },
       { text: 'Pages', link: '/use/pages' },
+      { text: 'Databases', link: '/use/databases' },
       { text: 'Tasks and boards', link: '/use/tasks' },
       { text: 'Search and commands', link: '/use/search' },
       { text: 'Assistant', link: '/use/assistant' },

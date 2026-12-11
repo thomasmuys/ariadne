@@ -192,14 +192,14 @@ export function createPropertyBlock(
   return block;
 }
 
-type Store = (p: Property, v: PropertyValue | null, row: string) => void;
+export type Store = (p: Property, v: PropertyValue | null, row: string) => void;
 
 /** The value button of property `id` in `list`, if drawn. */
 const cellIn = (list: HTMLElement, id: string) =>
   list.querySelector<HTMLElement>(`[data-property="${CSS.escape(id)}"]`);
 
 /** Delete on a value: takes it off, with an Undo that puts it back. */
-function clearWithUndo(
+export function clearWithUndo(
   property: Property,
   row: RowProperties | undefined,
   forRow: string | undefined,

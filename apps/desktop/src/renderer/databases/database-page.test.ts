@@ -31,7 +31,8 @@ function setup() {
       <button id="page-database" aria-pressed="false">Database</button>
       <textarea id="page-title"></textarea>
       <section id="row-properties" hidden></section>
-      <section id="database-rows" hidden></section>
+      <section id="database-table" hidden></section>
+      <aside id="row-peek" hidden></aside>
     </article>`;
   const calls: { method: string; params: Record<string, unknown> }[] = [];
   const notices: { text: string; action?: NoticeAction | undefined }[] = [];
@@ -42,6 +43,10 @@ function setup() {
       call: (method: string, params: Record<string, unknown>) => {
         calls.push({ method, params });
         if (method === 'databases.row') return Promise.resolve(null);
+        if (method === 'databases.table') {
+          return Promise.resolve({ properties: [], rows: [] });
+        }
+        if (method === 'databases.rows') return Promise.resolve([]);
         if (method === 'pages.setDatabase') {
           const id = params.id as string;
           const stored = shell.pages.find((p) => p.id === id)!;
@@ -60,6 +65,9 @@ function setup() {
     connected: true,
     run: (work: Promise<unknown>) =>
       void work.catch((error: unknown) => errors.push(error)),
+    showError: (error: unknown) => errors.push(error),
+    pendingRenames: new Map<string, string>(),
+    saveAll: () => Promise.resolve(true),
     showNotice: (text: string, action?: NoticeAction) =>
       notices.push({ text, action }),
     pages: [
@@ -67,7 +75,10 @@ function setup() {
       page(STEW, 'Stew', { parentId: RECIPES, position: 1 }),
       page(SOUP, 'Soup', { parentId: RECIPES, position: 0 }),
     ],
-    current: { id: RECIPES } as { id: string } | undefined,
+    current: {
+      id: RECIPES,
+      editor: { commands: { focus: () => opened.push('editor') } },
+    } as { id: string; editor: unknown } | undefined,
     renderTree: () => database.render(),
     openPage: (id: string) => {
       opened.push(id);
@@ -79,9 +90,9 @@ function setup() {
   shell.renderTree();
   const settle = () => new Promise((resolve) => setTimeout(resolve));
   const button = document.querySelector<HTMLButtonElement>('#page-database')!;
-  const section = document.querySelector<HTMLElement>('#database-rows')!;
+  const section = document.querySelector<HTMLElement>('#database-table')!;
   const rowTitles = () =>
-    [...section.querySelectorAll('.database-row')].map((b) => b.textContent);
+    [...section.querySelectorAll('tbody .db-title')].map((b) => b.textContent);
   return {
     shell,
     calls,
@@ -107,9 +118,7 @@ describe('database page', () => {
     expect(button.getAttribute('aria-pressed')).toBe('true');
     expect(section.hidden).toBe(false);
     expect(rowTitles()).toEqual(['Soup', 'Stew']);
-    expect(section.querySelector('.database-rows-count')?.textContent).toBe(
-      '2 rows',
-    );
+    expect(section.querySelector('caption')?.textContent).toBe('2 rows');
     expect(notices.at(-1)?.text).toBe(
       '“Recipes” is a database now, with 2 rows.',
     );
@@ -136,14 +145,17 @@ describe('database page', () => {
 
     shell.commands.run('database.newRow');
     await settle();
-    expect(calls.at(-1)).toEqual({
+    expect(calls).toContainEqual({
       method: 'pages.create',
       params: { parentId: RECIPES },
     });
-    expect(opened).toEqual([NEW]);
-    // Back on the database, the new row is listed last.
-    shell.current = { id: RECIPES };
-    shell.renderTree();
+    // The new row stays in the table, last, its title ready to type.
+    expect(opened).toEqual([]);
+    const field = document.activeElement as HTMLInputElement;
+    expect(field.classList.contains('property-field')).toBe(true);
+    field.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
     expect(rowTitles()).toEqual(['Soup', 'Stew', 'Untitled']);
 
     shell.commands.run('database.turnOff');
@@ -151,64 +163,55 @@ describe('database page', () => {
     expect(shell.pages[0]?.isDatabase).toBe(false);
   });
 
-  it('moves between rows with the arrows and opens one with Enter', async () => {
+  it('opens a row as a page from its title cell', async () => {
     const { section, opened, settle } = setup();
     document.querySelector<HTMLButtonElement>('#page-database')!.click();
     await settle();
-    const rows = [
-      ...section.querySelectorAll<HTMLButtonElement>('.database-row'),
-    ];
-    expect(rows.map((row) => row.tabIndex)).toEqual([0, -1]);
-    rows[0]!.focus();
-    rows[0]!.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
-    );
-    expect(document.activeElement).toBe(rows[1]);
-    expect(rows.map((row) => row.tabIndex)).toEqual([-1, 0]);
-    rows[1]!.click();
-    expect(opened).toEqual([STEW]);
+    section.querySelector<HTMLButtonElement>('tbody .db-title')!.click();
+    await settle();
+    expect(opened).toEqual([SOUP]);
   });
 
   it('keeps the keyboard when the focused row goes or the database turns back', async () => {
-    const { shell, section, settle } = setup();
+    const { shell, section, opened, settle } = setup();
     document.querySelector<HTMLButtonElement>('#page-database')!.click();
     await settle();
-    const soup = section.querySelector<HTMLButtonElement>('.database-row')!;
+    const soup = section.querySelector<HTMLButtonElement>('tbody .db-title')!;
     soup.focus();
     // Deleted elsewhere: the next row takes the keyboard.
     shell.pages = shell.pages.filter((p) => p.id !== SOUP);
     shell.renderTree();
     expect(document.activeElement?.textContent).toBe('Stew');
 
-    // Turned back into a page elsewhere: the title takes it.
+    // Turned back into a page elsewhere: the page's text takes it.
     shell.pages = shell.pages.map((p) => ({ ...p, isDatabase: false }));
     shell.renderTree();
     expect(section.hidden).toBe(true);
-    expect(document.activeElement?.id).toBe('page-title');
+    expect(opened).toEqual(['editor']);
   });
 
   it('leaves the rows drawn when nothing they show changed', async () => {
     const { shell, section, settle } = setup();
     document.querySelector<HTMLButtonElement>('#page-database')!.click();
     await settle();
-    const before = section.querySelector('.database-row');
+    const before = section.querySelector('tbody .db-title');
     shell.pages = shell.pages.map((p) =>
       p.id === RECIPES ? { ...p, title: 'Meals' } : p,
     );
     shell.renderTree();
-    expect(section.querySelector('.database-row')).toBe(before);
+    expect(section.querySelector('tbody .db-title')).toBe(before);
     shell.pages = shell.pages.map((p) =>
       p.id === SOUP ? { ...p, title: 'Pea soup' } : p,
     );
     shell.renderTree();
-    expect(section.querySelector('.database-row')?.textContent).toBe(
-      'Pea soup',
-    );
+    // Filled in place, so a press on it is never lost.
+    expect(section.querySelector('tbody .db-title')).toBe(before);
+    expect(before?.textContent).toBe('Pea soup');
   });
 
   it('asks for a row page’s properties only when its parent is a database', async () => {
     const { shell, calls, settle } = setup();
-    shell.current = { id: SOUP };
+    shell.current = { id: SOUP, editor: undefined };
     shell.renderTree();
     await settle();
     expect(calls.some((c) => c.method === 'databases.row')).toBe(false);

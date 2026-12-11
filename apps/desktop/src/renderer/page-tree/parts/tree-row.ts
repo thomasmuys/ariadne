@@ -1,7 +1,7 @@
 import { el } from '../../dom.ts';
 import { iconButton, type IconName } from '../../icons.ts';
 import { prependIcon } from '../../page-icons/icon-label.ts';
-import { rowCount } from '../../databases/row-list.ts';
+import { rowCount } from '../../databases/rows.ts';
 import type { Shell } from '../../shell.ts';
 import type { TreeRow } from '../tree.ts';
 

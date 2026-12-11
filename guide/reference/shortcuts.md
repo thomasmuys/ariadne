@@ -170,9 +170,28 @@ These work in a page and in a task's description. See [Find and replace](/use/pa
 | Alt+↑ ↓      | Move the page up or down                  |
 | Alt+→ ←      | Nest it in the page above, or take it out |
 
+## Database tables
+
+In a [database's table](/use/databases#from-the-keyboard):
+
+| Keys                | What it does                                                  |
+| ------------------- | ------------------------------------------------------------- |
+| ← → ↑ ↓             | Move between cells                                            |
+| Home End            | First or last cell of the row                                 |
+| Ctrl+Home Ctrl+End  | First or last row                                             |
+| Page Up, Page Down  | Move ten rows at a time                                       |
+| J K                 | Next or previous row                                          |
+| Enter               | Edit the cell, or open the row from its title                 |
+| F2                  | Edit the cell, or rename the row from its title               |
+| Space               | Open the row beside the table, or tick a checkbox             |
+| Ctrl+Enter          | Open the row beside the table as a page                       |
+| Delete or Backspace | Clear the cell; Undo in the notice puts it back               |
+| Shift+F10 or Menu   | Open the column's menu: rename, change the type, move, delete |
+| Esc                 | Close the row beside the table, then leave the table          |
+
 ## Database row properties
 
-On a [row page's properties](/use/pages#properties):
+On a [row page's properties](/use/databases#properties):
 
 | Keys                | What it does                                                                    |
 | ------------------- | ------------------------------------------------------------------------------- |

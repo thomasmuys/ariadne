@@ -139,7 +139,7 @@ Select text and choose **Comment** (or press **Ctrl+Alt+M**), write, and press *
 
 **History** in the header lists earlier versions, including the one from before each change an agent or the assistant made. **Compare with now** shows what changed, and **Restore this version** puts it back. Ctrl+Z undoes a restore.
 
-In a database's row, each version keeps the row's [properties](#properties) too: they show above the text, **Compare with now** lists them before its lines, and **Restore this version** puts them back with the text. Changing a property counts as an edit, so it gets a version like typing does. Ctrl+Z takes back the text of a restore; to take back its properties, restore the version saved just before it. Created time, Edited time, Created by, Edited by and ID are not part of a version: they say what happened, so a restore leaves them as they are.
+In a database's row, each version keeps the row's [properties](/use/databases#properties) too: they show above the text, **Compare with now** lists them before its lines, and **Restore this version** puts them back with the text. Changing a property counts as an edit, so it gets a version like typing does. Ctrl+Z takes back the text of a restore; to take back its properties, restore the version saved just before it. Created time, Edited time, Created by, Edited by and ID are not part of a version: they say what happened, so a restore leaves them as they are.
 
 ## Templates
 
@@ -147,50 +147,7 @@ Press **Template** on any page to make it a template: it gets a badge in the tre
 
 ## Databases
 
-A database is a page whose subpages are its rows, such as a Recipes page with a page per recipe. Each row is still an ordinary page you can open, write in, link to and search.
-
-![A Recipes database listing its rows](/shots/database.png)
-
-- Press **Database** in the header of a page, or choose **Turn into database** in Ctrl+K. Its subpages become its rows, listed under its title. The notice says how many rows it has, with **Undo**.
-- **New row** under the title (or **New row** in Ctrl+K) adds a row and opens it with its title ready to type. Up and Down move between rows, Home and End go to the first and last, and Enter opens one.
-- In the sidebar a database is one entry with its number of rows; its rows are not listed there, so a database of thousands of rows keeps the tree short. Drag a page onto it to make the page a row.
-- Press **Database** again, or choose **Turn into page**, to make it an ordinary page: its rows show as subpages again, with **Undo**. Turn it back into a database within 30 days and anything it held comes back.
-- Moving, trashing and restoring a database takes its rows along, like any page with subpages.
-
-### Properties
-
-Each row of a database has the database's **properties** under its title, such as a recipe's Stage, Minutes and Tags. Every row has the same properties, each with its own value.
-
-![A recipe row with its properties under the title](/shots/row-properties.png)
-
-- **Add a property** at the end of the list asks for a name and a type: **Text**, **Number**, **Select** (one option), **Multi-select** (several), **Status** (Not started, In progress, Done), **Date** (a day or a range, with a time if you like), **Checkbox**, **URL**, **Email** or **Phone**. Ariadne fills in five more types itself: **Created time**, **Edited time**, **Created by**, **Edited by** (you, the assistant or an agent) and **ID** (a number per row, in row order).
-- Click a value to change it. From the keyboard, Tab from the title to the properties, move with Up and Down, and press Enter to edit. Typing on a text or number value starts editing it; Enter saves and Escape leaves it as it was. Delete takes a value off, and **Undo** in the notice puts it back. Escape leaves the properties for the page.
-- A select, multi-select or status opens a list of its options: type to find one, or type a new name and choose **Create** to add it. A multi-select stays open so you can pick several.
-- A date opens a small editor with the start day, **End date** for a range, **Include time** and **Clear**. Days can be typed in words, as in the date picker (`fri`, `14 dec`).
-- Numbers can be written as `1,234.5`, `1.234,5` or `50%`. A URL without `https://` gets it, and **Open** next to it opens it in a tab.
-- Properties without a value fold away behind **Show empty properties**, so a row shows only what it has.
-- Changes show at once in every window, and Ariadne says so when a value can't be kept, such as a number that isn't one.
-
-#### Change a property
-
-Click a property's name, or press Shift+F10 on its value, to open its menu. Every change applies to all rows of the database, and **Undo** in the notice takes it back.
-
-![A property's menu with its name, type and actions](/shots/property-menu.png)
-
-- **Rename**: type the new name at the top and press Enter.
-- **Type** changes what the property holds. Values are carried over where they fit: text becomes options (a multi-select splits it at commas) and options become text, numbers become text and text that reads as a number becomes one, and a select's option is kept by a multi-select. When some values can't be kept, Ariadne says how many first and asks before it goes on; **Undo** brings them back. Created time, Edited time, Created by and Edited by keep their type.
-- **Format** (for a number) picks plain, with commas, percent, a currency or a progress bar.
-- **Duplicate** adds a copy with every row's value right after it.
-- **Move up** and **Move down**, or Alt+Up and Alt+Down on a value, change the order. You can also drag a property by its name.
-- **Delete** asks for a second press, then takes the property off every row; **Undo** puts it back with its values.
-
-A database can have up to 100 properties; Ariadne says so when you try to add one more. The same changes are in Ctrl+K as **Rename property**, **Change property type**, **Duplicate property**, **Move property up**, **Move property down** and **Delete property**, for the property your keyboard is on.
-
-[Search](/use/search) finds a row by its properties' words too: its options, text, web addresses, emails and phone numbers.
-
-Agents and the [assistant](/use/assistant) work with databases too: they list a database's rows, add rows, change many rows at once and add, change or delete properties. A row reads to them as Markdown that starts with its properties, one `Name: value` line each between `---` lines, and they can change a row by sending those lines back. See [Connect agents over MCP](/reference/mcp) for the tools.
-
-Table, board and calendar views of a database are on their way.
+A page can be a database: its subpages become its rows, shown as a table with a column per property. See [Databases](/use/databases).
 
 ## Trash
 
