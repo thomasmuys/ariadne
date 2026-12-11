@@ -252,10 +252,13 @@ describe('UsageStore', () => {
       record('local', 'llama3', 70);
       // Not in the table, but the tool said what it cost.
       record('claude', 'claude-next-9', 30, 0.25);
+      // Said for one turn of two: no cost is guessed for the other.
+      record('claude', 'claude-half-1', 200, 1);
+      record('claude', 'claude-half-1', 300);
       const { cost } = usage.totals(chat);
       expect(cost.usd).toBeCloseTo(4 + 2 + 0.25);
       expect(cost.pricedTokens).toBe(2_000_030);
-      expect(cost.unpricedTokens).toBe(500);
+      expect(cost.unpricedTokens).toBe(500 + 500);
       expect(cost.localTokens).toBe(70);
     });
 

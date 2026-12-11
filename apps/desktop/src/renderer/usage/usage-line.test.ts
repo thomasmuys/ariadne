@@ -38,13 +38,16 @@ function fakeHost() {
       event: 'usage.changed',
       data: { subject: { kind, id }, totals },
     });
-  const prices = (refreshing: boolean) =>
+  const prices = (
+    refreshing: boolean,
+    updatedAt = '2026-12-11T10:00:00.000Z',
+  ) =>
     listener({
       type: 'event',
       event: 'usage.pricesChanged',
       data: {
         source: 'downloaded',
-        updatedAt: '2026-12-11T10:00:00.000Z',
+        updatedAt,
         models: 600,
         checkedAt: '2026-12-11T10:00:00.000Z',
         error: null,
@@ -97,7 +100,10 @@ describe('the usage line', () => {
     line.show('r1');
     host.asked[0]!.settle(spent(5000));
     await settled();
-    host.prices(true);
+    host.prices(true, '2026-12-10T10:00:00.000Z');
+    expect(host.asked).toHaveLength(1);
+    // A failed update keeps the table: nothing to ask.
+    host.prices(false, '2026-12-10T10:00:00.000Z');
     expect(host.asked).toHaveLength(1);
     host.prices(false);
     expect(host.asked[1]?.params).toEqual({ kind: 'run', id: 'r1' });

@@ -15,7 +15,14 @@ const SOURCE = 'litellm';
 const MAX_ERROR = 300;
 
 /** The table that came with the app. */
-const BUNDLED_PRICES = bundled as PriceSnapshot;
+const BUNDLED_PRICES: PriceSnapshot = {
+  source: bundled.source,
+  // A date that doesn't read would make every status invalid.
+  fetchedAt: Number.isNaN(Date.parse(bundled.fetchedAt))
+    ? new Date(0).toISOString()
+    : new Date(bundled.fetchedAt).toISOString(),
+  models: bundled.models,
+};
 
 /** Model prices from a stored or bundled table, skipping any that don't read. */
 function priceList(models: unknown): Map<string, ModelPrice> {

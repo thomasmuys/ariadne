@@ -83,9 +83,8 @@ export const usageSection: SettingsSection = {
     }
 
     function setBusy(busy: boolean): void {
-      // Not `disabled` while busy: that would drop the keyboard to the page.
-      refresh.setAttribute('aria-disabled', String(busy));
-      refresh.disabled = !connected();
+      // Never `disabled`: that would drop the keyboard to the page.
+      refresh.setAttribute('aria-disabled', String(busy || !connected()));
       // A busy button says so in its name.
       refresh.textContent = busy ? 'Refreshing prices…' : 'Refresh prices';
     }
@@ -146,7 +145,7 @@ export const usageSection: SettingsSection = {
       },
       setConnected(isConnected) {
         if (isConnected) load();
-        else refresh.disabled = true;
+        setBusy(refreshing);
       },
     };
   },

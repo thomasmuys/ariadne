@@ -34,6 +34,8 @@ export function createUsageLine({
   element.hidden = true;
   let shown: string | undefined;
   let open = true;
+  /** The price table last heard of; a failed or busy update changes no cost. */
+  let pricesSeen: string | undefined;
   const loads = latestAnswer(() => open);
 
   function render(totals: UsageTotals | undefined): void {
@@ -75,7 +77,9 @@ export function createUsageLine({
   const stop = api.onHostEvent((event: HostEvent) => {
     // New prices change every cost: ask for the totals at them.
     if (event.event === 'usage.pricesChanged') {
-      if (!event.data.refreshing) load();
+      const table = `${event.data.source} ${event.data.updatedAt}`;
+      if (pricesSeen !== undefined && table !== pricesSeen) load();
+      pricesSeen = table;
       return;
     }
     if (event.event !== 'usage.changed') return;

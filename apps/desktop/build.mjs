@@ -17,6 +17,7 @@ import {
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { buildGuide } from './src/help/build-guide.ts';
 import { DEFAULT_THEME, themeCss } from './src/theme-palette.ts';
 
@@ -149,9 +150,12 @@ const builds = [
  */
 async function freshPriceSnapshot(hostRoot) {
   const prices = join(hostRoot, 'src/usage/prices/snapshot.ts');
-  const { downloadSnapshot, snapshotText } = await import(prices);
   let text;
   try {
+    // A file URL: Windows paths are not import specifiers.
+    const { downloadSnapshot, snapshotText } = await import(
+      pathToFileURL(prices).href
+    );
     const snapshot = await downloadSnapshot(30_000);
     text = snapshotText(snapshot);
     console.log(

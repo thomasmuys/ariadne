@@ -8,7 +8,11 @@ import {
   UnreadableTable,
 } from './prices/litellm.ts';
 
-const DAY_MS = 24 * 60 * 60_000;
+/**
+ * How long a download stays fresh: a little under a day, so an hourly
+ * check gets a new table within a day of the last.
+ */
+const FRESH_MS = 23 * 60 * 60_000;
 /** After a failed try, how long until the next. */
 const RETRY_MS = 60 * 60_000;
 const TIMEOUT_MS = 60_000;
@@ -48,13 +52,13 @@ export class PriceUpdater {
   }
 
   /**
-   * Whether a download is due: a day after the last one that worked, and
+   * Whether a download is due: 23 hours after the last one that worked, and
    * an hour after one that failed.
    */
   due(): boolean {
     const now = this.#now().getTime();
     const downloaded = this.#table.downloadedAt();
-    if (downloaded !== null && now - Date.parse(downloaded) < DAY_MS)
+    if (downloaded !== null && now - Date.parse(downloaded) < FRESH_MS)
       return false;
     const { checkedAt } = this.#table.status();
     return checkedAt === null || now - Date.parse(checkedAt) >= RETRY_MS;
@@ -72,7 +76,10 @@ export class PriceUpdater {
     everyMs: number;
   }): () => void {
     const tick = () => {
-      if (this.due()) void this.refresh();
+      if (this.due())
+        this.refresh().catch((error: unknown) =>
+          console.error('[usage] could not keep the price table', error),
+        );
       timer = setTimeout(tick, everyMs);
       timer.unref();
     };
@@ -109,17 +116,19 @@ export class PriceUpdater {
     } catch (error) {
       result = failureText(error);
     }
-    // Closed while it downloaded: the database may be gone.
-    if (this.#isClosed()) {
-      this.#table.setRefreshing(false);
+    try {
+      // Closed while it downloaded: the database may be gone.
+      if (this.#isClosed()) return this.#table.status();
+      const at = this.#now().toISOString();
+      if (typeof result === 'string') {
+        console.warn('[usage] could not update the price table', result);
+        this.#table.failed(result, at);
+      } else this.#table.keep(result.models, at);
       return this.#table.status();
+    } finally {
+      // Also when keeping it failed (the database busy or full).
+      this.#table.setRefreshing(false);
     }
-    const at = this.#now().toISOString();
-    if (typeof result === 'string') {
-      console.warn('[usage] could not update the price table', result);
-      this.#table.failed(result, at);
-    } else this.#table.keep(result.models, at);
-    return this.#table.status();
   }
 }
 

@@ -179,7 +179,7 @@ describe('PriceUpdater', () => {
     const updater = new PriceUpdater({ table, web: fetcher, ...time });
     expect(updater.due()).toBe(true);
     await updater.refresh();
-    time.pass(23 * HOUR);
+    time.pass(22 * HOUR);
     expect(updater.due()).toBe(false);
     time.pass(HOUR);
     expect(updater.due()).toBe(true);
@@ -207,6 +207,17 @@ describe('PriceUpdater', () => {
     expect(asked).toHaveLength(2);
     stop();
     await updater.close();
+  });
+
+  it('is never left refreshing when keeping a table fails', async () => {
+    const table = new PriceTable(database.db, bundled);
+    const { fetcher } = web(body(litellm(1e-6)));
+    vi.spyOn(table, 'keep').mockImplementation(() => {
+      throw new Error('database is locked');
+    });
+    const updater = new PriceUpdater({ table, web: fetcher });
+    await expect(updater.refresh()).rejects.toThrow('database is locked');
+    expect(table.status().refreshing).toBe(false);
   });
 
   it('writes nothing once closed', async () => {

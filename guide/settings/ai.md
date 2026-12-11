@@ -117,6 +117,7 @@ Agent runs and conversations show what their tokens would have cost at API price
 The prices come from [LiteLLM's public price list](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json). The first line says where the prices in use came from and when they were updated: **Prices from LiteLLM's price list** once Ariadne has downloaded it, or **Prices that came with Ariadne** before that and while offline. Ariadne downloads a newer list by itself once a day; **Refresh prices** gets it now.
 
 ![Settings › Usage, with prices from LiteLLM's price list updated today](/shots/usage-prices.png)
+
 If a download fails, a red line says why, and Ariadne keeps the last prices and tries again within the hour.
 
 A model the list has no price for shows **Unpriced**, and a model on your own computer (a [local model server](#assistant-and-subscriptions)) shows **Local**; neither counts as $0. Reading from the prompt cache costs less than sending the same text again: pointing at a run's tokens shows how much the cache saved.

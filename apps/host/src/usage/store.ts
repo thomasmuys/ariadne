@@ -173,6 +173,8 @@ export class UsageStore {
         output: sql<number>`sum(${usageEntries.output})`,
         reasoning: sql<number>`sum(${usageEntries.reasoning})`,
         costUsd: sql<number | null>`sum(${usageEntries.costUsd})`,
+        withCost: sql<number>`count(${usageEntries.costUsd})`,
+        rows: sql<number>`count(*)`,
       })
       .from(usageEntries)
       .where(where)
@@ -180,11 +182,12 @@ export class UsageStore {
       .all();
     return priceTotals(
       this.prices.list(),
-      models.map(({ tool, model, costUsd, ...tokens }) => ({
+      models.map(({ tool, model, costUsd, withCost, rows, ...tokens }) => ({
         tool,
         model,
         tokens,
-        costUsd,
+        // Only when the tool said what every turn cost: a part is no price.
+        costUsd: withCost === rows ? costUsd : null,
       })),
     );
   }
