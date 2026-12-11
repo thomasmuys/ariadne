@@ -420,6 +420,13 @@ button.browser-profile-open[aria-current='true'] {
   color: var(--danger);
 }
 
+/* Clear agents' sign-ins fills in danger only in its confirm step. */
+#browser-clear-agent-profile[data-armed='true'] {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger-strong);
+}
+
 .settings-browser-error[hidden],
 #settings-browser .settings-actions button[hidden] {
   display: none;

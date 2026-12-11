@@ -15,11 +15,14 @@ export interface ProfileServiceOptions<S> {
   newId: () => string;
   /** Tells every window about a change. */
   broadcast: (profiles: BrowserProfiles) => void;
-  /** Closes a deleted profile's tabs in every window. */
+  /**
+   * Closes a profile's tabs in every window and forgets what it kept, as
+   * it is deleted or, for agents' own, cleared.
+   */
   closeProfile: (profile: string) => void;
   /** Makes the session of a partition, set up for browsing. */
   openSession: (partition: string) => S;
-  /** Clears a deleted profile's cookies, storage and cache. */
+  /** Clears a profile's cookies, storage, cache and site sign-ins. */
   clearPartition: (partition: string) => Promise<void>;
 }
 
@@ -82,6 +85,7 @@ export class ProfileService<S> {
   }
 
   async act(action: ProfileAction): Promise<void> {
+    if (action.type === 'clear-agent-profile') return this.#clearAgentProfile();
     const before = this.#list.state();
     const list = this.#list;
     if (action.type === 'create') list.create(action.name);
@@ -109,5 +113,15 @@ export class ProfileService<S> {
     await this.#options
       .clearPartition(profilePartition(action.id))
       .catch(() => undefined);
+  }
+
+  /**
+   * Signs agents' own profile out of every site: its tabs close first, so
+   * no page writes again while it clears. Its session stays, as an empty
+   * one, for agents' next tab. A failed clear is the user's to hear about.
+   */
+  async #clearAgentProfile(): Promise<void> {
+    this.#options.closeProfile(AGENT_PROFILE_ID);
+    await this.#options.clearPartition(profilePartition(AGENT_PROFILE_ID));
   }
 }

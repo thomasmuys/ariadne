@@ -47,6 +47,27 @@ describe('ProfileService', () => {
     expect(options.openSession).toHaveBeenCalledTimes(1);
   });
 
+  it("closes agents' tabs, then clears their own profile, keeping its session", async () => {
+    const { service, events, options } = setUp();
+    service.sessionOf(AGENT_PROFILE_ID);
+    await service.act({ type: 'clear-agent-profile' });
+    expect(events).toEqual(['close agent', 'clear persist:browser-agent']);
+    expect(options.save).not.toHaveBeenCalled();
+    expect(service.sessionOf(AGENT_PROFILE_ID)).toBe(
+      'session persist:browser-agent',
+    );
+    expect(options.openSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a failed clear of agents' profile", async () => {
+    const { service } = setUp({
+      clearPartition: () => Promise.reject(new Error('busy')),
+    });
+    await expect(service.act({ type: 'clear-agent-profile' })).rejects.toThrow(
+      'busy',
+    );
+  });
+
   it('keeps the list as it was when saving fails', async () => {
     const { service, options } = setUp({
       save: () => {
