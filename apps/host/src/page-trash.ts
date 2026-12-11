@@ -13,13 +13,12 @@ import {
 import type { WorkspaceDb } from './db/index.ts';
 import { purgeHourly, trashCutoff } from './trash-purge.ts';
 import { pages } from './db/schema.ts';
+import { indexAt, positionAt } from './page-positions.ts';
 import {
   live,
   now,
   PageError,
-  renumber,
   requireLive,
-  siblingsWhere,
   subtree,
   toPage,
   type PageRow,
@@ -72,11 +71,16 @@ export class PageTrash {
       );
       const trashedAt = now();
       tx.update(pages).set({ trashedAt }).where(inArray(pages.id, ids)).run();
+      // Its index among its siblings, since their positions may shift
+      // before it comes back.
+      const position = indexAt(tx, page, {
+        id,
+        position: page.position,
+      });
       tx.update(pages)
-        .set({ parentId: null, trashedParentId: page.parentId })
+        .set({ parentId: null, trashedParentId: page.parentId, position })
         .where(eq(pages.id, id))
         .run();
-      renumber(tx, page.parentId, page.projectId);
       return ids;
     });
     this.#changed(origin);
@@ -163,24 +167,15 @@ export class PageTrash {
         .set({ trashedAt: null, projectId, updatedAt })
         .where(inArray(pages.id, ids))
         .run();
+      const position = positionAt(tx, new Map(), {
+        at: { parentId, projectId },
+        id,
+        index: lost ? Infinity : page.position,
+      });
       tx.update(pages)
-        .set({ parentId, trashedParentId: null })
+        .set({ parentId, trashedParentId: null, position })
         .where(eq(pages.id, id))
         .run();
-      const siblings = tx
-        .select({ id: pages.id })
-        .from(pages)
-        .where(siblingsWhere(parentId, projectId))
-        .orderBy(asc(pages.position))
-        .all()
-        .filter((row) => row.id !== id);
-      const at = lost
-        ? siblings.length
-        : Math.min(page.position, siblings.length);
-      siblings.splice(at, 0, { id });
-      siblings.forEach((row, position) => {
-        tx.update(pages).set({ position }).where(eq(pages.id, row.id)).run();
-      });
       return tx
         .select()
         .from(pages)

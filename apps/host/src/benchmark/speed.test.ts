@@ -57,11 +57,10 @@ const CHANGE_BYTES = 4_096;
 
 /**
  * Most rows a change event names for one change to one task or page: the
- * rows it touched, never the whole list (#703). A task change touches one;
- * a page move also renumbers the pages after it among its siblings, a few
- * at the top level here.
+ * rows it touched, never the whole list (#703). A move writes the moved row
+ * alone (#764, #790).
  */
-const CHANGE_ROWS = 10;
+const CHANGE_ROWS = 1;
 
 const TIMES = 5;
 

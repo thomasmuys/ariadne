@@ -30,15 +30,12 @@ function lines(id: string): string[] {
 
 describe('addToInbox', () => {
   it('creates the Inbox at the end of the top level the first time', () => {
-    store.create(null, 'Notes');
+    const notes = store.create(null, 'Notes');
     const first = addToInbox(store, 'Buy milk');
     expect(first.created).toBe(true);
     const inbox = store.list().find((page) => page.id === first.pageId);
-    expect(inbox).toMatchObject({
-      title: 'Inbox',
-      parentId: null,
-      position: 1,
-    });
+    expect(inbox).toMatchObject({ title: 'Inbox', parentId: null });
+    expect(inbox?.position).toBeGreaterThan(notes.position);
     expect(lines(first.pageId)).toEqual(['Buy milk']);
   });
 
