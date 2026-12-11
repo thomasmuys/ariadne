@@ -15,6 +15,7 @@ import {
   type AskClaudeModels,
 } from '../../claude-code/claude-models.ts';
 import { InputQueue } from '../../claude-code/input-queue.ts';
+import { ClaudeTurnUsage } from '../../usage/claude-turn.ts';
 import { claudeUsage } from '../../usage/reports.ts';
 import {
   assistantEvents,
@@ -46,6 +47,9 @@ export interface ClaudeOptions {
   /** Asks Claude Code for its models: the Agent SDK's, unless a test's. */
   askModels?: AskClaudeModels | undefined;
 }
+
+/** Least time between two showings of a working turn's spending. */
+const SPENDING_EVERY_MS = 250;
 
 /** Claude Code through the Agent SDK, on the user's own sign-in. */
 export class ClaudeHarness implements Harness {
@@ -85,6 +89,11 @@ class ClaudeProcess implements HarnessProcess {
   readonly #abort = new AbortController();
   /** User messages sent that no turn has answered yet. */
   readonly #unanswered = new Set<string>();
+  /** What the working turn spent so far, until its result counts it. */
+  readonly #spent = new ClaudeTurnUsage();
+  /** When the working turn's spending was last shown, and the next showing. */
+  #shownAt = 0;
+  #showing: NodeJS.Timeout | undefined;
 
   constructor(harness: ClaudeOptions, params: HarnessStart, sink: HarnessSink) {
     this.#sink = sink;
@@ -162,6 +171,9 @@ class ClaudeProcess implements HarnessProcess {
       throw error;
     } finally {
       this.#input.end();
+      // A turn stopped or broken off before its result still spent this.
+      if (this.#spent.spent) this.#sink.usage(this.#spent.unfinished());
+      this.#endSpending();
     }
   }
 
@@ -181,6 +193,7 @@ class ClaudeProcess implements HarnessProcess {
       const problem = signInProblem(message.apiKeySource);
       if (problem) this.#sink.fail(problem);
     } else if (message.type === 'assistant') {
+      if (this.#spent.add(message.message)) this.#showSpending();
       const { events, files, error } = assistantEvents(message, this.#cwd);
       if (error) this.#sink.error(error);
       this.#sink.append(events, files);
@@ -191,8 +204,32 @@ class ClaudeProcess implements HarnessProcess {
     }
   }
 
+  /**
+   * Shows what the working turn spent, at most every `SPENDING_EVERY_MS`:
+   * a long turn sends many replies, and each showing sums the run anew.
+   */
+  #showSpending(): void {
+    if (this.#showing) return;
+    const show = () => {
+      this.#showing = undefined;
+      this.#shownAt = Date.now();
+      this.#sink.spending(this.#spent.reports());
+    };
+    const wait = this.#shownAt + SPENDING_EVERY_MS - Date.now();
+    if (wait <= 0) show();
+    else this.#showing = setTimeout(show, wait).unref();
+  }
+
+  /** The turn ended: its spending is counted, or kept, elsewhere. */
+  #endSpending(): void {
+    clearTimeout(this.#showing);
+    this.#showing = undefined;
+    this.#spent.clear();
+  }
+
   #onResult(message: ResultMessage): void {
     const { isError, text, turns } = resultEvent(message);
+    this.#endSpending();
     this.#sink.usage(claudeUsage(message.modelUsage));
     this.#sink.turnEnded({
       isError,

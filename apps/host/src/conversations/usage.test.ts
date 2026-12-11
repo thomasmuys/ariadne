@@ -25,6 +25,7 @@ import { ProjectStore } from '../projects.ts';
 import {
   COPILOT,
   fakeAcp,
+  type AcpPrompt,
   says,
   type FakeAcpOptions,
 } from '../runs/acp-stand-in.ts';
@@ -128,7 +129,10 @@ function localModel(): MockLanguageModelV4 {
   });
 }
 
-function create(agent: Partial<FakeAcpOptions> = {}): Conversations {
+function create(
+  agent: Partial<FakeAcpOptions> = {},
+  script: AcpPrompt = (_text, tools) => says(tools, 'Hello.'),
+): Conversations {
   const pages = new PageStore(database.db);
   const tasks = new TaskStore(database.db);
   projectId = new ProjectStore(database.db, pages, tasks).create(
@@ -155,7 +159,7 @@ function create(agent: Partial<FakeAcpOptions> = {}): Conversations {
     });
   });
   const acp = (options = {}) =>
-    fakeAcp((_text, tools) => says(tools, 'Hello.'), {
+    fakeAcp(script, {
       usage: () => ({ totalTokens: 90, inputTokens: 80, outputTokens: 10 }),
       ...options,
     });
@@ -290,5 +294,28 @@ describe('usage of assistant answers', () => {
       [null, 300],
       [null, 300],
     ]);
+  });
+
+  it('keeps a turn of an ACP answer that failed, with the cost it last told', async () => {
+    const conversations = create({}, async (_text, tools) => {
+      tools.update({
+        sessionUpdate: 'usage_update',
+        used: 1000,
+        size: 100_000,
+        cost: { amount: 0.03, currency: 'USD' },
+      });
+      // Answered in order: what it told before has arrived.
+      await tools.request('_test/ping', {});
+      tools.crash(1, 'out of memory');
+    });
+    const reply = replied(conversations);
+    conversations.send(ID, 'Hello?', { ai: { provider: 'gemini' }, projectId });
+    expect((await reply).error).toContain('out of memory');
+    expect(usage.totals({ kind: 'conversation', id: ID })).toMatchObject({
+      tokens: { input: 0, output: 0 },
+      costUsd: 0.03,
+      turns: 1,
+      unreported: 1,
+    });
   });
 });

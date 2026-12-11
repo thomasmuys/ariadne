@@ -1,7 +1,7 @@
 import type { RunModel } from '@ariadne/contracts';
 import { homedir } from 'node:os';
 import type { AcpAccess } from '../../acp/acp-access.ts';
-import { LineRpc, LineRpcError, type LineChannel } from '../../line-rpc.ts';
+import { LineRpc, type LineChannel } from '../../line-rpc.ts';
 import { cap, MAX_TEXT_CHARS } from '../records/text.ts';
 import {
   callInput,
@@ -14,7 +14,7 @@ import {
   toolName,
   type AcpCall,
 } from './acp-calls.ts';
-import { AUTH_REQUIRED } from '../../acp/acp-protocol.ts';
+import { isAuthRequired } from '../../acp/acp-protocol.ts';
 import { listAcpModels } from '../../acp/acp-session-check.ts';
 import { openSession, outcome, RunEnds } from './acp-session.ts';
 import { acpUsage } from '../../usage/reports.ts';
@@ -299,14 +299,18 @@ class AcpProcess implements HarnessProcess {
             this.#turnEnded(record(answer)['stopReason']);
         },
         (error: unknown) => {
+          // A failed or stopped turn still spent tokens: it leaves a turn
+          // the agent did not count, with the session's last cost. One
+          // refused for want of a sign-in spent nothing.
+          if (!isAuthRequired(error))
+            this.#sink.usage(acpUsage(undefined, this.#model, this.#cost));
           if (this.#turn !== turn) return;
           this.#flush();
           this.#endTurn({
             isError: true,
-            text:
-              error instanceof LineRpcError && error.code === AUTH_REQUIRED
-                ? `${this.#name} is not signed in: ${this.#options.agent.signIn}`
-                : `${this.#name} stopped the turn: ${error instanceof Error ? error.message : String(error)}`,
+            text: isAuthRequired(error)
+              ? `${this.#name} is not signed in: ${this.#options.agent.signIn}`
+              : `${this.#name} stopped the turn: ${error instanceof Error ? error.message : String(error)}`,
           });
         },
       );

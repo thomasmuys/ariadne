@@ -4,7 +4,7 @@ import {
   type RunPermissionMode,
 } from '@ariadne/contracts';
 import type { Env } from '../../ai/sign-in-folder.ts';
-import type { UsageBatch } from '../../usage/reports.ts';
+import type { UsageBatch, UsageReport } from '../../usage/reports.ts';
 import type { NewEvent, NewFile } from '../records/records.ts';
 
 /**
@@ -53,6 +53,11 @@ export interface HarnessSink {
   }): void;
   /** Tokens the agent reported spending, as each model turn ends. */
   usage(batch: UsageBatch): void;
+  /**
+   * What the working turn has spent so far, by model, for an agent that
+   * tells only at the turn's end in `usage`: shown until that comes.
+   */
+  spending(reports: UsageReport[]): void;
   /**
    * An error the agent reported, in words for the user. The run fails with
    * it unless a later turn ends well.
