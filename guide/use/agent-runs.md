@@ -56,6 +56,8 @@ The cloud session saves its work on a branch of its own on GitHub (its name star
 - type what to change and **Send** it to the cloud session; its next work comes back the same way;
 - **Discard**, pressed twice, removes the copy on this computer. The branch stays on GitHub: delete it there if you no longer need it.
 
+![A cloud run back for review, on its Changes tab](/shots/run-cloud-review.png)
+
 Ariadne finds the branch by the session link Claude Code adds to each commit it makes (`Claude-Session:`). If you turned that off in Claude Code's `attribution` setting, the work does not come back here: open the session with **Open in Claude**, or continue it on this computer.
 
 To go on with the session on this computer instead, press **Continue here**. It shows the command to run in a terminal in the project's folder (`claude --teleport` and the session's id); **Copy** copies it. Claude Code then brings the session and its branch to the folder.
