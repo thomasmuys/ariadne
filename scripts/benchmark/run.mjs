@@ -1,7 +1,9 @@
 // The full-app benchmark (epic #651): seeds a workspace the size of a big
 // project, opens the desktop app on it and times start, every view, the
 // search palette, typing, scrolling and changes from an agent, one line
-// per budget. Build the app first and run it under a display:
+// per budget. The host reads the text of the linked folders meanwhile;
+// search inside them is timed once that first read is done. Build the app
+// first and run it under a display:
 //
 //   pnpm --filter @ariadne/desktop build
 //   xvfb-run -a -s "-screen 0 1400x900x24" node scripts/benchmark/run.mjs \
@@ -29,6 +31,7 @@ import {
   startHost,
   stopHost,
 } from './app.mjs';
+import { folderSearch, watchFirstRead } from './folder-search.mjs';
 import { inputTour } from './input.mjs';
 import {
   BUDGETS,
@@ -84,9 +87,13 @@ try {
   fs.rmSync(profileDir, { recursive: true, force: true });
 }
 
-/** Cold start, the tours, the host's memory, then a start with the host running. */
+/**
+ * Cold start, the tours while the linked folders are first read, search
+ * inside them, the host's memory, then a start with the host running.
+ */
 async function measure(seeded) {
   let window;
+  const startedAt = Date.now();
   ({ app, window } = await launch({ dataDir, profileDir }));
   report.time(
     'start.cold',
@@ -96,10 +103,13 @@ async function measure(seeded) {
   );
   const host = hostInfo(dataDir);
   const agent = await connectAgent(host);
+  const firstRead = watchFirstRead(agent, seeded, startedAt);
   try {
     await viewsTour({ window, report, agent }, seeded);
     await inputTour({ window, report, agent }, seeded);
+    await folderSearch({ report, agent, dataDir }, seeded, firstRead);
   } finally {
+    firstRead.stop();
     agent.close();
   }
   const memory = hostMemoryMb(host.pid);

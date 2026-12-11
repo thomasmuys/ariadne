@@ -1,5 +1,5 @@
 import { PAGE_CONTENT_FIELD } from '@ariadne/contracts';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -180,6 +180,28 @@ describe('seedWorkspace', () => {
     const names = readdirSync(result.folders[0] ?? '', { recursive: true });
     for (const name of result.folderFileNames) {
       expect(names.some((path) => String(path).endsWith(name))).toBe(true);
+    }
+    close();
+  });
+
+  it('fills the linked files with code to search, and leaves images binary', () => {
+    const { result, close } = seeded();
+    const folder = result.folders[0] ?? '';
+    const files = readdirSync(folder, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && !entry.name.startsWith('.'))
+      .map((entry) => ({
+        name: entry.name,
+        bytes: readFileSync(join(entry.parentPath, entry.name)),
+      }));
+    for (const { name, bytes } of files) {
+      expect(bytes.includes(0), name).toBe(/\.(png|wav)$/.test(name));
+    }
+    expect(result.folderCodeNames).toHaveLength(5);
+    for (const code of result.folderCodeNames) {
+      const holding = files.filter(({ bytes }) => bytes.includes(code));
+      expect(holding.map(({ name }) => name)).toEqual([
+        expect.stringMatching(/\.ts$/),
+      ]);
     }
     close();
   });

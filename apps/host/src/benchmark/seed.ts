@@ -2,7 +2,7 @@ import { basename, join } from 'node:path';
 import type { WorkspaceDb } from '../db/index.ts';
 import type { Workspace } from '../workspace.ts';
 import { seedActivity } from './parts/activity.ts';
-import { fileAt, makeFolder } from './parts/folders.ts';
+import { codeNameAt, fileAt, makeFolder, textFileAt } from './parts/folders.ts';
 import { seedPages } from './parts/pages.ts';
 import { seedTasks } from './parts/tasks.ts';
 import { wordAt } from './parts/words.ts';
@@ -30,6 +30,12 @@ export interface SeededWorkspace {
   folders: string[];
   /** File names spread over the largest folder, for searches to find. */
   folderFileNames: string[];
+  /**
+   * Code names spread over the text inside the largest folder, each held
+   * by one file of it, for searches inside files to find. A smaller folder
+   * holds the first files' names too, as its files are made the same way.
+   */
+  folderCodeNames: string[];
 }
 
 function makeFolders(root: string | undefined, sizes: WorkspaceSizes) {
@@ -84,14 +90,15 @@ export function seedWorkspace({
     }),
   );
   const largest = folders.length > 0 ? (sizes.folderFiles[0] ?? 0) : 0;
+  const spread = [0.1, 0.3, 0.5, 0.7, 0.9]
+    .map((share) => Math.floor(largest * share))
+    .filter((at) => at < largest);
   return {
     longPageId: seeded.longPageId,
     pageTitles: seeded.sampleTitles,
     filesProjectId: filesProjectId ?? '',
     folders,
-    folderFileNames: [0.1, 0.3, 0.5, 0.7, 0.9]
-      .map((share) => Math.floor(largest * share))
-      .filter((at) => at < largest)
-      .map((at) => basename(fileAt(at))),
+    folderFileNames: spread.map((at) => basename(fileAt(at))),
+    folderCodeNames: spread.map((at) => codeNameAt(textFileAt(at))),
   };
 }
