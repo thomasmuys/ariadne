@@ -12,7 +12,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FolderIndex } from './folder-index.ts';
 
 let scratch: string;
@@ -64,7 +64,12 @@ beforeEach(() => {
   write('Games/Jams/Spark/Logs/Editor.log', 'SpawnWave logged');
   // Kept: only shares a name with a generated folder.
   write('Notes/Logs/today.md', 'Tried SpawnWave timing');
-  index = new FolderIndex({ folder: indexFolder, freshMs: 0, pauseMs: 0 });
+  index = new FolderIndex({
+    folder: indexFolder,
+    freshMs: 0,
+    pauseMs: 0,
+    watch: false,
+  });
 });
 
 afterEach(async () => {
@@ -174,7 +179,12 @@ describe('FolderIndex', () => {
     // Same size and modified time: the index trusts what it kept.
     writeFileSync(director, DIRECTOR.replace('SpawnWave', 'SpawnWavf'));
     utimesSync(director, mtime, mtime);
-    index = new FolderIndex({ folder: indexFolder, freshMs: 0, pauseMs: 0 });
+    index = new FolderIndex({
+      folder: indexFolder,
+      freshMs: 0,
+      pauseMs: 0,
+      watch: false,
+    });
     index.track([linked]);
     await index.settled();
     expect(await found('SpawnWavf')).toEqual([]);
@@ -184,6 +194,30 @@ describe('FolderIndex', () => {
     await found('SpawnWavf');
     await index.settled();
     expect(await found('SpawnWavf')).toEqual(['Ember/Assets/Director.cs:5']);
+  });
+
+  it('reads a file saved while it runs within 5 s, through the system’s own watch', async () => {
+    await index.close();
+    // Never stale on its own, so only the watch can bring the change in. On
+    // Linux this is Node's watch per folder, which the app doesn't use there:
+    // it stands in for the native watch of Windows and macOS.
+    index = new FolderIndex({
+      folder: indexFolder,
+      freshMs: 60_000,
+      pauseMs: 0,
+      watch: true,
+      quietMs: 50,
+    });
+    index.track([linked]);
+    await index.settled();
+    expect(await found('EndWave')).toEqual([]);
+    write('Ember/Assets/Director.cs', 'class Director {}\n// EndWave\n');
+    await vi.waitFor(
+      async () => {
+        expect(await found('EndWave')).toEqual(['Ember/Assets/Director.cs:2']);
+      },
+      { timeout: 5000, interval: 50 },
+    );
   });
 
   it('never reads through a folder that became a link out of the linked folder', async () => {

@@ -91,6 +91,24 @@ export class IndexFile {
     return new Map(rows.map(({ path, ...known }) => [path, known]));
   }
 
+  /** What the index knows of one file, by its path inside the folder. */
+  knownFile(path: string): KnownFile | undefined {
+    return this.#sql('SELECT id, size, mtime FROM files WHERE path = ?').get(
+      path,
+    ) as KnownFile | undefined;
+  }
+
+  /** Whether the index knows any file inside the folder at `path`. */
+  holdsUnder(path: string): boolean {
+    // Every path that starts with `path/` sorts between `path/` and `path0`.
+    return (
+      this.#sql('SELECT 1 FROM files WHERE path > ? AND path < ? LIMIT 1').get(
+        `${path}/`,
+        `${path}0`,
+      ) !== undefined
+    );
+  }
+
   /** Keeps a file's text (or why it has none) in place of what was there. */
   put(path: string, file: FileText): void {
     const leftOut: LeftOutReason | null =

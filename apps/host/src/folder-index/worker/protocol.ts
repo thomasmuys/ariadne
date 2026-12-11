@@ -11,6 +11,10 @@ export interface WorkerSettings {
   freshMs: number;
   /** The rest after every `PAUSE_EVERY` files read, so the disk stays free. */
   pauseMs: number;
+  /** Whether to watch folders for changes, rather than check them on search. */
+  watch: boolean;
+  /** How long changes must stop before they are read. */
+  quietMs: number;
 }
 
 /** Messages to the worker. */
