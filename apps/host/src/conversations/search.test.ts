@@ -147,7 +147,7 @@ describe('ConversationSearch at scale', () => {
   });
 });
 
-describe('the message index migration (0091)', () => {
+describe('the message index migration (0095)', () => {
   let dir: string | undefined;
   afterEach(() => {
     if (dir) rmSync(dir, { recursive: true, force: true });
@@ -160,7 +160,7 @@ describe('the message index migration (0091)', () => {
     const old = openDatabase(file, {
       migrationsFolder: migrationsBefore(
         dir,
-        '0091_conversation_message_search',
+        '0095_conversation_message_search',
       ),
     });
     old.db.$client
