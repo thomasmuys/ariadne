@@ -1,28 +1,31 @@
 import {
   cpSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MIGRATIONS_FOLDER } from './index.ts';
-import { checkMigrations, folderProblems } from './migration-check.ts';
+import {
+  checkMigrations,
+  folderProblems,
+  SCRATCH_DIR,
+} from './migration-check.ts';
 
 interface Journal {
   entries: { idx: number; when: number; tag: string }[];
 }
 
-/** A migration that changed the schema files (calendars-schema.ts). */
-const SCHEMA_MIGRATION = '0083_event_details';
-
 let dir: string;
 let folder: string;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'migration-check-'));
+  // Under the host, so the scratch schema file below finds drizzle-orm.
+  mkdirSync(SCRATCH_DIR, { recursive: true });
+  dir = mkdtempSync(join(SCRATCH_DIR, 'migration-check-test-'));
   folder = join(dir, 'drizzle');
   cpSync(MIGRATIONS_FOLDER, folder, { recursive: true });
 });
@@ -73,42 +76,35 @@ function addMigration(name: string, parent: number, when?: number) {
 
 describe('checkMigrations', () => {
   it('fails a schema change that has no migration, naming the schema file', async () => {
-    // Drop the migrations from SCHEMA_MIGRATION on: the schema files still
-    // have what they added.
-    const journal = readJournal();
-    const at = journal.entries.findIndex(
-      (entry) => entry.tag === SCHEMA_MIGRATION,
+    const schema = join(dir, 'probe-schema.ts');
+    writeFileSync(
+      schema,
+      "import { sqliteTable, text } from 'drizzle-orm/sqlite-core';\n" +
+        "export const probes = sqliteTable('migration_probes', { id: text('id').primaryKey() });\n",
     );
-    expect(at).toBeGreaterThan(0);
-    for (const [number, entry] of journal.entries.entries()) {
-      if (number < at) continue;
-      rmSync(join(folder, `${entry.tag}.sql`));
-      rmSync(snapshotFile(number));
-    }
-    journal.entries = journal.entries.slice(0, at);
-    writeJournal(journal);
 
-    const problems = await checkMigrations(folder);
+    const problems = await checkMigrations(folder, { extraSchema: [schema] });
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain('would write a new migration');
-    expect(problems[0]).toContain('src/db/calendars-schema.ts');
+    expect(problems[0]).toContain('CREATE TABLE `migration_probes`');
+    expect(problems[0]).toContain('probe-schema.ts');
     expect(problems[0]).toContain('pnpm --filter @ariadne/host db:generate');
   });
 
   it('fails a snapshot edited by hand', async () => {
     const number = readJournal().entries.length - 1;
     const snapshot = JSON.parse(readFileSync(snapshotFile(number), 'utf8')) as {
-      tables: Record<string, { columns: Record<string, unknown> }>;
+      tables: Record<string, unknown>;
     };
-    const table = snapshot.tables.calendar_events;
-    if (!table) throw new Error('No calendar_events in the last snapshot');
-    delete table.columns.description;
+    const table = Object.keys(snapshot.tables)[0];
+    if (table === undefined) throw new Error('No tables in the last snapshot');
+    delete snapshot.tables[table];
     writeFileSync(snapshotFile(number), JSON.stringify(snapshot));
 
     const problems = await checkMigrations(folder);
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain('edited by hand');
-    expect(problems[0]).toContain('`description`');
+    expect(problems[0]).toContain(`CREATE TABLE \`${table}\``);
   });
 
   it('fails two migrations generated from the same parent', async () => {
@@ -177,6 +173,14 @@ describe('folderProblems', () => {
     expect(problems).toContain(`Migration ${tag} has no snapshot`);
   });
 
+  it('fails a journal that is not one', () => {
+    writeFileSync(journalFile(), '<<<<<<< HEAD\n{');
+
+    expect(folderProblems(folder).join('\n')).toContain(
+      'meta/_journal.json is not a journal',
+    );
+  });
+
   it('fails a migration dated before the one it follows', () => {
     const previous = last(readJournal());
     const tag = addMigration(
@@ -186,7 +190,7 @@ describe('folderProblems', () => {
     );
 
     expect(folderProblems(folder).join('\n')).toContain(
-      `Migration ${tag} is dated before ${previous.tag}`,
+      `Migration ${tag} is not dated after ${previous.tag}`,
     );
   });
 });
