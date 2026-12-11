@@ -498,6 +498,20 @@
       "when": 1796998757956,
       "tag": "0070_mail_drafts",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "6",
+      "when": 1796999931773,
+      "tag": "0071_task_search_by_number",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "6",
+      "when": 1797001014891,
+      "tag": "0072_project_archive",
+      "breakpoints": true
     }
   ]
 }

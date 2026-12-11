@@ -34,6 +34,7 @@ export function setUp() {
     taskList: [{ id: 't1' }],
     tasksReady: true,
     projects: [{ id: 'p1' }, { id: 'p2' }],
+    archivedProjects: [],
     selectedProject: undefined as string | undefined,
     leaveForPage: vi.fn((id: string) => {
       delete main.dataset.view;

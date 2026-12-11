@@ -1,4 +1,10 @@
-import type { Page, Project, Task } from '@ariadne/contracts';
+import {
+  isArchived,
+  type Page,
+  type Project,
+  type Task,
+} from '@ariadne/contracts';
+import { projectLabel } from './archived-projects.ts';
 import type { AriadneBridge } from '../ipc.ts';
 import { buildTree, type TreeNode } from './page-tree.ts';
 import {
@@ -245,7 +251,11 @@ export function createProjectHome({
     start.className = 'home-run-start';
     const all = homeButton('All runs', 'all-runs', () => runs.showAll());
     all.className = 'home-runs-all';
-    if (p.folders.length === 0) {
+    if (isArchived(p)) {
+      // The host refuses runs in an archived project: say so first.
+      start.disabled = true;
+      s.append(hint('Restore this project in Projects to start a run in it.'));
+    } else if (p.folders.length === 0) {
       // Agents work in a linked folder: say so instead of failing.
       start.disabled = true;
       s.append(hint('Link a folder to start a run in it.'));
@@ -304,7 +314,7 @@ export function createProjectHome({
     }
     const active = document.activeElement as HTMLElement | null;
     const focus = body.contains(active) ? active?.dataset.focusKey : undefined;
-    heading.textContent = p.icon ? `${p.icon} ${p.name}` : p.name;
+    heading.textContent = projectLabel(p);
     const who = identityOf(p);
     identity.hidden = !who || !hasIdentities();
     identity.textContent = who ? `Works as ${who.name}` : '';

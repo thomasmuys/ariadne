@@ -72,7 +72,10 @@ export interface Shell {
 
   /** Every page, with titles still being typed kept over stored ones. */
   pages: Page[];
+  /** The projects in use, in rail order; archived ones are apart. */
   projects: Project[];
+  /** Archived projects: out of the rail, lists and search, kept readable. */
+  archivedProjects: Project[];
   /** The project the sidebar and tasks show, or undefined for all of them. */
   selectedProject: string | undefined;
   connected: boolean;

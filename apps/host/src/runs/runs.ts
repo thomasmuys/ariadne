@@ -49,7 +49,7 @@ import {
 } from './cloud/readiness.ts';
 import { CodexHarness } from './harness/codex.ts';
 import type { Harness } from './harness/harness.ts';
-import { checkFolder, folderFor } from './folders/folders.ts';
+import { checkFolder, folderFor, refuseArchived } from './folders/folders.ts';
 import { Sessions } from './session/session.ts';
 import type { Runs } from './tracker.ts';
 import type { AgentKeys } from '../agent-keys.ts';
@@ -85,6 +85,14 @@ export interface StartRun {
   alsoRun?: { harness: RunHarness; model?: string | undefined } | undefined;
   /** Works in a cloud session instead of on this computer. */
   where?: RunWhere | undefined;
+}
+
+/** Stand-ins for how cloud runs start Claude Code, in tests. */
+export interface CloudStandIns {
+  terminal?: OpenTerminal;
+  authStatus?: AuthStatusRun;
+  /** How long Claude Code may go on once it showed the link. */
+  afterLinkMs?: number;
 }
 
 /**
@@ -131,6 +139,7 @@ export class AgentRuns {
     dataFolder,
     agentKeys,
     cloud = {},
+    shutdownWaitMs,
   }: {
     db: WorkspaceDb;
     projects: ProjectStore;
@@ -159,7 +168,9 @@ export class AgentRuns {
     /** Keys to the MCP server for runs whose identity has its own browser. */
     agentKeys?: AgentKeys | undefined;
     /** How cloud runs start Claude Code and ask how it is signed in: stand-ins in tests. */
-    cloud?: { terminal?: OpenTerminal; authStatus?: AuthStatusRun };
+    cloud?: CloudStandIns;
+    /** How long closing waits for working runs to stop; tests shorten it. */
+    shutdownWaitMs?: number;
   }) {
     this.#dataFolder = dataFolder;
     this.#agentKeys = agentKeys;
@@ -184,8 +195,7 @@ export class AgentRuns {
       claude: new CloudHarness({
         path: claudePath ? () => Promise.resolve(claudePath) : findClaudePath,
         env,
-        terminal: cloud.terminal,
-        authStatus: cloud.authStatus,
+        ...cloud,
       }),
       codex: new CodexCloudHarness(codexStart),
     };
@@ -212,6 +222,7 @@ export class AgentRuns {
       mcpOf: (row) =>
         this.#agentKeys &&
         runKey({ keys: this.#agentKeys, identities: this.#identities }, row),
+      shutdownWaitMs,
     });
     this.#queue = new RunQueue({
       db,
@@ -414,6 +425,8 @@ export class AgentRuns {
     this.#refuseIfClosed();
     // A queued run goes back through the queue: sent back for changes.
     const now = this.#records.require(id);
+    // Refused at once, not when its turn in the queue comes.
+    refuseArchived(this.#projects, now.projectId);
     if (now.branch !== null && now.where !== 'cloud')
       return this.#queue.requeue(id, text);
     await checkFolder(this.#projects, this.#records.require(id));

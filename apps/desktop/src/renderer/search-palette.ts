@@ -1,4 +1,5 @@
 import { MAX_NARROWED_HITS } from '@ariadne/contracts';
+import { anyProject, outsideArchived } from './archived-projects.ts';
 import { didAction } from './tips/actions.ts';
 import { MAX_FILE_HITS, queueFileSearch, wantsFiles } from './palette-files.ts';
 import { hostSpan, searchHost } from './palette-sources.ts';
@@ -56,7 +57,7 @@ export function createSearchPalette(
   input.after(filters.element);
   /** The project whose files a query looks in: its own, or the chosen one. */
   const filesProject = ({ filters: { project } }: FilteredQuery) =>
-    shell.projects.find((p) => p.id === (project?.id ?? shell.selectedProject));
+    anyProject(shell, project?.id ?? shell.selectedProject);
   const palette = createPalette({
     root: $('#palette'),
     input,
@@ -94,7 +95,13 @@ export function createSearchPalette(
         hasFolders: !!filesProject(query)?.folders.length,
       }),
     most: ({ filters }) => (hasFilters(filters) ? MAX_NARROWED_HITS : MAX_HITS),
-    recent: () => recentPages(shell.pages.map((p) => withLocalTitle(shell, p))),
+    // Like search, recent pages leave archived projects out.
+    recent: () =>
+      recentPages(
+        outsideArchived(shell.pages, shell.archivedProjects).map((p) =>
+          withLocalTitle(shell, p),
+        ),
+      ),
     pageIcon: (id) => shell.pagesById.get(id)?.icon ?? '',
     open: (hit) => {
       if (hit.kind === 'command') {

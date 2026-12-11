@@ -24,6 +24,7 @@ const project = (folders: string[]): Project => ({
   identityId: null,
   cloudRuns: false,
   codexCloudRuns: false,
+  archivedAt: null,
   createdAt: NOW,
   updatedAt: NOW,
 });

@@ -11,7 +11,7 @@
   },
   "scripts": {
     "typecheck": "pnpm -r --parallel typecheck",
-    "test": "vitest run",
+    "test": "vitest run --project=!slow",
     "lint": "eslint . --max-warnings 0",
     "lint:imports": "depcruise apps packages scripts --output-type err",
     "budgets": "node scripts/file-budgets.mjs",
@@ -19,7 +19,8 @@
     "actions:pinned": "node scripts/pinned-actions.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "pnpm typecheck && pnpm lint && pnpm lint:imports && pnpm budgets && pnpm actions:pinned && pnpm format:check && pnpm test && pnpm guide:build",
+    "check": "node scripts/check.mjs",
+    "check:slow": "node scripts/check.mjs --slow",
     "guide:build": "pnpm --filter @ariadne/guide build"
   },
   "devDependencies": {

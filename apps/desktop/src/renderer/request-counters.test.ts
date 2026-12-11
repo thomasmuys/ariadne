@@ -1,10 +1,14 @@
 import { ESLint } from 'eslint';
+import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
 
 // Lints text as if it were this renderer file, with the repository's config.
+// The rule reads only syntax, so the type-aware rules stay off: building the
+// renderer's whole program for them took ten seconds.
 const AS = new URL('./latest-answer.ts', import.meta.url).pathname;
 const eslint = new ESLint({
   cwd: new URL('../../../..', import.meta.url).pathname,
+  overrideConfig: tseslint.configs.disableTypeChecked,
 });
 
 async function counters(code: string): Promise<number[]> {

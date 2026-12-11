@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { startMcp, type RunningMcp } from './mcp.ts';
+import { AGENT_ORIGIN } from './origins.ts';
 import { PageStore } from './pages.ts';
 import { ProjectStore } from './projects.ts';
 import type { MeaningFilter, MeaningSearch } from './semantic.ts';
@@ -282,5 +283,32 @@ describe('MCP project tools', () => {
     });
     expect(pages.list().some((p) => p.title === 'Stray')).toBe(false);
     expect(tasks.list().some((t) => t.title === 'Stray')).toBe(false);
+  });
+});
+
+describe('archive_project', () => {
+  it('archives and restores a project, and lists it as archived', async () => {
+    const { orbit } = twoGames();
+    const heard: unknown[] = [];
+    projects.onChange(({ origin }) => heard.push(origin));
+    const archived = await call('archive_project', { project: 'orbit' });
+    expect(archived).toMatchObject({ isError: false });
+    expect(archived.text).toMatch(/^Archived 🚀 Orbit/);
+    expect(projects.get(orbit.id).archivedAt).not.toBeNull();
+    // Every window hears of it: the agent is none of them.
+    expect(heard).toContain(AGENT_ORIGIN);
+    expect((await call('list_projects')).text).toContain('Orbit (archived)');
+    expect((await call('archive_project', { project: 'Orbit' })).text).toMatch(
+      /already archived/,
+    );
+    const restored = await call('archive_project', {
+      project: orbit.id,
+      archived: false,
+    });
+    expect(restored.text).toMatch(/^Restored 🚀 Orbit/);
+    expect(projects.get(orbit.id).archivedAt).toBeNull();
+    expect(await call('archive_project', { project: 'Nope' })).toMatchObject({
+      isError: true,
+    });
   });
 });

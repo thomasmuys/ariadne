@@ -1,4 +1,8 @@
-import type { CloudHarness, Project } from '@ariadne/contracts';
+import {
+  isArchived,
+  type CloudHarness,
+  type Project,
+} from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { el, keepingFocus } from '../dom.ts';
 import { drawnState, holdRedraws } from '../hold-redraws.ts';
@@ -95,7 +99,7 @@ export function createCloudRunsSetting(
     context.api.call('projects.list').then(
       (projects) => {
         if (mine.stale()) return;
-        last = projects;
+        last = projects.filter((project) => !isArchived(project));
         draw();
       },
       (error: unknown) => {

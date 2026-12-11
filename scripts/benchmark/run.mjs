@@ -179,6 +179,7 @@ if (earlier) {
   console.log(
     `\nCompared with ${comparison.file} (${comparison.since}, ${comparison.commit}):`,
   );
+  for (const caveat of comparison.caveats) console.log(`unlike: ${caveat}`);
   console.log(
     comparison.lines.length
       ? comparison.lines.join('\n')

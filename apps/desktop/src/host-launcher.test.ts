@@ -188,6 +188,8 @@ describe('HostLauncher', { timeout: 30_000 }, () => {
       dataDir: dir,
       hostEntry: hangingHost,
       nodePath: process.execPath,
+      // A hung host never answers: no need to wait the usual five seconds.
+      stopTimeoutMs: 200,
     });
     const { url, token } = await launcher.endpoint();
     const socket = new WebSocket(url, hostSubprotocols(token));

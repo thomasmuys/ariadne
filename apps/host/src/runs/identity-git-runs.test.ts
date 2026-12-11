@@ -19,8 +19,8 @@ import {
 useRunsFixture();
 
 /**
- * A stand-in `gh`, first on PATH before this file's first call (`git.ts`
- * looks it up once per process): `api user` answers the account in the
+ * A stand-in `gh`, first on PATH (`git.ts` looks it up once per PATH):
+ * `api user` answers the account in the
  * `login` file of its `GH_CONFIG_DIR`, `pr create` notes which folder it
  * opened the pull request from.
  */

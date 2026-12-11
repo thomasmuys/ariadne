@@ -39,6 +39,7 @@ function setUp() {
       { id: 'game', name: 'Ember Run', folders: [{ path: '/work/ember' }] },
       { id: 'empty', name: 'Notes', folders: [] },
     ],
+    archivedProjects: [],
     selectedProject: 'game',
     showView,
     commands,

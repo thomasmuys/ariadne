@@ -1,36 +1,16 @@
-import {
-  cpSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import Database from 'better-sqlite3';
 import { forgetSetAsideKeys } from '../backups/restore.ts';
 import { wipeFreePages } from './forget-keys.ts';
-import { MIGRATIONS_FOLDER, openDatabase } from './index.ts';
+import { openDatabase } from './index.ts';
+import { migrationsBefore } from '../test-migrations.ts';
 
 let dir: string;
 
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
-
-/** The migrations as they were before `tag`. */
-function migrationsBefore(tag: string): string {
-  const folder = join(dir, 'drizzle');
-  cpSync(MIGRATIONS_FOLDER, folder, { recursive: true });
-  const journal = join(folder, 'meta', '_journal.json');
-  const parsed = JSON.parse(readFileSync(journal, 'utf8')) as {
-    entries: { tag: string }[];
-  };
-  const at = parsed.entries.findIndex((entry) => entry.tag === tag);
-  parsed.entries = parsed.entries.slice(0, at);
-  writeFileSync(journal, JSON.stringify(parsed));
-  return folder;
-}
 
 const KEY = 'sk-ant-secret-key-9876543210';
 
@@ -39,7 +19,7 @@ describe('the subscriptions-only migration', () => {
     dir = mkdtempSync(join(tmpdir(), 'ariadne-keys-'));
     const file = join(dir, 'workspace.db');
     const old = openDatabase(file, {
-      migrationsFolder: migrationsBefore('0038_no_api_keys'),
+      migrationsFolder: migrationsBefore(dir, '0038_no_api_keys'),
     });
     const sqlite = old.db.$client;
     sqlite
@@ -136,7 +116,7 @@ describe('wiping free pages', () => {
     mkdirSync(join(dir, 'before-restore'));
     const kept = join(dir, 'before-restore', 'workspace-1.sqlite');
     const old = openDatabase(kept, {
-      migrationsFolder: migrationsBefore('0038_no_api_keys'),
+      migrationsFolder: migrationsBefore(dir, '0038_no_api_keys'),
     });
     old.db.$client
       .prepare(

@@ -19,6 +19,7 @@ function project(name: string, folders: string[] = []): Project {
     identityId: null,
     cloudRuns: false,
     codexCloudRuns: false,
+    archivedAt: null,
     createdAt: '2026-12-09T00:00:00.000Z',
     updatedAt: '2026-12-09T00:00:00.000Z',
   };
@@ -89,7 +90,17 @@ function setup(initial: Project[] = [], picked: string[] = []) {
   const view = createProjectsView({
     root,
     api: api as never,
-    projects: () => projects,
+    projects: () => projects.filter((x) => x.archivedAt === null),
+    archived: () => projects.filter((x) => x.archivedAt !== null),
+    // As the window does: the host's answer, then the list.
+    onArchive: async (target, archived) => {
+      projects = projects.map((x) =>
+        x.id === target.id
+          ? { ...x, archivedAt: archived ? '2026-12-11T10:00:00.000Z' : null }
+          : x,
+      );
+      await Promise.resolve();
+    },
     onProject: (changed) => {
       if (!projects.some((x) => x.id === changed.id)) projects.push(changed);
       // As the window's projects list does.
@@ -292,5 +303,51 @@ describe('projects view', () => {
       .querySelector<HTMLButtonElement>('[aria-label="Show only Game"]')!
       .click();
     expect(t.onSelect).toHaveBeenCalledWith(game.id);
+  });
+});
+
+describe('archived projects', () => {
+  it('archives a project to its own list, and restores it with the keyboard nearby', async () => {
+    const t = setup([project('Weave'), project('Loom'), project('Spindle')]);
+    t.view.show();
+    const button = (label: string) =>
+      t.root.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+    const section = t.root.querySelector<HTMLElement>('.archived-section')!;
+    expect(section.hidden).toBe(true);
+
+    button('Archive Loom').click();
+    await t.settle();
+    expect(t.names()).toEqual(['Weave', 'Spindle']);
+    expect(section.hidden).toBe(false);
+    expect(
+      [...section.querySelectorAll('.archived-name')].map((n) => n.textContent),
+    ).toEqual(['Loom']);
+    // The next project's Archive button takes the focus.
+    expect(document.activeElement).toBe(button('Archive Spindle'));
+
+    button('Open Loom').click();
+    expect(t.onSelect).toHaveBeenCalledWith(expect.stringMatching(/-/));
+
+    button('Restore Loom').click();
+    await t.settle();
+    expect(t.names()).toEqual(['Weave', 'Loom', 'Spindle']);
+    expect(section.hidden).toBe(true);
+    // The last archived one went: the restored project's name has the focus.
+    expect((document.activeElement as HTMLInputElement | null)?.value).toBe(
+      'Loom',
+    );
+  });
+
+  it('says so when every project is archived', async () => {
+    const t = setup([project('Weave')]);
+    t.view.show();
+    t.root
+      .querySelector<HTMLButtonElement>('[aria-label="Archive Weave"]')!
+      .click();
+    await t.settle();
+    expect(t.root.textContent).toContain('Every project is archived');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(
+      'New project name',
+    );
   });
 });

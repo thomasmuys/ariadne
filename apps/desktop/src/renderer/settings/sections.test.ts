@@ -97,6 +97,7 @@ describe('Agents', () => {
                 name: 'Game',
                 cloudRuns: true,
                 codexCloudRuns: false,
+                archivedAt: null,
               },
             ],
       ),

@@ -158,7 +158,10 @@ export function create(
     env: claudeEnv({ PATH: '/bin', ANTHROPIC_API_KEY: 'sk-secret' }),
     // A test's own identities win; the default one finds the same connections.
     identities: new IdentityStore({ db: database.db, connections }),
+    // The stand-ins never linger: waits sized for real agents only slow tests.
+    shutdownWaitMs: 100,
     ...extra,
+    cloud: { afterLinkMs: 0, ...extra.cloud },
     connections,
   });
   return service;
