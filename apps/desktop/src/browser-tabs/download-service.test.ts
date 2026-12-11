@@ -399,6 +399,22 @@ describe('DownloadService', () => {
       ]);
     });
 
+    it('lets a file being written finish: Cancel comes too late', async () => {
+      let written!: () => void;
+      const t = setUp({
+        writeFile: () => new Promise<void>((resolve) => (written = resolve)),
+      });
+      const saving = t.service.save('a.pdf', () =>
+        Promise.resolve(new Uint8Array(2)),
+      );
+      await vi.waitFor(() => expect(written).toBeTypeOf('function'));
+      await t.service.act({ type: 'cancel', id: t.last().downloads[0]!.id });
+      expect(t.last().downloads[0]).toMatchObject({ status: 'progressing' });
+      written();
+      await saving;
+      expect(t.last().downloads[0]).toMatchObject({ status: 'done' });
+    });
+
     it('says when the file could not be made or written', async () => {
       const t = setUp({
         writeFile: () => Promise.reject(new Error('disk full')),
@@ -419,7 +435,7 @@ describe('DownloadService', () => {
         expect.objectContaining({
           name: 'a.pdf',
           status: 'failed',
-          error: 'Could not save a.pdf.',
+          error: 'Could not save a.pdf. The page took too long.',
         }),
       ]);
     });

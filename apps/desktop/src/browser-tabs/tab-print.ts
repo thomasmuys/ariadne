@@ -75,3 +75,29 @@ export function savePageAsPdf(
     return pdf;
   });
 }
+
+export interface PdfSaverOptions {
+  /** Whether a page is in one of the user's own tabs, not an agent's. */
+  isUsersTab(contents: WebContents): boolean;
+  save: SaveFile;
+  /** The computer's country (`app.getLocaleCountryCode`), for the paper. */
+  country(): string;
+}
+
+/**
+ * Save as PDF for the user's tabs: agents' tabs may not download, a PDF
+ * included. A tab saves one PDF at a time, since Chromium refuses a second
+ * print job on a page while one runs.
+ */
+export function pdfSaver(
+  options: PdfSaverOptions,
+): (contents: WebContents) => void {
+  const saving = new WeakSet<WebContents>();
+  return (contents) => {
+    if (saving.has(contents) || !options.isUsersTab(contents)) return;
+    saving.add(contents);
+    savePageAsPdf(contents, options.save, options.country())
+      .catch((error: unknown) => console.warn('Could not save the PDF', error))
+      .finally(() => saving.delete(contents));
+  };
+}

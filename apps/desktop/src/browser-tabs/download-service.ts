@@ -55,7 +55,10 @@ export interface DownloadServiceOptions {
   /** Opens a file in its app; resolves to an error message or ''. */
   openPath(path: string): Promise<string>;
   showItemInFolder(path: string): void;
-  /** Writes a file the app made (a page saved as PDF); throws when it can't. */
+  /**
+   * Writes a new file the app made (a page saved as PDF), never over another;
+   * throws when it can't, leaving no part of it behind.
+   */
   writeFile(path: string, data: Uint8Array): Promise<void>;
   /** Sends the list to every window. */
   broadcast(state: DownloadsState): void;
@@ -67,6 +70,8 @@ interface Entry {
   /** The page's download; none for a file the app writes itself. */
   item?: DownloadItemLike | undefined;
   path: string;
+  /** A file the app made is being written: too late to cancel. */
+  writing?: boolean;
 }
 
 const STOPPED =
@@ -135,18 +140,27 @@ export class DownloadService {
   async save(name: string, make: () => Promise<Uint8Array>): Promise<void> {
     const entry = this.#place(name, 0);
     if (!entry) return;
+    const { download } = entry;
     try {
-      const data = await make();
-      if (entry.download.status !== 'progressing') return;
-      await this.#options.writeFile(entry.path, data);
-      entry.download.received = data.byteLength;
-      entry.download.total = data.byteLength;
-      // Cancelled while writing: the file is there, so it counts as saved.
+      const data = await make().catch((error: unknown) => {
+        const why = error instanceof Error ? ` ${error.message}` : '';
+        throw new Error(`Could not save ${download.name}.${why}`);
+      });
+      if (download.status !== 'progressing') return;
+      entry.writing = true;
+      await this.#options.writeFile(entry.path, data).catch(() => {
+        throw new Error(`Could not save ${download.name}.`);
+      });
+      download.received = data.byteLength;
+      download.total = data.byteLength;
       this.#finish(entry, 'done');
-    } catch {
-      if (entry.download.status !== 'progressing') return;
-      this.#finish(entry, 'failed', `Could not save ${entry.download.name}.`);
+    } catch (error) {
+      // Cancelled or removed meanwhile: nothing more to say.
+      if (download.status === 'progressing') {
+        this.#finish(entry, 'failed', (error as Error).message);
+      }
     } finally {
+      entry.writing = false;
       this.#pending.delete(entry.path);
     }
   }
@@ -247,7 +261,7 @@ export class DownloadService {
 
   /** Stops a file on its way; one the app is making is never written. */
   #cancel(entry: Entry): void {
-    if (!isActive(entry.download)) return;
+    if (!isActive(entry.download) || entry.writing) return;
     if (entry.item) entry.item.cancel();
     else this.#finish(entry, 'cancelled');
   }

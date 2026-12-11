@@ -1,8 +1,8 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { DownloadFolderStore } from './download-folder.ts';
+import { DownloadFolderStore, writeNewFile } from './download-folder.ts';
 
 let folder: string | undefined;
 afterEach(() => {
@@ -56,5 +56,16 @@ describe('DownloadFolderStore', () => {
     const store = new DownloadFolderStore(file(), () => SYSTEM);
     expect(() => store.set('Downloads')).toThrow(/folder/);
     expect(store.get().defaultFolder).toBe(true);
+  });
+});
+
+describe('writeNewFile', () => {
+  it('writes a new file and never replaces one', async () => {
+    folder = mkdtempSync(join(tmpdir(), 'downloads-'));
+    const path = join(folder, 'a.pdf');
+    await writeNewFile(path, new Uint8Array([1, 2]));
+    expect([...readFileSync(path)]).toEqual([1, 2]);
+    await expect(writeNewFile(path, new Uint8Array([3]))).rejects.toThrow();
+    expect([...readFileSync(path)]).toEqual([1, 2]);
   });
 });

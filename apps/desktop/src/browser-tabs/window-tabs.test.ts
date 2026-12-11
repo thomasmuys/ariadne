@@ -627,6 +627,9 @@ describe('WindowTabs', () => {
       expect(t.key(page, 'p', t.command)).toBe(true);
       expect(t.key(t.windowContents, 'p', t.command)).toBe(true);
       expect(page.menuCalls).toEqual(['print:true', 'print:true']);
+      // Held down, it prints once.
+      t.key(page, 'p', { ...t.command, isAutoRepeat: true });
+      expect(page.menuCalls).toHaveLength(2);
       t.tabs.act({ type: 'layout', shown: false });
       expect(t.key(t.windowContents, 'p', t.command)).toBe(false);
       expect(page.menuCalls).toHaveLength(2);

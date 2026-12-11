@@ -56,7 +56,7 @@ Every menu ends with **Inspect**, which opens the developer tools on what you cl
 ## Print and save as PDF
 
 - **Ctrl+P** (⌘P on a Mac), or **Print…** in the [right-click menu](#right-click-menu), opens your computer's print dialog for the page. Pick a printer there, or **Microsoft Print to PDF** on Windows.
-- **Save as PDF** in the right-click menu saves the page as a PDF straight to your [downloads](#downloads) folder, named after the page's title, on A4 paper (Letter in the US and Canada). It shows in **Downloads** like any other file, so **Open** and **Show in folder** work on it.
+- **Save as PDF** in the right-click menu saves the page as a PDF straight to your [downloads](#downloads) folder, named after the page's title, on A4 paper (Letter where that is the usual paper, such as the US and Canada). It shows in **Downloads** like any other file, so **Open** and **Show in folder** work on it.
 
 ## Profiles
 

@@ -4,6 +4,7 @@ import { FakeContents } from './test-fixtures/fake-page.ts';
 import {
   PDF_TIMEOUT_MS,
   pdfName,
+  pdfSaver,
   pdfPageSize,
   printPage,
   savePageAsPdf,
@@ -114,5 +115,32 @@ describe('savePageAsPdf', () => {
     await vi.advanceTimersByTimeAsync(PDF_TIMEOUT_MS);
     await saving;
     expect(saved[1]?.error).toEqual(new Error('The page took too long.'));
+  });
+});
+
+describe('pdfSaver', () => {
+  it('saves only the user’s tabs, one PDF at a time per tab', async () => {
+    const page = new FakeContents();
+    page.title = 'Notes';
+    const agents = new FakeContents();
+    const names: string[] = [];
+    let done!: () => void;
+    const savePdf = pdfSaver({
+      isUsersTab: (contents) => contents !== asContents(agents),
+      save: (name) => {
+        names.push(name);
+        return new Promise((resolve) => (done = resolve));
+      },
+      country: () => 'BE',
+    });
+    savePdf(asContents(agents));
+    savePdf(asContents(page));
+    savePdf(asContents(page));
+    expect(names).toEqual(['Notes.pdf']);
+    done();
+    await vi.waitFor(() => {
+      savePdf(asContents(page));
+      expect(names).toEqual(['Notes.pdf', 'Notes.pdf']);
+    });
   });
 });
