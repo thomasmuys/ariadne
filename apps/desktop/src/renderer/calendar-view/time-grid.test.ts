@@ -42,6 +42,7 @@ function at(title: string, from: string, to: string): DayEvent {
     title,
     location: '',
     attendees: [],
+    callUrl: null,
     notePageId: null,
     allDay: false,
     start: instant(from),

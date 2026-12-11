@@ -58,8 +58,13 @@ export interface TaskFieldChange {
  */
 export interface TasksContext {
   readonly root: HTMLElement;
-  readonly api: Pick<AriadneBridge, 'call' | 'onHostEvent' | 'openWebLink'>;
+  readonly api: Pick<
+    AriadneBridge,
+    'call' | 'onHostEvent' | 'openWebLink' | 'openExternal'
+  >;
   readonly onError: (error: unknown) => void;
+  /** Opens a page: an event's meeting note, or one that mentions a task. */
+  readonly openPage: (id: string) => void;
   readonly storage: Pick<Storage, 'getItem' | 'setItem'>;
   /** Today as `YYYY-MM-DD`. */
   readonly today: () => string;

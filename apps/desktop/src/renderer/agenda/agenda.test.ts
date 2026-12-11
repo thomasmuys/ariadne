@@ -41,6 +41,7 @@ const event = (
   allDay: !start.includes('T'),
   start,
   end,
+  callUrl: null,
   notePageId: null,
 });
 

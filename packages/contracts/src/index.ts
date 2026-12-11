@@ -62,6 +62,7 @@ export * from './browser-history.ts';
 export * from './top-sites.ts';
 export * from './browser-profile.ts';
 export * from './calendars.ts';
+export * from './calendar-calls.ts';
 export * from './capture.ts';
 export * from './colors.ts';
 export * from './clips.ts';

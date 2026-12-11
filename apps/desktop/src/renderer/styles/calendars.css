@@ -48,7 +48,7 @@
 
 /* An event: read-only, so flat and without the task's border. */
 .calendar-event {
-  display: -webkit-box;
+  display: block;
   padding: 1px var(--space-2);
   overflow: hidden;
   border-left: 3px solid var(--color-fg);
@@ -58,11 +58,16 @@
   font-size: var(--text-sm);
   line-height: 1.35;
   overflow-wrap: break-word;
+}
+
+/* At most two lines; the details have the rest. */
+.calendar-event > .event-open {
+  display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
 
-.calendar-grid[data-mode='week'] .calendar-event {
+.calendar-grid[data-mode='week'] .calendar-event > .event-open {
   display: block;
 }
 

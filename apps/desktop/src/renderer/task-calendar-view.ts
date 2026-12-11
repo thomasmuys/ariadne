@@ -42,9 +42,9 @@ export interface TaskCalendar {
   endStrayDrag(): void;
   /** Draws the calendar, or empties it when another layout shows. */
   render(): void;
-  /** The dialog that manages calendar subscriptions, for the view to place. */
-  readonly dialog: HTMLElement;
-  /** Closes the calendars dialog and stops following calendar changes. */
+  /** The dialogs of calendars and events, for the view to place. */
+  readonly dialogs: readonly HTMLElement[];
+  /** Closes the calendar dialogs and stops following calendar changes. */
   close(): void;
 }
 
@@ -111,10 +111,12 @@ export function createTaskCalendar(
     api: context.api,
     onError: context.onError,
     changed: () => context.render(),
+    openPage: (id) => context.openPage(id),
   });
   const element = document.createElement('div');
   element.className = 'task-calendar';
   element.append(head.element, layer.legend, hint, body);
+  layer.follow(body);
 
   const drag = createTaskDrag(root, () => {
     for (const target of root.querySelectorAll('.drop-target')) {
@@ -171,7 +173,7 @@ export function createTaskCalendar(
       return drag.id;
     },
     endStrayDrag: () => drag.endStray(),
-    dialog: layer.dialog,
+    dialogs: layer.dialogs,
     close: () => layer.close(),
     render() {
       element.hidden = context.layout !== 'calendar';

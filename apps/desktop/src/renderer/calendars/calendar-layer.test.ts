@@ -24,6 +24,7 @@ const allDay = (title: string, start: string, end: string): CalendarEvent => ({
   title,
   location: '',
   attendees: [],
+  callUrl: null,
   notePageId: null,
   allDay: true,
   start,

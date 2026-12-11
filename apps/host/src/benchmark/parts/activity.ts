@@ -166,6 +166,10 @@ function seedCalendar({ db, sizes, now }: ActivityInput): void {
         title: `${wordAt(at)} review`,
         location: '',
         attendees: [`Person ${at % 9}`],
+        description: `Agenda for the ${wordAt(at)} review.`,
+        organizer: `Person ${at % 7}`,
+        callUrl:
+          at % 2 ? `https://meet.google.com/abc-defg-h${at % 10}j` : null,
         allDay: false,
         start: start.toISOString(),
         end: new Date(start.getTime() + 45 * MINUTE).toISOString(),

@@ -41,12 +41,17 @@ const DAY_START_MINUTES = 8 * 60;
 
 export interface CalendarViewOptions {
   root: HTMLElement;
-  api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
+  api: Pick<
+    AriadneBridge,
+    'call' | 'onHostEvent' | 'openExternal' | 'openWebLink'
+  >;
   /** Every task, as the window last loaded them. */
   tasks(): readonly Task[];
   /** The project the sidebar shows, whose tasks the calendar shows. */
   project(): string | undefined;
   openTask(id: string): void;
+  /** Opens a page: an event's meeting note. */
+  openPage(id: string): void;
   /** Takes a task the host saved into the window's task list. */
   takeTask(task: Task): void;
   loadTasks(): Promise<void>;
@@ -104,6 +109,7 @@ export function createCalendarView(options: CalendarViewOptions): CalendarView {
     api,
     onError: options.onError,
     changed: render,
+    openPage: (id) => options.openPage(id),
   });
   const frame = createFrame(root, head.element, layer);
   const timeView = createTimeView();
@@ -258,8 +264,9 @@ function createFrame(
     hint,
     announcer,
     body,
-    layer.dialog,
+    ...layer.dialogs,
   );
+  layer.follow(body);
   return {
     title: view.title,
     body,

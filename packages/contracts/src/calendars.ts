@@ -3,6 +3,7 @@ import { NoParams } from './no-params.ts';
 import { LabelColor } from './colors.ts';
 import { Page, PageId } from './pages.ts';
 import { addDays } from './task-repeat.ts';
+import { MAX_CALL_URL } from './calendar-calls.ts';
 
 export const CalendarId = z.uuid();
 export type CalendarId = z.infer<typeof CalendarId>;
@@ -75,10 +76,30 @@ export const CalendarEvent = z.object({
   allDay: z.boolean(),
   start: z.union([z.iso.date(), z.iso.datetime()]),
   end: z.union([z.iso.date(), z.iso.datetime()]),
+  /**
+   * Its Teams, Meet, Zoom or Webex link (`findCallLink`), which Join opens;
+   * null when it has none.
+   */
+  callUrl: z.string().max(MAX_CALL_URL).nullable(),
   /** The meeting note made for it, while that page is not in the trash. */
   notePageId: PageId.nullable(),
 });
 export type CalendarEvent = z.infer<typeof CalendarEvent>;
+
+/** The most characters of an event's description that are kept. */
+export const MAX_EVENT_DESCRIPTION = 8000;
+
+/**
+ * An event with what only its details show: the description as plain text
+ * (HTML from the feed turned into text, links kept as addresses) and who
+ * organises it.
+ */
+export const CalendarEventDetails = CalendarEvent.extend({
+  description: z.string().max(MAX_EVENT_DESCRIPTION),
+  /** The organiser's name, or else address; empty when the feed has none. */
+  organizer: z.string().max(200),
+});
+export type CalendarEventDetails = z.infer<typeof CalendarEventDetails>;
 
 export const CalendarMethods = {
   /** Every calendar, in the order they were added. */
@@ -127,6 +148,17 @@ export const CalendarMethods = {
         `Ask for at most ${MAX_EVENT_DAYS} days, from before to.`,
       ),
     result: z.array(CalendarEvent),
+  },
+  /**
+   * One event occurrence with its description and organiser, or null once a
+   * fetch dropped it.
+   */
+  'calendars.event': {
+    params: z.object({
+      calendarId: CalendarId,
+      eventId: z.string().max(2000),
+    }),
+    result: CalendarEventDetails.nullable(),
   },
   /**
    * The event's meeting note: the page made for it before, or a new one

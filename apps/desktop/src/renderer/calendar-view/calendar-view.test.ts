@@ -37,6 +37,7 @@ const event = (
   allDay: !start.includes('T'),
   start,
   end,
+  callUrl: null,
   notePageId: null,
   ...fields,
 });
@@ -75,6 +76,13 @@ function setup({
       return Promise.resolve(calendars);
     }
     if (method === 'calendars.events') return Promise.resolve(events);
+    if (method === 'calendars.event') {
+      const { eventId } = params as { eventId: string };
+      const found = events.find((e) => e.id === eventId);
+      return Promise.resolve(
+        found && { ...found, description: '', organizer: '' },
+      );
+    }
     if (method === 'tasks.setFields') {
       if (refuseMoves) return Promise.reject(new Error('No such task.'));
       const { id, dueDate } = params as { id: string; dueDate: string };
@@ -97,6 +105,7 @@ function setup({
     tasks: () => list,
     project: () => project,
     openTask,
+    openPage: () => {},
     takeTask: (saved) => {
       list = list.map((t) => (t.id === saved.id ? saved : t));
     },
@@ -191,6 +200,39 @@ describe('the Calendar view', () => {
     expect(chip.style.gridColumn).toBe('4 / 5');
     expect(t.texts('.calendar-view-task-title')).toEqual(['Send invoice']);
     expect(t.errors).toEqual([]);
+  });
+
+  it('opens an event from the grid, the all-day row and the month', async () => {
+    const t = setup({
+      events: [
+        event('Review', at(10, 9), at(10, 11)),
+        event('Offsite', '2026-12-08', '2026-12-10'),
+      ],
+    });
+    t.view.show();
+    await flush();
+    const dialog = t.root.querySelector<HTMLElement>(
+      '.event-details-backdrop',
+    )!;
+    const title = () => dialog.querySelector('.dialog-title')?.textContent;
+    t.column(TODAY).querySelector<HTMLButtonElement>('.event-open')!.click();
+    expect(dialog.hidden).toBe(false);
+    expect(title()).toBe('Review');
+    t.view.hide();
+    expect(dialog.hidden).toBe(true);
+    t.view.show();
+    await flush();
+    t.root
+      .querySelector<HTMLButtonElement>('.time-all-day-event .event-open')!
+      .click();
+    expect(title()).toBe('Offsite');
+    dialog.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    t.view.showRange('month');
+    await flush();
+    t.root.querySelector<HTMLButtonElement>('.month-day .event-open')!.click();
+    expect(dialog.hidden).toBe(false);
   });
 
   it('turns with the arrows, goes back with T, and switches range with D, W and M', async () => {

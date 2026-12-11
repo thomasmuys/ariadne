@@ -7,7 +7,10 @@ import type { TaskTrashOptions } from './task-delete-undo.ts';
 /** What the task view needs from the window it lives in. */
 export interface TasksViewOptions {
   root: HTMLElement;
-  api: Pick<AriadneBridge, 'call' | 'onHostEvent' | 'openWebLink'>;
+  api: Pick<
+    AriadneBridge,
+    'call' | 'onHostEvent' | 'openWebLink' | 'openExternal'
+  >;
   onError: (error: unknown) => void;
   /** Shows a task's description, or a comment on it, in an editor. */
   mountEditor: MountEditor;

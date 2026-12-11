@@ -117,6 +117,7 @@ export function createTasksView({
     root,
     api,
     onError,
+    openPage,
     storage,
     today,
     projects,
@@ -252,7 +253,7 @@ export function createTasksView({
     confirm.element,
     sprints.element,
     fieldsDialog.element,
-    calendar.dialog,
+    ...calendar.dialogs,
     keys.element,
   );
 

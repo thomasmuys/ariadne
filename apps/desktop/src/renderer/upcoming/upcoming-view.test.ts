@@ -35,6 +35,7 @@ const event = (title: string, start: string, end: string): CalendarEvent => ({
   allDay: !start.includes('T'),
   start,
   end,
+  callUrl: null,
   notePageId: null,
 });
 
@@ -78,6 +79,12 @@ function setup({
       return Promise.resolve(calendars);
     }
     if (method === 'calendars.events') return Promise.resolve(events);
+    if (method === 'calendars.event') {
+      const found = events[0];
+      return Promise.resolve(
+        found && { ...found, description: 'Notes', organizer: '' },
+      );
+    }
     if (method === 'tasks.setFields') {
       const { id, dueDate } = params as { id: string; dueDate: string };
       return Promise.resolve({ ...list.find((t) => t.id === id)!, dueDate });
@@ -103,6 +110,7 @@ function setup({
     project: () => shownProject,
     projects: () => [game],
     openTask,
+    openPage: () => {},
     takeTasks: (changed) => {
       take(changed);
       view.render();
@@ -287,6 +295,35 @@ describe('Upcoming view', () => {
       new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
     );
     expect(document.activeElement?.textContent).toContain('Second');
+  });
+
+  it('moves on to events with Up and Down, and opens one', async () => {
+    const page = setup({
+      tasks: [due('First', '2026-12-11')],
+      events: [
+        event('Sync', '2026-12-11T15:00:00.000Z', '2026-12-11T16:00:00.000Z'),
+      ],
+    });
+    page.view.show();
+    await flush();
+    const first = page
+      .row('First')
+      .querySelector<HTMLElement>('.upcoming-open')!;
+    first.focus();
+    // Events come before the day's tasks.
+    first.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }),
+    );
+    const sync = document.activeElement as HTMLButtonElement;
+    expect(sync.classList.contains('event-open')).toBe(true);
+    sync.click();
+    const dialog = page.root.querySelector<HTMLElement>(
+      '.event-details-backdrop',
+    )!;
+    expect(dialog.hidden).toBe(false);
+    expect(dialog.querySelector('.dialog-title')?.textContent).toBe('Sync');
+    page.view.hide();
+    expect(dialog.hidden).toBe(true);
   });
 
   it('says it is loading, then that nothing is due', async () => {
