@@ -34,6 +34,7 @@ const running = (version = 1): BrowserExtensionsState => ({
     personal: [
       {
         folder: '/bw',
+        store: false,
         name: 'Bitwarden',
         version: '1',
         on: true,
@@ -43,6 +44,7 @@ const running = (version = 1): BrowserExtensionsState => ({
     'p-work': [
       {
         folder: '/bw',
+        store: false,
         name: 'Bitwarden',
         version: '1',
         on: false,
