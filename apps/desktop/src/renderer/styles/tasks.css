@@ -19,8 +19,6 @@ main[data-view='tasks'] > #empty {
   font-size: 13px;
   font-weight: 600;
   color: var(--text-2);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .task-status ul {
@@ -128,8 +126,6 @@ button.task-open:focus-visible {
   font-size: 13px;
   font-weight: 600;
   color: var(--text-2);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .task-description .page-editor {
@@ -212,8 +208,6 @@ button.task-open:focus-visible {
   font-size: 13px;
   font-weight: 600;
   color: var(--text-2);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .task-column ul {

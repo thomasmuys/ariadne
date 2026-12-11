@@ -9,12 +9,15 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
+  readFileSync,
+  readdirSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { buildGuide } from './src/help/build-guide.ts';
+import { DEFAULT_THEME, themeCss } from './src/theme-palette.ts';
 
 const out = 'out';
 
@@ -260,9 +263,35 @@ if (packaging) {
 await Promise.all(builds);
 rmSync(`${out}/host-stubs`, { recursive: true, force: true });
 
-for (const file of ['index.html', 'capture.html', 'theme.css']) {
+for (const file of ['index.html', 'capture.html']) {
   copyFileSync(`src/renderer/${file}`, `${out}/${file}`);
 }
+// The tokens, then the colour roles generated from the default theme.
+writeFileSync(
+  `${out}/theme.css`,
+  `${readFileSync('src/renderer/theme.css', 'utf8')}\n${themeCss(DEFAULT_THEME)}`,
+);
+// Inter, from the app's own files (no network, CSP font-src 'self'): every
+// script's subset with the optical size axis, so large sizes draw as Inter
+// Display. Each window links fonts.css before theme.css.
+const inter = packageRoot(
+  createRequire(import.meta.url),
+  '@fontsource-variable/inter',
+);
+mkdirSync(`${out}/fonts`, { recursive: true });
+for (const file of readdirSync(join(inter, 'files'))) {
+  if (file.endsWith('-opsz-normal.woff2'))
+    copyFileSync(join(inter, 'files', file), `${out}/fonts/${file}`);
+}
+copyFileSync(join(inter, 'LICENSE'), `${out}/fonts/LICENSE-Inter.txt`);
+writeFileSync(
+  `${out}/fonts.css`,
+  readFileSync(join(inter, 'opsz.css'), 'utf8')
+    .replaceAll('url(./files/', 'url(fonts/')
+    // A local file loads at once: draw nothing until it has, rather than
+    // flash the fallback font.
+    .replaceAll('font-display: swap', 'font-display: block'),
+);
 // The user guide, for Help: the same pages GitHub Pages publishes, as the
 // allow-listed tree main serves to windows (src/help/).
 writeFileSync(

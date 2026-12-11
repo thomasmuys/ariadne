@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { isThemeSource, windowBackground } from './theme.ts';
+import { DEFAULT_THEME, themeColours } from './theme-palette.ts';
 import { ThemeStore } from './theme-store.ts';
 
 const dirs: string[] = [];
@@ -52,21 +53,16 @@ describe('isThemeSource', () => {
 });
 
 describe('windowBackground', () => {
-  // The window paints this before the stylesheet: it must match the tokens.
-  const css = readFileSync(
-    join(import.meta.dirname, 'renderer', 'theme.css'),
-    'utf8',
-  );
-  const darkStart = css.indexOf('@media (prefers-color-scheme: dark)');
-  const token = (name: string, dark: boolean) => {
-    const part = dark ? css.slice(darkStart) : css.slice(0, darkStart);
-    return new RegExp(`--${name}: (#[0-9a-f]{6});`).exec(part)?.[1];
-  };
-
+  // The window paints this before the stylesheet: it must match the roles.
   it('matches the canvas and surface of each theme', () => {
-    for (const dark of [false, true]) {
-      expect(windowBackground('main', dark)).toBe(token('canvas', dark));
-      expect(windowBackground('capture', dark)).toBe(token('surface', dark));
+    for (const scheme of ['light', 'dark'] as const) {
+      const colours = themeColours(DEFAULT_THEME, scheme);
+      const dark = scheme === 'dark';
+      expect(windowBackground('main', dark)).toBe(colours.canvas);
+      expect(windowBackground('capture', dark)).toBe(colours.surface);
     }
+    expect(windowBackground('main', true)).not.toBe(
+      windowBackground('main', false),
+    );
   });
 });

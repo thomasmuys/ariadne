@@ -11,7 +11,7 @@ Search opens on two short lists, so you can often press Enter right away:
 
 Use ↑ and ↓ to move and Enter to open or run. Start typing to search instead.
 
-![Search opened over a page, before anything is typed: a task and a page under Recent, then Ask the assistant about this page, New task, Open Today and New page under Suggested](/shots/search-start.png)
+![Search opened over a page, before anything is typed: Ask the assistant about this page, New task, Open Today and New page under Suggested](/shots/search-start.png)
 
 ## Search
 

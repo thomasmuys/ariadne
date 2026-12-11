@@ -161,10 +161,8 @@ button.browser-tab-title[aria-busy='true'] {
 /* A section label (docs/design.md, Components). */
 .browser-profile-label {
   margin: var(--space-1) var(--space-2) 0;
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--text-2);
 }
 
@@ -297,10 +295,8 @@ button.browser-profile-open[aria-current='true'] {
 /* A section label (docs/design.md, Components). */
 .browser-download-label {
   margin: var(--space-1) var(--space-2) 0;
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--text-2);
 }
 
@@ -535,10 +531,8 @@ button.browser-profile-open[aria-current='true'] {
 
 /* A section label (docs/design.md, Components). */
 .clip-label {
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--text-2);
 }
 

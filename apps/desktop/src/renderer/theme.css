@@ -1,25 +1,30 @@
 /*
- * Colour tokens for every window (styles/, capture.css), and the theme's
- * colours for native fields. Light follows docs/design/VISUAL-BASELINE.md.
- * Dark uses neutral greys (no green tint): body text above 13:1 and secondary
- * text above 7:1 on the canvas, surface and selection. Green is the accent only.
- * The main process picks the scheme (`nativeTheme.themeSource`): Light, Dark
- * or Follow system. Every colour in the app comes from here.
+ * Tokens for every window (styles/, capture.css): scales, fonts and motion
+ * here, and the colour roles, which the build appends from theme-palette.ts
+ * (base, accent and contrast, for light and dark). The main process picks
+ * the scheme (`nativeTheme.themeSource`): Light, Dark or Follow system.
+ * Every colour in the app comes from those roles; never write one here.
  */
-/* Scales: type, spacing, radii, elevation and sizes (docs/design.md). */
+/* Scales: type, spacing, radii, elevation, motion and sizes (docs/design.md). */
 :root {
-  --font-ui: 'Segoe UI', system-ui, sans-serif;
+  /* Inter is bundled (fonts.css, written by build.mjs), so every machine has
+     it; at display sizes its optical size is Inter Display. */
+  --font-ui: 'Inter Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-display: var(--font-ui);
   --font-writing: Georgia, serif;
   --font-mono: ui-monospace, Consolas, 'Cascadia Mono', monospace;
 
   --text-xs: 11px;
   --text-sm: 12px;
-  --text-base: 14px;
-  --text-md: 16px;
-  --text-lg: 20px;
-  --text-xl: 24px;
+  --text-base: 13px;
+  --text-md: 15px;
+  --text-lg: 18px;
+  --text-xl: 20px;
   --text-display: 32px;
+  /* A page keeps its reading sizes, whatever the interface's scale. */
   --writing-size: 18px;
+  --writing-h1: 24px;
+  --writing-h2: 20px;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -38,7 +43,12 @@
   --elevation-2: 0 4px 16px var(--shadow-soft);
   --elevation-3: 0 12px 32px var(--shadow);
 
-  --control-height: 30px;
+  /* Motion: quick, and none at all when the system asks for less. */
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --duration-fast: 120ms;
+  --duration: 180ms;
+
+  --control-height: 28px;
   --control-height-sm: 24px;
   --sidebar-width: 240px;
   /* The project rail on the window's left edge, and its square tiles. */
@@ -51,179 +61,10 @@
   --view-full: 1200px;
 }
 
-:root {
-  color-scheme: light;
-
-  /* Shell */
-  --canvas: #f7f7f2;
-  --surface: #ffffff;
-  --text: #26342b;
-  --text-2: #536258;
-  --accent: #285c49;
-  --on-accent: #ffffff;
-  --selected: #e5eee6;
-  --border: #d9ddd5;
-  --field-border: #848d86;
-  --hover: rgb(0 0 0 / 4%);
-  --hover-strong: rgb(0 0 0 / 6%);
-  --cell-selected: rgb(40 92 73 / 12%);
-
-  /* Depth: popover shadows and the dimmed window behind dialogs. */
-  --shadow: rgb(38 52 43 / 18%);
-  --shadow-soft: rgb(0 0 0 / 12%);
-  --backdrop: rgb(38 52 43 / 20%);
-
-  /* Status */
-  --danger: #a33b2b;
-  --danger-bg: #fbeeec;
-  --danger-strong: #7d2c20;
-  --status-ok: #2e9d5b;
-  --status-pending: #d99a1e;
-  --status-off: #9a9a9a;
-  --priority-medium: #7a5a00;
-  --priority-high: #a3470f;
-  --epic: #55307f;
-  --epic-bg: #ece4f7;
-  /* What's new: the kinds of change */
-  --kind-new: #4b44b0;
-  --kind-new-bg: #ebeafb;
-  --kind-improved: #1b5ea8;
-  --kind-improved-bg: #e2edfa;
-  --kind-fixed: #1d7041;
-  --kind-fixed-bg: #e0f2e7;
-
-  /* Comments: the highlighted passage */
-  --highlight: #fbefc4;
-  --highlight-strong: #f6dd85;
-  --highlight-border: #e3c35a;
-  /* Text marked with the toolbar's Highlight, apart from comments */
-  --text-highlight: #f9d9e8;
-  /* Find in a page: every match, and the current one */
-  --find-match: #d3e6f5;
-  --find-match-active: #f7c27a;
-
-  /* Code blocks */
-  --code-comment: #536258;
-  --code-keyword: #7a3e9d;
-  --code-string: #2f6f3e;
-  --code-number: #a3531c;
-  --code-title: #1f5f8b;
-  --code-attr: #8a5a00;
-
-  /* Callouts */
-  --callout-note: #3d6f9e;
-  --callout-note-bg: #eaf1f8;
-  --callout-tip: #2f7a4a;
-  --callout-tip-bg: #e8f3ea;
-  --callout-important: #7a3e9d;
-  --callout-important-bg: #f2eaf6;
-  --callout-warning: #a86b00;
-  --callout-warning-bg: #fbf2df;
-  --callout-caution: #a33b2b;
-  --callout-caution-bg: #f9e7e3;
-
-  /* Task labels */
-  --label-fg: #26342b;
-  --label-bg: #ecece6;
-  --label-red-fg: #7c2419;
-  --label-red-bg: #f9dcd8;
-  --label-orange-fg: #7a3d08;
-  --label-orange-bg: #fbe3cc;
-  --label-yellow-fg: #5f4a00;
-  --label-yellow-bg: #f8edbd;
-  --label-green-fg: #24562a;
-  --label-green-bg: #dcefd9;
-  --label-teal-fg: #155a52;
-  --label-teal-bg: #d4eeea;
-  --label-blue-fg: #1f4579;
-  --label-blue-bg: #dbe6f7;
-  --label-purple-fg: #4b2d7a;
-  --label-purple-bg: #e7def5;
-  --label-pink-fg: #7a2453;
-  --label-pink-bg: #f7dcea;
-}
-
-@media (prefers-color-scheme: dark) {
+@media (prefers-reduced-motion: reduce) {
   :root {
-    color-scheme: dark;
-
-    --canvas: #18181a;
-    --surface: #1f1f22;
-    --text: #ececef;
-    --text-2: #bcbcc3;
-    --accent: #9fc6b4;
-    --on-accent: #14201b;
-    --selected: #2e2e33;
-    --border: #3d3d43;
-    --field-border: #70707a;
-    --hover: rgb(255 255 255 / 6%);
-    --hover-strong: rgb(255 255 255 / 9%);
-    --cell-selected: rgb(159 198 180 / 16%);
-
-    --shadow: rgb(0 0 0 / 50%);
-    --shadow-soft: rgb(0 0 0 / 40%);
-    --backdrop: rgb(0 0 0 / 45%);
-
-    --danger: #f28b7b;
-    --danger-bg: #3a221e;
-    --danger-strong: #ffb8ac;
-    --status-ok: #4cc283;
-    --status-pending: #e0a83a;
-    --status-off: #85858c;
-    --priority-medium: #e2c15e;
-    --priority-high: #f2a46e;
-    --epic: #cbaaf0;
-    --epic-bg: #33284a;
-    --kind-new: #a9acf6;
-    --kind-new-bg: #2c2c4d;
-    --kind-improved: #7fbdfc;
-    --kind-improved-bg: #1d3247;
-    --kind-fixed: #73d39e;
-    --kind-fixed-bg: #1d3a2b;
-
-    --highlight: #38300f;
-    --highlight-strong: #4a3e0e;
-    --highlight-border: #b8973a;
-    --text-highlight: #4d2a3c;
-    --find-match: #1d3a55;
-    --find-match-active: #6b4210;
-
-    --code-comment: #a8a8b0;
-    --code-keyword: #d3a5f0;
-    --code-string: #93d4a1;
-    --code-number: #f1ab79;
-    --code-title: #86bbee;
-    --code-attr: #e4c26c;
-
-    --callout-note: #71a7d9;
-    --callout-note-bg: #1b2734;
-    --callout-tip: #6cc08a;
-    --callout-tip-bg: #1a2b20;
-    --callout-important: #c49de2;
-    --callout-important-bg: #2a2135;
-    --callout-warning: #e2ac47;
-    --callout-warning-bg: #2f2716;
-    --callout-caution: #f08c7c;
-    --callout-caution-bg: #34201d;
-
-    --label-fg: #e4e4e8;
-    --label-bg: #313136;
-    --label-red-fg: #f7c4bc;
-    --label-red-bg: #4a2420;
-    --label-orange-fg: #f7d0a9;
-    --label-orange-bg: #4a2e17;
-    --label-yellow-fg: #f0dc8c;
-    --label-yellow-bg: #43391a;
-    --label-green-fg: #b9e3b4;
-    --label-green-bg: #213a24;
-    --label-teal-fg: #a9e1d8;
-    --label-teal-bg: #183b37;
-    --label-blue-fg: #bad0f3;
-    --label-blue-bg: #1f2f4a;
-    --label-purple-fg: #d7c6f3;
-    --label-purple-bg: #33284a;
-    --label-pink-fg: #f3c0da;
-    --label-pink-bg: #44223a;
+    --duration-fast: 0ms;
+    --duration: 0ms;
   }
 }
 

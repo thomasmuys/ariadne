@@ -244,10 +244,8 @@ button.nav-row[hidden] {
 .shortcuts-section h2,
 .sidebar-heading {
   margin: 0 8px 2px;
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--text-2);
 }
 

@@ -2,6 +2,10 @@
 
 Short, dated entries for choices that are hard to reverse. Newest first.
 
+## 2026-12-11: Colours are generated from base, accent and contrast, and Inter is bundled
+
+The redesign (#883, part #920) stops hand-setting about 100 colours per theme. `theme-palette.ts` builds every colour role for light and dark from three inputs (a base colour that tints the greys, an accent, and a contrast level from 0 to 100) in OKLCH, and moves each text colour in lightness until it meets its contrast floor on its backgrounds, so any accent Settings offers later stays readable; the build appends the default theme to `theme.css`, and the main process paints the same canvas before a window's sheet loads. Token names stayed the same, so every sheet followed. The default is warm grey with a monochrome accent and no green (Thomas, 2026-12-11). Inter (SIL OFL, from `@fontsource-variable/inter`) ships with the app as its own files with the optical size axis, so Windows draws it without having it installed and Inter Display comes from the same font; the windows' CSP gains `font-src 'self'` and nothing from the network. Rejected: colour formulas in CSS (`oklch(from …)`), which the contrast test could not check, and a font from a CDN, which the CSP and offline use rule out.
+
 ## 2026-12-11: Test files share their workers, and `pnpm check` runs its checks side by side
 
 `pnpm check` had grown to five and a half minutes, most of it Vitest starting each of 500 files in a fresh worker and migrating a new database for each test. Most files now share a worker's modules (`isolate: false`), split by environment so Vitest can reuse the worker, and `vitest.setup.ts` puts back what a file leaves behind; a file that mocks a module still runs alone. Each in-memory database is a copy of one migrated workspace. The checks run at once (`scripts/check.mjs`), and the suites that build a big workspace run as `pnpm check:slow`, a CI job of their own beside the check. The cost is a rule for tests: a file must not lean on starting fresh (see Tests in docs/engineering.md). Going back is one line per set in `vitest.config.ts`.

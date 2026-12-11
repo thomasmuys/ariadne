@@ -93,36 +93,36 @@ Each build's changes are grouped under **New** (something to try), **Improved** 
   text-transform: uppercase;
 }
 
-/* The app's --kind-new, --kind-improved and --kind-fixed (and their -bg)
-   from theme.css, light then dark: keep the two in step. */
+/* The app's --kind-new, --kind-improved and --kind-fixed (and their -bg),
+   as theme-palette.ts makes them, light then dark: keep the two in step. */
 .kind-new {
-  --kind: #4b44b0;
-  --kind-bg: #ebeafb;
+  --kind: #4a4cac;
+  --kind-bg: #eaedff;
 }
 
 .kind-improved {
-  --kind: #1b5ea8;
-  --kind-bg: #e2edfa;
+  --kind: #065da0;
+  --kind-bg: #e2f0ff;
 }
 
 .kind-fixed {
-  --kind: #1d7041;
-  --kind-bg: #e0f2e7;
+  --kind: #146d34;
+  --kind-bg: #dcf7e1;
 }
 
 :global(.dark) .kind-new {
-  --kind: #a9acf6;
-  --kind-bg: #2c2c4d;
+  --kind: #b7c0ff;
+  --kind-bg: #232640;
 }
 
 :global(.dark) .kind-improved {
-  --kind: #7fbdfc;
-  --kind-bg: #1d3247;
+  --kind: #98caff;
+  --kind-bg: #182a3d;
 }
 
 :global(.dark) .kind-fixed {
-  --kind: #73d39e;
-  --kind-bg: #1d3a2b;
+  --kind: #8adb9c;
+  --kind-bg: #162f1c;
 }
 
 .whats-new-upkeep {
