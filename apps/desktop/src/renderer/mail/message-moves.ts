@@ -1,4 +1,8 @@
-import type { MailMoveTo, MailSummary } from '@ariadne/contracts';
+import type {
+  MailMoved,
+  MailMoveTo,
+  MailConversationSummary,
+} from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { button, el, isTextField } from '../dom.ts';
 import { errorText } from '../error-text.ts';
@@ -52,7 +56,7 @@ export function listenForMailKeys(
 
 /** The message the list moves to when `id` goes: the one below, else above. */
 export function nextAfter(
-  messages: readonly MailSummary[],
+  messages: readonly Pick<MailConversationSummary, 'id'>[],
   id: number,
 ): number | undefined {
   const at = messages.findIndex((message) => message.id === id);
@@ -63,11 +67,16 @@ export function nextAfter(
 /** What the undo bar says after a move. */
 export function movedText(
   to: MailMoveTo,
-  folder: string,
+  { folder, moved, left }: Pick<MailMoved, 'folder' | 'moved' | 'left'>,
   subject: string,
 ): string {
-  const what = `“${subjectLine(subject)}”`;
-  return to === 'archive' ? `Archived ${what}.` : `Moved ${what} to ${folder}.`;
+  const count = left > 0 ? ` (${moved} of ${moved + left} messages)` : '';
+  const what = `“${subjectLine(subject)}”${count || (moved > 1 ? ` (${moved} messages)` : '')}`;
+  const done =
+    to === 'archive' ? `Archived ${what}.` : `Moved ${what} to ${folder}.`;
+  return left > 0
+    ? `${done} The mail server kept the rest in the inbox.`
+    : done;
 }
 
 /** How long the bar offers Undo. */
@@ -155,7 +164,7 @@ export interface MessageActsOptions {
    */
   state: {
     visible: boolean;
-    messages: MailSummary[];
+    messages: MailConversationSummary[];
     openId: number | undefined;
     marks: ReadMarks;
     leaving: Set<number>;
@@ -233,14 +242,14 @@ export function createMessageActs(
     render();
     if (hadKeyboard && next !== undefined) layout.list.focus(next);
     api.call('mail.move', { id, to }).then(
-      ({ folder, undoable }) => {
+      (moved) => {
         leaving.delete(id);
         if (!state.visible) return;
         // Over any list answer asked for before the host took it out.
         reload();
         layout.undo.show(
-          movedText(to, folder, message.subject),
-          undoable ? () => undo(id) : undefined,
+          movedText(to, moved, message.subject),
+          moved.undoable ? () => undo(id) : undefined,
         );
       },
       (error: unknown) => {

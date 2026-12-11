@@ -1,28 +1,19 @@
 import type {
   HostEvent,
+  MailConversationSummary,
   MailState,
   MailStatus,
-  MailSummary,
 } from '@ariadne/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { createMailLinks, type MailLinksOptions } from './mail-links.ts';
+import { mailRow } from './mail-test-setup.ts';
 
 const summary = (
   id: number,
   subject: string,
   messageId: string | null,
   date = `2026-12-1${id}T09:00:00.000Z`,
-): MailSummary => ({
-  id,
-  from: { name: 'Ann Lee', address: 'ann@example.com' },
-  subject,
-  date,
-  seen: true,
-  triage: null,
-  summary: null,
-  replied: false,
-  messageId,
-});
+) => mailRow(id, { subject, messageId, date, seen: true });
 
 const status = (state: MailState, syncedAt: string | null): MailStatus => ({
   account: null,
@@ -30,7 +21,7 @@ const status = (state: MailState, syncedAt: string | null): MailStatus => ({
   syncedAt,
 });
 
-function setUp(state: MailState, list: MailSummary[]) {
+function setUp(state: MailState, list: MailConversationSummary[]) {
   const answers = {
     state,
     list,
@@ -83,21 +74,26 @@ function setUp(state: MailState, list: MailSummary[]) {
 const flush = () => new Promise((resolve) => setTimeout(resolve));
 
 describe('mail links', () => {
-  it('finds a message by its Message-ID and opens it by its id in the inbox', async () => {
+  it('finds a message by its Message-ID and opens its conversation', async () => {
     const app = setUp('ready', [
-      summary(3, '', '<a@x>'),
-      summary(2, 'Older copy', '<a@x>'),
+      {
+        ...summary(3, '', '<c@x>'),
+        messageIds: ['<a@x>', '<mine@x>', '<c@x>'],
+      },
       summary(1, 'No id', null),
     ]);
     const { chipOptions } = app.links;
     expect(chipOptions.mailReady()).toBe(false);
     await app.links.load();
     expect(chipOptions.mailReady()).toBe(true);
-    // The newest message with that id, and a subject even when it has none.
+    // Any message of the conversation, and a subject even when it has none.
     expect(chipOptions.mailSubject('<a@x>')).toBe('(no subject)');
+    expect(chipOptions.mailSubject('<mine@x>')).toBe('(no subject)');
     expect(chipOptions.mailSubject('<b@x>')).toBeUndefined();
-    // One row per Message-ID in the menu.
-    expect(app.links.list().map((m) => m.id)).toEqual([3]);
+    // One row per conversation in the menu, linking its newest message.
+    expect(app.links.list().map((m) => [m.id, m.messageId])).toEqual([
+      [3, '<c@x>'],
+    ]);
     chipOptions.openMail('<a@x>');
     expect(app.open).toHaveBeenCalledWith(3);
     chipOptions.openMail('<b@x>');

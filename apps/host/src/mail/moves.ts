@@ -1,18 +1,23 @@
-import type { MailMoved } from '@ariadne/contracts';
+import type { MailMoved, MailMoveTo } from '@ariadne/contracts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { RpcError } from '../rpc.ts';
-import type { MailFolderKind, MovedMessage } from './imap.ts';
+import type { MailSession, MovedMessage } from './imap.ts';
 import type { Mail } from './mail.ts';
-import { MailStore, type MessageRow } from './store.ts';
+import { MailStore, type MessageRow, type StoredMessage } from './store.ts';
 
 /** How long a move can be undone. The app offers it for a few seconds. */
 export const UNDO_FOR_MS = 10 * 60_000;
 /** Moves kept for undo; older ones are forgotten. */
 const KEPT_MOVES = 20;
 
-/** A move that can still be taken back: where it went, and its old row. */
-interface Undoable extends MovedMessage {
+/** One message of a moved conversation: where it went, and its old row. */
+interface MovedRow extends MovedMessage {
   row: MessageRow;
+}
+
+/** A move that can still be taken back: what moved, in which account. */
+interface Undoable {
+  moved: MovedRow[];
   /** The account it was moved in, so undo never acts on another. */
   account: string;
   at: number;
@@ -24,16 +29,17 @@ const GONE = 'That message is no longer in the inbox.';
 class MovedAway extends RpcError {}
 
 /**
- * Archive, delete and mark unread: changes to the user's real mailbox.
- * Delete moves to the account's Trash and never erases, and both moves can
- * be undone for a while: the message goes back to the inbox with its
- * triage, draft and reply as they were.
+ * Archive, delete and mark unread: changes to the user's real mailbox,
+ * made to a whole conversation's inbox messages (the user's own copies
+ * stay in Sent). Delete moves to the account's Trash and never erases,
+ * and both moves can be undone for a while: the messages go back to the
+ * inbox with their triage, drafts and replies as they were.
  */
 export class MailMoves {
   readonly #mail: Mail;
   readonly #store: MailStore;
   readonly #now: () => number;
-  /** By the message's id in the list, newest last. */
+  /** By the id the move was asked with, newest last. */
   readonly #undoable = new Map<number, Undoable>();
 
   constructor({
@@ -50,80 +56,122 @@ export class MailMoves {
     this.#now = now;
   }
 
-  /** Moves a message to the account's archive or Trash. */
-  move(id: number, kind: MailFolderKind): Promise<MailMoved> {
+  /**
+   * Moves the inbox messages of `id`'s conversation to the account's
+   * archive or Trash. When the server refuses one after others moved, the
+   * ones that moved stay moved and can be undone; the rest stay listed.
+   */
+  move(id: number, kind: MailMoveTo): Promise<MailMoved> {
     return this.#mail.act(async (session, current) => {
-      const row = this.#store.find(id);
-      if (!row) throw new RpcError('bad_request', GONE);
+      const rows = this.#inbox(id);
       const folder = await session.folder(kind);
       if (folder === undefined)
         throw new RpcError(
           'bad_request',
           'This account has no Trash folder, so Ariadne leaves the message where it is.',
         );
-      const { uid, uidValidity } = await session.move(row.uid, folder, {
-        seen: row.seen,
-        inboxUidValidity: this.#store.account()?.uidValidity ?? null,
-      });
-      const taken = current() ? this.#store.take(id) : undefined;
+      const inboxUidValidity = this.#store.account()?.uidValidity ?? null;
+      const moved: MovedRow[] = [];
+      let left = 0;
+      for (const [index, row] of rows.entries()) {
+        try {
+          const to = await session.move(row.uid, folder, {
+            seen: row.seen,
+            inboxUidValidity,
+          });
+          const taken = current() ? this.#store.take(row.id) : undefined;
+          if (taken)
+            moved.push({ folder, ...to, messageId: row.messageId, row: taken });
+        } catch (error) {
+          if (moved.length === 0) throw error;
+          console.warn('[mail] moved part of a conversation', error);
+          left = rows.length - index;
+          break;
+        }
+      }
       this.#mail.notify();
-      // Found again by its UID there, else by its Message-ID.
+      // Each is found again by its UID there, else by its Message-ID.
       const undoable =
-        taken !== undefined && (uid !== undefined || row.messageId !== null);
-      if (taken && undoable)
-        this.#keep(id, {
-          folder,
-          uid,
-          uidValidity,
-          messageId: row.messageId,
-          row: taken,
-          account: this.#account(),
-        });
-      return { folder: folderName(folder), undoable };
+        moved.length > 0 &&
+        moved.every((one) => one.uid !== undefined || one.messageId !== null);
+      if (undoable) this.#keep(id, { moved, account: this.#account() });
+      return {
+        folder: folderName(folder),
+        undoable,
+        moved: Math.max(moved.length, 1),
+        left,
+      };
     });
   }
 
-  /** Puts a moved message back in the inbox, as it was in the list. */
+  /**
+   * Puts a moved conversation back in the inbox, as it was in the list.
+   * Its id there, or null until the next check lists it. Messages the
+   * server would not move back stay for another try.
+   */
   async undo(id: number): Promise<{ id: number | null }> {
     this.#forgetOld();
-    const moved = this.#undoable.get(id);
-    if (moved?.account !== this.#account())
+    const undoable = this.#undoable.get(id);
+    if (undoable?.account !== this.#account())
       throw new RpcError('bad_request', 'That move can no longer be undone.');
     // A second press while the first runs finds nothing to undo.
     this.#undoable.delete(id);
+    let outcome: MovedBack;
     try {
-      const back = await this.#mail.act(async (session, current) => {
-        const found = await session.moveBack(moved);
-        if (!found)
-          throw new MovedAway(
-            'bad_request',
-            `The message is no longer in ${folderName(moved.folder)}.`,
-          );
-        if (found.uid === undefined || !current()) return null;
-        this.#store.putBack(moved.row, found.uid);
-        return moved.row.id;
-      });
-      this.#mail.notify();
-      // Without its new UID the next check lists it again.
-      if (back === null) void this.#mail.sync();
-      return { id: back };
+      outcome = await this.#mail.act((session, current) =>
+        moveBack(undoable.moved, { session, current, store: this.#store }),
+      );
     } catch (error) {
-      // The move stands; keep it for another try unless the message is gone.
-      if (!(error instanceof MovedAway)) this.#undoable.set(id, moved);
+      this.#undoable.set(id, undoable);
       throw error;
     }
+    const { back, left, away, unlisted } = outcome;
+    if (left.length > 0) this.#keep(id, { ...undoable, moved: left });
+    this.#mail.notify();
+    if (away === undoable.moved.length)
+      throw new MovedAway(
+        'bad_request',
+        `The message is no longer in ${folderName(undoable.moved[0]?.folder ?? '')}.`,
+      );
+    if (left.length === undoable.moved.length)
+      throw new RpcError(
+        'bad_request',
+        'The mail server did not move it back.',
+      );
+    // Without their new UIDs the next check lists them again.
+    if (unlisted > 0) void this.#mail.sync();
+    const first = back[0];
+    return {
+      id:
+        first === undefined
+          ? null
+          : (this.#store.conversation(first)?.key ?? null),
+    };
   }
 
-  /** Marks a message unread here and on the server. */
+  /** Marks the inbox messages of `id`'s conversation unread here and on the server. */
   markUnread(id: number): Promise<void> {
     return this.#mail.act(async (session, current) => {
-      const row = this.#store.find(id);
-      if (!row) throw new RpcError('bad_request', GONE);
-      await session.markUnseen(row.uid);
-      if (!current()) return;
-      this.#store.markUnseen(id);
-      this.#mail.notify();
+      try {
+        for (const row of this.#inbox(id)) {
+          await session.markUnseen(row.uid);
+          if (current()) this.#store.markUnseen(row.id);
+        }
+      } finally {
+        // Those marked before a refusal show unread in every window too.
+        this.#mail.notify();
+      }
     });
+  }
+
+  /** The inbox messages of `id`'s conversation, or why there are none. */
+  #inbox(id: number): StoredMessage[] {
+    const rows =
+      this.#store
+        .conversation(id)
+        ?.messages.filter((message) => message.folder === 'inbox') ?? [];
+    if (rows.length === 0) throw new RpcError('bad_request', GONE);
+    return rows;
   }
 
   /** Which account is connected: its server and user name. */
@@ -147,6 +195,47 @@ export class MailMoves {
     for (const [id, move] of this.#undoable)
       if (move.at < since) this.#undoable.delete(id);
   }
+}
+
+/** What moving a conversation back did. */
+interface MovedBack {
+  /** Ids of the rows put back in the list. */
+  back: number[];
+  /** Messages the server refused to move back. */
+  left: MovedRow[];
+  /** Messages no longer in the folder they went to. */
+  away: number;
+  /** Messages back in the inbox under a UID the server didn't say. */
+  unlisted: number;
+}
+
+/** Moves each message back to the inbox and puts its old row back. */
+async function moveBack(
+  moved: readonly MovedRow[],
+  {
+    session,
+    current,
+    store,
+  }: { session: MailSession; current: () => boolean; store: MailStore },
+): Promise<MovedBack> {
+  const outcome: MovedBack = { back: [], left: [], away: 0, unlisted: 0 };
+  for (const one of moved) {
+    let found: { uid: number | undefined } | null;
+    try {
+      found = await session.moveBack(one);
+    } catch (error) {
+      console.warn('[mail] could not move a message back', error);
+      outcome.left.push(one);
+      continue;
+    }
+    if (!found) outcome.away += 1;
+    else if (found.uid === undefined || !current()) outcome.unlisted += 1;
+    else {
+      store.putBack(one.row, found.uid);
+      outcome.back.push(one.row.id);
+    }
+  }
+  return outcome;
 }
 
 /** A folder's own name, without the folders around it (`[Gmail]/Trash`). */

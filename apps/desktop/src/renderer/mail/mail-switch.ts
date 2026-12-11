@@ -73,9 +73,13 @@ export function createMailSwitch({
   shell.commands.add(
     ...(
       [
-        ['archive', 'Archive message', ['mail', 'done']],
-        ['trash', 'Delete message', ['mail', 'trash', 'remove']],
-        ['unread', 'Mark message unread', ['mail', 'new']],
+        ['archive', 'Archive conversation', ['mail', 'message', 'done']],
+        [
+          'trash',
+          'Delete conversation',
+          ['mail', 'message', 'trash', 'remove'],
+        ],
+        ['unread', 'Mark conversation unread', ['mail', 'message', 'new']],
       ] as const
     ).map(([act, title, keywords]) => ({
       id: `mail.${act}`,

@@ -1,8 +1,4 @@
-import {
-  isMailAddress,
-  type MailAddress,
-  type MailSummary,
-} from '@ariadne/contracts';
+import { isMailAddress, type MailAddress } from '@ariadne/contracts';
 
 /** Letters typed before To suggests addresses. */
 export const SUGGEST_AFTER_CHARS = 2;
@@ -10,19 +6,20 @@ export const SUGGEST_AFTER_CHARS = 2;
 const MOST_SUGGESTED = 8;
 
 /**
- * The people the inbox holds mail from, newest first, each address once
- * with the name it came with last.
+ * The people the inbox's conversations hold, newest conversation first,
+ * each address once with the name it came with there, the user left out.
  */
 export function pastAddresses(
-  messages: readonly Pick<MailSummary, 'from'>[],
+  people: readonly MailAddress[],
+  me: string,
 ): MailAddress[] {
-  const seen = new Set<string>();
+  const seen = new Set<string>([me.toLowerCase()]);
   const found: MailAddress[] = [];
-  for (const { from } of messages) {
-    const key = from.address.toLowerCase();
-    if (!isMailAddress(from.address) || seen.has(key)) continue;
+  for (const person of people) {
+    const key = person.address.toLowerCase();
+    if (!isMailAddress(person.address) || seen.has(key)) continue;
     seen.add(key);
-    found.push(from);
+    found.push(person);
   }
   return found;
 }

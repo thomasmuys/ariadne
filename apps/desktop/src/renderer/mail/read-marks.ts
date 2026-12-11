@@ -39,7 +39,7 @@ export class ReadMarks {
    * lack. Marks this answer already reflects are forgotten, so call it only
    * with the answer the view shows.
    */
-  apply(messages: MailSummary[], at: number): MailSummary[] {
+  apply<T extends MailSummary>(messages: T[], at: number): T[] {
     for (const [id, mark] of this.#marks)
       if (at > mark.after) this.#marks.delete(id);
     return messages.map((message) => {

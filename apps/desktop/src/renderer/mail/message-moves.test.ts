@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import type {
   HostEvent,
-  MailMessage,
+  MailConversationSummary,
   MailStatus,
-  MailSummary,
 } from '@ariadne/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMailView, type MailViewOptions } from './mail-view.ts';
+import { mailItem, mailMessage, mailRow } from './mail-test-setup.ts';
 import { mailKeyAct, movedText, nextAfter } from './message-moves.ts';
 
 const READY: MailStatus = {
@@ -21,33 +21,8 @@ const READY: MailStatus = {
   syncedAt: null,
 };
 
-const summary = (id: number, seen = true): MailSummary => ({
-  id,
-  from: { name: 'Ann Lee', address: 'ann@example.com' },
-  subject: `Subject ${id}`,
-  date: '2026-12-10T09:00:00.000Z',
-  seen,
-  triage: null,
-  summary: null,
-  replied: false,
-  messageId: `<m${id}@example.com>`,
-});
-
-const message = (id: number): MailMessage => ({
-  ...summary(id),
-  to: 'me@example.com',
-  text: 'Hello',
-  html: null,
-  remoteImages: false,
-  truncated: false,
-  attachments: [],
-  reply: {
-    to: { name: 'Ann Lee', address: 'ann@example.com' },
-    subject: `Re: Subject ${id}`,
-    draft: null,
-    sentAt: null,
-  },
-});
+const summary = (id: number, seen = true) => mailRow(id, { seen });
+const message = (id: number) => mailMessage(id, { text: 'Hello' });
 
 const flush = () => new Promise((resolve) => setTimeout(resolve));
 
@@ -64,6 +39,15 @@ function setUp(moveAnswer: () => Promise<unknown>) {
         return Promise.resolve(READY);
       case 'mail.list':
         return Promise.resolve(list);
+      case 'mail.conversation': {
+        const id = params?.id ?? 0;
+        return Promise.resolve({
+          id,
+          subject: `Subject ${id}`,
+          messages: [mailItem(id)],
+          replyTo: id,
+        });
+      }
       case 'mail.get':
         return Promise.resolve(message(params?.id ?? 0));
       case 'mail.move':
@@ -99,7 +83,7 @@ function setUp(moveAnswer: () => Promise<unknown>) {
     view,
     call,
     onError,
-    setList: (next: MailSummary[]) => (list = next),
+    setList: (next: MailConversationSummary[]) => (list = next),
     emit: (event: HostEvent) =>
       listeners.forEach((listener) => listener(event)),
   };
@@ -142,15 +126,25 @@ describe('message moves', () => {
     expect(nextAfter(list, 1)).toBe(2);
     expect(nextAfter(list, 3)).toBe(2);
     expect(nextAfter([summary(1)], 1)).toBeUndefined();
-    expect(movedText('archive', 'Archive', 'Hi')).toBe('Archived “Hi”.');
-    expect(movedText('trash', 'Deleted Items', 'Hi')).toBe(
-      'Moved “Hi” to Deleted Items.',
+    expect(
+      movedText('archive', { folder: 'Archive', moved: 1, left: 0 }, 'Hi'),
+    ).toBe('Archived “Hi”.');
+    expect(
+      movedText('archive', { folder: 'Archive', moved: 3, left: 0 }, 'Hi'),
+    ).toBe('Archived “Hi” (3 messages).');
+    expect(
+      movedText('trash', { folder: 'Deleted Items', moved: 1, left: 0 }, 'Hi'),
+    ).toBe('Moved “Hi” to Deleted Items.');
+    expect(
+      movedText('archive', { folder: 'Archive', moved: 2, left: 1 }, 'Hi'),
+    ).toBe(
+      'Archived “Hi” (2 of 3 messages). The mail server kept the rest in the inbox.',
     );
   });
 
   it('archives the focused row with E, keeps the keyboard on the next row, and undoes', async () => {
     const app = setUp(() =>
-      Promise.resolve({ folder: 'Archive', undoable: true }),
+      Promise.resolve({ folder: 'Archive', undoable: true, moved: 1, left: 0 }),
     );
     void app.view.show();
     await flush();
@@ -160,7 +154,13 @@ describe('message moves', () => {
       () =>
         new Promise(
           (resolve) =>
-            (finish = () => resolve({ folder: 'Archive', undoable: true })),
+            (finish = () =>
+              resolve({
+                folder: 'Archive',
+                undoable: true,
+                moved: 1,
+                left: 0,
+              })),
         ),
     );
     press(row(app.root, 1) as HTMLElement, 'e');
@@ -200,7 +200,12 @@ describe('message moves', () => {
 
   it('deletes the open message from the reader and opens the next', async () => {
     const app = setUp(() =>
-      Promise.resolve({ folder: 'Deleted Items', undoable: false }),
+      Promise.resolve({
+        folder: 'Deleted Items',
+        undoable: false,
+        moved: 1,
+        left: 0,
+      }),
     );
     app.setList([summary(1), summary(2)]);
     void app.view.show(2);
@@ -244,7 +249,7 @@ describe('message moves', () => {
 
   it('ignores a held key, so one press moves one message', async () => {
     const app = setUp(() =>
-      Promise.resolve({ folder: 'Archive', undoable: true }),
+      Promise.resolve({ folder: 'Archive', undoable: true, moved: 1, left: 0 }),
     );
     void app.view.show();
     await flush();
@@ -257,7 +262,7 @@ describe('message moves', () => {
 
   it('keeps a message marked unread over an older list answer', async () => {
     const app = setUp(() =>
-      Promise.resolve({ folder: 'Archive', undoable: true }),
+      Promise.resolve({ folder: 'Archive', undoable: true, moved: 1, left: 0 }),
     );
     void app.view.show();
     await flush();
@@ -270,7 +275,7 @@ describe('message moves', () => {
 
   it('marks a message unread with U at once', async () => {
     const app = setUp(() =>
-      Promise.resolve({ folder: 'Archive', undoable: true }),
+      Promise.resolve({ folder: 'Archive', undoable: true, moved: 1, left: 0 }),
     );
     void app.view.show(1);
     await flush();

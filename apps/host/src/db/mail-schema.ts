@@ -1,4 +1,10 @@
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import {
+  index,
+  integer,
+  sqliteTable,
+  text,
+  unique,
+} from 'drizzle-orm/sqlite-core';
 
 // Mail lives apart from schema.ts, which is at its size budget.
 // drizzle.config.ts and `openDatabase` read every schema file.
@@ -21,14 +27,24 @@ export const mailAccounts = sqliteTable('mail_accounts', {
   smtpPort: integer('smtp_port'),
   /** `MailSignIn`: an app password, or a Microsoft account. */
   signIn: text('sign_in').notNull().default('password'),
+  /** The Sent folder's path when it last synced; null without one. */
+  sentFolder: text('sent_folder'),
+  /** The Sent folder's UIDVALIDITY when it last synced. */
+  sentUidValidity: text('sent_uid_validity'),
 });
 
-/** The newest messages in the account's inbox, headers only. */
+/**
+ * The newest messages in the account's inbox, and in its Sent folder so
+ * conversations show the user's own replies; headers only.
+ */
 export const mailMessages = sqliteTable(
   'mail_messages',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
-    uid: integer('uid').notNull().unique(),
+    /** `MailFolder`: `inbox`, or `sent` for the account's Sent folder. */
+    folder: text('folder').notNull().default('inbox'),
+    /** The message's UID in its folder. */
+    uid: integer('uid').notNull(),
     fromName: text('from_name').notNull(),
     fromAddress: text('from_address').notNull(),
     subject: text('subject').notNull(),
@@ -54,8 +70,21 @@ export const mailMessages = sqliteTable(
      * none, null until its headers are read again (kept from before links).
      */
     messageId: text('message_id'),
+    /** The In-Reply-To header's Message-ID; '' for none. */
+    inReplyTo: text('in_reply_to'),
+    /**
+     * The References header's Message-IDs, space-separated, capped; '' for
+     * none, null until the headers are read again (kept from before
+     * conversations).
+     */
+    refs: text('refs'),
+    /** The server's thread id (Gmail's X-GM-THRID, or THREADID); '' for none. */
+    threadId: text('thread_id'),
+    /** Who it went to, To and Cc on one line, as the conversation shows it. */
+    recipients: text('recipients').notNull().default(''),
   },
   (table) => [
+    unique('mail_messages_folder_uid').on(table.folder, table.uid),
     index('mail_messages_date').on(table.date),
     index('mail_messages_message_id').on(table.messageId),
   ],

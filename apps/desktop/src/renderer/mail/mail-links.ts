@@ -1,4 +1,8 @@
-import type { MailStatus, MailSummary } from '@ariadne/contracts';
+import type {
+  MailConversationSummary,
+  MailStatus,
+  MailSummary,
+} from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { subjectLine } from './sender.ts';
 import { latestAnswer } from '../latest-answer.ts';
@@ -17,8 +21,8 @@ export interface MailLinksOptions {
 
 export interface MailLinks {
   /**
-   * The messages pages can link to, newest first and one per Message-ID,
-   * for the `[[` menu.
+   * The messages pages can link to, newest first and one per
+   * conversation, for the `[[` menu.
    */
   list(): readonly LinkableMessage[];
   /** Fetches the inbox, at start and after a reconnect. */
@@ -33,8 +37,10 @@ export interface MailLinks {
 
 /** What chips can say about the inbox, from one status and list answer. */
 export interface MailLinkState {
-  /** The newest message with each Message-ID. */
+  /** The conversation each Message-ID is in, the newest when in several. */
   byMessageId: Map<string, LinkableMessage>;
+  /** One message per conversation, for the `[[` menu: its newest inbox one. */
+  linkable: LinkableMessage[];
   /**
    * Whether a message missing from the list is really gone. Not while the
    * host waits for the password, nor during the account's first check: the
@@ -46,18 +52,21 @@ export interface MailLinkState {
 
 export function mailLinkState(
   { state, syncedAt }: Pick<MailStatus, 'state' | 'syncedAt'>,
-  list: readonly MailSummary[],
+  list: readonly MailConversationSummary[],
 ): MailLinkState {
   const byMessageId = new Map<string, LinkableMessage>();
-  for (const message of list) {
-    if (message.messageId !== null && !byMessageId.has(message.messageId))
-      byMessageId.set(message.messageId, {
-        ...message,
-        messageId: message.messageId,
-      });
+  const linkable: LinkableMessage[] = [];
+  for (const conversation of list) {
+    if (conversation.messageId !== null)
+      linkable.push({ ...conversation, messageId: conversation.messageId });
+    // A link to any message of the conversation opens it.
+    for (const messageId of conversation.messageIds)
+      if (!byMessageId.has(messageId))
+        byMessageId.set(messageId, { ...conversation, messageId });
   }
   return {
     byMessageId,
+    linkable,
     ready: state !== 'locked' && !(state === 'syncing' && syncedAt === null),
   };
 }
@@ -103,7 +112,7 @@ export function createMailLinks({
   });
 
   return {
-    list: () => [...(current?.byMessageId.values() ?? [])],
+    list: () => current?.linkable ?? [],
     load: () => load(),
     chipOptions: {
       mailSubject: (messageId) => {

@@ -65,6 +65,7 @@ export function mailFeature({
       'mail.list': () => mail.list(),
       'mail.search': (asked) => mail.search(asked),
       'mail.get': ({ id }) => mail.get(id),
+      'mail.conversation': ({ id }) => mail.conversation(id),
       'mail.sync': () => mail.sync(),
       'mail.triage': ({ ai }) => assistant.triage(ai),
       'mail.writeDraft': ({ id, ai }) => assistant.writeDraft(id, ai),

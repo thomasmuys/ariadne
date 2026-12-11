@@ -27,6 +27,34 @@ describe('parseHeaders', () => {
       from: { name: 'Renée', address: 'renee@example.com' },
       subject: 'Héllo',
       date: new Date('2026-12-09T10:00:00.000Z'),
+      messageId: undefined,
+      inReplyTo: undefined,
+      references: [],
+      recipients: '',
+    });
+  });
+
+  it('reads what ties a message to its conversation, and who it went to', async () => {
+    const headers = await parseHeaders(
+      message(
+        [
+          'From: Bob <bob@example.com>',
+          'To: Ann <ann@example.com>, cid@example.com',
+          'Cc: Dee <dee@example.com>',
+          'Subject: Re: Plan',
+          'Message-ID: <c@example.com>',
+          "In-Reply-To: <b@example.com> (Ann's message)",
+          'References: <a@example.com> <b@example.com>',
+        ].join('\n'),
+        '',
+      ),
+    );
+    expect(headers).toMatchObject({
+      messageId: '<c@example.com>',
+      inReplyTo: '<b@example.com>',
+      references: ['<a@example.com>', '<b@example.com>'],
+      recipients:
+        'Ann <ann@example.com>, cid@example.com, Dee <dee@example.com>',
     });
   });
 
@@ -127,7 +155,7 @@ describe('parseBody', () => {
       ),
     );
     expect(body).toEqual({
-      to: '"Me" <me@example.com>, "You" <you@example.com>',
+      to: 'Me <me@example.com>, You <you@example.com>',
       text: 'Plain hello',
       html: '<p>Hello</p>',
       remoteImages: false,

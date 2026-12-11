@@ -1,20 +1,10 @@
-import type { MailSummary } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
+import { mailRow } from './mail-test-setup.ts';
 import { ReadMarks } from './read-marks.ts';
 
-const row = (id: number, seen: boolean): MailSummary => ({
-  id,
-  from: { name: '', address: 'ann@example.com' },
-  subject: `Subject ${id}`,
-  date: '2026-12-10T09:00:00.000Z',
-  seen,
-  triage: null,
-  summary: null,
-  replied: false,
-  messageId: null,
-});
+const row = (id: number, seen: boolean) => mailRow(id, { seen });
 
-const seen = (list: MailSummary[]) => list.map((message) => message.seen);
+const seen = (list: { seen: boolean }[]) => list.map((message) => message.seen);
 
 describe('ReadMarks', () => {
   it('never drops a newer mark for a change that failed', () => {

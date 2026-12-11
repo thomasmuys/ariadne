@@ -2,6 +2,8 @@ import {
   MAX_MAIL_SOURCE_BYTES,
   PAGE_CONTENT_FIELD,
   isMailAddress,
+  type MailConversation,
+  type MailConversationSummary,
   type MailLogin,
   type MailMessage,
   type MailNew,
@@ -20,6 +22,7 @@ import { parseBody, type MailThread } from './parse.ts';
 import { attachmentList } from './parts.ts';
 import { searchMail, type MailQuery } from './search.ts';
 import type { SendMail } from './smtp.ts';
+import { summaryOf } from './rows.ts';
 import { MailStore, type StoredMessage } from './store.ts';
 import { syncInbox } from './sync.ts';
 
@@ -126,17 +129,20 @@ export class Mail {
     };
   }
 
-  list(): MailSummary[] {
+  list(): MailConversationSummary[] {
     return this.#store.list();
   }
 
-  /** Listed messages matching `asked`, with the text of opened ones. */
+  /**
+   * Inbox messages matching `asked`, with the text of opened ones: the
+   * best one of each conversation, which a hit opens.
+   */
   search(asked: MailQuery): MailSearchHit[] {
-    return searchMail(
-      this.#store.list(),
-      asked,
-      (id) => this.#bodies.get(id)?.body.text,
-    );
+    const keys = this.#store.conversationKeys();
+    return searchMail(this.#store.messages(), asked, {
+      text: (id) => this.#bodies.get(id)?.body.text,
+      conversationOf: (id) => keys.get(id) ?? id,
+    });
   }
 
   /** The subject of the message with this Message-ID, if the inbox keeps it. */
@@ -209,13 +215,57 @@ export class Mail {
   /** Fetches a message's body (or takes the one kept) and marks it seen. */
   async get(id: number): Promise<MailMessage> {
     const { row, body } = await this.open(id);
-    // Opened while a check runs: the check must not mark it unread.
-    this.#touched?.add(row.uid);
-    if (!row.seen) {
-      this.#store.markSeen(id);
+    this.#markRead([row]);
+    if (!row.seen) this.#changed(this.status());
+    return { ...summaryOf(row), ...body, seen: true, reply: this.reply(id) };
+  }
+
+  /**
+   * The conversation message `id` is in, oldest first, with the user's
+   * replies from Sent. Its inbox messages count as read from now on, as
+   * in every mail app; their bodies are fetched as the reader opens them.
+   */
+  conversation(id: number): MailConversation {
+    const found = this.#store.conversation(id);
+    if (!found)
+      throw new RpcError(
+        'bad_request',
+        'That message is no longer in the inbox.',
+      );
+    const { key, messages } = found;
+    const inbox = messages.filter((message) => message.folder === 'inbox');
+    const newest = inbox.at(-1);
+    if (!newest)
+      throw new RpcError(
+        'bad_request',
+        'That conversation is no longer in the inbox.',
+      );
+    const unread = inbox.filter((message) => !message.seen);
+    if (unread.length > 0) {
+      this.#markRead(unread);
       this.#changed(this.status());
     }
-    return { ...summaryOf(row), ...body, seen: true, reply: this.reply(id) };
+    return {
+      id: key,
+      subject: messages[0]?.subject ?? newest.subject,
+      // Read as they were before this opening, so the reader opens the
+      // ones the user hasn't seen yet.
+      messages: messages.map((message) => ({
+        ...summaryOf(message),
+        recipients: message.recipients,
+      })),
+      replyTo: newest.id,
+    };
+  }
+
+  /** Marks inbox messages read here; a check running now keeps that. */
+  #markRead(rows: readonly StoredMessage[]): void {
+    for (const row of rows) {
+      if (row.folder !== 'inbox') continue;
+      // Opened while a check runs: the check must not mark it unread.
+      this.#touched?.add(row.uid);
+      this.#store.markSeen(row.id);
+    }
   }
 
   /**
@@ -510,37 +560,24 @@ export class Mail {
 
   async #fetch(row: StoredMessage): Promise<Omit<OpenedMessage, 'row'>> {
     const session = await this.#sessionNow();
+    const at = this.#store.where(row);
     // One byte more than the cap tells a message that fits from one cut short.
-    const fetched = await session.source(row.uid, MAX_MAIL_SOURCE_BYTES + 1);
+    const fetched = at && (await session.source(at, MAX_MAIL_SOURCE_BYTES + 1));
     if (!fetched)
       throw new RpcError(
         'bad_request',
-        'That message is no longer in the inbox.',
+        row.folder === 'sent'
+          ? 'That message is no longer in the Sent folder.'
+          : 'That message is no longer in the inbox.',
       );
     const { source, structure } = fetched;
     // The files come from the message's structure, so a message too large
     // to read in full still lists every one.
-    const attachments = await attachmentList(session, row.uid, structure);
+    const attachments = await attachmentList(session, at, structure);
     const truncated = source.length > MAX_MAIL_SOURCE_BYTES;
     const { thread, ...body } = await parseBody(
       source.subarray(0, MAX_MAIL_SOURCE_BYTES),
     );
     return { body: { ...body, attachments, truncated }, thread };
   }
-}
-
-function summaryOf(row: StoredMessage): MailSummary {
-  const { id, from, subject, date, seen, triage, summary, replied, messageId } =
-    row;
-  return {
-    id,
-    from,
-    subject,
-    date,
-    seen,
-    triage,
-    summary,
-    replied,
-    messageId,
-  };
 }

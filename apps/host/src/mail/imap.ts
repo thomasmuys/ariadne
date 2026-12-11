@@ -2,8 +2,8 @@ import type { MailLogin, MailSignIn } from '@ariadne/contracts';
 import { ImapFlow } from 'imapflow';
 import { RpcError } from '../rpc.ts';
 
-/** What the inbox holds: its UIDVALIDITY and every message's UID. */
-export interface InboxState {
+/** What a folder holds: its UIDVALIDITY and every message's UID. */
+export interface FolderState {
   uidValidity: string;
   uids: number[];
 }
@@ -14,6 +14,14 @@ export interface HeaderFetch {
   headers: Buffer;
   seen: boolean;
   internalDate: Date | undefined;
+  /** The server's thread id, where it has one (Gmail's X-GM-THRID). */
+  threadId: string | undefined;
+}
+
+/** Where a message is: its folder's path and its UID there. */
+export interface MessagePlace {
+  box: string;
+  uid: number;
 }
 
 /** A MIME part as BODYSTRUCTURE describes it (imapflow's shape). */
@@ -36,8 +44,8 @@ export interface SectionRange {
   length: number;
 }
 
-/** Where a message can be moved out of the inbox to. */
-export type MailFolderKind = 'archive' | 'trash';
+/** A folder Ariadne looks for: where messages move to, or the Sent folder. */
+export type MailFolderKind = 'archive' | 'trash' | 'sent';
 
 /** Finds a moved message again: by its UID there, else by its Message-ID. */
 export interface MovedMessage {
@@ -53,8 +61,10 @@ export interface MovedMessage {
  * until a move or a flag change needs to write.
  */
 export interface MailSession {
-  inbox(): Promise<InboxState>;
-  headers(uids: number[]): Promise<HeaderFetch[]>;
+  /** What folder `box` holds; the inbox is `INBOX`. */
+  folderState(box: string): Promise<FolderState>;
+  /** The list's headers of `uids` in folder `box`. */
+  headers(box: string, uids: number[]): Promise<HeaderFetch[]>;
   /** Whether each of `uids` is read on the server: one FLAGS fetch, no bodies. */
   seen(uids: number[]): Promise<Map<number, boolean>>;
   /**
@@ -62,23 +72,23 @@ export interface MailSession {
    * fetch; undefined when it is gone.
    */
   source(
-    uid: number,
+    at: MessagePlace,
     maxBytes: number,
   ): Promise<{ source: Buffer; structure: MailPart } | undefined>;
   /** The message's MIME structure; undefined when it is gone. */
-  structure(uid: number): Promise<MailPart | undefined>;
+  structure(at: MessagePlace): Promise<MailPart | undefined>;
   /**
    * Stretches of the message's parts, in one fetch, by section; undefined
    * when the message is gone. A part asked twice gets one of its ranges.
    */
   sections(
-    uid: number,
+    at: MessagePlace,
     ranges: SectionRange[],
   ): Promise<Map<string, Buffer> | undefined>;
   /**
    * The account's folder for `kind`, by its special use or a known name.
    * An account without an archive gets an `Archive` folder; one without a
-   * Trash gets undefined, since deleting must never erase.
+   * Trash or a Sent folder gets undefined, since deleting must never erase.
    */
   folder(kind: MailFolderKind): Promise<string | undefined>;
   /**
@@ -105,8 +115,17 @@ export interface MailSession {
 /** Signs in and opens the inbox; the IMAP server, or a stand-in in tests. */
 export type OpenMailSession = (login: MailLogin) => Promise<MailSession>;
 
-/** Headers the inbox list reads. */
-const LIST_HEADERS = ['from', 'subject', 'date', 'message-id'];
+/** Headers the inbox list and its conversations read. */
+const LIST_HEADERS = [
+  'from',
+  'to',
+  'cc',
+  'subject',
+  'date',
+  'message-id',
+  'in-reply-to',
+  'references',
+];
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1']);
 
@@ -213,12 +232,15 @@ async function writableInbox(client: ImapFlow): Promise<void> {
   await client.mailboxOpen('INBOX', { readOnly: false });
 }
 
-/** Makes sure the inbox is the open folder, read-only if it was closed. */
-async function inboxOpen(client: ImapFlow): Promise<void> {
+/** Makes sure `box` is the open folder, read-only if it was another. */
+async function boxOpen(client: ImapFlow, box: string): Promise<void> {
   const open = client.mailbox;
-  if (open && open.path === 'INBOX') return;
-  await client.mailboxOpen('INBOX', { readOnly: true });
+  if (open && open.path === box) return;
+  await client.mailboxOpen(box, { readOnly: true });
 }
+
+/** Makes sure the inbox is the open folder, read-only if it was closed. */
+const inboxOpen = (client: ImapFlow) => boxOpen(client, 'INBOX');
 
 /**
  * Without MOVE, imapflow copies, flags \Deleted and expunges, and without
@@ -244,6 +266,7 @@ async function findFolder(
   const marked = (use: string) =>
     folders.find((folder) => folder.specialUse === use)?.path;
   if (kind === 'trash') return marked('\\Trash');
+  if (kind === 'sent') return marked('\\Sent');
   // Gmail has no archive folder: All Mail is where archived mail lives.
   // Elsewhere \\All can be a read-only virtual folder.
   const all = marked('\\All');
@@ -345,9 +368,9 @@ async function moveBack(
 
 async function structureOf(
   client: ImapFlow,
-  uid: number,
+  { box, uid }: MessagePlace,
 ): Promise<MailPart | undefined> {
-  await inboxOpen(client);
+  await boxOpen(client, box);
   const message = await client.fetchOne(
     String(uid),
     { uid: true, bodyStructure: true },
@@ -367,11 +390,11 @@ function structureFrom(message: { bodyStructure?: MailPart | undefined }) {
 
 async function sectionsOf(
   client: ImapFlow,
-  uid: number,
+  { box, uid }: MessagePlace,
   ranges: SectionRange[],
 ): Promise<Map<string, Buffer> | undefined> {
   if (ranges.length === 0) return new Map();
-  await inboxOpen(client);
+  await boxOpen(client, box);
   const bodyParts = ranges.map(({ section, start, length }) => ({
     key: section,
     start,
@@ -429,26 +452,33 @@ function imapSession(
     get usable() {
       return client.usable;
     },
-    inbox: () =>
+    folderState: (box) =>
       guard(async () => {
-        await inboxOpen(client);
+        await boxOpen(client, box);
         const mailbox = client.mailbox;
         const uids = await client.search({ all: true }, { uid: true });
-        // Never report an empty inbox for a search that failed: a sync
+        // Never report an empty folder for a search that failed: a sync
         // would drop every listed message with its triage and draft.
         if (!mailbox || !Array.isArray(uids))
-          throw new RpcError('bad_request', 'The inbox could not be read.');
+          throw new RpcError(
+            'bad_request',
+            box === 'INBOX'
+              ? 'The inbox could not be read.'
+              : `${box} could not be read.`,
+          );
         return { uidValidity: String(mailbox.uidValidity), uids };
       }),
-    headers: (uids) =>
+    headers: (box, uids) =>
       guard(async () => {
         if (uids.length === 0) return [];
-        await inboxOpen(client);
+        await boxOpen(client, box);
         const found: HeaderFetch[] = [];
+        // The thread id is asked only where the server has one.
         const query = {
           uid: true,
           flags: true,
           internalDate: true,
+          threadId: true,
           headers: LIST_HEADERS,
         };
         for await (const message of client.fetch(uids, query, { uid: true })) {
@@ -458,6 +488,8 @@ function imapSession(
             headers: message.headers ?? Buffer.alloc(0),
             seen: message.flags?.has('\\Seen') ?? false,
             internalDate: date instanceof Date ? date : undefined,
+            // Server-made, so kept short: Gmail's are 19 digits.
+            threadId: message.threadId?.slice(0, 64) || undefined,
           });
         }
         return found;
@@ -476,9 +508,9 @@ function imapSession(
             found.set(message.uid, message.flags?.has('\\Seen') ?? false);
         return found;
       }),
-    source: (uid, maxBytes) =>
+    source: ({ box, uid }, maxBytes) =>
       guard(async () => {
-        await inboxOpen(client);
+        await boxOpen(client, box);
         const message = await client.fetchOne(
           String(uid),
           { uid: true, source: { maxLength: maxBytes }, bodyStructure: true },
@@ -488,8 +520,8 @@ function imapSession(
           ? { source: message.source, structure: structureFrom(message) }
           : undefined;
       }),
-    structure: (uid) => guard(() => structureOf(client, uid)),
-    sections: (uid, ranges) => guard(() => sectionsOf(client, uid, ranges)),
+    structure: (at) => guard(() => structureOf(client, at)),
+    sections: (at, ranges) => guard(() => sectionsOf(client, at, ranges)),
     close: async () => {
       try {
         await client.logout();

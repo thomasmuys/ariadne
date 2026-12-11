@@ -91,31 +91,44 @@ export interface MailQuery extends SearchSpan {
 export function searchMail(
   messages: readonly MailSummary[],
   { query, limit, ...span }: MailQuery,
-  text: (id: number) => string | undefined,
+  {
+    text,
+    conversationOf = (id) => id,
+  }: {
+    /** An opened message's text, if the host keeps it. */
+    text: (id: number) => string | undefined;
+    /** The conversation a message is in: one hit each. */
+    conversationOf?: (id: number) => number;
+  },
 ): MailSearchHit[] {
   const typed = words(query.slice(0, 500));
   const inside = messages.filter((message) => inSpan(message.date, span));
   if (typed.length === 0) {
     if (query.trim()) return [];
-    return inside.slice(0, limit).map(({ id, from, subject, date, seen }) => ({
-      id,
-      from,
-      subject,
-      date,
-      seen,
-      snippet: from.name || from.address,
-    }));
+    return oncePerConversation(
+      inside.map(({ id, from, subject, date, seen }) => ({
+        id,
+        from,
+        subject,
+        date,
+        seen,
+        snippet: from.name || from.address,
+      })),
+      conversationOf,
+    ).slice(0, limit);
   }
   const byHeader: MailSearchHit[] = [];
   const byText: MailSearchHit[] = [];
+  const headerFound = new Set<number>();
   for (const message of inside) {
-    if (byHeader.length >= limit) break;
+    if (headerFound.size >= limit) break;
     const { id, from, subject, date, seen, summary } = message;
     const sender = from.name || from.address;
     const header = [subject, from.name, from.address].flatMap(words);
     const hit = { id, from, subject, date, seen };
     if (hasAll(typed, header)) {
       byHeader.push({ ...hit, snippet: markWords(sender, typed) });
+      headerFound.add(conversationOf(id));
       continue;
     }
     if (byText.length >= limit) continue;
@@ -130,5 +143,22 @@ export function searchMail(
     const shown = matched === undefined ? '' : markWords(matched, typed, true);
     byText.push({ ...hit, snippet: shown ? `${sender}: ${shown}` : sender });
   }
-  return [...byHeader, ...byText].slice(0, limit);
+  return oncePerConversation([...byHeader, ...byText], conversationOf).slice(
+    0,
+    limit,
+  );
+}
+
+/** The first hit of each conversation, in order. */
+function oncePerConversation(
+  hits: MailSearchHit[],
+  conversationOf: (id: number) => number,
+): MailSearchHit[] {
+  const seen = new Set<number>();
+  return hits.filter((hit) => {
+    const conversation = conversationOf(hit.id);
+    if (seen.has(conversation)) return false;
+    seen.add(conversation);
+    return true;
+  });
 }

@@ -1,5 +1,5 @@
 import { MAX_MAIL_ATTACHMENTS } from '@ariadne/contracts';
-import type { MailPart, MailSession } from './imap.ts';
+import type { MailPart, MailSession, MessagePlace } from './imap.ts';
 import { oneLine } from './parse.ts';
 
 /*
@@ -190,7 +190,7 @@ export function decodePart(encoding: string, raw: Buffer): Buffer {
  */
 export async function attachmentList(
   session: MailSession,
-  uid: number,
+  at: MessagePlace,
   structure: MailPart,
 ): Promise<{ name: string; size: number }[]> {
   const parts = listedParts(structure);
@@ -203,7 +203,7 @@ export async function attachmentList(
     }));
   // Sizes only: without the tails the list shows estimates, and the
   // message still opens.
-  const tails = await session.sections(uid, ranges).catch(() => undefined);
+  const tails = await session.sections(at, ranges).catch(() => undefined);
   return parts.map(({ name, section, encoding, encodedSize }) => {
     const tail = tails?.get(section);
     return {
