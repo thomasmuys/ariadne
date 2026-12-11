@@ -71,7 +71,16 @@ export default defineConfig({
           isolate: false,
         },
       },
-      { extends: true, test: { name: 'isolated', include: isolated } },
+      {
+        extends: true,
+        test: {
+          name: 'isolated',
+          include: isolated,
+          // Loaded through Vite so a test's Electron stand-in reaches it
+          // (browser-tabs/web-store-unpack.test.ts).
+          server: { deps: { inline: ['electron-chrome-web-store'] } },
+        },
+      },
       { extends: true, test: { name: 'slow', include: SLOW } },
     ],
   },
