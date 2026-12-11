@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { HistoryStep } from '../../app-history/channels.ts';
 import type { AppMenuEntry, MenuCommand } from '../../app-menu/channels.ts';
 import type { HostConnectionState } from '../../host-client.ts';
+import { PLACES_CHANGED } from '../app-history/app-history.ts';
 import { createCommandRegistry } from '../commands/registry.ts';
 import type { Shell } from '../shell.ts';
 import { createTitleBar, type TitleBar } from './title-bar.ts';
@@ -34,7 +34,7 @@ const ENTRIES: AppMenuEntry[] = [
   },
 ];
 
-function setUp() {
+function setUp(connected = true) {
   document.body.innerHTML =
     '<header id="title-bar"></header><aside id="sidebar"></aside>';
   let command: (command: MenuCommand) => void = () => {};
@@ -52,12 +52,8 @@ function setUp() {
       return () => {};
     },
   };
-  bar = createTitleBar({
-    root: document.querySelector('#title-bar')!,
-    sidebar: document.querySelector('#sidebar')!,
-    api,
-  });
   const ran: string[] = [];
+  const steps = { back: false, forward: false };
   const commands = createCommandRegistry(() => {});
   for (const id of [
     'page.new',
@@ -67,14 +63,26 @@ function setUp() {
   ]) {
     commands.add({ id, title: id, run: () => ran.push(id) });
   }
-  const steps = { back: false, forward: false };
-  let changed = () => {};
-  const history = {
-    canStep: (step: HistoryStep) => steps[step],
-    go: vi.fn(),
-    onChange: (listener: () => void) => (changed = listener),
-  };
-  const shell = { commands, connected: true } as unknown as Shell;
+  commands.add(
+    {
+      id: 'history.back',
+      title: 'Go back',
+      enabled: () => steps.back,
+      run: () => ran.push('back'),
+    },
+    {
+      id: 'history.forward',
+      title: 'Go forward',
+      enabled: () => steps.forward,
+      run: () => ran.push('forward'),
+    },
+  );
+  const shell = { api, commands, connected };
+  bar = createTitleBar({
+    root: document.querySelector('#title-bar')!,
+    sidebar: document.querySelector('#sidebar')!,
+    shell: shell as unknown as Shell,
+  });
   const button = (label: string) =>
     document.querySelector<HTMLButtonElement>(
       `#title-bar button[aria-label="${label}"]`,
@@ -83,12 +91,10 @@ function setUp() {
     api,
     bar,
     shell,
-    history,
     steps,
     ran,
     button,
-    connect: () => bar!.connect({ shell, history }),
-    changed: () => changed(),
+    changed: () => document.dispatchEvent(new Event(PLACES_CHANGED)),
     menuCommand: (name: MenuCommand) => command(name),
     hostState: (state: HostConnectionState) => hostState(state),
   };
@@ -108,12 +114,12 @@ describe('the title bar', () => {
       'Search or run a commandCtrl K',
     ]);
     expect(t.button('Menu').getAttribute('aria-haspopup')).toBe('menu');
-    expect(t.bar.search.disabled).toBe(true);
+    expect(t.button('Go back').disabled).toBe(true);
   });
 
   it('turns Back and Forward on and off as the history changes', () => {
     const t = setUp();
-    t.connect();
+    t.changed();
     expect(t.button('Go back').disabled).toBe(true);
     expect(t.bar.search.disabled).toBe(false);
     t.steps.back = true;
@@ -121,13 +127,12 @@ describe('the title bar', () => {
     expect(t.button('Go back').disabled).toBe(false);
     expect(t.button('Go forward').disabled).toBe(true);
     t.button('Go back').click();
-    expect(t.history.go).toHaveBeenCalledWith('back');
+    expect(t.ran).toEqual(['back']);
   });
 
   it('follows the host for the search box', async () => {
     const t = setUp();
-    t.connect();
-    (t.shell as { connected: boolean }).connected = false;
+    t.shell.connected = false;
     t.hostState({ status: 'stopped' });
     await Promise.resolve();
     expect(t.bar.search.disabled).toBe(true);
@@ -135,7 +140,6 @@ describe('the title bar', () => {
 
   it('runs the menu’s window items as the window’s commands', () => {
     const t = setUp();
-    t.connect();
     t.menuCommand('page.new');
     t.menuCommand('settings');
     t.menuCommand('shortcuts');
@@ -146,8 +150,9 @@ describe('the title bar', () => {
       'shortcuts.show',
       'help.open',
     ]);
+    t.steps.forward = true;
     t.menuCommand('history.forward');
-    expect(t.history.go).toHaveBeenCalledWith('forward');
+    expect(t.ran.at(-1)).toBe('forward');
     t.menuCommand('sidebar');
     expect(document.body.classList.contains('sidebar-collapsed')).toBe(true);
     expect(t.button('Show sidebar')).not.toBeNull();
@@ -155,14 +160,12 @@ describe('the title bar', () => {
 
   it('adds New window to the palette, which runs the menu’s item', () => {
     const t = setUp();
-    t.connect();
     t.shell.commands.run('window.new');
     expect(t.api.runMenuItem).toHaveBeenCalledWith('window.new');
   });
 
   it('gives Undo from the menu to the editor that had focus', async () => {
     const t = setUp();
-    t.connect();
     await Promise.resolve();
     document.body.insertAdjacentHTML(
       'beforeend',
@@ -189,7 +192,6 @@ describe('the title bar', () => {
 
   it('runs nothing from the menu behind a dialog', () => {
     const t = setUp();
-    t.connect();
     document.body.insertAdjacentHTML(
       'beforeend',
       '<div class="dialog-backdrop"></div>',
@@ -200,7 +202,6 @@ describe('the title bar', () => {
 
   it('names the sidebar item for what it does now', async () => {
     const t = setUp();
-    t.connect();
     await Promise.resolve();
     t.menuCommand('sidebar');
     t.button('Menu').click();

@@ -1,28 +1,33 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
+import { PLACES_CHANGED } from './app-history.ts';
 import { settle, setUp } from './app-history-test-setup.ts';
 
 describe('createAppHistory', () => {
-  it('says when Back and Forward can step, and tells whoever listens', async () => {
+  it('says when Back and Forward can step, and tells the window when that changes', async () => {
     const t = setUp();
     let changes = 0;
-    t.app.onChange(() => changes++);
-    expect(t.app.canStep('back')).toBe(false);
+    const count = () => changes++;
+    document.addEventListener(PLACES_CHANGED, count);
+    const enabled = (id: string) =>
+      t.shell.commands.list().some((command) => command.id === id);
+    expect(enabled('history.back')).toBe(false);
     t.shell.leaveForPage('a');
     await settle();
     t.shell.showTasks();
     await settle();
     expect(changes).toBeGreaterThan(0);
-    expect(t.app.canStep('back')).toBe(true);
-    expect(t.app.canStep('forward')).toBe(false);
+    expect(enabled('history.back')).toBe(true);
+    expect(enabled('history.forward')).toBe(false);
     const before = changes;
-    t.app.go('back');
+    t.shell.commands.run('history.back');
     await settle();
     expect(changes).toBeGreaterThan(before);
     expect(t.where()).toBe('page a');
-    expect(t.app.canStep('forward')).toBe(true);
+    expect(enabled('history.forward')).toBe(true);
     t.shell.connected = false;
-    expect(t.app.canStep('forward')).toBe(false);
+    expect(enabled('history.forward')).toBe(false);
+    document.removeEventListener(PLACES_CHANGED, count);
   });
 
   it('steps back and forward through pages, tasks and views', async () => {

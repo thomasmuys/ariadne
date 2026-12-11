@@ -8,6 +8,12 @@ import { PlaceHistory, samePlace, type Place } from './places.ts';
 /** Views over the open page that Back leaves for the page (its versions). */
 const OVER_THE_PAGE = new Set(['history']);
 
+/**
+ * Fired on `document` whenever where the window is among its places
+ * changed, so Back and Forward elsewhere (the title bar) can follow.
+ */
+export const PLACES_CHANGED = 'ariadne:places-changed';
+
 export interface AppHistoryOptions {
   shell: Shell;
   /** The main area: its `data-view` names the view in the page's place. */
@@ -25,11 +31,7 @@ export interface AppHistoryOptions {
 export interface AppHistory {
   /** The open page may have changed: notes it once the change settles. */
   track(): void;
-  /** Whether Back or Forward would show a place now. */
-  canStep(step: HistoryStep): boolean;
-  go(step: HistoryStep): void;
-  /** Calls `listener` whenever where the user is among the places changed. */
-  onChange(listener: () => void): void;
+
   /** The task view shows task `id` now, or the list when undefined. */
   taskShown(id: string | undefined): void;
 }
@@ -49,8 +51,7 @@ export function createAppHistory(options: AppHistoryOptions): AppHistory {
   const history = new PlaceHistory();
   let shownTask: string | undefined;
   let queued = false;
-  const listeners: (() => void)[] = [];
-  const changed = () => listeners.forEach((listener) => listener());
+  const changed = () => document.dispatchEvent(new Event(PLACES_CHANGED));
 
   /**
    * Where the main area is, or undefined for no place: a page opening has
@@ -181,9 +182,6 @@ export function createAppHistory(options: AppHistoryOptions): AppHistory {
 
   return {
     track,
-    canStep,
-    go,
-    onChange: (listener) => listeners.push(listener),
     taskShown(id) {
       // A task that is gone shows the list instead.
       shownTask = id && usable({ kind: 'tasks', task: id }) ? id : undefined;

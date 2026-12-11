@@ -1,10 +1,9 @@
 import type { HostConnectionState } from '../../host-client.ts';
-import type { AriadneBridge } from '../../ipc.ts';
 import { createAboutSection } from '../about-section.ts';
 import { setIcon } from '../icons.ts';
 import type { SettingsSection } from '../settings/settings-section.ts';
 import type { SettingsNeed } from '../settings/settings-view.ts';
-import { $ } from '../shell.ts';
+import { $, type Shell } from '../shell.ts';
 import { createAppStatus } from './app-status.ts';
 import { createTitleBar, type TitleBar } from '../title-bar/title-bar.ts';
 
@@ -30,14 +29,14 @@ export interface AppRail {
  * short. `openSettings` opens Settings on a section.
  */
 export function createAppRail(
-  api: AriadneBridge,
+  shell: Shell,
   openSettings: (id: string) => void,
 ): AppRail {
-  const about = createAboutSection(api);
+  const about = createAboutSection(shell.api);
   const titleBar = createTitleBar({
     root: $('#title-bar'),
     sidebar: $('#sidebar'),
-    api,
+    shell,
   });
   const home = $<HTMLButtonElement>('#open-home');
   const settings = $<HTMLButtonElement>('#open-settings');

@@ -125,7 +125,7 @@ const shell: Shell = {
 
 // ── Host connection ────────────────────────────────────────────────────────
 
-const rail = createAppRail(api, (id) => openSettings(id));
+const rail = createAppRail(shell, (id) => openSettings(id));
 
 function showHostState(state: HostConnectionState): void {
   rail.showHostState(state);
@@ -482,7 +482,6 @@ const projects = createSidebarProjects(shell, {
   improve,
 });
 const appHistory = createAppHistory({ shell, main: mainArea, projects });
-rail.titleBar.connect({ shell, history: appHistory });
 
 // ── Views in the page's place ──────────────────────────────────────────────
 
