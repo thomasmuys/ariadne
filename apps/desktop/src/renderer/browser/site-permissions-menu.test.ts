@@ -23,6 +23,7 @@ const tab = (url: string): BrowserTab => ({
   permission: undefined,
   signIn: undefined,
   pinned: false,
+  pageId: undefined,
 });
 
 const ANSWERED: SitePermissionsState = {

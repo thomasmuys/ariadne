@@ -45,8 +45,8 @@ function setUp(
   const tabs = new WindowTabs({
     // The fakes stand in for the few parts of Electron's types used here.
     window: window as unknown as BrowserWindow,
-    createView: (profile) => {
-      const view = new FakeView(profile);
+    createView: (profile, byAgent) => {
+      const view = new FakeView(profile, byAgent);
       views.push(view);
       return asView(view);
     },
@@ -113,6 +113,16 @@ describe('WindowTabs', () => {
     t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
     expect(view!.visible).toBe(true);
     expect(view!.bounds).toEqual(BOUNDS);
+  });
+
+  it('names each tab’s page and says which views are agents’', async () => {
+    const t = setUp();
+    t.tabs.act({ type: 'open', text: 'example.com' });
+    await t.tabs.openForAgent('https://agent.example/', 0).catch(() => {});
+    const [user, agent] = t.state().tabs;
+    expect(user!.pageId).toBe(t.views[0]!.webContents.id);
+    expect(agent!.pageId).toBe(t.views[1]!.webContents.id);
+    expect(t.views.map((view) => view.byAgent)).toEqual([false, true]);
   });
 
   it('puts focus in the page an address was typed for', () => {

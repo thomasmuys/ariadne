@@ -17,6 +17,7 @@ import { wireAddressBar, type AddressBar } from './address-bar.ts';
 import { createBookmarkStar } from './bookmark-star.ts';
 import { createClipPanel, type ClipPanelOptions } from './clip-panel.ts';
 import { createDownloadsMenu, type DownloadsMenu } from './downloads-menu.ts';
+import { createExtensionButtons } from './extension-buttons.ts';
 import { createFindBar } from './find-bar.ts';
 import { createPermissionBar } from './permission-bar.ts';
 import { createSignInBar } from './sign-in-bar.ts';
@@ -47,6 +48,11 @@ export interface BrowserViewOptions {
     | 'getSitePermissions'
     | 'onSitePermissions'
     | 'sitePermissionAction'
+    | 'getBrowserExtensions'
+    | 'onBrowserExtensions'
+    | 'getExtensionButtons'
+    | 'watchExtensionButtons'
+    | 'pressExtensionButton'
     | 'call'
     | 'getHostState'
     | 'onHostEvent'
@@ -227,7 +233,8 @@ function createDownloads(
  * The address bar with its suggestions, the star after it, the History
  * and Bookmarks lists, which open a site in the active tab, and the site's
  * permissions: the Site menu, the bar where a page asks, and the bar where
- * a site asks to sign in. Returns the parts that follow the tab.
+ * a site asks to sign in, and the buttons of the profile's extensions.
+ * Returns the parts that follow the tab.
  */
 function createSites(
   dom: BrowserDom,
@@ -240,8 +247,9 @@ function createSites(
 ): {
   addressBar: AddressBar;
   /**
-   * Follows the active tab: the star, the Site menu, the page's question
-   * and a site's request to sign in; `tabs` are all the window's.
+   * Follows the active tab: the star, the extensions' buttons, the Site
+   * menu, the page's question and a site's request to sign in; `tabs` are
+   * all the window's.
    */
   render(tab: BrowserTab | undefined, tabs: readonly BrowserTab[]): void;
 } {
@@ -288,6 +296,11 @@ function createSites(
     onChange: star.reload,
     onError,
   });
+  const extensions = createExtensionButtons({
+    root: dom.extensions,
+    api,
+    onError,
+  });
   const permissionBar = createPermissionBar({
     root: dom.permission,
     act: view.act,
@@ -314,6 +327,7 @@ function createSites(
     addressBar,
     render(tab, tabs) {
       star.render();
+      extensions.render(tab);
       permissionBar.render(tab);
       signInBar.render(tab, tabs);
       siteMenu.render(tab);

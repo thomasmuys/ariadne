@@ -1,0 +1,133 @@
+/* Extensions: their buttons at the right of the address bar
+   (extension-buttons.ts), and their lists in Settings > Browser. */
+.browser-extensions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.browser-extensions[hidden] {
+  display: none;
+}
+
+button.browser-extension {
+  position: relative;
+}
+
+/* The extension's own picture, drawn at 32 px for sharp screens. */
+.browser-extension-icon {
+  display: block;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+
+.browser-extension-letter {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-sm);
+  background: var(--text-2);
+  color: var(--surface);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+/* An extension without a picture shows its name's first letter. */
+.browser-extension[data-no-icon] .browser-extension-icon {
+  display: none;
+}
+
+.browser-extension[data-no-icon] .browser-extension-letter {
+  display: inline-flex;
+}
+
+/* A count or a few characters the extension shows, in its own colour
+   when it set one. */
+.browser-extension-badge {
+  position: absolute;
+  right: 0;
+  bottom: 1px;
+  min-width: 13px;
+  max-width: 100%;
+  padding: 0 2px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--text-xs);
+  line-height: 13px;
+  white-space: nowrap;
+  text-align: center;
+  pointer-events: none;
+}
+
+.browser-extension-badge[hidden] {
+  display: none;
+}
+
+/* Settings > Browser: each profile's extensions. */
+.settings-extension-profile-name {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.settings-extension-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-extension-list[hidden] {
+  display: none;
+}
+
+.settings-extension-list li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-extension {
+  display: flex;
+  align-items: center;
+  flex: 1 1 240px;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.settings-extension-words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.settings-extension-name {
+  overflow-wrap: break-word;
+}
+
+.settings-extension-detail {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  overflow-wrap: break-word;
+}
+
+.settings-extension-detail.settings-browser-error {
+  color: var(--danger);
+}
+
+.settings-extension-profile .settings-intro {
+  margin-top: var(--space-2);
+}
+
+.settings-extension-profile .settings-actions {
+  margin-top: var(--space-2);
+}

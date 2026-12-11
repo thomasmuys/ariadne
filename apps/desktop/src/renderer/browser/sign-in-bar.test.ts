@@ -23,6 +23,7 @@ const tab = (id: string, signIn: SignInPrompt | undefined): BrowserTab => ({
   permission: undefined,
   signIn,
   pinned: false,
+  pageId: undefined,
 });
 
 const prompt = (id: string, change: Partial<SignInPrompt> = {}) => ({

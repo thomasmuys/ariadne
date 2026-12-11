@@ -52,6 +52,7 @@ const tab = (id: string, change: Partial<BrowserTab> = {}): BrowserTab => ({
   permission: undefined,
   signIn: undefined,
   pinned: false,
+  pageId: undefined,
   ...change,
 });
 
@@ -127,6 +128,14 @@ function setUp(initial: BrowserState, answers: Answers = {}) {
     getSitePermissions: vi.fn(() => Promise.resolve({ version: 0, sites: [] })),
     onSitePermissions: () => () => undefined,
     sitePermissionAction: vi.fn(() => Promise.resolve()),
+    // The extension buttons have their own tests.
+    getBrowserExtensions: vi.fn(() =>
+      Promise.resolve({ version: 0, byProfile: {} }),
+    ),
+    onBrowserExtensions: () => () => undefined,
+    getExtensionButtons: vi.fn(() => Promise.resolve({ actions: [] })),
+    watchExtensionButtons: () => () => undefined,
+    pressExtensionButton: vi.fn(() => Promise.resolve()),
   };
   const clip = {
     pages: () => [],

@@ -250,6 +250,12 @@ writeFileSync(
   `${out}/guide.json`,
   JSON.stringify(await buildGuide(join(import.meta.dirname, '../../guide'))),
 );
+// Browser extensions' API script, which extension support loads into each
+// profile's pages from next to main.js (extension-sessions.ts).
+copyFileSync(
+  createRequire(import.meta.url).resolve('electron-chrome-extensions/preload'),
+  `${out}/chrome-extension-api.preload.js`,
+);
 // The window icon (see app-windows.ts); packaging reads icon/ directly.
 for (const file of ['icon.ico', 'icon.png']) {
   copyFileSync(`icon/${file}`, `${out}/${file}`);

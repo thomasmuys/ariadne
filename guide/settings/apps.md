@@ -2,7 +2,7 @@
 
 ## Browser
 
-Whether Ariadne is your default browser, which profile opens links from other apps, where web links open, where browser downloads are saved, where agents browse, and what sites may use. Each [browser](/use/browser) profile keeps its own sign-ins and cookies. Add, rename or remove profiles from the profile menu at the end of the browser's tab row. **Open the browser** takes you there.
+Whether Ariadne is your default browser, which profile opens links from other apps, where web links open, where browser downloads are saved, where agents browse, which extensions each profile runs, and what sites may use. Each [browser](/use/browser) profile keeps its own sign-ins and cookies. Add, rename or remove profiles from the profile menu at the end of the browser's tab row. **Open the browser** takes you there.
 
 Under **Default browser**, whether Ariadne is your computer's default browser. While another browser is, **Make default** opens Windows' Default apps page on Ariadne, where you choose **Set default**; see [Make Ariadne your default browser](/use/browser#make-ariadne-your-default-browser). Once it is, links you click in other apps open in a new Ariadne tab. A copy of Ariadne that wasn't set up with its installer can't be the default and says so. This part doesn't show on Linux.
 
@@ -15,6 +15,8 @@ Under **Downloads**, the folder [downloaded files](/use/browser#downloads) go to
 Under **Agents**, **Agents browse in** picks the profile [tabs that agents open](/use/browser#agents-in-the-browser) use. **Agents’ own profile**, the default, starts signed out of every site, so a page an agent reads can't make it act in your mail or other accounts. Pick one of your profiles instead when an agent needs your sign-ins; it then browses signed in wherever you are in that profile. Tabs agents already opened stay where they are; the choice applies to the next one. If you delete the profile agents use, they go back to their own.
 
 Under **Site permissions**, every site you allowed or blocked from using your camera, microphone, notifications, location or clipboard, with what you answered, such as **Camera allowed, Microphone allowed**. When you have more than one profile, each row also names the profile. **Reset** forgets that site's answers, so it [asks again](/use/browser#camera-microphone-and-other-permissions) next time.
+
+Under **Extensions**, the Chrome extensions each of your profiles runs, grouped by profile. **Add extension…** picks an extension's unpacked folder and turns it on in that profile; its button then shows at the right of the address bar (see [Extensions](/use/browser#extensions)). The tick box on each row turns an extension off or back on, and **Remove** takes it off the list; Ariadne never deletes the folder. A row says when an extension couldn't load and why. A profile runs at most 20 extensions. Agents' own profile runs none; a profile agents browse in says that its extensions also run on the pages agents open.
 
 ## Mail
 

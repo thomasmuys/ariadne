@@ -20,6 +20,7 @@ const tab = (change: Partial<BrowserTab>): BrowserTab => ({
   permission: undefined,
   signIn: undefined,
   pinned: true,
+  pageId: undefined,
   ...change,
 });
 

@@ -39,6 +39,7 @@ const TAB: BrowserTab = {
   permission: undefined,
   signIn: undefined,
   pinned: false,
+  pageId: undefined,
 };
 
 function setUp(options: { current?: string; tab?: BrowserTab } = {}) {

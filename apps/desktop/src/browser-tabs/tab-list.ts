@@ -73,6 +73,7 @@ export class TabList {
       permission: undefined,
       signIn: undefined,
       pinned: options.pinned ?? false,
+      pageId: undefined,
     };
     const active = this.#tabs.findIndex((t) => t.id === this.#activeId);
     const at = options.at ?? (active < 0 ? this.#tabs.length : active + 1);

@@ -74,6 +74,14 @@ Every menu ends with **Inspect**, which opens the developer tools on what you cl
 
 Each profile keeps its own sign-ins and cookies, so work and personal accounts stay apart. Open the profile menu (**Personal ▾**) at the end of the tab row to switch, or to add, rename and remove profiles. A tab shows its profile's name, and new tabs open in the same profile.
 
+## Extensions
+
+Each profile can run its own Chrome extensions, such as a password manager. Add them in [Settings › Browser](/settings/apps#browser) under **Extensions**: **Add extension…** picks the extension's unpacked folder (the folder with its `manifest.json`). Ariadne remembers the folder and loads it again each time it starts.
+
+The buttons of a profile's extensions show at the right of the address bar, before **Clip**. Click one to open its popup, such as Bitwarden's vault to fill a sign-in form; click again or click away to close it. Right-click a button for the extension's own menu, with its options. A button can show a small badge, such as a count. Tabs of other profiles show their own extensions' buttons.
+
+Ariadne runs extensions with Electron's support, which covers most of what password managers and ad blockers use but not everything Chrome offers. An extension that needs a missing part says so in Settings or doesn't work on some pages. An extension's own settings pages don't open in a tab; a web link from its popup opens in a new tab of the same profile.
+
 ## Clip to a page
 
 **Clip** at the right of the address bar saves what you read into a page. Pick a page or type a name for a new one, then:
@@ -133,4 +141,4 @@ Click a link to a file and it saves straight to your Downloads folder, or to the
 
 Agents connected over [MCP](/reference/mcp) can open tabs, read pages and see what you selected. Their tabs are marked **Agent**; click one to watch. Agents can close their own tabs, but not yours, and their tabs can't download files.
 
-Agents browse in a profile of their own, which starts signed out of every site, so a page they read can't make them act in your accounts. To let them use your sign-ins, pick one of your profiles under **Agents browse in** in [Settings › Browser](/settings/apps#browser); their tabs then always show that profile's name. An [identity](/settings/ai#identities) can name its own profile for its agent runs, such as Work for a work project.
+Agents browse in a profile of their own, which starts signed out of every site, so a page they read can't make them act in your accounts. To let them use your sign-ins, pick one of your profiles under **Agents browse in** in [Settings › Browser](/settings/apps#browser); their tabs then always show that profile's name. Agents' own profile runs no extensions. In one of your profiles, agents' tabs show no extension buttons, but the profile's extensions still run on the pages they open. An [identity](/settings/ai#identities) can name its own profile for its agent runs, such as Work for a work project.

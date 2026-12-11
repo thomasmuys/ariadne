@@ -40,6 +40,8 @@ export interface BrowserDom {
   bookmarkMenu: HTMLElement;
   /** Shows the page's zoom when it isn't 100%; resets it. */
   zoom: HTMLButtonElement;
+  /** The buttons of the extensions running in the active tab's profile. */
+  extensions: HTMLElement;
   /** Opens the clip panel. */
   clip: HTMLButtonElement;
   /** Opens the downloads list; shows progress while files come in. */
@@ -65,10 +67,7 @@ export interface BrowserDom {
 
 /** Draws the tab row, the address bar and the page area into `root`. */
 export function createBrowserDom(root: HTMLElement): BrowserDom {
-  const strip = document.createElement('div');
-  strip.className = 'browser-tabs';
-  strip.setAttribute('role', 'tablist');
-  strip.setAttribute('aria-label', 'Tabs');
+  const strip = labelledGroup('browser-tabs', 'Tabs', 'tablist');
   const newTab = iconButton('plus', 'New tab', KEYS.newTab);
   const profiles = Object.assign(document.createElement('button'), {
     type: 'button' as const,
@@ -108,6 +107,7 @@ export function createBrowserDom(root: HTMLElement): BrowserDom {
     className: 'quiet small browser-zoom',
     hidden: true,
   });
+  const extensions = labelledGroup('browser-extensions', 'Extensions');
   const clip = Object.assign(document.createElement('button'), {
     type: 'button' as const,
     className: 'quiet small',
@@ -133,7 +133,7 @@ export function createBrowserDom(root: HTMLElement): BrowserDom {
   const bar = document.createElement('form');
   bar.className = 'browser-bar';
   bar.append(back, forward, reload, sites.site.group, addressBox);
-  bar.append(star, zoom, clip);
+  bar.append(star, zoom, extensions, clip);
   bar.append(downloadGroup, sites.history.group, sites.bookmarks.group);
   const find = document.createElement('div');
   find.className = 'browser-find';
@@ -161,6 +161,7 @@ export function createBrowserDom(root: HTMLElement): BrowserDom {
   root.replaceChildren(head, bar, permission, signIn, find, body);
   const dom = { strip, newTab, back, forward, reload, address, clip, bar };
   const tools = { zoom, find, permission, signIn, downloads, downloadMenu };
+  const added = { extensions };
   const marks = { suggestions, star, site: sites.site.toggle };
   const parts = { page, clipPanel, message, messageText, messageAction };
   const words = { messageTitle, messageDetail };
@@ -180,7 +181,17 @@ export function createBrowserDom(root: HTMLElement): BrowserDom {
     ...marks,
     ...lists,
     ...profile,
+    ...added,
   };
+}
+
+/** A `div` with a role (a group by default) and the name screen readers say. */
+function labelledGroup(className: string, name: string, role = 'group') {
+  const group = document.createElement('div');
+  group.className = className;
+  group.setAttribute('role', role);
+  group.setAttribute('aria-label', name);
+  return group;
 }
 
 /** What the page area says when no page shows there, with its one button. */
