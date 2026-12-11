@@ -2,6 +2,7 @@
  * Pieces every view header shares (docs/design.md, Layout): a page's or
  * task's title that wraps but stays one line of text, and the save status.
  */
+import { iconButton } from './icons.ts';
 
 export type SaveState = 'saved' | 'pending' | 'saving' | 'failed';
 
@@ -95,12 +96,8 @@ export function createPanelHead(
   title.className = 'panel-title';
   title.textContent = titleText;
   panel.setAttribute('aria-labelledby', title.id);
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.className = 'icon panel-close';
-  close.textContent = '×';
-  close.title = closeLabel;
-  close.setAttribute('aria-label', closeLabel);
+  const close = iconButton('close', closeLabel);
+  close.classList.add('panel-close');
   close.addEventListener('click', () => onClose());
   const element = document.createElement('header');
   element.className = 'panel-head';

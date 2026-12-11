@@ -8,6 +8,7 @@ import type { AriadneBridge } from '../ipc.ts';
 import { el } from './dom.ts';
 import { prependIcon } from './page-icons/icon-label.ts';
 import { latestAnswer, type Asked } from './latest-answer.ts';
+import { icon } from './icons.ts';
 
 export interface ShortcutsOptions {
   /** Where Favourites and Recent are drawn. */
@@ -205,7 +206,7 @@ export function createShortcuts({
     if (starred) {
       const unstar = el('button', { type: 'button', className: 'icon' });
       unstar.dataset.focusKey = `${item.kind}:${item.id}:unstar`;
-      unstar.textContent = '★';
+      unstar.append(icon('star', 'filled'));
       const name = item.key ? `${item.key} ${title}` : title || 'Untitled';
       unstar.title = 'Remove from favourites';
       unstar.setAttribute('aria-label', `Remove ${name} from favourites`);
@@ -299,15 +300,14 @@ export function createShortcuts({
     isStarred,
     toggle,
     starButton(kind) {
-      const element = el('button', {
-        type: 'button',
-        className: 'star',
-        hidden: true,
-      });
+      const element = el(
+        'button',
+        { type: 'button', className: 'star', hidden: true },
+        icon('star'),
+      );
       let id: string | undefined;
       const sync = () => {
         const on = id !== undefined && isStarred({ kind, id });
-        element.textContent = on ? '★' : '☆';
         element.setAttribute('aria-pressed', String(on));
       };
       const label = `Favourite ${kind}`;

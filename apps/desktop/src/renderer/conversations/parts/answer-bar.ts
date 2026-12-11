@@ -1,6 +1,6 @@
 import type { AssistantChoice, ConversationMessage } from '@ariadne/contracts';
 import { button, el } from '../../dom.ts';
-import { iconButton } from '../../icons.ts';
+import { icon, iconButton } from '../../icons.ts';
 import { createMenu, type MenuChoice } from '../../menu-button.ts';
 
 /** A model Retry's menu offers, as the Model menu lists it. */
@@ -50,9 +50,10 @@ export function createRetryControls(
     className: 'quiet small',
   });
   retry.dataset['focusKey'] = 'retry';
-  const more = button('▾', () => (menu.isOpen ? menu.close(true) : open()), {
+  const more = button('', () => (menu.isOpen ? menu.close(true) : open()), {
     className: 'quiet small chat-retry-more',
   });
+  more.append(icon('chevronDown'));
   more.dataset['focusKey'] = 'retry-models';
   more.setAttribute('aria-label', 'Ask another model');
   more.title = 'Ask another model';

@@ -84,18 +84,57 @@ button.icon.square:hover:not(:disabled) {
   color: var(--text);
 }
 
-/* Line art in the button's text colour. Clicks go to the button, so a
-   glyph swapped mid-press (Reload to Stop) never loses the click. */
+/* A button with an icon beside its words (docs/design.md, Icons). */
+button.with-icon:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* An icon alone in a button that is sized by its padding (a tab's close, a
+   star) sits in the middle of it. A hidden one stays hidden. */
+button.icon:not([hidden], .with-icon):has(> .icon-glyph),
+button.quiet:not([hidden], .with-icon):has(> .icon-glyph),
+button.star:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Icons in compact buttons (docs/design.md, Icon): 14 px in a small button
+   and a favourite's star, 12 px in a picker's rows. A square icon button
+   keeps 16 px. */
+button.small:not(.square) > .icon-glyph,
+button.new-tab-remove > .icon-glyph,
+.shortcut button.icon > .icon-glyph {
+  width: 14px;
+  height: 14px;
+}
+
+.label-picker button.icon > .icon-glyph {
+  width: 12px;
+  height: 12px;
+}
+
+/* Line art from one set (Lucide's 24 × 24 box and stroke) in the button's
+   text colour. Clicks go to the button, so a glyph swapped mid-press (Reload
+   to Stop) never loses the click. */
 .icon-glyph {
   display: block;
   width: 16px;
   height: 16px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.5;
+  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
   pointer-events: none;
+}
+
+/* A star that is on (a favourite, a bookmark) is filled. */
+.icon-glyph.filled,
+[aria-pressed='true'] > .icon-glyph[data-icon='star'] {
+  fill: currentColor;
 }
 
 button.danger {
@@ -565,11 +604,7 @@ body.ai-open.comments-open {
 }
 
 button.panel-close {
-  width: var(--control-height);
-  height: var(--control-height);
-  padding: 0;
-  font-size: var(--text-md);
-  line-height: 1;
+  flex: none;
 }
 
 @media (width < 900px) {

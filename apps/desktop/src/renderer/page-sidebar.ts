@@ -19,7 +19,7 @@ import { createTrashView } from './trash-view.ts';
 import { addsRows, followList, withRows } from './list-changes.ts';
 import { templateChoices, type TemplateChoice } from './template-menu.ts';
 import { createMenuButton } from './menu-button.ts';
-import { button, el } from './dom.ts';
+import { el } from './dom.ts';
 import { createVirtualList } from './virtual-list/virtual-list.ts';
 import { prependIcon } from './page-icons/icon-label.ts';
 import { createPageIconControl } from './page-icons/page-icon-control.ts';
@@ -27,6 +27,7 @@ import { latestAnswer, type Asked } from './latest-answer.ts';
 import { createPageFlag } from './page-flags.ts';
 import { createDatabasePage } from './databases/database-page.ts';
 import { rowCount } from './databases/row-list.ts';
+import { icon, iconButton, type IconName } from './icons.ts';
 
 export interface PageSidebarOptions {
   /** Called when pages were listed, renamed or deleted, for favourites. */
@@ -82,6 +83,7 @@ export function createPageSidebar(
   const tree = $<HTMLUListElement>('#page-tree');
   const newPageButton = $<HTMLButtonElement>('#new-page');
   const templateButton = $<HTMLButtonElement>('#new-from-template');
+  templateButton.replaceChildren(icon('chevronDown'));
   const empty = $('#empty');
   const titleInput = $<HTMLTextAreaElement>('#page-title');
   const pageIcon = createPageIconControl(shell, onPagesChanged);
@@ -304,8 +306,12 @@ export function createPageSidebar(
       row.append(badge);
     }
 
-    const add = iconButton('+', 'Add a page inside', () => run(createPage(id)));
-    const remove = iconButton('×', 'Move to trash', () => run(deletePage(id)));
+    const add = rowButton('plus', 'Add a page inside', () =>
+      run(createPage(id)),
+    );
+    const remove = rowButton('trash', 'Move to trash', () =>
+      run(deletePage(id)),
+    );
     row.append(add, remove);
 
     row.addEventListener('click', (event) => {
@@ -329,15 +335,12 @@ export function createPageSidebar(
     return item;
   }
 
-  function iconButton(text: string, label: string, onClick: () => void) {
-    const icon = button(text, onClick, {
-      className: 'icon',
-      // Reached with the keyboard through the tree item's own keys instead.
-      tabIndex: -1,
-      title: label,
-    });
-    icon.setAttribute('aria-label', label);
-    return icon;
+  function rowButton(name: IconName, label: string, onClick: () => void) {
+    const element = iconButton(name, label);
+    element.addEventListener('click', onClick);
+    // Reached with the keyboard through the tree item's own keys instead.
+    element.tabIndex = -1;
+    return element;
   }
 
   /** Moves the tree's tab stop to the row of `id`. */

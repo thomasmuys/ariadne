@@ -28,6 +28,7 @@ import { sprintPicker } from './sprints/sprint-field.ts';
 import { createTaskTime } from './time/task-time.ts';
 import { createTaskActivity } from './task-activity/task-activity.ts';
 import { el } from './dom.ts';
+import { icon } from './icons.ts';
 import { latestAnswer } from './latest-answer.ts';
 import type { ShowNotice } from './notice.ts';
 import { isCommentKey } from './comment-key.ts';
@@ -156,8 +157,8 @@ export function createTaskDetail({
   detail.className = 'task-detail';
   detail.hidden = true;
   const back = el('button', { type: 'button' });
-  back.className = 'task-back quiet small';
-  back.textContent = '← Tasks';
+  back.className = 'task-back quiet small with-icon';
+  back.append(icon('back'), 'Tasks');
   const detailKey = el('span', { className: 'task-key' });
   const detailTitle = el('textarea', {
     className: 'doc-title task-detail-title',

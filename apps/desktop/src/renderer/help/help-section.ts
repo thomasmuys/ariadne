@@ -15,6 +15,7 @@ import {
   type GuideSection,
 } from './guide-search.ts';
 import { contentsList, hitList, imageUrls } from './help-lists.ts';
+import { icon } from '../icons.ts';
 
 /** What `openHelp` sends the section: the page and heading to show. */
 const OPEN_HELP = 'ariadne:open-help';
@@ -110,10 +111,11 @@ function createHelpReader(
     autocomplete: 'off',
   });
   search.setAttribute('aria-label', 'Search help');
-  const back = button('‹ Back', () => goBack(), {
-    className: 'quiet small help-back',
+  const back = button('', () => goBack(), {
+    className: 'quiet small with-icon help-back',
     hidden: true,
   });
+  back.append(icon('back'), 'Back');
   const action = el('div', { className: 'help-action' });
   const status = el('p', {
     className: 'help-status',

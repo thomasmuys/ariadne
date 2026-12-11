@@ -64,4 +64,4 @@ You can also open it from **Settings › General › Quick capture**, where you 
 
 ## Favourites and Recent
 
-Press the ☆ next to a page, task or conversation title to add it to **Favourites** in the sidebar. **Recent** lists the last 10 you opened. Hover a favourite and press ★ to remove it.
+Press the star next to a page, task or conversation title to add it to **Favourites** in the sidebar; the star fills in. **Recent** lists the last 10 you opened. Hover a favourite and press its filled star to remove it.

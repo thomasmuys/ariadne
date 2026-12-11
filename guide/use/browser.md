@@ -82,7 +82,7 @@ Every menu ends with **Inspect**, which opens the developer tools on what you cl
 
 ## Bookmarks and history
 
-- Click the **☆** after the address to bookmark the page; it turns into **★**. Click it again to remove the bookmark. Bookmarks are the same in every profile.
+- Click the star after the address to bookmark the page; the star fills in. Click it again to remove the bookmark. Bookmarks are the same in every profile.
 - Start typing in the address bar and the sites you bookmarked or visited that match show under it, bookmarks first. Press **↓** and **Enter**, or click one, to go there. Enter alone always goes to what you typed.
 - **Ctrl+K** finds them too: a bookmark says **Bookmark** and a page you visited says **Visited**. Enter opens it in a new tab, in the profile you last visited it in.
 - **History** at the right of the address bar lists the pages you visited in the current tab's profile, newest first, with when you were there. Type to search it, and click a page to open it in the current tab. **Clear** at the bottom forgets the **Last hour**, the **Last day** or **All** of that profile's history; click twice to confirm.

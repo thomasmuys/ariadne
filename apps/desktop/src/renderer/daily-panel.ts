@@ -5,6 +5,7 @@ import { dayTasks, neighbours } from './daily-note.ts';
 import { el } from './dom.ts';
 import { createEmptyState } from './empty-state.ts';
 import { holdWhilePressed } from './press-guard.ts';
+import { icon, type IconName } from './icons.ts';
 
 export interface DailyPanelOptions {
   root: HTMLElement;
@@ -48,9 +49,9 @@ export interface DailyPanel {
  */
 export function createDailyPanel(options: DailyPanelOptions): DailyPanel {
   const { root, goTo } = options;
-  const previous = navButton('Previous', 'previous', '‹ ', '');
+  const previous = navButton('Previous', 'previous', 'chevronLeft');
   const today = navButton('Today', 'today');
-  const next = navButton('Next', 'next', '', ' ›');
+  const next = navButton('Next', 'next', undefined, 'chevronRight');
   const nav = el('div', { className: 'daily-nav' }, previous, today, next);
   const lists = el('div', { className: 'daily-tasks' });
   // Without a calendar, the agenda stays hidden: Home offers to add one.
@@ -131,21 +132,16 @@ export function createDailyPanel(options: DailyPanelOptions): DailyPanel {
 function navButton(
   text: string,
   name: string,
-  before = '',
-  after = '',
+  before?: IconName,
+  after?: IconName,
 ): HTMLButtonElement {
   // Arrows are decoration; screen readers hear only the word.
-  const arrow = (glyph: string) => {
-    const span = el('span', { textContent: glyph });
-    span.setAttribute('aria-hidden', 'true');
-    return span;
-  };
   return el(
     'button',
-    { type: 'button', className: `daily-${name}` },
-    ...(before ? [arrow(before)] : []),
+    { type: 'button', className: `with-icon daily-${name}` },
+    ...(before ? [icon(before)] : []),
     text,
-    ...(after ? [arrow(after)] : []),
+    ...(after ? [icon(after)] : []),
   );
 }
 

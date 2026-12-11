@@ -10,6 +10,7 @@
 
 .daily-nav {
   display: flex;
+  align-items: center;
   gap: 8px;
 }
 
@@ -17,6 +18,11 @@
   padding: 2px 8px;
   color: var(--text-2);
   font-size: var(--text-sm);
+}
+
+.daily-nav button > .icon-glyph {
+  width: 14px;
+  height: 14px;
 }
 
 .daily-tasks,
