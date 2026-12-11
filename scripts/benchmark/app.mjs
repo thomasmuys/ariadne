@@ -104,6 +104,8 @@ export async function launch({ dataDir, profileDir }) {
       ARIADNE_MCP_PORT: '0',
       // The host as the installed app runs it, not its sources (#869).
       ARIADNE_BUNDLED_HOST: '1',
+      // Closing the window keeps the app in the tray, as on Windows.
+      ARIADNE_TRAY: '1',
     },
   });
   const window = await app.firstWindow();

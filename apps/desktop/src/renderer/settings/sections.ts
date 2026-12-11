@@ -1,4 +1,5 @@
 import { assistantSection } from '../ai-settings.ts';
+import { backgroundSection } from '../background/background-section.ts';
 import { backupsSection } from '../backup-panel.ts';
 import { browserSection } from '../browser/browser-section.ts';
 import { calendarsSection } from '../calendars/calendars-section.ts';
@@ -26,6 +27,7 @@ import type { SettingsSection } from './settings-section.ts';
  */
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   appearanceSection,
+  backgroundSection,
   notificationsSection,
   captureSection,
   shortcutsSection,

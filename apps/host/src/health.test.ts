@@ -8,6 +8,13 @@ describe('host health', () => {
     expect(reply).not.toHaveProperty('agentAccess');
   });
 
+  it('says how much memory the host uses', () => {
+    const { memoryMb } = health(new Date('2026-12-08T20:00:00Z'));
+    // A Node process holds some megabytes and, in a test, far below 100 GB.
+    expect(memoryMb).toBeGreaterThan(1);
+    expect(memoryMb).toBeLessThan(100_000);
+  });
+
   it('says whether agents can reach the workspace', () => {
     const reply = health(new Date('2026-12-08T20:00:00Z'), '1.2.3', {
       status: 'off',

@@ -417,8 +417,16 @@ for (const [name, file] of [
     `${out}/${file}`,
   );
 }
-// The window icon (see app-windows.ts); packaging reads icon/ directly.
-for (const file of ['icon.ico', 'icon.png']) {
+// The window icon (see app-windows.ts) and the notification area's
+// (background/tray.ts); packaging reads icon/ directly.
+for (const file of [
+  'icon.ico',
+  'icon.png',
+  'tray-light.ico',
+  'tray-dark.ico',
+  'tray-light.png',
+  'tray-dark.png',
+]) {
   copyFileSync(`icon/${file}`, `${out}/${file}`);
 }
 

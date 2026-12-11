@@ -1,7 +1,9 @@
 // Draws icon.svg into the files packaging uses: icon.png (512 px, for Linux,
 // macOS and the window icon) and icon.ico (16 to 256 px, for Windows: the
-// app, the installer and the taskbar). Run it after changing icon.svg and
-// commit what it writes:
+// app, the installer and the taskbar). It also draws tray.svg into the
+// notification area's icons: tray-light.ico and tray-dark.ico (16 to 48 px,
+// for a light and a dark taskbar) and a 32 px .png of each for Linux. Run it
+// after changing either .svg and commit what it writes:
 //
 //   node apps/desktop/icon/make-icon.mjs
 //
@@ -16,22 +18,35 @@ import { join } from 'node:path';
 const dir = import.meta.dirname;
 const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256];
 const PNG_SIZE = 512;
+/** Windows picks the tray's size by display scale: 16 px at 100 %, 32 at 200 %. */
+const TRAY_SIZES = [16, 20, 24, 32, 40, 48];
+const TRAY_PNG_SIZE = 32;
+/** The glyph's colour on each taskbar: the light and dark themes' text. */
+const TRAY_COLOURS = { light: '#1f1f1c', dark: '#f7f7f2' };
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const svg = readFileSync(join(dir, 'icon.svg'), 'utf8');
+const appSvg = readFileSync(join(dir, 'icon.svg'), 'utf8');
+const traySvg = readFileSync(join(dir, 'tray.svg'), 'utf8');
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ deviceScaleFactor: 1 });
-  /** @param {number} size */
-  const render = async (size) => {
+  /**
+   * @param {string} svg
+   * @param {number} size
+   */
+  const render = async (svg, size) => {
     await page.setViewportSize({ width: size, height: size });
     await page.setContent(
       `<body style="margin:0">${svg.replace('<svg ', `<svg width="${size}" height="${size}" `)}</body>`,
     );
     return page.locator('svg').screenshot({ omitBackground: true });
   };
-  /** RGBA pixels of the icon drawn at `size`, top row first. */
-  const pixels = async (size) =>
+  /**
+   * RGBA pixels of `svg` drawn at `size`, top row first.
+   * @param {string} svg
+   * @param {number} size
+   */
+  const pixels = async (svg, size) =>
     Buffer.from(
       await page.evaluate(
         // Runs in the page, where these are browser globals.
@@ -47,15 +62,35 @@ try {
         { svg, size },
       ),
     );
-  writeFileSync(join(dir, 'icon.png'), await render(PNG_SIZE));
-  const images = [];
-  for (const size of ICO_SIZES) {
-    // NSIS and older Windows tools read only bitmap entries below 256 px.
-    const data =
-      size < 256 ? bitmap(size, await pixels(size)) : await render(size);
-    images.push({ size, data });
+  writeFileSync(join(dir, 'icon.png'), await render(appSvg, PNG_SIZE));
+  /**
+   * @param {string} svg
+   * @param {number[]} sizes
+   */
+  const icoOf = async (svg, sizes) => {
+    const images = [];
+    for (const size of sizes) {
+      // NSIS and older Windows tools read only bitmap entries below 256 px.
+      const data =
+        size < 256
+          ? bitmap(size, await pixels(svg, size))
+          : await render(svg, size);
+      images.push({ size, data });
+    }
+    return ico(images);
+  };
+  writeFileSync(join(dir, 'icon.ico'), await icoOf(appSvg, ICO_SIZES));
+  for (const [taskbar, colour] of Object.entries(TRAY_COLOURS)) {
+    const svg = traySvg.replaceAll('currentColor', colour);
+    writeFileSync(
+      join(dir, `tray-${taskbar}.ico`),
+      await icoOf(svg, TRAY_SIZES),
+    );
+    writeFileSync(
+      join(dir, `tray-${taskbar}.png`),
+      await render(svg, TRAY_PNG_SIZE),
+    );
   }
-  writeFileSync(join(dir, 'icon.ico'), ico(images));
 } finally {
   await browser.close();
 }

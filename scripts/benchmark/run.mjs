@@ -43,6 +43,7 @@ import {
   reportFile,
 } from './report.mjs';
 import { viewsTour } from './tour.mjs';
+import { trayTour } from './tray.mjs';
 import { startOpened, startTime } from './window.mjs';
 
 const { values: options } = parseArgs({
@@ -93,7 +94,8 @@ try {
 
 /**
  * Cold start, the tours while the linked folders are first read, search
- * inside them, the host's memory, then a start with the host running.
+ * inside them, the host's memory, the app's in the tray with no window,
+ * then a start with the host running.
  */
 async function measure(seeded) {
   let window;
@@ -130,6 +132,7 @@ async function measure(seeded) {
       'MB',
     );
   }
+  await trayTour({ app, report }, BUDGETS);
   // Quitting stops the host the app started; the next start finds one
   // started outside it, as after a window was closed and opened again.
   await quit(app);

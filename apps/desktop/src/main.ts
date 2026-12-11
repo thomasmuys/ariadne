@@ -24,6 +24,7 @@ import { setUpRunNotices } from './run-notices/setup.ts';
 import { setUpTaskReminders } from './task-reminders/setup.ts';
 import { setUpSentLaterNotices } from './mail/sent-later.ts';
 import { setUpMeetingAlerts } from './meeting-alerts/setup.ts';
+import { setUpBackground } from './background/setup.ts';
 
 /**
  * Electron main process. Finds or starts the host, keeps one connection to it,
@@ -43,8 +44,10 @@ function run(): void {
   /** Quick capture: a small window the global hotkey opens over any app. */
   const capture = new CaptureWindow();
   const windows = new AppWindows({
-    // The hidden capture window must not keep the app running on its own.
-    onAllClosed: () => capture.destroy(),
+    // Quit, or stay in the tray (background/). Made once the app is set up.
+    onAllClosed: (last) => background.allClosed(last),
+    hideOnClose: (window) => background.hidesOnClose(window),
+    onHiddenOnClose: (window) => background.hiddenOnClose(window),
     stateFile: join(app.getPath('userData'), 'window-state.json'),
     // Windows open only once the app is ready, after the tabs are set up.
     openWebLink: (window, url) => browserTabs.openLink(window, url),
@@ -85,7 +88,17 @@ function run(): void {
     windows,
     capture,
     frontPage: browserTabs.frontPage,
-    onShortcutChange: () => appMenu?.rebuild(),
+    onShortcutChange: () => {
+      appMenu?.rebuild();
+      background.refresh();
+    },
+  });
+  const background = setUpBackground({
+    windows,
+    client,
+    capture,
+    quickCapture: () => quickCapture.show(),
+    captureKey: () => quickCapture.accelerator(),
   });
   setUpTheme({ windows, capture });
 
@@ -105,7 +118,9 @@ function run(): void {
       windows,
       quickCapture: quickCapture.show,
       captureKey: quickCapture.accelerator,
+      quit: () => background.quit(),
     });
+    background.start();
     windows.create();
     openLaunchLinks();
     app.on('activate', () => {
@@ -113,9 +128,9 @@ function run(): void {
     });
   });
 
-  app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin') app.quit();
-  });
+  // Closing the last window quits or stays in the tray as
+  // `background.allClosed` decides; without a listener Electron would quit.
+  app.on('window-all-closed', () => undefined);
 
   let quitting = false;
   app.on('before-quit', (event) => {

@@ -10,6 +10,8 @@ interface AppMenuActions {
   command(command: MenuCommand, window: BaseWindow | undefined): void;
   newWindow(): void;
   quickCapture(): void;
+  /** Quits for real; asks first while agent runs work (background/quit.ts). */
+  quit(): void;
   /** Maximizes the window, or restores it when it is maximized. */
   toggleMaximize(window: BaseWindow | undefined): void;
 }
@@ -99,9 +101,9 @@ export function appMenuTemplate({
           : []),
         {
           id: 'quit',
-          role: 'quit',
           label: 'Quit Ariadne',
           accelerator: 'CmdOrCtrl+Q',
+          click: () => actions.quit(),
         },
       ],
     },
