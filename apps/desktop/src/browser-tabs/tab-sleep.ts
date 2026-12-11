@@ -67,6 +67,11 @@ export class TabSleep {
     return this.#asleep.get(id);
   }
 
+  /** A tab restored at start, with no page: it sleeps on `history` until it shows. */
+  restored(id: string, history: TabHistory): void {
+    this.#asleep.set(id, history);
+  }
+
   /** The tab's page got the camera, microphone or screen: it is in a call. */
   inCall(id: string): void {
     this.#inCall.add(id);

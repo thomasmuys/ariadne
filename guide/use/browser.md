@@ -1,6 +1,6 @@
 # Browser
 
-Choose **Browser** in the sidebar to browse the web in tabs inside Ariadne. Your tabs stay open while you switch views, and [pinned tabs](#reorder-and-pin-tabs) come back when you restart.
+Choose **Browser** in the sidebar to browse the web in tabs inside Ariadne. Your tabs stay open while you switch views, and [come back when you restart](#tabs-after-a-restart).
 
 Web links you click elsewhere in Ariadne (in a page, a task, a mail message, the assistant or Help) open here too, in a new tab. To send them to your computer's own browser instead, pick **Your default browser** under **Open web links in** in [Settings > Browser](/settings/apps#browser).
 
@@ -32,10 +32,17 @@ Links from other apps always open in Ariadne, even when **Open web links in** se
 - Drag a tab along the row to move it. **Ctrl+Shift+Page Up** and **Ctrl+Shift+Page Down** move the tab you are on one place left or right.
 - Right-click a tab (or press the menu key or **Shift+F10** on it) and choose **Pin tab** to keep it at the start of the row. A pinned tab is small and shows the first letter of its site; hover it to see its title.
 - **Ctrl+W** and a middle click leave a pinned tab open. To close it, right-click it and choose **Close tab**, or **Unpin tab** to make it an ordinary tab again.
-- Pinned tabs open again, in their profile, the next time you start Ariadne. Your other tabs don't.
 - Pinned tabs stay together at the start: drag one to reorder the pinned tabs, but not among the others. Agents' tabs can't be pinned.
 
 ![Two pinned tabs at the start of the tab row](/shots/browser-pinned-tabs.png)
+
+## Tabs after a restart
+
+When you start Ariadne again, after you quit it, after an update or after a crash, the Browser has every tab you left open: in the same order and profile, on the page you were reading, with its back and forward pages. The tab you were on is the one that shows.
+
+- Only your pinned tabs load right away. The others come back [asleep](#sleeping-tabs): their names are grey until you click them, and then the page loads where you left it.
+- Agents' tabs don't come back, and neither do tabs in a profile you removed.
+- To start with a clean row instead, pick **Open a new tab** under **On start** in [Settings › Browser](/settings/apps#browser). Then only your pinned tabs come back, with a new tab after them.
 
 ## Sleeping tabs
 
