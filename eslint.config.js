@@ -46,6 +46,8 @@ export default tseslint.config(
       '**/dist/',
       '**/out/',
       '**/.vitepress/cache/',
+      // The guide build writes and deletes files here while lint runs beside it.
+      '**/.vitepress/.temp/',
       'docs/ideation/',
       '.dependency-cruiser.cjs',
     ],
