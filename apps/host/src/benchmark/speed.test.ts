@@ -302,6 +302,18 @@ describe('host speed in a large workspace', () => {
     expect(tasks.ms).toBeLessThan(LIMIT_MS.list);
   });
 
+  it('loads the calendar events of a month around today in time', async () => {
+    const day = (days: number) =>
+      new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+    const events = await timed<RpcResult<'calendars.events'>>(
+      'calendars.events',
+      { from: day(-20), to: day(20) },
+    );
+    expect(events.result).toHaveLength(SIZES.calendarEvents);
+    expect(events.bytes / events.result.length).toBeLessThan(ROW_BYTES);
+    expect(events.ms).toBeLessThan(LIMIT_MS.list);
+  });
+
   it('opens the long page', async () => {
     const long = await timed<{ state: string }>('pages.load', {
       id: seeded.longPageId,

@@ -1,6 +1,6 @@
 # Calendars
 
-Events from your Outlook, Google or iCloud calendars show beside your tasks in the [task calendar](/use/tasks#layouts), and today's events show in the **Agenda** on [Home and today's note](/use/home), where **Meeting note** makes a page for a meeting. Ariadne reads a calendar through its published (ICS) link and never changes it.
+Events from your Outlook, Google or iCloud calendars show in the [Calendar](/use/calendar) view and beside your tasks in the [task calendar](/use/tasks#layouts), and today's events show in the **Agenda** on [Home and today's note](/use/home), where **Meeting note** makes a page for a meeting. Ariadne reads a calendar through its published (ICS) link and never changes it.
 
 ## Add a calendar
 

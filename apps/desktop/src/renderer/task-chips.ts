@@ -56,6 +56,11 @@ export interface TaskChips {
   loadTasks(): Promise<void>;
   /** Takes a newer list of tasks (from the task view) over any on its way. */
   takeTasks(list: readonly Task[]): void;
+  /**
+   * Takes one task this window saved (the calendar moved it), loading the
+   * list again when a load was on its way.
+   */
+  takeTask(task: Task): void;
   /** Takes a `tasks.changed` event: what another change did to the tasks. */
   tasksChanged(change: ListChange<Task>): void;
   /**
@@ -358,6 +363,8 @@ export function createTaskChips(
     pageOptions: { taskMenu, tasksBlocks: blocks.editor, createPicker },
     loadTasks,
     takeTasks,
+    takeTask: (task) =>
+      takeTick(shell.taskList.map((t) => (t.id === task.id ? task : t))),
     tasksChanged: (change) => taskChanges.add(change),
     mountDescription(element, doc, label, options) {
       const editor = createPageEditor({

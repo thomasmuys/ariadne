@@ -13,6 +13,7 @@ import { createChatSwitch } from './conversations/chat-switch.ts';
 import { createDailyNotes } from './daily-notes.ts';
 import { closeMenusOnLeave, createEditorTools } from './editor-tools.ts';
 import { createHistorySwitch } from './history-switch.ts';
+import { createCalendarSwitch } from './calendar-view/calendar-switch.ts';
 import { createMailSwitch } from './mail/mail-switch.ts';
 import { createPageLinks } from './page-links.ts';
 import { createPageSessions } from './page-sessions.ts';
@@ -109,6 +110,7 @@ const shell: Shell = {
   renderHome: () => {
     projects.renderHome();
     homeSwitch.view.render();
+    calendar.render();
   },
 };
 
@@ -579,6 +581,12 @@ const mail = createMailSwitch({
   views,
   shell,
   editors: () => [shell.current?.editor, chips.descriptionEditor],
+});
+
+const calendar = createCalendarSwitch({
+  views,
+  shell,
+  takeTask: (task) => chips.takeTask(task),
 });
 
 // ── Views that need only the shell ─────────────────────────────────────────

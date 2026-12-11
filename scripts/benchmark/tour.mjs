@@ -61,6 +61,7 @@ async function views(context) {
     ['runs', 'agent runs', '#runs .runs-item'],
     ['chat', 'the assistant', '#chat .chat-item'],
     ['mail', 'mail', '#mail .mail-item'],
+    ['calendar', 'the calendar', '#calendar .time-event'],
   ]) {
     await openView(context, {
       id: `open.${name}`,

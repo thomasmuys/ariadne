@@ -4,7 +4,9 @@ import {
   eventItem,
   type CalendarLayer,
 } from './calendars/calendar-layer.ts';
+import { createCalendarHead } from './calendars/calendar-head.ts';
 import type { DayEvent } from './calendars/day-events.ts';
+import { el } from './dom.ts';
 import {
   byDueDate,
   CALENDAR_KEY,
@@ -18,11 +20,12 @@ import {
   nudgedDate,
   parseCalendarMode,
   shiftAnchor,
+  TASK_MOVE_HINT,
   weekdayNames,
   type CalendarMode,
 } from './task-calendar.ts';
 import type { TaskControls } from './task-controls.ts';
-import { createTaskDrag, type TaskDrag } from './task-drag.ts';
+import { acceptTaskDrops, createTaskDrag, type TaskDrag } from './task-drag.ts';
 import { isOverdue, sortTasks } from './task-fields.ts';
 import { visible, type TasksContext } from './tasks-context.ts';
 import {
@@ -89,23 +92,21 @@ export function createTaskCalendar(
   const dues = createPendingDues(context);
 
   const head = createCalendarHead({
+    ranges: CALENDAR_MODES,
+    labels: CALENDAR_MODE_LABELS,
     go: (delta) =>
       go(delta === 0 ? context.today() : shiftAnchor(anchor, mode, delta)),
-    setMode: (value) => setMode(value),
+    setRange: (value) => setMode(value),
   });
-  const hint = document.createElement('p');
-  hint.id = HINT_ID;
-  hint.className = 'task-board-hint';
-  hint.textContent =
-    'Drag a task to another day, or press Alt and an arrow key on it to move it by a day or a week.';
-  const grid = document.createElement('div');
-  grid.className = 'calendar-grid';
-  const undated = document.createElement('section');
-  undated.className = 'calendar-undated';
+  const hint = el('p', {
+    id: HINT_ID,
+    className: 'task-board-hint',
+    textContent: TASK_MOVE_HINT,
+  });
+  const grid = el('div', { className: 'calendar-grid' });
+  const undated = el('section', { className: 'calendar-undated' });
   undated.setAttribute('aria-labelledby', 'calendar-undated-title');
-  const body = document.createElement('div');
-  body.className = 'calendar-body';
-  body.append(grid, undated);
+  const body = el('div', { className: 'calendar-body' }, grid, undated);
   const layer: CalendarLayer = createCalendarLayer({
     api: context.api,
     onError: context.onError,
@@ -180,7 +181,7 @@ export function createTaskCalendar(
         layer.close();
         return;
       }
-      head.render(anchor, mode);
+      head.render(calendarTitle(anchor, mode), mode);
       const now = scope();
       current = now;
       const { days, undated: none } = byDueDate(
@@ -250,83 +251,14 @@ function createPendingDues(context: TasksContext) {
   };
 }
 
-/** Buttons to turn the calendar, its title, and the month or week switch. */
-function createCalendarHead(actions: {
-  /** Shows the next (1) or previous (-1) month or week, or today (0). */
-  go(delta: number): void;
-  setMode(mode: CalendarMode): void;
-}) {
-  const navButton = (text: string, delta: number, key: string) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'small';
-    button.textContent = text;
-    button.dataset.focusKey = `calendar:${key}`;
-    button.addEventListener('click', () => actions.go(delta));
-    return button;
-  };
-  const previous = navButton('Previous', -1, 'previous');
-  const next = navButton('Next', 1, 'next');
-  const nav = document.createElement('div');
-  nav.className = 'calendar-nav';
-  nav.append(previous, navButton('Today', 0, 'today'), next);
-  const title = document.createElement('h2');
-  title.className = 'calendar-title';
-  const modes = document.createElement('div');
-  modes.className = 'task-layouts calendar-modes';
-  modes.setAttribute('role', 'group');
-  modes.setAttribute('aria-label', 'Calendar range');
-  const modeButtons = CALENDAR_MODES.map((value) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.dataset.mode = value;
-    button.dataset.focusKey = `calendar:${value}`;
-    button.textContent = CALENDAR_MODE_LABELS[value];
-    button.addEventListener('click', () => actions.setMode(value));
-    return button;
-  });
-  modes.append(...modeButtons);
-  const element = document.createElement('div');
-  element.className = 'calendar-head';
-  element.append(nav, title, modes);
-  return {
-    element,
-    render(anchor: string, mode: CalendarMode) {
-      title.textContent = calendarTitle(anchor, mode);
-      previous.setAttribute('aria-label', `Previous ${mode}`);
-      next.setAttribute('aria-label', `Next ${mode}`);
-      for (const button of modeButtons) {
-        button.setAttribute(
-          'aria-pressed',
-          String(button.dataset.mode === mode),
-        );
-      }
-    },
-  };
-}
-
 /** Makes `target` take a dragged task and give it the date `due`. */
 function dropTarget(
   { context, drag, setDue }: Pick<CalendarScope, 'context' | 'drag' | 'setDue'>,
   target: HTMLElement,
   due: string | null,
 ): void {
-  target.addEventListener('dragover', (event) => {
-    if (!drag.id) return;
-    event.preventDefault();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-    target.classList.add('drop-target');
-  });
-  target.addEventListener('dragleave', (event) => {
-    // Crossing into a task inside the day keeps the mark.
-    const to = event.relatedTarget as Node | null;
-    if (!to || !target.contains(to)) target.classList.remove('drop-target');
-  });
-  target.addEventListener('drop', (event) => {
-    if (!drag.id) return;
-    event.preventDefault();
-    const task = context.tasks.find((t) => t.id === drag.id);
-    drag.end();
+  acceptTaskDrops(drag, target, (id) => {
+    const task = context.tasks.find((t) => t.id === id);
     if (task) setDue(task, due);
   });
 }

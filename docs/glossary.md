@@ -83,9 +83,16 @@ typing or scrolling. Settings › Diagnostics lists it and agents read it with
 _Avoid_: Event log, console, telemetry
 
 **Calendar**: An outside calendar (Outlook, Google, iCloud) the workspace
-subscribes to by its ICS link. Its **events** show read-only in the task
-calendar, each calendar in its own colour, and can be hidden.
+subscribes to by its ICS link. Its **events** show read-only in the
+Calendar view and the task calendar, each calendar in its own colour, and
+can be hidden.
 _Avoid_: Calendar account, feed (in the UI), subscription
+
+**Calendar view**: The view that shows events and the tasks due by **day**,
+**week** or **month** (its **range**). Days and weeks lay timed events out
+on a **time grid** under an **all-day row** that holds all-day events,
+events of a day or longer, and tasks.
+_Avoid_: Agenda (that is today's list on Home), schedule
 
 ## Tasks
 

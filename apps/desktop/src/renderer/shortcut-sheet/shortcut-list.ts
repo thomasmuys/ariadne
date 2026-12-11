@@ -60,6 +60,7 @@ export function shortcutGroups({
     { title: 'Tables', entries: tables() },
     { title: 'Page tree', entries: PAGE_TREE },
     { title: 'Tasks', entries: TASKS },
+    { title: 'Calendar', entries: CALENDAR },
     { title: 'Mail', entries: MAIL },
     { title: 'Browser', entries: browser(mac) },
     { title: 'Comments', entries: COMMENTS },
@@ -259,6 +260,15 @@ const TABS_AND_LISTS: readonly ShortcutEntry[] = [
     'ArrowRight',
   ),
   press('Saved views: first or last', 'Home', 'End'),
+];
+
+/** Listened for in the Calendar view (`CALENDAR_KEYS` in calendar-view/calendar-range.ts). */
+const CALENDAR: readonly ShortcutEntry[] = [
+  press('Previous or next day, week or month', 'ArrowLeft', 'ArrowRight'),
+  press('Today', 't'),
+  press('Show a day, a week or a month', 'd', 'w', 'm'),
+  press('On a task: move it a day', 'Alt-ArrowLeft', 'Alt-ArrowRight'),
+  press('On a task: move it a week', 'Alt-ArrowUp', 'Alt-ArrowDown'),
 ];
 
 /** Listened for in the Mail view (`MAIL_KEYS` in mail/message-moves.ts). */

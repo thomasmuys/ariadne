@@ -18,14 +18,19 @@ export interface Clock {
   timeOf(instant: string): string;
 }
 
+/**
+ * Made once: `toLocaleTimeString` builds a new formatter on every call,
+ * which took most of the time a week of 1,000 events needs to draw.
+ */
+const shortTime = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
+
 export const localClock: Clock = {
   dayOf: (instant) => localDay(new Date(instant)),
-  timeOf: (instant) =>
-    new Date(instant).toLocaleTimeString(undefined, { timeStyle: 'short' }),
+  timeOf: (instant) => shortTime.format(new Date(instant)),
 };
 
 /** The first and last day an event covers, in the clock's zone. */
-function daysCovered(
+export function daysCovered(
   event: CalendarEvent,
   clock: Clock,
 ): { first: string; last: string } {
@@ -66,7 +71,10 @@ export function eventsByDay(
       if (day < first || day > last) continue;
       const time =
         event.allDay || day !== first ? null : clock.timeOf(event.start);
-      byDay.set(day, [...(byDay.get(day) ?? []), { event, calendar, time }]);
+      const list = byDay.get(day);
+      const item = { event, calendar, time };
+      if (list) list.push(item);
+      else byDay.set(day, [item]);
     }
   }
   for (const list of byDay.values()) list.sort(byStart);
