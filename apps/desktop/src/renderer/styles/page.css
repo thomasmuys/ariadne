@@ -383,7 +383,7 @@ main {
 .page-editor .toggle-button::before {
   content: '▸';
   display: inline-block;
-  transition: transform 0.1s;
+  transition: transform var(--duration-fast) var(--ease);
 }
 
 .page-editor div[data-type='details'].is-open > .toggle-button::before {

@@ -64,7 +64,7 @@ button.file-item {
 button.file-folder::before {
   content: '▸';
   color: var(--text-2);
-  transition: transform 0.1s;
+  transition: transform var(--duration-fast) var(--ease);
 }
 
 button.file-folder[aria-expanded='true']::before {

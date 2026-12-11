@@ -14,6 +14,8 @@ Accent and contrast change every open window and the quick capture box at once, 
 
 The greys behind everything are calm and warm in both themes. The interface uses the Inter typeface, which comes with Ariadne, so it looks the same on every computer; pages keep their serif text for reading and writing.
 
+Menus, the search box, dialogs and the assistant's panel fade in with a short, quiet movement, and buttons soften as you point at them. Nothing waits for it: you can type the moment a menu opens. If your operating system is set to reduce motion (on Windows, **Settings › Accessibility › Visual effects › Animation effects**), Ariadne turns all of it off.
+
 ## Notifications
 
 **Notify me when an agent run needs me or finishes, and for task reminders** turns on desktop notifications for [agent runs](/use/agent-runs#notifications) that ask for permission or end while you are in another view, and for [task reminders](/use/tasks#reminders) when they come due. Turned off, reminders still clear at their time, without a notification.

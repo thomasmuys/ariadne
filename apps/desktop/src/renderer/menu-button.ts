@@ -99,7 +99,7 @@ export function createMenu<C extends MenuChoice>({
     menu.hidden = true;
     const from = opener();
     from?.setAttribute('aria-expanded', 'false');
-    menu.replaceChildren();
+    // The items stay until the next open, so the menu fades out whole.
     items = [];
     if (returnFocus) from?.focus();
     closed?.();
