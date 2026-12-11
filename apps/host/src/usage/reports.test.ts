@@ -1,3 +1,4 @@
+import { priceUsage, type PriceList } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   acpUsage,
@@ -111,7 +112,7 @@ describe('usage reports', () => {
       {
         model: 'gpt-5.4',
         tokens: {
-          input: 100,
+          input: 50,
           cacheRead: 40,
           cacheWrite: 10,
           output: 30,
@@ -140,6 +141,43 @@ describe('usage reports', () => {
         reported: false,
       },
     ]);
+  });
+
+  it('takes cached input out of an ACP turn, as Gemini and Copilot count it', () => {
+    // Gemini CLI 0.73: a 4,321-token prompt with 4,000 of it cached.
+    const gemini = acpUsage(
+      {
+        usage: { inputTokens: 4321, cachedReadTokens: 4000, outputTokens: 20 },
+      },
+      'gemini-2.5-pro',
+      undefined,
+    ).reports[0];
+    expect(gemini?.tokens).toMatchObject({ input: 321, cacheRead: 4000 });
+    // Copilot CLI 1.0.125: "↑ 1.2k (1.0k cached)".
+    const copilot = acpUsage(
+      { usage: { inputTokens: 1234, cachedReadTokens: 1000, outputTokens: 5 } },
+      'gpt-5.4',
+      undefined,
+    ).reports[0];
+    expect(copilot?.tokens).toMatchObject({ input: 234, cacheRead: 1000 });
+    // Each prompt token is priced once: 321 at the input rate, 4,000 cached.
+    const prices: PriceList = new Map([
+      ['gemini-2.5-pro', { input: 1e-6, output: 1e-5, cacheRead: 1e-7 }],
+    ]);
+    const price = priceUsage(prices, {
+      tool: 'gemini',
+      model: 'gemini-2.5-pro',
+      tokens: gemini!.tokens,
+    });
+    expect(price.kind === 'priced' && price.usd).toBeCloseTo(
+      321e-6 + 4000e-7 + 20e-5,
+      12,
+    );
+    // A count that says less input than cache never goes below nothing.
+    expect(
+      acpUsage({ usage: { inputTokens: 10, cachedReadTokens: 40 } }, null, null)
+        .reports[0]?.tokens.input,
+    ).toBe(0);
   });
 
   it("reads the AI SDK's usage from a local model server", () => {

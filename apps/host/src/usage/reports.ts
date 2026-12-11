@@ -113,6 +113,9 @@ export function codexUsage(
  * (still a draft of the protocol: what the session spent so far), and the
  * session's cost in dollars from its last `usage_update`, if it sent one.
  * An agent that says neither still leaves a turn, marked as not reported.
+ * Its `inputTokens` hold cached input too, which is taken out here: the
+ * protocol's usage RFDs say so, and Gemini CLI 0.73 and Copilot CLI
+ * 1.0.125 both count it that way (#1024).
  */
 export function acpUsage(
   answer: unknown,
@@ -121,7 +124,6 @@ export function acpUsage(
 ): UsageBatch {
   const usage = record(record(answer)['usage']);
   const reported = Object.keys(usage).length > 0;
-  const input = count(usage['inputTokens']);
   const cacheRead = count(usage['cachedReadTokens']);
   const cacheWrite = count(usage['cachedWriteTokens']);
   const spent = record(sessionCost);
@@ -132,8 +134,10 @@ export function acpUsage(
         model,
         tokens: reported
           ? {
-              // The draft counts cache reads and writes apart from input.
-              input,
+              input: Math.max(
+                0,
+                count(usage['inputTokens']) - cacheRead - cacheWrite,
+              ),
               cacheRead,
               cacheWrite,
               output: count(usage['outputTokens']),

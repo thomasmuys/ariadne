@@ -343,3 +343,98 @@ describe('the usage slices migrations (0086, 0087)', () => {
     }
   });
 });
+
+describe('the ACP cached input migration (0098)', () => {
+  it('takes cached input out of the input Gemini, Copilot and Antigravity runs kept, and sums them again', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ariadne-usage-acp-cache-'));
+    try {
+      const file = join(dir, 'workspace.db');
+      const old = openDatabase(file, {
+        migrationsFolder: migrationsBefore(dir, '0098_usage_acp_cached_input'),
+      });
+      const entry = old.db.$client.prepare(
+        `INSERT INTO usage_entries (at, tool, source, session_id, request_id, input, cache_read, cache_write, reported)
+         VALUES ('2026-12-11T08:01:00.000Z', ?, ?, 's1', ?, ?, ?, ?, ?)`,
+      );
+      // The figures from #1024: Gemini CLI and Copilot CLI over ACP.
+      entry.run('gemini', 'ariadne', 'g1', 4321, 4000, 0, 1);
+      entry.run('gemini', 'ariadne', 'g2', 4321, 4000, 0, 1);
+      entry.run('copilot', 'ariadne', 'c1', 1234, 1000, 0, 1);
+      entry.run('antigravity', 'ariadne', 'a1', 50, 40, 20, 1);
+      entry.run('antigravity', 'ariadne', 'a2', 0, 0, 0, 0);
+      // Logs read from outside and other tools already count input apart.
+      entry.run('gemini', 'outside', 'o1', 321, 4000, 0, 1);
+      entry.run('codex', 'ariadne', 'x1', 300, 1000, 0, 1);
+      old.close();
+
+      const opened = openDatabase(file);
+      try {
+        const db = opened.db.$client;
+        expect(
+          db
+            .prepare(
+              'SELECT request_id, input FROM usage_entries ORDER BY request_id',
+            )
+            .all(),
+        ).toEqual([
+          { request_id: 'a1', input: 0 },
+          { request_id: 'a2', input: 0 },
+          { request_id: 'c1', input: 234 },
+          { request_id: 'g1', input: 321 },
+          { request_id: 'g2', input: 321 },
+          { request_id: 'o1', input: 321 },
+          { request_id: 'x1', input: 300 },
+        ]);
+        const sums = (table: string) =>
+          db
+            .prepare(
+              `SELECT source, tool, input, cache_read, turns FROM ${table} ORDER BY source, tool`,
+            )
+            .all();
+        const expected = [
+          {
+            source: 'ariadne',
+            tool: 'antigravity',
+            input: 0,
+            cache_read: 40,
+            turns: 2,
+          },
+          {
+            source: 'ariadne',
+            tool: 'codex',
+            input: 300,
+            cache_read: 1000,
+            turns: 1,
+          },
+          {
+            source: 'ariadne',
+            tool: 'copilot',
+            input: 234,
+            cache_read: 1000,
+            turns: 1,
+          },
+          {
+            source: 'ariadne',
+            tool: 'gemini',
+            input: 642,
+            cache_read: 8000,
+            turns: 2,
+          },
+          {
+            source: 'outside',
+            tool: 'gemini',
+            input: 321,
+            cache_read: 4000,
+            turns: 1,
+          },
+        ];
+        expect(sums('usage_slices')).toEqual(expected);
+        expect(sums('usage_session_slices')).toEqual(expected);
+      } finally {
+        opened.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
