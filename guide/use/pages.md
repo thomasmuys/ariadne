@@ -51,6 +51,8 @@ Use the arrow keys and Enter, or click. The text you selected stays marked while
 
 The suggestion streams in under your text, formatted as the page will show it. Nothing in the page changes until you choose:
 
+![A suggestion under the selected text, with Replace, Insert below, Try again and Discard](/shots/ask-ai.png)
+
 - **Replace** puts the suggestion in place of your text. **Ctrl+Z** takes it back in one step, and the page's [History](#history) shows it as the assistant's change.
 - **Insert below** keeps your text and adds the suggestion after it.
 - **Try again** asks for another suggestion.
