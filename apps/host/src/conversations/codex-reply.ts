@@ -15,7 +15,8 @@ import { NO_CODEX_TEXT } from '../codex/codex-program.ts';
 import { LineRpc, type LineChannel } from '../line-rpc.ts';
 import { serveReplyTools, type ReplyEndpoint } from './reply-endpoint.ts';
 import { openReplyTools, type ReplyTools } from './reply-tools.ts';
-import { MAX_REPLY_CHARS, type Reply } from './reply.ts';
+import { MAX_REPLY_CHARS, type Reply, type ReplyUsage } from './reply.ts';
+import { codexUsage, modelName } from '../usage/reports.ts';
 import type { ToolCall } from './tools.ts';
 import type { Picture } from './attachments.ts';
 
@@ -104,6 +105,9 @@ class CodexTurn {
   #streaming: string | undefined;
   #wrote = false;
   #error: string | undefined;
+  #usage: ReplyUsage | undefined;
+  /** The model the thread says it uses. */
+  #model: string | null = null;
   /** Set once the turn ended: Codex exiting after that is no failure. */
   #over = false;
   #ended: () => void = () => {};
@@ -177,18 +181,19 @@ class CodexTurn {
       return;
     }
     const others = await userServers(server, folder);
-    const { thread } = await server.request<{ thread: { id: string } }>(
-      'thread/start',
-      {
-        cwd: folder,
-        ephemeral: true,
-        approvalPolicy: 'never',
-        sandbox: 'read-only',
-        developerInstructions: this.#request.system,
-        ...(this.#request.model ? { model: this.#request.model } : {}),
-        config: this.#config(others),
-      },
-    );
+    const { thread, model } = await server.request<{
+      thread: { id: string };
+      model?: unknown;
+    }>('thread/start', {
+      cwd: folder,
+      ephemeral: true,
+      approvalPolicy: 'never',
+      sandbox: 'read-only',
+      developerInstructions: this.#request.system,
+      ...(this.#request.model ? { model: this.#request.model } : {}),
+      config: this.#config(others),
+    });
+    this.#model = modelName(model) ?? this.#request.model ?? null;
     await server.request('turn/start', {
       threadId: thread.id,
       input: [
@@ -240,6 +245,13 @@ class CodexTurn {
       case 'turn/completed':
         this.#completed(record(data['turn']));
         break;
+      case 'thread/tokenUsage/updated': {
+        // What the thread spent so far: the last one counts.
+        const batch = codexUsage(data, this.#model);
+        if (batch && typeof data['threadId'] === 'string')
+          this.#usage = { ...batch, sessionId: data['threadId'] };
+        break;
+      }
       case 'error':
         // Codex retries some errors itself (reconnecting); only the last counts.
         if (data['willRetry'] !== true) {
@@ -284,6 +296,7 @@ class CodexTurn {
     return {
       text,
       reads: this.#tools.reads(),
+      usage: this.#usage,
       error: aborted
         ? undefined
         : (this.#error ??

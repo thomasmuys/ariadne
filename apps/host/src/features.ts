@@ -32,6 +32,7 @@ import { savedViewFeature } from './tasks/saved-views.ts';
 import { searchFeature } from './search-rpc.ts';
 import { shortcutFeature } from './shortcut-rpc.ts';
 import { taskFeature } from './tasks/rpc.ts';
+import { usageFeature } from './usage/rpc.ts';
 
 /**
  * Every part of the host, each from its own module. A new feature adds one
@@ -82,5 +83,6 @@ export function startFeatures(context: HostContext) {
     calendars,
     mail,
     diagnosticsFeature(context),
+    usageFeature(context),
   ] as const;
 }

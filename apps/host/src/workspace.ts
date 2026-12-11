@@ -12,6 +12,7 @@ import { ProjectStore } from './projects.ts';
 import { SemanticIndex } from './semantic.ts';
 import { TaskStore } from './tasks/store.ts';
 import { TemplateService } from './templates.ts';
+import { UsageStore } from './usage/store.ts';
 
 /** The stores several features share; each feature builds its own others. */
 export interface Workspace {
@@ -32,6 +33,8 @@ export interface Workspace {
   memory: Memory;
   /** Small HTML pages the chat and agents make, which pages embed. */
   artifacts: ArtifactStore;
+  /** The tokens agent runs and assistant answers spent. */
+  usage: UsageStore;
 }
 
 export interface WorkspaceOptions {
@@ -90,5 +93,6 @@ export function openWorkspace(
     linkPreviewer: new LinkPreviewer({ db, files }),
     memory: new Memory({ db, pages, tasks }),
     artifacts: new ArtifactStore(db),
+    usage: new UsageStore(db),
   };
 }

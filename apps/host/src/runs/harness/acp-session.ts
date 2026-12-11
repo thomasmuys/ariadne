@@ -8,6 +8,7 @@ import {
   PROTOCOL_VERSION,
 } from '../../acp/acp-protocol.ts';
 import { sessionModel, useModel } from '../../acp/acp-models.ts';
+import { modelName } from '../../usage/reports.ts';
 import { LineRpcError, type LineRpc } from '../../line-rpc.ts';
 import {
   MCP_SERVER_NAME,
@@ -43,6 +44,8 @@ export interface OpenedSession {
   id: string;
   /** Whether the agent plans in a mode of its own, set for this run. */
   agentPlans: boolean;
+  /** The model it says it uses, which its tokens are counted for. */
+  model: string | null;
 }
 
 /** Greets the agent, then opens the run's session in the right mode. */
@@ -76,8 +79,9 @@ export async function openSession(start: SessionStart): Promise<OpenedSession> {
   const info = record(init['agentInfo']);
   const version =
     typeof info['version'] === 'string' ? info['version'].slice(0, 40) : '';
-  sink.note(startedNote(agent.name, version, model ?? sessionModel(answer)));
-  return { id, agentPlans };
+  const used = model ?? sessionModel(answer);
+  sink.note(startedNote(agent.name, version, used));
+  return { id, agentPlans, model: modelName(used) };
 }
 
 /**

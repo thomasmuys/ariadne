@@ -12,6 +12,7 @@ import {
   type RunQuery,
 } from '../claude-code/claude-code.ts';
 import { InputQueue } from '../claude-code/input-queue.ts';
+import { claudeUsage, type UsageBatch } from '../usage/reports.ts';
 import type { Picture } from './attachments.ts';
 import {
   NOT_ALLOWED,
@@ -51,7 +52,12 @@ export interface Reply {
   text: string;
   reads: ConversationRef[];
   error: string | undefined;
+  /** The tokens it spent, as the tool reported them; none when it said nothing. */
+  usage?: ReplyUsage | undefined;
 }
+
+/** A reply's tokens, in the tool's session they were counted in. */
+export type ReplyUsage = UsageBatch & { sessionId: string | null };
 
 /**
  * Asks Claude Code one question with the workspace tools and nothing else:
@@ -128,6 +134,7 @@ function userContent({
 /** What one reply has gathered so far from Claude Code's messages. */
 class ReplyState {
   error: string | undefined;
+  usage: ReplyUsage | undefined;
   readonly #request: ReplyRequest;
   readonly #texts: string[] = [];
   readonly #calls = new Map<string, ToolCall>();
@@ -173,6 +180,10 @@ class ReplyState {
     } else if (message.type === 'user') {
       this.#toolResults(message);
     } else if (message.type === 'result') {
+      this.usage = {
+        ...claudeUsage(message.modelUsage),
+        sessionId: message.session_id,
+      };
       if (message.subtype !== 'success')
         this.error = message.errors.join('\n') || 'Claude Code failed.';
       else if (message.is_error)
@@ -185,6 +196,7 @@ class ReplyState {
       text: this.#texts.join('\n\n').slice(0, MAX_REPLY_CHARS),
       reads: [...this.#reads.values()],
       error: this.error,
+      usage: this.usage,
     };
   }
 

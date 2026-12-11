@@ -9,10 +9,8 @@ import {
   type ConversationPage,
 } from '@ariadne/contracts';
 import { RpcError } from '../rpc.ts';
-import { recordChanges, type NewChange } from './changes.ts';
-import { addMemoryTool } from './memory-tool.ts';
-import { attach, type AttachmentSources, type Picture } from './attachments.ts';
-import { systemPrompt } from './prompt.ts';
+import type { NewChange } from './changes.ts';
+import { attach, type AttachmentSources } from './attachments.ts';
 import {
   askedPage,
   askingFor,
@@ -27,19 +25,15 @@ import {
   titleFrom,
   type ConversationRow,
 } from './store.ts';
-import { refOf, type ToolCall } from './tools.ts';
-import {
-  refuseTools,
-  TEST_PROMPT,
-  TEST_TIMEOUT_MS,
-} from './connection-test.ts';
+import { TEST_PROMPT, TEST_TIMEOUT_MS } from './connection-test.ts';
 import { changeUndoer } from './undo.ts';
 import {
   conversationDeps,
   type ConversationDeps,
   type ConversationOptions,
 } from './deps.ts';
-import { answerWith } from './answer-with.ts';
+import type { ReplySpender } from './reply-usage.ts';
+import { replyWithTools } from './workspace-reply.ts';
 import {
   answersAround,
   attachmentInput,
@@ -275,8 +269,14 @@ export class Conversations {
     this.#live.set(id, live);
     const conversation = this.#announce(id);
     const endWork = this.#deps.tracker?.begin();
-    const signedIn = onIdentity(ai, this.#deps.identityOf(projectId));
-    live.done = this.#answer(row, live, asking, { asked: ai, signedIn })
+    const identity = this.#deps.identityOf(projectId);
+    const signedIn = onIdentity(ai, identity);
+    const spender = { projectId, identityId: identity.id ?? null };
+    live.done = this.#answer(row, live, asking, {
+      asked: ai,
+      signedIn,
+      spender,
+    })
       .catch((error: unknown) => {
         console.error('[host] a reply failed', error);
         this.#storeFailure(id);
@@ -394,11 +394,12 @@ export class Conversations {
     const endWork = this.#deps.tracker?.begin();
     this.#tests.add(live);
     try {
-      const work = this.#reply({
-        live,
+      const work = replyWithTools(this.#deps, {
+        abort: live.abort,
         prompt: TEST_PROMPT,
         pictures: [],
         ai,
+        spender: { conversationId: null, projectId: null, identityId: null },
         progress: () => {},
       });
       live.done = work.then(() => {});
@@ -434,7 +435,12 @@ export class Conversations {
     {
       asked,
       signedIn: ai,
-    }: { asked: AssistantChoice; signedIn: AssistantChoice },
+      spender,
+    }: {
+      asked: AssistantChoice;
+      signedIn: AssistantChoice;
+      spender: Omit<ReplySpender, 'conversationId'>;
+    },
   ): Promise<void> {
     const id = row.id;
     const changes: NewChange[] = [];
@@ -453,13 +459,14 @@ export class Conversations {
         kind: 'message',
         ...this.#store.message(asking.question.id),
       });
-    const result = await this.#reply({
-      live,
+    const result = await replyWithTools(this.#deps, {
+      abort: live.abort,
       prompt,
       pictures,
       ai,
       changes,
       suggested,
+      spender: { conversationId: id, ...spender },
       progress: (update) =>
         this.#emit({ kind: 'progress', conversationId: id, ...update }),
     });
@@ -481,59 +488,6 @@ export class Conversations {
       ai: asked,
     });
     this.#emit({ kind: 'message', conversationId: id, message });
-  }
-
-  /**
-   * One reply from Claude Code, Codex, an ACP agent or a provider, with the same tools: changes
-   * they make go to `changes`, facts they suggest to `suggested`.
-   */
-  async #reply({
-    live,
-    prompt,
-    pictures,
-    ai,
-    changes,
-    suggested,
-    progress,
-  }: {
-    live: Live;
-    prompt: string;
-    /** Pictures that go with the prompt, for a model that can see them. */
-    pictures: Picture[];
-    ai: AssistantChoice;
-    /** Where its changes go; left out for a connection test. */
-    changes?: NewChange[];
-    /** Where facts it suggests go; left out for a connection test. */
-    suggested?: string[];
-    /** Words or a step so far, for whoever watches the reply. */
-    progress: (update: { text: string } | { step: string }) => void;
-  }): Promise<Reply> {
-    if (live.abort.signal.aborted)
-      return { text: '', reads: [], error: undefined };
-    const { pages, tasks } = this.#deps;
-    // A connection test keeps nothing: no memory sent, and every tool
-    // refused, since nothing would show or undo what it changed.
-    const testing = changes === undefined;
-    const memory = testing ? undefined : this.#deps.memory.forPrompt();
-    const server = this.#deps.tools(
-      testing
-        ? refuseTools
-        : recordChanges(this.#deps, (change) => changes.push(change)),
-    );
-    if (suggested) addMemoryTool(server, suggested);
-    const common = {
-      server,
-      system: systemPrompt(this.#deps.now(), memory?.text),
-      memoryPageId: memory?.pageId,
-      prompt,
-      pictures,
-      abort: live.abort,
-      refOf: (call: ToolCall) =>
-        refOf({ pages: () => pages.list(), tasks: () => tasks.list() }, call),
-      onText: (text: string) => progress({ text }),
-      onStep: (step: string) => progress({ step }),
-    };
-    return answerWith(this.#deps, ai, common);
   }
 
   /** What questions and what they carry are read from. */

@@ -30,6 +30,7 @@ import { createTranscript } from './transcript.ts';
 import { createUndo } from './undo.ts';
 import { assistantValue } from '../state/assistant-choice.ts';
 import { latestAnswer, type Asked } from '../../latest-answer.ts';
+import { createUsageLine } from '../../usage/usage-line.ts';
 
 export interface ConversationPaneOptions {
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
@@ -126,7 +127,7 @@ export function createConversationPane(
     changeable: () =>
       !current.isNew && connected && stored()?.status !== 'answering',
   });
-  const { head, transcript, composer, element } = paneParts(
+  const { head, usage, transcript, composer, element } = paneParts(
     options,
     actions,
     redraw,
@@ -225,6 +226,7 @@ export function createConversationPane(
     async catchUp() {
       if (!visible()) return;
       current.live = undefined;
+      usage.refresh();
       await Promise.all([loadList(), loadMessages()]);
     },
     openMemory: () => actions.openMemory(),
@@ -371,7 +373,17 @@ function paneParts(
   actions: ReturnType<typeof paneActions>,
   redraw: () => void,
 ) {
-  const head = createConversationHead({ ...actions, star: options.star });
+  const usage = createUsageLine({
+    api: options.api,
+    kind: 'conversation',
+    className: 'chat-usage',
+    detailed: false,
+  });
+  const head = createConversationHead({
+    ...actions,
+    star: options.star,
+    usage,
+  });
   const transcript = createTranscript(actions);
   const composer = createComposer({
     ...actions,
@@ -388,7 +400,7 @@ function paneParts(
     composer.element,
   );
   element.setAttribute('aria-label', 'Conversation');
-  return { head, transcript, composer, element };
+  return { head, usage, transcript, composer, element };
 }
 
 /**

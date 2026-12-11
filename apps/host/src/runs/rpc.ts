@@ -38,6 +38,7 @@ export function runFeature({
     identities: workspace.identities,
     dataFolder,
     agentKeys,
+    usage: workspace.usage,
     ...claude,
   });
   // Run changes go to every client, the one that asked too, since runs

@@ -8,7 +8,7 @@ The assistant answers questions about your whole workspace and changes pages and
 - Choose **Assistant** in the sidebar, or **Full screen** in the panel, for the full view with your conversations. Ctrl+J takes you back.
 - To rewrite a passage right where it is, select it and press **Ctrl+Shift+J** instead: see [Rewrite with Ask AI](/use/pages#rewrite-with-ask-ai).
 
-The full view lists your **Conversations**. Rename, delete or star one from its header; starred ones show in the sidebar's Favourites, and `[[` links to them from pages.
+The full view lists your **Conversations**. Rename, delete or star one from its header; starred ones show in the sidebar's Favourites, and `[[` links to them from pages. Beside its title, a conversation shows how many tokens its answers took (every answer counts, an answer you asked again too); point at it to see them by type.
 
 ## Ask and change
 

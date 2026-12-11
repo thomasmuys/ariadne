@@ -31,6 +31,8 @@ If an agent is not signed in, or is set to use an API key, the run stops at once
 
 While it works, the run streams its messages and tool calls. When it asks permission, choose **Allow** or **Deny**. Type a reply and press **Send** to continue the same session, or **Stop** to end it.
 
+Under its title, the run's header shows how many tokens it has taken so far, by type: input, cache read, cache write and output (with the part spent thinking). The line grows as each turn ends, and stays with the run. Runs are on your subscription, so nothing is billed per run; the count shows how big the work was. Gemini CLI, Antigravity CLI and Copilot CLI count tokens only where they report them; a turn they did not report says **not counted**.
+
 A run opens at its latest messages, however long it is. Scroll up to read what came before: older messages load as you go. A tool call you opened stays open while you scroll.
 
 You can also start a run from a task (**Start run…** under **Agent runs** in the open task, with the task as the prompt), from a project's home, or from a line found inside a file (**Ask an agent…** next to the line under [Files](/start/projects#files), with the file and line as the prompt). Agents can search inside a project's files themselves too, with the same search as **Files**.

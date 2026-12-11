@@ -13,6 +13,7 @@ import { button, el } from '../../dom.ts';
 import { createContinueHere } from './continue-here.ts';
 import { cloudAgent } from '../state/cloud-text.ts';
 import { hasIdentities } from '../../identities/identity-setup.ts';
+import { createUsageLine } from '../../usage/usage-line.ts';
 
 export interface RunHeader {
   readonly element: HTMLElement;
@@ -38,7 +39,7 @@ interface RunHeaderOptions {
   runChanged(run: AgentRun): void;
 }
 
-/** The shown run's title, agent, folder, task, status and Stop button. */
+/** The shown run's title, agent, folder, tokens, task, status and Stop button. */
 export function createRunHeader({
   context,
   openTask,
@@ -58,6 +59,13 @@ export function createRunHeader({
   // The Git author and GitHub account, where its identity sets them.
   const git = el('p', { className: 'run-folder run-git' });
   git.hidden = true;
+  // The tokens it took, by type, as each turn ends.
+  const usage = createUsageLine({
+    api: context.api,
+    kind: 'run',
+    className: 'run-folder run-usage',
+    detailed: true,
+  });
   // A run that stopped because its tool is signed out: where to sign in.
   let signInTarget = '';
   const signIn = button('Sign in…', () => openSettings?.(signInTarget), {
@@ -79,21 +87,7 @@ export function createRunHeader({
     const id = task.dataset['taskId'];
     if (id) openTask?.(id);
   });
-  const stop = el('button', {
-    type: 'button',
-    className: 'run-stop',
-    textContent: 'Stop',
-  });
-  stop.addEventListener('click', () => {
-    const id = context.selected;
-    if (!id) return;
-    stop.disabled = true;
-    context.api
-      .call('runs.stop', { id })
-      .then(runChanged)
-      .catch(context.onError)
-      .finally(() => (stop.disabled = !context.connected));
-  });
+  const stop = createStop(context, runChanged);
   const element = el(
     'header',
     { className: 'run-head' },
@@ -104,6 +98,7 @@ export function createRunHeader({
       folder,
       identity,
       git,
+      usage.element,
       task,
       signIn,
       el(
@@ -151,6 +146,7 @@ export function createRunHeader({
         `Sign in to ${agentLabel({ connection: run.connection, model: null })}${run.identity ? ` for ${run.identity.name}` : ''}`,
       );
       showTask(run);
+      usage.show(run.id);
       const badge = runBadge(run);
       status.textContent = badge.text;
       status.className = `run-status ${badge.className}`;
@@ -166,6 +162,30 @@ export function createRunHeader({
     },
     setConnected() {
       stop.disabled = !context.connected;
+      if (context.connected) usage.refresh();
     },
   };
+}
+
+/** Stop, or Remove from queue: ends the shown run. */
+function createStop(
+  context: RunsContext,
+  runChanged: (run: AgentRun) => void,
+): HTMLButtonElement {
+  const stop = el('button', {
+    type: 'button',
+    className: 'run-stop',
+    textContent: 'Stop',
+  });
+  stop.addEventListener('click', () => {
+    const id = context.selected;
+    if (!id) return;
+    stop.disabled = true;
+    context.api
+      .call('runs.stop', { id })
+      .then(runChanged)
+      .catch(context.onError)
+      .finally(() => (stop.disabled = !context.connected));
+  });
+  return stop;
 }

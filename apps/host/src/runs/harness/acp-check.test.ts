@@ -24,7 +24,11 @@ describe('checkAcpAgent', () => {
     const report = await check(agent);
     expect(report.started).toEqual(['/found/node', 'g.js', 'acp']);
     expect(report.signInProblem).toBeNull();
-    expect(report.session).toEqual({ id: 'session-1', agentPlans: false });
+    expect(report.session).toEqual({
+      id: 'session-1',
+      agentPlans: false,
+      model: null,
+    });
     expect(report.notes).toEqual(['Antigravity CLI 1.5.28 started.']);
     expect(report.otherStdout).toEqual([]);
     expect(agent.sent('session/prompt')).toEqual([]);

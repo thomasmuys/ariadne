@@ -305,6 +305,13 @@ can **install** or **update** a connection's tool (`InstallTool`, through
 _Avoid_: Provider in the UI, route (in code), account (that is who the tool
 is signed in as), profile (browser profiles)
 
+**Usage**: The tokens agent runs and assistant answers spent, one **usage
+entry** per model turn (`usage_entries`, `UsageStore`): by tool, model,
+identity, connection and project, and by type of token (input, cache read,
+cache write, output, of which thinking). A run's header and a conversation's
+title show their own; a turn whose tool did not say is **not counted**.
+_Avoid_: Cost (that is tokens priced at API rates), billing
+
 **Identity**: Who Ariadne works as: a name and one connection each for
 Claude Code, Codex and Gemini CLI (`Identity`, `identities` table). One is
 the **default identity** (Personal at first, made from each tool's default
