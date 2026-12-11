@@ -45,7 +45,7 @@ import {
 } from './store/placement.ts';
 import {
   closeGap,
-  column,
+  columnLength,
   replaceLabels,
   requireProject,
   requireTask,
@@ -375,7 +375,7 @@ export class TaskStore {
         number: takeNumber(tx),
         title,
         status,
-        position: column(tx, status).length,
+        position: columnLength(tx, status),
         priority: 'none',
         dueDate: null,
         kind,

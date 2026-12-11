@@ -35,6 +35,8 @@ export interface WorkspaceOptions {
   embedder?: Embedder | undefined;
   /** How long after a change search by meaning catches up. */
   semanticDelayMs?: number | undefined;
+  /** How long after opening search by meaning loads its model and checks every item. */
+  semanticStartMs?: number | undefined;
 }
 
 /** Builds the shared stores over an open database. */
@@ -52,13 +54,14 @@ export function openWorkspace(
   const comments = new CommentStore(db);
   const semantic =
     options.embedder &&
-    new SemanticIndex(
-      db,
-      options.embedder,
-      options.semanticDelayMs === undefined
+    new SemanticIndex(db, options.embedder, {
+      ...(options.semanticDelayMs === undefined
         ? {}
-        : { delayMs: options.semanticDelayMs },
-    );
+        : { delayMs: options.semanticDelayMs }),
+      ...(options.semanticStartMs === undefined
+        ? {}
+        : { startMs: options.semanticStartMs }),
+    });
   semantic?.follow(pages, tasks);
   const projects = new ProjectStore(db, pages, tasks);
   const files = new FileStore(db);

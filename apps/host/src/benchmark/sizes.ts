@@ -65,6 +65,27 @@ export const LARGE_WORKSPACE: WorkspaceSizes = {
   mails: 5_000,
 };
 
+/**
+ * The part of a large workspace that `pnpm check` seeds for its host speed
+ * checks (`speed.test.ts`), small enough to seed in about fifteen seconds so
+ * CI keeps within its minutes. The long run, the big folder and the long page
+ * keep their full sizes; the lists are smaller, still enough that a call
+ * sending a whole list again shows in what it sends.
+ */
+export const CHECKED_WORKSPACE: WorkspaceSizes = {
+  ...LARGE_WORKSPACE,
+  pages: 1_500,
+  pageLinks: 300,
+  trashedPages: 30,
+  images: 250,
+  files: 50,
+  largeFiles: 0,
+  tasks: 1_500,
+  conversations: 100,
+  mails: 500,
+  folderFiles: [150_000],
+};
+
 /** Titles the benchmark finds the special items by. */
 export const SEEDED = {
   longPage: 'Benchmark: long page',
