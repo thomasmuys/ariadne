@@ -53,6 +53,28 @@ describe('palette', () => {
     expect(titles()).toEqual(['found loom']);
   });
 
+  it('shows words soon after a key, and asks by meaning after a pause', async () => {
+    const asked: string[] = [];
+    const { palette, type } = setup(
+      async (q) => [hit(`found ${q}`)],
+      (q) => {
+        asked.push(q);
+        const none: MeaningResult = { hits: [], state: 'ready' };
+        return Promise.resolve(none);
+      },
+    );
+    palette.show();
+    type('harb');
+    await vi.advanceTimersByTimeAsync(30);
+    expect(titles()).toEqual(['found harb']);
+    type('harbo');
+    await vi.advanceTimersByTimeAsync(30);
+    type('harbou');
+    await vi.advanceTimersByTimeAsync(200);
+    expect(titles()).toEqual(['found harbou']);
+    expect(asked).toEqual(['harbou']);
+  });
+
   it('marks a page with its icon, hidden from screen readers', async () => {
     const { palette, type } = setup(async (q) => [hit(q)]);
     palette.show();
@@ -126,7 +148,7 @@ describe('palette', () => {
     palette.hide();
     palette.show();
     type('slow');
-    await vi.advanceTimersByTimeAsync(90); // started, not failed yet
+    await vi.advanceTimersByTimeAsync(50); // started, not failed yet
     palette.hide();
     await vi.runAllTimersAsync();
     expect(errors).toHaveLength(1);

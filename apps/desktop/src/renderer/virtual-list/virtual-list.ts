@@ -75,6 +75,8 @@ export function createVirtualList<T>(
   let span: Span = { start: 0, end: 0 };
   /** A row `reveal` draws before it is scrolled to. */
   let revealing: string | undefined;
+  /** `heights()` until rows are measured again or the items change. */
+  let cachedHeights: number[] | undefined;
 
   const virtual = () => items.length > DRAW_ALL_UP_TO;
 
@@ -84,7 +86,9 @@ export function createVirtualList<T>(
    * spacer above the view on every redraw and move the rows under the user.
    */
   function heights(): number[] {
-    return keys.map((key) => measured.get(key) ?? options.rowHeight);
+    // Kept between scrolls: a long list asks on every scroll event.
+    cachedHeights ??= keys.map((key) => measured.get(key) ?? options.rowHeight);
+    return cachedHeights;
   }
 
   /** The rows in view, plus the margin, given the rows' heights. */
@@ -123,12 +127,16 @@ export function createVirtualList<T>(
     const rowHeights = heights();
     span = spanInView(rowHeights);
     const next = new Map<string, HTMLElement>();
+    /** Rows built by this draw: only they need measuring. */
+    const built = new Map<string, HTMLElement>();
     const nodes = segments(rowHeights, span, keptRows()).map((segment) => {
       if (segment.kind === 'gap') return gap(segment.height);
       const key = keys[segment.index]!;
-      const row =
-        (fresh ? undefined : drawn.get(key)) ??
-        options.render(items[segment.index]!, segment.index);
+      let row = fresh ? undefined : drawn.get(key);
+      if (!row) {
+        row = options.render(items[segment.index]!, segment.index);
+        built.set(key, row);
+      }
       next.set(key, row);
       return row;
     });
@@ -152,7 +160,12 @@ export function createVirtualList<T>(
     }
     for (const child of old) child.remove();
     drawn = next;
-    if (virtual()) measure(drawn, measured);
+    // Rows drawn before keep their height; one that changes resizes the
+    // list, and the resize measures every row again.
+    if (virtual()) {
+      measure(built, measured);
+      cachedHeights = undefined;
+    }
   }
 
   function gap(height: number): HTMLElement {
@@ -173,13 +186,17 @@ export function createVirtualList<T>(
   const stop = followScrolls(container, follow, () => {
     // A drawn row that grew or shrank (a tool's output opened) resizes the
     // list: measure again then, not on every scroll.
-    if (virtual()) measure(drawn, measured);
+    if (virtual()) {
+      measure(drawn, measured);
+      cachedHeights = undefined;
+    }
     follow();
   });
 
   function show(next: readonly T[], fresh: boolean): void {
     items = next;
     keys = items.map(options.key);
+    cachedHeights = undefined;
     indexOf = new Map(keys.map((key, index) => [key, index]));
     draw(fresh);
   }

@@ -16,8 +16,20 @@ const toHit = ({ id, number, title, status }: HitRow): TaskSearchHit => ({
   status,
 });
 
-/** Descriptions read into the index per transaction. */
-const STALE_BATCH = 500;
+/**
+ * Changed descriptions a search reads into the index before it looks:
+ * enough for the ones just edited. A larger backlog (every description
+ * after migration 0053, or a workspace filled by an import) is read by
+ * `catchUp` in the background, so no search holds the host for seconds.
+ */
+const SEARCH_READS = 10;
+
+/** Descriptions `catchUp` reads per step, a few milliseconds' work. */
+const CATCH_UP_STEP = 10;
+
+/** Waits a moment between `catchUp`'s steps, letting other calls run. */
+const pauseBriefly = () =>
+  new Promise<void>((resolve) => setTimeout(resolve, 5));
 
 /** Where a task search looks, and how many tasks it may return. */
 export interface TaskSearchScope {
@@ -44,13 +56,13 @@ export class TaskSearch {
    * those with every typed word starting a word of their title or
    * description, open ones before done ones, title matches before matches
    * in the description alone, most recently changed (then made) first.
-   * Writes first: it reads changed descriptions into the index.
+   * Writes first: it reads the descriptions changed last into the index.
    */
   search(
     input: string,
     { limit, projectId }: TaskSearchScope,
   ): TaskSearchHit[] {
-    this.#readStale();
+    this.#readStale(SEARCH_READS);
     const sqlite = this.#db.$client;
     const inProject = (table: string) =>
       projectId === undefined ? '' : `AND ${table}project_id = ?`;
@@ -86,15 +98,32 @@ export class TaskSearch {
   }
 
   /**
-   * Reads the descriptions changed since the last search into the index, a
-   * batch per transaction, so the first search after migration 0053 (every
-   * description stale) doesn't hold the database in one long write.
+   * Reads every changed description into the index a few at a time,
+   * waiting between steps so calls from the app run meanwhile, until none
+   * is left or `stopped` says so.
    */
-  #readStale(): void {
+  async catchUp(
+    stopped: () => boolean,
+    pause: () => Promise<void> = pauseBriefly,
+  ): Promise<void> {
+    while (!stopped() && this.#readStale(CATCH_UP_STEP) === CATCH_UP_STEP) {
+      await pause();
+    }
+  }
+
+  /**
+   * Reads up to `most` descriptions changed since they were last read into
+   * the index, the last changed first, in one transaction. Returns how many
+   * it read.
+   */
+  #readStale(most: number): number {
     const sqlite = this.#db.$client;
-    const next = sqlite.prepare(
-      'SELECT task_id AS id FROM task_search_stale LIMIT ?',
-    );
+    const ids = sqlite
+      .prepare(
+        'SELECT task_id AS id FROM task_search_stale ORDER BY rowid DESC LIMIT ?',
+      )
+      .all(most) as { id: string }[];
+    if (ids.length === 0) return 0;
     const read = sqlite.prepare(
       'SELECT state FROM task_docs WHERE task_id = ?',
     );
@@ -104,7 +133,7 @@ export class TaskSearch {
     const done = sqlite.prepare(
       'DELETE FROM task_search_stale WHERE task_id = ?',
     );
-    const batch = sqlite.transaction((ids: { id: string }[]) => {
+    sqlite.transaction(() => {
       // One description in memory at a time.
       for (const { id } of ids) {
         const row = read.get(id) as { state: Buffer } | undefined;
@@ -112,12 +141,65 @@ export class TaskSearch {
         if (row) write.run(stateText(row.state), id);
         done.run(id);
       }
-    });
-    // Each batch clears the rows it read, so the loop ends.
-    for (;;) {
-      const ids = next.all(STALE_BATCH) as { id: string }[];
-      if (ids.length === 0) return;
-      batch(ids);
-    }
+    })();
+    return ids.length;
   }
+}
+
+/** How long after the host starts the background catch-up begins. */
+const CATCH_UP_AFTER_MS = 3000;
+
+/** How often the background catch-up looks again for a new backlog. */
+const CATCH_UP_EVERY_MS = 10_000;
+
+/**
+ * Reads changed descriptions into the index in the background (`catchUp`),
+ * starting a moment after the host does so the app's start comes first,
+ * then again every few seconds: an agent or an import that changes many
+ * descriptions between two searches leaves more than a search reads.
+ * Returns what stops it; that waits for the step under way, so the
+ * database can close after.
+ */
+export function catchUpInBackground(
+  db: WorkspaceDb,
+  { afterMs = CATCH_UP_AFTER_MS, everyMs = CATCH_UP_EVERY_MS } = {},
+): () => Promise<void> {
+  const search = new TaskSearch(db);
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let wake = () => {};
+  const wait = (ms: number) =>
+    new Promise<void>((resolve) => {
+      wake = resolve;
+      timer = setTimeout(resolve, ms);
+      timer.unref();
+    });
+  // Read through a call: `stop` changes it while this awaits.
+  const isStopped = () => stopped;
+  const running = (async () => {
+    await wait(afterMs);
+    let failing = false;
+    while (!isStopped()) {
+      try {
+        await search.catchUp(isStopped);
+        failing = false;
+      } catch (error) {
+        // The next round tries again; searches still read their own. Said
+        // once until a round works, not every round.
+        if (!failing)
+          console.error(
+            '[tasks] reading descriptions for search failed',
+            error,
+          );
+        failing = true;
+      }
+      if (!isStopped()) await wait(everyMs);
+    }
+  })();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    wake();
+    return running;
+  };
 }
