@@ -324,6 +324,8 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A fix for a dependency's code goes in `patches/` with `pnpm patch <pkg>@<version>` and `pnpm patch-commit`, but `patch-commit` rewrites `pnpm-workspace.yaml` and drops its comments: put them back by hand, with when to drop the patch. Patch both `dist/esm` and `dist/cjs`; the desktop build bundles the ESM one. The Web Store installer named its version folder after the package's own `manifest.version` and wrote `../../../evil` outside its folder until the patch. (PR for #955 build)
 - To test a dependency that imports Electron, the `isolated` Vitest project lists it in `server.deps.inline`, or `vi.mock('electron')` never reaches it; a module that keeps `globalThis.fetch` as it loads needs the stand-in stubbed before the `import`. (PR for #955 build)
 
+- Retaking guide screenshots (#930): run the app scripts one at a time. Two Electron apps started side by side under `xvfb-run` often missed their 30 s start, and scripts that capture the whole screen (`import -window root`) need an Xvfb screen of 1280 × 820, or the shot comes out at the screen's size. A stand-in Claude Code that gets MCP servers (agent runs) must answer the `initialize` control request with `mcp_servers_applied: true` and a current `claude_code_version`, or the Agent SDK ends the run as "too old to read MCP servers over stdin" before the stand-in sees a prompt. (2026-12-11)
+
 ## Factory process
 
 - One thread building every feature in a row hid progress and let one stuck task block the rest. Each issue now gets its own thread, at most 2 at a time (now `maxParallel`, default 3), and the hourly run only dispatches. (2026-12-09)
