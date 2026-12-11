@@ -88,10 +88,13 @@ export function setUpSitePermissions(
   const share = new ScreenShare(userTab);
 
   const session: SessionPermissions = {
-    request(contents, permission, callback, details) {
+    request(contents, permission, respond, details) {
       const kinds = requestedKinds(permission, details.mediaTypes);
-      if (kinds === 'always') return callback(true);
+      if (kinds === 'always') return respond(true);
       const found = userTab(contents);
+      const callback = found
+        ? inCallWhenGiven(found, permission, respond)
+        : respond;
       // Asked for the page the tab shows: a frame inside it asks as that site.
       const origin = originOf(contents.getURL());
       if (!found || !origin) return callback(false);
@@ -137,6 +140,23 @@ export function setUpSitePermissions(
     store().reset(action.profile, action.origin);
   });
   return { session, forget: (profile) => store().forget(profile) };
+}
+
+/**
+ * A tab given the camera, microphone or a screen to share is in a call,
+ * which keeps it awake (`tab-sleep.ts`).
+ */
+function inCallWhenGiven(
+  { tabs, tab }: FoundTab,
+  permission: string,
+  callback: (granted: boolean) => void,
+): (granted: boolean) => void {
+  if (permission !== 'media' && permission !== 'display-capture')
+    return callback;
+  return (granted) => {
+    if (granted) tabs.inCall(tab.id);
+    callback(granted);
+  };
 }
 
 /**

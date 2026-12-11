@@ -45,6 +45,8 @@ export interface BrowserTab {
    * browser extensions know the tab by.
    */
   pageId: number | undefined;
+  /** Its page was freed after it went unused; it loads again when shown. */
+  asleep: boolean;
 }
 
 /** Matches of a find in a page: the one selected (from 1) and how many. */
