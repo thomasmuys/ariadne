@@ -23,18 +23,23 @@ export function replyKeyKind(event: KeyboardEvent): MailReplyKind | undefined {
 
 /**
  * R, A and F in `area` answer the message whose card has the keyboard, or
- * else the open conversation's newest inbox message.
+ * else the open conversation's newest inbox message. They do nothing in a
+ * form, whose buttons would otherwise swap it for another, or on a list
+ * row of a conversation that is not open.
  */
 export function listenForReplyKeys(
   area: HTMLElement,
   answer: (kind: MailReplyKind, id: number | undefined) => void,
+  openId: () => number | undefined,
 ): void {
   area.addEventListener('keydown', (event) => {
     const kind = replyKeyKind(event);
     if (!kind || event.repeat || event.shiftKey) return;
-    const card = (event.target as HTMLElement).closest<HTMLElement>(
-      '[data-message-id]',
-    );
+    const target = event.target as HTMLElement;
+    if (target.closest('.mail-reply, .mail-compose')) return;
+    const row = target.closest<HTMLElement>('[data-mail-id]');
+    if (row && Number(row.dataset['mailId']) !== openId()) return;
+    const card = target.closest<HTMLElement>('[data-message-id]');
     event.preventDefault();
     didAction('mail-reply-key-used');
     answer(kind, card ? Number(card.dataset['messageId']) : undefined);

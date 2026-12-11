@@ -14,12 +14,19 @@ function setUp() {
   area.append(card, field);
   document.body.append(area);
   const answer = vi.fn();
-  listenForReplyKeys(area, answer);
+  const row = document.createElement('button');
+  row.dataset['mailId'] = '9';
+  const form = document.createElement('section');
+  form.className = 'mail-reply';
+  const send = document.createElement('button');
+  form.append(send);
+  area.append(row, form);
+  listenForReplyKeys(area, answer, () => 1);
   const press = (target: HTMLElement, init: KeyboardEventInit) =>
     target.dispatchEvent(
       new KeyboardEvent('keydown', { bubbles: true, ...init }),
     );
-  return { area, head, field, answer, press };
+  return { area, head, field, answer, press, row, send };
 }
 
 describe('reply keys', () => {
@@ -39,6 +46,9 @@ describe('reply keys', () => {
     t.press(t.head, { key: 'r', ctrlKey: true });
     t.press(t.head, { key: 'r', repeat: true });
     t.press(t.head, { key: 'x' });
+    // The form's own buttons, and a row of a conversation not open.
+    t.press(t.send, { key: 'f' });
+    t.press(t.row, { key: 'r' });
     expect(t.answer).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,9 @@
-import type { MailAddress, MailSignIn, SmtpServer } from '@ariadne/contracts';
+import {
+  allRecipients,
+  type MailAddress,
+  type MailSignIn,
+  type SmtpServer,
+} from '@ariadne/contracts';
 import { createTransport } from 'nodemailer';
 import { RpcError } from '../rpc.ts';
 import { isLoopback } from './imap.ts';
@@ -97,7 +102,7 @@ export const sendWithSmtp: SendMail = async ({
       // in the text. Bcc is left out of the headers by not naming it there.
       envelope: {
         from: mail.from,
-        to: [...mail.to, ...mail.cc, ...mail.bcc].map((to) => to.address),
+        to: allRecipients(mail).map((to) => to.address),
       },
     });
   } catch (error) {

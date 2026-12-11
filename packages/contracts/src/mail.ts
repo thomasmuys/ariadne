@@ -292,11 +292,15 @@ export const MailRecipients = z.object({
 export type MailRecipients = z.infer<typeof MailRecipients>;
 
 /** Every address a mail goes to, To, Cc and Bcc together. */
-export function allRecipients({
+export function allRecipients<T>({
   to,
   cc,
   bcc,
-}: Pick<MailRecipients, 'to' | 'cc' | 'bcc'>): string[] {
+}: {
+  to: readonly T[];
+  cc: readonly T[];
+  bcc: readonly T[];
+}): T[] {
   return [...to, ...cc, ...bcc];
 }
 

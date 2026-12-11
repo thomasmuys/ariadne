@@ -160,6 +160,12 @@ export function forwardSubject(subject: string): string {
   return /^(fwd?|fw):/i.test(subject) ? subject : `Fwd: ${subject}`.trim();
 }
 
+/** A message's date as a header writes it, or as stored when it won't read. */
+function dateLine(date: string): string {
+  const parsed = new Date(date);
+  return Number.isNaN(parsed.getTime()) ? date : parsed.toUTCString();
+}
+
 /** What a forward says of the message it carries, besides its text. */
 export interface ForwardedMessage extends MailForModel {
   /** To and Cc on one line each; '' for none. */
@@ -176,7 +182,7 @@ export function forwardText(text: string, message: ForwardedMessage): string {
   const head = [
     '---------- Forwarded message ---------',
     `From: ${sender(message.from)}`,
-    `Date: ${new Date(message.date).toUTCString()}`,
+    `Date: ${dateLine(message.date)}`,
     `Subject: ${message.subject}`,
     ...(message.to ? [`To: ${message.to}`] : []),
     ...(message.cc ? [`Cc: ${message.cc}`] : []),

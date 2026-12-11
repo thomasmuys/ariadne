@@ -1,6 +1,7 @@
 import {
   attachmentFits,
   MAX_MAIL_ATTACHMENT_BYTES,
+  MAX_MAIL_ATTACHMENTS,
   PAGE_CONTENT_FIELD,
   type MailAttachmentRef,
   type StoredFile,
@@ -107,11 +108,19 @@ export class MailAttachments {
     return this.#mail.act(async (session, current) => {
       const structure = await session.structure(at);
       if (!structure) throw new RpcError('bad_request', GONE);
+      const parts = listedParts(structure);
+      // The list stops at the most the reader shows: forwarding only those
+      // would drop the rest without a word.
+      if (parts.length >= MAX_MAIL_ATTACHMENTS)
+        throw new RpcError(
+          'bad_request',
+          `The message has ${MAX_MAIL_ATTACHMENTS} files or more, more than Ariadne forwards.`,
+        );
       const files: AttachmentFile[] = [];
       // One part at a time, each bounded by what is left of the budget,
       // so a message whose listed sizes lie can't make the host hold more.
       let left = MAX_PART_BYTES;
-      for (const part of listedParts(structure)) {
+      for (const part of parts) {
         if (part.encodedSize > left) throw tooLargeTogether();
         const sections = await session.sections(at, [
           { section: part.section, start: 0, length: left + 1 },

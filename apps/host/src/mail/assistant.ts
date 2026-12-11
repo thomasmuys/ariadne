@@ -64,6 +64,11 @@ export class MailAssistant {
     if (this.#drafting.has(id))
       throw new RpcError('bad_request', 'A draft is already being written.');
     this.#drafting.add(id);
+    const sent = () => {
+      const row = this.#store.find(id);
+      return `${row?.repliedAt ?? ''} ${row?.forwardedAt ?? ''}`;
+    };
+    const before = sent();
     try {
       const opened = await this.#options.mail.open(id);
       const message = forModel(opened);
@@ -83,8 +88,9 @@ export class MailAssistant {
           'bad_request',
           'The model wrote no reply. Try again.',
         );
-      // A reply sent meanwhile (another window) wins over the new draft.
-      if (!this.#store.find(id)?.repliedAt) this.#store.setDraft(id, draft);
+      // A reply or forward sent meanwhile (another window) wins over the
+      // new draft.
+      if (sent() === before) this.#store.setDraft(id, draft);
       return { draft };
     } finally {
       this.#drafting.delete(id);

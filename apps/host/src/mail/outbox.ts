@@ -1,5 +1,4 @@
 import type {
-  MailAddress,
   MailNew,
   MailReply,
   MailReplyHead,
@@ -15,7 +14,7 @@ import {
   replyText,
 } from './assist.ts';
 import type { Mail, OpenedMessage } from './mail.ts';
-import { recipientField, replyRecipients } from './recipients.ts';
+import { onceEach, recipientField, replyRecipients } from './recipients.ts';
 import type { OutgoingFile, SendMail } from './smtp.ts';
 import { MailStore, type StoredMessage } from './store.ts';
 
@@ -29,29 +28,15 @@ export interface MailOutboxOptions {
   files: ForwardFiles;
 }
 
-/** Each address once, as first spelled, leaving out those in `taken`. */
-function onceEach(
-  addresses: readonly string[],
-  taken = new Set<string>(),
-): MailAddress[] {
-  const kept: MailAddress[] = [];
-  for (const address of addresses) {
-    const key = address.toLowerCase();
-    if (taken.has(key)) continue;
-    taken.add(key);
-    kept.push({ name: '', address });
-  }
-  return kept;
-}
-
 /** To, Cc and Bcc with each address once, the first field it is in winning. */
 function recipientsOf({ to, cc, bcc }: Pick<MailNew, 'to' | 'cc' | 'bcc'>) {
   const taken = new Set<string>();
-  return {
-    to: onceEach(to, taken),
-    cc: onceEach(cc, taken),
-    bcc: onceEach(bcc, taken),
-  };
+  const once = (addresses: readonly string[]) =>
+    onceEach(
+      addresses.map((address) => ({ name: '', address })),
+      taken,
+    );
+  return { to: once(to), cc: once(cc), bcc: once(bcc) };
 }
 
 /** One line: a header can't hold a line break. */

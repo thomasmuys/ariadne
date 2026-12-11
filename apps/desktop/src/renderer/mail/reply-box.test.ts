@@ -105,10 +105,13 @@ function send(app: ReturnType<typeof setUp>): void {
 describe('reply box', () => {
   beforeEach(() => document.body.replaceChildren());
 
-  it('stays out of the way until a reply starts, then opens on the text', () => {
+  it('stays out of the way until a reply starts, then opens on the text', async () => {
     const app = setUp();
     expect(app.box.element.hidden).toBe(true);
     app.box.start('reply', true);
+    // The addresses come fresh from the host, as nothing was saved.
+    expect(app.calls.reply).toHaveBeenCalledWith(7, 'reply');
+    await flush();
     expect(app.box.element.hidden).toBe(false);
     expect(document.activeElement).toBe(app.text());
     expect(app.title()).toBe('Reply to Ann Lee');
@@ -116,15 +119,26 @@ describe('reply box', () => {
     // Cc and Bcc wait behind their buttons while empty.
     expect(app.rowShown('cc')).toBe(false);
     expect(app.rowShown('bcc')).toBe(false);
-    expect(app.calls.reply).not.toHaveBeenCalled();
+  });
+
+  it('keeps the shown kind when the host can’t give the new one', async () => {
+    const app = setUp(
+      { draft: 'Hi' },
+      { reply: vi.fn(() => Promise.reject(new Error('Gone.'))) },
+    );
+    app.box.start('forward', true);
+    await flush();
+    expect(app.title()).toBe('Reply to Ann Lee');
+    expect(app.status()).toBe('Gone.');
+    expect(app.input('to')?.readOnly).toBe(false);
   });
 
   it('turns into a reply to all with the addresses the host gives, keeping the text', async () => {
     const app = setUp({ draft: 'See you' });
     app.box.start('replyAll', true);
-    expect(app.title()).toBe('Reply all to Ann Lee’s message');
     expect(app.input('to')?.readOnly).toBe(true);
     await flush();
+    expect(app.title()).toBe('Reply all to Ann Lee’s message');
     expect(app.calls.reply).toHaveBeenCalledWith(7, 'replyAll');
     expect(app.input('to')?.value).toBe(
       'Ann Lee <ann@example.com>, bo@example.com',
@@ -225,6 +239,7 @@ describe('reply box', () => {
   it('suggests past senders in Cc, not those already in To', async () => {
     const app = setUp();
     app.box.start('reply', true);
+    await flush();
     app.find('Cc')?.click();
     const to = app.input('to');
     if (to) to.value = 'bo@example.com';

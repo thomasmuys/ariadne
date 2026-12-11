@@ -62,7 +62,7 @@ The keys answer the message you moved to, or else the newest message in your inb
 
 The form has **To**, **Cc** and **Bcc**, which suggest people as you type, like a new mail. **Cc** and **Bcc** are buttons beside **To** until you need them. People in **Bcc** get the mail without the others seeing them. **Draft reply**, in the form or above the conversation, has AI write a reply you can edit.
 
-What you type is saved as a draft with the message, also who it goes to, and comes back when you open the conversation again, even after closing Ariadne. **Send**, then **Send now?**, sends it to the addresses in the form and nobody else. A reply quotes the message under your words; a forward puts the whole message, with who sent it and when, under them. The message then notes that you replied or forwarded it from Ariadne. **Discard**, pressed twice, drops the draft.
+What you type is saved as a draft with the message, also who it goes to, and comes back when you open the conversation again, even after closing Ariadne. **Send**, then **Send now?**, sends it to the addresses in the form and nobody else. A reply quotes the message under your words; a forward puts the whole message, with who sent it and when, under them. The message then notes that you replied or forwarded it from Ariadne. **Discard**, pressed twice, drops the draft. Each message keeps one draft, a reply or a forward.
 
 ![A reply to all with To, Cc and Bcc filled in under the message](/shots/mail-reply-all.png)
 

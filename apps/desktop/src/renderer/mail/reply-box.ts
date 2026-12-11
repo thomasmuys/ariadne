@@ -47,6 +47,8 @@ export interface ReplyBox {
    * `focus` puts the keyboard in it.
    */
   start(kind: MailReplyKind, focus: boolean): void;
+  /** The reply as the form holds it now, for when the form comes back. */
+  reply(): MailReply;
   /** Has the AI write the reply, as the form's Draft reply does. */
   writeDraft(): void;
   /** Saves what is typed now rather than after the pause. */
@@ -59,8 +61,11 @@ export interface ReplyBoxOptions {
   actions: ReplyActions;
   /** Says what happened, in a status line that outlives the box. */
   say(words: string): void;
-  /** The box is done: its mail went out, or it was discarded. */
-  closed(): void;
+  /**
+   * The box is done: its mail went out (the host's reply after it), or it
+   * was discarded.
+   */
+  closed(sent?: MailReply): void;
 }
 
 /** How long typing pauses before a draft is saved. */
@@ -89,6 +94,11 @@ interface Parts {
   saved: string;
   /** The message is no longer shown: late answers change nothing. */
   gone: boolean;
+  /**
+   * The fields came from the host for the kind shown: a saved draft, or
+   * an answer to `mail.reply`. Until then a start asks for them.
+   */
+  fetched: boolean;
   timer: ReturnType<typeof setTimeout> | undefined;
 }
 
@@ -255,14 +265,14 @@ function sendButton(parts: Parts): HTMLButtonElement {
       options.say(forward ? 'Forwarding…' : 'Sending…');
       options.actions
         .send(asked)
-        .then(() => {
-          if (parts.gone) return;
+        .then((next) => {
+          // Said even when the user moved on meanwhile: it went out.
           const who = recipientsPhrase(allRecipients(asked));
-          parts.gone = true;
           options.say(
             forward ? `Forwarded to ${who}.` : `Reply sent to ${who}.`,
           );
-          options.closed();
+          parts.gone = true;
+          options.closed(next);
         })
         .catch((error: unknown) => {
           // The host kept the form as the draft, so nothing typed is lost.
@@ -304,13 +314,15 @@ function switchKind(
   answers: ReturnType<typeof latestAnswer>,
 ): void {
   const { to } = parts.recipients.inputs;
-  parts.kind = kind;
-  label(parts, parts.shown);
+  // A save waiting now would keep the old fields under the new kind.
+  clearTimeout(parts.timer);
   const asked = answers.ask();
   parts.recipients.lock(true);
   parts.options.actions.reply(parts.message.id, kind).then(
     (reply) => {
       if (asked.stale()) return;
+      parts.kind = kind;
+      parts.fetched = true;
       parts.recipients.lock(false);
       parts.recipients.set(reply);
       label(parts, reply);
@@ -380,6 +392,7 @@ export function createReplyBox(
       head: { kind: reply.kind, to: reply.to, cc: reply.cc, bcc: reply.bcc },
     }),
     gone: false,
+    fetched: reply.draft !== null,
     timer: undefined,
   };
   parts.box.setAttribute('aria-labelledby', title.id);
@@ -413,11 +426,15 @@ export function createReplyBox(
     element: parts.box,
     messageId: message.id,
     start(kind, focus) {
-      if (kind !== parts.kind) switchKind(parts, kind, kinds);
+      if (kind !== parts.kind || !parts.fetched) switchKind(parts, kind, kinds);
       parts.box.hidden = false;
       if (!focus) return;
       const { to } = recipients.inputs;
       (to.value.trim() ? text : to).focus();
+    },
+    reply: () => {
+      const { draft, head } = draftOf(parts);
+      return { ...reply, ...parts.shown, ...head, draft };
     },
     writeDraft: () => parts.write.click(),
     flush: () => save(parts),

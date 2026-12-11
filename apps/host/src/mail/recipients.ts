@@ -15,11 +15,14 @@ export interface RepliedMessage {
   me: string;
 }
 
-/** Each address once, case aside, leaving out `skip` and the first `limit` kept. */
-function onceEach(
+/**
+ * Each address once, case aside, leaving out those in `skip` (which it
+ * adds to) and keeping at most `limit`.
+ */
+export function onceEach(
   addresses: readonly MailAddress[],
-  skip: Set<string>,
-  limit: number,
+  skip = new Set<string>(),
+  limit = MAX_MAIL_RECIPIENTS,
 ): MailAddress[] {
   const kept: MailAddress[] = [];
   for (const entry of addresses) {

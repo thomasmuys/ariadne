@@ -388,8 +388,10 @@ function listenForKeys(
   openId: () => number | undefined,
 ): void {
   listenForMailKeys(layout.columns, act, openId);
-  listenForReplyKeys(layout.columns, (kind, id) =>
-    layout.reader.answer(kind, id),
+  listenForReplyKeys(
+    layout.columns,
+    (kind, id) => layout.reader.answer(kind, id),
+    openId,
   );
 }
 

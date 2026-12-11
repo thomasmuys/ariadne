@@ -136,13 +136,12 @@ function answerButtons(
 
 /** When the user answered the message from Ariadne, as notes under it. */
 function sentNotes({ reply }: MailMessage): string[] {
-  const at = (iso: string) => fullDate(iso);
   return [
     ...(reply.repliedAt
-      ? [`You replied from Ariadne on ${at(reply.repliedAt)}.`]
+      ? [`You replied from Ariadne on ${fullDate(reply.repliedAt)}.`]
       : []),
     ...(reply.forwardedAt
-      ? [`You forwarded this from Ariadne on ${at(reply.forwardedAt)}.`]
+      ? [`You forwarded this from Ariadne on ${fullDate(reply.forwardedAt)}.`]
       : []),
   ];
 }

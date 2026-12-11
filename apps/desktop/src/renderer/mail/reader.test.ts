@@ -187,9 +187,39 @@ describe('the conversation reader', () => {
       expect.objectContaining({ kind: 'replyAll' }),
     );
     expect(t.reader.element.querySelectorAll('.mail-reply')).toHaveLength(1);
-    expect(form()?.textContent).toContain('Forward Ann Lee’s message');
     await t.flush();
+    expect(form()?.textContent).toContain('Forward Ann Lee’s message');
     expect(document.activeElement?.id).toBe('mail-reply-to');
+  });
+
+  it('brings a form back as it was left, and fresh after sending', async () => {
+    const t = setUp();
+    t.reader.show({
+      kind: 'conversation',
+      conversation: conversation([item(1, { seen: false }), item(2)], 2),
+    });
+    t.loads.get(1)?.resolve(mailMessage(1));
+    t.loads.get(2)?.resolve(mailMessage(2));
+    await t.flush();
+    const [first, second] = t.cards();
+    if (!first || !second) throw new Error('no cards');
+    const text = () =>
+      t.reader.element.querySelector<HTMLTextAreaElement>('#mail-reply-text');
+    buttonNamed(first, 'Reply')?.click();
+    await t.flush();
+    const typed = text();
+    if (typed) typed.value = 'Half a reply';
+    buttonNamed(second, 'Reply')?.click();
+    await t.flush();
+    buttonNamed(first, 'Reply')?.click();
+    await t.flush();
+    expect(text()?.value).toBe('Half a reply');
+    buttonNamed(t.reader.element, 'Send')?.click();
+    buttonNamed(t.reader.element, 'Send now?')?.click();
+    await t.flush();
+    buttonNamed(first, 'Reply')?.click();
+    await t.flush();
+    expect(text()?.value).toBe('');
   });
 
   it('starts a reply by key on a message not fetched yet, once it lands', async () => {

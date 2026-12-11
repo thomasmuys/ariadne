@@ -2,6 +2,7 @@ import type {
   MailConversation,
   MailConversationMessage,
   MailMessage,
+  MailReply,
   MailReplyKind,
 } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
@@ -145,8 +146,18 @@ interface Shown {
   returnTo: HTMLElement | undefined;
 }
 
+/**
+ * Keeps the form's reply with its message, so the form comes back as it
+ * was left: the host saved the same.
+ */
+function keepReply(shown: Shown, box: ReplyBox, reply = box.reply()): void {
+  const message = shown.loaded.get(box.messageId);
+  if (message) shown.loaded.set(message.id, { ...message, reply });
+}
+
 /** Puts the form away once it sent or was discarded, and the keyboard back. */
-function closeBox(shown: Shown, box: ReplyBox): void {
+function closeBox(shown: Shown, box: ReplyBox, sent?: MailReply): void {
+  keepReply(shown, box, sent ?? { ...box.reply(), draft: null });
   if (shown.box !== box) return;
   const hadFocus = box.element.contains(document.activeElement);
   box.element.remove();
@@ -179,12 +190,18 @@ function startAnswer(
   if (focus && document.activeElement instanceof HTMLElement)
     shown.returnTo = document.activeElement;
   if (shown.box?.messageId !== message.id) {
-    shown.box?.dispose();
-    const box: ReplyBox = createReplyBox(message, {
-      actions,
-      say: (words) => (shown.status.textContent = words),
-      closed: () => closeBox(shown, box),
-    });
+    if (shown.box) {
+      shown.box.dispose();
+      keepReply(shown, shown.box);
+    }
+    const box: ReplyBox = createReplyBox(
+      shown.loaded.get(message.id) ?? message,
+      {
+        actions,
+        say: (words) => (shown.status.textContent = words),
+        closed: (sent) => closeBox(shown, box, sent),
+      },
+    );
     shown.box = box;
     shown.slot.replaceChildren(box.element);
   }
