@@ -4,6 +4,7 @@ import { errorText } from '../error-text.ts';
 import { versionTime } from '../history.ts';
 import { latestAnswer } from '../latest-answer.ts';
 import type { SettingsSection } from '../settings/settings-section.ts';
+import { mountOutsideSetting } from './outside-setting.ts';
 
 /** Where the price table in use came from, and how current it is. */
 export function priceTableText(
@@ -28,7 +29,8 @@ export function priceProblemText(
 
 /**
  * Settings › Usage: the price list AI use is costed at, how current it
- * is, and Refresh prices. The host gets a new list once a day by itself.
+ * is, and Refresh prices (the host gets a new list once a day by itself);
+ * and whether Claude Code and Codex use outside Ariadne counts.
  */
 export const usageSection: SettingsSection = {
   id: 'usage',
@@ -36,7 +38,16 @@ export const usageSection: SettingsSection = {
   group: 'AI',
   description:
     'Runs and chats show what their tokens would have cost at API prices. Your subscriptions bill nothing per token: this shows what the work is worth.',
-  keywords: ['cost', 'price', 'tokens', 'api', 'dollars', 'litellm'],
+  keywords: [
+    'cost',
+    'price',
+    'tokens',
+    'api',
+    'dollars',
+    'litellm',
+    'terminal',
+    'outside',
+  ],
   settings: [
     {
       label: 'Price list',
@@ -49,6 +60,12 @@ export const usageSection: SettingsSection = {
       help: 'Gets the newest API prices now.',
       keywords: ['update', 'download', 'cost'],
       anchor: 'usage-refresh-prices',
+    },
+    {
+      label: 'Count Claude Code and Codex use outside Ariadne',
+      help: 'Counts work done in a terminal or another app on this computer, read from the tools’ own logs.',
+      keywords: ['terminal', 'cli', 'logs', 'import', 'outside', 'codex'],
+      anchor: 'usage-outside',
     },
   ],
   mount(root, { api, onError, connected }) {
@@ -70,6 +87,7 @@ export const usageSection: SettingsSection = {
       el('div', { className: 'settings-actions' }, refresh),
       announcer,
     );
+    const outside = mountOutsideSetting(root, { api, onError, connected });
     let shown = false;
     /** True while a refresh the user asked for is on its way. */
     let refreshing = false;
@@ -138,14 +156,17 @@ export const usageSection: SettingsSection = {
       show() {
         shown = true;
         load();
+        outside.show?.();
       },
       hide() {
         shown = false;
         loads.drop();
+        outside.hide?.();
       },
       setConnected(isConnected) {
         if (isConnected) load();
         setBusy(refreshing);
+        outside.setConnected?.(isConnected);
       },
     };
   },

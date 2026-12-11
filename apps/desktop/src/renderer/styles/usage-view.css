@@ -33,7 +33,8 @@ main[data-view='usage'] > #empty {
   max-width: 220px;
 }
 
-.usage-filters > button[hidden] {
+.usage-filters > button[hidden],
+.usage-filters > .usage-source[hidden] {
   display: none;
 }
 

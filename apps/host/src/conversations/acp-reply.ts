@@ -16,7 +16,8 @@ import {
   record,
 } from '../acp/acp-protocol.ts';
 import { sessionModel, useModel } from '../acp/acp-models.ts';
-import { acpUsage, modelName } from '../usage/reports.ts';
+import { modelName } from '../usage/counts.ts';
+import { acpUsage } from '../usage/reports.ts';
 import { LineRpc, LineRpcError, type LineChannel } from '../line-rpc.ts';
 import { ariadneTool } from './acp-permission.ts';
 import { serveReplyTools, type ReplyEndpoint } from './reply-endpoint.ts';

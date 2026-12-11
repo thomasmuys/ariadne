@@ -16,7 +16,8 @@ import { LineRpc, type LineChannel } from '../line-rpc.ts';
 import { serveReplyTools, type ReplyEndpoint } from './reply-endpoint.ts';
 import { openReplyTools, type ReplyTools } from './reply-tools.ts';
 import { MAX_REPLY_CHARS, type Reply, type ReplyUsage } from './reply.ts';
-import { codexUsage, modelName } from '../usage/reports.ts';
+import { modelName } from '../usage/counts.ts';
+import { codexUsage } from '../usage/reports.ts';
 import type { ToolCall } from './tools.ts';
 import type { Picture } from './attachments.ts';
 

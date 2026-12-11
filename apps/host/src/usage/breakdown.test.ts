@@ -241,8 +241,8 @@ describe('usage breakdown', () => {
         { kind: 'conversation', project: 'Game' },
         { kind: 'conversation', id: CHAT },
       ],
-      ['Session', 1, { kind: 'session', project: 'Site' }, null],
-      ['Session', 0, { kind: 'session', project: '' }, null],
+      ['Claude Code session', 1, { kind: 'session', project: 'Site' }, null],
+      ['Claude Code session', 0, { kind: 'session', project: '' }, null],
     ]);
   });
 

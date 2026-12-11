@@ -13,7 +13,12 @@ import {
   columnHeading,
 } from './breakdown-lines.ts';
 import { createBreakdownTable } from './breakdown-table.ts';
-import { createUsageFilters, withFilter } from './usage-filters.ts';
+import {
+  createUsageFilters,
+  withFilter,
+  withSource,
+  type SourceChoice,
+} from './usage-filters.ts';
 import type { UsagePrefs } from './usage-prefs.ts';
 
 /*
@@ -42,6 +47,10 @@ export function createBreakdownPart(options: BreakdownPartOptions) {
   function showFilter(next: UsageFilter): void {
     prefs.filter = next;
     options.reload();
+  }
+
+  function showSource(where: SourceChoice): void {
+    showFilter(withSource(prefs.filter, where));
   }
 
   function showBreakdown(next: UsageBreakdownBy): void {
@@ -83,6 +92,7 @@ export function createBreakdownPart(options: BreakdownPartOptions) {
 
   const filters = createUsageFilters({
     change: (kind, value) => showFilter(withFilter(prefs.filter, kind, value)),
+    source: showSource,
     clear: clearFilters,
   });
   const table = createBreakdownTable({
@@ -95,12 +105,14 @@ export function createBreakdownPart(options: BreakdownPartOptions) {
     filters: filters.element,
     breakdown: table.element,
     showBreakdown,
+    showSource,
     clearFilters,
     copyCsv,
     /** Marks the breakdown and filters chosen, with the menus `summary` offers. */
     mark(summary: UsageSummary | undefined): void {
       table.mark(prefs.by);
-      filters.show(summary?.choices, prefs.filter);
+      // Until the host says, use outside Ariadne counts (its default).
+      filters.show(summary?.choices, prefs.filter, summary?.outside ?? true);
     },
     draw(summary: UsageSummary): void {
       table.draw(

@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   index,
   integer,
@@ -5,6 +6,7 @@ import {
   real,
   sqliteTable,
   text,
+  uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
 import { conversations } from './chat-schema.ts';
 import { identities } from './identities-schema.ts';
@@ -24,6 +26,12 @@ const TOOLS = [
 ] as const;
 
 /**
+ * Where the work was done (`UsageSource`): in Ariadne, or outside it, as
+ * the tools' own logs on this computer tell (`usage/outside/`).
+ */
+const SOURCES = ['ariadne', 'outside'] as const;
+
+/**
  * Tokens spent, one row per reported turn and model (`usage/store.ts`): by which tool
  * (`UsageTool`) and model, as whom (identity and connection), in which
  * project, for which run or conversation. Deleting the run, conversation,
@@ -40,10 +48,11 @@ export const usageEntries = sqliteTable(
     tool: text('tool', { enum: TOOLS }).notNull(),
     /** As the tool names it; null when it did not say. */
     model: text('model'),
-    /** Where the work was done: `ariadne` for runs and answers here. */
-    source: text('source', { enum: ['ariadne'] })
-      .notNull()
-      .default('ariadne'),
+    /**
+     * Where the work was done: `ariadne` for runs and answers here,
+     * `outside` for what the tools' logs say was done elsewhere.
+     */
+    source: text('source', { enum: SOURCES }).notNull().default('ariadne'),
     identityId: text('identity_id').references(() => identities.id, {
       onDelete: 'set null',
     }),
@@ -75,6 +84,10 @@ export const usageEntries = sqliteTable(
     index('usage_entries_run').on(table.runId),
     index('usage_entries_conversation').on(table.conversationId),
     index('usage_entries_session').on(table.tool, table.sessionId, table.model),
+    // A log's turn is read once, however often its file is read again.
+    uniqueIndex('usage_entries_outside')
+      .on(table.tool, table.requestId)
+      .where(sql`${table.source} = 'outside'`),
   ],
 );
 
@@ -104,6 +117,8 @@ export const usagePrices = sqliteTable('usage_prices', {
 const sliceColumns = () => ({
   /** The quarter's start, as `toISOString` writes it. */
   start: text('start').notNull(),
+  /** Where the work was done, so imported use can be left out. */
+  source: text('source', { enum: SOURCES }).notNull().default('ariadne'),
   tool: text('tool', { enum: TOOLS }).notNull(),
   /** As the tool names it; '' when it did not say. */
   model: text('model').notNull(),
@@ -124,15 +139,17 @@ const sliceColumns = () => ({
 });
 
 /**
- * `usage_entries` summed per quarter of an hour, tool, model, project and
- * account, so the Usage view sums a few thousand rows over 90 days
- * instead of every entry (`usage/summary.ts`). Triggers on
- * `usage_entries` keep it in step (`usage_slices_add`, migration 0089):
- * entries are only ever added, never changed or replaced, and `at` is
- * always as `toISOString` writes it (UTC, with milliseconds), which the
- * trigger cuts into quarters. A quarter of an hour, since every time
- * zone's midnight falls on one. Rows keep the project's id after the
- * project is deleted: the tokens were spent all the same.
+ * `usage_entries` summed per quarter of an hour, source, tool, model,
+ * project and account, so the Usage view sums a few thousand rows over 90
+ * days instead of every entry (`usage/summary.ts`). Triggers on
+ * `usage_entries` keep it in step (migration 0094): `usage_slices_add`
+ * adds each new entry, and `usage_slices_drop` takes out one deleted
+ * (imported use of a session Ariadne turns out to have run). Entries are
+ * never changed, and `at` is always as `toISOString` writes it (UTC, with
+ * milliseconds), which the triggers cut into quarters. A quarter of an
+ * hour, since every time zone's midnight falls on one. Rows keep the
+ * project's id after the project is deleted: the tokens were spent all
+ * the same.
  */
 export const usageSlices = sqliteTable(
   'usage_slices',
@@ -141,6 +158,7 @@ export const usageSlices = sqliteTable(
     primaryKey({
       columns: [
         table.start,
+        table.source,
         table.tool,
         table.model,
         table.project,
@@ -155,7 +173,7 @@ export const usageSlices = sqliteTable(
  * finds the runs and chats that spent most without reading every entry. A
  * session is a run (`run:<id>`), a conversation (`conversation:<id>`), or
  * else the tool's own session (`session:<id>`). Kept by the
- * `usage_slices_add` trigger too (migration 0089).
+ * `usage_slices_add` and `usage_slices_drop` triggers too (migration 0094).
  */
 export const usageSessionSlices = sqliteTable(
   'usage_session_slices',
@@ -164,6 +182,7 @@ export const usageSessionSlices = sqliteTable(
     primaryKey({
       columns: [
         table.start,
+        table.source,
         table.tool,
         table.session,
         table.model,
@@ -173,3 +192,21 @@ export const usageSessionSlices = sqliteTable(
     }),
   ],
 );
+
+/**
+ * How far Ariadne has read each log file the tools keep on this computer
+ * (`usage/outside/`), so the next read starts where the last one ended.
+ * `state` is what the reader needs to go on mid-file (Codex's session,
+ * folder, model and last count), as JSON. Never any text of the work.
+ */
+export const usageImportFiles = sqliteTable('usage_import_files', {
+  path: text('path').primaryKey(),
+  /** Bytes read so far: always the end of a whole line. */
+  offset: integer('offset').notNull().default(0),
+  /** The file's size and change time when it was last read. */
+  size: integer('size').notNull().default(0),
+  mtimeMs: real('mtime_ms').notNull().default(0),
+  state: text('state'),
+  /** Lines that could not be read, or were too long to. */
+  skipped: integer('skipped').notNull().default(0),
+});

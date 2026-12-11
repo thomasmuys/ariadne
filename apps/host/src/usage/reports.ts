@@ -1,5 +1,6 @@
 import { NO_TOKENS, type UsageTokens } from '@ariadne/contracts';
 import { record } from '../acp/acp-protocol.ts';
+import { count, MAX_COUNT, modelName } from './counts.ts';
 
 /*
  * What each tool says about the tokens a turn took, read into one shape.
@@ -30,30 +31,11 @@ export interface UsageBatch {
   reports: UsageReport[];
 }
 
-/** More than any turn could take: a number past it is not believed. */
-const MAX_COUNT = 1e12;
-const MAX_MODEL_CHARS = 100;
-
-/** A count from another program: a whole number from 0, or 0. */
-function count(value: unknown): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
-    return 0;
-  return Math.min(Math.round(value), MAX_COUNT);
-}
-
 /** A cost from another program, or null when it is not one. */
 function cost(value: unknown): number | null {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
     return null;
   return Math.min(value, MAX_COUNT);
-}
-
-/** A model name from another program, one short line; null when none. */
-export function modelName(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  // eslint-disable-next-line no-control-regex -- control characters are what it strips
-  const name = value.replace(/[\u0000-\u001f\u007f]/g, '').trim();
-  return name ? name.slice(0, MAX_MODEL_CHARS) : null;
 }
 
 /** Most models a report lists: more is not a real session. */

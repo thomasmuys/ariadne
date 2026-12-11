@@ -92,7 +92,9 @@ describe('Settings › Usage', () => {
     expect(document.activeElement).toBe(refresh);
     expect(refresh.textContent).toBe('Refreshing prices…');
     refresh.click();
-    expect(call).toHaveBeenCalledTimes(2);
+    expect(
+      call.mock.calls.filter(([method]) => method === 'usage.refreshPrices'),
+    ).toHaveLength(1);
     settle(status());
     await flush();
     expect(refresh.getAttribute('aria-disabled')).toBe('false');

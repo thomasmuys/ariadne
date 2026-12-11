@@ -4,6 +4,7 @@ import { ConversationId } from './conversations.ts';
 import { ProjectId } from './projects.ts';
 import { RunId } from './runs.ts';
 import { UsageCost } from './usage-prices.ts';
+import { UsageSource } from './usage-outside.ts';
 import { UsageTokens, UsageTool } from './usage.ts';
 
 /*
@@ -13,10 +14,12 @@ import { UsageTokens, UsageTool } from './usage.ts';
 
 /**
  * What the Usage view counts: everything, or only one tool, project or
- * account. Left out means all; a project or account of null means work
- * outside any project, or by an account nobody recorded.
+ * account, or only work done in Ariadne (`source`). Left out means all; a
+ * project or account of null means work outside any project, or by an
+ * account nobody recorded.
  */
 export const UsageFilter = z.object({
+  source: UsageSource.optional(),
   tool: UsageTool.optional(),
   project: ProjectId.nullable().optional(),
   account: ConnectionId.nullable().optional(),

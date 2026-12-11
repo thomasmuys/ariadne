@@ -107,6 +107,11 @@ export const UsageSummary = z.object({
   range: UsageRange,
   /** What it counts: the filter asked for. */
   filter: UsageFilter,
+  /**
+   * Whether use outside Ariadne is counted (Settings › Usage); when not,
+   * only work done in Ariadne is, whatever the filter says.
+   */
+  outside: z.boolean(),
   tokens: UsageTokens,
   cost: UsageCost,
   /** Runs, conversations and tools' own sessions that spent tokens. */

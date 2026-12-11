@@ -22,6 +22,7 @@ const tokens = (extra: Partial<UsageTokens>): UsageTokens => ({
 const SUMMARY: UsageSummary = {
   range: '7d',
   filter: {},
+  outside: true,
   breakdown: { by: 'model', rows: [] },
   choices: { tools: [], projects: [], accounts: [] },
   tokens: tokens({

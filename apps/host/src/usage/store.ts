@@ -40,6 +40,21 @@ export interface UsageRecord extends UsageBatch {
   requestId?: string | null | undefined;
 }
 
+/** A turn a tool's log on this computer tells of, done outside Ariadne. */
+export interface OutsideTurn {
+  tool: 'claude' | 'codex';
+  /** As `toISOString` writes it. */
+  at: string;
+  model: string | null;
+  /** The connection whose sign-in folder the log is in (`ConnectionId`). */
+  connection: string;
+  projectId: string | null;
+  sessionId: string;
+  /** The turn's id, unique for the tool: a turn is kept once. */
+  requestId: string;
+  tokens: UsageTokens;
+}
+
 /**
  * A tool's session and one of its models, whose counts go on, or the
  * whole session (`allModels`) for a tool that counts across its models.
@@ -109,7 +124,8 @@ export class UsageStore {
   }
 
   /**
-   * What every run and answer `filter` picks spent over `range`, with a
+   * What every run and answer `filter` picks spent over `range` (and the
+   * use the tools' logs tell of, when `outside` is counted), with a
    * breakdown `by` model, project, tool, account or day, or the top runs
    * and chats, for the Usage view.
    */
@@ -118,10 +134,13 @@ export class UsageStore {
       range,
       filter = {},
       by = 'model',
+      outside = true,
     }: {
       range: UsageRange;
       filter?: UsageFilter | undefined;
       by?: UsageBreakdownBy | undefined;
+      /** Whether use outside Ariadne is counted (Settings › Usage). */
+      outside?: boolean;
     },
     accountName: AccountName = (id) => id,
   ): UsageSummary {
@@ -133,6 +152,7 @@ export class UsageStore {
       by,
       now: this.#now(),
       accountName,
+      outside,
     });
   }
 
@@ -156,6 +176,9 @@ export class UsageStore {
           }
         : undefined;
     const added = this.#db.transaction(() => {
+      // The tool's log of this session may have been read already: the
+      // run or answer counts it here, so it is not counted twice.
+      if (sessionId !== null) this.#forgetOutside(owner.tool, sessionId);
       let rows = 0;
       for (const report of usage.reports) {
         const key = counted(report);
@@ -190,6 +213,59 @@ export class UsageStore {
     }
     if (added === 0) return;
     this.#announce(owner);
+    this.announceSpent(at);
+  }
+
+  /**
+   * Keeps the turns the tools' logs tell of, each once, leaving out the
+   * sessions Ariadne ran itself (counted as they happened). Says how many
+   * were new; call `announceSpent` once they are stored.
+   */
+  addOutside(turns: readonly OutsideTurn[]): number {
+    if (turns.length === 0) return 0;
+    const insert = this.#db.$client.prepare(
+      `INSERT INTO usage_entries (at, source, tool, model, connection,
+         project_id, session_id, request_id, input, cache_read, cache_write,
+         output, reasoning)
+       VALUES (?, 'outside', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT DO NOTHING`,
+    );
+    const ariadnes = new Map<string, boolean>();
+    const ranHere = (tool: UsageTool, sessionId: string) => {
+      const key = JSON.stringify([tool, sessionId]);
+      let ran = ariadnes.get(key);
+      if (ran === undefined) {
+        ran = this.#ranHere(tool, sessionId);
+        ariadnes.set(key, ran);
+      }
+      return ran;
+    };
+    return this.#db.transaction(() => {
+      let added = 0;
+      for (const turn of turns) {
+        if (ranHere(turn.tool, turn.sessionId)) continue;
+        const { tokens } = turn;
+        added += insert.run(
+          turn.at,
+          turn.tool,
+          turn.model,
+          turn.connection,
+          turn.projectId,
+          turn.sessionId,
+          turn.requestId,
+          tokens.input,
+          tokens.cacheRead,
+          tokens.cacheWrite,
+          tokens.output,
+          tokens.reasoning,
+        ).changes;
+      }
+      return added;
+    });
+  }
+
+  /** Tells listeners that more was spent, as of `at`. */
+  announceSpent(at: string): void {
     for (const listener of this.#spentListeners) {
       try {
         listener(at);
@@ -197,6 +273,33 @@ export class UsageStore {
         console.error('[host] a usage listener failed', error);
       }
     }
+  }
+
+  /** Whether Ariadne ran a tool's session, and so counts it itself. */
+  #ranHere(tool: UsageTool, sessionId: string): boolean {
+    const found = this.#db.$client
+      .prepare(
+        `SELECT 1 FROM usage_entries
+         WHERE tool = ? AND session_id = ? AND source = 'ariadne'
+         UNION ALL SELECT 1 FROM agent_runs WHERE session_id = ?
+         LIMIT 1`,
+      )
+      .get(tool, sessionId, sessionId);
+    return found !== undefined;
+  }
+
+  /** Drops what the tool's log of a session Ariadne runs was read as. */
+  #forgetOutside(tool: UsageTool, sessionId: string): void {
+    this.#db
+      .delete(usageEntries)
+      .where(
+        and(
+          eq(usageEntries.tool, tool),
+          eq(usageEntries.sessionId, sessionId),
+          eq(usageEntries.source, 'outside'),
+        ),
+      )
+      .run();
   }
 
   /** What a run or a conversation has spent so far. */

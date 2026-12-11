@@ -45,6 +45,7 @@ function summary(
   return {
     range,
     filter: {},
+    outside: true,
     tokens: { ...NO_TOKENS, input },
     cost: { ...NO_COST, usd },
     sessions: 4,
