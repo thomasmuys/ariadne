@@ -21,22 +21,26 @@ A GitHub issue labelled `epic` (never `feature`, so the dispatcher does not buil
 
 Each part is a normal `feature` issue (size, **Done when**, `Follows`, `Areas`) with a `Part of #E.` line as its first line. An issue belongs to at most one epic. Bugs, review findings and small standalone features don't need one.
 
+**Depth epics** (labels `epic` and `depth`) are a standing kind: one per feature area, approved by Thomas on 2026-12-11, with a score against the area's reference tool and a gap list instead of a plan. They skip Investigating and Waiting on Thomas, and their parts are filed a few at a time as the backlog needs them. See [maturity.md](maturity.md).
+
 ## States
 
-| State             | Labels                  | What happens                                                                                     |
-| ----------------- | ----------------------- | ------------------------------------------------------------------------------------------------ |
-| Investigating     | `epic`, `investigating` | Needs a plan. The dispatcher starts an epic thread for it (with `in progress` while it runs).    |
-| Waiting on Thomas | `epic`, `proposed`      | The plan is in the epic, and Thomas has a card: Build it now, Build it next, Change it, Park it. |
-| Building          | `epic`                  | Its parts are filed and ranked; the factory builds them like any other issue.                    |
-| Done              | closed                  | Closed as completed when its last part merges and its **Done when** holds.                       |
-| Parked            | in `parked` (see below) | Kept, never planned or built, until Thomas moves it back. Its open parts are parked too.         |
+| State             | Labels                  | What happens                                                                                           |
+| ----------------- | ----------------------- | ------------------------------------------------------------------------------------------------------ |
+| Investigating     | `epic`, `investigating` | Needs a plan. The dispatcher starts an epic thread for it (with `in progress` while it runs).          |
+| Waiting on Thomas | `epic`, `proposed`      | The plan is in the epic, and Thomas has a card: Build it now, Build it next, Change it, Park it.       |
+| Depth             | `epic`, `depth`         | Standing. Its gaps are filed as parts whenever the backlog runs low; it closes when its area scores 4. |
+| Building          | `epic`                  | Its parts are filed and ranked; the factory builds them like any other issue.                          |
+| Done              | closed                  | Closed as completed when its last part merges and its **Done when** holds.                             |
+| Parked            | in `parked` (see below) | Kept, never planned or built, until Thomas moves it back. Its open parts are parked too.               |
 
 ## Order
 
 The backlog view keeps the epic order in its database document `backlog/roadmap` as `{now, next, later, parked}` (issue numbers, in order).
 
 - **Now**: built first. **Next**: planned or being planned; its parts queue after those of Now. **Later**: kept in view, planned only when moved up or when nothing else is ready.
-- Thomas moves epics in the view. Claude never reorders epics on its own: it adds an epic from Thomas's idea or a product pass pick at the end of `next`, and one that the quality review or Claude found itself at the end of `later` (Thomas decides whether it moves up). It puts an epic where Thomas picked on its plan card and removes closed ones. When Thomas parks an epic, the dispatcher adds its open parts to `parked` in `backlog/rank`, and takes them out when he moves it back. An epic number in `startNow` starts its epic thread at the next check. Open epics missing from the document count as Later. Re-read the document right before each write, write with its version, and change only the ids being moved.
+- Depth epics go in **Now**, ordered as [maturity.md](maturity.md#order) sets out.
+- Thomas moves epics in the view. Apart from depth epics, Claude never reorders epics on its own: it adds an epic from Thomas's idea or a product pass pick at the end of `next`, and one that the quality review or Claude found itself at the end of `later` (Thomas decides whether it moves up). It puts an epic where Thomas picked on its plan card and removes closed ones. When Thomas parks an epic, the dispatcher adds its open parts to `parked` in `backlog/rank`, and takes them out when he moves it back. An epic number in `startNow` starts its epic thread at the next check. Open epics missing from the document count as Later. Re-read the document right before each write, write with its version, and change only the ids being moved.
 - Epic order places issues: when an epic's parts are filed, they go in `backlog/rank` right after the last open part of the epics ranked above it (Now before Next before Later), or at the end if there are none. When Thomas moves an epic, the next dispatch moves its parts the same way, leaving `pinned` issues where they are. A part added later (a review finding, a missing piece) is placed the same way, except that a `bug` keeps the review rule and goes near the top. Inside and across epics, Claude orders the issues for engineering reasons under the Rank rules.
 
 ## From an idea to shipped work
@@ -52,18 +56,20 @@ Refreshed by the retrospective. The backlog view is live.
 
 ### Now
 
-- #647 **Set up every AI tool from Settings**: install, sign in, check and pick each subscription tool from Settings. 3 of 7 parts done.
-- #648 **Work as the right accounts per project**: each project uses its own AI plan, Git author and GitHub account. 0 of 5 parts done.
-- #649 **Plan the day in Ariadne**: repeating tasks, reminders, today's events, and changing many tasks at once. 2 of 4 parts done.
+- Eleven depth epics, one per feature area (#816 tasks, #821 pages, #827 mail, #832 Home and Today, #836 calendar, #840 assistant, #844 agent runs, #848 search, #852 browser, #856 projects, #859 settings), with 34 parts filed on 2026-12-11. Scores are in [maturity.md](maturity.md).
 
 ### Next
 
-Nothing yet. Thomas moves an epic up from Later when he wants it planned.
+- #676 **Keep agents and the factory working in the cloud**. Investigating.
 
 ### Later
 
-- #650 **Reach the workspace from the phone and other computers**: phone first, other machines and offline sync later. Investigating. Its first sketch, #353, is parked.
-- #651 **Stay fast with large game projects**: measure the app at a real game project's size and keep every view within time budgets. Investigating.
-- #652 **Make Ariadne the browser to live in**: what it takes to be the main browser for Thomas and his agents. Investigating.
-- #673 **Run the software factory inside Ariadne**: the long-term goal; the app decides what to build next, builds, tests and updates itself. Investigating. #486 was the first step; its first part is #674, a Diagnostics view of the app's logs and events.
-- #676 **Keep agents and the factory working in the cloud**: agents and the in-app factory keep going while the computer is off; a companion to #673. Investigating.
+- #673 **Run the software factory inside Ariadne**: the long-term goal; the app decides what to build next, builds, tests and updates itself. Waiting on Thomas.
+
+### Parked
+
+- #650 **Reach the workspace from the phone and other computers** (parked 2026-12-11).
+
+### Done
+
+- #647 **Set up every AI tool from Settings**, #648 **Work as the right accounts per project**, #649 **Plan the day in Ariadne**, #651 **Stay fast with large projects** and #652 **Make Ariadne the browser to live in** are closed.

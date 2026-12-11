@@ -134,7 +134,7 @@ Ariadne must stay fast in a big project (epic #651). `node scripts/benchmark/run
 
 Every pull request gets an independent review from a fresh Claude that sees only the diff, the issue and the repository's docs. It reports on two separate axes and never merges them:
 
-- **Spec**: does the change do what the issue asked, all of it and nothing more? Is there a test for each behaviour? If it changes what a user sees or can set, does the user guide (`guide/`) say so?
+- **Spec**: does the change do what the issue asked, all of it and nothing more? Does it meet the **Definition of finished** in `AGENTS.md`, or put what it left out in the depth epic's gap list? Is there a test for each behaviour? If it changes what a user sees or can set, does the user guide (`guide/`) say so?
 - **Standards**: does it follow this guide, `AGENTS.md`'s rules and `docs/lessons.md`? It also looks for these smells and names them as judgement calls: unclear names, duplicated code (including copies of existing helpers), feature envy, data clumps, primitive obsession, repeated switches on the same type, shotgun surgery (one change spread over many files), divergent change (one file changed for unrelated reasons), speculative generality, message chains, middle men.
 
 The author fixes what is right, says why for what is left, and records both in the PR's `## Review` section.
