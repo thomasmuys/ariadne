@@ -25,6 +25,7 @@ import { createPicker, type Picker } from '../../picker/picker.ts';
 import { holdWhilePressed } from '../../press-guard.ts';
 import { didAction } from '../../tips/actions.ts';
 import { modelChoices } from '../../project-ai.ts';
+import { sameModels } from '../../claude-models.ts';
 import {
   assistantChoiceFrom,
   assistantValue,
@@ -410,7 +411,7 @@ function createModelFill(
       fill('keep');
     },
     setToolModels(tool: ListingTool, listed: readonly RunModel[]) {
-      if (sameList(listed, models[tool], sameModel)) return;
+      if (sameModels(listed, models[tool])) return;
       models = { ...models, [tool]: listed };
       fill('keep');
     },
@@ -422,9 +423,6 @@ type OfferedModels = { local: readonly string[] } & Record<
   ListingTool,
   readonly RunModel[]
 >;
-
-const sameModel = (a: RunModel, b: RunModel) =>
-  a.id === b.id && a.label === b.label;
 
 function sameList<T>(
   a: readonly T[],

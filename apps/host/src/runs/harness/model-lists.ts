@@ -38,14 +38,17 @@ export class ModelLists {
     const asked = this.#harnesses[harness].models().then(
       (models) => {
         if (models.length > 0) return models;
-        setTimeout(() => this.#forget(harness, asked), EMPTY_MODELS_MS).unref();
+        this.#forgetLater(harness, asked);
         return [...(FALLBACKS[harness] ?? [])];
       },
       (error: unknown) => {
-        this.#forget(harness, asked);
         const fallback = FALLBACKS[harness];
-        if (fallback) return [...fallback];
-        throw error;
+        if (!fallback) {
+          this.#forget(harness, asked);
+          throw error;
+        }
+        this.#forgetLater(harness, asked);
+        return [...fallback];
       },
     );
     this.#lists.set(harness, asked);
@@ -58,6 +61,10 @@ export class ModelLists {
    */
   forget(harness: RunHarness): void {
     this.#lists.delete(harness);
+  }
+
+  #forgetLater(harness: RunHarness, list: Promise<RunModel[]>): void {
+    setTimeout(() => this.#forget(harness, list), EMPTY_MODELS_MS).unref();
   }
 
   #forget(harness: RunHarness, list: Promise<RunModel[]>): void {

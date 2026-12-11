@@ -55,9 +55,9 @@ export type ConversationPage = z.infer<typeof ConversationPage>;
  * a model on their GitHub Copilot subscription through Copilot CLI, a
  * Gemini model through Gemini CLI on their Google sign-in (`model` left
  * out for each tool's own default), Antigravity CLI on their Google
- * sign-in with its own default model, or a model on the local server. Never an API key. `connection`
- * names an added connection of that tool, with its own sign-in; left out,
- * the tool's own.
+ * sign-in with its own default model, or a model on the local server.
+ * Never an API key. `connection` names an added connection of that tool,
+ * with its own sign-in; left out, the tool's own.
  */
 export const AssistantChoice = z.union([
   z.object({

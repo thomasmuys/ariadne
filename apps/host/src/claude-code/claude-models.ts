@@ -66,8 +66,13 @@ export async function listClaudeModels(
         cwd: homedir(),
         env: source.env,
         abortController: abort,
-        // The user's settings may narrow the list (`availableModels`).
+        // The user's settings may narrow the list (`availableModels`), but
+        // their MCP servers and hooks stay off, and nothing is kept.
         settingSources: ['user'],
+        settings: { disableAllHooks: true },
+        strictMcpConfig: true,
+        mcpServers: {},
+        persistSession: false,
       }),
       new Promise<undefined>((resolve) => {
         timer = setTimeout(
@@ -96,6 +101,13 @@ export async function listClaudeModels(
 export function claudeModels(listed: readonly ModelInfo[]): RunModel[] {
   const models: RunModel[] = [];
   for (const model of listed) {
+    // Another program's answer: a malformed row is left out, not the list.
+    if (
+      typeof model.value !== 'string' ||
+      typeof model.displayName !== 'string' ||
+      typeof model.description !== 'string'
+    )
+      continue;
     if (model.value === 'default') continue;
     const id = ModelId.safeParse(model.resolvedModel ?? model.value);
     if (!id.success || models.some((m) => m.id === id.data)) continue;

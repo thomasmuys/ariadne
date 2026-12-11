@@ -20,6 +20,8 @@ export interface AiSettingsOptions {
 export interface AiSettings {
   /** Checks every connection and asks for the local server's models. */
   refresh(): Promise<void>;
+  /** Drops Claude Code's list still on its way: the section closed. */
+  hide(): void;
 }
 
 /** Said once, after an update removed the API keys an older version kept. */
@@ -124,8 +126,11 @@ export function createAiSettings(options: AiSettingsOptions): AiSettings {
     if (isLocal) void local.refresh();
   });
   modelSelect.addEventListener('change', saveChoice);
+  // A list that came while the user was in the field shows once they leave.
+  modelSelect.addEventListener('blur', () => listChanged(provider().id));
 
   return {
+    hide: () => claude.drop(),
     async refresh() {
       api.call('ai.removedKeys').then(
         ({ removed }) => {
@@ -242,6 +247,6 @@ export const assistantSection: SettingsSection = {
     root.append(holder);
     const ai = createAiSettings({ root: holder, api });
     // Sign-ins can change in a terminal at any time: ask on every showing.
-    return { show: () => void ai.refresh() };
+    return { show: () => void ai.refresh(), hide: () => ai.hide() };
   },
 };

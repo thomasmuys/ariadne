@@ -45,7 +45,11 @@ export function claudeModelList(
   };
 }
 
-function sameModels(a: readonly RunModel[], b: readonly RunModel[]): boolean {
+/** Whether two model lists name the same models in the same order. */
+export function sameModels(
+  a: readonly RunModel[],
+  b: readonly RunModel[],
+): boolean {
   return (
     a.length === b.length &&
     a.every((m, i) => m.id === b[i]?.id && m.label === b[i].label)
