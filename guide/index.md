@@ -22,7 +22,7 @@ features:
     details: Ask about the whole workspace or the page you are on. Every change it makes is listed with Undo.
     link: /use/assistant
   - title: Agent runs
-    details: Start Claude Code, Codex, Gemini CLI or Antigravity CLI on a project's folder, queue runs and review their changes.
+    details: Start Claude Code, Codex, Gemini CLI, Antigravity CLI or Copilot CLI on a project's folder, queue runs and review their changes.
     link: /use/agent-runs
   - title: Browser, mail and calendars
     details: Browse in tabs with separate profiles, triage one inbox and see your calendars beside your tasks.

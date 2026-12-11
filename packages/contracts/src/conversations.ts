@@ -45,7 +45,8 @@ export type ConversationPage = z.infer<typeof ConversationPage>;
  * Who answers in a conversation: Claude through the user's own Claude Code
  * sign-in, a model on their ChatGPT plan through their own Codex sign-in
  * (`model` left out for each tool's own default), Gemini CLI or Antigravity
- * CLI on their Google sign-in with its own default model, or a model on
+ * CLI on their Google sign-in, or Copilot CLI on their GitHub Copilot
+ * subscription, each with its own default model, or a model on
  * the local server. Never an API key. `connection` names an added
  * connection of that tool, with its own sign-in; left out, the tool's own.
  */
@@ -65,6 +66,7 @@ export const AssistantChoice = z.union([
     connection: AddedConnectionId.optional(),
   }),
   z.object({ provider: z.literal('antigravity') }),
+  z.object({ provider: z.literal('copilot') }),
   AiChoice,
 ]);
 export type AssistantChoice = z.infer<typeof AssistantChoice>;

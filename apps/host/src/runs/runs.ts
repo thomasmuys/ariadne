@@ -27,7 +27,7 @@ import { RunReview } from './review/review.ts';
 import { RunError } from './run-error.ts';
 import { findClaude } from '../claude-code/claude-program.ts';
 import { codexAccess, type CodexAccess } from '../codex/codex.ts';
-import { ANTIGRAVITY_CLI, GEMINI_CLI } from '../acp/acp-agents.ts';
+import { ANTIGRAVITY_CLI, COPILOT_CLI, GEMINI_CLI } from '../acp/acp-agents.ts';
 import { acpAccess, type AcpStart } from '../acp/acp-access.ts';
 import { AcpHarness } from './harness/acp.ts';
 import { ClaudeHarness } from './harness/claude.ts';
@@ -141,6 +141,7 @@ export class AgentRuns {
       codex: new CodexHarness(codexAccess(codex)),
       gemini: new AcpHarness(acpAccess(GEMINI_CLI, acp)),
       antigravity: new AcpHarness(acpAccess(ANTIGRAVITY_CLI, acp)),
+      copilot: new AcpHarness(acpAccess(COPILOT_CLI, acp)),
     };
     this.#sessions = new Sessions({
       records: this.#records,

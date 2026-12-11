@@ -529,6 +529,7 @@ describe('runs view', () => {
       'Codex',
       'Gemini CLI',
       'Antigravity CLI',
+      'Copilot CLI',
     ]);
     expect(labels(model)).toEqual(['Default', 'Opus']);
     // Each agent goes by the name its connection was given.

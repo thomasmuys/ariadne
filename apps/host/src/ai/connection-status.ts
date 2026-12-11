@@ -14,6 +14,7 @@ import {
 } from '@ariadne/contracts';
 import { homedir, tmpdir } from 'node:os';
 import type { AcpAccess } from '../acp/acp-access.ts';
+import type { AcpHarnessId } from '../acp/acp-agents.ts';
 import { geminiAccount } from '../acp/gemini-settings.ts';
 import { accountPart } from '../account-text.ts';
 import { claudeAuth } from '../claude-code/claude-sign-in.ts';
@@ -37,6 +38,8 @@ const INSTALL_PAGES: Record<DefaultConnectionId, string> = {
   codex: 'https://developers.openai.com/codex/cli',
   gemini: 'https://geminicli.com',
   antigravity: 'https://antigravity.google/docs/cli/install',
+  copilot:
+    'https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli',
   local: 'https://ollama.com/download',
 };
 
@@ -45,6 +48,7 @@ const UPDATE_COMMANDS: Partial<Record<DefaultConnectionId, string>> = {
   claude: 'claude update',
   codex: 'npm install -g @openai/codex@latest',
   gemini: 'npm install -g @google/gemini-cli@latest',
+  copilot: 'copilot update',
 };
 
 /**
@@ -61,7 +65,7 @@ export interface ConnectionAccess {
     env: Record<string, string | undefined>;
   };
   codex: CodexAccess;
-  acp: Record<'gemini' | 'antigravity', AcpAccess>;
+  acp: Record<AcpHarnessId, AcpAccess>;
   local: { server(): Promise<LocalServer> };
   /**
    * The newest version of each tool Ariadne can install, so a row offers
@@ -170,6 +174,7 @@ function check(
       return codexStatus(access, { ...target, tool: 'codex' });
     case 'gemini':
     case 'antigravity':
+    case 'copilot':
       return acpStatus(access, target, target.tool);
     case 'local':
       return localStatus(access);
@@ -351,7 +356,7 @@ async function codexStatus(
 async function acpStatus(
   access: ConnectionAccess,
   target: Target,
-  tool: 'gemini' | 'antigravity',
+  tool: AcpHarnessId,
 ): Promise<ConnectionStatus> {
   const { id } = target;
   const acp = access.acp[tool];
@@ -374,7 +379,8 @@ async function acpStatus(
       problem: forSettings(problem),
       fixes: [signInFix({ ...target, tool })],
     });
-  // Antigravity keeps its login in the system keychain: only a test tells.
+  // Antigravity and Copilot keep their login in the system keychain: only
+  // a test tells.
   return status(id, {
     found,
     version,

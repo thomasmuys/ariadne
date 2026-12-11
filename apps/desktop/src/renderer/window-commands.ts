@@ -68,7 +68,7 @@ export function addWindowCommands(
     {
       id: 'runs.start',
       title: 'Start an agent run',
-      keywords: ['new', 'claude', 'codex', 'gemini'],
+      keywords: ['new', 'claude', 'codex', 'gemini', 'copilot'],
       enabled,
       // Without a chosen project the form keeps what was picked in it.
       run: () => {

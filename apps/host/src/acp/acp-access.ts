@@ -56,7 +56,7 @@ export function acpAccess(agent: AcpAgent, start: AcpStart = {}): AcpAccess {
               }),
             ),
     spawn: start.spawn ?? spawnAgent,
-    env: acpEnv(process.env),
+    env: acpEnv(process.env, agent),
     home: start.home,
     openTimeoutMs: start.openTimeoutMs,
   };

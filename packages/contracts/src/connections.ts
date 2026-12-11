@@ -15,7 +15,7 @@ import { InstallAction, InstallTool } from './tool-install.ts';
 /**
  * Connections: the routes Ariadne reaches a model through. Each is one
  * signed-in tool on this computer (Claude Code, Codex, Gemini CLI,
- * Antigravity CLI) or the local model server. The same model can come
+ * Antigravity CLI, Copilot CLI) or the local model server. The same model can come
  * through more than one route, so every model choice names its connection,
  * and the user can give each connection a name of their own.
  *
@@ -23,7 +23,8 @@ import { InstallAction, InstallTool } from './tool-install.ts';
  * which uses the tool's own sign-in folder; the local server's is `local`.
  * Claude Code, Codex and Gemini CLI can have **added connections** too, each
  * with a sign-in folder of its own, so two accounts of the same tool work
- * side by side. Antigravity CLI keeps one Google login per computer, so it
+ * side by side. Antigravity CLI keeps one Google login per computer, and
+ * Copilot CLI keeps its GitHub sign-in in the system keychain, so each
  * stays at one.
  */
 /** What a connection is called until the user names it. */
@@ -32,6 +33,7 @@ export const CONNECTION_DEFAULT_NAMES: Record<DefaultConnectionId, string> = {
   codex: RUN_HARNESSES.codex.name,
   gemini: RUN_HARNESSES.gemini.name,
   antigravity: RUN_HARNESSES.antigravity.name,
+  copilot: RUN_HARNESSES.copilot.name,
   local: 'Local model server',
 };
 

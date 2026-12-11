@@ -182,6 +182,8 @@ export const assistantSection: SettingsSection = {
     'version',
     'test',
     'antigravity',
+    'copilot',
+    'github',
   ],
   mount(root, { api }) {
     const holder = el('div', { id: 'ai-settings' });

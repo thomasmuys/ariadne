@@ -1,7 +1,9 @@
 import type { AcpAgent } from '../../acp/acp-agents.ts';
 import {
   AUTH_REQUIRED,
+  holdConfig,
   initializeAgent,
+  modeName,
   outcome as acpOutcome,
   PROTOCOL_VERSION,
 } from '../../acp/acp-protocol.ts';
@@ -49,6 +51,11 @@ export async function openSession(start: SessionStart): Promise<OpenedSession> {
     record(init['agentCapabilities']),
   );
   const agentPlans = await setMode(start, id, modes);
+  const held = await holdConfig(rpc, id, agent.config);
+  if (held !== undefined)
+    throw new RunEnds(
+      `${agent.name} must ask before it acts, but ${held}. Update it or change that setting, then reply to try again.`,
+    );
   const info = record(init['agentInfo']);
   const version =
     typeof info['version'] === 'string' ? info['version'].slice(0, 40) : '';
@@ -146,7 +153,7 @@ async function setMode(
     const failed = await switchMode(start, sessionId, wanted);
     if (failed === undefined) return permissionMode === 'plan';
     sink.note(
-      `${agent.name} did not switch to its ${wanted} mode (${failed}). Ariadne answers its permission requests for this run's mode instead.`,
+      `${agent.name} did not switch to its ${modeName(wanted)} mode (${failed}). Ariadne answers its permission requests for this run's mode instead.`,
     );
   }
   // Not in the run's mode: it must at least be in one that asks.
@@ -159,7 +166,7 @@ async function setMode(
   )
     return false;
   throw new RunEnds(
-    `${agent.name} works in its ${current.slice(0, 40)} mode, which may not ask before changes, and did not switch out of it. Change its default approval mode, then reply to try again.`,
+    `${agent.name} works in its ${modeName(current)} mode, which may not ask before changes, and did not switch out of it. Change its default approval mode, then reply to try again.`,
   );
 }
 

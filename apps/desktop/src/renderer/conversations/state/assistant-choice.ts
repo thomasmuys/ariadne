@@ -10,7 +10,8 @@ import { choiceValue } from '../../project-ai.ts';
  * Claude Code's default, `claude:<model>` for a Claude model on the user's
  * sign-in, `codex:` for Codex's default and `codex:<model>` for one of its
  * models on the user's ChatGPT sign-in, `gemini:` and `antigravity:` for
- * those tools' own default on the user's Google sign-in, and
+ * those tools' own default on the user's Google sign-in, `copilot:` for
+ * Copilot CLI's own default on their GitHub Copilot sign-in, and
  * `local:<model>` for a model on the local server. On a connection the
  * user added, its id stands in for the tool's: `claude-0a1b2c3d:` for
  * Claude Code's default there, `claude-0a1b2c3d:<model>` for a model.
@@ -22,13 +23,17 @@ export function assistantValue(choice: AssistantChoice | undefined): string {
   if (choice.provider === 'claude')
     return choice.model ? `claude:${choice.model}` : '';
   if (choice.provider === 'codex') return `codex:${choice.model ?? ''}`;
-  if (choice.provider === 'gemini' || choice.provider === 'antigravity')
+  if (
+    choice.provider === 'gemini' ||
+    choice.provider === 'antigravity' ||
+    choice.provider === 'copilot'
+  )
     return `${choice.provider}:`;
   return choiceValue(choice);
 }
 
 /** Providers whose value may name no model: each tool's own default. */
-const NO_MODEL = new Set(['codex', 'gemini', 'antigravity']);
+const NO_MODEL = new Set(['codex', 'gemini', 'antigravity', 'copilot']);
 
 /** The choice a select value stands for; undefined for Claude Code's default or a bad value. */
 export function assistantChoiceFrom(

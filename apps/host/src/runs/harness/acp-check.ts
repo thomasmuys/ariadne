@@ -7,6 +7,7 @@ import { openSession } from './acp-session.ts';
 import {
   acpEnv,
   ANTIGRAVITY_CLI,
+  COPILOT_CLI,
   GEMINI_CLI,
   type AcpAgent,
 } from '../../acp/acp-agents.ts';
@@ -34,6 +35,7 @@ import {
 
 const AGENTS: Record<string, AcpAgent> = {
   antigravity: ANTIGRAVITY_CLI,
+  copilot: COPILOT_CLI,
   gemini: GEMINI_CLI,
 };
 
@@ -192,10 +194,13 @@ async function main(argv: string[]): Promise<void> {
     return;
   }
   const home = otherHome ?? homedir();
-  const env = acpEnv({
-    ...process.env,
-    ...(otherHome ? homeEnv(otherHome) : {}),
-  });
+  const env = acpEnv(
+    {
+      ...process.env,
+      ...(otherHome ? homeEnv(otherHome) : {}),
+    },
+    agent,
+  );
   const cwd = mkdtempSync(join(tmpdir(), 'ariadne-acp-check-'));
   try {
     const report = await checkAcpAgent({

@@ -226,6 +226,12 @@ describe('the Assistant view', () => {
     });
     // Gemini CLI, with its own default.
     expect((await ask('Three', 'gemini:')).ai).toEqual({ provider: 'gemini' });
+    // Copilot CLI, with its own default, under its own name.
+    const copilot = model.choices.find((c) => c.value === 'copilot:');
+    expect(copilot).toMatchObject({ group: 'Copilot CLI' });
+    expect((await ask('Copilot', 'copilot:')).ai).toEqual({
+      provider: 'copilot',
+    });
     // Antigravity CLI is not offered yet, but a conversation using it keeps it.
     expect(model.choices.some((c) => c.value === 'antigravity:')).toBe(false);
     view.useDefault({ provider: 'antigravity' });

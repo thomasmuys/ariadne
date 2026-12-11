@@ -6,7 +6,7 @@ import { TaskId } from './tasks.ts';
 
 /**
  * Agent runs: a coding agent (Claude Code, Codex, or an ACP agent: Gemini
- * CLI or Antigravity CLI) working in a project's
+ * CLI, Antigravity CLI or GitHub Copilot CLI) working in a project's
  * folder, started from Ariadne. The host runs the user's own installed agent
  * on its own sign-in and subscription, never an API key, keeps runs going
  * when windows close, and stores every message so a run can be read back.
@@ -60,6 +60,13 @@ export const RUN_HARNESSES: Record<
     speaker: 'Antigravity',
     account: 'Google account',
     signIn: 'agy',
+    repliesMidTurn: false,
+  },
+  copilot: {
+    name: 'Copilot CLI',
+    speaker: 'Copilot',
+    account: 'GitHub Copilot subscription',
+    signIn: 'copilot login',
     repliesMidTurn: false,
   },
 };

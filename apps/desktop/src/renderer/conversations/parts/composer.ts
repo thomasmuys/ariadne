@@ -208,7 +208,9 @@ function sameList<T>(
  * Fills the model picker with every connection's models, under its name:
  * Claude on the user's own sign-in first, with Claude Code's own default,
  * then Codex on their ChatGPT sign-in, with Codex's own default, then
- * Gemini CLI on their Google sign-in, with its own default, then the local server's models, and picks `choice`. Only the model asked
+ * Gemini CLI on their Google sign-in and Copilot CLI on their GitHub
+ * Copilot sign-in, each with its own default, then the local server's
+ * models, and picks `choice`. Only the model asked
  * for now shows under its own name when a list lacks it.
  */
 function fillAssistantChoices(
@@ -247,16 +249,16 @@ function fillAssistantChoices(
 }
 
 /**
- * Gemini CLI's own default, on the Google sign-in. Antigravity CLI is
- * offered only to a conversation that already uses it, until its own tools
- * are known to stay off on the real program (see the host's acp-agents).
+ * Gemini CLI's own default, on the Google sign-in, and Copilot CLI's, on
+ * the GitHub Copilot sign-in. Antigravity CLI is offered only to a
+ * conversation that already uses it, until its own tools are known to stay
+ * off on the real program (see the host's acp-agents).
  */
 function acpChoices(choice: AssistantChoice | undefined): PickerChoice[] {
-  const offered = ['gemini' as const];
-  const providers =
+  const providers: ('gemini' | 'copilot' | 'antigravity')[] =
     choice?.provider === 'antigravity'
-      ? [...offered, choice.provider]
-      : offered;
+      ? ['gemini', 'copilot', 'antigravity']
+      : ['gemini', 'copilot'];
   return providers.map((provider) => ({
     value: assistantValue({ provider }),
     text: DEFAULT_MODEL,

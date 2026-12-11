@@ -1,13 +1,16 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { ConversationRef } from '@ariadne/contracts';
+import type { AssistantChoice, ConversationRef } from '@ariadne/contracts';
 import { randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AcpAccess } from '../acp/acp-access.ts';
+import { isAcpHarness, type AcpHarnessId } from '../acp/acp-agents.ts';
 import {
   AUTH_REQUIRED,
+  holdConfig,
   initializeAgent,
+  modeName,
   outcome,
   PROTOCOL_VERSION,
   record,
@@ -61,14 +64,21 @@ const STOP_WORDS: Record<string, string> = {
   refusal: 'refused to answer this.',
 };
 
+/** Whether `ai` answers through one of the ACP agents. */
+export function onAcpAgent(
+  ai: AssistantChoice,
+): ai is Extract<AssistantChoice, { provider: AcpHarnessId }> {
+  return isAcpHarness(ai.provider);
+}
+
 /**
- * Asks an ACP agent (Gemini CLI, Antigravity CLI) one question with the
- * workspace tools, on the user's own Google sign-in. The agent reaches the
- * tools as an MCP server on a loopback port of this reply's own, with a
- * token made for it, and works in an empty folder. Where the agent lets a
- * client say so, its own tools are switched off; every permission request
- * for anything but Ariadne's tools is refused. Like runs, it refuses to go
- * on when the agent is set up to use an API key.
+ * Asks an ACP agent (Gemini CLI, Antigravity CLI, Copilot CLI) one
+ * question with the workspace tools, on the user's own sign-in. The agent
+ * reaches the tools as an MCP server on a loopback port of this reply's
+ * own, with a token made for it, and works in an empty folder. Where the
+ * agent lets a client say so, its own tools are switched off; every
+ * permission request for anything but Ariadne's tools is refused. Like
+ * runs, it refuses to go on when the agent is set up to use an API key.
  */
 export async function acpReply(request: AcpReplyRequest): Promise<Reply> {
   const { agent } = request.acp;
@@ -95,8 +105,16 @@ export async function acpReply(request: AcpReplyRequest): Promise<Reply> {
     ))
       await writeFile(join(setup, name), text);
     tools = await openReplyTools(request);
+    const names = tools.tools.map(({ name }) => name);
+    // An empty list of tools would leave such an agent all of its own.
+    if (agent.reply.onlyAriadneTools && names.length === 0)
+      return {
+        text: '',
+        reads: [],
+        error: `${agent.name} has no tools to use.`,
+      };
     endpoint = await serveReplyTools(tools);
-    const args = [...program.args, ...agent.reply.args(setup, server)];
+    const args = [...program.args, ...agent.reply.args(setup, server, names)];
     return await new AcpTurn(request, tools, endpoint, server).run(
       { command: program.command, args },
       work,
@@ -127,6 +145,8 @@ class AcpTurn {
   readonly #server: string;
   readonly #names: ReadonlySet<string>;
   #text = '';
+  /** Ariadne's tools the agent's calls are for, by call id. */
+  readonly #calls = new Map<string, string>();
   /** Set when a tool call came after text: the next text is a new paragraph. */
   #gap = false;
   #error: string | undefined;
@@ -286,9 +306,12 @@ class AcpTurn {
     const id = session['sessionId'];
     if (typeof id !== 'string' || !id) throw new Error('it started no session');
     this.#sessionId = id;
-    return (await this.#asking(rpc, id, record(session['modes'])))
-      ? id
-      : undefined;
+    if (!(await this.#asking(rpc, id, record(session['modes']))))
+      return undefined;
+    const held = await holdConfig(rpc, id, this.#request.acp.agent.config);
+    if (held === undefined) return id;
+    this.#error = `${this.#name} must ask before it acts, but ${held}. Update it or change that setting, then ask again.`;
+    return undefined;
   }
 
   /**
@@ -316,7 +339,7 @@ class AcpTurn {
         // Said below.
       }
     }
-    this.#error = `${this.#name} works in its ${current.slice(0, 40)} mode, which may not ask before it acts, and did not switch out of it. Change its default approval mode, then ask again.`;
+    this.#error = `${this.#name} works in its ${modeName(current)} mode, which may not ask before it acts, and did not switch out of it. Change its default approval mode, then ask again.`;
     return false;
   }
 
@@ -355,7 +378,12 @@ class AcpTurn {
       update['kind'] === undefined
     )
       return;
-    if (ariadneTool(update, this.#server, this.#names) !== undefined) return;
+    const tool = this.#ours(update);
+    if (tool !== undefined) {
+      const id = update['toolCallId'];
+      if (typeof id === 'string') this.#calls.set(id, tool);
+      return;
+    }
     const title = update['title'];
     const named =
       typeof title === 'string' && title.trim()
@@ -378,11 +406,38 @@ class AcpTurn {
     const data = record(params);
     const toolCall = record(data['toolCall']);
     const allowed =
-      ariadneTool(toolCall, this.#server, this.#names) !== undefined;
+      this.#ours(toolCall) !== undefined || this.#announced(toolCall);
     const options = Array.isArray(data['options'])
       ? data['options'].map(record)
       : [];
     return Promise.resolve(outcome(options, allowed));
+  }
+
+  /**
+   * Whether a permission request names the tool alone (Copilot CLI's do)
+   * for a call the agent already announced under that tool's full name.
+   * Only for an agent offered Ariadne's tools alone; a bare name with no
+   * such call is never taken.
+   */
+  #announced(toolCall: Record<string, unknown>): boolean {
+    if (!this.#request.acp.agent.reply.onlyAriadneTools) return false;
+    const id = toolCall['toolCallId'];
+    const title = toolCall['title'];
+    return (
+      typeof id === 'string' &&
+      typeof title === 'string' &&
+      this.#calls.get(id) === title.trim()
+    );
+  }
+
+  /** Which of Ariadne's tools a call is for, or undefined. */
+  #ours(toolCall: Record<string, unknown>): string | undefined {
+    return ariadneTool(
+      toolCall,
+      this.#server,
+      this.#names,
+      this.#request.acp.agent.reply.onlyAriadneTools,
+    );
   }
 
   #words(error: unknown): string {

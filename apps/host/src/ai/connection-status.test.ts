@@ -12,6 +12,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import type { AcpAccess } from '../acp/acp-access.ts';
 import {
   ANTIGRAVITY_CLI,
+  COPILOT_CLI,
   GEMINI_CLI,
   type AcpAgent,
 } from '../acp/acp-agents.ts';
@@ -86,6 +87,7 @@ exit 2`,
       acp: {
         gemini: acp(GEMINI_CLI, undefined),
         antigravity: acp(ANTIGRAVITY_CLI, undefined),
+        copilot: acp(COPILOT_CLI, undefined),
       },
       local: server({
         error: 'Nothing answered at http://localhost:11434/v1.',
@@ -102,6 +104,7 @@ exit 2`,
       'codex',
       'gemini',
       'antigravity',
+      'copilot',
       'local',
     ]);
     expect(rows[0]).toEqual({
@@ -126,7 +129,13 @@ exit 2`,
     expect(rows[3]?.fixes).toEqual([
       { kind: 'install', url: 'https://antigravity.google/docs/cli/install' },
     ]);
-    expect(rows[4]).toMatchObject({
+    expect(rows[4]?.fixes).toEqual([
+      {
+        kind: 'install',
+        url: 'https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli',
+      },
+    ]);
+    expect(rows[5]).toMatchObject({
       found: 'http://localhost:11434/v1',
       problem: 'Nothing answered at http://localhost:11434/v1.',
       fixes: [{ kind: 'install', url: 'https://ollama.com/download' }],
@@ -276,11 +285,12 @@ esac`,
       ['codex', null],
       ['gemini', null],
       ['antigravity', null],
+      ['copilot', null],
       ['local', null],
       ['claude-0a1b2c3d', 'ada@work.example · Team plan'],
       ['claude-4e5f6a7b', null],
     ]);
-    expect(rows[6]?.fixes).toEqual([
+    expect(rows[7]?.fixes).toEqual([
       {
         kind: 'command',
         command: `CLAUDE_CONFIG_DIR='${join(dir, "it'\\''s new")}' claude auth login`,
@@ -355,11 +365,13 @@ esac`,
     );
     const gemini = tool('gemini', '0.73.0');
     const agy = tool('agy', '1.5.28');
+    const copilot = tool('copilot', 'GitHub Copilot CLI 1.0.124.');
     const rows = await connectionStatuses(
       access({
         acp: {
           gemini: acp(GEMINI_CLI, gemini),
           antigravity: acp(ANTIGRAVITY_CLI, agy),
+          copilot: acp(COPILOT_CLI, copilot),
         },
       }),
     );
@@ -378,6 +390,12 @@ esac`,
       account: null,
       problem: null,
     });
+    expect(rows[4]).toMatchObject({
+      found: copilot,
+      version: '1.0.124',
+      signedIn: null,
+      problem: null,
+    });
 
     const [, , refused] = await connectionStatuses(
       access({
@@ -388,6 +406,7 @@ esac`,
             'Gemini CLI is set up to use an API key, not your Google account: run `gemini` in a terminal, then reply to try again.',
           ),
           antigravity: acp(ANTIGRAVITY_CLI, undefined),
+          copilot: acp(COPILOT_CLI, undefined),
         },
       }),
     );
@@ -404,12 +423,12 @@ esac`,
     const rows = await connectionStatuses(
       access({ local: server({ models: ['llama3.2', 'qwen3'] }) }),
     );
-    expect(rows[4]).toMatchObject({
+    expect(rows[5]).toMatchObject({
       account: '2 models',
       problem: null,
       fixes: [],
     });
-    const [, , , , empty] = await connectionStatuses(
+    const [, , , , , empty] = await connectionStatuses(
       access({ local: server({}) }),
     );
     expect(empty?.problem).toContain('no models');
