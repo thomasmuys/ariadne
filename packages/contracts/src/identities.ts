@@ -5,6 +5,7 @@ import {
   FolderHarness,
   type RunHarness,
 } from './connection-ids.ts';
+import { SignInProgress } from './sign-in.ts';
 import { NoParams } from './no-params.ts';
 
 /**
@@ -59,12 +60,94 @@ export const OWN_CONNECTIONS: IdentityConnections = {
   gemini: 'gemini',
 };
 
+/** Text on one line, without control characters; empty means none. */
+function oneLine(max: number, message: string) {
+  return z
+    .string()
+    .max(max * 4)
+    .transform((text) => text.trim())
+    .pipe(
+      z
+        .string()
+        .max(max, message)
+        // eslint-disable-next-line no-control-regex -- refuses control characters
+        .regex(/^[^\x00-\x1f\x7f]*$/, message),
+    )
+    .transform((text) => text || null);
+}
+
+/** Longest Git name or email kept, in characters. */
+export const MAX_GIT_FIELD_CHARS = 200;
+
+/** A GitHub account name: letters, digits and single dashes, at most 39. */
+export const GITHUB_LOGIN =
+  /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
+
+/**
+ * How an identity works with Git and GitHub, each null to keep what the
+ * computer has:
+ * - `name` and `email`: the Git author of its runs' commits;
+ * - `github`: the GitHub account its runs push and open pull requests as,
+ *   signed in with `gh` in a folder of the identity's own;
+ * - `sshKey`: the SSH key file its runs push with over SSH.
+ * Never a token: GitHub's stays where `gh` keeps it.
+ */
+export const IdentityGit = z.object({
+  name: z.string().min(1).max(MAX_GIT_FIELD_CHARS).nullable(),
+  email: z.string().min(1).max(MAX_GIT_FIELD_CHARS).nullable(),
+  github: z.string().regex(GITHUB_LOGIN).nullable(),
+  sshKey: z.string().min(1).max(4096).nullable(),
+});
+export type IdentityGit = z.infer<typeof IdentityGit>;
+
+/** Nothing set: the computer's own Git and GitHub, as before identities. */
+export const NO_GIT: IdentityGit = {
+  name: null,
+  email: null,
+  github: null,
+  sshKey: null,
+};
+
+/** What the user typed for an identity's Git and GitHub; empty clears. */
+export const IdentityGitInput = z.object({
+  name: oneLine(MAX_GIT_FIELD_CHARS, 'Keep the name on one line').optional(),
+  email: oneLine(MAX_GIT_FIELD_CHARS, 'Keep the email on one line')
+    .refine(
+      (email) => email === null || /^[^\s<>@]+@[^\s<>@]+$/.test(email),
+      'That is not an email address',
+    )
+    .optional(),
+  github: oneLine(39, 'That is not a GitHub account name')
+    .transform((login) => login?.replace(/^@/, '') ?? null)
+    .refine(
+      (login) => login === null || GITHUB_LOGIN.test(login),
+      'That is not a GitHub account name',
+    )
+    .optional(),
+  sshKey: oneLine(4096, 'Keep the path on one line')
+    .refine(
+      (path) =>
+        path === null || /^(?:\/|~[\\/]|[A-Za-z]:[\\/]|\\\\)/.test(path),
+      'Give the key file’s full path',
+    )
+    .optional(),
+});
+export type IdentityGitInput = z.input<typeof IdentityGitInput>;
+
 export const Identity = z.object({
   id: IdentityId,
   name: z.string().min(1).max(MAX_IDENTITY_NAME_CHARS),
   connections: IdentityConnections,
+  git: IdentityGit,
 });
 export type Identity = z.infer<typeof Identity>;
+
+/**
+ * A GitHub sign-in Ariadne runs for an identity, as a connection's: the
+ * page to open, what `gh` printed (its one-time code) and how it ended.
+ */
+export const GitHubSignIn = SignInProgress.extend({ id: IdentityId });
+export type GitHubSignIn = z.infer<typeof GitHubSignIn>;
 
 /** Every identity, oldest first, and which one is the default. */
 export const IdentitySetup = z.object({
@@ -118,6 +201,8 @@ export const IdentityMethods = {
       id: IdentityId,
       name: IdentityName.optional(),
       connections: IdentityConnections.optional(),
+      /** Git and GitHub fields to change; those left out stay. */
+      git: IdentityGitInput.optional(),
     }),
     result: IdentitySetup,
   },
@@ -135,6 +220,26 @@ export const IdentityMethods = {
     params: z.object({ id: IdentityId }),
     result: IdentitySetup,
   },
+  /**
+   * Starts GitHub's own browser sign-in (`gh auth login --web`) in the
+   * identity's own `gh` folder and answers at once; how it goes comes as
+   * `identities.gitHubSignIn` events. Once signed in, the account must be
+   * the identity's GitHub account (or becomes it, when it names none).
+   */
+  'identities.gitHubSignIn': {
+    params: z.object({ id: IdentityId }),
+    result: GitHubSignIn,
+  },
+  /** Stops a running GitHub sign-in; nothing when none runs. */
+  'identities.gitHubSignInStop': {
+    params: z.object({ id: IdentityId }),
+    result: z.null(),
+  },
+  /** Signs the identity's GitHub account out of its `gh` folder. */
+  'identities.gitHubSignOut': {
+    params: z.object({ id: IdentityId }),
+    result: z.null(),
+  },
 } as const;
 
 /** Events the host pushes about identities. */
@@ -144,5 +249,11 @@ export const IdentityEvents = [
     type: z.literal('event'),
     event: z.literal('identities.changed'),
     data: IdentitySetup,
+  }),
+  /** A GitHub sign-in moved on: a page to open, output, its end. */
+  z.object({
+    type: z.literal('event'),
+    event: z.literal('identities.gitHubSignIn'),
+    data: GitHubSignIn,
   }),
 ] as const;

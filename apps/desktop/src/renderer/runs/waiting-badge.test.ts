@@ -30,6 +30,7 @@ function makeRun(id: string, second: number, ask?: string): AgentRun {
     harness: 'claude',
     connection: 'claude',
     identity: null,
+    git: null,
     permissionMode: 'ask',
     status: ask ? 'waiting' : 'running',
     sessionId: null,

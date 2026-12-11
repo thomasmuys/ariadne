@@ -5,6 +5,7 @@ import type {
   HostEvent,
   ReplyChange,
 } from '@ariadne/contracts';
+import { NO_GIT } from '@ariadne/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useConnectionNames } from '../connection-names.ts';
 import {
@@ -282,6 +283,7 @@ describe('the Assistant view', () => {
           id: '00000000-0000-4000-8000-0000000000a1',
           name: 'Personal',
           connections: { claude: 'claude', codex: 'codex', gemini: 'gemini' },
+          git: NO_GIT,
         },
         {
           id: WORK,
@@ -291,6 +293,7 @@ describe('the Assistant view', () => {
             codex: 'codex',
             gemini: 'gemini',
           },
+          git: NO_GIT,
         },
       ],
     });

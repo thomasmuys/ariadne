@@ -69,6 +69,20 @@ export function identityLine(
 }
 
 /**
+ * Who a run's Git work is done as, where its identity says:
+ * `Commits as Ada <ada@work.example> · GitHub ada-work`. Undefined where
+ * the computer's own Git and GitHub are used.
+ */
+export function gitLine(run: Pick<AgentRun, 'git'>): string | undefined {
+  if (!run.git) return undefined;
+  const parts = [
+    ...(run.git.author ? [`Commits as ${run.git.author}`] : []),
+    ...(run.git.github ? [`GitHub ${run.git.github}`] : []),
+  ];
+  return parts.length > 0 ? parts.join(' · ') : undefined;
+}
+
+/**
  * Whether a failed run stopped because its tool is signed out (or signed
  * in the wrong way), which signing in fixes. Every harness says so in
  * words that name signing in.

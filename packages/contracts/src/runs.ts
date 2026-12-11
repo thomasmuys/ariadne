@@ -190,6 +190,15 @@ export const AgentRun = z.object({
    * for runs from before identities.
    */
   identity: z.object({ id: IdentityId, name: z.string() }).nullable(),
+  /**
+   * Who its Git work is done as, taken from its identity when it first
+   * started: the commit author (`Name <email>`) and the GitHub account it
+   * pushes and opens pull requests as. Null where the identity leaves that
+   * to the computer's own Git and `gh`, and for runs from before.
+   */
+  git: z
+    .object({ author: z.string().nullable(), github: z.string().nullable() })
+    .nullable(),
   /** Null for the harness's own default model. */
   model: ModelId.nullable(),
   permissionMode: RunPermissionMode,

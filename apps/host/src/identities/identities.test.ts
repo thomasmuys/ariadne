@@ -4,6 +4,7 @@ import type {
   Project,
   RpcResponse,
 } from '@ariadne/contracts';
+import { NO_GIT } from '@ariadne/contracts';
 import Database from 'better-sqlite3';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -54,6 +55,7 @@ describe('identities', () => {
         id: setup.defaultId,
         name: 'Personal',
         connections: { claude: 'claude', codex: 'codex', gemini: 'gemini' },
+        git: NO_GIT,
       },
     ]);
     // Asked again, it is the same one: made once.
@@ -84,12 +86,50 @@ describe('identities', () => {
       id: work.id,
       name: 'Office',
       connections: { claude: workClaude, codex: 'codex', gemini: 'gemini' },
+      git: NO_GIT,
     });
     expect(other.events.at(-1)).toEqual({
       type: 'event',
       event: 'identities.changed',
       data: setup,
     });
+  });
+
+  it('keeps an identity’s Git author, GitHub account and SSH key path', async () => {
+    const { app } = await start();
+    let setup = result<IdentitySetup>(
+      await app.call('identities.add', { name: 'Work' }),
+    );
+    const id = setup.identities.find((one) => one.name === 'Work')!.id;
+    const update = (git: Record<string, string>) =>
+      app.call('identities.update', { id, git });
+    setup = result<IdentitySetup>(
+      await update({
+        name: ' Me at Work ',
+        email: 'me@work.example',
+        github: '@me-work',
+        sshKey: '~/.ssh/work',
+      }),
+    );
+    expect(setup.identities.find((one) => one.id === id)!.git).toEqual({
+      name: 'Me at Work',
+      email: 'me@work.example',
+      github: 'me-work',
+      sshKey: '~/.ssh/work',
+    });
+    // Only what is sent changes; empty clears it.
+    setup = result<IdentitySetup>(await update({ name: '' }));
+    expect(setup.identities.find((one) => one.id === id)!.git).toMatchObject({
+      name: null,
+      email: 'me@work.example',
+    });
+    for (const bad of [
+      { email: 'not an email' },
+      { github: 'me_work' },
+      { sshKey: '.ssh/work' },
+      { name: 'a\nb' },
+    ])
+      expect(errorOf(await update(bad))).toBeDefined();
   });
 
   it('refuses another tool’s connection, a removed one and a name in use', async () => {
@@ -235,8 +275,13 @@ describe('identities', () => {
         'codex',
         'created_at',
         'gemini',
+        'git_email',
+        'git_name',
+        'github',
         'id',
         'name',
+        // A path, never the key.
+        'ssh_key',
       ]);
     } finally {
       sqlite.close();

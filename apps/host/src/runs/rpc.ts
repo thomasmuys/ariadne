@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { HostContext, HostFeature } from '../host-feature.ts';
 import type { RpcHandlers } from '../rpc.ts';
 import { AddedConnections } from '../ai/added-connections.ts';
+import { findProgram } from '../git.ts';
 import { AgentRuns } from './runs.ts';
 
 type RunMethod = Extract<RpcMethodName, `runs.${string}`>;
@@ -19,6 +20,9 @@ export function runFeature({
   claude,
   dataFolder,
 }: HostContext): HostFeature<RunMethod> & { agentRuns: AgentRuns } {
+  // Found at start, so a run's credential helper names `gh` by its path:
+  // an app opened from a desktop may not have it on PATH.
+  void findProgram('gh');
   const agentRuns = new AgentRuns({
     db,
     projects: workspace.projects,
@@ -30,6 +34,7 @@ export function runFeature({
       ? {}
       : { worktrees: join(dataFolder, 'worktrees') }),
     connections: new AddedConnections({ db, dataFolder }),
+    dataFolder,
     ...claude,
   });
   // Run changes go to every client, the one that asked too, since runs

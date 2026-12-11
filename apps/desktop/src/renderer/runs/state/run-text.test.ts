@@ -1,6 +1,6 @@
 import type { AgentRun } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
-import { prettyInput, runBadge, toolSummary } from './run-text.ts';
+import { gitLine, prettyInput, runBadge, toolSummary } from './run-text.ts';
 
 const RUN = '00000000-0000-4000-8000-0000000000a1';
 
@@ -18,6 +18,7 @@ function makeRun(
     harness: 'claude',
     connection: 'claude',
     identity: null,
+    git: null,
     permissionMode: 'acceptEdits',
     status,
     sessionId: null,
@@ -69,5 +70,19 @@ describe('runBadge', () => {
     expect(runBadge({ ...run, status: 'queued', review: null }).text).toBe(
       'Queued',
     );
+  });
+});
+
+describe('gitLine', () => {
+  it('names the Git author and GitHub account the run works as', () => {
+    expect(
+      gitLine({
+        git: { author: 'Ada <ada@work.example>', github: 'ada-work' },
+      }),
+    ).toBe('Commits as Ada <ada@work.example> · GitHub ada-work');
+    expect(gitLine({ git: { author: null, github: 'ada-work' } })).toBe(
+      'GitHub ada-work',
+    );
+    expect(gitLine({ git: null })).toBeUndefined();
   });
 });

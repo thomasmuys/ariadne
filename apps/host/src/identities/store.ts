@@ -6,6 +6,7 @@ import {
   OWN_CONNECTIONS,
   type Identity,
   type IdentityConnections,
+  type IdentityGit,
   type IdentitySetup,
 } from '@ariadne/contracts';
 import { and, eq, inArray } from 'drizzle-orm';
@@ -103,19 +104,32 @@ export class IdentityStore {
     {
       name,
       connections,
+      git,
     }: {
       name?: string | undefined;
       connections?: IdentityConnections | undefined;
+      /** Git and GitHub fields to change; those left out stay. */
+      git?:
+        { [K in keyof IdentityGit]?: IdentityGit[K] | undefined } | undefined;
     },
   ): IdentitySetup {
     this.#require(id);
     if (name !== undefined) this.#refuseTaken(name, id);
     if (connections) this.#checkConnections(connections);
-    this.#db
-      .update(identities)
-      .set({ ...(name === undefined ? {} : { name }), ...connections })
-      .where(eq(identities.id, id))
-      .run();
+    const fields = {
+      ...(name === undefined ? {} : { name }),
+      ...connections,
+      ...(git?.name === undefined ? {} : { gitName: git.name }),
+      ...(git?.email === undefined ? {} : { gitEmail: git.email }),
+      ...(git?.github === undefined ? {} : { github: git.github }),
+      ...(git?.sshKey === undefined ? {} : { sshKey: git.sshKey }),
+    };
+    if (Object.keys(fields).length > 0)
+      this.#db
+        .update(identities)
+        .set(fields)
+        .where(eq(identities.id, id))
+        .run();
     return this.setup();
   }
 
@@ -191,6 +205,10 @@ export class IdentityStore {
       id: randomUUID(),
       name,
       ...connections,
+      gitName: null,
+      gitEmail: null,
+      github: null,
+      sshKey: null,
       createdAt: this.#now().toISOString(),
     };
     this.#db.insert(identities).values(row).run();
@@ -238,5 +256,11 @@ function toIdentity(row: Row): Identity {
     id: row.id,
     name: row.name,
     connections: { claude: row.claude, codex: row.codex, gemini: row.gemini },
+    git: {
+      name: row.gitName,
+      email: row.gitEmail,
+      github: row.github,
+      sshKey: row.sshKey,
+    },
   } as Identity;
 }

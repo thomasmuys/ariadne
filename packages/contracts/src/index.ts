@@ -59,6 +59,7 @@ export * from './diagnostics.ts';
 export * from './diagnostic-redact.ts';
 export * from './files.ts';
 export * from './identities.ts';
+export * from './sign-in.ts';
 export * from './file-types.ts';
 export * from './improve.ts';
 export * from './links.ts';

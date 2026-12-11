@@ -6,6 +6,7 @@ import type {
   RunEvent,
   RunFile,
 } from '@ariadne/contracts';
+import { NO_GIT } from '@ariadne/contracts';
 import { LATEST_RUN_EVENTS } from '@ariadne/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useConnectionNames } from '../connection-names.ts';
@@ -63,6 +64,7 @@ function makeRun(fields: Partial<AgentRun> = {}): AgentRun {
     harness: 'claude',
     connection: fields.harness ?? 'claude',
     identity: null,
+    git: null,
     permissionMode: 'acceptEdits',
     status: 'running',
     sessionId: 's1',
@@ -639,6 +641,7 @@ describe('runs view', () => {
           id: PERSONAL_ID,
           name: 'Personal',
           connections: { claude: 'claude', codex: 'codex', gemini: 'gemini' },
+          git: NO_GIT,
         },
         {
           id: WORK_ID,
@@ -648,6 +651,7 @@ describe('runs view', () => {
             codex: 'codex',
             gemini: 'gemini',
           },
+          git: NO_GIT,
         },
       ],
     });

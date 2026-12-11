@@ -262,8 +262,11 @@ Claude Code, Codex and Gemini CLI (`Identity`, `identities` table). One is
 the **default identity** (Personal at first, made from each tool's default
 connection), used outside projects, by Mail and by projects that pick none.
 A project picks its identity (`identityId`); its runs and assistant replies
-sign in with that identity's connections. A run records its identity when
-it starts and keeps it for its replies.
+sign in with that identity's connections, and commit, push and open pull
+requests as its Git author and GitHub account (`IdentityGit`), each signed
+in with `gh` in a folder of the identity's own. A run records its identity
+and those Git settings (`GitAs`) when it starts and keeps them for its
+replies.
 _Avoid_: Profile (browser profiles), account (who a tool is signed in as),
 persona
 
