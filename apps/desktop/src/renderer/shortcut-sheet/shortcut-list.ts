@@ -189,7 +189,7 @@ const TASKS: readonly ShortcutEntry[] = [
   press('Back to the list from an open task’s title', 'Escape'),
   press('Set the status of the task, or of the selected tasks', 's'),
   press('Set the priority', 'p'),
-  press('Set the due date (type a day like fri or 14 dec)', 'd'),
+  press('Set the due date in the date picker (type fri or 14 dec)', 'd'),
   press('Add or take off a label', 'l'),
   press('Move to a project', 'm'),
   press('List what you can do with the task', 'Mod-k'),

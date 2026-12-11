@@ -41,6 +41,38 @@ export function createFieldMenus({
     return ids.flatMap((id) => findTask(context.tasks, id) ?? []);
   }
 
+  /**
+   * D opens the app's date picker (`date-picker/`), which reads typed days:
+   * the bulk bar's for the selected tasks, else the task's own due field.
+   * The focus goes back to the task once it closes, so J and K go on.
+   */
+  function openDatePicker(id: string, back: () => void): boolean {
+    const key = CSS.escape(`${id}:due`);
+    const picker =
+      context.selected.size > 0
+        ? pane.querySelector<HTMLElement>('.task-bulk-bar .date-picker')
+        : context.root.querySelector<HTMLElement>(`[data-focus-key="${key}"]`);
+    if (!picker) {
+      context.announce(
+        'Open the task, or show its Due column, to set a due date.',
+      );
+      return true;
+    }
+    picker.focus();
+    picker.click();
+    // Back on the task, unless the focus went somewhere else meanwhile.
+    picker.addEventListener(
+      'close',
+      () =>
+        setTimeout(() => {
+          const at = document.activeElement;
+          if (at === picker || at === document.body) back();
+        }),
+      { once: true },
+    );
+    return true;
+  }
+
   function open(field: KeyField, focused: string | undefined): boolean {
     const tasks = targets(focused);
     const [first] = tasks;
@@ -55,6 +87,8 @@ export function createFieldMenus({
       if (!from || !context.focusKey(from))
         context.focusKey(`${first.id}:open`);
     };
+    didAction('task-key-used');
+    if (field === 'due') return openDatePicker(first.id, back);
     const ids = tasks.map((task) => task.id);
     const choices = keyChoices(field, {
       tasks,
@@ -64,18 +98,13 @@ export function createFieldMenus({
     const key = CSS.escape(`${first.id}:open`);
     const anchor =
       context.root.querySelector(`[data-focus-key="${key}"]`) ?? pane;
-    didAction('task-key-used');
     menu.show(
       {
         title: fieldTitle(
           field,
           tasks.length === 1 ? first.key : `${tasks.length} tasks`,
         ),
-        choices: (typed) =>
-          matchingChoices(field, choices, typed, {
-            today: context.today(),
-            now: new Date(),
-          }),
+        choices: (typed) => matchingChoices(choices, typed),
         pick: (choice) => {
           back();
           const picked = changeOf(choice.value, context.today());

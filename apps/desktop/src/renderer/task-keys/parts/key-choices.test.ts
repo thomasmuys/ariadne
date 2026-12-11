@@ -9,8 +9,6 @@ const labels: TaskLabel[] = [
   { id: 'l2', name: 'Docs', color: 'blue' },
 ];
 const projects = [{ id: 'p1', name: 'Cave Game', icon: '' }] as Project[];
-// Thursday 10 December 2026.
-const when = { today: '2026-12-10', now: new Date(2026, 11, 10, 10) };
 
 describe('keyChoices', () => {
   it('marks what one task has now', () => {
@@ -48,41 +46,22 @@ describe('keyChoices', () => {
 });
 
 describe('matchingChoices', () => {
-  const due = keyChoices('due', {
+  const projectsToo = [
+    ...projects,
+    { id: 'p2', name: 'Home', icon: '' },
+  ] as Project[];
+  const choices = keyChoices('project', {
     tasks: [task('A', 'todo', 0)],
     labels,
-    projects,
+    projects: projectsToo,
   });
 
   it('keeps the choices whose words start with what was typed', () => {
     const texts = (typed: string) =>
-      matchingChoices('due', due, typed, when).map((c) => c.text);
-    expect(texts('')).toEqual([
-      'Today',
-      'Tomorrow',
-      'Next Monday',
-      'In a week',
-      'No due date',
-    ]);
-    expect(texts('no')).toEqual(['No due date']);
-    expect(texts('ne mon')).toEqual(['Next Monday']);
+      matchingChoices(choices, typed).map((c) => c.text);
+    expect(texts('')).toEqual(['No project', 'Cave Game', 'Home']);
+    expect(texts('ga ca')).toEqual(['Cave Game']);
+    expect(texts('ho')).toEqual(['Home']);
     expect(texts('zzz')).toEqual([]);
-  });
-
-  it('offers a day typed in words that match no choice, for due dates only', () => {
-    const [first, ...rest] = matchingChoices('due', due, 'fri', when);
-    expect(first?.value).toBe('due:2026-12-11');
-    expect(first?.text).toContain('2026-12-11');
-    expect(rest).toEqual([]);
-    // "Tomorrow" is a choice already.
-    expect(
-      matchingChoices('due', due, 'tomorrow', when).map((c) => c.value),
-    ).toEqual(['due:tomorrow']);
-    const status = keyChoices('status', {
-      tasks: [task('A', 'todo', 0)],
-      labels,
-      projects,
-    });
-    expect(matchingChoices('status', status, 'fri', when)).toEqual([]);
   });
 });

@@ -58,7 +58,7 @@ A bar at the bottom shows how many tasks are selected. Use it to set their **Sta
 
 In the list, the board or the table, press **J** and **K** to move from task to task (the arrow keys do the same on a task's key), and **Enter** to open the one you are on, with its title ready to edit (press **Enter** again to write in its text). **Esc** brings you back to the list, on the same task.
 
-On a task, a letter opens a small menu to change it: **S** for its status, **P** its priority, **D** its due date, **L** its labels and **M** its project. Type a few letters to find a choice, use ↑ and ↓, and press **Enter**; **Esc** closes the menu without a change. In the due date's menu you can also type a day in words, such as _fri_, _next week_, _in 3 days_ or _14 dec_. **Ctrl+Z** puts back what the last change set.
+On a task, a letter opens a small menu to change it: **S** for its status, **P** its priority, **D** its due date, **L** its labels and **M** its project. Type a few letters to find a choice, use ↑ and ↓, and press **Enter**; **Esc** closes the menu without a change. **D** opens the task's date picker, where you can type a day in words, such as _fri_, _next week_, _in 3 days_ or _14 dec_. **Ctrl+Z** puts back what the last status, priority, label or project change set.
 
 ![The priority menu that P opens on a task, with No priority checked](/shots/task-keys.png)
 

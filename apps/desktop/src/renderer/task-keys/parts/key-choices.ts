@@ -1,8 +1,9 @@
 import type { Project, Task, TaskLabel } from '@ariadne/contracts';
 import { bulkChoices } from '../../task-selection/task-selection.ts';
-import { dueText } from '../../task-fields.ts';
-import { readDay } from '../../task-words/read-task-words.ts';
 import type { KeyField } from '../task-key-commands.ts';
+
+/** The fields whose menu this module fills; D opens the date picker. */
+export type MenuField = Exclude<KeyField, 'due'>;
 
 /** What a field's menu does to `subject` (`T-12`, `the 3 selected tasks`). */
 export function fieldTitle(field: KeyField, subject: string): string {
@@ -38,7 +39,7 @@ export interface KeyChoicesInput {
 }
 
 /** The value a field of one task has now, as its menu names it. */
-function currentValue(field: KeyField, task: Task): string | undefined {
+function currentValue(field: MenuField, task: Task): string | undefined {
   switch (field) {
     case 'status':
       return `status:${task.status}`;
@@ -46,7 +47,6 @@ function currentValue(field: KeyField, task: Task): string | undefined {
       return `priority:${task.priority}`;
     case 'project':
       return `project:${task.projectId ?? ''}`;
-    case 'due':
     case 'label':
       return undefined;
   }
@@ -74,7 +74,7 @@ function labelToggles(task: Task, labels: readonly TaskLabel[]): KeyChoice[] {
  * to take off.
  */
 export function keyChoices(
-  field: KeyField,
+  field: MenuField,
   { tasks, labels, projects }: KeyChoicesInput,
 ): KeyChoice[] {
   const [only] = tasks.length === 1 ? tasks : [];
@@ -93,23 +93,15 @@ export function keyChoices(
 
 /**
  * The choices that match what was typed: each typed word starts a word of
- * the choice, in any order. In the due date's menu, typed words that match
- * no choice but name a day ("fri", "next week", "14 dec") offer that day.
+ * the choice, in any order.
  */
 export function matchingChoices(
-  field: KeyField,
   choices: readonly KeyChoice[],
   typed: string,
-  { today, now }: { today: string; now: Date },
 ): KeyChoice[] {
   const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
-  const matching = choices.filter((choice) => {
+  return choices.filter((choice) => {
     const own = choice.text.toLowerCase().split(/\s+/);
     return words.every((word) => own.some((part) => part.startsWith(word)));
   });
-  if (field !== 'due' || matching.length > 0) return matching;
-  const day = readDay(typed, now);
-  return day === undefined
-    ? []
-    : [{ value: `due:${day}`, text: `${dueText(day, today)} (${day})` }];
 }

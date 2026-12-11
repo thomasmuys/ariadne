@@ -197,21 +197,26 @@ describe('changing a task with a letter key', () => {
     ).toBe('none');
   });
 
-  it('sets a due date typed in words', async () => {
+  it('opens the task’s date picker with D, and comes back to the task', async () => {
     const t = setup([task('A', 'todo', 0)]);
     await t.view.show();
     keyOf(t, 'A').focus();
     press('d');
-    type(t, '2027-03-04');
-    expect(options(t)[0]).toContain('2027-03-04');
-    press('Enter');
+    const due = t.rowOf('A').querySelector<HTMLElement>('.date-picker')!;
+    expect(due.getAttribute('aria-expanded')).toBe('true');
+    const words =
+      document.querySelector<HTMLInputElement>('.date-picker-input')!;
+    expect(document.activeElement).toBe(words);
+    words.value = '2027-03-04';
+    words.dispatchEvent(new Event('input'));
+    words.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    );
     await t.settle();
-    expect(
-      t.calls.find((c) => c.method === 'tasks.changeMany')?.params,
-    ).toEqual({
-      ids: [t.rowOf('A').dataset.id],
-      change: { field: 'dueDate', dueDate: '2027-03-04' },
-    });
+    await t.settle();
+    expect(due.getAttribute('aria-expanded')).toBe('false');
+    expect(t.calls.some((c) => c.method === 'tasks.setFields')).toBe(true);
+    expect(focusedTitle(t)).toBe('A');
   });
 
   it('moves the task to another status, and the focus goes with it', async () => {

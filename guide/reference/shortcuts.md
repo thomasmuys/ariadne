@@ -137,7 +137,7 @@ These work in a page and in a task's description. See [Find and replace](/use/pa
 | Esc            | Back to the list from an open task's title                                                |
 | S              | Set the status of the task, or of every selected task                                     |
 | P              | Set the priority                                                                          |
-| D              | Set the due date (type a day such as _fri_ or _14 dec_)                                   |
+| D              | Open the date picker (type a day such as _fri_ or _14 dec_)                               |
 | L              | Add or take off a label                                                                   |
 | M              | Move to a project                                                                         |
 | X              | Select or unselect the task                                                               |
