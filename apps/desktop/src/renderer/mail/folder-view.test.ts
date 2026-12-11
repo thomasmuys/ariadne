@@ -294,6 +294,7 @@ describe('mail folders', () => {
     await flush();
     const menu = () => app.root.querySelector<HTMLElement>('.mail-move-menu');
     expect(menu()?.hidden).toBe(true);
+    expect(menu()?.getAttribute('aria-label')).toBe('Move to');
     press(
       app.root.querySelector<HTMLElement>('.mail-pane') as HTMLElement,
       'v',

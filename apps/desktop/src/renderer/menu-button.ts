@@ -1,3 +1,5 @@
+import { placeMenu as placeUnder } from './picker/place.ts';
+
 /** One entry in a menu. */
 export interface MenuChoice {
   label: string;
@@ -17,6 +19,21 @@ export interface MenuButtonOptions<C extends MenuChoice> {
   /** The choices, read each time the menu opens. */
   choices: () => C[];
   choose: (choice: C) => void;
+  /** The menu's name for screen readers, such as "Move to". */
+  label?: string;
+  /**
+   * Opens the menu over every view (a popover) under its button, or above
+   * it when there is more room there, kept inside the window. Use it where
+   * a menu hung under its button would run past the window or a panel's
+   * edge. It closes when what holds the button scrolls or the window
+   * resizes, so it never floats away from the button.
+   */
+  floating?: boolean;
+  /**
+   * For a floating menu: the panel whose right edge it never runs past,
+   * such as the reader it acts on.
+   */
+  within?: () => Element | null;
 }
 
 export interface MenuOptions<C extends MenuChoice> {
@@ -194,24 +211,37 @@ export function createMenuButton<C extends MenuChoice>({
   menu: element,
   choices,
   choose,
+  label,
+  floating = false,
+  within,
 }: MenuButtonOptions<C>) {
   button.setAttribute('aria-haspopup', 'menu');
   button.setAttribute('aria-expanded', 'false');
+  if (label) element.setAttribute('aria-label', label);
+  const float = floating ? floatOver(element, button, within) : undefined;
   const menu = createMenu({
     menu: element,
     choices,
     choose,
     opener: () => button,
+    closed: () => float?.hide(),
   });
+  float?.closeWith(() => menu.close(false));
+
+  function open(focus: 'first' | 'last'): void {
+    float?.show();
+    menu.open(focus);
+    float?.place();
+  }
 
   button.addEventListener('click', () => {
     if (menu.isOpen) menu.close(true);
-    else menu.open();
+    else open('first');
   });
   button.addEventListener('keydown', (event) => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
-      menu.open(event.key === 'ArrowDown' ? 'first' : 'last');
+      open(event.key === 'ArrowDown' ? 'first' : 'last');
     }
   });
 
@@ -221,6 +251,76 @@ export function createMenuButton<C extends MenuChoice>({
     },
     close: () => menu.close(false),
   };
+}
+
+/**
+ * Shows `menu` in the top layer, placed under `button` (or above it) inside
+ * the window, as the app's dropdowns are (`picker/place.ts`). While it is
+ * open, a scroll of what holds the button or a resize closes it.
+ */
+function floatOver(
+  menu: HTMLElement,
+  button: HTMLElement,
+  within?: () => Element | null,
+) {
+  menu.popover = 'manual';
+  menu.classList.add('menu-floating');
+  let close = () => undefined as void;
+  let shown = false;
+  const scrolled = (event: Event) => {
+    const target = event.target;
+    if (
+      target === document ||
+      (target instanceof Node && target.contains(button))
+    )
+      close();
+  };
+  const resized = () => close();
+  return {
+    closeWith(run: () => void) {
+      close = run;
+    },
+    show() {
+      // Before the menu opens, so its first item can take the keys.
+      if (!shown) menu.showPopover();
+      shown = true;
+      document.addEventListener('scroll', scrolled, true);
+      window.addEventListener('resize', resized);
+    },
+    place() {
+      // Measured at the height its sheet allows, then given the room on
+      // the side it opens to (`--menu-room`, styles/base.css).
+      menu.style.removeProperty('--menu-room');
+      const { left, top, maxHeight } = placeUnder(
+        button.getBoundingClientRect(),
+        { width: menu.offsetWidth, height: menu.offsetHeight },
+        { width: innerWidth, height: innerHeight },
+      );
+      menu.style.left = `${across(left, menu.offsetWidth, within?.())}px`;
+      menu.style.top = `${top}px`;
+      menu.style.setProperty('--menu-room', `${maxHeight}px`);
+    },
+    hide() {
+      document.removeEventListener('scroll', scrolled, true);
+      window.removeEventListener('resize', resized);
+      if (shown) menu.hidePopover();
+      shown = false;
+    },
+  };
+}
+
+/** Room kept between a floating menu and the edges around it. */
+const EDGE = 8;
+
+/**
+ * `left` moved so a menu `width` wide never runs past the right edge of
+ * `panel`; a panel narrower than the menu has it reach left over what is
+ * beside it, still inside the window.
+ */
+function across(left: number, width: number, panel?: Element | null): number {
+  if (!panel) return left;
+  const right = panel.getBoundingClientRect().right - EDGE - width;
+  return Math.max(EDGE, Math.min(left, right));
 }
 
 /** A group of items, named by the heading it starts with. */
