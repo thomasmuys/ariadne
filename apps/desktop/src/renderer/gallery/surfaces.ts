@@ -24,16 +24,15 @@ function staticMenu(): HTMLElement {
   const menu = el('div', { className: 'menu gallery-static' });
   menu.inert = true;
   menu.setAttribute('aria-hidden', 'true');
-  const item = (text: string, disabled = false) => {
-    return button(text, nothing, { className: 'menu-item', disabled });
-  };
-  const separator = el('div', { className: 'menu-separator' });
+  // Items are divs, as `createMenu` draws them.
+  const item = (text: string) =>
+    el('div', { className: 'menu-item', textContent: text });
   menu.append(
     item('Open'),
     item('Rename'),
-    separator,
+    el('div', { className: 'menu-separator' }),
     item('Duplicate'),
-    item('Move to trash', true),
+    item('Move to trash'),
   );
   return menu;
 }
@@ -62,10 +61,7 @@ function menuRows(): HTMLElement[] {
   return [
     specimenRow(
       'Menu',
-      specimen(
-        'Drawn open, with a separator and a disabled item',
-        staticMenu(),
-      ),
+      specimen('Drawn open, with a separator', staticMenu()),
       specimen('Menu button (press it)', liveMenu()),
     ),
   ];
