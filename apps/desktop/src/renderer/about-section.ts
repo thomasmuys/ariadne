@@ -3,28 +3,27 @@ import type { AriadneBridge } from '../ipc.ts';
 import { describeHostState } from './describe-state.ts';
 import { button, el } from './dom.ts';
 import type { SettingsSection } from './settings/settings-section.ts';
-import { $ } from './shell.ts';
 import { createUpdatePanel } from './update-panel.ts';
 import { createUpdateChanges } from './whats-new/update-changes.ts';
 
-export interface SidebarFooter {
+export interface AboutSection {
+  /** Writes the host's status in full under Settings > Updates. */
   showHostState(state: HostConnectionState): void;
   /** Settings > Updates: the full host status, the build and its updates. */
-  readonly aboutSection: SettingsSection;
+  readonly section: SettingsSection;
 }
 
 /**
- * The sidebar's footer: the host status as a dot and a word. The status in
- * full shows in Settings > Updates.
+ * Settings > Updates: the host's status in full, the build and its updates,
+ * and what changed. The rail's status icon says the status in short.
  */
-export function createSidebarFooter(api: AriadneBridge): SidebarFooter {
-  const status = $('#host-status');
+export function createAboutSection(api: AriadneBridge): AboutSection {
   const details = el('p', {
     id: 'host-details',
     textContent: 'Starting the host…',
   });
 
-  const aboutSection: SettingsSection = {
+  const section: SettingsSection = {
     id: 'about',
     label: 'Updates',
     group: 'Ariadne',
@@ -42,13 +41,9 @@ export function createSidebarFooter(api: AriadneBridge): SidebarFooter {
   };
 
   return {
-    aboutSection,
+    section,
     showHostState(state) {
-      const { word, label, tone } = describeHostState(state);
-      status.textContent = word;
-      status.title = label;
-      status.dataset.tone = tone;
-      details.textContent = label;
+      details.textContent = describeHostState(state).label;
     },
   };
 }

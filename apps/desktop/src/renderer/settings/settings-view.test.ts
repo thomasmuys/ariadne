@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createCommandRegistry } from '../commands/registry.ts';
 import { groupSections, type SettingsSection } from './settings-section.ts';
-import { createSettingsView } from './settings-view.ts';
+import { createSettingsView, type SettingsNeed } from './settings-view.ts';
 
 function section(
   id: string,
@@ -30,7 +30,7 @@ function setUp(sections: SettingsSection[]) {
   root.hidden = true;
   document.body.append(root);
   const commands = createCommandRegistry(() => {});
-  const flags: (string | undefined)[] = [];
+  const flags: SettingsNeed[][] = [];
   const opened: string[] = [];
   const view = createSettingsView({
     root,
@@ -43,7 +43,7 @@ function setUp(sections: SettingsSection[]) {
       open: (id) => opened.push(id),
       openView: vi.fn(),
     },
-    flag: (reason) => flags.push(reason),
+    flag: (needs) => flags.push([...needs]),
   });
   const rows = () =>
     [...root.querySelectorAll<HTMLButtonElement>('.settings-row')].map(
@@ -175,10 +175,34 @@ describe('settings view', () => {
     expect(row.getAttribute('aria-description')).toBe(
       'An update is ready to install.',
     );
-    expect(t.flags.at(-1)).toBe('An update is ready to install.');
+    expect(t.flags.at(-1)).toEqual([
+      { id: 'about', label: 'About', reason: 'An update is ready to install.' },
+    ]);
     attention!(undefined);
     expect(row.dataset.attention).toBeUndefined();
-    expect(t.flags.at(-1)).toBeUndefined();
+    expect(t.flags.at(-1)).toEqual([]);
+  });
+
+  it('lists the sections that need the user in the sidebar order, even one that asks while it draws', () => {
+    const backups: SettingsSection = {
+      ...section('backups', 'Data'),
+      mount: (_root, context) => context.attention('The last backup failed.'),
+    };
+    let capture: ((reason: string | undefined) => void) | undefined;
+    const shortcut: SettingsSection = {
+      ...section('capture', 'General'),
+      mount: (_root, context) => {
+        capture = context.attention;
+      },
+    };
+    const t = setUp([backups, shortcut]);
+    capture!('Ctrl+Shift+Space is taken by another app.');
+    expect(t.flags.at(-1)?.map((need) => need.id)).toEqual([
+      'capture',
+      'backups',
+    ]);
+    const row = t.root.querySelector<HTMLElement>('#settings-row-backups')!;
+    expect(row.dataset.attention).toBe('true');
   });
 
   it('adds a palette command for each section', () => {

@@ -9,7 +9,8 @@ export interface PopoverMenuOptions {
 
 export interface PopoverMenu {
   readonly open: boolean;
-  show(): void;
+  /** Shows the popover; `focus: false` leaves the keyboard where it is (hover). */
+  show(focus?: boolean): void;
   /** Hides the popover; `returnFocus` puts the keyboard back on the button. */
   hide(returnFocus: boolean): void;
 }
@@ -28,12 +29,12 @@ export function createPopoverMenu({
   panel,
   onShow,
 }: PopoverMenuOptions): PopoverMenu {
-  function show(): void {
+  function show(focus = true): void {
     if (!panel.hidden) return;
     panel.hidden = false;
     button.setAttribute('aria-expanded', 'true');
     onShow?.();
-    panel.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+    if (focus) panel.querySelector<HTMLElement>(FOCUSABLE)?.focus();
   }
 
   function hide(returnFocus: boolean): void {

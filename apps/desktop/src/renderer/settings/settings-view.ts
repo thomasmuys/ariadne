@@ -41,8 +41,17 @@ export interface SettingsViewOptions {
   sections: readonly SettingsSection[];
   /** What each section gets, less what the view adds for each one. */
   context: Omit<SettingsContext, 'attention' | 'title'>;
-  /** Marks the button that opens Settings; `undefined` clears it. */
-  flag(reason: string | undefined): void;
+  /** Says which sections need the user now, in Settings' order; `[]` clears it. */
+  flag(needs: readonly SettingsNeed[]): void;
+}
+
+/** A section that needs the user, and why (a failed backup, an update). */
+export interface SettingsNeed {
+  /** The section's id, which `open` takes. */
+  id: string;
+  /** The section's name, as the Settings sidebar shows it. */
+  label: string;
+  reason: string;
 }
 
 interface Pane {
@@ -107,6 +116,8 @@ export function createSettingsView(options: SettingsViewOptions): SettingsView {
       }) ?? {};
     const entry = { section, row, pane, title, part };
     drawn.push(entry);
+    // A section can ask while it draws, before its row is in `drawn`.
+    markAttention(row, reasons.get(section.id));
     return entry;
   }
 
@@ -115,8 +126,7 @@ export function createSettingsView(options: SettingsViewOptions): SettingsView {
     else reasons.set(id, reason);
     const row = drawn.find((entry) => entry.section.id === id)?.row;
     if (row) markAttention(row, reason);
-    const all = [...reasons.values()].join(' ');
-    options.flag(all || undefined);
+    options.flag(needsOf(sections, reasons));
   }
 
   /** Shows section `id`; `focus` says what takes the keyboard. */
@@ -349,6 +359,19 @@ function addSectionCommands(
   }
 }
 
+/** The sections with a reason in `reasons`, in the sidebar's order. */
+function needsOf(
+  sections: readonly SettingsSection[],
+  reasons: ReadonlyMap<string, string>,
+): SettingsNeed[] {
+  return groupSections(sections).flatMap((group) =>
+    group.sections.flatMap((section) => {
+      const reason = reasons.get(section.id);
+      return reason ? [{ id: section.id, label: section.label, reason }] : [];
+    }),
+  );
+}
+
 /** Marks a button while something behind it needs the user. */
 function markAttention(target: HTMLElement, reason: string | undefined): void {
   if (reason) {
@@ -368,6 +391,8 @@ export interface AddSettingsOptions extends Omit<
   sections: readonly SettingsSection[];
   /** The rail's Settings button, which opens and closes the view. */
   button: HTMLButtonElement;
+  /** Hears which sections need the user, each time that changes. */
+  onNeeds?(needs: readonly SettingsNeed[]): void;
 }
 
 /**
@@ -377,7 +402,13 @@ export interface AddSettingsOptions extends Omit<
 export function addSettings(
   options: AddSettingsOptions,
 ): (id?: string) => void {
-  const { views, sections, button: settingsButton, ...shared } = options;
+  const {
+    views,
+    sections,
+    button: settingsButton,
+    onNeeds,
+    ...shared
+  } = options;
   // Called only after `views.add` returns: no section opens Settings while
   // it is mounted.
   const open = (id?: string) => settingsSwitch.show(id);
@@ -388,7 +419,11 @@ export function addSettings(
         root,
         sections,
         context: { ...shared, open, openView: (name) => views.show(name) },
-        flag: (reason) => flagButton(settingsButton, reason),
+        flag(needs) {
+          const reasons = needs.map((need) => need.reason).join(' ');
+          flagButton(settingsButton, reasons || undefined);
+          onNeeds?.(needs);
+        },
       }),
     { row: settingsButton },
   );

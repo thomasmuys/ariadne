@@ -47,7 +47,7 @@ The narrow **project rail** on the far left has:
 
 - at the top, **Home** and **All projects**;
 - your projects as square tiles, pinned ones first (see [Projects](/start/projects#switch-projects)), and **+** to create or edit projects;
-- at the bottom, **Hide sidebar** and **Settings**.
+- at the bottom, **Hide sidebar**, the **status** icon and **Settings**.
 
 The sidebar next to it has:
 
@@ -55,10 +55,22 @@ The sidebar next to it has:
 - **New page**, with **▾** for templates;
 - **Search** (Ctrl+K), **Assistant** (Ctrl+J), **Today** (Ctrl+D), **Tasks**, **Agent runs**, **Mail** and **Browser**;
 - **Project home**, **Favourites** and **Recent** when they have something to show;
-- your **Pages** and the **Trash**;
-- at the bottom, the connection status.
+- your **Pages** and the **Trash**.
 
 Press **Ctrl+\\** to hide the sidebar and keep only the rail, and **Ctrl+/** to see every keyboard shortcut.
+
+### See the app's status
+
+The **status** icon (a small heartbeat line) near the bottom of the rail says how Ariadne is doing. Rest the pointer on it, move to it with Tab, or press it, to see:
+
+- whether the app is connected to its background service, the host, which keeps your workspace: **Starting**, **Connected**, **Reconnecting** or **Offline**, with the host's version or what went wrong;
+- **Agent access off** if agents you connect over [MCP](/reference/mcp) can't reach your workspace, for example because another program holds its port;
+- **Needs you**: anything in Settings waiting for you, such as an update ready to install or a backup that failed. Click one to open it;
+- **Open Settings › Updates** for the full details.
+
+![The status panel beside the rail's status icon](/shots/app-status.png)
+
+While all is well the icon stays quiet. A coloured dot on it means something is off: amber while the host is reconnecting (or still starting after a few seconds) or agent access is off, grey when the app is offline.
 
 ### Go back and forward
 
