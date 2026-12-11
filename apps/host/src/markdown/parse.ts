@@ -13,6 +13,7 @@ import {
   HEADING,
   ITEM,
   LINE_BREAK,
+  opensColumns,
   QUOTE,
   RULE,
   startsBlock,
@@ -25,6 +26,7 @@ import {
   tableStart,
 } from './parse/tables.ts';
 import { matchToggles, toggleParts } from './parse/toggles.ts';
+import { columnWidths, readColumns } from './parse/columns.ts';
 
 export { MarkdownError } from './parse/budget.ts';
 
@@ -78,11 +80,16 @@ interface Source extends Shared {
   depth: number;
   /** Where each toggle in `lines` ends, found once when the first appears. */
   toggles?: Map<number, number>;
+  /**
+   * A line from which no `<!-- /columns -->` follows, once one search came
+   * up empty: later openings need not search again.
+   */
+  columnsUnclosedFrom?: number;
 }
 
-/** A block read from line `i` on, and the line after it. */
+/** A block (or blocks) read from line `i` on, and the line after it. */
 interface Read {
-  element: Y.XmlElement;
+  element: Y.XmlElement | Y.XmlElement[];
   next: number;
 }
 
@@ -92,6 +99,7 @@ type Reader = (source: Source, i: number) => Read | undefined;
 /** In the order they are tried; a paragraph is the fallback. */
 const READERS: Reader[] = [
   codeBlock,
+  columns,
   heading,
   rule,
   table,
@@ -114,7 +122,8 @@ function parseBlocks(
       continue;
     }
     const read = readBlock(source, i);
-    out.push(read.element);
+    if (Array.isArray(read.element)) out.push(...read.element);
+    else out.push(read.element);
     i = read.next;
   }
   return out;
@@ -147,6 +156,45 @@ function codeBlock(source: Source, i: number): Read | undefined {
   if (language) element.setAttribute('language', language);
   if (code.length > 0) element.insert(0, [new Y.XmlText(code.join('\n'))]);
   return counted(source, element, end + 1);
+}
+
+/**
+ * A row of columns, only at the top of the page: inside a quote, toggle
+ * or column the comments are just text. One column alone is read as its
+ * blocks.
+ */
+function columns(source: Source, i: number): Read | undefined {
+  const { lines, depth, budget } = source;
+  if (depth > 0 || !opensColumns(lines[i]!)) return undefined;
+  const unclosed = source.columnsUnclosedFrom;
+  if (unclosed !== undefined && i >= unclosed) return undefined;
+  const read = readColumns(lines, i);
+  if (!read) {
+    source.columnsUnclosedFrom = i;
+    return undefined;
+  }
+  const parsed = read.columns.map((column) =>
+    nestedBlocks(source, column.lines),
+  );
+  if (parsed.length < 2) {
+    return { element: parsed[0] ?? [], next: read.next };
+  }
+  const widths = columnWidths(read.columns);
+  const element = new Y.XmlElement('columnList');
+  element.insert(
+    0,
+    parsed.map((blocks, index) => {
+      count(budget);
+      const column = new Y.XmlElement('column');
+      const width = widths[index];
+      if (width !== null && width !== undefined) {
+        column.setAttribute('width', width as unknown as string);
+      }
+      column.insert(0, blocks);
+      return column;
+    }),
+  );
+  return counted(source, element, read.next);
 }
 
 function heading(source: Source, i: number): Read | undefined {

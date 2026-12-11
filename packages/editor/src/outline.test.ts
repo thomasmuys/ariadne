@@ -61,6 +61,29 @@ describe('a page outline', () => {
     );
   });
 
+  it('lists headings in columns, column by column', () => {
+    const editor = setup();
+    editor.commands.setContent({
+      type: 'doc',
+      content: [
+        heading(1, 'Top'),
+        {
+          type: 'columnList',
+          content: [
+            { type: 'column', content: [heading(2, 'Left'), paragraph('l')] },
+            { type: 'column', content: [heading(2, 'Right')] },
+          ],
+        },
+      ],
+    });
+    const found = outlineHeadings(editor.state.doc);
+    expect(found.map(({ text }) => text)).toEqual(['Top', 'Left', 'Right']);
+    for (const { pos, text } of found) {
+      expect(editor.state.doc.nodeAt(pos)?.textContent).toBe(text);
+      expect(headingElement(editor, pos)?.textContent).toBe(text);
+    }
+  });
+
   it('stops at its limit and cuts long headings', () => {
     const editor = setup();
     editor.commands.setContent({

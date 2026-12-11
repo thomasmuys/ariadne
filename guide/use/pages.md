@@ -14,7 +14,7 @@ Pages hold your notes, documents and plans. They save as you type: the header sa
 
 ## Write
 
-Type **/** for the block menu: headings, to-do lists, quotes, dividers, tables (`/table`), callouts (`/callout`, or `/warning`; click its icon to switch between note, tip, important, warning and caution), toggles (`/toggle`), code blocks with highlighting (`/code`), images (`/image`), files (`/file`), videos and link cards (`/embed`), live web pages (`/web`), task lists (`/tasks`), artifacts (`/artifact`) and files from the [File archive](#file-archive) (`/archived`).
+Type **/** for the block menu: headings, to-do lists, quotes, dividers, tables (`/table`), callouts (`/callout`, or `/warning`; click its icon to switch between note, tip, important, warning and caution), toggles (`/toggle`), [columns](#columns) (`/columns`), code blocks with highlighting (`/code`), images (`/image`), files (`/file`), videos and link cards (`/embed`), live web pages (`/web`), task lists (`/tasks`), artifacts (`/artifact`) and files from the [File archive](#file-archive) (`/archived`).
 
 - Paste or drop **images** to add them inline.
 - Paste or drop **any other file**, up to 25 MB, or pick one with `/file`. A **PDF** shows its pages to scroll through; a web link in it opens in a [browser](/use/browser) tab (or your default browser, if you chose that in [Settings > Browser](/settings/apps#browser)), an email address opens your mail app, and a link to another place in the PDF jumps there. **Sound and video** (MP3, M4A, WAV, OGG, FLAC, MP4, WebM) get a player, and anything else shows as a card with its name and size. **Open** opens the file in its usual app; a program or script is only shown in its folder, so you decide whether to run it. Files are kept in your workspace, so they are in your [backups](/use/backups) and page history. Agents and the assistant can place a file that is already in one of your pages in another page too, with the same viewer or player.
@@ -23,6 +23,24 @@ Type **/** for the block menu: headings, to-do lists, quotes, dividers, tables (
 - Hover a block and drag its **⋮⋮** grip to move it; a heading moves with its section. **Alt+Shift+↑/↓** moves the block under the cursor.
 - A **code block** guesses its language. To set one, use the language menu at its top right (it shows **Auto** until you pick), then type a language's first letters to jump to it. To leave a code block, type ` ``` ` on its own last line and press Enter, as you would in Markdown: the ` ``` ` goes and you carry on in a new line below. **Ctrl+Z** brings it back.
 - In a table, Tab moves between cells, and the toolbar above it adds and removes rows and columns.
+
+## Columns
+
+Put blocks side by side, for a short list beside a picture or two plans to compare.
+
+![A page with two columns: a packing list beside a budget](/shots/page-columns.png)
+
+- Type `/columns` and pick **2 columns** or **3 columns**. The line you were on goes in the first column, and the cursor stays in it.
+- Drag a block's **⋮⋮** grip to the right or left edge of another block: a blue upright line shows where it lands, and the two become columns. Drop it beside a block that is already in a column to add a column there (up to five). Dropped on the middle of a block, it moves up or down as usual, into a column too.
+- Columns hold any block: text, lists, images, tables, callouts and more.
+- Drag the gap between two columns to make one wider. With the keyboard, press **Tab** to reach the gap's handle and use **←** and **→**; **Esc** goes back to your text.
+- **Alt+Shift+→** and **Alt+Shift+←** move the block the cursor is in to the next column. In the first or last column, the block gets a column of its own at that edge. On a block that is not in a column, they put it beside the block above it.
+- **Alt+Shift+↑** on a column's first block, or **Alt+Shift+↓** on its last, moves the block out of the columns.
+- Press **Backspace** in an empty column to remove it. When only one column is left, its blocks turn back into normal blocks. **Ctrl+Z** brings the columns back.
+
+In a narrow window, or with a side panel open, the columns show one under the other, in order.
+
+Agents read columns as their blocks one after another, between `<!-- columns -->` and `<!-- /columns -->` comments, and can write them the same way.
 
 ## Format text
 
@@ -78,7 +96,7 @@ The highlights only show while the bar is open; they are never saved in the page
 
 ## Outline
 
-**Outline** in a page's header lists the page's headings in a slim column to the right of the page. Click one to jump to it; the heading of the part you are reading is marked as you scroll. Headings inside a toggle or a callout are left out. The column stays open for every page until you click **Outline** again, and it follows your edits as you type.
+**Outline** in a page's header lists the page's headings in a slim column to the right of the page. Click one to jump to it; the heading of the part you are reading is marked as you scroll. Headings in [columns](#columns) are listed column by column; headings inside a toggle or a callout are left out. The column stays open for every page until you click **Outline** again, and it follows your edits as you type.
 
 ![The outline beside a long page, with the section on screen marked](/shots/page-outline.png)
 

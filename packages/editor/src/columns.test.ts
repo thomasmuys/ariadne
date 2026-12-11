@@ -1,0 +1,402 @@
+// @vitest-environment happy-dom
+import type { Node as PMNode } from '@tiptap/pm/model';
+import { NodeSelection } from '@tiptap/pm/state';
+import { yUndoPluginKey } from '@tiptap/y-tiptap';
+import { afterEach, describe, expect, it } from 'vitest';
+import * as Y from 'yjs';
+import { moveSidewaysTr, placeBesideTr } from './column-moves.ts';
+import { resizedShares, rowShares } from './columns.ts';
+import {
+  blockAt,
+  createPageEditor,
+  dragRange,
+  moveBlock,
+  moveRangeTr,
+  type Editor,
+} from './index.ts';
+import { applyBlockCommand } from './slash-menu.ts';
+
+const editors: Editor[] = [];
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.destroy();
+});
+
+function setup(html: string, doc = new Y.Doc()) {
+  const element = document.createElement('div');
+  document.body.append(element);
+  const editor = createPageEditor({ element, doc });
+  if (html) editor.commands.setContent(html);
+  yUndoPluginKey.getState(editor.state)?.undoManager.stopCapturing();
+  editors.push(editor);
+  return { editor, element, doc };
+}
+
+const columns = (...cols: string[]) =>
+  `<div data-type="columns">${cols
+    .map((col) => `<div data-type="column">${col}</div>`)
+    .join('')}</div>`;
+
+/**
+ * The page as text: a top-level block is its text, a row of columns is
+ * `[a | b]` with each column's blocks joined by `,`. The empty last line
+ * is left out.
+ */
+function layout(editor: Editor): string[] {
+  const out: string[] = [];
+  editor.state.doc.forEach((node) => {
+    if (node.type.name !== 'columnList') return out.push(node.textContent);
+    const cols: string[] = [];
+    node.forEach((column) => {
+      const blocks: string[] = [];
+      column.forEach((block) => blocks.push(block.textContent));
+      cols.push(blocks.join(','));
+    });
+    out.push(`[${cols.join(' | ')}]`);
+  });
+  while (out.at(-1) === '') out.pop();
+  return out;
+}
+
+/** Where the block whose text is `text` starts. */
+function blockPos(editor: Editor, text: string): number {
+  let found = -1;
+  editor.state.doc.descendants((node, pos) => {
+    if (found === -1 && node.isTextblock && node.textContent === text) {
+      found = pos;
+    }
+    return found === -1;
+  });
+  if (found === -1) throw new Error(`no block ${text}`);
+  return found;
+}
+
+function range(editor: Editor, text: string) {
+  const from = blockPos(editor, text);
+  return { from, to: from + editor.state.doc.nodeAt(from)!.nodeSize };
+}
+
+/** Puts the cursor `offset` characters into the block that reads `text`. */
+function cursorIn(editor: Editor, text: string, offset = 1): void {
+  editor.commands.setTextSelection(blockPos(editor, text) + 1 + offset);
+}
+
+function cursorText(editor: Editor): { text: string; offset: number } {
+  const { $from } = editor.state.selection;
+  return { text: $from.parent.textContent, offset: $from.parentOffset };
+}
+
+/** A key press as the editor gets it from the keyboard. */
+function press(editor: Editor, key: string): void {
+  editor.view.dom.dispatchEvent(
+    new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+  );
+}
+
+function undo(editor: Editor): void {
+  const manager = yUndoPluginKey.getState(editor.state)?.undoManager;
+  manager?.stopCapturing();
+  manager?.undo();
+}
+
+describe('/columns', () => {
+  it('makes 2 or 3 columns from the line, with the cursor in the first', () => {
+    const { editor } = setup('<p>/2col</p>');
+    editor.commands.setTextSelection(6);
+    const range = { from: 1, to: 6 };
+    expect(applyBlockCommand(editor, range, 'columns2')).toBe(true);
+    expect(layout(editor)).toEqual(['[ | ]']);
+    expect(editor.state.selection.$from.node(2).type.name).toBe('column');
+    // A line below the columns to go on writing.
+    expect(editor.state.doc.lastChild?.type.name).toBe('paragraph');
+
+    const three = setup('<p>Intro /3</p><p>after</p>').editor;
+    three.commands.setTextSelection(9);
+    expect(applyBlockCommand(three, { from: 7, to: 9 }, 'columns3')).toBe(true);
+    expect(layout(three)).toEqual(['[Intro  |  | ]', 'after']);
+    expect(cursorText(three)).toEqual({ text: 'Intro ', offset: 6 });
+  });
+
+  it('leaves the typed text in a column, since columns do not nest', () => {
+    const { editor } = setup(columns('<p>/2</p>', '<p>b</p>'));
+    const from = blockPos(editor, '/2') + 1;
+    expect(applyBlockCommand(editor, { from, to: from + 2 }, 'columns2')).toBe(
+      false,
+    );
+    expect(layout(editor)).toEqual(['[/2 | b]']);
+  });
+
+  it('reads columns pasted or loaded as HTML, widths included', () => {
+    const { editor } = setup(
+      '<div data-type="columns"><div data-type="column" data-width="0.3"><p>a</p></div><div data-type="column" data-width="0.7"><p>b</p></div></div>',
+    );
+    const list = editor.state.doc.firstChild!;
+    expect(list.type.name).toBe('columnList');
+    expect(rowShares(list)).toEqual([0.3, 0.7]);
+  });
+});
+
+describe('dropping a block beside another', () => {
+  it('makes columns from two top-level blocks, on either side', () => {
+    const { editor } = setup('<p>a</p><p>b</p><p>c</p>');
+    const tr = placeBesideTr(editor.state, range(editor, 'c'), {
+      pos: blockPos(editor, 'a'),
+      side: 'right',
+    });
+    editor.view.dispatch(tr!);
+    expect(layout(editor)).toEqual(['[a | c]', 'b']);
+    // The moved block is selected.
+    expect(editor.state.selection).toBeInstanceOf(NodeSelection);
+    expect((editor.state.selection as NodeSelection).node.textContent).toBe(
+      'c',
+    );
+
+    const left = setup('<p>a</p><p>b</p>').editor;
+    left.view.dispatch(
+      placeBesideTr(left.state, range(left, 'a'), {
+        pos: blockPos(left, 'b'),
+        side: 'left',
+      })!,
+    );
+    expect(layout(left)).toEqual(['[a | b]']);
+  });
+
+  it('adds a column beside a block in a row, up to five', () => {
+    const { editor } = setup(`${columns('<p>a</p>', '<p>b</p>')}<p>c</p>`);
+    editor.view.dispatch(
+      placeBesideTr(editor.state, range(editor, 'c'), {
+        pos: blockPos(editor, 'a'),
+        side: 'right',
+      })!,
+    );
+    expect(layout(editor)).toEqual(['[a | c | b]']);
+
+    const full = setup(
+      `${columns('<p>1</p>', '<p>2</p>', '<p>3</p>', '<p>4</p>', '<p>5</p>')}<p>6</p>`,
+    ).editor;
+    expect(
+      placeBesideTr(full.state, range(full, '6'), {
+        pos: blockPos(full, '1'),
+        side: 'right',
+      }),
+    ).toBeUndefined();
+  });
+
+  it('refuses a drop beside itself, or columns inside columns', () => {
+    const { editor } = setup(`<p>a</p>${columns('<p>b</p>', '<p>c</p>')}`);
+    expect(
+      placeBesideTr(editor.state, range(editor, 'a'), {
+        pos: blockPos(editor, 'a'),
+        side: 'right',
+      }),
+    ).toBeUndefined();
+    const listSize = editor.state.doc.child(1).nodeSize;
+    const listFrom = editor.state.doc.child(0).nodeSize;
+    expect(
+      placeBesideTr(
+        editor.state,
+        { from: listFrom, to: listFrom + listSize },
+        { pos: blockPos(editor, 'a'), side: 'right' },
+      ),
+    ).toBeUndefined();
+  });
+
+  it('turns the row back into blocks when its last-but-one column empties, and undo brings the layout back', () => {
+    const { editor } = setup(`${columns('<p>a</p>', '<p>b</p>')}<p>c</p>`);
+    // Drag b out, below c.
+    const tr = moveRangeTr(
+      editor.state,
+      range(editor, 'b'),
+      editor.state.doc.content.size,
+    );
+    editor.view.dispatch(tr!);
+    expect(layout(editor)).toEqual(['a', 'c', 'b']);
+    expect(editor.state.doc.firstChild?.type.name).toBe('paragraph');
+    undo(editor);
+    expect(layout(editor)).toEqual(['[a | b]', 'c']);
+  });
+
+  it('moves blocks into a column between its blocks', () => {
+    const { editor } = setup(
+      `${columns('<p>a1</p><p>a2</p>', '<p>b</p>')}<p>c</p>`,
+    );
+    // Dropped inside a2: lands at the nearest edge between a1 and a2.
+    const tr = moveRangeTr(
+      editor.state,
+      range(editor, 'c'),
+      blockPos(editor, 'a2') + 1,
+    );
+    editor.view.dispatch(tr!);
+    expect(layout(editor)).toEqual(['[a1,c,a2 | b]']);
+  });
+
+  it('drags a heading with its section within a column', () => {
+    const { editor } = setup(
+      columns('<h2>H</h2><p>under</p><h2>Next</h2>', '<p>b</p>'),
+    );
+    const from = blockPos(editor, 'H');
+    const dragged = dragRange(editor.state.doc, from);
+    expect(
+      editor.state.doc.slice(dragged.from, dragged.to).content.childCount,
+    ).toBe(2);
+  });
+});
+
+describe('keys', () => {
+  it('Alt+Shift+Right moves the block to the next column at the same height, with the cursor', () => {
+    const { editor } = setup(
+      columns('<p>a1</p><p>a2</p>', '<p>b1</p><p>b2</p>'),
+    );
+    cursorIn(editor, 'a2', 1);
+    editor.view.dispatch(moveSidewaysTr(editor.state, 1)!);
+    expect(layout(editor)).toEqual(['[a1 | b1,a2,b2]']);
+    expect(cursorText(editor)).toEqual({ text: 'a2', offset: 1 });
+    // Back again.
+    editor.view.dispatch(moveSidewaysTr(editor.state, -1)!);
+    expect(layout(editor)).toEqual(['[a1,a2 | b1,b2]']);
+  });
+
+  it('at the edge, moves the block into a new column there', () => {
+    const { editor } = setup(columns('<p>a1</p><p>a2</p>', '<p>b</p>'));
+    cursorIn(editor, 'a1');
+    editor.view.dispatch(moveSidewaysTr(editor.state, -1)!);
+    expect(layout(editor)).toEqual(['[a1 | a2 | b]']);
+    // Alone in its column at the edge: nothing to do.
+    expect(moveSidewaysTr(editor.state, -1)).toBeUndefined();
+  });
+
+  it('puts a top-level block beside the block above', () => {
+    const { editor } = setup('<p>a</p><p>b</p>');
+    cursorIn(editor, 'b', 0);
+    editor.view.dispatch(moveSidewaysTr(editor.state, 1)!);
+    expect(layout(editor)).toEqual(['[a | b]']);
+    expect(cursorText(editor)).toEqual({ text: 'b', offset: 0 });
+
+    const more = setup(`${columns('<p>a</p>', '<p>b</p>')}<p>c</p>`).editor;
+    cursorIn(more, 'c', 0);
+    more.view.dispatch(moveSidewaysTr(more.state, -1)!);
+    expect(layout(more)).toEqual(['[c | a | b]']);
+  });
+
+  it('Alt+Shift+Up and Down move a block within its column, then out of the columns', () => {
+    const { editor } = setup(
+      `<p>top</p>${columns('<p>a1</p><p>a2</p>', '<p>b</p>')}`,
+    );
+    cursorIn(editor, 'a2');
+    expect(moveBlock(editor, -1)).toBe(true);
+    expect(layout(editor)).toEqual(['top', '[a2,a1 | b]']);
+    expect(moveBlock(editor, -1)).toBe(true);
+    expect(layout(editor)).toEqual(['top', 'a2', '[a1 | b]']);
+    expect(cursorText(editor).text).toBe('a2');
+  });
+
+  it('Backspace in an empty column removes it; the last one left becomes blocks', () => {
+    const { editor } = setup(columns('<p>a</p>', '<p></p>', '<p></p>'));
+    const empty = editor.state.doc.firstChild!.child(1);
+    expect(empty.textContent).toBe('');
+    let pos = 0;
+    editor.state.doc.firstChild!.forEach((_c, offset, i) => {
+      if (i === 1) pos = 1 + offset + 2;
+    });
+    editor.commands.setTextSelection(pos);
+    press(editor, 'Backspace');
+    expect(layout(editor)).toEqual(['[a | ]']);
+    editor.commands.setTextSelection(editor.state.doc.firstChild!.nodeSize - 3);
+    press(editor, 'Backspace');
+    expect(layout(editor)).toEqual(['a']);
+    expect(cursorText(editor)).toEqual({ text: 'a', offset: 1 });
+    undo(editor);
+    expect(layout(editor)).toEqual(['[a | ]']);
+  });
+});
+
+describe('widths', () => {
+  it('splits evenly until set, and resizes only the two columns by the edge', () => {
+    const { editor } = setup(columns('<p>a</p>', '<p>b</p>', '<p>c</p>'));
+    const list = (): PMNode => editor.state.doc.firstChild!;
+    expect(rowShares(list())).toEqual([1 / 3, 1 / 3, 1 / 3]);
+    const next = resizedShares([0.25, 0.25, 0.5], 0, 0.01);
+    expect(next).toEqual([0.1, 0.4, 0.5]);
+  });
+
+  it('stores widths from the handle keys and clears them when a column comes or goes', () => {
+    const { editor, element } = setup(
+      `${columns('<p>a</p>', '<p>b</p>')}<p>c</p>`,
+    );
+    const handle = element.querySelector<HTMLElement>('.column-resize')!;
+    handle.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+    );
+    expect(rowShares(editor.state.doc.firstChild!)).toEqual([0.55, 0.45]);
+    expect(handle.getAttribute('aria-valuenow')).toBe('55');
+    undo(editor);
+    expect(rowShares(editor.state.doc.firstChild!)).toEqual([0.5, 0.5]);
+    handle.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }),
+    );
+    expect(rowShares(editor.state.doc.firstChild!)).toEqual([0.45, 0.55]);
+    editor.view.dispatch(
+      placeBesideTr(editor.state, range(editor, 'c'), {
+        pos: blockPos(editor, 'b'),
+        side: 'right',
+      })!,
+    );
+    expect(rowShares(editor.state.doc.firstChild!)).toEqual([
+      1 / 3,
+      1 / 3,
+      1 / 3,
+    ]);
+  });
+});
+
+describe('other windows', () => {
+  it('does not tidy changes from another window, so the blocks are not doubled', () => {
+    const one = new Y.Doc();
+    const two = new Y.Doc();
+    one.on('update', (update: Uint8Array) => Y.applyUpdate(two, update, 'one'));
+    two.on('update', (update: Uint8Array, origin: unknown) => {
+      if (origin !== 'one') Y.applyUpdate(one, update, 'two');
+    });
+    const a = setup(columns('<p>a</p>', '<p></p>'), one).editor;
+    const b = setup('', two).editor;
+    expect(layout(b)).toEqual(['[a | ]']);
+    let pos = 0;
+    a.state.doc.firstChild!.forEach((_c, offset, i) => {
+      if (i === 1) pos = 1 + offset + 2;
+    });
+    a.commands.setTextSelection(pos);
+    press(a, 'Backspace');
+    expect(layout(a)).toEqual(['a']);
+    expect(layout(b)).toEqual(['a']);
+  });
+});
+
+describe('the grip', () => {
+  it('finds blocks inside columns by where the pointer is', () => {
+    const { editor } = setup(columns('<p>a</p>', '<p>b</p>'));
+    const view = editor.view;
+    const list = view.nodeDOM(0) as HTMLElement;
+    const [first, second] = [...list.querySelectorAll<HTMLElement>('.column')];
+    const rect = (left: number, right: number) =>
+      ({
+        left,
+        right,
+        top: 0,
+        bottom: 20,
+        width: right - left,
+        height: 20,
+      }) as DOMRect;
+    list.getBoundingClientRect = () => rect(0, 400);
+    first!.getBoundingClientRect = () => rect(0, 190);
+    second!.getBoundingClientRect = () => rect(210, 400);
+    for (const p of list.querySelectorAll<HTMLElement>('p')) {
+      const column = p.closest('.column') === first ? [0, 190] : [210, 400];
+      p.getBoundingClientRect = () => rect(column[0]!, column[1]!);
+    }
+    expect(
+      view.state.doc.nodeAt(blockAt(view, 300, 10)!.pos)?.textContent,
+    ).toBe('b');
+    expect(view.state.doc.nodeAt(blockAt(view, 20, 10)!.pos)?.textContent).toBe(
+      'a',
+    );
+  });
+});
