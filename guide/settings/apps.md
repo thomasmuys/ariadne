@@ -2,9 +2,11 @@
 
 ## Browser
 
-Whether Ariadne is your default browser, where web links open, where browser downloads are saved, where agents browse, and what sites may use. Each [browser](/use/browser) profile keeps its own sign-ins and cookies. Add, rename or remove profiles from the profile menu at the end of the browser's tab row. **Open the browser** takes you there.
+Whether Ariadne is your default browser, which profile opens links from other apps, where web links open, where browser downloads are saved, where agents browse, and what sites may use. Each [browser](/use/browser) profile keeps its own sign-ins and cookies. Add, rename or remove profiles from the profile menu at the end of the browser's tab row. **Open the browser** takes you there.
 
 Under **Default browser**, whether Ariadne is your computer's default browser. While another browser is, **Make default** opens Windows' Default apps page on Ariadne, where you choose **Set default**; see [Make Ariadne your default browser](/use/browser#make-ariadne-your-default-browser). Once it is, links you click in other apps open in a new Ariadne tab. A copy of Ariadne that wasn't set up with its installer can't be the default and says so. This part doesn't show on Linux.
+
+Under **Links from other apps**, the sites you send to a profile. A link you click in another app opens in the profile you used last, unless its site is listed here: then it opens in that site's profile. Type a site in the field, such as `teams.microsoft.com`, pick the profile after **in** and press **Add**. A site that starts with `*.`, such as `*.contoso.com`, covers `contoso.com` and every address that ends in `.contoso.com`. You can also paste a whole link: Ariadne keeps only its site. When several sites cover a link, the closest one wins, so `mail.contoso.com` beats `*.contoso.com`. Adding a site that is already listed changes its profile. **Remove** takes a site off the list, and removing a profile removes its sites too. Links you click inside Ariadne keep opening in the profile you are in.
 
 Under **Links**, **Open web links in** chooses where a web link you click in a page, a task, a mail message, a PDF, the assistant, an agent run or Help opens. **Ariadne’s browser**, the default, opens it in a new [browser](/use/browser) tab and shows the Browser. **Your default browser** sends it to your computer's browser instead. Signing in to a mail account or an AI tool always opens your default browser, whatever you pick.
 

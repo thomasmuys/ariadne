@@ -6,6 +6,7 @@ const one = {
   version: 0,
   profiles: [{ id: 'personal', name: 'Personal' }],
   agentProfile: AGENT_PROFILE_ID,
+  siteRules: [],
 };
 const two = {
   ...one,

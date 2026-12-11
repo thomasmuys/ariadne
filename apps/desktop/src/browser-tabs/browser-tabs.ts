@@ -203,7 +203,7 @@ export function setUpBrowserTabs(
   return {
     stepTab: (window, step) => tabs.get(window)?.stepHistory(step) ?? false,
     openLink,
-    openOutsideLinks: outsideLinkOpener(windows, tabsOfWindow),
+    openOutsideLinks: outsideLinkOpener(windows, tabsOfWindow, profiles),
   };
 }
 

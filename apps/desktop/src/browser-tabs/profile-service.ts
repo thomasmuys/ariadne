@@ -5,6 +5,7 @@ import {
   type SavedProfiles,
 } from './profiles.ts';
 import { AGENT_PROFILE_ID, profilePartition } from './profiles.ts';
+import { profileForLink } from './site-rules.ts';
 
 export interface ProfileServiceOptions<S> {
   /** The profiles saved last time. */
@@ -54,6 +55,14 @@ export class ProfileService<S> {
     return this.#list.state().agentProfile;
   }
 
+  /**
+   * The profile a link from another app opens in, by the site rules in
+   * Settings › Browser; undefined when no rule covers it.
+   */
+  profileForLink(link: string): string | undefined {
+    return profileForLink(link, this.#list.state().siteRules);
+  }
+
   /** Throws when a window names a profile that no longer exists. */
   check(profile: string): void {
     if (profile !== AGENT_PROFILE_ID && !this.#list.get(profile)) {
@@ -80,6 +89,10 @@ export class ProfileService<S> {
       if (!list.rename(action.id, action.name)) return;
     } else if (action.type === 'agent-profile') {
       if (!list.setAgentProfile(action.id)) return;
+    } else if (action.type === 'site-rule') {
+      if (!list.setSiteRule(action.site, action.profile)) return;
+    } else if (action.type === 'remove-site-rule') {
+      if (!list.removeSiteRule(action.site)) return;
     } else list.delete(action.id);
     try {
       this.#options.save(list.saved());

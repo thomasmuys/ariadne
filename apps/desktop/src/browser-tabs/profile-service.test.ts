@@ -60,6 +60,7 @@ describe('ProfileService', () => {
       version: 0,
       profiles: [DEFAULT_PROFILE],
       agentProfile: AGENT_PROFILE_ID,
+      siteRules: [],
     });
     expect(options.broadcast).not.toHaveBeenCalled();
   });
@@ -87,6 +88,38 @@ describe('ProfileService', () => {
     expect(() => service.check('p-7')).toThrow('no longer exists');
   });
 
+  it('saves site rules and picks the profile for links from other apps', async () => {
+    const { service, options } = setUp();
+    await service.act({ type: 'create', name: 'Work' });
+    await service.act({
+      type: 'site-rule',
+      site: '*.contoso.com',
+      profile: 'p-1',
+    });
+    const saves = vi.mocked(options.save).mock.calls.length;
+    // The same rule again changes nothing and saves nothing.
+    await service.act({
+      type: 'site-rule',
+      site: '*.Contoso.com',
+      profile: 'p-1',
+    });
+    expect(options.save).toHaveBeenCalledTimes(saves);
+    expect(options.save).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        siteRules: [{ site: '*.contoso.com', profile: 'p-1' }],
+      }),
+    );
+    expect(service.profileForLink('https://mail.contoso.com/x')).toBe('p-1');
+    expect(service.profileForLink('https://example.com/')).toBeUndefined();
+    await service.act({ type: 'remove-site-rule', site: '*.contoso.com' });
+    expect(
+      service.profileForLink('https://mail.contoso.com/x'),
+    ).toBeUndefined();
+    expect(options.broadcast).toHaveBeenLastCalledWith(
+      expect.objectContaining({ siteRules: [] }),
+    );
+  });
+
   it('saves where agents browse, and sends them home with a deleted profile', async () => {
     const { service, options, events } = setUp();
     expect(service.agentProfile()).toBe(AGENT_PROFILE_ID);
@@ -97,6 +130,7 @@ describe('ProfileService', () => {
     expect(options.save).toHaveBeenLastCalledWith({
       profiles: [DEFAULT_PROFILE, { id: 'p-1', name: 'Work' }],
       agentProfile: 'p-1',
+      siteRules: [],
     });
     await service.act({ type: 'delete', id: 'p-1' });
     expect(service.agentProfile()).toBe(AGENT_PROFILE_ID);

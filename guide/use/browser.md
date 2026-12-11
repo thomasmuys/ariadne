@@ -10,9 +10,11 @@ Make Ariadne your computer's default browser and links you click in other apps (
 
 On Windows, go to [Settings > Browser](/settings/apps#browser) and press **Make default** under **Default browser**. Windows' own Default apps page opens on Ariadne; choose **Set default** at the top. Only you can change the default browser, so Ariadne can't do this last step for you. Back in Ariadne, the line under **Default browser** then says Ariadne is your default. To go back to another browser, choose it the same way in Windows' Settings > Apps > Default apps.
 
+A link from another app opens in the profile you used last: the profile of the tab you were on in that window. To always open a site in one profile, such as your work tools in Work, add it under **Links from other apps** in [Settings › Browser](/settings/apps#browser).
+
 Links from other apps always open in Ariadne, even when **Open web links in** sends Ariadne's own links to your default browser. Local web pages (`.html` files) still open in your other browser. On a Mac, **Make default** asks macOS, which shows its own question.
 
-![Settings > Browser with Default browser and its Make default button](/shots/browser-default.png)
+![Settings > Browser with Default browser, its Make default button, and sites sent to a profile under Links from other apps](/shots/browser-default.png)
 
 ## Tabs and the address bar
 

@@ -51,6 +51,7 @@ describe('ProfileStore', () => {
     expect(store.load()).toStrictEqual({
       profiles: [{ id: 'p-2', name: 'B' }],
       agentProfile: undefined,
+      siteRules: undefined,
     });
   });
 });

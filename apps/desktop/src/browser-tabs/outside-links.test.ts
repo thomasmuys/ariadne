@@ -75,16 +75,20 @@ function fakeWindow({ loading = false, minimized = false } = {}) {
 }
 
 describe('opening links from other apps', () => {
-  it('opens each link in a new tab, shows the browser and brings the window forward', () => {
+  it('opens each link in a new tab, in its site rule’s profile, shows the browser and brings the window forward', () => {
     const w = fakeWindow({ minimized: true });
     const acts: unknown[] = [];
     const open = outsideLinkOpener(
       { focusedOrFirst: () => w.window, create: () => w.window },
       () => ({ act: (action: unknown) => acts.push(action) }) as never,
+      () => ({
+        profileForLink: (link) =>
+          link.includes('a.example') ? 'p-work' : undefined,
+      }),
     );
     open(['https://a.example/', 'https://b.example/']);
     expect(acts).toEqual([
-      { type: 'open', text: 'https://a.example/' },
+      { type: 'open', text: 'https://a.example/', profile: 'p-work' },
       { type: 'open', text: 'https://b.example/' },
     ]);
     expect(w.sent).toEqual([SHOW_BROWSER_CHANNEL]);
@@ -97,6 +101,7 @@ describe('opening links from other apps', () => {
     const open = outsideLinkOpener(
       { focusedOrFirst: () => undefined, create },
       () => ({ act: () => undefined }) as never,
+      () => ({ profileForLink: () => undefined }),
     );
     open(['https://a.example/']);
     expect(create).toHaveBeenCalledOnce();
@@ -116,6 +121,7 @@ describe('opening links from other apps', () => {
             throw new Error('Close a tab first');
           },
         }) as never,
+      () => ({ profileForLink: () => undefined }),
     );
     open(['https://a.example/']);
     expect(w.sent).toEqual([]);

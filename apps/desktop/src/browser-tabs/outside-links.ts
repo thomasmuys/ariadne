@@ -38,13 +38,16 @@ export interface OutsideLinkWindows {
 /**
  * Opens links from other apps (Ariadne as the default browser) in new tabs
  * of the focused window, or a new window when none is open, then shows its
- * browser and brings the window forward. Unlike links from Ariadne's own
+ * browser and brings the window forward. Each opens in the profile a site
+ * rule names (`profiles().profileForLink`), or else the one the window's active tab is in,
+ * the profile used last. Unlike links from Ariadne's own
  * content, these never go to the system browser: when Ariadne is the
  * default, that would start Ariadne again with the same link, for ever.
  */
 export function outsideLinkOpener(
   windows: OutsideLinkWindows,
   tabsOf: (window: BrowserWindow) => WindowTabs,
+  profiles: () => { profileForLink(link: string): string | undefined },
 ): (links: readonly string[]) => void {
   return (links) => {
     if (links.length === 0) return;
@@ -52,7 +55,12 @@ export function outsideLinkOpener(
     let opened = false;
     for (const link of links) {
       try {
-        tabsOf(window).act({ type: 'open', text: link });
+        const profile = profiles().profileForLink(link);
+        tabsOf(window).act({
+          type: 'open',
+          text: link,
+          ...(profile ? { profile } : {}),
+        });
         opened = true;
       } catch (error) {
         // The window holds all the tabs it may; the rest wait for a click.

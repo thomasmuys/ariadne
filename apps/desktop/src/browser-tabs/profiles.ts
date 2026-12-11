@@ -1,4 +1,10 @@
 import { BrowserProfileId } from '@ariadne/contracts';
+import {
+  cleanSite,
+  MAX_SITE_RULES,
+  MAX_SITE_TEXT,
+  type SiteRule,
+} from './site-rules.ts';
 
 /**
  * Browser profiles: named sets of cookies, storage and sign-ins, so work and
@@ -19,6 +25,8 @@ export interface BrowserProfiles {
   profiles: BrowserProfile[];
   /** Where agents' tabs open: `AGENT_PROFILE_ID` or one of `profiles`. */
   agentProfile: string;
+  /** Which profile opens links from other apps to a site, in the order added. */
+  siteRules: SiteRule[];
 }
 
 /** What the profiles file keeps. */
@@ -26,6 +34,8 @@ export interface SavedProfiles {
   profiles: BrowserProfile[];
   /** Checked on load: an unknown profile means agents' own. */
   agentProfile?: unknown;
+  /** Checked on load: rules for unknown profiles or sites are dropped. */
+  siteRules?: unknown;
 }
 
 /**
@@ -84,7 +94,10 @@ export type ProfileAction =
   | { type: 'rename'; id: string; name: string }
   | { type: 'delete'; id: string }
   /** Where agents' tabs open from now on. */
-  | { type: 'agent-profile'; id: string };
+  | { type: 'agent-profile'; id: string }
+  /** Links from other apps to `site` open in `profile`, replacing its rule. */
+  | { type: 'site-rule'; site: string; profile: string }
+  | { type: 'remove-site-rule'; site: string };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
@@ -101,6 +114,21 @@ export function parseProfileAction(value: unknown): ProfileAction | undefined {
   }
   if (type === 'delete' && isProfileId(id)) return { type, id };
   if (type === 'agent-profile' && isProfileId(id)) return { type, id };
+  return parseSiteRuleAction(value);
+}
+
+/** A window's change to the site rules, or undefined when it is not one. */
+function parseSiteRuleAction(
+  value: Record<string, unknown>,
+): ProfileAction | undefined {
+  const { type, site, profile } = value;
+  if (typeof site !== 'string') return undefined;
+  // A rule takes no more than this; the rest need not be kept.
+  const text = site.slice(0, MAX_SITE_TEXT + 1);
+  if (type === 'site-rule' && isProfileId(profile)) {
+    return { type, site: text, profile };
+  }
+  if (type === 'remove-site-rule') return { type, site: text };
   return undefined;
 }
 
@@ -108,12 +136,14 @@ export function parseProfileAction(value: unknown): ProfileAction | undefined {
  * The user's profiles and the rules for changing them: names are needed and
  * unique (ignoring case), and the default profile always stays. Also where
  * agents' tabs open, which goes back to agents' own profile when the
- * profile chosen for them is deleted.
+ * profile chosen for them is deleted, and the site rules for links from
+ * other apps, which go with their profile.
  */
 export class ProfileList {
   #profiles: BrowserProfile[];
   #version: number;
   #agentProfile: string = AGENT_PROFILE_ID;
+  #siteRules: SiteRule[] = [];
   readonly #newId: () => string;
 
   /** `version` carries on from a list this one replaces. */
@@ -137,6 +167,21 @@ export class ProfileList {
     if (typeof agents === 'string' && this.get(agents)) {
       this.#agentProfile = agents;
     }
+    if (Array.isArray(saved.siteRules)) {
+      for (const rule of saved.siteRules.slice(0, MAX_SITE_RULES)) {
+        this.#loadRule(rule);
+      }
+    }
+  }
+
+  #loadRule(rule: unknown): void {
+    if (!isRecord(rule)) return;
+    const { site, profile } = rule;
+    if (typeof site !== 'string' || typeof profile !== 'string') return;
+    const clean = cleanSite(site);
+    if (!clean || !this.get(profile)) return;
+    if (this.#siteRules.some((kept) => kept.site === clean)) return;
+    this.#siteRules.push({ site: clean, profile });
   }
 
   get(id: string): BrowserProfile | undefined {
@@ -148,13 +193,45 @@ export class ProfileList {
       version: this.#version,
       profiles: this.#profiles.map((profile) => ({ ...profile })),
       agentProfile: this.#agentProfile,
+      siteRules: this.#siteRules.map((rule) => ({ ...rule })),
     };
   }
 
   /** What the profiles file keeps. */
   saved(): SavedProfiles {
-    const { profiles, agentProfile } = this.state();
-    return { profiles, agentProfile };
+    const { profiles, agentProfile, siteRules } = this.state();
+    return { profiles, agentProfile, siteRules };
+  }
+
+  /**
+   * Sends links from other apps to `siteText` to a profile, replacing the
+   * site's rule; false when it already goes there. Throws with words for
+   * the user.
+   */
+  setSiteRule(siteText: string, profile: string): boolean {
+    const site = cleanSite(siteText);
+    if (!site) {
+      throw new Error('Type a site, such as contoso.com or *.contoso.com.');
+    }
+    if (!this.get(profile)) throw new Error('That profile no longer exists.');
+    const at = this.#siteRules.findIndex((rule) => rule.site === site);
+    if (at < 0 && this.#siteRules.length >= MAX_SITE_RULES) {
+      throw new Error(`Ariadne keeps ${MAX_SITE_RULES} site rules at most.`);
+    }
+    if (this.#siteRules[at]?.profile === profile) return false;
+    if (at < 0) this.#siteRules.push({ site, profile });
+    else this.#siteRules[at] = { site, profile };
+    this.#version++;
+    return true;
+  }
+
+  /** Forgets a site's rule; false when it has none. */
+  removeSiteRule(site: string): boolean {
+    const before = this.#siteRules.length;
+    this.#siteRules = this.#siteRules.filter((rule) => rule.site !== site);
+    if (this.#siteRules.length === before) return false;
+    this.#version++;
+    return true;
   }
 
   /** Points agents' tabs at a profile; false when they already use it. */
@@ -205,6 +282,7 @@ export class ProfileList {
       throw new Error('That profile no longer exists.');
     }
     if (this.#agentProfile === id) this.#agentProfile = AGENT_PROFILE_ID;
+    this.#siteRules = this.#siteRules.filter((rule) => rule.profile !== id);
     this.#version++;
   }
 
