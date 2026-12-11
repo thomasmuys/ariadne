@@ -1,6 +1,6 @@
 import type { FolderIndexState } from '@ariadne/contracts';
 import { rmSync } from 'node:fs';
-import { lstat, rm } from 'node:fs/promises';
+import { lstat, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { GeneratedFolders } from '../../project-files/generated.ts';
@@ -324,6 +324,19 @@ export class IndexedFolder {
     this.#file = undefined;
     if (deleteFile)
       await Promise.all(indexPaths(this.#options.file).map(rmQuietly));
+  }
+
+  /** The space the index file takes on disk, with its WAL files. */
+  async diskBytes(): Promise<number> {
+    const sizes = await Promise.all(
+      indexPaths(this.#options.file).map((path) =>
+        stat(path).then(
+          (info) => info.size,
+          () => 0,
+        ),
+      ),
+    );
+    return sizes.reduce((sum, size) => sum + size, 0);
   }
 
   /**

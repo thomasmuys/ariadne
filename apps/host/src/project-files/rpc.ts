@@ -1,26 +1,62 @@
-import type { RpcMethodName } from '@ariadne/contracts';
+import type { FolderSearchSettings, RpcMethodName } from '@ariadne/contracts';
 import { join } from 'node:path';
 import { FolderIndex } from '../folder-index/folder-index.ts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
+import { RpcError } from '../rpc.ts';
 import { ProjectFiles } from './browse.ts';
+import {
+  folderSearchChoices,
+  searchedFolders,
+  searchesNewFolders,
+  setFolderSearch,
+  setSearchesNewFolders,
+} from '../project-folder-search.ts';
 
 type ProjectFileMethod = Extract<RpcMethodName, `projectFiles.${string}`>;
 
 /** Browsing projects' linked folders: the `projectFiles.*` methods. */
 export function projectFileFeature({
+  db,
   workspace: { projects, pages },
   dataFolder,
 }: HostContext): HostFeature<ProjectFileMethod> {
   const index = new FolderIndex({
     folder: dataFolder && join(dataFolder, 'folder-index'),
   });
-  const linked = () =>
-    projects.list().flatMap((project) => project.folders.map((f) => f.path));
-  index.track(linked());
-  const stopTracking = projects.onChange(() => {
-    index.track(linked());
+  // Folders switched off are not tracked, so their index files go.
+  const retrack = () => {
+    index.track(searchedFolders(db));
+  };
+  retrack();
+  const stopTracking = projects.onChange(retrack);
+  const files = new ProjectFiles({
+    projects,
+    pages,
+    index,
+    searched: () => new Set(searchedFolders(db)),
   });
-  const files = new ProjectFiles({ projects, pages, index });
+
+  /** Settings › Data › Folder search, as it is now. */
+  async function settings(): Promise<FolderSearchSettings> {
+    const choices = folderSearchChoices(db);
+    const read = choices.filter((each) => each.on).map((each) => each.folder);
+    const statuses = await index.status(read);
+    const byFolder = new Map(read.map((folder, at) => [folder, statuses[at]]));
+    return {
+      newFolders: searchesNewFolders(db),
+      folders: choices.map(({ folder, projects: names, on }) => {
+        const status = byFolder.get(folder);
+        return {
+          folder,
+          projects: names,
+          on,
+          index: status?.state ?? { folder, state: 'off' },
+          bytes: status?.bytes ?? 0,
+        };
+      }),
+    };
+  }
+
   return {
     handlers: {
       'projectFiles.list': ({ projectId, path }) => files.list(projectId, path),
@@ -33,6 +69,25 @@ export function projectFileFeature({
         return { pageId };
       },
       'projectFiles.locate': ({ path }) => files.locate(path),
+      'projectFiles.searchSettings': () => settings(),
+      'projectFiles.setSearchNewFolders': ({ on }) => {
+        setSearchesNewFolders(db, on);
+        return settings();
+      },
+      'projectFiles.setFolderSearch': ({ folder, on }) => {
+        setFolderSearch(db, folder, on);
+        retrack();
+        return settings();
+      },
+      'projectFiles.readAgain': async ({ folder }) => {
+        if (!searchedFolders(db).includes(folder))
+          throw new RpcError(
+            'bad_request',
+            'Search inside files is off for that folder.',
+          );
+        await index.readAgain(folder);
+        return settings();
+      },
     },
     close: async () => {
       stopTracking();

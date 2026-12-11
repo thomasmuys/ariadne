@@ -169,6 +169,9 @@ describe('FolderIndexes watching folders', () => {
     await vi.waitFor(async () => expect(await indexed()).toBe(3), {
       timeout: 5000,
     });
+    // The whole check may still be reading: let it end, or it would see
+    // the file removed below.
+    await indexes.settled();
     // From then on, the build's output is not news.
     rmSync(join(linked, 'Assets', 'Director.cs'));
     write('dist/vendor.js', 'built');

@@ -47,6 +47,7 @@ beforeEach(() => {
     projects,
     pages,
     index: { search: () => Promise.reject(new Error('Not searched here')) },
+    searched: () => new Set(),
     now: () => clock,
   });
   scratch = realpathSync(mkdtempSync(join(tmpdir(), 'ariadne-files-')));

@@ -183,6 +183,7 @@ async function readAtLeast(projectId: string, files: number): Promise<void> {
     ).folders;
     if (folder?.state === 'ready') return;
     if (folder?.state === 'failed') throw new Error(folder.message);
+    if (folder?.state === 'off') throw new Error('Search inside files is off');
     if (folder && folder.read >= files) return;
     if (performance.now() > until)
       throw new Error(
