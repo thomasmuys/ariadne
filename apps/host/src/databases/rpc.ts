@@ -6,7 +6,8 @@ type DatabaseMethod = Extract<RpcMethodName, `databases.${string}`>;
 
 /**
  * Databases' properties and row values (#933), changes to the properties
- * themselves (#934), and rows' values in their history (#935). Every change goes to every
+ * themselves (#934), rows' values in their history (#935) and views
+ * (#997). Every change goes to every
  * client, the one that made it too: its windows share one connection.
  */
 export function databaseFeature({
@@ -14,7 +15,7 @@ export function databaseFeature({
   clients,
   workspace,
 }: HostContext): HostFeature<DatabaseMethod> {
-  const { rows, properties: shapes } = workspace.databases;
+  const { rows, properties: shapes, views } = workspace.databases;
   const stop = workspace.databases.onChange(({ databaseId, rows }) =>
     clients.broadcast({
       type: 'event',
@@ -22,9 +23,17 @@ export function databaseFeature({
       data: { databaseId, rows },
     }),
   );
+  const stopViews = workspace.databases.onViewsChange(({ databaseId, views }) =>
+    clients.broadcast({
+      type: 'event',
+      event: 'databases.viewsChanged',
+      data: { databaseId, views },
+    }),
+  );
   return {
     close: () => {
       stop();
+      stopViews();
       return Promise.resolve();
     },
     handlers: {
@@ -52,6 +61,19 @@ export function databaseFeature({
         shapes.delete(propertyId, connection),
       'databases.restoreProperty': ({ snapshot }, connection) =>
         shapes.restore(snapshot, connection),
+      'databases.views': ({ databaseId }) => views.list(databaseId),
+      'databases.createView': ({ databaseId, ...view }, connection) =>
+        views.create(databaseId, view, connection),
+      'databases.updateView': ({ id, ...change }, connection) =>
+        views.update(id, change, connection),
+      'databases.duplicateView': ({ id }, connection) =>
+        views.duplicate(id, connection),
+      'databases.moveView': ({ id, to }, connection) =>
+        views.move(id, to, connection),
+      'databases.deleteView': ({ id }, connection) =>
+        views.delete(id, connection),
+      'databases.restoreView': ({ snapshot }, connection) =>
+        views.restore(snapshot, connection),
     },
   };
 }

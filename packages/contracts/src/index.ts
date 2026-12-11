@@ -23,6 +23,7 @@ import { CustomFieldMethods } from './custom-fields.ts';
 import { DailyMethods } from './daily.ts';
 import { DatabaseEvents, DatabaseMethods } from './databases.ts';
 import { DatabaseRowMethods } from './database-queries.ts';
+import { DatabaseViewEvents, DatabaseViewMethods } from './database-views.ts';
 import { DiagnosticMethods } from './diagnostics.ts';
 import { FileMethods } from './files.ts';
 import { ImproveMethods } from './improve.ts';
@@ -81,6 +82,7 @@ export * from './conversation-answers.ts';
 export * from './custom-fields.ts';
 export * from './databases.ts';
 export * from './database-queries.ts';
+export * from './database-views.ts';
 export * from './property-values.ts';
 export * from './property-convert.ts';
 export * from './daily.ts';
@@ -301,6 +303,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   }),
   ...TaskEvents,
   ...DatabaseEvents,
+  ...DatabaseViewEvents,
   ...TimeEvents,
   ...SavedViewEvents,
   ...ProjectEvents,
@@ -349,6 +352,7 @@ export const RpcMethods = {
   ...CustomFieldMethods,
   ...DatabaseMethods,
   ...DatabaseRowMethods,
+  ...DatabaseViewMethods,
   ...SavedViewMethods,
   ...TimeMethods,
   ...DailyMethods,

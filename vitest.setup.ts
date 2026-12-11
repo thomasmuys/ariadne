@@ -153,6 +153,8 @@ function resetPage({ listeners, head, root }: NonNullable<typeof page>): void {
   for (const node of [...document.head.childNodes])
     if (!head.has(node)) node.remove();
   document.title = '';
+  // Sheets a view adopted (a table's column widths) go with its page.
+  document.adoptedStyleSheets = [];
   localStorage.clear();
   sessionStorage.clear();
 }

@@ -423,4 +423,59 @@ describe('database tools', () => {
       'Course',
     );
   });
+
+  it('saves a view and reads rows through it', async () => {
+    await shape();
+    await call('add_rows', {
+      database_id: recipes,
+      rows: [
+        { title: 'Soup', properties: { Minutes: 45, Stage: 'Done' } },
+        { title: 'Salad', properties: { Minutes: 10 } },
+        { title: 'Stew', properties: { Minutes: 90, Stage: 'Done' } },
+      ],
+    });
+    const created = await call('create_view', {
+      database_id: recipes,
+      name: '  Done  first ',
+      filter: {
+        join: 'and',
+        items: [{ property: 'Stage', operator: 'is', value: 'Done' }],
+      },
+      sorts: [{ property: 'Minutes', direction: 'descending' }],
+      hide: ['Tags'],
+    });
+    expect(created.isError).toBe(false);
+    expect(created.text).toMatch(
+      /^Created view “Done first” \(id: [0-9a-f-]+\)\.\n- Done first \(id: [0-9a-f-]+\): 1 filter \(and\); sorted by Minutes descending; hides Tags$/,
+    );
+    const read = (await call('get_database', { id: recipes })).text;
+    expect(read).toMatch(
+      /Views:\n- Table \(id: [0-9a-f-]+\): every row\n- Done first /,
+    );
+
+    const through = await call('query_database', {
+      id: recipes,
+      view: 'done first',
+    });
+    expect(through.text).toContain('Rows 1 to 2 of 2');
+    expect(through.text).toMatch(/- Stew .*\n- Soup /);
+    const resorted = await call('query_database', {
+      id: recipes,
+      view: 'Done first',
+      sorts: [{ property: 'title' }],
+    });
+    expect(resorted.text).toMatch(/- Soup .*\n- Stew /);
+    expect(
+      (await call('query_database', { id: recipes, view: 'Nope' })).text,
+    ).toBe('This database has no view Nope. Its views: Table, Done first.');
+    expect(
+      (
+        await call('create_view', {
+          database_id: recipes,
+          name: 'Odd',
+          hide: ['Colour'],
+        })
+      ).text,
+    ).toMatch(/^This database has no property Colour\./);
+  });
 });

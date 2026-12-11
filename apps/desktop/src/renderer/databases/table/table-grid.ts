@@ -20,6 +20,7 @@ import {
   makeCell,
   type Column,
 } from './table-cells.ts';
+import { createColumnDrag } from './column-drag.ts';
 import { createTableFooter, type TableFooter } from './table-footer.ts';
 import { tableKeyAction, type TableKeyAction } from './table-keys.ts';
 
@@ -32,11 +33,18 @@ import { tableKeyAction, type TableKeyAction } from './table-keys.ts';
 
 /** What the grid draws. */
 export interface GridModel {
+  /** The properties the view shows, in its order. */
   properties: readonly Property[];
   rows: readonly DatabaseRow[];
   /** Each row's icon, by id. */
   icons: ReadonlyMap<string, string>;
   calculations: ColumnCalculations;
+  /** Columns' widths the view set, by column id. */
+  widths: Readonly<Record<string, number>>;
+  /** Whether long text wraps onto more lines. */
+  wrap: boolean;
+  /** Whether a filter or search keeps rows out, for the empty text. */
+  narrowed: boolean;
   connected: boolean;
   loaded: boolean;
 }
@@ -52,6 +60,10 @@ export interface GridActions {
   calculate(column: string, calculation: Calculation | undefined): void;
   /** A cell took the keyboard. */
   focused(rowId: string): void;
+  /** Column `id` was dragged to `width`, or back to its own (undefined). */
+  resize(id: string, width: number | undefined): void;
+  /** Column `id` was dragged to place `to` among the properties shown. */
+  moveColumn(id: string, to: number): void;
 }
 
 /** A cell's place: its row's id and its column's id. */
@@ -64,7 +76,11 @@ export interface CellRef {
 const ROW_HEIGHT = 40;
 
 const HEADING_HINT =
-  'Rename, change the type, move or delete (Shift+F10 in the column)';
+  'Rename, change the type, hide, move or delete (Shift+F10 in the column). Drag to move it.';
+
+const EMPTY_TEXT =
+  'No rows yet. Choose New row, or drag pages onto it in the sidebar.';
+const NARROWED_TEXT = 'No rows match. Change the filters or the search.';
 
 /** The cell button of `column` in row `tr`, if drawn. */
 const cellIn = (tr: HTMLElement, column: string) =>
@@ -94,6 +110,14 @@ const columnsKey = (columns: readonly Column[]) =>
     )
     .join('\n\n');
 
+/** The handle on a heading's right edge that drags its width. */
+function resizeHandle(): HTMLElement {
+  const handle = el('span', { className: 'db-resize' });
+  handle.title = 'Drag to resize; double-click for the usual width';
+  handle.setAttribute('aria-hidden', 'true');
+  return handle;
+}
+
 /** A column's heading: Title, or a property's name that opens its menu. */
 function heading(column: Column, menu: (id: string) => void) {
   const th = el('th', { scope: 'col' });
@@ -101,6 +125,7 @@ function heading(column: Column, menu: (id: string) => void) {
   if (isTitle(column)) {
     th.append(
       el('span', { className: 'db-heading-text', textContent: 'Title' }),
+      resizeHandle(),
     );
     return th;
   }
@@ -114,7 +139,8 @@ function heading(column: Column, menu: (id: string) => void) {
   name.setAttribute('aria-haspopup', 'dialog');
   name.setAttribute('aria-expanded', 'false');
   name.addEventListener('click', () => menu(column.id));
-  th.append(name);
+  name.draggable = true;
+  th.append(name, resizeHandle());
   return th;
 }
 
@@ -127,11 +153,7 @@ export class TableGrid {
   #head = el('thead');
   #body = el('tbody');
   #wrap = el('div', { className: 'db-table-wrap' }, this.#table);
-  #empty = el('p', {
-    className: 'db-empty',
-    textContent:
-      'No rows yet. Choose New row, or drag pages onto it in the sidebar.',
-  });
+  #empty = el('p', { className: 'db-empty', textContent: EMPTY_TEXT });
   #loading = el('p', { className: 'db-empty', textContent: 'Loading rows…' });
   #view: VirtualList<DatabaseRow>;
   #footer: TableFooter;
@@ -140,6 +162,11 @@ export class TableGrid {
   #drawnColumns = '';
   #drawnRows = '';
   #roving: CellRef | undefined;
+  /** The columns' widths, as rules in a sheet of the grid's own. */
+  #sheet = new CSSStyleSheet();
+  #rules = '';
+  /** A width being dragged, shown over the view's. */
+  #preview: { id: string; width: number } | undefined;
 
   constructor(root: HTMLElement, actions: GridActions) {
     this.#actions = actions;
@@ -180,6 +207,16 @@ export class TableGrid {
       keep: () => [this.#roving?.row],
       rowHeight: ROW_HEIGHT,
     });
+    createColumnDrag({
+      head: this.#head,
+      columns: () => this.#columns.map((c) => c.id),
+      resize: (id, width) => actions.resize(id, width),
+      preview: (id, width) => {
+        this.#preview = width === undefined ? undefined : { id, width };
+        this.#widths(this.#model?.widths ?? {});
+      },
+      move: (id, to) => actions.moveColumn(id, to),
+    });
     this.#footer = createTableFooter({
       menus,
       within: () => this.#wrap,
@@ -213,6 +250,8 @@ export class TableGrid {
     this.#drawnColumns = columns;
     this.#drawnRows = rows;
     this.#drawRest(model);
+    this.#table.dataset.wrap = String(model.wrap);
+    this.#widths(model.widths);
     const roving = this.#roving;
     if (hadFocus && roving && !this.#body.contains(document.activeElement)) {
       this.focus(roving.row, roving.column);
@@ -243,6 +282,15 @@ export class TableGrid {
         `.db-heading[data-column="${CSS.escape(id)}"]`,
       ) ?? undefined
     );
+  }
+
+  /** Column `id`'s width as drawn, without its padding. */
+  columnWidth(id: string): number | undefined {
+    const cell =
+      this.#body.querySelector<HTMLElement>(
+        `.db-cell[data-column="${CSS.escape(id)}"]`,
+      ) ?? this.heading(id);
+    return cell ? cell.getBoundingClientRect().width : undefined;
   }
 
   /** Opens column `id`'s calculation menu. */
@@ -310,10 +358,34 @@ export class TableGrid {
     );
     this.#footer.draw(fields, model.rows, model.calculations);
     this.#empty.hidden = !model.loaded || model.rows.length > 0;
+    this.#empty.textContent = model.narrowed ? NARROWED_TEXT : EMPTY_TEXT;
     this.#loading.hidden = model.loaded;
     this.newRowButton.disabled = !model.connected;
     if (model.connected) this.addButton.removeAttribute('aria-disabled');
     else this.addButton.setAttribute('aria-disabled', 'true');
+  }
+
+  /** Sets the columns' widths the view keeps, in the grid's own sheet. */
+  #widths(widths: Readonly<Record<string, number>>): void {
+    const preview = this.#preview;
+    const shown = preview ? { ...widths, [preview.id]: preview.width } : widths;
+    const rules = Object.entries(shown)
+      .map(([id, width]) => {
+        const column = `[data-column="${CSS.escape(id)}"]`;
+        const size = `width: ${width}px; min-width: ${width}px; max-width: ${width}px;`;
+        return `.db-table button.db-cell${column} { ${size} } .db-table th${column} { min-width: ${width}px; } .db-table th${column} .db-heading-text { max-width: none; }`;
+      })
+      .join('\n');
+    if (rules === this.#rules) return;
+    this.#rules = rules;
+    // Adopted once a view first sets a width.
+    if (!document.adoptedStyleSheets.includes(this.#sheet)) {
+      document.adoptedStyleSheets = [
+        ...document.adoptedStyleSheets,
+        this.#sheet,
+      ];
+    }
+    this.#sheet.replaceSync(rules);
   }
 
   /** Keeps the tab stop on a row and column still there, or the nearest. */

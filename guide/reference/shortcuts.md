@@ -187,7 +187,18 @@ In a [database's table](/use/databases#from-the-keyboard):
 | Ctrl+Enter          | Open the row beside the table as a page                       |
 | Delete or Backspace | Clear the cell; Undo in the notice puts it back               |
 | Shift+F10 or Menu   | Open the column's menu: rename, change the type, move, delete |
+| F                   | Open the view's filters                                       |
 | Esc                 | Close the row beside the table, then leave the table          |
+
+On a [view's tab](/use/databases#views):
+
+| Keys                            | What it does                   |
+| ------------------------------- | ------------------------------ |
+| ← → Home End                    | Move between the views         |
+| F2                              | Rename the view                |
+| Shift+F10 or Menu               | Open the view's menu           |
+| Ctrl+Shift+Page Up or Page Down | Move the view left or right    |
+| Alt+↑ Alt+↓                     | Move a sort up or down in Sort |
 
 ## Database row properties
 

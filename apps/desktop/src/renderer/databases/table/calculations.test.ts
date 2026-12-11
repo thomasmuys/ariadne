@@ -3,8 +3,8 @@ import type { DatabaseRow } from '@ariadne/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   chosenFor,
+  forgetCalculations,
   readCalculations,
-  writeCalculations,
 } from './calculations.ts';
 import { footerText } from './table-footer.ts';
 
@@ -29,15 +29,21 @@ const row = (minutes?: number): DatabaseRow => ({
 });
 
 describe('column calculations', () => {
-  it('keeps each database’s choices, dropping only what this build doesn’t know', () => {
-    writeCalculations(localStorage, 'db1', new Map([['p1', 'sum']]));
-    const stored = JSON.parse(localStorage.getItem(KEY)!);
-    stored.db1.title = 'from a newer build';
-    localStorage.setItem(KEY, JSON.stringify(stored));
+  it('reads each database’s old choices, dropping only what this build doesn’t know', () => {
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({
+        db1: { p1: 'sum', title: 'from a newer build' },
+        db2: { p1: 'count' },
+      }),
+    );
     expect([...readCalculations(localStorage, 'db1')]).toEqual([['p1', 'sum']]);
-    expect(readCalculations(localStorage, 'db2').size).toBe(0);
-    localStorage.setItem(KEY, '{not json');
+    expect(readCalculations(localStorage, 'db3').size).toBe(0);
+    forgetCalculations(localStorage, 'db1');
     expect(readCalculations(localStorage, 'db1').size).toBe(0);
+    expect(readCalculations(localStorage, 'db2').size).toBe(1);
+    localStorage.setItem(KEY, '{not json');
+    expect(readCalculations(localStorage, 'db2').size).toBe(0);
   });
 
   it('shows a calculation only where the column’s type has it', () => {

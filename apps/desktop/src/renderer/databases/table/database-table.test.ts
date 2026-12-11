@@ -1,217 +1,16 @@
 // @vitest-environment happy-dom
-import type {
-  DatabaseRow,
-  HostEvent,
-  Page,
-  Property,
-  PropertyValue,
-} from '@ariadne/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createCommandRegistry } from '../../commands/registry.ts';
-import type { NoticeAction } from '../../notice.ts';
-import type { Shell } from '../../shell.ts';
-import { createDatabasePage } from '../database-page.ts';
-
-const DB = '00000000-0000-4000-8000-000000000001';
-const SOUP = '00000000-0000-4000-8000-000000000002';
-const STEW = '00000000-0000-4000-8000-000000000003';
-const NEW = '00000000-0000-4000-8000-000000000004';
-const uuid = (n: number) =>
-  `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const STAGE = uuid(1);
-const MINUTES = uuid(2);
-const TRIED = uuid(3);
-const COOKING = uuid(10);
-
-const property = (
-  id: string,
-  name: string,
-  type: Property['type'],
-  options: Property['options'] = {},
-): Property => ({ id, databaseId: DB, name, type, options });
-
-const page = (id: string, title: string, more: Partial<Page> = {}): Page => ({
-  id,
-  parentId: null,
-  title,
-  icon: '',
-  position: 0,
-  isTemplate: false,
-  isDatabase: false,
-  projectId: null,
-  updatedAt: '2026-12-11T00:00:00.000Z',
-  ...more,
-});
-
-const row = (id: string, values: DatabaseRow['values']): DatabaseRow => ({
-  id,
-  title: '',
-  values,
-  createdAt: '2026-12-11T00:00:00.000Z',
-  updatedAt: '2026-12-11T00:00:00.000Z',
-  createdBy: 'user',
-  editedBy: 'user',
-});
-
-type Handler = (params: Record<string, unknown>) => unknown;
-
-/**
- * A window showing the Recipes database (Soup, Stew), and a host that keeps
- * its properties and values and answers at once, or when `hold` says.
- */
-function setup() {
-  document.body.innerHTML = `
-    <article id="page">
-      <button id="page-database" aria-pressed="true">Database</button>
-      <textarea id="page-title"></textarea>
-      <section id="row-properties" hidden></section>
-      <section id="database-table" hidden></section>
-    </article>
-    <aside id="row-peek" hidden></aside>
-    <p id="notice"></p>`;
-  const properties: Property[] = [
-    property(STAGE, 'Stage', 'select', {
-      choices: [{ id: COOKING, name: 'Cooking', color: 'blue' }],
-    }),
-    property(MINUTES, 'Minutes', 'number'),
-    property(TRIED, 'Tried', 'checkbox'),
-  ];
-  const values = new Map<string, DatabaseRow['values']>([
-    [SOUP, { [STAGE]: COOKING, [MINUTES]: 25 }],
-    [STEW, { [MINUTES]: 90 }],
-  ]);
-  const listeners: ((event: HostEvent) => void)[] = [];
-  const calls: { method: string; params: Record<string, unknown> }[] = [];
-  const notices: { text: string; action?: NoticeAction | undefined }[] = [];
-  const opened: string[] = [];
-  const errors: unknown[] = [];
-  const rowOf = (id: string) => ({ ...row(id, { ...values.get(id) }) });
-  const handlers: Record<string, Handler> = {
-    'databases.table': () => ({
-      properties: structuredClone(properties),
-      rows: [...values.keys()].map(rowOf),
-    }),
-    'databases.rows': ({ ids }) =>
-      (ids as string[]).filter((id) => values.has(id)).map(rowOf),
-    'databases.row': () => null,
-    'databases.setValue': ({ rowId, propertyId, value }) => {
-      const own = values.get(rowId as string) ?? {};
-      if (value === null) delete own[propertyId as string];
-      else own[propertyId as string] = value as PropertyValue;
-      values.set(rowId as string, own);
-      return { ...rowOf(rowId as string), databaseId: DB, properties };
-    },
-    'pages.create': ({ parentId }) => {
-      values.set(NEW, {});
-      return page(NEW, '', { parentId: parentId as string, position: 2 });
-    },
-    'pages.delete': ({ id }) => {
-      values.delete(id as string);
-      shell.pages = shell.pages.filter((p) => p.id !== id);
-      return { deleted: [id] };
-    },
-    'pages.untrash': () => ({ restored: [] }),
-  };
-  /** Answers waiting for `release`, by method, while held. */
-  const held: Record<string, (() => void)[]> = {};
-  const shell = {
-    api: {
-      call: (method: string, params: Record<string, unknown>) => {
-        calls.push({ method, params });
-        const answer = () => handlers[method]?.(params) ?? null;
-        if (!held[method]) return Promise.resolve(answer());
-        return new Promise((resolve) =>
-          held[method]!.push(() => resolve(answer())),
-        );
-      },
-      onHostEvent: (listener: (event: HostEvent) => void) => {
-        listeners.push(listener);
-        return () => {};
-      },
-      openWebLink: () => Promise.resolve(),
-    },
-    commands: createCommandRegistry(() => {}),
-    connected: true,
-    run: (work: Promise<unknown>) =>
-      void work.catch((error: unknown) => errors.push(error)),
-    showError: (error: unknown) => errors.push(error),
-    showNotice: (text: string, action?: NoticeAction) =>
-      notices.push({ text, action }),
-    pages: [
-      page(DB, 'Recipes', { isDatabase: true }),
-      page(STEW, 'Stew', { parentId: DB, position: 1 }),
-      page(SOUP, 'Soup', { parentId: DB, position: 0, icon: '🍲' }),
-    ],
-    pendingRenames: new Map<string, string>(),
-    unsaved: [],
-    dropSession: () => {},
-    current: {
-      id: DB,
-      editor: { commands: { focus: () => opened.push('editor') } },
-    },
-    renderTree: () => database.render(),
-    saveAll: () => Promise.resolve(true),
-    refresh: () => {
-      database.render();
-      return Promise.resolve();
-    },
-    openPage: (id: string) => {
-      opened.push(id);
-      return Promise.resolve();
-    },
-  };
-  const database = createDatabasePage(shell as unknown as Shell);
-  database.setConnected(true);
-  shell.renderTree();
-  const section = document.querySelector<HTMLElement>('#database-table')!;
-  const settle = () => new Promise((resolve) => setTimeout(resolve));
-  const cell = (rowId: string, column: string) =>
-    section.querySelector<HTMLButtonElement>(
-      `tr[data-id="${rowId}"] .db-cell[data-column="${column}"]`,
-    )!;
-  const key = (target: Element, name: string, more: KeyboardEventInit = {}) =>
-    target.dispatchEvent(
-      new KeyboardEvent('keydown', { key: name, bubbles: true, ...more }),
-    );
-  return {
-    shell,
-    database,
-    section,
-    calls,
-    notices,
-    opened,
-    errors,
-    values,
-    properties,
-    settle,
-    cell,
-    key,
-    hold: (method: string) => (held[method] = []),
-    release: (method: string) => {
-      for (const answer of held[method] ?? []) answer();
-      delete held[method];
-    },
-    emit: (rows: string[] | null) => {
-      for (const listener of listeners) {
-        listener({
-          type: 'event',
-          event: 'databases.changed',
-          data: { databaseId: DB, rows },
-        });
-      }
-    },
-    titles: () =>
-      [...section.querySelectorAll('tbody .db-title')].map(
-        (b) => b.textContent,
-      ),
-    headings: () =>
-      [...section.querySelectorAll('thead th')].map((th) => th.textContent),
-    label: (rowId: string, column: string) =>
-      cell(rowId, column).getAttribute('aria-label'),
-    can: (id: string) =>
-      shell.commands.list().some((command) => command.id === id),
-  };
-}
+import {
+  COOKING,
+  DB,
+  MINUTES,
+  NEW,
+  setup,
+  SOUP,
+  STAGE,
+  STEW,
+  TRIED,
+} from './table-test-setup.ts';
 
 afterEach(() => {
   localStorage.clear();
@@ -424,9 +223,10 @@ describe('database table', () => {
     item.click();
     await t.settle();
     expect(sum.textContent).toBe('Sum 115');
-    expect(localStorage.getItem('ariadne.databaseCalculations')).toContain(
-      'sum',
-    );
+    // The view keeps it.
+    expect(t.views.list()[0]?.settings.calculations).toEqual({
+      [MINUTES]: 'sum',
+    });
     // A change elsewhere totals again.
     t.values.set(STEW, { [MINUTES]: 10 });
     t.emit([STEW]);

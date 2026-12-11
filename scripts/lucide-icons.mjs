@@ -34,6 +34,7 @@ const ICONS = [
   ['repeat', 'repeat', 'A task that repeats.'],
   ['filter', 'list-filter', 'Filter a list.'],
   ['display', 'sliders-horizontal', 'How a list is shown.'],
+  ['sort', 'arrow-up-down', 'Sort a list.'],
   ['search', 'search', 'Search (the title bar).'],
   ['menu', 'menu', "The title bar's menu."],
   ['star', 'star', 'A favourite or bookmark (filled when on).'],

@@ -44,6 +44,8 @@ export interface PropertyMenuOptions {
   setFormat(options: NumberOptions): Promise<void>;
   duplicate(): void;
   move(step: -1 | 1): void;
+  /** Hides the property in a view (a table's column); left out elsewhere. */
+  hide?: () => void;
   remove(): void;
   /** The menu is done: close it, the keyboard back on the value. */
   done(): void;
@@ -328,6 +330,7 @@ function actionList(options: PropertyMenuOptions): {
       () => options.move(1),
       options.canMoveDown ? undefined : 'It is last already.',
     ),
+    ...(options.hide ? [item('Hide in view', options.hide)] : []),
     remove,
   );
   return {

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { Page } from '@ariadne/contracts';
+import { DEFAULT_VIEW_SETTINGS, type Page } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import { createCommandRegistry } from '../commands/registry.ts';
 import type { NoticeAction } from '../notice.ts';
@@ -47,6 +47,17 @@ function setup() {
           return Promise.resolve({ properties: [], rows: [] });
         }
         if (method === 'databases.rows') return Promise.resolve([]);
+        if (method === 'databases.views') {
+          const databaseId = params.databaseId as string;
+          return Promise.resolve([
+            {
+              id: '20000000-0000-4000-8000-000000000001',
+              databaseId,
+              name: 'Table',
+              settings: DEFAULT_VIEW_SETTINGS,
+            },
+          ]);
+        }
         if (method === 'pages.setDatabase') {
           const id = params.id as string;
           const stored = shell.pages.find((p) => p.id === id)!;

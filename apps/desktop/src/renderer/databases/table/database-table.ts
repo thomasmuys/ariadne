@@ -1,27 +1,35 @@
 import {
   DATABASE_FULL_TEXT,
   MAX_DATABASE_PROPERTIES,
+  DEFAULT_VIEW_SETTINGS,
   TITLE_FIELD,
   type Calculation,
+  type DatabaseRow,
+  type DatabaseViewSettings,
   type Page,
   type Property,
   type RowProperties,
 } from '@ariadne/contracts';
+import { el } from '../../dom.ts';
 import type { Shell } from '../../shell.ts';
 import { didAction } from '../../tips/actions.ts';
 import { clearWithUndo } from '../property-block.ts';
 import { createEditors, type Editors } from '../property-editors.ts';
 import { editInPlace, type TextEdit } from '../property-line.ts';
 import { rowsOf } from '../rows.ts';
+import { DatabaseViews } from '../views/database-views.ts';
+import { shownRows } from '../views/shown-rows.ts';
 import {
-  readCalculations,
-  writeCalculations,
-  type ColumnCalculations,
-} from './calculations.ts';
+  shownProperties,
+  withColumnAt,
+  withHidden,
+  withWidth,
+} from '../views/view-columns.ts';
+import { ViewToolbar } from '../views/view-toolbar.ts';
 import { createColumnMenus, type ColumnMenus } from './column-menu.ts';
 import { renameRow, trashRow } from './row-actions.ts';
 import { createRowPeek, type RowPeek } from './row-peek.ts';
-import { TableGrid, type CellRef } from './table-grid.ts';
+import { TableGrid, type CellRef, type GridModel } from './table-grid.ts';
 import type { TableKeyAction } from './table-keys.ts';
 import { TableRows } from './table-rows.ts';
 
@@ -44,8 +52,6 @@ export interface DatabaseTableOptions {
   /** Takes the keyboard when Escape leaves the table. */
   onLeave(): void;
 }
-
-const STORAGE = () => window.localStorage;
 
 /** The title, edited in its cell as a text property would be. */
 const TITLE: Property = {
@@ -73,7 +79,16 @@ export class DatabaseTable {
   #active = false;
   /** A redraw waited for a field, menu or popover on a cell. */
   #held = false;
-  #calculations: ColumnCalculations = new Map();
+  #views: DatabaseViews;
+  #toolbar: ViewToolbar;
+  /** Words the search narrows the rows to. */
+  #search = '';
+  /**
+   * Rows changed or added here since the view's filter, sorts or search
+   * last changed: they stay in sight, so nothing vanishes under the user.
+   */
+  #pinned = new Set<string>();
+  #pinnedFor = '';
   /** The row an editor opened on. */
   #editingRow: string | undefined;
   #titleEdit: TextEdit | undefined;
@@ -90,15 +105,36 @@ export class DatabaseTable {
       showError,
       changed: () => this.#draw(),
     });
+    this.#views = new DatabaseViews({
+      api: shell.api,
+      storage: window.localStorage,
+      notify: (text, action) => shell.showNotice(text, action),
+      showError,
+      changed: () => this.#draw(),
+    });
+    this.#toolbar = new ViewToolbar({
+      views: this.#views,
+      properties: () => this.#rows.properties(),
+      connected: () => this.#connected,
+      searched: (words) => {
+        this.#search = words;
+        this.#draw();
+      },
+      run: (work) => shell.run(work),
+    });
     this.#editors = this.#makeEditors();
     this.#columns = this.#makeColumnMenus();
-    this.#grid = new TableGrid(options.root, {
+    const gridRoot = el('div', { className: 'db-grid' });
+    options.root.replaceChildren(this.#toolbar.element, gridRoot);
+    this.#grid = new TableGrid(gridRoot, {
       act: (row, column, action) => this.#act(row, column, action),
       headerMenu: (id) => this.#columns.open(id),
       addProperty: (anchor) => this.#addProperty(anchor),
       newRow: () => options.newRow(),
       calculate: (column, calculation) => this.#choose(column, calculation),
       focused: (row) => this.#followPeek(row),
+      resize: (id, width) => this.changeView((s) => withWidth(s, id, width)),
+      moveColumn: (id, to) => this.#moveColumn(id, to),
     });
     this.#peek = createRowPeek({
       root: options.peekRoot,
@@ -118,13 +154,14 @@ export class DatabaseTable {
 
   /** Shows `database`'s rows, or hides the table (undefined). */
   show(next: Page | undefined): void {
-    if (next?.id !== this.#database?.id) this.#leave(next);
+    if (next?.id !== this.#database?.id) this.#leave();
     // Turned back into a page: the keyboard goes to the page's text.
     if (!next && this.#options.root.contains(document.activeElement)) {
       this.#options.onLeave();
     }
     this.#database = next;
     this.#options.root.hidden = !next;
+    this.#views.show(next?.id);
     this.#rows.show(next, this.#shell.pages);
     const peeked = this.#peek.rowId;
     const page = peeked === undefined ? undefined : this.#pageOf(peeked);
@@ -143,7 +180,10 @@ export class DatabaseTable {
     this.#peek.setConnected(connected);
     this.#draw();
     // Changes sent while the host was away are lost: read them again.
-    if (connected) this.#rows.reload();
+    if (connected) {
+      this.#rows.reload();
+      void this.#views.load();
+    }
   }
 
   get showing(): boolean {
@@ -159,6 +199,46 @@ export class DatabaseTable {
     return this.#peek.rowId !== undefined;
   }
 
+  /** The database's views, for the commands on them. */
+  get views(): DatabaseViews {
+    return this.#views;
+  }
+
+  get toolbar(): ViewToolbar {
+    return this.#toolbar;
+  }
+
+  /** Changes the view shown's settings, if the host is there. */
+  changeView(
+    change: (settings: DatabaseViewSettings) => DatabaseViewSettings,
+  ): void {
+    if (this.#connected) this.#views.change(change);
+  }
+
+  /** The properties the view shows, in its order. */
+  shownProperties(): Property[] {
+    const settings = this.#views.current()?.settings;
+    const all = this.#rows.properties();
+    return settings ? shownProperties(all, settings) : [...all];
+  }
+
+  /** Makes the focused column `step` pixels wider (or narrower). */
+  resizeFocusedColumn(step: number): void {
+    const column = this.focused?.column;
+    const now = column && this.#grid.columnWidth(column);
+    if (!column || !now) return;
+    this.changeView((s) =>
+      withWidth(s, column, (s.widths[column] ?? now) + step),
+    );
+  }
+
+  /** Moves the focused column one place left or right in the view. */
+  moveFocusedColumn(step: -1 | 1): void {
+    const column = this.focused?.column;
+    const at = this.shownProperties().findIndex((p) => p.id === column);
+    if (column && at >= 0) this.#moveColumn(column, at + step);
+  }
+
   /** Runs `action` on the focused cell. */
   act(action: TableKeyAction): void {
     const cell = this.focused;
@@ -169,7 +249,7 @@ export class DatabaseTable {
   moveRow(step: -1 | 1): void {
     const cell = this.focused;
     if (!cell) return;
-    const shown = this.#rows.rows();
+    const shown = this.#shownRows();
     const at = shown.findIndex((row) => row.id === cell.row);
     const to = shown[Math.max(0, Math.min(at + step, shown.length - 1))];
     if (to) this.#grid.focus(to.id, cell.column);
@@ -182,7 +262,7 @@ export class DatabaseTable {
   deleteRow(): void {
     const cell = this.focused;
     if (!cell || !this.#connected) return;
-    const shown = this.#rows.rows();
+    const shown = this.#shownRows();
     const at = shown.findIndex((row) => row.id === cell.row);
     // The keyboard goes on to the row that takes its place.
     const next = shown[at + 1] ?? shown[at - 1];
@@ -206,7 +286,9 @@ export class DatabaseTable {
 
   /** Puts the keyboard on row `id`'s title, or the first row's. */
   focus(id?: string): void {
-    const row = id ?? this.#rows.rows()[0]?.id;
+    // A row just added stays in sight whatever the filter says.
+    if (id) this.#pin(id);
+    const row = id ?? this.#shownRows()[0]?.id;
     if (row) this.#grid.focus(row, TITLE_FIELD);
     else this.#grid.newRowButton.focus();
   }
@@ -216,6 +298,7 @@ export class DatabaseTable {
     this.#editors.close();
     this.#titleEdit?.end(true);
     this.#columns.close();
+    this.#toolbar.close();
     this.#peek.close();
   }
 
@@ -236,12 +319,45 @@ export class DatabaseTable {
     return this.#shell.pages.find((page) => page.id === id);
   }
 
-  /** Leaves the database shown for `next`, keeping what was typed. */
-  #leave(next: Page | undefined): void {
+  /** Leaves the database shown, keeping what was typed. */
+  #leave(): void {
     this.#closeAll();
-    this.#calculations = next
-      ? readCalculations(STORAGE(), next.id)
-      : new Map();
+    this.#search = '';
+    this.#toolbar.clearSearch();
+    this.#pinned.clear();
+  }
+
+  #pin(id: string): void {
+    this.#pinned.add(id);
+  }
+
+  /** The rows the view shows, in its order: filtered, sorted, searched. */
+  #shownRows(): readonly DatabaseRow[] {
+    const settings = this.#views.current()?.settings;
+    const rows = this.#rows.rows();
+    if (!settings) return rows;
+    const key = JSON.stringify([
+      this.#views.current()?.id,
+      settings.filter,
+      settings.sorts,
+      this.#search,
+    ]);
+    // A new filter, sort or search shows every row as it says.
+    if (key !== this.#pinnedFor) {
+      this.#pinnedFor = key;
+      this.#pinned.clear();
+    }
+    return shownRows({
+      properties: this.#rows.properties(),
+      rows,
+      settings,
+      search: this.#search,
+      pinned: this.#pinned,
+    });
+  }
+
+  #moveColumn(id: string, to: number): void {
+    this.changeView((s) => withColumnAt(s, this.#rows.properties(), id, to));
   }
 
   #draw(): void {
@@ -253,18 +369,34 @@ export class DatabaseTable {
       return;
     }
     this.#held = false;
-    const pages = rowsOf(database.id, this.#shell.pages);
-    this.#grid.draw({
-      properties: this.#rows.properties(),
-      rows: this.#rows.rows(),
+    this.#toolbar.draw();
+    const properties = this.shownProperties();
+    this.#grid.draw(this.#gridModel(database.id, properties));
+    this.#revealColumn(properties);
+  }
+
+  #gridModel(databaseId: string, properties: readonly Property[]): GridModel {
+    const pages = rowsOf(databaseId, this.#shell.pages);
+    const settings = this.#views.current()?.settings ?? DEFAULT_VIEW_SETTINGS;
+    const rows = this.#shownRows();
+    return {
+      properties,
+      rows,
       icons: new Map(pages.map((page) => [page.id, page.icon])),
-      calculations: this.#calculations,
+      calculations: new Map(Object.entries(settings.calculations)),
+      widths: settings.widths,
+      wrap: settings.wrap,
+      narrowed: rows.length < this.#rows.rows().length,
       connected: this.#connected,
-      loaded: this.#rows.loaded,
-    });
+      loaded: this.#rows.loaded && this.#views.loaded,
+    };
+  }
+
+  /** Moves the keys to the column a new property made, once it shows. */
+  #revealColumn(properties: readonly Property[]): void {
     const reveal = this.#reveal;
     const row = this.#grid.roving?.row;
-    if (reveal && row && this.#rows.properties().some((p) => p.id === reveal)) {
+    if (reveal && row && properties.some((p) => p.id === reveal)) {
       this.#reveal = undefined;
       this.#grid.focus(row, reveal);
     }
@@ -294,6 +426,8 @@ export class DatabaseTable {
         return this.#edit(rowId, property);
       case 'move':
         return this.#grid.focus(rowId, column);
+      case 'filter':
+        return this.#toolbar.open('filter');
     }
   }
 
@@ -309,7 +443,10 @@ export class DatabaseTable {
 
   #clear(rowId: string, property: Property): void {
     clearWithUndo(property, this.#rows.row(rowId), rowId, {
-      store: (p, value, forRow) => this.#rows.store(forRow, p, value),
+      store: (p, value, forRow) => {
+        this.#pin(forRow);
+        this.#rows.store(forRow, p, value);
+      },
       notify: (text, undo) => this.#shell.showNotice(text, undo),
     });
   }
@@ -317,6 +454,7 @@ export class DatabaseTable {
   #renameInCell(rowId: string): void {
     const cell = this.#grid.cell(rowId, TITLE_FIELD);
     if (!cell) return;
+    this.#pin(rowId);
     const titleOf = () => this.#pageOf(rowId)?.title;
     this.#titleEdit = editInPlace({
       cell,
@@ -365,14 +503,12 @@ export class DatabaseTable {
   }
 
   #choose(column: string, calculation: Calculation | undefined): void {
-    const database = this.#database;
-    if (!database) return;
-    const next = new Map(this.#calculations);
-    if (calculation) next.set(column, calculation);
-    else next.delete(column);
-    this.#calculations = next;
-    writeCalculations(STORAGE(), database.id, next);
-    this.#draw();
+    this.changeView((settings) => {
+      const calculations = { ...settings.calculations };
+      if (calculation) calculations[column] = calculation;
+      else delete calculations[column];
+      return { ...settings, calculations };
+    });
   }
 
   /** The property block's editors, on the cell of the row being edited. */
@@ -404,8 +540,10 @@ export class DatabaseTable {
         const at = row();
         return at === undefined ? undefined : this.#grid.cell(at, id);
       },
-      store: (property, value, forRow) =>
-        this.#rows.store(forRow, property, value),
+      store: (property, value, forRow) => {
+        this.#pin(forRow);
+        this.#rows.store(forRow, property, value);
+      },
       added: (property, focus) => {
         this.#rows.added(property);
         if (focus) this.#reveal = property.id;
@@ -421,8 +559,13 @@ export class DatabaseTable {
       api: shell.api,
       notify: (text, action) => shell.showNotice(text, action),
       showError: (error) => shell.showError(error),
-      properties: () => this.#rows.properties(),
+      properties: () => this.shownProperties(),
       heading: (id) => this.#grid.heading(id),
+      move: (id, step) => {
+        const at = this.shownProperties().findIndex((p) => p.id === id);
+        if (at >= 0) this.#moveColumn(id, at + step);
+      },
+      hide: (id) => this.changeView((s) => withHidden(s, id, true)),
       reveal: (id) => {
         this.#reveal = id;
       },

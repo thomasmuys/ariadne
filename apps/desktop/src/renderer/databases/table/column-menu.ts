@@ -11,16 +11,21 @@ import { createPropertyMenu } from '../property-menu.ts';
 
 /*
  * A table column's menu (#996): the property block's own menu (#934) under
- * the column's heading, to rename, retype, duplicate, move left or right
- * and delete the property, each with Undo in the notice bar.
+ * the column's heading, to rename, retype, duplicate and delete the
+ * property, each with Undo in the notice bar, and to move it left or right
+ * or hide it in the view shown (#997).
  */
 
 export interface ColumnMenusOptions {
   api: Pick<AriadneBridge, 'call'>;
   notify: ShowNotice;
   showError(error: unknown): void;
-  /** The database's properties, in order. */
+  /** The properties the view shows, in its order. */
   properties(): readonly Property[];
+  /** Moves column `id` one place left or right in the view. */
+  move(id: string, step: -1 | 1): void;
+  /** Hides column `id` in the view. */
+  hide(id: string): void;
   /** Property `id`'s heading button, if drawn. */
   heading(id: string): HTMLButtonElement | undefined;
   /** Gives property `id`'s column the keyboard once it shows. */
@@ -45,18 +50,6 @@ export function createColumnMenus(options: ColumnMenusOptions): ColumnMenus {
     showError,
     reveal: options.reveal,
   });
-
-  function move(property: Property, step: -1 | 1): void {
-    const at = options.properties().findIndex((p) => p.id === property.id);
-    if (at < 0) return;
-    options.reveal(property.id);
-    api
-      .call('databases.moveProperty', {
-        propertyId: property.id,
-        to: at + step,
-      })
-      .catch(showError);
-  }
 
   function open(id: string): void {
     const all = options.properties();
@@ -90,7 +83,12 @@ export function createColumnMenus(options: ColumnMenusOptions): ColumnMenus {
       },
       move(step) {
         done();
-        move(named, step);
+        options.reveal(named.id);
+        options.move(named.id, step);
+      },
+      hide() {
+        done();
+        options.hide(named.id);
       },
       remove() {
         done();
