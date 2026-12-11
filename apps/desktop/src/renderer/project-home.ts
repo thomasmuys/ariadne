@@ -1,5 +1,6 @@
 import {
   isArchived,
+  localDay,
   type Page,
   type Project,
   type Task,
@@ -11,6 +12,12 @@ import {
   createFileBrowser,
   type FileBrowserOptions,
 } from './project-files/file-browser.ts';
+import {
+  createActivityFeed,
+  type ActivityFeed,
+} from './project-progress/activity-feed.ts';
+import { projectProgress } from './project-progress/progress.ts';
+import { progressSection } from './project-progress/progress-section.ts';
 import { createRunLinks, type RunLinks } from './runs/run-links.ts';
 import { createViewHead } from './view-head.ts';
 import {
@@ -62,6 +69,8 @@ export interface ProjectHomeOptions {
   runs?: ProjectHomeRuns;
   /** Left out, the home offers no Improve Ariadne. */
   improve?: ProjectHomeImprove;
+  /** Reads the project's activity; left out, the home has no Activity. */
+  activity?: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
   onError: (error: unknown) => void;
 }
 
@@ -71,8 +80,10 @@ export interface ProjectHome {
   readonly visible: boolean;
   /** Redraws with the current data, once no button is being pressed. */
   render(): void;
-  /** After a reconnect: loads the runs again, if they show. */
+  /** After a reconnect: loads the runs and the activity again, if they show. */
   catchUp(): Promise<void>;
+  /** Moves the keyboard to the Activity section, if the home has one. */
+  focusActivity(): void;
 }
 
 const STATUS_LABEL: Record<Task['status'], string> = {
@@ -117,8 +128,17 @@ export function createProjectHome({
   editProjects,
   runs,
   improve,
+  activity,
   onError,
 }: ProjectHomeOptions): ProjectHome {
+  const feed: ActivityFeed | undefined = activity
+    ? createActivityFeed({
+        api: activity,
+        openPage,
+        openTask,
+        ...(runs ? { openRun: (id: string) => runs.open(id) } : {}),
+      })
+    : undefined;
   const runLinks: RunLinks | undefined = runs
     ? createRunLinks({
         api: runs.api,
@@ -319,7 +339,16 @@ export function createProjectHome({
     identity.hidden = !who || !hasIdentities();
     identity.textContent = who ? `Works as ${who.name}` : '';
     identity.title = 'Change it in the project’s settings';
+    const today = localDay();
     body.replaceChildren(
+      progressSection({
+        progress: tasksReady()
+          ? projectProgress(tasks(), p.id, today)
+          : undefined,
+        today,
+        openTask,
+      }),
+      ...(feed ? [feed.element] : []),
       pagesSection(p.id),
       tasksSection(p.id),
       ...(runs ? [runsSection(p)] : []),
@@ -328,6 +357,7 @@ export function createProjectHome({
     fileBrowser.update(p);
     // A failed load shows nothing new; a reconnect loads again.
     void runLinks?.show({ projectId: p.id }).catch(() => {});
+    feed?.show(p.id);
     if (focus) {
       const again = body.querySelector<HTMLElement>(
         `[data-focus-key="${CSS.escape(focus)}"]`,
@@ -352,13 +382,18 @@ export function createProjectHome({
       pressing = false;
       renderLater = false;
       void runLinks?.show(undefined);
+      feed?.show(undefined);
     },
     get visible() {
       return !root.hidden;
     },
     render,
     async catchUp() {
-      if (!root.hidden) await runLinks?.refresh();
+      if (root.hidden) return;
+      await Promise.all([runLinks?.refresh(), feed?.refresh()]);
+    },
+    focusActivity() {
+      feed?.heading.focus();
     },
   };
 }

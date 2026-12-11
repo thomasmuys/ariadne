@@ -30,6 +30,8 @@ import {
   registerProjectTools,
 } from './mcp-projects.ts';
 import { registerTrashTools } from './mcp-trash.ts';
+import { registerActivityTools } from './project-activity/mcp.ts';
+import type { ProjectActivity } from './project-activity/store.ts';
 import {
   registerProjectFileTools,
   type ProjectTextSearch,
@@ -69,6 +71,8 @@ export interface McpOptions {
   comments?: CommentStore;
   /** Projects; agents get project tools and can scope to one when given. */
   projects?: ProjectStore;
+  /** What happened in each project; agents get a tool to read it when given. */
+  activity?: ProjectActivity;
   /** Search by meaning, when the host has a model. */
   semantic?: MeaningSearch | undefined;
   /** The token, or a function that reads it once the port is bound. */
@@ -160,6 +164,8 @@ export interface WorkspaceTools {
   diagnostics?: DiagnosticsLog | undefined;
   /** Search inside projects' linked folders, for agents and the chat. */
   projectFiles?: ProjectTextSearch | undefined;
+  /** What happened in each project, for agents and the chat. */
+  activity?: ProjectActivity | undefined;
   /** Search over agent runs. Only agents get it for now. */
   runSearch?: RunFinder | undefined;
   /** The user's calendars, for the events Upcoming lists. */
@@ -175,6 +181,7 @@ export function workspaceServer({
   semantic,
   comments,
   projects,
+  activity,
   around,
   conversationTitle,
   mailSubject,
@@ -558,6 +565,7 @@ export function workspaceServer({
   });
   if (comments) registerCommentTools(server, comments, pages);
   if (projects) registerProjectTools(server, projects, pages, tasks);
+  if (activity) registerActivityTools(server, activity, projects);
   if (projectFiles) registerProjectFileTools(server, projects, projectFiles);
   if (browser) registerBrowserTools(server, browser, browserProfile);
   if (artifacts) registerArtifactTools(server, artifacts);

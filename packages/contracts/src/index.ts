@@ -30,6 +30,10 @@ import { listChange } from './list-changes.ts';
 import { Page, PageId, PageMethods } from './pages.ts';
 import { SampleEvents, SampleMethods } from './sample.ts';
 import { SearchMethods } from './search.ts';
+import {
+  ProjectActivityEvents,
+  ProjectActivityMethods,
+} from './project-activity.ts';
 import { ProjectEvents, ProjectMethods } from './projects.ts';
 import { RewriteEvents, RewriteMethods } from './rewrite.ts';
 import { PromptEvents, PromptMethods } from './prompts.ts';
@@ -91,6 +95,7 @@ export * from './models.ts';
 export * from './pages.ts';
 export * from './search.ts';
 export * from './search-scope.ts';
+export * from './project-activity.ts';
 export * from './projects.ts';
 export * from './rewrite.ts';
 export * from './prompts.ts';
@@ -283,6 +288,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   ...TimeEvents,
   ...SavedViewEvents,
   ...ProjectEvents,
+  ...ProjectActivityEvents,
   ...SampleEvents,
   ...ShortcutEvents,
   ...CommentEvents,
@@ -326,6 +332,7 @@ export const RpcMethods = {
   ...TimeMethods,
   ...DailyMethods,
   ...ProjectMethods,
+  ...ProjectActivityMethods,
   ...SampleMethods,
   ...CaptureMethods,
   ...ShortcutMethods,
