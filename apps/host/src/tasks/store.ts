@@ -38,10 +38,17 @@ import {
 import { SprintStore } from './sprints.ts';
 import { CustomFieldStore } from './custom-fields.ts';
 import { TaskTrash } from './trash.ts';
+import { TaskActivityLog } from './activity/log.ts';
+import { insideOf, labelled, reachOfFields } from './activity/reach.ts';
 import { TaskSearch, type TaskSearchScope } from './search.ts';
 import { writeValues } from './store/field-values.ts';
 import { replaceLinks, setBlock } from './store/blocks.ts';
 import { taskListChanges } from './store/changes.ts';
+import {
+  loadDescription,
+  mergeDescription,
+  withDoc,
+} from './store/description.ts';
 import { loadAround, loadTasks } from './store/load.ts';
 import { openRepeating, repeatFinished } from './store/repeat.ts';
 import { hasDueReminders, takeDueReminders } from './store/reminders.ts';
@@ -122,6 +129,8 @@ export class TaskStore {
   readonly fields: CustomFieldStore;
   /** Deleted tasks, until restored or deleted for good. */
   readonly trash: TaskTrash;
+  /** What happened to each task, and who did it. */
+  readonly activity: TaskActivityLog;
   #search: TaskSearch;
   /** Which tasks each list change touched, for `tasks.changed`. */
   readonly changes: ListChanges<Task>;
@@ -130,9 +139,10 @@ export class TaskStore {
     this.#db = db;
     this.changes = taskListChanges(db);
     const changed = (origin: unknown) => this.#emit({ kind: 'list', origin });
-    this.sprints = new SprintStore(db, changed);
-    this.fields = new CustomFieldStore(db, changed);
-    this.trash = new TaskTrash(db, changed);
+    this.activity = new TaskActivityLog(db);
+    this.sprints = new SprintStore(db, changed, this.activity);
+    this.fields = new CustomFieldStore(db, changed, this.activity);
+    this.trash = new TaskTrash(db, changed, this.activity);
     this.#search = new TaskSearch(db);
   }
 
@@ -148,10 +158,15 @@ export class TaskStore {
   /**
    * Runs `work` and sends the changes it makes only once it returns, so
    * listeners never hear of changes an outer transaction rolls back. Repeated
-   * list changes are sent once.
+   * list changes are sent once. Its changes to a task make one activity
+   * entry.
    */
   hold<T>(work: () => T): T {
     if (this.#held) return work();
+    return this.activity.action(() => this.#holdEvents(work));
+  }
+
+  #holdEvents<T>(work: () => T): T {
     const held: TaskChange[] = [];
     this.#held = held;
     let result: T;
@@ -250,6 +265,7 @@ export class TaskStore {
   setFields(id: string, fields: TaskFields, origin?: unknown): Task {
     const task = this.#db.transaction((tx) => {
       const before = requireTask(tx, id);
+      const watched = this.activity.watch(tx, reachOfFields(tx, id, fields));
       const placement = placementChange(tx, before, fields);
       const set: Partial<TaskRow> = {
         ...placement,
@@ -289,6 +305,7 @@ export class TaskStore {
         .set({ ...set, updatedAt: now() })
         .where(eq(tasks.id, id))
         .run();
+      this.activity.record(tx, watched, origin);
       return this.#toTask(requireTask(tx, id), tx);
     });
     if (!task) return this.get(id);
@@ -308,7 +325,9 @@ export class TaskStore {
     const changed = this.#db.transaction((tx) => {
       requireTask(tx, link.blockerId);
       requireTask(tx, link.blockedId);
+      const watched = this.activity.watch(tx, Object.values(link));
       if (!setBlock(tx, link, blocks)) return false;
+      this.activity.record(tx, watched, origin);
       tx.update(tasks)
         .set({ updatedAt: now() })
         .where(eq(tasks.id, link.blockedId))
@@ -359,11 +378,15 @@ export class TaskStore {
 
   /** Deletes a label; the tasks that carried it lose it. */
   deleteLabel(id: string, origin?: unknown): string {
-    const deleted = this.#db
-      .delete(taskLabels)
-      .where(eq(taskLabels.id, id))
-      .returning({ id: taskLabels.id })
-      .get();
+    const deleted = this.#db.transaction((tx) =>
+      this.activity.around(tx, labelled(tx, id), origin, () =>
+        tx
+          .delete(taskLabels)
+          .where(eq(taskLabels.id, id))
+          .returning({ id: taskLabels.id })
+          .get(),
+      ),
+    );
     if (!deleted) throw new TaskError('Label not found');
     this.#emit({ kind: 'list', origin });
     return id;
@@ -409,6 +432,7 @@ export class TaskStore {
           state: Buffer.from(Y.encodeStateAsUpdate(new Y.Doc())),
         })
         .run();
+      this.activity.created(tx, [id], origin);
       return toTask(row);
     });
     this.#emit({ kind: 'list', origin });
@@ -441,15 +465,15 @@ export class TaskStore {
   }
 
   rename(id: string, title: string, origin?: unknown): Task {
-    // `all()`, not `get()`: Drizzle types `get()` after `returning()` as
-    // always finding a row, so the check below would look unnecessary.
-    const [row] = this.#db
-      .update(tasks)
-      .set({ title, updatedAt: now() })
-      .where(eq(tasks.id, id))
-      .returning()
-      .all();
-    if (!row) throw new TaskError('Task not found');
+    const row = this.#db.transaction((tx) => {
+      const watched = this.activity.watch(tx, [requireTask(tx, id).id]);
+      tx.update(tasks)
+        .set({ title, updatedAt: now() })
+        .where(eq(tasks.id, id))
+        .run();
+      this.activity.record(tx, watched, origin);
+      return requireTask(tx, id);
+    });
     this.#emit({ kind: 'list', origin });
     return this.#toTask(row);
   }
@@ -465,11 +489,15 @@ export class TaskStore {
     const changed = this.#db.transaction((tx) => {
       const repeating =
         to.status === 'done' ? openRepeating(tx) : new Set<string>();
+      const inside = to.subtasks === 'done' ? insideOf(tx, id) : [];
+      const watched = this.activity.watch(tx, [id, ...inside]);
       const moved = leaveClosedSprints(tx, moveTask(tx, id, to));
-      return loadTasks(
-        tx,
-        repeatFinished(tx, moved, { repeating, today: localDay() }),
-      );
+      const { rows, copiedFrom } = repeatFinished(tx, moved, {
+        repeating,
+        today: localDay(),
+      });
+      this.activity.recordMove(tx, watched, copiedFrom, origin);
+      return loadTasks(tx, rows);
     });
     // Dropping a task back where it was changes nothing to tell anyone.
     if (changed.length > 0) this.#emit({ kind: 'list', origin });
@@ -504,6 +532,7 @@ export class TaskStore {
       requireTask(tx, id);
       // The description goes with it (foreign key cascade).
       tx.delete(tasks).where(eq(tasks.id, id)).run();
+      this.activity.forget(tx, [id]);
     });
     this.#emit({ kind: 'list', origin });
     return id;
@@ -511,24 +540,12 @@ export class TaskStore {
 
   /** The description's merged Yjs state. */
   load(id: string): Uint8Array {
-    const doc = this.#db
-      .select({ state: taskDocs.state })
-      .from(taskDocs)
-      .where(eq(taskDocs.taskId, id))
-      .get();
-    if (!doc) throw new TaskError('Task not found');
-    return new Uint8Array(doc.state);
+    return loadDescription(this.#db, id);
   }
 
   /** Reads the description through `read`, on a document thrown away after. */
   readDescription<T>(id: string, read: (doc: Y.Doc) => T): T {
-    const doc = new Y.Doc();
-    try {
-      Y.applyUpdate(doc, this.load(id));
-      return read(doc);
-    } finally {
-      doc.destroy();
-    }
+    return withDoc(this.load(id), read);
   }
 
   /** Changes the description with `edit` and stores what it changed. */
@@ -537,45 +554,19 @@ export class TaskStore {
     edit: (doc: Y.Doc) => void,
     origin?: unknown,
   ): void {
-    const doc = new Y.Doc();
-    try {
-      Y.applyUpdate(doc, this.load(id));
+    const update = withDoc(this.load(id), (doc) => {
       const before = Y.encodeStateVector(doc);
       edit(doc);
-      this.applyUpdate(id, Y.encodeStateAsUpdate(doc, before), origin);
-    } finally {
-      doc.destroy();
-    }
+      return Y.encodeStateAsUpdate(doc, before);
+    });
+    this.applyUpdate(id, update, origin);
   }
 
   /** Merges an update from an editor into the stored description. */
   applyUpdate(id: string, update: Uint8Array, origin?: unknown): string {
-    const updatedAt = this.#db.transaction((tx) => {
-      const stored = tx
-        .select({ state: taskDocs.state })
-        .from(taskDocs)
-        .where(eq(taskDocs.taskId, id))
-        .get();
-      if (!stored) throw new TaskError('Task not found');
-      const doc = new Y.Doc();
-      try {
-        Y.applyUpdate(doc, new Uint8Array(stored.state));
-        try {
-          Y.applyUpdate(doc, update);
-        } catch {
-          throw new TaskError('Not a valid Yjs update');
-        }
-        const updatedAt = now();
-        tx.update(taskDocs)
-          .set({ state: Buffer.from(Y.encodeStateAsUpdate(doc)) })
-          .where(eq(taskDocs.taskId, id))
-          .run();
-        tx.update(tasks).set({ updatedAt }).where(eq(tasks.id, id)).run();
-        return updatedAt;
-      } finally {
-        doc.destroy();
-      }
-    });
+    const updatedAt = this.#db.transaction((tx) =>
+      mergeDescription(tx, id, update),
+    );
     this.#emit({ kind: 'description', id, update, origin });
     return updatedAt;
   }
@@ -589,12 +580,17 @@ export class TaskStore {
    * caller's transaction.
    */
   releaseProject(projectId: string, tx: Tx, origin?: unknown): void {
-    const released = tx
-      .update(tasks)
+    const inProject = eq(tasks.projectId, projectId);
+    const ids = tx.select({ id: tasks.id }).from(tasks).where(inProject).all();
+    const watched = this.activity.watch(
+      tx,
+      ids.map((row) => row.id),
+    );
+    tx.update(tasks)
       .set({ projectId: null, updatedAt: now() })
-      .where(eq(tasks.projectId, projectId))
-      .returning({ id: tasks.id })
-      .all();
-    if (released.length > 0) this.#emit({ kind: 'list', origin });
+      .where(inProject)
+      .run();
+    this.activity.record(tx, watched, origin);
+    if (ids.length > 0) this.#emit({ kind: 'list', origin });
   }
 }

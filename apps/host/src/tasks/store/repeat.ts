@@ -23,26 +23,33 @@ export function openRepeating(tx: Tx): Set<string> {
  * (`repeating`) and is now done, at the end of To do, due on the repeat's
  * next day after `today`. The copy takes the repeat over, so finishing,
  * reopening and finishing the old one again makes no second copy. Returns
- * `moved` with those tasks' repeat gone, then the copies.
+ * `moved` with those tasks' repeat gone, then the copies, and which task
+ * each copy repeats.
  */
 export function repeatFinished(
   tx: Tx,
   moved: readonly TaskRow[],
   { repeating, today }: { repeating: ReadonlySet<string>; today: string },
-): TaskRow[] {
+): { rows: TaskRow[]; copiedFrom: Map<string, string> } {
+  const copiedFrom = new Map<string, string>();
   const finished = moved.filter(
     (row) => row.status === 'done' && repeating.has(row.id),
   );
-  if (finished.length === 0) return [...moved];
-  const copies = finished.flatMap((row) => copyOf(tx, row, today) ?? []);
+  if (finished.length === 0) return { rows: [...moved], copiedFrom };
+  const copies = finished.flatMap((row) => {
+    const copy = copyOf(tx, row, today);
+    if (copy) copiedFrom.set(copy.id, row.id);
+    return copy ?? [];
+  });
   const ids = finished.map((row) => row.id);
   tx.update(tasks).set({ repeat: null }).where(inArray(tasks.id, ids)).run();
-  return [
+  const rows = [
     ...moved.map((row) =>
       ids.includes(row.id) ? { ...row, repeat: null } : row,
     ),
     ...copies,
   ];
+  return { rows, copiedFrom };
 }
 
 /**

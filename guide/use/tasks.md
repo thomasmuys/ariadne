@@ -94,6 +94,16 @@ In an open task, **Start timer** starts counting; the window title shows the run
 
 When a project has a linked Git folder, commits whose message mentions a task's key (`Fix the jump T-3`) show under **Code** on that task, with their short hash, author and time. With the [GitHub CLI](https://cli.github.com/) signed in (`gh auth login`), pull requests whose title has the key show there too.
 
+## Activity
+
+![An open task's Activity: an agent's four changes in one entry, then your priority change and the task's creation](/shots/task-activity.png)
+
+At the bottom of an open task, **Activity** lists what happened to it, newest first: when it was made, renamed or moved, and each change to its priority, due date, project, sprint, labels, type, parent, blocking links, repeat and custom fields, with who did it and when. **You** are you, **The assistant** is the chat, and an agent run shows its agent's name, such as **Claude Code**; click the name to open the run. Hover a time to see the exact date.
+
+One action makes one entry, however many fields it changed: a change to several tasks at once, an undo, a restore from the trash and a repeating task's next copy each add one line per task. When you finish a repeating task, its activity names the next copy, and the copy's names the task it repeats. Changes from your other windows, the assistant and agents show up while the task is open. The latest 50 entries load first; scroll down, or press **Show older activity**, for the rest.
+
+Agents and the assistant can read a task's activity too, with the `read_task_activity` tool. Tasks keep their activity from this version on; older changes aren't listed.
+
 ## Agent runs on a task
 
 Under **Agent runs** in an open task, **Start run…** starts an agent with the task's title and description as its prompt. See [Agent runs](/use/agent-runs).

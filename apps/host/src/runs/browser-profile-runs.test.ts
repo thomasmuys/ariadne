@@ -64,7 +64,10 @@ describe('runs’ agents browse in their identity’s profile', () => {
         headers: { Authorization: expect.stringMatching(/^Bearer .{43}$/) },
       },
     });
-    expect(caller).toEqual({ browserProfile: 'p-work' });
+    expect(caller).toEqual({
+      actor: { kind: 'agent', name: 'Claude Code', runId: run.id },
+      browserProfile: 'p-work',
+    });
     // The agent exited: its key no longer opens anything.
     const server = claude.calls[0]!.mcpServers!['ariadne'] as {
       headers: Record<string, string>;
@@ -72,9 +75,16 @@ describe('runs’ agents browse in their identity’s profile', () => {
     expect(keys.find(bearer(server.headers['Authorization']))).toBeUndefined();
   });
 
-  it('leaves a run whose identity names no profile to the user’s own setup', async () => {
+  it('gives a run whose identity names no profile a key that names the run', async () => {
     projects.update(projectId, { identityId: null });
-    const claude = fakeClaude(() => [assistant({ type: 'text', text: 'Ok.' })]);
+    let caller: unknown;
+    const claude = fakeClaude(function* (_text, options) {
+      const server = options.mcpServers?.['ariadne'] as {
+        headers: Record<string, string>;
+      };
+      caller = keys.find(bearer(server.headers['Authorization']));
+      yield assistant({ type: 'text', text: 'Ok.' });
+    });
     const runs = create(claude, { agentKeys: keys });
     const run = await runs.start({
       projectId,
@@ -82,7 +92,10 @@ describe('runs’ agents browse in their identity’s profile', () => {
       permissionMode: 'acceptEdits',
     });
     await settled(runs, run.id);
-    expect(claude.calls[0]?.mcpServers).toBeUndefined();
+    // Its tabs open as Settings says; its changes name it.
+    expect(caller).toEqual({
+      actor: { kind: 'agent', name: 'Claude Code', runId: run.id },
+    });
   });
 
   it('lays the server over a Codex run’s own config', async () => {
@@ -125,7 +138,10 @@ describe('runs’ agents browse in their identity’s profile', () => {
       keys.find(bearer(server.http_headers['Authorization'])),
     ).toBeUndefined();
     // Live while the agent worked, gone once it exited.
-    expect(caller).toEqual({ browserProfile: 'p-work' });
+    expect(caller).toEqual({
+      actor: { kind: 'agent', name: 'Codex', runId: run.id },
+      browserProfile: 'p-work',
+    });
   });
 
   it('hands an ACP agent the server in its new session', async () => {

@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
-import { AGENT_ORIGIN } from './origins.ts';
+import { ActorOrigin, AGENT_ORIGIN, isAutomated } from './origins.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { fromMarkdown } from './markdown/parse.ts';
 import { startMcp, type RunningMcp } from './mcp.ts';
@@ -101,6 +101,7 @@ describe('MCP server', () => {
       'page_links',
       'read_page',
       'read_task',
+      'read_task_activity',
       'rename_page',
       'replace_in_page',
       'search_pages',
@@ -290,7 +291,8 @@ describe('MCP server', () => {
       position: STEP,
     });
     // The app hears about it as an agent's change.
-    expect(changes).toEqual([['list', AGENT_ORIGIN]]);
+    expect(changes).toEqual([['list', expect.any(ActorOrigin)]]);
+    expect(isAutomated((changes[0] as unknown[])[1])).toBe(true);
     expect((await call('list_tasks')).text).not.toContain('T-2');
   });
 

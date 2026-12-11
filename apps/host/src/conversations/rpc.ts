@@ -63,6 +63,7 @@ export function conversationFeature(
         mailSubject: (messageId) => mail.subjectOf(messageId),
         projectFiles,
         around,
+        actor: { kind: 'assistant' },
       }),
     ai,
     tracker,

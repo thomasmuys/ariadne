@@ -166,6 +166,11 @@ function taskHandlers<C>({
       ),
     }),
     'tasks.mentions': ({ id }) => pages.taskMentions(id),
+    'tasks.activity': ({ taskId, before, limit }) =>
+      tasks.activity.list(taskId, {
+        ...(before === undefined ? {} : { before }),
+        ...(limit === undefined ? {} : { limit }),
+      }),
     'tasks.markdown': ({ id }) => ({
       markdown: storedMarkdown(tasks.load(id), { pages, tasks }),
     }),

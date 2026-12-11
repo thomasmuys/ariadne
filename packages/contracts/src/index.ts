@@ -34,6 +34,7 @@ import { SavedViewEvents, SavedViewMethods } from './saved-views.ts';
 import { ScheduleEvents, ScheduleMethods } from './schedules.ts';
 import { ShortcutEvents, ShortcutMethods } from './shortcuts.ts';
 import { SprintMethods } from './sprints.ts';
+import { TaskActivityMethods } from './task-activity.ts';
 import { TaskBulkMethods } from './task-bulk.ts';
 import { TaskTrashMethods } from './task-trash.ts';
 import { TaskEvents, TaskMethods } from './tasks.ts';
@@ -83,6 +84,8 @@ export * from './schedules.ts';
 export * from './shortcuts.ts';
 export * from './sprints.ts';
 export * from './tasks.ts';
+export * from './task-activity.ts';
+export * from './task-activity-text.ts';
 export * from './task-blocks.ts';
 export * from './task-bulk.ts';
 export * from './task-trash.ts';
@@ -284,6 +287,7 @@ export const RpcMethods = {
   ...SearchMethods,
   ...TaskMethods,
   ...TaskBulkMethods,
+  ...TaskActivityMethods,
   ...TaskTrashMethods,
   ...SprintMethods,
   ...CustomFieldMethods,

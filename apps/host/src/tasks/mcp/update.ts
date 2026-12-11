@@ -6,7 +6,6 @@ import {
   type Task,
 } from '@ariadne/contracts';
 import { z } from 'zod';
-import { AGENT_ORIGIN } from '../../origins.ts';
 import type { TaskStore } from '../store.ts';
 import {
   BlockRefsArg,
@@ -60,9 +59,14 @@ export type TaskUpdate = z.infer<z.ZodObject<typeof UpdateInput>>;
 
 /**
  * Applies an agent's update as separate store changes (fields, title, place),
- * each told to the app, and says what changed.
+ * told to the app and noted in the task's activity as one, as `origin`, and
+ * says what changed.
  */
-export function updateTask(tasks: TaskStore, args: TaskUpdate): ToolResult {
+export function updateTask(
+  tasks: TaskStore,
+  args: TaskUpdate,
+  origin: unknown,
+): ToolResult {
   const { task: ref, ...changes } = args;
   if (Object.values(changes).every((value) => value === undefined)) {
     return failure(
@@ -70,16 +74,21 @@ export function updateTask(tasks: TaskStore, args: TaskUpdate): ToolResult {
     );
   }
   const task = tasks.find(ref);
-  const done = [
-    ...setFields(tasks, task, args),
-    ...rename(tasks, task, args.title),
-    ...move(tasks, task, args),
-  ];
+  const done = tasks.hold(() => [
+    ...setFields(tasks, task, args, origin),
+    ...rename(tasks, task, args.title, origin),
+    ...move(tasks, task, args, origin),
+  ]);
   if (done.length === 0) return text(`${task.key} is unchanged.`);
   return text(`${task.key} ${done.join(' and ')}.`);
 }
 
-function setFields(tasks: TaskStore, task: Task, args: TaskUpdate): string[] {
+function setFields(
+  tasks: TaskStore,
+  task: Task,
+  args: TaskUpdate,
+  origin: unknown,
+): string[] {
   const { parent } = args;
   const parentId =
     parent === undefined || parent === null ? parent : tasks.find(parent).id;
@@ -90,7 +99,7 @@ function setFields(tasks: TaskStore, task: Task, args: TaskUpdate): string[] {
     fieldValues: args.fields && fieldValuesByName(tasks, task, args.fields),
     priority: args.priority,
     dueDate: args.due_date,
-    labels: args.labels && tasks.labelIds(args.labels, AGENT_ORIGIN),
+    labels: args.labels && tasks.labelIds(args.labels, origin),
     kind: args.kind,
     parentId,
     blockedBy: ids(args.blocked_by),
@@ -100,7 +109,7 @@ function setFields(tasks: TaskStore, task: Task, args: TaskUpdate): string[] {
   if (Object.values(fields).every((value) => value === undefined)) return [];
   const before = fieldsText(task, taskNames(tasks));
   const linksBefore = blocksText(task, tasks.list());
-  const updated = tasks.setFields(task.id, fields, AGENT_ORIGIN);
+  const updated = tasks.setFields(task.id, fields, origin);
   const after = fieldsText(updated, taskNames(tasks));
   const linksAfter = blocksText(updated, tasks.list());
   const done: string[] = [];
@@ -134,9 +143,10 @@ function rename(
   tasks: TaskStore,
   task: Task,
   title: string | undefined,
+  origin: unknown,
 ): string[] {
   if (title === undefined || title === task.title) return [];
-  tasks.rename(task.id, title, AGENT_ORIGIN);
+  tasks.rename(task.id, title, origin);
   return [`renamed to “${title}”`];
 }
 
@@ -144,6 +154,7 @@ function move(
   tasks: TaskStore,
   task: Task,
   { status, index, subtasks }: TaskUpdate,
+  origin: unknown,
 ): string[] {
   const target = status ?? task.status;
   // Open tasks inside one that is about to be finished.
@@ -158,7 +169,7 @@ function move(
   const moved = tasks.move(
     task.id,
     { status: target, index, subtasks },
-    AGENT_ORIGIN,
+    origin,
   );
   if (moved.length === 0) return [];
   const keys = open.map((t) => t.key).join(', ');

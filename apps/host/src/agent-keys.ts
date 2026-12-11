@@ -1,17 +1,20 @@
+import type { TaskActor } from '@ariadne/contracts';
 import { createHostToken, tokensMatch } from './token.ts';
 
 /**
  * Keys that let one run reach Ariadne's MCP server as itself. The user's
  * own agents use the token in `mcp-token` and get the workspace as it is;
- * a run whose identity names a browser profile gets a key of its own, so
- * the tabs its agent opens use that profile. A key lives in memory only,
+ * every run gets a key of its own, so what its agent changes names the run
+ * and the tabs it opens use its identity's browser profile. A key lives in memory only,
  * for as long as the run's agent process, and is never stored.
  */
 
 /** What the MCP server knows about whoever calls it with a run's key. */
 export interface AgentCaller {
-  /** The browser profile its tabs open in. */
-  browserProfile: string;
+  /** The run, as task activity names it. */
+  actor: TaskActor;
+  /** The browser profile its tabs open in; Settings' when left out. */
+  browserProfile?: string | undefined;
 }
 
 /** Ariadne's MCP server as one run reaches it. */

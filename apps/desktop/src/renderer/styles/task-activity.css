@@ -1,0 +1,93 @@
+/* An open task's activity: who changed what, newest first. */
+.task-activity {
+  margin-top: var(--space-5);
+}
+
+.task-activity[hidden],
+.task-activity [hidden] {
+  display: none;
+}
+
+.task-detail .task-activity h2 {
+  margin: 0 0 var(--space-2);
+}
+
+.task-activity-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A line down the left joins the entries, with a dot for each. */
+.task-activity-entry {
+  position: relative;
+  padding: var(--space-1) 0 var(--space-2) var(--space-4);
+  border-left: 1px solid var(--border);
+  margin-left: var(--space-1);
+}
+
+.task-activity-entry::before {
+  position: absolute;
+  top: calc(var(--space-1) + 0.45em);
+  left: -4px;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-full);
+  background: var(--field-border);
+  content: '';
+}
+
+.task-activity-entry[data-kind='created']::before {
+  background: var(--accent);
+}
+
+.task-activity-entry[data-kind='trashed']::before {
+  background: var(--danger);
+}
+
+.task-activity-line {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.task-activity-actor {
+  font-weight: 600;
+}
+
+/* An agent run's name opens the run, like the run links above. */
+button.task-activity-actor {
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.task-activity-actor:hover {
+  text-decoration: underline;
+}
+
+.task-activity-time {
+  margin-left: var(--space-2);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.task-activity-details {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-4);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.task-activity .task-activity-status {
+  margin: var(--space-2) 0 0;
+}
+
+.task-activity-older {
+  margin-top: var(--space-2);
+}

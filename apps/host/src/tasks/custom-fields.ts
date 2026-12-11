@@ -8,6 +8,8 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { WorkspaceDb } from '../db/index.ts';
 import { customFields, taskFieldValues } from '../db/custom-fields-schema.ts';
+import type { TaskActivityLog } from './activity/log.ts';
+import { withField } from './activity/reach.ts';
 import { requireField, toField } from './store/field-values.ts';
 import { foldName } from './store/labels.ts';
 import { requireProject } from './store/queries.ts';
@@ -38,9 +40,16 @@ export class CustomFieldStore {
   #db: WorkspaceDb;
   #changed: (origin: unknown) => void;
 
-  constructor(db: WorkspaceDb, changed: (origin: unknown) => void) {
+  #activity: TaskActivityLog;
+
+  constructor(
+    db: WorkspaceDb,
+    changed: (origin: unknown) => void,
+    activity: TaskActivityLog,
+  ) {
     this.#db = db;
     this.#changed = changed;
+    this.#activity = activity;
   }
 
   /** Every field, by project, in each project's order; or only `projectId`'s. */
@@ -105,17 +114,22 @@ export class CustomFieldStore {
       const kept = new Set(choices.map((choice) => choice.id));
       const gone = before.choices.filter((choice) => !kept.has(choice.id));
       if (gone.length > 0) {
-        tx.delete(taskFieldValues)
-          .where(
-            and(
-              eq(taskFieldValues.fieldId, id),
-              inArray(
-                taskFieldValues.value,
-                gone.map((choice) => choice.id),
-              ),
-            ),
-          )
-          .run();
+        const lost = and(
+          eq(taskFieldValues.fieldId, id),
+          inArray(
+            taskFieldValues.value,
+            gone.map((choice) => choice.id),
+          ),
+        );
+        const holders = tx
+          .select({ id: taskFieldValues.taskId })
+          .from(taskFieldValues)
+          .where(lost)
+          .all()
+          .map((row) => row.id);
+        this.#activity.around(tx, holders, origin, () =>
+          tx.delete(taskFieldValues).where(lost).run(),
+        );
       }
       tx.update(customFields)
         .set({ name, choices })
@@ -131,7 +145,9 @@ export class CustomFieldStore {
   delete(id: string, origin?: unknown): string {
     this.#db.transaction((tx) => {
       requireField(tx, id);
-      tx.delete(customFields).where(eq(customFields.id, id)).run();
+      this.#activity.around(tx, withField(tx, id), origin, () =>
+        tx.delete(customFields).where(eq(customFields.id, id)).run(),
+      );
     });
     this.#changed(origin);
     return id;

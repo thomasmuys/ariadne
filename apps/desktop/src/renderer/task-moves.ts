@@ -5,13 +5,10 @@ import {
   type SubtasksOnDone,
   type Task,
   type TaskStatus,
+  TASK_STATUS_LABELS,
 } from '@ariadne/contracts';
 
-export const STATUS_LABELS: Record<TaskStatus, string> = {
-  todo: 'To do',
-  doing: 'Doing',
-  done: 'Done',
-};
+export const STATUS_LABELS = TASK_STATUS_LABELS;
 
 /** Board order, as the host lists tasks: by status, then position. */
 export function boardOrder(a: Task, b: Task): number {

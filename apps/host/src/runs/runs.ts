@@ -52,8 +52,9 @@ import type { Harness } from './harness/harness.ts';
 import { checkFolder, folderFor } from './folders/folders.ts';
 import { Sessions } from './session/session.ts';
 import type { Runs } from './tracker.ts';
-import type { AgentEndpoint, AgentKeys } from '../agent-keys.ts';
+import type { AgentKeys } from '../agent-keys.ts';
 import type { IdentityStore } from '../identities/store.ts';
+import { runKey } from './run-key.ts';
 import {
   gitAsEnv,
   gitAsOf,
@@ -208,7 +209,9 @@ export class AgentRuns {
       onEnd: () => this.#queue.pump(),
       envOf: (row) => this.#envOf(row),
       namesIdentities: () => this.#identities.setup().identities.length > 1,
-      mcpOf: (row) => this.#mcpOf(row.identityId),
+      mcpOf: (row) =>
+        this.#agentKeys &&
+        runKey({ keys: this.#agentKeys, identities: this.#identities }, row),
     });
     this.#queue = new RunQueue({
       db,
@@ -557,20 +560,6 @@ export class AgentRuns {
     return (
       connection && { ...this.#gitEnvOf(readGitAs(row.gitAs)), ...connection }
     );
-  }
-
-  /**
-   * A key of the run's own to Ariadne's MCP server when its identity names
-   * a browser profile, so the tabs its agent opens use it. The identity is
-   * read at each start of the agent: a change applies from the next reply.
-   */
-  #mcpOf(identityId: string | null): AgentEndpoint | undefined {
-    if (!this.#agentKeys || identityId === null) return undefined;
-    if (!this.#identities.has(identityId)) return undefined;
-    const profile = this.#identities.resolve(identityId).browserProfile;
-    return profile === null
-      ? undefined
-      : this.#agentKeys.issue({ browserProfile: profile });
   }
 
   /** What a run's identity sets over Git and `gh`'s environment. */
