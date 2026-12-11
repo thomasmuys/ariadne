@@ -1,6 +1,6 @@
 import {
-  RUN_HARNESSES,
   totalTokens,
+  usageToolName,
   UsageTool,
   type UsageCost,
   type UsageRange,
@@ -40,22 +40,19 @@ const RANGE_WORDS: Record<UsageRange, string> = {
 };
 
 /** What the empty state says when nothing was spent in `range`. */
-export function emptyText(range: UsageRange): string {
-  return `No AI work ${RANGE_WORDS[range]}. Agent runs and chats count here as they work.`;
+export function emptyText(range: UsageRange, filtered = false): string {
+  return filtered
+    ? `No AI work ${RANGE_WORDS[range]} for these filters.`
+    : `No AI work ${RANGE_WORDS[range]}. Agent runs and chats count here as they work.`;
 }
 
 /**
  * Each tool's colour role, by its place in the list of tools: a tool keeps
  * its colour whichever others show.
  */
-const TOOL_COLORS = Object.fromEntries(
+export const TOOL_COLORS = Object.fromEntries(
   UsageTool.options.map((tool, at) => [tool, `chart-${at + 1}`]),
 ) as Record<UsageTool, string>;
-
-/** A tool as the app names it: Claude Code, Codex, Local model. */
-function toolName(tool: UsageTool): string {
-  return tool === 'local' ? 'Local model' : RUN_HARNESSES[tool].name;
-}
 
 const shortCount = new Intl.NumberFormat('en', {
   notation: 'compact',
@@ -67,16 +64,16 @@ export function tokensShort(count: number): string {
   return shortCount.format(count);
 }
 
-const percent = new Intl.NumberFormat('en', {
+export const percent = new Intl.NumberFormat('en', {
   style: 'percent',
   maximumFractionDigits: 1,
 });
 
-const plural = (count: number, one: string) =>
+export const plural = (count: number, one: string) =>
   `${count.toLocaleString('en')} ${count === 1 ? one : `${one}s`}`;
 
 /** Dollars where any token had a price; else why there is no figure. */
-function costFigure(cost: UsageCost): string {
+export function costFigure(cost: UsageCost): string {
   if (cost.pricedTokens > 0 || cost.unpricedTokens + cost.localTokens === 0)
     return usd(cost.usd);
   return cost.unpricedTokens > 0 ? 'Unpriced' : 'Local';
@@ -138,6 +135,14 @@ const HOUR = new Intl.DateTimeFormat(undefined, {
   minute: '2-digit',
 });
 
+/** A bucket's day, or its day and hour: `Thu 10 Dec, 09:00`. */
+export function bucketLabel(start: string, hourly: boolean): string {
+  const date = new Date(start);
+  return hourly
+    ? `${DAY.format(date)}, ${HOUR.format(date)}`
+    : DAY.format(date);
+}
+
 /** What the cost leaves out: tokens without a price, and local models. */
 function costNote(cost: UsageCost): string {
   const parts: string[] = [];
@@ -172,7 +177,7 @@ function toolRows(summary: UsageSummary, tab: UsageTab): ToolRow[] {
           : `${usd(each.cost.usd)} at API prices`;
     return {
       tool: each.tool,
-      name: toolName(each.tool),
+      name: usageToolName(each.tool),
       color: TOOL_COLORS[each.tool],
       sessions: plural(each.sessions, 'session'),
       value: tab === 'cost' ? costFigure(each.cost) : tokensShort(tokens),
@@ -188,16 +193,14 @@ function chartData(summary: UsageSummary, tab: UsageTab): ChartData {
     summary.tools.some((each) => each.tool === tool),
   );
   const series: ChartSeries[] = tools.map((tool) => ({
-    label: toolName(tool),
+    label: usageToolName(tool),
     color: TOOL_COLORS[tool],
   }));
   const hourly = summary.range === '24h';
   const columns = summary.buckets.map((bucket) => {
     const start = new Date(bucket.start);
     return {
-      label: hourly
-        ? `${DAY.format(start)}, ${HOUR.format(start)}`
-        : DAY.format(start),
+      label: bucketLabel(bucket.start, hourly),
       tick: hourly ? HOUR.format(start) : SHORT_DAY.format(start),
       values: tools.map((tool) => {
         const spent = bucket.tools.find((each) => each.tool === tool);

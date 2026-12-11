@@ -88,7 +88,7 @@ describe('usage summary', () => {
     spend({ at: '2026-11-01T09:00:00.000Z', session: 's0', input: 99_000 });
     now = new Date('2026-12-11T10:20:00Z');
 
-    const week = usage.summary('7d');
+    const week = usage.summary({ range: '7d' });
     expect(week.tokens).toEqual({
       ...NO_TOKENS,
       input: 4000,
@@ -119,7 +119,7 @@ describe('usage summary', () => {
     spend({ at: '2026-12-09T23:30:00.000Z', input: 3000 });
     now = new Date('2026-12-11T10:20:00Z');
 
-    const { buckets } = usage.summary('7d');
+    const { buckets } = usage.summary({ range: '7d' });
     expect(buckets).toHaveLength(7);
     expect(buckets[0]?.start).toBe('2026-12-04T23:00:00.000Z');
     expect(buckets.at(-1)?.start).toBe('2026-12-10T23:00:00.000Z');
@@ -142,7 +142,7 @@ describe('usage summary', () => {
     spend({ at: '2026-12-10T18:25:00.000Z', input: 200 });
     now = new Date('2026-12-11T10:20:00Z');
 
-    const { buckets } = usage.summary('7d');
+    const { buckets } = usage.summary({ range: '7d' });
     expect(buckets.at(-1)).toEqual({
       start: '2026-12-10T18:15:00.000Z',
       end: '2026-12-11T18:15:00.000Z',
@@ -162,7 +162,7 @@ describe('usage summary', () => {
     spend({ at: '2026-12-10T10:14:00.000Z', input: 800 });
     now = new Date('2026-12-11T10:20:00Z');
 
-    const day = usage.summary('24h');
+    const day = usage.summary({ range: '24h' });
     expect(day.buckets).toHaveLength(25);
     expect(day.buckets[0]).toMatchObject({
       start: '2026-12-10T10:15:00.000Z',
@@ -191,7 +191,7 @@ describe('usage summary', () => {
     });
     now = new Date('2026-12-11T10:20:00Z');
 
-    const { cost, tools } = usage.summary('30d');
+    const { cost, tools } = usage.summary({ range: '30d' });
     expect(cost.usd).toBeCloseTo(0.5);
     expect(cost.pricedTokens).toBe(1000);
     expect(cost.unpricedTokens).toBe(700);
@@ -213,7 +213,7 @@ describe('usage summary', () => {
     });
     now = new Date('2026-12-11T10:20:00Z');
 
-    const week = usage.summary('7d');
+    const week = usage.summary({ range: '7d' });
     expect(week.cost.usd).toBe(0);
     expect(week.cost.unpricedTokens).toBe(2000);
     const bars = week.buckets.flatMap((bucket) => bucket.tools);
@@ -252,7 +252,7 @@ describe('usage summary', () => {
     turn('codex');
     turn('codex');
     now = new Date('2026-12-11T10:20:00Z');
-    const day = usage.summary('24h');
+    const day = usage.summary({ range: '24h' });
     expect(day.sessions).toBe(1);
     expect(day.tools.map((each) => [each.tool, each.sessions])).toEqual([
       ['claude', 1],

@@ -134,6 +134,7 @@ export * from './time.ts';
 export * from './usage.ts';
 export * from './usage-prices.ts';
 export * from './usage-summary.ts';
+export * from './usage-breakdown.ts';
 
 /** Version of the wire protocol between the host and its clients. */
 export const PROTOCOL_VERSION = 1;

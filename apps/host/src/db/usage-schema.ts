@@ -97,50 +97,79 @@ export const usagePrices = sqliteTable('usage_prices', {
 });
 
 /**
- * `usage_entries` summed per quarter of an hour, tool and model, so the
- * Usage view sums a few thousand rows over 90 days instead of every entry
- * (`usage/summary.ts`). Triggers on `usage_entries` keep it in step
- * (`usage_slices_add`, migration 0087): entries are only ever added,
- * never changed or replaced, and `at` is always as `toISOString` writes
- * it (UTC, with milliseconds), which the trigger cuts into quarters.
- * A quarter of an hour, since every time zone's midnight falls on one.
+ * The columns `usage_slices` and `usage_session_slices` sum, and what
+ * they are summed by besides the quarter: tool, model, project and
+ * account, so the Usage view filters and breaks down by any of them.
+ */
+const sliceColumns = () => ({
+  /** The quarter's start, as `toISOString` writes it. */
+  start: text('start').notNull(),
+  tool: text('tool', { enum: TOOLS }).notNull(),
+  /** As the tool names it; '' when it did not say. */
+  model: text('model').notNull(),
+  /** The project's id; '' for work outside a project. */
+  project: text('project').notNull().default(''),
+  /** The connection it signed in with (`ConnectionId`); '' when unknown. */
+  account: text('account').notNull().default(''),
+  input: integer('input').notNull().default(0),
+  cacheRead: integer('cache_read').notNull().default(0),
+  cacheWrite: integer('cache_write').notNull().default(0),
+  output: integer('output').notNull().default(0),
+  reasoning: integer('reasoning').notNull().default(0),
+  /** What the tools said their turns cost, where they said. */
+  costUsd: real('cost_usd'),
+  /** Turns that said what they cost. */
+  withCost: integer('with_cost').notNull().default(0),
+  turns: integer('turns').notNull().default(0),
+});
+
+/**
+ * `usage_entries` summed per quarter of an hour, tool, model, project and
+ * account, so the Usage view sums a few thousand rows over 90 days
+ * instead of every entry (`usage/summary.ts`). Triggers on
+ * `usage_entries` keep it in step (`usage_slices_add`, migration 0089):
+ * entries are only ever added, never changed or replaced, and `at` is
+ * always as `toISOString` writes it (UTC, with milliseconds), which the
+ * trigger cuts into quarters. A quarter of an hour, since every time
+ * zone's midnight falls on one. Rows keep the project's id after the
+ * project is deleted: the tokens were spent all the same.
  */
 export const usageSlices = sqliteTable(
   'usage_slices',
-  {
-    /** The quarter's start, as `toISOString` writes it. */
-    start: text('start').notNull(),
-    tool: text('tool', { enum: TOOLS }).notNull(),
-    /** As the tool names it; '' when it did not say. */
-    model: text('model').notNull(),
-    input: integer('input').notNull().default(0),
-    cacheRead: integer('cache_read').notNull().default(0),
-    cacheWrite: integer('cache_write').notNull().default(0),
-    output: integer('output').notNull().default(0),
-    reasoning: integer('reasoning').notNull().default(0),
-    /** What the tools said their turns cost, where they said. */
-    costUsd: real('cost_usd'),
-    /** Turns that said what they cost. */
-    withCost: integer('with_cost').notNull().default(0),
-    turns: integer('turns').notNull().default(0),
-  },
-  (table) => [primaryKey({ columns: [table.start, table.tool, table.model] })],
+  sliceColumns(),
+  (table) => [
+    primaryKey({
+      columns: [
+        table.start,
+        table.tool,
+        table.model,
+        table.project,
+        table.account,
+      ],
+    }),
+  ],
 );
 
 /**
- * Which sessions spent tokens in each quarter of an hour, so the Usage
- * view counts sessions without reading every entry. A session is a run, a
- * conversation, or else the tool's own session. Kept by the
- * `usage_slices_add` trigger too (migration 0087).
+ * The same sums per session too, so the Usage view counts sessions and
+ * finds the runs and chats that spent most without reading every entry. A
+ * session is a run (`run:<id>`), a conversation (`conversation:<id>`), or
+ * else the tool's own session (`session:<id>`). Kept by the
+ * `usage_slices_add` trigger too (migration 0089).
  */
 export const usageSessionSlices = sqliteTable(
   'usage_session_slices',
-  {
-    start: text('start').notNull(),
-    tool: text('tool', { enum: TOOLS }).notNull(),
-    session: text('session').notNull(),
-  },
+  { ...sliceColumns(), session: text('session').notNull() },
   (table) => [
-    primaryKey({ columns: [table.start, table.tool, table.session] }),
+    primaryKey({
+      columns: [
+        table.start,
+        table.tool,
+        table.session,
+        table.model,
+        table.project,
+        table.account,
+      ],
+    }),
   ],
 );

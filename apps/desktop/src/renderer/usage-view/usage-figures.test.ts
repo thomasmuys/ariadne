@@ -21,6 +21,9 @@ const tokens = (extra: Partial<UsageTokens>): UsageTokens => ({
 /** Two tools over two days, with numbers from the mockup's scale. */
 const SUMMARY: UsageSummary = {
   range: '7d',
+  filter: {},
+  breakdown: { by: 'model', rows: [] },
+  choices: { tools: [], projects: [], accounts: [] },
   tokens: tokens({
     input: 131_000_000,
     cacheRead: 4_520_000_000,
