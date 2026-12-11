@@ -8,12 +8,18 @@ import { locateInside, timed } from '../../project-files/inside.ts';
 import { filesOf } from '../../project-files/search.ts';
 import { IndexFile, type KnownFile } from './index-file.ts';
 import { readText } from './read-text.ts';
+import { UnlistedPaths } from './unlisted.ts';
 import { ChangeWatch, type ChangeBatch, type WatchFolder } from './watcher.ts';
 
 /** Files read between two rests. */
 const PAUSE_EVERY = 50;
 /** Longest a change waits for a burst to end before it is read. */
 const MAX_BATCH_WAIT_MS = 2000;
+/**
+ * How long a watched folder's last check serves searches: a safety net for
+ * changes a watch missed or new files in folders it stopped watching.
+ */
+const WATCHED_FRESH_MS = 10 * 60_000;
 
 /** Where a folder's index lives, and how its reads are paced. */
 export interface IndexedFolderOptions {
@@ -58,6 +64,7 @@ export class IndexedFolder {
   readonly #changes: ChangeWatch | undefined;
   /** Generated folders, from the markers the last listing held. */
   #generated = new GeneratedFolders();
+  readonly #unlisted = new UnlistedPaths();
   /** A whole check a watch asked for, waiting for `freshMs` to pass. */
   #checkLater: NodeJS.Timeout | undefined;
   #closed = false;
@@ -73,9 +80,7 @@ export class IndexedFolder {
           watch,
           quietMs,
           maxWaitMs: Math.max(quietMs, MAX_BATCH_WAIT_MS),
-          ignored: (within) =>
-            this.#generated.isGenerated(within) ||
-            this.#generated.holds(within),
+          ignored: (within) => this.#ignores(within),
           onBatch: (batch) => {
             void this.#after(() => this.#apply(batch));
           },
@@ -86,6 +91,31 @@ export class IndexedFolder {
   /** Whether changes on disk reach the index as they happen. */
   get watching(): boolean {
     return this.#changes?.watching ?? false;
+  }
+
+  /**
+   * Whether a search should check the folder again: after `freshMs` when
+   * changes are not watched, or the last check failed or never finished;
+   * otherwise only after `WATCHED_FRESH_MS`.
+   */
+  isStale(freshMs: number): boolean {
+    const age = this.#options.now() - this.checkedAt;
+    if (age >= Math.max(freshMs, WATCHED_FRESH_MS)) return true;
+    const trusted =
+      this.watching &&
+      this.#failed === undefined &&
+      !this.#closed &&
+      this.#index().complete;
+    return !trusted && age >= freshMs;
+  }
+
+  /** Whether a change at `within` can't matter to the index. */
+  #ignores(within: string): boolean {
+    return (
+      this.#generated.isGenerated(within) ||
+      this.#generated.holds(within) ||
+      this.#unlisted.drops(within)
+    );
   }
 
   /** Runs `task` after every check and batch before it. */
@@ -134,9 +164,12 @@ export class IndexedFolder {
       const index = this.#index();
       for (const within of paths) {
         if (this.#isClosed()) return;
+        // The rules may have changed since: the first listing ended.
+        if (this.#ignores(within)) continue;
         const known = index.knownFile(within);
-        if (known) await this.#update(real, within, known);
-        else wholeCheck ||= await this.#isNew(real, within, index);
+        if (!known)
+          wholeCheck = (await this.#isNew(real, within)) || wholeCheck;
+        else if (await this.#update(real, within, known)) await yieldTurn();
       }
     } catch (error) {
       console.error(`[folder-index] could not read changes in ${real}`, error);
@@ -146,21 +179,23 @@ export class IndexedFolder {
   }
 
   /**
-   * Whether a path the index doesn't know needs a whole check: it is there
-   * now (a new file, or a folder moved in), or a folder that went held
-   * known files.
+   * Whether a path the index doesn't know as a file needs a whole check: a
+   * folder that went held known files, and anything new on disk (a file, a
+   * folder moved in). A folder that holds known files is no news: Windows
+   * reports one when a file inside it changes, and that file has its own.
    */
-  async #isNew(
-    real: string,
-    within: string,
-    index: IndexFile,
-  ): Promise<boolean> {
+  async #isNew(real: string, within: string): Promise<boolean> {
+    const index = this.#index();
+    const info = await this.#info(real, within);
+    if (!info) return index.holdsUnder(within);
+    if (info.isDirectory() && index.holdsUnder(within)) return false;
+    this.#unlisted.saw(within);
+    return true;
+  }
+
+  #info(real: string, within: string) {
     const path = join(real, ...within.split('/'));
-    const there = await timed(lstat(path), path).then(
-      () => true,
-      () => false,
-    );
-    return there || index.holdsUnder(within);
+    return timed(lstat(path), path).catch(() => undefined);
   }
 
   /** A whole check, once `freshMs` passed since the last one started. */
@@ -243,7 +278,15 @@ export class IndexedFolder {
         if (++read % PAUSE_EVERY === 0) await sleep(this.#options.pauseMs);
       }
     }
-    if (!this.#isClosed()) index.markComplete();
+    if (this.#isClosed()) return;
+    index.markComplete();
+    await this.#unlisted.settle(
+      {
+        knows: (within) => index.knownFile(within) !== undefined,
+        holdsUnder: (within) => index.holdsUnder(within),
+      },
+      async (within) => (await this.#info(realFolder, within)) !== undefined,
+    );
   }
 
   /** Reads one file again if it changed; true when it was read. */

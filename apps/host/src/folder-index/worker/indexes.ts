@@ -159,9 +159,9 @@ export class FolderIndexes {
   }
 
   /**
-   * Lines inside the files of `folders` that hold `query`. Folders not
-   * watched whose last check is older than `freshMs` are checked again
-   * meanwhile; the answer never waits for that, and every line is read from disk now, so
+   * Lines inside the files of `folders` that hold `query`. Folders that are
+   * stale (see `IndexedFolder.isStale`) are checked again meanwhile; the
+   * answer never waits for that, and every line is read from disk now, so
    * a stale index can only cost a hit, never show one the file lost.
    */
   async search(
@@ -174,11 +174,7 @@ export class FolderIndexes {
       return found ? [found] : [];
     });
     for (const each of indexed) {
-      if (
-        !each.watching &&
-        this.#now() - each.checkedAt >= this.#settings.freshMs
-      )
-        this.#check(each);
+      if (each.isStale(this.#settings.freshMs)) this.#check(each);
     }
     const states = folders.map((folder) => this.#stateOf(folder));
     if ([...wanted].length < MIN_TEXT_QUERY)

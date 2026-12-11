@@ -198,7 +198,9 @@ describe('FolderIndex', () => {
 
   it('reads a file saved while it runs within 5 s, through the system’s own watch', async () => {
     await index.close();
-    // Never stale on its own, so only the watch can bring the change in.
+    // Never stale on its own, so only the watch can bring the change in. On
+    // Linux this is Node's watch per folder, which the app doesn't use there:
+    // it stands in for the native watch of Windows and macOS.
     index = new FolderIndex({
       folder: indexFolder,
       freshMs: 60_000,

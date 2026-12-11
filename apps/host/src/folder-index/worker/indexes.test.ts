@@ -6,6 +6,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { dirname, join, sep } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FolderIndexes } from './indexes.ts';
@@ -46,14 +47,37 @@ async function found(query: string): Promise<string[]> {
   return result.hits.map((hit) => `${hit.within}:${hit.line}`).sort();
 }
 
-/** Searches until `query` is found, for at most `ms`. */
-async function foundWithin(query: string, ms: number): Promise<string[]> {
-  const until = Date.now() + ms;
-  for (;;) {
-    const hits = await found(query);
-    if (hits.length > 0 || Date.now() > until) return hits;
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
+/** Searches until `query` gives `hits`, for at most 5 s. */
+async function findsWithin5s(query: string, hits: string[]): Promise<void> {
+  await vi.waitFor(
+    async () => {
+      expect(await found(query)).toEqual(hits);
+    },
+    { timeout: 5000, interval: 20 },
+  );
+}
+
+/** Files the index holds now. */
+async function indexed(): Promise<number> {
+  const [state] = (await indexes.search([linked], 'x')).folders;
+  return state?.state === 'ready' ? state.files : -1;
+}
+
+/** Waits for batches to be handed over and any whole check to end. */
+async function quietDown(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  await indexes.settled();
+}
+
+/** Watching, and a whole check as soon as a batch asks for one. */
+async function watchWithoutWaiting(): Promise<void> {
+  await indexes.close();
+  indexes = new FolderIndexes(
+    { folder: undefined, freshMs: 0, pauseMs: 0, watch: true, quietMs: 20 },
+    { watch: system.watch },
+  );
+  await indexes.track([linked]);
+  await indexes.settled();
 }
 
 beforeEach(() => {
@@ -91,21 +115,14 @@ describe('FolderIndexes watching folders', () => {
     expect(await found('SpawnWave')).toEqual([]);
     write('Assets/Director.cs', 'class Director {\n  void SpawnWave() {}\n}\n');
     changed('Assets/Director.cs');
-    expect(await foundWithin('SpawnWave', 5000)).toEqual([
-      'Assets/Director.cs:2',
-    ]);
+    await findsWithin5s('SpawnWave', ['Assets/Director.cs:2']);
   });
 
   it('forgets a deleted file and finds a new one with a whole check', async () => {
-    indexes = new FolderIndexes(
-      { folder: undefined, freshMs: 0, pauseMs: 0, watch: true, quietMs: 20 },
-      { watch: system.watch },
-    );
-    await indexes.track([linked]);
-    await indexes.settled();
+    await watchWithoutWaiting();
     write('Assets/Waves.cs', '// SpawnWave helper');
     changed('Assets/Waves.cs');
-    expect(await foundWithin('SpawnWave', 5000)).toEqual(['Assets/Waves.cs:1']);
+    await findsWithin5s('SpawnWave', ['Assets/Waves.cs:1']);
     rmSync(join(linked, 'Assets'), { recursive: true });
     changed('Assets');
     await vi.waitFor(
@@ -115,6 +132,50 @@ describe('FolderIndexes watching folders', () => {
       },
       { timeout: 5000 },
     );
+  });
+
+  // A file deleted without telling the watch shows whether a whole check ran.
+  it('never checks the whole folder for generated folders or a folder Windows names', async () => {
+    write('Notes/old.md', 'old');
+    write('Library/cache.txt', 'cached');
+    await watchWithoutWaiting();
+    expect(await indexed()).toBe(3);
+    rmSync(join(linked, 'Notes', 'old.md'));
+    write('Library/cache.txt', 'SpawnWave cached');
+    changed('Library/cache.txt');
+    changed('Library');
+    // Windows names the folder too when a file inside it changes.
+    changed('Assets');
+    await quietDown();
+    expect(await indexed()).toBe(3);
+    // A new file still asks for one, which also forgets the deleted file.
+    write('Fresh.md', 'fresh notes');
+    changed('Fresh.md');
+    await findsWithin5s('fresh', ['Fresh.md:1']);
+    expect(await indexed()).toBe(3);
+    expect(await found('SpawnWave')).toEqual([]);
+  });
+
+  it('stops checking the whole folder for files Git ignores', async () => {
+    write('.gitignore', 'dist/\n');
+    write('Notes/old.md', 'old');
+    execFileSync('git', ['init', '-q'], { cwd: linked });
+    await watchWithoutWaiting();
+    expect(await indexed()).toBe(4);
+    // The first new file asks for a whole check, which leaves it out.
+    write('dist/app.js', 'built');
+    changed('dist/app.js');
+    rmSync(join(linked, 'Notes', 'old.md'));
+    await vi.waitFor(async () => expect(await indexed()).toBe(3), {
+      timeout: 5000,
+    });
+    // From then on, the build's output is not news.
+    rmSync(join(linked, 'Assets', 'Director.cs'));
+    write('dist/vendor.js', 'built');
+    changed('dist/vendor.js');
+    changed('dist');
+    await quietDown();
+    expect(await indexed()).toBe(3);
   });
 
   it('closes the watch of an unlinked folder and every watch on close', async () => {

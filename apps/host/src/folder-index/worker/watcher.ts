@@ -73,6 +73,8 @@ export class ChangeWatch {
   #whole = false;
   #quiet: NodeJS.Timeout | undefined;
   #due: NodeJS.Timeout | undefined;
+  /** A watch that could not start is said once, not at every check. */
+  #startFailed = false;
 
   constructor(options: ChangeWatchOptions) {
     this.#options = options;
@@ -106,9 +108,12 @@ export class ChangeWatch {
       });
       this.#handle = handle;
       this.#folder = folder;
+      this.#startFailed = false;
       return true;
     } catch (error) {
-      console.error(`[folder-index] could not watch ${folder}`, error);
+      if (!this.#startFailed)
+        console.error(`[folder-index] could not watch ${folder}`, error);
+      this.#startFailed = true;
       return false;
     }
   }
