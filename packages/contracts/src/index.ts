@@ -29,6 +29,7 @@ import { SampleEvents, SampleMethods } from './sample.ts';
 import { SearchMethods } from './search.ts';
 import { ProjectEvents, ProjectMethods } from './projects.ts';
 import { PromptEvents, PromptMethods } from './prompts.ts';
+import { RunCommentEvents, RunCommentMethods } from './run-comments.ts';
 import { RunEvents, RunMethods } from './runs.ts';
 import { SavedViewEvents, SavedViewMethods } from './saved-views.ts';
 import { ScheduleEvents, ScheduleMethods } from './schedules.ts';
@@ -78,6 +79,8 @@ export * from './projects.ts';
 export * from './prompts.ts';
 export * from './runs.ts';
 export * from './run-attention.ts';
+export * from './run-comments.ts';
+export * from './run-diff.ts';
 export * from './sample.ts';
 export * from './saved-views.ts';
 export * from './schedules.ts';
@@ -262,6 +265,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   ...ShortcutEvents,
   ...CommentEvents,
   ...RunEvents,
+  ...RunCommentEvents,
   ...ScheduleEvents,
   ...PromptEvents,
   ...ConversationEvents,
@@ -308,6 +312,7 @@ export const RpcMethods = {
   ...ToolInstallMethods,
   ...CommentMethods,
   ...RunMethods,
+  ...RunCommentMethods,
   ...ScheduleMethods,
   ...PromptMethods,
   ...ConversationMethods,

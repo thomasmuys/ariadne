@@ -162,6 +162,7 @@ function setup({
         case 'runs.queueLimit':
           return { limit: 2 };
         case 'prompts.list':
+        case 'runComments.list':
           return [];
         case 'runs.models':
           return {
@@ -910,8 +911,12 @@ describe('runs view', () => {
     expect(t.q('.run-summary').textContent).toBe('Added a jump sound.');
     expect(t.q('.run-review').textContent).toContain('pnpm test');
     expect(t.q('.run-review').textContent).toContain('3 passed');
-    expect(t.q('.diff-add').textContent).toBe("+const sound = 'boing';");
-    expect(t.q('.diff-remove').textContent).toBe('-const sound = null;');
+    expect(t.q('.diff-add .diff-code').textContent).toBe(
+      "+const sound = 'boing';",
+    );
+    expect(t.q('.diff-remove .diff-code').textContent).toBe(
+      '-const sound = null;',
+    );
     expect(t.q('.run-reply-input').getAttribute('placeholder')).toMatch(
       /Send it back/,
     );

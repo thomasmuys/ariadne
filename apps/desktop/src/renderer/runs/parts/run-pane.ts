@@ -7,6 +7,7 @@ import { followEnd } from './follow-end.ts';
 import { createPermissionRequests } from './permission-requests.ts';
 import { createReplyForm } from './reply-form.ts';
 import { createReviewPane } from './review-pane.ts';
+import { createRunComments } from './run-comments.ts';
 import { createRunHeader } from './run-header.ts';
 import { createRunStream, type RunPage, type RunStream } from './run-stream.ts';
 import { createChangedFiles, createTimeline } from './timeline.ts';
@@ -35,6 +36,8 @@ export interface RunPane {
   focusReply(): void;
   /** Follows the end again, as when the view opens. */
   follow(): void;
+  /** Another window, or this one, changed a run's review comments. */
+  commentsChanged(runId: string): void;
   setConnected(): void;
 }
 
@@ -60,7 +63,8 @@ export function createRunPane(options: RunPaneOptions): RunPane {
   const { context, listChanged, openUrl } = options;
   const { list } = context;
   const header = createRunHeader({ ...options, runChanged });
-  const reply = createReplyForm({ context, runChanged });
+  const comments = createRunComments(context);
+  const reply = createReplyForm({ context, runChanged, comments });
   const { runError, timeline, requests, files, scroller, end } = conversation(
     context,
     reply,
@@ -70,6 +74,8 @@ export function createRunPane(options: RunPaneOptions): RunPane {
     conversation: scroller,
     openUrl,
     runChanged,
+    comments,
+    sendReview: reply.send,
   });
   const element = el(
     'article',
@@ -177,6 +183,7 @@ export function createRunPane(options: RunPaneOptions): RunPane {
     saveDraft: reply.saveDraft,
     focusReply: () => reply.input.focus(),
     follow: end.follow,
+    commentsChanged: comments.heard,
     setConnected() {
       if (!context.connected) stream.markStale();
       reply.setConnected();

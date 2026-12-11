@@ -1,14 +1,17 @@
-import type { RunReviewDetails } from '@ariadne/contracts';
-import { splitDiff, type DiffPart } from '../state/diff.ts';
+import { splitDiff, type RunReviewDetails } from '@ariadne/contracts';
 import { el } from '../../dom.ts';
-
-/** Most lines of one file's diff drawn; the rest is summed up. */
-const MAX_DIFF_LINES = 3_000;
+import { drawDiffFile, type DiffFile } from './diff-file.ts';
 /** Up to this many changed files show their diffs open. */
 const MAX_OPEN_FILES = 20;
 
+/** A finished queued run's work as drawn, with each file of its diff. */
+export interface DrawnReview {
+  nodes: Node[];
+  files: DiffFile[];
+}
+
 /** A finished queued run's work for review: summary, tests and diff. */
-export function reviewDetails(details: RunReviewDetails): Node[] {
+export function reviewDetails(details: RunReviewDetails): DrawnReview {
   const parts: Node[] = [];
   if (details.summary)
     parts.push(
@@ -28,14 +31,15 @@ export function reviewDetails(details: RunReviewDetails): Node[] {
   );
   const stats = new Map(details.files.map((file) => [file.path, file]));
   const open = details.files.length <= MAX_OPEN_FILES;
-  for (const part of splitDiff(details.diff)) {
+  const files = splitDiff(details.diff).map((part) => {
     const stat = stats.get(part.path);
     const counts =
       stat && stat.added !== null
         ? ` +${stat.added} −${stat.removed ?? 0}`
         : '';
-    parts.push(fileDiff(part, counts, open));
-  }
+    return drawDiffFile(part, counts, open);
+  });
+  parts.push(...files.map((file) => file.element));
   if (details.truncated)
     parts.push(
       el('p', {
@@ -44,7 +48,7 @@ export function reviewDetails(details: RunReviewDetails): Node[] {
           'The diff is too long to show in full. Open the branch to see the rest.',
       }),
     );
-  return parts;
+  return { nodes: parts, files };
 }
 
 function tests(run: NonNullable<RunReviewDetails['tests']>): Node[] {
@@ -65,36 +69,4 @@ function tests(run: NonNullable<RunReviewDetails['tests']>): Node[] {
       }),
     ),
   ];
-}
-
-function fileDiff(part: DiffPart, counts: string, open: boolean): Node {
-  const lines = part.lines.slice(0, MAX_DIFF_LINES);
-  const code = el(
-    'pre',
-    { className: 'run-diff' },
-    ...lines.map((line) =>
-      el('span', {
-        className: `diff-${line.kind}`,
-        textContent: line.text || ' ',
-      }),
-    ),
-  );
-  if (part.lines.length > lines.length)
-    code.append(
-      el('span', {
-        className: 'diff-meta',
-        textContent: `… ${part.lines.length - lines.length} more lines`,
-      }),
-    );
-  return el(
-    'details',
-    { className: 'run-diff-file', open },
-    el(
-      'summary',
-      {},
-      el('code', { textContent: part.path }),
-      el('span', { className: 'run-file-change', textContent: counts }),
-    ),
-    code,
-  );
 }

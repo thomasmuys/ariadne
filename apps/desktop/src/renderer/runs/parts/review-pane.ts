@@ -4,6 +4,7 @@ import { el } from '../../dom.ts';
 import { createComparePane } from './compare-pane.ts';
 import { createReviewActions } from './review-actions.ts';
 import { createReviewChanges } from './review-changes.ts';
+import type { RunComments } from './run-comments.ts';
 
 type Side = 'changes' | 'compare' | 'conversation';
 
@@ -26,6 +27,10 @@ interface ReviewPaneOptions {
   openUrl?: ((url: string) => void) | undefined;
   /** A run the host sent back after the user settled it. */
   runChanged(run: AgentRun): void;
+  /** The shown run's review comments. */
+  comments: RunComments;
+  /** Sends the review, with what is typed in the reply box. */
+  sendReview(): Promise<void>;
 }
 
 /**
@@ -37,6 +42,8 @@ export function createReviewPane({
   conversation,
   openUrl,
   runChanged,
+  comments,
+  sendReview,
 }: ReviewPaneOptions): ReviewPane {
   const changesTab = tabButton('Changes');
   const compareTab = tabButton('Compare');
@@ -53,7 +60,10 @@ export function createReviewPane({
   const state = el('p', { className: 'run-review-state' });
   state.setAttribute('role', 'status');
   const actions = createReviewActions({ context, runChanged });
-  const changes = createReviewChanges(context);
+  const changes = createReviewChanges(context, {
+    comments,
+    send: sendReview,
+  });
   const compare = createComparePane({ context, runChanged });
   const element = el(
     'section',
@@ -64,6 +74,7 @@ export function createReviewPane({
     compare.element,
   );
   element.setAttribute('aria-label', 'Changes');
+  element.addEventListener('keydown', changes.moveByKey);
   /** The side shown; undefined until the user picks one. */
   let tab: Side | undefined;
   /** What the state line was drawn for. */
@@ -84,6 +95,8 @@ export function createReviewPane({
     const hasChanges = run.branch !== null && run.review !== null;
     const paired = hasChanges && run.pairedWith !== null;
     tabs.hidden = !hasChanges;
+    // The reply box sends them too, so they follow the run on every side.
+    comments.show(toReview(run) ? run.id : undefined);
     compareTab.hidden = !paired;
     const side = sideFor(run, tab === 'compare' && !paired ? undefined : tab);
     // Once on the changes, stay there when the other run of a pair stops;
@@ -135,6 +148,7 @@ export function createReviewPane({
     render,
     reset() {
       changes.clear();
+      comments.show(undefined);
       compare.clear();
       stateKey = '';
       actions.disarm();
@@ -142,6 +156,7 @@ export function createReviewPane({
     },
     cancel() {
       changes.cancel();
+      comments.cancel();
       compare.cancel();
       actions.disarm();
     },

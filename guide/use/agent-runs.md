@@ -87,8 +87,22 @@ Finished runs move to **To review**. The **Changes** tab shows the agent's summa
 
 - **Keep branch** commits the work on its branch in your repository;
 - **Open pull request** pushes the branch and opens a pull request (needs the [GitHub CLI](https://cli.github.com/) signed in with `gh auth login`, or, for an identity with a GitHub account, signed in from [Settings › Identities](/settings/ai#git-and-github)). The run notes which account opened it;
-- type what to change and **Send** it back through the queue;
+- [comment on lines](#comment-on-the-changes) of the diff and send them back, or type what to change and **Send** it back through the queue;
 - **Discard**, pressed twice, removes the branch.
+
+### Comment on the changes
+
+Each line of the diff shows its number before and after the change. To ask for a change on particular lines, as in a code review:
+
+- press a line's number to comment on that line, drag over several numbers, or press one and **Shift+click** another to take the lines in between;
+- or select some code with the mouse and press **Comment** under it;
+- or click into a file's lines and use the keyboard: **↑** and **↓** pick a line, **Shift** with them takes more, and **Enter** (or **C**) comments. **N** and **P** move to the next or previous file.
+
+![Four comments on a run's changes, listed above its diff](/shots/run-comments.png)
+
+Type what should change and press **Comment** (or **Ctrl+Enter**). The comment shows under its last line and in **Comments** above the diff, with its file and lines; click those to go to it. **Edit** changes it, and **Delete** removes it, with **Undo** in the notice. Comments stay until you send them, even if you close Ariadne.
+
+**Send review** (above the diff, or **Send review** under the reply box) sends every comment to the agent as one message, with each comment's file, lines and the code they are on, plus anything you typed in the reply box as a note. The run goes back to work, through the queue, or to its cloud session for a cloud run. Sent comments fold away under **Sent earlier** the next time it comes back for review.
 
 ### Try one task on two agents
 

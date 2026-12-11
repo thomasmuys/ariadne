@@ -9,6 +9,7 @@ import {
   type RunsView,
 } from './runs-view.ts';
 import { taskRunTarget } from './task-prompt.ts';
+import type { ShowNotice } from '../notice.ts';
 import { createWaitingBadge } from './waiting-badge.ts';
 
 export interface AgentRunsOptions {
@@ -21,7 +22,7 @@ export interface AgentRunsOptions {
   improve: () => void;
   /** Saves the open task's description, so a run from it gets the latest. */
   saveTasks: () => Promise<unknown>;
-  onNotice: (text: string) => void;
+  onNotice: ShowNotice;
   onError: (error: unknown) => void;
 }
 

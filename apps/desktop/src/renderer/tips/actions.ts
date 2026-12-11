@@ -35,6 +35,10 @@ export type TipAction =
   | 'search-chip-picked'
   /** A filter such as `page:` or `#Project` typed into the search box. */
   | 'search-filter-typed'
+  /** A run's work sent back for changes with a typed reply alone. */
+  | 'run-sent-back'
+  /** A comment added on lines of a run's changes. */
+  | 'run-line-commented'
   /** A command run by its key: `key:today.open`; `key:search` for Ctrl+K. */
   | `key:${string}`
   /** A sidebar row clicked: `row:chat`, `row:today`. */

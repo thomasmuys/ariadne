@@ -148,12 +148,15 @@ These work in a page and in a task's description. See [Find and replace](/use/pa
 
 ## Agents, assistant and comments
 
-| Keys        | What it does                                                       |
-| ----------- | ------------------------------------------------------------------ |
-| Ctrl+Enter  | Start a run, send a reply, post a comment, or start an improvement |
-| Enter       | Send to the assistant                                              |
-| Shift+Enter | New line in the assistant                                          |
-| Esc         | Cancel a comment                                                   |
+| Keys        | What it does                                                                     |
+| ----------- | -------------------------------------------------------------------------------- |
+| Ctrl+Enter  | Start a run, send a reply, post a comment, or start an improvement               |
+| Enter       | Send to the assistant                                                            |
+| Shift+Enter | New line in the assistant                                                        |
+| Esc         | Cancel a comment                                                                 |
+| N, P        | A run's changes: [next or previous file](/use/agent-runs#comment-on-the-changes) |
+| ↑ ↓         | A run's changes: pick a line; with Shift, more lines                             |
+| Enter or C  | A run's changes: comment on the lines picked                                     |
 
 ## Tabs and lists
 
