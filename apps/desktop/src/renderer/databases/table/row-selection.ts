@@ -88,6 +88,8 @@ export class RowSelection {
   #picks: Promise<void> = Promise.resolve();
   /** Picks of the open editor, which one Undo takes back together. */
   #session: SetRecord | undefined;
+  /** Counts databases shown: work that began on an earlier one stops. */
+  #shown = 0;
 
   constructor(options: RowSelectionOptions) {
     this.#options = options;
@@ -196,6 +198,10 @@ export class RowSelection {
 
   clear(): void {
     if (this.#state.ids.size === 0) return;
+    // The bar hides: the keyboard goes back to the rows.
+    if (this.#bar.element.contains(document.activeElement)) {
+      this.#options.focusRow(this.#state.anchor ?? this.#selectedInOrder()[0]);
+    }
     this.#select(NOTHING);
     this.#announce('Selection cleared.');
   }
@@ -214,6 +220,7 @@ export class RowSelection {
 
   /** Leaves the database: nothing selected, nothing to undo. */
   reset(): void {
+    this.#shown += 1;
     this.close();
     this.#setState(NOTHING);
     this.#undo = undefined;
@@ -232,11 +239,13 @@ export class RowSelection {
       const ids = this.#selectedInOrder();
       if (!databaseId || ids.length === 0) return;
       const { shell } = this.#options;
+      const shown = this.#shown;
       if (!(await shell.saveAll())) throw new Error(SAVE_FIRST);
       const { created } = await shell.api.call('databases.duplicateRows', {
         databaseId,
         ids,
       });
+      if (shown !== this.#shown) return;
       this.#options.pin(created);
       await shell.refresh();
       this.#done(`Duplicated ${plural(ids.length, 'row')}.`, {
@@ -261,16 +270,19 @@ export class RowSelection {
       const { shell } = this.#options;
       const next = nextShown(this.#options.order(), this.#state.ids);
       const hadBar = this.#bar.element.contains(document.activeElement);
+      const shown = this.#shown;
       if (!(await shell.saveAll())) throw new Error(SAVE_FIRST);
       const { deleted } = await shell.api.call('databases.trashRows', {
         databaseId,
         ids,
       });
       await forgetTrashed(shell, deleted);
+      if (shown !== this.#shown) return;
       this.#setState(NOTHING);
       await shell.refresh();
-      // The bar went with the rows: the keyboard goes to the next one.
-      if (hadBar) this.#options.focusRow(next);
+      // The bar or the focused row went: the keyboard goes to the next one.
+      const on = document.activeElement;
+      if (hadBar || !on || on === document.body) this.#options.focusRow(next);
       this.#done(`Moved ${plural(ids.length, 'row')} to the trash.`, {
         name: `Undo deleting ${plural(ids.length, 'row')}`,
         run: async () => {
@@ -342,7 +354,9 @@ export class RowSelection {
     this.#options.shell.showNotice(text, {
       label: 'Undo',
       name: undo.name,
-      run: () => this.undo(),
+      // The notice's Undo takes back its own change, whatever came since.
+      run: () =>
+        this.#undo === undo ? this.undo() : this.#options.shell.run(undo.run()),
     });
   }
 
@@ -360,9 +374,11 @@ export class RowSelection {
     // Every pick counts, even one made while the last is on its way.
     this.#busy = true;
     this.#drawBar();
+    const shown = this.#shown;
     const pick = this.#picks.then(async () => {
+      if (shown !== this.#shown) return;
       const answer = await this.#options.rows.storeMany(ids, property, value);
-      if (!answer) return;
+      if (!answer || shown !== this.#shown) return;
       session.value = value;
       for (const { rowId, value: was } of answer.before) {
         if (!session.before.has(rowId)) session.before.set(rowId, was);

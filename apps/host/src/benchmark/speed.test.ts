@@ -637,13 +637,21 @@ describe('host speed in a large workspace', () => {
     );
     const rowIds = rows.slice(0, BULK_ROWS).map((row) => row.id);
     const propertyId = properties[1]!.id;
-    // Out of the seeded numbers' range, so every row changes.
+    // Out of the seeded numbers' range, so every row changes but the
+    // tenth that hold it already, which the event leaves out.
     const params = { databaseId, rowIds, propertyId, value: 4_243 };
+    const held = BULK_ROWS / 10;
+    answer(
+      await app.call('databases.setMany', {
+        ...params,
+        rowIds: rowIds.slice(0, held),
+      }),
+    );
     const change = await changeSeenElsewhere('databases.setMany', params);
     const heard = other.events.findLast(
       (event) => event.event === 'databases.changed',
     );
-    expect(heard?.data).toEqual({ databaseId, rows: rowIds });
+    expect(heard?.data).toEqual({ databaseId, rows: rowIds.slice(held) });
     // One event for the whole change, naming the rows, never their values.
     expect(change.events.filter((e) => e === 'databases.changed')).toHaveLength(
       1,
@@ -660,5 +668,30 @@ describe('host speed in a large workspace', () => {
     );
     expect(again.bytes / BULK_ROWS).toBeLessThan(DATABASE_ROW_BYTES);
     expect(again.ms).toBeLessThan(LIMIT_MS.list);
+  });
+
+  it('moves many database rows to the trash and back in one call each', async () => {
+    const pages = answer<Page[]>(await app.call('pages.list'));
+    const databaseId = pages.find((page) => page.title === BIG_DATABASE)?.id;
+    const { rows } = answer<DatabaseTable>(
+      await app.call('databases.table', { id: databaseId }),
+    );
+    const ids = rows.slice(-BULK_ROWS).map((row) => row.id);
+    const count = async () =>
+      answer<DatabaseTable>(
+        await app.call('databases.table', { id: databaseId }),
+      ).rows.length;
+    const gone = await changeSeenElsewhere('databases.trashRows', {
+      databaseId,
+      ids,
+    });
+    expect(await count()).toBe(rows.length - BULK_ROWS);
+    expect(gone.ms).toBeLessThan(LIMIT_MS.bulkChange);
+    const back = await changeSeenElsewhere('databases.restoreRows', {
+      databaseId,
+      ids,
+    });
+    expect(await count()).toBe(rows.length);
+    expect(back.ms).toBeLessThan(LIMIT_MS.bulkChange);
   });
 });

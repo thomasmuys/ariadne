@@ -100,7 +100,11 @@ export function createRowBulkBar(
         setMenu.close();
         return;
       }
-      const text = `${plural(state.count, 'row')} selected`;
+      // While a change is on its way the bar says so, as its buttons wait.
+      const text = state.busy
+        ? `Changing ${plural(state.count, 'row')}…`
+        : `${plural(state.count, 'row')} selected`;
+      element.setAttribute('aria-busy', String(state.busy));
       if (count.textContent !== text) count.textContent = text;
       // Busy controls keep the focus: `disabled` would drop it to the body.
       // A press meanwhile does nothing (the selection's `waiting`).

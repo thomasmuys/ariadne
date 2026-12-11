@@ -225,9 +225,39 @@ describe('moving rows to the trash', () => {
     expect(databases.restoreRows(recipes, [rows[1]!], undefined)).toEqual([]);
   });
 
-  it('refuses rows of another database', () => {
+  it('passes over pages that are not its rows, or went meanwhile', () => {
     const plain = pages.create(null, 'Plain').id;
-    expect(() => databases.trashRows(recipes, [plain], undefined)).toThrow();
-    expect(titles()).toHaveLength(4);
+    expect(databases.trashRows(recipes, [plain], undefined)).toEqual([]);
+    expect(pages.list().some((p) => p.id === plain)).toBe(true);
+    pages.trash.put(rows[0]!);
+    // Undo of a duplicate whose copy someone deleted still takes the rest.
+    expect(databases.trashRows(recipes, rows.slice(0, 2), undefined)).toEqual([
+      rows[1],
+    ]);
+    expect(titles()).toHaveLength(2);
+  });
+});
+
+describe('undo of an empty value', () => {
+  it('puts back the values an empty text took off', () => {
+    const tag = databases.rows.addProperty(recipes, {
+      name: 'Tag',
+      type: 'text',
+    });
+    databases.rows.setValue(rows[0]!, tag.id, 'crisp');
+    const { before } = databases.rows.setMany({
+      databaseId: recipes,
+      rowIds: [rows[0]!],
+      propertyId: tag.id,
+      value: '',
+    });
+    expect(
+      databases.rows.undoSetMany({
+        databaseId: recipes,
+        propertyId: tag.id,
+        value: '',
+        before,
+      }),
+    ).toEqual([rows[0]]);
   });
 });

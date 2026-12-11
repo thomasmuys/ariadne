@@ -140,7 +140,8 @@ async function filterAndSort(context, view, number) {
         (rows) => document.querySelector(rows)?.dataset.id,
         ROWS,
       );
-      const direction = at % 2 ? 'descending' : 'ascending';
+      // Row 1 holds the lowest number: start the other way, so it moves.
+      const direction = at % 2 ? 'ascending' : 'descending';
       const sorts = [{ property: number.id, direction }];
       return viewTime(
         context,

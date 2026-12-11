@@ -141,6 +141,7 @@ export class DatabaseTable {
       select: (row, keys) => this.#selection.click(row, keys),
       selectAll: (on) =>
         on ? this.#selection.selectAll() : this.#selection.clear(),
+      undoable: () => this.#selection.canUndo,
     });
     this.#peek = createRowPeek({
       root: options.peekRoot,

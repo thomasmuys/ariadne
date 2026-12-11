@@ -83,11 +83,10 @@ export const siblingsWhere = (
           : eq(pages.projectId, projectId),
       );
 
-/** `root` and every page inside it, from rows that list each page's parent. */
-export function subtree(
-  root: string,
+/** Each page's children, from rows that list each page's parent. */
+export function childrenOf(
   rows: readonly { id: string; parentId: string | null }[],
-): string[] {
+): Map<string, string[]> {
   const children = new Map<string, string[]>();
   for (const row of rows) {
     if (row.parentId === null) continue;
@@ -95,6 +94,22 @@ export function subtree(
     list.push(row.id);
     children.set(row.parentId, list);
   }
+  return children;
+}
+
+/** `root` and every page inside it, from rows that list each page's parent. */
+export function subtree(
+  root: string,
+  rows: readonly { id: string; parentId: string | null }[],
+): string[] {
+  return subtreeIn(root, childrenOf(rows));
+}
+
+/** `root` and every page inside it, from `childrenOf`: for many roots. */
+export function subtreeIn(
+  root: string,
+  children: ReadonlyMap<string, readonly string[]>,
+): string[] {
   const found = [root];
   // Each page has one parent, so every id is added once and this ends.
   for (let i = 0; i < found.length; i++) {

@@ -2,6 +2,7 @@ import {
   DATABASE_FULL_TEXT,
   FieldChoiceName,
   hasChoices,
+  isEmptyValue,
   isSetByAriadne,
   MAX_DATABASE_PROPERTIES,
   MAX_PROPERTY_CHOICES,
@@ -185,7 +186,10 @@ export class RowPropertyStore {
           before.map((row) => row.rowId),
         );
         const now = valuesOf(tx, [...live], propertyId);
-        const set = JSON.stringify(value ?? null);
+        // An empty value took the rows' values off: they read null now.
+        const set = JSON.stringify(
+          value === null || isEmptyValue(value) ? null : value,
+        );
         return before
           .filter(
             ({ rowId }) =>

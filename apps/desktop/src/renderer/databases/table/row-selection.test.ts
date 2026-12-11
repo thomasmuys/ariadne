@@ -72,6 +72,16 @@ describe('selecting rows', () => {
     expect(t.opened).toEqual([]);
   });
 
+  it('gives the keyboard back to a row when Clear selection hides the bar', async () => {
+    const t = await selecting();
+    t.box(SOUP).click();
+    const clear = t.barButton('Clear selection');
+    clear.focus();
+    clear.click();
+    expect(t.bar.hidden).toBe(true);
+    expect(document.activeElement?.closest('tr')?.dataset.id).toBe(SOUP);
+  });
+
   it('picks rows from the keyboard, and Escape clears them first', async () => {
     const t = await selecting();
     const soup = t.cell(SOUP, 'title');

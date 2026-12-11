@@ -15,7 +15,12 @@ import type { PageStore } from '../pages.ts';
 import { PropertyChangeStore } from './property-changes.ts';
 import { RowPropertyStore, type DatabaseChange } from './properties.ts';
 import { readRows, readTable } from './query.ts';
-import { databaseOfRows, propertiesOf, readRowsOf } from './row-values.ts';
+import {
+  databaseOfRows,
+  liveRowIds,
+  propertiesOf,
+  readRowsOf,
+} from './row-values.ts';
 import type { InputValue } from './row-input.ts';
 import { rowIdsOf } from './row-text.ts';
 import { DatabaseViewStore, type ViewsChange } from './views.ts';
@@ -206,8 +211,13 @@ export class Databases {
    * (#998). Answers with every page that left the tree.
    */
   trashRows(databaseId: string, ids: readonly string[], origin: unknown) {
-    this.#ownRows(databaseId, ids);
-    return this.#pages.trash.putMany(ids, origin);
+    // Rows gone meanwhile (another window, an agent) are passed over.
+    const own = liveRowIds(this.#db, databaseId, ids);
+    if (own.size === 0) return [];
+    return this.#pages.trash.putMany(
+      ids.filter((id) => own.has(id)),
+      origin,
+    );
   }
 
   /**

@@ -48,6 +48,8 @@ export interface TableKeyContext {
   checkbox: boolean;
   /** Whether any row is selected, which Escape clears first. */
   selecting: boolean;
+  /** A change to selected rows can be undone. */
+  undoable?: boolean;
 }
 
 type Key = Pick<
@@ -124,6 +126,16 @@ const MOD_SELECT: Partial<Record<string, SelectKeyAction>> = {
   z: { kind: 'undo' },
 };
 
+/** Ctrl or Cmd with a letter: Ctrl+A, or Ctrl+Z while a change can be undone. */
+function modSelectAction(
+  key: Key,
+  context: TableKeyContext,
+): SelectKeyAction | undefined {
+  const action = key.shiftKey ? undefined : MOD_SELECT[key.key.toLowerCase()];
+  // Ctrl+Z with nothing here to undo stays the window's.
+  return action?.kind === 'undo' && !context.undoable ? undefined : action;
+}
+
 /** What a key does to the selected rows, if anything (#998). */
 function selectAction(
   key: Key,
@@ -132,7 +144,7 @@ function selectAction(
   const mod = key.ctrlKey || key.metaKey;
   const letter = key.key.toLowerCase();
   if (key.altKey) return undefined;
-  if (mod) return key.shiftKey ? undefined : MOD_SELECT[letter];
+  if (mod) return modSelectAction(key, context);
   if ((key.key === ' ' && key.shiftKey) || (letter === 'x' && !key.shiftKey))
     return { kind: 'select' };
   if (key.shiftKey && (key.key === 'ArrowDown' || key.key === 'ArrowUp')) {

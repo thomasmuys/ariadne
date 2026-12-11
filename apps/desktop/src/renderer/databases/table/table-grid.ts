@@ -77,6 +77,8 @@ export interface GridActions {
   select(rowId: string, keys: ClickKeys): void;
   /** The heading's box: every row shown (`on`), or none. */
   selectAll(on: boolean): void;
+  /** Whether a change to selected rows can be undone (Ctrl+Z). */
+  undoable(): boolean;
 }
 
 /** A cell's place: its row's id and its column's id. */
@@ -522,6 +524,7 @@ export class TableGrid {
       column: on.column,
       checkbox: !isTitle(column) && column.type === 'checkbox',
       selecting: (this.#model?.selected.size ?? 0) > 0,
+      undoable: this.#actions.undoable(),
     });
     if (!action) return;
     event.preventDefault();

@@ -21,7 +21,9 @@ import {
   requireLive,
   siblingsWhere,
   sliced,
+  childrenOf,
   subtree,
+  subtreeIn,
   toPages,
   type PageRow,
   type Tx,
@@ -73,14 +75,16 @@ export class PageTrash {
    */
   putMany(ids: readonly string[], origin?: unknown): string[] {
     const trashed = this.#db.transaction((tx) => {
-      const tree = tx
-        .select({ id: pages.id, parentId: pages.parentId })
-        .from(pages)
-        .where(live)
-        .all();
+      const tree = childrenOf(
+        tx
+          .select({ id: pages.id, parentId: pages.parentId })
+          .from(pages)
+          .where(live)
+          .all(),
+      );
       const roots = ids.map((id) => requireLive(tx, id));
       const inside = new Set(
-        roots.flatMap((root) => subtree(root.id, tree).slice(1)),
+        roots.flatMap((root) => subtreeIn(root.id, tree).slice(1)),
       );
       const own = roots.filter((root) => !inside.has(root.id));
       // Indexes before any sibling leaves, each list of siblings read once.
@@ -102,7 +106,9 @@ export class PageTrash {
         lists.set(key, list);
         return list.get(page.id) ?? 0;
       });
-      const gone = [...new Set(own.flatMap((root) => subtree(root.id, tree)))];
+      const gone = [
+        ...new Set(own.flatMap((root) => subtreeIn(root.id, tree))),
+      ];
       const trashedAt = now();
       for (const slice of sliced(gone)) {
         tx.update(pages)
@@ -195,11 +201,13 @@ export class PageTrash {
    */
   untrashMany(ids: readonly string[], origin?: unknown): Page[] {
     const restored = this.#db.transaction((tx) => {
-      const trashed = tx
-        .select({ id: pages.id, parentId: pages.parentId })
-        .from(pages)
-        .where(isNotNull(pages.trashedAt))
-        .all();
+      const trashed = childrenOf(
+        tx
+          .select({ id: pages.id, parentId: pages.parentId })
+          .from(pages)
+          .where(isNotNull(pages.trashedAt))
+          .all(),
+      );
       const roots = sliced(ids)
         .flatMap((slice) =>
           tx
@@ -216,7 +224,7 @@ export class PageTrash {
         )
         .sort((a, b) => a.position - b.position);
       const back = roots.flatMap((page) => {
-        const ids = subtree(page.id, trashed);
+        const ids = subtreeIn(page.id, trashed);
         this.#restore(tx, page, ids);
         return ids;
       });
@@ -311,7 +319,8 @@ export class PageTrash {
       .from(pages)
       .where(isNotNull(pages.trashedAt))
       .all();
-    const ids = roots.flatMap((root) => subtree(root, rows));
+    const children = childrenOf(rows);
+    const ids = roots.flatMap((root) => subtreeIn(root, children));
     // Foreign keys cascade to the pages inside, documents, versions and comments.
     tx.delete(pages).where(inArray(pages.id, roots)).run();
     return ids;

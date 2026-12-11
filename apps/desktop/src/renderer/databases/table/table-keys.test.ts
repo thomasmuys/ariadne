@@ -58,7 +58,10 @@ describe('table keys', () => {
     });
     expect(act('a', { ctrlKey: true })).toEqual({ kind: 'selectAll' });
     expect(act('a', { metaKey: true })).toEqual({ kind: 'selectAll' });
-    expect(act('z', { ctrlKey: true })).toEqual({ kind: 'undo' });
+    // Ctrl+Z only while there is a change here to undo.
+    expect(act('z', { ctrlKey: true })).toBeUndefined();
+    const undoable = { ...on(), undoable: true };
+    expect(act('z', { ctrlKey: true }, undoable)).toEqual({ kind: 'undo' });
     expect(act('z', { ctrlKey: true, shiftKey: true })).toBeUndefined();
     // Escape clears a selection first, then closes or leaves.
     expect(act('Escape', {}, on('p1', false, true))).toEqual({
