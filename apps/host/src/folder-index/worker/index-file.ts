@@ -33,7 +33,11 @@ export interface KnownFile {
   mtime: number;
 }
 
-/** The query's three-letter pieces, each quoted for MATCH. */
+/**
+ * The query's three-letter pieces, each quoted for MATCH. JavaScript's
+ * lower case and FTS5's case folding differ for a few letters (`İ`, `ẞ`);
+ * such a query may miss files, never show a wrong line.
+ */
 export function piecesOf(query: string): string[] {
   const chars = [...query.toLowerCase()];
   const pieces = new Set<string>();
@@ -45,6 +49,8 @@ export function piecesOf(query: string): string[] {
 /** One linked folder's index file, opened in the worker only. */
 export class IndexFile {
   readonly #db: Database.Database;
+  /** Statements by their SQL, prepared once: a first read runs them per file. */
+  readonly #prepared = new Map<string, Database.Statement>();
 
   /** Opens or makes the file at `path` (or `:memory:`); throws if it is unreadable. */
   constructor(path: string) {
@@ -66,6 +72,15 @@ export class IndexFile {
     }
   }
 
+  #sql(sql: string): Database.Statement {
+    let statement = this.#prepared.get(sql);
+    if (!statement) {
+      statement = this.#db.prepare(sql);
+      this.#prepared.set(sql, statement);
+    }
+    return statement;
+  }
+
   /** Every file the index knows, by its path inside the folder. */
   known(): Map<string, KnownFile> {
     const rows = this.#db
@@ -81,36 +96,30 @@ export class IndexFile {
     const leftOut: LeftOutReason | null =
       'leftOut' in file ? file.leftOut : null;
     this.#db.transaction(() => {
-      const row = this.#db
-        .prepare<
-          [string, number, number, LeftOutReason | null],
-          { id: number }
-        >(
-          `INSERT INTO files (path, size, mtime, left_out) VALUES (?, ?, ?, ?)
+      const row = this.#sql(
+        `INSERT INTO files (path, size, mtime, left_out) VALUES (?, ?, ?, ?)
            ON CONFLICT (path) DO UPDATE SET
              size = excluded.size, mtime = excluded.mtime, left_out = excluded.left_out
            RETURNING id`,
-        )
-        .get(path, file.size, file.mtime, leftOut);
+      ).get(path, file.size, file.mtime, leftOut) as { id: number } | undefined;
       if (!row) return;
-      this.#db.prepare('DELETE FROM text WHERE rowid = ?').run(row.id);
+      this.#sql('DELETE FROM text WHERE rowid = ?').run(row.id);
       if ('text' in file)
-        this.#db
-          .prepare('INSERT INTO text (rowid, body) VALUES (?, ?)')
-          .run(row.id, file.text);
+        this.#sql('INSERT INTO text (rowid, body) VALUES (?, ?)').run(
+          row.id,
+          file.text,
+        );
     })();
   }
 
   /** Forgets files, by path. */
   remove(paths: Iterable<string>): void {
-    const id = this.#db.prepare<[string], { id: number }>(
-      'SELECT id FROM files WHERE path = ?',
-    );
-    const text = this.#db.prepare('DELETE FROM text WHERE rowid = ?');
-    const file = this.#db.prepare('DELETE FROM files WHERE id = ?');
+    const id = this.#sql('SELECT id FROM files WHERE path = ?');
+    const text = this.#sql('DELETE FROM text WHERE rowid = ?');
+    const file = this.#sql('DELETE FROM files WHERE id = ?');
     this.#db.transaction(() => {
       for (const path of paths) {
-        const row = id.get(path);
+        const row = id.get(path) as { id: number } | undefined;
         if (!row) continue;
         text.run(row.id);
         file.run(row.id);

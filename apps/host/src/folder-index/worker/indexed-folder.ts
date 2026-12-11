@@ -53,8 +53,7 @@ export class IndexedFolder {
     try {
       this.#file = new IndexFile(this.#options.file);
     } catch {
-      for (const path of indexPaths(this.#options.file))
-        rmSync(path, { force: true });
+      this.#forget();
       this.#file = new IndexFile(this.#options.file);
     }
     return this.#file;
@@ -88,7 +87,20 @@ export class IndexedFolder {
         error instanceof Error
           ? error.message
           : 'The folder could not be read.';
+      if (isDamaged(error)) this.#forget();
     }
+  }
+
+  /** Closes and deletes a damaged index file, so the next check makes it again. */
+  #forget(): void {
+    try {
+      this.#file?.close();
+    } catch {
+      // Closing a damaged file may fail too; it is deleted either way.
+    }
+    this.#file = undefined;
+    for (const path of indexPaths(this.#options.file))
+      rmSync(path, { force: true });
   }
 
   /** Read through a call: it changes while a check awaits the disk. */
@@ -146,7 +158,7 @@ export class IndexedFolder {
       known.mtime === info.mtimeMs
     )
       return false;
-    const text = info?.isFile() ? await readText(path) : undefined;
+    const text = info?.isFile() ? await readText(path, realFolder) : undefined;
     if (this.#isClosed()) return false;
     if (text) this.#index().put(within, text);
     else if (known) this.#index().remove([within]);
@@ -173,13 +185,24 @@ export class IndexedFolder {
   async candidates(
     query: string,
     limit: number,
-  ): Promise<{ path: string; within: string }[]> {
+  ): Promise<{ path: string; within: string; realFolder: string }[]> {
     const real = this.#real ?? (await this.#locate());
     if (real === undefined || this.#isClosed()) return [];
     return this.#index()
       .candidates(query, limit)
-      .map((within) => ({ path: join(real, ...within.split('/')), within }));
+      .map((within) => ({
+        path: join(real, ...within.split('/')),
+        within,
+        realFolder: real,
+      }));
   }
+}
+
+/** Whether SQLite found the index file damaged. */
+function isDamaged(error: unknown): boolean {
+  const code =
+    error instanceof Error && 'code' in error ? String(error.code) : '';
+  return code.startsWith('SQLITE_CORRUPT') || code === 'SQLITE_NOTADB';
 }
 
 /** An index file with its WAL files. */

@@ -23,7 +23,7 @@ export interface FolderFiles {
   cut: boolean;
 }
 
-const join2 = (parent: string, name: string) =>
+const childPath = (parent: string, name: string) =>
   parent ? `${parent}/${name}` : name;
 
 /**
@@ -39,7 +39,7 @@ async function noteMarkers(options: {
   const { root, at, dirents, generated } = options;
   const folders = new Set<string>();
   for (const dirent of dirents) {
-    if (dirent.isFile()) generated.noteFile(join2(at, dirent.name));
+    if (dirent.isFile()) generated.noteFile(childPath(at, dirent.name));
     else if (dirent.isDirectory()) folders.add(dirent.name.toLowerCase());
   }
   for (const marker of NESTED_MARKERS) {
@@ -50,13 +50,14 @@ async function noteMarkers(options: {
       (info) => info.isFile(),
       () => false,
     );
-    if (found) generated.noteFile(join2(at, marker));
+    if (found) generated.noteFile(childPath(at, marker));
   }
 }
 
 /**
  * Every file in a folder outside Git, breadth first, without following
- * links and never opening version-control or generated folders.
+ * links and never opening version-control or generated folders. Throws
+ * when the folder itself can't be read.
  */
 async function walk(root: string): Promise<FolderFiles> {
   const files: string[] = [];
@@ -70,12 +71,16 @@ async function walk(root: string): Promise<FolderFiles> {
     const dirents = await timed(
       readdir(folder, { withFileTypes: true }),
       folder,
-    ).catch(() => []);
+    ).catch((error: unknown) => {
+      // An unreadable top must not read as an empty folder.
+      if (!next) throw error;
+      return [];
+    });
     await noteMarkers({ root, at: next, dirents, generated });
     // A marker inside it can make the folder itself generated.
     if (next && generated.isGenerated(next)) continue;
     for (const dirent of dirents) {
-      const path = join2(next, dirent.name);
+      const path = childPath(next, dirent.name);
       if (dirent.isFile()) files.push(path);
       else if (
         dirent.isDirectory() &&

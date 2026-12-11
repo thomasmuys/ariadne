@@ -7,7 +7,7 @@ import {
 } from '@ariadne/contracts';
 import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
-import { readdir } from 'node:fs/promises';
+import { readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { IndexedFolder, rmQuietly } from './indexed-folder.ts';
 import { findLines } from './lines.ts';
@@ -18,6 +18,11 @@ import { readText } from './read-text.ts';
 const MAX_CANDIDATES = 500;
 /** Candidate files read at once. */
 const READ_AT_ONCE = 8;
+/**
+ * Longest one search reads candidates for: pieces that match many files
+ * the query is not in must not keep the disk busy for every keystroke.
+ */
+const SEARCH_BUDGET_MS = 2000;
 
 const NO_FILES_LEFT_OUT = { tooLarge: 0, binary: 0, notText: 0 };
 
@@ -45,7 +50,6 @@ export class FolderIndexes {
   constructor(settings: WorkerSettings, now: () => number = Date.now) {
     this.#settings = settings;
     this.#now = now;
-    if (settings.folder) mkdirSync(settings.folder, { recursive: true });
   }
 
   /** Starts reading new folders and deletes the indexes of unlinked ones. */
@@ -62,6 +66,8 @@ export class FolderIndexes {
       (indexed) => !wanted.has(indexed.folder),
     );
     for (const indexed of dropped) this.#folders.delete(indexed.folder);
+    if (this.#settings.folder && wanted.size > 0)
+      mkdirSync(this.#settings.folder, { recursive: true });
     for (const folder of wanted) {
       if (this.#folders.has(folder)) continue;
       const indexed = new IndexedFolder({
@@ -85,6 +91,11 @@ export class FolderIndexes {
   async #deleteLeftovers(): Promise<void> {
     const { folder } = this.#settings;
     if (!folder || this.#closed) return;
+    if (this.#folders.size === 0) {
+      // Nothing linked: no folder left behind either.
+      await rm(folder, { recursive: true, force: true }).catch(() => {});
+      return;
+    }
     const kept = new Set(
       [...this.#folders.keys()].map((linked) => indexFileName(linked)),
     );
@@ -167,6 +178,7 @@ interface Candidate {
   folder: string;
   path: string;
   within: string;
+  realFolder: string;
 }
 
 /** The lines of one candidate file that really hold the query. */
@@ -174,7 +186,7 @@ async function linesIn(
   candidate: Candidate,
   query: string,
 ): Promise<{ hits: TextHit[]; more: boolean }> {
-  const file = await readText(candidate.path);
+  const file = await readText(candidate.path, candidate.realFolder);
   if (!file || !('text' in file)) return { hits: [], more: false };
   const { lines, more } = findLines(file.text, query, MAX_LINES_PER_FILE);
   const { folder, within } = candidate;
@@ -198,9 +210,19 @@ async function findHits(
     for (const each of found.slice(0, MAX_CANDIDATES))
       candidates.push({ folder: indexed.folder, ...each });
   }
+  // Shortest paths first across folders, as within each.
+  candidates.sort(
+    (a, b) =>
+      a.within.length - b.within.length || a.within.localeCompare(b.within),
+  );
   const hits: TextHit[] = [];
+  const until = performance.now() + SEARCH_BUDGET_MS;
   let at = 0;
-  while (at < candidates.length && hits.length < MAX_FILE_RESULTS) {
+  while (
+    at < candidates.length &&
+    hits.length < MAX_FILE_RESULTS &&
+    performance.now() < until
+  ) {
     const batch = candidates.slice(at, at + READ_AT_ONCE);
     at += batch.length;
     for (const found of await Promise.all(

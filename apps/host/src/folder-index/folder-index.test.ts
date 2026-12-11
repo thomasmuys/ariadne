@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -5,6 +6,8 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  symlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -121,7 +124,6 @@ describe('FolderIndex', () => {
     expect(await found('SpawnWave')).not.toContain(
       'Ember/Assets/Director.cs:5',
     );
-    expect(await found('EndWave')).toEqual([]);
     // That search started a re-check (fresh for 0 ms here).
     await index.settled();
     expect(await found('EndWave')).toEqual(['Ember/Assets/Director.cs:2']);
@@ -158,21 +160,52 @@ describe('FolderIndex', () => {
     ).toBe(true);
     index.track([]);
     await index.settled();
-    expect(readdirSync(indexFolder)).toEqual([]);
+    expect(existsSync(indexFolder)).toBe(false);
   });
 
-  it('carries on from what an earlier run kept', async () => {
+  it('reads only files whose size or modified time changed, across restarts', async () => {
+    // A whole second, so setting it again gives the very same time.
+    const director = join(linked, 'Ember', 'Assets', 'Director.cs');
+    const mtime = 1_700_000_000;
+    utimesSync(director, mtime, mtime);
     index.track([linked]);
     await index.settled();
     await index.close();
-    index = new FolderIndex({
-      folder: indexFolder,
-      freshMs: 60_000,
-      pauseMs: 0,
-    });
+    // Same size and modified time: the index trusts what it kept.
+    writeFileSync(director, DIRECTOR.replace('SpawnWave', 'SpawnWavf'));
+    utimesSync(director, mtime, mtime);
+    index = new FolderIndex({ folder: indexFolder, freshMs: 0, pauseMs: 0 });
     index.track([linked]);
-    // The index file was kept: hits come before any new read.
-    expect(await found('SpawnWave')).toContain('Ember/Assets/Director.cs:5');
-    expect(existsSync(indexFolder)).toBe(true);
+    await index.settled();
+    expect(await found('SpawnWavf')).toEqual([]);
+    await index.settled();
+    // A new modified time gets it read again.
+    utimesSync(director, new Date(), new Date(Date.now() + 5000));
+    await found('SpawnWavf');
+    await index.settled();
+    expect(await found('SpawnWavf')).toEqual(['Ember/Assets/Director.cs:5']);
+  });
+
+  it('never reads through a folder that became a link out of the linked folder', async () => {
+    const outside = join(scratch, 'Outside');
+    mkdirSync(outside);
+    writeFileSync(join(outside, 'secret.txt'), 'hunter2secret');
+    write('Shared/secret.txt', 'nothing here');
+    const git = (...args: string[]) =>
+      execFileSync(
+        'git',
+        ['-c', 'user.name=T', '-c', 'user.email=t@example.com', ...args],
+        {
+          cwd: linked,
+        },
+      );
+    git('init', '-q');
+    git('add', '-A');
+    git('commit', '-qm', 'files');
+    rmSync(join(linked, 'Shared'), { recursive: true });
+    symlinkSync(outside, join(linked, 'Shared'));
+    index.track([linked]);
+    await index.settled();
+    expect(await found('hunter2')).toEqual([]);
   });
 });

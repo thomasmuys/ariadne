@@ -1,4 +1,4 @@
-import { rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import { RpcError } from '../rpc.ts';
 import type {
@@ -75,22 +75,14 @@ export class FolderIndex {
   track(folders: readonly string[]): void {
     this.#folders = [...new Set(folders)];
     if (this.#closed) return;
-    if (this.#folders.length === 0 && !this.#worker) {
-      // Nothing to read: no thread, and no index files left behind.
-      const { folder } = this.#settings;
-      if (folder)
-        void rm(folder, { recursive: true, force: true }).catch(
-          (error: unknown) => {
-            console.error('[host] old folder indexes stay for now', error);
-          },
-        );
-      return;
-    }
+    const { folder } = this.#settings;
+    // With nothing linked and nothing indexed before, no thread is needed.
+    const leftovers = folder !== undefined && existsSync(folder);
+    if (this.#folders.length === 0 && !this.#worker && !leftovers) return;
     try {
-      this.#start().postMessage({
-        type: 'folders',
-        folders: this.#folders,
-      } satisfies ToWorker);
+      // A worker starting now is sent the folders as it starts.
+      if (this.#worker) this.#post({ type: 'folders', folders: this.#folders });
+      else this.#start();
     } catch (error) {
       console.error('[host] the folder index could not start', error);
     }
@@ -152,11 +144,11 @@ export class FolderIndex {
     // The host's own work keeps the process alive, never this thread.
     worker.unref();
     this.#worker = worker;
-    if (this.#folders.length > 0)
-      worker.postMessage({
-        type: 'folders',
-        folders: this.#folders,
-      } satisfies ToWorker);
+    // Sent even when empty, so index files of unlinked folders go.
+    worker.postMessage({
+      type: 'folders',
+      folders: this.#folders,
+    } satisfies ToWorker);
     return worker;
   }
 
@@ -182,6 +174,10 @@ export class FolderIndex {
     if (answer.type === 'failed')
       waiting.reject(new RpcError('internal_error', answer.message));
     else waiting.resolve(answer);
+  }
+
+  #post(message: ToWorker): void {
+    this.#start().postMessage(message);
   }
 
   #ask(message: Ask): Promise<FromWorker> {
