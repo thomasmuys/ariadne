@@ -280,11 +280,6 @@ describe('Codex runs', () => {
     await runs.models('codex');
     expect(codex.processes).toBe(1);
     expect(codex.killed).toBe(1);
-    expect((await runs.models('claude')).map((m) => m.id)).toEqual([
-      'opus',
-      'sonnet',
-      'haiku',
-    ]);
   });
 
   it('ends a run only once Codex has exited', async () => {

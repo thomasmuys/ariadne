@@ -1,13 +1,14 @@
-import { PROVIDERS } from '@ariadne/contracts';
+import { PROVIDERS, type ProviderId } from '@ariadne/contracts';
 import {
   createAiSubscriptions,
   type SubscriptionsApi,
 } from './ai-subscriptions.ts';
 import { createLocalServerForm } from './ai-local-server.ts';
+import { claudeModelList } from './claude-models.ts';
 import { nameOf, onConnectionNames } from './connection-names.ts';
 import { el } from './dom.ts';
 import { createPicker, type Picker } from './picker/picker.ts';
-import { AI_CHOICE_KEY, lastAiChoice } from './project-ai.ts';
+import { AI_CHOICE_KEY, knownLabel, lastAiChoice } from './project-ai.ts';
 import type { SettingsSection } from './settings/settings-section.ts';
 
 export interface AiSettingsOptions {
@@ -37,6 +38,7 @@ export function createAiSettings(options: AiSettingsOptions): AiSettings {
   const { providerSelect, modelSelect, fields } = settingsParts();
   const subscriptions = createAiSubscriptions(api);
   const local = createLocalServerForm({ api, onChange: localChanged });
+  const claude = claudeModelList(api, () => listChanged('claude'));
   const notice = el('p', {
     className: 'ai-notice',
     role: 'status',
@@ -72,21 +74,38 @@ export function createAiSettings(options: AiSettingsOptions): AiSettings {
     const isLocal = provider().id === 'local';
     const models = isLocal
       ? local.models().map((id) => ({ id, label: id }))
-      : [...provider().models];
-    // The local list may not have loaded yet: keep the model asked for.
-    if (isLocal && selected && !models.some((m) => m.id === selected))
-      models.push({ id: selected, label: selected });
+      : [...claude.models()];
+    // A list may not have loaded yet, or may no longer have the model the
+    // user saved: keep that one, by its own name. A default nobody picked
+    // goes to the list's first.
+    const saved =
+      storage.getItem(AI_CHOICE_KEY) === null
+        ? undefined
+        : lastAiChoice(storage).model;
+    if (
+      selected &&
+      selected === saved &&
+      !models.some((m) => m.id === selected)
+    )
+      models.push({
+        id: selected,
+        label: knownLabel(selected),
+      });
     modelSelect.setChoices(models.map((m) => ({ value: m.id, text: m.label })));
     modelSelect.value = models.some((m) => m.id === selected)
       ? selected!
       : (models[0]?.id ?? '');
   }
 
-  /** The local server answered: list its models, keeping the one picked. */
-  function localChanged() {
-    if (provider().id !== 'local') return;
+  /** A list came: show its models, keeping the one picked. */
+  function listChanged(listed: ProviderId) {
+    if (provider().id !== listed) return;
     if (document.activeElement === modelSelect) return;
     fillModels(modelSelect.value);
+  }
+
+  function localChanged() {
+    listChanged('local');
   }
 
   function saveChoice() {
@@ -120,6 +139,7 @@ export function createAiSettings(options: AiSettingsOptions): AiSettings {
           // The host is away: About says so.
         },
       );
+      claude.load();
       await Promise.all([
         subscriptions.refresh(),
         provider().id === 'local' ? local.refresh() : undefined,

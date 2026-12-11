@@ -192,6 +192,8 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       ? {
           query: options.runQuery,
           findClaudePath: () => Promise.resolve('claude'),
+          // It lists none, so the pickers offer the current family.
+          askClaudeModels: () => Promise.resolve([]),
         }
       : {},
     dataFolder,

@@ -52,10 +52,10 @@ export type ConversationPage = z.infer<typeof ConversationPage>;
 /**
  * Who answers in a conversation: Claude through the user's own Claude Code
  * sign-in, a model on their ChatGPT plan through their own Codex sign-in,
- * a model on their GitHub Copilot subscription through Copilot CLI
- * (`model` left out for each tool's own default), Gemini CLI or
- * Antigravity CLI on their Google sign-in, each with its own default
- * model, or a model on the local server. Never an API key. `connection`
+ * a model on their GitHub Copilot subscription through Copilot CLI, a
+ * Gemini model through Gemini CLI on their Google sign-in (`model` left
+ * out for each tool's own default), Antigravity CLI on their Google
+ * sign-in with its own default model, or a model on the local server. Never an API key. `connection`
  * names an added connection of that tool, with its own sign-in; left out,
  * the tool's own.
  */
@@ -72,6 +72,7 @@ export const AssistantChoice = z.union([
   }),
   z.object({
     provider: z.literal('gemini'),
+    model: ModelId.optional(),
     connection: AddedConnectionId.optional(),
   }),
   z.object({ provider: z.literal('antigravity') }),
@@ -97,8 +98,9 @@ export function onIdentity(
     return choice;
   const connection = identityConnection(identity, choice.provider);
   const added = isAddedConnection(connection) ? { connection } : {};
-  if (choice.provider === 'gemini') return { provider: 'gemini', ...added };
   const model = choice.model === undefined ? {} : { model: choice.model };
+  if (choice.provider === 'gemini')
+    return { provider: 'gemini', ...model, ...added };
   return choice.provider === 'codex'
     ? { provider: 'codex', ...model, ...added }
     : { provider: 'claude', ...model, ...added };

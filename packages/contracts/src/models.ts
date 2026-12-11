@@ -23,22 +23,30 @@ export const ModelId = z
   );
 
 /**
- * The models offered in the picker, best first. The first is each
- * provider's default. A local server lists its own models, so `local` has
- * none here. A provider is shown by its connection's name.
+ * Claude's models when Claude Code can't list its own (not installed,
+ * offline, too old): the current family, Claude Code's default first. Each
+ * picker otherwise shows what the user's own Claude Code lists
+ * (`runs.models` for `claude`), so this only needs updating when a new
+ * family ships.
+ */
+export const CLAUDE_MODELS: readonly { id: string; label: string }[] = [
+  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
+  { id: 'claude-fable-5-2', label: 'Claude Fable 5.2' },
+  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
+  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' },
+];
+
+/**
+ * The providers the pickers offer, and the models they show before Claude
+ * Code has listed its own, best first. The first is each provider's
+ * default. A local server lists its own models, so `local` has none here.
+ * A provider is shown by its connection's name.
  */
 export const PROVIDERS: readonly {
   id: ProviderId;
   models: readonly { id: string; label: string }[];
 }[] = [
-  {
-    id: 'claude',
-    models: [
-      { id: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
-      { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
-      { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' },
-    ],
-  },
+  { id: 'claude', models: CLAUDE_MODELS },
   { id: 'local', models: [] },
 ];
 

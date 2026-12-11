@@ -9,8 +9,9 @@ import { choiceValue } from '../../project-ai.ts';
  * Who answers, as one value of the assistant's model select: empty for
  * Claude Code's default, `claude:<model>` for a Claude model on the user's
  * sign-in, `codex:` for Codex's default and `codex:<model>` for one of its
- * models on the user's ChatGPT sign-in, `gemini:` and `antigravity:` for
- * those tools' own default on the user's Google sign-in, `copilot:` for
+ * models on the user's ChatGPT sign-in, `gemini:` for Gemini CLI's own
+ * default and `gemini:<model>` for one of the models it lists on the
+ * user's Google sign-in, `antigravity:` for its own default, `copilot:` for
  * Copilot CLI's own default and `copilot:<model>` for one of the models it
  * lists on their GitHub Copilot sign-in, and
  * `local:<model>` for a model on the local server. On a connection the
@@ -23,10 +24,13 @@ export function assistantValue(choice: AssistantChoice | undefined): string {
     return `${choice.connection}:${'model' in choice ? (choice.model ?? '') : ''}`;
   if (choice.provider === 'claude')
     return choice.model ? `claude:${choice.model}` : '';
-  if (choice.provider === 'codex' || choice.provider === 'copilot')
+  if (
+    choice.provider === 'codex' ||
+    choice.provider === 'gemini' ||
+    choice.provider === 'copilot'
+  )
     return `${choice.provider}:${choice.model ?? ''}`;
-  if (choice.provider === 'gemini' || choice.provider === 'antigravity')
-    return `${choice.provider}:`;
+  if (choice.provider === 'antigravity') return 'antigravity:';
   return choiceValue(choice);
 }
 

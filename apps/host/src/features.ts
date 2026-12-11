@@ -63,7 +63,7 @@ export function startFeatures(context: HostContext) {
     linkFeature(context),
     clipFeature(context),
     aiFeature(context),
-    connectionFeature(context),
+    connectionFeature(context, runs.agentRuns),
     identityFeature(context),
     toolInstallFeature(context),
     commentFeature(context),

@@ -1,4 +1,5 @@
 import {
+  CLAUDE_MODELS,
   onIdentity,
   OWN_CONNECTIONS,
   seesPictures,
@@ -39,7 +40,7 @@ import {
 } from './connection-note.ts';
 
 /** The tools whose own lists of models the picker offers. */
-export const LISTING_TOOLS = ['codex', 'copilot'] as const;
+export const LISTING_TOOLS = ['claude', 'codex', 'gemini', 'copilot'] as const;
 export type ListingTool = (typeof LISTING_TOOLS)[number];
 
 export interface Composer {
@@ -80,7 +81,7 @@ export interface Composer {
   useChoice(choice: AssistantChoice | undefined): void;
   /** The models the local server lists, offered after the providers'. */
   setLocalModels(models: readonly string[]): void;
-  /** The models Codex or Copilot CLI lists, offered after its own default. */
+  /** The models a tool lists, offered after its own default. */
   setToolModels(tool: ListingTool, models: readonly RunModel[]): void;
   /** Names each tool again, after the project or its identity changed. */
   rename(): void;
@@ -359,7 +360,14 @@ function createModelFill(
   project: ProjectOf,
   picked: () => void,
 ) {
-  let models: OfferedModels = { local: [], codex: [], copilot: [] };
+  // Claude's current family until Claude Code lists its own.
+  let models: OfferedModels = {
+    local: [],
+    claude: CLAUDE_MODELS,
+    codex: [],
+    gemini: [],
+    copilot: [],
+  };
   /**
    * A refill held back while the user is in the picker: rebuilding the
    * options would close it under them. `keep` keeps what is picked then.
@@ -429,10 +437,10 @@ function sameList<T>(
 /**
  * Fills the model picker with every tool's models, each under the name of
  * the connection the identity of `project` picks for it: Claude on the
- * user's own sign-in first, with Claude Code's own default, then Codex on
- * their ChatGPT sign-in, with Codex's own default, then Gemini CLI on
- * their Google sign-in with its own default, then Copilot CLI on their
- * GitHub Copilot sign-in, with its own default and the models it lists,
+ * user's own sign-in first, with Claude Code's own default and the models
+ * it lists, then Codex on their ChatGPT sign-in, Gemini CLI on their
+ * Google sign-in and Copilot CLI on their GitHub Copilot sign-in, each
+ * with its own default and the models it lists,
  * then the local server's models, and picks `choice`. Only the model asked
  * for now shows under its own name when a list lacks it.
  */
@@ -455,6 +463,7 @@ function fillAssistantChoices(
       ? { provider: claudeModels.provider, model: claudeModels.model }
       : null,
     models.local,
+    models.claude,
   );
   const claude = others
     .filter((c) => c.value.startsWith('claude:'))
@@ -475,7 +484,7 @@ function fillAssistantChoices(
         },
         ...claude,
         ...listedChoices('codex', asked, models.codex, named('codex')),
-        defaultChoice('gemini', named('gemini')),
+        ...listedChoices('gemini', asked, models.gemini, named('gemini')),
         ...listedChoices('copilot', asked, models.copilot, named('copilot')),
         // Offered only to a conversation that already uses it, until its
         // own tools are known to stay off on the real program (see the
@@ -493,7 +502,7 @@ function fillAssistantChoices(
 
 /** A tool's own default, for a tool whose models the picker does not list. */
 function defaultChoice(
-  provider: 'gemini' | 'antigravity',
+  provider: 'antigravity',
   connection: ConnectionId,
 ): PickerChoice {
   return {
@@ -509,7 +518,7 @@ function defaultChoice(
  * the model asked for now shows under its own name when the list lacks it.
  */
 function listedChoices(
-  tool: ListingTool,
+  tool: Exclude<ListingTool, 'claude'>,
   choice: AssistantChoice | undefined,
   models: readonly RunModel[],
   connection: ConnectionId,

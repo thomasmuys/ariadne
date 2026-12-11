@@ -64,7 +64,7 @@ export async function openSession(start: SessionStart): Promise<OpenedSession> {
   // below. Agents that list no models in the pickers keep their default.
   const model = agent.listsModels ? start.params.model : null;
   if (model !== null) {
-    const failed = await useModel(rpc, id, model);
+    const failed = await useModel(rpc, { id, answer }, model);
     if (failed !== undefined)
       throw new RunEnds(
         `${agent.name} could not switch to ${model}: ${failed}. Start a new run with another model.`,

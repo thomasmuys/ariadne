@@ -41,6 +41,15 @@ function setup(initial: Project[] = [], picked: string[] = []) {
           models: ['qwen3:8b'],
           error: null,
         };
+      // What the user's Claude Code lists.
+      if (method === 'runs.models')
+        return {
+          models: [
+            { id: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
+            { id: 'claude-fable-5-2', label: 'Claude Fable 5.2' },
+            { id: 'claude-next-1', label: 'Claude Next 1' },
+          ],
+        };
       calls.push({ method, params });
       const p = params as {
         id: string;
@@ -252,11 +261,17 @@ describe('projects view', () => {
     t.view.show();
     expect(t.root.querySelector<Picker>('.project-ai-model')!.value).toBe('');
     await t.settle();
-    // The local server's models are offered too.
+    // The local server's models are offered too, beside what Claude Code lists.
     const select = t.root.querySelector<Picker>('.project-ai-model')!;
-    expect(select.choices.map((c) => c.value)).toContain('local:qwen3:8b');
+    expect(select.choices.map((c) => c.value)).toEqual([
+      '',
+      'claude:claude-opus-5-5',
+      'claude:claude-fable-5-2',
+      'claude:claude-next-1',
+      'local:qwen3:8b',
+    ]);
     select.focus();
-    select.value = 'claude:claude-haiku-5-5';
+    select.value = 'claude:claude-next-1';
     select.dispatchEvent(new Event('change'));
     await t.settle();
     expect(t.calls).toEqual([
@@ -264,7 +279,7 @@ describe('projects view', () => {
         method: 'projects.update',
         params: {
           id: game.id,
-          ai: { provider: 'claude', model: 'claude-haiku-5-5' },
+          ai: { provider: 'claude', model: 'claude-next-1' },
         },
       },
     ]);
@@ -272,7 +287,7 @@ describe('projects view', () => {
     select.blur();
     await t.settle();
     expect(t.root.querySelector<Picker>('.project-ai-model')!.value).toBe(
-      'claude:claude-haiku-5-5',
+      'claude:claude-next-1',
     );
   });
 

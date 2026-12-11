@@ -120,7 +120,7 @@ async function ask(
   ai:
     | typeof GEMINI
     | typeof AGY
-    | { provider: 'copilot'; model?: string } = GEMINI,
+    | { provider: 'copilot' | 'gemini'; model?: string } = GEMINI,
   text = 'Hello',
 ): Promise<ConversationMessage> {
   const reply = replied(conversations);
@@ -578,6 +578,31 @@ describe('the assistant through Copilot CLI', () => {
       /^Copilot CLI could not switch to gpt-4: its model setting did not change \(Invalid modelId 'gpt-4'.*Pick another model, then ask again\.$/,
     );
     expect(gone.agent.sent('session/prompt')).toEqual([]);
+  });
+
+  it('switches Gemini CLI to a model it lists with session/set_model', async () => {
+    const { conversations, agent } = create(
+      (_text, tools) => says(tools, 'Hi'),
+      {
+        models: [
+          { modelId: 'auto-gemini-3', name: 'Auto' },
+          { modelId: 'gemini-3-pro-preview' },
+        ],
+        setModel: 'auto-gemini-3',
+      },
+    );
+    const message = await ask(conversations, {
+      provider: 'gemini',
+      model: 'gemini-3-pro-preview',
+    });
+    expect(message.error).toBeNull();
+    expect(agent.sent('session/set_model')[0]!.params).toMatchObject({
+      modelId: 'gemini-3-pro-preview',
+    });
+    expect(conversations.get(ID).conversation.ai).toEqual({
+      provider: 'gemini',
+      model: 'gemini-3-pro-preview',
+    });
   });
 });
 

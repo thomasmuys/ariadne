@@ -72,20 +72,74 @@ const start = (
     permissionMode: extra.permissionMode ?? 'ask',
   });
 
+/** What Gemini CLI 0.73's `session/new` lists in `models`. */
+const GEMINI_MODELS = [
+  { modelId: 'auto-gemini-3', name: 'Auto (Gemini 3)', description: 'Picks' },
+  { modelId: 'gemini-3-pro-preview' },
+];
+
 describe('ACP runs', () => {
-  it('lists no models and keeps its own default, even when a run names one', async () => {
-    const { agent, runs } = withAgent(() => {}, { config: { model: 'x' } });
-    expect(await runs.models('gemini')).toEqual([]);
-    expect(agent.started).toEqual([]);
+  it('lists the models Gemini CLI names, and switches with session/set_model', async () => {
+    const { agent, runs } = withAgent(
+      (_text, tools) => {
+        says(tools, 'Fixed.', 'm1');
+      },
+      { models: GEMINI_MODELS, setModel: 'auto-gemini-3' },
+    );
+    expect(await runs.models('gemini')).toEqual([
+      { id: 'auto-gemini-3', label: 'Auto (Gemini 3)' },
+      { id: 'gemini-3-pro-preview', label: 'gemini-3-pro-preview' },
+    ]);
+    expect(agent.sent('session/prompt')).toEqual([]);
     const run = await runs.start({
       projectId,
       prompt: 'Fix the jump',
       harness: 'gemini',
-      model: 'gemini-3-pro',
+      model: 'gemini-3-pro-preview',
       permissionMode: 'ask',
     });
     expect((await settled(runs, run.id)).status).toBe('done');
+    expect(agent.sent('session/set_model').map((r) => r.params)).toEqual([
+      { sessionId: 'session-2', modelId: 'gemini-3-pro-preview' },
+    ]);
     expect(agent.sent('session/set_config_option')).toEqual([]);
+    expect(runs.read(run.id).events[1]).toMatchObject({
+      text: expect.stringContaining('started with gemini-3-pro-preview'),
+    });
+  });
+
+  it('ends a run on a model the session no longer lists, rather than another', async () => {
+    const { agent, runs } = withAgent(() => {}, {
+      models: GEMINI_MODELS,
+      setModel: 'auto-gemini-3',
+    });
+    const run = await runs.start({
+      projectId,
+      prompt: 'Fix the jump',
+      harness: 'gemini',
+      model: 'gemini-1-gone',
+      permissionMode: 'ask',
+    });
+    const ended = await settled(runs, run.id);
+    expect(ended.status).toBe('failed');
+    expect(ended.error).toBe(
+      'Gemini CLI could not switch to gemini-1-gone: it no longer offers that model. Start a new run with another model.',
+    );
+    expect(agent.sent('session/set_model')).toEqual([]);
+    expect(agent.sent('session/prompt')).toEqual([]);
+  });
+
+  it('lists no models when an older Gemini CLI names none, and keeps its default', async () => {
+    const { agent, runs } = withAgent(() => {});
+    expect(await runs.models('gemini')).toEqual([]);
+    const run = await runs.start({
+      projectId,
+      prompt: 'Fix the jump',
+      harness: 'gemini',
+      permissionMode: 'ask',
+    });
+    expect((await settled(runs, run.id)).status).toBe('done');
+    expect(agent.sent('session/set_model')).toEqual([]);
   });
 
   it('works in the folder on the Google sign-in and records what the agent did', async () => {
