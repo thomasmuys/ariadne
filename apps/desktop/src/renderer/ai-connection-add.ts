@@ -23,6 +23,7 @@ export function createAddConnection(
   const open = el('button', {
     type: 'button',
     className: 'small',
+    id: 'ai-add-connection',
     textContent: 'Add connection…',
   });
   open.dataset['key'] = 'add-connection';

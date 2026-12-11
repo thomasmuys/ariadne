@@ -55,7 +55,11 @@ export function mountDefaultBrowserSetting(
   message.hidden = true;
   const part = el(
     'div',
-    { className: 'settings-default-browser', hidden: true },
+    {
+      className: 'settings-default-browser',
+      id: 'browser-default',
+      hidden: true,
+    },
     el('h3', { className: 'settings-subhead', textContent: 'Default browser' }),
     status,
     actions,

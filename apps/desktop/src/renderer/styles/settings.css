@@ -299,3 +299,110 @@ main[data-view='settings'] > #empty {
   flex: 1 1 100%;
   margin: 0;
 }
+
+/* The search at the top of Settings (settings/settings-search.ts). */
+.settings-search {
+  width: 260px;
+  max-width: 100%;
+}
+
+.settings-results[hidden],
+.settings-body[hidden] {
+  display: none;
+}
+
+.settings-hits,
+.settings-hit-commands {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-hit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--space-3);
+  width: 100%;
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  text-align: left;
+}
+
+.settings-hit:hover,
+.settings-hit:focus-visible {
+  background: var(--hover);
+}
+
+.settings-hit-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.settings-hit-where {
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+
+.settings-hit-help {
+  display: -webkit-box;
+  grid-column: 1 / -1;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  /* A section's long summary: two lines are enough to tell it apart. */
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.settings-hit mark {
+  border-radius: 2px;
+  background: var(--highlight);
+  color: inherit;
+}
+
+.settings-results .empty-state .settings-hits-note {
+  margin: var(--space-3) 0 var(--space-2);
+  color: var(--text-2);
+}
+
+.settings-hit-commands {
+  align-items: center;
+}
+
+/* A setting opened from search glows a moment, so the eye finds it. */
+#settings [data-found] {
+  border-radius: var(--radius-sm);
+  animation: settings-found 1.6s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #settings [data-found] {
+    animation: none;
+  }
+}
+
+@keyframes settings-found {
+  from {
+    box-shadow: 0 0 0 4px var(--highlight-strong);
+  }
+
+  to {
+    box-shadow: 0 0 0 4px transparent;
+  }
+}
+
+@media (width < 900px) {
+  #settings .view-actions {
+    flex: 1 1 100%;
+  }
+
+  .settings-search {
+    width: 100%;
+  }
+}

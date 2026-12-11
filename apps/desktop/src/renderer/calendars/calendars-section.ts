@@ -24,11 +24,21 @@ export const calendarsSection: SettingsSection = {
   description:
     'Events from your Outlook, Google or iCloud calendars show beside your tasks on the task calendar.',
   keywords: ['ics', 'outlook', 'google', 'icloud', 'events'],
+  settings: [
+    {
+      label: 'Manage calendars',
+      help: 'Add, rename or remove Outlook, Google or iCloud calendars.',
+      keywords: ['subscribe', 'add a calendar', 'ics'],
+      anchor: 'manage-calendars',
+    },
+  ],
   mount(root, { api, onError, connected }) {
     const summary = el('p', { className: 'settings-status' });
     const source = createCalendarSource({ api, onError, changed: draw });
     const dialog = createCalendarsDialog(api, source);
-    const manage = button('Manage calendars', () => dialog.open(manage));
+    const manage = button('Manage calendars', () => dialog.open(manage), {
+      id: 'manage-calendars',
+    });
     manage.setAttribute('aria-haspopup', 'dialog');
     root.append(summary, el('div', { className: 'settings-actions' }, manage));
     // Outside the pane, so the pane's styles stay off it.

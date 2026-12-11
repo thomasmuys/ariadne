@@ -82,6 +82,14 @@ export const identitiesSection: SettingsSection = {
     'ssh',
     'browser',
   ],
+  settings: [
+    {
+      label: 'New identity',
+      help: 'Its own sign-ins, Git name and email, GitHub account and SSH key.',
+      keywords: ['git', 'github', 'ssh', 'email', 'work', 'personal'],
+      anchor: 'identity-new-name',
+    },
+  ],
   mount: (root, context) => mountIdentities(root, context),
 };
 

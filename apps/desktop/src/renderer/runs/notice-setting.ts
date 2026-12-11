@@ -61,6 +61,14 @@ export const notificationsSection: SettingsSection = {
   label: 'Notifications',
   group: 'General',
   keywords: ['notify', 'alerts', 'runs', 'reminders'],
+  settings: [
+    {
+      label: 'Notify me when an agent run needs me or finishes',
+      help: 'Also for task reminders, while Ariadne is in the background.',
+      keywords: ['notifications', 'alerts', 'reminders'],
+      anchor: 'run-notices',
+    },
+  ],
   mount(root, { api }) {
     const holder = el('div', { id: 'notifications' });
     root.append(holder);

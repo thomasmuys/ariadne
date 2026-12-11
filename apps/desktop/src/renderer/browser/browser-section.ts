@@ -56,6 +56,68 @@ export const browserSection: SettingsSection = {
     'chrome',
     'edge',
   ],
+  settings: [
+    {
+      label: 'Default browser',
+      help: 'Make Ariadne the browser that opens links on this computer.',
+      keywords: ['make default'],
+      anchor: 'browser-default',
+    },
+    {
+      label: 'Links from other apps',
+      help: 'Open a site in one profile when you click its link in another app.',
+      keywords: ['profile', 'site rules'],
+      anchor: 'browser-rule-site',
+    },
+    {
+      label: 'Open web links in',
+      help: 'Ariadne’s browser or your usual one.',
+      keywords: ['external', 'system browser'],
+      anchor: 'browser-link-target',
+    },
+    {
+      label: 'Downloads folder',
+      help: 'Where the browser saves downloads.',
+      keywords: ['save', 'download'],
+      anchor: 'browser-downloads-folder',
+    },
+    {
+      label: 'Agents browse in',
+      help: 'The browser profile agents use.',
+      keywords: ['agent profile'],
+      anchor: 'browser-agent-profile',
+    },
+    {
+      label: 'Clear agents’ sign-ins',
+      help: 'Signs agents out of every site.',
+      keywords: ['cookies', 'sign out'],
+      anchor: 'browser-clear-agent-profile',
+    },
+    {
+      label: 'Block ads and trackers',
+      help: 'In every profile, agents’ too.',
+      keywords: ['ad blocker', 'adblock', 'privacy', 'tracking'],
+      anchor: 'browser-ad-block',
+    },
+    {
+      label: 'Site permissions',
+      help: 'Camera, microphone, notifications, location and clipboard, per site.',
+      keywords: ['camera', 'microphone', 'location', 'clipboard', 'reset'],
+      anchor: 'browser-site-permissions',
+    },
+    {
+      label: 'Extensions',
+      help: 'Password managers and other Chrome extensions, per profile.',
+      keywords: ['chrome web store', 'password manager', 'add-ons', 'plugins'],
+      anchor: 'browser-extensions-title',
+    },
+    {
+      label: 'Import bookmarks',
+      help: 'From Chrome or Edge, or a bookmarks file.',
+      keywords: ['favourites', 'favorites', 'chrome', 'edge', 'firefox'],
+      anchor: 'browser-bookmark-import',
+    },
+  ],
   mount(root, { api, openView }) {
     root.append(
       el(

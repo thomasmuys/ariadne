@@ -458,6 +458,20 @@ export const backupsSection: SettingsSection = {
   label: 'Backups',
   group: 'Data',
   keywords: ['restore', 'backup', 'folder', 'encrypt', 'passphrase'],
+  settings: [
+    {
+      label: 'Backup folder',
+      help: 'Where the workspace is copied once a day.',
+      keywords: ['nas', 'daily', 'choose folder'],
+      anchor: 'backups',
+    },
+    {
+      label: 'Encrypt backups',
+      help: 'Lock backups with a passphrase.',
+      keywords: ['passphrase', 'password', 'encryption'],
+      anchor: 'backup-encryption',
+    },
+  ],
   mount(root, { api, attention, title }) {
     const holder = el('div', { id: 'backups' });
     const encryption = createBackupEncryption(api);

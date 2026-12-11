@@ -92,7 +92,11 @@ export function createBackupEncryption(
   const element = el(
     'div',
     { className: 'backup-encryption', hidden: true },
-    el('h3', { className: 'settings-subhead', textContent: 'Encrypt backups' }),
+    el('h3', {
+      className: 'settings-subhead',
+      id: 'backup-encryption',
+      textContent: 'Encrypt backups',
+    }),
     text,
     actions,
     form,

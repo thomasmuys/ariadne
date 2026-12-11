@@ -296,6 +296,20 @@ export const captureSection: SettingsSection = {
   description:
     'Jot down a note or a task from anywhere, without leaving what you are doing.',
   keywords: ['hotkey', 'shortcut', 'capture'],
+  settings: [
+    {
+      label: 'Open quick capture',
+      help: 'Jot down a note or a task from anywhere.',
+      keywords: ['note', 'inbox'],
+      anchor: 'open-capture',
+    },
+    {
+      label: 'Quick capture shortcut',
+      help: 'The key that opens quick capture from any app.',
+      keywords: ['hotkey', 'global', 'key'],
+      anchor: 'capture-shortcut',
+    },
+  ],
   mount(root, { api, attention }) {
     const open = el(
       'button',
