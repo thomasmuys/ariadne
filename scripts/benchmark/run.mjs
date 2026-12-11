@@ -2,7 +2,8 @@
 // project, opens the desktop app on it and times start, every view, the
 // search palette, typing, scrolling and changes from an agent, one line
 // per budget. The host reads the text of the linked folders meanwhile;
-// search inside them is timed once that first read is done. Build the app first and run it under a display:
+// search inside them is timed once that first read is done. Build the app
+// first and run it under a display:
 //
 //   pnpm --filter @ariadne/desktop build
 //   xvfb-run -a -s "-screen 0 1400x900x24" node scripts/benchmark/run.mjs \

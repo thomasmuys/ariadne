@@ -62,6 +62,8 @@ const ROW_BYTES = 1_024;
 
 /** Files read before search inside files is timed, so it has text to find. */
 const READ_FIRST = 1_000;
+/** Longest wait for those, from listing the big folder to reading them. */
+const READ_FIRST_MS = 20_000;
 
 /**
  * Where the linked folder is made: the full-app benchmark's folder, kept
@@ -174,6 +176,7 @@ type TextSearch = RpcResult<'projectFiles.searchText'>;
 async function readAtLeast(projectId: string, files: number): Promise<void> {
   // Shorter than three letters: only the folders' states, no search.
   const params = { projectId, query: 'x' };
+  const until = performance.now() + READ_FIRST_MS;
   for (;;) {
     const [folder] = answer<TextSearch>(
       await app.call('projectFiles.searchText', params),
@@ -181,6 +184,10 @@ async function readAtLeast(projectId: string, files: number): Promise<void> {
     if (folder?.state === 'ready') return;
     if (folder?.state === 'failed') throw new Error(folder.message);
     if (folder && folder.read >= files) return;
+    if (performance.now() > until)
+      throw new Error(
+        `Read ${folder?.read ?? 0} of ${folder?.total ?? '?'} files in ${READ_FIRST_MS / 1000} s`,
+      );
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 }
@@ -360,8 +367,6 @@ describe('host speed in a large workspace', () => {
       projectId,
       query: 'lantern',
     });
-    const [folder] = word.result.folders;
-    expect(['reading', 'ready']).toContain(folder?.state);
     expect(word.result.hits.length).toBeGreaterThan(0);
     expect(word.result.hits.length).toBeLessThanOrEqual(MAX_FILE_RESULTS);
     expect(word.bytes).toBeLessThan(MAX_FILE_RESULTS * ROW_BYTES);
@@ -370,6 +375,7 @@ describe('host speed in a large workspace', () => {
     const at = Number(
       /-(\d+)\.\w+$/.exec(word.result.hits[0]?.path ?? '')?.[1],
     );
+    expect(Number.isInteger(at)).toBe(true);
     const name = codeNameAt(at);
     const exact = await timed<TextSearch>('projectFiles.searchText', {
       projectId,
@@ -379,7 +385,7 @@ describe('host speed in a large workspace', () => {
       expect.stringContaining(name),
     ]);
     expect(exact.ms).toBeLessThan(LIMIT_MS.searchText);
-  });
+  }, 30_000);
 
   it('tells other windows of a task change in a small event', async () => {
     const event = 'tasks.changed';

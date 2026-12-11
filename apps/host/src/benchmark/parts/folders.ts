@@ -43,8 +43,8 @@ export function fileAt(at: number): string {
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
 /**
- * A name in the code of file `at` that no other file holds, for a search
- * inside files to find (`codeNameAt(12)` is `crafting12Boss`). The number
+ * A name in the code of file `at` that no other file of its folder holds,
+ * for a search inside files to find (`codeNameAt(12)` is `crafting12Boss`). The number
  * sits between the words, so no name holds another.
  */
 export function codeNameAt(at: number): string {
@@ -80,8 +80,9 @@ export function contentAt(at: number): string | Buffer {
 /**
  * Fills `root` with `count` files in a tree like a big code repository
  * with its assets, holding `contentAt` for search inside files to read. A
- * folder already made for the same count and layout is kept. The tree is made beside `root` and moved in when complete, so two
- * runs at once never see or delete each other's half-made tree.
+ * folder already made for the same count and layout is kept. The tree is
+ * made beside `root` and moved in when complete, so two runs at once never
+ * see or delete each other's half-made tree.
  */
 export function makeFolder(root: string, count: number): void {
   const marker = `${LAYOUT}:${count}`;

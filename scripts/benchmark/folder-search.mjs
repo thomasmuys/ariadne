@@ -11,8 +11,14 @@ import { clearTimeout, setTimeout } from 'node:timers';
 import { BUDGETS } from './report.mjs';
 import { REPEATS, step, times } from './steps.mjs';
 
-/** How often the read's progress is asked for. */
-const POLL_MS = 1000;
+/**
+ * How often the read's progress is asked for. Each ask is a search to the
+ * host, so like a user searching now and then it has the host check the
+ * folders again once their last check is 30 s old.
+ */
+const POLL_MS = 2000;
+/** Asks for the progress that may fail in a row before the watch gives up. */
+const POLL_FAILURES = 3;
 /** Longest wait for the first read once the tours are done. */
 const FIRST_READ_MS = 30 * 60_000;
 /** A word in many of the seeded files: a search that fills a page of hits. */
@@ -27,45 +33,63 @@ async function statesOf(agent, projectId) {
   return folders;
 }
 
+/** A promise with its `resolve` and `reject`. */
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  // A failure is reported where it is awaited.
+  promise.catch(() => {});
+  return { promise, resolve, reject };
+}
+
 /**
  * Follows the first read of the project's linked folders from `startedAt`
  * (just before the app opened). `largest` resolves with the seconds the
  * largest folder took, `all` once every folder is read; both reject when a
- * folder fails. `progress` is the largest folder's last state.
+ * folder fails or the host stops answering. `progress` is the largest
+ * folder's last state.
  */
 export function watchFirstRead(agent, seeded, startedAt) {
   const [largest] = seeded.folders;
+  const largestRead = deferred();
+  const allRead = deferred();
   let stopped = false;
   let progress;
-  let largestAt;
-  const all = (async () => {
+  const poll = async () => {
+    let failures = 0;
     while (!stopped) {
-      const states = await statesOf(agent, seeded.filesProjectId);
-      const failed = states.find((folder) => folder.state === 'failed');
-      if (failed) throw new Error(`${failed.folder}: ${failed.message}`);
-      progress = states.find((folder) => folder.folder === largest);
-      if (progress?.state === 'ready')
-        largestAt ??= (Date.now() - startedAt) / 1000;
-      if (states.every((folder) => folder.state === 'ready')) return;
+      let states;
+      try {
+        states = await statesOf(agent, seeded.filesProjectId);
+        failures = 0;
+      } catch (error) {
+        if (++failures >= POLL_FAILURES) throw error;
+      }
+      if (states) {
+        const failed = states.find((folder) => folder.state === 'failed');
+        if (failed) throw new Error(`${failed.folder}: ${failed.message}`);
+        progress = states.find((folder) => folder.folder === largest);
+        if (!progress) throw new Error(`${largest} is not being read`);
+        if (progress.state === 'ready')
+          largestRead.resolve((Date.now() - startedAt) / 1000);
+        if (states.every((folder) => folder.state === 'ready')) return;
+      }
       await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     }
-    throw new Error('stopped');
-  })();
-  const largestRead = (async () => {
-    while (largestAt === undefined) {
-      await Promise.race([
-        all,
-        new Promise((resolve) => setTimeout(resolve, POLL_MS)),
-      ]);
-    }
-    return largestAt;
-  })();
-  // A failure is reported where it is awaited.
-  all.catch(() => {});
-  largestRead.catch(() => {});
+    throw new Error('the watch stopped');
+  };
+  poll().then(allRead.resolve, (error) => {
+    // Rejecting a promise already resolved changes nothing.
+    largestRead.reject(error);
+    allRead.reject(error);
+  });
   return {
-    all,
-    largest: largestRead,
+    all: allRead.promise,
+    largest: largestRead.promise,
     get progress() {
       return progress;
     },
@@ -145,7 +169,12 @@ export async function folderSearch({ report, agent, dataDir }, seeded, watch) {
   });
   if (!read) {
     watch.stop();
-    report.skip('files.searchText', 'search inside files', 'not read');
+    for (const id of [
+      'files.searchText',
+      'files.searchWord',
+      'files.indexSize',
+    ])
+      report.skip(id, id, 'the first read did not finish');
     return;
   }
   const projectId = seeded.filesProjectId;

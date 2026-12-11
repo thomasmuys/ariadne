@@ -32,7 +32,8 @@ export interface SeededWorkspace {
   folderFileNames: string[];
   /**
    * Code names spread over the text inside the largest folder, each held
-   * by one file, for searches inside files to find.
+   * by one file of it, for searches inside files to find. A smaller folder
+   * holds the first files' names too, as its files are made the same way.
    */
   folderCodeNames: string[];
 }
