@@ -43,7 +43,7 @@ A depth epic is a GitHub issue labelled `epic` and `depth`, from Thomas's standi
 - **Has today**: what the area already does, so nobody files it twice.
 - **Gaps**, under Capabilities, Polish, Edge cases and robustness, and AI and agents: everything a user of the reference tool would miss, whether or not it is filed yet.
 - **Open questions**: only real product direction for Thomas (what the app should become), asked on a decision card and answered in the epic.
-- **Parts**: the gaps filed as `feature` issues, a few at a time.
+- **Parts**: the gaps filed as `feature` issues, a few at a time (see the limits below).
 
 A depth epic closes when its area reaches 4. If Thomas wants it at 5, a new one opens.
 
@@ -59,13 +59,21 @@ The lesson of the first months is that big ideas were cut into the thinnest slic
 
 ## Where the work comes from
 
-1. **Backlog top-up** (every dispatch). When fewer than 15 open, unparked `feature` issues are ready to build, the dispatcher files the next gaps as parts, taking the lowest-scored area first and then round the areas, until 25 are ready or the gap lists hold only open questions. It ranks them round-robin across areas, so parallel slots land on different files. It never waits for a card to do this.
-2. **Quality review** (daily, [quality-review.md](quality-review.md)). Its findings in an area go into that area's depth epic, as a part or a gap. It also rescores one area per run, the one scored longest ago: it walks the area against the reference, updates the epic's score and gap list, and files the top gaps.
-3. **Product pass** (daily when the backlog runs low). It takes the lowest-scored area, researches the reference tool's current features on the web, walks the area in the real app as that tool's user would, writes the gaps into the epic and files the best ones. Only open questions go to Thomas on a card.
+An issue is **ready** when it is an open `feature` issue that is not parked, not `in progress` or `blocked`, and whose `Follows` prerequisites are all closed: the same test the dispatcher uses to start one. The numbers below are Claude's choice and the retrospective tunes them.
+
+1. **Backlog top-up** (every dispatch). When fewer than 15 issues are ready, the dispatcher files the next gaps as parts until 25 are ready or the gap lists hold only open questions. It takes the lowest-scored area first, then goes round the areas, and appends the new parts to the end of `order` in that round-robin order, so parallel slots land on different files. It never waits for a card to do this.
+2. **Quality review** (daily, [quality-review.md](quality-review.md)). Its findings in an area go into that area's depth epic, as a part or a gap. It also rescores one area per run (the one scored longest ago; table order breaks ties): it walks the area against the reference, updates the epic's score and gap list, and files at most 3 of its top gaps as parts.
+3. **Product pass** (at most once a day, on a day the top-up had to run). It takes the lowest-scored area, researches the reference tool's current features on the web, walks the area in the real app as that tool's user would, writes the gaps into the epic and files at most 5 as parts. It also compares the app with [the vision](vision.md) and the roadmap for whole directions no epic covers. Only open questions and new directions go to Thomas, on one card.
 4. **Feature threads**. A thread that sees a gap next to its work (a missing key, an edge case, a sibling action) adds it to the epic's gap list instead of building it or forgetting it.
+
+An area without a depth epic (one that scored 4) keeps its score in the table above. When a rescore puts it below 4, the quality review opens its depth epic.
 
 ## Order
 
-Depth epics sit in **Now** of `backlog/roadmap`, in the order Claude ranks the areas (lowest score and most daily use first); Thomas can move them like any epic. While any area is below 4, depth parts rank ahead of new-capability epics, except what Thomas put in Now himself, pinned or put in `startNow`.
+This is the one place for how depth work is ordered; AGENTS.md and roadmap.md point here.
+
+- Depth epics sit in **Now** of `backlog/roadmap`, in the order Claude ranks the areas (lowest score and most daily use first). Thomas can move them like any epic. Claude adds only depth epics to Now, so every other epic in Now is one Thomas put there.
+- While any area is below 4, depth parts rank ahead of the parts of new-capability epics, except the parts of an epic Thomas put in Now, `pinned` issues and anything in `startNow`.
+- New depth parts go at the end of `order` (round-robin across areas, as the top-up does), bugs keep the review rule, and Claude may move depth parts up for engineering reasons like any other issue.
 
 The retrospective tracks the scores: they should only go up.
