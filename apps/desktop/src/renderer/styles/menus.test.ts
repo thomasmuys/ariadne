@@ -59,9 +59,7 @@ describe('menu keys', () => {
   // narrow window shortens the label instead.
   const keyRules = sheets.flatMap((name) =>
     rules(read(name))
-      .filter(({ selector }) =>
-        /(menu-item|menuitem)[^,{]*\bkbd\b/.test(selector),
-      )
+      .filter(({ selector }) => /menu[^,{]*\bkbd\b/.test(selector))
       .map((rule) => ({ ...rule, name })),
   );
 
@@ -84,6 +82,7 @@ describe('menu keys', () => {
       ({ selector }) => selector === '.app-menu-label',
     );
     expect(label?.body).toMatch(/min-width\s*:\s*0/);
+    expect(label?.body).toMatch(/overflow\s*:\s*hidden/);
     expect(label?.body).toMatch(/text-overflow\s*:\s*ellipsis/);
   });
 });
