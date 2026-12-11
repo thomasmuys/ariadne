@@ -15,7 +15,8 @@ import type { LogTurn } from './protocol.ts';
  * `assistant_usage_events`, with its session (the id its ACP sessions go
  * by too), model and token counts, and the session's folder in `sessions`.
  * Input counts cached input inside it, as the CLI's own summary shows
- * ("1.2k (1.0k cached)"), and output counts reasoning inside it.
+ * ("1.2k (1.0k cached)") and ACP's usage defines it, and output counts
+ * reasoning inside it.
  */
 
 const ROWS = `
@@ -55,10 +56,12 @@ function copilotTurn(
   row: Record<string, unknown>,
 ): LogTurn | 'skip' | undefined {
   const cacheRead = count(row['cacheRead']);
+  const cacheWrite = count(row['cacheWrite']);
   const tokens = {
-    input: Math.max(0, count(row['input']) - cacheRead),
+    // As ACP's usage counts it too: input holds the cache's reads and writes.
+    input: Math.max(0, count(row['input']) - cacheRead - cacheWrite),
     cacheRead,
-    cacheWrite: count(row['cacheWrite']),
+    cacheWrite,
     output: count(row['output']),
     reasoning: count(row['reasoning']),
   };
