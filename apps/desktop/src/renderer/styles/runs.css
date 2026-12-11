@@ -42,12 +42,17 @@ main[data-view='runs'] > #empty {
   list-style: none;
 }
 
+/* On the row, not its button: a long list draws only the rows in view and
+   measures each with its margin. */
+.runs-list > li:not(.virtual-gap) {
+  margin-bottom: 2px;
+}
+
 button.runs-item {
   display: flex;
   flex-direction: column;
   gap: 2px;
   width: 100%;
-  margin-bottom: 2px;
   padding: 6px 10px;
   text-align: left;
   background: none;

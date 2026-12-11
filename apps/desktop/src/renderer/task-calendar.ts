@@ -124,8 +124,13 @@ export function byDueDate(
   const undated: Task[] = [];
   for (const task of tasks) {
     const day = due(task);
-    if (day === null) undated.push(task);
-    else days.set(day, [...(days.get(day) ?? []), task]);
+    if (day === null) {
+      undated.push(task);
+      continue;
+    }
+    const list = days.get(day);
+    if (list) list.push(task);
+    else days.set(day, [task]);
   }
   return { days, undated };
 }

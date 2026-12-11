@@ -36,6 +36,22 @@ export interface VirtualList<T> {
   row(key: string): HTMLElement | undefined;
   /** Draws the row of `key`, scrolls it into view and returns it. */
   reveal(key: string): HTMLElement | undefined;
+  /** Stops following scrolls and resizes, for a list that is thrown away. */
+  dispose(): void;
+}
+
+/**
+ * Tells screen readers where a row stands among `size`, since a long list
+ * draws only some of them. Returns the row.
+ */
+export function markPosition<R extends HTMLElement>(
+  row: R,
+  index: number,
+  size: number,
+): R {
+  row.setAttribute('aria-posinset', String(index + 1));
+  row.setAttribute('aria-setsize', String(size));
+  return row;
 }
 
 /**
@@ -154,27 +170,12 @@ export function createVirtualList<T>(
     if (now.start !== span.start || now.end !== span.end) draw(false);
   }
 
-  // Scroll events don't bubble; catching them on the way down sees every
-  // scrolling ancestor's.
-  document.addEventListener(
-    'scroll',
-    (event) => {
-      if (event.target instanceof Node && event.target.contains(container)) {
-        follow();
-      }
-    },
-    { capture: true, passive: true },
-  );
-  // Shown again after being hidden, or the window resized.
-  if (typeof ResizeObserver !== 'undefined') {
+  const stop = followScrolls(container, follow, () => {
     // A drawn row that grew or shrank (a tool's output opened) resizes the
     // list: measure again then, not on every scroll.
-    new ResizeObserver(() => {
-      if (virtual()) measure(drawn, measured);
-      follow();
-    }).observe(container);
-  }
-  window.addEventListener('resize', follow);
+    if (virtual()) measure(drawn, measured);
+    follow();
+  });
 
   function show(next: readonly T[], fresh: boolean): void {
     items = next;
@@ -200,6 +201,41 @@ export function createVirtualList<T>(
       }
       return drawn.get(key);
     },
+    dispose: stop,
+  };
+}
+
+/**
+ * Calls `follow` when anything around `container` scrolls or the window
+ * resizes, and `resized` when the list itself changes size (shown again
+ * after being hidden, a row grew). Returns what stops it.
+ */
+function followScrolls(
+  container: HTMLElement,
+  follow: () => void,
+  resized: () => void,
+): () => void {
+  // Scroll events don't bubble; catching them on the way down sees every
+  // scrolling ancestor's.
+  const onScroll = (event: Event) => {
+    if (event.target instanceof Node && event.target.contains(container)) {
+      follow();
+    }
+  };
+  document.addEventListener('scroll', onScroll, {
+    capture: true,
+    passive: true,
+  });
+  const resizes =
+    typeof ResizeObserver === 'undefined'
+      ? undefined
+      : new ResizeObserver(resized);
+  resizes?.observe(container);
+  window.addEventListener('resize', follow);
+  return () => {
+    document.removeEventListener('scroll', onScroll, { capture: true });
+    resizes?.disconnect();
+    window.removeEventListener('resize', follow);
   };
 }
 

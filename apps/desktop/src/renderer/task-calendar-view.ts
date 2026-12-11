@@ -25,6 +25,10 @@ import type { TaskControls } from './task-controls.ts';
 import { createTaskDrag, type TaskDrag } from './task-drag.ts';
 import { isOverdue, sortTasks } from './task-fields.ts';
 import { visible, type TasksContext } from './tasks-context.ts';
+import {
+  createVirtualList,
+  markPosition,
+} from './virtual-list/virtual-list.ts';
 
 export interface TaskCalendar {
   readonly element: HTMLElement;
@@ -129,6 +133,8 @@ export function createTaskCalendar(
     showWeek: (day) => setMode('week', day),
   });
   dropTarget(scope(), undated, null);
+  let current = scope();
+  const noDate = createUndatedList(undated, () => current);
 
   /** Shows the month or week holding `day`, and says which. */
   function go(day: string): void {
@@ -171,12 +177,13 @@ export function createTaskCalendar(
       element.hidden = context.layout !== 'calendar';
       if (element.hidden) {
         grid.replaceChildren();
-        undated.replaceChildren();
+        noDate.show([]);
         layer.close();
         return;
       }
       head.render(anchor, mode);
       const now = scope();
+      current = now;
       const { days, undated: none } = byDueDate(
         sortTasks(visible(context), context.filters.sort, context.fields),
         now.dueOf,
@@ -193,7 +200,7 @@ export function createTaskCalendar(
           }),
         ),
       );
-      undated.replaceChildren(...undatedList(now, none));
+      noDate.show(none);
     },
   };
 }
@@ -421,18 +428,41 @@ function moreButton(
   return more;
 }
 
-/** The tasks with no date, which a drop onto the list also leaves. */
-function undatedList(scope: CalendarScope, tasks: readonly Task[]): Node[] {
+/**
+ * The tasks with no date, which a drop onto the list also leaves. A long
+ * list draws only the tasks in view.
+ */
+function createUndatedList(
+  section: HTMLElement,
+  scope: () => CalendarScope,
+): { show(tasks: readonly Task[]): void } {
   const heading = document.createElement('h3');
   heading.id = 'calendar-undated-title';
-  heading.textContent = `No date (${tasks.length})`;
   const list = document.createElement('ul');
-  list.append(...tasks.map((task) => taskItem(scope, task)));
   const empty = document.createElement('p');
   empty.className = 'calendar-empty';
   empty.textContent = 'Every task shown has a date.';
-  empty.hidden = tasks.length > 0;
-  return [heading, list, empty];
+  section.append(heading, list, empty);
+  let size = 0;
+  const rows = createVirtualList<Task>({
+    container: list,
+    key: (task) => task.id,
+    render: (task, index) => {
+      return markPosition(taskItem(scope(), task), index, size);
+    },
+    spacer: () => document.createElement('li'),
+    keep: () => [scope().drag.id],
+    // A task with its date field below the title, in task-calendar.css.
+    rowHeight: 58,
+  });
+  return {
+    show(tasks) {
+      size = tasks.length;
+      heading.textContent = `No date (${tasks.length})`;
+      empty.hidden = tasks.length > 0;
+      rows.setItems(tasks);
+    },
+  };
 }
 
 /**

@@ -6,6 +6,10 @@ import { agentLabel, runBadge } from '../state/run-text.ts';
 import type { RunsContext } from './context.ts';
 import { el } from '../../dom.ts';
 import { holdWhilePressed } from '../../press-guard.ts';
+import {
+  createVirtualList,
+  markPosition,
+} from '../../virtual-list/virtual-list.ts';
 
 export interface RunListPane {
   readonly element: HTMLElement;
@@ -46,6 +50,7 @@ export function createRunListPane({
    */
   let loadedFor: string | null | undefined;
   const guard = holdWhilePressed(area, render);
+  const restList = createRestList(context, select);
   const sentence = (where: string) =>
     `No runs ${where}yet. Start a coding agent, such as Claude Code, Codex or Gemini CLI, on a task or a prompt, and its runs show here.`;
   const empty = createEmptyState({
@@ -79,7 +84,7 @@ export function createRunListPane({
     const review = shown.filter(toReview);
     // The queue in the order it runs: oldest first.
     const queued = shown.filter((run) => run.status === 'queued').reverse();
-    const rest = shown.filter(
+    const others = shown.filter(
       (run) => run.status !== 'queued' && !toReview(run),
     );
     if (shown.length === 0) {
@@ -87,31 +92,45 @@ export function createRunListPane({
       return;
     }
     const grouped = review.length > 0 || queued.length > 0;
-    const group = (name: string, runs: AgentRun[], empty?: string) => {
-      const ul = el(
-        'ul',
-        { className: 'runs-list' },
-        ...runs.map((run) => runItem(context, run, all, select)),
-      );
-      if (runs.length === 0 && empty)
-        ul.append(
-          el('li', { className: 'hint runs-empty', textContent: empty }),
-        );
+    const group = (name: string, count: number, ul: HTMLElement) => {
       if (!grouped) {
         ul.setAttribute('aria-label', name);
         return [ul];
       }
+      ul.removeAttribute('aria-label');
       const heading = el('h2', {
         className: 'runs-group',
-        textContent: `${name} (${runs.length})`,
+        textContent: `${name} (${count})`,
       });
       return [heading, ul];
     };
-    listElement.replaceChildren(
-      ...(review.length > 0 ? group('To review', review) : []),
-      ...(queued.length > 0 ? group('Queued', queued) : []),
-      ...group('Runs', rest, grouped ? 'None.' : undefined),
-    );
+    const plain = (name: string, runs: AgentRun[]) =>
+      runs.length === 0
+        ? []
+        : group(
+            name,
+            runs.length,
+            el(
+              'ul',
+              { className: 'runs-list' },
+              ...runs.map((run) => runItem(context, run, all, select)),
+            ),
+          );
+    restList.show(others, all);
+    if (others.length === 0 && grouped)
+      restList.element.append(
+        el('li', { className: 'hint runs-empty', textContent: 'None.' }),
+      );
+    const parts = [
+      ...plain('To review', review),
+      ...plain('Queued', queued),
+      ...group('Runs', others.length, restList.element),
+    ];
+    // The long list stays in place when it is all there is, with the focus.
+    const same =
+      listElement.children.length === parts.length &&
+      parts.every((part, at) => listElement.children[at] === part);
+    if (!same) listElement.replaceChildren(...parts);
     if (focused)
       listElement
         .querySelector<HTMLElement>(`[data-run-id="${CSS.escape(focused)}"]`)
@@ -168,6 +187,39 @@ function runItem(
   button.setAttribute('aria-current', String(run.id === context.selected));
   button.addEventListener('click', () => select(run.id));
   return el('li', {}, button);
+}
+
+/**
+ * The last group of the list, every run not to review or queued: it can
+ * grow long, so it draws only the rows in view.
+ */
+function createRestList(
+  context: RunsContext,
+  select: (id: string) => void,
+): { element: HTMLElement; show(runs: AgentRun[], all: boolean): void } {
+  const element = el('ul', { className: 'runs-list' });
+  let shown = { runs: [] as AgentRun[], all: false };
+  const rows = createVirtualList<AgentRun>({
+    container: element,
+    key: (run) => run.id,
+    render: (run, index) => {
+      return markPosition(
+        runItem(context, run, shown.all, select),
+        index,
+        shown.runs.length,
+      );
+    },
+    spacer: () => el('li'),
+    // A row of title and two lines of details, in runs.css.
+    rowHeight: 66,
+  });
+  return {
+    element,
+    show(runs, all) {
+      shown = { runs, all };
+      rows.setItems(runs);
+    },
+  };
 }
 
 /** Which agent the other run of a pair uses, so a pair reads as one. */

@@ -2,6 +2,10 @@ import type { MailSummary, MailTriage } from '@ariadne/contracts';
 import { el } from '../dom.ts';
 import { holdWhilePressed } from '../press-guard.ts';
 import { runTime } from '../runs/run-time.ts';
+import {
+  createVirtualList,
+  markPosition,
+} from '../virtual-list/virtual-list.ts';
 import { senderName, subjectLine } from './sender.ts';
 
 export interface InboxList {
@@ -71,6 +75,25 @@ export function createInboxList({
     openId: undefined,
   };
   const guard = holdWhilePressed(area, () => draw());
+  // A big inbox draws only the rows in view.
+  const rows = createVirtualList<MailSummary>({
+    container: list,
+    key: (message) => String(message.id),
+    render: (message, index) => {
+      return markPosition(item(message, last.openId), index, last.list.length);
+    },
+    spacer: () => el('li'),
+    // A row of sender and subject, in mail.css.
+    rowHeight: 50,
+  });
+
+  /** Draws a message's row if it is out of view and puts the keyboard on it. */
+  function focusRow(id: number | undefined): boolean {
+    if (id === undefined) return false;
+    const row = rows.reveal(String(id))?.querySelector<HTMLElement>('button');
+    row?.focus();
+    return row !== undefined && row !== null;
+  }
 
   function item(message: MailSummary, openId: number | undefined) {
     const subject = subjectLine(message.subject);
@@ -115,18 +138,20 @@ export function createInboxList({
     const focused = (document.activeElement as HTMLElement | null)?.dataset[
       'mailId'
     ];
-    list.replaceChildren(...last.list.map((m) => item(m, last.openId)));
+    rows.setItems(last.list);
     if (focused)
       list.querySelector<HTMLElement>(`[data-mail-id="${focused}"]`)?.focus();
   }
 
   list.addEventListener('keydown', (event) => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    const rows = [...list.querySelectorAll<HTMLElement>('.mail-item')];
-    const at = rows.indexOf(document.activeElement as HTMLElement);
+    const id = (document.activeElement as HTMLElement | null)?.dataset[
+      'mailId'
+    ];
+    const at = last.list.findIndex((message) => String(message.id) === id);
     if (at === -1) return;
     event.preventDefault();
-    rows[event.key === 'ArrowDown' ? at + 1 : at - 1]?.focus();
+    focusRow(last.list[event.key === 'ArrowDown' ? at + 1 : at - 1]?.id);
   });
 
   return {
@@ -136,13 +161,10 @@ export function createInboxList({
       draw();
     },
     focus(id) {
-      list.querySelector<HTMLElement>(`[data-mail-id="${id}"]`)?.focus();
+      focusRow(id);
     },
     focusCurrent() {
-      (
-        list.querySelector<HTMLElement>('[aria-current="true"]') ??
-        list.querySelector<HTMLElement>('.mail-item')
-      )?.focus();
+      if (!focusRow(last.openId)) focusRow(last.list[0]?.id);
     },
   };
 }

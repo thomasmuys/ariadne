@@ -2,6 +2,10 @@ import type { Conversation } from '@ariadne/contracts';
 import { el } from '../../dom.ts';
 import { holdWhilePressed } from '../../press-guard.ts';
 import { runTime } from '../../runs/run-time.ts';
+import {
+  createVirtualList,
+  markPosition,
+} from '../../virtual-list/virtual-list.ts';
 
 export interface ListPane {
   readonly element: HTMLElement;
@@ -29,6 +33,21 @@ export function createListPane({
     openId: undefined,
   };
   const guard = holdWhilePressed(area, () => draw());
+  // A long history draws only the rows in view.
+  const rows = createVirtualList<Conversation>({
+    container: list,
+    key: (conversation) => conversation.id,
+    render: (conversation, index) => {
+      return markPosition(
+        item(conversation, last.openId),
+        index,
+        last.list.length,
+      );
+    },
+    spacer: () => el('li'),
+    // A row of title and time, in conversations.css.
+    rowHeight: 58,
+  });
 
   function item(conversation: Conversation, openId: string | undefined) {
     const button = el(
@@ -58,7 +77,7 @@ export function createListPane({
     const focused = (document.activeElement as HTMLElement | null)?.dataset[
       'conversationId'
     ];
-    list.replaceChildren(...last.list.map((c) => item(c, last.openId)));
+    rows.setItems(last.list);
     empty.hidden = last.list.length > 0;
     if (focused)
       list
