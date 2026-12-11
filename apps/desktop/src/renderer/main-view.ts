@@ -61,10 +61,23 @@ export interface MainViewSpec {
   rowless?: boolean;
 }
 
-/** A main-area view that needs nothing but the shell (see `views.ts`). */
+/** What a view plugin can open in the views around it. */
+export interface MainViewLinks {
+  openRun(id: string): void;
+  openConversation(id: string): void;
+}
+
+/**
+ * A main-area view that needs nothing but the shell, and the links to
+ * other views (see `views.ts`).
+ */
 export interface MainViewPlugin {
   spec: MainViewSpec;
-  mount(root: HTMLElement, shell: Shell): MainAreaView<never>;
+  mount(
+    root: HTMLElement,
+    shell: Shell,
+    links: MainViewLinks,
+  ): MainAreaView<never>;
 }
 
 /** One registered view and the switch that shows it in the page's place. */

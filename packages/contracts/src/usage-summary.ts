@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import {
+  UsageBreakdown,
+  UsageBreakdownBy,
+  UsageChoices,
+  UsageFilter,
+} from './usage-breakdown.ts';
 import { UsageCost } from './usage-prices.ts';
 import { UsageTokens, UsageTool } from './usage.ts';
 
@@ -99,6 +105,8 @@ export type UsageBucket = z.infer<typeof UsageBucket>;
 
 export const UsageSummary = z.object({
   range: UsageRange,
+  /** What it counts: the filter asked for. */
+  filter: UsageFilter,
   tokens: UsageTokens,
   cost: UsageCost,
   /** Runs, conversations and tools' own sessions that spent tokens. */
@@ -109,13 +117,25 @@ export const UsageSummary = z.object({
   tools: z.array(UsageToolTotals).max(UsageTool.options.length),
   /** Every bucket of the range, oldest first, empty ones included. */
   buckets: z.array(UsageBucket).max(100),
+  /** A row per model, project, tool, account or day, or the top sessions. */
+  breakdown: UsageBreakdown,
+  /** What the filter menus offer. */
+  choices: UsageChoices,
 });
 export type UsageSummary = z.infer<typeof UsageSummary>;
 
 export const UsageSummaryMethods = {
-  /** What every run and answer spent over the range, for the Usage view. */
+  /**
+   * What every run and answer spent over the range, for the Usage view:
+   * all of it, or what `filter` picks, with a breakdown `by` model (the
+   * default), project, tool, account, day, or top runs and chats.
+   */
   'usage.summary': {
-    params: z.object({ range: UsageRange }),
+    params: z.object({
+      range: UsageRange,
+      filter: UsageFilter.optional(),
+      by: UsageBreakdownBy.optional(),
+    }),
     result: UsageSummary,
   },
 } as const;

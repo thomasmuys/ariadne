@@ -4,17 +4,20 @@ import {
   NO_TOKENS,
   type HostEvent,
   type PriceTableStatus,
+  type UsageBreakdownBy,
+  type UsageBreakdownRow,
+  type UsageFilter,
   type UsageRange,
   type UsageSummary,
 } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createUsageView, pricesLine, type UsageView } from './usage-view.ts';
 import {
-  createUsageView,
-  pricesLine,
+  USAGE_BY_KEY,
+  USAGE_FILTER_KEY,
   USAGE_RANGE_KEY,
   USAGE_TAB_KEY,
-  type UsageView,
-} from './usage-view.ts';
+} from './usage-prefs.ts';
 
 const PRICES: PriceTableStatus = {
   source: 'downloaded',
@@ -25,9 +28,67 @@ const PRICES: PriceTableStatus = {
   refreshing: false,
 };
 
-function summary(range: UsageRange, usd: number, turns = 3): UsageSummary {
+const GAME = '00000000-0000-4000-8000-00000000000a';
+const RUN = '00000000-0000-4000-8000-00000000000b';
+
+/** A breakdown row of `usd` dollars, a thousand tokens to the dollar. */
+function row(
+  key: string,
+  name: string,
+  usd: number,
+  extra: Partial<UsageBreakdownRow> = {},
+): UsageBreakdownRow {
+  return {
+    key,
+    name,
+    tools: ['claude'],
+    sessions: 1,
+    tokens: { ...NO_TOKENS, input: 1000 * usd },
+    cost: { ...NO_COST, usd, pricedTokens: 1000 * usd },
+    opens: null,
+    ...extra,
+  };
+}
+
+const ROWS: Record<UsageBreakdownBy, UsageBreakdownRow[]> = {
+  model: [row('claude-opus-5-5', 'claude-opus-5-5', 1)],
+  project: [row(GAME, 'Game', 1, { opens: { kind: 'project', id: GAME } })],
+  tool: [
+    row('claude', 'Claude Code', 1, { opens: { kind: 'tool', id: 'claude' } }),
+  ],
+  account: [
+    row('claude', 'Claude Code', 1, {
+      opens: { kind: 'account', id: 'claude' },
+    }),
+  ],
+  day: [row('2026-12-11T12:00:00.000Z', '', 1)],
+  top: [
+    row(`run:${RUN}`, 'Fix the menu', 1, {
+      opens: { kind: 'run', id: RUN },
+      session: { kind: 'run', project: 'Game' },
+    }),
+  ],
+};
+
+function summary(
+  range: UsageRange,
+  usd: number,
+  turns = 3,
+  by: UsageBreakdownBy = 'model',
+  filter: UsageFilter = {},
+): UsageSummary {
   return {
     range,
+    filter,
+    breakdown: { by, rows: ROWS[by] },
+    choices: {
+      tools: ['claude'],
+      projects: [
+        { id: GAME, name: 'Game' },
+        { id: null, name: 'No project' },
+      ],
+      accounts: [{ id: 'claude', name: 'Claude Code' }],
+    },
     tokens: { ...NO_TOKENS, input: 1000 * usd },
     cost: { ...NO_COST, usd, pricedTokens: 1000 * usd },
     sessions: 2,
@@ -54,18 +115,28 @@ function summary(range: UsageRange, usd: number, turns = 3): UsageSummary {
 function fakeHost() {
   const asked: {
     range: UsageRange;
+    filter: UsageFilter;
+    by: UsageBreakdownBy;
     answer(summary: UsageSummary): void;
     fail(error: Error): void;
   }[] = [];
+  const copied: string[] = [];
   let listener: (event: HostEvent) => void = () => {};
   const calls: string[] = [];
   const api = {
-    call: (method: string, params: { range: UsageRange }) => {
+    call: (
+      method: string,
+      params: { range: UsageRange; filter: UsageFilter; by: UsageBreakdownBy },
+    ) => {
       calls.push(method);
       if (method === 'usage.prices') return Promise.resolve(PRICES);
       return new Promise((resolve, reject) =>
-        asked.push({ range: params.range, answer: resolve, fail: reject }),
+        asked.push({ ...params, answer: resolve, fail: reject }),
       );
+    },
+    copyText: (text: string) => {
+      copied.push(text);
+      return Promise.resolve();
     },
     onHostEvent: (on: (event: HostEvent) => void) => {
       listener = on;
@@ -85,7 +156,12 @@ function fakeHost() {
       data: { ...PRICES, updatedAt, refreshing },
     });
   const pricesAsked = () => calls.filter((m) => m === 'usage.prices').length;
-  return { api, asked, spent, prices, pricesAsked };
+  /** Answers the last question as asked, with `usd` spent. */
+  const answer = (usd = 1) => {
+    const last = asked.at(-1);
+    last?.answer(summary(last.range, usd, 3, last.by, last.filter));
+  };
+  return { api, asked, copied, answer, spent, prices, pricesAsked };
 }
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -115,12 +191,18 @@ function open(
   document.body.append(root);
   const openPrices = vi.fn();
   const openRuns = vi.fn();
+  const openRun = vi.fn();
+  const openConversation = vi.fn();
+  const showNotice = vi.fn();
   const view = createUsageView({
     root,
     api: host.api,
     storage,
     openPrices,
     openRuns,
+    openRun,
+    openConversation,
+    showNotice,
     now,
   });
   view.show();
@@ -131,7 +213,26 @@ function open(
     [...root.querySelectorAll('button')]
       .find((each) => each.textContent === name)
       ?.click();
-  return { root, view, text, press, openPrices, openRuns, storage };
+  const picker = (name: string) =>
+    [
+      ...root.querySelectorAll<HTMLButtonElement & { value: string }>(
+        '.usage-filter',
+      ),
+    ]
+      .find((each) => each.textContent.startsWith(name))
+      ?.querySelector<HTMLButtonElement & { value: string }>('.picker');
+  return {
+    root,
+    view,
+    text,
+    press,
+    picker,
+    openPrices,
+    openRuns,
+    openRun,
+    showNotice,
+    storage,
+  };
 }
 
 describe('the Usage view', () => {
@@ -169,7 +270,7 @@ describe('the Usage view', () => {
     const pressed = [
       ...second.root.querySelectorAll('[aria-pressed="true"]'),
     ].map((each) => each.textContent);
-    expect(pressed).toEqual(['7 days', 'Tokens']);
+    expect(pressed).toEqual(['7 days', 'Tokens', 'Model']);
   });
 
   it('ignores an answer for a range left before it came', async () => {
@@ -305,6 +406,145 @@ describe('the Usage view', () => {
     await settled();
     root.querySelector<HTMLButtonElement>('.usage-prices')?.click();
     expect(openPrices).toHaveBeenCalled();
+  });
+});
+
+describe('the Usage view’s breakdown and filters', () => {
+  it('asks for the breakdown chosen, and keeps it and the filters across a restart', async () => {
+    const host = fakeHost();
+    const first = open(host);
+    expect(host.asked[0]).toMatchObject({ filter: {}, by: 'model' });
+    host.answer();
+    await settled();
+    first.press('Project');
+    expect(host.asked[1]).toMatchObject({ by: 'project' });
+    host.answer();
+    await settled();
+    const project = first.picker('Project');
+    expect(project?.textContent).toBe('All projects');
+    project!.value = GAME;
+    project!.dispatchEvent(new Event('change'));
+    expect(host.asked[2]).toMatchObject({ filter: { project: GAME } });
+    expect(first.storage.getItem(USAGE_BY_KEY)).toBe('project');
+    expect(JSON.parse(first.storage.getItem(USAGE_FILTER_KEY) ?? '')).toEqual({
+      project: GAME,
+    });
+    first.view.hide();
+
+    const again = fakeHost();
+    const second = open(again, first.storage);
+    expect(again.asked[0]).toMatchObject({
+      filter: { project: GAME },
+      by: 'project',
+    });
+    again.answer();
+    await settled();
+    expect(second.picker('Project')?.textContent).toBe('Game');
+  });
+
+  it('draws a line per row with its cost, share and tokens', async () => {
+    const host = fakeHost();
+    const { root, text } = open(host);
+    host.answer(2);
+    await settled();
+    expect(text('.usage-breakdown-table thead')).toBe('#ModelCostShareTokens');
+    const cells = [
+      ...root.querySelectorAll('.usage-breakdown-table tbody td'),
+    ].map((each) => each.textContent);
+    expect(cells).toEqual([
+      '1',
+      'claude-opus-5-5Claude Code',
+      '$1.00',
+      '50%',
+      '1K',
+    ]);
+  });
+
+  it('shows a project’s usage by model when its row is clicked, with the keys on its filter', async () => {
+    const host = fakeHost();
+    const { root, press, picker } = open(host);
+    host.answer();
+    await settled();
+    press('Project');
+    host.answer();
+    await settled();
+    press('Game');
+    expect(host.asked.at(-1)).toMatchObject({
+      filter: { project: GAME },
+      by: 'model',
+    });
+    expect(document.activeElement).toBe(picker('Project'));
+    const pressed = root.querySelector(
+      '[aria-label="Break down by"] [aria-pressed="true"]',
+    );
+    expect(pressed?.textContent).toBe('Model');
+  });
+
+  it('keeps the keys on a row while the figures load again', async () => {
+    vi.useFakeTimers();
+    const host = fakeHost();
+    const { root, press } = open(host);
+    host.answer();
+    await vi.advanceTimersByTimeAsync(0);
+    press('Top runs');
+    host.answer();
+    await vi.advanceTimersByTimeAsync(0);
+    const row = () =>
+      root.querySelector<HTMLButtonElement>('button.usage-line-name');
+    const before = row();
+    before?.focus();
+    host.spent();
+    await vi.advanceTimersByTimeAsync(2000);
+    host.answer(2);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(row()).not.toBe(before);
+    expect(document.activeElement).toBe(row());
+  });
+
+  it('opens a run from the top runs and chats', async () => {
+    const host = fakeHost();
+    const { press, openRun } = open(host);
+    host.answer();
+    await settled();
+    press('Top runs');
+    host.answer();
+    await settled();
+    press('Fix the menu');
+    expect(openRun).toHaveBeenCalledWith(RUN);
+  });
+
+  it('copies the breakdown shown as CSV', async () => {
+    const host = fakeHost();
+    const { press, showNotice } = open(host);
+    host.answer();
+    await settled();
+    press('Copy as CSV');
+    await settled();
+    expect(host.copied[0]?.split('\r\n')[0]).toBe(
+      'Model,Tools,Sessions,Cost (USD),Share of cost (%),Tokens,Input,Cache read,Cache write,Output,Reasoning',
+    );
+    expect(host.copied[0]?.split('\r\n')[1]).toBe(
+      'claude-opus-5-5,Claude Code,1,1,100,1000,1000,0,0,0,0',
+    );
+    expect(showNotice).toHaveBeenCalledWith('Copied 1 row as CSV');
+  });
+
+  it('says when the filters leave nothing, and clears them', async () => {
+    const host = fakeHost();
+    const storage = memoryStorage();
+    storage.setItem(USAGE_FILTER_KEY, JSON.stringify({ tool: 'codex' }));
+    const { text, press, picker } = open(host, storage);
+    host.asked[0]?.answer({
+      ...summary('30d', 0, 0, 'model', { tool: 'codex' }),
+      tools: [],
+    });
+    await settled();
+    expect(text('.empty-state-text')).toBe(
+      'No AI work in the last 30 days for these filters.',
+    );
+    press('Clear filters');
+    expect(host.asked.at(-1)).toMatchObject({ filter: {} });
+    expect(document.activeElement).toBe(picker('Project'));
   });
 });
 

@@ -1,3 +1,5 @@
+import { connectionName } from '@ariadne/contracts';
+import { ConnectionNameStore } from '../ai/connections.ts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
 import { WebFetcher } from '../web-fetch.ts';
 import { PriceUpdater } from './price-updater.ts';
@@ -20,12 +22,13 @@ export interface UsageFeatureOptions {
  * are costed at, kept current.
  */
 export function usageFeature(
-  { workspace, clients }: Pick<HostContext, 'workspace' | 'clients'>,
+  { db, workspace, clients }: Pick<HostContext, 'db' | 'workspace' | 'clients'>,
   { web = new WebFetcher({ userAgent: USER_AGENT }) }: UsageFeatureOptions = {},
 ): HostFeature<
   'usage.totals' | 'usage.summary' | 'usage.prices' | 'usage.refreshPrices'
 > {
   const { usage } = workspace;
+  const connectionNames = new ConnectionNameStore(db);
   const updater = new PriceUpdater({ table: usage.prices, web });
   const stopTotals = usage.onChange((subject, totals) =>
     clients.broadcast({
@@ -51,7 +54,14 @@ export function usageFeature(
   return {
     handlers: {
       'usage.totals': (subject) => usage.totals(subject),
-      'usage.summary': ({ range }) => usage.summary(range),
+      'usage.summary': (params) => {
+        // Accounts as the user named their connections in Settings › AI.
+        const setup = {
+          names: connectionNames.names(),
+          added: workspace.connections.list(),
+        };
+        return usage.summary(params, (id) => connectionName(setup, id));
+      },
       'usage.prices': () => usage.prices.status(),
       'usage.refreshPrices': () => updater.refresh(),
     },

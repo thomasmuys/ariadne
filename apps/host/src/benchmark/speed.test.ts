@@ -366,6 +366,25 @@ describe('host speed in a large workspace', () => {
     expect(summary.ms).toBeLessThan(LIMIT_MS.list);
   });
 
+  it('filters 90 days of usage and lists its top runs in time', async () => {
+    const top = await timed<RpcResult<'usage.summary'>>('usage.summary', {
+      range: '90d',
+      filter: { tool: 'claude', account: 'claude' },
+      by: 'top',
+    });
+    expect(top.result.breakdown.rows.length).toBeGreaterThan(10);
+    expect(top.result.tools.map((each) => each.tool)).toEqual(['claude']);
+    expect(top.bytes).toBeLessThan(200 * ROW_BYTES);
+    expect(top.ms).toBeLessThan(LIMIT_MS.list);
+    const byDay = await timed<RpcResult<'usage.summary'>>('usage.summary', {
+      range: '90d',
+      filter: { project: null },
+      by: 'day',
+    });
+    expect(byDay.result.breakdown.rows).toHaveLength(90);
+    expect(byDay.ms).toBeLessThan(LIMIT_MS.list);
+  });
+
   it('opens the long page', async () => {
     const long = await timed<{ state: string }>('pages.load', {
       id: seeded.longPageId,

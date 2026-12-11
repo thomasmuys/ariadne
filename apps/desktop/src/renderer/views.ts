@@ -1,6 +1,7 @@
 import { browserView } from './browser/browser-view.ts';
 import { galleryView } from './gallery/gallery-view.ts';
-import type { MainViewPlugin } from './main-view.ts';
+import type { MainViewLinks, MainViewPlugin, MainViews } from './main-view.ts';
+import type { Shell } from './shell.ts';
 import { upcomingView } from './upcoming/upcoming-switch.ts';
 import { usageView } from './usage-view/usage-switch.ts';
 
@@ -15,9 +16,19 @@ declare const ARIADNE_DEV_BUILD: boolean;
  * sidebar rows follow the built-in ones in this order. A new view adds one
  * line here and its stylesheet to `styles/index.css`.
  */
-export const VIEW_PLUGINS: readonly MainViewPlugin[] = [
+const VIEW_PLUGINS: readonly MainViewPlugin[] = [
   upcomingView,
   browserView,
   usageView,
   ...(ARIADNE_DEV_BUILD ? [galleryView] : []),
 ];
+
+/** Adds every view plugin to the window's views. */
+export function mountViewPlugins(
+  views: Pick<MainViews, 'add'>,
+  shell: Shell,
+  links: MainViewLinks,
+): void {
+  for (const plugin of VIEW_PLUGINS)
+    views.add(plugin.spec, (root) => plugin.mount(root, shell, links));
+}

@@ -22,7 +22,7 @@ import { createPageSessions } from './page-sessions.ts';
 import { createPageSidebar } from './page-tree/page-sidebar.ts';
 import { createNotice } from './notice.ts';
 import { createCommandRegistry } from './commands/registry.ts';
-import { createMainViews } from './main-view.ts';
+import { createMainViews, type MainViewLinks } from './main-view.ts';
 import { createHomeView, HOME_VIEW, opensHome } from './home/home-view.ts';
 import { addWindowCommands } from './window-commands.ts';
 import { createAgentRuns } from './runs/agent-runs.ts';
@@ -51,7 +51,7 @@ import {
 import { createTaskChips } from './tasks/task-chips.ts';
 import { showTimerInTitle } from './time/timer-title.ts';
 import { createTasksView } from './tasks/tasks-view.ts';
-import { VIEW_PLUGINS } from './views.ts';
+import { mountViewPlugins } from './views.ts';
 import { latestAnswer } from './latest-answer.ts';
 import { createStartQueue } from './start-queue.ts';
 
@@ -286,11 +286,14 @@ showTimerInTitle({ api });
 
 // ── Search ─────────────────────────────────────────────────────────────────
 
+const viewLinks: MainViewLinks = {
+  openRun: (id) => agentRuns.show({ run: id }),
+  openConversation: (id) => chat.links.chipOptions.openConversation(id),
+};
 createSearchPalette(shell, [searchButton, rail.titleBar.search], {
   openMail: (id) => mail.open(id),
-  openConversation: (id) => chat.links.chipOptions.openConversation(id),
   shortcuts: () => shortcuts,
-  openRun: (id) => agentRuns.show({ run: id }),
+  ...viewLinks,
 });
 
 // ── Comments ───────────────────────────────────────────────────────────────
@@ -592,9 +595,5 @@ const mail = createMailSwitch({
 });
 
 createCalendarSwitch({ views, shell });
-
-// ── Views that need only the shell ─────────────────────────────────────────
-
-for (const plugin of VIEW_PLUGINS) {
-  views.add(plugin.spec, (root) => plugin.mount(root, shell));
-}
+// Views that need only the shell, and links to the others.
+mountViewPlugins(views, shell, viewLinks);

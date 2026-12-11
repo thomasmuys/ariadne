@@ -1,6 +1,8 @@
 import {
   NO_USAGE,
   priceTotals,
+  type UsageBreakdownBy,
+  type UsageFilter,
   type UsageRange,
   type UsageSubject,
   type UsageSummary,
@@ -15,6 +17,7 @@ import { agentRuns, conversations, projects } from '../db/schema.ts';
 import { usageEntries } from '../db/usage-schema.ts';
 import { PriceTable } from './price-table.ts';
 import type { UsageBatch, UsageReport } from './reports.ts';
+import type { AccountName } from './breakdown.ts';
 import { usageSummary } from './summary.ts';
 
 /** Who spent the tokens: the tool, as whom, where, and for what. */
@@ -105,13 +108,31 @@ export class UsageStore {
     return () => this.#spentListeners.delete(listener);
   }
 
-  /** What every run and answer spent over `range`, for the Usage view. */
-  summary(range: UsageRange): UsageSummary {
+  /**
+   * What every run and answer `filter` picks spent over `range`, with a
+   * breakdown `by` model, project, tool, account or day, or the top runs
+   * and chats, for the Usage view.
+   */
+  summary(
+    {
+      range,
+      filter = {},
+      by = 'model',
+    }: {
+      range: UsageRange;
+      filter?: UsageFilter | undefined;
+      by?: UsageBreakdownBy | undefined;
+    },
+    accountName: AccountName = (id) => id,
+  ): UsageSummary {
     return usageSummary({
       db: this.#db,
       prices: this.prices.list(),
       range,
+      filter,
+      by,
       now: this.#now(),
+      accountName,
     });
   }
 

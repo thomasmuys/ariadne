@@ -25,8 +25,8 @@ const SESSION_TURNS = 40;
  */
 export function seedUsage(db: WorkspaceDb, count: number, now: Date): void {
   const insert = db.$client.prepare(
-    `INSERT INTO usage_entries (at, tool, model, session_id, input, cache_read, cache_write, output, reasoning)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO usage_entries (at, tool, model, connection, session_id, input, cache_read, cache_write, output, reasoning)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   const step = YEAR_MS / Math.max(1, count);
   for (let at = 0; at < count; at++) {
@@ -37,6 +37,7 @@ export function seedUsage(db: WorkspaceDb, count: number, now: Date): void {
       new Date(now.getTime() - YEAR_MS + at * step).toISOString(),
       tool,
       models[at % models.length] ?? null,
+      tool,
       `benchmark-${session}`,
       800 + (at % 500),
       40_000 + (at % 9_000),

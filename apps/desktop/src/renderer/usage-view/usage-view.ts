@@ -1,25 +1,21 @@
-import {
+import type {
+  HostEvent,
+  PriceTableStatus,
+  UsageBreakdownBy,
   UsageRange,
-  type HostEvent,
-  type PriceTableStatus,
-  type UsageSummary,
+  UsageSummary,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { errorText } from '../error-text.ts';
 import { versionTime } from '../history.ts';
 import { latestAnswer } from '../latest-answer.ts';
 import type { MainAreaView } from '../main-view.ts';
-import { createUsageFrame } from './usage-frame.ts';
-import {
-  emptyText,
-  USAGE_TABS,
-  usageFigures,
-  type UsageTab,
-} from './usage-figures.ts';
-
-/** Where the range and tab chosen last are kept across restarts. */
-export const USAGE_RANGE_KEY = 'ariadne.usage.range';
-export const USAGE_TAB_KEY = 'ariadne.usage.tab';
+import type { ShowNotice } from '../notice.ts';
+import { createBreakdownPart } from './usage-breakdown-part.ts';
+import { createUsageFrame, type UsageFrame } from './usage-frame.ts';
+import { isFiltered } from './usage-filters.ts';
+import { emptyText, usageFigures, type UsageTab } from './usage-figures.ts';
+import { UsagePrefs } from './usage-prefs.ts';
 
 /** Least time between two loads while a run spends tokens. */
 const REFRESH_MS = 2_000;
@@ -28,11 +24,16 @@ const TICK_MS = 60_000;
 
 export interface UsageViewOptions {
   root: HTMLElement;
-  api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
+  api: Pick<AriadneBridge, 'call' | 'onHostEvent' | 'copyText'>;
   /** Opens Settings › Usage, where the prices are. */
   openPrices(): void;
   /** Opens Agent runs, for the empty state. */
   openRuns(): void;
+  /** Opens a run or a chat from the top runs and chats. */
+  openRun(id: string): void;
+  openConversation(id: string): void;
+  /** Says what Copy as CSV did. */
+  showNotice: ShowNotice;
   storage?: Pick<Storage, 'getItem' | 'setItem'>;
   now?: () => Date;
 }
@@ -43,22 +44,13 @@ export interface UsageView extends MainAreaView<never> {
   showRange(range: UsageRange): void;
   /** Counts in cost or tokens, and keeps it. */
   showTab(tab: UsageTab): void;
+  /** Breaks down by model, project, tool, account, day or top runs. */
+  showBreakdown(by: UsageBreakdownBy): void;
+  /** Shows everything again, and keeps that. */
+  clearFilters(): void;
+  /** Copies the breakdown shown as CSV. */
+  copyCsv(): void;
   setConnected(connected: boolean): void;
-}
-
-function stored<T extends string>(
-  storage: Pick<Storage, 'getItem'>,
-  key: string,
-  choices: readonly T[],
-  fallback: T,
-): T {
-  try {
-    const value = storage.getItem(key);
-    return choices.find((choice) => choice === value) ?? fallback;
-  } catch {
-    // Storage unavailable: start on the default.
-    return fallback;
-  }
 }
 
 /**
@@ -111,24 +103,58 @@ function ended(summary: UsageSummary | undefined, now: Date): boolean {
   return end !== undefined && now.toISOString() >= end;
 }
 
-function remember(
-  storage: Pick<Storage, 'setItem'>,
-  key: string,
-  value: string,
-): void {
-  try {
-    storage.setItem(key, value);
-  } catch {
-    // Storage unavailable: the choice holds until the window closes.
-  }
-}
-
 /** Where the prices come from, short, for the line under the header. */
 export function pricesLine(status: PriceTableStatus, now: Date): string {
   const when = versionTime(status.updatedAt, now);
   return status.source === 'downloaded'
     ? `Prices from LiteLLM, updated ${when}`
     : `Prices from LiteLLM, as of ${when}`;
+}
+
+/** Whether `shown` counts what is asked for now, whatever its breakdown. */
+function counts(shown: UsageSummary | undefined, prefs: UsagePrefs): boolean {
+  return (
+    shown?.range === prefs.range &&
+    JSON.stringify(shown.filter) === JSON.stringify(prefs.filter)
+  );
+}
+
+/** Whether `shown` is what is asked for now, its breakdown too. */
+function answers(shown: UsageSummary | undefined, prefs: UsagePrefs): boolean {
+  return counts(shown, prefs) && shown?.breakdown.by === prefs.by;
+}
+
+/** What the view says when nothing was spent, and its button's words. */
+function emptyOf(prefs: UsagePrefs) {
+  const filtered = isFiltered(prefs.filter);
+  return {
+    text: emptyText(prefs.range, filtered),
+    action: filtered ? 'Clear filters' : 'Open agent runs',
+  };
+}
+
+/** Loads the price line, keeping only the latest answer while it shows. */
+function pricesLoader(
+  api: Pick<AriadneBridge, 'call'>,
+  frame: Pick<UsageFrame, 'showPrices'>,
+  now: () => Date,
+  visible: () => boolean,
+) {
+  const show = (text: string) => frame.showPrices(text);
+  const loads = latestAnswer(visible);
+  const load = () => {
+    const asked = loads.ask();
+    api
+      .call('usage.prices')
+      .then((status) => {
+        if (!asked.stale()) show(pricesLine(status, now()));
+      })
+      .catch(() => {
+        // The line is an extra: without it, the figures still show.
+        if (!asked.stale()) show('');
+      });
+  };
+  return Object.assign(load, { drop: () => loads.drop() });
 }
 
 /**
@@ -143,32 +169,47 @@ export function createUsageView(options: UsageViewOptions): UsageView {
   const now = options.now ?? (() => new Date());
   let visible = false;
   let connected = true;
-  let range = stored(storage, USAGE_RANGE_KEY, UsageRange.options, '30d');
-  let tab = stored(storage, USAGE_TAB_KEY, USAGE_TABS, 'cost');
+  const prefs = new UsagePrefs(storage);
   let summary: UsageSummary | undefined;
   /** Newer usage is waiting to be loaded. */
   let stale = true;
   let tick: ReturnType<typeof setInterval> | undefined;
   const soon = spaced(() => load(), REFRESH_MS);
   const loads = latestAnswer(() => visible);
-  const priceLoads = latestAnswer(() => visible);
-
+  const part = createBreakdownPart({
+    ...options,
+    prefs,
+    shown: () => summary,
+    visible: () => visible,
+    reload: () => showRange(prefs.range),
+  });
   const frame = createUsageFrame({
     root,
-    tab: () => tab,
+    tab: () => prefs.tab,
     chooseRange: (next) => showRange(next),
     chooseTab: (next) => showTab(next),
     retry: () => load(),
     openPrices: options.openPrices,
-    openRuns: options.openRuns,
+    emptyAction: () =>
+      isFiltered(prefs.filter) ? part.clearFilters() : options.openRuns(),
+    filters: part.filters,
+    breakdown: part.breakdown,
   });
+  const loadPrices = pricesLoader(api, frame, now, () => visible);
+
+  function mark(): void {
+    frame.mark(prefs.range, prefs.tab);
+    part.mark(summary);
+  }
 
   function draw(): void {
-    frame.mark(range, tab);
+    mark();
     if (!summary) return;
     const nothing = summary.turns === 0;
-    frame.showEmpty(nothing ? emptyText(range) : undefined);
-    if (!nothing) frame.draw(usageFigures(summary, tab));
+    frame.showEmpty(nothing ? emptyOf(prefs) : undefined);
+    if (nothing) return;
+    frame.draw(usageFigures(summary, prefs.tab));
+    part.draw(summary);
   }
 
   function load(): void {
@@ -176,35 +217,19 @@ export function createUsageView(options: UsageViewOptions): UsageView {
     soon.ran();
     stale = false;
     const asked = loads.ask();
-    const wanted = range;
-    // Keep the figures shown while a refresh is on its way; say so only
-    // when there are none yet or the range changed.
-    if (summary?.range !== wanted) frame.showStatus('loading');
-    api
-      .call('usage.summary', { range: wanted })
-      .then((answer) => {
+    // Say so only when the figures shown count something else, or none.
+    if (!counts(summary, prefs)) frame.showStatus('loading');
+    api.call('usage.summary', prefs.asked).then(
+      (answer) => {
         if (asked.stale()) return;
         summary = answer;
         frame.showStatus('idle');
         draw();
-      })
-      .catch((error: unknown) => {
-        if (asked.stale()) return;
-        frame.showStatus({ error: errorText(error) });
-      });
-  }
-
-  function loadPrices(): void {
-    const asked = priceLoads.ask();
-    api
-      .call('usage.prices')
-      .then((status) => {
-        if (!asked.stale()) frame.showPrices(pricesLine(status, now()));
-      })
-      .catch(() => {
-        // The line is an extra: without it, the figures still show.
-        if (!asked.stale()) frame.showPrices('');
-      });
+      },
+      (error: unknown) => {
+        if (!asked.stale()) frame.showStatus({ error: errorText(error) });
+      },
+    );
   }
 
   /** Loads again soon: at once, or two seconds after the last load. */
@@ -214,15 +239,13 @@ export function createUsageView(options: UsageViewOptions): UsageView {
   }
 
   function showRange(next: UsageRange): void {
-    range = next;
-    remember(storage, USAGE_RANGE_KEY, next);
-    frame.mark(range, tab);
+    prefs.range = next;
+    mark();
     load();
   }
 
   function showTab(next: UsageTab): void {
-    tab = next;
-    remember(storage, USAGE_TAB_KEY, next);
+    prefs.tab = next;
     draw();
   }
 
@@ -234,7 +257,7 @@ export function createUsageView(options: UsageViewOptions): UsageView {
     },
   });
 
-  frame.mark(range, tab);
+  mark();
   frame.showStatus('loading');
 
   return {
@@ -246,7 +269,7 @@ export function createUsageView(options: UsageViewOptions): UsageView {
       root.hidden = false;
       frame.title.focus();
       loadPrices();
-      if (stale || summary?.range !== range) load();
+      if (stale || !answers(summary, prefs)) load();
       clearInterval(tick);
       // A new hour or day moves every bar.
       tick = setInterval(() => {
@@ -259,12 +282,15 @@ export function createUsageView(options: UsageViewOptions): UsageView {
       clearInterval(tick);
       soon.cancel();
       loads.drop();
-      priceLoads.drop();
+      loadPrices.drop();
       // Whatever was spent meanwhile shows at the next open.
       stale = true;
     },
     showRange,
     showTab,
+    showBreakdown: part.showBreakdown,
+    clearFilters: part.clearFilters,
+    copyCsv: part.copyCsv,
     setConnected(next) {
       if (next && !connected) refreshSoon();
       connected = next;
