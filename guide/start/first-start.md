@@ -68,7 +68,9 @@ The **status** icon (a small heartbeat line) near the bottom of the rail says ho
 - **Needs you**: anything in Settings waiting for you, such as an update ready to install or a backup that failed. Click one to open it;
 - **Open Settings › Updates** for the full details.
 
-While all is well the icon stays quiet. A coloured dot on it means something is off: amber while the host is reconnecting (or still starting after a few seconds) or agent access is off, red when the app is offline.
+![The status panel beside the rail's status icon](/shots/app-status.png)
+
+While all is well the icon stays quiet. A coloured dot on it means something is off: amber while the host is reconnecting (or still starting after a few seconds) or agent access is off, grey when the app is offline.
 
 ### Go back and forward
 

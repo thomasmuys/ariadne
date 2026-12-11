@@ -180,16 +180,12 @@ button.rail-tile[data-drop='after'] {
   box-shadow: 0 0 0 2px var(--canvas);
 }
 
-#app-status[data-tone='pending'] {
+#app-status[data-tone] {
   color: var(--text);
 }
 
 #app-status[data-tone='pending']::after {
   background: var(--status-pending);
-}
-
-#app-status[data-tone='off'] {
-  color: var(--danger);
 }
 
 #app-status[data-tone='off']::after {
