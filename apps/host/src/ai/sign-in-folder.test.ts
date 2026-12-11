@@ -3,7 +3,6 @@ import {
   connectionEnv,
   signInCommand,
   signInFolderEnv,
-  signOutArgs,
 } from './sign-in-folder.ts';
 
 describe('signInFolderEnv', () => {
@@ -48,11 +47,5 @@ describe('sign-in commands', () => {
     expect(signInCommand('gemini', '/g', 'linux')).toBe(
       `GEMINI_CLI_HOME='/g' gemini`,
     );
-  });
-
-  it('signs Claude Code and Codex out; Gemini CLI has no command for it', () => {
-    expect(signOutArgs('claude')).toEqual(['claude', 'auth', 'logout']);
-    expect(signOutArgs('codex')).toEqual(['codex', 'logout']);
-    expect(signOutArgs('gemini')).toBeUndefined();
   });
 });

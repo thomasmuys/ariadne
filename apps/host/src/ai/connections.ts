@@ -2,17 +2,18 @@ import {
   ConnectionNames,
   isAddedConnection,
   type AddedConnection,
+  type ConnectionId,
   type ConnectionSetup,
   type DefaultConnectionId,
   type RpcMethodName,
 } from '@ariadne/contracts';
-import { and, eq, inArray } from 'drizzle-orm';
-import { execFile } from 'node:child_process';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { WorkspaceDb } from '../db/index.ts';
 import { agentRuns, workspaceMeta } from '../db/schema.ts';
 import { RpcError } from '../rpc.ts';
 import { AddedConnections } from './added-connections.ts';
-import { signInFolderEnv, signOutArgs } from './sign-in-folder.ts';
+import { signInFolderEnv } from './sign-in-folder.ts';
+import { runSignOut, SIGN_OUT_ARGS, SignIns } from './sign-ins.ts';
 import { acpAccess } from '../acp/acp-access.ts';
 import { ANTIGRAVITY_CLI, COPILOT_CLI, GEMINI_CLI } from '../acp/acp-agents.ts';
 import { claudeAccess } from '../claude-code/claude-complete.ts';
@@ -117,6 +118,19 @@ export function connectionFeature({
     local: new LocalModels({ db }),
     latest: latestVersions(),
   };
+  const signIns = new SignIns({
+    programs: {
+      claude: { path: access.claude.claudePath, env: access.claude.env },
+      codex: { path: access.codex.path, env: access.codex.env },
+    },
+    connections: added,
+    emit: (signIn) =>
+      clients.broadcast({
+        type: 'event',
+        event: 'connections.signIn',
+        data: signIn,
+      }),
+  });
   const setup = (): ConnectionSetup => ({
     names: names.names(),
     added: added.list(),
@@ -144,25 +158,55 @@ export function connectionFeature({
         return changed(connection);
       },
       'connections.remove': async ({ id }, connection) => {
-        refuseIfInUse(db, id);
-        await added.remove(id, (found) => signOut(access, found));
+        refuseIfInUse(db, id, 'Remove it');
+        signIns.stop(id);
+        await added.remove(id, (found) => signOutBeforeRemoving(access, found));
         return changed(connection);
       },
+      'connections.signIn': ({ id }) => signIns.start(id),
+      'connections.signInCode': ({ id, code }) => {
+        signIns.code(id, code);
+        return null;
+      },
+      'connections.signInStop': ({ id }) => {
+        signIns.stop(id);
+        return null;
+      },
+      'connections.signOut': async ({ id }) => {
+        refuseIfInUse(db, id, 'Sign out');
+        await signIns.signOut(id);
+        return null;
+      },
+    },
+    close: () => {
+      signIns.close();
+      return Promise.resolve();
     },
   };
 }
 
 /**
- * Refuses to remove a connection that a run is working, waiting or queued
- * on: its agent signs in from that connection's folder.
+ * Refuses to remove or sign out a connection that a run is working,
+ * waiting or queued on: its agent signs in from that connection's folder.
+ * A run on a tool's default connection names no connection.
  */
-function refuseIfInUse(db: WorkspaceDb, id: string): void {
+export function refuseIfInUse(
+  db: WorkspaceDb,
+  id: ConnectionId,
+  step: string,
+): void {
+  const onConnection = isAddedConnection(id)
+    ? eq(agentRuns.connection, id)
+    : id === 'local'
+      ? undefined
+      : and(isNull(agentRuns.connection), eq(agentRuns.harness, id));
+  if (!onConnection) return;
   const busy = db
     .select({ id: agentRuns.id })
     .from(agentRuns)
     .where(
       and(
-        eq(agentRuns.connection, id),
+        onConnection,
         inArray(agentRuns.status, ['queued', 'running', 'waiting']),
       ),
     )
@@ -170,53 +214,35 @@ function refuseIfInUse(db: WorkspaceDb, id: string): void {
   if (busy > 0)
     throw new RpcError(
       'bad_request',
-      `${busy === 1 ? 'A run is' : `${busy} runs are`} working on this connection. Remove it once ${busy === 1 ? 'it ends' : 'they end'}.`,
+      `${busy === 1 ? 'A run is' : `${busy} runs are`} working on this connection. ${step} once ${busy === 1 ? 'it ends' : 'they end'}.`,
     );
 }
-
-/** Longest a sign-out may take before the folder is deleted all the same. */
-const SIGN_OUT_TIMEOUT_MS = 15_000;
 
 /**
  * Signs the tool out in a connection's folder before it is deleted, so it
  * also lets go of what it keeps outside the folder (Claude Code's Keychain
  * entry on macOS). Best effort: a tool that is gone or fails still leaves
- * nothing behind in the folder, which is deleted next.
+ * nothing behind in the folder, which is deleted next. Gemini CLI has no
+ * command for it; its login is a file in the folder.
  */
-async function signOut(
+async function signOutBeforeRemoving(
   access: ConnectionAccess,
   connection: AddedConnection,
 ): Promise<void> {
-  const args = signOutArgs(connection.harness);
-  const path =
-    connection.harness === 'claude'
-      ? await access.claude.claudePath()
-      : connection.harness === 'codex'
-        ? await access.codex.path()
-        : undefined;
-  if (!args || !path) return;
-  const base =
-    connection.harness === 'claude' ? access.claude.env : access.codex.env;
-  await new Promise<void>((done) => {
-    execFile(
-      path,
-      args.slice(1),
-      {
-        env: {
-          ...base,
-          ...signInFolderEnv(connection.harness, connection.folder),
-        },
-        timeout: SIGN_OUT_TIMEOUT_MS,
-        windowsHide: true,
-      },
-      (error) => {
-        if (error)
-          console.warn('[connections] signing out before removing failed', {
-            connection: connection.id,
-            error: error.message,
-          });
-        done();
-      },
-    );
+  const { harness } = connection;
+  if (harness === 'gemini') return;
+  const tool =
+    harness === 'claude'
+      ? { path: await access.claude.claudePath(), env: access.claude.env }
+      : { path: await access.codex.path(), env: access.codex.env };
+  if (!tool.path) return;
+  const failure = await runSignOut(tool.path, SIGN_OUT_ARGS[harness], {
+    ...tool.env,
+    ...signInFolderEnv(harness, connection.folder),
   });
+  if (failure)
+    console.warn('[connections] signing out before removing failed', {
+      connection: connection.id,
+      error: failure,
+    });
 }

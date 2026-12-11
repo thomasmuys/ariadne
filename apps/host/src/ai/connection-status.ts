@@ -6,6 +6,7 @@ import {
   MAX_CONNECTION_TEXT_CHARS,
   MAX_VERSION_CHARS,
   RUN_HARNESSES,
+  signsInHere,
   type AddedConnection,
   type ConnectionFix,
   type ConnectionId,
@@ -75,6 +76,8 @@ export interface ConnectionAccess {
   /** The home folder whose tool settings are read. */
   home?: string;
   timeoutMs?: number;
+  /** The time a sign-in's end is measured from; tests pass their own. */
+  now?: () => Date;
 }
 
 /**
@@ -233,6 +236,9 @@ function status(id: ConnectionId, fields: StatusFields): ConnectionStatus {
     signedIn: fields.signedIn ?? null,
     account: cut(fields.account, MAX_ACCOUNT_CHARS),
     problem: cut(fields.problem, MAX_CONNECTION_TEXT_CHARS),
+    ...(fields.warning
+      ? { warning: cut(fields.warning, MAX_CONNECTION_TEXT_CHARS) }
+      : {}),
     fixes: fields.fixes ?? [],
   };
 }
@@ -244,22 +250,51 @@ function notInstalled({ id, tool }: Target): ConnectionStatus {
   });
 }
 
+/**
+ * Sign in: a button where Ariadne runs the tool's sign-in itself, else
+ * the command to copy.
+ */
 function signInFix(
   target: Target & { tool: Exclude<DefaultConnectionId, 'local'> },
 ): ConnectionFix {
-  return {
-    kind: 'command',
-    command: commandFor(target, RUN_HARNESSES[target.tool].signIn),
-    label: 'Sign in',
-  };
+  const command = commandFor(target, RUN_HARNESSES[target.tool].signIn);
+  return signsInHere(target.id)
+    ? { kind: 'signIn', command }
+    : { kind: 'command', command, label: 'Sign in' };
 }
 
 function signOutFix(target: Target, command: string): ConnectionFix {
-  return {
-    kind: 'command',
-    command: commandFor(target, command),
-    label: 'Sign out',
-  };
+  const full = commandFor(target, command);
+  return signsInHere(target.id)
+    ? { kind: 'signOut', command: full }
+    : { kind: 'command', command: full, label: 'Sign out' };
+}
+
+/** From how many days before it ends a sign-in is warned about. */
+export const SIGN_IN_WARNING_DAYS = 10;
+/** How much earlier than the date it reports Claude Code's sign-in can end. */
+const CLAUDE_EARLY_DAYS = 3;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * A warning that Claude Code's sign-in ends soon, from the date `claude
+ * auth status` reports (`loginExpiresAt`); undefined while it is further
+ * off. Claude Code warns the same way, counting to the earliest it can end.
+ */
+export function signInEndsWarning(
+  endsAt: string | undefined,
+  now: Date,
+): string | undefined {
+  const ends = endsAt === undefined ? NaN : Date.parse(endsAt);
+  if (Number.isNaN(ends)) return undefined;
+  const left = ends - now.getTime();
+  if (left > SIGN_IN_WARNING_DAYS * DAY_MS) return undefined;
+  const days = Math.floor((left - CLAUDE_EARLY_DAYS * DAY_MS) / DAY_MS);
+  const when =
+    days <= 0
+      ? 'can end at any time'
+      : `can end in ${days} ${days === 1 ? 'day' : 'days'}`;
+  return `This sign-in ${when}. Sign in again to keep runs and replies working.`;
 }
 
 function updateFix(id: DefaultConnectionId): ConnectionFix[] {
@@ -278,7 +313,7 @@ export function forSettings(text: string): string {
 }
 
 async function claudeStatus(
-  { claude }: ConnectionAccess,
+  { claude, now = () => new Date() }: ConnectionAccess,
   target: Target & { tool: 'claude' },
 ): Promise<ConnectionStatus> {
   const { id } = target;
@@ -293,8 +328,18 @@ async function claudeStatus(
   switch (auth.state) {
     case 'notInstalled':
       return notInstalled(target);
-    case 'signedIn':
-      return status(id, { ...found, signedIn: true });
+    case 'signedIn': {
+      const warning = signInEndsWarning(auth.endsAt, now());
+      return status(id, {
+        ...found,
+        signedIn: true,
+        warning,
+        fixes: [
+          ...(warning ? [signInFix(target)] : []),
+          signOutFix(target, 'claude auth logout'),
+        ],
+      });
+    }
     case 'signedOut':
       return status(id, {
         ...found,
@@ -349,7 +394,9 @@ async function codexStatus(
     signedIn,
     account: signedIn ? signIn.account : undefined,
     problem: problem && forSettings(problem),
-    fixes: signedIn ? [] : [...signOut, signInFix(target)],
+    fixes: signedIn
+      ? [signOutFix(target, 'codex logout')]
+      : [...signOut, signInFix(target)],
   });
 }
 

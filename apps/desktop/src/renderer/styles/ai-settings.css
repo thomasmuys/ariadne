@@ -368,3 +368,46 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* A sign-in ends soon: worth knowing, not a fault yet. */
+.ai-sub-problem[data-state='warning'] {
+  color: var(--text);
+}
+
+/* Sign in from a row: what to do in the browser, and a code to paste. */
+.ai-sign-in-said {
+  font-size: var(--text-sm);
+  overflow-wrap: break-word;
+}
+
+.ai-sign-in-said[data-state='failed'] {
+  color: var(--danger);
+}
+
+.ai-sign-in-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ai-sign-in-form label {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.ai-sign-in-row,
+.ai-sign-in-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+}
+
+.ai-sign-in-actions:empty {
+  display: none;
+}
+
+.ai-sign-in-code {
+  flex: 0 1 20rem;
+  min-width: 0;
+}

@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { openDatabase } from '../db/index.ts';
-import { workspaceMeta } from '../db/schema.ts';
+import { agentRuns, workspaceMeta } from '../db/schema.ts';
 import { startHost, type RunningHost } from '../server.ts';
 import { connectClient, result } from '../test-client.ts';
 import { createHostToken } from '../token.ts';
-import { ConnectionNameStore } from './connections.ts';
+import { ConnectionNameStore, refuseIfInUse } from './connections.ts';
 
 const TOKEN = createHostToken();
 let host: RunningHost | undefined;
@@ -127,5 +127,55 @@ describe('connection names', () => {
     expect(await app.call('connections.test', { id: 'openai' })).toMatchObject({
       error: { code: 'invalid_params' },
     });
+  });
+
+  it('refuses to sign out or remove a connection a run is working on', () => {
+    const database = openDatabase(':memory:');
+    try {
+      const now = new Date().toISOString();
+      const run = (
+        id: string,
+        fields: Partial<typeof agentRuns.$inferInsert>,
+      ) =>
+        database.db
+          .insert(agentRuns)
+          .values({
+            id,
+            folder: '/tmp',
+            title: 'Run',
+            permissionMode: 'ask',
+            status: 'running',
+            createdAt: now,
+            updatedAt: now,
+            ...fields,
+          })
+          .run();
+      run('00000000-0000-4000-8000-000000000001', { harness: 'claude' });
+      run('00000000-0000-4000-8000-000000000002', {
+        harness: 'claude',
+        connection: 'claude-0a1b2c3d',
+        status: 'done',
+      });
+      run('00000000-0000-4000-8000-000000000003', {
+        harness: 'codex',
+        connection: 'codex-0a1b2c3d',
+        status: 'queued',
+      });
+      // A run on the default connection names none.
+      expect(() => refuseIfInUse(database.db, 'claude', 'Sign out')).toThrow(
+        'A run is working on this connection. Sign out once it ends.',
+      );
+      expect(() =>
+        refuseIfInUse(database.db, 'claude-0a1b2c3d', 'Sign out'),
+      ).not.toThrow();
+      expect(() =>
+        refuseIfInUse(database.db, 'codex', 'Sign out'),
+      ).not.toThrow();
+      expect(() =>
+        refuseIfInUse(database.db, 'codex-0a1b2c3d', 'Remove it'),
+      ).toThrow('Remove it once it ends.');
+    } finally {
+      database.close();
+    }
   });
 });

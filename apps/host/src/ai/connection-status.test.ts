@@ -158,7 +158,37 @@ exit 2`,
       signedIn: true,
       account: 'ada@example.com · Max plan',
       problem: null,
-      fixes: [],
+      fixes: [{ kind: 'signOut', command: 'claude auth logout' }],
+    });
+  });
+
+  it('warns when Claude Code says its sign-in ends within days', async () => {
+    const path = tool(
+      'claude-ending',
+      '2.1.345 (Claude Code)',
+      '{"loggedIn":true,"authMethod":"claude.ai","loginExpiresAt":"2026-12-20T12:00:00.000Z"}',
+    );
+    const at = (now: string) =>
+      connectionStatuses(
+        access({
+          claude: { claudePath: () => Promise.resolve(path), env: {} },
+          now: () => new Date(now),
+        }),
+      ).then((rows) => rows[0]);
+    expect(await at('2026-12-01T00:00:00.000Z')).toMatchObject({
+      signedIn: true,
+      problem: null,
+      fixes: [{ kind: 'signOut', command: 'claude auth logout' }],
+    });
+    expect(await at('2026-12-11T00:00:00.000Z')).toMatchObject({
+      signedIn: true,
+      problem: null,
+      warning:
+        'This sign-in can end in 6 days. Sign in again to keep runs and replies working.',
+      fixes: [
+        { kind: 'signIn', command: 'claude auth login' },
+        { kind: 'signOut', command: 'claude auth logout' },
+      ],
     });
   });
 
@@ -188,9 +218,15 @@ exit 2`,
       ],
     );
     expect(rows[0]?.fixes).toEqual([
+      { kind: 'signOut', command: 'claude auth logout' },
       { kind: 'run', tool: 'claude', action: 'update', version: '2.1.10' },
     ]);
-    expect(rows.find((row) => row.id === 'claude-0a1b2c3d')?.fixes).toEqual([]);
+    expect(rows.find((row) => row.id === 'claude-0a1b2c3d')?.fixes).toEqual([
+      {
+        kind: 'signOut',
+        command: `CLAUDE_CONFIG_DIR='${join(dir, 'work')}' claude auth logout`,
+      },
+    ]);
     // Antigravity CLI and the local server are never looked up.
     expect(asked.sort()).toEqual(['claude', 'codex', 'gemini']);
     const [same] = await connectionStatuses(
@@ -199,7 +235,9 @@ exit 2`,
         latest: () => Promise.resolve('2.1.3'),
       }),
     );
-    expect(same?.fixes).toEqual([]);
+    expect(same?.fixes).toEqual([
+      { kind: 'signOut', command: 'claude auth logout' },
+    ]);
   });
 
   it('offers to sign Claude Code in, or to update one that cannot say', async () => {
@@ -218,11 +256,7 @@ exit 2`,
           }),
         )
       )[0];
-    const signIn = {
-      kind: 'command',
-      command: 'claude auth login',
-      label: 'Sign in',
-    };
+    const signIn = { kind: 'signIn', command: 'claude auth login' };
     expect(await claudeFor(out)).toMatchObject({
       signedIn: false,
       problem: 'Claude Code is not signed in.',
@@ -233,10 +267,7 @@ exit 2`,
       problem: expect.stringContaining(
         'API key (from apiKeyHelper)',
       ) as unknown,
-      fixes: [
-        { kind: 'command', command: 'claude auth logout', label: 'Sign out' },
-        signIn,
-      ],
+      fixes: [{ kind: 'signOut', command: 'claude auth logout' }, signIn],
     });
     expect(await claudeFor(old)).toMatchObject({
       version: '1.0.0',
@@ -292,9 +323,8 @@ esac`,
     ]);
     expect(rows[7]?.fixes).toEqual([
       {
-        kind: 'command',
+        kind: 'signIn',
         command: `CLAUDE_CONFIG_DIR='${join(dir, "it'\\''s new")}' claude auth login`,
-        label: 'Sign in',
       },
     ]);
   });
@@ -334,6 +364,7 @@ esac`,
       signedIn: true,
       account: 'ada@example.com · Plus plan',
       problem: null,
+      fixes: [{ kind: 'signOut', command: 'codex logout' }],
     });
     expect(signedIn.sent('thread/start')).toEqual([]);
 
@@ -352,8 +383,8 @@ esac`,
       account: null,
       problem: expect.stringContaining('then check again') as unknown,
       fixes: [
-        { kind: 'command', command: 'codex logout', label: 'Sign out' },
-        { kind: 'command', command: 'codex login', label: 'Sign in' },
+        { kind: 'signOut', command: 'codex logout' },
+        { kind: 'signIn', command: 'codex login' },
       ],
     });
   });

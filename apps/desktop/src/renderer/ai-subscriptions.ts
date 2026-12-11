@@ -16,6 +16,12 @@ import {
   type ToolInstallPart,
 } from './ai-tool-install.ts';
 import { connectionNameField } from './ai-connection-name.ts';
+import {
+  createSignIn,
+  signInButton,
+  type SignInApi,
+  type SignInPart,
+} from './ai-sign-in.ts';
 import { armOnce } from './armed-button.ts';
 import {
   addedConnections,
@@ -50,7 +56,8 @@ import { drawnState } from './hold-redraws.ts';
 
 /** What the section uses of the window's bridge. */
 export type SubscriptionsApi = Pick<AriadneBridge, 'openExternal'> &
-  ToolInstallApi;
+  ToolInstallApi &
+  SignInApi;
 
 /** The account each connection uses, after "Your". */
 const ACCOUNTS: Record<DefaultConnectionId, string> = {
@@ -222,6 +229,7 @@ function createRow(
     title,
     row: () => element,
   });
+  const signIn = createSignIn(api, id, { onDone: () => void refresh() });
   const element = el(
     'li',
     { className: 'ai-sub' },
@@ -230,6 +238,7 @@ function createRow(
     problem,
     fixes,
     install.element,
+    signIn.element,
     testing,
     naming.element,
     ...(added ? [removePart(api, added)] : []),
@@ -268,15 +277,15 @@ function createRow(
     facts.replaceChildren(
       ...words.facts.map((fact) => el('li', { textContent: fact })),
     );
-    const text = typeof status === 'string' ? status : status?.problem;
-    problem.textContent = text ?? '';
-    problem.hidden = !text;
+    const said = problemOf(status, words.state);
+    problem.textContent = said.text;
+    problem.hidden = !said.text;
     // Not installed or not running is no fault, and there is nothing to test.
-    problem.dataset['state'] = words.state;
+    problem.dataset['state'] = said.state;
     testing.hidden =
       words.state === 'off' && !testing.contains(document.activeElement);
     drawFixes(fixes, typeof status === 'object' ? status.fixes : [], {
-      draw: (fix) => fixPart(api, fix, install),
+      draw: (fix) => drawFix(api, fix, { id, install, signIn, refresh }),
       fallback: test,
     });
   }
@@ -315,6 +324,7 @@ function createRow(
       stopNaming();
       naming.stop();
       install.dispose();
+      signIn.dispose();
     },
   };
 }
@@ -456,12 +466,47 @@ const DOT: Record<ConnectionState, string> = {
 };
 
 /**
+ * What a row says below its facts: the problem, or a warning while it
+ * still works (`warning` state), or why the check failed.
+ */
+function problemOf(
+  status: ConnectionStatus | undefined | string,
+  state: ConnectionState,
+): { text: string; state: string } {
+  if (typeof status === 'string') return { text: status, state };
+  const warning = status?.warning;
+  if (status?.problem) return { text: status.problem, state };
+  if (warning) return { text: warning, state: 'warning' };
+  return { text: '', state };
+}
+
+/** A row's button or part for one fix. */
+function drawFix(
+  api: SubscriptionsApi,
+  fix: ConnectionFix,
+  parts: {
+    id: ConnectionId;
+    install: ToolInstallPart;
+    signIn: SignInPart;
+    refresh: () => Promise<void>;
+  },
+): HTMLElement {
+  if (fix.kind !== 'signIn' && fix.kind !== 'signOut')
+    return fixPart(api, fix, parts.install);
+  return signInButton(api, fix, {
+    id: parts.id,
+    part: parts.signIn,
+    onSignedOut: () => void parts.refresh(),
+  });
+}
+
+/**
  * One way to fix a problem: install or update the tool, open its install
  * page, or copy a command.
  */
 function fixPart(
   api: SubscriptionsApi,
-  fix: ConnectionFix,
+  fix: Exclude<ConnectionFix, { kind: 'signIn' | 'signOut' }>,
   install: ToolInstallPart,
 ): HTMLElement {
   if (fix.kind === 'run') {
