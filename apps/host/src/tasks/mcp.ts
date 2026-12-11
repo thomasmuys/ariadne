@@ -19,7 +19,6 @@ import { fromMarkdown, MarkdownError } from '../markdown/parse.ts';
 import { toMarkdown } from '../markdown/write.ts';
 import { ProjectRef, projectName } from '../mcp-projects.ts';
 import { DaySpanInput } from '../search-scope.ts';
-import { AGENT_ORIGIN } from '../origins.ts';
 import type { PageStore } from '../pages.ts';
 import { ProjectError } from '../projects.ts';
 import { labelNames } from './label-names.ts';
@@ -43,6 +42,11 @@ import {
 } from './mcp/args.ts';
 import { updateTask, UpdateInput, type TaskUpdate } from './mcp/update.ts';
 import { listFields } from './mcp/fields.ts';
+import {
+  ActivityInput,
+  readActivity,
+  type ActivityArgs,
+} from './mcp/activity.ts';
 
 /** Largest description one call may write. */
 const MAX_MARKDOWN = 200_000;
@@ -105,6 +109,8 @@ export interface TaskTools {
   scope: (ref: string | undefined) => Project | undefined;
   /** Stored files, so a description can place one by its link. */
   files?: FileLookup | undefined;
+  /** Who the caller is: every write is theirs, in task activity too. */
+  origin: unknown;
 }
 
 /** Turns errors an agent can fix into tool failures it can read. */
@@ -126,8 +132,9 @@ const guard =
   };
 
 /**
- * Task tools for agents. Every write goes through TaskStore with the agent
- * origin, so open apps update at once and know an agent made the change.
+ * Task tools for agents and the assistant. Every write goes through
+ * TaskStore with the caller's origin, so open apps update at once, know an
+ * agent made the change, and the task's activity names who.
  */
 export function registerTaskTools(server: McpServer, tools: TaskTools): void {
   const { tasks } = tools;
@@ -187,7 +194,19 @@ export function registerTaskTools(server: McpServer, tools: TaskTools): void {
         'Rename a task, move it to another status (todo, doing, done), for example to mark it done, or set its priority, due date, labels, custom fields, repeat, kind (task or epic), parent, or blocking links: `blocked_by` lists the tasks that must be done before it, `blocks` the tasks waiting on it. A task cannot block itself or a task that blocks it. A moved task goes to the end of its new status unless `index` says where (0 is the top). Moving a task with open subtasks to done leaves them open unless `subtasks` is done.',
       inputSchema: UpdateInput,
     },
-    guard((args: TaskUpdate) => updateTask(tasks, args)),
+    guard((args: TaskUpdate) => updateTask(tasks, args, tools.origin)),
+  );
+
+  server.registerTool(
+    'read_task_activity',
+    {
+      title: 'Read task activity',
+      description:
+        'Read what happened to a task, newest first: who (the user, the assistant or an agent, with its run) changed its title, status, priority, due date, project, sprint, labels, parent, blocking links, repeat or custom fields, and when; when it was created, trashed or restored.',
+      inputSchema: ActivityInput,
+      annotations: { readOnlyHint: true },
+    },
+    guard((args: ActivityArgs) => readActivity(tasks, args)),
   );
 
   server.registerTool(
@@ -213,13 +232,19 @@ export function registerTaskTools(server: McpServer, tools: TaskTools): void {
       inputSchema: { task: TaskRef },
       annotations: { destructiveHint: true, idempotentHint: false },
     },
-    guard(({ task }: { task: string }) => deleteTask(tasks, task)),
+    guard(({ task }: { task: string }) =>
+      deleteTask(tasks, task, tools.origin),
+    ),
   );
 }
 
-function deleteTask(tasks: TaskStore, ref: string): ToolResult {
+function deleteTask(
+  tasks: TaskStore,
+  ref: string,
+  origin: unknown,
+): ToolResult {
   const task = tasks.find(ref);
-  const inside = tasks.trash.put([task.id], AGENT_ORIGIN).deleted.length - 1;
+  const inside = tasks.trash.put([task.id], origin).deleted.length - 1;
   const also =
     inside === 0
       ? ''
@@ -327,7 +352,7 @@ function readTask({ tasks, pages }: TaskTools, ref: string): ToolResult {
 }
 
 function createTask(
-  { tasks, scope, files }: TaskTools,
+  { tasks, scope, files, origin }: TaskTools,
   { title, description, parent, project: ref, due_date, ...fields }: CreateArgs,
 ): ToolResult {
   // Convert first, so bad Markdown leaves no task behind.
@@ -349,13 +374,13 @@ function createTask(
       parentId: parentTask?.id ?? null,
       projectId: project?.id ?? null,
     },
-    AGENT_ORIGIN,
+    origin,
   );
   if (blocks.length > 0) {
     tasks.writeDescription(
       task.id,
       (doc) => doc.getXmlFragment(PAGE_CONTENT_FIELD).insert(0, blocks),
-      AGENT_ORIGIN,
+      origin,
     );
   }
   const details = fieldsText(task, taskNames(tasks), tasks.list());

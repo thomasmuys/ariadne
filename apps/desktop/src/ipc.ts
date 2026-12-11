@@ -100,6 +100,7 @@ export const RENDERER_METHODS = [
   'bookmarks.add',
   'bookmarks.remove',
   'tasks.mentions',
+  'tasks.activity',
   'tasks.markdown',
   'tasks.codeLinks',
   'timeEntries.list',

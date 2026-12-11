@@ -5,12 +5,13 @@ import {
   MATCH_END,
   MATCH_START,
   PageId,
+  type TaskActor,
 } from '@ariadne/contracts';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as Y from 'yjs';
 import { z } from 'zod';
 import type { AgentKeys } from './agent-keys.ts';
-import { AGENT_ORIGIN } from './origins.ts';
+import { ActorOrigin, AGENT_ORIGIN } from './origins.ts';
 import { fromMarkdown, MarkdownError } from './markdown/parse.ts';
 import { registerArtifactTools } from './artifacts/mcp.ts';
 import type { ArtifactStore } from './artifacts/store.ts';
@@ -108,7 +109,10 @@ export function startMcp({
     server: (caller) =>
       workspaceServer({
         ...tools,
-        ...(caller ? { browserProfile: caller.browserProfile } : {}),
+        ...(caller?.browserProfile === undefined
+          ? {}
+          : { browserProfile: caller.browserProfile }),
+        ...(caller ? { actor: caller.actor } : {}),
       }),
   });
 }
@@ -144,6 +148,8 @@ export interface WorkspaceTools {
   diagnostics?: DiagnosticsLog | undefined;
   /** Search inside projects' linked folders, for agents and the chat. */
   projectFiles?: ProjectTextSearch | undefined;
+  /** Who calls: task activity names them. An agent of the user's own by default. */
+  actor?: TaskActor | undefined;
 }
 
 /** The tools an agent gets. Writes go through the stores like the app's own. */
@@ -162,6 +168,7 @@ export function workspaceServer({
   files,
   diagnostics,
   projectFiles,
+  actor = { kind: 'agent', name: null, runId: null },
 }: WorkspaceTools): McpServer {
   const server = new McpServer({ name: 'ariadne', version: '0.1.0' });
   if (around) hookTools(server, around);
@@ -521,7 +528,13 @@ export function workspaceServer({
   );
 
   registerTrashTools(server, pages);
-  registerTaskTools(server, { tasks, pages, scope, files });
+  registerTaskTools(server, {
+    tasks,
+    pages,
+    scope,
+    files,
+    origin: new ActorOrigin(actor),
+  });
   if (comments) registerCommentTools(server, comments, pages);
   if (projects) registerProjectTools(server, projects, pages, tasks);
   if (projectFiles) registerProjectFileTools(server, projects, projectFiles);

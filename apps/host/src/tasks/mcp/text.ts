@@ -5,7 +5,7 @@ import {
   repeatText,
   type CustomField,
   type Task,
-  type TaskStatus,
+  TASK_STATUS_LABELS,
 } from '@ariadne/contracts';
 import type { TaskStore } from '../store.ts';
 
@@ -20,11 +20,7 @@ export const failure = (message: string) => ({
 });
 export type ToolResult = ReturnType<typeof text>;
 
-export const STATUS_LABEL: Record<TaskStatus, string> = {
-  todo: 'To do',
-  doing: 'Doing',
-  done: 'Done',
-};
+export const STATUS_LABEL = TASK_STATUS_LABELS;
 
 /** What task text needs to name things: labels by id, custom fields in order. */
 export interface TaskNames {

@@ -88,7 +88,14 @@ export async function checkAcpReply(
     comments,
     memory: new Memory({ db, pages, tasks }),
     tools: (around) =>
-      workspaceServer({ pages, tasks, artifacts, comments, around }),
+      workspaceServer({
+        pages,
+        tasks,
+        artifacts,
+        comments,
+        around,
+        actor: { kind: 'assistant' },
+      }),
     ai: { reply: () => Promise.reject(new Error('Not used by the check')) },
     findClaudePath: () => Promise.resolve(undefined),
     acp: { ...start, spawn: recording },

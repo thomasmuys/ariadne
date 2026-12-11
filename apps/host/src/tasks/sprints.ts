@@ -3,6 +3,8 @@ import { and, asc, eq, ne } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { WorkspaceDb } from '../db/index.ts';
 import { sprints, tasks } from '../db/schema.ts';
+import type { TaskActivityLog } from './activity/log.ts';
+import { inSprint } from './activity/reach.ts';
 import { requireOpenSprint, requireSprint, toSprint } from './store/sprint.ts';
 import { now, TaskError } from './store/rows.ts';
 
@@ -21,9 +23,16 @@ export class SprintStore {
   #db: WorkspaceDb;
   #changed: (origin: unknown) => void;
 
-  constructor(db: WorkspaceDb, changed: (origin: unknown) => void) {
+  #activity: TaskActivityLog;
+
+  constructor(
+    db: WorkspaceDb,
+    changed: (origin: unknown) => void,
+    activity: TaskActivityLog,
+  ) {
     this.#db = db;
     this.#changed = changed;
+    this.#activity = activity;
   }
 
   /** Every sprint, open and closed, by first day. */
@@ -86,12 +95,14 @@ export class SprintStore {
       }
       if (carryTo !== null) requireOpenSprint(tx, carryTo);
       const at = now();
-      const carried = tx
-        .update(tasks)
-        .set({ sprintId: carryTo, updatedAt: at })
-        .where(and(eq(tasks.sprintId, id), ne(tasks.status, 'done')))
-        .returning({ id: tasks.id })
-        .all().length;
+      const carried = this.#activity.around(tx, inSprint(tx, id), origin, () =>
+        tx
+          .update(tasks)
+          .set({ sprintId: carryTo, updatedAt: at })
+          .where(and(eq(tasks.sprintId, id), ne(tasks.status, 'done')))
+          .returning({ id: tasks.id })
+          .all(),
+      ).length;
       tx.update(sprints).set({ closedAt: at }).where(eq(sprints.id, id)).run();
       return { sprint: toSprint({ ...before, closedAt: at }), carried };
     });
@@ -103,11 +114,13 @@ export class SprintStore {
   delete(id: string, origin?: unknown): string {
     this.#db.transaction((tx) => {
       requireSprint(tx, id);
-      tx.update(tasks)
-        .set({ sprintId: null, updatedAt: now() })
-        .where(eq(tasks.sprintId, id))
-        .run();
-      tx.delete(sprints).where(eq(sprints.id, id)).run();
+      this.#activity.around(tx, inSprint(tx, id), origin, () => {
+        tx.update(tasks)
+          .set({ sprintId: null, updatedAt: now() })
+          .where(eq(tasks.sprintId, id))
+          .run();
+        tx.delete(sprints).where(eq(sprints.id, id)).run();
+      });
     });
     this.#changed(origin);
     return id;

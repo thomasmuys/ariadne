@@ -1,7 +1,7 @@
 import type { ArtifactStore } from '../artifacts/store.ts';
 import { removeThread, type CommentStore } from '../comments.ts';
 import type { WorkspaceDb } from '../db/index.ts';
-import { AGENT_ORIGIN } from '../origins.ts';
+import { AGENT_ORIGIN, USER_ORIGIN } from '../origins.ts';
 import type { PageStore } from '../pages.ts';
 import { RpcError } from '../rpc.ts';
 import type { TaskStore } from '../tasks/store.ts';
@@ -58,13 +58,14 @@ function undoOne(stores: UndoStores, id: string, undo: Undo): void {
       return;
     }
     case 'task-created':
-      if (tasks.list().some((t) => t.id === id)) tasks.delete(id, AGENT_ORIGIN);
+      if (tasks.list().some((t) => t.id === id)) tasks.delete(id, USER_ORIGIN);
       return;
     case 'task-updated':
+      // The user takes it back: their task activity says so.
       restoreTasks(stores, {
         changes: undo.tasks,
         copies: undo.copies ?? [],
-        origin: AGENT_ORIGIN,
+        origin: USER_ORIGIN,
       });
       return;
     case 'artifact-created':

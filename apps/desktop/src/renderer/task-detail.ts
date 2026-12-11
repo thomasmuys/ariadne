@@ -27,6 +27,7 @@ import type { TasksContext } from './tasks-context.ts';
 import { keepOnOneLine, showSaveState } from './view-head.ts';
 import { sprintPicker } from './sprints/sprint-field.ts';
 import { createTaskTime } from './time/task-time.ts';
+import { createTaskActivity } from './task-activity/task-activity.ts';
 import { el } from './dom.ts';
 import { latestAnswer } from './latest-answer.ts';
 
@@ -131,7 +132,7 @@ function subtaskRow(
 /**
  * One open task: its title, status, fields, the tasks inside it, its
  * blocking links, its description, the commits and pull requests that
- * mention its key and the pages that mention it.
+ * mention its key, the pages that mention it and its activity.
  */
 export function createTaskDetail({
   context,
@@ -248,6 +249,15 @@ export function createTaskDetail({
     onError,
     announce: (text) => context.announce(text),
   });
+  const activity = createTaskActivity({
+    api,
+    openRun,
+    // Tasks whose blocking links point at this one: their changes show here too.
+    related: (id) => [
+      ...(context.tasks.find((t) => t.id === id)?.blockedBy ?? []),
+      ...context.tasks.filter((t) => t.blockedBy.includes(id)).map((t) => t.id),
+    ],
+  });
   detail.append(
     head,
     detailTitle,
@@ -260,6 +270,7 @@ export function createTaskDetail({
     runs,
     mentions,
     codeLinks.element,
+    activity.element,
   );
 
   const descriptions = createTaskDescriptions({
@@ -353,7 +364,9 @@ export function createTaskDetail({
     showMentions([]);
     run(loadMentions());
     run(codeLinks.show(id));
-    run(time.show(id, context.tasks.find((t) => t.id === id)?.key));
+    const key = context.tasks.find((t) => t.id === id)?.key;
+    run(time.show(id, key));
+    run(activity.show(id, key));
     if (startRun) run(runLinks.show({ taskId: id }).catch(() => {}));
     try {
       await descriptions.open(id);
@@ -379,6 +392,7 @@ export function createTaskDetail({
     showMentions([]);
     run(codeLinks.show(undefined));
     run(time.show(undefined));
+    run(activity.show(undefined));
     run(runLinks.show(undefined));
     detail.hidden = true;
     showList(true);
@@ -557,6 +571,7 @@ export function createTaskDetail({
     loadMentions,
     catchUp: async () => {
       await time.refresh();
+      await activity.refresh();
       if (context.openId && startRun) await runLinks.refresh();
     },
   };

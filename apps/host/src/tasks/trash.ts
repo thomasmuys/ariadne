@@ -10,6 +10,8 @@ import type { WorkspaceDb } from '../db/index.ts';
 import { tasks } from '../db/schema.ts';
 import { taskTrash } from '../db/task-trash-schema.ts';
 import { purgeHourly, trashCutoff } from '../trash-purge.ts';
+import type { TaskActivityLog } from './activity/log.ts';
+import { linkedOutside } from './activity/reach.ts';
 import { loadTasks } from './store/load.ts';
 import { nodes, requireTask } from './store/queries.ts';
 import { boardOrder, now, TaskError } from './store/rows.ts';
@@ -39,10 +41,16 @@ export class TaskTrash {
   #db: WorkspaceDb;
   /** Tells listeners the tasks or the trash changed. */
   #changed: (origin: unknown) => void;
+  #activity: TaskActivityLog;
 
-  constructor(db: WorkspaceDb, changed: (origin: unknown) => void) {
+  constructor(
+    db: WorkspaceDb,
+    changed: (origin: unknown) => void,
+    activity: TaskActivityLog,
+  ) {
     this.#db = db;
     this.#changed = changed;
+    this.#activity = activity;
   }
 
   /**
@@ -81,7 +89,11 @@ export class TaskTrash {
           .run();
       });
       const deleted = groups.flat();
-      tx.delete(tasks).where(inArray(tasks.id, deleted)).run();
+      // Tasks left behind lose their links to the trashed ones.
+      this.#activity.around(tx, linkedOutside(tx, deleted), origin, () =>
+        tx.delete(tasks).where(inArray(tasks.id, deleted)).run(),
+      );
+      this.#activity.moved(tx, deleted, 'trashed', origin);
       return { deleted, trashed: roots };
     });
     this.#changed(origin);
@@ -123,13 +135,22 @@ export class TaskTrash {
             ? 'That task is no longer in the trash.'
             : 'Some of these tasks are no longer in the trash.',
         );
-      const back = restoreSnapshots(
-        tx,
-        rows.map((row) => TrashSnapshot.parse(row.snapshot)),
+      const snapshots = rows.map((row) => TrashSnapshot.parse(row.snapshot));
+      // Tasks outside get their links to the restored ones back.
+      const inside = new Set(
+        snapshots.flatMap((s) => s.tasks.map((t) => t.id)),
+      );
+      const linked = snapshots
+        .flatMap((s) => s.blocks)
+        .flatMap((link) => [link.blockerId, link.blockedId])
+        .filter((id) => !inside.has(id));
+      const back = this.#activity.around(tx, linked, origin, () =>
+        restoreSnapshots(tx, snapshots),
       );
       tx.delete(taskTrash)
         .where(inArray(taskTrash.id, [...ids]))
         .run();
+      this.#activity.moved(tx, back, 'restored', origin);
       const taskRows = tx
         .select()
         .from(tasks)
@@ -173,13 +194,18 @@ export class TaskTrash {
   }
 
   #remove(where: SQL, origin?: unknown): string[] {
-    const removed = this.#db
-      .delete(taskTrash)
-      .where(where)
-      .returning({ taskIds: taskTrash.taskIds })
-      .all();
-    if (removed.length > 0) this.#changed(origin);
-    return removed.flatMap((row) => row.taskIds);
+    const ids = this.#db.transaction((tx) => {
+      const removed = tx
+        .delete(taskTrash)
+        .where(where)
+        .returning({ taskIds: taskTrash.taskIds })
+        .all()
+        .flatMap((row) => row.taskIds);
+      this.#activity.forget(tx, removed);
+      return removed;
+    });
+    if (ids.length > 0) this.#changed(origin);
+    return ids;
   }
 }
 
