@@ -1,5 +1,6 @@
 import type { Env } from '../../ai/sign-in-folder.ts';
 import { deleteBranch, gitAs, removeWorktree } from '../../git.ts';
+import type { RunRow } from '../records/records.ts';
 
 /**
  * Finding a cloud run's work on GitHub. A Claude Code cloud session works
@@ -13,6 +14,12 @@ import { deleteBranch, gitAs, removeWorktree } from '../../git.ts';
 /** Where cloud sessions push their branches, on GitHub and here. */
 const CLOUD_HEADS = 'refs/heads/claude/*';
 const CLOUD_REMOTES = 'refs/remotes/origin/claude/';
+
+/** Where Codex cloud runs are asked to push theirs (`askedBranch`). */
+const CODEX_PREFIX = 'codex/ariadne-';
+const CODEX_HEADS = `refs/heads/${CODEX_PREFIX}*`;
+const CODEX_REMOTES = `refs/remotes/origin/${CODEX_PREFIX}`;
+const CODEX_REMOTES_FOLDER = 'refs/remotes/origin/codex/';
 
 /** Most commits read when looking for the sessions' links. */
 const MAX_COMMITS = 1_000;
@@ -55,7 +62,23 @@ export async function fetchCloudBranches(
     '--prune',
     'origin',
     `+${CLOUD_HEADS}:${CLOUD_REMOTES}*`,
+    `+${CODEX_HEADS}:${CODEX_REMOTES}*`,
   );
+}
+
+/** The fetched branches among `names` that Codex cloud runs pushed, by name. */
+export async function askedBranches(
+  root: string,
+  names: ReadonlySet<string>,
+): Promise<Map<string, CloudBranch>> {
+  const branches = new Map<string, CloudBranch>();
+  if (names.size === 0) return branches;
+  // `for-each-ref` matches whole path parts: list `codex/` and pick.
+  for (const [ref, head] of await cloudHeads(root, CODEX_REMOTES_FOLDER)) {
+    const branch = ref.slice('refs/remotes/origin/'.length);
+    if (names.has(branch)) branches.set(branch, { branch, head });
+  }
+  return branches;
 }
 
 /**
@@ -70,6 +93,7 @@ export async function sessionBranches(
   since: string,
   wanted: ReadonlySet<string>,
 ): Promise<Map<string, CloudBranch>> {
+  if (wanted.size === 0) return new Map();
   const out = await gitAs(
     {},
     root,
@@ -98,7 +122,7 @@ export async function sessionBranches(
     }
   }
   if (found.size === 0) return new Map();
-  const heads = await cloudHeads(root);
+  const heads = await cloudHeads(root, CLOUD_REMOTES);
   const branches = new Map<string, CloudBranch>();
   for (const [key, ref] of found) {
     const head = heads.get(ref);
@@ -111,15 +135,18 @@ export async function sessionBranches(
   return branches;
 }
 
-/** The commit each fetched cloud branch is at, by its remote-tracking ref. */
-async function cloudHeads(root: string): Promise<Map<string, string>> {
+/** The commit each fetched branch under `remotes` is at, by its ref. */
+async function cloudHeads(
+  root: string,
+  remotes: string,
+): Promise<Map<string, string>> {
   const heads = new Map<string, string>();
   const listed = await gitAs(
     {},
     root,
     'for-each-ref',
     '--format=%(refname)%09%(objectname)',
-    CLOUD_REMOTES,
+    remotes,
   );
   for (const line of listed.split('\n')) {
     const [ref, head] = line.split('\t');
@@ -212,6 +239,19 @@ export async function isCheckedOut(
 ): Promise<boolean> {
   const out = await gitAs({}, root, 'worktree', 'list', '--porcelain');
   return out.split('\n').some((line) => line === `branch refs/heads/${branch}`);
+}
+
+/**
+ * Where a Codex cloud run's work is found. A Codex Cloud thread leaves no
+ * mark on its commits and Codex has no command that lists a thread's
+ * branch, so its prompt asks it to push to this branch, named for the run
+ * (`withBranchAsk`). Claude Code runs need none: undefined for them.
+ */
+export function askedBranch(
+  run: Pick<RunRow, 'id' | 'where' | 'harness'>,
+): string | undefined {
+  if (run.where !== 'cloud' || run.harness !== 'codex') return undefined;
+  return `${CODEX_PREFIX}${run.id.replaceAll('-', '').slice(0, 12)}`;
 }
 
 /** A local branch of the user's has the cloud branch's name. */

@@ -8,6 +8,8 @@ import { GitError, repositoryOf } from '../../git.ts';
 import type { RunRecords, RunRow } from '../records/records.ts';
 import { cap, MAX_ERROR_CHARS } from '../records/text.ts';
 import {
+  askedBranch,
+  askedBranches,
   checkOutCloudWork,
   CloudBranchTaken,
   fetchCloudBranches,
@@ -120,14 +122,21 @@ export class CloudReturns {
       Math.min(...rows.map((row) => Date.parse(row.createdAt))) -
         CLOCK_SLACK_MS,
     ).toISOString();
+    // Claude Code's sessions by the link on their commits, Codex's threads
+    // by the branch their prompt named.
     const wanted = new Set(
-      rows.map((row) => sessionKey(row.sessionId ?? '') ?? ''),
+      rows.flatMap((row) =>
+        askedBranch(row) ? [] : [sessionKey(row.sessionId ?? '') ?? ''],
+      ),
     );
+    const asked = new Set(rows.flatMap((row) => askedBranch(row) ?? []));
     let branches: Map<string, CloudBranch>;
+    let named: Map<string, CloudBranch>;
     try {
       // As the first run's identity: one fetch serves all runs here.
       await fetchCloudBranches(root, this.#options.gitEnvOf(rows[0]!));
       branches = await sessionBranches(root, since, wanted);
+      named = await askedBranches(root, asked);
     } catch (error) {
       // Offline, or signed out of GitHub: said once, tried again later.
       this.#sayOnce(rows, `fetch:${root}`, error, 'fetch');
@@ -135,8 +144,14 @@ export class CloudReturns {
     }
     this.#said.delete(`fetch:${root}`);
     for (const row of rows) {
+      const name = askedBranch(row);
       const key = sessionKey(row.sessionId ?? '');
-      const cloud = key === undefined ? undefined : branches.get(key);
+      const cloud =
+        name !== undefined
+          ? named.get(name)
+          : key === undefined
+            ? undefined
+            : branches.get(key);
       if (!cloud || cloud.head === row.cloudHead) continue;
       try {
         await this.#bringBack(row, root, cloud, worktrees);

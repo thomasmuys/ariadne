@@ -35,21 +35,21 @@ You can also start a run from a task (**Start run…** under **Agent runs** in t
 
 ## Run in the cloud
 
-A Claude Code run can work in a cloud session on claude.ai instead of on this computer, so it keeps going when you close the laptop. It uses your Claude subscription, like any run, and needs a Pro, Max, Ultra or Team plan.
+A Claude Code or Codex run can work in the cloud instead of on this computer, so it keeps going when you close the laptop. A Claude Code run works in a cloud session on claude.ai, on your Claude subscription (Pro, Max, Ultra or Team). A Codex run works in a Codex Cloud thread, on your ChatGPT plan: Codex must be signed in with ChatGPT (`codex login`), never with an API key.
 
-1. In **New run**, pick **Claude Code**, then **The cloud** under **Where**. **Where** shows only when the folder's Git repository is on GitHub; otherwise a line says why.
-2. Type what to do and press **Start in the cloud**. The session picks its model and permission mode on claude.ai, so those fields step aside.
-3. The first time in a project, Ariadne asks once: the prompt, the project's GitHub repository and the run's conversation go to Anthropic and are kept there. Your pages, tasks, mail and the rest of the workspace stay on this computer. Choose **Send to the cloud** to go on, or **Not now**. Change it later in [Settings › AI › Agents](/settings/ai#agents).
+1. In **New run**, pick **Claude Code** or **Codex**, then **The cloud** under **Where**. **Where** shows only when the folder's Git repository is on GitHub; otherwise a line says why.
+2. Type what to do and press **Start in the cloud**. The cloud picks the model and permission mode, so those fields step aside.
+3. The first time in a project, Ariadne asks once for each company (once for Claude Code runs, once for Codex runs): the prompt, the project's GitHub repository and the run's conversation go to Anthropic (Claude Code) or OpenAI (Codex) and are kept there. Your pages, tasks, mail and the rest of the workspace stay on this computer. Choose **Send to the cloud** to go on, or **Not now**. Change it later in [Settings › AI › Agents](/settings/ai#agents).
 
 ![New run with Where set to The cloud](/shots/run-cloud.png)
 
 The cloud starts from GitHub's copy of the branch you are on, not your folder. If your branch has commits GitHub doesn't have yet, the form says so: press **Push first** to push them as the project's identity.
 
-The run then shows **Working in the cloud** and **Open in Claude**, which opens the session on claude.ai to watch or steer it from any device. Its timeline shows what Ariadne sent and the session's link, not every step the session takes. A reply you send here goes to the cloud session.
+The run then shows **Working in the cloud** and **Open in Claude**, which opens the session on claude.ai to watch or steer it from any device. A Codex run shows **Open Codex** instead, which opens Codex on chatgpt.com, where its cloud threads are. Its timeline shows what Ariadne sent and the session's link, not every step the session takes. A reply you send here goes to the cloud session.
 
 ### When the cloud's work comes back
 
-The cloud session saves its work on a branch of its own on GitHub (its name starts with `claude/`). Ariadne looks on GitHub when it starts and every five minutes while it runs, so work done while your computer was off shows the next time you open Ariadne. Once the branch has new commits, the run moves to **To review** and its **Changes** tab shows the session's diff, as for a [queued run](#queue-and-review):
+The cloud session saves its work on a branch of its own on GitHub: Claude Code names it (it starts with `claude/`), and a Codex run is asked to push to `codex/ariadne-` followed by a few letters of the run. Ariadne looks on GitHub when it starts and every five minutes while it runs, so work done while your computer was off shows the next time you open Ariadne. Once the branch has new commits, the run moves to **To review** and its **Changes** tab shows the session's diff, as for a [queued run](#queue-and-review):
 
 - **Keep branch** keeps the branch in your repository;
 - **Open pull request** opens a pull request for it;
@@ -58,11 +58,11 @@ The cloud session saves its work on a branch of its own on GitHub (its name star
 
 ![A cloud run back for review, on its Changes tab](/shots/run-cloud-review.png)
 
-Ariadne finds the branch by the session link Claude Code adds to each commit it makes (`Claude-Session:`). If you turned that off in Claude Code's `attribution` setting, the work does not come back here: open the session with **Open in Claude**, or continue it on this computer.
+Ariadne finds a Claude Code branch by the session link Claude Code adds to each commit it makes (`Claude-Session:`). If you turned that off in Claude Code's `attribution` setting, the work does not come back here: open the session with **Open in Claude**, or continue it on this computer. A Codex run's work comes back only if Codex Cloud could push that branch: if it didn't, open the thread with **Open Codex**, or continue it on this computer.
 
-To go on with the session on this computer instead, press **Continue here**. It shows the command to run in a terminal in the project's folder (`claude --teleport` and the session's id); **Copy** copies it. Claude Code then brings the session and its branch to the folder.
+To go on with the session on this computer instead, press **Continue here**. It shows the command to run in a terminal in the project's folder (`claude --teleport` and the session's id, or `codex resume --cloud` and the thread's id); **Copy** copies it. Claude Code then brings the session and its branch to the folder; Codex opens the cloud thread in the terminal.
 
-If Claude Code is not signed in to your Claude account, or would use an API key, the run stops at once and says how to fix it. If Claude Code has not been opened in the folder before, it asks whether you trust the folder: open a terminal there, run `claude` once and trust it, then reply to the run.
+If Claude Code is not signed in to your Claude account, or Codex is not signed in with ChatGPT, or either would use an API key, the run stops at once and says how to fix it. If Claude Code has not been opened in the folder before, it asks whether you trust the folder: open a terminal there, run `claude` once and trust it, then reply to the run.
 
 ## Saved prompts
 

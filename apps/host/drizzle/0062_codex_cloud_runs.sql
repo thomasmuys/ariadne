@@ -1,0 +1,1 @@
+ALTER TABLE `projects` ADD `codex_cloud_runs` integer DEFAULT false NOT NULL;

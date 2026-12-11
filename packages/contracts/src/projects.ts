@@ -62,11 +62,13 @@ export const Project = z.object({
    */
   identityId: IdentityId.nullable(),
   /**
-   * Whether its runs may go to the cloud: the user has read what leaves the
-   * computer then (the prompt, the GitHub repository and the run's
-   * conversation go to Anthropic) and agreed, for this project.
+   * Whether its Claude Code runs may go to the cloud: the user has read what
+   * leaves the computer then (the prompt, the GitHub repository and the
+   * run's conversation go to Anthropic) and agreed, for this project.
    */
   cloudRuns: z.boolean(),
+  /** The same leave for its Codex runs, whose work goes to OpenAI. */
+  codexCloudRuns: z.boolean(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -106,6 +108,7 @@ export const ProjectMethods = {
       ai: AiChoice.nullable().optional(),
       identityId: IdentityId.nullable().optional(),
       cloudRuns: z.boolean().optional(),
+      codexCloudRuns: z.boolean().optional(),
     }),
     result: Project,
   },

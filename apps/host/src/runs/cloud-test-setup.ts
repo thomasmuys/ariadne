@@ -120,3 +120,69 @@ export function cloudRepository(): string {
   git(folder, 'push', '-q', '--set-upstream', 'origin', 'main');
   return remote;
 }
+
+/** The thread the stand-in `codex` starts on Codex Cloud. */
+export const THREAD = '019b2c4e-7f1a-7c3d-9e8f-0a1b2c3d4e5f';
+
+/**
+ * A stand-in for the user's `codex`, like the real one (0.177): `exec
+ * --cloud --json -` and `exec resume --cloud <thread> --json -` read the
+ * prompt on their input, print `thread.started` and `turn.started` as
+ * JSONL and stay open while the cloud turn works. SIGTERM interrupts the
+ * turn, as Ctrl-C does, and is written to the log. `signedOut` exits as
+ * Codex does without a ChatGPT sign-in; `holdTurn` never starts the turn. Each call is written to `log`.
+ */
+export function codexStandIn({ signedOut = false, holdTurn = false } = {}): {
+  path: string;
+  calls: () => {
+    args: string[];
+    cwd: string;
+    input?: string;
+    interrupted?: boolean;
+  }[];
+} {
+  const path = join(dir, 'codex');
+  const log = join(dir, 'codex-calls.jsonl');
+  writeFileSync(
+    path,
+    `#!${process.execPath}
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+const note = (extra) => fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args, cwd: process.cwd(), ...extra }) + '\\n');
+let input = '';
+process.stdin.on('data', (chunk) => (input += chunk));
+process.stdin.on('end', () => {
+  note({ input });
+  if (${signedOut}) {
+    console.error('Error: Sign in with ChatGPT and reopen Codex to use Cloud.\\n\\nStack backtrace:\\n   0: <unknown>');
+    process.exit(1);
+  }
+  const resumed = args[1] === 'resume';
+  const thread = resumed ? args[3] : ${JSON.stringify(THREAD)};
+  process.on('SIGTERM', () => {
+    note({ interrupted: true });
+    process.exit(130);
+  });
+  if (!resumed) console.log(JSON.stringify({ type: 'thread.started', thread_id: thread }));
+  if (!${holdTurn}) console.log(JSON.stringify({ type: 'turn.started' }));
+  setInterval(() => {}, 1000);
+});
+`,
+  );
+  chmodSync(path, 0o755);
+  return {
+    path,
+    calls: () =>
+      existsSync(log)
+        ? readFileSync(log, 'utf8')
+            .trim()
+            .split('\n')
+            .map(
+              (line) =>
+                JSON.parse(line) as ReturnType<
+                  ReturnType<typeof codexStandIn>['calls']
+                >[number],
+            )
+        : [],
+  };
+}

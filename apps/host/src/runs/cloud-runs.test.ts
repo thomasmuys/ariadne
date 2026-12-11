@@ -145,7 +145,7 @@ describe.skipIf(process.platform === 'win32')('cloud runs', () => {
     expect(run.cloudUrl).toBeNull();
   });
 
-  it('asks the project for leave first, and takes only Claude Code at once', async () => {
+  it('asks the project for leave first, and takes only agents with a cloud at once', async () => {
     const runs = create(
       fakeClaude(() => []),
       { claudePath: standIn(SIGNED_IN).path },
@@ -157,8 +157,8 @@ describe.skipIf(process.platform === 'win32')('cloud runs', () => {
       where: 'cloud' as const,
     };
 
-    await expect(runs.start({ ...start, harness: 'codex' })).rejects.toThrow(
-      /Only Claude Code/,
+    await expect(runs.start({ ...start, harness: 'gemini' })).rejects.toThrow(
+      /Only Claude Code and Codex/,
     );
     await expect(runs.start({ ...start, queue: true })).rejects.toThrow(
       /does not go through the queue/,

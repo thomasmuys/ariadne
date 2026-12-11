@@ -86,6 +86,11 @@ export interface HarnessStart {
   /** The agent's session to resume, if any. */
   resume?: string | undefined;
   /**
+   * The branch a cloud run's agent is asked to push its work to, when it
+   * has no way of its own to say where its work is (Codex).
+   */
+  cloudBranch?: string | undefined;
+  /**
    * What the run's connection sets over the agent's own environment: an
    * added connection's sign-in folder; nothing for the harness's own.
    */
