@@ -33,7 +33,7 @@ export function createSignInBar(options: {
   /** Where the keyboard goes once the bar hides under it. */
   afterAnswer(): void;
   /** Whether a new request may take the keyboard: nothing else is being typed in. */
-  mayFocus(): boolean;
+  mayFocus(prompt: SignInPrompt): boolean;
 }): SignInBar {
   const { root, act } = options;
   root.setAttribute('aria-label', 'Sign in to site');
@@ -53,9 +53,9 @@ export function createSignInBar(options: {
   root.hidden = true;
 
   /** The request on show, with the tab it is on. */
-  let shown: { tab: string; prompt: SignInPrompt } | undefined;
+  let shown: { tab: string; profile: string; prompt: SignInPrompt } | undefined;
   const drafts = new Map<string, Draft>();
-  /** The user name last tried for each site, to fill in when it asks again. */
+  /** The user name last tried for each site, per profile, to fill in when it asks again. */
   const lastUser = new Map<string, string>();
 
   root.addEventListener('submit', (event) => {
@@ -71,7 +71,7 @@ export function createSignInBar(options: {
   function answer(signIn: boolean): void {
     if (!shown) return;
     const hadFocus = root.contains(document.activeElement);
-    const { tab, prompt } = shown;
+    const { tab, profile, prompt } = shown;
     act({
       type: 'sign-in',
       id: tab,
@@ -86,7 +86,7 @@ export function createSignInBar(options: {
         : {}),
     });
     drafts.delete(prompt.id);
-    if (signIn) lastUser.set(prompt.origin, user.input.value);
+    if (signIn) lastUser.set(`${profile} ${prompt.origin}`, user.input.value);
     clear();
     if (hadFocus) options.afterAnswer();
   }
@@ -105,13 +105,15 @@ export function createSignInBar(options: {
     if (typed.user || typed.password) drafts.set(shown.prompt.id, typed);
   }
 
-  function show(tab: string, prompt: SignInPrompt): void {
+  function show(tab: BrowserTab, prompt: SignInPrompt): void {
     const hadFocus = root.contains(document.activeElement);
-    shown = { tab, prompt };
+    shown = { tab: tab.id, profile: tab.profile, prompt };
     // Shown before the words change, so screen readers hear the change.
     root.hidden = false;
     const draft = drafts.get(prompt.id);
-    const tried = prompt.retry ? lastUser.get(prompt.origin) : undefined;
+    const tried = prompt.retry
+      ? lastUser.get(`${tab.profile} ${prompt.origin}`)
+      : undefined;
     user.input.value = draft?.user ?? tried ?? '';
     password.input.value = draft?.password ?? '';
     const who = el('strong', {
@@ -126,7 +128,7 @@ export function createSignInBar(options: {
     );
     note.textContent = noteText(prompt);
     note.hidden = !note.textContent;
-    if (hadFocus || options.mayFocus()) {
+    if (hadFocus || options.mayFocus(prompt)) {
       (user.input.value ? password : user).input.focus();
     }
   }
@@ -139,7 +141,7 @@ export function createSignInBar(options: {
       const live = new Set(tabs.map((t) => t.signIn?.id));
       for (const id of drafts.keys()) if (!live.has(id)) drafts.delete(id);
       if (!tab || !prompt) clear();
-      else show(tab.id, prompt);
+      else show(tab, prompt);
     },
   };
 }

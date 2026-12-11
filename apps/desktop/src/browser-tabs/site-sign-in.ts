@@ -17,6 +17,11 @@ export interface SignInPrompt {
   plain: boolean;
   /** The user name and password tried last for it didn't work. */
   retry: boolean;
+  /**
+   * A page or frame being opened asks, so the bar may take the keyboard;
+   * a request from a page already open never does.
+   */
+  opening: boolean;
 }
 
 /** What the user typed on the sign-in bar. */
@@ -83,16 +88,17 @@ export function signInQuestion(
 ): Omit<SignInPrompt, 'id'> | undefined {
   const realm = cleanRealm(auth.realm);
   const retry = !details.firstAuthAttempt;
+  const opening = details.isRequestForNavigation;
   if (auth.isProxy) {
     const origin = `${auth.host}:${String(auth.port)}`.slice(0, 300);
-    return { origin, realm, proxy: true, plain: false, retry };
+    return { origin, realm, proxy: true, plain: false, retry, opening };
   }
   const origin = webOrigin(details.url);
   if (!origin) return undefined;
   const ownSite = origin === webOrigin(pageUrl);
   if (!details.isRequestForNavigation && !ownSite) return undefined;
   const plain = origin.startsWith('http:');
-  return { origin, realm, proxy: false, plain, retry };
+  return { origin, realm, proxy: false, plain, retry, opening };
 }
 
 /** A request waiting for the user, with what it ends with. */

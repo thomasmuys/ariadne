@@ -22,7 +22,6 @@ const PROBLEMS: Partial<Record<number, CertificateProblem>> = {
   [-202]: 'unknown-issuer', // ERR_CERT_AUTHORITY_INVALID
   [-206]: 'revoked', // ERR_CERT_REVOKED
   [-210]: 'other-site', // ERR_CERT_NON_UNIQUE_NAME
-  [-213]: 'expired', // ERR_CERT_VALIDITY_TOO_LONG
 };
 
 /**

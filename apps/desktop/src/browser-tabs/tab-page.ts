@@ -319,6 +319,7 @@ export class TabPage {
       },
     );
     contents.on('render-process-gone', (_event, details) => {
+      this.#signIns.drop();
       events.update({
         loading: false,
         error: `The page stopped (${details.reason})`,

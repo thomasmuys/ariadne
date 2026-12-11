@@ -13,6 +13,8 @@ describe('certificateError', () => {
     expect(certificateError(-206, at)?.problem).toBe('revoked');
     // Every other certificate error, and a pinned key that doesn't match.
     expect(certificateError(-208, at)?.problem).toBe('untrusted');
+    // Too long a validity is not the computer's clock.
+    expect(certificateError(-213, at)?.problem).toBe('untrusted');
     expect(certificateError(-299, at)?.problem).toBe('untrusted');
     expect(certificateError(-150, at)?.problem).toBe('untrusted');
   });

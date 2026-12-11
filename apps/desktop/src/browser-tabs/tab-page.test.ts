@@ -397,6 +397,9 @@ describe('TabPage', () => {
         isSameDocument: false,
       });
       expect(third.answers).toEqual([[]]);
+      const crashed = login(contents, 'https://a.example/');
+      contents.emit('render-process-gone', {}, { reason: 'crashed' });
+      expect(crashed.answers).toEqual([[]]);
       const fourth = login(contents, 'https://a.example/');
       page.close();
       expect(fourth.answers).toEqual([[]]);

@@ -297,10 +297,11 @@ function createSites(
     root: dom.signIn,
     act: view.act,
     afterAnswer: () => dom.address.focus(),
-    // Right after an address was sent, the keyboard may move to the bar.
-    mayFocus: () =>
+    // A page being opened may take the keyboard from the address it was
+    // sent from; nothing else takes it from a field being typed in.
+    mayFocus: (prompt) =>
       document.activeElement === document.body ||
-      document.activeElement === dom.address,
+      (prompt.opening && document.activeElement === dom.address),
   });
   const siteMenu = createSitePermissionsMenu({
     toggle: dom.site,

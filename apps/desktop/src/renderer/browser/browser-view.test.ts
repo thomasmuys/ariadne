@@ -642,6 +642,40 @@ describe('browser view', () => {
     expect(ui.acts().at(-1)).toEqual({ type: 'close', id: 'tab-2' });
   });
 
+  it('lets only a page being opened take the keyboard from the address bar', async () => {
+    const signIn = (id: string, opening: boolean) => ({
+      id,
+      origin: 'https://intranet.example',
+      realm: '',
+      proxy: false,
+      plain: false,
+      retry: false,
+      opening,
+    });
+    const ui = setUp({ version: 1, tabs: [tab('tab-1')], activeId: 'tab-1' });
+    ui.view.show();
+    await flush();
+    ui.address.focus();
+    // A script in the page asks while the user types an address.
+    ui.push({
+      version: 2,
+      tabs: [tab('tab-1', { signIn: signIn('sign-in-1', false) })],
+      activeId: 'tab-1',
+    });
+    expect(document.activeElement).toBe(ui.address);
+    // The address just sent opens a page that asks.
+    ui.push({
+      version: 3,
+      tabs: [tab('tab-1', { signIn: signIn('sign-in-2', true) })],
+      activeId: 'tab-1',
+    });
+    expect(
+      (document.activeElement as HTMLInputElement | null)?.closest(
+        '.browser-sign-in',
+      ),
+    ).not.toBeNull();
+  });
+
   it('puts the cursor in the address bar when a page asks', async () => {
     const ui = setUp({ version: 1, tabs: [tab('tab-1')], activeId: 'tab-1' });
     ui.focusAddress();

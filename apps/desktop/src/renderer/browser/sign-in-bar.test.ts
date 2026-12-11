@@ -32,6 +32,7 @@ const prompt = (id: string, change: Partial<SignInPrompt> = {}) => ({
   proxy: false,
   plain: false,
   retry: false,
+  opening: true,
   ...change,
 });
 
@@ -97,6 +98,13 @@ describe('sign-in bar', () => {
     expect(ui.user.value).toBe('ann');
     expect(ui.password.value).toBe('');
     expect(document.activeElement).toBe(ui.password);
+    // Another profile is another person: its tab gets no user name.
+    const elsewhere = {
+      ...tab('tab-2', prompt('sign-in-3', { retry: true })),
+      profile: 'work',
+    };
+    ui.bar.render(elsewhere, [again, elsewhere]);
+    expect(ui.user.value).toBe('');
   });
 
   it('cancels with Cancel or Escape', () => {

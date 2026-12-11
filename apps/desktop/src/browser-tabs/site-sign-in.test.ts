@@ -29,6 +29,7 @@ describe('signInQuestion', () => {
       proxy: false,
       plain: false,
       retry: false,
+      opening: true,
     });
     expect(
       signInQuestion(details('http://router.local/', true, false), auth, ''),
@@ -60,6 +61,7 @@ describe('signInQuestion', () => {
       proxy: true,
       plain: false,
       retry: false,
+      opening: false,
     });
   });
 
@@ -82,7 +84,14 @@ describe('SignInQueue', () => {
     const queue = new SignInQueue((prompt) => shown.push(prompt));
     const ask = (name: string, origin = 'https://a.example', realm = 'r') =>
       queue.ask({
-        question: { origin, realm, proxy: false, plain: false, retry: false },
+        question: {
+          origin,
+          realm,
+          proxy: false,
+          plain: false,
+          retry: false,
+          opening: true,
+        },
         done: (credentials?: Credentials) =>
           ended.push(
             credentials

@@ -371,7 +371,7 @@ export class WindowTabs {
     const tab = this.#list.get(id);
     if (!tab) return;
     const page = this.#pageFor(tab);
-    this.#list.update(id, { url, error: undefined });
+    this.#list.update(id, { url, error: undefined, certificate: undefined });
     page.load(url);
     if (focus && id === this.#list.activeId) this.#focusOnShow = id;
   }
@@ -435,7 +435,11 @@ export class WindowTabs {
       update: (change) => {
         if (!this.#list.update(id, change)) return;
         // A site that asks to sign in gets the keyboard, as in other browsers.
-        if (change.signIn && this.#shown && id === this.#list.activeId) {
+        if (
+          change.signIn?.opening &&
+          this.#shown &&
+          id === this.#list.activeId
+        ) {
           this.#focusWindow();
         }
         this.#sync();
