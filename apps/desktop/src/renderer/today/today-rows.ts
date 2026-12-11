@@ -1,7 +1,7 @@
 import type { Task } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
 import { iconButton } from '../icons.ts';
-import { dueText } from '../task-fields.ts';
+import { duePill, statusToggle } from '../task-marks/task-marks.ts';
 
 /** What a row in Today can do. */
 export interface TodayRowActions {
@@ -16,10 +16,6 @@ export interface TodayRowActions {
 
 /** The focus key of a row's main button, which a redraw finds again. */
 export const rowKey = (id: string) => `today:${id}`;
-
-/** "Due tomorrow", but "Due Fri" and "Due 3 Jan". */
-const dueWord = (text: string) =>
-  /^(Today|Tomorrow|Yesterday)$/.test(text) ? text.toLowerCase() : text;
 
 /** The key, title and due date that open the task. */
 function openButton(
@@ -39,12 +35,7 @@ function openButton(
     }),
   );
   if (task.dueDate && task.status !== 'done')
-    open.append(
-      el('span', {
-        className: 'today-due',
-        textContent: `Due ${dueWord(dueText(task.dueDate, today))}`,
-      }),
-    );
+    open.append(duePill(task.dueDate, today, 'today-due'));
   return open;
 }
 
@@ -74,7 +65,7 @@ function rowKeys(
 }
 
 /**
- * A task in Today: a box to finish it, the button that opens it, Keep for
+ * A task in Today: its status circle, which finishes it, the button that opens it, Keep for
  * one from yesterday (`planned` undefined), and a button that takes it out.
  * `planned` is the list it sits in, for Alt+↑ ↓.
  */
@@ -84,10 +75,8 @@ export function todayRow(
   actions: TodayRowActions,
 ): HTMLLIElement {
   const done = task.status === 'done';
-  const box = el('input', { type: 'checkbox', checked: done });
+  const box = statusToggle(task, (finish) => actions.finish(task, finish));
   box.dataset.focusKey = `${rowKey(task.id)}:done`;
-  box.setAttribute('aria-label', `${done ? 'Reopen' : 'Finish'} ${task.key}`);
-  box.addEventListener('change', () => actions.finish(task, box.checked));
   const open = openButton(task, today, actions);
   rowKeys(open, task, planned, actions);
   const parts: HTMLElement[] = [box, open];

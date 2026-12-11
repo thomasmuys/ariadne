@@ -127,7 +127,6 @@ button.clear-filters[hidden] {
    hover. */
 .task .task-priority,
 .task .task-due,
-.task .task-status-select,
 .task-card .task-priority,
 .task-card .task-due {
   flex: none;
@@ -141,10 +140,8 @@ button.clear-filters[hidden] {
 
 .task:hover .task-priority,
 .task:hover .task-due,
-.task:hover .task-status-select,
 .task .task-priority:focus-visible,
 .task .task-due:focus-visible,
-.task .task-status-select:focus-visible,
 .task-card:hover .task-priority,
 .task-card:hover .task-due,
 .task-card .task-priority:focus-visible,
@@ -580,13 +577,6 @@ button.task-subtask-open:focus-visible {
 
 .task-subtasks li[data-status='done'] button.task-subtask-open {
   color: var(--text-2);
-  text-decoration: line-through;
-}
-
-.task-subtask-status {
-  margin-left: auto;
-  color: var(--text-2);
-  font-size: var(--text-sm);
 }
 
 .new-subtask {

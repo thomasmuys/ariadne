@@ -5,7 +5,7 @@ import type { Picker } from './picker/picker.ts';
 import { LAYOUT_KEY } from './tasks-context.ts';
 import { copiesAndRepeats } from './task-moves.ts';
 import { repeatFor, toggledDays } from './task-repeat.ts';
-import { setup, task } from './tasks-test-setup.ts';
+import { pressStatus, setup, task } from './tasks-test-setup.ts';
 
 const WEEKLY: TaskRepeat = { rule: 'weekly', days: ['thu'], from: 'due' };
 
@@ -193,11 +193,7 @@ describe('repeating tasks in the task view', () => {
       t.setTasks([done, copy]);
       return [done, copy];
     };
-    const box = t
-      .rowOf('Playtest')
-      .querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-    box.checked = true;
-    box.dispatchEvent(new Event('change'));
+    pressStatus(t.rowOf('Playtest'));
     await t.settle();
     expect(t.rows('todo')).toEqual(['Playtest']);
     expect(t.rows('done')).toEqual(['Playtest']);

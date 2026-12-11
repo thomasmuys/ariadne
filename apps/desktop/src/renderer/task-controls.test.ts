@@ -71,7 +71,7 @@ describe('priority, due date and labels', () => {
     expect(t.cards('doing')).toEqual(['Review']);
     expect(
       t.root.querySelector('.task-column[data-status="todo"] h2')!.textContent,
-    ).toBe('To do (1 of 2)');
+    ).toBe('To do 1 of 2');
     expect(t.root.querySelector('.filter-summary')!.textContent).toBe(
       'Showing 2 of 4 tasks',
     );
@@ -185,7 +185,7 @@ describe('priority, due date and labels', () => {
     // The row's controls sit in one group that wraps under the title.
     const fields = t.rowOf('Plan').querySelector('.task-row-fields')!;
     expect(fields.contains(due('Plan'))).toBe(true);
-    expect(fields.querySelector('.task-status-select')).not.toBeNull();
+    expect(fields.querySelector('.task-priority')).not.toBeNull();
 
     // Picking a day marks it filled.
     change(due('Plan'), '2026-12-24');
@@ -446,7 +446,7 @@ describe('priority, due date and labels', () => {
       return { ...answer, status: 'todo', position: 0 };
     };
     change(t.rowOf('A').querySelector<Picker>('.task-priority')!, 'high');
-    const status = t.rowOf('A').querySelector<Picker>('.task-status-select')!;
+    const status = t.rowOf('A').querySelector<Picker>('.task-status-mark')!;
     change(status, 'doing');
     await t.settle();
     release();

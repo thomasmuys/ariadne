@@ -1,0 +1,23 @@
+/* A picker's choice icons (picker/picker.ts, `icon` and `iconOnly`). */
+
+/* A choice's icon (a status, a priority) comes before its words, a little
+   larger than the chevron, in `--icon-color` where a sheet sets one (a
+   status's colour). */
+button.picker > .picker-icon,
+.picker-option > .icon-glyph.picker-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--icon-color, var(--text-2));
+  visibility: visible;
+}
+
+/* Only the icon shows (a task's status circle); the words stay for screen
+   readers (`.visually-hidden`). */
+button.picker.icon-only {
+  justify-content: center;
+  padding: 0;
+}
+
+button.picker.icon-only > .icon-glyph:not(.picker-icon) {
+  display: none;
+}

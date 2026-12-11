@@ -234,7 +234,7 @@ export function createHomeView(options: HomeOptions): HomeView {
       day,
       ready,
       [overdue, due].map((list) =>
-        list.map((t) => [t.id, t.key, t.title, t.dueDate]),
+        list.map((t) => [t.id, t.key, t.title, t.dueDate, t.status]),
       ),
       listed && recentItems(listed),
     ]);
@@ -253,6 +253,7 @@ export function createHomeView(options: HomeOptions): HomeView {
           due,
           ready,
           open,
+          today: day,
           openTasks: () => options.openTasks(),
         }),
       );

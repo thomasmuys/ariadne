@@ -4,7 +4,7 @@ import { eventItem } from '../calendars/calendar-layer.ts';
 import { el } from '../dom.ts';
 import { nudgedDate } from '../task-calendar.ts';
 import { acceptTaskDrops, type TaskDrag } from '../task-drag.ts';
-import { dueText } from '../task-fields.ts';
+import { duePill, statusToggle } from '../task-marks/task-marks.ts';
 import type { HeadRow, TaskRow, UpcomingRow } from './upcoming-rows.ts';
 
 /** What Upcoming's rows need from the view. */
@@ -95,12 +95,7 @@ function openButton(row: TaskRow, scope: RowScope): HTMLButtonElement {
       el('span', { className: 'upcoming-project', textContent: project }),
     );
   if (row.part !== 'day' && task.dueDate)
-    open.append(
-      el('span', {
-        className: 'upcoming-due',
-        textContent: dueText(task.dueDate, scope.today),
-      }),
-    );
+    open.append(duePill(task.dueDate, scope.today, 'upcoming-due'));
   if (row.part === 'overdue')
     open.append(
       el('span', { className: 'visually-hidden', textContent: ', overdue' }),
@@ -126,14 +121,12 @@ function openButton(row: TaskRow, scope: RowScope): HTMLButtonElement {
   return open;
 }
 
-/** A task: a box to finish it and the button that opens it; it drags. */
+/** A task: its status circle, which finishes it, and the button that opens it; it drags. */
 function taskItem(row: TaskRow, scope: RowScope): HTMLLIElement {
   const { task } = row;
   const done = task.status === 'done';
-  const box = el('input', { type: 'checkbox', checked: done });
+  const box = statusToggle(task, (finish) => scope.finish(task, finish));
   box.dataset.focusKey = `${row.key}:done`;
-  box.setAttribute('aria-label', `${done ? 'Reopen' : 'Finish'} ${task.key}`);
-  box.addEventListener('change', () => scope.finish(task, box.checked));
   const item = el(
     'li',
     { className: 'upcoming-task' },

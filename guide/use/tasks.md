@@ -4,7 +4,7 @@ Choose **Tasks** in the sidebar. Each task gets a key such as `T-12`, which you 
 
 ## Add and edit tasks
 
-Type a title in **Add a task** and press Enter. Words in it can set the task's due date, reminder, project and priority as you type; see [Dates, projects and priority as you type](#dates-projects-and-priority-as-you-type). Click a title to rename it, and use each row's controls for status (**To do**, **Doing**, **Done**), priority (from **Low** to **Urgent**), due date and **+ Label**. A task due in the past turns red.
+Type a title in **Add a task** and press Enter. Words in it can set the task's due date, reminder, project and priority as you type; see [Dates, projects and priority as you type](#dates-projects-and-priority-as-you-type). Click a title to rename it. Each row starts with the task's status as a circle: grey for **To do**, amber for **Doing** and an indigo tick for **Done**. Click it to pick another status, or press **Space** on it to finish the task, or open a finished one again. After the title come its priority, as bars beside the word (from **Low** to **Urgent**), its due date as a small pill such as **16 Dec**, and **+ Label**. A due date in the past turns red. Each status group, in the list and on the board, shows its count and a **+** that starts a task in that status: type its title in **Add a task** and press Enter.
 
 ### Pick a due date
 
@@ -43,7 +43,7 @@ Press × on a task's row, then **Delete?** to confirm, to move it and its subtas
 
 The switch under the title changes the layout. Each project remembers the one you used.
 
-- **List**: tasks grouped by status, with full titles. Tick a task to finish it.
+- **List**: tasks grouped by status, with full titles. Press a task's status circle to change its status.
 - **Board**: a column per status. Drag cards between and within columns, or Tab to a card and use **Alt+arrow keys**. **Group by epic** puts each epic in its own row.
 - **Table**: sortable columns. Click a header to sort, and use **Columns** to hide and reorder them. Change cells in place.
 - **Calendar**: tasks on their due dates by **Month** or **Week**, with **Previous**, **Next** and **Today**. Drag a task to another day or onto **No date**. Events from your [calendars](/use/calendars) show beside them.

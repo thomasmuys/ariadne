@@ -9,6 +9,7 @@ import {
 import { el } from '../dom.ts';
 import { createPicker, type Picker } from '../picker/picker.ts';
 import { STATUS_LABELS } from '../task-moves.ts';
+import { statusHead, statusToggle } from '../task-marks/task-marks.ts';
 import { blockTasks, boardColumns, listRows } from './block-tasks.ts';
 
 /** What every block reads, shared by the blocks of a window. */
@@ -107,16 +108,20 @@ export function createBlockView(options: BlockViewOptions): BlockView {
   }
 
   function column(status: TaskStatus, tasks: Task[]): HTMLElement {
-    const title = el('h3', {
-      className: 'tasks-block-status',
-      textContent: `${STATUS_LABELS[status]} · ${tasks.length}`,
-    });
+    const title = el('h3', { className: 'tasks-block-status' });
+    const head = statusHead(status, title);
+    head.setCount(String(tasks.length));
     const items = el(
       'ul',
       { className: 'tasks-block-list' },
       ...tasks.map(row),
     );
-    return el('section', { className: 'tasks-block-column' }, title, items);
+    return el(
+      'section',
+      { className: 'tasks-block-column' },
+      head.element,
+      items,
+    );
   }
 
   function content(): HTMLElement {
@@ -182,20 +187,14 @@ export function createBlockView(options: BlockViewOptions): BlockView {
   };
 }
 
-/** A task's row: a box to finish or reopen it, and a button to open it. */
+/** A task's row: its status circle, which finishes or reopens it, and a button to open it. */
 function taskRow(
   task: Task,
   layout: TasksBlockFilter['layout'],
   actions: { tick(done: boolean): void; open(): void },
 ): HTMLLIElement {
-  const done = el('input', { type: 'checkbox' });
-  done.checked = task.status === 'done';
+  const done = statusToggle(task, actions.tick);
   done.dataset.focusKey = `${task.id}:done`;
-  done.setAttribute(
-    'aria-label',
-    task.status === 'done' ? `Reopen ${task.key}` : `Finish ${task.key}`,
-  );
-  done.addEventListener('change', () => actions.tick(done.checked));
   const open = el(
     'button',
     { type: 'button', className: 'tasks-block-open' },

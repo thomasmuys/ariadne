@@ -234,7 +234,7 @@ export function setup(
         }
         case 'tasks.create': {
           const created = {
-            ...task(p.title, 'todo', 99),
+            ...task(p.title, p.status ?? 'todo', 99),
             kind: p.kind ?? 'task',
             parentId: p.parentId ?? null,
             projectId: p.projectId ?? null,
@@ -579,4 +579,11 @@ export function stackCards(root: HTMLElement): void {
         ({ top: i * 20, height: 20, bottom: i * 20 + 20 }) as DOMRect;
     });
   }
+}
+
+/** Presses Space on the status circle in `row`, which finishes or reopens it. */
+export function pressStatus(row: Element): void {
+  const mark = row.querySelector<HTMLElement>('.task-status-mark')!;
+  mark.focus();
+  mark.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
 }

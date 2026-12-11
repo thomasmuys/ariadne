@@ -4,6 +4,7 @@ import { createTaskDrag } from './task-drag.ts';
 import { laneOf, sortLabel } from './task-fields.ts';
 import { dropIndex, groupByStatus, STATUS_LABELS } from './task-moves.ts';
 import { markSelected } from './task-selection/task-selection.ts';
+import { statusHead, type StatusHead } from './task-marks/task-marks.ts';
 import { didAction } from './tips/actions.ts';
 import {
   createVirtualList,
@@ -15,7 +16,7 @@ import {
   laneFor,
   scoped,
   shownColumns,
-  statusTitle,
+  statusCount,
   TASK_KEYS,
   byKeyboard,
   visible,
@@ -39,7 +40,7 @@ export interface TasksBoard {
 /** One status column, in a row of its own or of an epic's. */
 interface Column {
   readonly element: HTMLElement;
-  readonly title: HTMLElement;
+  readonly head: StatusHead;
   readonly cards: VirtualList<Task>;
   /** How many cards it shows, drawn or not. */
   size: number;
@@ -66,6 +67,8 @@ export function createTasksBoard(
   controls: TaskControls,
   /** Draws what waited for the drag to end. */
   drawWaiting: () => void,
+  /** Starts adding a task with `status`, from a column's +. */
+  addIn: (status: TaskStatus) => void,
 ): TasksBoard {
   const { root } = context;
   const board = document.createElement('div');
@@ -232,12 +235,7 @@ export function createTasksBoard(
       columns.set(key, column);
     }
     used.add(key);
-    column.title.textContent = statusTitle(
-      context,
-      status,
-      cards.length,
-      total,
-    );
+    column.head.setCount(statusCount(context, cards.length, total));
     column.size = cards.length;
     column.cards.setItems(cards);
     return column.element;
@@ -270,12 +268,18 @@ export function createTasksBoard(
       const task = context.tasks.find((t) => t.id === drag.id);
       return task !== undefined && laneOf(context.tasks, task) === lane;
     };
+    // A grouped board's row has no + yet: a task added there needs its epic.
+    const head = statusHead(
+      status,
+      title,
+      lane === undefined ? addIn : undefined,
+    );
     const list = document.createElement('ul');
     list.setAttribute('aria-labelledby', title.id);
-    column.append(title, list);
+    column.append(head.element, list);
     const shown: Column = {
       element: column,
-      title,
+      head,
       size: 0,
       cards: createVirtualList<Task>({
         container: list,
@@ -392,6 +396,7 @@ export function createTasksBoard(
     );
     const fields = document.createElement('div');
     fields.className = 'task-fields task-card-fields';
+    // The column shows the status, as in the chosen design (#883).
     fields.append(priority, due, labelButton);
     const marks = controls.treeBadges(task);
     if (marks.length > 0) {

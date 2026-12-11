@@ -73,7 +73,6 @@ main[data-view='tasks'] > #empty {
 
 .task-status[data-status='done'] .task-title {
   color: var(--text-2);
-  text-decoration: line-through;
 }
 
 .task .picker {

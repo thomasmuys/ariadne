@@ -24,7 +24,7 @@ import {
   type TaskFilters,
 } from './task-fields.ts';
 import { followList, withRows, type ListFollower } from './list-changes.ts';
-import { boardOrder, groupByStatus, STATUS_LABELS } from './task-moves.ts';
+import { boardOrder, groupByStatus } from './task-moves.ts';
 import type { TableSettings } from './task-table.ts';
 import { didAction } from './tips/actions.ts';
 import type { LatestAnswer } from './latest-answer.ts';
@@ -235,16 +235,15 @@ export function shownColumns(
   return columns;
 }
 
-/** A status heading: its count, and how many of them show when filtered. */
-export function statusTitle(
+/** A status group's count, or how many of them show when filtered: `2 of 4`. */
+export function statusCount(
   context: TasksContext,
-  status: TaskStatus,
   shown: number,
   total: number,
 ): string {
-  return `${STATUS_LABELS[status]} (${
-    isFiltered(context.filters) && total > 0 ? `${shown} of ${total}` : total
-  })`;
+  return isFiltered(context.filters) && total > 0
+    ? `${shown} of ${total}`
+    : String(total);
 }
 
 /**

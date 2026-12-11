@@ -19,7 +19,7 @@ From anywhere, press **Ctrl+K**, type **upcoming** and choose **Open Upcoming**.
 - Drag a task onto another day to change its due date. Drop it on a week under **Later** to make it due on that week's first day, or on another task to give it the same day.
 - With the keyboard, press **Alt+←** or **Alt+→** on a task to move it a day, or **Alt+↑** or **Alt+↓** for a week. An overdue task moves from today.
 - After a move, **Undo** in the message at the bottom puts the task back.
-- Tick a task's box to finish it. It stays in place, crossed out, so you can tick it back.
+- Press a task's status circle to finish it. It stays in place, greyed, so you can press it again to open it again.
 - Click a task to open it in [Tasks](/use/tasks). **↑** and **↓** move between tasks.
 
 If your calendars can't be loaded, Upcoming says so with **Try again**; with no calendar yet, **Add a calendar** opens Settings at Calendars.

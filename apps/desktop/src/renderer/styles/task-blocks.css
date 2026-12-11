@@ -67,7 +67,6 @@ button.task-blocks-open:focus-visible {
 
 .task-blocks li[data-status='done'] button.task-blocks-open {
   color: var(--text-2);
-  text-decoration: line-through;
 }
 
 .task-blocks-status {

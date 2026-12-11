@@ -120,9 +120,9 @@ describe('Today section', () => {
     );
     expect(rows[0]!.textContent).not.toContain('2026-12-12');
     expect(rows[2]!.dataset.done).toBe('true');
-    expect(rows[2]!.querySelector('input')!.getAttribute('aria-label')).toBe(
-      'Reopen T-4',
-    );
+    expect(
+      rows[2]!.querySelector('.task-status-toggle')!.getAttribute('aria-label'),
+    ).toBe('Reopen T-4');
     rows[0]!.querySelector<HTMLButtonElement>('.today-open')!.click();
     expect(t.options.openTask).toHaveBeenCalledWith(t.state.tasks[2]!.id);
   });
@@ -231,14 +231,13 @@ describe('Today section', () => {
     });
   });
 
-  it('finishes a task from its box, at the end of Done', () => {
+  it('finishes a task from its status circle, at the end of Done', () => {
     const done = task('Done before', { status: 'done' });
     const a = task('A', on(TODAY, 0));
     const t = setup([done, a]);
-    const box =
-      t.section.element.querySelector<HTMLInputElement>('.today-item input')!;
-    box.checked = true;
-    box.dispatchEvent(new Event('change'));
+    t.section.element
+      .querySelector<HTMLButtonElement>('.today-item .task-status-toggle')!
+      .click();
     expect(t.call).toHaveBeenCalledWith('tasks.move', {
       id: a.id,
       status: 'done',
@@ -254,12 +253,11 @@ describe('Today section', () => {
     const a = task('Old A', on('2026-12-10', 0));
     const b = task('Old B', on('2026-12-10', 1));
     const t = setup([a, b]);
-    const box = t.section.element.querySelector<HTMLInputElement>(
-      '.today-yesterday input',
+    const box = t.section.element.querySelector<HTMLButtonElement>(
+      '.today-yesterday .task-status-toggle',
     )!;
     box.focus();
-    box.checked = true;
-    box.dispatchEvent(new Event('change'));
+    box.click();
     expect(t.titles('.today-yesterday')).toEqual(['Old B']);
     expect(document.activeElement?.textContent).toContain('Old B');
   });

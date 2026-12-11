@@ -3,13 +3,12 @@
  * the row's own controls. The markup follows `tasks-list.ts` and
  * `tasks-board.ts`, which need a whole task view to draw.
  */
-import { TASK_PRIORITIES, type TaskStatus } from '@ariadne/contracts';
+import type { TaskStatus } from '@ariadne/contracts';
 import { createDatePicker } from '../date-picker/date-picker.ts';
 import { el } from '../dom.ts';
-import { labelled } from '../picker/choices.ts';
 import { createPicker } from '../picker/picker.ts';
-import { statusPicker } from '../task-controls.ts';
-import { labelChip, PRIORITY_LABELS } from '../task-fields.ts';
+import { labelChip } from '../task-fields.ts';
+import { priorityChoices, statusMark } from '../task-marks/task-marks.ts';
 import { specimen } from './specimen.ts';
 
 interface SampleTask {
@@ -20,11 +19,7 @@ interface SampleTask {
 }
 
 function taskRow({ key, title, status, selected }: SampleTask): HTMLElement {
-  const done = el('input', { type: 'checkbox', checked: status === 'done' });
-  done.setAttribute(
-    'aria-label',
-    `${status === 'done' ? 'Reopen' : 'Finish'} ${key}`,
-  );
+  const done = statusMark({ key, status }, () => {});
   const open = el('button', {
     type: 'button',
     className: 'task-key task-open',
@@ -38,14 +33,11 @@ function taskRow({ key, title, status, selected }: SampleTask): HTMLElement {
   titleField.setAttribute('aria-label', `Title of ${key}`);
   const priority = createPicker({
     className: 'task-priority',
-    choices: labelled(TASK_PRIORITIES, PRIORITY_LABELS),
+    choices: priorityChoices(),
     value: 'high',
     label: 'Priority',
   });
   priority.dataset.priority = 'high';
-  const state = statusPicker('task-status-select');
-  state.value = status;
-  state.setAttribute('aria-label', 'Status');
   const fields = el(
     'div',
     { className: 'task-row-fields' },
@@ -56,7 +48,6 @@ function taskRow({ key, title, status, selected }: SampleTask): HTMLElement {
       value: '2026-12-14',
       label: 'Due date',
     }),
-    state,
   );
   const row = el(
     'li',

@@ -2,8 +2,6 @@ import {
   parentOptions,
   placementProblem,
   progressOf,
-  TASK_PRIORITIES,
-  TASK_STATUSES,
   type Task,
   type TaskKind,
   type TaskLabel,
@@ -16,15 +14,10 @@ import {
 } from './custom-fields/field-input.ts';
 import type { LabelPicker } from './label-picker.ts';
 import { projectLabel } from './archived-projects.ts';
-import {
-  dueText,
-  isOverdue,
-  labelChip,
-  PRIORITY_LABELS,
-} from './task-fields.ts';
+import { dueText, isOverdue, labelChip } from './task-fields.ts';
 import { blockedMark } from './task-blocks.ts';
 import { repeatMark } from './task-repeat.ts';
-import { STATUS_LABELS } from './task-moves.ts';
+import { priorityChoices, statusPicker } from './task-marks/task-marks.ts';
 import {
   findTask,
   grouped,
@@ -37,7 +30,7 @@ import {
 } from './date-picker/date-picker.ts';
 import { el } from './dom.ts';
 import { dayName } from './task-calendar.ts';
-import { labelled, type PickerChoice } from './picker/choices.ts';
+import type { PickerChoice } from './picker/choices.ts';
 import { createPicker, type Picker } from './picker/picker.ts';
 import { keepOnOneLine } from './view-head.ts';
 
@@ -123,7 +116,7 @@ export function createTaskControls(
   function fieldControls(task: Task, prefix: string) {
     const priority = createPicker({
       className: 'task-priority',
-      choices: labelled(TASK_PRIORITIES, PRIORITY_LABELS),
+      choices: priorityChoices(),
       value: task.priority,
     });
     priority.dataset.priority = task.priority;
@@ -389,14 +382,6 @@ export function createTaskControls(
     rowStatus,
     commitTitle,
   };
-}
-
-/** A menu of the statuses, with `className` after `picker`. */
-export function statusPicker(className: string): Picker {
-  return createPicker({
-    className,
-    choices: labelled(TASK_STATUSES, STATUS_LABELS),
-  });
 }
 
 /** `3/5` with a small bar, read out as "3 of 5 subtasks done". */

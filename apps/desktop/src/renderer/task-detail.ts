@@ -19,9 +19,9 @@ import {
   type MountEditor,
   type TaskDescriptions,
 } from './task-descriptions.ts';
-import { statusPicker, type TaskControls } from './task-controls.ts';
+import type { TaskControls } from './task-controls.ts';
+import { statusMark, statusPicker } from './task-marks/task-marks.ts';
 import { isFiltered } from './task-fields.ts';
-import { STATUS_LABELS } from './task-moves.ts';
 import type { TaskFocus, TasksContext } from './tasks-context.ts';
 import { keepOnOneLine, showSaveState } from './view-head.ts';
 import { sprintPicker } from './sprints/sprint-field.ts';
@@ -93,7 +93,7 @@ function canHoldTasks(tasks: readonly Task[], task: Task): boolean {
   );
 }
 
-/** A row for a task inside the open one: done box, key, title and status. */
+/** A row for a task inside the open one: status circle, key and title. */
 function subtaskRow(
   child: Task,
   {
@@ -104,18 +104,8 @@ function subtaskRow(
 ): HTMLLIElement {
   const item = el('li');
   item.dataset.status = child.status;
-  const box = el('input', {
-    type: 'checkbox',
-    checked: child.status === 'done',
-  });
-  box.dataset.focusKey = `sub:${child.id}:done`;
-  box.setAttribute(
-    'aria-label',
-    child.status === 'done' ? `Reopen ${child.key}` : `Finish ${child.key}`,
-  );
-  box.addEventListener('change', () =>
-    context.move(child.id, box.checked ? 'done' : 'todo'),
-  );
+  const status = statusMark(child, (to) => context.move(child.id, to));
+  status.dataset.focusKey = `sub:${child.id}:status`;
   const open = el('button', { type: 'button' });
   open.className = 'task-subtask-open';
   open.dataset.focusKey = `sub:${child.id}:open`;
@@ -123,13 +113,7 @@ function subtaskRow(
   const title = el('span', { textContent: child.title || 'Untitled' });
   open.append(key, title);
   open.addEventListener('click', openChild);
-  item.append(box, open, ...controls.treeBadges(child, false));
-  if (child.status !== 'done') {
-    const status = el('span');
-    status.className = 'task-subtask-status';
-    status.textContent = STATUS_LABELS[child.status];
-    item.append(status);
-  }
+  item.append(status, open, ...controls.treeBadges(child, false));
   return item;
 }
 

@@ -67,7 +67,6 @@ button.task-table-sort:focus-visible {
 
 .task-table tr[data-status='done'] .task-title {
   color: var(--text-2);
-  text-decoration: line-through;
 }
 
 .task-table .picker {

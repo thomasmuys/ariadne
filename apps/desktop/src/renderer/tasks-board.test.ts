@@ -396,7 +396,7 @@ describe('a long board column', () => {
     expect(drawn.length).toBeGreaterThan(5);
     expect(drawn.length).toBeLessThan(200);
     expect(t.root.querySelector('.task-column h2')!.textContent).toBe(
-      'To do (1000)',
+      'To do 1000',
     );
     const first = t.root.querySelector('li.task-card')!;
     expect(first.getAttribute('aria-posinset')).toBe('1');

@@ -46,12 +46,18 @@ function rowId(
   return row && pane.contains(row) ? row.dataset.id : undefined;
 }
 
-/** A control that takes letters and arrows itself: a field, a picker, a menu. */
+/**
+ * A control that takes letters and arrows itself: a field, a picker, a
+ * menu. A picker that leaves letters to the view (a row's status circle)
+ * lets J and K through.
+ */
 function takesKeys(node: HTMLElement): boolean {
   return (
     isTextField(node) ||
     node.isContentEditable ||
-    node.matches('select, .picker, [aria-expanded="true"]')
+    node.matches(
+      'select, .picker:not([data-letters="off"]), [aria-expanded="true"]',
+    )
   );
 }
 
@@ -180,7 +186,10 @@ export function followTaskKeys(options: TaskKeysOptions): TaskKeys {
     const action = target && keyAction(event, target);
     if (!target || !action) return;
     const focused = rowId(pane, target);
-    const onKey = target.dataset.focusKey === `${focused}:open`;
+    // A row's status circle counts as the task, as its key does.
+    const onKey =
+      target.dataset.focusKey === `${focused}:open` ||
+      (focused !== undefined && target.dataset.letters === 'off');
     const handled =
       'step' in action
         ? step(focused, action.step)

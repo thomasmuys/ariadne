@@ -305,7 +305,10 @@ describe('Home', () => {
       ),
     ).toEqual(['Ship the demo']);
     expect(t.section('Overdue')!.textContent).toContain('Late review');
-    expect(t.section('Overdue')!.textContent).toContain('Due 2026-12-08');
+    expect(t.section('Overdue')!.textContent).toMatch(/Due (8 Dec|Dec 8)/);
+    expect(
+      t.section('Overdue')!.querySelector('[data-icon="statusTodo"]'),
+    ).not.toBeNull();
     t.section('Due today')!.querySelector<HTMLElement>('.home-item')!.click();
     expect(t.open).toHaveBeenCalledWith({
       kind: 'task',

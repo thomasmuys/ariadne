@@ -92,6 +92,26 @@ describe('moving through tasks from the keyboard', () => {
     expect(menu(t).hidden).toBe(true);
   });
 
+  it('moves on with J and K from a task’s status circle', async () => {
+    const t = setup([task('A', 'todo', 0), task('B', 'todo', 1)]);
+    await t.view.show();
+    t.rowOf('A').querySelector<HTMLElement>('.task-status-mark')!.focus();
+    expect(press('j').defaultPrevented).toBe(true);
+    expect(focusedTitle(t)).toBe('B');
+  });
+
+  it('opens the status menu with S, and selects with X, on a status circle', async () => {
+    const t = setup([task('A', 'todo', 0), task('B', 'todo', 1)]);
+    await t.view.show();
+    t.rowOf('A').querySelector<HTMLElement>('.task-status-mark')!.focus();
+    expect(press('s').defaultPrevented).toBe(true);
+    expect(menu(t).hidden).toBe(false);
+    press('Escape');
+    t.rowOf('A').querySelector<HTMLElement>('.task-status-mark')!.focus();
+    press('x');
+    expect(t.rowOf('A').dataset.selected).toBe('true');
+  });
+
   it('moves down the table in the order it shows', async () => {
     const stored = new Map([[LAYOUT_KEY, 'table']]);
     const t = setup(

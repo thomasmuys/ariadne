@@ -282,10 +282,10 @@ describe('the component gallery', () => {
       rows.querySelectorAll('.task-card[data-selected="true"]'),
     ).toHaveLength(1);
     expect(
-      rows.querySelector<HTMLInputElement>(
-        '.task-status[data-status="done"] input',
-      )!.checked,
-    ).toBe(true);
+      rows.querySelector<HTMLButtonElement>(
+        '.task-status[data-status="done"] .task-status-mark',
+      )!.value,
+    ).toBe('done');
   });
 
   it('keeps the menu drawn open out of the keys', () => {

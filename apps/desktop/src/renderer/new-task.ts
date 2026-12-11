@@ -1,5 +1,7 @@
+import type { TaskStatus } from '@ariadne/contracts';
 import { el } from './dom.ts';
 import { isFiltered } from './task-fields.ts';
+import { STATUS_LABELS } from './task-moves.ts';
 import type { TasksContext } from './tasks-context.ts';
 import { createTaskWordChips } from './task-words/task-word-chips.ts';
 
@@ -7,18 +9,41 @@ export interface NewTaskBox {
   /** The field and its task word chips under it. */
   readonly element: HTMLElement;
   readonly input: HTMLInputElement;
+  /**
+   * Moves the focus to the field to add tasks with `status` (a group's +),
+   * until the field is left empty.
+   */
+  startIn(status: TaskStatus): void;
 }
+
+const PLACEHOLDER = 'Add a task and press Enter';
 
 /**
  * The Tasks view's field that adds a task when Enter is pressed, to the
  * project shown unless its words name another (task words, shown as chips
  * under it). It stays in view even when the filters would hide it, and a
- * failed add gives the text back.
+ * failed add gives the text back. A group's + makes it add to that status.
  */
 export function createNewTaskBox(context: TasksContext): NewTaskBox {
   const input = el('input', {
     className: 'new-task field',
-    placeholder: 'Add a task and press Enter',
+    placeholder: PLACEHOLDER,
+  });
+  /** The status new tasks get, from a group's +; To do when unset. */
+  let status: TaskStatus | undefined;
+  const setStatus = (to: TaskStatus | undefined) => {
+    status = to;
+    input.placeholder = to
+      ? `Add a task to ${STATUS_LABELS[to]} and press Enter`
+      : PLACEHOLDER;
+    input.setAttribute(
+      'aria-label',
+      to ? `New task in ${STATUS_LABELS[to]}` : 'New task',
+    );
+  };
+  // Left empty, the field goes back to adding to To do.
+  input.addEventListener('blur', () => {
+    if (!input.value) setStatus(undefined);
   });
   input.setAttribute('aria-label', 'New task');
   input.maxLength = 500;
@@ -42,6 +67,7 @@ export function createNewTaskBox(context: TasksContext): NewTaskBox {
         .call('tasks.create', {
           title,
           ...fields,
+          ...(status === undefined ? {} : { status }),
           ...(projectId === undefined ? {} : { projectId }),
         })
         .then(
@@ -75,5 +101,9 @@ export function createNewTaskBox(context: TasksContext): NewTaskBox {
   return {
     element: el('div', { className: 'new-task-box' }, input, chips.element),
     input,
+    startIn(to) {
+      setStatus(to);
+      input.focus();
+    },
   };
 }

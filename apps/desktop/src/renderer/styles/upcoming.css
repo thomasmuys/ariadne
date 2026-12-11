@@ -100,7 +100,6 @@ button.upcoming-open:hover .upcoming-task-title {
 
 .upcoming-task[data-done] .upcoming-task-title {
   color: var(--text-2);
-  text-decoration: line-through;
 }
 
 .upcoming-project,

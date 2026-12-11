@@ -1,6 +1,8 @@
 import type { Shortcut, ShortcutTarget, Task } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
 import { createEmptyState } from '../empty-state.ts';
+import { duePill, statusIcon } from '../task-marks/task-marks.ts';
+import { STATUS_LABELS } from '../task-moves.ts';
 
 /** Most recent items Home lists. */
 export const HOME_RECENT = 8;
@@ -30,7 +32,7 @@ const hint = (text: string) =>
 function itemList(
   className: string,
   label: string,
-  items: { focusKey: string; open(): void; parts: HTMLElement[] }[],
+  items: { focusKey: string; open(): void; parts: Element[] }[],
 ): HTMLUListElement {
   const list = el(
     'ul',
@@ -49,7 +51,7 @@ function itemList(
 function taskList(
   label: 'Overdue' | 'Due today',
   tasks: readonly Task[],
-  open: (target: ShortcutTarget) => void,
+  { open, today }: Pick<TaskSectionsOptions, 'open' | 'today'>,
 ): HTMLUListElement {
   // Every overdue task is late by a different amount; today's are all due today.
   const showDue = label === 'Overdue';
@@ -60,18 +62,18 @@ function taskList(
       focusKey: `task:${task.id}`,
       open: () => open({ kind: 'task', id: task.id }),
       parts: [
+        statusIcon(task.status),
+        el('span', {
+          className: 'visually-hidden',
+          textContent: `${STATUS_LABELS[task.status]}, `,
+        }),
         el('span', { className: 'task-key', textContent: task.key }),
         el('span', {
           className: 'home-task-title',
           textContent: task.title || 'Untitled task',
         }),
         ...(showDue && task.dueDate
-          ? [
-              el('span', {
-                className: 'home-due',
-                textContent: `Due ${task.dueDate}`,
-              }),
-            ]
+          ? [duePill(task.dueDate, today, 'home-due')]
           : []),
       ],
     })),
@@ -84,6 +86,8 @@ export interface TaskSectionsOptions {
   due: readonly Task[];
   /** False until tasks have loaded once, so Home doesn't claim there are none. */
   ready: boolean;
+  /** Today, `YYYY-MM-DD`, which due dates are told from. */
+  today: string;
   open(target: ShortcutTarget): void;
   openTasks(): void;
 }
@@ -94,6 +98,7 @@ export function taskSections({
   due,
   ready,
   open,
+  today,
   openTasks,
 }: TaskSectionsOptions): HTMLElement[] {
   if (!ready) return [homeSection('Due today', hint('Loading…'))];
@@ -107,13 +112,15 @@ export function taskSections({
   }
   const sections: HTMLElement[] = [];
   if (overdue.length > 0) {
-    sections.push(homeSection('Overdue', taskList('Overdue', overdue, open)));
+    sections.push(
+      homeSection('Overdue', taskList('Overdue', overdue, { open, today })),
+    );
   }
   sections.push(
     homeSection(
       'Due today',
       due.length > 0
-        ? taskList('Due today', due, open)
+        ? taskList('Due today', due, { open, today })
         : hint('Nothing due today.'),
     ),
   );

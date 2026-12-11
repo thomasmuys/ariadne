@@ -18,7 +18,7 @@ describe('tasks view', () => {
     expect(t.root.hidden).toBe(false);
     expect(t.rows('todo')).toEqual(['Sketch level 1']);
     expect(t.rows('done')).toEqual(['Ship']);
-    expect(t.root.querySelector('h2')!.textContent).toBe('To do (1)');
+    expect(t.root.querySelector('h2')!.textContent).toBe('To do 1');
 
     const add = t.root.querySelector<HTMLInputElement>('.new-task')!;
     add.value = '  Playtest  ';
@@ -72,27 +72,55 @@ describe('tasks view', () => {
     expect(document.activeElement).toBe(t.root.querySelector('.new-task'));
   });
 
-  it('finishes and reopens a task with its checkbox', async () => {
+  it('finishes and reopens a task with Space on its status circle', async () => {
     const t = setup([task('Sketch', 'todo', 0)]);
     await t.view.show();
-    const box = t
-      .rowOf('Sketch')
-      .querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-    // Clicked, so it has focus: the redraw must not treat it as a text field.
-    box.focus();
-    box.checked = true;
-    box.dispatchEvent(new Event('change'));
+    const mark = t.rowOf('Sketch').querySelector<Picker>('.task-status-mark')!;
+    expect(mark.getAttribute('aria-label')).toMatch(/^T-\d+ status$/);
+    expect(mark.textContent).toBe('To do');
+    // Pressed, so it has focus: the redraw must not treat it as a text field.
+    mark.focus();
+    mark.dispatchEvent(
+      new KeyboardEvent('keydown', { key: ' ', bubbles: true }),
+    );
     await t.settle();
     expect(t.rows('done')).toEqual(['Sketch']);
+    expect(mark.open).toBe(false);
+    // The focus follows the task to its new row's circle.
+    expect(document.activeElement).toBe(
+      t.rowOf('Sketch').querySelector('.task-status-mark'),
+    );
 
-    const again = t
-      .rowOf('Sketch')
-      .querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-    expect(again.getAttribute('aria-label')).toMatch(/^Reopen T-\d+$/);
-    again.checked = false;
-    again.dispatchEvent(new Event('change'));
+    const again = t.rowOf('Sketch').querySelector<Picker>('.task-status-mark')!;
+    expect(again.textContent).toBe('Done');
+    expect(again.querySelector('[data-icon="statusDone"]')).not.toBeNull();
+    again.dispatchEvent(
+      new KeyboardEvent('keydown', { key: ' ', bubbles: true }),
+    );
     await t.settle();
     expect(t.rows('todo')).toEqual(['Sketch']);
+  });
+
+  it('adds a task to a status from its group’s +', async () => {
+    const t = setup([task('A', 'todo', 0)]);
+    await t.view.show();
+    const plus = t.root.querySelector<HTMLButtonElement>(
+      '[data-status="doing"] .task-group-add',
+    )!;
+    expect(plus.getAttribute('aria-label')).toBe('Add a task to Doing');
+    plus.click();
+    const add = t.root.querySelector<HTMLInputElement>('.new-task')!;
+    expect(document.activeElement).toBe(add);
+    expect(add.getAttribute('aria-label')).toBe('New task in Doing');
+    add.value = 'Paint';
+    add.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await t.settle();
+    expect(t.calls.find((c) => c.method === 'tasks.create')).toMatchObject({
+      params: { title: 'Paint', status: 'doing' },
+    });
+    // Left empty, it adds to To do again.
+    add.blur();
+    expect(add.getAttribute('aria-label')).toBe('New task');
   });
 
   it('renames in place and keeps what is being typed over a refresh', async () => {
@@ -187,7 +215,7 @@ describe('tasks view', () => {
   it('changes status from the menu and deletes after a second press', async () => {
     const t = setup([task('A', 'todo', 0), task('B', 'todo', 1)]);
     await t.view.show();
-    const select = t.rowOf('A').querySelector<Picker>('.task-status-select')!;
+    const select = t.rowOf('A').querySelector<Picker>('.task-status-mark')!;
     select.value = 'doing';
     select.dispatchEvent(new Event('change'));
     await t.settle();
@@ -548,7 +576,7 @@ describe('a long list of tasks', () => {
     expect(drawn[0]).toBe('Task 0');
     expect(drawn.length).toBeGreaterThan(10);
     expect(drawn.length).toBeLessThan(200);
-    expect(t.root.querySelector('h2')!.textContent).toBe('To do (1000)');
+    expect(t.root.querySelector('h2')!.textContent).toBe('To do 1000');
   });
 
   it('brings a closed task back into view with focus on its row', async () => {
@@ -647,11 +675,9 @@ describe('pages that mention a task', () => {
   it('passes every change of the tasks on', async () => {
     const t = setup([task('Sketch', 'todo', 0)]);
     await t.view.show();
-    const box = t
-      .rowOf('Sketch')
-      .querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-    box.checked = true;
-    box.dispatchEvent(new Event('change'));
+    const mark = t.rowOf('Sketch').querySelector<Picker>('.task-status-mark')!;
+    mark.value = 'done';
+    mark.dispatchEvent(new Event('change'));
     // At once, before the host answers.
     const last = t.onTasks.mock.calls.at(-1)![0] as Task[];
     expect(last.map((x) => x.status)).toEqual(['done']);
@@ -731,9 +757,9 @@ describe('tasks of one project', () => {
     await t.view.show();
     expect(t.rows('todo')).toEqual(['Game 1']);
     expect(t.rows('done')).toEqual(['Game 2']);
-    expect(
-      t.root.querySelector('[data-status="todo"] h2')?.textContent,
-    ).toContain('(1)');
+    expect(t.root.querySelector('[data-status="todo"] h2')?.textContent).toBe(
+      'To do 1',
+    );
 
     const add = t.root.querySelector<HTMLInputElement>('.new-task')!;
     add.value = 'Game 3';

@@ -127,7 +127,7 @@ In a narrow window, or with a side panel open, there is no room beside the page:
 
 ## Live content in pages
 
-- **Task lists** (`/tasks`) show tasks filtered by status, epic or label, as a list or a board. Tick them off in the page.
+- **Task lists** (`/tasks`) show tasks filtered by status, epic or label, as a list or a board. Press a task's status circle to finish it in the page.
 - **Web pages** (`/web`) show a live site, such as your store page, at **Small**, **Medium**, **Large** or **Tall**, picked from the height menu in its header. **Open in tab** opens it in the [browser](/use/browser).
 - **Artifacts** are small apps the [assistant](/use/assistant#artifacts) made, such as a calculator. They run sandboxed and **Offline** until you press **Allow web**.
 

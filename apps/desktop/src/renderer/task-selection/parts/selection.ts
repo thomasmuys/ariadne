@@ -8,6 +8,7 @@ import {
 import type { PickerChoice } from '../../picker/choices.ts';
 import { PRIORITY_LABELS } from '../../task-fields.ts';
 import { STATUS_LABELS } from '../../task-moves.ts';
+import { PRIORITY_ICONS, STATUS_ICONS } from '../../task-marks/mark-icons.ts';
 
 /** The tasks selected, and the one a Shift-click counts from. */
 export interface Selected {
@@ -90,6 +91,7 @@ export function bulkChoices({
       ...TASK_STATUSES.map((s) => ({
         value: `status:${s}`,
         text: STATUS_LABELS[s],
+        icon: STATUS_ICONS[s],
       })),
     ],
     priority: [
@@ -97,6 +99,7 @@ export function bulkChoices({
       ...[...TASK_PRIORITIES].reverse().map((p) => ({
         value: `priority:${p}`,
         text: PRIORITY_LABELS[p],
+        icon: PRIORITY_ICONS[p],
       })),
     ],
     today: [

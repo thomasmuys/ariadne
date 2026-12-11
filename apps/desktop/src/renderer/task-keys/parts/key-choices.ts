@@ -1,5 +1,6 @@
 import type { Project, Task, TaskLabel } from '@ariadne/contracts';
 import { bulkChoices } from '../../task-selection/task-selection.ts';
+import type { IconName } from '../../icons.ts';
 import type { KeyField } from '../task-key-commands.ts';
 
 /** The fields whose menu this module fills; D opens the date picker. */
@@ -29,6 +30,8 @@ export interface KeyChoice {
   group?: string;
   /** What the one task has now: shown with a check. */
   current?: boolean;
+  /** A status's or priority's icon, before its words. */
+  icon?: IconName;
 }
 
 export interface KeyChoicesInput {
@@ -83,10 +86,11 @@ export function keyChoices(
   const offered = bulkChoices({ labels, projects })[field];
   return offered
     .filter((choice) => choice.value !== '')
-    .map(({ value, text, group }) => ({
+    .map(({ value, text, group, icon }) => ({
       value,
       text,
       ...(group ? { group } : {}),
+      ...(icon ? { icon } : {}),
       ...(value === now ? { current: true } : {}),
     }));
 }
