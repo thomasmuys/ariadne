@@ -420,6 +420,13 @@ button.browser-profile-open[aria-current='true'] {
   color: var(--danger);
 }
 
+/* A Settings › Browser button busy with its work (Clearing…, Importing…). */
+#settings-browser .settings-actions button[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+  pointer-events: none;
+}
+
 .settings-browser-error[hidden],
 #settings-browser .settings-actions button[hidden] {
   display: none;

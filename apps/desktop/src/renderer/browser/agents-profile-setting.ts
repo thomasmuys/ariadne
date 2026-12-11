@@ -3,7 +3,8 @@ import {
   type BrowserProfiles,
 } from '../../browser-tabs/profiles.ts';
 import type { AriadneBridge } from '../../ipc.ts';
-import { el } from '../dom.ts';
+import { armOnce } from '../armed-button.ts';
+import { button, el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
 import type { PickerChoice } from '../picker/choices.ts';
 import { createPicker } from '../picker/picker.ts';
@@ -19,10 +20,75 @@ export function agentProfileChoices(profiles: BrowserProfiles): PickerChoice[] {
 }
 
 /**
+ * Clear agents' sign-ins: on a second press, closes agents' tabs in their
+ * own profile and signs it out of every site. Says when it is done, and
+ * puts a refusal in `message`; further presses wait while it runs.
+ */
+function clearAgentsParts(
+  api: Pick<AriadneBridge, 'browserProfileAction'>,
+  message: HTMLElement,
+): HTMLElement[] {
+  const label = 'Clear agents’ sign-ins';
+  let running = false;
+  // Ahead of `armOnce`'s listener: a press while clearing arms nothing.
+  const clear = button(
+    label,
+    (event) => {
+      if (running) event.stopImmediatePropagation();
+    },
+    { className: 'danger', id: 'browser-clear-agent-profile' },
+  );
+  // `armOnce` resets the text on blur: while clearing it keeps saying so.
+  clear.addEventListener('blur', (event) => {
+    if (running) event.stopImmediatePropagation();
+  });
+  const status = el('p', { className: 'settings-status' });
+  status.setAttribute('role', 'status');
+  armOnce(clear, {
+    armedText: 'Clear? Agents’ tabs close',
+    armedLabel:
+      'Press again to sign agents’ own profile out of every site and close its tabs',
+    onConfirm() {
+      running = true;
+      clear.textContent = 'Clearing…';
+      clear.setAttribute('aria-disabled', 'true');
+      status.textContent = '';
+      message.hidden = true;
+      api
+        .browserProfileAction({ type: 'clear-agent-profile' })
+        .then(
+          () => {
+            status.textContent =
+              'Agents’ own profile is signed out of every site again.';
+          },
+          (error: unknown) => {
+            message.textContent = errorText(error);
+            message.hidden = false;
+          },
+        )
+        .finally(() => {
+          running = false;
+          clear.textContent = label;
+          clear.removeAttribute('aria-disabled');
+        });
+    },
+  });
+  return [
+    el('p', {
+      className: 'settings-intro',
+      textContent:
+        'Agents’ own profile stays signed in wherever an agent, or you in an agent’s tab, signed in. Clearing it closes agents’ tabs there and removes its cookies, site data and cache.',
+    }),
+    el('div', { className: 'settings-actions' }, clear),
+    status,
+  ];
+}
+
+/**
  * Settings > Browser's choice of the profile agents' tabs open in: their
  * own signed-out one, or one of the user's, whose sign-ins they then use.
  * Follows changes from other windows and the profile menu; a choice being
- * sent stays shown until main answers.
+ * sent stays shown until main answers. Below it, Clear agents' sign-ins.
  */
 export function mountAgentsProfileSetting(
   root: HTMLElement,
@@ -50,6 +116,7 @@ export function mountAgentsProfileSetting(
       picker,
     ),
     note,
+    ...clearAgentsParts(api, message),
     message,
   );
 

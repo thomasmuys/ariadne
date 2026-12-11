@@ -105,8 +105,10 @@ button.danger:hover:not(:disabled) {
   background: var(--danger-bg);
 }
 
-/* The confirm step of a destructive action, as in a dialog: filled danger. */
-button.danger.confirm {
+/* The confirm step of a destructive action, as in a dialog or an armed
+   button's second press: filled danger. */
+button.danger.confirm,
+button.danger[data-armed='true'] {
   border-color: var(--danger);
   background: var(--danger-bg);
   color: var(--danger-strong);

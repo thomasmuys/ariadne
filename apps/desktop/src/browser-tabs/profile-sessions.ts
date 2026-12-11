@@ -72,7 +72,8 @@ function browserSession(
 /**
  * The user's browser profiles, kept in the app's data folder, and each
  * one's session. Every window hears about changes; deleting a profile
- * closes its tabs (`closeProfile`) and clears its cookies and storage.
+ * closes its tabs (`closeProfile`) and clears its cookies and storage, as
+ * clearing agents' own profile does.
  * Downloads in every profile go to `hooks.onDownload`, what pages ask to
  * use to `hooks.permissions`, and their requests through `hooks.adBlocking`.
  * Read once the app is ready: the data folder is known only then.
@@ -96,8 +97,13 @@ export function setUpProfiles(
       closeProfile,
       openSession: (partition) => browserSession(partition, hooks),
       async clearPartition(partition) {
-        const gone = session.fromPartition(partition);
-        await Promise.all([gone.clearStorageData(), gone.clearCache()]);
+        const cleared = session.fromPartition(partition);
+        await Promise.all([
+          cleared.clearStorageData(),
+          cleared.clearCache(),
+          // Passwords typed into a site's own sign-in box (Basic auth).
+          cleared.clearAuthCache(),
+        ]);
       },
     });
     return service;

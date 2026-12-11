@@ -175,4 +175,52 @@ describe('agents profile setting', () => {
     ]);
     expect(t.picker.value).toBe(AGENT_PROFILE_ID);
   });
+
+  describe("clear agents' sign-ins", () => {
+    const press = (t: ReturnType<typeof setUp>) => {
+      const clear = t.root.querySelector<HTMLButtonElement>(
+        '#browser-clear-agent-profile',
+      )!;
+      clear.click();
+      return clear;
+    };
+
+    it('clears only on a second press and says when it is done', async () => {
+      let answer: () => void = () => undefined;
+      const t = setUp(
+        () => new Promise<void>((resolve) => (answer = () => resolve())),
+      );
+      const clear = press(t);
+      expect(t.sent).toEqual([]);
+      expect(clear.dataset.armed).toBe('true');
+      press(t);
+      expect(t.sent).toEqual([{ type: 'clear-agent-profile' }]);
+      expect(clear.textContent).toBe('Clearing…');
+      expect(clear.getAttribute('aria-disabled')).toBe('true');
+      // Presses while it clears neither arm nor send again.
+      press(t);
+      press(t);
+      clear.dispatchEvent(new FocusEvent('blur'));
+      expect(t.sent).toHaveLength(1);
+      expect(clear.textContent).toBe('Clearing…');
+      answer();
+      await flush();
+      expect(clear.textContent).toBe('Clear agents’ sign-ins');
+      expect(clear.hasAttribute('aria-disabled')).toBe(false);
+      expect(t.root.querySelector('[role="status"]')!.textContent).toBe(
+        'Agents’ own profile is signed out of every site again.',
+      );
+    });
+
+    it('says why when the clear fails', async () => {
+      const t = setUp(() => Promise.reject(new Error('Could not clear.')));
+      press(t);
+      const clear = press(t);
+      await flush();
+      expect(t.alert.hidden).toBe(false);
+      expect(t.alert.textContent).toBe('Could not clear.');
+      expect(t.root.querySelector('[role="status"]')!.textContent).toBe('');
+      expect(clear.textContent).toBe('Clear agents’ sign-ins');
+    });
+  });
 });

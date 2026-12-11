@@ -95,6 +95,8 @@ export type ProfileAction =
   | { type: 'delete'; id: string }
   /** Where agents' tabs open from now on. */
   | { type: 'agent-profile'; id: string }
+  /** Signs agents' own profile out of everything, closing its tabs. */
+  | { type: 'clear-agent-profile' }
   /** Links from other apps to `site` open in `profile`, replacing its rule. */
   | { type: 'site-rule'; site: string; profile: string }
   | { type: 'remove-site-rule'; site: string };
@@ -114,6 +116,7 @@ export function parseProfileAction(value: unknown): ProfileAction | undefined {
   }
   if (type === 'delete' && isProfileId(id)) return { type, id };
   if (type === 'agent-profile' && isProfileId(id)) return { type, id };
+  if (type === 'clear-agent-profile') return { type };
   return parseSiteRuleAction(value);
 }
 

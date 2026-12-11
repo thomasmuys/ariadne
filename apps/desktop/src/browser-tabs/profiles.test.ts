@@ -206,6 +206,9 @@ describe('profiles', () => {
     ).toEqual({ type: 'agent-profile', id: AGENT_PROFILE_ID });
     expect(parseProfileAction({ type: 'delete', id: '../x' })).toBeUndefined();
     expect(
+      parseProfileAction({ type: 'clear-agent-profile', id: 'p-1' }),
+    ).toEqual({ type: 'clear-agent-profile' });
+    expect(
       parseProfileAction({ type: 'agent-profile', id: 7 }),
     ).toBeUndefined();
     expect(
