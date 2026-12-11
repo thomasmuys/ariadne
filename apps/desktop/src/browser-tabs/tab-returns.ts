@@ -1,4 +1,9 @@
-import type { BrowserTab } from './browser-state.ts';
+import type {
+  BrowserAction,
+  BrowserTab,
+  ClosedTabEntry,
+  TabActionType,
+} from './browser-state.ts';
 import { ClosedTabs, type TabHistory } from './closed-tabs.ts';
 import { ASLEEP } from './tab-sleep.ts';
 import type { TabList } from './tab-list.ts';
@@ -31,6 +36,16 @@ export class TabReturns {
     this.#tabs = tabs;
   }
 
+  /** A window's reopen of a closed tab, or else its close of tab `id`. */
+  act(
+    action:
+      | Extract<BrowserAction, { type: 'reopen' }>
+      | { type: TabActionType; id: string },
+  ): void {
+    if (action.type === 'reopen') this.reopen(action.closed, action.id);
+    else this.closeByUser(action.id);
+  }
+
   /** Closes a tab the user closed, keeping it to reopen. */
   closeByUser(id: string): void {
     const { list, historyOf, close } = this.#tabs;
@@ -39,21 +54,37 @@ export class TabReturns {
     close(id);
   }
 
-  /** Ctrl+Shift+T: opens the tab closed last again, in its profile and place. */
-  reopen(): void {
-    const closed = this.#closed.takeLast();
+  /**
+   * Opens a closed tab again in its profile: the one closed last
+   * (Ctrl+Shift+T) at its place, or the one named `id`. In place of tab
+   * `replace` when that is a new tab that shows nothing yet, as a new tab's
+   * Recently closed list does.
+   */
+  reopen(id?: string, replace?: string): void {
+    const closed =
+      id === undefined ? this.#closed.takeLast() : this.#closed.take(id);
     if (!closed) return;
-    const { profile, place, pinned, history } = closed;
+    const { list } = this.#tabs;
+    const blank = replace === undefined ? undefined : list.get(replace);
+    const inPlace = blank && !blank.url && !blank.pinned ? blank : undefined;
+    const { profile, pinned, history } = closed;
+    const at = inPlace ? list.indexOf(inPlace.id) : closed.place;
     // The user opens it again, so it is theirs now, even if an agent's before.
-    const tab = this.#tabs.list.open({ profile, at: place, pinned });
+    const tab = list.open({ profile, at, pinned });
     if (!tab) {
       this.#closed.putBack(closed);
       return;
     }
     const url = history.entries[history.index]?.url ?? '';
-    this.#tabs.list.update(tab.id, { url });
+    list.update(tab.id, { url });
     this.#tabs.load(tab, history);
     this.#tabs.focusOnShow(tab.id);
+    if (inPlace) this.#tabs.close(inPlace.id);
+  }
+
+  /** The closed tabs that can open again, the newest first. */
+  closed(): ClosedTabEntry[] {
+    return this.#closed.list();
   }
 
   /** Forgets the closed tabs of a profile that is being deleted. */

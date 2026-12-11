@@ -62,6 +62,16 @@ export interface BrowserState {
   version: number;
   tabs: BrowserTab[];
   activeId: string | undefined;
+  /** Tabs the user closed that can open again, the newest first; none if left out. */
+  closed?: ClosedTabEntry[];
+}
+
+/** A closed tab as a new tab lists it: the page it showed when it closed. */
+export interface ClosedTabEntry {
+  id: string;
+  profile: string;
+  url: string;
+  title: string;
 }
 
 /** Where the active tab's page goes, in the window's CSS pixels. */
@@ -77,6 +87,11 @@ export type BrowserAction =
   /** A new tab, in `profile` or else the one `profileForNewTab` picks. */
   | { type: 'open'; text?: string; profile?: string }
   | { type: 'navigate'; id: string; text: string }
+  /**
+   * Opens closed tab `closed` again; in place of tab `id`, a new tab that
+   * shows nothing yet, when given.
+   */
+  | { type: 'reopen'; closed: string; id?: string }
   | { type: TabActionType; id: string }
   /**
    * Finds `text` in the tab's page: forward or back, and `again` to step
@@ -179,10 +194,14 @@ function parseBounds(value: unknown): ViewBounds | undefined {
   return { x, y, width, height };
 }
 
-/** A window's message as a `BrowserAction`, or undefined when it is not one. */
-export function parseBrowserAction(value: unknown): BrowserAction | undefined {
-  if (!isRecord(value) || typeof value.type !== 'string') return undefined;
-  const { type, id, text } = value;
+const OPENS = new Set(['open', 'navigate', 'reopen']);
+
+/** A new tab, an address for a tab, or a closed tab opened again. */
+function parseOpen(
+  type: string,
+  value: Record<string, unknown>,
+): BrowserAction | undefined {
+  const { id, text } = value;
   if (type === 'open') {
     return {
       type,
@@ -196,6 +215,16 @@ export function parseBrowserAction(value: unknown): BrowserAction | undefined {
     if (!isId(id) || typeof text !== 'string') return undefined;
     return { type, id, text: text.slice(0, MAX_ADDRESS_LENGTH) };
   }
+  if (!isId(value.closed)) return undefined;
+  const reopen = { type: 'reopen', closed: value.closed } as const;
+  return isId(id) ? { ...reopen, id } : reopen;
+}
+
+/** A window's message as a `BrowserAction`, or undefined when it is not one. */
+export function parseBrowserAction(value: unknown): BrowserAction | undefined {
+  if (!isRecord(value) || typeof value.type !== 'string') return undefined;
+  const { type, id } = value;
+  if (OPENS.has(type)) return parseOpen(type, value);
   if (type === 'layout') {
     if (typeof value.shown !== 'boolean') return undefined;
     const bounds = parseBounds(value.bounds);

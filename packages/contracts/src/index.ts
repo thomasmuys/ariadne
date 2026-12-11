@@ -8,6 +8,7 @@ import { MailFolderMethods } from './mail-folders.ts';
 import { BackupEvents, BackupMethods } from './backups.ts';
 import { BrowserEvents, BrowserMethods } from './browser.ts';
 import { BookmarkEvents, BrowserHistoryMethods } from './browser-history.ts';
+import { TopSiteEvents, TopSiteMethods } from './top-sites.ts';
 import { CalendarEvents, CalendarMethods } from './calendars.ts';
 import { CaptureMethods } from './capture.ts';
 import { ClipMethods } from './clips.ts';
@@ -51,6 +52,7 @@ export * from './artifacts.ts';
 export * from './backups.ts';
 export * from './browser.ts';
 export * from './browser-history.ts';
+export * from './top-sites.ts';
 export * from './browser-profile.ts';
 export * from './calendars.ts';
 export * from './capture.ts';
@@ -285,6 +287,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   ...RewriteEvents,
   ...BrowserEvents,
   ...BookmarkEvents,
+  ...TopSiteEvents,
   ...BackupEvents,
   ...ArtifactEvents,
   ...CalendarEvents,
@@ -336,6 +339,7 @@ export const RpcMethods = {
   ...MemoryMethods,
   ...BrowserMethods,
   ...BrowserHistoryMethods,
+  ...TopSiteMethods,
   ...BackupMethods,
   ...ArtifactMethods,
   ...ImproveMethods,

@@ -201,7 +201,7 @@ export class WindowTabs {
   }
 
   state(): BrowserState {
-    return this.#list.state();
+    return { ...this.#list.state(), closed: this.#returns.closed() };
   }
 
   act(action: BrowserAction): void {
@@ -216,9 +216,9 @@ export class WindowTabs {
     else if (action.type === 'layout') {
       this.#shown = action.shown;
       this.#bounds = action.bounds;
-    } else if (action.type === 'close') this.#returns.closeByUser(action.id);
-    else if (action.type === 'select') this.#list.select(action.id);
-    else if (action.type === 'find') {
+    } else if (action.type === 'close' || action.type === 'reopen') {
+      this.#returns.act(action);
+    } else if (action.type === 'find') {
       this.#pageOf(action.id)?.find(action.text, action);
     } else if (action.type === 'stop-find') {
       this.#stopFind(action.id, action.focusPage);
@@ -418,8 +418,9 @@ export class WindowTabs {
     if (focus && id === this.#list.activeId) this.#focusOnShow = id;
   }
 
-  #onTab(type: TabStep | 'print', id: string): void {
-    if (type !== 'print') this.#pages.get(id)?.go(type);
+  #onTab(type: TabStep | 'print' | 'select', id: string): void {
+    if (type === 'select') this.#list.select(id);
+    else if (type !== 'print') this.#pages.get(id)?.go(type);
     else this.#pageOf(id)?.run({ type });
   }
 
@@ -584,6 +585,6 @@ export class WindowTabs {
     }
     this.#focusOnShow = undefined;
     this.#session.changed();
-    this.#options.send(this.#list.state());
+    this.#options.send(this.state());
   }
 }

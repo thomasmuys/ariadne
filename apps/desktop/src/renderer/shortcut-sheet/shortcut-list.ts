@@ -237,6 +237,7 @@ function browser(mac: boolean): ShortcutEntry[] {
     press('Zoom in, zoom out', 'Mod-Plus', 'Mod-Minus'),
     press('Back to 100%', 'Mod-0'),
     press('Print the page', 'Mod-p'),
+    press('On a new tab: remove the top site', 'Delete'),
   ];
 }
 

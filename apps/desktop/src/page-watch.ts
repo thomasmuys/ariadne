@@ -113,6 +113,9 @@ export class PageWatch<Window> {
       case 'bookmarks.add':
       case 'bookmarks.remove':
         return { type: 'event', event: 'bookmarks.changed', data: {} };
+      case 'browserHistory.removeTopSite':
+      case 'browserHistory.restoreTopSites':
+        return { type: 'event', event: 'topSites.changed', data: {} };
       case 'shortcuts.star':
       case 'shortcuts.opened':
         return { type: 'event', event: 'shortcuts.changed', data: {} };

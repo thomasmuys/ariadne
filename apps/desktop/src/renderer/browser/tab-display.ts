@@ -35,7 +35,7 @@ export interface PageMessage {
   text: string;
   /** Chromium's own name for the error, in small type under the words. */
   detail?: string;
-  action: MessageAction | undefined;
+  action: MessageAction;
 }
 
 /** What a site's certificate shows, after its name. */
@@ -68,12 +68,7 @@ export function pageMessage(
   if (tab.error) {
     return { text: `This page didn't load: ${tab.error}.`, action: 'reload' };
   }
-  if (!tab.url) {
-    return {
-      text: 'Type a web address or search words above.',
-      action: undefined,
-    };
-  }
+  // A new tab shows its own page (`new-tab-page.ts`).
   return undefined;
 }
 

@@ -150,6 +150,7 @@ These work in a page and in a task's description. See [Find and replace](/use/pa
 | Ctrl+0                | Back to 100%                                                                                      |
 | Ctrl+P                | [Print the page](/use/browser#print-and-save-as-pdf)                                              |
 | Menu key or Shift+F10 | The page's [right-click menu](/use/browser#right-click-menu); on a tab, its menu (pin, close)     |
+| Delete                | On a [new tab](/use/browser#new-tab-page)'s top site: remove it                                   |
 
 ## Agents, assistant and comments
 

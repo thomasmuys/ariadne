@@ -526,6 +526,13 @@
       "when": 1797003411796,
       "tag": "0074_run_search",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "6",
+      "when": 1797004202687,
+      "tag": "0075_new_tab_sites",
+      "breakpoints": true
     }
   ]
 }

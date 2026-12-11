@@ -1,5 +1,5 @@
 import { webUrl } from './address.ts';
-import type { BrowserTab } from './browser-state.ts';
+import type { BrowserTab, ClosedTabEntry } from './browser-state.ts';
 
 /** Most closed tabs a window keeps to reopen (Ctrl+Shift+T). */
 export const MAX_CLOSED_TABS = 20;
@@ -35,6 +35,8 @@ export interface TabHistory {
 
 /** A tab the user closed, kept so it can open again where it was. */
 export interface ClosedTab {
+  /** Names it while kept, so a window can ask for this one. */
+  id: string;
   profile: string;
   /** Its place in the row when it closed, from 0. */
   place: number;
@@ -50,6 +52,7 @@ export interface ClosedTab {
  */
 export class ClosedTabs {
   #tabs: ClosedTab[] = [];
+  #next = 1;
 
   get size(): number {
     return this.#tabs.length;
@@ -64,7 +67,8 @@ export class ClosedTabs {
     const history = closedHistory(entries, index, tab.url);
     if (!history) return;
     const { profile, pinned } = tab;
-    this.#tabs.push({ profile, place, pinned, history });
+    const id = `closed-${this.#next++}`;
+    this.#tabs.push({ id, profile, place, pinned, history });
     if (this.#tabs.length > MAX_CLOSED_TABS) this.#tabs.shift();
   }
 
@@ -73,7 +77,21 @@ export class ClosedTabs {
     return this.#tabs.pop();
   }
 
-  /** Puts back a tab `takeLast` gave that could not open. */
+  /** The closed tab named `id`, taken off the list, if still kept. */
+  take(id: string): ClosedTab | undefined {
+    const at = this.#tabs.findIndex((tab) => tab.id === id);
+    return at === -1 ? undefined : this.#tabs.splice(at, 1)[0];
+  }
+
+  /** What each kept tab showed when it closed, the newest first. */
+  list(): ClosedTabEntry[] {
+    return this.#tabs.toReversed().map(({ id, profile, history }) => {
+      const shown = history.entries[history.index] ?? history.entries[0];
+      return { id, profile, url: shown?.url ?? '', title: shown?.title ?? '' };
+    });
+  }
+
+  /** Puts back a tab `takeLast` or `take` gave that could not open. */
   putBack(tab: ClosedTab): void {
     this.#tabs.push(tab);
   }

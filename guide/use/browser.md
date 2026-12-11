@@ -27,6 +27,18 @@ Links from other apps always open in Ariadne, even when **Open web links in** se
 - Click a tab with the middle mouse button (the wheel) to close it. Middle-click a link, or Ctrl+click it (⌘-click on a Mac), to open it in a new tab behind the one you are reading.
 - Ariadne's own keys work over a web page: Ctrl+K searches, Ctrl+J opens the assistant, Ctrl+D opens today's note and Ctrl+\\ hides the sidebar.
 
+## New tab page
+
+A new tab shows your **Top sites**, your newest **Bookmarks** and the tabs you **Recently closed**, with the cursor already in the address bar so you can type right away.
+
+- **Top sites** are the eight sites you visit most in the tab's profile, each with the site's icon (or its first letter until Ariadne has seen its icon). Click one to open it in this tab; Ctrl+click it (⌘-click on a Mac) or middle-click it to open it in another new tab.
+- To take a site off, hover its tile and click **×**, or go to the tile with Tab and press **Delete**. **Undo** in the notice at the bottom puts it back. Removed sites stay off the tiles in every profile until you click **Restore** at the top right of Top sites, which says how many you removed. **←** and **→** move between the tiles.
+- **Bookmarks** lists the ones you added last. **All bookmarks** opens the full list.
+- **Recently closed** lists the tabs you closed in this window. Click one to open it here, with its back and forward pages, in place of the new tab.
+- Sites you visit and bookmarks you add show here the next time you open a new tab. Clearing your history also clears its sites from the tiles.
+
+![A new tab with top sites, bookmarks and recently closed tabs](/shots/browser-new-tab.png)
+
 ## Reorder and pin tabs
 
 - Drag a tab along the row to move it. **Ctrl+Shift+Page Up** and **Ctrl+Shift+Page Down** move the tab you are on one place left or right.
