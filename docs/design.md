@@ -8,13 +8,13 @@ How Ariadne looks and feels, and the rules every view follows. Read this before 
 
 ## Status
 
-The redesign in #883 is done: every view sits on the raised panel over the chrome, with the generated theme, Inter, one icon set, the app's own controls, the slim title bar and motion. The task list, table and board, the mail list and the runs list run their rows edge to edge. Where a view still differs from the rules below:
+The redesign in #883 is done: every view sits on the raised panel over the chrome, with the generated theme, Inter, one icon set, the app's own controls, the slim title bar and motion. The task list and table, the mail list and the runs list run their rows edge to edge, and the board's cards sit raised on soft columns. Where a view still differs from the rules below:
 
-- The History list and the assistant's list of conversations still use rounded rows with gaps, not rows edge to edge on hairlines like the mail and runs lists beside them. Today's rows (on Home and the daily note) and the File archive keep rounded rows too. Database tables move in their own epic (#882).
+- The History list and the assistant's list of conversations still use rounded rows with gaps, not rows edge to edge on hairlines like the mail and runs lists beside them. Today's rows (on Home and the daily note) keep rounded rows too, and the File archive divides its rows with a full border inside the view's padding instead of hairlines edge to edge. Database tables move in their own epic (#882).
 - Rows that act as links (history entries, favourites, home items, run links, a task's parent, labels and subtask links, board lanes) keep their own flat style. The label picker and the table's column menu list checkboxes and colour pickers, so their rows aren't `menu-item`s.
 - Runs and chat keep their two panes side by side at 760 px, so each pane is narrow there.
-- A few icons are still text characters: the task list's Delete × and the task table's sort ▲ and ▼, the editor's task chips (○ ◐ ✓ ×) and table menu arrows (← Column, → Column) in `packages/editor`, and the disclosure triangles and block handle drawn in CSS (page toggles, the page's block handle, the file tree).
-- Range sliders are still the system's own.
+- A few icons are still text characters: the task list's Delete ×, the task table's sort ▲ and ▼, its column menu's ▾ and its ↑ and ↓ for moving a column, the editor's task chips (○ ◐ ✓ ×) and table menu arrows (← Column, → Column) in `packages/editor`, and the disclosure triangles and block handle drawn in CSS (page toggles, the page's block handle, the file tree), plus the ↗ 💬 ✉ 📄 link marks in pages and the ↳ before a subtask's parent, drawn in CSS.
+- A few system controls remain: the built-in controls of audio and video in a page, and the up and down arrows on number fields (a task's repeat, the mail connection's ports).
 
 Don't restyle another view as a side effect: move a view to the target only in a pull request meant for it, and update this list when you do.
 
