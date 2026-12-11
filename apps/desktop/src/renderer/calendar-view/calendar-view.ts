@@ -16,8 +16,8 @@ import { TASK_MOVE_HINT } from '../tasks/task-calendar.ts';
 import { createTaskDrag } from '../tasks/task-drag.ts';
 import { didAction } from '../tips/actions.ts';
 import { createViewHead } from '../view-head.ts';
-import { itemScope, MOVE_HINT_ID } from './calendar-items.ts';
 import { createTaskDues, saveWithHost } from '../task-dates/task-dues.ts';
+import { itemScope, MOVE_HINT_ID } from './calendar-items.ts';
 import {
   createCalendarPlace,
   type CalendarPlace,

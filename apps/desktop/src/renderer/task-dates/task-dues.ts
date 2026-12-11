@@ -23,7 +23,8 @@ export interface TaskDuesOptions {
    * Sends a task's new due date to the host and takes the saved task into
    * the view's list, but only while `sent` is not stale: a newer date for
    * the task went out since, and its answer is the one to keep. Settles
-   * once the host answered, and rejects when it refused the change.
+   * once the host answered. It rejects when the host refused the change,
+   * unless it reports the refusal and reloads by itself.
    */
   save(task: Task, due: string | null, sent: Asked): Promise<void>;
   /** Loads every task again, after the host refused a change. */

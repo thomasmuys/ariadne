@@ -226,6 +226,42 @@ describe('calendar', () => {
     expect(titlesIn(day(t.root, '2026-12-15'))).toEqual(['A']);
   });
 
+  it('keeps the newest date when the answers land the other way round', async () => {
+    const t = calendarSetup([
+      { ...task('A', 'todo', 0), dueDate: '2026-12-15' },
+    ]);
+    await t.view.show();
+    // The host stores the sends in order; the answers come back reversed.
+    const call = t.api.call;
+    type Answer = Awaited<ReturnType<typeof call>>;
+    const answers: { resolve: (task: Answer) => void; task: Answer }[] = [];
+    t.api.call = async (method: string, params?: unknown) => {
+      if (method !== 'tasks.setFields') return call(method, params);
+      const stored = await call(method, params);
+      return new Promise<Answer>((resolve) =>
+        answers.push({ resolve, task: stored }),
+      );
+    };
+    press(handle(t.root, 'A'), 'ArrowRight');
+    press(handle(t.root, 'A'), 'ArrowRight');
+    await t.settle();
+    expect(answers).toHaveLength(2);
+    answers[1]!.resolve(answers[1]!.task);
+    await t.settle();
+    await t.settle();
+    expect(titlesIn(day(t.root, '2026-12-17'))).toEqual(['A']);
+    answers[0]!.resolve(answers[0]!.task);
+    await t.settle();
+    await t.settle();
+    await t.settle();
+    expect(titlesIn(day(t.root, '2026-12-17'))).toEqual(['A']);
+    // The older answer is skipped, so the list agrees.
+    t.root.querySelector<HTMLButtonElement>('[data-layout="list"]')!.click();
+    expect(
+      t.rowOf('A').querySelector<HTMLInputElement>('.task-due')!.value,
+    ).toBe('2026-12-17');
+  });
+
   it('puts a task back and says so when the host refuses the date', async () => {
     const t = calendarSetup([
       { ...task('A', 'todo', 0), dueDate: '2026-12-15' },

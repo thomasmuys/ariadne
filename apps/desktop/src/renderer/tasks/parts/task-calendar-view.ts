@@ -221,6 +221,8 @@ function calendarDues(context: TasksContext, notify?: ShowNotice): TaskDues {
       new Promise((onDone) =>
         context.setFields(task, { dueDate: due }, onDone, sent),
       ),
+    // `sendFields` reports a refusal and lists the tasks again itself, so
+    // this save always resolves and the store never reloads for it.
     reload: () => context.refresh(),
     // The notice bar speaks too: say it once.
     tell: (text, undo) =>
