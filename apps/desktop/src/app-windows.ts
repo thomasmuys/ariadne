@@ -15,6 +15,7 @@ import { openPdfLinks } from './files/pdf-links.ts';
 import { mailNavigation } from './mail/frame.ts';
 import { FLUSH_CHANNEL, FLUSHED_CHANNEL } from './host-channels.ts';
 import { titleBarOverlay, windowBackground } from './theme.ts';
+import { DEFAULT_THEME, type ThemeInput } from './theme-palette.ts';
 import { isVideoSiteUrl, isWebUrl } from './web-links.ts';
 import type { WindowState } from './window-state/store.ts';
 import { WindowStateKeeper } from './window-state/keeper.ts';
@@ -44,6 +45,8 @@ export class AppWindows {
   readonly #onAllClosed: () => void;
   readonly #state: WindowStateKeeper;
   readonly #openWebLink: (window: BrowserWindow, url: string) => void;
+  /** The chosen accent and contrast, for the native backgrounds. */
+  #theme: ThemeInput = DEFAULT_THEME;
 
   /**
    * `stateFile` keeps how the window was left, for the next start;
@@ -122,16 +125,18 @@ export class AppWindows {
 
   /**
    * Repaints every window's native background, and the window buttons over
-   * its title bar, after a theme change.
+   * its title bar, after a theme change; `theme` replaces the accent and
+   * contrast they are worked out from.
    */
-  syncBackgrounds(): void {
+  syncBackgrounds(theme: ThemeInput = this.#theme): void {
+    this.#theme = theme;
     const dark = nativeTheme.shouldUseDarkColors;
-    const color = windowBackground('main', dark);
+    const color = windowBackground('main', dark, theme);
     for (const window of this.#windows) {
       if (window.isDestroyed()) continue;
       window.setBackgroundColor(color);
       if (DRAWS_WINDOW_BUTTONS)
-        window.setTitleBarOverlay(titleBarOverlay(dark));
+        window.setTitleBarOverlay(titleBarOverlay(dark, theme));
     }
   }
 
@@ -191,13 +196,13 @@ export class AppWindows {
         process.platform === 'win32' ? 'icon.ico' : 'icon.png',
       ),
       // Painted before the stylesheet loads: no white flash in the dark theme.
-      backgroundColor: windowBackground('main', dark),
+      backgroundColor: windowBackground('main', dark, this.#theme),
       // The slim title bar (#921): the page draws it, with the system's own
       // window buttons over its right end on Windows and Linux (Snap layouts
       // included) and the traffic lights at its left on macOS.
       titleBarStyle: 'hidden',
       ...(DRAWS_WINDOW_BUTTONS
-        ? { titleBarOverlay: titleBarOverlay(dark) }
+        ? { titleBarOverlay: titleBarOverlay(dark, this.#theme) }
         : { trafficLightPosition: { x: 14, y: 11 } }),
       webPreferences: {
         preload: join(import.meta.dirname, 'preload.cjs'),

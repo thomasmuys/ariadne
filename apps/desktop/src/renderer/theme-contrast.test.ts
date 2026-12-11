@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { ACCENT_IDS, CONTRAST_IDS, themeInputOf } from '../appearance.ts';
 import { contrastRatio, fromHex } from '../oklch.ts';
 import {
   DEFAULT_THEME,
@@ -23,6 +24,13 @@ const themes: [string, ThemeInput][] = [
   ['a red accent', { ...DEFAULT_THEME, accent: '#e5484d', contrast: 100 }],
   ['a cool base', { base: '#6b7385', accent: '#d6409f', contrast: 30 }],
   ['a strong base', { base: '#3366cc', accent: '#3366cc', contrast: 50 }],
+  // Every accent and contrast level Settings › Appearance offers.
+  ...ACCENT_IDS.flatMap((accent) =>
+    CONTRAST_IDS.map((contrast): [string, ThemeInput] => [
+      `Settings' ${accent} accent at ${contrast} contrast`,
+      themeInputOf({ accent, contrast }),
+    ]),
+  ),
 ];
 
 const backgrounds = [

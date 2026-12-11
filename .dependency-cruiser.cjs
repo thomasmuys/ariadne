@@ -10,7 +10,7 @@ const TEST = '\\.test\\.ts$|test-setup\\.ts$|/test-fixtures/';
  * Electron code (checked below), so they run in both processes.
  */
 const SHARED_WITH_RENDERER =
-  '^apps/desktop/src/(theme|theme-palette|oklch|update-state|update-fit|download-speed|capture-shortcut|browser-tabs/(ad-block|address|browser-state|downloads|extensions|profiles|shortcuts|site-permissions|site-rules|site-sign-in)|run-notices/seen|help/guide)\\.ts$';
+  '^apps/desktop/src/(appearance|theme|theme-palette|oklch|update-state|update-fit|download-speed|capture-shortcut|browser-tabs/(ad-block|address|browser-state|downloads|extensions|profiles|shortcuts|site-permissions|site-rules|site-sign-in)|run-notices/seen|help/guide)\\.ts$';
 
 /**
  * Folders whose immediate subfolders are feature modules. A feature module's

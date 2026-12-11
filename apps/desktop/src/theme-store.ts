@@ -1,9 +1,11 @@
+import { type Appearance, isAppearance, readAppearance } from './appearance.ts';
 import { readJsonFile, writeJsonFile } from './json-file.ts';
 import { isThemeSource, type ThemeSource } from './theme.ts';
 
 /**
- * The chosen theme, kept as JSON in the app's data folder. A missing or
- * unreadable file means Follow system.
+ * The chosen theme, accent and contrast, kept as JSON in the app's data
+ * folder. A missing or unreadable value means its default: Follow system,
+ * Monochrome, Standard.
  */
 export class ThemeStore {
   readonly #file: string;
@@ -13,14 +15,34 @@ export class ThemeStore {
   }
 
   get(): ThemeSource {
-    const data = readJsonFile(this.#file);
-    if (typeof data !== 'object' || data === null) return 'system';
-    const { theme } = data as { theme?: unknown };
+    const { theme } = this.#read();
     return isThemeSource(theme) ? theme : 'system';
   }
 
   set(theme: ThemeSource): void {
     if (!isThemeSource(theme)) throw new Error('Not a theme');
-    writeJsonFile(this.#file, { theme });
+    this.#write({ theme });
+  }
+
+  appearance(): Appearance {
+    return readAppearance(this.#read());
+  }
+
+  setAppearance(appearance: Appearance): void {
+    if (!isAppearance(appearance)) throw new Error('Not an appearance');
+    const { accent, contrast } = appearance;
+    this.#write({ accent, contrast });
+  }
+
+  #read(): Record<string, unknown> {
+    const data = readJsonFile(this.#file);
+    return typeof data === 'object' && data !== null && !Array.isArray(data)
+      ? (data as Record<string, unknown>)
+      : {};
+  }
+
+  /** Changes only the given fields; the rest, unknown ones too, stay. */
+  #write(fields: Record<string, unknown>): void {
+    writeJsonFile(this.#file, { ...this.#read(), ...fields });
   }
 }

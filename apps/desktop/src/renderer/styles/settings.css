@@ -286,6 +286,89 @@ main[data-view='settings'] > #empty {
   max-width: 180px;
 }
 
+/* Accent and contrast (appearance/colour-choices.ts): a label, then the
+   choices as chips; each keeps a hidden radio for keys and screen readers. */
+.appearance-colours {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.appearance-setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text);
+  font-size: var(--text-base);
+}
+
+/* The labels line up, so the three controls start in one column. */
+#theme > label,
+.appearance-label {
+  min-width: 64px;
+}
+
+.appearance-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.appearance-choice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--control-height);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.appearance-choice:hover {
+  background: var(--hover);
+}
+
+.appearance-choice:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--selected);
+  font-weight: 600;
+}
+
+.appearance-choice:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.appearance-choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The accent's own colour in each scheme, set by the code that draws it. */
+.accent-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-full);
+  background: var(--swatch-light);
+}
+
+@media (prefers-color-scheme: dark) {
+  .accent-swatch {
+    background: var(--swatch-dark);
+  }
+}
+
+.appearance-hint {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
 #update .update-pace {
   font-variant-numeric: tabular-nums;
 }
