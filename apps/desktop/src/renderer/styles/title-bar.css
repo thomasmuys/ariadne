@@ -120,14 +120,6 @@ button.title-bar-search kbd {
   min-width: 220px;
   max-height: calc(100vh - 8px);
   overflow-y: auto;
-  animation: app-menu-in var(--duration-fast) var(--ease);
-}
-
-@keyframes app-menu-in {
-  from {
-    opacity: 0;
-    transform: translateY(-2px);
-  }
 }
 
 .app-menu-item {

@@ -515,6 +515,8 @@ export function createPalette(options: PaletteOptions): {
     timer = undefined;
     running = undefined;
     searches.drop();
+    // It fades out (styles/motion.css): its field must not keep the keys.
+    if (root.contains(document.activeElement)) input.blur();
     root.hidden = true;
     if (restoreFocus) returnFocus?.focus();
     returnFocus = null;

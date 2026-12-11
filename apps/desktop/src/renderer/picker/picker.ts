@@ -7,6 +7,7 @@ import {
   TYPEAHEAD_MS,
   type PickerChoice,
 } from './choices.ts';
+import { removeAfterFade } from '../motion.ts';
 import { placeMenu } from './place.ts';
 
 const TAG = 'ariadne-picker';
@@ -140,7 +141,7 @@ export class Picker extends HTMLButtonElement {
     const list = this.#list;
     if (!list) return;
     this.#list = undefined;
-    list.remove();
+    removeAfterFade(list);
     this.setAttribute('aria-expanded', 'false');
     this.removeAttribute('aria-controls');
     this.removeAttribute('aria-activedescendant');

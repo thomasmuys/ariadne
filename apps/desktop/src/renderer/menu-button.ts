@@ -96,10 +96,13 @@ export function createMenu<C extends MenuChoice>({
 
   function close(returnFocus: boolean): void {
     if (!isOpen()) return;
+    // It fades out whole (styles/motion.css), so its item gives up the keys.
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && menu.contains(active)) active.blur();
     menu.hidden = true;
     const from = opener();
     from?.setAttribute('aria-expanded', 'false');
-    menu.replaceChildren();
+    // The items stay, inert, until the next open replaces them.
     items = [];
     if (returnFocus) from?.focus();
     closed?.();

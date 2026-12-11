@@ -1,6 +1,7 @@
 import { localDay } from '@ariadne/contracts';
 import { el } from '../dom.ts';
 import { icon } from '../icons.ts';
+import { removeAfterFade } from '../motion.ts';
 import { placeMenu } from '../picker/place.ts';
 import { isDay } from './parts/days.ts';
 import { createDatePanel } from './parts/panel.ts';
@@ -133,7 +134,7 @@ export class DatePicker extends HTMLButtonElement {
     // Closed by a scroll or a redraw with the focus inside: back to the
     // field, never the page.
     const hadFocus = panel.contains(document.activeElement);
-    panel.remove();
+    removeAfterFade(panel);
     if (hadFocus && this.isConnected) this.focus();
     this.#dragging?.setAttribute('draggable', 'true');
     this.#dragging = undefined;
