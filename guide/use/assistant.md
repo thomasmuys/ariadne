@@ -14,6 +14,19 @@ The full view lists your **Conversations**. Rename, delete or star one from its 
 
 Ask things like "What did I decide about the inventory system?" or "Add three tasks for the inventory epic". The assistant searches and reads your pages, shows the pages it read as links, and can create and edit pages, tasks and comments. It can also read your [mail](/use/mail#the-assistant-and-agents), archive or delete conversations, mark them unread and write replies and new mail as drafts, which only you send. Under the reply, **Changed** lists each change; **Undo** puts back exactly what was there. If someone wrote in a comment thread since, Undo says so instead of removing their words.
 
+## Edit, retry or ask another model
+
+When an answer misses, you don't have to start over.
+
+- **Edit** under your last question puts it back in the question box, with what it carried. Change it and send: it replaces that question and its answer. You can also press **↑** in an empty question box, or choose **Edit your last question** in Ctrl+K. **Esc** or **Cancel** stops editing and puts back what you were typing.
+- While you edit, the box lists what the answer changed in your workspace, such as a page it added to. Those changes stay when the answer goes, so press **Undo** on any you don't want before you send.
+- **Retry** under the last answer asks the same question again with the same model. The **▾** beside it (**Ask another model**) lists every model, to ask the question of another one instead, such as Codex after Claude. What the earlier answer changed stays, and a note under Retry says so: undo those changes first if the new answer should make them again.
+- The earlier answers stay. **‹** and **›** under the answer flip between them, with **1 of 2** and the model that gave each one. The answer you leave showing is the one the assistant reads when you ask a follow-up.
+
+![An answer asked of three models, showing 3 of 3 with Retry and Ask another model](/shots/assistant-retry.png)
+
+Only your last question can be edited, and only its answers asked again, so nothing later in the conversation was built on what they replace.
+
 ## Attach files, pictures and pages
 
 Show the assistant what you mean instead of describing it:

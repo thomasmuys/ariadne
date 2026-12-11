@@ -110,6 +110,8 @@ export interface MainViews {
   setConnected(connected: boolean): void;
   /** Lets every view catch up after a reconnect. */
   catchUp(): Promise<unknown>;
+  /** The palette's commands, for views that add their own. */
+  readonly commands: Pick<CommandRegistry, 'add'>;
 }
 
 /**
@@ -214,6 +216,7 @@ export function createMainViews(options: MainViewsOptions): MainViews {
 
   return {
     add,
+    commands: options.commands,
     show(name) {
       entries.find((entry) => entry.name === name)?.show();
     },

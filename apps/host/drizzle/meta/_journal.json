@@ -530,8 +530,15 @@
     {
       "idx": 75,
       "version": "6",
-      "when": 1797004202687,
-      "tag": "0075_new_tab_sites",
+      "when": 1797003999348,
+      "tag": "0075_answer_variants",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "6",
+      "when": 1797004599363,
+      "tag": "0076_new_tab_sites",
       "breakpoints": true
     }
   ]

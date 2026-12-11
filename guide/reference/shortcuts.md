@@ -154,18 +154,20 @@ These work in a page and in a task's description. See [Find and replace](/use/pa
 
 ## Agents, assistant and comments
 
-| Keys        | What it does                                                                     |
-| ----------- | -------------------------------------------------------------------------------- |
-| Ctrl+Enter  | Start a run, send a reply, post a comment, or start an improvement               |
-| Ctrl+F      | In Agent runs: [find runs](/use/agent-runs#find-runs)                            |
-| Enter       | Send to the assistant                                                            |
-| Shift+Enter | New line in the assistant                                                        |
-| Ctrl+U      | [Attach files](/use/assistant#attach-files-pictures-and-pages) to a question     |
-| @           | Attach a page, task or conversation to a question                                |
-| Esc         | Cancel a comment                                                                 |
-| N, P        | A run's changes: [next or previous file](/use/agent-runs#comment-on-the-changes) |
-| ↑ ↓         | A run's changes: pick a line; with Shift, more lines                             |
-| Enter or C  | A run's changes: comment on the lines picked                                     |
+| Keys        | What it does                                                                                        |
+| ----------- | --------------------------------------------------------------------------------------------------- |
+| Ctrl+Enter  | Start a run, send a reply, post a comment, or start an improvement                                  |
+| Ctrl+F      | In Agent runs: [find runs](/use/agent-runs#find-runs)                                               |
+| Enter       | Send to the assistant                                                                               |
+| Shift+Enter | New line in the assistant                                                                           |
+| Ctrl+U      | [Attach files](/use/assistant#attach-files-pictures-and-pages) to a question                        |
+| @           | Attach a page, task or conversation to a question                                                   |
+| ↑           | In an empty question box: [edit your last question](/use/assistant#edit-retry-or-ask-another-model) |
+| Esc         | Stop editing a question, and get back what you were typing                                          |
+| Esc         | Cancel a comment                                                                                    |
+| N, P        | A run's changes: [next or previous file](/use/agent-runs#comment-on-the-changes)                    |
+| ↑ ↓         | A run's changes: pick a line; with Shift, more lines                                                |
+| Enter or C  | A run's changes: comment on the lines picked                                                        |
 
 ## Tabs and lists
 

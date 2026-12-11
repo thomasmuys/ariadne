@@ -39,6 +39,9 @@ function setUp() {
     api: { call: () => Promise.reject(new Error('Not here')) },
     send: () => Promise.resolve(true),
     stop: () => {},
+    open: () => {},
+    undo: () => {},
+    undoing: new Set(),
     label: 'Ask',
     openConnection,
   });
