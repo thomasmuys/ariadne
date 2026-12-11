@@ -176,7 +176,7 @@ export function registerTaskTools(server: McpServer, tools: TaskTools): void {
     {
       title: 'Search tasks',
       description:
-        'Find tasks by key (T-12) or by words in their title, description or comments: every word must match a word or the start of one. Open tasks come first, then those whose title matches. Give a project to search only its tasks, and after or before to keep to tasks last changed in those days.',
+        'Find tasks by key (T-12) or by words in their title, description or comments: every word must match a word or the start of one. Open tasks come first, then those whose title matches; when those are few, tasks with the words inside longer words or with one typo follow. Give a project to search only its tasks, and after or before to keep to tasks last changed in those days.',
       inputSchema: SearchInput,
       annotations: { readOnlyHint: true },
     },

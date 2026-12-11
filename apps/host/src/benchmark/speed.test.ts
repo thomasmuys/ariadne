@@ -27,7 +27,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { queryRows } from '@ariadne/database';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openDatabase } from '../db/index.ts';
 import type { Embedder } from '../embeddings.ts';
 import { startHost, type RunningHost } from '../server.ts';
@@ -407,6 +407,26 @@ describe('host speed in a large workspace', () => {
     });
     expect(tasks.result).toHaveLength(limit);
     expect(tasks.ms).toBeLessThan(LIMIT_MS.search);
+  });
+
+  it('searches inside words and with a typo, once the index words are read', async () => {
+    const limit = 20;
+    // The first search starts reading the index's words in the background.
+    await app.call('pages.search', { query: 'oom', limit });
+    await vi.waitFor(async () => {
+      const found = answer<unknown[]>(
+        await app.call('pages.search', { query: 'oom', limit }),
+      );
+      expect(found).toHaveLength(limit);
+    });
+    for (const query of ['oom', 'rooom']) {
+      const pages = await timed<{ id: string }[]>('pages.search', {
+        query,
+        limit,
+      });
+      expect(pages.result).toHaveLength(limit);
+      expect(pages.ms).toBeLessThan(LIMIT_MS.search);
+    }
   });
 
   it('searches by meaning, a page of hits at a time', async () => {

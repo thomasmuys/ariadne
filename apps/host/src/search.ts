@@ -10,6 +10,8 @@ import * as Y from 'yjs';
 import { rowSearchTexts } from './databases/row-text.ts';
 import type { WorkspaceDb } from './db/index.ts';
 import { scopeTerms, type SearchScope } from './search-scope.ts';
+import { typedWords, widerQuery } from './search-terms/near-words.ts';
+import { TermList } from './search-terms/term-list.ts';
 
 /**
  * Bumped when the way page text is extracted changes, to rebuild bodies.
@@ -102,7 +104,7 @@ export function matchQuery(input: string): string | undefined {
  * syntax out of user input.
  */
 export function matchWords(input: string): string[] {
-  return (input.match(/[\p{L}\p{N}_]+/gu) ?? []).map((word) => `"${word}"*`);
+  return typedWords(input).map((word) => `"${word}"*`);
 }
 
 interface HitRow {
@@ -111,14 +113,48 @@ interface HitRow {
   snippet: string;
   /** The matches in a row's property text, when its body has none. */
   values?: string;
+  /** The title with its matches marked. */
+  marked?: string;
+}
+
+/** A hit as search returns it, from what the query read. */
+function toHit(row: HitRow): PageSearchHit {
+  return {
+    id: row.id,
+    title: row.title,
+    // A row found by a property shows the property's words.
+    snippet:
+      !row.snippet.includes(MATCH_START) && row.values?.includes(MATCH_START)
+        ? row.values
+        : row.snippet,
+    ...(row.marked?.includes(MATCH_START) ? { titleMatch: row.marked } : {}),
+  };
+}
+
+/**
+ * `exact` hits first, then `wider` ones they don't hold, up to `limit`:
+ * words as typed rank before near words.
+ */
+export function rankedAfter<T extends { id: string }>(
+  exact: T[],
+  wider: T[],
+  limit: number,
+): T[] {
+  const found = new Set(exact.map((hit) => hit.id));
+  return [...exact, ...wider.filter((hit) => !found.has(hit.id))].slice(
+    0,
+    limit,
+  );
 }
 
 /** Full-text search over page titles and text, kept in the `page_search` table. */
 export class PageSearch {
   #db: WorkspaceDb;
+  #terms: TermList;
 
   constructor(db: WorkspaceDb) {
     this.#db = db;
+    this.#terms = new TermList(db, 'page_search');
     this.#rebuildBodiesIfStale();
   }
 
@@ -145,17 +181,16 @@ export class PageSearch {
 
   /**
    * Pages matching `input`, best first, kept to `scope`'s project and
-   * span. With no words, the most recently changed pages in scope.
+   * span: pages with every word as typed (or the start of a word), then,
+   * when those are fewer than `scope.limit`, pages with the words inside
+   * other words or with one typo (`nearTerms`). With no words, the most
+   * recently changed pages in scope.
    */
   search(input: string, scope: SearchScope): PageSearchHit[] {
-    const sqlite = this.#db.$client;
-    const inScope = scopeTerms(scope, {
-      project: 'project_id',
-      changed: 'updated_at',
-    });
     // Pages in the trash are not found: both queries read `live_pages`.
     if (!input.trim()) {
-      return sqlite
+      const inScope = this.#inScope(scope);
+      return this.#db.$client
         .prepare(
           `SELECT id, title, '' AS snippet FROM live_pages
            WHERE 1 = 1 ${inScope.sql}
@@ -165,12 +200,29 @@ export class PageSearch {
     }
     const query = matchQuery(input);
     if (!query) return [];
+    const exact = this.#matching(query, scope, scope.limit);
+    if (exact.length >= scope.limit) return exact;
+    const wider = widerQuery(input, this.#terms.current());
+    if (!wider) return exact;
+    // The wider query finds the exact hits too, wherever they rank.
+    const more = this.#matching(wider, scope, scope.limit + exact.length);
+    return rankedAfter(exact, more, scope.limit);
+  }
+
+  #inScope(scope: SearchScope) {
+    return scopeTerms(scope, { project: 'project_id', changed: 'updated_at' });
+  }
+
+  /** Up to `limit` pages matching the FTS5 `query`, best first. */
+  #matching(query: string, scope: SearchScope, limit: number) {
+    const inScope = this.#inScope(scope);
     // Title matches count ten times as much as body or property matches.
-    const rows = sqlite
+    const rows = this.#db.$client
       .prepare(
         `SELECT page_id AS id, title,
            snippet(page_search, 2, ?, ?, '…', 12) AS snippet,
-           snippet(page_search, 3, ?, ?, '…', 12) AS "values"
+           snippet(page_search, 3, ?, ?, '…', 12) AS "values",
+           highlight(page_search, 1, ?, ?) AS marked
          FROM page_search
          WHERE page_search MATCH ?
            AND page_id IN (SELECT id FROM live_pages WHERE 1 = 1 ${inScope.sql})
@@ -178,23 +230,14 @@ export class PageSearch {
          LIMIT ?`,
       )
       .all(
-        MATCH_START,
-        MATCH_END,
-        MATCH_START,
-        MATCH_END,
+        ...[MATCH_START, MATCH_END],
+        ...[MATCH_START, MATCH_END],
+        ...[MATCH_START, MATCH_END],
         query,
         ...inScope.args,
-        scope.limit,
+        limit,
       ) as HitRow[];
-    return rows.map((row) => ({
-      id: row.id,
-      title: row.title,
-      // A row found by a property shows the property's words.
-      snippet:
-        !row.snippet.includes(MATCH_START) && row.values?.includes(MATCH_START)
-          ? row.values
-          : row.snippet,
-    }));
+    return rows.map(toHit);
   }
 
   /** Re-extracts every page's text after an upgrade changed how it is done. */

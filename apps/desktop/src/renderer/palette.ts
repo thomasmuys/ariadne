@@ -35,6 +35,8 @@ export interface PaletteHit {
   kind: 'page' | 'task' | 'command' | 'site' | 'mail' | 'chat' | 'run' | 'file';
   id: string;
   title: string;
+  /** The title with its matched words marked by the host, when any matched. */
+  titleMatch?: string;
   /** Matched text with markers from the host, for pages. */
   snippet: string;
   /** The task's key, such as `T-3`. */
@@ -101,15 +103,17 @@ export const mailHit = (hit: MailSearchHit): PaletteHit => {
   };
 };
 
-export const pageHit = (hit: PageSearchHit): PaletteHit => ({
+export const pageHit = ({ titleMatch, ...hit }: PageSearchHit): PaletteHit => ({
   kind: 'page',
   ...hit,
+  ...(titleMatch ? { titleMatch } : {}),
 });
 
 const taskHit = (task: TaskSearchHit): PaletteHit => ({
   kind: 'task',
   id: task.id,
   title: task.title,
+  ...(task.titleMatch ? { titleMatch: task.titleMatch } : {}),
   snippet: '',
   key: task.key,
 });

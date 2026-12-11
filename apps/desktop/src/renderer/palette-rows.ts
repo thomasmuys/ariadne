@@ -32,6 +32,19 @@ export function snippetParts(snippet: string): SnippetPart[] {
   return parts;
 }
 
+/** Puts `marked`'s text into `into`, each matched word in a `<mark>`. */
+function appendMarked(into: HTMLElement, marked: string): void {
+  for (const part of snippetParts(marked)) {
+    if (part.match) {
+      const mark = document.createElement('mark');
+      mark.textContent = part.text;
+      into.append(mark);
+    } else {
+      into.append(part.text);
+    }
+  }
+}
+
 /** One result row, the `index`th; pressing it chooses that hit. */
 export function hitItem(
   hit: PaletteHit,
@@ -56,7 +69,8 @@ export function hitItem(
   }
   const title = document.createElement('span');
   title.className = 'hit-title';
-  title.textContent = hit.title || 'Untitled';
+  if (hit.titleMatch) appendMarked(title, hit.titleMatch);
+  else title.textContent = hit.title || 'Untitled';
   if (hit.kind === 'page') prependIcon(title, pageIcon(hit.id));
   item.append(title);
   if (hit.shortcut) {
@@ -82,15 +96,7 @@ export function hitItem(
   if (hit.snippet) {
     const snippet = document.createElement('span');
     snippet.className = 'hit-snippet';
-    for (const part of snippetParts(hit.snippet)) {
-      if (part.match) {
-        const mark = document.createElement('mark');
-        mark.textContent = part.text;
-        snippet.append(mark);
-      } else {
-        snippet.append(part.text);
-      }
-    }
+    appendMarked(snippet, hit.snippet);
     item.append(snippet);
   }
   // mousedown, so the input keeps focus until the page opens.
