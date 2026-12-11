@@ -55,6 +55,8 @@ export interface DownloadServiceOptions {
   /** Opens a file in its app; resolves to an error message or ''. */
   openPath(path: string): Promise<string>;
   showItemInFolder(path: string): void;
+  /** Writes a file the app made (a page saved as PDF); throws when it can't. */
+  writeFile(path: string, data: Uint8Array): Promise<void>;
   /** Sends the list to every window. */
   broadcast(state: DownloadsState): void;
   newId(): string;
@@ -62,7 +64,8 @@ export interface DownloadServiceOptions {
 
 interface Entry {
   download: Download;
-  item: DownloadItemLike;
+  /** The page's download; none for a file the app writes itself. */
+  item?: DownloadItemLike | undefined;
   path: string;
 }
 
@@ -103,37 +106,9 @@ export class DownloadService {
    * Must run before that event returns: the path is set synchronously.
    */
   start(item: DownloadItemLike): void {
-    const { folder } = this.#options.folder();
-    const name = safeFileName(item.getFilename());
-    const entry: Entry = {
-      item,
-      path: '',
-      download: {
-        id: this.#options.newId(),
-        name,
-        status: 'progressing',
-        received: 0,
-        total: Math.max(0, item.getTotalBytes()),
-        canOpen: !isRunnable(name),
-      },
-    };
-    try {
-      this.#options.prepareFolder(folder);
-    } catch {
-      item.cancel();
-      this.#add(entry);
-      this.#finish(entry, 'failed', this.#unreachable(folder));
-      return;
-    }
-    const free = freeFileName(name, (candidate) => {
-      const path = join(folder, candidate);
-      return this.#pending.has(path) || this.#options.exists(path);
-    });
-    entry.path = join(folder, free);
-    entry.download.name = free;
-    entry.download.canOpen = !isRunnable(free);
+    const entry = this.#place(item.getFilename(), item.getTotalBytes(), item);
+    if (!entry) return;
     item.setSavePath(entry.path);
-    this.#pending.add(entry.path);
     item.on('updated', (_event, state) => {
       entry.download.received = item.getReceivedBytes();
       entry.download.total = Math.max(0, item.getTotalBytes());
@@ -150,7 +125,73 @@ export class DownloadService {
       } else if (state === 'cancelled') this.#finish(entry, 'cancelled');
       else this.#finish(entry, 'failed', STOPPED);
     });
+  }
+
+  /**
+   * Saves a file the app makes (a page printed to PDF) to the downloads
+   * folder, listed like a download while `make` runs. Cancel while it is
+   * being made leaves no file. Resolves once it is saved or failed.
+   */
+  async save(name: string, make: () => Promise<Uint8Array>): Promise<void> {
+    const entry = this.#place(name, 0);
+    if (!entry) return;
+    try {
+      const data = await make();
+      if (entry.download.status !== 'progressing') return;
+      await this.#options.writeFile(entry.path, data);
+      entry.download.received = data.byteLength;
+      entry.download.total = data.byteLength;
+      // Cancelled while writing: the file is there, so it counts as saved.
+      this.#finish(entry, 'done');
+    } catch {
+      if (entry.download.status !== 'progressing') return;
+      this.#finish(entry, 'failed', `Could not save ${entry.download.name}.`);
+    } finally {
+      this.#pending.delete(entry.path);
+    }
+  }
+
+  /**
+   * Lists a new file under a free name in the downloads folder; undefined
+   * when the folder can't be made, which the list shows as failed.
+   */
+  #place(
+    suggested: string,
+    total: number,
+    item?: DownloadItemLike,
+  ): Entry | undefined {
+    const { folder } = this.#options.folder();
+    const name = safeFileName(suggested);
+    const entry: Entry = {
+      item,
+      path: '',
+      download: {
+        id: this.#options.newId(),
+        name,
+        status: 'progressing',
+        received: 0,
+        total: Math.max(0, total),
+        canOpen: !isRunnable(name),
+      },
+    };
+    try {
+      this.#options.prepareFolder(folder);
+    } catch {
+      item?.cancel();
+      this.#add(entry);
+      this.#finish(entry, 'failed', this.#unreachable(folder));
+      return undefined;
+    }
+    const free = freeFileName(name, (candidate) => {
+      const path = join(folder, candidate);
+      return this.#pending.has(path) || this.#options.exists(path);
+    });
+    entry.path = join(folder, free);
+    entry.download.name = free;
+    entry.download.canOpen = !isRunnable(free);
+    this.#pending.add(entry.path);
     this.#add(entry);
+    return entry;
   }
 
   async act(action: DownloadAction): Promise<void> {
@@ -180,17 +221,11 @@ export class DownloadService {
     );
     if (!entry) throw new Error('That download is no longer in the list.');
     if (action.type === 'resume') {
-      if (entry.download.status !== 'paused') return;
-      if (!entry.item.canResume()) {
-        throw new Error(
-          `${entry.download.name} can't resume. Start it again from the page.`,
-        );
-      }
-      entry.item.resume();
+      this.#resume(entry);
       return;
     }
     if (action.type === 'cancel' || action.type === 'remove') {
-      if (isActive(entry.download)) entry.item.cancel();
+      this.#cancel(entry);
       if (action.type === 'remove') {
         this.#entries = this.#entries.filter((other) => other !== entry);
         this.#send();
@@ -198,6 +233,23 @@ export class DownloadService {
       return;
     }
     await this.#openOrShow(entry, action.type);
+  }
+
+  #resume(entry: Entry): void {
+    if (entry.download.status !== 'paused') return;
+    if (!entry.item?.canResume()) {
+      throw new Error(
+        `${entry.download.name} can't resume. Start it again from the page.`,
+      );
+    }
+    entry.item.resume();
+  }
+
+  /** Stops a file on its way; one the app is making is never written. */
+  #cancel(entry: Entry): void {
+    if (!isActive(entry.download)) return;
+    if (entry.item) entry.item.cancel();
+    else this.#finish(entry, 'cancelled');
   }
 
   /** Stops sending; the app is quitting. */

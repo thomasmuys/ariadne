@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { writeFile } from 'node:fs/promises';
 import {
   app,
   BrowserWindow,
@@ -30,6 +31,7 @@ import {
 } from './channels.ts';
 import { DownloadFolderStore } from './download-folder.ts';
 import { DownloadService } from './download-service.ts';
+import { savePageAsPdf, type SaveFile } from './tab-print.ts';
 import { parseDownloadAction } from './downloads.ts';
 import { serveAgents, type AgentWindows } from './agent-tabs.ts';
 import { parseBrowserAction, parseClipRequest } from './browser-state.ts';
@@ -148,6 +150,7 @@ export function setUpBrowserTabs(
           console.warn('Could not copy to the clipboard', error);
         });
       },
+      savePdf: pdfSaver(findTab, downloads),
       zoom: zoomStore(),
       agentProfile: () => profiles().agentProfile(),
       pins: pinStore((profile) => profiles().check(profile)),
@@ -248,6 +251,23 @@ function pinStore(check: (profile: string) => void): PinStore {
   };
 }
 
+/**
+ * Saves a tab's page as a PDF in the downloads folder, on the paper the
+ * computer's country uses. Agents' tabs may not download, a PDF included.
+ */
+function pdfSaver(
+  findTab: (contents: WebContents) => FoundTab | undefined,
+  downloads: () => DownloadService,
+): (page: WebContents) => void {
+  return (page) => {
+    if (findTab(page)?.tab.byAgent !== false) return;
+    const save: SaveFile = (...file) => downloads().save(...file);
+    savePageAsPdf(page, save, app.getLocaleCountryCode()).catch(
+      (error: unknown) => console.warn('Could not save the PDF', error),
+    );
+  };
+}
+
 /** Adds a page to history; while the host is away, history misses it. */
 function recordVisit(
   client: HostClient,
@@ -294,6 +314,7 @@ function setUpDownloads(windows: AppWindows): () => DownloadService {
       exists: (path) => existsSync(path),
       openPath: (path) => shell.openPath(path),
       showItemInFolder: (path) => shell.showItemInFolder(path),
+      writeFile: (path, data) => writeFile(path, data, { flag: 'wx' }),
       broadcast: (state) => windows.send(DOWNLOADS_CHANNEL, state),
       newId: () => `d-${randomBytes(6).toString('hex')}`,
     });

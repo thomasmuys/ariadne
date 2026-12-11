@@ -68,6 +68,8 @@ export interface WindowTabsOptions {
   ): void;
   /** Puts text on the clipboard. */
   copyText(text: string): void;
+  /** Saves a page as a PDF in the downloads folder (`tab-print.ts`). */
+  savePdf?(contents: WebContents): void;
   /** How far each site is zoomed, shared by every window. */
   zoom: SiteZoom;
   /**
@@ -255,10 +257,8 @@ export class WindowTabs {
 
   /** Closes every tab in a profile, which is being deleted. */
   closeProfile(profile: string): void {
-    const ids = this.#list
-      .state()
-      .tabs.filter((tab) => tab.profile === profile)
-      .map((tab) => tab.id);
+    const { tabs } = this.#list.state();
+    const ids = tabs.filter((t) => t.profile === profile).map((t) => t.id);
     this.#closed.dropProfile(profile);
     if (ids.length === 0) return;
     for (const id of ids) this.#close(id);
@@ -350,8 +350,9 @@ export class WindowTabs {
     if (focus && id === this.#list.activeId) this.#focusOnShow = id;
   }
 
-  #onTab(type: 'back' | 'forward' | 'reload' | 'stop', id: string): void {
-    this.#pages.get(id)?.go(type);
+  #onTab(type: 'back' | 'forward' | 'reload' | 'stop' | 'print', id: string) {
+    if (type === 'print') this.#pageOf(id)?.run({ type });
+    else this.#pages.get(id)?.go(type);
   }
 
   /** Closes a tab the user closed, keeping it to reopen. */
@@ -464,7 +465,7 @@ export class WindowTabs {
     if (action.type === 'open-tab') {
       this.#openBeside(id, action.url, action.background);
     } else if (action.type === 'copy-text') this.#options.copyText(action.text);
-    else if (action.type === 'go') page.go(action.step);
+    else if (action.type === 'save-pdf') this.#options.savePdf?.(page.contents);
     else page.run(action);
     this.#sync();
   }
