@@ -21,13 +21,15 @@ Show the assistant what you mean instead of describing it:
 - **Attach** under the question box (**Ctrl+U**) picks files from your computer. You can also drop files on the question box, or paste a screenshot into it.
 - Type **@** and a few words to attach a page, task or conversation. **↑** and **↓** move through the matches, **Enter** or **Tab** attaches one and **Esc** closes the list.
 
+![A question with a picture, a PDF, a text file and a page attached](/shots/assistant-attachments.png)
+
 Each attachment shows as a chip above the question box until you send. Its **×** removes it, and so does **Backspace** in an empty box; **Undo** next to "Removed …" puts it back. **Send** waits while a file is still uploading.
 
 - **Pictures** (PNG, JPEG, GIF, WebP) go to models that can see them: Claude, Codex and Gemini CLI. With another model, the chip says **Left out: this model can't see pictures**, and the rest of the question still goes. Large pictures are scaled down first.
 - **PDFs** (up to 25 MB) and **text files** such as Markdown, CSV, JSON or code (up to 1 MB) are read as text. A very long one is cut, and the assistant is told so. A scanned PDF with no text, or one locked with a password, says **Left out: it could not be read** under your question.
 - **Pages, tasks and conversations** go as they read when you send, and their chips link to them.
 
-A question can carry up to 10 attachments. They stay with it in the conversation: click a file to open it with its app. Later questions in the same conversation send the earlier files and pictures again, so you can ask follow-ups about them. Attached files are kept with your workspace and go into [backups](/use/backups).
+A question can carry up to 10 attachments, with pictures adding up to 15 MB. They stay with it in the conversation: click a file to open it with its app. Later questions in the same conversation send the earlier files and pictures again, so you can ask follow-ups about them. Attached files are kept with your workspace and go into [backups](/use/backups).
 
 ## Models
 

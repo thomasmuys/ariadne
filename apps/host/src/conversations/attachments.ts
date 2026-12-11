@@ -3,6 +3,7 @@ import {
   MAX_ATTACHMENT_TEXT_CHARS,
   MAX_PDF_BYTES,
   MAX_PICTURE_BYTES,
+  MAX_QUESTION_PICTURE_BYTES,
   MAX_TEXT_FILE_BYTES,
   seesPictures,
   sizeLabel,
@@ -114,6 +115,16 @@ export function attach(
     seen.add(key);
     attached.push(attachOne(sources, input, ai));
   }
+  const pictureBytes = attached.reduce(
+    (sum, { attachment: a }) =>
+      sum + (a.kind === 'file' && a.type === 'picture' ? a.size : 0),
+    0,
+  );
+  if (pictureBytes > MAX_QUESTION_PICTURE_BYTES)
+    throw new RpcError(
+      'bad_request',
+      `The pictures add up to ${sizeLabel(pictureBytes)}; one question can carry up to ${sizeLabel(MAX_QUESTION_PICTURE_BYTES)}. Remove some and send again.`,
+    );
   return attached;
 }
 

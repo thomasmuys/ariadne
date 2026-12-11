@@ -22,6 +22,12 @@ export const MAX_ATTACHMENT_NAME_CHARS = 255;
  */
 export const MAX_PICTURE_BYTES = 3_750_000;
 
+/**
+ * Most bytes of pictures one question carries: with the text, the request
+ * a model gets stays under the 32 MB its makers take.
+ */
+export const MAX_QUESTION_PICTURE_BYTES = 15_000_000;
+
 /** Longest side, in pixels, the app scales a picture down to. */
 export const MAX_PICTURE_SIDE = 2048;
 

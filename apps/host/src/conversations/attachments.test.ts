@@ -271,6 +271,13 @@ describe('attachments', () => {
     expect(send([{ kind: 'file', id: store(big), name: 'huge.png' }])).toThrow(
       'huge.png is too large',
     );
+    const pictures = [1, 2, 3, 4, 5].map((n) => {
+      const bytes = new Uint8Array(3_500_000);
+      bytes.set(PNG);
+      bytes[100] = n;
+      return { kind: 'file' as const, id: store(bytes), name: `${n}.png` };
+    });
+    expect(send(pictures)).toThrow('one question can carry up to');
     expect(service.list()).toEqual([]);
   });
 

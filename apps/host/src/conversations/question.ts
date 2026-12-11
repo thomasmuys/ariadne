@@ -1,5 +1,6 @@
 import {
   MAX_ATTACHMENT_TEXT_CHARS,
+  MAX_QUESTION_PICTURE_BYTES,
   seesPictures,
   type AssistantChoice,
   type ConversationMessage,
@@ -15,7 +16,11 @@ import {
   MAX_PICTURES,
   type PromptAttachment,
 } from './attachment-prompt.ts';
-import { earlierFiles, keepFileText } from './attachment-rows.ts';
+import {
+  earlierFiles,
+  keepFileText,
+  type EarlierFile,
+} from './attachment-rows.ts';
 import {
   fileText,
   pictureOf,
@@ -124,21 +129,39 @@ export async function askingFor(
     }
   }
   const earlier = earlierFiles(db, conversationId, question.id);
-  const sentAgain = new Set<string>();
-  if (seesPictures(ai))
-    for (const file of earlier) {
-      if (file.type !== 'picture' || pictures.length >= MAX_PICTURES) continue;
-      const picture = pictureOf(files, file.id);
-      if (!picture) continue;
-      pictures.push(picture);
-      sentAgain.add(`${file.messageId}:${file.id}`);
-    }
+  const sentAgain = seesPictures(ai)
+    ? sendAgain(files, earlier, pictures)
+    : new Set<string>();
   const block = attachmentBlock(items, earlier, sentAgain);
   return {
     prompt: promptFor(history, question.text, page, block),
     pictures,
     changed,
   };
+}
+
+/**
+ * Adds to `pictures` those earlier questions carried, newest first, while
+ * they fit; answers with the ones added, as `messageId:fileId`.
+ */
+function sendAgain(
+  files: QuestionSources['files'],
+  earlier: readonly EarlierFile[],
+  pictures: Picture[],
+): Set<string> {
+  const added = new Set<string>();
+  // Base64 takes 4 characters for 3 bytes.
+  let room = (MAX_QUESTION_PICTURE_BYTES / 3) * 4;
+  for (const picture of pictures) room -= picture.data.length;
+  for (const file of earlier) {
+    if (file.type !== 'picture' || pictures.length >= MAX_PICTURES) continue;
+    const picture = pictureOf(files, file.id);
+    if (!picture || picture.data.length > room) continue;
+    room -= picture.data.length;
+    pictures.push(picture);
+    added.add(`${file.messageId}:${file.id}`);
+  }
+  return added;
 }
 
 /** A conversation's messages as text, its latest part when long. */

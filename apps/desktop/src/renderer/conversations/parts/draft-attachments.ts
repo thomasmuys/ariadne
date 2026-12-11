@@ -20,7 +20,8 @@ interface DraftFile {
   key: string;
   kind: 'file';
   name: string;
-  type: AttachedFileType;
+  /** Undefined for a kind of file Ariadne can't read. */
+  type: AttachedFileType | undefined;
   /** Set once the host stored it. */
   id?: string | undefined;
   /** Why it can't go along, in words for the user. */
@@ -116,8 +117,9 @@ export function createDraftAttachments({
       if (!room()) break;
       const draft = fileDraft(file, `a${++made}`);
       drafts.push(draft);
-      if (!draft.error)
-        void upload(api, draft, file).then(() => {
+      const { type } = draft;
+      if (type && !draft.error)
+        void upload(api, draft, type, file).then(() => {
           if (drafts.includes(draft)) changed();
         });
     }
@@ -211,6 +213,7 @@ function nameOf(draft: Draft): string {
 
 function kindWord(draft: Draft): string {
   if (draft.kind !== 'file') return ITEM_WORDS[draft.kind];
+  if (!draft.type) return 'File';
   return { picture: 'Picture', pdf: 'PDF', text: 'Text' }[draft.type];
 }
 
@@ -282,7 +285,7 @@ function fileDraft(file: File, key: string): DraftFile {
     key,
     kind: 'file',
     name: file.name || (type === 'picture' ? 'Pasted picture' : 'File'),
-    type: type ?? 'text',
+    type,
     ...(type ? {} : { error: UNREADABLE_FILE_TEXT }),
     ...(type === 'picture' && typeof URL.createObjectURL === 'function'
       ? { preview: URL.createObjectURL(file) }
@@ -297,11 +300,12 @@ function fileDraft(file: File, key: string): DraftFile {
 async function upload(
   api: Pick<AriadneBridge, 'call'>,
   draft: DraftFile,
+  type: AttachedFileType,
   file: File,
 ): Promise<void> {
   try {
-    const shrunk = draft.type === 'picture' ? await shrinkPicture(file) : file;
-    const most = maxAttachmentBytes(draft.type);
+    const shrunk = type === 'picture' ? await shrinkPicture(file) : file;
+    const most = maxAttachmentBytes(type);
     if (shrunk.size > most)
       throw new Error(`Too large: up to ${sizeLabel(most)}.`);
     const stored = await uploadFile(api, shrunk);

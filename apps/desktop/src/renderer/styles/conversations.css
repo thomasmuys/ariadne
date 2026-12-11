@@ -323,6 +323,13 @@ button.chat-item[aria-current='true'] {
   white-space: nowrap;
 }
 
+/* A sent file's name opens it: a quiet button that keeps the chip's height. */
+.chat-attachment button.chat-attachment-name {
+  height: 24px;
+  min-height: 0;
+  padding: 0 var(--space-1);
+}
+
 .chat-attachment-note {
   color: var(--text-2);
   font-size: var(--text-xs);
