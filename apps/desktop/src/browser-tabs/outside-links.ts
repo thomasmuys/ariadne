@@ -1,4 +1,5 @@
 import { app, type BrowserWindow } from 'electron';
+import { isWebUrl } from '../web-links.ts';
 import { MAX_ADDRESS_LENGTH } from './browser-state.ts';
 import { SHOW_BROWSER_CHANNEL } from './channels.ts';
 import type { WindowTabs } from './window-tabs.ts';
@@ -23,14 +24,7 @@ export function linksFromArgs(args: readonly string[]): string[] {
     if (!/^https?:\/\//i.test(arg) || arg.length > MAX_ADDRESS_LENGTH) {
       continue;
     }
-    try {
-      const url = new URL(arg);
-      if (url.protocol === 'https:' || url.protocol === 'http:') {
-        links.push(url.href);
-      }
-    } catch {
-      // Not a URL after all.
-    }
+    if (isWebUrl(arg)) links.push(new URL(arg).href);
   }
   return links;
 }
@@ -53,7 +47,7 @@ export function outsideLinkOpener(
   tabsOf: (window: BrowserWindow) => WindowTabs,
 ): (links: readonly string[]) => void {
   return (links) => {
-    if (links.length === 0 || !app.isReady()) return;
+    if (links.length === 0) return;
     const window = windows.focusedOrFirst() ?? windows.create();
     let opened = false;
     for (const link of links) {
@@ -76,18 +70,27 @@ export function outsideLinkOpener(
 /**
  * Asks the window to show its browser, once its page can hear it: a window
  * made for the link is still loading, and a message sent before its page
- * listens is lost.
+ * listens is lost. A page that fails to load drops the ask with it.
  */
 function showBrowser(window: BrowserWindow): void {
   const contents = window.webContents;
+  if (!contents.isLoadingMainFrame() && contents.getURL() !== '') {
+    contents.send(SHOW_BROWSER_CHANNEL);
+    return;
+  }
   const send = () => {
+    contents.off('did-fail-load', drop);
     if (!contents.isDestroyed()) contents.send(SHOW_BROWSER_CHANNEL);
   };
-  if (contents.isLoadingMainFrame() || contents.getURL() === '') {
-    contents.once('did-finish-load', send);
-  } else {
-    send();
-  }
+  const drop = (
+    ...[, , , , mainFrame]: [unknown, number, string, string, boolean]
+  ) => {
+    if (!mainFrame) return;
+    contents.off('did-finish-load', send);
+    contents.off('did-fail-load', drop);
+  };
+  contents.once('did-finish-load', send);
+  contents.on('did-fail-load', drop);
 }
 
 /**

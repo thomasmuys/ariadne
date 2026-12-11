@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({ app: {}, shell: {} }));
 
-const { regValue, windowsDefaultBrowser, URL_PROG_ID } =
+const { regValues, windowsDefaultBrowser, URL_PROG_ID } =
   await import('./default-browser.ts');
 
 /** `reg query` output as reg.exe prints it. */
@@ -12,23 +12,39 @@ const query = (key: string, name: string, value: string) =>
 const CHOICE =
   'HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https';
 
-/** A stand-in reg.exe that knows `values`, keyed by key path. */
+/**
+ * A stand-in reg.exe that knows `values` (ProgIds keyed by key path, and
+ * RegisteredApplications); `/s` lists every key under the one asked.
+ */
 function reg(values: Record<string, string>) {
   return (args: string[]) => {
-    const [, key = '', , name = ''] = args;
-    const value = values[key];
+    const [, asked = ''] = args;
+    const found = Object.entries(values).filter(
+      ([key]) =>
+        key === asked || (args.includes('/s') && key.startsWith(`${asked}\\`)),
+    );
+    if (found.length === 0) return Promise.resolve(undefined);
     return Promise.resolve(
-      value === undefined ? undefined : query(key, name, value),
+      found
+        .map(([key, value]) =>
+          query(key.replace(/^HKCU/, 'HKEY_CURRENT_USER'), 'ProgId', value),
+        )
+        .join(''),
     );
   };
 }
 
 describe('reading reg.exe', () => {
-  it('finds a value by name, whatever its case', () => {
-    const output = query('HKCU\\X', 'ProgId', 'AriadneURL');
-    expect(regValue(output, 'progid')).toBe('AriadneURL');
-    expect(regValue(output, 'Hash')).toBeUndefined();
-    expect(regValue('ERROR: nothing', 'ProgId')).toBeUndefined();
+  it('finds a value by name under each key, whatever its case', () => {
+    const output =
+      query('HKEY_CURRENT_USER\\A', 'ProgId', 'AriadneURL') +
+      query('HKEY_CURRENT_USER\\B', 'ProgId', 'MSEdgeHTM');
+    expect([...regValues(output, 'progid')]).toEqual([
+      ['HKEY_CURRENT_USER\\A', 'AriadneURL'],
+      ['HKEY_CURRENT_USER\\B', 'MSEdgeHTM'],
+    ]);
+    expect(regValues(output, 'Hash').size).toBe(0);
+    expect(regValues('ERROR: nothing', 'ProgId').size).toBe(0);
   });
 });
 
@@ -52,6 +68,18 @@ describe('whether Ariadne is the default browser on Windows', () => {
     ).resolves.toBe('other');
     // Never chosen: Windows' own default, Edge.
     await expect(windowsDefaultBrowser(reg(registered))).resolves.toBe('other');
+  });
+
+  it('finds a ProgId one level under UserChoiceLatest', async () => {
+    await expect(
+      windowsDefaultBrowser(
+        reg({
+          ...registered,
+          [`${CHOICE}\\UserChoiceLatest\\ProgId`]: URL_PROG_ID,
+          [`${CHOICE}\\UserChoice`]: 'MSEdgeHTM',
+        }),
+      ),
+    ).resolves.toBe('default');
   });
 
   it('prefers Windows 11’s UserChoiceLatest', async () => {

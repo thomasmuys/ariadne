@@ -67,6 +67,8 @@ function fakeWindow({ loading = false, minimized = false } = {}) {
       getURL: () => (loading ? '' : 'file:///index.html'),
       send: (channel: string) => sent.push(channel),
       once: (_name: string, listener: () => void) => (onLoad = listener),
+      on: () => undefined,
+      off: () => undefined,
     },
   } as unknown as BrowserWindow;
   return { window, calls, sent, load: () => onLoad?.() };

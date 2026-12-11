@@ -70,6 +70,7 @@ export function mountDefaultBrowserSetting(
     api.getDefaultBrowser().then(
       (state) => {
         if (seq !== asked) return;
+        message.hidden = true;
         part.hidden = state === 'unsupported';
         if (state === 'unsupported') return;
         status.textContent = STATUS[state];
@@ -78,6 +79,9 @@ export function mountDefaultBrowserSetting(
       },
       (error: unknown) => {
         if (seq !== asked) return;
+        part.hidden = false;
+        actions.hidden = true;
+        status.textContent = '';
         message.textContent = errorText(error);
         message.hidden = false;
       },
