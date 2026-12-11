@@ -16,7 +16,7 @@ From anywhere, press **Ctrl+K**, type **upcoming** and choose **Open Upcoming**.
 
 ## Plan your week
 
-- Drag a task onto another day to change its due date. Drop it on a week under **Later** to make it due that Monday, or on another task to give it the same day.
+- Drag a task onto another day to change its due date. Drop it on a week under **Later** to make it due on that week's first day, or on another task to give it the same day.
 - With the keyboard, press **Alt+←** or **Alt+→** on a task to move it a day, or **Alt+↑** or **Alt+↓** for a week. An overdue task moves from today.
 - After a move, **Undo** in the message at the bottom puts the task back.
 - Tick a task's box to finish it. It stays in place, crossed out, so you can tick it back.

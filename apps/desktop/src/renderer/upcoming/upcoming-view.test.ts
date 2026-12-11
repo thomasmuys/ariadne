@@ -135,6 +135,7 @@ function setup({
     tasks: () => list,
     setReady: (value: boolean) => (tasksReady = value),
     setProject: (value: string | undefined) => (shownProject = value),
+    setTasks: (next: Task[]) => (list = next),
   };
 }
 
@@ -346,5 +347,59 @@ describe('Upcoming view', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('redraws when tasks change elsewhere', async () => {
+    const page = setup({ tasks: [due('Demo', '2026-12-12')] });
+    page.view.show();
+    await flush();
+    page.setTasks([...page.tasks(), due('From an agent', '2026-12-13')]);
+    page.view.dataChanged!();
+    expect(page.texts('.upcoming-task-title')).toEqual([
+      'Demo',
+      'From an agent',
+    ]);
+  });
+
+  it('starts the first later week after the seven days, and takes drops there', async () => {
+    const page = setup({
+      tasks: [due('Weekend', '2026-12-19'), due('Demo', '2026-12-12')],
+    });
+    page.view.show();
+    await flush();
+    const week = [
+      ...page.root.querySelectorAll<HTMLElement>('.upcoming-head'),
+    ].find((head) => head.dataset.level === '3')!;
+    expect(week.dataset.dropDay).toBe('2026-12-18');
+    page.row('Demo').dispatchEvent(new Event('dragstart', { bubbles: true }));
+    week.dispatchEvent(
+      new Event('dragover', { bubbles: true, cancelable: true }),
+    );
+    week.dispatchEvent(new Event('drop', { bubbles: true, cancelable: true }));
+    await flush();
+    expect(page.call).toHaveBeenCalledWith('tasks.setFields', {
+      id: page.tasks()[1]!.id,
+      dueDate: '2026-12-18',
+    });
+  });
+
+  it('keeps focus on a task moved a week on, into Later', async () => {
+    const page = setup({ tasks: [due('Demo', '2026-12-12')] });
+    page.view.show();
+    await flush();
+    const open = page.row('Demo').querySelector<HTMLElement>('.upcoming-open')!;
+    open.focus();
+    open.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowDown',
+        altKey: true,
+        bubbles: true,
+      }),
+    );
+    await flush();
+    expect(page.row('Demo').dataset.part).toBe('later');
+    expect(document.activeElement?.closest('.upcoming-task')).toBe(
+      page.row('Demo'),
+    );
   });
 });

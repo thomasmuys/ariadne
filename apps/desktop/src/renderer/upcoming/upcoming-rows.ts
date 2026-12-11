@@ -11,7 +11,7 @@ export interface HeadRow {
   part: UpcomingPart;
   /** 2 for Overdue, each day and Later; 3 for a week under Later. */
   level: 2 | 3;
-  /** The day, or the week's Monday; Overdue has none. */
+  /** The day, or the week's first day shown; Overdue has none. */
   day: string | undefined;
   title: string;
   /** The date beside a day's name, or how many tasks a part holds. */
@@ -70,9 +70,9 @@ export function dayTitle(day: string, today: string): string {
   return weekday.format(noon(day));
 }
 
-/** The week from `monday` to its Sunday: "21 – 27 Dec". */
-export function weekTitle(monday: string): string {
-  return shortDate.formatRange(noon(monday), noon(addDays(monday, 6)));
+/** The days from `first` to `last`: "21 – 27 Dec". */
+export function rangeTitle(first: string, last: string): string {
+  return shortDate.formatRange(noon(first), noon(last));
 }
 
 /** "3 tasks", "1 task". */
@@ -151,16 +151,19 @@ export function upcomingRows(
       detail: taskCount(groups.later.reduce((n, w) => n + w.tasks.length, 0)),
       dropDay: undefined,
     });
+  // The first week may start inside the seven days: it shows from the day after.
+  const firstLater = addDays(groups.days.at(-1)?.day ?? today, 1);
   for (const { day, tasks } of groups.later) {
+    const from = day < firstLater ? firstLater : day;
     rows.push({
       kind: 'head',
       key: `head:week:${day}`,
       part: 'later',
       level: 3,
-      day,
-      title: weekTitle(day),
+      day: from,
+      title: rangeTitle(from, addDays(day, 6)),
       detail: taskCount(tasks.length),
-      dropDay: day,
+      dropDay: from,
     });
     taskRows(tasks, 'later');
   }

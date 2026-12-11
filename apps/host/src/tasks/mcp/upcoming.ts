@@ -4,6 +4,7 @@ import {
   localDay,
   upcoming,
   upcomingDays,
+  isArchived,
   type CalendarEvent,
   type Project,
   type Task,
@@ -25,6 +26,8 @@ export interface UpcomingTools {
   /** The user's calendars; left out, Upcoming lists tasks alone. */
   calendars?: UpcomingCalendars | undefined;
   scope: (ref: string | undefined) => Project | undefined;
+  /** Every project, so All projects leaves archived ones out, as the app does. */
+  projects?: (() => readonly Project[]) | undefined;
   guard: <A>(run: (args: A) => ToolResult) => (args: A) => ToolResult;
 }
 
@@ -50,12 +53,15 @@ function eventLine(
   day: string,
   calendar: string,
 ): string {
-  const first = event.allDay ? event.start : dayOfInstant(event.start);
-  const when = event.allDay
-    ? 'all day'
-    : day === first
-      ? `${timeOf(event.start)}–${timeOf(event.end)}`
-      : `until ${timeOf(event.end)}`;
+  const { first, last } = eventDays(event, dayOfInstant);
+  const when =
+    event.allDay || (day !== first && day !== last)
+      ? 'all day'
+      : day === first && day === last
+        ? `${timeOf(event.start)}–${timeOf(event.end)}`
+        : day === first
+          ? `from ${timeOf(event.start)}`
+          : `until ${timeOf(event.end)}`;
   const where = event.location ? `, ${event.location}` : '';
   return `- ${when} ${event.title || 'Busy'}${where} (${calendar})`;
 }
@@ -97,14 +103,55 @@ function eventsByDay(
   return byDay;
 }
 
+/** The tasks of `project`, or of every project not archived. */
+function inScope(
+  all: readonly Task[],
+  project: Project | undefined,
+  projects: readonly Project[],
+): Task[] {
+  if (project) return all.filter((t) => t.projectId === project.id);
+  const archived = new Set(projects.filter(isArchived).map((p) => p.id));
+  return all.filter((t) => t.projectId === null || !archived.has(t.projectId));
+}
+
+/** Later as text, at most `MAX_LATER_TASKS` tasks, from `firstLater` on. */
+function laterText(
+  weeks: readonly { day: string; tasks: Task[] }[],
+  firstLater: string,
+  listed: (list: readonly Task[]) => string,
+): string[] {
+  let room = MAX_LATER_TASKS;
+  const later: string[] = [];
+  let left = 0;
+  for (const { day, tasks: due } of weeks) {
+    const taken = due.slice(0, Math.max(0, room));
+    room -= taken.length;
+    left += due.length - taken.length;
+    // The first week may start inside the seven days: from the day after.
+    const from = day < firstLater ? firstLater : day;
+    if (taken.length > 0)
+      later.push(`Due ${from} to ${addDays(day, 6)}:\n${listed(taken)}`);
+  }
+  const parts = later.length > 0 ? [`Later:\n${later.join('\n')}`] : [];
+  if (left > 0)
+    parts.push(
+      `And ${left} more later: list_tasks with due later lists them (with some of the days above too).`,
+    );
+  return parts;
+}
+
 /** Upcoming as text, as the app's Upcoming view lists it. */
 export function upcomingText(
-  { tasks, calendars }: Pick<UpcomingTools, 'tasks' | 'calendars'>,
+  {
+    tasks,
+    calendars,
+    projects,
+  }: Pick<UpcomingTools, 'tasks' | 'calendars' | 'projects'>,
   project: Project | undefined,
   today: string = localDay(),
 ): string {
   const all = tasks.list();
-  const shown = project ? all.filter((t) => t.projectId === project.id) : all;
+  const shown = inScope(all, project, projects?.() ?? []);
   const groups = upcoming(shown, today);
   const listed = (list: readonly Task[]) => lines(tasks, list, all);
   const days = upcomingDays(today);
@@ -126,19 +173,9 @@ export function upcomingText(
       }`,
     );
   }
-  let room = MAX_LATER_TASKS;
-  const later: string[] = [];
-  let left = 0;
-  for (const { day, tasks: due } of groups.later) {
-    const taken = due.slice(0, Math.max(0, room));
-    room -= taken.length;
-    left += due.length - taken.length;
-    if (taken.length > 0)
-      later.push(`Week of ${day} to ${addDays(day, 6)}:\n${listed(taken)}`);
-  }
-  if (later.length > 0) parts.push(`Later:\n${later.join('\n')}`);
-  if (left > 0)
-    parts.push(`And ${left} more later: list_tasks with due later lists them.`);
+  parts.push(
+    ...laterText(groups.later, addDays(days.at(-1) ?? today, 1), listed),
+  );
   return parts.join('\n\n');
 }
 

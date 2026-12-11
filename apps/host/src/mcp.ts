@@ -554,6 +554,7 @@ export function workspaceServer({
     files,
     origin: new ActorOrigin(actor),
     calendars,
+    projects: projects && (() => projects.list()),
   });
   if (comments) registerCommentTools(server, comments, pages);
   if (projects) registerProjectTools(server, projects, pages, tasks);

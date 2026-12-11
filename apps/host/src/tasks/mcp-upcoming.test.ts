@@ -135,7 +135,7 @@ describe('list_upcoming', () => {
         'Nothing due.',
         '',
         'Later:',
-        'Week of 2027-01-04 to 2027-01-10:',
+        'Due 2027-01-04 to 2027-01-10:',
         `- ${trailer.key} [todo] Trailer {due: 2027-01-06} (id: ${trailer.id})`,
       ].join('\n'),
     );
@@ -156,7 +156,34 @@ describe('list_upcoming', () => {
       due(`Task ${i}`, '2027-02-01');
     const text = await upcoming();
     expect(text).toContain(
-      'And 3 more later: list_tasks with due later lists them.',
+      'And 3 more later: list_tasks with due later lists them (with some of the days above too).',
     );
+  });
+
+  it('leaves archived projects out of All projects', async () => {
+    const old = projects.create('Old');
+    projects.update(old.id, { archived: true });
+    due('Shelved', '2026-12-12', old.id);
+    expect(await upcoming()).not.toContain('Shelved');
+    expect(await upcoming({ project: 'Old' })).toContain('Shelved');
+  });
+
+  it('says a timed event spanning days runs all day in between', async () => {
+    events = [event('Hackathon', at(14, 15), at(16, 10))];
+    const text = await upcoming();
+    expect(text).toContain(
+      'Monday 2026-12-14:\nEvents:\n- from 15:00 Hackathon (Work)',
+    );
+    expect(text).toContain(
+      'Tuesday 2026-12-15:\nEvents:\n- all day Hackathon (Work)',
+    );
+    expect(text).toContain(
+      'Wednesday 2026-12-16:\nEvents:\n- until 10:00 Hackathon (Work)',
+    );
+  });
+
+  it('starts the first later week after the seven days', async () => {
+    due('Weekend', '2026-12-19');
+    expect(await upcoming()).toContain('Due 2026-12-18 to 2026-12-20:');
   });
 });

@@ -119,6 +119,8 @@ export interface TaskTools {
   origin: unknown;
   /** The user's calendars, whose events Upcoming lists beside the tasks. */
   calendars?: UpcomingCalendars | undefined;
+  /** Every project, so Upcoming leaves archived ones out. */
+  projects?: (() => readonly Project[]) | undefined;
 }
 
 /** Turns errors an agent can fix into tool failures it can read. */
@@ -236,6 +238,7 @@ export function registerTaskTools(server: McpServer, tools: TaskTools): void {
   registerUpcomingTools(server, {
     tasks,
     calendars: tools.calendars,
+    projects: tools.projects,
     scope: tools.scope,
     guard,
   });

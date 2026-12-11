@@ -72,7 +72,7 @@ export function createUpcomingView(options: UpcomingViewOptions): UpcomingView {
   /** Rows shown now, in order, for moving between tasks with the arrows. */
   let shownRows: UpcomingRow[] = [];
   /** Tasks ticked off under Overdue: they stay until the view is left. */
-  const kept = new Set<string>();
+  const kept = keptForTheDay();
 
   const frame = createFrame(root, {
     retry: () => source.retry(),
@@ -124,16 +124,18 @@ export function createUpcomingView(options: UpcomingViewOptions): UpcomingView {
       shownTasks,
       finish: (task, done) => {
         if (done && task.dueDate !== null && task.dueDate < day)
-          kept.add(task.id);
+          kept.on(day).add(task.id);
         changes.finish(task, done);
       },
       move: (task, to) => dues.move(task, to),
     });
 
+  /** What rows drawn by the current render can do. */
+  let drawScope: RowScope | undefined;
   const list = createVirtualList<UpcomingRow>({
     container: frame.list,
     key: (row) => row.key,
-    render: (row) => drawRow(row, scope(today())),
+    render: (row) => drawRow(row, (drawScope ??= scope(today()))),
     spacer: () => el('li', { className: 'upcoming-spacer' }),
     rowHeight: 32,
   });
@@ -152,14 +154,15 @@ export function createUpcomingView(options: UpcomingViewOptions): UpcomingView {
     }
     frame.showLoading(false);
     const events = eventsByDay(source.events, source.calendars, days);
-    const groups = upcoming(shownTasks(), day, { keep: kept });
+    const groups = upcoming(shownTasks(), day, { keep: kept.on(day) });
     const rows = upcomingRows(groups, events, day);
     const key = drawKey(rows, day, options);
     if (key === drawn) return;
     drawn = key;
     shownRows = rows;
     frame.showNothing(rows);
-    keepingFocus(frame.list, () => list.setItems(rows));
+    drawScope = scope(day);
+    drawKeepingFocus(frame.list, list, rows);
   }
 
   moveFocusByArrows(frame.list, list, () => shownRows);
@@ -184,10 +187,23 @@ export function createUpcomingView(options: UpcomingViewOptions): UpcomingView {
       clearInterval(timer);
       drag.endStray();
       source.pause();
-      kept.clear();
+      kept.on('').clear();
     },
     render,
     dataChanged: render,
+  };
+}
+
+/** Ids kept for one day: asked for another day, the set starts empty. */
+function keptForTheDay(): { on(day: string): Set<string> } {
+  let ids = new Set<string>();
+  let kept = '';
+  return {
+    on(day) {
+      if (day !== kept) ids = new Set();
+      kept = day;
+      return ids;
+    },
   };
 }
 
@@ -247,6 +263,29 @@ function moveFocusByArrows(
       ?.querySelector<HTMLElement>('.upcoming-open')
       ?.focus();
   });
+}
+
+/**
+ * Draws `rows`, keeping focus on the row that had it. A task moved far
+ * (a week on, into Later) may land outside the rows drawn: it is drawn
+ * and focused there.
+ */
+function drawKeepingFocus(
+  container: HTMLElement,
+  list: VirtualList<UpcomingRow>,
+  rows: readonly UpcomingRow[],
+): void {
+  const focused = container.contains(document.activeElement)
+    ? (document.activeElement as HTMLElement).dataset.focusKey
+    : undefined;
+  keepingFocus(container, () => list.setItems(rows));
+  if (!focused || container.contains(document.activeElement)) return;
+  const rowKey = focused.replace(/:done$/, '');
+  if (!rows.some((row) => row.key === rowKey)) return;
+  list
+    .reveal(rowKey)
+    ?.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(focused)}"]`)
+    ?.focus();
 }
 
 /** -1 for a plain Up, 1 for a plain Down. */
@@ -355,10 +394,13 @@ function createFrame(
       list.hidden = shown;
       list.setAttribute('aria-busy', String(shown));
     },
-    /** Says nothing is due when `rows` hold no task or event. */
+    /** Says nothing is due when the seven days hold no task or event. */
     showNothing(rows: readonly UpcomingRow[]) {
       nothing.show(
-        rows.every((row) => row.kind === 'head' || row.kind === 'empty'),
+        !rows.some(
+          (row) =>
+            row.kind === 'event' || (row.kind === 'task' && row.part === 'day'),
+        ),
       );
     },
   };
