@@ -40,6 +40,8 @@ export interface SearchPaletteOptions {
    * asked for only once it opens.
    */
   shortcuts(): Pick<ShortcutsView, 'recent' | 'current'>;
+  /** Shows an agent run in Agent runs. */
+  openRun(id: string): void;
 }
 
 /** Views where the item marked open is the one in front. */
@@ -47,7 +49,7 @@ const SHOWS_ITEM = new Set(['page', 'tasks', 'chat']);
 
 /**
  * The search palette (Ctrl K): pages by words and meaning, tasks, chat
- * conversations, mail, sites, lines inside a project's linked files, and
+ * conversations, agent runs, mail, sites, lines inside a project's linked files, and
  * the window's commands (only those after `>`). Chips under the box, or
  * `page:`, `#Project`, `after:` and `before:` typed in it, narrow the
  * search to one kind, one project or a span of days. Opens from the
@@ -59,7 +61,7 @@ export function createSearchPalette(
   options: SearchPaletteOptions,
 ): ReturnType<typeof createPalette> {
   const { api, commands } = shell;
-  const { openMail, openConversation } = options;
+  const { openMail, openConversation, openRun } = options;
   const mac = isMac();
   const searchFiles = queueFileSearch(({ projectId, query }) =>
     api.call('projectFiles.searchText', { projectId, query }),
@@ -139,6 +141,10 @@ export function createSearchPalette(
       }
       if (hit.kind === 'chat') {
         openConversation(hit.id);
+        return;
+      }
+      if (hit.kind === 'run') {
+        openRun(hit.id);
         return;
       }
       shell.focusedId = hit.id;

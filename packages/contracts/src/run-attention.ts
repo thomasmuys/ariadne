@@ -6,7 +6,7 @@ import { type AgentRun, isRunLive } from './runs.ts';
  */
 
 /** Whether a run's work waits for the user's review. */
-export function toReview(run: AgentRun): boolean {
+export function toReview(run: Pick<AgentRun, 'status' | 'review'>): boolean {
   return (
     run.review === 'pending' &&
     run.status !== 'queued' &&

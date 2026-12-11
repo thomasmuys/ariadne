@@ -42,6 +42,7 @@ describe('filterSuggestions', () => {
       'Tasks',
       'Mail',
       'Chats',
+      'Runs',
       'Files',
       'Web',
     ]);
@@ -53,7 +54,7 @@ describe('filterSuggestions', () => {
     expect(offered('plan #gar')).toEqual(['#Garden']);
     // A name of several words, still being typed.
     expect(offered('plan #cave g')).toEqual(['#Cave Game']);
-    expect(offered('plan #cave x')).toHaveLength(6);
+    expect(offered('plan #cave x')).toHaveLength(7);
     expect(offered('#nothing')).toEqual([]);
     const [first] = filterSuggestions('plan #gar', {
       projects,

@@ -28,10 +28,10 @@ const SLOW_SOURCES_AFTER_MS = 60;
 /**
  * One row in the palette: a page, a task with its key, a command, a site
  * from the browser's bookmarks or history, a message in the inbox, a chat
- * conversation, or a line inside a file of a project's linked folders.
+ * conversation, an agent run, or a line inside a file of a project's linked folders.
  */
 export interface PaletteHit {
-  kind: 'page' | 'task' | 'command' | 'site' | 'mail' | 'chat' | 'file';
+  kind: 'page' | 'task' | 'command' | 'site' | 'mail' | 'chat' | 'run' | 'file';
   id: string;
   title: string;
   /** Matched text with markers from the host, for pages. */
@@ -49,7 +49,8 @@ export interface PaletteHit {
   path?: string;
   /**
    * Said after the title: Bookmark or Visited for a site, Mail for a
-   * message, Chat for a conversation, In files for a line inside a file.
+   * message, Chat for a conversation, Run for an agent run, In files for a
+   * line inside a file.
    */
   tag?: string;
   /**

@@ -54,6 +54,7 @@ function setup(runs: AgentRun[]) {
     // The list never reads saved prompts.
     prompts: {} as SavedPrompts,
     projects: () => [],
+    archivedProjects: () => [],
     selectedProject: () => PROJECT,
     onNotice: () => {},
     onError: () => {},

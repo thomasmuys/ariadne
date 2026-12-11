@@ -2,14 +2,15 @@ import { z } from 'zod';
 
 /**
  * What a search can be narrowed to in the search palette (Ctrl+K):
- * pages, tasks, mail, chat conversations, lines in linked files, and
- * sites from the browser's bookmarks and history.
+ * pages, tasks, mail, chat conversations, agent runs, lines in linked
+ * files, and sites from the browser's bookmarks and history.
  */
 export const SEARCH_KINDS = [
   'page',
   'task',
   'mail',
   'chat',
+  'run',
   'file',
   'web',
 ] as const;

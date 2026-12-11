@@ -43,6 +43,8 @@ const KIND_WORDS: Record<string, SearchKind> = {
   mail: 'mail',
   chat: 'chat',
   chats: 'chat',
+  run: 'run',
+  runs: 'run',
   file: 'file',
   files: 'file',
   web: 'web',

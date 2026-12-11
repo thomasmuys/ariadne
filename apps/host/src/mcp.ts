@@ -45,6 +45,7 @@ import type { ProjectStore } from './projects.ts';
 import type { MeaningFilter, MeaningSearch } from './semantic.ts';
 import { meaningHitsText } from './semantic-text.ts';
 import type { Runs } from './runs/tracker.ts';
+import { registerRunTools, type RunFinder } from './runs/mcp.ts';
 import type { TaskStore } from './tasks/store.ts';
 import { startMcpHttp, type RunningMcp } from './mcp-http.ts';
 import { DaySpanInput } from './search-scope.ts';
@@ -90,6 +91,8 @@ export interface McpOptions {
   diagnostics?: DiagnosticsLog;
   /** Search inside projects' linked folders; agents get a tool for it when given. */
   projectFiles?: ProjectTextSearch;
+  /** Search over agent runs; agents get a tool to find runs when given. */
+  runSearch?: RunFinder;
 }
 
 /**
@@ -154,6 +157,8 @@ export interface WorkspaceTools {
   diagnostics?: DiagnosticsLog | undefined;
   /** Search inside projects' linked folders, for agents and the chat. */
   projectFiles?: ProjectTextSearch | undefined;
+  /** Search over agent runs. Only agents get it for now. */
+  runSearch?: RunFinder | undefined;
   /** Who calls: task activity names them. An agent of the user's own by default. */
   actor?: TaskActor | undefined;
 }
@@ -175,6 +180,7 @@ export function workspaceServer({
   files,
   diagnostics,
   projectFiles,
+  runSearch,
   actor = { kind: 'agent', name: null, runId: null },
 }: WorkspaceTools): McpServer {
   const server = new McpServer({ name: 'ariadne', version: '0.1.0' });
@@ -549,6 +555,7 @@ export function workspaceServer({
   if (artifacts) registerArtifactTools(server, artifacts);
   if (diagnostics) registerDiagnosticsTools(server, diagnostics);
   if (mail) registerMailTools(server, mail, actor);
+  if (runSearch) registerRunTools(server, runSearch, projects);
   return server;
 }
 

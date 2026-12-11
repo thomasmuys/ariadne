@@ -306,6 +306,7 @@ const SETTINGS: readonly ShortcutEntry[] = [
 
 const AGENTS: readonly ShortcutEntry[] = [
   press('Start a run, send a reply, or start an improvement', 'Mod-Enter'),
+  press('In Agent runs: find runs', 'Mod-f'),
   press("A run's changes: next or previous file", 'n', 'p'),
   press(
     "A run's changes: pick a line, or more with Shift",
