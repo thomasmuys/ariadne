@@ -24,19 +24,19 @@ Press **Ctrl+/** in Ariadne for the full list, which always matches your build. 
 
 These are the menu's **Edit**, **View** and **Window** keys. They work anywhere in Ariadne; in the Browser, Ctrl+R, Ctrl+W and the zoom keys act on the open tab instead.
 
-| Keys                   | What it does                         |
-| ---------------------- | ------------------------------------ |
-| Ctrl+Z, Ctrl+Y         | Undo, redo                           |
-| Ctrl+X, Ctrl+C, Ctrl+V | Cut, copy, paste                     |
-| Ctrl+A                 | Select all                           |
-| Ctrl+Plus, Ctrl+-      | Zoom in, zoom out                    |
-| Ctrl+0                 | Actual size                          |
-| F11                    | Full screen                          |
-| Ctrl+R, Ctrl+Shift+R   | Reload the window, without its cache |
-| Ctrl+Shift+I           | Developer tools                      |
-| Ctrl+M                 | Minimise the window                  |
-| Ctrl+W                 | Close the window                     |
-| Ctrl+Q                 | Quit Ariadne                         |
+| Keys                   | What it does                                                 |
+| ---------------------- | ------------------------------------------------------------ |
+| Ctrl+Z, Ctrl+Y         | Undo, redo                                                   |
+| Ctrl+X, Ctrl+C, Ctrl+V | Cut, copy, paste                                             |
+| Ctrl+A                 | Select all                                                   |
+| Ctrl+Plus, Ctrl+-      | Zoom in, zoom out                                            |
+| Ctrl+0                 | Actual size                                                  |
+| F11                    | Full screen                                                  |
+| Ctrl+R, Ctrl+Shift+R   | Reload the window, without its cache                         |
+| Ctrl+Shift+I           | Developer tools                                              |
+| Ctrl+M                 | Minimise the window                                          |
+| Ctrl+W                 | Close the window (on Windows, the last one goes to the tray) |
+| Ctrl+Q                 | Quit Ariadne, asking first while agent runs work             |
 
 ## Project rail
 

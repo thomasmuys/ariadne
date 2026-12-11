@@ -17,6 +17,8 @@ export function health(
     protocolVersion: PROTOCOL_VERSION,
     hostVersion: version,
     startedAt: startedAt.toISOString(),
+    // Settings › Background shows what Ariadne uses while it waits in the tray.
+    memoryMb: Math.round(process.memoryUsage.rss() / 1024 / 1024),
     ...(agentAccess ? { agentAccess } : {}),
   });
 }

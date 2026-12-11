@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- The tray icon: the app icon's two open rings and centre, without its
+       tile, in one colour (currentColor), so it reads on the taskbar like
+       the system's own icons. make-icon.mjs draws it dark for a light
+       taskbar and light for a dark one. -->
+  <g fill="none" stroke="currentColor" stroke-width="26" stroke-linecap="round">
+    <path d="M100 238 A112 112 0 1 1 156 238"/>
+    <path d="M156 75 A56 56 0 1 1 100 75"/>
+  </g>
+  <circle cx="128" cy="128" r="22" fill="currentColor"/>
+</svg>

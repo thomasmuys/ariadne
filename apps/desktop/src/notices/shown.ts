@@ -83,7 +83,7 @@ export class ShownNotices {
 }
 
 /** Brings a window forward and has it open the target; opens one if none is. */
-function bringForward(
+export function bringForward(
   windows: AppWindows,
   { channel, id }: NoticeTarget,
 ): void {

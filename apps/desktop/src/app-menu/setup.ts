@@ -17,6 +17,8 @@ export interface AppMenuOptions {
   quickCapture: () => void;
   /** The quick capture hotkey; null when off. */
   captureKey: () => string | null;
+  /** Quits for real, asking first while agent runs work. */
+  quit: () => void;
 }
 
 /**
@@ -58,6 +60,7 @@ export function setUpAppMenu(options: AppMenuOptions): { rebuild(): void } {
           command,
           newWindow: () => windows.createBeside(),
           quickCapture: options.quickCapture,
+          quit: options.quit,
           toggleMaximize: (chosen) => {
             const window = target(chosen);
             if (window?.isMaximized()) window.unmaximize();

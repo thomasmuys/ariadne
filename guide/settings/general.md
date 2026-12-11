@@ -16,6 +16,26 @@ The greys behind everything are calm and warm in both themes. The interface uses
 
 Menus, the search box, dialogs and the assistant's panel fade in with a short, quiet movement, and buttons soften as you point at them. Nothing waits for it: you can type the moment a menu opens. If your operating system is set to reduce motion (on Windows, **Settings › Accessibility › Visual effects › Animation effects**), Ariadne turns all of it off.
 
+## Background
+
+On Windows, closing Ariadne's window doesn't quit it: Ariadne keeps running in the notification area, the icons next to the clock, so task reminders, scheduled and working agent runs, mail, scheduled mail and backups keep going. The first time you close the window, a notification says so; click it to come here.
+
+- **Click the Ariadne icon** next to the clock to bring the window back as you left it. Starting Ariadne again from the Start menu or the taskbar, or pressing the quick capture shortcut (**Alt+Shift+Space**), works too.
+- **Right-click the icon** for **Open Ariadne**, **Quick capture**, **Settings** and **Quit Ariadne**.
+- Windows 11 puts new icons in the hidden area at first, behind the **^** arrow. To keep Ariadne's icon next to the clock, drag it onto the taskbar, or turn it on in Windows **Settings › Personalization › Taskbar › Other system tray icons**.
+
+**When I close the window** picks what closing the last window does: **Keep running in the tray** (the default) or **Quit Ariadne**. Closing one of several windows always just closes that one.
+
+To quit for real, choose **Quit Ariadne** in the icon's menu or the app menu (☰), press **Ctrl+Q**, or press Ctrl+K and type `quit`. If agent runs are still working, Ariadne asks first: **Keep running in the tray** (**Don’t quit** while a window is open) stays as you were, **Quit anyway** stops them, and you can resume them later from Agent runs. Ctrl+K › **Close to the tray** hides every window at once.
+
+**Right now** says since when Ariadne has been running, how many agent runs are working and about how much memory Ariadne uses, with a **Quit Ariadne** button.
+
+While the window is closed, Ariadne keeps it ready for about ten minutes, so it comes back at once. After that it lets the window go to save memory, keeping your place, and opening it again takes a second. A tab that is playing sound keeps it until the sound stops. Signing out of Windows or shutting down quits Ariadne without asking.
+
+On a Mac, Ariadne already keeps running when you close its window, as Mac apps do; on Linux, closing the last window quits it.
+
+![Settings › Background](/shots/settings-background.png)
+
 ## Notifications
 
 **Notify me when an agent run needs me or finishes, for task reminders and before meetings** turns on desktop notifications for [agent runs](/use/agent-runs#notifications) that ask for permission or end while you are in another view, for [task reminders](/use/tasks#reminders) when they come due, and [before meetings](/use/calendars#before-a-meeting). Turned off, reminders and meetings still pass their time, without a notification.

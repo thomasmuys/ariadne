@@ -39,29 +39,39 @@ export class AppWindows {
   readonly #windows = new Set<BrowserWindow>();
   /** Windows that have saved their pending edits, or whose user chose to discard them. */
   readonly #closable = new WeakSet<BrowserWindow>();
+  /** Windows saving before they hide; showing one again calls the hide off. */
+  readonly #hiding = new WeakSet<BrowserWindow>();
   #firstCreated = false;
   readonly #first: FirstWindowState = { loaded: false, failed: undefined };
   #onFirstChange: () => void = () => undefined;
   readonly #onCreate: ((window: BrowserWindow) => void)[] = [];
-  readonly #onAllClosed: () => void;
+  readonly #onAllClosed: (last: BrowserWindow) => void;
   readonly #state: WindowStateKeeper;
   readonly #openWebLink: (window: BrowserWindow, url: string) => void;
+  readonly #hideOnClose: (window: BrowserWindow) => boolean;
+  readonly #onHiddenOnClose: (window: BrowserWindow) => void;
   /** The chosen accent and contrast, for the native backgrounds. */
   #theme: ThemeInput = DEFAULT_THEME;
 
   /**
    * `stateFile` keeps how the window was left, for the next start;
    * `openWebLink` opens a web link clicked in a window's mail or PDFs
-   * where Settings › Browser says.
+   * where Settings › Browser says. `hideOnClose` says whether closing a
+   * window hides it in the tray instead (background/), and
+   * `onHiddenOnClose` hears when it did.
    */
   constructor(options: {
-    onAllClosed: () => void;
+    onAllClosed: (last: BrowserWindow) => void;
     stateFile: string;
     openWebLink: (window: BrowserWindow, url: string) => void;
+    hideOnClose?: (window: BrowserWindow) => boolean;
+    onHiddenOnClose?: (window: BrowserWindow) => void;
   }) {
     this.#onAllClosed = options.onAllClosed;
     this.#state = new WindowStateKeeper(options.stateFile);
     this.#openWebLink = options.openWebLink;
+    this.#hideOnClose = options.hideOnClose ?? (() => false);
+    this.#onHiddenOnClose = options.onHiddenOnClose ?? (() => undefined);
   }
 
   get count(): number {
@@ -150,12 +160,71 @@ export class AppWindows {
     }
   }
 
-  /** Brings the first window to the front; false when there is none. */
+  /** The open windows that show, minimized ones included; not those in the tray. */
+  visible(): BrowserWindow[] {
+    return [...this.#windows].filter(
+      (window) => !window.isDestroyed() && window.isVisible(),
+    );
+  }
+
+  /**
+   * Brings the first window to the front, showing it again from the tray;
+   * false when there is none.
+   */
   focus(): boolean {
     const [window] = this.#windows;
     if (!window) return false;
+    this.#hiding.delete(window);
     if (window.isMinimized()) window.restore();
+    if (!window.isVisible()) window.show();
     window.focus();
+    return true;
+  }
+
+  /**
+   * Shows every window hidden in the tray, the first in front; false when
+   * none was hidden.
+   */
+  showHidden(): boolean {
+    const hidden = [...this.#windows].filter(
+      (window) => !window.isDestroyed() && !window.isVisible(),
+    );
+    for (const window of this.#windows) this.#hiding.delete(window);
+    for (const window of hidden.reverse()) {
+      window.show();
+      window.focus();
+    }
+    return hidden.length > 0;
+  }
+
+  /** Saves a window's edits, then hides it in the tray (it stays open). */
+  async hide(window: BrowserWindow): Promise<void> {
+    this.#hiding.add(window);
+    // Hidden either way: the page keeps edits that did not save, and closing
+    // it for real later saves again first.
+    await this.#flush(window);
+    // Shown again meanwhile (the tray, a second launch), or quitting.
+    if (!this.#hiding.has(window)) return;
+    this.#hiding.delete(window);
+    if (window.isDestroyed() || this.#closable.has(window)) return;
+    window.hide();
+  }
+
+  /**
+   * Saves a window's edits and closes it; resolves to false, leaving it
+   * open, when they could not be saved, or with `onlyHidden` when it
+   * showed again meanwhile.
+   */
+  async closeSaved(
+    window: BrowserWindow,
+    { onlyHidden = false } = {},
+  ): Promise<boolean> {
+    if (window.isDestroyed()) return true;
+    if (!(await this.#flush(window))) return false;
+    if (window.isDestroyed()) return true;
+    if (onlyHidden && window.isVisible()) return false;
+    this.#closable.add(window);
+    window.close();
     return true;
   }
 
@@ -241,7 +310,7 @@ export class AppWindows {
     }
     window.on('closed', () => {
       this.#windows.delete(window);
-      if (this.#windows.size === 0) this.#onAllClosed();
+      if (this.#windows.size === 0) this.#onAllClosed(window);
     });
     // New windows never open inside the app shell. "Watch on YouTube" and
     // similar links from a player open in the default browser; nothing else
@@ -284,6 +353,13 @@ export class AppWindows {
     window.on('close', (event) => {
       if (this.#closable.has(window) || window.webContents.isCrashed()) return;
       event.preventDefault();
+      if (this.#hideOnClose(window)) {
+        void this.hide(window).then(() => {
+          if (!window.isDestroyed() && !window.isVisible())
+            this.#onHiddenOnClose(window);
+        });
+        return;
+      }
       void this.#flush(window).then(async (saved) => {
         if (saved || (await confirmDiscard(window))) {
           this.#closable.add(window);

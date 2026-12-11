@@ -8,6 +8,7 @@ function build(mac = false, captureKey: string | null = 'Alt+Shift+Space') {
     command: vi.fn(),
     newWindow: vi.fn(),
     quickCapture: vi.fn(),
+    quit: vi.fn(),
     toggleMaximize: vi.fn(),
   };
   const template = appMenuTemplate({ actions, captureKey, mac });
@@ -59,10 +60,11 @@ describe('appMenuTemplate', () => {
       'togglefullscreen',
       'minimize',
       'close',
-      'quit',
     ]) {
       expect(roles).toContain(role);
     }
+    // Quit keeps its key, through the app's own quit (see below).
+    expect(byId(build().template, 'quit')?.accelerator).toBe('CmdOrCtrl+Q');
   });
 
   it('has an item for each of the window commands, which runs it', () => {
@@ -127,5 +129,14 @@ describe('appMenuTemplate', () => {
     expect(capture?.accelerator).toBeUndefined();
     (capture?.click as () => void)();
     expect(actions.quickCapture).toHaveBeenCalled();
+  });
+
+  it('quits through the app, which asks first while runs work, on Ctrl+Q', () => {
+    const { template, actions } = build();
+    const quit = byId(template, 'quit');
+    expect(quit?.role).toBeUndefined();
+    expect(quit?.accelerator).toBe('CmdOrCtrl+Q');
+    (quit?.click as () => void)();
+    expect(actions.quit).toHaveBeenCalled();
   });
 });

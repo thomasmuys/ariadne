@@ -228,6 +228,8 @@ export const HealthResponse = z.object({
   startedAt: z.iso.datetime(),
   /** Missing from older hosts and from hosts started without MCP. */
   agentAccess: AgentAccess.optional(),
+  /** The host process's memory now (resident set), in MB; missing from older hosts. */
+  memoryMb: z.number().nonnegative().optional(),
 });
 export type HealthResponse = z.infer<typeof HealthResponse>;
 
