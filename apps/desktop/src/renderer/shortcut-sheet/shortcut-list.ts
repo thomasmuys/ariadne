@@ -308,6 +308,8 @@ const AGENTS: readonly ShortcutEntry[] = [
   press("A run's changes: comment on the lines picked", 'Enter', 'c'),
   press('Send to the assistant', 'Enter'),
   press('New line in the assistant', 'Shift-Enter'),
+  press('Attach files to a question', 'Mod-u'),
+  press('Attach a page, task or conversation to a question', '@'),
 ];
 
 const MAC_NAMES: Record<string, string> = {

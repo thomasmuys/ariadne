@@ -51,6 +51,36 @@ export const conversationMessages = sqliteTable(
 );
 
 /**
+ * What a question carried, in order. `kind` is `file` (a stored file, by
+ * `ref_id`, read as `type`) or the page, task or conversation `ref_id`,
+ * named as it was then. `text` is a file's text as read for the first reply,
+ * kept so later questions in the conversation can send it again; null for
+ * pictures and items, and until read. Stored files it names stay out of the
+ * File archive, since every table is searched for their ids.
+ */
+export const conversationAttachments = sqliteTable(
+  'conversation_attachments',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    messageId: integer('message_id')
+      .notNull()
+      .references(() => conversationMessages.id, { onDelete: 'cascade' }),
+    kind: text('kind', {
+      enum: ['file', 'page', 'task', 'conversation'],
+    }).notNull(),
+    refId: text('ref_id').notNull(),
+    name: text('name').notNull(),
+    type: text('type', { enum: ['picture', 'pdf', 'text'] }),
+    size: integer('size'),
+    leftOut: integer('left_out', { mode: 'boolean' }).notNull().default(false),
+    text: text('text'),
+  },
+  (table) => [
+    index('conversation_attachments_message').on(table.messageId, table.id),
+  ],
+);
+
+/**
  * What a reply changed in the workspace, so the user can undo each change.
  * `ref` is the page or task as a JSON `ConversationRef`; `undo` is what takes
  * the change back, as JSON for its `kind` (see `conversations/changes.ts`).

@@ -1,0 +1,352 @@
+import {
+  attachedFileType,
+  fileIdFromUrl,
+  MAX_ATTACHMENTS,
+  maxAttachmentBytes,
+  sizeLabel,
+  UNREADABLE_FILE_TEXT,
+  type AttachedFileType,
+  type AttachedItemKind,
+  type AttachmentInput,
+} from '@ariadne/contracts';
+import type { AriadneBridge } from '../../../ipc.ts';
+import { button, el } from '../../dom.ts';
+import { uploadFile } from '../../file-upload.ts';
+import { iconButton } from '../../icons.ts';
+import { shrinkPicture } from './picture-size.ts';
+
+/** A file on its way to the host, stored, or refused. */
+interface DraftFile {
+  key: string;
+  kind: 'file';
+  name: string;
+  type: AttachedFileType;
+  /** Set once the host stored it. */
+  id?: string | undefined;
+  /** Why it can't go along, in words for the user. */
+  error?: string | undefined;
+  /** A picture's thumbnail, while the chip shows. */
+  preview?: string | undefined;
+}
+
+/** A page, task or conversation picked with `@`. */
+interface DraftItem {
+  key: string;
+  kind: AttachedItemKind;
+  id: string;
+  title: string;
+}
+
+type Draft = DraftFile | DraftItem;
+
+/** What an attached item is, in words for its chip. */
+const ITEM_WORDS: Record<AttachedItemKind, string> = {
+  page: 'Page',
+  task: 'Task',
+  conversation: 'Chat',
+};
+
+export interface DraftAttachments {
+  /** The chips, and the line that says what just happened. */
+  readonly element: HTMLElement;
+  /** Uploads files the user dropped, pasted or picked. */
+  addFiles(files: readonly File[]): void;
+  /** Adds a page, task or conversation picked with `@`. */
+  addItem(item: { kind: AttachedItemKind; id: string; title: string }): void;
+  /** What goes with the question; undefined while a file is still on its way. */
+  inputs(): AttachmentInput[] | undefined;
+  /** Whether a file is still on its way to the host. */
+  busy(): boolean;
+  /** Takes off the attachments that were sent, keeping any added since. */
+  sent(inputs: readonly AttachmentInput[]): void;
+  /** Removes the last chip, as Backspace in an empty box does. */
+  removeLast(): boolean;
+  /** Whether the model picked now sees pictures; chips say when not. */
+  setSeesPictures(sees: boolean): void;
+}
+
+/**
+ * The attachments of the question being written: a chip each, removable
+ * with its ×, with Undo for the last one removed. Files go to the host as
+ * soon as they are added, so Send only waits for the ones still on their
+ * way; files Ariadne can't read or that are too large say so on their chip
+ * and never go along.
+ */
+export function createDraftAttachments({
+  api,
+  onChange,
+  focusInput,
+}: {
+  api: Pick<AriadneBridge, 'call'>;
+  /** After any change: Send may be ready or busy now. */
+  onChange(): void;
+  /** Where focus goes when the last chip is removed. */
+  focusInput(): void;
+}): DraftAttachments {
+  let drafts: Draft[] = [];
+  let removed: { draft: Draft; index: number } | undefined;
+  let sees = true;
+  let made = 0;
+  const list = el('ul', { className: 'chat-attachments' });
+  list.setAttribute('aria-label', 'Attachments');
+  const status = el('p', { className: 'chat-attachment-status' });
+  status.setAttribute('role', 'status');
+  const element = el(
+    'div',
+    { className: 'chat-attachment-area' },
+    list,
+    status,
+  );
+
+  const say = (text: string, undo?: () => void) => sayIn(status, text, undo);
+
+  function changed(): void {
+    draw();
+    onChange();
+  }
+
+  function room(): boolean {
+    if (drafts.length < MAX_ATTACHMENTS) return true;
+    say(`A question can carry up to ${MAX_ATTACHMENTS} attachments.`);
+    return false;
+  }
+
+  function addFiles(files: readonly File[]): void {
+    for (const file of files) {
+      if (!room()) break;
+      const draft = fileDraft(file, `a${++made}`);
+      drafts.push(draft);
+      if (!draft.error)
+        void upload(api, draft, file).then(() => {
+          if (drafts.includes(draft)) changed();
+        });
+    }
+    changed();
+  }
+
+  function addItem(item: {
+    kind: AttachedItemKind;
+    id: string;
+    title: string;
+  }): void {
+    if (drafts.some((d) => d.kind === item.kind && d.id === item.id)) return;
+    if (!room()) return;
+    drafts.push({ key: `a${++made}`, ...item });
+    changed();
+  }
+
+  function remove(key: string): void {
+    const index = drafts.findIndex((d) => d.key === key);
+    const draft = drafts[index];
+    if (!draft) return;
+    const hadFocus = list.contains(document.activeElement);
+    drafts = drafts.filter((d) => d !== draft);
+    if (removed) forget(removed.draft);
+    removed = { draft, index };
+    say(`Removed ${nameOf(draft)}.`, restore);
+    changed();
+    if (!hadFocus) return;
+    // Focus goes to the chip that took its place, or the box.
+    const next = drafts[Math.min(index, drafts.length - 1)];
+    const target =
+      next &&
+      list.querySelector<HTMLElement>(`[data-key="${next.key}"] button`);
+    if (target) target.focus();
+    else focusInput();
+  }
+
+  function restore(): void {
+    if (!removed) return;
+    const { draft, index } = removed;
+    removed = undefined;
+    if (!room()) return;
+    drafts.splice(Math.min(index, drafts.length), 0, draft);
+    say(`Put back ${nameOf(draft)}.`);
+    changed();
+    focusInput();
+  }
+
+  function draw(): void {
+    drawChips(list, drafts, sees, remove);
+  }
+
+  draw();
+  return {
+    element,
+    addFiles,
+    addItem,
+    inputs() {
+      return this.busy() ? undefined : inputsOf(drafts);
+    },
+    busy: () => drafts.some((d) => d.kind === 'file' && !d.id && !d.error),
+    sent(inputs) {
+      const ids = new Set(inputs.map((input) => `${input.kind}:${input.id}`));
+      // Sent, or refused: neither stays for the next question.
+      const gone = drafts.filter(
+        (d) => (d.kind === 'file' && d.error) || ids.has(`${d.kind}:${d.id}`),
+      );
+      gone.forEach(forget);
+      drafts = drafts.filter((d) => !gone.includes(d));
+      removed = undefined;
+      status.replaceChildren();
+      changed();
+    },
+    removeLast() {
+      const last = drafts.at(-1);
+      if (!last) return false;
+      remove(last.key);
+      return true;
+    },
+    setSeesPictures(value) {
+      if (value === sees) return;
+      sees = value;
+      draw();
+    },
+  };
+}
+
+function nameOf(draft: Draft): string {
+  return draft.kind === 'file' ? draft.name : draft.title || 'Untitled';
+}
+
+function kindWord(draft: Draft): string {
+  if (draft.kind !== 'file') return ITEM_WORDS[draft.kind];
+  return { picture: 'Picture', pdf: 'PDF', text: 'Text' }[draft.type];
+}
+
+/** What a chip says beside its name: on its way, refused, or left out. */
+function noteOf(draft: Draft, sees: boolean): string | undefined {
+  if (draft.kind !== 'file') return undefined;
+  if (draft.error) return draft.error;
+  if (!draft.id) return 'Uploading…';
+  if (draft.type === 'picture' && !sees)
+    return "Left out: this model can't see pictures";
+  return undefined;
+}
+
+/** A draft's chip: what it is, its name, any note, and its ×. */
+function chip(
+  draft: Draft,
+  sees: boolean,
+  onRemove: () => void,
+): HTMLLIElement {
+  const remover = iconButton('close', `Remove ${nameOf(draft)}`);
+  remover.classList.add('small');
+  remover.addEventListener('click', onRemove);
+  const note = noteOf(draft, sees);
+  const item = el(
+    'li',
+    {
+      className: 'chat-attachment',
+      title: note ? `${nameOf(draft)}: ${note}` : nameOf(draft),
+    },
+    ...(draft.kind === 'file' && draft.preview && !draft.error
+      ? [
+          el('img', {
+            className: 'chat-attachment-thumb',
+            src: draft.preview,
+            alt: '',
+          }),
+        ]
+      : [
+          el('span', {
+            className: 'chat-attachment-kind',
+            textContent: kindWord(draft),
+          }),
+        ]),
+    el('span', {
+      className: 'chat-attachment-name',
+      textContent: nameOf(draft),
+    }),
+    ...(note
+      ? [el('span', { className: 'chat-attachment-note', textContent: note })]
+      : []),
+    remover,
+  );
+  item.dataset['key'] = draft.key;
+  if (draft.kind === 'file' && draft.error) item.dataset['state'] = 'refused';
+  else if (note) item.dataset['state'] = 'note';
+  return item;
+}
+
+/** Lets go of a picture's thumbnail once its chip is gone for good. */
+function forget(draft: Draft): void {
+  if (draft.kind === 'file' && draft.preview)
+    URL.revokeObjectURL(draft.preview);
+}
+
+/** A chip for `file`: refused at once when Ariadne can't read its kind. */
+function fileDraft(file: File, key: string): DraftFile {
+  const type = attachedFileType(file);
+  return {
+    key,
+    kind: 'file',
+    name: file.name || (type === 'picture' ? 'Pasted picture' : 'File'),
+    type: type ?? 'text',
+    ...(type ? {} : { error: UNREADABLE_FILE_TEXT }),
+    ...(type === 'picture' && typeof URL.createObjectURL === 'function'
+      ? { preview: URL.createObjectURL(file) }
+      : {}),
+  };
+}
+
+/**
+ * Stores `file` for `draft`, a picture scaled down first, and says on the
+ * draft why when it can't.
+ */
+async function upload(
+  api: Pick<AriadneBridge, 'call'>,
+  draft: DraftFile,
+  file: File,
+): Promise<void> {
+  try {
+    const shrunk = draft.type === 'picture' ? await shrinkPicture(file) : file;
+    const most = maxAttachmentBytes(draft.type);
+    if (shrunk.size > most)
+      throw new Error(`Too large: up to ${sizeLabel(most)}.`);
+    const stored = await uploadFile(api, shrunk);
+    draft.id = fileIdFromUrl(stored.src);
+  } catch (error) {
+    draft.error = error instanceof Error ? error.message : String(error);
+  }
+}
+
+/** What the drafts send: stored files and picked items, not refused files. */
+function inputsOf(drafts: readonly Draft[]): AttachmentInput[] {
+  return drafts.flatMap((draft): AttachmentInput[] => {
+    if (draft.kind !== 'file') return [{ kind: draft.kind, id: draft.id }];
+    return draft.id && !draft.error
+      ? [{ kind: 'file', id: draft.id, name: draft.name }]
+      : [];
+  });
+}
+
+/** Draws the chips, keeping focus on the chip that had it. */
+function drawChips(
+  list: HTMLElement,
+  drafts: readonly Draft[],
+  sees: boolean,
+  remove: (key: string) => void,
+): void {
+  const focused = document.activeElement;
+  const focusedKey =
+    focused instanceof HTMLElement && list.contains(focused)
+      ? focused.closest<HTMLElement>('[data-key]')?.dataset['key']
+      : undefined;
+  list.replaceChildren(
+    ...drafts.map((draft) => chip(draft, sees, () => remove(draft.key))),
+  );
+  list.hidden = drafts.length === 0;
+  if (focusedKey)
+    list
+      .querySelector<HTMLElement>(`[data-key="${focusedKey}"] button`)
+      ?.focus();
+}
+
+/** Says what just happened to the attachments, with Undo when it can. */
+function sayIn(status: HTMLElement, text: string, undo?: () => void): void {
+  status.replaceChildren(
+    text,
+    ...(undo ? [' ', button('Undo', undo, { className: 'quiet small' })] : []),
+  );
+}

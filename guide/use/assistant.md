@@ -14,6 +14,21 @@ The full view lists your **Conversations**. Rename, delete or star one from its 
 
 Ask things like "What did I decide about the inventory system?" or "Add three tasks for the inventory epic". The assistant searches and reads your pages, shows the pages it read as links, and can create and edit pages, tasks and comments. Under the reply, **Changed** lists each change; **Undo** puts back exactly what was there. If someone wrote in a comment thread since, Undo says so instead of removing their words.
 
+## Attach files, pictures and pages
+
+Show the assistant what you mean instead of describing it:
+
+- **Attach** under the question box (**Ctrl+U**) picks files from your computer. You can also drop files on the question box, or paste a screenshot into it.
+- Type **@** and a few words to attach a page, task or conversation. **↑** and **↓** move through the matches, **Enter** or **Tab** attaches one and **Esc** closes the list.
+
+Each attachment shows as a chip above the question box until you send. Its **×** removes it, and so does **Backspace** in an empty box; **Undo** next to "Removed …" puts it back. **Send** waits while a file is still uploading.
+
+- **Pictures** (PNG, JPEG, GIF, WebP) go to models that can see them: Claude, Codex and Gemini CLI. With another model, the chip says **Left out: this model can't see pictures**, and the rest of the question still goes. Large pictures are scaled down first.
+- **PDFs** (up to 25 MB) and **text files** such as Markdown, CSV, JSON or code (up to 1 MB) are read as text. A very long one is cut, and the assistant is told so. A scanned PDF with no text, or one locked with a password, says **Left out: it could not be read** under your question.
+- **Pages, tasks and conversations** go as they read when you send, and their chips link to them.
+
+A question can carry up to 10 attachments. They stay with it in the conversation: click a file to open it with its app. Later questions in the same conversation send the earlier files and pictures again, so you can ask follow-ups about them. Attached files are kept with your workspace and go into [backups](/use/backups).
+
 ## Models
 
 By default the assistant uses your Claude subscription through Claude Code (see [First start](/start/first-start#_3-connect-an-ai-tool)). The **Model** menu under the question box picks who answers. It lists models under the connection they run through, and shows the one you picked with it, such as **Claude Opus 5.5 · Claude Code**; you can [rename connections](/settings/ai#assistant-and-subscriptions). Inside a project, the menu lists the connections of the project's [identity](/settings/ai#identities), such as **Work Claude**, and replies sign in with them; outside a project it uses the default identity.

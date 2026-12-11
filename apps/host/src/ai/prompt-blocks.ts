@@ -1,6 +1,12 @@
 /** The blocks prompts put user content in. */
 export type PromptBlock =
-  'page' | 'selection' | 'before' | 'passage' | 'after' | 'suggestion';
+  | 'page'
+  | 'selection'
+  | 'before'
+  | 'passage'
+  | 'after'
+  | 'suggestion'
+  | 'attachment';
 
 /**
  * `text` with every closing `tag` broken, so page text cannot end the

@@ -17,6 +17,7 @@ import { serveReplyTools, type ReplyEndpoint } from './reply-endpoint.ts';
 import { openReplyTools, type ReplyTools } from './reply-tools.ts';
 import { MAX_REPLY_CHARS, type Reply } from './reply.ts';
 import type { ToolCall } from './tools.ts';
+import type { Picture } from './attachments.ts';
 
 export interface CodexReplyRequest {
   codex: CodexAccess;
@@ -24,6 +25,8 @@ export interface CodexReplyRequest {
   server: McpServer;
   system: string;
   prompt: string;
+  /** Pictures that go with the prompt. */
+  pictures?: readonly Picture[] | undefined;
   /** A model Codex lists; undefined for Codex's own default. */
   model?: string | undefined;
   /** The Memory page, which the model may suggest additions to but not change. */
@@ -188,7 +191,13 @@ class CodexTurn {
     );
     await server.request('turn/start', {
       threadId: thread.id,
-      input: [{ type: 'text', text: this.#request.prompt, text_elements: [] }],
+      input: [
+        ...(this.#request.pictures ?? []).map((picture) => ({
+          type: 'image',
+          url: `data:${picture.mediaType};base64,${picture.data}`,
+        })),
+        { type: 'text', text: this.#request.prompt, text_elements: [] },
+      ],
     });
   }
 

@@ -53,6 +53,7 @@ function setUp() {
     api: {
       call: call,
       onHostEvent: () => () => {},
+      openFile: () => Promise.resolve(),
     },
     shortcuts: {
       starButton: () => ({

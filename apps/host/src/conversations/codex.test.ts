@@ -7,6 +7,7 @@ import { CommentStore } from '../comments.ts';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { workspaceServer } from '../mcp.ts';
 import { Memory } from '../memory.ts';
+import { FileStore } from '../files/store.ts';
 import { PageStore } from '../pages.ts';
 import {
   fakeCodex,
@@ -57,6 +58,7 @@ function create(
     tasks,
     artifacts,
     comments,
+    files: new FileStore(database.db),
     memory,
     tools: (around) =>
       workspaceServer({ pages, tasks, artifacts, comments, around }),
@@ -139,6 +141,31 @@ async function callTool(
 }
 
 describe('the assistant through Codex', () => {
+  it('sends attached pictures as data URLs before the question', async () => {
+    const png = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    ]);
+    const picture = new FileStore(database.db).store(png).id;
+    const { conversations, codex } = create((_text, tools) =>
+      said(tools, 'm1', 'A chart'),
+    );
+    const reply = replied(conversations);
+    conversations.send(ID, 'What is this?', {
+      ai: { provider: 'codex' },
+      attachments: [{ kind: 'file', id: picture, name: 'chart.png' }],
+    });
+    await reply;
+    const input = codex.sent('turn/start')[0]!.params['input'] as {
+      type: string;
+      url?: string;
+    }[];
+    expect(input[0]).toEqual({
+      type: 'image',
+      url: `data:image/png;base64,${Buffer.from(png).toString('base64')}`,
+    });
+    expect(input[1]!.type).toBe('text');
+  });
+
   it('reads and changes the workspace through its own MCP endpoint, with undo', async () => {
     pages.create(null, 'Inventory design');
     let endpoint: { url: string; authorization: string } | undefined;

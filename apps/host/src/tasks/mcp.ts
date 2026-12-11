@@ -325,7 +325,11 @@ function searchTasks(
   return text(lines(tasks, found, near));
 }
 
-function readTask({ tasks, pages }: TaskTools, ref: string): ToolResult {
+/** A task as `read_task` gives it, for anything else that shows it to a model. */
+export function readTask(
+  { tasks, pages }: Pick<TaskTools, 'tasks' | 'pages'>,
+  ref: string,
+): ToolResult {
   const task = tasks.find(ref);
   const all = tasks.list();
   const byId = new Map(all.map((t) => [t.id, t]));

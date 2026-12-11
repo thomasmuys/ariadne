@@ -22,6 +22,7 @@ import { serveReplyTools, type ReplyEndpoint } from './reply-endpoint.ts';
 import { openReplyTools, type ReplyTools } from './reply-tools.ts';
 import { MAX_REPLY_CHARS, type Reply } from './reply.ts';
 import type { ToolCall } from './tools.ts';
+import type { Picture } from './attachments.ts';
 
 export interface AcpReplyRequest {
   acp: AcpAccess;
@@ -29,6 +30,8 @@ export interface AcpReplyRequest {
   server: McpServer;
   system: string;
   prompt: string;
+  /** Pictures that go with the prompt, when the agent takes pictures. */
+  pictures?: readonly Picture[] | undefined;
   /** The Memory page, which the model may suggest additions to but not change. */
   memoryPageId?: string | undefined;
   /** A model the agent listed; left out for its own default. */
@@ -148,6 +151,8 @@ class AcpTurn {
   readonly #server: string;
   readonly #names: ReadonlySet<string>;
   #text = '';
+  /** Whether the agent said it takes pictures in a prompt. */
+  #seesPictures = false;
   /** Ariadne's tools the agent's calls are for, by call id. */
   readonly #calls = new Map<string, string>();
   /** Set when a tool call came after text: the next text is a new paragraph. */
@@ -238,6 +243,7 @@ class AcpTurn {
         sessionId: opened,
         prompt: [
           { type: 'text', text: system },
+          ...this.#pictureBlocks(),
           { type: 'text', text: prompt },
         ],
       }),
@@ -249,6 +255,27 @@ class AcpTurn {
         reason === 'cancelled'
           ? undefined
           : `${this.#name} ${STOP_WORDS[reason] ?? `stopped (${reason.slice(0, 40)}).`}`;
+  }
+
+  /**
+   * The pictures, for an agent that takes them; for one that does not, a
+   * note in their place so the model does not look for them.
+   */
+  #pictureBlocks(): Record<string, string>[] {
+    const pictures = this.#request.pictures ?? [];
+    if (pictures.length === 0) return [];
+    if (!this.#seesPictures)
+      return [
+        {
+          type: 'text',
+          text: `${this.#name} takes no pictures, so the pictures the user attached were left out. Say so if the question needs them.`,
+        },
+      ];
+    return pictures.map((picture) => ({
+      type: 'image',
+      mimeType: picture.mediaType,
+      data: picture.data,
+    }));
   }
 
   /** Opens the session, or says why not; ends if that takes too long. */
@@ -283,7 +310,10 @@ class AcpTurn {
       this.#error = `${this.#name} speaks a version of the Agent Client Protocol Ariadne does not know. Update it, or Ariadne, then ask again.`;
       return undefined;
     }
-    const mcp = record(record(init['agentCapabilities'])['mcpCapabilities']);
+    const capabilities = record(init['agentCapabilities']);
+    this.#seesPictures =
+      record(capabilities['promptCapabilities'])['image'] === true;
+    const mcp = record(capabilities['mcpCapabilities']);
     if (mcp['http'] !== true) {
       this.#error = `${this.#name} cannot reach Ariadne's tools: it takes no MCP servers over HTTP. Update it, then ask again.`;
       return undefined;

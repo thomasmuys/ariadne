@@ -1,10 +1,13 @@
 import {
   onIdentity,
   OWN_CONNECTIONS,
+  seesPictures,
   type AssistantChoice,
+  type AttachmentInput,
   type ConnectionId,
   type RunModel,
 } from '@ariadne/contracts';
+import type { AriadneBridge } from '../../../ipc.ts';
 import { modelVia, nameOf, onConnectionNames } from '../../connection-names.ts';
 import { connectionIn, onIdentities } from '../../identities/identity-setup.ts';
 import { el } from '../../dom.ts';
@@ -16,6 +19,7 @@ import {
   assistantChoiceFrom,
   assistantValue,
 } from '../state/assistant-choice.ts';
+import { createComposerAttach } from './composer-attach.ts';
 import {
   createConnectionNote,
   markConnections,
@@ -72,17 +76,25 @@ function composerControls(label: string) {
 /**
  * Where the user asks. Enter sends and Shift+Enter starts a new line. What
  * is typed is only cleared once the host has the question, and only if it
- * was not changed meanwhile.
+ * was not changed meanwhile; so are the attachments that went with it.
+ * Send waits for files still on their way to the host.
  */
 export function createComposer({
+  api,
   send,
   stop,
   label,
   openConnection,
   project = () => undefined,
 }: {
+  /** Stores attached files and finds what `@` attaches. */
+  api: Pick<AriadneBridge, 'call'>;
   /** Sends `text` for `ai` to answer; resolves true once the host has it. */
-  send(text: string, ai: AssistantChoice | undefined): Promise<boolean>;
+  send(
+    text: string,
+    ai: AssistantChoice | undefined,
+    attachments: AttachmentInput[],
+  ): Promise<boolean>;
   stop(): void;
   /** What the box is for, such as "Ask about your workspace". */
   label: string;
@@ -92,50 +104,36 @@ export function createComposer({
   project?: ProjectOf | undefined;
 }): Composer {
   const { input, button, modelSelect } = composerControls(label);
-  let models: OfferedModels = { local: [], codex: [], copilot: [] };
-  /**
-   * A refill held back while the user is in the picker: rebuilding the
-   * options would close it under them. `keep` keeps what is picked then.
-   */
-  let held: { choice: AssistantChoice | undefined | 'keep' } | undefined;
-  const fill = (choice: AssistantChoice | undefined | 'keep') => {
-    if (document.activeElement === modelSelect) {
-      // A choice asked for while held outlasts a later `keep`.
-      held = { choice: choice === 'keep' && held ? held.choice : choice };
-      return;
-    }
-    const picked =
-      choice === 'keep' ? assistantChoiceFrom(modelSelect.value) : choice;
-    fillAssistantChoices(modelSelect, picked, models, project);
-    note.show();
-  };
-  // What the user picks meanwhile wins over a held choice.
-  modelSelect.addEventListener('change', () => {
-    if (held) held.choice = 'keep';
+  const form = el('form', { className: 'chat-ask' });
+  const attach = createComposerAttach({
+    api,
+    input,
+    area: form,
+    onChange: () => draw(),
   });
-  modelSelect.addEventListener('blur', () => {
-    const refill = held;
-    held = undefined;
-    if (refill) fill(refill.choice);
-  });
-  const note = createConnectionNote(modelSelect, openConnection, fill, project);
-  fill(undefined);
-  // A renamed connection shows its new name; what is picked stays.
-  onConnectionNames(() => fill('keep'));
-  onIdentities(() => fill('keep'));
-  const element = el(
-    'form',
-    { className: 'chat-ask' },
+  const picker = createModelFill(modelSelect, openConnection, project, () =>
+    // Chips say when the picked model leaves pictures out.
+    attach.attachments.setSeesPictures(
+      seesPictures(assistantChoiceFrom(modelSelect.value)),
+    ),
+  );
+  const { fill, note } = picker;
+  form.append(
+    attach.attachments.element,
+    attach.mention.element,
     input,
     el(
       'div',
       { className: 'chat-ask-row' },
+      ...attach.controls,
+      el('span', { className: 'chat-ask-gap' }),
       el('label', { htmlFor: modelSelect.id, textContent: 'Model' }),
       modelSelect,
       button,
     ),
     note.element,
   );
+  const element = form;
   let answering = false;
   let sending = false;
   let shown = { answering: false, connected: false };
@@ -145,8 +143,9 @@ export function createComposer({
   function draw(): void {
     if (guard.held()) return;
     answering = shown.answering;
-    button.textContent = answering ? 'Stop' : 'Send';
-    button.disabled = sending || !shown.connected;
+    const uploading = !answering && attach.attachments.busy();
+    button.textContent = answering ? 'Stop' : uploading ? 'Uploading…' : 'Send';
+    button.disabled = sending || uploading || !shown.connected;
     // The model of a reply on its way stays as it was.
     modelSelect.disabled = answering;
   }
@@ -157,16 +156,19 @@ export function createComposer({
       return;
     }
     const text = input.value.trim();
-    if (!text || sending) return;
+    const attachments = attach.attachments.inputs();
+    if (!text || sending || !attachments) return;
     sending = true;
     button.disabled = true;
     try {
       const ai = assistantChoiceFrom(modelSelect.value);
-      if ((await send(text, ai)) && input.value.trim() === text)
-        input.value = '';
+      if (await send(text, ai, attachments)) {
+        attach.attachments.sent(attachments);
+        if (input.value.trim() === text) input.value = '';
+      }
     } finally {
       sending = false;
-      button.disabled = false;
+      draw();
     }
   }
 
@@ -175,6 +177,10 @@ export function createComposer({
     void submit();
   });
   input.addEventListener('keydown', (event) => {
+    if (attach.key(event)) {
+      event.preventDefault();
+      return;
+    }
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
       if (!answering) void submit();
@@ -189,18 +195,70 @@ export function createComposer({
       draw();
     },
     useChoice: fill,
-    setLocalModels(local) {
+    setLocalModels: picker.setLocalModels,
+    setToolModels: picker.setToolModels,
+    rename: () => fill('keep'),
+  };
+}
+
+/**
+ * The model picker's choices, refilled when the models listed, the
+ * connections' names or the identities change, and the note on the picked
+ * connection's problem. `picked` runs after every refill and pick.
+ */
+function createModelFill(
+  modelSelect: Picker,
+  openConnection: (id: ConnectionId) => void,
+  project: ProjectOf,
+  picked: () => void,
+) {
+  let models: OfferedModels = { local: [], codex: [], copilot: [] };
+  /**
+   * A refill held back while the user is in the picker: rebuilding the
+   * options would close it under them. `keep` keeps what is picked then.
+   */
+  let held: { choice: AssistantChoice | undefined | 'keep' } | undefined;
+  const fill = (choice: AssistantChoice | undefined | 'keep') => {
+    if (document.activeElement === modelSelect) {
+      // A choice asked for while held outlasts a later `keep`.
+      held = { choice: choice === 'keep' && held ? held.choice : choice };
+      return;
+    }
+    const chosen =
+      choice === 'keep' ? assistantChoiceFrom(modelSelect.value) : choice;
+    fillAssistantChoices(modelSelect, chosen, models, project);
+    note.show();
+    picked();
+  };
+  // What the user picks meanwhile wins over a held choice.
+  modelSelect.addEventListener('change', () => {
+    if (held) held.choice = 'keep';
+    picked();
+  });
+  modelSelect.addEventListener('blur', () => {
+    const refill = held;
+    held = undefined;
+    if (refill) fill(refill.choice);
+  });
+  const note = createConnectionNote(modelSelect, openConnection, fill, project);
+  fill(undefined);
+  // A renamed connection shows its new name; what is picked stays.
+  onConnectionNames(() => fill('keep'));
+  onIdentities(() => fill('keep'));
+  return {
+    fill,
+    note,
+    setLocalModels(local: readonly string[]) {
       if (sameList(local, models.local, (a, b) => a === b)) return;
       models = { ...models, local };
       // What is picked now stays picked.
       fill('keep');
     },
-    setToolModels(tool, listed) {
+    setToolModels(tool: ListingTool, listed: readonly RunModel[]) {
       if (sameList(listed, models[tool], sameModel)) return;
       models = { ...models, [tool]: listed };
       fill('keep');
     },
-    rename: () => fill('keep'),
   };
 }
 
