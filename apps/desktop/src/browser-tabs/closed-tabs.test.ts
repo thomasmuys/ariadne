@@ -27,6 +27,7 @@ const tab = (url: string, profile = 'personal'): BrowserTab => ({
   signIn: undefined,
   pinned: false,
   pageId: undefined,
+  asleep: false,
 });
 
 const page = (url: string) => ({

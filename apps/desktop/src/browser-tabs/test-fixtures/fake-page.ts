@@ -87,6 +87,9 @@ export class FakeContents extends EventEmitter {
     addWordToSpellCheckerDictionary: (word: string) =>
       this.menuCalls.push(`dictionary:${word}`),
   };
+  /** Playing sound now, as `isCurrentlyAudible` says. */
+  audible = false;
+  isCurrentlyAudible = () => this.audible;
   devToolsOpen = false;
   isDevToolsOpened = () => this.devToolsOpen;
   openDevTools = (options: { mode: string }) => {

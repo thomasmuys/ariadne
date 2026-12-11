@@ -25,6 +25,7 @@ const tab = (id: string, change: Partial<BrowserTab> = {}): BrowserTab => ({
   signIn: undefined,
   pinned: false,
   pageId: undefined,
+  asleep: false,
   ...change,
 });
 
@@ -105,6 +106,22 @@ describe('createTabStrip', () => {
     t.render([tab('mail'), tab('news')]);
     expect(button.textContent).toBe('Title mail');
     expect(button.hasAttribute('aria-label')).toBe(false);
+  });
+
+  it('says a tab sleeps, until it wakes', () => {
+    const t = setUp();
+    t.render([tab('mail'), tab('news', { asleep: true })]);
+    const news = t.item('news');
+    const button = news.querySelector<HTMLElement>('[role=tab]')!;
+    expect(news.classList.contains('asleep')).toBe(true);
+    expect(button.getAttribute('aria-description')).toBe(
+      'Asleep to save memory: loads again when shown',
+    );
+    expect(button.title).toContain('Asleep');
+    t.render([tab('mail'), tab('news')]);
+    expect(news.classList.contains('asleep')).toBe(false);
+    expect(button.hasAttribute('aria-description')).toBe(false);
+    expect(button.title).not.toContain('Asleep');
   });
 
   it('keeps the keyboard on a tab that moves', () => {

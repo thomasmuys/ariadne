@@ -67,6 +67,11 @@ main[data-view='browser'] > #empty {
   display: none;
 }
 
+/* A sleeping tab's page was freed; its name is quieter until it shows. */
+.browser-tab.asleep .browser-tab-label {
+  color: var(--text-2);
+}
+
 /* Where a dragged tab lands: before or after the tab under the pointer. */
 .browser-tab[data-drop='before'] {
   box-shadow: -3px 0 0 var(--accent);

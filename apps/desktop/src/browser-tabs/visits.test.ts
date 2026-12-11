@@ -19,6 +19,7 @@ const TAB: BrowserTab = {
   signIn: undefined,
   pinned: false,
   pageId: undefined,
+  asleep: false,
 };
 
 describe('pageSeen', () => {

@@ -108,6 +108,14 @@ export class TabPage {
     return this.alive && !this.contents.getURL();
   }
 
+  /** True while the page is in use unseen: playing sound, or with DevTools open. */
+  get busy(): boolean {
+    if (!this.alive) return false;
+    return (
+      this.contents.isCurrentlyAudible() || this.contents.isDevToolsOpened()
+    );
+  }
+
   /** True when `contents` is this page's. */
   shows(contents: WebContents): boolean {
     return this.contents === contents;

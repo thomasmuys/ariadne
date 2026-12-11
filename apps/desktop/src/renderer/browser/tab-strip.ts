@@ -196,6 +196,9 @@ function showProfile(entry: TabItem, profile: string | undefined): void {
   if (!entry.profile.isConnected) entry.label.before(entry.profile);
 }
 
+/** What a sleeping tab's tooltip and description say. */
+const ASLEEP = 'Asleep to save memory: loads again when shown';
+
 /** Draws a tab's item in place: its words, marks and state. */
 function drawItem(
   entry: TabItem,
@@ -208,6 +211,7 @@ function drawItem(
   if (entry.label.textContent !== shown) entry.label.textContent = shown;
   entry.pinned = tab.pinned;
   entry.item.classList.toggle('pinned', tab.pinned);
+  entry.item.classList.toggle('asleep', tab.asleep);
   entry.close.hidden = tab.pinned;
   if (tab.byAgent !== entry.agent.isConnected) {
     if (tab.byAgent) entry.tab.prepend(entry.agent);
@@ -222,6 +226,7 @@ function drawItem(
   entry.tab.title = [
     tab.byAgent ? `Opened by an agent: ${label}` : label,
     tab.pinned && 'Pinned',
+    tab.asleep && ASLEEP,
     profile && `${profile} profile`,
     tab.url,
   ]
@@ -230,6 +235,8 @@ function drawItem(
   entry.tab.setAttribute('aria-selected', String(active));
   entry.tab.tabIndex = active ? 0 : -1;
   entry.tab.setAttribute('aria-busy', String(tab.loading));
+  if (tab.asleep) entry.tab.setAttribute('aria-description', ASLEEP);
+  else entry.tab.removeAttribute('aria-description');
   entry.close.setAttribute('aria-label', `Close tab, ${label}`);
   entry.close.title = `Close tab, ${label}`;
 }

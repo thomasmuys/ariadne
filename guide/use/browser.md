@@ -37,6 +37,18 @@ Links from other apps always open in Ariadne, even when **Open web links in** se
 
 ![Two pinned tabs at the start of the tab row](/shots/browser-pinned-tabs.png)
 
+## Sleeping tabs
+
+A tab you haven't looked at for 30 minutes goes to sleep: Ariadne closes its page to save memory and keeps its place, title and back and forward pages. Its name turns grey, and hovering it says it is asleep. Click the tab and its page loads again, at the page you left; a form you were filling in may be empty, as after a reload.
+
+These tabs stay awake:
+
+- the tab you are on, even while you are in another view of Ariadne;
+- pinned tabs, so pin a tab you want to keep running (a chat or a mail site); a tab you pin while it sleeps starts again the next time you show it;
+- a tab playing sound, until 30 minutes after the sound stops;
+- a tab you gave the camera or microphone, or shared a screen with, such as a call, until it leaves that page;
+- a tab asking you something on its bar, a tab with developer tools open, a page that didn't load, and agents' tabs.
+
 ## Right-click menu
 
 Right-click anywhere in a web page for a menu that fits what you clicked:

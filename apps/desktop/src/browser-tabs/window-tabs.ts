@@ -17,30 +17,22 @@ import type {
 } from './browser-state.ts';
 import { withTimeout } from '../with-timeout.ts';
 import { ClosedTabs } from './closed-tabs.ts';
-import {
-  browserShortcut,
-  isTabMove,
-  isTabSwitch,
-  isZoomKey,
-  passWindowKey,
-  TAB_MOVES,
-  ZOOM_KEYS,
-  type BrowserShortcut,
-  type TabSwitch,
-} from './shortcuts.ts';
+import { browserShortcut, passWindowKey, type TabSwitch } from './shortcuts.ts';
 import {
   PermissionPrompts,
   type PermissionRequest,
 } from './permission-prompts.ts';
 import { MAX_TABS, TabList } from './tab-list.ts';
+import { LoadWaiters } from './load-waiters.ts';
+import { PageOpens } from './page-opens.ts';
+import { runShortcut, type ShortcutTabs } from './tab-keys.ts';
 import { TabPage, type TabPageEvents } from './tab-page.ts';
 import { TabMenus } from './tab-menus.ts';
 import { TabPins, type PinStore } from './tab-pins.ts';
+import { ASLEEP, TabSleep } from './tab-sleep.ts';
 import { TabZoom } from './tab-zoom.ts';
 import type { SiteZoom } from './zoom.ts';
 
-/** How long after opening a window a page must wait to open another. */
-const OPEN_INTERVAL_MS = 1000;
 type TabStep = 'back' | 'forward' | 'reload' | 'stop';
 
 export interface WindowTabsOptions {
@@ -87,7 +79,7 @@ export interface WindowTabsOptions {
   agentProfile(asked?: string): string;
   /** Where pinned tabs are kept, to open again in the next window. */
   pins?: PinStore;
-  /** Used to space out pop-ups; tests pass a fixed clock. */
+  /** Used to space out pop-ups and time unused tabs; tests pass a fixed clock. */
   now?(): number;
 }
 
@@ -105,24 +97,42 @@ export class WindowTabs {
   readonly #pages = new Map<string, TabPage>();
   #shown = false;
   #bounds: ViewBounds | undefined;
-  /** When each tab's page last opened a window, against pop-up floods. */
-  readonly #lastOpen = new Map<string, number>();
-  /** Tabs a page opened (links to new tabs, pop-ups). */
-  readonly #fromPage = new Set<string>();
+  readonly #pageOpens = new PageOpens();
   /** A tab whose page takes focus once it shows, after an address was sent. */
   #focusOnShow: string | undefined;
-  /** Called once each tab's current load ends, fails or the tab closes. */
-  readonly #onSettled = new Map<string, (() => void)[]>();
+  readonly #loads = new LoadWaiters();
   readonly #zoom: TabZoom;
   /** Tabs the user closed, to reopen with Ctrl+Shift+T. */
   readonly #closed = new ClosedTabs();
   readonly #pins: TabPins;
   readonly #menus: TabMenus;
+  /** Frees the pages of tabs left unused. */
+  readonly #sleep: TabSleep;
   /** Questions pages ask the user, on their tab's bar. */
   readonly #prompts = new PermissionPrompts((id, permission) => {
     if (this.#list.update(id, { permission })) this.#sync();
   });
   #disposed = false;
+  /** What the browser's keys do here (`tab-keys.ts`). */
+  readonly #keys: ShortcutTabs = {
+    stepHistory: (step) => this.stepHistory(step),
+    stepWindow: (step) => this.#options.stepWindow(step),
+    newTab: () => {
+      this.#open();
+      this.#focusAddress();
+    },
+    focusAddress: () => this.#focusAddress(),
+    reopen: () => this.#reopen(),
+    // A pinned tab stays open; its menu still closes it.
+    close: (id) => {
+      if (!this.#list.get(id)?.pinned) this.#closeByUser(id);
+    },
+    move: (id, by) => this.#list.step(id, by),
+    switchTo: (key) => this.#switchTo(key),
+    find: (id) => this.#openFind(id),
+    zoom: (id, change) => this.#zoom.step(id, change),
+    run: (type, id) => this.#onTab(type, id),
+  };
   readonly #mac = process.platform === 'darwin';
   readonly #onWindowKey = (event: Event, input: Input) => {
     // The window's own keys only count while it shows the browser.
@@ -154,6 +164,15 @@ export class WindowTabs {
       closeByUser: (id) => this.#closeByUser(id),
       pin: (id, pinned) => this.#list.pin(id, pinned),
       sync: () => this.#sync(),
+    });
+    this.#sleep = new TabSleep({
+      tabs: () => this.#list.state().tabs,
+      activeId: () => this.#list.activeId,
+      busy: (id) => this.#pages.get(id)?.busy ?? false,
+      history: (id) => this.#pages.get(id)?.history(),
+      free: (id) => this.#free(id),
+      wake: (tab, history) => this.#pageFor(tab).restore(history),
+      now: () => (options.now ?? Date.now)(),
     });
     this.#pins = new TabPins(options.pins);
     for (const { url, profile } of this.#pins.load()) {
@@ -210,6 +229,8 @@ export class WindowTabs {
   async clip(id: string, mode: ClipMode): Promise<PageClip> {
     const tab = this.#list.get(id);
     const page = this.#pageOf(id);
+    if (tab?.asleep)
+      throw new Error('This tab is asleep until the user shows it again.');
     if (!tab || !page) throw new Error('This tab shows no page to clip.');
     const text = await page.clip(mode);
     return { url: tab.url, title: tab.title, ...text };
@@ -236,7 +257,7 @@ export class WindowTabs {
         `The window has ${MAX_TABS} tabs open, the most it keeps.`,
       );
     }
-    const settled = this.#settled(tab.id);
+    const settled = this.#loads.wait(tab.id);
     this.#load(tab.id, checked, { focus: false });
     this.#sync();
     await withTimeout(settled, waitMs);
@@ -271,7 +292,7 @@ export class WindowTabs {
    */
   closeIfBlank(id: string): void {
     if (!this.#pages.get(id)?.blank) return;
-    if (this.#fromPage.has(id)) this.#close(id);
+    if (this.#pageOpens.fromPage(id)) this.#close(id);
     else this.#list.update(id, { url: '', loading: false });
     this.#sync();
   }
@@ -284,6 +305,11 @@ export class WindowTabs {
     const tab = this.#list.get(id);
     if (!tab || tab.byAgent || this.#isDisposed()) request.done(false);
     else this.#prompts.ask(id, request);
+  }
+
+  /** Tab `id`'s page got the camera, microphone or screen: it stays awake. */
+  inCall(id: string): void {
+    this.#sleep.inCall(id);
   }
 
   /** Shows tab `id`, as a click on its page's notification asks. */
@@ -310,26 +336,14 @@ export class WindowTabs {
   dispose(): void {
     this.#disposed = true;
     this.#zoom.stop();
+    this.#sleep.stop();
     this.#prompts.dropAll();
     if (!this.#windowContents.isDestroyed()) {
       this.#windowContents.off('before-input-event', this.#onWindowKey);
     }
     for (const page of this.#pages.values()) page.close();
     this.#pages.clear();
-    for (const id of [...this.#onSettled.keys()]) this.#settle(id);
-  }
-
-  /** Resolves once the tab's current load ends, fails or the tab closes. */
-  #settled(id: string): Promise<void> {
-    return new Promise((resolve) => {
-      this.#onSettled.set(id, [...(this.#onSettled.get(id) ?? []), resolve]);
-    });
-  }
-
-  #settle(id: string): void {
-    const waiting = this.#onSettled.get(id) ?? [];
-    this.#onSettled.delete(id);
-    for (const resolve of waiting) resolve();
+    this.#loads.settleAll();
   }
 
   /** Opens a tab, loading `text` when given; undefined when the window is full. */
@@ -345,10 +359,8 @@ export class WindowTabs {
    */
   #openFromPage(opener: string, url: string, background: boolean): void {
     const now = (this.#options.now ?? Date.now)();
-    const last = this.#lastOpen.get(opener) ?? -Infinity;
     if (!this.#shown || opener !== this.#list.activeId) return;
-    if (now - last < OPEN_INTERVAL_MS) return;
-    this.#lastOpen.set(opener, now);
+    if (!this.#pageOpens.mayOpen(opener, now)) return;
     this.#openBeside(opener, url, background);
   }
 
@@ -363,7 +375,7 @@ export class WindowTabs {
       ...(from ? { profile: from.profile } : {}),
     });
     if (!tab) return;
-    this.#fromPage.add(tab.id);
+    this.#pageOpens.opened(tab.id);
     this.#load(tab.id, url);
     this.#sync();
   }
@@ -386,28 +398,22 @@ export class WindowTabs {
     if (focus && id === this.#list.activeId) this.#focusOnShow = id;
   }
 
-  #onTab(type: TabStep | 'print', id: string, repeat = false): void {
+  #onTab(type: TabStep | 'print', id: string): void {
     if (type !== 'print') this.#pages.get(id)?.go(type);
-    // Held down, it would ask for one print job after another.
-    else if (!repeat) this.#pageOf(id)?.run({ type });
+    else this.#pageOf(id)?.run({ type });
   }
 
   /** Closes a tab the user closed, keeping it to reopen. */
   #closeByUser(id: string): void {
     const tab = this.#list.get(id);
     const place = this.#list.indexOf(id);
-    if (tab) this.#closed.remember(tab, place, this.#pages.get(id)?.history());
+    const history = this.#pages.get(id)?.history() ?? this.#sleep.history(id);
+    if (tab) this.#closed.remember(tab, place, history);
     this.#close(id);
   }
 
-  #closeUnpinned(id: string): void {
-    if (!this.#list.get(id)?.pinned) this.#closeByUser(id);
-  }
-
   /** Ctrl+Shift+T: opens the tab closed last again, in its profile and place. */
-  #reopen(repeat: boolean): void {
-    // Held down, it would reopen every closed tab at once.
-    if (repeat) return;
+  #reopen(): void {
     const closed = this.#closed.takeLast();
     if (!closed) return;
     const { profile, place, pinned, history } = closed;
@@ -425,13 +431,24 @@ export class WindowTabs {
 
   #close(id: string): void {
     if (!this.#list.close(id)) return;
-    this.#settle(id);
+    this.#loads.settle(id);
     this.#prompts.drop(id);
+    this.#pageOpens.forget(id);
+    this.#sleep.forget(id);
+    this.#dropPage(id);
+  }
+
+  /** Puts a tab to sleep: its page closes, and the tab stays in the row. */
+  #free(id: string): void {
+    this.#dropPage(id);
+    this.#list.update(id, ASLEEP);
+    this.#sync();
+  }
+
+  #dropPage(id: string): void {
     const page = this.#pages.get(id);
     if (!page) return;
     this.#pages.delete(id);
-    this.#lastOpen.delete(id);
-    this.#fromPage.delete(id);
     this.#options.window.contentView.removeChildView(page.view);
     page.close();
   }
@@ -441,7 +458,9 @@ export class WindowTabs {
     if (existing) return existing;
     const view = this.#options.createView(profile, byAgent);
     view.setVisible(false);
-    this.#list.update(id, { pageId: view.webContents.id });
+    // A new page: what the tab slept on, if it did, is left behind.
+    this.#sleep.forget(id);
+    this.#list.update(id, { pageId: view.webContents.id, asleep: false });
     const events: TabPageEvents = {
       update: (change) => {
         if (!this.#list.update(id, change)) return;
@@ -455,10 +474,11 @@ export class WindowTabs {
         }
         this.#sync();
       },
-      settled: () => this.#settle(id),
+      settled: () => this.#loads.settle(id),
       newDocument: () => {
         // A question belongs to the page that asked it.
         this.#prompts.drop(id);
+        this.#sleep.newDocument(id);
         if (this.#zoom.apply(id)) this.#sync();
       },
       seen: (navigated) => this.#seen(id, navigated),
@@ -490,7 +510,7 @@ export class WindowTabs {
     // Ctrl+W with no tab keeps its usual meaning: close the window.
     if (shortcut === 'close-tab' && !active) return false;
     event.preventDefault();
-    this.#run(shortcut, active, input.isAutoRepeat);
+    runShortcut(this.#keys, shortcut, active, input.isAutoRepeat);
     this.#sync();
     return true;
   }
@@ -507,31 +527,6 @@ export class WindowTabs {
     return true;
   }
 
-  #run(
-    shortcut: BrowserShortcut,
-    active: string | undefined,
-    repeat: boolean,
-  ): void {
-    if (shortcut === 'back' || shortcut === 'forward') {
-      // A held key steps the tab, but leaves it only once.
-      if (!this.stepHistory(shortcut) && !repeat) {
-        this.#options.stepWindow(shortcut);
-      }
-    } else if (shortcut === 'new-tab') {
-      this.#open();
-      this.#focusAddress();
-    } else if (shortcut === 'focus-address') this.#focusAddress();
-    else if (shortcut === 'reopen-tab') this.#reopen(repeat);
-    else if (!active) return;
-    // A pinned tab stays open; its menu still closes it.
-    else if (shortcut === 'close-tab') this.#closeUnpinned(active);
-    else if (isTabMove(shortcut)) this.#list.step(active, TAB_MOVES[shortcut]);
-    else if (isTabSwitch(shortcut)) this.#switchTo(shortcut);
-    else if (shortcut === 'find') this.#openFind(active);
-    else if (isZoomKey(shortcut)) this.#zoom.step(active, ZOOM_KEYS[shortcut]);
-    else this.#onTab(shortcut, active, repeat);
-  }
-
   /**
    * Shows the tab a key asks for and gives it the keyboard, as other
    * browsers do: its page, or the address bar of a new tab.
@@ -539,7 +534,9 @@ export class WindowTabs {
   #switchTo(key: TabSwitch): void {
     if (!this.#list.switchTo(key)) return;
     const id = this.#list.activeId;
-    if (id && this.#pageOf(id)) this.#focusOnShow = id;
+    // A sleeping tab wakes as it shows (`#sync`), and its page takes the keys.
+    if (id && (this.#pageOf(id) || this.#list.get(id)?.asleep))
+      this.#focusOnShow = id;
     else this.#focusAddress();
   }
 
@@ -579,6 +576,9 @@ export class WindowTabs {
   #sync(): void {
     const { window } = this.#options;
     if (window.isDestroyed()) return;
+    const active = this.#list.activeId;
+    // The tab the user looks at is in use, and wakes if it slept.
+    if (this.#shown && active) this.#sleep.shown(active);
     const bounds = this.#shown ? this.#bounds : undefined;
     for (const [id, { view }] of this.#pages) {
       const tab = this.#list.get(id);
