@@ -103,6 +103,9 @@ export function mountBookmarkImportSetting(
     running = true;
     const label = pressed.textContent;
     pressed.textContent = 'Importing…';
+    // The other button waits too; say so rather than ignore it silently.
+    const other = pressed === importFile ? importBrowser : importFile;
+    other.setAttribute('aria-disabled', 'true');
     status.textContent = '';
     message.hidden = true;
     api
@@ -119,6 +122,7 @@ export function mountBookmarkImportSetting(
       .finally(() => {
         running = false;
         pressed.textContent = label;
+        other.removeAttribute('aria-disabled');
       });
   }
 
@@ -129,6 +133,7 @@ export function mountBookmarkImportSetting(
     api.bookmarkSources().then(
       (sources) => {
         if (seq !== asked) return;
+        if (!running) message.hidden = true;
         const kept = picker.value;
         picker.setChoices(
           sources.map(({ id, label }) => ({ value: id, text: label })),

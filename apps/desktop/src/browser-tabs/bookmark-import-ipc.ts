@@ -18,6 +18,7 @@ export function handleBookmarkImport(
       platform: process.platform,
       home: homedir(),
       localAppData: process.env.LOCALAPPDATA,
+      configHome: process.env.XDG_CONFIG_HOME,
     }),
     async chooseFile() {
       const options: Electron.OpenDialogOptions = {

@@ -39,9 +39,17 @@ function found(
   addedAt: string | undefined,
 ): FoundBookmark | undefined {
   if (typeof url !== 'string' || url.length > MAX_SITE_URL) return undefined;
+  let href: string;
+  try {
+    // As the browser writes it, so `HTTPS://Example.com` matches a bookmark
+    // of `https://example.com/`, and control characters become `%01`.
+    href = new URL(url).href;
+  } catch {
+    return undefined;
+  }
   const text = typeof title === 'string' ? title : '';
   const bookmark = ImportedBookmark.safeParse({
-    url,
+    url: href,
     title: text.slice(0, MAX_TITLE_CHARS).replace(/\s+/g, ' ').trim(),
     ...(addedAt ? { addedAt } : {}),
   });
@@ -138,7 +146,9 @@ function attribute(tag: string, name: string): string | undefined {
  * Firefox and Safari export), in file order. `ADD_DATE` is seconds since 1970.
  */
 export function htmlBookmarks(text: string): FoundBookmark[] {
-  const lower = text.toLowerCase();
+  // ASCII only: `toLowerCase` makes some letters longer (`İ` becomes two),
+  // and positions found in `lower` must hold in `text`.
+  const lower = text.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
   const result: FoundBookmark[] = [];
   let at = 0;
   /** Once no `</a` is left, looking for one again would cost each link a scan of the rest. */

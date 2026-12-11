@@ -13,6 +13,7 @@ import { BOOKMARK_FILE } from './bookmark-import-channels.ts';
 import {
   BookmarkImporter,
   browserFolders,
+  IMPORT_BATCH,
   MAX_BOOKMARK_FILE_BYTES,
 } from './bookmark-import.ts';
 
@@ -34,10 +35,15 @@ const chromeFile = (...urls: string[]) =>
     },
   });
 
-/** Writes a profile's `Bookmarks` file under the fake home. */
-function profile(folder: string, dir: string, text: string): void {
+/** Writes a profile's `Bookmarks` (or another) file under the fake home. */
+function profile(
+  folder: string,
+  dir: string,
+  text: string,
+  name = 'Bookmarks',
+): void {
   mkdirSync(join(folder, dir), { recursive: true });
-  writeFileSync(join(folder, dir, 'Bookmarks'), text);
+  writeFileSync(join(folder, dir, name), text);
 }
 
 function importer(chosen?: string) {
@@ -82,6 +88,14 @@ describe('browserFolders', () => {
         localAppData: undefined,
       }),
     ).toEqual([]);
+    expect(
+      browserFolders({
+        platform: 'linux',
+        home: '/home/t',
+        localAppData: undefined,
+        configHome: '/cfg',
+      }).map(({ folder }) => folder),
+    ).toEqual(['/cfg/google-chrome', '/cfg/microsoft-edge']);
   });
 });
 
@@ -141,6 +155,60 @@ describe('BookmarkImporter', () => {
     ]);
   });
 
+  it('reads the bookmarks Chrome keeps for a signed-in account too', async () => {
+    const chrome = join(home, '.config', 'google-chrome');
+    profile(chrome, 'Default', chromeFile('https://a.example/'));
+    profile(
+      chrome,
+      'Default',
+      chromeFile('https://a.example/', 'https://account.example/'),
+      'AccountBookmarks',
+    );
+    profile(
+      chrome,
+      'Profile 1',
+      chromeFile('https://only.example/'),
+      'AccountBookmarks',
+    );
+    const { importer: made, send } = importer();
+    expect((await made.sources()).map(({ id }) => id)).toEqual([
+      'chrome:Default',
+      'chrome:Profile 1',
+    ]);
+    expect(await made.import('chrome:Default')).toMatchObject({
+      added: 2,
+      found: 2,
+    });
+    expect(send.mock.calls[0]![0].map(({ url }) => url)).toEqual([
+      'https://a.example/',
+      'https://account.example/',
+    ]);
+  });
+
+  it('sends a large import in parts and adds up what they did', async () => {
+    const urls = Array.from(
+      { length: IMPORT_BATCH * 2 + 1 },
+      (_, i) => `https://site${i}.example/`,
+    );
+    profile(
+      join(home, '.config', 'google-chrome'),
+      'Default',
+      chromeFile(...urls),
+    );
+    const { importer: made, send } = importer();
+    expect(await made.import('chrome:Default')).toEqual({
+      added: urls.length,
+      existing: 0,
+      overLimit: 0,
+      found: urls.length,
+    });
+    expect(send.mock.calls.map(([part]) => part.length)).toEqual([
+      IMPORT_BATCH,
+      IMPORT_BATCH,
+      1,
+    ]);
+  });
+
   it('reads only the sources it finds, never a path a window names', async () => {
     const { importer: made, send } = importer();
     await expect(made.import('chrome:Default')).rejects.toThrow(
@@ -184,6 +252,12 @@ describe('BookmarkImporter', () => {
       found: 0,
     });
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('refuses a folder picked as a file', async () => {
+    await expect(importer(home).importer.import(BOOKMARK_FILE)).rejects.toThrow(
+      'isn’t a bookmarks file',
+    );
   });
 
   it('refuses a file too large to be bookmarks', async () => {

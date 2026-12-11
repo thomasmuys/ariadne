@@ -36,11 +36,14 @@ export function browserFolders({
   platform,
   home,
   localAppData,
+  configHome,
 }: {
   platform: NodeJS.Platform;
   home: string;
   /** `%LOCALAPPDATA%` on Windows. */
   localAppData: string | undefined;
+  /** `$XDG_CONFIG_HOME` on Linux, which Chrome and Edge follow. */
+  configHome?: string | undefined;
 }): BrowserFolder[] {
   const folders = (chrome: string[], edge: string[]): BrowserFolder[] => [
     { browser: 'chrome', name: 'Chrome', folder: join(...chrome) },
@@ -57,16 +60,16 @@ export function browserFolders({
     const support = join(home, 'Library', 'Application Support');
     return folders([support, 'Google', 'Chrome'], [support, 'Microsoft Edge']);
   }
-  return folders(
-    [home, '.config', 'google-chrome'],
-    [home, '.config', 'microsoft-edge'],
-  );
+  const config = configHome || join(home, '.config');
+  return folders([config, 'google-chrome'], [config, 'microsoft-edge']);
 }
 
 /** A file's text, refused when it is larger than `max` bytes. */
 async function readCapped(path: string, max: number): Promise<string> {
-  const { size } = await stat(path);
-  if (size > max) {
+  const file = await stat(path);
+  // A device or pipe picked in the dialog would never end.
+  if (!file.isFile()) throw new Error('That isn’t a bookmarks file.');
+  if (file.size > max) {
     throw new Error(
       `That file is too large for a bookmarks file (more than ${Math.round(max / 1024 / 1024)} MB).`,
     );
@@ -104,8 +107,32 @@ const profileOrder = (a: string, b: string) =>
       ? 1
       : a.localeCompare(b, 'en', { numeric: true });
 
+/**
+ * A profile's bookmark files: `Bookmarks` on the computer and, for someone
+ * signed in to Chrome without full sync, `AccountBookmarks` for those kept
+ * in the account (Chrome keeps them apart since 2025).
+ */
+const BOOKMARK_FILES = ['Bookmarks', 'AccountBookmarks'];
+
+/** Most bookmarks sent in one call, well under the host's message size. */
+export const IMPORT_BATCH = 200;
+
 interface FoundSource extends BookmarkSource {
-  file: string;
+  files: string[];
+}
+
+/** The bookmark files a profile folder has. */
+async function profileFiles(folder: string): Promise<string[]> {
+  const files: string[] = [];
+  for (const name of BOOKMARK_FILES) {
+    const path = join(folder, name);
+    const isFile = await stat(path).then(
+      (file) => file.isFile(),
+      () => false,
+    );
+    if (isFile) files.push(path);
+  }
+  return files;
 }
 
 /** The profiles of one browser that have a bookmarks file. */
@@ -120,25 +147,22 @@ async function sourcesIn(browser: BrowserFolder): Promise<FoundSource[]> {
     .slice(0, MAX_FOLDER_ENTRIES)
     .filter((dir) => PROFILE_FOLDER.test(dir))
     .sort(profileOrder);
-  const withBookmarks: string[] = [];
+  const withBookmarks: { dir: string; files: string[] }[] = [];
   for (const dir of dirs) {
-    const isFile = await stat(join(browser.folder, dir, 'Bookmarks')).then(
-      (file) => file.isFile(),
-      () => false,
-    );
-    if (isFile) withBookmarks.push(dir);
+    const files = await profileFiles(join(browser.folder, dir));
+    if (files.length > 0) withBookmarks.push({ dir, files });
   }
   const names =
     withBookmarks.length > 1
       ? await profileNames(browser.folder)
       : new Map<string, string>();
-  return withBookmarks.map((dir) => ({
+  return withBookmarks.map(({ dir, files }) => ({
     id: `${browser.browser}:${dir}`,
     label:
       withBookmarks.length > 1
         ? `${browser.name}: ${names.get(dir) ?? dir}`
         : browser.name,
-    file: join(browser.folder, dir, 'Bookmarks'),
+    files,
   }));
 }
 
@@ -153,7 +177,7 @@ async function findSources(
 /** The bookmarks in a file the user picked: a bookmarks HTML file, or a Chrome or Edge `Bookmarks` file. */
 function fileBookmarks(path: string, text: string): FoundBookmark[] {
   const json =
-    basename(path) === 'Bookmarks' || text.trimStart().startsWith('{');
+    BOOKMARK_FILES.includes(basename(path)) || text.trimStart().startsWith('{');
   if (json) return chromeBookmarks(text);
   const found = htmlBookmarks(text);
   if (found.length === 0 && !/<dl/i.test(text.slice(0, 64 * 1024))) {
@@ -198,10 +222,17 @@ export class BookmarkImporter {
     const all = await this.#read(source);
     if (!all) return null;
     const { bookmarks, left } = bookmarksToSend(all);
-    const done =
-      bookmarks.length > 0
-        ? await this.#options.send(bookmarks)
-        : { added: 0, existing: 0, overLimit: 0 };
+    const done: BookmarkImport = { added: 0, existing: 0, overLimit: 0 };
+    // In parts: 2,000 long addresses could pass the host's message limit,
+    // which would drop the connection every window shares.
+    for (let at = 0; at < bookmarks.length; at += IMPORT_BATCH) {
+      const part = await this.#options.send(
+        bookmarks.slice(at, at + IMPORT_BATCH),
+      );
+      done.added += part.added;
+      done.existing += part.existing;
+      done.overLimit += part.overLimit;
+    }
     return {
       ...done,
       overLimit: done.overLimit + left,
@@ -223,8 +254,12 @@ export class BookmarkImporter {
     if (!found) {
       throw new Error('Those bookmarks are no longer on this computer.');
     }
-    return chromeBookmarks(
-      await readCapped(found.file, MAX_BOOKMARK_FILE_BYTES),
-    );
+    const all: FoundBookmark[] = [];
+    for (const file of found.files) {
+      all.push(
+        ...chromeBookmarks(await readCapped(file, MAX_BOOKMARK_FILE_BYTES)),
+      );
+    }
+    return all;
   }
 }

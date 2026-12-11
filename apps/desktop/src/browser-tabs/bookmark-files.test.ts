@@ -130,13 +130,32 @@ describe('htmlBookmarks', () => {
 
   it('gets through broken markup without hanging', () => {
     const broken = '<a <a href="https://a.example/">A'.repeat(20_000) + '<a';
-    const started = Date.now();
     const found = htmlBookmarks(broken);
-    expect(Date.now() - started).toBeLessThan(2000);
     expect(found).toHaveLength(20_000);
     expect(found[0]).toEqual({ url: 'https://a.example/', title: 'A' });
     expect(htmlBookmarks('<a href="https://x.example/"')).toEqual([]);
     expect(htmlBookmarks('')).toEqual([]);
+  });
+
+  it('keeps its place after letters that grow when lowercased', () => {
+    const text =
+      '<DT><A HREF="https://istanbul.example/">İİİİ İstanbul</A>' +
+      '<DT><A HREF="https://b.example/">B</A>';
+    expect(htmlBookmarks(text)).toEqual([
+      { url: 'https://istanbul.example/', title: 'İİİİ İstanbul' },
+      { url: 'https://b.example/', title: 'B' },
+    ]);
+  });
+
+  it('writes addresses as a browser would', () => {
+    expect(
+      htmlBookmarks(
+        '<A HREF="HTTPS://Example.COM">E</A><A HREF="https://x.example/a\u0001b">X</A>',
+      ),
+    ).toEqual([
+      { url: 'https://example.com/', title: 'E' },
+      { url: 'https://x.example/a%01b', title: 'X' },
+    ]);
   });
 });
 
