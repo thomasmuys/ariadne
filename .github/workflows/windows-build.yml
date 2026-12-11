@@ -1,6 +1,7 @@
 name: Windows build
-# Windows minutes count double against the monthly Actions budget, so the
-# installer is built on merges to main only (not on pull requests), and on
+# Standard runners are free for this public repository, but a Windows build
+# is long and takes a concurrency slot, so the installer is built on merges
+# to main only (not on pull requests), and on
 # demand (Actions > Windows build > Run workflow), for example on a branch
 # that changes packaging. Merges that land while a build runs share the next
 # build: only one run waits in the queue.
