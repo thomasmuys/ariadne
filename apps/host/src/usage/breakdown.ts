@@ -19,6 +19,7 @@ import {
   addUp,
   groupBy,
   sliceUsage,
+  sliceWhere,
   SUM_COLUMNS,
   tokensOf,
   type SliceSums,
@@ -320,8 +321,12 @@ function topSession(
       : kind === 'run'
         ? { kind: 'run', id }
         : { kind: 'conversation', id };
+  // A tool's own session (one outside Ariadne): named by its tool.
+  const tool = sums[0]?.tool;
+  const name =
+    kind === 'session' && tool ? `${usageToolName(tool)} session` : GONE[kind];
   return {
-    name: title || GONE[kind],
+    name: title || name,
     opens,
     session: {
       kind,
@@ -366,20 +371,33 @@ export function usageChoices({
   to,
   filter,
   accountName,
+  outside,
 }: {
   db: WorkspaceDb;
   from: string;
   to: string;
   filter: UsageFilter;
   accountName: AccountName;
+  outside: boolean;
 }): UsageChoices {
+  // Whatever else is filtered, but only what is counted at all.
+  const where = sliceWhere(
+    from,
+    to,
+    outside ? {} : { source: 'ariadne' },
+    true,
+  );
   const rows = db.$client
     .prepare(
       `SELECT DISTINCT slice.tool AS tool, slice.project AS project,
          slice.account AS account
-       FROM usage_slices AS slice WHERE slice.start >= ? AND slice.start < ?`,
+       FROM usage_slices AS slice WHERE ${where.sql}`,
     )
-    .all(from, to) as { tool: UsageTool; project: string; account: string }[];
+    .all(...where.values) as {
+    tool: UsageTool;
+    project: string;
+    account: string;
+  }[];
   const tools = new Set(rows.map((row) => row.tool));
   if (filter.tool) tools.add(filter.tool);
   const projects = new Set(rows.map((row) => row.project));

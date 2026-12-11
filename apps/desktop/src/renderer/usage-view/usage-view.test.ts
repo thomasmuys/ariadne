@@ -80,6 +80,7 @@ function summary(
   return {
     range,
     filter,
+    outside: true,
     breakdown: { by, rows: ROWS[by] },
     choices: {
       tools: ['claude'],
@@ -270,7 +271,7 @@ describe('the Usage view', () => {
     const pressed = [
       ...second.root.querySelectorAll('[aria-pressed="true"]'),
     ].map((each) => each.textContent);
-    expect(pressed).toEqual(['7 days', 'Tokens', 'Model']);
+    expect(pressed).toEqual(['7 days', 'Tokens', 'Everywhere', 'Model']);
   });
 
   it('ignores an answer for a range left before it came', async () => {
@@ -440,6 +441,32 @@ describe('the Usage view’s breakdown and filters', () => {
     again.answer();
     await settled();
     expect(second.picker('Project')?.textContent).toBe('Game');
+  });
+
+  it('counts work done everywhere or in Ariadne only, while outside use counts', async () => {
+    const host = fakeHost();
+    const view = open(host);
+    host.answer();
+    await settled();
+    const source = view.root.querySelector<HTMLElement>('.usage-source')!;
+    expect(source.hidden).toBe(false);
+    view.press('Ariadne only');
+    expect(host.asked.at(-1)).toMatchObject({ filter: { source: 'ariadne' } });
+    host.answer();
+    await settled();
+    expect(source.querySelector('[aria-pressed="true"]')?.textContent).toBe(
+      'Ariadne only',
+    );
+    view.press('Everywhere');
+    expect(host.asked.at(-1)).toMatchObject({ filter: {} });
+    // Turned off in Settings: only Ariadne's work counts, so no switch.
+    const last = host.asked.at(-1)!;
+    last.answer({
+      ...summary(last.range, 1, 3, last.by, last.filter),
+      outside: false,
+    });
+    await settled();
+    expect(source.hidden).toBe(true);
   });
 
   it('draws a line per row with its cost, share and tokens', async () => {

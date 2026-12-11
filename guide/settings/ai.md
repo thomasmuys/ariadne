@@ -121,3 +121,11 @@ The prices come from [LiteLLM's public price list](https://github.com/BerriAI/li
 If a download fails, a red line says why, and Ariadne keeps the last prices and tries again within the hour.
 
 A model the list has no price for shows **Unpriced**, and a model on your own computer (a [local model server](#assistant-and-subscriptions)) shows **Local**; neither counts as $0. Reading from the prompt cache costs less than sending the same text again: pointing at a run's tokens shows how much the cache saved.
+
+### Use outside Ariadne
+
+**Count Claude Code and Codex use outside Ariadne** (on by default) makes [Usage](/use/usage) count the work you do with Claude Code and Codex in a terminal or another app on this computer too, not only the runs and chats you start in Ariadne. Ariadne reads the usage figures both tools keep in their own logs, about every half minute: for Claude Code under `~/.claude/projects` (and `~/.config/claude/projects`), for Codex under `~/.codex/sessions`, and in the sign-in folder of every connection you added above, so each shows under its account. It reads only the model and token counts, never the text of the work, and never a sign-in. A session's folder puts it under the project that links that folder.
+
+A run Ariadne started counts once, as Ariadne recorded it, even though the tool logs it too.
+
+The line under the tick says how many log files were read and when. A line in a log that Ariadne can't read (broken, or too long) is skipped and counted there. Untick it to count only work done in Ariadne: what was read stays, left out of every total, and when you tick it again Ariadne catches up on what the tools logged meanwhile.

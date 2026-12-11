@@ -17,7 +17,8 @@ import {
 import { LineRpc, type LineChannel } from '../../line-rpc.ts';
 import { NO_CODEX_TEXT } from '../../codex/codex-program.ts';
 import { cap } from '../records/text.ts';
-import { codexUsage, modelName } from '../../usage/reports.ts';
+import { modelName } from '../../usage/counts.ts';
+import { codexUsage } from '../../usage/reports.ts';
 import {
   asItem,
   CODEX_TOOLS,

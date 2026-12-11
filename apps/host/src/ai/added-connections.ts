@@ -200,7 +200,7 @@ export class AddedConnections {
  * Each tool's own sign-in folder when its variable is not set: the folder
  * of its default connection, which an added one must not share.
  */
-const DEFAULT_FOLDERS: Record<FolderHarness, () => string> = {
+export const DEFAULT_FOLDERS: Record<FolderHarness, () => string> = {
   claude: () => process.env['CLAUDE_CONFIG_DIR'] ?? join(homedir(), '.claude'),
   codex: () => process.env['CODEX_HOME'] ?? join(homedir(), '.codex'),
   gemini: () => process.env['GEMINI_CLI_HOME'] ?? homedir(),

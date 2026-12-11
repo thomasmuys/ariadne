@@ -556,6 +556,8 @@ export const agentRuns = sqliteTable(
     index('agent_runs_project').on(table.projectId),
     index('agent_runs_task').on(table.taskId),
     index('agent_runs_created').on(table.createdAt),
+    // Usage read from the tools' logs asks whether Ariadne ran a session.
+    index('agent_runs_session').on(table.sessionId),
   ],
 );
 

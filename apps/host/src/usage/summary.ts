@@ -39,6 +39,8 @@ export interface SummaryOptions {
   by: UsageBreakdownBy;
   now: Date;
   accountName: AccountName;
+  /** Whether use outside Ariadne is counted. */
+  outside: boolean;
 }
 
 /**
@@ -56,11 +58,12 @@ export function usageSummary({
   by,
   now,
   accountName,
+  outside,
 }: SummaryOptions): UsageSummary {
   const spans = usageBuckets(range, now);
   const from = spans[0]?.start ?? now.toISOString();
   const to = spans.at(-1)?.end ?? from;
-  const where = sliceWhere(from, to, filter);
+  const where = sliceWhere(from, to, filter, outside);
   const slices = sliceSums(db, spans, where);
   const byBucket = spans.map((): BucketSums[] => []);
   for (const slice of slices) byBucket[slice.bucket]?.push(slice);
@@ -93,6 +96,7 @@ export function usageSummary({
   return {
     range,
     filter,
+    outside,
     tokens: tokensOf(perModel),
     cost: priceTotals(prices, perModel.map(modelUsage)),
     sessions: sessions.total,
@@ -112,7 +116,7 @@ export function usageSummary({
         accountName,
       }),
     },
-    choices: usageChoices({ db, from, to, filter, accountName }),
+    choices: usageChoices({ db, from, to, filter, accountName, outside }),
   };
 }
 

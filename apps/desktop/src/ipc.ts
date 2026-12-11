@@ -292,6 +292,8 @@ export const RENDERER_METHODS = [
   'usage.summary',
   'usage.prices',
   'usage.refreshPrices',
+  'usage.outside',
+  'usage.setOutside',
 ] as const;
 export type RendererMethod = (typeof RENDERER_METHODS)[number];
 

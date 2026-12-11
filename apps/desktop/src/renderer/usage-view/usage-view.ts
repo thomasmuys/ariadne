@@ -13,7 +13,7 @@ import type { MainAreaView } from '../main-view.ts';
 import type { ShowNotice } from '../notice.ts';
 import { createBreakdownPart } from './usage-breakdown-part.ts';
 import { createUsageFrame, type UsageFrame } from './usage-frame.ts';
-import { isFiltered } from './usage-filters.ts';
+import { isFiltered, type SourceChoice } from './usage-filters.ts';
 import { emptyText, usageFigures, type UsageTab } from './usage-figures.ts';
 import { UsagePrefs } from './usage-prefs.ts';
 
@@ -48,6 +48,8 @@ export interface UsageView extends MainAreaView<never> {
   showBreakdown(by: UsageBreakdownBy): void;
   /** Shows everything again, and keeps that. */
   clearFilters(): void;
+  /** Counts work done anywhere on this computer, or in Ariadne only. */
+  showSource(where: SourceChoice): void;
   /** Copies the breakdown shown as CSV. */
   copyCsv(): void;
   setConnected(connected: boolean): void;
@@ -124,12 +126,28 @@ function answers(shown: UsageSummary | undefined, prefs: UsagePrefs): boolean {
   return counts(shown, prefs) && shown?.breakdown.by === prefs.by;
 }
 
+/** What the view does through its filters and breakdown. */
+function partActions(
+  part: ReturnType<typeof createBreakdownPart>,
+): Pick<
+  UsageView,
+  'showBreakdown' | 'clearFilters' | 'showSource' | 'copyCsv'
+> {
+  const { showBreakdown, clearFilters, showSource, copyCsv } = part;
+  return { showBreakdown, clearFilters, showSource, copyCsv };
+}
+
+/** Whether the filters chosen leave out anything `shown` could count. */
+function filtered(prefs: UsagePrefs, shown: UsageSummary | undefined) {
+  return isFiltered(prefs.filter, shown?.outside);
+}
+
 /** What the view says when nothing was spent, and its button's words. */
-function emptyOf(prefs: UsagePrefs) {
-  const filtered = isFiltered(prefs.filter);
+function emptyOf(prefs: UsagePrefs, shown: UsageSummary) {
+  const narrowed = filtered(prefs, shown);
   return {
-    text: emptyText(prefs.range, filtered),
-    action: filtered ? 'Clear filters' : 'Open agent runs',
+    text: emptyText(prefs.range, narrowed),
+    action: narrowed ? 'Clear filters' : 'Open agent runs',
   };
 }
 
@@ -191,7 +209,7 @@ export function createUsageView(options: UsageViewOptions): UsageView {
     retry: () => load(),
     openPrices: options.openPrices,
     emptyAction: () =>
-      isFiltered(prefs.filter) ? part.clearFilters() : options.openRuns(),
+      filtered(prefs, summary) ? part.clearFilters() : options.openRuns(),
     filters: part.filters,
     breakdown: part.breakdown,
   });
@@ -206,7 +224,7 @@ export function createUsageView(options: UsageViewOptions): UsageView {
     mark();
     if (!summary) return;
     const nothing = summary.turns === 0;
-    frame.showEmpty(nothing ? emptyOf(prefs) : undefined);
+    frame.showEmpty(nothing ? emptyOf(prefs, summary) : undefined);
     if (nothing) return;
     frame.draw(usageFigures(summary, prefs.tab));
     part.draw(summary);
@@ -288,9 +306,7 @@ export function createUsageView(options: UsageViewOptions): UsageView {
     },
     showRange,
     showTab,
-    showBreakdown: part.showBreakdown,
-    clearFilters: part.clearFilters,
-    copyCsv: part.copyCsv,
+    ...partActions(part),
     setConnected(next) {
       if (next && !connected) refreshSoon();
       connected = next;

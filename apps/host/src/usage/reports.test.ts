@@ -3,9 +3,9 @@ import {
   acpUsage,
   claudeUsage,
   codexUsage,
-  modelName,
   modelServerUsage,
 } from './reports.ts';
+import { modelName } from './counts.ts';
 
 describe('usage reports', () => {
   it("reads Claude Code's modelUsage, one report per model", () => {

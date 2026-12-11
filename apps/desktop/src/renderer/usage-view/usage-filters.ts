@@ -6,11 +6,31 @@ import {
 import { button, el } from '../dom.ts';
 import type { PickerChoice } from '../picker/choices.ts';
 import { createPicker, type Picker } from '../picker/picker.ts';
+import { segmented } from './segmented.ts';
 
 /*
- * The Usage view's filters: a Project, Tool and Account picker on the row
- * under the header, each offering what spent over the range, and Clear.
+ * The Usage view's filters: Everywhere or Ariadne only (while use outside
+ * Ariadne counts), a Project, Tool and Account picker on the row under the
+ * header, each offering what spent over the range, and Clear.
  */
+
+/** Where the counted work was done: anywhere on this computer, or in Ariadne. */
+export type SourceChoice = 'everywhere' | 'ariadne';
+const SOURCE_CHOICES: readonly SourceChoice[] = ['everywhere', 'ariadne'];
+const SOURCE_NAMES: Record<SourceChoice, string> = {
+  everywhere: 'Everywhere',
+  ariadne: 'Ariadne only',
+};
+
+/** `filter` counting work done `where`. */
+export function withSource(
+  filter: UsageFilter,
+  where: SourceChoice,
+): UsageFilter {
+  const next: UsageFilter = { ...filter };
+  delete next.source;
+  return where === 'ariadne' ? { ...next, source: 'ariadne' } : next;
+}
 
 /** What a filter can pick: a tool, a project or an account. */
 export type FilterKind = 'project' | 'tool' | 'account';
@@ -44,9 +64,15 @@ export function parseFilter(stored: string | null): UsageFilter {
   }
 }
 
-/** Whether `filter` picks anything less than everything. */
-export function isFiltered(filter: UsageFilter): boolean {
-  return FILTER_KINDS.some((kind) => filter[kind] !== undefined);
+/**
+ * Whether `filter` picks anything less than everything; where the work was
+ * done only while use `outside` Ariadne counts.
+ */
+export function isFiltered(filter: UsageFilter, outside = true): boolean {
+  return (
+    FILTER_KINDS.some((kind) => filter[kind] !== undefined) ||
+    (outside && filter.source !== undefined)
+  );
 }
 
 /** A picker's value for what `filter` has for `kind`. */
@@ -93,14 +119,31 @@ export interface UsageFilters {
   readonly element: HTMLElement;
   readonly pickers: Record<FilterKind, Picker>;
   readonly clear: HTMLButtonElement;
-  /** Shows what `choices` offer, with `filter` picked. */
-  show(choices: UsageChoices | undefined, filter: UsageFilter): void;
+  /**
+   * Shows what `choices` offer, with `filter` picked; Everywhere or Ariadne
+   * only while use `outside` Ariadne counts.
+   */
+  show(
+    choices: UsageChoices | undefined,
+    filter: UsageFilter,
+    outside: boolean,
+  ): void;
 }
 
 export function createUsageFilters(on: {
   change(kind: FilterKind, value: string): void;
+  source(where: SourceChoice): void;
   clear(): void;
 }): UsageFilters {
+  const source = segmented(
+    'Count work done',
+    SOURCE_CHOICES,
+    SOURCE_NAMES,
+    (where) => on.source(where),
+  );
+  source.group.classList.add('usage-source');
+  source.group.title =
+    'Count Claude Code and Codex work done anywhere on this computer, or only in Ariadne';
   const pickers = Object.fromEntries(
     FILTER_KINDS.map((kind) => {
       const picker = createPicker({
@@ -119,6 +162,7 @@ export function createUsageFilters(on: {
   const element = el(
     'div',
     { className: 'usage-filters' },
+    source.group,
     ...FILTER_KINDS.map((kind) =>
       el(
         'label',
@@ -138,13 +182,15 @@ export function createUsageFilters(on: {
     element,
     pickers,
     clear,
-    show(choices, filter) {
+    show(choices, filter, outside) {
+      source.group.hidden = !outside;
+      source.mark(filter.source === 'ariadne' ? 'ariadne' : 'everywhere');
       for (const kind of FILTER_KINDS) {
         const picker = pickers[kind];
         if (choices) picker.setChoices(filterChoices(choices, kind));
         picker.value = filterValue(filter, kind);
       }
-      clear.hidden = !isFiltered(filter);
+      clear.hidden = !isFiltered(filter, outside);
     },
   };
 }

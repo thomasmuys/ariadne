@@ -73,6 +73,20 @@ export const usageView: MainViewPlugin = {
         run: () => view.copyCsv(),
       },
       {
+        id: 'usage.everywhere',
+        title: 'Count usage everywhere on this computer',
+        keywords: ['usage', 'outside', 'terminal', 'claude code', 'codex'],
+        enabled: () => shell.connected,
+        run: () => open(() => view.showSource('everywhere')),
+      },
+      {
+        id: 'usage.ariadneOnly',
+        title: 'Count only usage in Ariadne',
+        keywords: ['usage', 'outside', 'terminal', 'filter'],
+        enabled: () => shell.connected,
+        run: () => open(() => view.showSource('ariadne')),
+      },
+      {
         id: 'usage.clearFilters',
         title: 'Clear usage filters',
         keywords: ['usage', 'filter', 'project', 'tool', 'account'],

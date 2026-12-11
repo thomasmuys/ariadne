@@ -8,7 +8,7 @@ import {
   PROTOCOL_VERSION,
 } from '../../acp/acp-protocol.ts';
 import { sessionModel, useModel } from '../../acp/acp-models.ts';
-import { modelName } from '../../usage/reports.ts';
+import { modelName } from '../../usage/counts.ts';
 import { LineRpcError, type LineRpc } from '../../line-rpc.ts';
 import {
   MCP_SERVER_NAME,

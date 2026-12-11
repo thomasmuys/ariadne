@@ -39,14 +39,23 @@ export interface Where {
   values: (string | number)[];
 }
 
-/** The slices in `from`..`to` that `filter` picks. */
+/**
+ * The slices in `from`..`to` that `filter` picks; only work done in
+ * Ariadne unless use `outside` it is counted.
+ */
 export function sliceWhere(
   from: string,
   to: string,
   filter: UsageFilter,
+  outside: boolean,
 ): Where {
   const parts = ['slice.start >= ?', 'slice.start < ?'];
   const values: string[] = [from, to];
+  const source = outside ? filter.source : 'ariadne';
+  if (source !== undefined) {
+    parts.push('slice.source = ?');
+    values.push(source);
+  }
   if (filter.tool !== undefined) {
     parts.push('slice.tool = ?');
     values.push(filter.tool);
