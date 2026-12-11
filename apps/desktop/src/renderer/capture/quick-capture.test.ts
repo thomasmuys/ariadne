@@ -1,10 +1,34 @@
 // @vitest-environment happy-dom
+import type { CapturedWebPage } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createCapture } from './capture.ts';
+import { createCapture } from './quick-capture.ts';
+
+// happy-dom can't decode pictures.
+vi.mock('../images.ts', () => ({
+  prepareImage: () =>
+    Promise.resolve({ type: 'image/png', bytes: new Uint8Array([1]) }),
+}));
+
+const PICTURE = '0f8e6a3c-55b1-4b8e-9d55-8f4b8cf1a001';
 
 const CAVE = { id: 'p-cave', name: 'Cave Game', archivedAt: null };
 
-function setup(fail?: Error) {
+const PAGES = [
+  {
+    id: 'p-plan',
+    title: 'Launch plan',
+    isTemplate: false,
+    updatedAt: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'p-notes',
+    title: 'Notes',
+    isTemplate: false,
+    updatedAt: '2026-12-02T00:00:00Z',
+  },
+];
+
+function setup(fail?: Error, webPage: CapturedWebPage | null = null) {
   document.body.innerHTML = '<main id="root"></main>';
   const calls: { method: string; params: unknown }[] = [];
   let release: () => void = () => {};
@@ -12,14 +36,26 @@ function setup(fail?: Error) {
   const api = {
     call: vi.fn(async (method: string, params?: unknown) => {
       if (method === 'projects.list') return [CAVE] as never;
+      if (method === 'pages.list') return PAGES as never;
       calls.push({ method, params });
       if (slow) await new Promise<void>((resolve) => (release = resolve));
       if (fail) throw fail;
-      return {} as never;
+      if (method === 'files.upload') return { id: PICTURE } as never;
+      return { pageId: 'p-inbox', title: 'Inbox' } as never;
     }),
     closeCapture: vi.fn(),
+    captureWebPage: vi.fn(() => Promise.resolve(webPage)),
   };
-  const capture = createCapture(document.getElementById('root')!, api as never);
+  const storage = new Map<string, string>();
+  const capture = createCapture(
+    document.getElementById('root')!,
+    api as never,
+    {
+      getItem: (key) => storage.get(key) ?? null,
+      setItem: (key, value) => void storage.set(key, value),
+      removeItem: (key) => void storage.delete(key),
+    },
+  );
   const input = document.querySelector<HTMLInputElement>('.capture-text')!;
   const kind = document.querySelector<HTMLButtonElement>('.capture-kind')!;
   const error = document.querySelector<HTMLElement>('.capture-error')!;
@@ -58,6 +94,7 @@ function setup(fail?: Error) {
     type,
     key,
     submit,
+    storage,
     hold: () => (slow = true),
     release: () => release(),
   };
@@ -73,7 +110,10 @@ describe('quick capture', () => {
     t.type('  Buy milk ');
     await t.submit();
     expect(t.calls).toEqual([
-      { method: 'inbox.add', params: { text: 'Buy milk' } },
+      {
+        method: 'capture.note',
+        params: { text: 'Buy milk', target: { kind: 'inbox' }, pictures: [] },
+      },
     ]);
     expect(t.api.closeCapture).toHaveBeenCalledOnce();
     expect(t.input.value).toBe('');
@@ -139,6 +179,8 @@ describe('quick capture', () => {
     t.hold();
     t.type('Once');
     t.form.dispatchEvent(new Event('submit', { cancelable: true }));
+    t.form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await vi.waitFor(() => expect(t.calls).toHaveLength(1));
     t.form.dispatchEvent(new Event('submit', { cancelable: true }));
     t.release();
     await vi.waitFor(() => expect(t.api.closeCapture).toHaveBeenCalled());
@@ -242,11 +284,18 @@ describe('quick capture task words', () => {
     t.type('Call Jonas tomorrow');
     expect(t.chips()).toEqual([]);
     expect(t.hint.textContent).toBe(
-      'Tab makes it a task with its date, project or priority',
+      'Tab makes it a task with its date or priority',
     );
     await t.submit();
     expect(t.calls).toEqual([
-      { method: 'inbox.add', params: { text: 'Call Jonas tomorrow' } },
+      {
+        method: 'capture.note',
+        params: {
+          text: 'Call Jonas tomorrow',
+          target: { kind: 'inbox' },
+          pictures: [],
+        },
+      },
     ]);
   });
 });
@@ -255,13 +304,184 @@ describe('quick capture focus', () => {
   it('puts the cursor after kept text instead of selecting it', () => {
     document.body.innerHTML = '<main id="root"></main>';
     const capture = createCapture(document.getElementById('root')!, {
-      call: vi.fn(),
+      call: vi.fn(() => Promise.resolve([])),
       closeCapture: vi.fn(),
+      captureWebPage: () => Promise.resolve(null),
     } as never);
     const input = document.querySelector<HTMLInputElement>('.capture-text')!;
     input.value = 'Half a thought';
     capture.focus();
     expect(input.selectionStart).toBe(14);
     expect(input.selectionEnd).toBe(14);
+  });
+});
+
+describe('quick capture pictures that fail', () => {
+  it('keeps the note when a picture could not be stored', async () => {
+    const t = setup();
+    t.api.call.mockImplementation(async (method: string) => {
+      if (method === 'files.upload') throw new Error('Disk full');
+      if (method === 'projects.list' || method === 'pages.list')
+        return [] as never;
+      t.calls.push({ method, params: undefined });
+      return {} as never;
+    });
+    const file = new File([new Uint8Array([1])], 'a.png', {
+      type: 'image/png',
+    });
+    const paste = new Event('paste', { cancelable: true }) as ClipboardEvent;
+    Object.defineProperty(paste, 'clipboardData', {
+      value: { files: [file], getData: () => '' },
+    });
+    t.type('Whiteboard');
+    t.input.dispatchEvent(paste);
+    await t.submit();
+    expect(t.calls).toEqual([]);
+    expect(t.error.textContent).toContain('A picture was not added');
+    expect(t.input.value).toBe('Whiteboard');
+    expect(t.api.closeCapture).not.toHaveBeenCalled();
+  });
+});
+
+describe('quick capture targets', () => {
+  async function shown(webPage: CapturedWebPage | null = null) {
+    const t = setup(undefined, webPage);
+    t.capture.focus();
+    await vi.waitFor(() =>
+      expect(t.api.call).toHaveBeenCalledWith('projects.list'),
+    );
+    return t;
+  }
+  const picker = () => document.querySelector<HTMLElement>('.capture-picker')!;
+  const rows = () =>
+    [...picker().querySelectorAll('[role="option"]')].map((r) => r.textContent);
+  const typeAtEnd = (t: Awaited<ReturnType<typeof shown>>, text: string) => {
+    t.type(text);
+    t.input.setSelectionRange(text.length, text.length);
+    t.input.dispatchEvent(new Event('input'));
+  };
+
+  it('picks a page with >, sends the note there and offers it next time', async () => {
+    const t = await shown();
+    typeAtEnd(t, 'Ship on Friday >lau');
+    await vi.waitFor(() => expect(rows()).toEqual(['Launch plan']));
+    t.key('Enter');
+    expect(picker().hidden).toBe(true);
+    expect(t.input.value).toBe('Ship on Friday');
+    expect(t.input.placeholder).toBe('Add a note to “Launch plan”');
+    await t.submit();
+    expect(t.calls).toEqual([
+      {
+        method: 'capture.note',
+        params: {
+          text: 'Ship on Friday',
+          target: { kind: 'page', pageId: 'p-plan' },
+          pictures: [],
+        },
+      },
+    ]);
+    t.capture.focus();
+    expect(t.input.placeholder).toBe('Add a note to “Launch plan”');
+    // Its chip sends the next note to the Inbox again.
+    document.querySelector<HTMLButtonElement>('.capture-chip')!.click();
+    expect(t.input.placeholder).toBe('Add a note to Inbox');
+    expect(document.activeElement).toBe(t.input);
+  });
+
+  it('closes the list on Escape without closing the window', async () => {
+    const t = await shown();
+    typeAtEnd(t, '>No');
+    await vi.waitFor(() => expect(rows()).toEqual(['Notes']));
+    t.key('Escape');
+    expect(picker().hidden).toBe(true);
+    expect(t.api.closeCapture).not.toHaveBeenCalled();
+    expect(t.input.value).toBe('>No');
+  });
+
+  it('leaves a > before a space as text', async () => {
+    const t = await shown();
+    typeAtEnd(t, '5 > 3');
+    expect(picker().hidden).toBe(true);
+  });
+
+  it('says when no page matches, and Enter then saves the text', async () => {
+    const t = await shown();
+    typeAtEnd(t, '>zebra');
+    await vi.waitFor(() =>
+      expect(picker().textContent).toBe('No page matches “zebra”.'),
+    );
+    await t.submit();
+    expect(t.calls).toHaveLength(1);
+  });
+
+  it("sends a note naming a project with # to the project's Inbox", async () => {
+    const t = await shown();
+    typeAtEnd(t, 'Boss fight idea #Cave Game');
+    expect(t.chips()).toEqual(['Cave Game']);
+    await t.submit();
+    expect(t.calls[0]!.params).toEqual({
+      text: 'Boss fight idea',
+      target: { kind: 'project', projectId: 'p-cave' },
+      pictures: [],
+    });
+    expect(JSON.parse(t.storage.get('ariadne:capture-target')!)).toEqual({
+      kind: 'project',
+      id: 'p-cave',
+      name: 'Cave Game',
+    });
+  });
+
+  it('offers the web page in front, added with Ctrl+L', async () => {
+    const page = {
+      url: 'https://example.com/post',
+      title: 'A post',
+      selection: 'Key line',
+    };
+    const t = await shown(page);
+    await vi.waitFor(() =>
+      expect(document.querySelector('.capture-chip.offer')).not.toBeNull(),
+    );
+    expect(t.hint.textContent).toContain('Ctrl+L adds the page');
+    t.input.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'l',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(document.querySelector('.capture-chip.offer')).toBeNull();
+    // A note may be only the page.
+    await t.submit();
+    expect(t.calls[0]!.params).toEqual({
+      text: '',
+      target: { kind: 'inbox' },
+      pictures: [],
+      webPage: page,
+    });
+  });
+
+  it('turns a pasted picture into a stored picture on the note', async () => {
+    const t = await shown();
+    const file = new File([new Uint8Array([1, 2, 3])], 'shot.png', {
+      type: 'image/png',
+    });
+    const paste = new Event('paste', { cancelable: true }) as ClipboardEvent;
+    Object.defineProperty(paste, 'clipboardData', {
+      value: { files: [file], getData: () => '' },
+    });
+    t.key('Tab');
+    t.input.dispatchEvent(paste);
+    expect(paste.defaultPrevented).toBe(true);
+    // Pictures go with notes.
+    expect(t.capture.kind).toBe('note');
+    await vi.waitFor(() =>
+      expect(document.querySelector('.capture-chip img')).not.toBeNull(),
+    );
+    await t.submit();
+    expect(t.calls.at(-1)).toEqual({
+      method: 'capture.note',
+      params: { text: '', target: { kind: 'inbox' }, pictures: [PICTURE] },
+    });
   });
 });

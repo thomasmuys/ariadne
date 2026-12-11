@@ -317,9 +317,13 @@ On a [row page's properties](/use/pages#properties):
 
 ## Quick capture box
 
-| Keys      | What it does                         |
-| --------- | ------------------------------------ |
-| Enter     | Save                                 |
-| Tab       | Switch between note and task         |
-| Shift+Tab | Move to the chips a task's words set |
-| Esc       | Close (on a chip: back to the text)  |
+| Keys      | What it does                                                              |
+| --------- | ------------------------------------------------------------------------- |
+| Enter     | Save                                                                      |
+| Tab       | Switch between note and task                                              |
+| `>`       | Pick the page a note goes to (↓ ↑ move, Enter picks, Esc closes the list) |
+| `#`       | Send a note to a project's Inbox                                          |
+| Ctrl+L    | Add the web page in Ariadne's browser, with its selected text             |
+| Ctrl+V    | Add a copied picture to the note                                          |
+| Shift+Tab | Move to the chips under the box                                           |
+| Esc       | Close (on a chip: back to the text)                                       |

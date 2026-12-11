@@ -1,4 +1,4 @@
-import { CAPTURED_KEY } from '../capture.ts';
+import { CAPTURED_KEY } from '../capture/save-capture.ts';
 import { button, el, keepingFocus } from '../dom.ts';
 import { icon } from '../icons.ts';
 import { holdWhilePressed } from '../press-guard.ts';

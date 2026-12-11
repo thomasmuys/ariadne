@@ -102,7 +102,7 @@ export const RENDERER_METHODS = [
   'projects.addFolder',
   'projects.removeFolder',
   'projects.delete',
-  'inbox.add',
+  'capture.note',
   'shortcuts.list',
   'shortcuts.star',
   'shortcuts.opened',
@@ -292,9 +292,12 @@ function isRendererMethod(method: unknown): method is RendererMethod {
 /** The only host methods the quick capture window may call. */
 const CAPTURE_METHODS = [
   'tasks.create',
-  'inbox.add',
-  // For `#Name` in a task's words.
+  'capture.note',
+  // A pasted picture, stored before the note that shows it.
+  'files.upload',
+  // For `#Name` in a task's or note's words, and `>` picking a page.
   'projects.list',
+  'pages.list',
   // Its own errors, which the host redacts and rate-limits.
   'diagnostics.record',
 ] as const;

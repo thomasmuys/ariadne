@@ -114,9 +114,18 @@ export class AppWindows {
 
   /** The focused window, else the first one open; undefined when none is. */
   focusedOrFirst(): BrowserWindow | undefined {
-    const open = [...this.#windows].filter((window) => !window.isDestroyed());
+    return (
+      this.focused() ??
+      [...this.#windows].find((window) => !window.isDestroyed())
+    );
+  }
+
+  /** The app window that has focus, if one has. */
+  focused(): BrowserWindow | undefined {
     const focused = BrowserWindow.getFocusedWindow();
-    return open.find((window) => window === focused) ?? open[0];
+    return focused && !focused.isDestroyed() && this.#windows.has(focused)
+      ? focused
+      : undefined;
   }
 
   /** Sends a message to every open window. */

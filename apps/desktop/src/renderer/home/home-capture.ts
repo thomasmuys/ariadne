@@ -1,14 +1,19 @@
 import type { Project } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
-import { captureProblem, saveCapture, type CaptureKind } from '../capture.ts';
+import { pageName } from '../browser/clip-targets.ts';
+import { createCaptureBox } from '../capture/capture-box.ts';
+import { rememberedTarget } from '../capture/capture-target.ts';
+import type { CaptureKind, CaptureStorage } from '../capture/save-capture.ts';
 import { button, el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
 import { createTaskWordChips } from '../task-words/task-word-chips.ts';
 
 export interface HomeCaptureOptions {
   api: Pick<AriadneBridge, 'call'>;
-  /** Where a capture is noted, for the first-start guide. */
-  storage: Pick<Storage, 'getItem' | 'setItem'>;
+  /** Where a capture is noted, for the first-start guide, and where notes went. */
+  storage: CaptureStorage;
+  /** Opens the page a note went to. */
+  openPage(id: string): void;
   /** After a save: a new task should show in the lists that hold tasks. */
   saved(kind: CaptureKind): void;
   /** Projects a task's `#Name` can pick. */
@@ -20,21 +25,36 @@ export interface HomeCapture {
   readonly element: HTMLElement;
 }
 
-const PLACEHOLDER: Record<CaptureKind, string> = {
-  task: 'Add a task',
-  note: 'Add a note to Inbox',
-};
-
-const SAVED: Record<CaptureKind, string> = {
-  task: 'Task added.',
-  note: 'Note added to Inbox.',
-};
+/** The line under the box saying how a save went, with Open for a note's page. */
+function createSaidLine(openPage: (id: string) => void) {
+  const text = el('p', { className: 'home-capture-status hint' });
+  text.setAttribute('role', 'status');
+  let page: string | undefined;
+  const open = button('Open', () => {
+    if (page) openPage(page);
+  });
+  open.className = 'quiet small';
+  open.hidden = true;
+  return {
+    element: el('div', { className: 'home-capture-said' }, text, open),
+    say(words: string, pageId?: string) {
+      text.textContent = words;
+      page = pageId;
+      open.hidden = !pageId;
+    },
+    get said() {
+      return text.textContent;
+    },
+  };
+}
 
 /**
- * Home's capture box: one line that Enter saves as a task or as a note in
- * Inbox, like quick capture. Tab is left alone here, since it moves focus in
- * the main window; the kind is two toggle buttons instead. The text stays
- * when saving fails, so nothing typed is lost.
+ * Home's capture box: one line that Enter saves as a task or as a note,
+ * like quick capture: a note goes to the Inbox, a page picked with `>` or
+ * a project named with `#`, and pasted pictures go with it. Tab is left
+ * alone here, since it moves focus in the main window; the kind is two
+ * toggle buttons instead. The text stays when saving fails, so nothing
+ * typed is lost.
  */
 export function createHomeCapture({
   api,
@@ -42,6 +62,7 @@ export function createHomeCapture({
   saved,
   projects,
   now,
+  openPage,
 }: HomeCaptureOptions): HomeCapture {
   let kind: CaptureKind = 'task';
   let saving = false;
@@ -66,8 +87,7 @@ export function createHomeCapture({
     return toggle;
   });
   const add = el('button', { type: 'submit', textContent: 'Add' });
-  const status = el('p', { className: 'home-capture-status hint' });
-  status.setAttribute('role', 'status');
+  const said = createSaidLine(openPage);
   const form = el('form', { className: 'home-capture' }, kinds, input, add);
   form.setAttribute('aria-label', 'Capture');
   const chips = createTaskWordChips({
@@ -76,39 +96,64 @@ export function createHomeCapture({
     isTask: () => kind === 'task',
     now,
   });
-  const element = el('div', {}, form, chips.element, status);
+  const box = createCaptureBox({
+    api,
+    input,
+    chips,
+    storage,
+    kind: () => kind,
+    toNote: () => setKind('note'),
+    onError: (message) => said.say(message),
+    projects,
+  });
+  box.extras.target = rememberedTarget(storage);
+  // Quick capture may have sent a note elsewhere meanwhile.
+  input.addEventListener('focus', () => {
+    if (!input.value && !box.extras.filled)
+      box.extras.target = rememberedTarget(storage);
+  });
+  const element = el(
+    'div',
+    {},
+    el('div', { className: 'home-capture-box' }, form, box.picker.element),
+    chips.element,
+    box.extras.element,
+    said.element,
+  );
 
   function setKind(next: CaptureKind): void {
     kind = next;
-    input.placeholder = PLACEHOLDER[kind];
     for (const toggle of toggles) {
       toggle.setAttribute('aria-pressed', String(toggle.dataset.kind === kind));
     }
+    box.showKind();
+    box.picker.close();
     chips.update();
   }
 
   async function save(): Promise<void> {
-    const { title: text, fields } = chips.read();
-    if (saving || !text) return;
-    const problem = captureProblem(kind, text);
-    if (problem) {
-      status.textContent = problem;
-      return;
-    }
+    if (saving) return;
     saving = true;
     input.readOnly = true;
-    const savedKind = kind;
+    form.setAttribute('aria-busy', 'true');
+    add.textContent = 'Adding…';
     try {
-      await saveCapture(api, { kind: savedKind, text, fields }, storage);
-      input.value = '';
-      chips.reset();
-      status.textContent = SAVED[savedKind];
-      saved(savedKind);
+      const outcome = await box.save();
+      if (outcome.outcome === 'refused') said.say(outcome.message);
+      if (outcome.outcome !== 'saved') return;
+      box.clear();
+      const { page } = outcome;
+      if (page)
+        said.say(`Note added to “${pageName(page.title)}”.`, page.pageId);
+      else said.say('Task added.');
+      saved(outcome.kind);
     } catch (error) {
-      status.textContent = `Not saved: ${errorText(error)}`;
+      said.say(`Not saved: ${errorText(error)}`);
     } finally {
       saving = false;
       input.readOnly = false;
+      form.removeAttribute('aria-busy');
+      add.textContent = 'Add';
     }
   }
 
@@ -117,7 +162,7 @@ export function createHomeCapture({
     void save();
   });
   input.addEventListener('input', () => {
-    if (status.textContent) status.textContent = '';
+    if (said.said) said.say('');
   });
   setKind('task');
   return { element };

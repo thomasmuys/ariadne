@@ -49,8 +49,10 @@ _Avoid_: Metadata, YAML header
 and shown properties (once "saved view").
 _Avoid_: Saved search, filter
 
-**Inbox**: The top-level page quick capture adds text to.
+**Inbox**: The top-level page quick capture adds notes to. Each project can have its own, which a note naming the project with `#` goes to.
 _Avoid_: Scratchpad
+
+**Capture target**: Where a captured note goes: the Inbox, a page picked with `>` (a database gets a new row), or a project's Inbox. The last one is remembered (`ChosenTarget`, `CaptureTarget`).
 
 **Task words**: Words in a new task's text that set its due date, reminder,
 project or priority (`tomorrow`, `14:00`, `#Cave Game`, `!high`), shown as

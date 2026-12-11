@@ -43,13 +43,7 @@ export class Clipper {
     // Fail before fetching anything when the page is gone.
     this.#pages.load(pageId);
     const preview = await this.#preview(source.url);
-    const card = new Y.XmlElement('linkCard');
-    card.setAttribute('url', preview.url);
-    card.setAttribute('title', preview.title || oneLine(source.title));
-    card.setAttribute('description', preview.description);
-    card.setAttribute('siteName', preview.siteName);
-    card.setAttribute('image', preview.image ? fileUrl(preview.image) : '');
-    append(this.#pages, pageId, [card]);
+    append(this.#pages, pageId, [linkCard(preview, source.title)]);
   }
 
   /** Adds clipped Markdown; returns how many blocks it added, the source line included. */
@@ -82,7 +76,19 @@ export function clipFeature({
   };
 }
 
-function clippedBlocks(markdown: string): Y.XmlElement[] {
+/** A link card for a fetched page; `title` stands in when it had none. */
+export function linkCard(preview: LinkPreview, title = ''): Y.XmlElement {
+  const card = new Y.XmlElement('linkCard');
+  card.setAttribute('url', preview.url);
+  card.setAttribute('title', preview.title || oneLine(title));
+  card.setAttribute('description', preview.description);
+  card.setAttribute('siteName', preview.siteName);
+  card.setAttribute('image', preview.image ? fileUrl(preview.image) : '');
+  return card;
+}
+
+/** Clipped Markdown as page blocks; refuses more than a page takes. */
+export function clippedBlocks(markdown: string): Y.XmlElement[] {
   try {
     return fromMarkdown(markdown);
   } catch (error) {

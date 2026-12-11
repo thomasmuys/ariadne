@@ -89,7 +89,7 @@ export interface HomeOptions {
   /** Opens Settings at Calendars, where the first calendar is added. */
   addCalendar(): void;
   /** Where the time of the last visit is kept. */
-  storage?: Pick<Storage, 'getItem' | 'setItem'>;
+  storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
   now?: () => Date;
   onError(error: unknown): void;
 }
@@ -106,7 +106,7 @@ export interface HomeView extends MainAreaView<never> {
 /** Home's header, its date, the first-start guide and the capture box. */
 function createHomeTop(
   options: HomeOptions,
-  storage: Pick<Storage, 'getItem' | 'setItem'>,
+  storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>,
 ) {
   const { api } = options;
   const today = button("Today's note", () => options.openToday(), {
@@ -129,6 +129,7 @@ function createHomeTop(
     storage,
     projects: () => options.projects(),
     now: options.now ?? (() => new Date()),
+    openPage: (id) => options.open({ kind: 'page', id }),
     saved: (kind) => {
       // The host doesn't tell this window about its own changes.
       if (kind === 'task') void options.loadTasks().catch(options.onError);

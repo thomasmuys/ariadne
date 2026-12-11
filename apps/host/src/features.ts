@@ -16,7 +16,7 @@ import { fileFeature } from './files/rpc.ts';
 import type { HostContext } from './host-feature.ts';
 import { identityFeature } from './identities/rpc.ts';
 import { improveFeature } from './improve/rpc.ts';
-import { inboxFeature } from './inbox.ts';
+import { captureFeature } from './capture/rpc.ts';
 import { linkFeature } from './links.ts';
 import { mailFeature } from './mail/rpc.ts';
 import { memoryFeature } from './memory.ts';
@@ -57,7 +57,7 @@ export function startFeatures(context: HostContext) {
     projectActivityFeature(context),
     sampleFeature(context),
     projectFiles,
-    inboxFeature(context),
+    captureFeature(context),
     shortcutFeature(context),
     fileFeature(context, backups.backups),
     linkFeature(context),
