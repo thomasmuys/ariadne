@@ -161,7 +161,7 @@ describe.skipIf(process.platform === 'win32')('cloud run work back', () => {
       runs
         .read(id)
         .events.filter(
-          (e) => 'text' in e && /already in the folder/.test(e.text),
+          (e) => 'text' in e && e.text.includes('already in the folder'),
         ),
     ).toHaveLength(1);
   });
