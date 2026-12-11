@@ -14,6 +14,7 @@ import { keyLabel, type Command } from './commands/registry.ts';
 import { latestAnswer, type Asked } from './latest-answer.ts';
 import { hitItem } from './palette-rows.ts';
 import type { FilterBar, FilteredQuery } from './search-filters/filter-bar.ts';
+import type { SearchFilters } from './search-filters/read-search-filters.ts';
 import { hasFilters } from './search-filters/filter-words.ts';
 
 /**
@@ -336,7 +337,8 @@ export interface PaletteOptions {
 
 /** The Ctrl+K palette: finds pages and tasks, and runs commands. */
 export function createPalette(options: PaletteOptions): {
-  show(): void;
+  /** Opens empty, or narrowed by `filters` (`mail:` for `/` in Mail). */
+  show(filters?: SearchFilters): void;
   hide(): void;
 } {
   const { root, input, list } = options;
@@ -498,7 +500,7 @@ export function createPalette(options: PaletteOptions): {
     options.open(hit);
   };
 
-  function show(): void {
+  function show(filters?: SearchFilters): void {
     if (!root.hidden) {
       input.select();
       return;
@@ -506,7 +508,7 @@ export function createPalette(options: PaletteOptions): {
     returnFocus = document.activeElement as HTMLElement | null;
     root.hidden = false;
     input.value = '';
-    options.filters?.reset();
+    options.filters?.reset(filters);
     update();
     input.focus();
   }

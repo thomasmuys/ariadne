@@ -140,6 +140,7 @@ function setUp() {
     } as unknown as MailViewOptions['api'],
     openTask: vi.fn(),
     aiChoice: () => ({ provider: 'claude', model: 'claude-haiku-5-5' }),
+    search: vi.fn(),
     pages: () => [],
     project: () => undefined,
     onPageCreated: vi.fn(),

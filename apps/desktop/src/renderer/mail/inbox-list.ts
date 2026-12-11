@@ -2,6 +2,7 @@ import type { MailConversationSummary, MailTriage } from '@ariadne/contracts';
 import { el } from '../dom.ts';
 import { holdWhilePressed } from '../press-guard.ts';
 import { runTime } from '../runs/run-time.ts';
+import { didAction } from '../tips/actions.ts';
 import {
   createVirtualList,
   markPosition,
@@ -14,10 +15,10 @@ export interface InboxList {
     list: readonly MailConversationSummary[],
     openId: number | undefined,
   ): void;
-  /** Puts the keyboard on a message's row. */
-  focus(id: number): void;
-  /** Puts the keyboard on the open message's row, else the first. */
-  focusCurrent(): void;
+  /** Puts the keyboard on a message's row; false when it is not listed. */
+  focus(id: number): boolean;
+  /** Puts the keyboard on the open message's row, else the first; false with none. */
+  focusCurrent(): boolean;
 }
 
 /** What triage's labels say on screen. */
@@ -170,7 +171,11 @@ export function createInboxList({
     row.dataset['seen'] = String(message.seen);
     row.setAttribute('aria-label', rowLabel(message, me(), toLine()));
     row.setAttribute('aria-current', String(message.id === openId));
-    row.addEventListener('click', () => open(message.id));
+    row.addEventListener('click', (event) => {
+      // A click from the keyboard (Enter) is detail 0.
+      if (event.detail > 0) didAction('mail-row-clicked');
+      open(message.id);
+    });
     return el('li', {}, row);
   }
 
@@ -201,11 +206,7 @@ export function createInboxList({
       last = { list: messages, openId };
       draw();
     },
-    focus(id) {
-      focusRow(id);
-    },
-    focusCurrent() {
-      if (!focusRow(last.openId)) focusRow(last.list[0]?.id);
-    },
+    focus: focusRow,
+    focusCurrent: () => focusRow(last.openId) || focusRow(last.list[0]?.id),
   };
 }

@@ -2,10 +2,15 @@ import { refreshMailLinks, type Editor } from '@ariadne/editor';
 import type { Command } from '../commands/registry.ts';
 import type { MainViews, MainViewSpec } from '../main-view.ts';
 import { lastAiChoice, projectAi } from '../project-ai.ts';
+import { SEARCH_MAIL } from '../search-palette.ts';
 import { $, type Shell } from '../shell.ts';
 import { createMailLinks, type MailLinks } from './mail-links.ts';
 import { FOLDER_COMMANDS, LATER_LISTS } from './folder-list.ts';
-import { createMailView, type MailView } from './mail-view.ts';
+import {
+  createMailView,
+  type MailView,
+  type MailViewOptions,
+} from './mail-view.ts';
 import { createUnreadBadge } from './unread-badge.ts';
 
 const MAIL_VIEW: MainViewSpec = {
@@ -45,6 +50,27 @@ export interface MailSwitchOptions {
   >;
   /** The editors whose mail chips follow the inbox. */
   editors(): (Editor | undefined)[];
+}
+
+/** What the Mail view needs from the window. */
+function viewOptions(
+  root: HTMLElement,
+  shell: MailSwitchOptions['shell'],
+): MailViewOptions {
+  return {
+    root,
+    api: shell.api,
+    openTask: (taskId) => shell.showTasks(taskId),
+    pages: () => shell.pages,
+    project: () => shell.selectedProject,
+    onPageCreated: () => shell.run(shell.refresh()),
+    openPage: (id) => shell.leaveForPage(id),
+    aiChoice: () =>
+      projectAi(shell.projects, shell.selectedProject).choice ??
+      lastAiChoice(localStorage),
+    onError: (error) => shell.showError(error),
+    search: () => void shell.commands.run(SEARCH_MAIL),
+  };
 }
 
 /** Go to each folder and list, and Unsnooze. */
@@ -105,19 +131,7 @@ export function createMailSwitch({
   openTarget(target: MailTarget): void;
 } {
   const mailSwitch = views.add(MAIL_VIEW, (root) =>
-    createMailView({
-      root,
-      api: shell.api,
-      openTask: (taskId) => shell.showTasks(taskId),
-      pages: () => shell.pages,
-      project: () => shell.selectedProject,
-      onPageCreated: () => shell.run(shell.refresh()),
-      openPage: (id) => shell.leaveForPage(id),
-      aiChoice: () =>
-        projectAi(shell.projects, shell.selectedProject).choice ??
-        lastAiChoice(localStorage),
-      onError: (error) => shell.showError(error),
-    }),
+    createMailView(viewOptions(root, shell)),
   );
   const view = mailSwitch.view;
   createUnreadBadge($(`#open-${MAIL_VIEW.name}`), shell.api);
@@ -174,6 +188,7 @@ export function createMailSwitch({
     {
       id: 'mail.new',
       title: 'New mail',
+      letter: 'c',
       keywords: ['mail', 'compose', 'write', 'email', 'send'],
       enabled: () => shell.connected,
       run: () => {

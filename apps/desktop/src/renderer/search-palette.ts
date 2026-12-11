@@ -4,6 +4,7 @@ import {
   inArchivedProject,
   outsideArchived,
 } from './archived-projects.ts';
+import type { Command } from './commands/registry.ts';
 import { currentView } from './current-view.ts';
 import { didAction } from './tips/actions.ts';
 import { MAX_FILE_HITS, queueFileSearch, wantsFiles } from './palette-files.ts';
@@ -27,6 +28,7 @@ import {
   hasFilters,
   narrowedEmptyText,
 } from './search-filters/filter-words.ts';
+import type { SearchFilters } from './search-filters/read-search-filters.ts';
 import type { ShortcutsView } from './shortcuts.ts';
 import { $, isMac, onCommandKey, type Shell } from './shell.ts';
 
@@ -43,6 +45,9 @@ export interface SearchPaletteOptions {
   /** Shows an agent run in Agent runs. */
   openRun(id: string): void;
 }
+
+/** The command that opens search narrowed to mail (`/` in Mail). */
+export const SEARCH_MAIL = 'search.mail';
 
 /** Views where the item marked open is the one in front. */
 const SHOWS_ITEM = new Set(['page', 'tasks', 'chat']);
@@ -159,11 +164,11 @@ export function createSearchPalette(
     onError: shell.showError,
   });
 
-  function openSearch(): void {
+  function openSearch(filters?: SearchFilters): void {
     if (!shell.connected) return;
     // Send typed text first, so search sees the latest words.
     void shell.saveAll();
-    palette.show();
+    palette.show(filters);
   }
 
   // Nothing can be found while the host is away.
@@ -171,13 +176,29 @@ export function createSearchPalette(
     if (state.status !== 'connected') palette.hide();
   });
   for (const button of searchButtons) {
-    button.addEventListener('click', openSearch);
+    button.addEventListener('click', () => openSearch());
   }
   onCommandKey('k', () => {
     didAction('key:search');
     openSearch();
   });
-  return palette;
+  commands.add(searchMailCommand(shell, openSearch));
+  return { show: openSearch, hide: palette.hide };
+}
+
+/** Search mail, which `/` in Mail runs: the palette with Mail chosen. */
+function searchMailCommand(
+  shell: Shell,
+  openSearch: (filters: SearchFilters) => void,
+): Command {
+  return {
+    id: SEARCH_MAIL,
+    title: 'Search mail',
+    letter: '/',
+    keywords: ['find', 'message', 'inbox', 'email'],
+    enabled: () => shell.connected,
+    run: () => openSearch({ kind: 'mail' }),
+  };
 }
 
 /**

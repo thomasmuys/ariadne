@@ -27,6 +27,10 @@ export type TipAction =
   | 'mail-reply-button-used'
   /** The same with R, A or F. */
   | 'mail-reply-key-used'
+  /** A conversation opened by clicking its row. */
+  | 'mail-row-clicked'
+  /** Mail moved around with J, K, Enter, O, Escape, C or /. */
+  | 'mail-move-key-used'
   /** One task's priority, due date or other field set from its own control. */
   | 'task-field-set'
   /** Two or more tasks selected for a change to all of them. */
