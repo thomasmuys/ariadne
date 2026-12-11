@@ -99,6 +99,13 @@ export const toLabel = ({ id, name, color }: LabelRow): TaskLabel => ({
   color,
 });
 
+/**
+ * Collators made once: `localeCompare` with options makes one per call,
+ * which made sorting the label links of 10,000 tasks take 300 ms (#706).
+ */
+const sameLetters = new Intl.Collator(undefined, { sensitivity: 'base' });
+const exactly = new Intl.Collator();
+
+/** By name, case and accents aside, then exactly (as `localeCompare`). */
 export const byName = (a: { name: string }, b: { name: string }) =>
-  a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) ||
-  a.name.localeCompare(b.name);
+  sameLetters.compare(a.name, b.name) || exactly.compare(a.name, b.name);

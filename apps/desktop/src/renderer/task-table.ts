@@ -240,6 +240,12 @@ export interface TableData {
   fields: readonly CustomField[];
 }
 
+/** Made once: `localeCompare` with options makes a collator per call. */
+const byText = new Intl.Collator(undefined, {
+  sensitivity: 'base',
+  numeric: true,
+});
+
 /**
  * The tasks in table order. Without a sort, the board's: status, then
  * position. Empty values (no title, priority, due date, labels, parent,
@@ -257,8 +263,7 @@ export function sortTable(
     a.position - b.position ||
     keyNumber(a) - keyNumber(b);
   if (!sort) return [...rows].sort(boardOrder);
-  const text = (a: string, b: string) =>
-    a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
+  const text = (a: string, b: string) => byText.compare(a, b);
   const names = new Map(labels.map((label) => [label.id, label.name]));
   const byId = new Map(all.map((task) => [task.id, task]));
   const labelText = (t: Task) =>

@@ -135,15 +135,17 @@ function showHostState(state: HostConnectionState): void {
     const reconnected = everConnected;
     everConnected = true;
     if (opensHome(!reconnected, mainArea.dataset.view)) homeSwitch.show();
-    // Tasks load alongside the pages, so the first page's chips show them.
-    const tasksLoaded = chips.loadTasks();
-    void Promise.all([
-      saveAll()
-        // Which pages show depends on the projects there are.
-        .then(() => projects.loadProjects().catch(showError))
-        .then(() => Promise.all([sidebar.refresh(), shortcuts.refresh()])),
-      tasksLoaded,
-    ])
+    const pagesShown = saveAll()
+      // Which pages show depends on the projects there are.
+      .then(() => projects.loadProjects().catch(showError))
+      .then(() => Promise.all([sidebar.refresh(), shortcuts.refresh()]));
+    // Then the tasks: a big task list would hold the page tree back (#706).
+    // Chips and Home say they are loading until it lands; the pages
+    // failing (said below) must not keep it from loading.
+    const tasksLoaded = pagesShown
+      .catch(() => undefined)
+      .then(() => chips.loadTasks());
+    void Promise.all([pagesShown, tasksLoaded])
       .then(() =>
         reconnected
           ? Promise.all([

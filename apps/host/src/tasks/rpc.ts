@@ -7,6 +7,7 @@ import type { RpcHandlers } from '../rpc.ts';
 import { storedMarkdown } from '../stored-markdown.ts';
 import { BulkTaskChanges } from './bulk.ts';
 import { ReminderClock } from './reminders.ts';
+import { catchUpInBackground } from './search.ts';
 import type { TaskStore } from './store.ts';
 import { TimeEntryStore } from './time.ts';
 
@@ -80,6 +81,9 @@ export function taskFeature(
   });
   if (timers) reminders.every();
   const stopPurging = timers ? tasks.trash.purgeHourly() : () => {};
+  const stopCatchUp = timers
+    ? catchUpInBackground(db)
+    : () => Promise.resolve();
   return {
     reminders,
     handlers: taskHandlers({
@@ -93,7 +97,7 @@ export function taskFeature(
     close: () => {
       reminders.close();
       stopPurging();
-      return Promise.resolve();
+      return stopCatchUp();
     },
   };
 }

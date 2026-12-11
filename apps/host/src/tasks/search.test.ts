@@ -7,7 +7,7 @@ import { ProjectStore } from '../projects.ts';
 import { startHost } from '../server.ts';
 import { connectClient, result } from '../test-client.ts';
 import { createHostToken } from '../token.ts';
-import { TaskSearch } from './search.ts';
+import { catchUpInBackground, TaskSearch } from './search.ts';
 import { TaskStore } from './store.ts';
 
 describe('TaskSearch', () => {
@@ -116,6 +116,58 @@ describe('TaskSearch', () => {
       'T-1',
     ]);
     expect(sqlite.prepare('SELECT * FROM task_search_stale').all()).toEqual([]);
+  });
+
+  /** Every description waiting to be read, as after migration 0053. */
+  const allStale = () => {
+    const sqlite = database.db.$client;
+    sqlite.prepare('UPDATE task_search SET body = NULL').run();
+    sqlite
+      .prepare(
+        'INSERT OR IGNORE INTO task_search_stale SELECT task_id FROM task_docs',
+      )
+      .run();
+  };
+  const staleCount = () =>
+    (
+      database.db.$client
+        .prepare('SELECT count(*) AS n FROM task_search_stale')
+        .get() as { n: number }
+    ).n;
+
+  it('reads only the descriptions changed last before a search, the rest later', async () => {
+    const tasks = Array.from({ length: 70 }, (_, at) =>
+      store.add(`Task ${at}`),
+    );
+    for (const task of tasks) describe_(task.id, 'lighthouse');
+    allStale();
+    // Edited after the backlog was marked: read before the next search.
+    describe_(tasks[0]!.id, 'harbour crane');
+    expect(keys('crane')).toEqual(['T-1']);
+    expect(staleCount()).toBe(60);
+    let pauses = 0;
+    await search.catchUp(
+      () => false,
+      () => {
+        pauses += 1;
+        return Promise.resolve();
+      },
+    );
+    expect(staleCount()).toBe(0);
+    expect(pauses).toBe(6);
+    expect(keys('lighthouse', 100)).toHaveLength(69);
+  });
+
+  it('catches up in the background, and stops when asked', async () => {
+    const task = store.add('Ferry');
+    describe_(task.id, 'timetable');
+    allStale();
+    await catchUpInBackground(database.db, 60_000)();
+    expect(staleCount()).toBe(1);
+    const stop = catchUpInBackground(database.db, 0);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await stop();
+    expect(staleCount()).toBe(0);
   });
 
   it('searches one project, its keys included', () => {

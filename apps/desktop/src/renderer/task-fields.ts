@@ -241,6 +241,9 @@ export function filterTasks(
 
 const rank = (priority: TaskPriority) => TASK_PRIORITIES.indexOf(priority);
 
+/** Made once: `localeCompare` with options makes a collator per call. */
+const byTitle = new Intl.Collator(undefined, { sensitivity: 'base' });
+
 /**
  * Tasks of one status in `sort` order. Ties, and `manual`, keep position
  * order. Tasks without a due date, or without a value for the custom field
@@ -266,9 +269,7 @@ export function sortTasks(
       byPosition(a, b),
     newest: (a, b) =>
       b.createdAt.localeCompare(a.createdAt) || byPosition(a, b),
-    title: (a, b) =>
-      a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }) ||
-      byPosition(a, b),
+    title: (a, b) => byTitle.compare(a.title, b.title) || byPosition(a, b),
   };
   return [...tasks].sort(compare[sort]);
 }
