@@ -1,9 +1,14 @@
-import type { MailMoved, MailMoveTo } from '@ariadne/contracts';
+import type { MailMoved, MailMoveTarget } from '@ariadne/contracts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { RpcError } from '../rpc.ts';
+import { MailFolderStore } from './folder-store.ts';
 import type { MailSession, MovedMessage } from './imap.ts';
 import type { Mail } from './mail.ts';
-import { MailStore, type MessageRow, type StoredMessage } from './store.ts';
+import {
+  MailStore,
+  type MessageRow,
+  type StoredMessage,
+} from './store.ts';
 
 /** How long a move can be undone. The app offers it for a few seconds. */
 export const UNDO_FOR_MS = 10 * 60_000;
@@ -23,21 +28,23 @@ interface Undoable {
   at: number;
 }
 
-const GONE = 'That message is no longer in the inbox.';
+const GONE = 'That message is no longer there. Press Check now to see what the folder holds.';
 
 /** The moved message is not in the folder any more: undo can't bring it back. */
 class MovedAway extends RpcError {}
 
 /**
- * Archive, delete and mark unread: changes to the user's real mailbox,
- * made to a whole conversation's inbox messages (the user's own copies
- * stay in Sent). Delete moves to the account's Trash and never erases,
- * and both moves can be undone for a while: the messages go back to the
- * inbox with their triage, drafts and replies as they were.
+ * Archive, delete, move to a folder and mark unread: changes to the
+ * user's real mailbox, made to a whole conversation's messages in the
+ * folder it is listed in, the inbox or a browsed one (the user's own
+ * copies stay in Sent). Delete moves to the account's Trash and never
+ * erases, and every move can be undone for a while: the messages go back
+ * where they were with their triage, drafts and replies as they were.
  */
 export class MailMoves {
   readonly #mail: Mail;
   readonly #store: MailStore;
+  readonly #folders: MailFolderStore;
   readonly #now: () => number;
   /** By the id the move was asked with, newest last. */
   readonly #undoable = new Map<number, Undoable>();
@@ -52,36 +59,45 @@ export class MailMoves {
     now?: () => number;
   }) {
     this.#store = new MailStore(db);
+    this.#folders = new MailFolderStore(db);
     this.#mail = mail;
     this.#now = now;
   }
 
   /**
-   * Moves the inbox messages of `id`'s conversation to the account's
-   * archive or Trash. When the server refuses one after others moved, the
-   * ones that moved stay moved and can be undone; the rest stay listed.
+   * Moves the messages of `id`'s conversation in its folder to the
+   * account's archive, its Trash or another folder. When the server
+   * refuses one after others moved, the ones that moved stay moved and
+   * can be undone; the rest stay listed.
    */
-  move(id: number, kind: MailMoveTo): Promise<MailMoved> {
+  move(id: number, to: MailMoveTarget): Promise<MailMoved> {
     return this.#mail.act(async (session, current) => {
-      const rows = this.#inbox(id);
-      const folder = await session.folder(kind);
-      if (folder === undefined)
+      const rows = this.#home(id);
+      const folder = await this.#target(session, to);
+      const places = rows.map((row) => this.#store.where(row));
+      const from = places[0]?.box;
+      if (from === undefined) throw new RpcError('bad_request', GONE);
+      if (from === folder)
         throw new RpcError(
           'bad_request',
-          'This account has no Trash folder, so Ariadne leaves the message where it is.',
+          `It is in ${folderName(folder)} already.`,
         );
-      const inboxUidValidity = this.#store.account()?.uidValidity ?? null;
       const moved: MovedRow[] = [];
       let left = 0;
       for (const [index, row] of rows.entries()) {
         try {
-          const to = await session.move(row.uid, folder, {
-            seen: row.seen,
-            inboxUidValidity,
-          });
+          const at = places[index];
+          if (!at) throw new RpcError('bad_request', GONE);
+          const went = await session.move(at, folder, { seen: row.seen });
           const taken = current() ? this.#store.take(row.id) : undefined;
           if (taken)
-            moved.push({ folder, ...to, messageId: row.messageId, row: taken });
+            moved.push({
+              from: at.box,
+              folder,
+              ...went,
+              messageId: row.messageId,
+              row: taken,
+            });
         } catch (error) {
           if (moved.length === 0) throw error;
           console.warn('[mail] moved part of a conversation', error);
@@ -95,6 +111,8 @@ export class MailMoves {
         moved.length > 0 &&
         moved.every((one) => one.uid !== undefined || one.messageId !== null);
       if (undoable) this.#keep(id, { moved, account: this.#account() });
+      // Mail moved into the inbox shows once the next check lists it.
+      if (folder === 'INBOX') void this.#mail.sync();
       return {
         folder: folderName(folder),
         undoable,
@@ -149,12 +167,17 @@ export class MailMoves {
     };
   }
 
-  /** Marks the inbox messages of `id`'s conversation unread here and on the server. */
+  /**
+   * Marks the messages of `id`'s conversation in its folder unread here
+   * and on the server.
+   */
   markUnread(id: number): Promise<void> {
     return this.#mail.act(async (session, current) => {
       try {
-        for (const row of this.#inbox(id)) {
-          await session.markUnseen(row.uid);
+        for (const row of this.#home(id)) {
+          const at = this.#store.where(row);
+          if (!at) throw new RpcError('bad_request', GONE);
+          await session.markUnseen(at);
           if (current()) this.#store.markUnseen(row.id);
         }
       } finally {
@@ -164,14 +187,37 @@ export class MailMoves {
     });
   }
 
-  /** The inbox messages of `id`'s conversation, or why there are none. */
-  #inbox(id: number): StoredMessage[] {
+  /**
+   * The messages of `id`'s conversation in the folder it is listed in,
+   * or why there are none.
+   */
+  #home(id: number): StoredMessage[] {
+    const found = this.#store.conversation(id);
     const rows =
-      this.#store
-        .conversation(id)
-        ?.messages.filter((message) => message.folder === 'inbox') ?? [];
+      found?.messages.filter((message) => message.folder === found.home) ??
+      [];
     if (rows.length === 0) throw new RpcError('bad_request', GONE);
     return rows;
+  }
+
+  /** The path of the folder a move goes to, or why it can't go there. */
+  async #target(session: MailSession, to: MailMoveTarget): Promise<string> {
+    if (typeof to === 'object') {
+      const folder = this.#folders.find(to.folder);
+      if (!folder?.selectable)
+        throw new RpcError(
+          'bad_request',
+          'That folder is no longer on the mail server.',
+        );
+      return folder.path;
+    }
+    const folder = await session.folder(to);
+    if (folder === undefined)
+      throw new RpcError(
+        'bad_request',
+        'This account has no Trash folder, so Ariadne leaves the message where it is.',
+      );
+    return folder;
   }
 
   /** Which account is connected: its server and user name. */

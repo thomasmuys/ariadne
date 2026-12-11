@@ -55,7 +55,7 @@ export interface ImapStandInOptions {
    * `\\Trash`, `\\Sent`, `\\All`, or none). Left out: Archive, Trash
    * and Sent.
    */
-  folders?: { name: string; use?: string }[];
+  folders?: { name: string; use?: string | undefined; noselect?: boolean }[];
   /** Leave out UIDPLUS, so a MOVE doesn't say where the message went. */
   noUidPlus?: boolean;
   /** Leave out MOVE, as old servers do. */
@@ -66,6 +66,8 @@ export interface ImapStandInOptions {
 interface Folder {
   name: string;
   use: string | undefined;
+  /** Only holds other folders (`\\Noselect`). */
+  noselect?: boolean | undefined;
   uidValidity: number;
   nextUid: number;
   messages: Stored[];
@@ -153,8 +155,8 @@ export async function startImapStandIn(
   });
   const inbox = folder('INBOX');
   const folders = new Map<string, Folder>([['INBOX', inbox]]);
-  for (const { name, use } of options.folders ?? DEFAULT_FOLDERS)
-    folders.set(name, folder(name, use));
+  for (const { name, use, noselect } of options.folders ?? DEFAULT_FOLDERS)
+    folders.set(name, { ...folder(name, use), noselect });
   const add = (message: StandInMessage, name = 'INBOX') => {
     const into = folders.get(name);
     if (!into) throw new Error(`The stand-in has no folder ${name}.`);
@@ -314,8 +316,8 @@ const COMMANDS: Record<string, (command: Command) => void> = {
       args[1] === ''
         ? ['* LIST (\\Noselect) "/" ""']
         : [...mailbox.folders.values()].map(
-            ({ name, use }) =>
-              `* LIST (\\HasNoChildren${use ? ` ${use}` : ''}) "/" "${name}"`,
+            ({ name, use, noselect }) =>
+              `* LIST (\\HasNoChildren${noselect ? ' \\Noselect' : ''}${use ? ` ${use}` : ''}) "/" "${name}"`,
           );
     send(`${lines.join('\r\n')}\r\n${tag} OK done\r\n`);
   },
@@ -335,6 +337,18 @@ const COMMANDS: Record<string, (command: Command) => void> = {
     send(`${tag} OK Created\r\n`);
   },
   SUBSCRIBE: ({ tag, send }) => send(`${tag} OK done\r\n`),
+  // Only MESSAGES and UNSEEN, which the folder list asks for.
+  STATUS: ({ tag, args, send, mailbox }) => {
+    const found = folderNamed(mailbox, args[0] ?? '');
+    if (!found) {
+      send(`${tag} NO No such folder\r\n`);
+      return;
+    }
+    const unseen = found.messages.filter((message) => !message.seen).length;
+    send(
+      `* STATUS "${found.name}" (MESSAGES ${found.messages.length} UNSEEN ${unseen})\r\n${tag} OK done\r\n`,
+    );
+  },
   SELECT: (command) => open(command),
   EXAMINE: (command) => open(command),
   UID: (command) => uidCommand(command),

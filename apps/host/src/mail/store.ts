@@ -4,17 +4,29 @@ import {
   type MailAccount,
   type MailConversationMessage,
   type MailConversationSummary,
+  folderIdOf,
   type MailFolder,
   type MailSummary,
   type MailTriage,
 } from '@ariadne/contracts';
-import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, like, ne, or } from 'drizzle-orm';
 import type { WorkspaceDb } from '../db/index.ts';
-import { mailAccounts, mailMessages } from '../db/mail-schema.ts';
+import {
+  mailAccounts,
+  mailFolders,
+  mailMessages,
+} from '../db/mail-schema.ts';
 import { conversationKeys } from './conversations.ts';
 import type { MessagePlace } from './imap.ts';
 import { summarize } from './conversation-list.ts';
 import { folderOf, onceEach, toSummary, type MessageRow } from './rows.ts';
+import {
+  replaceRows,
+  updateSeen,
+  type NewMessage,
+} from './store-writes.ts';
+
+export { mergeSeen, type NewMessage, type SeenState } from './store-writes.ts';
 
 const ACCOUNT_ID = 1;
 
@@ -26,20 +38,6 @@ export interface StoredAccount extends MailAccount {
   sentFolder: string | null;
   sentUidValidity: string | null;
 }
-
-/** A message's list row before it is stored. */
-export type NewMessage = Pick<
-  MailSummary,
-  'from' | 'subject' | 'date' | 'seen' | 'messageId'
-> & {
-  uid: number;
-  /** The headers that tie it to a conversation; left out for none. */
-  inReplyTo?: string | undefined;
-  references?: readonly string[] | undefined;
-  threadId?: string | undefined;
-  /** To and Cc on one line. */
-  recipients?: string | undefined;
-};
 
 /** A stored message: its list row, server UID, draft and when it was answered. */
 export type StoredMessage = Omit<MailConversationMessage, 'drafted'> & {
@@ -105,6 +103,17 @@ export class MailStore {
     if (!account) return undefined;
     if (row.folder === 'inbox')
       return { box: INBOX, uid: row.uid, uidValidity: account.uidValidity };
+    const browsed = folderIdOf(row.folder);
+    if (browsed !== undefined) {
+      const folder = this.#db
+        .select()
+        .from(mailFolders)
+        .where(eq(mailFolders.id, browsed))
+        .get();
+      return folder
+        ? { box: folder.path, uid: row.uid, uidValidity: folder.uidValidity }
+        : undefined;
+    }
     return account.sentFolder === null
       ? undefined
       : {
@@ -118,6 +127,7 @@ export class MailStore {
   replaceAccount({ smtp, ...account }: MailAccount): void {
     this.#db.transaction((tx) => {
       tx.delete(mailMessages).run();
+      tx.delete(mailFolders).run();
       tx.delete(mailAccounts).run();
       tx.insert(mailAccounts)
         .values({
@@ -138,21 +148,27 @@ export class MailStore {
   clear(): void {
     this.#db.transaction((tx) => {
       tx.delete(mailMessages).run();
+      tx.delete(mailFolders).run();
       tx.delete(mailAccounts).run();
     });
   }
 
-  /** The inbox's conversations, newest first. */
-  list(): MailConversationSummary[] {
-    return summarize(this.#grouped(), this.account()?.user ?? '');
+  /** The conversations of the inbox or a browsed folder, newest first. */
+  list(folder: MailFolder = 'inbox'): MailConversationSummary[] {
+    const groups =
+      folder === 'inbox' ? this.#grouped() : this.#groupedIn(folder);
+    return summarize(groups, this.account()?.user ?? '', folder);
   }
 
-  /** The inbox messages, newest first, one row each. */
+  /**
+   * The messages of the inbox and every browsed folder, newest first, one
+   * row each; not the copies of Sent that conversations read.
+   */
   messages(): MailSummary[] {
     return this.#db
       .select()
       .from(mailMessages)
-      .where(inInbox)
+      .where(ne(mailMessages.folder, 'sent'))
       .orderBy(desc(mailMessages.date), desc(mailMessages.uid))
       .all()
       .map(toSummary);
@@ -171,21 +187,26 @@ export class MailStore {
    * the message is gone. A message kept twice (sent to oneself, in the
    * inbox and in Sent) shows once, from the inbox.
    */
-  conversation(
-    id: number,
-  ): { key: number; messages: StoredMessage[] } | undefined {
-    const groups = this.#grouped();
+  conversation(id: number):
+    | { key: number; home: MailFolder; messages: StoredMessage[] }
+    | undefined {
+    const row = this.find(id);
+    if (!row) return undefined;
+    // A browsed folder's conversations hold its own messages only.
+    const home = row.folder === 'sent' ? 'inbox' : row.folder;
+    const groups =
+      home === 'inbox' ? this.#grouped() : this.#groupedIn(home);
     for (const [key, group] of groups)
-      if (group.some((row) => row.id === id))
-        return { key, messages: onceEach(group).map(toStored) };
+      if (group.some((each) => each.id === id))
+        return { key, home, messages: onceEach(group).map(toStored) };
     return undefined;
   }
 
   /** The conversation of each kept message, by message id. */
   conversationKeys(): Map<number, number> {
     const keys = new Map<number, number>();
-    for (const [key, group] of this.#grouped())
-      for (const row of group) keys.set(row.id, key);
+    const all = [...this.#grouped(), ...this.#groupedIn()];
+    for (const [key, group] of all) for (const row of group) keys.set(row.id, key);
     return keys;
   }
 
@@ -198,24 +219,45 @@ export class MailStore {
     return row && toStored(row);
   }
 
-  /** Every kept message by conversation, each group oldest first. */
+  /**
+   * The inbox's and Sent's kept messages by conversation, each group
+   * oldest first.
+   */
   #grouped(): Map<number, MessageRow[]> {
+    return groupRows(
+      this.#db
+        .select()
+        .from(mailMessages)
+        .where(inArray(mailMessages.folder, ['inbox', 'sent']))
+        .orderBy(mailMessages.date, mailMessages.id)
+        .all(),
+    );
+  }
+
+  /**
+   * A browsed folder's kept messages by conversation, or every browsed
+   * folder's, each folder apart.
+   */
+  #groupedIn(folder?: MailFolder): Map<number, MessageRow[]> {
     const rows = this.#db
       .select()
       .from(mailMessages)
+      .where(
+        folder === undefined
+          ? like(mailMessages.folder, 'folder:%')
+          : eq(mailMessages.folder, folder),
+      )
       .orderBy(mailMessages.date, mailMessages.id)
-      .all()
-      .map((row) => ({ ...row, folder: folderOf(row.folder) }));
-    const keys = conversationKeys(rows);
-    const groups = new Map<number, MessageRow[]>();
+      .all();
+    const byFolder = new Map<string, MessageRow[]>();
     for (const row of rows) {
-      const key = keys.get(row.id) ?? row.id;
-      const group = groups.get(key);
-      if (group) group.push(row);
-      else groups.set(key, [row]);
+      const kept = byFolder.get(row.folder);
+      if (kept) kept.push(row);
+      else byFolder.set(row.folder, [row]);
     }
-    return groups;
+    return new Map([...byFolder.values()].flatMap((each) => [...groupRows(each)]));
   }
+
 
   /** Unread messages triage has not labelled yet, newest first. */
   untriaged(limit: number): number[] {
@@ -343,7 +385,7 @@ export class MailStore {
         tx.delete(mailMessages).where(inInbox).run();
       replaceRows(tx, 'inbox', remove, add);
       if (account.uidValidity === uidValidity && seen.size > 0)
-        updateSeen(tx, seen, touched);
+        updateSeen(tx, 'inbox', seen, touched);
       tx.update(mailAccounts).set({ uidValidity, syncedAt }).run();
     });
   }
@@ -427,107 +469,18 @@ export class MailStore {
   }
 }
 
-/** What a check writes for one kept message: its read state here and there. */
-export interface SeenState {
-  seen: boolean;
-  serverSeen: boolean | null;
-}
-
-/**
- * A kept message's read state after a check that found `server` on the
- * server. Only a change there since the last check counts, so reading in
- * Ariadne (which leaves the server's flag alone) or marking unread here
- * lasts until the message is read or marked unread elsewhere. Rows from
- * before the flag was tracked only ever turn read. A message the user
- * opened during the check stays as they left it.
- */
-export function mergeSeen(
-  row: SeenState,
-  server: boolean,
-  touched: boolean,
-): SeenState {
-  if (row.serverSeen === server) return row;
-  if (touched) return { seen: row.seen, serverSeen: server };
-  const seen = row.serverSeen === null ? row.seen || server : server;
-  return { seen, serverSeen: server };
-}
-
-type Tx = Pick<WorkspaceDb, 'select' | 'update' | 'insert' | 'delete'>;
-
-/** Most References kept per message: the newest, as a reply carries them. */
-const MAX_REFS = 20;
-
-/**
- * Takes `remove` out of `folder` and writes `add` in. A message already
- * kept only takes its headers again (read again for links and
- * conversations), never its read state, triage or draft.
- */
-function replaceRows(
-  tx: Tx,
-  folder: MailFolder,
-  remove: readonly number[],
-  add: readonly NewMessage[],
-): void {
-  const here = eq(mailMessages.folder, folder);
-  for (let at = 0; at < remove.length; at += 500) {
-    tx.delete(mailMessages)
-      .where(and(here, inArray(mailMessages.uid, remove.slice(at, at + 500))))
-      .run();
-  }
-  for (const message of add) {
-    const links = {
-      messageId: message.messageId ?? '',
-      inReplyTo: message.inReplyTo ?? '',
-      refs: (message.references ?? []).slice(-MAX_REFS).join(' '),
-      threadId: message.threadId ?? '',
-      recipients: message.recipients ?? '',
-    };
-    tx.insert(mailMessages)
-      .values({
-        folder,
-        uid: message.uid,
-        fromName: message.from.name,
-        fromAddress: message.from.address,
-        subject: message.subject,
-        date: message.date,
-        // The user's own mail is never unread.
-        seen: folder === 'sent' || message.seen,
-        serverSeen: message.seen,
-        ...links,
-      })
-      .onConflictDoUpdate({
-        target: [mailMessages.folder, mailMessages.uid],
-        set: links,
-      })
-      .run();
-  }
-}
-
-/** Writes the server's read flags into the kept rows that need a change. */
-function updateSeen(
-  tx: Tx,
-  seen: ReadonlyMap<number, boolean>,
-  touched: ReadonlySet<number>,
-): void {
-  const rows = tx
-    .select({
-      uid: mailMessages.uid,
-      seen: mailMessages.seen,
-      serverSeen: mailMessages.serverSeen,
-    })
-    .from(mailMessages)
-    .where(inInbox)
-    .all();
+/** Rows by conversation (see `conversationKeys`), each group in `rows`' order. */
+function groupRows(stored: readonly MessageRow[]): Map<number, MessageRow[]> {
+  const rows = stored.map((row) => ({ ...row, folder: folderOf(row.folder) }));
+  const keys = conversationKeys(rows);
+  const groups = new Map<number, MessageRow[]>();
   for (const row of rows) {
-    const server = seen.get(row.uid);
-    if (server === undefined) continue;
-    const next = mergeSeen(row, server, touched.has(row.uid));
-    if (next === row) continue;
-    tx.update(mailMessages)
-      .set(next)
-      .where(and(inInbox, eq(mailMessages.uid, row.uid)))
-      .run();
+    const key = keys.get(row.id) ?? row.id;
+    const group = groups.get(key);
+    if (group) group.push(row);
+    else groups.set(key, [row]);
   }
+  return groups;
 }
 
 function toStored(row: MessageRow): StoredMessage {

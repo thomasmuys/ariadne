@@ -177,8 +177,15 @@ function registerReadTools(server: McpServer, mail: MailAgent): void {
     'list_mail',
     {
       title: 'List mail',
-      description: `List the conversations in the mail inbox, newest first: date, sender, subject, how many messages and unread, the triage label and its one-line summary, and the id to read it by. ${UNTRUSTED_NOTE}`,
+      description: `List the conversations in the mail inbox or another folder, newest first: date, sender, subject, how many messages and unread, the triage label and its one-line summary, and the id to read it by. ${UNTRUSTED_NOTE}`,
       inputSchema: {
+        folder: z
+          .string()
+          .max(500)
+          .optional()
+          .describe(
+            'A folder’s name or path from list_mail_folders, such as Sent or Archive; the inbox when left out. The folder is read from the server first.',
+          ),
         unread: z
           .boolean()
           .optional()
@@ -191,9 +198,9 @@ function registerReadTools(server: McpServer, mail: MailAgent): void {
       },
       annotations: { readOnlyHint: true },
     },
-    guard(mail, ({ unread, needs_reply, limit = 20 }: ListArgs) => {
-      const all = mail
-        .list()
+    guard(mail, async ({ folder, unread, needs_reply, limit = 20 }: ListArgs) => {
+      const listed = folder ? await mail.listIn(folder) : mail.list();
+      const all = listed
         .filter((c) => !unread || c.unread > 0)
         .filter((c) => !needs_reply || c.triage === 'needs_reply');
       if (all.length === 0) return 'No conversations match.';
@@ -207,10 +214,35 @@ function registerReadTools(server: McpServer, mail: MailAgent): void {
   );
 
   server.registerTool(
+    'list_mail_folders',
+    {
+      title: 'List mail folders',
+      description:
+        'List the mail account’s folders (Inbox, Drafts, Sent, Archive, Trash and the user’s own) with their unread and total counts, as the Mail view shows them.',
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    guard(mail, () => {
+      const folders = mail.folders();
+      if (folders.length === 0)
+        return 'No folders are listed yet; the next mail check lists them.';
+      return folders
+        .map((folder) => {
+          const counts = folder.selectable
+            ? ` · ${folder.unread} unread of ${folder.total}`
+            : ' · holds other folders only';
+          const path = folder.path === folder.name ? '' : ` (path: ${folder.path})`;
+          return `${'  '.repeat(folder.depth)}- ${folder.name}${path}${counts}`;
+        })
+        .join('\n');
+    }),
+  );
+
+  server.registerTool(
     'search_mail',
     {
       title: 'Search mail',
-      description: `Find inbox conversations by words in their sender, subject, triage summary or the text of recently opened messages: every word must match the start of a word. Give after or before to keep to mail that arrived in those days. ${UNTRUSTED_NOTE}`,
+      description: `Find conversations in the inbox and every folder the Mail view has opened by words in their sender, subject, triage summary or the text of recently opened messages: every word must match the start of a word. Give after or before to keep to mail that arrived in those days. ${UNTRUSTED_NOTE}`,
       inputSchema: {
         query: z.string().max(500),
         limit: z.number().int().min(1).max(MAX_MAIL_SEARCH_HITS).optional(),
@@ -226,7 +258,8 @@ function registerReadTools(server: McpServer, mail: MailAgent): void {
           const snippet = hit.snippet
             .replaceAll(MATCH_START, '')
             .replaceAll(MATCH_END, '');
-          return `- ${hit.date.slice(0, 10)} · ${person(hit.from)} · “${hit.subject || '(no subject)'}”${snippet ? ` — ${snippet}` : ''} (id: ${hit.id})`;
+          const place = hit.place ? ` · in ${hit.place}` : '';
+          return `- ${hit.date.slice(0, 10)} · ${person(hit.from)} · “${hit.subject || '(no subject)'}”${place}${snippet ? ` — ${snippet}` : ''} (id: ${hit.id})`;
         })
         .join('\n');
     }),
@@ -281,6 +314,30 @@ function registerMoveTools(server: McpServer, mail: MailAgent): void {
       annotations: { destructiveHint: true, idempotentHint: false },
     },
     move('trash'),
+  );
+
+  server.registerTool(
+    'move_mail',
+    {
+      title: 'Move mail to a folder',
+      description:
+        'Move a conversation from the folder it is in to another folder on the mail server, like Move to… in the Mail view. Name the folder as list_mail_folders does.',
+      inputSchema: {
+        id: MessageRef,
+        folder: z.string().max(500).describe('The folder’s name or path.'),
+      },
+      annotations: { destructiveHint: false, idempotentHint: false },
+    },
+    guard(mail, async ({ id, folder }: { id: number; folder: string }) => {
+      const target = mail.folderNamed(folder);
+      const subject = mail.conversationOf(id)?.subject;
+      const moved = await mail.move(id, { folder: target.id });
+      const left =
+        moved.left > 0
+          ? ` The server would not move ${moved.left} of its messages; they stay where they were.`
+          : '';
+      return `Moved “${subject || '(no subject)'}” to ${target.name}.${left} The user can undo it.`;
+    }),
   );
 
   server.registerTool(
@@ -363,6 +420,7 @@ function registerDraftTools(
 }
 
 interface ListArgs {
+  folder?: string | undefined;
   unread?: boolean | undefined;
   needs_reply?: boolean | undefined;
   limit?: number | undefined;

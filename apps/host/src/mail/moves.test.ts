@@ -253,10 +253,8 @@ describe('MailMoves', () => {
   it('refuses a message that is no longer listed', async () => {
     await setUp();
     await expect(moves.move(9999, 'archive')).rejects.toThrow(
-      'no longer in the inbox',
+      'no longer there',
     );
-    await expect(moves.markUnread(9999)).rejects.toThrow(
-      'no longer in the inbox',
-    );
+    await expect(moves.markUnread(9999)).rejects.toThrow('no longer there');
   });
 });

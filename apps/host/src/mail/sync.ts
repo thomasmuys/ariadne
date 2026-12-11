@@ -15,6 +15,8 @@ const MAX_HEADER_BYTES = 64_000;
 /** What a check found in one folder, ready for the store. */
 interface FolderCheck {
   uidValidity: string;
+  /** Messages in the folder on the server. */
+  total: number;
   /** Kept UIDs that are no longer among the newest on the server. */
   remove: number[];
   add: NewMessage[];
@@ -27,21 +29,24 @@ interface FolderCheck {
  * fetched only for ones not kept yet (or kept from before conversations),
  * and kept ones no longer there.
  */
-async function checkFolder({
+export async function checkFolder({
   session,
   store,
   folder,
   box,
   max,
   keptValidity,
+  progress,
 }: {
   session: MailSession;
-  store: MailStore;
+  store: Pick<MailStore, 'uids' | 'uidsToReread'>;
   folder: MailFolder;
   box: string;
   max: number;
   /** The folder's UIDVALIDITY as kept; another voids every kept UID. */
   keptValidity: string | null;
+  /** Hears how many of the headers to read are read, as batches land. */
+  progress?: (done: number, of: number) => void;
 }): Promise<FolderCheck> {
   const state = await session.folderState(box);
   const known = new Set(
@@ -57,7 +62,9 @@ async function checkFolder({
   const reread = new Set(known.size > 0 ? store.uidsToReread(folder) : []);
   const missing = keep.filter((uid) => !known.has(uid) || reread.has(uid));
   const add: NewMessage[] = [];
+  progress?.(0, missing.length);
   for (let at = 0; at < missing.length; at += HEADER_BATCH) {
+    if (at > 0) progress?.(at, missing.length);
     const batch = await session.headers(
       box,
       missing.slice(at, at + HEADER_BATCH),
@@ -88,6 +95,7 @@ async function checkFolder({
   }
   return {
     uidValidity: state.uidValidity,
+    total: state.uids.length,
     remove: [...known].filter((uid) => !kept.has(uid)),
     add,
     stillThere: keep.filter((uid) => known.has(uid)),
@@ -122,7 +130,7 @@ export async function syncInbox({
     keptValidity: store.account()?.uidValidity ?? null,
   });
   // New mail still comes in when a server can't say what is read.
-  const seen = await session.seen(inbox.stillThere).catch((error: unknown) => {
+  const seen = await session.seen(INBOX, inbox.stillThere).catch((error: unknown) => {
     console.warn('[mail] could not read the read flags', error);
     return new Map<number, boolean>();
   });

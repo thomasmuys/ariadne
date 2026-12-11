@@ -3,7 +3,9 @@ import type {
   MailDraft,
   MailDraftFields,
   MailMoved,
-  MailMoveTo,
+  MailMoveTarget,
+  MailFolder,
+  MailFolderInfo,
   MailReplyHead,
   MailReplyKind,
   MailSearchHit,
@@ -11,6 +13,7 @@ import type {
 import type { WorkspaceDb } from '../db/index.ts';
 import { RpcError } from '../rpc.ts';
 import type { MailDrafts } from './drafts.ts';
+import type { MailFolderBrowser } from './folders.ts';
 import type { Mail } from './mail.ts';
 import type { MailMoves } from './moves.ts';
 import type { MailOutbox } from './outbox.ts';
@@ -81,6 +84,7 @@ export class MailAgent {
   readonly #moves: Pick<MailMoves, 'move' | 'undo' | 'markUnread'>;
   readonly #outbox: Pick<MailOutbox, 'reply'>;
   readonly #drafts: MailDrafts;
+  readonly #folders: Pick<MailFolderBrowser, 'open'> | undefined;
 
   constructor(options: {
     db: WorkspaceDb;
@@ -88,7 +92,10 @@ export class MailAgent {
     moves: Pick<MailMoves, 'move' | 'undo' | 'markUnread'>;
     outbox: Pick<MailOutbox, 'reply'>;
     drafts: MailDrafts;
+    /** Reads a browsed folder from the server before it is listed. */
+    folders?: Pick<MailFolderBrowser, 'open'>;
   }) {
+    this.#folders = options.folders;
     this.#mail = options.mail;
     this.#store = new MailStore(options.db);
     this.#moves = options.moves;
@@ -106,9 +113,42 @@ export class MailAgent {
     return undefined;
   }
 
-  /** The inbox's conversations, newest first. */
-  list(): MailConversationSummary[] {
-    return this.#mail.list();
+  /** The conversations of the inbox or a browsed folder, newest first. */
+  list(folder?: MailFolder): MailConversationSummary[] {
+    return this.#mail.list(folder);
+  }
+
+  /** The account's folders, as the Mail view lists them. */
+  folders(): MailFolderInfo[] {
+    return this.#mail.folders();
+  }
+
+  /**
+   * The folder an agent names, by its path or its own name in any case,
+   * or why there is none.
+   */
+  folderNamed(name: string): MailFolderInfo {
+    const wanted = name.trim().toLowerCase();
+    const folders = this.folders().filter((folder) => folder.selectable);
+    const found =
+      folders.find((folder) => folder.path.toLowerCase() === wanted) ??
+      folders.find((folder) => folder.name.toLowerCase() === wanted);
+    if (!found)
+      throw new RpcError(
+        'bad_request',
+        `There is no folder called “${name.slice(0, 100)}”. list_mail_folders lists them.`,
+      );
+    return found;
+  }
+
+  /**
+   * The conversations of the folder `name`, read from the server first,
+   * as opening it in the Mail view does.
+   */
+  async listIn(name: string): Promise<MailConversationSummary[]> {
+    const folder = this.folderNamed(name);
+    if (folder.role !== 'inbox') await this.#folders?.open(folder.id);
+    return this.list(folder.key);
   }
 
   search(asked: MailQuery): MailSearchHit[] {
@@ -121,7 +161,7 @@ export class MailAgent {
    */
   async read(id: number): Promise<ReadConversation> {
     const found = this.#store.conversation(id);
-    const replyTo = found?.messages.filter((m) => m.folder === 'inbox').at(-1);
+    const replyTo = found?.messages.filter((m) => m.folder === found.home).at(-1);
     if (!found || !replyTo) throw new RpcError('bad_request', GONE);
     const shown = found.messages.slice(-MAX_READ_MESSAGES);
     const messages: ReadMessage[] = [];
@@ -137,7 +177,7 @@ export class MailAgent {
   }
 
   /** Archives or deletes a conversation, as the Mail view's buttons do. */
-  move(id: number, to: MailMoveTo): Promise<MailMoved> {
+  move(id: number, to: MailMoveTarget): Promise<MailMoved> {
     return this.#moves.move(id, to);
   }
 
@@ -161,7 +201,7 @@ export class MailAgent {
   /** The read inbox messages of `id`'s conversation, which undo marks read again. */
   readInbox(id: number): number[] {
     return (this.#store.conversation(id)?.messages ?? [])
-      .filter((m) => m.folder === 'inbox' && m.seen)
+      .filter((m) => m.folder !== 'sent' && m.seen)
       .map((m) => m.id);
   }
 

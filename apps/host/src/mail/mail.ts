@@ -4,6 +4,8 @@ import {
   isMailAddress,
   type MailConversation,
   type MailConversationSummary,
+  type MailFolder,
+  type MailFolderInfo,
   type MailLogin,
   type MailMessage,
   type MailSearchHit,
@@ -20,6 +22,7 @@ import { attachmentList } from './parts.ts';
 import { searchMail, type MailQuery } from './search.ts';
 import type { SendMail } from './smtp.ts';
 import { summaryOf } from './rows.ts';
+import { MailFolderStore } from './folder-store.ts';
 import { MailStore, type StoredMessage } from './store.ts';
 import { syncInbox } from './sync.ts';
 
@@ -61,6 +64,7 @@ export interface MailOptions {
  */
 export class Mail {
   readonly #store: MailStore;
+  readonly #folders: MailFolderStore;
   readonly #tasks: TaskStore;
   readonly #open: OpenMailSession;
   readonly #changed: (status: MailStatus) => void;
@@ -81,9 +85,12 @@ export class Mail {
    * unread waits for the check, so only opening needs this.
    */
   #touched: Set<number> | undefined;
+  /** A browsed folder being read from the server, and how far it got. */
+  #loading: MailStatus['loading'];
 
   constructor(options: MailOptions) {
     this.#store = new MailStore(options.db);
+    this.#folders = new MailFolderStore(options.db);
     this.#tasks = options.tasks;
     this.#open = options.open;
     this.#changed = options.changed;
@@ -105,22 +112,62 @@ export class Mail {
       ...(this.#error ? { error: this.#error } : {}),
       syncedAt,
       unread,
+      ...(this.#loading ? { loading: this.#loading } : {}),
     };
   }
 
-  list(): MailConversationSummary[] {
-    return this.#store.list();
+  list(folder?: MailFolder): MailConversationSummary[] {
+    return this.#store.list(folder);
   }
 
   /**
-   * Inbox messages matching `asked`, with the text of opened ones: the
-   * best one of each conversation, which a hit opens.
+   * The account's folders as of the last check. The inbox counts unread
+   * conversations, as the sidebar does.
+   */
+  folders(): MailFolderInfo[] {
+    const unread = this.#store.unread();
+    return this.#folders
+      .list()
+      .map((folder) =>
+        folder.role === 'inbox' ? { ...folder, unread } : folder,
+      );
+  }
+
+  /** Says how far reading a browsed folder got, or that it is done. */
+  loading(progress: MailStatus['loading']): void {
+    this.#loading = progress;
+    this.#changed(this.status());
+  }
+
+  /**
+   * Runs `work` with the UIDs the user opens meanwhile collected, so a
+   * check keeps the read state they got here (as `#syncNow` does).
+   */
+  async touching<T>(work: (touched: ReadonlySet<number>) => Promise<T>) {
+    const touched = new Set<number>();
+    this.#touched = touched;
+    try {
+      return await work(touched);
+    } finally {
+      if (this.#touched === touched) this.#touched = undefined;
+    }
+  }
+
+  /**
+   * Messages of the inbox and every browsed folder matching `asked`, with
+   * the text of opened ones: the best one of each conversation, which a
+   * hit opens, with the folder it is in.
    */
   search(asked: MailQuery): MailSearchHit[] {
     const keys = this.#store.conversationKeys();
+    const names = new Map(
+      this.#folders.list().map((folder) => [folder.key, folder.name]),
+    );
     return searchMail(this.#store.messages(), asked, {
       text: (id) => this.#bodies.get(id)?.body.text,
       conversationOf: (id) => keys.get(id) ?? id,
+      placeOf: (folder) =>
+        folder === 'inbox' ? null : (names.get(folder) ?? 'Another folder'),
     });
   }
 
@@ -211,8 +258,8 @@ export class Mail {
         'bad_request',
         'That message is no longer in the inbox.',
       );
-    const { key, messages } = found;
-    const inbox = messages.filter((message) => message.folder === 'inbox');
+    const { key, home, messages } = found;
+    const inbox = messages.filter((message) => message.folder === home);
     const newest = inbox.at(-1);
     if (!newest)
       throw new RpcError(
@@ -226,6 +273,7 @@ export class Mail {
     }
     return {
       id: key,
+      folder: home,
       subject: messages[0]?.subject ?? newest.subject,
       // Read as they were before this opening, so the reader opens the
       // ones the user hasn't seen yet.
@@ -238,10 +286,10 @@ export class Mail {
     };
   }
 
-  /** Marks inbox messages read here; a check running now keeps that. */
+  /** Marks messages read here; a check running now keeps that. */
   #markRead(rows: readonly StoredMessage[]): void {
     for (const row of rows) {
-      if (row.folder !== 'inbox') continue;
+      if (row.folder === 'sent') continue;
       // Opened while a check runs: the check must not mark it unread.
       this.#touched?.add(row.uid);
       this.#store.markSeen(row.id);
@@ -423,13 +471,21 @@ export class Mail {
     // Messages opened during the check keep the read state they got here.
     this.#touched = new Set();
     try {
+      const session = await this.#sessionNow();
       await syncInbox({
-        session: await this.#sessionNow(),
+        session,
         store: this.#store,
         current: () => generation === this.#generation,
         touched: this.#touched,
       });
+      // The inbox stands without them: folders that can't be listed keep
+      // the list of the last check.
+      const listed = await session.folders().catch((error: unknown) => {
+        console.warn('[mail] could not list the folders', error);
+        return undefined;
+      });
       if (generation !== this.#generation) return;
+      if (listed) this.#folders.replace(listed);
       this.#state = 'ready';
       this.#error = undefined;
     } catch (error) {
@@ -460,7 +516,9 @@ export class Mail {
         'bad_request',
         row.folder === 'sent'
           ? 'That message is no longer in the Sent folder.'
-          : 'That message is no longer in the inbox.',
+          : row.folder === 'inbox'
+            ? 'That message is no longer in the inbox.'
+            : `That message is no longer in ${at?.box ?? 'that folder'}. Open the folder again to see what it holds now.`,
       );
     const { source, structure } = fetched;
     // The files come from the message's structure, so a message too large

@@ -49,6 +49,7 @@ const moved =
 export const MAIL_WATCHERS: Record<string, MailWatcher | undefined> = {
   archive_mail: moved('Archived'),
   delete_mail: moved('Moved to the trash'),
+  move_mail: moved('Moved to another folder'),
   mark_mail_unread: ({ mail }, args) => {
     const id = idOf(args);
     if (!mail || id === undefined) return () => undefined;
