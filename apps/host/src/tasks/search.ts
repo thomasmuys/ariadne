@@ -5,9 +5,9 @@ import {
   type TaskStatus,
 } from '@ariadne/contracts';
 import type { WorkspaceDb } from '../db/index.ts';
-import { matchQuery, rankedAfter, stateText } from '../search.ts';
+import { matchQuery, stateText } from '../search.ts';
 import { scopeTerms, type SearchScope } from '../search-scope.ts';
-import { widerQuery } from '../search-terms/near-words.ts';
+import { rankedAfter, widerQuery } from '../search-terms/near-words.ts';
 import { TermList } from '../search-terms/term-list.ts';
 
 /** Where a task search looks: a project, a span, and how many to return. */
@@ -81,8 +81,9 @@ export class TaskSearch {
    * description, open ones before done ones, title matches before matches
    * in the description alone, most recently changed (then made) first;
    * then, when those are fewer than `limit`, tasks with the words inside
-   * other words or with one typo (`nearTerms`), in the same order. All kept to `scope`'s project and span; with no words, the most
-   * recently changed tasks in scope, open ones first. Writes first: it
+   * other words or with one typo (`nearTerms`), in the same order. All
+   * kept to `scope`'s project and span; with no words, the most recently
+   * changed tasks in scope, open ones first. Writes first: it
    * reads the descriptions changed last into the index.
    */
   search(input: string, scope: SearchScope): TaskSearchHit[] {

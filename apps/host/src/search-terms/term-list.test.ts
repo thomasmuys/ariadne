@@ -48,8 +48,8 @@ describe('TermList', () => {
     let reads = 0;
     const slow = new TermList(database.db, 'page_search', () => {
       reads += 1;
-      // The read takes 10 ms: kept 200 ms after it.
-      return now + (reads === 2 ? 10 : 0);
+      // The third call ends the first read, 10 ms in: kept 200 ms after it.
+      return now + (reads === 3 ? 10 : 0);
     });
     index('Lantern');
     expect(slow.current()?.terms).toEqual(['lantern']);
@@ -74,6 +74,18 @@ describe('TermList', () => {
     database.close();
     await settle();
     expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it('says once that a read failed, and tries again later', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    database.db.$client.exec('DROP TABLE page_search');
+    expect(list.current()).toBeUndefined();
+    expect(list.current()).toBeUndefined();
+    expect(error).toHaveBeenCalledTimes(1);
+    now = 20_000;
+    list.current();
+    expect(error).toHaveBeenCalledTimes(2);
     error.mockRestore();
   });
 

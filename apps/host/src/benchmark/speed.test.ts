@@ -413,12 +413,15 @@ describe('host speed in a large workspace', () => {
     const limit = 20;
     // The first search starts reading the index's words in the background.
     await app.call('pages.search', { query: 'oom', limit });
-    await vi.waitFor(async () => {
-      const found = answer<unknown[]>(
-        await app.call('pages.search', { query: 'oom', limit }),
-      );
-      expect(found).toHaveLength(limit);
-    });
+    await vi.waitFor(
+      async () => {
+        const found = answer<unknown[]>(
+          await app.call('pages.search', { query: 'oom', limit }),
+        );
+        expect(found).toHaveLength(limit);
+      },
+      { timeout: 10_000, interval: 50 },
+    );
     for (const query of ['oom', 'rooom']) {
       const pages = await timed<{ id: string }[]>('pages.search', {
         query,

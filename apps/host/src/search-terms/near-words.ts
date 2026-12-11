@@ -171,3 +171,19 @@ export function widerQuery(
     ? parts.map((part) => part.query).join(' AND ')
     : undefined;
 }
+
+/**
+ * `exact` hits first, then `wider` ones they don't hold, up to `limit`:
+ * words as typed rank before near words.
+ */
+export function rankedAfter<T extends { id: string }>(
+  exact: T[],
+  wider: T[],
+  limit: number,
+): T[] {
+  const found = new Set(exact.map((hit) => hit.id));
+  return [...exact, ...wider.filter((hit) => !found.has(hit.id))].slice(
+    0,
+    limit,
+  );
+}

@@ -10,7 +10,11 @@ import * as Y from 'yjs';
 import { rowSearchTexts } from './databases/row-text.ts';
 import type { WorkspaceDb } from './db/index.ts';
 import { scopeTerms, type SearchScope } from './search-scope.ts';
-import { typedWords, widerQuery } from './search-terms/near-words.ts';
+import {
+  rankedAfter,
+  typedWords,
+  widerQuery,
+} from './search-terms/near-words.ts';
 import { TermList } from './search-terms/term-list.ts';
 
 /**
@@ -131,22 +135,6 @@ function toHit(row: HitRow): PageSearchHit {
   };
 }
 
-/**
- * `exact` hits first, then `wider` ones they don't hold, up to `limit`:
- * words as typed rank before near words.
- */
-export function rankedAfter<T extends { id: string }>(
-  exact: T[],
-  wider: T[],
-  limit: number,
-): T[] {
-  const found = new Set(exact.map((hit) => hit.id));
-  return [...exact, ...wider.filter((hit) => !found.has(hit.id))].slice(
-    0,
-    limit,
-  );
-}
-
 /** Full-text search over page titles and text, kept in the `page_search` table. */
 export class PageSearch {
   #db: WorkspaceDb;
@@ -230,9 +218,12 @@ export class PageSearch {
          LIMIT ?`,
       )
       .all(
-        ...[MATCH_START, MATCH_END],
-        ...[MATCH_START, MATCH_END],
-        ...[MATCH_START, MATCH_END],
+        MATCH_START,
+        MATCH_END,
+        MATCH_START,
+        MATCH_END,
+        MATCH_START,
+        MATCH_END,
         query,
         ...inScope.args,
         limit,

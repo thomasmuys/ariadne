@@ -21,6 +21,9 @@ const KEEP_FACTOR = 20;
  */
 const CHEAP_READ_MS = 5;
 
+/** How long after a failed read the next one waits. */
+const RETRY_MS = 10_000;
+
 /** Terms of digits alone: a number never matches near another. */
 const NUMBER = /^\d+$/;
 
@@ -40,8 +43,9 @@ interface Read {
  * search that asks (all of it in a small workspace), the rest in the
  * background, and read again once the workspace has changed and
  * `KEEP_FACTOR` times the last read has passed (at once after a read under
- * `CHEAP_READ_MS`). Until the first read is
- * done there is no list; meanwhile the last one is used.
+ * `CHEAP_READ_MS`). Until the first read is done there is no list;
+ * during later reads the last one is used. A failed read is tried again
+ * only after `RETRY_MS`, so it is logged once, not on every keystroke.
  */
 export class TermList {
   #db: WorkspaceDb;
@@ -54,6 +58,7 @@ export class TermList {
   #changes = -1;
   #readMs = 0;
   #readAt = -Infinity;
+  #failedAt = -Infinity;
 
   constructor(
     db: WorkspaceDb,
@@ -81,13 +86,15 @@ export class TermList {
     return this.#list;
   }
 
-  /** Search still works without near words; the next search tries again. */
+  /** Search still works without near words; a search tries again later. */
   #failed(error: unknown): void {
     this.#read = undefined;
+    this.#failedAt = this.#now();
     console.error('[search] reading the words of the index failed', error);
   }
 
   #stale(): boolean {
+    if (this.#now() - this.#failedAt < RETRY_MS) return false;
     if (!this.#list) return true;
     const keepMs =
       this.#readMs < CHEAP_READ_MS ? 0 : this.#readMs * KEEP_FACTOR;

@@ -24,6 +24,7 @@ describe('isNearStart', () => {
     ['lnatern', 'lantern', 'two letters swapped'],
     ['lanteen', 'lanterns', 'the start of a longer word'],
     ['plannig', 'planning', 'a missing letter inside'],
+    ['landx', 'landscape', 'a wrong last letter: any word with the rest'],
   ])('takes %s for %s: %s', (word, term) => {
     expect(isNearStart(word, term)).toBe(true);
   });

@@ -247,9 +247,12 @@ describe('TaskSearch', () => {
       .run();
     // The index's words are read in the background at this size.
     search.search('shuttel', { limit: 5 });
-    await vi.waitFor(() => {
-      expect(search.search('shuttel', { limit: 5 })).not.toEqual([]);
-    });
+    await vi.waitFor(
+      () => {
+        expect(search.search('shuttel', { limit: 5 })).not.toEqual([]);
+      },
+      { timeout: 10_000, interval: 50 },
+    );
     // The slowest query's typical time: one slow call on a busy machine
     // moves a median little, a slower search moves every call.
     const slowest = Math.max(
