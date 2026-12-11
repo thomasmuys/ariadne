@@ -54,7 +54,7 @@ const API: EventApi = {
 };
 
 /** A button that opens the shared event details dialog on a sample event. */
-export function sampleEvent(): HTMLElement {
+export function sampleEvent(onHide: (close: () => void) => void): HTMLElement {
   const details = createEventDetails({
     api: API,
     find: (ref) =>
@@ -66,5 +66,6 @@ export function sampleEvent(): HTMLElement {
   const open = eventButton(EVENT, 'gallery-event', 'Design review, 9:30');
   const area = el('div', {}, open, details.element);
   details.follow(area);
+  onHide(() => details.close());
   return area;
 }

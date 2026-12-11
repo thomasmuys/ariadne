@@ -235,4 +235,63 @@ describe('the component gallery', () => {
       .click();
     expect(openAppearance).toHaveBeenCalledOnce();
   });
+
+  it('closes its open dialogs when it hides, giving the window back', () => {
+    const { root, view } = openGallery();
+    const opener = [...root.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Open dialog',
+    )!;
+    opener.click();
+    root.querySelector<HTMLButtonElement>('.gallery-event')!.click();
+    view.hide();
+    for (const backdrop of root.querySelectorAll<HTMLElement>(
+      '.dialog-backdrop',
+    )) {
+      expect(backdrop.hidden).toBe(true);
+    }
+    expect(
+      [...document.querySelectorAll<HTMLElement>('[inert]')].filter(
+        (e) => !e.closest('.gallery-static'),
+      ),
+    ).toEqual([]);
+  });
+
+  it('closes the modal on a click beside it', () => {
+    const { root } = openGallery();
+    const opener = [...root.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Open dialog',
+    )!;
+    opener.click();
+    const backdrop = opener.nextElementSibling as HTMLElement;
+    backdrop.click();
+    expect(backdrop.hidden).toBe(true);
+  });
+
+  it('shows task rows and board cards open, selected and done', () => {
+    const { root } = openGallery();
+    const rows = section(root, 'Rows and cards');
+    expect(
+      [...rows.querySelectorAll<HTMLElement>('.task-status')].map(
+        (s) => s.dataset.status,
+      ),
+    ).toEqual(['todo', 'doing', 'done']);
+    expect(rows.querySelectorAll('.task[data-selected="true"]')).toHaveLength(
+      1,
+    );
+    expect(
+      rows.querySelectorAll('.task-card[data-selected="true"]'),
+    ).toHaveLength(1);
+    expect(
+      rows.querySelector<HTMLInputElement>(
+        '.task-status[data-status="done"] input',
+      )!.checked,
+    ).toBe(true);
+  });
+
+  it('keeps the menu drawn open out of the keys', () => {
+    const { root } = openGallery();
+    const drawn = root.querySelector<HTMLElement>('.menu.gallery-static')!;
+    expect(drawn.inert).toBe(true);
+    expect(drawn.getAttribute('aria-hidden')).toBe('true');
+  });
 });

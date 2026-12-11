@@ -5,8 +5,12 @@ export interface GallerySection {
   /** The section's id, also its link's target in the gallery's contents. */
   id: string;
   title: string;
-  /** Draws the section's specimens; called once, when the gallery first opens. */
-  draw(): HTMLElement[];
+  /**
+   * Draws the section's specimens; called once, when the gallery first
+   * opens. A specimen that opens over the window (a dialog) hands
+   * `onHide` what closes it, which runs each time the gallery hides.
+   */
+  draw(onHide: (close: () => void) => void): HTMLElement[];
 }
 
 /**

@@ -8,7 +8,7 @@ import { button, el } from '../dom.ts';
 import type { MainAreaView, MainViewPlugin } from '../main-view.ts';
 import { createViewHead } from '../view-head.ts';
 import { CONTROL_SECTIONS } from './controls.ts';
-import { MARK_SECTIONS } from './marks.ts';
+import { MARK_SECTIONS, TOKEN_SECTIONS } from './marks.ts';
 import type { GallerySection } from './specimen.ts';
 import { SURFACE_SECTIONS } from './surfaces.ts';
 import { createThemeLine, type GalleryThemeApi } from './theme-line.ts';
@@ -19,9 +19,9 @@ import { createThemeLine, type GalleryThemeApi } from './theme-line.ts';
  */
 function gallerySections(): GallerySection[] {
   return [
-    ...MARK_SECTIONS.slice(0, 3),
+    ...TOKEN_SECTIONS,
     ...CONTROL_SECTIONS,
-    ...MARK_SECTIONS.slice(3),
+    ...MARK_SECTIONS,
     ...SURFACE_SECTIONS,
   ];
 }
@@ -37,7 +37,10 @@ export interface GalleryOptions {
 }
 
 /** A section with its heading, drawn on the gallery's first show. */
-function drawSection({ id, title, draw }: GallerySection): HTMLElement {
+function drawSection(
+  { id, title, draw }: GallerySection,
+  onHide: (close: () => void) => void,
+): HTMLElement {
   const heading = el('h2', {
     id: `${id}-title`,
     className: 'gallery-title',
@@ -46,7 +49,7 @@ function drawSection({ id, title, draw }: GallerySection): HTMLElement {
   });
   const section = el('section', { id, className: 'gallery-section' }, heading);
   section.setAttribute('aria-labelledby', heading.id);
-  section.append(...draw());
+  section.append(...draw(onHide));
   return section;
 }
 
@@ -92,6 +95,8 @@ export function createGalleryView({
   );
   head.title.textContent = 'Component gallery';
   const themeLine = createThemeLine(api);
+  /** Closes what a specimen opened over the window, such as a dialog. */
+  const closers: (() => void)[] = [];
 
   function draw(): void {
     const sections = gallerySections();
@@ -100,7 +105,9 @@ export function createGalleryView({
       el('p', { className: 'gallery-intro', textContent: INTRO }),
       themeLine.element,
       contents(root, sections),
-      ...sections.map(drawSection),
+      ...sections.map((section) =>
+        drawSection(section, (close) => closers.push(close)),
+      ),
     );
     drawn = true;
   }
@@ -117,6 +124,7 @@ export function createGalleryView({
     },
     hide() {
       themeLine.stop();
+      for (const close of closers) close();
       root.hidden = true;
     },
   };

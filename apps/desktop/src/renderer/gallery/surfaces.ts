@@ -12,21 +12,22 @@ import { createTipCard } from '../tips/tip-card.ts';
 import { createPanelHead, createViewHead } from '../view-head.ts';
 import { sampleEvent } from './sample-event.ts';
 import { type GallerySection, specimen, specimenRow } from './specimen.ts';
+import { taskSamples } from './task-samples.ts';
 
 const nothing = () => undefined;
 
 /** A menu drawn open in the page's flow, with each state of an item. */
 function staticMenu(): HTMLElement {
+  // Only to look at, so out of the keys and the tree; the live menu button
+  // beside it is the one to use. As a shown `.menu` it counts as an open
+  // overlay (`overlayOpen`), so no tip shows over the gallery.
   const menu = el('div', { className: 'menu gallery-static' });
-  menu.setAttribute('role', 'menu');
-  menu.setAttribute('aria-label', 'Sample menu');
+  menu.inert = true;
+  menu.setAttribute('aria-hidden', 'true');
   const item = (text: string, disabled = false) => {
-    const entry = button(text, nothing, { className: 'menu-item', disabled });
-    entry.setAttribute('role', 'menuitem');
-    return entry;
+    return button(text, nothing, { className: 'menu-item', disabled });
   };
   const separator = el('div', { className: 'menu-separator' });
-  separator.setAttribute('role', 'separator');
   menu.append(
     item('Open'),
     item('Rename'),
@@ -61,7 +62,10 @@ function menuRows(): HTMLElement[] {
   return [
     specimenRow(
       'Menu',
-      specimen('Open, with a separator and a disabled item', staticMenu()),
+      specimen(
+        'Drawn open, with a separator and a disabled item',
+        staticMenu(),
+      ),
       specimen('Menu button (press it)', liveMenu()),
     ),
   ];
@@ -89,8 +93,11 @@ function staticDialog(): HTMLElement {
   );
 }
 
-/** A button that opens a real modal dialog, which Escape or Close shuts. */
-function liveDialog(): HTMLElement {
+/**
+ * A button that opens a real modal dialog, which Escape, Close or a click
+ * beside it shuts.
+ */
+function liveDialog(onHide: (close: () => void) => void): HTMLElement {
   const title = el('h2', {
     id: 'gallery-dialog-title',
     className: 'dialog-title',
@@ -108,15 +115,19 @@ function liveDialog(): HTMLElement {
     setOthersInert(backdrop, true);
     close.focus();
   });
-  function hide(): void {
+  function hide(returnFocus = true): void {
     if (backdrop.hidden) return;
     setOthersInert(backdrop, false);
     backdrop.hidden = true;
-    opener.focus();
+    if (returnFocus) opener.focus();
   }
   backdrop.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') hide();
   });
+  backdrop.addEventListener('click', (event) => {
+    if (event.target === backdrop) hide();
+  });
+  onHide(() => hide(false));
   return el('div', {}, opener, backdrop);
 }
 
@@ -148,13 +159,13 @@ function viewHead(): HTMLElement {
   return el('div', { className: 'gallery-view-head' }, head.element);
 }
 
-function sheetRows(): HTMLElement[] {
+function sheetRows(onHide: (close: () => void) => void): HTMLElement[] {
   return [
     specimenRow(
       'Dialogs',
       specimen('Dialog', staticDialog()),
-      specimen('Modal (press it)', liveDialog()),
-      specimen('Event details (press it)', sampleEvent()),
+      specimen('Modal (press it)', liveDialog(onHide)),
+      specimen('Event details (press it)', sampleEvent(onHide)),
     ),
     specimenRow(
       'Sheets and headers',
@@ -198,20 +209,6 @@ function navRow(
   return row;
 }
 
-function taskCard(key: string, title: string): HTMLElement {
-  const open = el(
-    'button',
-    { type: 'button', className: 'task-card-open' },
-    el('span', { className: 'task-key', textContent: key }),
-    el('span', { className: 'task-card-title', textContent: title }),
-  );
-  return el(
-    'ul',
-    { className: 'gallery-cards' },
-    el('li', { className: 'task-card' }, open),
-  );
-}
-
 function tipCard(): HTMLElement {
   const card = createTipCard();
   card.show({ text: 'Press Ctrl K to run any command.', learnMore: nothing });
@@ -219,6 +216,7 @@ function tipCard(): HTMLElement {
 }
 
 function rowRows(): HTMLElement[] {
+  const [taskRows, cards] = taskSamples();
   const rows = el(
     'nav',
     { className: 'gallery-nav' },
@@ -230,12 +228,13 @@ function rowRows(): HTMLElement[] {
   rows.setAttribute('aria-label', 'Sample rows');
   return [
     specimenRow(
-      'Rows and cards',
+      'Sidebar and tips',
       specimen('Sidebar rows: plain, current, key, count', rows),
-      specimen('Board card', taskCard('T-12', 'Sketch level 2 layout')),
       specimen('Tip', tipCard()),
       specimen('Icon button in a row', iconButton('more', 'More actions')),
     ),
+    specimenRow('Task rows', ...taskRows),
+    specimenRow('Board cards', ...cards),
   ];
 }
 

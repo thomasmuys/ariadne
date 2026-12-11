@@ -281,9 +281,12 @@ await Promise.all(builds);
 rmSync(`${out}/host-stubs`, { recursive: true, force: true });
 // The developers' views must not ride along into the shipped app: esbuild
 // drops them only while nothing at their modules' top level has effects.
+// The renderer is not minified, so its module path comments are there to
+// find; its title catches a minified one too.
+const renderer = packaging ? readFileSync(`${out}/renderer.js`, 'utf8') : '';
 if (
-  packaging &&
-  readFileSync(`${out}/renderer.js`, 'utf8').includes('src/renderer/gallery/')
+  renderer.includes('src/renderer/gallery/') ||
+  renderer.includes('Component gallery')
 ) {
   throw new Error('The component gallery is in the packaged renderer.');
 }

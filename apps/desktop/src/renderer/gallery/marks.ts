@@ -233,10 +233,14 @@ function statusRows(): HTMLElement[] {
   ];
 }
 
-export const MARK_SECTIONS: readonly GallerySection[] = [
+/** The tokens every component is built from, which the gallery opens with. */
+export const TOKEN_SECTIONS: readonly GallerySection[] = [
   { id: 'gallery-colours', title: 'Colour roles', draw: colourRows },
   { id: 'gallery-type', title: 'Type', draw: typeRows },
   { id: 'gallery-icons', title: 'Icons', draw: iconRows },
+];
+
+export const MARK_SECTIONS: readonly GallerySection[] = [
   { id: 'gallery-chips', title: 'Chips and badges', draw: chipRows },
   { id: 'gallery-status', title: 'Status and priority', draw: statusRows },
 ];
