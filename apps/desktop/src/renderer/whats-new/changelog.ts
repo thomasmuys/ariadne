@@ -328,6 +328,11 @@ export interface DayEntry {
   upkeep: number;
 }
 
+/** `2026-12-10` (a build's day, in UTC) as `format` writes it. */
+export function dayLabel(date: string, format: Intl.DateTimeFormat): string {
+  return format.format(new Date(`${date}T00:00:00Z`));
+}
+
 /** Builds (newest first) gathered by the day they were built, newest first. */
 export function daysOf(builds: readonly BuildEntry[]): DayEntry[] {
   const days: DayEntry[] = [];

@@ -4,6 +4,7 @@ import type { SettingsSection } from '../settings/settings-section.ts';
 import {
   buildOf,
   buildsSince,
+  dayLabel,
   daysOf,
   groupChanges,
   parseChangelog,
@@ -14,6 +15,7 @@ import {
   type Changelog,
   type DayEntry,
 } from './changelog.ts';
+import { createTimelineRail, type RailTarget } from './timeline-rail.ts';
 import data from './changelog.json' with { type: 'json' };
 
 /** The newest build whose changes the user has seen in this section. */
@@ -41,11 +43,6 @@ const WEEKDAY = new Intl.DateTimeFormat(undefined, {
   timeZone: 'UTC',
 });
 
-/** `2026-12-10` as the user's locale writes a day. */
-function dayLabel(date: string, format = DAY): string {
-  return format.format(new Date(`${date}T00:00:00Z`));
-}
-
 /** The New badge after a heading. */
 function newBadge(heading: HTMLElement): void {
   heading.append(
@@ -67,7 +64,7 @@ function drawChanges(
       'div',
       { className: 'whats-new-group' },
       el(level === 'h3' ? 'h4' : 'h5', {
-        className: 'whats-new-kind',
+        className: `whats-new-kind kind-${group.kind}`,
         textContent: group.label,
       }),
       el(
@@ -100,16 +97,18 @@ export function drawBuild(
     `Build ${entry.build}`,
     el('span', {
       className: 'whats-new-date',
-      textContent: ` · ${dayLabel(entry.date)}`,
+      textContent: ` · ${dayLabel(entry.date, DAY)}`,
     }),
   );
   if (isNew) newBadge(heading);
-  return el(
+  const section = el(
     'section',
     { className: 'whats-new-entry' },
     heading,
     ...drawChanges(entry, level),
   );
+  section.dataset.build = String(entry.build);
+  return section;
 }
 
 /** One day's heading, the builds it spans, and all their changes by kind. */
@@ -127,13 +126,15 @@ export function drawDay(day: DayEntry, isNew: boolean): HTMLElement {
     textContent:
       newest === oldest ? `Build ${newest}` : `Builds ${oldest} to ${newest}`,
   });
-  return el(
+  const section = el(
     'section',
     { className: 'whats-new-entry' },
     heading,
     span,
     ...drawChanges(day, 'h3'),
   );
+  section.dataset.day = day.date;
+  return section;
 }
 
 /**
@@ -153,6 +154,112 @@ export function newSince(
   return {
     builds: new Set(builds.map((entry) => entry.build)),
     summary: `New since build ${seen}, the one you had before: ${builds.length === 1 ? '1 build' : `${builds.length} builds`}.`,
+  };
+}
+
+/** Where an entry of the list stands on the timeline: its day or build. */
+function targetOf(entry: HTMLElement): RailTarget {
+  return entry.dataset.day
+    ? { day: entry.dataset.day }
+    : { build: Number(entry.dataset.build) };
+}
+
+/** The first of `entries`, in list order, that is in the reading band. */
+export function topEntry(
+  entries: Iterable<Element>,
+  shown: ReadonlySet<Element>,
+): HTMLElement | undefined {
+  for (const entry of entries) {
+    if (shown.has(entry)) return entry as HTMLElement;
+  }
+  return undefined;
+}
+
+/** How long after a jump the rail keeps the row that was picked. */
+const JUMP_HOLD_MS = 600;
+
+/**
+ * The timeline beside `list`: a row jumps the list to its build or day, and
+ * the rail marks what the top of the list shows. `follow` after each redraw;
+ * `focusEntry` puts focus on an entry's heading.
+ */
+function listRail(
+  list: HTMLElement,
+  changelog: Changelog,
+  days: readonly DayEntry[],
+  grouping: () => Grouping,
+): {
+  element: HTMLElement;
+  follow(): void;
+  focusEntry(target: RailTarget): void;
+} {
+  /** The day a build was made, as the list's days name it. */
+  const dayOf = new Map(
+    changelog.builds.map((entry) => [entry.build, entry.date]),
+  );
+  const rail = createTimelineRail(days, jump);
+  /** Until then, the reading band doesn't move the mark off a picked row. */
+  let heldUntil = 0;
+
+  /** The list's entry for a build or day, in either grouping. */
+  function entryOf(target: RailTarget): HTMLElement | null {
+    if (grouping() === 'day') {
+      const date = 'day' in target ? target.day : dayOf.get(target.build);
+      return list.querySelector(`[data-day="${date}"]`);
+    }
+    const build =
+      'build' in target
+        ? target.build
+        : days.find((day) => day.date === target.day)?.builds[0]?.build;
+    return list.querySelector(`[data-build="${build}"]`);
+  }
+
+  function focusEntry(target: RailTarget): void {
+    const heading =
+      entryOf(target)?.querySelector<HTMLElement>('.whats-new-build');
+    if (!heading) return;
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }
+
+  /** Scrolls the list to a rail row's build or day; keys also move focus. */
+  function jump(target: RailTarget, byKeyboard: boolean): void {
+    const entry = entryOf(target);
+    if (!entry) return;
+    heldUntil = performance.now() + JUMP_HOLD_MS;
+    entry.scrollIntoView({ block: 'start' });
+    rail.setCurrent(target);
+    if (byKeyboard) focusEntry(target);
+  }
+
+  const shownEntries = new Set<Element>();
+  const watcher =
+    typeof IntersectionObserver === 'undefined'
+      ? undefined
+      : new IntersectionObserver(
+          (changes) => {
+            for (const change of changes) {
+              if (change.isIntersecting) shownEntries.add(change.target);
+              else shownEntries.delete(change.target);
+            }
+            // The scroll a jump makes: the row picked stays marked, even
+            // when the list's end keeps it from reaching the top.
+            if (performance.now() < heldUntil) return;
+            const top = topEntry(list.children, shownEntries);
+            if (top) rail.setCurrent(targetOf(top));
+          },
+          // The band at the top of the window, where a reader is.
+          { rootMargin: '0px 0px -70% 0px' },
+        );
+
+  return {
+    element: rail.element,
+    follow() {
+      watcher?.disconnect();
+      shownEntries.clear();
+      for (const entry of list.children) watcher?.observe(entry);
+    },
+    focusEntry,
   };
 }
 
@@ -212,8 +319,13 @@ export function createWhatsNew(
   );
   groupBy.setAttribute('role', 'group');
   groupBy.setAttribute('aria-label', 'Group changes');
-  root.append(summary, groupBy, list);
-  // Another window switched: follow it, as the list never holds focus.
+  const rail = listRail(list, changelog, days, () => grouping);
+  root.append(
+    summary,
+    groupBy,
+    el('div', { className: 'whats-new-body' }, list, rail.element),
+  );
+  // Another window switched: follow it. draw() keeps focus in the list.
   window.addEventListener('storage', (event) => {
     if (event.key !== GROUPING_KEY) return;
     const next = storedGrouping();
@@ -231,6 +343,11 @@ export function createWhatsNew(
         String((index === 0 ? 'build' : 'day') === grouping),
       );
     });
+    // A redraw replaces the entries: focus on one moves to its new heading.
+    const focused =
+      document.activeElement?.closest<HTMLElement>('.whats-new-entry');
+    const refocus =
+      focused && list.contains(focused) ? targetOf(focused) : undefined;
     list.replaceChildren(
       ...(grouping === 'day'
         ? days.map((day) =>
@@ -243,6 +360,8 @@ export function createWhatsNew(
             drawBuild(entry, fresh.has(entry.build)),
           )),
     );
+    rail.follow();
+    if (refocus) rail.focusEntry(refocus);
   }
   draw();
 
