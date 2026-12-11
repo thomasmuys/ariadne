@@ -302,6 +302,25 @@ describe('host speed in a large workspace', () => {
     expect(tasks.ms).toBeLessThan(LIMIT_MS.list);
   });
 
+  it('reads a project’s activity, the last week and older pages, in time', async () => {
+    const projectId = seeded.filesProjectId;
+    const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
+    type Activity = RpcResult<'projects.activity'>;
+    const week = await timed<Activity>('projects.activity', {
+      projectId,
+      since,
+      limit: 10,
+    });
+    expect(week.ms).toBeLessThan(LIMIT_MS.list);
+    const older = await timed<Activity>('projects.activity', {
+      projectId,
+      before: week.result.entries.at(-1) ?? { at: since, id: 'z' },
+      limit: 20,
+    });
+    expect(older.ms).toBeLessThan(LIMIT_MS.list);
+    expect(older.bytes).toBeLessThan(20 * ROW_BYTES);
+  });
+
   it('loads the calendar events of a month around today in time', async () => {
     const day = (days: number) =>
       new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);

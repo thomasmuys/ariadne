@@ -503,6 +503,7 @@ export function createSidebarProjects(
     editProjects: (field) => showProjects(shell.selectedProject, field),
     runs: { api, ...runs },
     improve,
+    activity: api,
     onError: shell.showError,
   });
 
@@ -517,6 +518,17 @@ export function createSidebarProjects(
     // Changes made in the task view raise no event here: list them as they are.
     run(shell.loadTasks());
   }
+
+  shell.commands.add({
+    id: 'projects.activity',
+    title: 'Show project activity',
+    keywords: ['progress', 'recent', 'changes', 'feed', 'home', 'history'],
+    enabled: () => shell.connected && shell.selectedProject !== undefined,
+    run: () => {
+      showHome();
+      projectHome.focusActivity();
+    },
+  });
 
   /** Chooses project `id` and shows its home. */
   function openHome(id: string): void {

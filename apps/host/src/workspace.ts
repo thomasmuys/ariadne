@@ -8,6 +8,7 @@ import { IdentityStore } from './identities/store.ts';
 import { LinkPreviewer } from './links.ts';
 import { Memory } from './memory.ts';
 import { PageStore } from './pages.ts';
+import { ProjectActivity } from './project-activity/store.ts';
 import { ProjectStore } from './projects.ts';
 import { SemanticIndex } from './semantic.ts';
 import { TaskStore } from './tasks/store.ts';
@@ -22,6 +23,8 @@ export interface Workspace {
   /** Search by meaning; undefined when the host has no model. */
   semantic: SemanticIndex | undefined;
   projects: ProjectStore;
+  /** What happened in each project: pages changed, tasks finished, runs ended. */
+  activity: ProjectActivity;
   /** The AI connections the user added, each with its own sign-in folder. */
   connections: AddedConnections;
   /** Who each project works as, which picks its connections and Git identity. */
@@ -86,6 +89,7 @@ export function openWorkspace(
     comments,
     semantic,
     projects,
+    activity: new ProjectActivity(db),
     connections,
     identities: new IdentityStore({ db, connections }),
     templates: new TemplateService(db, pages, tasks),

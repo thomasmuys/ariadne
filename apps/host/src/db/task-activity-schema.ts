@@ -30,7 +30,11 @@ export const taskActivity = sqliteTable(
     /** For a repeating task's next copy, an `ActivityTaskRef`, as JSON. */
     repeatOf: text('repeat_of', { mode: 'json' }).$type<unknown>(),
   },
-  (table) => [index('task_activity_task').on(table.taskId, table.id)],
+  (table) => [
+    index('task_activity_task').on(table.taskId, table.id),
+    // A project's Activity reads the newest entries first.
+    index('task_activity_at').on(table.at),
+  ],
 );
 
 /**

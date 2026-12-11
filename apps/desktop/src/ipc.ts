@@ -83,6 +83,7 @@ export const RENDERER_METHODS = [
   'savedViews.delete',
   'tasks.load',
   'tasks.update',
+  'projects.activity',
   'projects.list',
   'projects.create',
   'projects.update',

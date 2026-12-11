@@ -214,9 +214,15 @@ model runs on the user's Claude sign-in. The user can still pick another
 for each conversation.
 _Avoid_: Default model (that is each provider's first, or Claude Code's own)
 
-**Project home**: A project's own page of pages, open tasks, folders and
-latest runs, from the Project home row in the sidebar.
+**Project home**: A project's own page of its progress, activity, pages,
+open tasks, folders and latest runs, from the Project home row in the sidebar.
 _Avoid_: Home (that is the view the app opens on), dashboard
+
+**Project activity**: What happened in a project, newest first: pages changed
+(one entry per page, person and day), tasks finished and runs ended, each with
+who did it (`ProjectActivityEntry` in code). Read from page versions, task
+activity and runs; it has no table of its own.
+_Avoid_: Feed, timeline, log
 
 **Project rail**: The narrow column of square tiles on the window's left
 edge: Home and All projects at the top, a tile per project (pinned ones in

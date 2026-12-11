@@ -414,7 +414,11 @@ export const pageVersions = sqliteTable(
     state: blob('state', { mode: 'buffer' }).notNull(),
     snapshot: blob('snapshot', { mode: 'buffer' }).notNull(),
   },
-  (table) => [index('page_versions_page').on(table.pageId, table.id)],
+  (table) => [
+    index('page_versions_page').on(table.pageId, table.id),
+    // A project's Activity reads the newest versions first.
+    index('page_versions_created').on(table.createdAt),
+  ],
 );
 
 /** Which page is the daily note for each day. Deleting the page frees the day. */

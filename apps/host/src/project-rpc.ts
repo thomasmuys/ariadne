@@ -1,7 +1,10 @@
 import type { RpcMethodName } from '@ariadne/contracts';
 import type { HostContext, HostFeature } from './host-feature.ts';
 
-type ProjectMethod = Extract<RpcMethodName, `projects.${string}`>;
+type ProjectMethod = Exclude<
+  Extract<RpcMethodName, `projects.${string}`>,
+  'projects.activity'
+>;
 
 /** Projects and their linked folders. */
 export function projectFeature({
