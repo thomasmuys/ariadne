@@ -23,6 +23,7 @@ const ROOTS = [
   { root: 'apps/desktop/src/renderer' },
   { root: 'apps/desktop/src', featureNot: '(?!renderer/)' },
   { root: 'packages/editor/src' },
+  { root: 'packages/database/src' },
   { root: 'packages/contracts/src' },
 ];
 
@@ -73,6 +74,20 @@ module.exports = {
       severity: 'error',
       from: { path: '^packages/editor/' },
       to: { path: '^(apps/|packages/(?!editor/|contracts/))' },
+    },
+    {
+      name: 'database-only-uses-contracts',
+      comment:
+        'The database rules are pure and shared by the host and the app: contracts only, no Node, never an app.',
+      severity: 'error',
+      from: { path: '^packages/database/' },
+      to: { path: '^(apps/|packages/(?!database/|contracts/))' },
+    },
+    {
+      name: 'database-has-no-node',
+      severity: 'error',
+      from: { path: '^packages/database/', pathNot: TEST },
+      to: { dependencyTypes: ['core'] },
     },
     {
       name: 'host-does-not-know-clients',

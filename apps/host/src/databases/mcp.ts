@@ -6,9 +6,11 @@ import {
   PropertyName,
   PropertyType,
   propertyValueText,
+  type DatabaseRow,
   type Page,
   type Property,
 } from '@ariadne/contracts';
+import { queryRows, today } from '@ariadne/database';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type * as Y from 'yjs';
 import { z } from 'zod';
@@ -18,7 +20,12 @@ import { PageError } from '../page-rows.ts';
 import type { PageStore } from '../pages.ts';
 import type { Databases, NewRow } from './databases.ts';
 import { readFrontMatter } from './front-matter.ts';
-import { FILTER_OPS, queryRows, type TableRow } from './query.ts';
+import {
+  QueryShape,
+  resolveQuery,
+  totalsText,
+  type QueryInput,
+} from './query-input.ts';
 import { findProperty, type InputValue } from './row-input.ts';
 
 /*
@@ -74,7 +81,7 @@ function describe(property: Property): string {
 }
 
 /** A row in one line: its title, id and the values it has. */
-function rowLine(row: TableRow, properties: readonly Property[]): string {
+function rowLine(row: DatabaseRow, properties: readonly Property[]): string {
   const values = properties
     .map((p) => [p.name, propertyValueText(p, row.values[p.id])] as const)
     .filter(([, value]) => value !== '')
@@ -222,27 +229,10 @@ function queryDatabase(
     {
       title: 'Query database',
       description:
-        'Read a database’s rows with their values, a page at a time (25 by default, at most 100), in the database’s order or sorted by a property or `title`. Filters keep rows whose property (or `title`) is, is_not or contains a value (an option’s name for options), is_empty or is_not_empty, or is greater_than or less_than a number or date; rows must pass every filter. The answer says the offset of the next page.',
+        'Read a database’s rows with their values, a page at a time (25 by default, at most 100), as a view of it would show them. `filter` keeps rows passing its items joined with `and` or `or`; an item is a condition `{property, operator, value}` (a property’s name or id, or `title`) or a group `{join, conditions}`. Operators by type: text, URL, email, phone and title take is, is_not, contains, does_not_contain, starts_with, ends_with; number and ID is, is_not, greater_than, less_than, at_least, at_most; select and status is, is_not (an option’s name); multi-select contains, does_not_contain; checkbox is true or false; date, created and edited time is, before, after, on_or_before, on_or_after (a day as 2026-12-31, or today, tomorrow, yesterday, one_week_ago, one_week_from_now, one_month_ago, one_month_from_now) and is_within (past_week, past_month, past_year, next_week, next_month, next_year); created and edited by is, is_not (you, assistant or agent). Every type people set also takes is_empty and is_not_empty, without a value. `sorts` order by several properties, the first deciding first; empty values go last. `search` keeps rows with every word in their title or values. `calculate` totals the matching rows: count, empty, filled, percent_empty, percent_filled, unique, and for numbers sum, average, median, min, max, range, for dates min, max, range, for checkboxes checked, unchecked, percent_checked. The answer says the offset of the next page.',
       inputSchema: {
         id: PageId,
-        filters: z
-          .array(
-            z.object({
-              property: z.string().max(100),
-              op: z.enum(FILTER_OPS),
-              value: z
-                .union([z.string().max(2000), z.number(), z.boolean()])
-                .optional(),
-            }),
-          )
-          .max(20)
-          .optional(),
-        sort: z
-          .object({
-            property: z.string().max(100),
-            descending: z.boolean().optional(),
-          })
-          .optional(),
+        ...QueryShape,
         limit: z.number().int().min(1).max(100).optional(),
         offset: z.number().int().min(0).optional(),
       },
@@ -251,32 +241,31 @@ function queryDatabase(
     guard(
       ({
         id,
-        filters,
-        sort,
         limit = 25,
         offset = 0,
-      }: {
+        ...input
+      }: QueryInput & {
         id: string;
-        filters?:
-          | {
-              property: string;
-              op: (typeof FILTER_OPS)[number];
-              value?: string | number | boolean | undefined;
-            }[]
-          | undefined;
-        sort?:
-          { property: string; descending?: boolean | undefined } | undefined;
         limit?: number | undefined;
         offset?: number | undefined;
       }) => {
         const table = databases.table(id);
-        const found = queryRows(table, { filters, sort });
+        const now = today();
+        const found = queryRows(
+          table,
+          resolveQuery(table.properties, input, now),
+          { now },
+        );
+        const totals = input.calculate
+          ? `\n\n${totalsText(table.properties, found, input.calculate)}`
+          : '';
         const shown = found.slice(offset, offset + limit);
         if (shown.length === 0) {
           return text(
-            found.length === 0
+            (found.length === 0
               ? `No rows of ${titleOf(id)} match.`
-              : `${titleOf(id)} has ${found.length} matching rows; none from offset ${offset}.`,
+              : `${titleOf(id)} has ${found.length} matching rows; none from offset ${offset}.`) +
+              totals,
           );
         }
         const end = offset + shown.length;
@@ -284,7 +273,7 @@ function queryDatabase(
         return text(
           `Rows ${offset + 1} to ${end} of ${found.length} in ${titleOf(id)}.${more}\n\n${shown
             .map((row) => rowLine(row, table.properties))
-            .join('\n')}`,
+            .join('\n')}${totals}`,
         );
       },
     ),

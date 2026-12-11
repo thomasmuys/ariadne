@@ -14,6 +14,7 @@ A background **host** owns all data, AI calls and agent runs; every screen is a 
 | -------------------- | ---------------------------------------------------------------------------------- |
 | `packages/contracts` | `zod` only. Every process shares it, so it stays pure.                             |
 | `packages/editor`    | contracts                                                                          |
+| `packages/database`  | contracts only, no Node: the pure database rules the host and the app share.       |
 | `apps/host`          | contracts (tests may also use the editor)                                          |
 | `apps/desktop` main  | contracts; never the renderer or the host's code                                   |
 | desktop renderer     | contracts, editor, types from main, and the pure modules main shares (`theme.ts`…) |

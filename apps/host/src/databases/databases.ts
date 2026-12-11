@@ -1,4 +1,8 @@
-import { PAGE_CONTENT_FIELD } from '@ariadne/contracts';
+import {
+  PAGE_CONTENT_FIELD,
+  type DatabaseRow,
+  type DatabaseTable,
+} from '@ariadne/contracts';
 import type * as Y from 'yjs';
 import type { WorkspaceDb } from '../db/index.ts';
 import { editPage } from '../page-edit.ts';
@@ -6,7 +10,7 @@ import { PageError } from '../page-rows.ts';
 import type { PageStore } from '../pages.ts';
 import { PropertyChangeStore } from './property-changes.ts';
 import { RowPropertyStore, type DatabaseChange } from './properties.ts';
-import { readTable, type Table } from './query.ts';
+import { readRows, readTable } from './query.ts';
 import type { InputValue } from './row-input.ts';
 import { rowIdsOf } from './row-text.ts';
 
@@ -58,8 +62,13 @@ export class Databases {
   }
 
   /** Database `id`'s properties and live rows, in order. */
-  table(id: string): Table {
+  table(id: string): DatabaseTable {
     return readTable(this.#db, id);
+  }
+
+  /** The live rows of database `id` among `ids`, in order. */
+  rowsOf(id: string, ids: readonly string[]): DatabaseRow[] {
+    return readRows(this.#db, id, ids);
   }
 
   /**

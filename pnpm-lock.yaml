@@ -129,6 +129,9 @@ importers:
       '@ariadne/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@ariadne/database':
+        specifier: workspace:*
+        version: link:../../packages/database
       '@huggingface/transformers':
         specifier: 4.3.2
         version: 4.3.2(@types/node@24.19.4)
@@ -232,6 +235,12 @@ importers:
       zod:
         specifier: 4.6.7
         version: 4.6.7
+
+  packages/database:
+    dependencies:
+      '@ariadne/contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
   packages/editor:
     dependencies:

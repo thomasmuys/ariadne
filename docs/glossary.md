@@ -49,6 +49,16 @@ _Avoid_: Metadata, YAML header
 and shown properties (once "saved view").
 _Avoid_: Saved search, filter
 
+**Filter**: Conditions a view keeps rows by, each a property, an
+**operator** (is, contains, before…) and a value, joined with **and** or
+**or**, with **groups** of conditions inside, two levels deep.
+_Avoid_: Rule, query
+
+**Calculation**: What a column's footer totals over the rows a view shows:
+count, empty, filled, unique, sum, average, median, min, max, range, checked
+and their percents.
+_Avoid_: Aggregate, summary
+
 **Inbox**: The top-level page quick capture adds notes to. Each project can have its own, which a note naming the project with `#` goes to.
 _Avoid_: Scratchpad
 
