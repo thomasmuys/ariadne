@@ -25,7 +25,7 @@ describe('usage reports', () => {
         'claude-haiku-5-5': { inputTokens: 10, outputTokens: 2 },
       }),
     ).toEqual({
-      cumulative: true,
+      cumulative: 'model',
       reports: [
         {
           model: 'claude-opus-5-5[1m]',

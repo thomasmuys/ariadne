@@ -19,13 +19,14 @@ export interface UsageReport {
 }
 
 /**
- * Reports from one turn. `cumulative` reports count everything the tool's
- * session has spent so far (Claude Code's `modelUsage`, Codex's `total`),
- * so the store keeps only what is new since the last; others count only
- * this turn.
+ * Reports from one turn. Cumulative reports count everything the tool's
+ * session has spent so far, so the store keeps only what is new since the
+ * last: `'model'` counts each model on its own (Claude Code's
+ * `modelUsage`), `'session'` the whole session whatever its model (Codex's
+ * `total`, an ACP agent's `usage`). `false` counts only this turn.
  */
 export interface UsageBatch {
-  cumulative: boolean;
+  cumulative: false | 'model' | 'session';
   reports: UsageReport[];
 }
 
@@ -80,7 +81,7 @@ export function claudeUsage(modelUsage: unknown): UsageBatch {
         reported: true,
       };
     });
-  return { cumulative: true, reports };
+  return { cumulative: 'model', reports };
 }
 
 /**
@@ -97,7 +98,7 @@ export function codexUsage(
   const cacheRead = count(total['cachedInputTokens']);
   const cacheWrite = count(total['cacheWriteInputTokens']);
   return {
-    cumulative: true,
+    cumulative: 'session',
     reports: [
       {
         model,
@@ -136,7 +137,7 @@ export function acpUsage(
   const cacheWrite = count(usage['cachedWriteTokens']);
   const spent = record(sessionCost);
   return {
-    cumulative: true,
+    cumulative: 'session',
     reports: [
       {
         model,

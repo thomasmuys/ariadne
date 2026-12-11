@@ -32,15 +32,19 @@ export interface UsageRecord extends UsageBatch {
   requestId?: string | null | undefined;
 }
 
-/** A tool's session and one of its models, whose counts go on. */
+/**
+ * A tool's session and one of its models, whose counts go on, or the
+ * whole session (`allModels`) for a tool that counts across its models.
+ */
 interface SessionModel {
   tool: UsageTool;
   sessionId: string;
   model: string | null;
+  allModels: boolean;
 }
 
-const keyOf = ({ tool, sessionId, model }: SessionModel) =>
-  JSON.stringify([tool, sessionId, model]);
+const keyOf = ({ tool, sessionId, model, allModels }: SessionModel) =>
+  JSON.stringify(allModels ? [tool, sessionId] : [tool, sessionId, model]);
 
 /** Most sessions whose last count is kept in memory. */
 const MAX_SESSIONS_KEPT = 500;
@@ -57,7 +61,7 @@ const TOKEN_KEYS = [
 
 /**
  * The tokens every agent run and assistant answer spent (`usage_entries`),
- * one row per model turn. Rows outlive the run, conversation, project and
+ * one row per turn and model as the tool reports it. Rows outlive the run, conversation, project and
  * identity they name: the tokens were spent all the same.
  */
 export class UsageStore {
@@ -94,7 +98,12 @@ export class UsageStore {
     const { sessionId } = usage;
     const counted = (report: UsageReport) =>
       usage.cumulative && sessionId !== null
-        ? { tool: owner.tool, sessionId, model: report.model }
+        ? {
+            tool: owner.tool,
+            sessionId,
+            model: report.model,
+            allModels: usage.cumulative === 'session',
+          }
         : undefined;
     const added = this.#db.transaction(() => {
       let rows = 0;
@@ -191,15 +200,22 @@ export class UsageStore {
       this.#lastCounts.delete(this.#lastCounts.keys().next().value!);
   }
 
-  /** What a session's rows say it spent on a model. */
-  #spent({ tool, sessionId, model }: SessionModel): UsageReport | undefined {
+  /** What a session's rows say it spent on a model, or on all of them. */
+  #spent({
+    tool,
+    sessionId,
+    model,
+    allModels,
+  }: SessionModel): UsageReport | undefined {
     const before = this.#sum(
       and(
         eq(usageEntries.tool, tool),
         eq(usageEntries.sessionId, sessionId),
-        model === null
-          ? sql`${usageEntries.model} is null`
-          : eq(usageEntries.model, model),
+        allModels
+          ? undefined
+          : model === null
+            ? sql`${usageEntries.model} is null`
+            : eq(usageEntries.model, model),
       )!,
     );
     if (!before || before.turns === 0) return undefined;

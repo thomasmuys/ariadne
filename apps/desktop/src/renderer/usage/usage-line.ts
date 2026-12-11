@@ -39,8 +39,22 @@ export function createUsageLine({
     const total = totals && usageTotal(totals);
     const details = totals && usageDetails(totals);
     element.hidden = total === undefined;
-    element.textContent = (detailed ? details : total) ?? '';
     element.title = detailed ? '' : (details ?? '');
+    if (detailed || total === undefined) {
+      element.textContent = details ?? '';
+      return;
+    }
+    // The tooltip is out of reach of the keyboard: a screen reader reads
+    // the types in place of the total.
+    const shownTotal = el('span', { textContent: total });
+    shownTotal.setAttribute('aria-hidden', 'true');
+    element.replaceChildren(
+      shownTotal,
+      el('span', {
+        className: 'visually-hidden',
+        textContent: details ?? total,
+      }),
+    );
   }
 
   function load(): void {

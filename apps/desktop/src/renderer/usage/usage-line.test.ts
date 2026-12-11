@@ -49,15 +49,19 @@ describe('the usage line', () => {
     expect(host.asked[0]?.params).toEqual({ kind: 'run', id: 'r1' });
     host.asked[0]!.settle(spent(1200));
     await settled();
-    expect(line.element.textContent).toBe('1.2K tokens');
-    expect(line.element.title).toBe(
-      '1.2K tokens: 1.2K input, 0 cache read, 0 cache write, 0 output',
+    expect(shownText(line.element)).toBe('1.2K tokens');
+    const details =
+      '1.2K tokens: 1.2K input, 0 cache read, 0 cache write, 0 output';
+    expect(line.element.title).toBe(details);
+    // A screen reader reads the types, which the tooltip only shows on hover.
+    expect(line.element.querySelector('.visually-hidden')?.textContent).toBe(
+      details,
     );
     host.push('r1', spent(5000));
-    expect(line.element.textContent).toBe('5K tokens');
+    expect(shownText(line.element)).toBe('5K tokens');
     // Another run's tokens are not this one's.
     host.push('r2', spent(9000));
-    expect(line.element.textContent).toBe('5K tokens');
+    expect(shownText(line.element)).toBe('5K tokens');
     line.dispose();
   });
 
@@ -92,7 +96,12 @@ describe('the usage line', () => {
     expect(line.element.hidden).toBe(true);
     host.asked[1]!.settle(spent(300));
     await settled();
-    expect(line.element.textContent).toBe('300 tokens');
+    expect(shownText(line.element)).toBe('300 tokens');
     line.dispose();
   });
 });
+
+/** The text a sighted user sees on the line. */
+function shownText(line: HTMLElement): string | null {
+  return line.querySelector('[aria-hidden="true"]')?.textContent ?? null;
+}

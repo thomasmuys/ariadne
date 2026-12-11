@@ -13,7 +13,7 @@ import { agentRuns, projects } from './schema.ts';
 // drizzle.config.ts and `openDatabase` read every schema file.
 
 /**
- * Tokens spent, one row per model turn (`usage/store.ts`): by which tool
+ * Tokens spent, one row per reported turn and model (`usage/store.ts`): by which tool
  * (`UsageTool`) and model, as whom (identity and connection), in which
  * project, for which run or conversation. Deleting the run, conversation,
  * project or identity keeps the row, since the tokens were spent, and

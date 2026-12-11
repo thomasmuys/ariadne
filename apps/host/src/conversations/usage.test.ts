@@ -22,7 +22,12 @@ import { workspaceServer } from '../mcp.ts';
 import { Memory } from '../memory.ts';
 import { PageStore } from '../pages.ts';
 import { ProjectStore } from '../projects.ts';
-import { fakeAcp, says } from '../runs/acp-stand-in.ts';
+import {
+  COPILOT,
+  fakeAcp,
+  says,
+  type FakeAcpOptions,
+} from '../runs/acp-stand-in.ts';
 import { fakeCodex } from '../runs/codex-stand-in.ts';
 import { TaskStore } from '../tasks/store.ts';
 import { UsageStore } from '../usage/store.ts';
@@ -123,7 +128,7 @@ function localModel(): MockLanguageModelV4 {
   });
 }
 
-function create(): Conversations {
+function create(agent: Partial<FakeAcpOptions> = {}): Conversations {
   const pages = new PageStore(database.db);
   const tasks = new TaskStore(database.db);
   projectId = new ProjectStore(database.db, pages, tasks).create(
@@ -154,7 +159,7 @@ function create(): Conversations {
       usage: () => ({ totalTokens: 90, inputTokens: 80, outputTokens: 10 }),
       ...options,
     });
-  const gemini = acp();
+  const gemini = acp(agent);
   service = new Conversations({
     db: database.db,
     pages,
@@ -220,17 +225,32 @@ function rows() {
 }
 
 describe('usage of assistant answers', () => {
-  const tools: [AssistantChoice, string | null, number, number][] = [
-    [{ provider: 'claude' }, 'claude-sonnet-5-5', 300, 40],
-    [{ provider: 'codex', model: 'gpt-6.2-astra' }, 'gpt-6.2-astra', 400, 50],
-    [{ provider: 'gemini' }, null, 80, 10],
-    [{ provider: 'local', model: 'qwen3:8b' }, 'qwen3:8b', 120, 15],
+  const tools: [
+    AssistantChoice,
+    string | null,
+    number,
+    number,
+    Partial<FakeAcpOptions>,
+  ][] = [
+    [{ provider: 'claude' }, 'claude-sonnet-5-5', 300, 40, {}],
+    [
+      { provider: 'codex', model: 'gpt-6.2-astra' },
+      'gpt-6.2-astra',
+      400,
+      50,
+      {},
+    ],
+    // An agent that names no model leaves the row's model empty.
+    [{ provider: 'gemini' }, null, 80, 10, {}],
+    [{ provider: 'antigravity' }, null, 80, 10, {}],
+    [{ provider: 'copilot', model: 'gpt-5.4' }, 'gpt-5.4', 80, 10, COPILOT],
+    [{ provider: 'local', model: 'qwen3:8b' }, 'qwen3:8b', 120, 15, {}],
   ];
 
   it.each(tools)(
     "keeps the tokens of an answer from %o, as the project's identity",
-    async (ai, model, input, output) => {
-      const conversations = create();
+    async (ai, model, input, output, agent) => {
+      const conversations = create(agent);
       const reply = replied(conversations);
       conversations.send(ID, 'Hello?', { ai, projectId });
       expect((await reply).error).toBeNull();

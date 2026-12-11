@@ -68,7 +68,7 @@ describe('UsageStore', () => {
       usage.record({
         owner: owner('c1'),
         sessionId: 's1',
-        cumulative: true,
+        cumulative: 'model',
         reports: [report(input)],
       });
     record(100);
@@ -91,13 +91,13 @@ describe('UsageStore', () => {
     usage.record({
       owner: owner('c1'),
       sessionId: 's1',
-      cumulative: true,
+      cumulative: 'model',
       reports: [report(100), report(10, { model: 'claude-haiku-5-5' })],
     });
     usage.record({
       owner: owner('c1'),
       sessionId: 's1',
-      cumulative: true,
+      cumulative: 'model',
       reports: [report(100), report(30, { model: 'claude-haiku-5-5' })],
     });
     usage.record({
@@ -110,12 +110,32 @@ describe('UsageStore', () => {
     expect(usage.totals(chat).turns).toBe(5);
   });
 
+  it('counts a session-wide count once when the model it names changes, also after a restart', () => {
+    const record = (input: number, model: string) =>
+      usage.record({
+        owner: owner('c1'),
+        sessionId: 's1',
+        cumulative: 'session',
+        reports: [report(input, { model })],
+      });
+    record(100, 'gpt-5.4');
+    record(150, 'gpt-5.5');
+    database.close();
+    database = openDatabase(join(dir, 'workspace.db'));
+    usage = new UsageStore(database.db);
+    record(200, 'gpt-5.4');
+    expect(usage.totals(chat)).toMatchObject({
+      tokens: tokens(200, 20),
+      turns: 3,
+    });
+  });
+
   it('keeps the cost a tool reported, less what the session reported before', () => {
     for (const costUsd of [0.5, 1.25])
       usage.record({
         owner: owner('c1'),
         sessionId: 's1',
-        cumulative: true,
+        cumulative: 'model',
         reports: [report(costUsd * 100, { costUsd })],
       });
     expect(usage.totals(chat).costUsd).toBe(1.25);
@@ -125,7 +145,7 @@ describe('UsageStore', () => {
     usage.record({
       owner: owner('c1'),
       sessionId: 's1',
-      cumulative: true,
+      cumulative: 'model',
       reports: [report(0, { reported: false, tokens: NO_TOKENS })],
     });
     expect(usage.totals(chat)).toMatchObject({ turns: 1, unreported: 1 });
@@ -184,7 +204,7 @@ describe('UsageStore', () => {
     usage.record({
       owner: owner('c1'),
       sessionId: 's1',
-      cumulative: true,
+      cumulative: 'model',
       reports: [report(100)],
     });
     database.close();
@@ -194,7 +214,7 @@ describe('UsageStore', () => {
     usage.record({
       owner: owner('c1'),
       sessionId: 's1',
-      cumulative: true,
+      cumulative: 'model',
       reports: [report(160)],
     });
     expect(usage.totals(chat)).toMatchObject({
