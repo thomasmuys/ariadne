@@ -72,7 +72,7 @@ export interface HostOptions {
   embedder?: Embedder;
   /** How long after a change search by meaning catches up. For tests. */
   semanticDelayMs?: number;
-  /** How long after start search by meaning gets going. For tests. */
+  /** How long after the host starts search by meaning begins its first pass. For tests. */
   semanticStartMs?: number;
   /** Tracks agent work in progress. Defaults to a new tracker. */
   runs?: Runs;

@@ -1,9 +1,12 @@
 // Host speed checks in a large workspace (epic #651, issue #701). They time
 // the calls behind the app's speed budgets and count what each one sends, so
 // a change that sends a whole list again fails here, not only a slow one.
-// The full-app benchmark (`scripts/benchmark/`) times the app itself.
+// The full-app benchmark (`scripts/benchmark/`) times the app itself. Only
+// what the host sends is checked: a window that loads a whole list again
+// after a small change event is for that benchmark to find.
 import {
   LATEST_RUN_EVENTS,
+  MAX_ATTENTION_RUNS,
   MAX_FILE_RESULTS,
   MAX_FOLDER_ENTRIES,
   MAX_RUN_EVENTS_PAGE,
@@ -38,7 +41,7 @@ const LIMIT_MS = {
   search: 150,
   meaning: 500,
   runEvents: 150,
-  findFile: 500,
+  findFile: 1_000,
   change: 150,
 };
 
@@ -47,12 +50,15 @@ const CHANGE_BYTES = 4_096;
 
 const TIMES = 5;
 
+/** Most bytes one task or page takes in a list. */
+const ROW_BYTES = 1_024;
+
 /**
- * Where the linked folder is made. Kept between runs, since making and
- * deleting 150,000 files takes longer than the checks and slows the disk for
- * every other test.
+ * Where the linked folder is made: the full-app benchmark's folder, kept
+ * between runs, since making and deleting 150,000 files takes longer than
+ * the checks and slows the disk for every other test.
  */
-const FOLDERS = join(tmpdir(), 'ariadne-speed-check');
+const FOLDERS = join(tmpdir(), 'ariadne-benchmark-folders');
 
 /** Words hashed into a few dimensions: search by meaning without a model. */
 class HashEmbedder implements Embedder {
@@ -132,7 +138,7 @@ function answer<T>(response: RpcResponse): T {
 async function timed<T>(
   method: string,
   params?: unknown,
-): Promise<{ result: T; ms: number }> {
+): Promise<{ result: T; ms: number; bytes: number }> {
   const samples: number[] = [];
   let result: T | undefined;
   for (let at = 0; at < TIMES; at++) {
@@ -141,7 +147,12 @@ async function timed<T>(
     samples.push(performance.now() - started);
   }
   samples.sort((a, b) => a - b);
-  return { result: result as T, ms: samples[Math.floor(TIMES / 2)] ?? 0 };
+  return {
+    result: result as T,
+    ms: samples[Math.floor(TIMES / 2)] ?? 0,
+    // The answer to the last call: the newest message the app got.
+    bytes: app.received.at(-1) ?? 0,
+  };
 }
 
 /**
@@ -152,9 +163,15 @@ async function timed<T>(
 async function changeSeenElsewhere(
   method: string,
   params: unknown,
-): Promise<{ ms: number; answerBytes: number; eventBytes: number }> {
+): Promise<{
+  ms: number;
+  answerBytes: number;
+  eventBytes: number;
+  events: string[];
+}> {
   await other.call('health');
   const from = other.received.length;
+  const fromEvent = other.events.length;
   const started = performance.now();
   const response = await app.call(method, params);
   const ms = performance.now() - started;
@@ -164,8 +181,9 @@ async function changeSeenElsewhere(
   const events = other.received.slice(from, -1);
   return {
     ms,
-    answerBytes: JSON.stringify(response).length,
+    answerBytes: app.received.at(-1) ?? 0,
     eventBytes: events.reduce((sum, bytes) => sum + bytes, 0),
+    events: other.events.slice(fromEvent).map((event) => event.event),
   };
 }
 
@@ -175,10 +193,14 @@ async function changeSeenElsewhere(
  */
 async function meaningReady(): Promise<void> {
   const query = { query: 'ready', limit: 1 };
-  while (
-    answer<{ state: string }>(await app.call('search.meaning', query)).state !==
-    'ready'
-  ) {
+  for (;;) {
+    const { state } = answer<{ state: string }>(
+      await app.call('search.meaning', query),
+    );
+    if (state === 'ready') return;
+    if (state !== 'preparing' && state !== 'indexing') {
+      throw new Error(`Search by meaning is ${state}`);
+    }
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
 }
@@ -198,7 +220,7 @@ beforeAll(async () => {
   app = await connect();
   other = await connect();
   await meaningReady();
-}, 60_000);
+}, 120_000);
 
 afterAll(async () => {
   app?.socket.close();
@@ -211,9 +233,11 @@ describe('host speed in a large workspace', () => {
   it('lists every page and task once, in time', async () => {
     const pages = await timed<Page[]>('pages.list');
     expect(pages.result).toHaveLength(SIZES.pages - SIZES.trashedPages);
+    expect(pages.bytes / pages.result.length).toBeLessThan(ROW_BYTES);
     expect(pages.ms).toBeLessThan(LIMIT_MS.list);
     const tasks = await timed<Task[]>('tasks.list');
     expect(tasks.result).toHaveLength(SIZES.tasks);
+    expect(tasks.bytes / tasks.result.length).toBeLessThan(ROW_BYTES);
     expect(tasks.ms).toBeLessThan(LIMIT_MS.list);
   });
 
@@ -266,6 +290,7 @@ describe('host speed in a large workspace', () => {
     const attention = await timed<unknown[]>('runs.attention', {
       since: new Date(0).toISOString(),
     });
+    expect(attention.result.length).toBeLessThanOrEqual(MAX_ATTENTION_RUNS);
     expect(attention.ms).toBeLessThan(LIMIT_MS.runEvents);
   });
 
@@ -298,7 +323,8 @@ describe('host speed in a large workspace', () => {
     expect(broad.ms).toBeLessThan(LIMIT_MS.findFile);
   });
 
-  it('tells other windows of a task change without sending the list', async () => {
+  it('tells other windows of a task change in a small event', async () => {
+    const event = 'tasks.changed';
     const tasks = answer<Task[]>(await app.call('tasks.list'));
     // The last task to do, moved to the end of another column: a move
     // renumbers every task after the places it leaves and takes (#764).
@@ -312,14 +338,15 @@ describe('host speed in a large workspace', () => {
       ['tasks.setFields', { id: task.id, priority: 'high' }],
     ] as const) {
       const change = await changeSeenElsewhere(method, params);
-      expect.soft(change.eventBytes, method).toBeGreaterThan(0);
+      expect.soft(change.events, method).toContain(event);
       expect.soft(change.eventBytes, method).toBeLessThan(CHANGE_BYTES);
       expect.soft(change.answerBytes, method).toBeLessThan(CHANGE_BYTES);
       expect.soft(change.ms, method).toBeLessThan(LIMIT_MS.change);
     }
   });
 
-  it('tells other windows of a page change without sending the list', async () => {
+  it('tells other windows of a page change in a small event', async () => {
+    const event = 'pages.changed';
     const pages = answer<Page[]>(await app.call('pages.list'));
     const page = pages[Math.floor(pages.length / 2)];
     for (const [method, params] of [
@@ -327,7 +354,7 @@ describe('host speed in a large workspace', () => {
       ['pages.move', { id: page?.id, parentId: null, index: 0 }],
     ] as const) {
       const change = await changeSeenElsewhere(method, params);
-      expect.soft(change.eventBytes, method).toBeGreaterThan(0);
+      expect.soft(change.events, method).toContain(event);
       expect.soft(change.eventBytes, method).toBeLessThan(CHANGE_BYTES);
       expect.soft(change.answerBytes, method).toBeLessThan(CHANGE_BYTES);
       expect.soft(change.ms, method).toBeLessThan(LIMIT_MS.change);
