@@ -202,7 +202,8 @@ class Answer {
    * nothing was spent.
    */
   reportUsage(): void {
-    const reports = this.#counted?.reports ?? this.#spent.reports();
+    const counted = this.#counted?.reports ?? [];
+    const reports = counted.length > 0 ? counted : this.#spent.reports();
     if (reports.length > 0) this.#onUsage?.({ cumulative: false, reports });
   }
 

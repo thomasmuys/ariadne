@@ -181,6 +181,25 @@ describe('UsageStore', () => {
     expect(usage.totals(chat).turns).toBe(5);
   });
 
+  it('never counts a session again when an unfinished turn told more than the tool counted', () => {
+    const record = (input: number, unfinished = false) =>
+      usage.record({
+        owner: owner('c1'),
+        sessionId: 's1',
+        cumulative: 'model',
+        ...(unfinished ? { unfinished } : {}),
+        reports: [report(input)],
+      });
+    record(100);
+    // The replies told 50, but the tool counts only 20 of them.
+    record(50, true);
+    record(120);
+    // Above its own last count: it went on, and nothing is new.
+    expect(usage.totals(chat).tokens.input).toBe(150);
+    record(200);
+    expect(usage.totals(chat).tokens.input).toBe(230);
+  });
+
   it('keeps a turn that told no tokens after counted ones, with only its new cost', () => {
     const record = (input: number | undefined, costUsd: number) =>
       usage.record({

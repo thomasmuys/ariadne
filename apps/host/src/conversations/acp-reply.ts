@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import type { AcpAccess } from '../acp/acp-access.ts';
 import { isAcpHarness, type AcpHarnessId } from '../acp/acp-agents.ts';
 import {
-  AUTH_REQUIRED,
+  isAuthRequired,
   holdConfig,
   initializeAgent,
   modeName,
@@ -18,7 +18,7 @@ import {
 import { sessionModel, useModel } from '../acp/acp-models.ts';
 import { modelName } from '../usage/counts.ts';
 import { acpUsage } from '../usage/reports.ts';
-import { LineRpc, LineRpcError, type LineChannel } from '../line-rpc.ts';
+import { LineRpc, type LineChannel } from '../line-rpc.ts';
 import { ariadneTool } from './acp-permission.ts';
 import { serveReplyTools, type ReplyEndpoint } from './reply-endpoint.ts';
 import { openReplyTools, type ReplyTools } from './reply-tools.ts';
@@ -167,6 +167,7 @@ class AcpTurn {
   #usage: ReplyUsage | undefined;
   /** The session asked in, once the question went to the agent. */
   #prompted: string | undefined;
+  #signedOut = false;
   /** Set once the turn ended: the agent exiting after that is no failure. */
   #over = false;
   /** Cancels the turn and stops the agent. */
@@ -213,6 +214,8 @@ class AcpTurn {
       });
       await Promise.race([this.#ask(rpc, work), exited]);
     } catch (error) {
+      // Refused for want of a sign-in: nothing was spent.
+      this.#signedOut = isAuthRequired(error);
       this.#error ??= this.#words(error);
     } finally {
       this.#over = true;
@@ -500,7 +503,7 @@ class AcpTurn {
   }
 
   #words(error: unknown): string {
-    if (error instanceof LineRpcError && error.code === AUTH_REQUIRED)
+    if (isAuthRequired(error))
       return `${this.#name} is not signed in: ${this.#request.acp.agent.signIn}`;
     if (error instanceof NotStarted) return error.message;
     const message = error instanceof Error ? error.message : String(error);
@@ -515,7 +518,7 @@ class AcpTurn {
       reads: this.#tools.reads(),
       usage:
         this.#usage ??
-        (this.#prompted === undefined
+        (this.#prompted === undefined || this.#signedOut
           ? undefined
           : // A turn the agent did not count, with the session's last cost.
             {

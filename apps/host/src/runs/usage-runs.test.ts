@@ -370,9 +370,9 @@ describe('usage of agent runs', () => {
           cost: { amount: 0.04, currency: 'USD' },
         });
         says(tools, 'Looking.');
+        // Answered in order: what it told before has arrived.
+        await tools.request('_test/ping', {});
         told();
-        // Later in the turn: what it told before has arrived.
-        await new Promise((resolve) => setTimeout(resolve, 50));
         if (end === 'crash') tools.crash(1, 'out of memory');
         else await tools.cancelled;
       });
@@ -387,7 +387,6 @@ describe('usage of agent runs', () => {
       });
       if (end === 'stop') {
         await toldCost;
-        await new Promise((resolve) => setTimeout(resolve, 50));
         await runs.stop(id);
       }
       await settled(runs, id);

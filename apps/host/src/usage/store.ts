@@ -1,4 +1,5 @@
 import {
+  NO_TOKENS,
   NO_USAGE,
   priceTotals,
   type UsageBreakdownBy,
@@ -66,6 +67,15 @@ interface SessionModel {
   allModels: boolean;
 }
 
+/**
+ * A session's last count as its tool reported it, and what unfinished
+ * turns since then spent, which the tool's next count may include.
+ */
+interface SessionCount {
+  count: UsageReport;
+  unfinished: UsageTokens;
+}
+
 const keyOf = ({ tool, sessionId, model, allModels }: SessionModel) =>
   JSON.stringify(allModels ? [tool, sessionId] : [tool, sessionId, model]);
 
@@ -99,7 +109,7 @@ export class UsageStore {
    * started over is told apart from one that goes on. After a restart the
    * session's rows stand in for it.
    */
-  readonly #lastCounts = new Map<string, UsageReport>();
+  readonly #lastCounts = new Map<string, SessionCount>();
   /**
    * What each run's working turn has spent so far, by its tool's word
    * before the turn ends (`working`): shown in the run's totals, not kept.
@@ -184,7 +194,7 @@ export class UsageStore {
             allModels: usage.cumulative === 'session',
           }
         : undefined;
-    const counts: [SessionModel, UsageReport][] = [];
+    const counts: [SessionModel, SessionCount][] = [];
     const added = this.#db.transaction(() => {
       // The tool's log of this session may have been read already: the
       // run or answer counts it here, so it is not counted twice.
@@ -418,40 +428,67 @@ export class UsageStore {
   /**
    * What `report` spent beyond what the session reported last for that
    * model, and the session's count to remember after it. An unfinished
-   * turn's report adds to that count; one without tokens (`reported`
-   * false) only moves its cost.
+   * turn's report is kept apart from the tool's own count, and taken off
+   * the next count that goes on (never below nothing); one without tokens
+   * (`reported` false) only moves its cost.
    */
   #sinceLast(
     key: SessionModel,
     report: UsageReport,
     unfinished = false,
-  ): { spent: UsageReport; last: UsageReport } {
-    const before = this.#lastCounts.get(keyOf(key)) ?? this.#spent(key);
-    if (!before) return { spent: report, last: report };
-    if (unfinished) return { spent: report, last: added(before, report) };
-    const costUsd = costSince(report.costUsd, before.costUsd);
+  ): { spent: UsageReport; last: SessionCount } {
+    const before = this.#lastCounts.get(keyOf(key)) ?? this.#counted(key);
+    if (unfinished)
+      return {
+        spent: report,
+        last: before
+          ? { ...before, unfinished: plus(before.unfinished, report.tokens) }
+          : {
+              count: { ...report, tokens: NO_TOKENS },
+              unfinished: report.tokens,
+            },
+      };
+    const fresh = { count: report, unfinished: NO_TOKENS };
+    if (!before) return { spent: report, last: fresh };
+    const { count } = before;
+    const costUsd = costSince(report.costUsd, count.costUsd);
     if (!report.reported)
       return {
         spent: { ...report, costUsd },
-        last: { ...before, costUsd: report.costUsd ?? before.costUsd },
+        last: {
+          ...before,
+          count: { ...count, costUsd: report.costUsd ?? count.costUsd },
+        },
       };
+    // Only the tool's own count tells whether it started over: an
+    // estimate of an unfinished turn may be more than it counted.
     const restarted = TOKEN_KEYS.some(
-      (type) => report.tokens[type] < before.tokens[type],
+      (type) => report.tokens[type] < count.tokens[type],
     );
-    if (restarted) return { spent: report, last: report };
+    if (restarted) return { spent: report, last: fresh };
     const tokens = { ...report.tokens };
-    for (const type of TOKEN_KEYS) tokens[type] -= before.tokens[type];
-    return { spent: { ...report, tokens, costUsd }, last: report };
+    for (const type of TOKEN_KEYS)
+      tokens[type] = Math.max(
+        0,
+        tokens[type] - count.tokens[type] - before.unfinished[type],
+      );
+    return { spent: { ...report, tokens, costUsd }, last: fresh };
   }
 
   /** Remembers a session's last count, once it is stored. */
-  #remember(key: SessionModel, report: UsageReport): void {
+  #remember(key: SessionModel, last: SessionCount): void {
     const id = keyOf(key);
     this.#lastCounts.delete(id);
-    this.#lastCounts.set(id, report);
+    this.#lastCounts.set(id, last);
     // Only the latest sessions: older ones fall back to their rows.
     if (this.#lastCounts.size > MAX_SESSIONS_KEPT)
       this.#lastCounts.delete(this.#lastCounts.keys().next().value!);
+  }
+
+  /** A session's count from its rows, when none is kept in memory. */
+  #counted(key: SessionModel): SessionCount | undefined {
+    const count = this.#spent(key);
+    return count && { count, unfinished: NO_TOKENS };
   }
 
   /** What a session's rows say it spent on a model, or on all of them. */
@@ -532,15 +569,11 @@ function costSince(cost: number | null, before: number | null): number | null {
   return cost >= costBefore ? cost - costBefore : cost;
 }
 
-/** A session's count with an unfinished turn's report added. */
-function added(before: UsageReport, report: UsageReport): UsageReport {
-  const tokens = { ...before.tokens };
-  for (const type of TOKEN_KEYS) tokens[type] += report.tokens[type];
-  const costUsd =
-    before.costUsd === null && report.costUsd === null
-      ? null
-      : (before.costUsd ?? 0) + (report.costUsd ?? 0);
-  return { ...before, tokens, costUsd };
+/** Two counts of tokens added up. */
+function plus(a: UsageTokens, b: UsageTokens): UsageTokens {
+  const tokens = { ...a };
+  for (const type of TOKEN_KEYS) tokens[type] += b[type];
+  return tokens;
 }
 
 function isNothing({ tokens, costUsd }: UsageReport): boolean {

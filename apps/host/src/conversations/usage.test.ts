@@ -304,8 +304,8 @@ describe('usage of assistant answers', () => {
         size: 100_000,
         cost: { amount: 0.03, currency: 'USD' },
       });
-      // Later in the turn: what it told before has arrived.
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      // Answered in order: what it told before has arrived.
+      await tools.request('_test/ping', {});
       tools.crash(1, 'out of memory');
     });
     const reply = replied(conversations);

@@ -316,7 +316,8 @@ export class AiService {
       if (caught instanceof RpcError) throw caught;
       error = caught;
     } finally {
-      // Each model call that ended counted its tokens, stopped or not.
+      // Each model call that ended counted its tokens; one stopped
+      // midway counts nothing, which costs nothing on a local model.
       spent({ cumulative: false, reports: steps });
     }
     if (signal?.aborted) throw new RpcError('bad_request', 'Stopped.');
