@@ -3,8 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCommandRegistry } from './commands/registry.ts';
 import { createSearchPalette } from './search-palette.ts';
 import type { Shell } from './shell.ts';
+import type { Shortcut, ShortcutTarget } from '@ariadne/contracts';
 
-function setUp() {
+interface StartState {
+  opened: Shortcut[];
+  openNow: ShortcutTarget | undefined;
+  assistantOpen: boolean;
+}
+
+function setUp(start: Partial<StartState> = {}) {
   document.body.innerHTML = `
     <button id="search">Search</button>
     <div id="palette" hidden><div>
@@ -23,6 +30,11 @@ function setUp() {
   const commands = createCommandRegistry(() => {});
   const newTask = vi.fn();
   commands.add({ id: 'tasks.new', title: 'New task', run: newTask });
+  commands.add({
+    id: 'assistant.toggle',
+    title: 'Ask the assistant',
+    run: () => undefined,
+  });
   const browserAction = vi.fn(async () => undefined);
   const openProjectFile = vi.fn(async () => undefined);
   const showView = vi.fn();
@@ -46,6 +58,9 @@ function setUp() {
     connected: true,
     pages: [],
     pagesById: new Map(),
+    taskList: [],
+    // A page is open, so the assistant is offered for it.
+    current: { id: 'p-now' },
     pendingRenames: new Map(),
     saveAll: async () => true,
     showError: vi.fn(),
@@ -53,7 +68,21 @@ function setUp() {
   const button = document.querySelector<HTMLButtonElement>('#search')!;
   const openMail = vi.fn();
   const openConversation = vi.fn();
-  createSearchPalette(shell, button, { openMail, openConversation });
+  const state: StartState = {
+    opened: [],
+    openNow: undefined,
+    assistantOpen: false,
+    ...start,
+  };
+  createSearchPalette(shell, button, {
+    openMail,
+    openConversation,
+    shortcuts: () => ({
+      recent: () => state.opened,
+      current: () => state.openNow,
+    }),
+  });
+  document.body.classList.toggle('ai-open', state.assistantOpen);
   const input = document.querySelector<HTMLInputElement>('#palette-input')!;
   const type = async (text: string) => {
     button.click();
@@ -81,6 +110,7 @@ function setUp() {
     openConversation,
     openProjectFile,
     shell,
+    state,
   };
 }
 
@@ -402,7 +432,11 @@ describe('search palette filters', () => {
     await press('Backspace');
     await press('Backspace');
     expect(chips()).toEqual([]);
-    expect(t.rows()).toEqual([]);
+    // Nothing left to search for: the palette offers what it does at first.
+    expect(t.rows()).toEqual([
+      'Ask the assistant about this page',
+      'New task in Ember Run',
+    ]);
   });
 
   it('takes a chip off when its × is pressed, keeping focus in the box', async () => {
@@ -454,5 +488,103 @@ describe('search palette filters', () => {
     expect(t.rows()).toEqual([]);
     await t.type('new');
     expect(chips()).toEqual([]);
+  });
+});
+
+describe('search palette before anything is typed', () => {
+  const opened: Shortcut[] = [
+    { kind: 'page', id: 'p-now', title: 'Level ideas' },
+    { kind: 'task', id: 't-1', title: 'Fix the jump', key: 'T-4' },
+    { kind: 'conversation', id: 'c-1', title: 'Boss fight' },
+    { kind: 'page', id: 'p-old', title: 'Old plan' },
+  ];
+  const sections = () =>
+    [...document.querySelectorAll('#palette-results [role=group]')].map(
+      (group) => [
+        group.querySelector('.palette-heading')?.textContent,
+        [...group.querySelectorAll('[role=option]')].length,
+      ],
+    );
+
+  it('lists what was opened lately, less the page in front, then suggestions', async () => {
+    const t = setUp({ opened, openNow: { kind: 'page', id: 'p-now' } });
+    await t.type('');
+    expect(t.rows()).toEqual([
+      'T-4Fix the jump',
+      'Boss fightChat',
+      'Old plan',
+      'Ask the assistant about this page',
+      'New task in Ember Run',
+    ]);
+    expect(sections()).toEqual([
+      ['Recent', 3],
+      ['Suggested', 2],
+    ]);
+    // Groups are named for screen readers.
+    const group = document.querySelector('#palette-results [role=group]')!;
+    expect(
+      document.getElementById(group.getAttribute('aria-labelledby')!)
+        ?.textContent,
+    ).toBe('Recent');
+    expect(t.call).not.toHaveBeenCalled();
+  });
+
+  it('opens the first recent item with Enter at once, and a suggestion with the arrows', async () => {
+    const t = setUp({ opened, openNow: { kind: 'page', id: 'p-now' } });
+    await t.type('');
+    t.enter();
+    expect(t.showTasks).toHaveBeenCalledWith('t-1');
+    await t.type('');
+    for (let i = 0; i < 4; i++) {
+      input().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    }
+    t.enter();
+    expect(t.newTask).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens a recent conversation in the Assistant', async () => {
+    const t = setUp({ opened: [opened[2]!] });
+    await t.type('');
+    t.enter();
+    expect(t.openConversation).toHaveBeenCalledWith('c-1');
+  });
+
+  it('leaves out items of archived projects', async () => {
+    const t = setUp({ opened });
+    Object.assign(t.shell, {
+      archivedProjects: [{ id: 'old', name: 'Old' }],
+      pagesById: new Map([['p-old', { id: 'p-old', projectId: 'old' }]]),
+      taskList: [{ id: 't-1', projectId: 'old' }],
+    });
+    await t.type('');
+    expect(t.rows().slice(0, 2)).toEqual(['Level ideas', 'Boss fightChat']);
+  });
+
+  it('keeps the page behind another view, and leaves out the conversation in front', async () => {
+    const t = setUp({ opened, openNow: { kind: 'page', id: 'p-now' } });
+    document.body.insertAdjacentHTML('beforeend', '<main data-view="mail">');
+    await t.type('');
+    expect(t.rows()[0]).toBe('Level ideas');
+    document.querySelector('main')!.dataset.view = 'chat';
+    t.state.openNow = { kind: 'conversation', id: 'c-1' };
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await t.type('');
+    expect(t.rows()).not.toContain('Boss fightChat');
+  });
+
+  it('points the box at a row in the second group', async () => {
+    const t = setUp({ opened: [opened[3]!] });
+    await t.type('');
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    const id = input().getAttribute('aria-activedescendant')!;
+    const row = document.getElementById(id)!;
+    expect(row.closest('[role=group]')?.textContent).toContain('Suggested');
+    expect(row.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('does not offer the assistant while its panel shows', async () => {
+    const t = setUp({ assistantOpen: true });
+    await t.type('');
+    expect(t.rows()).toEqual(['New task in Ember Run']);
   });
 });

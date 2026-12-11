@@ -42,6 +42,10 @@ export interface ShortcutsView {
   opened(target: ShortcutTarget): void;
   /** Marks the open page, task or conversation in both lists. */
   setCurrent(target: ShortcutTarget | undefined): void;
+  /** The item marked open now, if any. */
+  current(): ShortcutTarget | undefined;
+  /** Recent as last fetched, latest first, with titles typed but not saved. */
+  recent(): Shortcut[];
   isStarred(target: ShortcutTarget): boolean;
   /** Stars an item that isn't starred yet, and unstars one that is. */
   toggle(target: ShortcutTarget): Promise<void>;
@@ -106,6 +110,12 @@ export function createShortcuts({
     render();
   }
 
+  /** An item with the title typed but not saved yet, if any. */
+  const titled = (item: Shortcut): Shortcut => ({
+    ...item,
+    title: localTitle(item) ?? item.title,
+  });
+
   /** Favourites as the host last said, less the ones being unstarred. */
   function shownFavourites(): Shortcut[] {
     return lists.favourites.filter(
@@ -119,10 +129,6 @@ export function createShortcuts({
     recent.fill(lists.recent, false);
     root.hidden = starred.length + lists.recent.length === 0;
     for (const button of buttons) button.sync();
-    const titled = (item: Shortcut) => ({
-      ...item,
-      title: localTitle(item) ?? item.title,
-    });
     onChange?.({
       favourites: starred.map(titled),
       recent: lists.recent.map(titled),
@@ -288,6 +294,8 @@ export function createShortcuts({
       current = target;
       render();
     },
+    current: () => current,
+    recent: () => lists.recent.map(titled),
     isStarred,
     toggle,
     starButton(kind) {

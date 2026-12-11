@@ -65,4 +65,14 @@ describe('archived projects', () => {
       false,
     );
   });
+
+  it('finds the tasks of archived projects once tasks are known', () => {
+    const shell = {
+      archivedProjects: [old],
+      pagesById: new Map<string, { projectId: string | null }>(),
+      taskList: [{ id: 't1', projectId: 'old' }],
+    };
+    expect(inArchivedProject(shell, { kind: 'task', id: 't1' })).toBe(true);
+    expect(inArchivedProject(shell, { kind: 'task', id: 't2' })).toBe(false);
+  });
 });

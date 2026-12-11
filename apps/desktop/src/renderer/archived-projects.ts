@@ -36,16 +36,24 @@ export function projectLabel(project: Project): string {
   return isArchived(project) ? `${name} (archived)` : name;
 }
 
-/** Whether `item` is a page of one of `shell`'s archived projects. */
+/**
+ * Whether `item` is a page, or a task when `shell` knows its tasks, of one
+ * of `shell`'s archived projects. A task not loaded yet counts as outside.
+ */
 export function inArchivedProject(
   shell: {
     archivedProjects: readonly Pick<Project, 'id'>[];
     pagesById: ReadonlyMap<string, { projectId: string | null }>;
+    taskList?: readonly { id: string; projectId: string | null }[];
   },
   item: { kind: string; id: string },
 ): boolean {
   const projectId =
-    item.kind === 'page' ? shell.pagesById.get(item.id)?.projectId : null;
+    item.kind === 'page'
+      ? shell.pagesById.get(item.id)?.projectId
+      : item.kind === 'task'
+        ? shell.taskList?.find((task) => task.id === item.id)?.projectId
+        : null;
   return (
     projectId != null &&
     shell.archivedProjects.some((project) => project.id === projectId)

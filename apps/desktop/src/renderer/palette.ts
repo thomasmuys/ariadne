@@ -52,6 +52,11 @@ export interface PaletteHit {
    * message, Chat for a conversation, In files for a line inside a file.
    */
   tag?: string;
+  /**
+   * The heading it is listed under, before anything is typed: Recent or
+   * Suggested. Search results have none.
+   */
+  section?: string;
 }
 
 /** Most bookmarks and visited pages the palette lists for one search. */
@@ -162,7 +167,7 @@ export function commandQuery(query: string): string | undefined {
   return text.startsWith('>') ? text.slice(1) : undefined;
 }
 
-const commandHit = (command: Command, mac: boolean): PaletteHit => ({
+export const commandHit = (command: Command, mac: boolean): PaletteHit => ({
   kind: 'command',
   id: command.id,
   title: command.title,
@@ -227,10 +232,52 @@ export function recentPages(pages: Page[], count = 8): PaletteHit[] {
     .map((page) => pageHit({ id: page.id, title: page.title, snippet: '' }));
 }
 
+/**
+ * Rows as the list holds them: those under a heading (Recent, Suggested)
+ * in a group named by it, so screen readers say it too; others as they are.
+ */
+function grouped(
+  hits: readonly PaletteHit[],
+  rows: readonly HTMLLIElement[],
+): HTMLLIElement[] {
+  const items: HTMLLIElement[] = [];
+  let group: HTMLUListElement | undefined;
+  hits.forEach((hit, index) => {
+    const row = rows[index]!;
+    const { section } = hit;
+    if (!section) {
+      group = undefined;
+      items.push(row);
+      return;
+    }
+    if (!group || hits[index - 1]?.section !== section) {
+      const id = `palette-section-${items.length}`;
+      const item = document.createElement('li');
+      item.className = 'palette-section';
+      item.setAttribute('role', 'group');
+      item.setAttribute('aria-labelledby', id);
+      const heading = document.createElement('div');
+      heading.id = id;
+      heading.className = 'palette-heading';
+      // The group says its name; the text alone would say it twice.
+      heading.setAttribute('aria-hidden', 'true');
+      heading.textContent = section;
+      group = document.createElement('ul');
+      group.setAttribute('role', 'presentation');
+      item.append(heading, group);
+      items.push(item);
+    }
+    group.append(row);
+  });
+  return items;
+}
+
 /** What the palette says when nothing matches `query`. */
 function emptyText({ words, filters }: FilteredQuery): string {
   if (commandQuery(words) !== undefined) return 'No commands match';
-  return words.trim() || hasFilters(filters) ? 'Nothing found' : 'No pages yet';
+  return words.trim() || hasFilters(filters)
+    ? 'Nothing found'
+    : 'Type to search pages, tasks and more';
 }
 
 /** A query of words alone, with no filters. */
@@ -260,7 +307,8 @@ export interface PaletteOptions {
   emptyText?(query: FilteredQuery): string | undefined;
   /** Most rows a query lists, words and meaning together. */
   most?(query: FilteredQuery): number;
-  recent(): PaletteHit[];
+  /** What it lists before anything is typed: recent items and suggestions. */
+  start(): PaletteHit[];
   /** A page's icon, shown before its title; empty for none. */
   pageIcon(id: string): string;
   open(hit: PaletteHit): void;
@@ -287,16 +335,15 @@ export function createPalette(options: PaletteOptions): {
   const read = () => options.filters?.read() ?? wordsOnly(input.value);
 
   const render = () => {
-    list.replaceChildren(
-      ...hits.map((hit, index) =>
-        hitItem(
-          hit,
-          { index, active: index === active },
-          options.pageIcon,
-          choose,
-        ),
+    const rows = hits.map((hit, index) =>
+      hitItem(
+        hit,
+        { index, active: index === active },
+        options.pageIcon,
+        choose,
       ),
     );
+    list.replaceChildren(...grouped(hits, rows));
     const empty = document.createElement('li');
     empty.className = 'palette-empty';
     empty.setAttribute('role', 'presentation');
@@ -314,7 +361,9 @@ export function createPalette(options: PaletteOptions): {
     input.setAttribute('aria-expanded', String(hits.length > 0));
     if (hits.length > 0) {
       input.setAttribute('aria-activedescendant', `palette-hit-${active}`);
-      list.children[active]?.scrollIntoView({ block: 'nearest' });
+      list
+        .querySelector(`#palette-hit-${active}`)
+        ?.scrollIntoView({ block: 'nearest' });
     } else {
       input.removeAttribute('aria-activedescendant');
     }
@@ -394,7 +443,7 @@ export function createPalette(options: PaletteOptions): {
     const mine = searches.ask();
     if (!query.words.trim() && !hasFilters(query.filters)) {
       note = '';
-      hits = options.recent();
+      hits = options.start();
       active = 0;
       render();
       return;
