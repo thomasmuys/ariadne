@@ -98,9 +98,9 @@ export const FILTER_OPS = [
   'greater_than',
   'less_than',
 ] as const;
-export type FilterOp = (typeof FILTER_OPS)[number];
+type FilterOp = (typeof FILTER_OPS)[number];
 
-export interface RowFilter {
+interface RowFilter {
   /** A property's name or id, or `title`. */
   property: string;
   op: FilterOp;

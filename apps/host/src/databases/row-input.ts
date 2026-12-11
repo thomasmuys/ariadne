@@ -58,7 +58,7 @@ function namesOf(property: Property, input: InputValue): string[] {
 }
 
 /** The option of `property` named (or with id) `name`, if it has one. */
-export const choiceNamed = (
+const choiceNamed = (
   property: Pick<Property, 'options'>,
   name: string,
 ): PropertyChoice | undefined =>
