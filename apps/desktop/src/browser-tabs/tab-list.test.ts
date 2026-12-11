@@ -25,6 +25,53 @@ describe('TabList', () => {
     expect(list.indexOf('none')).toBe(-1);
   });
 
+  it('moves a tab within its group: pinned ones stay first', () => {
+    const list = new TabList();
+    const [a, b, c, d] = [
+      list.open()!,
+      list.open()!,
+      list.open()!,
+      list.open()!,
+    ];
+    const version = list.state().version;
+    expect(list.move(c.id, 0)).toBe(true);
+    expect(ids(list)).toEqual([c.id, a.id, b.id, d.id]);
+    expect(list.state().version).toBeGreaterThan(version);
+    expect(list.move(c.id, 0)).toBe(false);
+    expect(list.move('none', 0)).toBe(false);
+    expect(list.pin(d.id, true)).toBe(true);
+    expect(list.pin(d.id, true)).toBe(false);
+    expect(ids(list)).toEqual([d.id, c.id, a.id, b.id]);
+    expect(list.get(d.id)?.pinned).toBe(true);
+    expect(list.pin(b.id, true)).toBe(true);
+    expect(ids(list)).toEqual([d.id, b.id, c.id, a.id]);
+    // A pinned tab never leaves the pinned ones, nor another tab joins them.
+    expect(list.move(d.id, 3)).toBe(true);
+    expect(ids(list)).toEqual([b.id, d.id, c.id, a.id]);
+    expect(list.move(a.id, 0)).toBe(true);
+    expect(ids(list)).toEqual([b.id, d.id, a.id, c.id]);
+    // Unpinned, it goes first after the pinned tabs.
+    expect(list.pin(b.id, false)).toBe(true);
+    expect(ids(list)).toEqual([d.id, b.id, a.id, c.id]);
+    expect(list.get(b.id)?.pinned).toBe(false);
+  });
+
+  it('opens other tabs after the pinned ones, and pinned ones among them', () => {
+    const list = new TabList();
+    const a = list.open()!;
+    const b = list.open()!;
+    list.pin(a.id, true);
+    list.pin(b.id, true);
+    list.select(a.id);
+    const c = list.open()!;
+    expect(ids(list)).toEqual([a.id, b.id, c.id]);
+    const d = list.open({ at: 0 })!;
+    expect(ids(list)).toEqual([a.id, b.id, d.id, c.id]);
+    const e = list.open({ at: 1, pinned: true })!;
+    const f = list.open({ at: 9, pinned: true })!;
+    expect(ids(list)).toEqual([a.id, e.id, b.id, f.id, d.id, c.id]);
+  });
+
   it('switches tabs by key: round the row, by place and the last', () => {
     const list = new TabList();
     expect(list.switchTo('next-tab')).toBe(false);

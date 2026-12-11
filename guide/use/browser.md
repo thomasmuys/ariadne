@@ -1,6 +1,6 @@
 # Browser
 
-Choose **Browser** in the sidebar to browse the web in tabs inside Ariadne. Your tabs stay open while you switch views and come back when you restart.
+Choose **Browser** in the sidebar to browse the web in tabs inside Ariadne. Your tabs stay open while you switch views, and [pinned tabs](#reorder-and-pin-tabs) come back when you restart.
 
 Web links you click elsewhere in Ariadne (in a page, a task, a mail message, the assistant or Help) open here too, in a new tab. To send them to your computer's own browser instead, pick **Your default browser** under **Open web links in** in [Settings > Browser](/settings/apps#browser).
 
@@ -14,6 +14,16 @@ Web links you click elsewhere in Ariadne (in a page, a task, a mail message, the
 - **Ctrl+Tab** and **Ctrl+Shift+Tab** go to the next and previous tab. **Ctrl+1** to **Ctrl+8** go to that tab in the row, and **Ctrl+9** to the last one. On a Mac, use ⌘ for the numbers and ⌘⇧T; Ctrl+Tab stays Ctrl.
 - Click a tab with the middle mouse button (the wheel) to close it. Middle-click a link, or Ctrl+click it (⌘-click on a Mac), to open it in a new tab behind the one you are reading.
 - Ariadne's own keys work over a web page: Ctrl+K searches, Ctrl+J opens the assistant, Ctrl+D opens today's note and Ctrl+\\ hides the sidebar.
+
+## Reorder and pin tabs
+
+- Drag a tab along the row to move it. **Ctrl+Shift+Page Up** and **Ctrl+Shift+Page Down** move the tab you are on one place left or right.
+- Right-click a tab (or press the menu key or **Shift+F10** on it) and choose **Pin tab** to keep it at the start of the row. A pinned tab is small and shows the first letter of its site; hover it to see its title.
+- **Ctrl+W** and a middle click leave a pinned tab open. To close it, right-click it and choose **Close tab**, or **Unpin tab** to make it an ordinary tab again.
+- Pinned tabs open again, in their profile, the next time you start Ariadne. Your other tabs don't.
+- Pinned tabs stay together at the start: drag one to reorder the pinned tabs, but not among the others. Agents' tabs can't be pinned.
+
+![Two pinned tabs at the start of the tab row](/shots/browser-pinned-tabs.png)
 
 ## Right-click menu
 

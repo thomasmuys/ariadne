@@ -15,6 +15,7 @@ const TAB: BrowserTab = {
   zoom: 100,
   found: undefined,
   permission: undefined,
+  pinned: false,
 };
 
 describe('pageSeen', () => {

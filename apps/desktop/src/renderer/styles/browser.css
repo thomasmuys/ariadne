@@ -51,6 +51,31 @@ main[data-view='browser'] > #empty {
   border-color: var(--border);
 }
 
+/* A pinned tab is small: one letter for its site, no close button. Its full
+   name is in its tooltip and accessible name. */
+.browser-tab.pinned {
+  flex: none;
+  min-width: 0;
+  width: calc(var(--control-height) + var(--space-2));
+}
+
+.browser-tab.pinned button.browser-tab-title {
+  text-align: center;
+}
+
+.browser-tab.pinned .browser-tab-profile {
+  display: none;
+}
+
+/* Where a dragged tab lands: before or after the tab under the pointer. */
+.browser-tab[data-drop='before'] {
+  box-shadow: -3px 0 0 var(--accent);
+}
+
+.browser-tab[data-drop='after'] {
+  box-shadow: 3px 0 0 var(--accent);
+}
+
 button.browser-tab-title {
   flex: 1;
   min-width: 0;

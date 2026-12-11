@@ -38,6 +38,8 @@ export interface ClosedTab {
   profile: string;
   /** Its place in the row when it closed, from 0. */
   place: number;
+  /** It was pinned, and opens pinned again. */
+  pinned: boolean;
   /** Never empty: at least the page the tab showed. */
   history: TabHistory;
 }
@@ -61,7 +63,8 @@ export class ClosedTabs {
     const { entries, index } = page ?? { entries: [], index: 0 };
     const history = closedHistory(entries, index, tab.url);
     if (!history) return;
-    this.#tabs.push({ profile: tab.profile, place, history });
+    const { profile, pinned } = tab;
+    this.#tabs.push({ profile, place, pinned, history });
     if (this.#tabs.length > MAX_CLOSED_TABS) this.#tabs.shift();
   }
 

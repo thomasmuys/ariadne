@@ -36,6 +36,7 @@ import { parseBrowserAction, parseClipRequest } from './browser-state.ts';
 import { handleOpenLinks, type OpenLink } from './open-links.ts';
 import { setUpSitePermissions, type FoundTab } from './permission-setup.ts';
 import { setUpProfiles, type OnDownload } from './profile-sessions.ts';
+import { MAX_PINNED_FILE_CHARS, type PinStore } from './tab-pins.ts';
 import { pageSeen } from './visits.ts';
 import { WindowTabs } from './window-tabs.ts';
 import { ZoomStore } from './zoom.ts';
@@ -149,6 +150,7 @@ export function setUpBrowserTabs(
       },
       zoom: zoomStore(),
       agentProfile: () => profiles().agentProfile(),
+      pins: pinStore((profile) => profiles().check(profile)),
       onPage: (tab, navigated) => recordVisit(client, pageSeen(tab, navigated)),
     });
     tabs.set(window, created);
@@ -223,6 +225,26 @@ function lazyZoomStore(): () => ZoomStore {
       },
     });
     return zoom;
+  };
+}
+
+/**
+ * Pinned tabs, kept in a file for the next start; made once the app is
+ * ready. `check` throws for a profile that no longer exists.
+ */
+function pinStore(check: (profile: string) => void): PinStore {
+  const file = join(app.getPath('userData'), 'browser-pinned-tabs.json');
+  return {
+    load: () => readJsonFile(file, MAX_PINNED_FILE_CHARS),
+    save: (data) => writeJsonFile(file, data),
+    known(profile) {
+      try {
+        check(profile);
+        return true;
+      } catch {
+        return false;
+      }
+    },
   };
 }
 

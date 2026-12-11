@@ -20,6 +20,7 @@ const tab = (url: string): BrowserTab => ({
   zoom: 100,
   found: undefined,
   permission: undefined,
+  pinned: false,
 });
 
 const ANSWERED: SitePermissionsState = {

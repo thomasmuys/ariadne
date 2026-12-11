@@ -38,6 +38,7 @@ const tab = (change: Partial<BrowserTab> = {}): BrowserTab => ({
   zoom: 100,
   found: undefined,
   permission: undefined,
+  pinned: false,
   ...change,
 });
 

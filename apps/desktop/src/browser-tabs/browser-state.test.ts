@@ -109,4 +109,32 @@ describe('parseBrowserAction', () => {
     });
     expect(action?.type === 'open' && action.text?.length).toBe(2048);
   });
+
+  it('reads a tab move and its menu', () => {
+    expect(parseBrowserAction({ type: 'move', id: 'tab-1', to: 2 })).toEqual({
+      type: 'move',
+      id: 'tab-1',
+      to: 2,
+    });
+    expect(parseBrowserAction({ type: 'move', id: 'tab-1', to: -1 })).toBe(
+      undefined,
+    );
+    expect(parseBrowserAction({ type: 'move', id: 'tab-1', to: 1.5 })).toBe(
+      undefined,
+    );
+    expect(parseBrowserAction({ type: 'tab-menu', id: 'tab-1' })).toEqual({
+      type: 'tab-menu',
+      id: 'tab-1',
+    });
+    expect(
+      parseBrowserAction({
+        type: 'tab-menu',
+        id: 'tab-1',
+        at: { x: 4.4, y: 9 },
+      }),
+    ).toEqual({ type: 'tab-menu', id: 'tab-1', at: { x: 4, y: 9 } });
+    expect(
+      parseBrowserAction({ type: 'tab-menu', id: 'tab-1', at: { x: 'a' } }),
+    ).toBe(undefined);
+  });
 });
