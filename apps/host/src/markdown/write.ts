@@ -2,6 +2,8 @@ import {
   ARTIFACT_EMBED_NODE,
   COMMENT_MARK,
   FILE_NODE,
+  MATH_BLOCK_NODE,
+  MATH_INLINE_NODE,
   PAGE_CONTENT_FIELD,
   TASKS_BLOCK_NODE,
   WEB_EMBED_NODE,
@@ -10,6 +12,7 @@ import * as Y from 'yjs';
 import { artifactMarkdown } from '../artifacts/markdown.ts';
 import { fileMarkdown } from '../files/markdown.ts';
 import { chipMarkdown, escape, type Chips } from './chips.ts';
+import { inlineMathMarkdown, mathBlockMarkdown } from './math.ts';
 import { tasksBlockMarkdown } from './tasks-block.ts';
 import { webEmbedMarkdown } from './web-embed.ts';
 
@@ -98,6 +101,7 @@ const WRITERS: Record<string, Writer> = {
   [ARTIFACT_EMBED_NODE]: artifactMarkdown,
   [TASKS_BLOCK_NODE]: (node, chips) => tasksBlockMarkdown(node, chips.labels),
   [WEB_EMBED_NODE]: webEmbedMarkdown,
+  [MATH_BLOCK_NODE]: mathBlockMarkdown,
 };
 
 function block(node: Y.XmlElement, chips: Chips): string | undefined {
@@ -342,7 +346,11 @@ function inline(node: Y.XmlElement, chips: Chips, lineBreak = '\\\n'): string {
       }
     } else if (child instanceof Y.XmlElement) {
       out +=
-        child.nodeName === 'hardBreak' ? lineBreak : chipMarkdown(child, chips);
+        child.nodeName === 'hardBreak'
+          ? lineBreak
+          : child.nodeName === MATH_INLINE_NODE
+            ? inlineMathMarkdown(child)
+            : chipMarkdown(child, chips);
     }
   }
   return out;

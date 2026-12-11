@@ -2,11 +2,17 @@ import {
   CodeBlockLowlight,
   type CodeBlockLowlightOptions,
 } from '@tiptap/extension-code-block-lowlight';
-import type { Editor } from '@tiptap/core';
+import { DIAGRAM_LANGUAGE } from '@ariadne/contracts';
+import type { Editor, KeyboardShortcutCommand } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import { common, createLowlight } from 'lowlight';
 import { oneUndoStep } from './undo-step.ts';
 import type { CreatePicker, EditorPickerChoice } from './editor-options.ts';
+import {
+  createDiagramPart,
+  enterDiagram,
+  type RenderDiagram,
+} from './code-diagram.ts';
 
 const lowlight = createLowlight(common);
 
@@ -18,13 +24,19 @@ const lowlight = createLowlight(common);
 const MAX_GUESSED = 1000;
 
 /**
- * Lowlight, except that guessing the language of a long block (which tries
+ * Lowlight, except that Mermaid counts as plain text and guessing the language of a long block (which tries
  * every language, on every keystroke) is skipped.
  */
 const highlighter = {
-  highlight: lowlight.highlight,
+  // Diagrams stay plain: no highlighter reads Mermaid.
+  highlight: (language: string, code: string) =>
+    lowlight.highlight(
+      language === DIAGRAM_LANGUAGE ? 'plaintext' : language,
+      code,
+    ),
   listLanguages: lowlight.listLanguages,
-  registered: lowlight.registered,
+  registered: (language: string) =>
+    language === DIAGRAM_LANGUAGE || lowlight.registered(language),
   highlightAuto: (code: string) =>
     code.length > MAX_GUESSED
       ? lowlight.highlight('plaintext', code)
@@ -51,6 +63,7 @@ export const CODE_LANGUAGES: readonly { id: string; label: string }[] = [
   { id: 'kotlin', label: 'Kotlin' },
   { id: 'lua', label: 'Lua' },
   { id: 'markdown', label: 'Markdown' },
+  { id: DIAGRAM_LANGUAGE, label: 'Mermaid diagram' },
   { id: 'php', label: 'PHP' },
   { id: 'python', label: 'Python' },
   { id: 'ruby', label: 'Ruby' },
@@ -66,6 +79,8 @@ export const CODE_LANGUAGES: readonly { id: string; label: string }[] = [
 export interface CodeBlockOptions {
   /** Makes the language menu. Without it, a block has none. */
   createPicker: CreatePicker | undefined;
+  /** Draws Mermaid diagrams. Without it, they show as code. */
+  renderDiagram: RenderDiagram | undefined;
 }
 
 /** The menu's choices, with `language` added when the list lacks it. */
@@ -80,6 +95,14 @@ function languageChoices(language: string): EditorPickerChoice[] {
   }
   return choices;
 }
+
+/** The arrow keys, and where each moves the cursor. */
+const ARROWS = [
+  ['ArrowDown', 'down'],
+  ['ArrowRight', 'right'],
+  ['ArrowUp', 'up'],
+  ['ArrowLeft', 'left'],
+] as const;
 
 /** The line that closes a code block in Markdown. */
 const FENCE = '```';
@@ -124,6 +147,7 @@ export const CodeBlock = CodeBlockLowlight.extend<
     return {
       ...(this.parent?.() as CodeBlockLowlightOptions),
       createPicker: undefined,
+      renderDiagram: undefined,
     };
   },
 
@@ -133,11 +157,20 @@ export const CodeBlock = CodeBlockLowlight.extend<
       ...parent,
       Enter: (props) =>
         exitOnFence(props.editor) || (parent.Enter?.(props) ?? false),
+      // The code of a diagram is hidden until the cursor is in it.
+      ...Object.fromEntries(
+        ARROWS.map(([key, direction]): [string, KeyboardShortcutCommand] => [
+          key,
+          (props) =>
+            enterDiagram(props.editor, direction) ||
+            (parent[key]?.(props) ?? false),
+        ]),
+      ),
     };
   },
 
   addNodeView() {
-    const { createPicker } = this.options;
+    const { createPicker, renderDiagram } = this.options;
     return ({ node, getPos, editor }) => {
       const dom = document.createElement('div');
       dom.className = 'code-block';
@@ -154,6 +187,12 @@ export const CodeBlock = CodeBlockLowlight.extend<
       const code = document.createElement('code');
       pre.append(code);
       dom.append(bar, pre);
+      const diagram = createDiagramPart({
+        editor,
+        getPos,
+        dom,
+        render: renderDiagram,
+      });
 
       let language = '';
       /** Whether the menu has its choices yet. */
@@ -180,6 +219,7 @@ export const CodeBlock = CodeBlockLowlight.extend<
         showLanguage();
       };
       draw(node.attrs.language);
+      diagram.follow(node);
       // A read-only page (a history preview) offers no menu to change.
       const followEditable = () => {
         if (picker) picker.disabled = !editor.isEditable;
@@ -218,14 +258,24 @@ export const CodeBlock = CodeBlockLowlight.extend<
               ? updated.attrs.language
               : '';
           if (next !== language) draw(next);
+          diagram.follow(updated);
           return true;
         },
+        // The view owns everything but the code's text: its bar, the
+        // diagram it adds and takes away, and the classes it sets.
         ignoreMutation: (mutation) =>
           mutation.type !== 'selection' &&
           (bar.contains(mutation.target) ||
+            diagram.contains(mutation.target) ||
+            mutation.target === dom ||
             (mutation.type === 'attributes' && mutation.target === code)),
-        stopEvent: (event) => bar.contains(event.target as Node),
-        destroy: () => editor.off('update', followEditable),
+        stopEvent: (event) =>
+          bar.contains(event.target as Node) ||
+          diagram.contains(event.target as Node),
+        destroy: () => {
+          editor.off('update', followEditable);
+          diagram.destroy();
+        },
       };
     };
   },

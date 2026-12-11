@@ -44,6 +44,22 @@ if (
 }
 
 /**
+ * happy-dom's document has no `compatMode`, so KaTeX (equations in pages)
+ * takes it for quirks mode and refuses to draw. The app's windows all have
+ * a doctype, so say what a browser would.
+ */
+if (
+  typeof document !== 'undefined' &&
+  (document.compatMode as string | undefined) === undefined
+) {
+  // The page's own document class: the global `Document` is another one.
+  Object.defineProperty(Object.getPrototypeOf(document), 'compatMode', {
+    get: () => 'CSS1Compat',
+    configurable: true,
+  });
+}
+
+/**
  * Most test files share their worker's modules and globals with the files
  * run before them (`isolate: false`, see vitest.config.ts); files that draw a
  * page share one window too. Put back what a file may leave behind, so the

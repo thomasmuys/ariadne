@@ -98,6 +98,18 @@ const builds = [
     format: 'iife',
     target: 'chrome130',
   }),
+  // The frame Mermaid draws diagrams in, loaded by a window only when a
+  // page first shows one (renderer/diagrams/), so the app starts without
+  // its megabytes.
+  build({
+    entryPoints: ['src/renderer/diagrams/diagram-frame.ts'],
+    outfile: `${out}/diagram-frame.js`,
+    bundle: true,
+    minify: true,
+    platform: 'browser',
+    format: 'iife',
+    target: 'chrome130',
+  }),
   // One sheet for the main window: index.css lists the others in cascade
   // order, and loading them through @import at run time would make tools
   // that read the page's CSS (axe) fetch each one.
@@ -266,6 +278,10 @@ rmSync(`${out}/host-stubs`, { recursive: true, force: true });
 for (const file of ['index.html', 'capture.html']) {
   copyFileSync(`src/renderer/${file}`, `${out}/${file}`);
 }
+copyFileSync(
+  'src/renderer/diagrams/diagram-frame.html',
+  `${out}/diagram-frame.html`,
+);
 // The tokens, then the colour roles generated from the default theme.
 writeFileSync(
   `${out}/theme.css`,
@@ -284,6 +300,28 @@ for (const file of readdirSync(join(inter, 'files'))) {
     copyFileSync(join(inter, 'files', file), `${out}/fonts/${file}`);
 }
 copyFileSync(join(inter, 'LICENSE'), `${out}/fonts/LICENSE-Inter.txt`);
+// KaTeX's sheet and fonts for equations in pages, from the app's own files
+// like Inter. Each window that shows pages links katex.css. Only the woff2
+// fonts are copied, and the sheet asks for nothing else.
+const katex = packageRoot(createRequire(import.meta.url), 'katex');
+mkdirSync(`${out}/fonts/katex`, { recursive: true });
+for (const file of readdirSync(join(katex, 'dist', 'fonts'))) {
+  if (file.endsWith('.woff2'))
+    copyFileSync(
+      join(katex, 'dist', 'fonts', file),
+      `${out}/fonts/katex/${file}`,
+    );
+}
+copyFileSync(join(katex, 'LICENSE'), `${out}/fonts/LICENSE-KaTeX.txt`);
+writeFileSync(
+  `${out}/katex.css`,
+  readFileSync(join(katex, 'dist', 'katex.min.css'), 'utf8')
+    .replace(
+      /,url\(fonts\/[\w-]+\.(?:woff|ttf)\) format\("(?:woff|truetype)"\)/g,
+      '',
+    )
+    .replaceAll('url(fonts/', 'url(fonts/katex/'),
+);
 // The icons are copied into the code (THIRD-PARTY-NOTICES.md): their licence
 // goes along.
 copyFileSync('licenses/LICENSE-Lucide.txt', `${out}/LICENSE-Lucide.txt`);

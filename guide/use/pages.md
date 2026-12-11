@@ -14,7 +14,7 @@ Pages hold your notes, documents and plans. They save as you type: the header sa
 
 ## Write
 
-Type **/** for the block menu: headings, to-do lists, quotes, dividers, tables (`/table`), callouts (`/callout`, or `/warning`; click its icon to switch between note, tip, important, warning and caution), toggles (`/toggle`), [columns](#columns) (`/columns`), code blocks with highlighting (`/code`), images (`/image`), files (`/file`), videos and link cards (`/embed`), live web pages (`/web`), task lists (`/tasks`), artifacts (`/artifact`) and files from the [File archive](#file-archive) (`/archived`).
+Type **/** for the block menu: headings, to-do lists, quotes, dividers, tables (`/table`), callouts (`/callout`, or `/warning`; click its icon to switch between note, tip, important, warning and caution), toggles (`/toggle`), [columns](#columns) (`/columns`), code blocks with highlighting (`/code`), [equations](#equations-and-diagrams) (`/math`), [diagrams](#equations-and-diagrams) (`/diagram`), images (`/image`), files (`/file`), videos and link cards (`/embed`), live web pages (`/web`), task lists (`/tasks`), artifacts (`/artifact`) and files from the [File archive](#file-archive) (`/archived`).
 
 - Paste or drop **images** to add them inline.
 - Paste or drop **any other file**, up to 25 MB, or pick one with `/file`. A **PDF** shows its pages to scroll through; a web link in it opens in a [browser](/use/browser) tab (or your default browser, if you chose that in [Settings > Browser](/settings/apps#browser)), an email address opens your mail app, and a link to another place in the PDF jumps there. **Sound and video** (MP3, M4A, WAV, OGG, FLAC, MP4, WebM) get a player, and anything else shows as a card with its name and size. **Open** opens the file in its usual app; a program or script is only shown in its folder, so you decide whether to run it. Files are kept in your workspace, so they are in your [backups](/use/backups) and page history. Agents and the assistant can place a file that is already in one of your pages in another page too, with the same viewer or player.
@@ -23,6 +23,22 @@ Type **/** for the block menu: headings, to-do lists, quotes, dividers, tables (
 - Hover a block and drag its **⋮⋮** grip to move it; a heading moves with its section. **Alt+Shift+↑/↓** moves the block under the cursor.
 - A **code block** guesses its language. To set one, use the language menu at its top right (it shows **Auto** until you pick), then type a language's first letters to jump to it. To leave a code block, type ` ``` ` on its own last line and press Enter, as you would in Markdown: the ` ``` ` goes and you carry on in a new line below. **Ctrl+Z** brings it back.
 - In a table, Tab moves between cells, and the toolbar above it adds and removes rows and columns.
+
+## Equations and diagrams
+
+Write maths in TeX, the notation LaTeX uses, and Ariadne draws it as you go.
+
+![A page with equations in a line and on their own line, and a flowchart drawn from Mermaid](/shots/page-math.png)
+
+- **Inside a line:** type the equation between dollar signs, for example `$E = mc^2$`, or press **Ctrl+Shift+E** (with text selected, that text becomes the equation). A price like $5 stays text, because the closing dollar must follow a character that isn't a space. If a dollar turns into an equation you didn't mean, press **Backspace** right away to get your text back.
+- **On its own line:** type **/math**, or `$$` and a space on an empty line.
+- **Edit:** click an equation, or select it and press **Enter**. The TeX opens below it and the drawing follows each key. **Enter** finishes (in a block equation **Shift+Enter** starts a new line), and **Escape** leaves the equation selected. An equation you leave empty goes away.
+- A mistake in the TeX shows in red with what's wrong, and your text stays as you wrote it.
+- To write a dollar sign as text right before a number, type `\$`.
+
+A **diagram** is a code block set to **Mermaid diagram**: type **/diagram**, or pick Mermaid diagram from a code block's language menu. Write a flowchart, sequence, state, class, Gantt or other diagram in [Mermaid](https://mermaid.js.org/intro/syntax-reference.html), and the picture replaces the code when you click away. Click the picture, or arrow into it from the line above or below, to see the code again. If the code has a mistake, the code stays open with the message below it.
+
+Equations and diagrams draw without the internet, follow the light or dark theme, and are kept in your page's Markdown as `$…$`, `$$` lines and ` ```mermaid ` blocks, so agents and the assistant read and write them too. Search finds an equation by its TeX. To keep the app fast, an equation can be up to 4,000 characters and a diagram up to 20,000 characters and 500 links.
 
 ## Columns
 

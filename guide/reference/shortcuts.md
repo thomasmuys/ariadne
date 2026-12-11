@@ -111,6 +111,8 @@ A reminder's time, a time entry's **From** and **To** and a schedule's **Time** 
 | `/`                            | Add a heading, list, table and more                          |
 | `[[`                           | Link a page or conversation                                  |
 | `/task`                        | Mention a task (or type its key and a space)                 |
+| `$x^2$`                        | Inline equation, in TeX                                      |
+| `$$` then a space              | Block equation                                               |
 | Ctrl+B, Ctrl+I, Ctrl+U         | Bold, italic, underline                                      |
 | Ctrl+Shift+S                   | Strikethrough                                                |
 | Ctrl+E                         | Inline code                                                  |
@@ -122,6 +124,7 @@ A reminder's time, a time entry's **From** and **To** and a schedule's **Time** 
 | Ctrl+Shift+7, 8, 9             | Numbered, bulleted and to-do list                            |
 | Ctrl+Shift+B                   | Quote                                                        |
 | Ctrl+Alt+C                     | Code block                                                   |
+| Ctrl+Shift+E                   | Inline equation                                              |
 | Tab, Shift+Tab                 | Indent or outdent a list item                                |
 | Shift+Enter or Ctrl+Enter      | Line break within a block                                    |
 | Alt+Shift+↑ ↓                  | Move the block up or down                                    |
@@ -131,6 +134,7 @@ A reminder's time, a time entry's **From** and **To** and a schedule's **Time** 
 | Ctrl+Shift+Enter               | Make a task from the selected text                           |
 | Ctrl+Alt+M                     | Comment on the selected text                                 |
 | Ctrl+click                     | Open a link                                                  |
+| Enter                          | Open the selected page, task chip or equation                |
 
 In a table, Tab and Shift+Tab move between cells, and Ctrl+Alt+↓ adds a row. The toolbar above a table shows the keys for its other actions.
 

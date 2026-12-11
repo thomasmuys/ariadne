@@ -124,6 +124,7 @@ export * from './task-trash.ts';
 export * from './positions.ts';
 export * from './task-repeat.ts';
 export * from './tasks-block.ts';
+export * from './math.ts';
 export * from './web-embed.ts';
 export * from './time.ts';
 export * from './usage.ts';
