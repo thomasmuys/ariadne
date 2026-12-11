@@ -150,6 +150,10 @@ export function activityKindText(entry: TaskActivityEntry): string {
       return 'moved it to the trash';
     case 'restored':
       return 'restored it from the trash';
+    case 'commented':
+      return entry.comment?.deletedAt
+        ? 'wrote a comment, since deleted'
+        : 'commented';
     case 'changed':
       return '';
   }

@@ -565,6 +565,26 @@ describe('recordChanges and undoChange', () => {
     expect(recorded).toEqual([]);
   });
 
+  it('deletes a comment the chat wrote on a task', async () => {
+    const task = tasks.create('Fix the jump');
+    await call('add_task_comment', {
+      task: 'T-1',
+      body: 'Looks like a physics bug in the ladder code.',
+    });
+    await call('add_task_comment', { task: 'T-9', body: 'No such task.' });
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]).toMatchObject({
+      ref: { kind: 'task', id: task.id, title: 'T-1 Fix the jump' },
+      summary: 'Commented “Looks like a physics bug in the ladder …” on',
+      undo: { kind: 'task-comment-added' },
+    });
+    undoLast();
+    const [entry] = tasks.activity.list(task.id).entries;
+    expect(entry?.comment?.deletedAt).not.toBeNull();
+    // Already deleted is as good as undone.
+    expect(() => undoLast()).not.toThrow();
+  });
+
   it('records every tool the chat may write with', () => {
     expect(recordedTools().sort()).toEqual(Object.keys(TOOLS.write).sort());
   });

@@ -1,23 +1,27 @@
 import type { RunsTarget } from './runs/runs-view.ts';
+import type { TaskFocus } from './task-detail.ts';
 import { addSampleCommand } from './sample/sample-command.ts';
 import { $, type Shell } from './shell.ts';
 
 export interface WindowCommandActions {
   /** Ctrl+J: the assistant panel beside a page, the Assistant view elsewhere. */
   toggleAssistant(): void;
-  /** Shows the tasks, or task `id` with its title focused for `title`. */
-  showTasks(id?: string, focus?: 'title'): void;
+  /** Shows the tasks, or task `id` with its title or comment box focused. */
+  showTasks(id?: string, focus?: TaskFocus): void;
   showRuns(target?: RunsTarget): void;
+  /** The task open in the task view, if any. */
+  openTask(): string | undefined;
 }
 
 /**
  * The palette commands for what the main window itself switches between:
- * the assistant (Ctrl+J), the tasks, a new task and a new agent run. Views and
+ * the assistant (Ctrl+J), the tasks, a new task, a comment on the open task
+ * and a new agent run. Views and
  * sidebar parts add their own commands where they are made.
  */
 export function addWindowCommands(
   shell: Shell,
-  { toggleAssistant, showTasks, showRuns }: WindowCommandActions,
+  { toggleAssistant, showTasks, showRuns, openTask }: WindowCommandActions,
 ): void {
   const mainArea = $('main');
   const enabled = () => shell.connected;
@@ -64,6 +68,16 @@ export function addWindowCommands(
       keywords: ['create', 'add', 'todo'],
       enabled,
       run: newTask,
+    },
+    {
+      id: 'tasks.comment',
+      title: 'Comment on the task',
+      keywords: ['reply', 'note', 'discuss', 'activity'],
+      enabled: () => enabled() && openTask() !== undefined,
+      run: () => {
+        const id = openTask();
+        if (id) showTasks(id, 'comment');
+      },
     },
     {
       id: 'runs.start',

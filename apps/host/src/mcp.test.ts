@@ -90,11 +90,14 @@ describe('MCP server', () => {
     await connect();
     const { tools } = await client!.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
+      'add_task_comment',
       'append_to_page',
       'create_page',
       'create_task',
       'delete_page',
       'delete_task',
+      'delete_task_comment',
+      'edit_task_comment',
       'list_pages',
       'list_task_fields',
       'list_tasks',

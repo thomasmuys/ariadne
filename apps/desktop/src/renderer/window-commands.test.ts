@@ -5,7 +5,7 @@ import type { Shell } from './shell.ts';
 import { addWindowCommands } from './window-commands.ts';
 import { latestAnswer } from './latest-answer.ts';
 
-function setUp(selectedProject?: string) {
+function setUp(selectedProject?: string, openTask?: string) {
   document.body.innerHTML = '<main></main>';
   let answer: (task: { id: string }) => void = () => {};
   const call = vi.fn(
@@ -23,6 +23,7 @@ function setUp(selectedProject?: string) {
     toggleAssistant: vi.fn(),
     showTasks: vi.fn(),
     showRuns: vi.fn(),
+    openTask: () => openTask,
   };
   addWindowCommands(shell, actions);
   return { shell, call, actions, answer: (id: string) => answer({ id }) };
@@ -66,6 +67,14 @@ describe('addWindowCommands', () => {
     const all = setUp();
     all.shell.commands.run('runs.start');
     expect(all.actions.showRuns).toHaveBeenCalledWith(undefined);
+  });
+
+  it('comments on the open task, and only when one is open', () => {
+    const none = setUp();
+    expect(none.shell.commands.run('tasks.comment')).toBe(false);
+    const t = setUp(undefined, 't7');
+    expect(t.shell.commands.run('tasks.comment')).toBe(true);
+    expect(t.actions.showTasks).toHaveBeenCalledWith('t7', 'comment');
   });
 
   it('is off while the host is away', () => {

@@ -352,8 +352,10 @@ describe('tasks view', () => {
       detail.querySelector<HTMLTextAreaElement>('.task-detail-title')!.value,
     ).toBe('Sketch');
     expect(detail.querySelector<Picker>('.picker')!.value).toBe('todo');
-    expect(t.mounted).toEqual(['task-description']);
+    // The description, and the box to comment on the task.
+    expect(t.mounted).toEqual(['task-comment-editor', 'task-description']);
     expect(t.editorLabels).toEqual([
+      expect.stringMatching(/^Comment on T-\d+$/),
       expect.stringMatching(/^Description of T-\d+$/),
     ]);
     expect(t.calls.some((c) => c.method === 'tasks.load')).toBe(true);

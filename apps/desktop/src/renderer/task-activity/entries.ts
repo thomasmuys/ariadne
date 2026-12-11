@@ -24,6 +24,18 @@ export function withLatest(
     : { entries: [...page.entries, ...below], more: shown.more };
 }
 
+/**
+ * The entries shown once a write answers with `entry`: it takes the place
+ * of the one shown, or goes first when new.
+ */
+export function withEntry(
+  shown: readonly TaskActivityEntry[],
+  entry: TaskActivityEntry,
+): TaskActivityEntry[] {
+  const at = shown.findIndex((other) => other.id === entry.id);
+  return at === -1 ? [entry, ...shown] : shown.with(at, entry);
+}
+
 /** What a `tasks.changed` event says, as far as one task's activity goes. */
 interface TaskChanges {
   rows?: { changed: readonly Task[]; removed: readonly string[] } | undefined;

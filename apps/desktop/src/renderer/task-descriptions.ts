@@ -19,7 +19,23 @@ export interface MountedEditor {
   focus(): void;
   /** Applies a change the AI made, as an undo step of its own. */
   applyAiUpdate(update: Uint8Array): void;
+  /** Stops or allows typing, such as while a comment is on its way. */
+  setEditable?(editable: boolean): void;
 }
+
+/** What else an editor may be for than a task's description. */
+export interface EditorRole {
+  /** Shows or writes a comment in the task's activity; read-only unless `editable`. */
+  comment?: { editable: boolean };
+}
+
+/** Shows `doc` in an editor inside `element`, named `label` for screen readers. */
+export type MountEditor = (
+  element: HTMLElement,
+  doc: Y.Doc,
+  label: string,
+  role?: EditorRole,
+) => MountedEditor;
 
 export interface TaskDescriptionsOptions {
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;

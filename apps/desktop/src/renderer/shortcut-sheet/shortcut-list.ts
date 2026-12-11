@@ -206,6 +206,9 @@ const TASKS: readonly ShortcutEntry[] = [
     'Undo the last change to the selected tasks, or a delete just made',
     'Mod-z',
   ),
+  press('Comment on the open task', 'Mod-Alt-m'),
+  press('Send the comment, or save the one you are editing', 'Mod-Enter'),
+  press('Stop editing a comment, leaving it as it was', 'Escape'),
 ];
 
 /** As `browserShortcut` reads them: back and forward differ on macOS. */

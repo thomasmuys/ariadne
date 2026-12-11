@@ -36,10 +36,11 @@ const pauseBriefly = () =>
   new Promise<void>((resolve) => setTimeout(resolve, 5));
 
 /**
- * Word search over task titles and descriptions, kept in the `task_search`
- * table, so a search reads a few rows instead of every task. Triggers keep
- * titles in step; a description is read into the index before the next
- * search after it changes (the triggers list it in `task_search_stale`).
+ * Word search over task titles, descriptions and comments, kept in the
+ * `task_search` table, so a search reads a few rows instead of every task.
+ * Triggers keep titles in step; a description and the comments are read
+ * into the index before the next search after either changes (the triggers
+ * list the task in `task_search_stale`).
  */
 export class TaskSearch {
   #db: WorkspaceDb;
@@ -141,6 +142,10 @@ export class TaskSearch {
     const read = sqlite.prepare(
       'SELECT state FROM task_docs WHERE task_id = ?',
     );
+    const comments = sqlite.prepare<[string], { state: Buffer }>(
+      `SELECT state FROM task_comments
+       WHERE task_id = ? AND state IS NOT NULL ORDER BY entry_id`,
+    );
     const write = sqlite.prepare(
       'UPDATE task_search SET body = ? WHERE task_id = ?',
     );
@@ -148,16 +153,24 @@ export class TaskSearch {
       'DELETE FROM task_search_stale WHERE task_id = ?',
     );
     sqlite.transaction(() => {
-      // One description in memory at a time.
+      // One task's description and comments in memory at a time.
       for (const { id } of ids) {
         const row = read.get(id) as { state: Buffer } | undefined;
         // A deleted task has no description and no row to update.
-        if (row) write.run(stateText(row.state), id);
+        if (row) write.run(bodyText(row.state, comments.all(id)), id);
         done.run(id);
       }
     })();
     return ids.length;
   }
+}
+
+/** What search reads of a task: its description, then each comment. */
+function bodyText(description: Buffer, comments: { state: Buffer }[]): string {
+  return [description, ...comments.map((row) => row.state)]
+    .map(stateText)
+    .filter(Boolean)
+    .join('\n');
 }
 
 /** How long after the host starts the background catch-up begins. */

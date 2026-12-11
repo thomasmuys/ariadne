@@ -171,6 +171,14 @@ function taskHandlers<C>({
         ...(before === undefined ? {} : { before }),
         ...(limit === undefined ? {} : { limit }),
       }),
+    'tasks.comments.add': ({ taskId, state }, connection) =>
+      tasks.comments.add(taskId, Buffer.from(state, 'base64'), connection),
+    'tasks.comments.edit': ({ id, state }, connection) =>
+      tasks.comments.edit(id, Buffer.from(state, 'base64'), connection),
+    'tasks.comments.delete': ({ id }, connection) =>
+      tasks.comments.delete(id, connection),
+    'tasks.comments.restore': ({ id, state }, connection) =>
+      tasks.comments.restore(id, Buffer.from(state, 'base64'), connection),
     'tasks.markdown': ({ id }) => ({
       markdown: storedMarkdown(tasks.load(id), { pages, tasks }),
     }),

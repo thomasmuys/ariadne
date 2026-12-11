@@ -1,7 +1,7 @@
 import type { ArtifactStore } from '../artifacts/store.ts';
 import { removeThread, type CommentStore } from '../comments.ts';
 import type { WorkspaceDb } from '../db/index.ts';
-import { AGENT_ORIGIN, USER_ORIGIN } from '../origins.ts';
+import { ActorOrigin, AGENT_ORIGIN, USER_ORIGIN } from '../origins.ts';
 import type { PageStore } from '../pages.ts';
 import { RpcError } from '../rpc.ts';
 import type { TaskStore } from '../tasks/store.ts';
@@ -42,7 +42,33 @@ export function undoChange(stores: UndoStores, change: StoredChange): void {
 }
 
 function undoOne(stores: UndoStores, id: string, undo: Undo): void {
-  const { pages, tasks } = stores;
+  switch (undo.kind) {
+    case 'page-created':
+    case 'page-edited':
+    case 'page-renamed':
+      undoPage(stores.pages, id, undo);
+      return;
+    case 'task-created':
+    case 'task-updated':
+    case 'task-comment-added':
+      undoTask(stores, id, undo);
+      return;
+    case 'artifact-created':
+    case 'artifact-updated':
+      undoArtifact(stores.artifacts, id, undo);
+      return;
+    case 'comment-added':
+    case 'comment-replied':
+      undoComment(stores, undo);
+      return;
+  }
+}
+
+function undoPage(
+  pages: PageStore,
+  id: string,
+  undo: Extract<Undo, { kind: `page-${string}` }>,
+): void {
   switch (undo.kind) {
     case 'page-created':
       // Already in the trash is as good as undone.
@@ -57,6 +83,16 @@ function undoOne(stores: UndoStores, id: string, undo: Undo): void {
         pages.rename(id, undo.title, AGENT_ORIGIN);
       return;
     }
+  }
+}
+
+function undoTask(
+  stores: UndoStores,
+  id: string,
+  undo: Extract<Undo, { kind: `task-${string}` }>,
+): void {
+  const { tasks } = stores;
+  switch (undo.kind) {
     case 'task-created':
       if (tasks.list().some((t) => t.id === id)) tasks.delete(id, USER_ORIGIN);
       return;
@@ -68,14 +104,13 @@ function undoOne(stores: UndoStores, id: string, undo: Undo): void {
         origin: USER_ORIGIN,
       });
       return;
-    case 'artifact-created':
-    case 'artifact-updated':
-      undoArtifact(stores.artifacts, id, undo);
+    case 'task-comment-added': {
+      // Its author deletes it; already deleted is as good as undone.
+      const entry = tasks.comments.find(undo.commentId);
+      if (entry?.comment && !entry.comment.deletedAt)
+        tasks.comments.delete(undo.commentId, new ActorOrigin(entry.actor));
       return;
-    case 'comment-added':
-    case 'comment-replied':
-      undoComment(stores, undo);
-      return;
+    }
   }
 }
 

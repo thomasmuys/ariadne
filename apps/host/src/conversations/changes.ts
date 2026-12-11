@@ -1,6 +1,7 @@
 import {
   CommentId,
   PAGE_CONTENT_FIELD,
+  TaskCommentId,
   TaskId,
   type ConversationRef,
   type Task,
@@ -50,6 +51,11 @@ export const Undo = z.discriminatedUnion('kind', [
     htmlHash: z.string(),
   }),
   z.object({ kind: z.literal('comment-added'), threadId: CommentId }),
+  /** A comment on a task, which undo deletes. */
+  z.object({
+    kind: z.literal('task-comment-added'),
+    commentId: TaskCommentId,
+  }),
   /** The reply, and whether it reopened a resolved thread. */
   z.object({
     kind: z.literal('comment-replied'),
@@ -238,6 +244,25 @@ const WATCHERS: Record<string, Watcher | undefined> = {
           commentId: reply.id,
           reopened: before.resolvedAt !== null && after.resolvedAt === null,
         },
+      };
+    };
+  },
+  add_task_comment: ({ tasks }, args) => {
+    const target = findTask(tasks, field(args, 'task'));
+    // Others may write to the task meanwhile: look past their entries.
+    const latest = () =>
+      target ? tasks.activity.list(target.id, { limit: 20 }).entries : [];
+    const before = latest()[0]?.id ?? 0;
+    return () => {
+      // Newest first: the first comment written after the call began.
+      const entry = latest()
+        .filter((e) => e.id > before && e.comment)
+        .at(-1);
+      if (!target || !entry?.comment) return undefined;
+      return {
+        ref: taskRef(tasks.get(target.id)),
+        summary: `Commented “${excerpt(field(args, 'body'))}” on`,
+        undo: { kind: 'task-comment-added', commentId: entry.comment.id },
       };
     };
   },
