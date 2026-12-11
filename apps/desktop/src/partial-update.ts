@@ -42,8 +42,11 @@ const CACHED_INSTALLER = 'installer.exe';
 /** The blockmap electron-updater reads for that installer. */
 const CACHED_BLOCKMAP = 'current.blockmap';
 
-const MAX_BLOCKMAP_BYTES = 16 * 1024 * 1024;
-const MAX_BLOCKMAP_JSON_BYTES = 128 * 1024 * 1024;
+// A real one for a 151 MB installer is about 170 KB, 7,600 blocks: these
+// keep the main process's synchronous parse small.
+const MAX_BLOCKMAP_BYTES = 2 * 1024 * 1024;
+const MAX_BLOCKMAP_JSON_BYTES = 16 * 1024 * 1024;
+const MAX_BLOCKS = 500_000;
 
 const blockMapSchema = z.object({
   version: z.enum(['1', '2']),
@@ -53,8 +56,8 @@ const blockMapSchema = z.object({
         .object({
           name: z.string(),
           offset: z.number().int().nonnegative(),
-          checksums: z.array(z.string()),
-          sizes: z.array(z.number().int().positive()),
+          checksums: z.array(z.string().max(128)).max(MAX_BLOCKS),
+          sizes: z.array(z.number().int().positive()).max(MAX_BLOCKS),
         })
         .refine((file) => file.checksums.length === file.sizes.length),
     )
@@ -172,6 +175,10 @@ export function partialDownloadBytes(options: {
     );
     const next = parseBlockmap(options.next);
     if (!old || !next) return undefined;
+    // Only the size is compared: hashing 150 MB on each check costs too
+    // much. A same-sized installer of another build (a CI re-run replaces
+    // release files in place) fails electron-updater's sha512 check, which
+    // then downloads the whole installer.
     const installer = statSync(join(updaterDir, CACHED_INSTALLER));
     if (installer.size !== fileSize(old)) return undefined;
     return downloadBytes(old, next);
@@ -216,29 +223,47 @@ export class PartialUpdates {
     this.#options = options;
   }
 
-  /** At launch: keeps this build's blockmap for its updates. */
-  async keep(): Promise<void> {
+  /** Keeping this build's blockmap, once started; dropped when it fails. */
+  #kept: Promise<boolean> | undefined;
+
+  /**
+   * Keeps this build's blockmap for its updates. At launch, and again before
+   * sizing or starting a download, so neither runs before it on the first
+   * launch of a build; a failed try is tried again then.
+   */
+  keep(): Promise<boolean> {
     const updaterDir = this.#options.updaterDir();
-    if (!updaterDir) return;
-    try {
-      await keepInstalledBlockmap({ ...this.#options, updaterDir });
-    } catch (error) {
+    if (!updaterDir) return Promise.resolve(false);
+    const kept = (this.#kept ??= keepInstalledBlockmap({
+      ...this.#options,
+      updaterDir,
+    }).catch((error: unknown) => {
       console.warn("[updates] could not keep this build's blockmap", error);
-    }
+      return false;
+    }));
+    void kept.then((done) => {
+      if (!done && this.#kept === kept) this.#kept = undefined;
+    });
+    return kept;
   }
 
   /** Bytes a download of `version` fetches, when only what changed does. */
   async bytesFor(version: string): Promise<number | undefined> {
     const updaterDir = this.#options.updaterDir();
     if (!updaterDir) return undefined;
+    await this.keep();
     if (this.#next?.version !== version) {
       const blockmap = fetchBlockmap({ ...this.#options, version });
       const next = { version, blockmap };
       this.#next = next;
-      // A failed fetch is tried again at the next check.
-      blockmap.catch(() => {
+      // A failed fetch, or a release whose blockmap is not up yet, is tried
+      // again at the next check.
+      const forget = () => {
         if (this.#next === next) this.#next = undefined;
-      });
+      };
+      void blockmap.then((bytes) => {
+        if (!bytes) forget();
+      }, forget);
     }
     const bytes = await this.#next.blockmap;
     return bytes
@@ -251,33 +276,10 @@ export class PartialUpdates {
   }
 
   /** Right before a download starts. */
-  prepare(): void {
+  async prepare(): Promise<void> {
     const updaterDir = this.#options.updaterDir();
-    if (updaterDir) useInstalledBlockmap(updaterDir, this.#options.version);
+    if (!updaterDir) return;
+    await this.keep();
+    useInstalledBlockmap(updaterDir, this.#options.version);
   }
-}
-
-/**
- * electron-updater's GitHub provider with one request per changed range.
- * Its default asks for many ranges in one request, which GitHub's release
- * storage refuses (501), so every partial download fell back to the whole
- * installer; single ranges also report progress, which many ranges don't.
- */
-export async function singleRangeGitHubProvider(feed: {
-  owner: string;
-  repo: string;
-}) {
-  const { GitHubProvider } =
-    await import('electron-updater/out/providers/GitHubProvider.js');
-  type Args = ConstructorParameters<typeof GitHubProvider>;
-  return class SingleRangeGitHubProvider extends GitHubProvider {
-    // Set up as a custom provider, it is given the custom feed's options.
-    constructor(_options: unknown, updater: Args[1], runtime: Args[2]) {
-      super({ provider: 'github', ...feed }, updater, runtime);
-    }
-
-    override get isUseMultipleRangeRequest(): boolean {
-      return false;
-    }
-  };
 }

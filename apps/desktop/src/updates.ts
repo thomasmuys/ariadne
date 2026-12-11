@@ -25,7 +25,7 @@ import {
 } from './update-rollback.ts';
 import { windowsRuntimeRoot } from './host-runtime.ts';
 import { measureUpdate } from './update-fit.ts';
-import { PartialUpdates, singleRangeGitHubProvider } from './partial-update.ts';
+import { PartialUpdates } from './partial-update.ts';
 import { folderSize, freeSpace } from './update-space.ts';
 import { isOlderVersion, UpdateController } from './update-state.ts';
 
@@ -183,16 +183,10 @@ export async function startUpdates(options: {
   // CI publishes every build as a prerelease.
   autoUpdater.allowPrerelease = true;
   autoUpdater.logger = null;
-  // CI publishes a full installer, never a web installer.
-  autoUpdater.disableWebInstaller = true;
   // Public releases, read without a token. Without `private: true`, a
   // GH_TOKEN in the environment (from the gh CLI) is not used either.
   // Downloads only what changed when it can (`partial-update.ts`).
-  autoUpdater.setFeedURL({
-    ...FEED,
-    provider: 'custom',
-    updateProvider: await singleRangeGitHubProvider(FEED),
-  });
+  autoUpdater.setFeedURL({ ...FEED });
 
   const partial = new PartialUpdates({
     updaterDir: () => updaterDir,

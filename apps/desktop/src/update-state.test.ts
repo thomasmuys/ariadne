@@ -346,7 +346,7 @@ describe('UpdateController', () => {
 
   it('sets up the download right before it starts', async () => {
     const updater = new FakeUpdater();
-    const beforeDownload = vi.fn();
+    const beforeDownload = vi.fn(async () => undefined);
     const controller = new UpdateController({
       updater,
       current: '0.1.89',
@@ -372,9 +372,7 @@ describe('UpdateController', () => {
       installerReady: () => true,
       prepareInstall: async () => false,
       restart: vi.fn(),
-      beforeDownload: () => {
-        throw new Error('EPERM');
-      },
+      beforeDownload: () => Promise.reject(new Error('EPERM')),
     });
     await controller.check();
     await controller.update();

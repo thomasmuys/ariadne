@@ -18,7 +18,6 @@ import {
   partialDownloadBytes,
   PartialUpdates,
   releaseFileUrl,
-  singleRangeGitHubProvider,
   useInstalledBlockmap,
 } from './partial-update.ts';
 
@@ -235,33 +234,6 @@ describe('partialDownloadBytes', () => {
   });
 });
 
-describe('singleRangeGitHubProvider', () => {
-  it('reads the GitHub feed and asks for one range at a time', async () => {
-    const Provider = await singleRangeGitHubProvider(FEED);
-    const provider = new Provider(
-      { provider: 'custom' },
-      { allowPrerelease: true, channel: null } as never,
-      {
-        isUseMultipleRangeRequest: true,
-        platform: 'win32',
-        executor: {} as never,
-      },
-    );
-    expect(provider.isUseMultipleRangeRequest).toBe(false);
-    const [file] = provider.resolveFiles({
-      version: '0.1.433',
-      tag: 'build-433',
-      files: [{ url: 'Ariadne-Setup-0.1.433.exe', sha512: 'x', size: 1 }],
-      path: 'Ariadne-Setup-0.1.433.exe',
-      sha512: 'x',
-      releaseDate: '2026-12-11T00:00:00.000Z',
-    });
-    expect(file?.url.href).toBe(
-      'https://github.com/thomasmuys/ariadne/releases/download/build-433/Ariadne-Setup-0.1.433.exe',
-    );
-  });
-});
-
 describe('PartialUpdates', () => {
   const url433 =
     'https://github.com/thomasmuys/ariadne/releases/download/build-433/Ariadne-Setup-0.1.433.exe.blockmap';
@@ -288,23 +260,73 @@ describe('PartialUpdates', () => {
     // Asked again at the next check: the blockmap is not fetched again.
     expect(await partial.bytesFor('0.1.433')).toBe(250);
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([url432, url433]);
-    partial.prepare();
+    await partial.prepare();
     expect(parseBlockmap(readFileSync(join(dir, 'current.blockmap')))).toEqual(
       map432,
     );
   });
 
   it('tries a failed fetch again at the next check', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const fetch = vi.fn(() => Promise.reject(new Error('offline')));
     const partial = setup(fetch);
     await expect(partial.bytesFor('0.1.433')).rejects.toThrow('offline');
     await expect(partial.bytesFor('0.1.433')).rejects.toThrow('offline');
-    expect(fetch).toHaveBeenCalledTimes(2);
+    // This build's blockmap and the next one's, each time.
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it('asks again for a blockmap the release did not have yet', async () => {
+    let published = false;
+    const fetch = vi.fn((url: string) =>
+      Promise.resolve(
+        url === url432
+          ? new Response(new Uint8Array(gz(map432)))
+          : published
+            ? new Response(new Uint8Array(gz(map433)))
+            : new Response(null, { status: 404 }),
+      ),
+    );
+    const partial = setup(fetch);
+    writeFileSync(join(dir, 'installer.exe'), Buffer.alloc(600));
+    expect(await partial.bytesFor('0.1.433')).toBeUndefined();
+    published = true;
+    expect(await partial.bytesFor('0.1.433')).toBe(250);
+  });
+
+  it('keeps this build’s blockmap before sizing or downloading', async () => {
+    let answer: (response: Response) => void = () => {};
+    const fetch = vi.fn(
+      () => new Promise<Response>((resolve) => (answer = resolve)),
+    );
+    const partial = setup(fetch);
+    // The first launch of a build: the check runs while it is kept.
+    void partial.keep();
+    const prepared = partial.prepare();
+    answer(new Response(new Uint8Array(gz(map432))));
+    await prepared;
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(parseBlockmap(readFileSync(join(dir, 'current.blockmap')))).toEqual(
+      map432,
+    );
+  });
+
+  it('downloads the whole installer when this build has no blockmap', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // Left by a build that downloaded but never installed.
+    writeFileSync(join(dir, 'current.blockmap'), gz(map433));
+    const partial = setup(vi.fn(() => Promise.reject(new Error('offline'))));
+    await partial.prepare();
+    // electron-updater then asks the new release for it, finds none and
+    // downloads the whole installer.
+    expect(existsSync(join(dir, 'current.blockmap'))).toBe(false);
   });
 
   it('only warns when the blockmap cannot be kept', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    await setup(vi.fn(() => Promise.reject(new Error('offline')))).keep();
+    expect(
+      await setup(vi.fn(() => Promise.reject(new Error('offline')))).keep(),
+    ).toBe(false);
     expect(warn).toHaveBeenCalledOnce();
   });
 
@@ -316,9 +338,9 @@ describe('PartialUpdates', () => {
       feed: FEED,
       fetch: fetch as never,
     });
-    await partial.keep();
+    expect(await partial.keep()).toBe(false);
     expect(await partial.bytesFor('0.1.433')).toBeUndefined();
-    partial.prepare();
+    await partial.prepare();
     expect(fetch).not.toHaveBeenCalled();
   });
 });

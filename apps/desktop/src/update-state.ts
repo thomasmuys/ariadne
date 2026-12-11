@@ -76,7 +76,7 @@ export interface UpdateControllerOptions {
   /** Whether the downloaded installer is on disk, ready to run. */
   installerReady(): boolean;
   /** Right before a download starts, such as setting up a partial one. */
-  beforeDownload?(): void;
+  beforeDownload?(): Promise<void>;
   /** Starts the app again after an install that failed once the host stopped. */
   restart(): void;
   /**
@@ -332,7 +332,7 @@ export class UpdateController {
     this.#set({ current, status: 'downloading', version, percent: 0 });
     try {
       try {
-        this.#options.beforeDownload?.();
+        await this.#options.beforeDownload?.();
       } catch {
         // Only a partial download is lost: the whole installer still comes.
       }
