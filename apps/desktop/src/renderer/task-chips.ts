@@ -1,4 +1,4 @@
-import type { ListChange, Task } from '@ariadne/contracts';
+import type { ListChange, ListRows, Task } from '@ariadne/contracts';
 import {
   applyAiUpdate,
   createPageEditor,
@@ -107,12 +107,27 @@ export function createTaskChips(
     );
   }
 
-  /** Keeps the tasks chips show, and redraws the chips. */
-  function setTasks(list: readonly Task[]): void {
+  /**
+   * Keeps the tasks chips show, and redraws the chips. Given the `rows` that
+   * changed, it updates the lookups for those alone.
+   */
+  function setTasks(list: readonly Task[], rows?: ListRows<Task>): void {
     shell.tasksReady = true;
     shell.taskList = list;
-    tasksById = new Map(list.map((task) => [task.id, task]));
-    tasksByKey = new Map(list.map((task) => [task.key, task]));
+    if (rows) {
+      for (const id of rows.removed) {
+        const task = tasksById.get(id);
+        tasksById.delete(id);
+        if (task) tasksByKey.delete(task.key);
+      }
+      for (const task of rows.changed) {
+        tasksById.set(task.id, task);
+        tasksByKey.set(task.key, task);
+      }
+    } else {
+      tasksById = new Map(list.map((task) => [task.id, task]));
+      tasksByKey = new Map(list.map((task) => [task.key, task]));
+    }
     if (shell.current) refreshTaskMentions(shell.current.editor);
     if (descriptionEditor) refreshTaskMentions(descriptionEditor);
     blocks.refresh();
@@ -135,7 +150,7 @@ export function createTaskChips(
       if (!shell.connected) return;
       if (taken.reload) run(loadTasks());
       else if (shell.tasksReady)
-        setTasks(withRows(shell.taskList, taken.rows, boardOrder));
+        setTasks(withRows(shell.taskList, taken.rows, boardOrder), taken.rows);
     },
     { order: boardOrder },
   );
