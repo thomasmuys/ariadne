@@ -281,6 +281,13 @@ const MAIL: readonly ShortcutEntry[] = [
 
 const AGENTS: readonly ShortcutEntry[] = [
   press('Start a run, send a reply, or start an improvement', 'Mod-Enter'),
+  press("A run's changes: next or previous file", 'n', 'p'),
+  press(
+    "A run's changes: pick a line, or more with Shift",
+    'ArrowUp',
+    'ArrowDown',
+  ),
+  press("A run's changes: comment on the lines picked", 'Enter', 'c'),
   press('Send to the assistant', 'Enter'),
   press('New line in the assistant', 'Shift-Enter'),
 ];

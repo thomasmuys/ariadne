@@ -225,7 +225,7 @@ function createSide(context: RunsContext, keep: (run: AgentRun) => void) {
     context.api.call('runs.review', { id: run.id }).then(
       (details) => {
         if (!mine.stale() && context.visible)
-          body.replaceChildren(...reviewDetails(details));
+          body.replaceChildren(...reviewDetails(details).nodes);
       },
       (error: unknown) => {
         if (mine.stale() || !context.visible) return;

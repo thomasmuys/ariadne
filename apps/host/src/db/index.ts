@@ -15,6 +15,7 @@ import * as customFieldTables from './custom-fields-schema.ts';
 import * as identityTables from './identities-schema.ts';
 import * as mailTables from './mail-schema.ts';
 import * as promptTables from './prompts-schema.ts';
+import * as runCommentTables from './run-comments-schema.ts';
 import * as savedViewTables from './saved-views-schema.ts';
 import * as scheduleTables from './schedules-schema.ts';
 import * as tables from './schema.ts';
@@ -29,6 +30,7 @@ const schema = {
   ...mailTables,
   ...scheduleTables,
   ...promptTables,
+  ...runCommentTables,
   ...browserTables,
   ...connectionTables,
   ...identityTables,

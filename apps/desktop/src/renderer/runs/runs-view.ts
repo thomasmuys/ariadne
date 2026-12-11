@@ -1,6 +1,7 @@
 import { RunId, type AgentRun, type Project } from '@ariadne/contracts';
 import type { RunsApi, RunsContext } from './parts/context.ts';
 import { button, el } from '../dom.ts';
+import type { ShowNotice } from '../notice.ts';
 import type { MainViewSpec } from '../main-view.ts';
 import { createNewRunForm, type NewRunDraft } from './parts/new-run-form.ts';
 import { createRunListPane, type RunListPane } from './parts/run-list-pane.ts';
@@ -51,7 +52,7 @@ export interface RunsViewOptions {
   improve?: () => void;
   /** The view opened run `id`, so the user has seen it. */
   onShow?: (id: string) => void;
-  onNotice: (text: string) => void;
+  onNotice: ShowNotice;
   onError: (error: unknown) => void;
 }
 
@@ -164,6 +165,10 @@ function followRunEvents(
       // The other run of the pair shown: Compare and Keep follow it.
       else if (context.list.get(context.selected ?? '')?.pairedWith === run.id)
         runPane.renderShown();
+      return;
+    }
+    if (event.event === 'runComments.changed') {
+      runPane.commentsChanged(event.data.runId);
       return;
     }
     if (event.event === 'run.events' && event.data.runId === context.selected)

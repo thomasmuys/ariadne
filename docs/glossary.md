@@ -232,6 +232,12 @@ its changes. A **cloud run** works in a Claude Code session on claude.ai
 instead of on this computer (`where: 'cloud'`).
 _Avoid_: Job, session (that is the agent's own), remote run
 
+**Review comment**: A note the user leaves on lines of a queued run's
+changes while it waits for review (`RunComment` in code). Comments stay as
+drafts until **Send review** sends them all to the agent as one message,
+with each one's file, lines and code; then they are sent and fold away.
+_Avoid_: Page comment (that is a thread on a page's text), annotation
+
 **Schedule**: A run the host starts on its own at a set time: every day,
 weekdays or once a week, on the computer's own clock (`RunSchedule` in
 code). A time missed while the host was not running starts once at its next

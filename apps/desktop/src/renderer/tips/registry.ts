@@ -31,6 +31,13 @@ export const TIPS: readonly Tip[] = [
     guide: { page: 'use/search' },
   },
   {
+    id: 'review-comments',
+    when: { action: 'run-sent-back', count: 2 },
+    learnedBy: 'run-line-commented',
+    text: 'Press a line number in a run’s changes to comment on that line. Send review sends all your comments at once.',
+    guide: { page: 'use/agent-runs', anchor: 'comment-on-the-changes' },
+  },
+  {
     id: 'slash-menu',
     when: { action: 'page-created', count: 2 },
     learnedBy: 'slash-menu-used',

@@ -648,47 +648,6 @@ button.run-pr-link {
   overflow-wrap: anywhere;
 }
 
-.run-diff-file {
-  margin: 0 0 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.run-diff-file summary {
-  padding: 4px 10px;
-  cursor: pointer;
-  overflow-wrap: anywhere;
-}
-
-.run pre.run-diff {
-  max-height: none;
-  white-space: pre;
-  overflow-wrap: normal;
-}
-
-.run-diff span {
-  display: block;
-}
-
-.diff-add {
-  background: var(--callout-tip-bg);
-  color: var(--callout-tip);
-}
-
-.diff-remove {
-  background: var(--danger-bg);
-  color: var(--danger-strong);
-}
-
-.diff-hunk {
-  color: var(--code-title);
-}
-
-.diff-meta {
-  color: var(--text-2);
-}
-
 .new-run-queue-hint {
   margin-top: 8px;
 }

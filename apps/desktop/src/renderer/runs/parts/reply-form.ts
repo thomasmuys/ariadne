@@ -7,6 +7,8 @@ import {
 import { speakerOf } from '../state/run-text.ts';
 import type { RunsContext } from './context.ts';
 import { el } from '../../dom.ts';
+import type { RunComments } from './run-comments.ts';
+import { didAction } from '../../tips/actions.ts';
 
 export interface ReplyForm {
   readonly element: HTMLElement;
@@ -16,6 +18,8 @@ export interface ReplyForm {
   open(id: string): void;
   /** Keeps what is typed for the run shown, before another one shows. */
   saveDraft(): void;
+  /** Sends what is typed, with the review's comments for a run to review. */
+  send(): void;
   setConnected(): void;
 }
 
@@ -23,12 +27,15 @@ interface ReplyFormOptions {
   context: RunsContext;
   /** The run the host sent back for the reply. */
   runChanged(run: AgentRun): void;
+  /** The shown run's review comments, which go with a reply to its work. */
+  comments: RunComments;
 }
 
 /** Where the user replies to the shown run, keeping a draft per run. */
 export function createReplyForm({
   context,
   runChanged,
+  comments,
 }: ReplyFormOptions): ReplyForm {
   const input = el('textarea', {
     className: 'field run-reply-input',
@@ -46,14 +53,30 @@ export function createReplyForm({
   const drafts = new Map<string, string>();
   let replying = false;
 
+  /** Comments waiting to go with a reply to the shown run. */
+  function draftCount(): number {
+    const id = context.selected;
+    return id !== undefined && comments.runId === id
+      ? comments.drafts().length
+      : 0;
+  }
+
   async function send(): Promise<void> {
     const id = context.selected;
     const text = input.value.trim();
-    if (!id || !text || replying || !context.connected) return;
+    const shown = id === undefined ? undefined : context.list.get(id);
+    const review = shown !== undefined && toReview(shown);
+    if (!id || replying || !context.connected) return;
+    const commented = review && draftCount() > 0;
+    if (!text && !commented) return;
     replying = true;
     button.disabled = true;
     try {
-      const run = await context.api.call('runs.reply', { id, text });
+      // Sending back work to review takes its comments along.
+      const run = review
+        ? await context.api.call('runComments.send', { id, note: text })
+        : await context.api.call('runs.reply', { id, text });
+      if (review && !commented) didAction('run-sent-back');
       // Clear only what was sent; the user may have typed on.
       if (context.selected === id && input.value.trim() === text)
         input.value = '';
@@ -64,6 +87,19 @@ export function createReplyForm({
       button.disabled = !context.connected;
     }
   }
+
+  function render(run: AgentRun): void {
+    element.hidden = run.review === 'accepted' || run.review === 'discarded';
+    const pending = toReview(run) ? draftCount() : 0;
+    input.placeholder = placeholder(run, pending);
+    button.textContent = pending > 0 ? `Send review (${pending})` : 'Send';
+  }
+
+  // The Send button says how many comments it takes along.
+  comments.onChange(() => {
+    const shown = context.list.get(context.selected ?? '');
+    if (shown) render(shown);
+  });
 
   element.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -79,10 +115,7 @@ export function createReplyForm({
   return {
     element,
     input,
-    render(run) {
-      element.hidden = run.review === 'accepted' || run.review === 'discarded';
-      input.placeholder = placeholder(run);
-    },
+    render,
     open(id) {
       input.value = drafts.get(id) ?? '';
     },
@@ -90,14 +123,19 @@ export function createReplyForm({
       if (context.selected !== undefined)
         drafts.set(context.selected, input.value);
     },
+    send: () => void send().catch(context.onError),
     setConnected() {
       button.disabled = !context.connected;
     },
   };
 }
 
-function placeholder(run: AgentRun): string {
+function placeholder(run: AgentRun, comments: number): string {
   const who = speakerOf(run);
+  if (comments > 0)
+    return comments === 1
+      ? 'Add a note to your comment, or just send it (Ctrl+Enter to send)'
+      : `Add a note to your ${comments} comments, or just send them (Ctrl+Enter to send)`;
   if (run.status === 'queued')
     return `Add to what ${who} is told when its turn comes (Ctrl+Enter to send)`;
   if (isRunLive(run.status))

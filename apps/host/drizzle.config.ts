@@ -10,6 +10,7 @@ export default defineConfig({
     './src/db/mail-schema.ts',
     './src/db/schedules-schema.ts',
     './src/db/prompts-schema.ts',
+    './src/db/run-comments-schema.ts',
     './src/db/browser-schema.ts',
     './src/db/connections-schema.ts',
     './src/db/identities-schema.ts',

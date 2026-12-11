@@ -2,6 +2,7 @@ import type { Project } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../../ipc.ts';
 import type { RunList } from '../state/run-list.ts';
 import type { SavedPrompts } from './saved-prompts.ts';
+import type { ShowNotice } from '../../notice.ts';
 
 export type RunsApi = Pick<
   AriadneBridge,
@@ -21,7 +22,8 @@ export interface RunsContext {
   readonly projects: () => readonly Project[];
   /** The project the sidebar shows, or undefined for all of them. */
   readonly selectedProject: () => string | undefined;
-  readonly onNotice: (text: string) => void;
+  /** Shows a notice, maybe with a button such as Undo. */
+  readonly onNotice: ShowNotice;
   readonly onError: (error: unknown) => void;
   visible: boolean;
   connected: boolean;
