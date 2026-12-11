@@ -1,0 +1,35 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignore": ["docs/**", "guide/**"],
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/**/*.mjs"]
+    },
+    "apps/desktop": {
+      "entry": [
+        "build.mjs",
+        "src/main.ts",
+        "src/rollback-watchdog.ts",
+        "src/browser-tabs/ad-block-worker.ts",
+        "src/preload.ts",
+        "src/artifact-preload.ts",
+        "src/web-tab-preload.ts",
+        "src/renderer/renderer.ts",
+        "src/renderer/capture-main.ts",
+        "icon/*.mjs"
+      ],
+      "ignoreDependencies": ["@fontsource-variable/inter"]
+    },
+    "apps/host": {
+      "entry": [
+        "src/main.ts",
+        "src/folder-index/worker/entry.ts",
+        "src/conversations/pdf-text/worker.ts",
+        "src/benchmark/seed-main.ts"
+      ]
+    },
+    "guide": {
+      "ignore": ["**"]
+    }
+  }
+}
