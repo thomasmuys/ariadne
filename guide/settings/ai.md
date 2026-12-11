@@ -122,6 +122,14 @@ If a download fails, a red line says why, and Ariadne keeps the last prices and 
 
 A model the list has no price for shows **Unpriced**, and a model on your own computer (a [local model server](#assistant-and-subscriptions)) shows **Local**; neither counts as $0. Reading from the prompt cache costs less than sending the same text again: pointing at a run's tokens shows how much the cache saved.
 
+### Plan prices
+
+**Plan prices** has a field per account (each tool's own sign-in, and every connection you added above, by the name you gave it): what its plan costs per month, in dollars, such as **200** for a plan of $200 a month. Press **Enter** or leave the field to save it; empty it for an account you don't pay for, and **Esc** puts back what was saved. A model on your own computer has no plan, so it has no field.
+
+![Settings › Usage › Plan prices, with Claude Code at $200 and Codex at $20 a month](/shots/usage-plans.png)
+
+[Usage](/use/usage#plans) then sets this month's use at API prices beside what the plans cost, on its **Cost** tab.
+
 ### Use outside Ariadne
 
 **Count AI tools’ use outside Ariadne** (on by default) makes [Usage](/use/usage) count the work you do with Claude Code, Codex, Gemini CLI, Antigravity CLI and Copilot CLI in a terminal or another app on this computer too, not only the runs and chats you start in Ariadne. Ariadne reads the usage figures the tools keep on this computer, about every half minute:

@@ -96,6 +96,29 @@ main[data-view='usage'] > #empty {
   color: var(--text-2);
 }
 
+.usage-plans {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: calc(-1 * var(--space-2)) 0 var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-plans span {
+  flex: 1 1 14rem;
+}
+
+.usage-plans[hidden] {
+  display: none;
+}
+
 .usage-tools {
   margin: 0;
   padding: 0;

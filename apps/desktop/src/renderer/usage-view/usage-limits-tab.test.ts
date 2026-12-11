@@ -128,6 +128,7 @@ function open(host: ReturnType<typeof fakeHost>, tab = 'limits') {
       setItem: (key, value) => void kept.set(key, value),
     },
     openPrices: vi.fn(),
+    openPlans: vi.fn(),
     openRuns: vi.fn(),
     openRun: vi.fn(),
     openConversation: vi.fn(),

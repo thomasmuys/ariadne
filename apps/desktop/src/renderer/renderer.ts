@@ -286,7 +286,7 @@ showTimerInTitle({ api });
 
 // ── Search ─────────────────────────────────────────────────────────────────
 
-const viewLinks: MainViewLinks = {
+const viewLinks: Omit<MainViewLinks, 'openSettings'> = {
   openRun: (id) => agentRuns.show({ run: id }),
   openConversation: (id) => chat.links.chipOptions.openConversation(id),
 };
@@ -597,4 +597,4 @@ const mail = createMailSwitch({
 
 createCalendarSwitch({ views, shell });
 // Views that need only the shell, and links to the others.
-mountViewPlugins(views, shell, viewLinks);
+mountViewPlugins(views, shell, { ...viewLinks, openSettings });

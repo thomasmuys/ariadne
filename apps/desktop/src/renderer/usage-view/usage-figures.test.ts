@@ -9,6 +9,7 @@ import {
   axisValue,
   barValue,
   emptyText,
+  plansText,
   tokensShort,
   usageFigures,
 } from './usage-figures.ts';
@@ -24,6 +25,7 @@ const SUMMARY: UsageSummary = {
   filter: {},
   outside: true,
   breakdown: { by: 'model', rows: [] },
+  plans: null,
   choices: { tools: [], projects: [], accounts: [] },
   tokens: tokens({
     input: 131_000_000,
@@ -215,6 +217,30 @@ describe('usage words', () => {
   it('says why the view is empty', () => {
     expect(emptyText('24h')).toBe(
       'No AI work in the last 24 hours. Agent runs and chats count here as they work.',
+    );
+  });
+});
+
+describe('the plans line', () => {
+  const plans = (usd: number, accounts: number, spent: number) => ({
+    usd,
+    accounts,
+    monthStart: '2026-12-01T00:00:00.000Z',
+    cost: { ...NO_COST, usd: spent, pricedTokens: spent > 0 ? 1 : 0 },
+  });
+
+  it('sets the month’s use beside the plans, and how many times it is worth', () => {
+    expect(plansText(plans(300, 2, 3032.41))).toBe(
+      '$3,032.41 of API use this month on $300.00 of plans, 10.1× what they cost',
+    );
+    expect(plansText(plans(20, 1, 8))).toBe(
+      '$8.00 of API use this month on $20.00 of a plan, 0.4× what it costs',
+    );
+  });
+
+  it('leaves the times out before anything was spent', () => {
+    expect(plansText(plans(20, 1, 0))).toBe(
+      '$0.00 of API use this month on $20.00 of a plan',
     );
   });
 });

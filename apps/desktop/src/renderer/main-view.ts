@@ -65,6 +65,8 @@ export interface MainViewSpec {
 export interface MainViewLinks {
   openRun(id: string): void;
   openConversation(id: string): void;
+  /** Opens Settings at a section, or a part of it (`usage#usage-plans`). */
+  openSettings(target: string): void;
 }
 
 /**

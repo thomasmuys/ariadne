@@ -5,6 +5,7 @@ import { codexAccess, type CodexAccess } from '../codex/codex.ts';
 import { WebFetcher } from '../web-fetch.ts';
 import { CodexLimitReader } from './codex-limits.ts';
 import { OutsideImport } from './outside/importer.ts';
+import { PlanStore, pricedAccounts } from './plans.ts';
 import type { LogRoot } from './outside/protocol.ts';
 import { logRoots } from './outside/roots.ts';
 import { PriceUpdater } from './price-updater.ts';
@@ -28,13 +29,32 @@ export interface UsageFeatureOptions {
   codex?: Pick<CodexAccess, 'path' | 'spawn' | 'env'>;
 }
 
+/** Each account's plan price, told to every client as one changes. */
+function planPrices({
+  db,
+  workspace,
+  clients,
+}: Pick<HostContext, 'db' | 'workspace' | 'clients'>) {
+  const plans = new PlanStore(db, () =>
+    pricedAccounts(workspace.connections.list()),
+  );
+  const stop = plans.onChange((prices) =>
+    clients.broadcast({
+      type: 'event',
+      event: 'usage.plansChanged',
+      data: prices,
+    }),
+  );
+  return { plans, stop };
+}
+
 /**
  * Usage over RPC: a run's or a conversation's totals, and their new
  * totals to every client as each model turn ends; what everything spent
  * over a range, for the Usage view, and word that more was spent; the
  * price table they are costed at, kept current; and the AI tools' use
  * from outside Ariadne, read from their logs every half minute unless
- * turned off.
+ * turned off; and what each account's plan costs per month.
  */
 export function usageFeature(
   { db, workspace, clients }: Pick<HostContext, 'db' | 'workspace' | 'clients'>,
@@ -52,6 +72,8 @@ export function usageFeature(
   | 'usage.setOutside'
   | 'usage.limits'
   | 'usage.runLimit'
+  | 'usage.plans'
+  | 'usage.setPlan'
 > {
   const { usage } = workspace;
   const outside = new OutsideImport({
@@ -90,6 +112,7 @@ export function usageFeature(
       data: { at },
     }),
   );
+  const { plans, stop: stopPlans } = planPrices({ db, workspace, clients });
   const updater = new PriceUpdater({ table: usage.prices, web });
   const stopTotals = usage.onChange((subject, totals) =>
     clients.broadcast({
@@ -116,7 +139,10 @@ export function usageFeature(
     handlers: {
       'usage.totals': (subject) => usage.totals(subject),
       'usage.summary': (params) =>
-        usage.summary({ ...params, outside: outside.on }, accountName()),
+        usage.summary(
+          { ...params, outside: outside.on, plans: plans.prices() },
+          accountName(),
+        ),
       'usage.prices': () => usage.prices.status(),
       'usage.refreshPrices': () => updater.refresh(),
       'usage.outside': () => outside.status(),
@@ -131,6 +157,8 @@ export function usageFeature(
         });
       },
       'usage.runLimit': ({ id }) => usage.limits.runLimit(id),
+      'usage.plans': () => plans.prices(),
+      'usage.setPlan': ({ account, usd }) => plans.set(account, usd),
     },
     close: async () => {
       stopReads();
@@ -140,6 +168,7 @@ export function usageFeature(
       stopSpent();
       stopPrices();
       stopLimits();
+      stopPlans();
       await Promise.all([updater.close(), codexLimits.close()]);
     },
   };

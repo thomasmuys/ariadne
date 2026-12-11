@@ -1,9 +1,11 @@
 import { plural } from '../plural.ts';
 import {
+  planRatio,
   totalTokens,
   usageToolName,
   UsageTool,
   type UsageCost,
+  type UsagePlans,
   type UsageRange,
   type UsageSummary,
 } from '@ariadne/contracts';
@@ -121,6 +123,8 @@ export interface UsageFigures {
   types: TokenPart[];
   /** Tokens the cost leaves out, in words; '' when none. */
   costNote: string;
+  /** This month's use beside the plans' prices; '' for none. */
+  plans: string;
 }
 
 const DAY = new Intl.DateTimeFormat('en-GB', {
@@ -157,6 +161,22 @@ function costNote(cost: UsageCost): string {
       `${tokensShort(cost.localTokens)} tokens ran on a model on this computer, which costs nothing.`,
     );
   return parts.join(' ');
+}
+
+const ratio = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
+
+/**
+ * This month's use at API prices beside what its plans cost: `$3,032.41
+ * of API use this month on $300.00 of plans, 10.1× what they cost`.
+ */
+export function plansText(plans: UsagePlans): string {
+  const one = plans.accounts === 1;
+  const times = planRatio(plans);
+  const worth =
+    times === null
+      ? ''
+      : `, ${ratio.format(times)}× what ${one ? 'it costs' : 'they cost'}`;
+  return `${usd(plans.cost.usd)} of API use this month on ${usd(plans.usd)} of ${one ? 'a plan' : 'plans'}${worth}`;
 }
 
 function toolRows(summary: UsageSummary, tab: UsageTab): ToolRow[] {
@@ -271,6 +291,7 @@ export function usageFigures(
       { label: 'Output', value: output, color: 'chart-grey-1' },
     ],
     costNote: tab === 'cost' ? costNote(summary.cost) : '',
+    plans: tab === 'cost' && summary.plans ? plansText(summary.plans) : '',
   };
 }
 

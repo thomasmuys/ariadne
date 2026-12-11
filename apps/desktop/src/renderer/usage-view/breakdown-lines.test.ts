@@ -53,6 +53,7 @@ function summary(
     tools: [],
     buckets: [],
     breakdown: { by, rows },
+    plans: null,
     choices: { tools: [], projects: [], accounts: [] },
   };
 }

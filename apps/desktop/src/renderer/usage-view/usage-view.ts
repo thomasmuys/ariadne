@@ -28,6 +28,8 @@ export interface UsageViewOptions {
   api: Pick<AriadneBridge, 'call' | 'onHostEvent' | 'copyText'>;
   /** Opens Settings › Usage, where the prices are. */
   openPrices(): void;
+  /** Opens Settings › Usage at the plans' prices. */
+  openPlans(): void;
   /** Opens Agent runs, for the empty state. */
   openRuns(): void;
   /** Opens a run or a chat from the top runs and chats. */
@@ -57,8 +59,8 @@ export interface UsageView extends MainAreaView<never> {
 }
 
 /**
- * Hears when tokens are spent, and when the price table changes (not when
- * an update of it only starts or ends).
+ * Hears when tokens are spent or a plan's price changes, and when the
+ * price table changes (not when an update of it only starts or ends).
  */
 function followUsage(
   api: Pick<AriadneBridge, 'onHostEvent'>,
@@ -66,7 +68,13 @@ function followUsage(
 ): void {
   let pricesSeen: string | undefined;
   api.onHostEvent((event: HostEvent) => {
-    if (event.event === 'usage.spent') on.spent();
+    // A removed connection's plan stops counting too.
+    if (
+      event.event === 'usage.spent' ||
+      event.event === 'usage.plansChanged' ||
+      event.event === 'connections.changed'
+    )
+      on.spent();
     else if (event.event === 'usage.limitsChanged') on.limitsChanged();
     else if (event.event === 'usage.pricesChanged') {
       const table = `${event.data.source} ${event.data.updatedAt}`;
@@ -239,11 +247,11 @@ export function createUsageView(options: UsageViewOptions): UsageView {
   });
   const frame = createUsageFrame({
     root,
+    links: options,
     tab: () => prefs.countIn,
     chooseRange: (next) => showRange(next),
     chooseTab: (next) => showTab(next),
     retry: () => load(),
-    openPrices: options.openPrices,
     emptyAction: () =>
       filtered(prefs, summary) ? part.clearFilters() : options.openRuns(),
     filters: part.filters,

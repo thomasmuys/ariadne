@@ -2,6 +2,7 @@ import {
   NO_TOKENS,
   NO_USAGE,
   priceTotals,
+  type PlanPrices,
   type UsageBreakdownBy,
   type UsageFilter,
   type UsageRange,
@@ -157,12 +158,15 @@ export class UsageStore {
       filter = {},
       by = 'model',
       outside = true,
+      plans = {},
     }: {
       range: UsageRange;
       filter?: UsageFilter | undefined;
       by?: UsageBreakdownBy | undefined;
       /** Whether use outside Ariadne is counted (Settings › Usage). */
       outside?: boolean;
+      /** Each account's plan price per month (Settings › Usage). */
+      plans?: PlanPrices;
     },
     accountName: AccountName = (id) => id,
   ): UsageSummary {
@@ -175,6 +179,7 @@ export class UsageStore {
       now: this.#now(),
       accountName,
       outside,
+      plans,
     });
   }
 

@@ -39,7 +39,12 @@ export interface UsageFrameOptions {
   chooseRange(range: UsageRange): void;
   chooseTab(tab: ViewTab): void;
   retry(): void;
-  openPrices(): void;
+  links: {
+    /** Opens Settings › Usage, where the prices are. */
+    openPrices(): void;
+    /** Opens Settings › Usage at the plans' prices. */
+    openPlans(): void;
+  };
   /** The empty state's button: Open agent runs, or Clear filters. */
   emptyAction(): void;
   /** The filters, on the row under the header. */
@@ -138,9 +143,21 @@ function typeItem(part: TokenPart): HTMLElement {
 }
 
 /** The figures: total, tools, chart, Totals, Tokens by type, breakdown. */
-function createFigures(options: Pick<UsageFrameOptions, 'tab' | 'breakdown'>) {
+function createFigures(
+  options: Pick<UsageFrameOptions, 'tab' | 'breakdown' | 'links'>,
+) {
   const headline = el('p', { className: 'usage-headline' });
   const subline = el('p', { className: 'usage-subline' });
+  const plansText = el('span');
+  const plans = el(
+    'p',
+    { className: 'usage-plans', hidden: true },
+    plansText,
+    button('Plan prices', () => options.links.openPlans(), {
+      className: 'quiet small',
+      title: 'Open Settings › Usage',
+    }),
+  );
   const toolList = el('ul', { className: 'usage-tools' });
   const costNote = el('p', { className: 'usage-note' });
   const chartTitle = heading('');
@@ -164,6 +181,7 @@ function createFigures(options: Pick<UsageFrameOptions, 'tab' | 'breakdown'>) {
         { className: 'usage-summary' },
         headline,
         subline,
+        plans,
         toolList,
         costNote,
       ),
@@ -181,6 +199,8 @@ function createFigures(options: Pick<UsageFrameOptions, 'tab' | 'breakdown'>) {
   function draw(next: UsageFigures): void {
     headline.textContent = next.headline;
     subline.textContent = next.subline;
+    plansText.textContent = next.plans;
+    plans.hidden = next.plans === '';
     toolList.replaceChildren(...next.tools.map(toolItem));
     costNote.textContent = next.costNote;
     costNote.hidden = next.costNote === '';
@@ -215,7 +235,7 @@ export function createUsageFrame(options: UsageFrameOptions): UsageFrame {
   );
   const head = createViewHead(ranges.group, tabs.group);
   head.title.textContent = 'Usage';
-  const prices = button('', () => options.openPrices(), {
+  const prices = button('', () => options.links.openPrices(), {
     className: 'quiet small usage-prices',
     title: 'Open Settings › Usage',
   });
