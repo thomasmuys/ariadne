@@ -87,6 +87,14 @@ export interface StartRun {
   where?: RunWhere | undefined;
 }
 
+/** Stand-ins for how cloud runs start Claude Code, in tests. */
+export interface CloudStandIns {
+  terminal?: OpenTerminal;
+  authStatus?: AuthStatusRun;
+  /** How long Claude Code may go on once it showed the link. */
+  afterLinkMs?: number;
+}
+
 /**
  * Agent runs (Claude Code, Codex or an ACP agent) in project folders. The host owns them: they keep going
  * when windows close, count as agent work so an update waits for them, and
@@ -131,6 +139,7 @@ export class AgentRuns {
     dataFolder,
     agentKeys,
     cloud = {},
+    shutdownWaitMs,
   }: {
     db: WorkspaceDb;
     projects: ProjectStore;
@@ -159,7 +168,9 @@ export class AgentRuns {
     /** Keys to the MCP server for runs whose identity has its own browser. */
     agentKeys?: AgentKeys | undefined;
     /** How cloud runs start Claude Code and ask how it is signed in: stand-ins in tests. */
-    cloud?: { terminal?: OpenTerminal; authStatus?: AuthStatusRun };
+    cloud?: CloudStandIns;
+    /** How long closing waits for working runs to stop; tests shorten it. */
+    shutdownWaitMs?: number;
   }) {
     this.#dataFolder = dataFolder;
     this.#agentKeys = agentKeys;
@@ -184,8 +195,7 @@ export class AgentRuns {
       claude: new CloudHarness({
         path: claudePath ? () => Promise.resolve(claudePath) : findClaudePath,
         env,
-        terminal: cloud.terminal,
-        authStatus: cloud.authStatus,
+        ...cloud,
       }),
       codex: new CodexCloudHarness(codexStart),
     };
@@ -212,6 +222,7 @@ export class AgentRuns {
       mcpOf: (row) =>
         this.#agentKeys &&
         runKey({ keys: this.#agentKeys, identities: this.#identities }, row),
+      shutdownWaitMs,
     });
     this.#queue = new RunQueue({
       db,

@@ -45,6 +45,8 @@ export interface CloudOptions {
   terminal?: OpenTerminal | undefined;
   /** Asks Claude Code how it is signed in; tests pass a stand-in. */
   authStatus?: RunStatus | undefined;
+  /** How long Claude Code may go on once it showed the link; tests shorten it. */
+  afterLinkMs?: number | undefined;
 }
 
 /** What a run says when Claude Code cannot reach the cloud as it is signed in. */
@@ -103,7 +105,13 @@ export class CloudHarness implements Harness {
     }
     await startSession(
       this.#options.terminal ?? openTerminal,
-      { path, cwd: params.cwd, env, text: params.text },
+      {
+        path,
+        cwd: params.cwd,
+        env,
+        text: params.text,
+        afterLinkMs: this.#options.afterLinkMs ?? AFTER_LINK_MS,
+      },
       sink,
       signal,
     );
@@ -122,6 +130,7 @@ async function startSession(
     cwd: string;
     env: Record<string, string | undefined>;
     text: string;
+    afterLinkMs: number;
   },
   sink: HarnessSink,
   signal: AbortSignal,
@@ -161,7 +170,7 @@ async function startSession(
       found = sessionIn(text);
       problem = found ? undefined : startProblem(text);
       if (problem) finish();
-      else if (found) setTimeout(finish, AFTER_LINK_MS);
+      else if (found) setTimeout(finish, start.afterLinkMs);
     });
   });
   // Once the link showed, the cloud session exists and works on even after

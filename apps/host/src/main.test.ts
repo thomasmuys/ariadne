@@ -58,20 +58,6 @@ function exited(process: ChildProcess): Promise<number | null> {
 }
 
 describe('host process', { timeout: 20_000 }, () => {
-  it('writes the connection file and removes it on shutdown', async () => {
-    const token = createHostToken();
-    const host = launch({ ARIADNE_HOST_PORT: '0', ARIADNE_HOST_TOKEN: token });
-    const { url } = await ready(host);
-
-    const path = join(dir, HOST_CONNECTION_FILE);
-    expect(readConnectionFile(path)).toEqual({ url, token, pid: host.pid });
-
-    const exit = exited(host);
-    host.send({ type: 'shutdown' });
-    expect(await exit).toBe(0);
-    expect(existsSync(path)).toBe(false);
-  });
-
   it('outlives the app when asked to stop once idle, then stops', async () => {
     const host = launch({ ARIADNE_HOST_PORT: '0', ARIADNE_MCP_PORT: '0' });
     await ready(host);
@@ -83,7 +69,8 @@ describe('host process', { timeout: 20_000 }, () => {
     expect(existsSync(join(dir, HOST_CONNECTION_FILE))).toBe(false);
   });
 
-  it('reports the build it runs', async () => {
+  // One host for both: starting one takes two seconds.
+  it('writes the connection file, reports its build, and removes the file on shutdown', async () => {
     const token = createHostToken();
     const host = launch({
       ARIADNE_HOST_PORT: '0',
@@ -91,6 +78,10 @@ describe('host process', { timeout: 20_000 }, () => {
       ARIADNE_HOST_VERSION: '0.1.99',
     });
     const { url } = await ready(host);
+
+    const path = join(dir, HOST_CONNECTION_FILE);
+    expect(readConnectionFile(path)).toEqual({ url, token, pid: host.pid });
+
     const socket = new WebSocket(url, hostSubprotocols(token));
     socket.on('error', () => undefined);
     const reply = await new Promise<unknown>((resolve) => {
@@ -101,10 +92,12 @@ describe('host process', { timeout: 20_000 }, () => {
     });
     socket.close();
     expect(reply).toMatchObject({ result: { hostVersion: '0.1.99' } });
+
     // Windows cannot remove the folder while the host holds its database.
     const exit = exited(host);
     host.send({ type: 'shutdown' });
     expect(await exit).toBe(0);
+    expect(existsSync(path)).toBe(false);
   });
 
   it('refuses an invalid token from the environment', async () => {
