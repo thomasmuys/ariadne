@@ -117,3 +117,33 @@ export const mailDrafts = sqliteTable(
   },
   (table) => [index('mail_drafts_updated').on(table.updatedAt)],
 );
+
+/**
+ * The account's folders as the server last listed them, with their counts,
+ * so the folder list shows at once and offline. A browsed folder's newest
+ * `keep` messages are kept in `mail_messages` under `folder:<id>`.
+ */
+export const mailFolders = sqliteTable(
+  'mail_folders',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    /** The folder's full path on the server; `INBOX` for the inbox. */
+    path: text('path').notNull(),
+    /** Its own name, the last part of its path. */
+    name: text('name').notNull(),
+    /** `MailFolderRole`, or null for the user's own folders. */
+    role: text('role'),
+    depth: integer('depth').notNull(),
+    selectable: integer('selectable', { mode: 'boolean' }).notNull(),
+    /** Where the server lists it, among the others. */
+    position: integer('position').notNull(),
+    /** Messages and unread ones in it, as the server last counted them. */
+    total: integer('total').notNull().default(0),
+    unseen: integer('unseen').notNull().default(0),
+    /** Its UIDVALIDITY when its messages were last read; another voids their UIDs. */
+    uidValidity: text('uid_validity'),
+    /** How many of its newest messages Ariadne keeps; 0 until it is opened. */
+    keep: integer('keep').notNull().default(0),
+  },
+  (table) => [unique('mail_folders_path').on(table.path)],
+);

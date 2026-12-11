@@ -7,6 +7,7 @@ import { MailAgent } from './agent.ts';
 import { MailAssistant } from './assistant.ts';
 import { MailAttachments } from './attachments.ts';
 import { MailDrafts } from './drafts.ts';
+import { MailFolderBrowser } from './folders.ts';
 import { openImapSession } from './imap.ts';
 import { Mail } from './mail.ts';
 import { MailMoves } from './moves.ts';
@@ -40,6 +41,7 @@ export function mailFeature({
     changed,
   });
   const moves = new MailMoves({ db, mail });
+  const folders = new MailFolderBrowser({ db, mail });
   const attachments = new MailAttachments({
     db,
     mail,
@@ -72,7 +74,9 @@ export function mailFeature({
   return {
     handlers: {
       'mail.status': () => mail.status(),
-      'mail.list': () => mail.list(),
+      'mail.list': (asked) => mail.list(asked?.folder),
+      'mail.folders': () => mail.folders(),
+      'mail.openFolder': ({ id, more }) => folders.open(id, more),
       'mail.search': (asked) => mail.search(asked),
       'mail.get': async ({ id }) => {
         const message = await mail.get(id);
@@ -119,7 +123,7 @@ export function mailFeature({
     },
     agentTools: {
       mailSubject: (messageId) => mail.subjectOf(messageId),
-      mail: new MailAgent({ db, mail, moves, outbox, drafts }),
+      mail: new MailAgent({ db, mail, moves, outbox, drafts, folders }),
     },
     close: () => {
       assistant.close();

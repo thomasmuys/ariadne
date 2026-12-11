@@ -512,6 +512,13 @@
       "when": 1797001014891,
       "tag": "0072_project_archive",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "6",
+      "when": 1797001458410,
+      "tag": "0073_mail_folders",
+      "breakpoints": true
     }
   ]
 }

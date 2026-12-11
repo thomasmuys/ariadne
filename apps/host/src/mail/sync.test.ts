@@ -22,11 +22,11 @@ let duringCheck: (() => Promise<void>) | undefined;
 const open: OpenMailSession = async (login) => {
   const session = await openImapSession(login);
   return Object.assign(Object.create(session) as typeof session, {
-    seen: async (uids: number[]) => {
+    seen: async (box: string, uids: number[]) => {
       const hook = duringCheck;
       duringCheck = undefined;
       await hook?.();
-      return session.seen(uids);
+      return session.seen(box, uids);
     },
   });
 };

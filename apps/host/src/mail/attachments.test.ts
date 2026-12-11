@@ -236,7 +236,7 @@ describe('MailAttachments', () => {
     ).rejects.toThrow();
     await expect(
       attachments.read({ id: id + 1, index: 0 }, 0, 10),
-    ).rejects.toThrow('no longer in the inbox');
+    ).rejects.toThrow('no longer there');
   });
 
   it('refuses an empty attachment', async () => {
@@ -257,7 +257,7 @@ describe('MailAttachments', () => {
     attachments.close();
     server.remove(server.messages()[0]?.uid ?? 0);
     await expect(attachments.read({ id, index: 0 }, 0, 10)).rejects.toThrow(
-      'no longer in the inbox',
+      'no longer there',
     );
   });
 });

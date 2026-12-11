@@ -3,6 +3,7 @@ import type { MainViews, MainViewSpec } from '../main-view.ts';
 import { lastAiChoice, projectAi } from '../project-ai.ts';
 import { $, type Shell } from '../shell.ts';
 import { createMailLinks, type MailLinks } from './mail-links.ts';
+import { FOLDER_COMMANDS } from './folder-list.ts';
 import { createMailView } from './mail-view.ts';
 import { createUnreadBadge } from './unread-badge.ts';
 
@@ -91,6 +92,11 @@ export function createMailSwitch({
           ['mail', 'message', 'trash', 'remove'],
         ],
         ['unread', 'Mark conversation unread', ['mail', 'message', 'new']],
+        [
+          'move',
+          'Move conversation to folder…',
+          ['mail', 'message', 'folder', 'file', 'label'],
+        ],
       ] as const
     ).map(([act, title, keywords]) => ({
       id: `mail.${act}`,
@@ -115,6 +121,16 @@ export function createMailSwitch({
       keywords,
       enabled: () => view.canAct(),
       run: () => view.answer(kind),
+    })),
+    ...FOLDER_COMMANDS.map(([role, name]) => ({
+      id: `mail.folder.${role}`,
+      title: `Go to ${name}`,
+      keywords: ['mail', 'folder', 'open', name.toLowerCase()],
+      enabled: () => shell.connected && view.hasFolder(role),
+      run: () => {
+        mailSwitch.show();
+        view.goTo(role);
+      },
     })),
     {
       id: 'mail.new',

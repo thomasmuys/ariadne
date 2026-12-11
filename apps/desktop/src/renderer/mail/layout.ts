@@ -1,4 +1,4 @@
-import type { MailDraft, MailLogin } from '@ariadne/contracts';
+import type { MailDraft, MailFolder, MailLogin } from '@ariadne/contracts';
 import { armOnce } from '../armed-button.ts';
 import { button, el } from '../dom.ts';
 import { createEmptyState, type EmptyState } from '../empty-state.ts';
@@ -10,9 +10,13 @@ import {
 } from './compose-box.ts';
 import { createConnectForm, type ConnectForm } from './connect-form.ts';
 import { createDraftList, type DraftList } from './draft-list.ts';
+import { createFolderList, type FolderList } from './folder-list.ts';
 import { createInboxList, type InboxList } from './inbox-list.ts';
 import { createUndoBar, type UndoBar } from './message-moves.ts';
 import { createReader, type Reader, type ReaderActions } from './reader.ts';
+
+/** What the list says when the inbox holds nothing. */
+export const INBOX_EMPTY = 'Your inbox is empty. New mail shows here.';
 
 /** What the user can do in the Mail view, for its parts to call. */
 export interface MailActions extends ReaderActions, ComposeActions {
@@ -31,6 +35,12 @@ export interface MailActions extends ReaderActions, ComposeActions {
   /** Shows the connect form again over a failing account, or hides it. */
   reconnect(shown: boolean): void;
   open(id: number): void;
+  /** Shows another folder's mail. */
+  openFolder(folder: MailFolder): void;
+  /** Fetches a page of older messages of the shown folder. */
+  moreFolder(): void;
+  /** The shown folder holds the user's own mail: rows name whom it went to. */
+  toLine(): boolean;
 }
 
 export interface MailLayout {
@@ -47,6 +57,7 @@ export interface MailLayout {
   problem: HTMLElement;
   problemText: HTMLElement;
   columns: HTMLElement;
+  folders: FolderList;
   list: InboxList;
   drafts: DraftList;
   empty: EmptyState;
@@ -142,9 +153,21 @@ export function createMailLayout(
     area: root,
     open: actions.open,
     me: actions.me,
+    toLine: actions.toLine,
+  });
+  const folders = createFolderList({
+    open: actions.openFolder,
+    more: actions.moreFolder,
+  });
+  // A huge folder pages in as its end scrolls into view.
+  list.element.addEventListener('scroll', () => {
+    const side = list.element;
+    if (folders.foot.hidden) return;
+    if (side.scrollTop + side.clientHeight >= side.scrollHeight - 200)
+      actions.moreFolder();
   });
   const empty = createEmptyState({
-    text: 'Your inbox is empty. New mail shows here.',
+    text: INBOX_EMPTY,
     compact: true,
     hidden: true,
   });
@@ -154,8 +177,8 @@ export function createMailLayout(
     open: actions.openDraft,
     away: () => list.focusCurrent(),
   });
-  list.element.prepend(drafts.element);
-  list.element.append(empty.element, undo.element);
+  list.element.prepend(folders.head, drafts.element);
+  list.element.append(folders.foot, empty.element, undo.element);
   const reader = createReader(actions);
   reader.show({ kind: 'none' });
   const compose = createComposeBox(actions);
@@ -163,6 +186,7 @@ export function createMailLayout(
   const columns = el(
     'div',
     { className: 'mail-columns' },
+    folders.element,
     list.element,
     reader.element,
     compose.element,
@@ -191,6 +215,7 @@ export function createMailLayout(
     problem,
     problemText,
     columns,
+    folders,
     list,
     drafts,
     empty,

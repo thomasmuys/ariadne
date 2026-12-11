@@ -1,0 +1,157 @@
+/* Mail's folders: a column of flat rows beside the message list, the
+   folder's name and loading line above the list, and its paging foot. */
+
+.mail-folders {
+  min-height: 0;
+  overflow: auto;
+  border-right: 1px solid var(--border);
+  background: var(--canvas);
+}
+
+.mail-folders-list {
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+}
+
+.mail-folders-list > li {
+  margin-bottom: 2px;
+}
+
+/* A nav row: flat, a hover background, --selected and 600 for the current. */
+.mail-folder {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: auto;
+  min-height: 28px;
+  padding: 2px var(--space-2);
+  padding-left: calc(var(--space-2) + var(--depth, 0) * var(--space-3));
+  font-size: var(--text-sm);
+  font-weight: 400;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  border-color: transparent;
+}
+
+button.mail-folder:hover {
+  background: var(--hover);
+}
+
+button.mail-folder[aria-current='true'] {
+  background: var(--selected);
+  font-weight: 600;
+}
+
+.mail-folder-parent {
+  color: var(--text-2);
+}
+
+.mail-folder-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mail-folder-count {
+  flex: none;
+  font-size: var(--text-xs);
+  color: var(--text-2);
+}
+
+.mail-folder[data-unread='true'] .mail-folder-count {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.mail-folder-head {
+  flex: none;
+  padding: var(--space-2) var(--space-3) 0;
+}
+
+.mail-folder-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* The folder list's picker, for windows too narrow for the column. */
+button.picker.mail-folder-picker {
+  display: none;
+  width: 100%;
+}
+
+.mail-folder-progress {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-xs);
+  color: var(--text-2);
+}
+
+.mail-folder-progress:empty {
+  display: none;
+}
+
+.mail-folder-progress[data-problem='true'] {
+  color: var(--danger);
+}
+
+.mail-folder-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--text-2);
+}
+
+.mail-folder-foot[hidden] {
+  display: none;
+}
+
+/* Move to…: a menu under its button, long folder lists scrolling in it. */
+.mail-move {
+  position: relative;
+}
+
+.mail-move-menu {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  z-index: 20;
+  min-width: 200px;
+  max-width: 320px;
+  max-height: min(60vh, 420px);
+  overflow-y: auto;
+}
+
+.mail-move-menu[hidden] {
+  display: none;
+}
+
+.mail-move-menu .menu-item {
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 900px) {
+  .mail-columns {
+    grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
+  }
+
+  .mail-folders {
+    display: none;
+  }
+
+  .mail-folder-title {
+    display: none;
+  }
+
+  button.picker.mail-folder-picker {
+    display: flex;
+  }
+}

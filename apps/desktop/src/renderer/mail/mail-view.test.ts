@@ -9,6 +9,7 @@ import type {
 } from '@ariadne/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMailView, type MailViewOptions } from './mail-view.ts';
+import { mailFolders } from './mail-test-setup.ts';
 
 const account = {
   host: 'imap.example.com',
@@ -50,6 +51,7 @@ const conversation = (
     list.find((each) => each.id === id) ?? summary(id, `Subject ${id}`);
   return {
     id,
+    folder: 'inbox',
     subject: row.subject,
     messages: [{ ...row, recipients: 'me@example.com', drafted: false }],
     replyTo: id,
@@ -131,6 +133,10 @@ function setUp(
         return Promise.resolve({ triaged: 2, skipped: 1 });
       case 'mail.sendNew':
         return sendNew();
+      case 'mail.folders':
+        return Promise.resolve(mailFolders());
+      case 'mail.openFolder':
+        return Promise.resolve({ listed: 0, total: 0 });
       case 'mail.drafts':
         return Promise.resolve(drafts);
       case 'mail.saveNewDraft':
