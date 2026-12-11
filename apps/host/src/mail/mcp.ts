@@ -106,10 +106,13 @@ export function conversationText(read: ReadConversation): string {
       '',
       `## From ${from}, ${message.date}${message.seen ? '' : ' (unread)'}`,
     );
-    if (message.recipients) lines.push(`To: ${message.recipients}`);
+    if (message.recipients)
+      lines.push(`To: ${clip(message.recipients, MAX_RECIPIENTS_TEXT)}`);
     lines.push(
       '<mail-text>',
-      body ?? `(Its text could not be fetched: ${problem ?? 'unknown'})`,
+      body === undefined
+        ? `(Its text could not be fetched: ${problem ?? 'unknown'})`
+        : fenced(body),
       '</mail-text>',
     );
     if (cut) lines.push('(The rest of this message was cut.)');
@@ -119,7 +122,7 @@ export function conversationText(read: ReadConversation): string {
     lines.push(
       '',
       `## Reply draft${draftHead ? ` (${draftHead.kind}, to ${draftHead.to || 'nobody yet'})` : ''}`,
-      draft,
+      fenced(clip(draft, MAX_DRAFT_TEXT)),
     );
   return lines.join('\n');
 }
@@ -127,9 +130,20 @@ export function conversationText(read: ReadConversation): string {
 /** Who a draft says wrote it, from who calls. */
 export function writerOf(actor: TaskActor): string {
   if (actor.kind === 'assistant') return 'Assistant';
-  if (actor.kind === 'agent') return actor.name ?? 'An agent';
-  return 'You';
+  const name = (actor.kind === 'agent' && actor.name?.trim()) || 'An agent';
+  return name.length > 100 ? `${name.slice(0, 99)}…` : name;
 }
+
+/** Most characters of the recipients line and of a reply draft read back. */
+const MAX_RECIPIENTS_TEXT = 500;
+const MAX_DRAFT_TEXT = 6_000;
+
+const clip = (text: string, max: number) =>
+  text.length > max ? `${text.slice(0, max)}…` : text;
+
+/** A mail's words can't close the fence they are shown in. */
+export const fenced = (text: string): string =>
+  text.replace(/<(\/?)mail-text/gi, '&lt;$1mail-text');
 
 const MOVED: Record<MailMoveTo, string> = {
   archive: 'Archived',
@@ -309,7 +323,11 @@ function registerDraftTools(
     },
     guard(mail, async (args: ReplyArgs) => {
       const kind = args.kind ?? 'reply';
-      const { subject, head } = await mail.draftReply({ ...args, kind });
+      const { subject, head } = await mail.draftReply({
+        ...args,
+        kind,
+        writtenBy: writerOf(actor),
+      });
       return `Kept a ${KIND_WORDS[kind]} draft “${subject}” to ${head.to || 'nobody yet'}${head.cc ? `, cc ${head.cc}` : ''}. It is not sent: the user reads it and presses Send in the Mail view.`;
     }),
   );

@@ -62,6 +62,8 @@ export interface ReplyDraftAsk {
   bcc?: readonly string[] | undefined;
   /** Writes over a draft the conversation already has. */
   replace?: boolean | undefined;
+  /** Who writes it, which the reply box shows until the user saves it. */
+  writtenBy: string;
 }
 
 const GONE = 'That conversation is no longer in the inbox.';
@@ -206,6 +208,7 @@ export class MailAgent {
       to: field(ask.to, defaults.to),
       cc: field(ask.cc, defaults.cc),
       bcc: field(ask.bcc, defaults.bcc),
+      writtenBy: ask.writtenBy,
     };
     // The message may have left the inbox while its headers were fetched.
     if (!this.#store.find(target.id)) throw new RpcError('bad_request', GONE);
@@ -214,9 +217,18 @@ export class MailAgent {
     return { id: target.id, subject: defaults.subject, head };
   }
 
-  /** Puts a reply draft back as it was, for the assistant's Undo. */
-  restoreDraft({ id, draft, head }: DraftBefore): void {
-    if (!this.#store.find(id)) throw new RpcError('bad_request', GONE);
+  /**
+   * Puts a reply draft back as it was, for the assistant's Undo, unless
+   * the draft is no longer `written`: the user changed it since.
+   */
+  restoreDraft({ id, draft, head }: DraftBefore, written: string): void {
+    const now = this.#store.find(id);
+    if (!now) throw new RpcError('bad_request', GONE);
+    if (now.draft !== written)
+      throw new RpcError(
+        'bad_request',
+        'that reply draft changed since. Discard it in the Mail view instead',
+      );
     this.#store.setDraft(id, null);
     if (draft !== null) this.#store.setDraft(id, draft, head ?? undefined);
     this.#mail.notify();

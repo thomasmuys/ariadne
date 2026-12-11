@@ -397,6 +397,10 @@ export function createReplyBox(
   };
   parts.box.setAttribute('aria-labelledby', title.id);
   label(parts, reply);
+  if (reply.draft !== null && reply.writtenBy)
+    options.say(
+      `Written by ${reply.writtenBy}. Check who it goes to and read it through before you send it.`,
+    );
   parts.box.append(
     title,
     ...recipients.rows,

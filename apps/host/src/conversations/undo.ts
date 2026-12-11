@@ -231,7 +231,7 @@ function undoMail(
       mail.markRead(undo.ids);
       return;
     case 'mail-reply-drafted':
-      mail.restoreDraft(undo);
+      mail.restoreDraft(undo, undo.written);
       return;
     case 'mail-draft-created': {
       const draft = mail.findDraft(id);

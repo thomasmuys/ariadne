@@ -82,7 +82,7 @@ What you type is kept as a draft as you go, even after closing Ariadne. Drafts a
 
 The [assistant](/use/assistant) and [agents](/use/agent-runs) can read and search your inbox, archive and delete conversations, mark them unread, and write replies and new mail for you. They never send: what they write waits for you.
 
-- A reply they write is the conversation's reply draft: open the conversation to read it, change it and press **Send**. They don't write over a reply you started unless you ask them to.
+- A reply they write is the conversation's reply draft: open the conversation, and a line under it says who wrote it. Check who it goes to, read it, change it if you like and press **Send**. They don't write over a reply you started unless you ask them to.
 - A new mail they write shows under **Drafts** above the inbox, marked with who wrote it, such as **By Claude Code** or **By Assistant**. Press it, read it through, and press **Send**, then **Send now?**.
 - Reading a conversation doesn't mark it read.
 - Each change the assistant makes is listed under its reply, where **Undo** puts it back: an archived or deleted conversation returns to the inbox (for ten minutes), mail it marked unread is read again, a reply draft goes back to what it was, and a new draft is thrown away unless you changed it since.

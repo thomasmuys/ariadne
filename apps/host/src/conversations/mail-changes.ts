@@ -1,4 +1,4 @@
-import type { ConversationRef } from '@ariadne/contracts';
+import type { ConversationRef, MailDraft } from '@ariadne/contracts';
 import type { MailAgent } from '../mail/agent.ts';
 import type { NewChange } from './changes.ts';
 
@@ -64,8 +64,9 @@ export const MAIL_WATCHERS: Record<string, MailWatcher | undefined> = {
     if (!mail || id === undefined) return () => undefined;
     const ref = conversationRef(mail, id);
     const before = mail.replyDraft(id);
-    return (worked) =>
-      worked && ref && before
+    return (worked) => {
+      const written = worked ? mail.replyDraft(id)?.draft : undefined;
+      return ref && before && typeof written === 'string'
         ? {
             ref,
             summary: 'Wrote a reply draft to',
@@ -74,17 +75,23 @@ export const MAIL_WATCHERS: Record<string, MailWatcher | undefined> = {
               id: before.id,
               draft: before.draft,
               head: before.head,
+              written,
             },
           }
         : undefined;
+    };
   },
-  draft_new_mail: ({ mail }) => {
+  draft_new_mail: ({ mail }, args) => {
     if (!mail) return () => undefined;
     const before = new Set(mail.drafts().map((draft) => draft.id));
+    // The user's own drafts are saved as they type: find the chat's own.
+    const text = (args as { text?: unknown } | undefined)?.text;
+    const ours = (draft: MailDraft) =>
+      !before.has(draft.id) &&
+      draft.writtenBy === 'Assistant' &&
+      draft.text === text;
     return (worked) => {
-      const made = worked
-        ? mail.drafts().find((draft) => !before.has(draft.id))
-        : undefined;
+      const made = worked ? mail.drafts().find(ours) : undefined;
       return (
         made && {
           ref: {

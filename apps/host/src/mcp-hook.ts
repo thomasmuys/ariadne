@@ -3,7 +3,9 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 /**
  * Runs around every tool call: `run` does the call, and what the hook
  * returns is the answer. Tool handlers that write are synchronous, so the
- * store holds exactly that call's change between before and after `run`.
+ * store holds exactly that call's change between before and after `run`;
+ * only mail's, which wait on the mail server, answer later (see
+ * `conversations/mail-changes.ts`).
  */
 export type ToolHook = <R>(name: string, args: unknown, run: () => R) => R;
 

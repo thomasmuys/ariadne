@@ -305,6 +305,13 @@ describe('reply box', () => {
     expect(app.calls.saveDraft).toHaveBeenCalledTimes(2);
   });
 
+  it('says who wrote a draft an agent left, to check before sending', () => {
+    setUp({ draft: 'Noon works.', writtenBy: 'Claude Code' });
+    expect(document.body.textContent).toContain(
+      'Written by Claude Code. Check who it goes to and read it through before you send it.',
+    );
+  });
+
   it('brings back a saved reply to all as it was left', () => {
     const app = setUp({
       kind: 'replyAll',

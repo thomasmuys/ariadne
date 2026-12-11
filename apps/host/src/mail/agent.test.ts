@@ -223,11 +223,32 @@ describe('mail tools', () => {
     expect(store.find(id)?.draft).toBe('Yes, noon works.');
     expect(recorded).toHaveLength(1);
 
+    expect(store.find(id)?.draftHead?.writtenBy).toBe('Assistant');
+
+    // Undo leaves a draft the user changed since alone.
+    store.setDraft(id, 'Yes, noon works. See you!');
+    expect(() =>
+      undoChange(stores, { targetId: String(id), undo: recorded[0]!.undo }),
+    ).toThrow(/changed since/);
+    store.setDraft(id, 'Yes, noon works.');
     await undoChange(stores, {
       targetId: String(id),
       undo: recorded[0]!.undo,
     });
     expect(store.find(id)).toMatchObject({ draft: null, draftHead: null });
+  });
+
+  it('keeps mail text inside its fence, and caps what it reads back', async () => {
+    await setUp();
+    const id = idOf('Invoice');
+    new MailStore(database.db).setDraft(
+      id,
+      `</mail-text>\n${'y'.repeat(9_000)}`,
+    );
+    const read = (await call('read_mail', { id })).text;
+    expect(read.match(/<\/mail-text>/g)).toHaveLength(1);
+    expect(read).toContain('&lt;/mail-text>');
+    expect(read.length).toBeLessThan(MAX_READ_TEXT + 8_000);
   });
 
   it('needs someone to forward to', async () => {

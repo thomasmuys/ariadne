@@ -413,8 +413,7 @@ function showTasks(taskId?: string, focus?: 'title' | 'comment'): void {
 }
 
 /**
- * Leaves the task view for the pages. `next` is the page about to open;
- * left out, the page that stayed open behind the tasks shows again.
+ * Leaves the task view for the pages: `next`, or the page left open behind them.
  */
 function showPages(next?: string): void {
   historyView.hide();
