@@ -44,7 +44,7 @@ describe('menu highlight', () => {
           .filter(
             ({ selector, body }) =>
               /(menuitem|menu-item)[^,]*:(focus|hover)/.test(selector) &&
-              /background/.test(body),
+              body.includes('background'),
           )
           .map(({ selector }) => `${name}: ${selector}`),
       )
