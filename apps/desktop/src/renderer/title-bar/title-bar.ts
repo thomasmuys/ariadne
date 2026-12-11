@@ -107,7 +107,12 @@ export function createTitleBar(options: {
     }
     return undefined;
   };
-  const menu = createAppMenu({ button: menuButton, source: api, itemState });
+  const menu = createAppMenu({
+    button: menuButton,
+    source: api,
+    itemState,
+    runHere: (id) => (id === 'undo' || id === 'redo') && undoHere(id, mac),
+  });
 
   function canStep(step: HistoryStep): boolean {
     return actions?.history.canStep(step) ?? false;
@@ -143,6 +148,12 @@ export function createTitleBar(options: {
     connect(next) {
       actions = next;
       next.history.onChange(refresh);
+      next.shell.commands.add({
+        id: 'window.new',
+        title: 'Open a new window',
+        keywords: ['window', 'another', 'second'],
+        run: () => api.runMenuItem('window.new'),
+      });
       refresh();
     },
     dispose() {
@@ -151,4 +162,27 @@ export function createTitleBar(options: {
       for (const stop of stops) stop();
     },
   };
+}
+
+/**
+ * Undo or Redo chosen from the menu in a page or a task's description: the
+ * editor keeps its own history, so it gets the key it listens for. The
+ * system's undo there would undo behind the editor's back. Says whether the
+ * editor took it; plain fields leave it to main's Undo.
+ */
+function undoHere(id: 'undo' | 'redo', mac: boolean): boolean {
+  const target = document.activeElement;
+  if (!(target instanceof HTMLElement) || !target.isContentEditable) {
+    return false;
+  }
+  const key = new KeyboardEvent('keydown', {
+    key: id === 'redo' && !mac ? 'y' : 'z',
+    shiftKey: id === 'redo' && mac,
+    ctrlKey: !mac,
+    metaKey: mac,
+    bubbles: true,
+    cancelable: true,
+  });
+  target.dispatchEvent(key);
+  return key.defaultPrevented;
 }

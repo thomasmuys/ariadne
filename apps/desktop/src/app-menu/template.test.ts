@@ -99,6 +99,22 @@ describe('appMenuTemplate', () => {
     expect(new Set(registered).size).toBe(registered.length);
   });
 
+  it('keeps macOS’s own items there, and only there', () => {
+    const mac = flat(build(true).template).map((item) => item.role);
+    for (const role of [
+      'hide',
+      'hideOthers',
+      'unhide',
+      'pasteAndMatchStyle',
+      'front',
+    ]) {
+      expect(mac).toContain(role);
+    }
+    expect(flat(build(false).template).map((item) => item.role)).not.toContain(
+      'hide',
+    );
+  });
+
   it('shows no key for the window’s own keys on macOS, where it would register', () => {
     const { template } = build(true);
     expect(byId(template, 'search')?.accelerator).toBeUndefined();

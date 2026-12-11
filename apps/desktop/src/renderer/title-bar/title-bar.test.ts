@@ -26,6 +26,12 @@ const ENTRIES: AppMenuEntry[] = [
       { kind: 'item', id: 'history.back', label: 'Go back', enabled: true },
     ],
   },
+  {
+    kind: 'submenu',
+    id: 'edit',
+    label: 'Edit',
+    items: [{ kind: 'item', id: 'undo', label: 'Undo', enabled: true }],
+  },
 ];
 
 function setUp() {
@@ -74,6 +80,7 @@ function setUp() {
       `#title-bar button[aria-label="${label}"]`,
     )!;
   return {
+    api,
     bar,
     shell,
     history,
@@ -144,6 +151,40 @@ describe('the title bar', () => {
     t.menuCommand('sidebar');
     expect(document.body.classList.contains('sidebar-collapsed')).toBe(true);
     expect(t.button('Show sidebar')).not.toBeNull();
+  });
+
+  it('adds New window to the palette, which runs the menu’s item', () => {
+    const t = setUp();
+    t.connect();
+    t.shell.commands.run('window.new');
+    expect(t.api.runMenuItem).toHaveBeenCalledWith('window.new');
+  });
+
+  it('gives Undo from the menu to the editor that had focus', async () => {
+    const t = setUp();
+    t.connect();
+    await Promise.resolve();
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<div id="ed" contenteditable="true"></div>',
+    );
+    const editor = document.querySelector<HTMLElement>('#ed')!;
+    const keys: string[] = [];
+    editor.addEventListener('keydown', (event) => {
+      keys.push(`${event.ctrlKey ? 'Ctrl+' : ''}${event.key}`);
+      event.preventDefault();
+    });
+    editor.focus();
+    t.button('Menu').click();
+    const edit = [
+      ...document.querySelectorAll<HTMLElement>('.app-menu [role=menuitem]'),
+    ][1]!;
+    edit.click();
+    document
+      .querySelector<HTMLElement>('.app-submenu [role=menuitem]')!
+      .click();
+    expect(keys).toEqual(['Ctrl+z']);
+    expect(t.api.runMenuItem).not.toHaveBeenCalled();
   });
 
   it('runs nothing from the menu behind a dialog', () => {

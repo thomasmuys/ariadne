@@ -21,6 +21,11 @@ export interface AppMenuOptions {
   source: AppMenuSource;
   /** Words or a state that follow the window (Hide or Show sidebar). */
   itemState?: (id: string) => ItemState | undefined;
+  /**
+   * Runs item `id` in the window instead of main, once focus is back;
+   * says whether it did (Undo in a page, which keeps its own history).
+   */
+  runHere?: (id: string) => boolean;
 }
 
 export interface AppMenu {
@@ -61,6 +66,7 @@ class AppMenuView implements AppMenu {
   readonly #button: HTMLButtonElement;
   readonly #source: AppMenuSource;
   readonly #itemState: AppMenuOptions['itemState'];
+  readonly #runHere: AppMenuOptions['runHere'];
   #entries: AppMenuEntry[] = [];
   readonly #levels: Level[] = [];
   /** Where focus was before the menu opened, to give it back. */
@@ -68,16 +74,21 @@ class AppMenuView implements AppMenu {
   readonly #listening = new AbortController();
   readonly #stopChanges: () => void;
 
-  constructor({ button, source, itemState }: AppMenuOptions) {
+  constructor({ button, source, itemState, runHere }: AppMenuOptions) {
     this.#button = button;
     this.#source = source;
     this.#itemState = itemState;
+    this.#runHere = runHere;
     const { signal } = this.#listening;
     button.setAttribute('aria-haspopup', 'menu');
     button.setAttribute('aria-expanded', 'false');
-    void source.appMenu().then((next) => {
-      if (!signal.aborted) this.#entries = next;
-    });
+    source.appMenu().then(
+      (next) => {
+        if (!signal.aborted) this.#entries = next;
+      },
+      // The button opens nothing until main sends the menu again.
+      (error: unknown) => console.warn('[app menu] could not load', error),
+    );
     this.#stopChanges = source.onAppMenuChange((next) => {
       this.#entries = next;
       // An open menu would show items that are gone; reopen it as it is now.
@@ -101,6 +112,8 @@ class AppMenuView implements AppMenu {
         ? active
         : undefined;
     const level = this.#panelFor(this.#entries, 'Menu');
+    level.panel.id = 'app-menu';
+    this.#button.setAttribute('aria-controls', level.panel.id);
     document.body.append(level.panel);
     this.#levels.push(level);
     const rect = this.#button.getBoundingClientRect();
@@ -209,6 +222,9 @@ class AppMenuView implements AppMenu {
     this.#closeFrom(depth + 1);
     const level = { ...this.#panelFor(entry.items, entry.label), opener: item };
     level.panel.classList.add('app-submenu');
+    // The panel sits in the body, so screen readers learn whose it is here.
+    level.panel.id = `app-menu-${entry.id}`;
+    item.setAttribute('aria-controls', level.panel.id);
     document.body.append(level.panel);
     this.#levels.push(level);
     item.setAttribute('aria-expanded', 'true');
@@ -241,7 +257,7 @@ class AppMenuView implements AppMenu {
     this.#closeFrom(0);
     this.#button.setAttribute('aria-expanded', 'false');
     this.#restoreFocus();
-    this.#source.runMenuItem(entry.id);
+    if (!this.#runHere?.(entry.id)) this.#source.runMenuItem(entry.id);
   }
 
   /** The pointer over an item: it takes focus and opens or closes submenus. */

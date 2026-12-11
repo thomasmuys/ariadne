@@ -198,7 +198,7 @@ export class AppWindows {
       titleBarStyle: 'hidden',
       ...(DRAWS_WINDOW_BUTTONS
         ? { titleBarOverlay: titleBarOverlay(dark) }
-        : {}),
+        : { trafficLightPosition: { x: 14, y: 11 } }),
       webPreferences: {
         preload: join(import.meta.dirname, 'preload.cjs'),
         contextIsolation: true,

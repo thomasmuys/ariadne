@@ -79,7 +79,7 @@ export function appMenuTemplate({
         SEPARATOR,
         { id: 'edit', label: 'Edit', submenu: editItems(mac) },
         { id: 'view', label: 'View', submenu: viewItems(mac, command) },
-        { id: 'window', label: 'Window', submenu: windowItems(actions) },
+        { id: 'window', label: 'Window', submenu: windowItems(actions, mac) },
         SEPARATOR,
         {
           ...command('settings', 'Settings'),
@@ -88,6 +88,15 @@ export function appMenuTemplate({
         command('shortcuts', 'Keyboard shortcuts', 'CmdOrCtrl+/'),
         command('help', 'Help and guide', 'F1'),
         SEPARATOR,
+        // macOS's own app menu items, with their usual keys.
+        ...(mac
+          ? ([
+              { id: 'hide', role: 'hide' },
+              { id: 'hide-others', role: 'hideOthers' },
+              { id: 'unhide', role: 'unhide' },
+              SEPARATOR,
+            ] satisfies MenuItemConstructorOptions[])
+          : []),
         {
           id: 'quit',
           role: 'quit',
@@ -112,6 +121,15 @@ function editItems(mac: boolean): MenuItemConstructorOptions[] {
     { id: 'cut', role: 'cut', accelerator: 'CmdOrCtrl+X' },
     { id: 'copy', role: 'copy', accelerator: 'CmdOrCtrl+C' },
     { id: 'paste', role: 'paste', accelerator: 'CmdOrCtrl+V' },
+    ...(mac
+      ? [
+          {
+            id: 'paste-and-match-style',
+            role: 'pasteAndMatchStyle',
+            accelerator: 'Shift+Alt+Cmd+V',
+          } satisfies MenuItemConstructorOptions,
+        ]
+      : []),
     SEPARATOR,
     {
       id: 'select-all',
@@ -183,7 +201,10 @@ function viewItems(
   ];
 }
 
-function windowItems(actions: AppMenuActions): MenuItemConstructorOptions[] {
+function windowItems(
+  actions: AppMenuActions,
+  mac: boolean,
+): MenuItemConstructorOptions[] {
   return [
     {
       id: 'minimize',
@@ -203,5 +224,11 @@ function windowItems(actions: AppMenuActions): MenuItemConstructorOptions[] {
       label: 'Close window',
       accelerator: 'CmdOrCtrl+W',
     },
+    ...(mac
+      ? [
+          SEPARATOR,
+          { id: 'front', role: 'front' } satisfies MenuItemConstructorOptions,
+        ]
+      : []),
   ];
 }
