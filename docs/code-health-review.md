@@ -21,24 +21,25 @@ The scheduled task "Ariadne code health review" runs this every Thursday at 05:1
 1. Run the tests with a timing report: `pnpm test --reporter=json --outputFile=<tmp>/vitest.json`.
 2. Run `node scripts/code-health.mjs --tests <tmp>/vitest.json --out docs/code-health/<date>.json --compare <last week's json>`. It prints each measure beside last week's and marks with `!` each one that went the wrong way. It counts:
 
-| Measure                         | What it is                                                                       | Healthy direction |
-| ------------------------------- | -------------------------------------------------------------------------------- | ----------------- |
-| `budgets.overBudgetFiles`       | Files listed in `file-budgets.json`                                              | down              |
-| `budgets.suppressions`          | Old lint problems in `eslint-suppressions.json`                                  | down              |
-| `size.filesOverWatch`           | Source files over 450 lines (budget 600): the next ones to split                 | down              |
-| `size.functionsOverWatch`       | Functions whose body spans 80 lines or more (nested ones count on their own)     | down              |
-| `types.castsPer1k`              | `as` casts (not `as const`) per 1,000 source lines                               | down              |
-| `types.nonNullPer1k`            | `!` assertions per 1,000 source lines                                            | down              |
-| `types.anyCount`, `tsIgnores`   | `any` written out; `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`               | down (stay at 0)  |
-| `types.eslintDisables`          | `eslint-disable` comments                                                        | down              |
-| `modules.flatFiles`             | Top-level files in the host, main and renderer roots, not yet in feature folders | down              |
-| `deadCode.*`                    | Unused files, exports and dependencies (knip, configured in `knip.json`)         | down              |
-| `duplication.percent`, `clones` | Copied code over 70 tokens outside tests (jscpd)                                 | down              |
-| `tests.testLinesPerSourceLine`  | Test lines per source line                                                       | up                |
-| `tests.durationSeconds`         | Wall time of `pnpm test` on this machine                                         | down              |
-| `tests.slowTests`               | Tests over 2 seconds                                                             | down              |
-| `bundle.*Kb`                    | Built main, renderer and host bundles                                            | down per feature  |
-| `migrations`, `dependencies`    | Context for the rest                                                             | none              |
+| Measure                         | What it is                                                                                                     | Healthy direction |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------- | ----------------- |
+| `budgets.overBudgetFiles`       | Files listed in `file-budgets.json`                                                                            | down              |
+| `budgets.suppressions`          | Old lint problems in `eslint-suppressions.json`                                                                | down              |
+| `size.filesOverWatch`           | Source files over 450 lines (budget 600): the next ones to split                                               | down              |
+| `size.functionsOverWatch`       | Functions whose body spans 80 lines or more, blank and comment lines included (nested ones count on their own) | down              |
+| `types.castsPer1k`              | `as` casts (not `as const`) per 1,000 source lines                                                             | down              |
+| `types.nonNullPer1k`            | `!` assertions per 1,000 source lines                                                                          | down              |
+| `types.anyCount`, `tsIgnores`   | `any` written out; `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`                                             | down (stay at 0)  |
+| `types.eslintDisables`          | `eslint-disable` comments                                                                                      | down              |
+| `modules.flatFiles`             | Top-level files in the host, main and renderer roots, not yet in feature folders                               | down              |
+| `deadCode.*`                    | Unused files, exports and dependencies (knip, configured in `knip.json`)                                       | down              |
+| `duplication.percent`, `clones` | Copied code over 70 tokens outside tests (jscpd)                                                               | down              |
+| `tests.testLinesPerSourceLine`  | Test lines per source line                                                                                     | up                |
+| `tests.durationSeconds`         | Wall time of `pnpm test`; compare only on the same machine size                                                | down              |
+| `tests.testMs`                  | Sum of every test's own time, steadier across machines                                                         | down              |
+| `tests.slowTests`               | Tests over 2 seconds                                                                                           | down              |
+| `bundle.*Kb`                    | Built main, renderer and host bundles                                                                          | down per feature  |
+| `migrations`, `dependencies`    | Context for the rest                                                                                           | none              |
 
 3. Run `pnpm -r outdated` and `pnpm audit` and note what is a major version or more behind and anything with an advisory.
 4. For start time, read the newest benchmark report in `/mnt/project-files/benchmark/` (the quality review runs it); don't run it again.
@@ -53,7 +54,7 @@ Numbers point; reading decides. Cover each of these every week, deepest where th
 4. **Dead code.** knip's unused files, exports and dependencies, and code behind a setting or flag nothing sets any more.
 5. **Dependencies.** Unused or duplicated packages (two libraries for one job), packages far behind, and packages with advisories. A vulnerable package the app ships is filed with the `security` label too.
 6. **Type safety.** Where casts and `!` cluster, a missing type guard or Zod parse at a boundary, bare strings standing for ids or states that deserve their own type.
-7. **Tests.** The slowest tests and whether they wait for time instead of events; flaky tests (a retried CI job since last week, a test that failed once on `main`); tests that reach past a module's interface; behaviour with no test (a store method, a migration, a parser loop).
+7. **Tests.** The slowest tests and whether they wait for time instead of events; flaky tests (a CI run on `main` retried or failed since last week: `gh api 'repos/thomasmuys/ariadne/actions/runs?branch=main&created=>=<date>&per_page=100' --jq '.workflow_runs[] | select(.run_attempt > 1 or .conclusion == "failure") | .html_url'`, then read which test failed); tests that reach past a module's interface; behaviour with no test (a store method, a migration, a parser loop).
 8. **Conventions.** Spot-check a few files from the week's merges against [engineering.md](engineering.md) and `AGENTS.md`: names in the glossary's words, `el()` from `dom.ts`, `latestAnswer()`, settings in Settings, errors as `RpcError`, empty `catch` blocks with a reason.
 9. **Migrations.** Every migration since last week read against the lessons on drizzle-kit (foreign keys, `ON DELETE`, rebuilt tables and their triggers and views), tested from old rows (`migrationsBefore`), and listed in [data.md](data.md). `drizzle-kit check` passes and `drizzle-kit generate` makes nothing new.
 10. **Build size and start.** Which bundle grew and why (a new dependency, a module the renderer loads at start that could wait), and whether start time moved in the benchmark.
@@ -65,7 +66,7 @@ Numbers point; reading decides. Cover each of these every week, deepest where th
 - Prefer a fix that stops the problem from coming back: a check in `pnpm check` (an ESLint or dependency-cruiser rule, a test, a budget) alongside the cleanup, whenever a tool can judge it.
 - Each issue has a goal-style title in plain words, what is wrong with the numbers or files that show it, a `**Done when:**` line a builder can verify, a `Follows #N.` line if needed and an `Areas:` line (see `AGENTS.md`), and ends with the usual Generated by Claude Code footer.
 - Labels: `feature`, one `size: S|M|L`, `review`, and `tech debt`, or `bug` for something that is wrong today (`security` too where it applies). A large refactor is split into parts that each ship alone.
-- Rank under the Rank rules in `AGENTS.md`: re-read `backlog/rank`, put a `bug` right before the first issue in `order` that is open, not parked and not `in progress`, and `tech debt` where it unblocks the most work (splitting a file many threads touch goes near the top), otherwise right after the third such issue. Keep `parked` and `pinned` as they are, write with the document's version and touch only the new ids.
+- Rank, as for any `review` issue: re-read `backlog/rank` and place each new issue without changing the order of the others. A `bug` goes right before the first issue in `order` that is open, not parked and not `in progress`; `tech debt` right after the third such issue, in the order filed. Keep `parked` and `pinned` as they are, write with the document's version and touch only the new ids. A refactor that unblocks parallel work may then move higher as an engineering reorder under the Rank rules in `AGENTS.md`.
 
 ## 5. Report
 

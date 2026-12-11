@@ -1,9 +1,9 @@
 {
   "date": "2026-12-11",
-  "commit": "3d97cc1910e05420537da5c9633d33275260dc48",
+  "commit": "9ddabbc72c2a4e3ca2e167fa1b90cd5ea71b0213",
   "size": {
-    "sourceFiles": 1066,
-    "sourceLines": 171920,
+    "sourceFiles": 1067,
+    "sourceLines": 172336,
     "filesOverWatch": 47,
     "largestFiles": [
       {
@@ -200,6 +200,7 @@
     "count": 4665,
     "failed": 0,
     "durationSeconds": 84,
+    "testMs": 207379,
     "slowTests": 17,
     "slowest": [
       {

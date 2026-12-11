@@ -17,6 +17,7 @@ import {
   existsSync,
   readFileSync,
   readdirSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
@@ -35,7 +36,10 @@ const FLAT_ROOTS = [
 
 /** A file this long is not over budget yet, but close enough to watch. */
 const WATCH_LINES = 450;
-/** A function this long is close to the 120-line lint limit. */
+/**
+ * A function whose body spans this many lines is worth watching. Lint's
+ * 120-line limit skips blank and comment lines, so the two don't compare.
+ */
 const WATCH_FUNCTION_LINES = 80;
 
 /**
@@ -61,6 +65,7 @@ const BETTER = {
   'duplication.clones': 'down',
   'tests.testLinesPerSourceLine': 'up',
   'tests.durationSeconds': 'down',
+  'tests.testMs': 'down',
   'tests.slowTests': 'down',
   'bundle.rendererKb': 'down',
   'bundle.mainKb': 'down',
@@ -108,6 +113,10 @@ const testsFile = option('--tests');
 if (testsFile) Object.assign(report.tests, testTimes(testsFile));
 
 const out = option('--out');
+if (out && args.includes('--quick')) {
+  console.error('A report kept with --out needs every measure: drop --quick.');
+  process.exit(1);
+}
 if (out) writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`);
 else console.log(JSON.stringify(report, null, 2));
 
@@ -138,10 +147,11 @@ function measureSource() {
     sourceFiles += 1;
     sourceLines += lines;
     sizes.push({ file, lines });
-    counts.tsIgnores += (
-      text.match(/@ts-(ignore|expect-error|nocheck)/g) ?? []
-    ).length;
-    counts.eslintDisables += (text.match(/eslint-disable/g) ?? []).length;
+    // Directive comments only, so a pattern like these in code doesn't count.
+    const directive = (name) =>
+      (text.match(new RegExp(`^\\s*(//|/\\*)\\s*${name}`, 'gm')) ?? []).length;
+    counts.tsIgnores += directive('@ts-(ignore|expect-error|nocheck)');
+    counts.eslintDisables += directive('eslint-disable');
     if (!file.endsWith('.ts')) continue;
     const source = ts.createSourceFile(
       file,
@@ -255,7 +265,7 @@ function dependencies() {
   return { direct: names.size };
 }
 
-/** Sizes of the built app's bundles, when `pnpm --filter @ariadne/desktop build` ran. */
+/** Sizes of the built app's bundles, after `node build.mjs --package` in apps/desktop. */
 function bundle() {
   const out = 'apps/desktop/out';
   if (!existsSync(join(out, 'main.js'))) return null;
@@ -311,7 +321,7 @@ function jscpd() {
     '--pattern',
     '**/*.{ts,mjs}',
     '--ignore',
-    '**/*.test.ts,**/node_modules/**,**/out/**,**/dist/**',
+    '**/*.test.ts,**/test-setup.ts,**/test-fixtures/**,**/node_modules/**,**/out/**,**/dist/**',
     '--min-tokens',
     '70',
     '--reporters',
@@ -323,6 +333,7 @@ function jscpd() {
   const { statistics, duplicates } = JSON.parse(
     readFileSync(join(dir, 'jscpd-report.json'), 'utf8'),
   );
+  rmSync(dir, { recursive: true, force: true });
   return {
     clones: statistics.total.clones,
     percent: Math.round(statistics.total.percentage * 100) / 100,
@@ -358,6 +369,7 @@ function testTimes(file) {
     count: json.numTotalTests,
     failed: json.numFailedTests,
     durationSeconds: Math.round((end - start) / 1000),
+    testMs: Math.round(tests.reduce((sum, t) => sum + t.ms, 0)),
     slowTests: tests.filter((t) => t.ms > 2000).length,
     slowest: tests.slice(0, 10).map((t) => ({ ...t, ms: Math.round(t.ms) })),
   };
@@ -369,7 +381,7 @@ function run(command, commandArgs) {
     return execFileSync(command, commandArgs, {
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
-      stdio: ['ignore', 'pipe', 'ignore'],
+      stdio: ['ignore', 'pipe', 'inherit'],
     });
   } catch (error) {
     if (error.status === 1 && error.stdout) return error.stdout;
@@ -382,6 +394,8 @@ function compare(before, after) {
   const read = (object, path) =>
     path.split('.').reduce((value, key) => value?.[key], object);
   const keys = Object.keys(BETTER).concat([
+    'types.casts',
+    'types.nonNull',
     'size.sourceLines',
     'migrations',
     'dependencies.direct',
@@ -390,7 +404,10 @@ function compare(before, after) {
   for (const key of keys) {
     const was = read(before, key);
     const now = read(after, key);
-    if (typeof was !== 'number' || typeof now !== 'number') continue;
+    if (typeof was !== 'number' || typeof now !== 'number') {
+      console.error(`? ${key}: ${was ?? 'missing'} -> ${now ?? 'missing'}`);
+      continue;
+    }
     const worse =
       (BETTER[key] === 'down' && now > was) ||
       (BETTER[key] === 'up' && now < was);
