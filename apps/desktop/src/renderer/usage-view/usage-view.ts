@@ -14,7 +14,8 @@ import type { ShowNotice } from '../notice.ts';
 import { createBreakdownPart } from './usage-breakdown-part.ts';
 import { createUsageFrame, type UsageFrame } from './usage-frame.ts';
 import { isFiltered, type SourceChoice } from './usage-filters.ts';
-import { emptyText, usageFigures, type UsageTab } from './usage-figures.ts';
+import { emptyText, usageFigures, type ViewTab } from './usage-figures.ts';
+import { createLimitsPart } from './limits-part.ts';
 import { UsagePrefs } from './usage-prefs.ts';
 
 /** Least time between two loads while a run spends tokens. */
@@ -42,8 +43,8 @@ export interface UsageView extends MainAreaView<never> {
   show(): void;
   /** Shows another range, and keeps it. */
   showRange(range: UsageRange): void;
-  /** Counts in cost or tokens, and keeps it. */
-  showTab(tab: UsageTab): void;
+  /** Counts in cost or tokens, or shows the plans' limits, and keeps it. */
+  showTab(tab: ViewTab): void;
   /** Breaks down by model, project, tool, account, day or top runs. */
   showBreakdown(by: UsageBreakdownBy): void;
   /** Shows everything again, and keeps that. */
@@ -61,11 +62,12 @@ export interface UsageView extends MainAreaView<never> {
  */
 function followUsage(
   api: Pick<AriadneBridge, 'onHostEvent'>,
-  on: { spent(): void; pricesChanged(): void },
+  on: { spent(): void; pricesChanged(): void; limitsChanged(): void },
 ): void {
   let pricesSeen: string | undefined;
   api.onHostEvent((event: HostEvent) => {
     if (event.event === 'usage.spent') on.spent();
+    else if (event.event === 'usage.limitsChanged') on.limitsChanged();
     else if (event.event === 'usage.pricesChanged') {
       const table = `${event.data.source} ${event.data.updatedAt}`;
       if (pricesSeen !== undefined && table !== pricesSeen) on.pricesChanged();
@@ -151,6 +153,36 @@ function emptyOf(prefs: UsagePrefs, shown: UsageSummary) {
   };
 }
 
+/** The figures of `summary`, its empty state, or the Limits tab. */
+function drawSummary(
+  frame: UsageFrame,
+  part: ReturnType<typeof createBreakdownPart>,
+  prefs: UsagePrefs,
+  summary: UsageSummary | undefined,
+): void {
+  frame.showLimits(prefs.tab === 'limits');
+  if (prefs.tab === 'limits' || !summary) return;
+  const nothing = summary.turns === 0;
+  frame.showEmpty(nothing ? emptyOf(prefs, summary) : undefined);
+  if (nothing) return;
+  frame.draw(usageFigures(summary, prefs.countIn));
+  part.draw(summary);
+}
+
+/** Runs `work` every minute while started. */
+function everyMinute(work: () => void) {
+  let tick: ReturnType<typeof setInterval> | undefined;
+  return {
+    start() {
+      clearInterval(tick);
+      tick = setInterval(work, TICK_MS);
+    },
+    stop() {
+      clearInterval(tick);
+    },
+  };
+}
+
 /** Loads the price line, keeping only the latest answer while it shows. */
 function pricesLoader(
   api: Pick<AriadneBridge, 'call'>,
@@ -183,17 +215,21 @@ function pricesLoader(
  */
 export function createUsageView(options: UsageViewOptions): UsageView {
   const { root, api } = options;
-  const storage = options.storage ?? localStorage;
   const now = options.now ?? (() => new Date());
   let visible = false;
   let connected = true;
-  const prefs = new UsagePrefs(storage);
+  const prefs = new UsagePrefs(options.storage ?? localStorage);
   let summary: UsageSummary | undefined;
   /** Newer usage is waiting to be loaded. */
   let stale = true;
-  let tick: ReturnType<typeof setInterval> | undefined;
   const soon = spaced(() => load(), REFRESH_MS);
   const loads = latestAnswer(() => visible);
+  const limits = createLimitsPart({ api, now });
+  // A new hour or day moves every bar, and reset times pass.
+  const ticks = everyMinute(() => {
+    limits.redraw();
+    if (ended(summary, now())) refreshSoon();
+  });
   const part = createBreakdownPart({
     ...options,
     prefs,
@@ -203,7 +239,7 @@ export function createUsageView(options: UsageViewOptions): UsageView {
   });
   const frame = createUsageFrame({
     root,
-    tab: () => prefs.tab,
+    tab: () => prefs.countIn,
     chooseRange: (next) => showRange(next),
     chooseTab: (next) => showTab(next),
     retry: () => load(),
@@ -212,6 +248,7 @@ export function createUsageView(options: UsageViewOptions): UsageView {
       filtered(prefs, summary) ? part.clearFilters() : options.openRuns(),
     filters: part.filters,
     breakdown: part.breakdown,
+    limits: limits.element,
   });
   const loadPrices = pricesLoader(api, frame, now, () => visible);
 
@@ -222,16 +259,11 @@ export function createUsageView(options: UsageViewOptions): UsageView {
 
   function draw(): void {
     mark();
-    if (!summary) return;
-    const nothing = summary.turns === 0;
-    frame.showEmpty(nothing ? emptyOf(prefs, summary) : undefined);
-    if (nothing) return;
-    frame.draw(usageFigures(summary, prefs.tab));
-    part.draw(summary);
+    drawSummary(frame, part, prefs, summary);
   }
 
   function load(): void {
-    if (!visible) return;
+    if (!visible || prefs.tab === 'limits') return;
     soon.ran();
     stale = false;
     const asked = loads.ask();
@@ -259,23 +291,27 @@ export function createUsageView(options: UsageViewOptions): UsageView {
   function showRange(next: UsageRange): void {
     prefs.range = next;
     mark();
+    limits.sync(visible && prefs.tab === 'limits', next);
     load();
   }
 
-  function showTab(next: UsageTab): void {
+  function showTab(next: ViewTab): void {
     prefs.tab = next;
     draw();
+    limits.sync(visible && next === 'limits', prefs.range);
+    if (stale || !answers(summary, prefs)) load();
   }
 
   followUsage(api, {
     spent: refreshSoon,
+    limitsChanged: () => limits.changed(),
     pricesChanged() {
       refreshSoon();
       if (visible) loadPrices();
     },
   });
 
-  mark();
+  draw();
   frame.showStatus('loading');
 
   return {
@@ -287,18 +323,16 @@ export function createUsageView(options: UsageViewOptions): UsageView {
       root.hidden = false;
       frame.title.focus();
       loadPrices();
+      limits.sync(prefs.tab === 'limits', prefs.range);
       if (stale || !answers(summary, prefs)) load();
-      clearInterval(tick);
-      // A new hour or day moves every bar.
-      tick = setInterval(() => {
-        if (ended(summary, now())) refreshSoon();
-      }, TICK_MS);
+      ticks.start();
     },
     hide() {
       visible = false;
       root.hidden = true;
-      clearInterval(tick);
+      ticks.stop();
       soon.cancel();
+      limits.sync(false, prefs.range);
       loads.drop();
       loadPrices.drop();
       // Whatever was spent meanwhile shows at the next open.

@@ -1,7 +1,9 @@
-import { connectionName } from '@ariadne/contracts';
+import { connectionName, type ConnectionId } from '@ariadne/contracts';
 import { ConnectionNameStore } from '../ai/connections.ts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
+import { codexAccess, type CodexAccess } from '../codex/codex.ts';
 import { WebFetcher } from '../web-fetch.ts';
+import { CodexLimitReader } from './codex-limits.ts';
 import { OutsideImport } from './outside/importer.ts';
 import type { LogRoot } from './outside/protocol.ts';
 import { logRoots } from './outside/roots.ts';
@@ -22,6 +24,8 @@ export interface UsageFeatureOptions {
   web?: Pick<WebFetcher, 'get'>;
   /** The sign-in folders whose logs are read; tests use folders of their own. */
   logRoots?: () => LogRoot[];
+  /** The Codex whose accounts' limits are read; tests pass a stand-in. */
+  codex?: Pick<CodexAccess, 'path' | 'spawn' | 'env'>;
 }
 
 /**
@@ -37,6 +41,7 @@ export function usageFeature(
   {
     web = new WebFetcher({ userAgent: USER_AGENT }),
     logRoots: roots = () => logRoots(workspace.connections.list()),
+    codex = codexAccess(),
   }: UsageFeatureOptions = {},
 ): HostFeature<
   | 'usage.totals'
@@ -45,6 +50,8 @@ export function usageFeature(
   | 'usage.refreshPrices'
   | 'usage.outside'
   | 'usage.setOutside'
+  | 'usage.limits'
+  | 'usage.runLimit'
 > {
   const { usage } = workspace;
   const outside = new OutsideImport({
@@ -63,6 +70,26 @@ export function usageFeature(
     everyMs: READ_EVERY_MS,
   });
   const connectionNames = new ConnectionNameStore(db);
+  // Accounts as the user named their connections in Settings › AI.
+  const accountName = () => {
+    const setup = {
+      names: connectionNames.names(),
+      added: workspace.connections.list(),
+    };
+    return (id: ConnectionId) => connectionName(setup, id);
+  };
+  const codexLimits = new CodexLimitReader({
+    codex,
+    connections: workspace.connections,
+    limits: usage.limits,
+  });
+  const stopLimits = usage.limits.onChange((at) =>
+    clients.broadcast({
+      type: 'event',
+      event: 'usage.limitsChanged',
+      data: { at },
+    }),
+  );
   const updater = new PriceUpdater({ table: usage.prices, web });
   const stopTotals = usage.onChange((subject, totals) =>
     clients.broadcast({
@@ -88,20 +115,22 @@ export function usageFeature(
   return {
     handlers: {
       'usage.totals': (subject) => usage.totals(subject),
-      'usage.summary': (params) => {
-        // Accounts as the user named their connections in Settings › AI.
-        const setup = {
-          names: connectionNames.names(),
-          added: workspace.connections.list(),
-        };
-        return usage.summary({ ...params, outside: outside.on }, (id) =>
-          connectionName(setup, id),
-        );
-      },
+      'usage.summary': (params) =>
+        usage.summary({ ...params, outside: outside.on }, accountName()),
       'usage.prices': () => usage.prices.status(),
       'usage.refreshPrices': () => updater.refresh(),
       'usage.outside': () => outside.status(),
       'usage.setOutside': ({ on }) => outside.setOn(on),
+      'usage.limits': ({ range }) => {
+        // Codex reports its windows only while it works: ask it now.
+        void codexLimits.refresh();
+        return usage.limits.limits({
+          range,
+          names: accountName(),
+          outside: outside.on,
+        });
+      },
+      'usage.runLimit': ({ id }) => usage.limits.runLimit(id),
     },
     close: async () => {
       stopReads();
@@ -110,7 +139,8 @@ export function usageFeature(
       stopTotals();
       stopSpent();
       stopPrices();
-      await updater.close();
+      stopLimits();
+      await Promise.all([updater.close(), codexLimits.close()]);
     },
   };
 }

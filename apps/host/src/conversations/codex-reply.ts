@@ -17,6 +17,11 @@ import { serveReplyTools, type ReplyEndpoint } from './reply-endpoint.ts';
 import { openReplyTools, type ReplyTools } from './reply-tools.ts';
 import { MAX_REPLY_CHARS, type Reply, type ReplyUsage } from './reply.ts';
 import { modelName } from '../usage/counts.ts';
+import {
+  codexLimits,
+  MAX_REPORTS,
+  type LimitReport,
+} from '../usage/limit-reports.ts';
 import { codexUsage } from '../usage/reports.ts';
 import type { ToolCall } from './tools.ts';
 import type { Picture } from './attachments.ts';
@@ -107,6 +112,8 @@ class CodexTurn {
   #wrote = false;
   #error: string | undefined;
   #usage: ReplyUsage | undefined;
+  /** The plan's usage windows Codex reported while it answered. */
+  readonly #limits: LimitReport[] = [];
   /** The model the thread says it uses. */
   #model: string | null = null;
   /** Set once the turn ended: Codex exiting after that is no failure. */
@@ -253,6 +260,10 @@ class CodexTurn {
           this.#usage = { ...batch, sessionId: data['threadId'] };
         break;
       }
+      case 'account/rateLimits/updated':
+        this.#limits.push(...codexLimits(data));
+        this.#limits.splice(0, this.#limits.length - MAX_REPORTS);
+        break;
       case 'error':
         // Codex retries some errors itself (reconnecting); only the last counts.
         if (data['willRetry'] !== true) {
@@ -298,6 +309,7 @@ class CodexTurn {
       text,
       reads: this.#tools.reads(),
       usage: this.#usage,
+      limits: this.#limits,
       error: aborted
         ? undefined
         : (this.#error ??

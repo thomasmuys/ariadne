@@ -18,11 +18,15 @@ import { usd } from '../usage/usage-text.ts';
 
 /** What the view counts in: dollars at API prices, or tokens. */
 export type UsageTab = 'cost' | 'tokens';
-export const USAGE_TABS: readonly UsageTab[] = ['cost', 'tokens'];
 
-export const TAB_LABELS: Record<UsageTab, string> = {
+/** The view's tabs: counting in cost or tokens, or the plans' limits. */
+export type ViewTab = UsageTab | 'limits';
+export const VIEW_TABS: readonly ViewTab[] = ['cost', 'tokens', 'limits'];
+
+export const TAB_LABELS: Record<ViewTab, string> = {
   cost: 'Cost',
   tokens: 'Tokens',
+  limits: 'Limits',
 };
 
 export const RANGE_LABELS: Record<UsageRange, string> = {

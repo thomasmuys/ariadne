@@ -16,6 +16,7 @@ import {
 } from '../../claude-code/claude-models.ts';
 import { InputQueue } from '../../claude-code/input-queue.ts';
 import { ClaudeTurnUsage } from '../../usage/claude-turn.ts';
+import { claudeLimit } from '../../usage/limit-reports.ts';
 import { claudeUsage } from '../../usage/reports.ts';
 import {
   assistantEvents,
@@ -201,6 +202,9 @@ class ClaudeProcess implements HarnessProcess {
       this.#sink.append(toolResultEvents(message));
     } else if (message.type === 'result') {
       this.#onResult(message);
+    } else if (message.type === 'rate_limit_event') {
+      const limit = claudeLimit(message.rate_limit_info);
+      if (limit) this.#sink.limits?.([limit]);
     }
   }
 

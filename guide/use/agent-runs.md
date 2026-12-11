@@ -33,6 +33,8 @@ While it works, the run streams its messages and tool calls. When it asks permis
 
 Under its title, the run's header shows how many tokens it has taken so far and what they would have cost at API prices, such as **1.3M tokens · $4.20**; point at it to see the tokens by type (input, cache read, cache write and output, with the part spent thinking) and how much reading the cache saved. The line grows as each turn ends, and for Claude Code also while a long turn works; a turn you stop still counts what it spent. It stays with the run. Runs are on your subscription, so nothing is billed per run; the cost shows what the work is worth. A model the price list doesn't know shows **Unpriced**, and a model on your own computer shows **Local**: neither is ever counted as $0. Prices come from a public price list that Ariadne keeps up to date by itself; see [Usage](/settings/ai#usage) in Settings. Gemini CLI, Antigravity CLI and Copilot CLI count tokens only where they report them; a turn they did not report says **not counted**.
 
+A run that your Claude or ChatGPT plan's usage limit stopped says which limit under the tokens, and when it resets, such as **Usage limit reached: Five hours. Resets today 18:30; reply then to continue.** Reply once it has reset to go on where it stopped. The [Usage](/use/usage#limits) view's **Limits** tab shows every account's windows.
+
 ![A run's header: 1.3M tokens, $0.66 at API prices, and what the cache saved](/shots/run-cost.png)
 
 A run opens at its latest messages, however long it is. Scroll up to read what came before: older messages load as you go. A tool call you opened stays open while you scroll.

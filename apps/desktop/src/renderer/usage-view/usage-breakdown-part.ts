@@ -81,9 +81,9 @@ export function createBreakdownPart(options: BreakdownPartOptions) {
   function copyCsv(): void {
     const summary = options.shown();
     if (!summary) return;
-    const lines = breakdownLines(summary, prefs.tab);
+    const lines = breakdownLines(summary, prefs.countIn);
     const rows = `${lines.length} ${lines.length === 1 ? 'row' : 'rows'}`;
-    options.api.copyText(breakdownCsv(summary, lines, prefs.tab)).then(
+    options.api.copyText(breakdownCsv(summary, lines, prefs.countIn)).then(
       () => options.showNotice(`Copied ${rows} as CSV`),
       (error: unknown) =>
         options.showNotice(`Could not copy: ${errorText(error)}`),
@@ -116,7 +116,7 @@ export function createBreakdownPart(options: BreakdownPartOptions) {
     },
     draw(summary: UsageSummary): void {
       table.draw(
-        breakdownLines(summary, prefs.tab),
+        breakdownLines(summary, prefs.countIn),
         columnHeading(summary.breakdown.by, summary.range === '24h'),
       );
     },

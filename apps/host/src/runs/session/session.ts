@@ -19,6 +19,7 @@ import {
   thrownText,
 } from '../records/text.ts';
 import type { Runs } from '../tracker.ts';
+import type { LimitReport } from '../../usage/limit-reports.ts';
 import type { UsageBatch } from '../../usage/reports.ts';
 import type { UsageStore } from '../../usage/store.ts';
 
@@ -425,6 +426,8 @@ export class Sessions {
           console.error("[runs] could not show a run's usage", error);
         }
       },
+      // A limit reached after the run ended still counts, but stopped nothing.
+      limits: (reports) => this.#recordLimits(live, reports, !gone()),
       // Harnesses pass on what the agent said: keep it to a size worth storing.
       error: (text) => {
         live.error = cap(text, MAX_ERROR_CHARS);
@@ -472,6 +475,23 @@ export class Sessions {
       });
     } catch (error) {
       console.error("[runs] could not record a run's usage", error);
+    }
+  }
+
+  #recordLimits(live: Live, reports: LimitReport[], working: boolean): void {
+    const { row } = live;
+    if (row.harness !== 'claude' && row.harness !== 'codex') return;
+    try {
+      this.#usage?.limits.report(
+        {
+          tool: row.harness,
+          account: row.connection ?? row.harness,
+          runId: working ? row.id : null,
+        },
+        reports,
+      );
+    } catch (error) {
+      console.error("[runs] could not record a run's limits", error);
     }
   }
 

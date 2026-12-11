@@ -1,6 +1,6 @@
 # Usage
 
-**Usage** in the sidebar, under Agent runs, shows how much AI work you did and what it would have cost at API prices: in total, per tool and per day. Your subscriptions bill nothing per token, so this is what the work is worth, not what you paid.
+**Usage** in the sidebar, under Agent runs, shows how much AI work you did and what it would have cost at API prices: in total, per tool and per day. Your subscriptions bill nothing per token, so this is what the work is worth, not what you paid. Its **Limits** tab shows how close each subscription is to its limits.
 
 ![Usage over the last 30 days, at API prices, with a row per tool and a daily chart](/shots/usage.png)
 
@@ -9,7 +9,7 @@ From anywhere, press **Ctrl+K**, type **usage** and choose **Open Usage**, or **
 ## What it shows
 
 - **The range** at the top right: the last **24 hours**, **7 days**, **30 days** or **90 days**. It opens on 30 days.
-- **Cost** or **Tokens** beside it: whether the big number, the tools and the chart count in dollars at API prices or in tokens.
+- **Cost** or **Tokens** beside it: whether the big number, the tools and the chart count in dollars at API prices or in tokens. **Limits** shows your plans' limits instead (see [Limits](#limits)).
 - **The big number**: the total for the range, with the tokens (or the cost) and how many sessions spent them. A session is an agent run, a chat, or a session of the tool's own.
 - **A row per tool** (Claude Code, Codex, Gemini CLI, Antigravity CLI, Copilot CLI, a local model): its sessions, its cost or tokens, and its share of the whole, with a bar.
 - **The chart**: a bar per day (per hour for the last 24 hours), split by tool, each in its colour. Point at a bar to see each tool's part and the total.
@@ -49,7 +49,24 @@ The line under the header says where the prices come from and when they were upd
 
 A model the list has no price for counts its tokens but no cost: when none had a price, the cost reads **Unpriced**, and a line under the tools says how many tokens were left out. A model on your own computer reads **Local** and costs nothing.
 
+## Limits
+
+**Limits**, beside **Cost** and **Tokens**, shows how much of each plan's usage windows your Claude and Codex accounts have used, as the tools themselves report it. Ariadne reads no passwords or sign-in tokens for this.
+
+![The Limits tab, with a card per account and the limits reached in the last 30 days](/shots/usage-limits.png)
+
+- **A card per account**: the tool, the account as named in [Settings › AI](/settings/ai) and its plan where the tool says it, and when the tool last reported (**as of 16:58**). Each window has a bar, how much of it is used and when it starts over: Claude's **Five hours**, **Week** and its weekly limits per model (**Week, Opus**), Codex's **Five hours** and **Week**. A bar at 80% or more turns amber, and a limit you reached turns red. Once a window has reset, its bar empties and reads **Reset today 18:30** until the tool reports again.
+- Claude Code reports its windows with every agent run, chat and Ask AI answer. Codex reports them while it works, and Ariadne asks it again each time you open the tab, at most once a minute per account. An account that spent tokens lately but hasn't reported yet says so. If Codex can't be asked (it isn't signed in with ChatGPT, say), its card says why.
+- **Gemini CLI, Antigravity CLI and Copilot CLI** don't report limits: one card says so, with what they used over the last five hours and the last 7 days.
+- **Limits reached** lists each time a limit was reached in the range (the range at the top applies here too): the account, the window, when, how long until it reset (**Until today 18:30** while it lasts), and how many agent runs it stopped.
+
+The values are kept, so they show after a restart too, with how old they are. **Ctrl+K** › **Show usage limits** opens the tab from anywhere.
+
+An agent run a limit stopped says so in its header: **Usage limit reached: Five hours. Resets today 18:30; reply then to continue.**
+
 ## With the keyboard
+
+On the Limits tab, each bar reads to a screen reader as its window, how much is used and when it resets.
 
 Tab to the chart and press **←** or **→** to read each bar, **Home** or **End** for the first or the last, and **Esc** to let go. Screen readers also get the chart's numbers as a table.
 
