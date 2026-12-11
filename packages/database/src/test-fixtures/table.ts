@@ -66,6 +66,12 @@ export const P = {
 
 const properties = Object.values(P);
 
+/**
+ * Noon on December `day` on this computer, as an ISO time: rows' times are
+ * read as local days, so the worked days hold in any time zone.
+ */
+const localNoon = (day: number) => new Date(2026, 11, day, 12).toISOString();
+
 function row(
   n: number,
   title: string,
@@ -76,8 +82,8 @@ function row(
     id: `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
     title,
     values: { [P.id.id]: n, ...values },
-    createdAt: `2026-12-0${n}T12:00:00.000Z`,
-    updatedAt: `2026-12-1${n}T12:00:00.000Z`,
+    createdAt: localNoon(n),
+    updatedAt: localNoon(10 + n),
     createdBy: 'user',
     editedBy: 'user',
     ...extra,

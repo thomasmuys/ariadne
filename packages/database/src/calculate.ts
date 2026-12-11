@@ -50,6 +50,8 @@ export function calculationsFor(type: PropertyType): readonly Calculation[] {
   const counts = isSetByAriadne(type)
     ? COUNTS.filter((c) => c === 'count' || c === 'unique')
     : COUNTS;
+  // An ID is a row's number: its least and greatest mean something, its sum not.
+  if (type === 'id') return [...counts, 'min', 'max'];
   if (kind === 'number') return [...counts, ...NUMBERS];
   if (kind === 'date') return [...counts, 'min', 'max', 'range'];
   return counts;
@@ -78,12 +80,19 @@ function percent(
   return { value, text };
 }
 
-/** A key for each distinct value; a multi-select counts each option. */
+/**
+ * How many distinct values there are, words in any case as filters read
+ * them; a multi-select counts each option.
+ */
 function uniqueCount(values: PropertyValue[]): number {
   const seen = new Set<string>();
   for (const value of values) {
     for (const one of Array.isArray(value) ? value : [value]) {
-      seen.add(JSON.stringify(one));
+      seen.add(
+        typeof one === 'string'
+          ? one.trim().toLocaleLowerCase()
+          : JSON.stringify(one),
+      );
     }
   }
   return seen.size;

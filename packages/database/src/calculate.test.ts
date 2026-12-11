@@ -1,10 +1,10 @@
 import type { Calculation } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import { calculate, calculationsFor } from './calculate.ts';
-import { fieldOf, type Field } from './fields.ts';
-import { BOOK_LIST, BOOKS, P, TABLE } from './test-fixtures/table.ts';
+import type { Field } from './fields.ts';
+import { BOOK_LIST, BOOKS, P } from './test-fixtures/table.ts';
 
-const title = fieldOf(TABLE.properties, 'title') as Field;
+const title: Field = { id: 'title', name: 'Title', type: 'text', options: {} };
 
 /** What `calculation` of `field` over all four books reads, in English. */
 const text = (field: Field, calculation: Calculation, rows = BOOK_LIST) =>
@@ -30,6 +30,10 @@ describe('calculations', () => {
     // Gift, long; French, long: three options.
     expect(text(P.tags, 'unique')).toBe('3');
     expect(text(P.createdBy, 'unique')).toBe('2');
+    // Words in any case, as filters read them: Dune and dune are one.
+    expect(
+      text(title, 'unique', [BOOKS.dune, { ...BOOKS.odes, title: ' dune' }]),
+    ).toBe('1');
   });
 
   it('totals numbers as their property shows them', () => {
@@ -43,6 +47,7 @@ describe('calculations', () => {
     expect(text(P.price, 'median')).toBe('€10.00');
     // An ID reads plain, without its prefix.
     expect(text(P.id, 'max')).toBe('4');
+    expect(text(P.id, 'sum')).toBe('');
     expect(calculate(BOOK_LIST, P.pages, 'sum').value).toBe(1700);
   });
 

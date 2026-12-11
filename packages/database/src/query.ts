@@ -39,7 +39,12 @@ function searchTest(
   return (row) => {
     const text = [
       row.title,
-      ...properties.map((p) => propertyValueText(p, row.values[p.id])),
+      ...properties.map((p) => {
+        const value = row.values[p.id];
+        // A number is found as written (1,200) and as typed (1200).
+        const plain = typeof value === 'number' ? ` ${value}` : '';
+        return propertyValueText(p, value) + plain;
+      }),
     ]
       .join('\n')
       .toLocaleLowerCase();

@@ -52,7 +52,7 @@ _Avoid_: Saved search, filter
 **Filter**: Conditions a view keeps rows by, each a property, an
 **operator** (is, contains, before…) and a value, joined with **and** or
 **or**, with **groups** of conditions inside, two levels deep.
-_Avoid_: Rule, query
+_Avoid_: Rule
 
 **Calculation**: What a column's footer totals over the rows a view shows:
 count, empty, filled, unique, sum, average, median, min, max, range, checked

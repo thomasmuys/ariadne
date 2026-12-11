@@ -71,7 +71,7 @@ const CASES: [string, string, FilterValue | undefined, string[]][] = [
   [P.read.id, 'is_within', 'next_week', []],
   [P.read.id, 'is_empty', undefined, ['odes', '  ']],
   [P.read.id, 'is_not_empty', undefined, ['Dune', 'Essais']],
-  // Made on the 1st to the 4th at noon UTC, changed on the 11th to 14th.
+  // Made on the 1st to the 4th at local noon, changed on the 11th to 14th.
   [P.created.id, 'is', '2026-12-02', ['Essais']],
   [P.created.id, 'before', '2026-12-03', ['Dune', 'Essais']],
   [P.edited.id, 'on_or_after', 'tomorrow', ['Essais', 'odes', '  ']],
@@ -356,6 +356,7 @@ describe('search', () => {
     expect(found('poems')).toEqual(['odes']);
     expect(found('BK-3')).toEqual(['odes']);
     expect(found('1,200')).toEqual(['Essais']);
+    expect(found('1200')).toEqual(['Essais']);
     expect(found('dune montaigne')).toEqual([]);
     expect(found('   ')).toHaveLength(4);
   });

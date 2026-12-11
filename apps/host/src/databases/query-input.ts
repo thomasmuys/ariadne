@@ -4,6 +4,7 @@ import {
   FilterOperator,
   FilterValue,
   hasChoices,
+  parseNumber,
   MAX_FILTER_ITEMS,
   MAX_SORTS,
   TITLE_FIELD,
@@ -20,7 +21,7 @@ import {
 } from '@ariadne/database';
 import { z } from 'zod';
 import { PageError } from '../page-rows.ts';
-import { findProperty } from './row-input.ts';
+import { choiceNamed, findProperty, tickFrom } from './row-input.ts';
 
 /*
  * query_database's input (#995): the filter tree, sorts and calculations a
@@ -90,40 +91,35 @@ function propertyId(properties: readonly Property[], ref: string): string {
     : findProperty(properties, ref).id;
 }
 
-/** An option's id from its name or id; the words as given if none. */
-function choiceValue(property: Property, value: string): string {
-  const given = value.trim().toLocaleLowerCase();
-  const choice = (property.options.choices ?? []).find(
-    (c) => c.id === value || c.name.toLocaleLowerCase() === given,
-  );
-  return choice?.id ?? value;
-}
-
 /** A number from its words; an ID may come with its prefix, as BK-12. */
 function numberValue(property: Property, value: string): FilterValue {
-  const digits =
-    property.type === 'id' ? /\d+$/.exec(value.trim())?.[0] : value.trim();
-  const number = Number(digits);
-  return digits && Number.isFinite(number) ? number : value;
+  const words =
+    property.type === 'id' ? (/\d+$/.exec(value.trim())?.[0] ?? '') : value;
+  return parseNumber(words) ?? value;
 }
 
-/** A value as the agent gave it, as the property's filters compare it. */
+/**
+ * A value as the agent gave it, as the property's filters compare it: an
+ * option by its name, a number or tick from words as rows take them.
+ * Words that fit none stay as given, for the rules to refuse.
+ */
 function valueFor(
   property: Property | undefined,
   value: FilterValue,
 ): FilterValue {
   if (!property || typeof value !== 'string') return value;
-  if (hasChoices(property.type)) return choiceValue(property, value);
-  const given = value.trim().toLocaleLowerCase();
+  if (hasChoices(property.type)) {
+    return choiceNamed(property, value.trim())?.id ?? value;
+  }
   switch (property.type) {
     case 'number':
     case 'id':
       return numberValue(property, value);
     case 'checkbox':
-      return given === 'true' ? true : given === 'false' ? false : value;
+      return value.trim() === '' ? value : (tickFrom(value) ?? value);
     case 'createdBy':
     case 'editedBy':
-      return AUTHORS[given] ?? value;
+      return AUTHORS[value.trim().toLocaleLowerCase()] ?? value;
     default:
       return value;
   }
@@ -183,9 +179,9 @@ export function totalsText(
   asked: NonNullable<QueryInput['calculate']>,
 ): string {
   return asked
-    .map(({ property: ref, calculation }) => {
+    .flatMap(({ property: ref, calculation }) => {
       const field = fieldOf(properties, propertyId(properties, ref));
-      if (!field) return '';
+      if (!field) return [];
       const name = calculation.replaceAll('_', ' ');
       if (!calculationsFor(field.type).includes(calculation)) {
         throw new PageError(

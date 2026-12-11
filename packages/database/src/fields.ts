@@ -37,7 +37,7 @@ export function valueOf(
   row: DatabaseRow,
   field: Field,
 ): PropertyValue | undefined {
-  if (field === TITLE) return row.title.trim() || undefined;
+  if (field.id === TITLE_FIELD) return row.title.trim() || undefined;
   switch (field.type) {
     case 'createdTime':
       return row.createdAt;

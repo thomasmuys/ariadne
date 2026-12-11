@@ -110,8 +110,13 @@ export function readRows(
 ): DatabaseRow[] {
   return db.transaction((tx) => {
     checkDatabase(tx, id);
-    // New rows get their ID here as they do in a whole read.
-    giveIds(tx, id);
-    return liveRows(tx, id, ids);
+    // A new row gets its ID here as it does in a whole read, but the whole
+    // database is read only when one of these rows lacks it.
+    const rows = liveRows(tx, id, ids);
+    const numbered = propertiesOf(tx, id).filter((p) => p.type === 'id');
+    const lacking = rows.some((row) =>
+      numbered.some((p) => row.values[p.id] === undefined),
+    );
+    return lacking && giveIds(tx, id) ? liveRows(tx, id, ids) : rows;
   });
 }
