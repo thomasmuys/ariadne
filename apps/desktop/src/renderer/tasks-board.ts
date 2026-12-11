@@ -5,6 +5,10 @@ import { laneOf, sortLabel } from './task-fields.ts';
 import { dropIndex, groupByStatus, STATUS_LABELS } from './task-moves.ts';
 import { markSelected } from './task-selection/task-selection.ts';
 import {
+  createVirtualList,
+  type VirtualList,
+} from './virtual-list/virtual-list.ts';
+import {
   grouped,
   laneFor,
   scoped,
@@ -24,7 +28,22 @@ export interface TasksBoard {
   endStrayDrag(): void;
   /** Draws the columns, or nothing when another layout shows. */
   render(): void;
+  /** Draws a task's card and scrolls to it; false if the board doesn't show it. */
+  reveal(id: string): boolean;
 }
+
+/** One status column, in a row of its own or of an epic's. */
+interface Column {
+  readonly element: HTMLElement;
+  readonly title: HTMLElement;
+  readonly cards: VirtualList<Task>;
+  /** How many cards it shows, drawn or not. */
+  size: number;
+}
+
+/** A column's key: its row (an epic, `none`, or the plain board's) and status. */
+const columnKey = (status: TaskStatus, lane?: string) =>
+  `${lane ?? ''}/${status}`;
 
 /**
  * The tasks as a board: one column per status, or a row of columns per epic
@@ -171,29 +190,62 @@ export function createTasksBoard(
       (t) => t.kind !== 'epic' && laneOf(tasks, t) === id,
     );
     const all = groupByStatus(members);
-    const columns = shownColumns(context, id);
+    const shown = shownColumns(context, id);
     const row = document.createElement('div');
     row.className = 'task-lane-columns';
     row.append(
-      ...TASK_STATUSES.map((s) =>
-        boardColumn(s, columns[s], all[s].length, id),
-      ),
+      ...TASK_STATUSES.map((s) => fill(s, shown[s], all[s].length, id)),
     );
     section.setAttribute('aria-labelledby', title.id);
     section.append(head, row);
     return section;
   }
 
-  /**
-   * One status column of the board, or of one row of a grouped board. Cards
-   * only move within their row there: the row comes from the epic.
-   */
-  function boardColumn(
+  /** The columns drawn, by `columnKey`; each keeps its cards' heights. */
+  const columns = new Map<string, Column>();
+  /** Columns the last render used; the others are thrown away. */
+  let used = new Set<string>();
+
+  /** Shows `cards` in a status column, made the first time it is needed. */
+  function fill(
     status: TaskStatus,
     cards: Task[],
     total: number,
     lane?: string,
   ): HTMLElement {
+    const key = columnKey(status, lane);
+    let column = columns.get(key);
+    if (!column) {
+      column = boardColumn(status, lane);
+      columns.set(key, column);
+    }
+    used.add(key);
+    column.title.textContent = statusTitle(
+      context,
+      status,
+      cards.length,
+      total,
+    );
+    column.size = cards.length;
+    column.cards.setItems(cards);
+    return column.element;
+  }
+
+  /** Throws away the columns not in `keep`, with their cards. */
+  function prune(keep: ReadonlySet<string>): void {
+    for (const [key, column] of columns) {
+      if (keep.has(key)) continue;
+      column.cards.dispose();
+      columns.delete(key);
+    }
+  }
+
+  /**
+   * One status column of the board, or of one row of a grouped board. Cards
+   * only move within their row there: the row comes from the epic. A long
+   * column draws only the cards in view.
+   */
+  function boardColumn(status: TaskStatus, lane?: string): Column {
     const column = document.createElement('section');
     column.className = 'task-column';
     column.dataset.status = status;
@@ -206,11 +258,30 @@ export function createTasksBoard(
       const task = context.tasks.find((t) => t.id === drag.id);
       return task !== undefined && laneOf(context.tasks, task) === lane;
     };
-    title.textContent = statusTitle(context, status, cards.length, total);
     const list = document.createElement('ul');
     list.setAttribute('aria-labelledby', title.id);
-    list.append(...cards.map(card));
     column.append(title, list);
+    const shown: Column = {
+      element: column,
+      title,
+      size: 0,
+      cards: createVirtualList<Task>({
+        container: list,
+        key: (task) => task.id,
+        // Only some cards are drawn: each tells its place in the column.
+        render: (task, index) => {
+          const item = card(task);
+          item.setAttribute('aria-posinset', String(index + 1));
+          item.setAttribute('aria-setsize', String(shown.size));
+          return item;
+        },
+        spacer: () => document.createElement('li'),
+        // The dragged card stays drawn while the board scrolls under it.
+        keep: () => [drag.id],
+        // A card with a line of fields and a label, in tasks.css.
+        rowHeight: 110,
+      }),
+    };
 
     const marker = document.createElement('li');
     marker.className = 'drop-marker';
@@ -265,7 +336,7 @@ export function createTasksBoard(
       if (context.filters.sort !== 'manual') context.move(id, status);
       else context.move(id, status, at < 0 ? end : at);
     });
-    return column;
+    return shown;
   }
 
   function card(task: Task): HTMLLIElement {
@@ -335,18 +406,32 @@ export function createTasksBoard(
       hint.hidden = !shown;
       board.hidden = !shown;
       board.classList.toggle('grouped', grouped(context));
+      used = new Set();
       if (!shown) {
+        prune(used);
         board.replaceChildren();
         return;
       }
       if (grouped(context)) {
         board.replaceChildren(...lanes().map(lane));
-        return;
+      } else {
+        const all = groupByStatus(scoped(context));
+        const shownHere = shownColumns(context);
+        const parts = TASK_STATUSES.map((s) =>
+          fill(s, shownHere[s], all[s].length),
+        );
+        // Columns already in place stay put, and with them the focus.
+        const same =
+          board.children.length === parts.length &&
+          parts.every((part, at) => board.children[at] === part);
+        if (!same) board.replaceChildren(...parts);
       }
-      const all = groupByStatus(scoped(context));
-      const columns = shownColumns(context);
-      board.replaceChildren(
-        ...TASK_STATUSES.map((s) => boardColumn(s, columns[s], all[s].length)),
+      prune(used);
+    },
+    reveal(id) {
+      if (board.hidden) return false;
+      return [...columns.values()].some(
+        ({ cards }) => cards.reveal(id) !== undefined,
       );
     },
   };

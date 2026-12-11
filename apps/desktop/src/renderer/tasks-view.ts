@@ -478,7 +478,9 @@ export function createTasksView({
     let target = find();
     if (!target) {
       const id = key.slice(0, key.indexOf(':'));
-      if (list.reveal(id) || table.reveal(id)) target = find();
+      if (list.reveal(id) || table.reveal(id) || board.reveal(id)) {
+        target = find();
+      }
     }
     target?.focus();
     return target !== null;

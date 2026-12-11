@@ -43,6 +43,12 @@ main[data-view='chat'] > #empty {
   list-style: none;
 }
 
+/* On the row, not its button: a long list draws only the rows in view and
+   measures each with its margin. */
+.chat-list > li {
+  margin-bottom: 2px;
+}
+
 button.chat-item {
   display: flex;
   flex-direction: column;
@@ -50,7 +56,6 @@ button.chat-item {
   gap: 2px;
   width: 100%;
   height: auto;
-  margin-bottom: 2px;
   padding: 6px 10px;
   text-align: left;
   background: none;

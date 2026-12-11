@@ -119,6 +119,16 @@
   list-style: none;
 }
 
+/* The list of tasks with no date draws only those in view, so it spaces
+   them by a margin, which it measures with each, not the list's gap. */
+.calendar-undated ul {
+  gap: 0;
+}
+
+.calendar-undated .calendar-task {
+  margin-bottom: var(--space-1);
+}
+
 .calendar-day.drop-target,
 .calendar-undated.drop-target {
   outline: 2px solid var(--accent);

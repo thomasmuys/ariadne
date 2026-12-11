@@ -178,6 +178,12 @@ main[data-view='mail'] > #empty {
   list-style: none;
 }
 
+/* On the row, not its button: a long inbox draws only the rows in view and
+   measures each with its margin. */
+.mail-list > li {
+  margin-bottom: 2px;
+}
+
 button.mail-item {
   display: flex;
   flex-direction: column;
@@ -185,7 +191,6 @@ button.mail-item {
   gap: 2px;
   width: 100%;
   height: auto;
-  margin-bottom: 2px;
   padding: 6px 10px;
   text-align: left;
   font-weight: 400;

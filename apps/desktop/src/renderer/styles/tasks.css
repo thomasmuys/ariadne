@@ -220,13 +220,15 @@ button.task-open:focus-visible {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* Cards are spaced by a margin, not the list's gap: a long column draws only
+   the cards in view, and the space it measures for each must include it. */
 .task-card {
+  margin-bottom: 6px;
   border-radius: var(--radius);
   cursor: grab;
 }
@@ -268,7 +270,7 @@ button.task-card-open:focus-visible {
 /* Where a dragged card will land; it takes no room of its own. */
 .drop-marker {
   height: 2px;
-  margin: -4px 0;
+  margin: -4px 0 2px;
   background: var(--accent);
   border-radius: 1px;
 }

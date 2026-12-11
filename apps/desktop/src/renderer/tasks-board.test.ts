@@ -382,3 +382,62 @@ describe('board', () => {
     expect(t.cards('done')).toEqual(['A']);
   });
 });
+
+describe('a long board column', () => {
+  const many = (count: number) =>
+    Array.from({ length: count }, (_, at) => task(`Task ${at}`, 'todo', at));
+  const board = new Map([[LAYOUT_KEY, 'board']]);
+
+  it('draws only the cards near the view', async () => {
+    const t = setup(many(1000), board);
+    await t.view.show();
+    const drawn = t.cards('todo');
+    expect(drawn[0]).toBe('Task 0');
+    expect(drawn.length).toBeGreaterThan(5);
+    expect(drawn.length).toBeLessThan(200);
+    expect(t.root.querySelector('.task-column h2')!.textContent).toBe(
+      'To do (1000)',
+    );
+    const first = t.root.querySelector('li.task-card')!;
+    expect(first.getAttribute('aria-posinset')).toBe('1');
+    expect(first.getAttribute('aria-setsize')).toBe('1000');
+  });
+
+  it('draws the next card when the arrow key goes past the drawn ones', async () => {
+    const tasks = many(1000);
+    const t = setup(tasks, board);
+    await t.view.show();
+    const drawn = t.cards('todo');
+    const last = tasks.find((one) => one.title === drawn.at(-1))!;
+    const next = tasks[tasks.indexOf(last) + 1]!;
+    expect(drawn).not.toContain(next.title);
+    const open = t.root.querySelector<HTMLElement>(
+      `[data-focus-key="${last.id}:open"]`,
+    )!;
+    open.focus();
+    open.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+    );
+    expect(document.activeElement).toBe(
+      t.root.querySelector(`[data-focus-key="${next.id}:open"]`),
+    );
+  });
+
+  it('keeps its columns, and the cards drawn, when a task changes', async () => {
+    const tasks = many(1000);
+    const t = setup(tasks, board);
+    await t.view.show();
+    const column = t.root.querySelector('.task-column[data-status="todo"]');
+    t.root.querySelector<HTMLButtonElement>('[data-layout="list"]')!.click();
+    t.root.querySelector<HTMLButtonElement>('[data-layout="board"]')!.click();
+    expect(t.root.querySelector('.task-column[data-status="todo"]')).not.toBe(
+      column,
+    );
+    const shown = t.root.querySelector('.task-column[data-status="todo"]');
+    await t.view.refresh();
+    expect(t.root.querySelector('.task-column[data-status="todo"]')).toBe(
+      shown,
+    );
+    expect(t.cards('todo')[0]).toBe('Task 0');
+  });
+});

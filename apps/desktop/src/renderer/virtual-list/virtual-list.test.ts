@@ -167,4 +167,11 @@ describe('virtual list', () => {
     // Only the new row in view was built.
     expect(t.built).toHaveLength(46);
   });
+
+  it('stops following the scroll once disposed', () => {
+    const t = setup(1000);
+    t.list.dispose();
+    t.scrollTo(10_000);
+    expect(t.drawn()[0]).toBe('row 0');
+  });
 });
