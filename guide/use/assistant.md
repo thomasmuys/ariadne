@@ -20,7 +20,7 @@ You can also find conversations from anywhere with **Ctrl+K** (type `chat:` to s
 
 ## Save an answer to a page
 
-To keep an answer, press **Save to page** under it. Type to find a page by its title, or type a new name to make a page, then press **Enter** or click it. The page open behind the assistant, and the page you saved to last, come first. The answer goes at the end of the page, under a line **From** with a link back to the conversation. A notice says where it went, with **Undo**, which takes the answer out again (or moves a page it made to the trash). **Esc** closes the list without saving.
+To keep an answer, press **Save to page** under it. Type to find a page by its title, or type a new name to make a page, then press **Enter** or click it. The page open behind the assistant, and the page you saved to last, come first. The answer goes at the end of the page, under a line **From** with a link back to the conversation. A notice says where it went, with **Undo**, which takes the answer out again (or moves a page it made to the trash). **Esc** closes the list without saving. From the keyboard, **Save the last answer to a page** in Ctrl+K opens the same list under the last answer.
 
 ## Ask and change
 

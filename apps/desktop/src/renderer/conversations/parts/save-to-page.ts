@@ -50,6 +50,8 @@ export function createSaveToPage(
 
   let answer: ConversationMessage | undefined;
   let opener: string | undefined;
+  /** The transcript the opener sits in: the view and the panel can both draw an answer. */
+  let scope: ParentNode = document;
   let targets: ClipTarget[] = [];
   let chosen: string | undefined;
   /** The page the last answer went to: offered first next time. */
@@ -71,30 +73,21 @@ export function createSaveToPage(
   function open(target: ConversationMessage, from: HTMLButtonElement): void {
     answer = target;
     opener = from.dataset['focusKey'];
+    scope = from.closest('.chat-transcript') ?? document;
     find.value = '';
     chosen = undefined;
     if (!popover.isConnected) document.body.append(popover);
     popover.hidden = false;
     from.setAttribute('aria-expanded', 'true');
     draw();
-    const box = from.getBoundingClientRect();
-    const width = Math.min(320, window.innerWidth - 16);
-    popover.style.width = `${width}px`;
-    const at = placeMenu(
-      box,
-      { width, height: popover.offsetHeight || 240 },
-      { width: window.innerWidth, height: window.innerHeight },
-    );
-    popover.style.left = `${at.left}px`;
-    popover.style.top = `${at.top}px`;
-    popover.style.maxHeight = `${at.maxHeight}px`;
+    placeBeside(popover, from);
     find.focus();
   }
 
   /** The button that opened it, as the transcript drew it last. */
   const openerButton = () =>
     opener
-      ? document.querySelector<HTMLElement>(
+      ? scope.querySelector<HTMLElement>(
           `[data-focus-key="${CSS.escape(opener)}"]`,
         )
       : null;
@@ -245,7 +238,27 @@ async function saveAnswer(
     });
     return pageId;
   } catch (error) {
+    // A page made for an answer that could not be saved goes again.
+    if (created)
+      void api.call('pages.delete', { id: created.id }).catch(() => {});
     options.onError(error);
     return undefined;
   }
+}
+
+/** Puts the popover under (or over) the button that opened it, inside the window. */
+function placeBeside(popover: HTMLElement, from: HTMLElement): void {
+  const box = from.getBoundingClientRect();
+  const width = Math.min(320, window.innerWidth - 16);
+  popover.style.width = `${width}px`;
+  const at = placeMenu(
+    box,
+    { width, height: popover.offsetHeight || 240 },
+    { width: window.innerWidth, height: window.innerHeight },
+  );
+  Object.assign(popover.style, {
+    left: `${at.left}px`,
+    top: `${at.top}px`,
+    maxHeight: `${at.maxHeight}px`,
+  });
 }

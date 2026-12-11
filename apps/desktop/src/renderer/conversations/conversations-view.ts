@@ -133,7 +133,14 @@ export function createConversationsView({
         pane.loadList(),
         id ? undefined : pane.loadMessages(),
       ]);
-      if (!wasVisible && pane.openId === undefined) pane.composer.input.focus();
+      // Unless the keyboard went elsewhere meanwhile (the search box).
+      const active = document.activeElement;
+      if (
+        !wasVisible &&
+        pane.openId === undefined &&
+        (active === layout.heading || !root.contains(active))
+      )
+        pane.composer.input.focus();
     },
     focusSearch: () => layout.listPane.focusSearch(),
     hide() {

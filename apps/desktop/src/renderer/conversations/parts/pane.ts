@@ -68,6 +68,10 @@ export interface LastAnswer {
   retryLast(): boolean;
   /** Whether the open conversation has a question and is not answering. */
   canChange(): boolean;
+  /** Opens Save to page under the last answer shown; false when there is none. */
+  saveLast(): boolean;
+  /** Whether an answer on screen can be saved to a page. */
+  canSave(): boolean;
 }
 
 /** One conversation on screen and the list it belongs to, kept with the host. */
@@ -134,7 +138,7 @@ export function createConversationPane(
       !current.isNew && connected && stored()?.status !== 'answering',
   });
   const parts = paneParts(options, actions, redraw);
-  const { head, usage, transcript, composer, element } = parts;
+  const { head, usage, transcript, composer, element, saveTo } = parts;
   const choice = createChoice(composer);
   const found = foundMessage(transcript);
 
@@ -176,7 +180,8 @@ export function createConversationPane(
   async function loadMessages(): Promise<void> {
     if (current.isNew) return;
     const asked = messageLoads.ask();
-    if (await fetchMessages(api, current, asked)) found.after(render);
+    if (await fetchMessages(api, current, asked))
+      found.after(render, current.messages());
   }
 
   function select(id: string, messageId?: number): void {
@@ -224,10 +229,7 @@ export function createConversationPane(
     render,
     loadList,
     loadMessages,
-    leave: () => {
-      messageLoads.drop();
-      parts.saveTo?.close();
-    },
+    leave: () => void (messageLoads.drop(), saveTo?.close()),
     setConnected(value) {
       connected = value;
       redraw();
@@ -239,7 +241,7 @@ export function createConversationPane(
       await Promise.all([loadList(), loadMessages()]);
     },
     openMemory: () => actions.openMemory(),
-    ...lastAnswerOf(actions),
+    ...lastAnswerOf(actions, parts.transcript.element),
     useDefault: (ai) => {
       composer.rename();
       choice.useDefault(ai, current.id, stored());
@@ -247,10 +249,27 @@ export function createConversationPane(
   };
 }
 
-const lastAnswerOf = ({ editLast, retryLast, canChange }: LastAnswer) => ({
+/** Save to page under the last answer the transcript shows. */
+const lastSaveButton = (transcript: HTMLElement) =>
+  [
+    ...transcript.querySelectorAll<HTMLButtonElement>(
+      '[data-focus-key^="save-"]',
+    ),
+  ].at(-1);
+
+const lastAnswerOf = (
+  { editLast, retryLast, canChange }: ReturnType<typeof paneActions>,
+  transcript: HTMLElement,
+): LastAnswer => ({
   editLast,
   retryLast,
   canChange,
+  saveLast() {
+    const last = lastSaveButton(transcript);
+    last?.click();
+    return last !== undefined;
+  },
+  canSave: () => lastSaveButton(transcript) !== undefined,
 });
 
 /**
@@ -269,10 +288,13 @@ function foundMessage(transcript: Pick<Transcript, 'reveal'>) {
       show();
     },
     show,
-    /** Draws the messages just loaded: one gone since the search is not looked for again. */
-    after(draw: () => void) {
+    /**
+     * Draws the messages just loaded. One gone since the search is not
+     * looked for again; one a held redraw left out shows at the next.
+     */
+    after(draw: () => void, loaded: readonly { id: number }[]) {
       draw();
-      wanted = undefined;
+      if (!loaded.some((message) => message.id === wanted)) wanted = undefined;
     },
   };
 }

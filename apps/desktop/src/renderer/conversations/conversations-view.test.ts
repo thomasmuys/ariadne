@@ -726,6 +726,18 @@ describe('the Assistant view', () => {
       'Save to page',
     );
     expect(texts(root, '.chat-question button')).not.toContain('Save to page');
+    expect(view.answers.canSave()).toBe(true);
+    expect(view.answers.saveLast()).toBe(true);
+    expect(document.activeElement?.closest('.chat-save-page')).not.toBeNull();
+  });
+
+  it('leaves the keyboard in the search box when asked to search as it opens', async () => {
+    const { root, view } = setup([conversation()], []);
+    const showing = view.show();
+    view.focusSearch();
+    await showing;
+    await flush();
+    expect(document.activeElement).toBe(root.querySelector('.chat-find'));
   });
 });
 

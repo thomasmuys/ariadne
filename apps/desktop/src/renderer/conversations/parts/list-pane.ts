@@ -18,6 +18,8 @@ export interface ListPane {
   focusSearch(): void;
   /** The list went off screen: a search on its way is for nobody now. */
   leave(): void;
+  /** Searches again for words whose answer `leave` dropped. */
+  resume(): void;
 }
 
 /**
@@ -40,26 +42,7 @@ export function createListPane({
   select(id: string, messageId?: number): void;
 }): ListPane {
   const search = createListSearch({ api, open: visible, found: () => draw() });
-  const box = searchBox();
-  const status = el('p', { className: 'chat-list-status' });
-  status.setAttribute('role', 'status');
-  const found = el('ul', { className: 'chat-list chat-found' });
-  found.setAttribute('aria-label', 'Conversations found');
-  const list = el('ul', { className: 'chat-list' });
-  const empty = el('p', {
-    className: 'chat-list-empty',
-    textContent: 'Conversations you start are kept here.',
-  });
-  const element = el(
-    'nav',
-    { className: 'chat-side' },
-    el('div', { className: 'chat-find-bar' }, box),
-    status,
-    found,
-    list,
-    empty,
-  );
-  element.setAttribute('aria-label', 'Conversations');
+  const { box, status, found, list, empty, element } = listDom();
   let last: { list: Conversation[]; openId: string | undefined } = {
     list: [],
     openId: undefined,
@@ -154,7 +137,14 @@ export function createListPane({
       box.focus();
       box.select();
     },
-    leave: () => search.cancel(),
+    leave() {
+      search.cancel();
+      // The answer it dropped is asked again when the list shows next.
+      if (search.state.kind !== 'off') searched = 'left';
+    },
+    resume() {
+      if (search.state.kind !== 'off') search.refresh();
+    },
   };
 }
 
@@ -240,4 +230,29 @@ function listenToBox(
       on.openFirst();
     }
   });
+}
+
+/** The search box, what it found, the list and its empty note. */
+function listDom() {
+  const box = searchBox();
+  const status = el('p', { className: 'chat-list-status' });
+  status.setAttribute('role', 'status');
+  const found = el('ul', { className: 'chat-list chat-found' });
+  found.setAttribute('aria-label', 'Conversations found');
+  const list = el('ul', { className: 'chat-list' });
+  const empty = el('p', {
+    className: 'chat-list-empty',
+    textContent: 'Conversations you start are kept here.',
+  });
+  const element = el(
+    'nav',
+    { className: 'chat-side' },
+    el('div', { className: 'chat-find-bar' }, box),
+    status,
+    found,
+    list,
+    empty,
+  );
+  element.setAttribute('aria-label', 'Conversations');
+  return { box, status, found, list, empty, element };
 }

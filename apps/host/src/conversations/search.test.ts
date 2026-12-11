@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { typicalMs } from '../../../../test-fixtures/timing.ts';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { migrationsBefore } from '../test-migrations.ts';
 import { ConversationSearch, readable } from './search.ts';
@@ -78,9 +79,18 @@ describe('ConversationSearch', () => {
     expect(search.search({ query: '', limit: 5 })[0]?.messageId).toBeNull();
   });
 
-  it('forgets a deleted message', () => {
+  it('forgets a deleted message and follows a changed one', () => {
     conversation(A, 'Rope', '2026-12-01T10:00:00.000Z');
     const id = message(A, 'A bowline knot holds a loop.');
+    // Nothing edits a message in place yet; if anything does, search follows.
+    database.db.$client
+      .prepare('UPDATE conversation_messages SET text = ? WHERE id = ?')
+      .run('A clove hitch grips a post.', id);
+    expect(ids('bowline')).toEqual([]);
+    expect(ids('clove')).toEqual([A]);
+    database.db.$client
+      .prepare('UPDATE conversation_messages SET text = ? WHERE id = ?')
+      .run('A bowline knot holds a loop.', id);
     database.db.$client
       .prepare('DELETE FROM conversation_messages WHERE id = ?')
       .run(id);
@@ -108,6 +118,32 @@ describe('ConversationSearch', () => {
       .prepare('DELETE FROM conversations WHERE id = ?')
       .run(A);
     expect(ids('looms')).toEqual([]);
+  });
+});
+
+describe('ConversationSearch at scale', () => {
+  it('searches 20,000 messages in 2,000 conversations quickly', () => {
+    const sqlite = database.db.$client;
+    const words = ['rope', 'lantern', 'harness', 'bowline', 'camp', 'river'];
+    sqlite.transaction(() => {
+      for (let c = 0; c < 2000; c++) {
+        const id = `00000000-0000-4000-8000-${String(c).padStart(12, '0')}`;
+        conversation(id, `Plan ${String(c)}`, '2026-12-01T10:00:00.000Z');
+        for (let m = 0; m < 10; m++)
+          message(
+            id,
+            `Take the ${words[(c + m) % words.length] ?? ''} along, number ${String(m)}.`,
+          );
+      }
+    })();
+    const slowest = Math.max(
+      ...['rope', 'lantern camp', 'bow', 'plan 19'].map((query) =>
+        typicalMs(() => {
+          expect(search.search({ query, limit: 50 }).length).toBe(50);
+        }),
+      ),
+    );
+    expect(slowest).toBeLessThan(100);
   });
 });
 

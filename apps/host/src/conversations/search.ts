@@ -29,6 +29,12 @@ const MESSAGE_MATCH = `SELECT s.conversation_id FROM conversation_message_search
   JOIN conversation_messages m ON m.id = s.rowid
   WHERE conversation_message_search MATCH ? AND m.hidden = 0`;
 
+interface MatchRow {
+  conversationId: string;
+  messageId: number;
+  rank: number;
+}
+
 type HitRow = Omit<ConversationSearchHit, 'snippet' | 'messageId'>;
 
 /**
@@ -41,9 +47,31 @@ type HitRow = Omit<ConversationSearchHit, 'snippet' | 'messageId'>;
  */
 export class ConversationSearch {
   readonly #db: WorkspaceDb;
+  /** Every shown message of the hits that matches, with its rank. */
+  readonly #matches;
+  /** The snippets of the messages chosen. */
+  readonly #snippets;
 
   constructor(db: WorkspaceDb) {
     this.#db = db;
+    this.#matches = db.$client.prepare<[string, string], MatchRow>(
+      `SELECT m.conversation_id AS conversationId, s.rowid AS messageId,
+         s.rank AS rank
+       FROM conversation_message_search s
+       JOIN conversation_messages m ON m.id = s.rowid
+       WHERE conversation_message_search MATCH ? AND m.hidden = 0
+         AND m.conversation_id IN (SELECT value FROM json_each(?))`,
+    );
+    this.#snippets = db.$client.prepare<
+      [string, string, string, string],
+      { messageId: number; snippet: string }
+    >(
+      `SELECT rowid AS messageId,
+         snippet(conversation_message_search, 1, ?, ?, '…', 12) AS snippet
+       FROM conversation_message_search
+       WHERE conversation_message_search MATCH ?
+         AND rowid IN (SELECT value FROM json_each(?))`,
+    );
   }
 
   /**
@@ -86,40 +114,53 @@ export class ConversationSearch {
         any,
         limit,
       ) as HitRow[];
-    return rows.map((row) => ({ ...row, ...this.#bestMessage(row.id, any) }));
+    const best = this.#bestMessages(
+      rows.map((row) => row.id),
+      any,
+    );
+    return rows.map((row) => ({
+      ...row,
+      ...(best.get(row.id) ?? { snippet: '', messageId: null }),
+    }));
   }
 
-  /** The shown message of conversation `id` that matches `query` best, with its snippet. */
-  #bestMessage(
-    id: string,
+  /**
+   * For each of conversations `ids`, the shown message that matches `query`
+   * best, with its snippet: two queries for every hit together.
+   */
+  #bestMessages(
+    ids: string[],
     query: string,
-  ): Pick<ConversationSearchHit, 'snippet' | 'messageId'> {
-    const sqlite = this.#db.$client;
-    // The conversation's messages lie between these ids: FTS5 reads only that range.
-    const range = sqlite
-      .prepare(
-        `SELECT min(id) AS first, max(id) AS last
-         FROM conversation_messages WHERE conversation_id = ?`,
+  ): Map<string, { snippet: string; messageId: number }> {
+    const best = new Map<string, MatchRow>();
+    for (const row of this.#matches.iterate(query, JSON.stringify(ids))) {
+      const was = best.get(row.conversationId);
+      if (
+        !was ||
+        row.rank < was.rank ||
+        (row.rank === was.rank && row.messageId < was.messageId)
       )
-      .get(id) as { first: number | null; last: number | null };
-    if (range.first === null || range.last === null)
-      return { snippet: '', messageId: null };
-    const row = sqlite
-      .prepare(
-        `SELECT s.rowid AS messageId,
-           snippet(conversation_message_search, 1, ?, ?, '…', 12) AS snippet
-         FROM conversation_message_search s
-         JOIN conversation_messages m ON m.id = s.rowid
-         WHERE conversation_message_search MATCH ?
-           AND s.rowid BETWEEN ? AND ?
-           AND m.conversation_id = ? AND m.hidden = 0
-         ORDER BY rank, s.rowid LIMIT 1`,
-      )
-      .get(MATCH_START, MATCH_END, query, range.first, range.last, id) as
-      Pick<ConversationSearchHit, 'snippet' | 'messageId'> | undefined;
-    return row
-      ? { snippet: readable(row.snippet), messageId: row.messageId }
-      : { snippet: '', messageId: null };
+        best.set(row.conversationId, row);
+    }
+    const snippets = new Map(
+      this.#snippets
+        .all(
+          MATCH_START,
+          MATCH_END,
+          query,
+          JSON.stringify([...best.values()].map((row) => row.messageId)),
+        )
+        .map((row) => [row.messageId, readable(row.snippet)]),
+    );
+    return new Map(
+      [...best].map(([id, row]) => [
+        id,
+        {
+          messageId: row.messageId,
+          snippet: snippets.get(row.messageId) ?? '',
+        },
+      ]),
+    );
   }
 }
 

@@ -138,7 +138,9 @@ export function createAssistantPanel(
   let listOpen = false;
 
   function showList(open: boolean): void {
+    if (open === listOpen) return;
     listOpen = open;
+    void (open ? listPane.resume() : listPane.leave());
     list.hidden = !open;
     listButton.setAttribute('aria-expanded', String(open));
   }

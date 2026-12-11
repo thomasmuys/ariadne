@@ -179,4 +179,22 @@ describe('searching conversations', () => {
     await rest();
     expect(t.call).toHaveBeenCalledTimes(2);
   });
+
+  it('asks again for a search it dropped on leaving', async () => {
+    let answer!: (hits: ConversationSearchHit[]) => void;
+    const t = searchable(() => new Promise((resolve) => (answer = resolve)));
+    t.type('rope');
+    await rest();
+    t.pane.leave();
+    // The answer comes after the list went: nobody wants it now.
+    answer([hit(2, 'rope')]);
+    await rest();
+    expect(t.text()).toBe('Searching…');
+    t.pane.render([conversation(1), conversation(2)], undefined);
+    await rest();
+    expect(t.call).toHaveBeenCalledTimes(2);
+    answer([hit(2, 'rope')]);
+    await rest();
+    expect(t.found()).toHaveLength(1);
+  });
 });

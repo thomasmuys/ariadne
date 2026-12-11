@@ -287,6 +287,13 @@ function answerCommands(
       enabled: can,
       run: () => void shown()?.retryLast(),
     },
+    {
+      id: 'assistant.saveLast',
+      title: 'Save the last answer to a page',
+      keywords: ['assistant', 'chat', 'answer', 'page', 'copy', 'keep'],
+      enabled: () => shown()?.canSave() ?? false,
+      run: () => void shown()?.saveLast(),
+    },
   ];
 }
 

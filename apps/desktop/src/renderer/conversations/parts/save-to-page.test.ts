@@ -26,8 +26,11 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 afterEach(() => document.body.replaceChildren());
 
-function setUp() {
+function setUp({ tooLong = false } = {}) {
+  const errors: unknown[] = [];
   const call = vi.fn((method: string) => {
+    if (method === 'conversations.saveToPage' && tooLong)
+      return Promise.reject(new Error('That answer is too long for a page.'));
     if (method === 'pages.create')
       return Promise.resolve(page(MADE, 'Rope notes', '2026-12-11'));
     if (method === 'conversations.saveToPage')
@@ -46,7 +49,8 @@ function setUp() {
     showNotice: (text, action) =>
       notices.push({ text, ...(action ? { action } : {}) }),
     onError: (error) => {
-      throw error;
+      if (!tooLong) throw error;
+      errors.push(error);
     },
     closed,
   });
@@ -62,7 +66,7 @@ function setUp() {
     find().dispatchEvent(
       new KeyboardEvent('keydown', { key: name, bubbles: true }),
     );
-  return { call, notices, closed, saveTo, opener, find, options, key };
+  return { call, notices, errors, closed, saveTo, opener, find, options, key };
 }
 
 describe('Save to page', () => {
@@ -111,6 +115,18 @@ describe('Save to page', () => {
       pageId: MADE,
     });
     t.notices[0]?.action?.run();
+    expect(t.call).toHaveBeenLastCalledWith('pages.delete', { id: MADE });
+  });
+
+  it('trashes a page made for an answer it could not save', async () => {
+    const t = setUp({ tooLong: true });
+    t.opener.click();
+    t.find().value = 'Rope notes';
+    t.find().dispatchEvent(new Event('input'));
+    t.key('Enter');
+    await flush();
+    expect(t.errors).toHaveLength(1);
+    expect(t.notices).toEqual([]);
     expect(t.call).toHaveBeenLastCalledWith('pages.delete', { id: MADE });
   });
 
