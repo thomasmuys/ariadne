@@ -170,14 +170,14 @@ export class CloudReturns {
   ): Promise<void> {
     const base = await forkPoint(root, row.baseCommit!, cloud.head);
     if (!base || !(await hasCommitsSince(root, base, cloud.head))) return;
-    if (!this.#stillOpen(row.id)) return;
+    if (!this.#stillOpen(row)) return;
     const repository = await repositoryOf(row.folder);
     const dir = row.worktree ?? join(worktrees, row.id);
     const exists = row.worktree !== null;
     if (!exists) await mkdir(worktrees, { recursive: true });
     await checkOutCloudWork(root, { dir, exists }, cloud);
     // Replied to, stopped or deleted while Git worked: the answer is old.
-    if (!this.#stillOpen(row.id)) {
+    if (!this.#stillOpen(row)) {
       if (!exists) await undoCloudWork(root, dir, cloud.branch);
       return;
     }
@@ -200,15 +200,21 @@ export class CloudReturns {
     this.#said.delete(`run:${row.id}`);
   }
 
-  /** Whether the run still waits on the cloud, with nothing else at work on it. */
-  #stillOpen(id: string): boolean {
-    if (this.#options.closed() || !this.#options.records.exists(id))
+  /**
+   * Whether the run still waits on the cloud, with nothing else at work on
+   * it, as this look found it. A reply that went out and came
+   * back while Git worked leaves it waiting in the cloud again, but on newer
+   * work: only an unchanged row (`updatedAt`) shows the answer is not old.
+   */
+  #stillOpen(row: RunRow): boolean {
+    if (this.#options.closed() || !this.#options.records.exists(row.id))
       return false;
-    const now = this.#options.records.require(id);
+    const now = this.#options.records.require(row.id);
     return (
       now.status === 'cloud' &&
+      now.updatedAt === row.updatedAt &&
       (now.review === null || now.review === 'pending') &&
-      !this.#options.busy(id)
+      !this.#options.busy(row.id)
     );
   }
 

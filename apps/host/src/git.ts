@@ -101,32 +101,37 @@ export function programCandidates(
   return [...new Set(dirs.map(joinPath))];
 }
 
+/**
+ * Searches by where they look: a PATH that changed (a test's stand-in first
+ * on it) gets a search of its own.
+ */
 const found = new Map<string, Promise<string | undefined>>();
+const known = new Map<string, string>();
 
 /**
  * Where `name` was found, if a search already finished: for an environment
  * built where nothing can wait.
  */
 export function knownProgram(name: 'git' | 'gh'): string | undefined {
-  return known.get(name);
+  return known.get(programCandidates(name).join('\n'));
 }
-
-const known = new Map<string, string>();
 
 /** The program to run, looked for once per host. */
 export function findProgram(name: 'git' | 'gh'): Promise<string | undefined> {
-  let search = found.get(name);
+  const candidates = programCandidates(name);
+  const key = candidates.join('\n');
+  let search = found.get(key);
   if (!search) {
     search = (async () => {
-      for (const candidate of programCandidates(name))
+      for (const candidate of candidates)
         if (await isFile(candidate)) return candidate;
       return undefined;
     })();
-    found.set(name, search);
+    found.set(key, search);
     // Installing it later should work without restarting Ariadne.
     void search.then((path) => {
-      if (path) known.set(name, path);
-      else found.delete(name);
+      if (path) known.set(key, path);
+      else found.delete(key);
     });
   }
   return search;

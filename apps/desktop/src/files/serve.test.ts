@@ -26,6 +26,19 @@ function store(bytes: Uint8Array, type: StoredFileType = 'audio/mpeg') {
   return { read, reads };
 }
 
+/** Bytes counting up and wrapping at `wrap`, so a part out of place shows. */
+function pattern(length: number, wrap: number): Uint8Array {
+  const bytes = new Uint8Array(length);
+  for (let i = 0; i < length; i++) bytes[i] = i % wrap;
+  return bytes;
+}
+
+/**
+ * Compares megabytes at once: `toEqual` walks them byte by byte and took
+ * seconds.
+ */
+const same = (a: Uint8Array, b: Uint8Array) => Buffer.from(a).equals(b);
+
 const get = (headers: Record<string, string> = {}, url = URL) =>
   new Request(url, { headers });
 
@@ -69,12 +82,12 @@ describe('fileResponse', () => {
   });
 
   it('streams a large file part by part', async () => {
-    const bytes = new Uint8Array(FILE_PART_BYTES * 2 + 10).map((_, i) => i);
+    const bytes = pattern(FILE_PART_BYTES * 2 + 10, 256);
     const { read, reads } = store(bytes);
     const response = await fileResponse(get(), read);
     expect(response.headers.get('content-length')).toBe(String(bytes.length));
     const body = new Uint8Array(await response.arrayBuffer());
-    expect(body).toEqual(bytes);
+    expect(same(body, bytes)).toBe(true);
     expect(reads).toEqual([
       [0, FILE_PART_BYTES],
       [FILE_PART_BYTES, FILE_PART_BYTES],
@@ -83,7 +96,7 @@ describe('fileResponse', () => {
   });
 
   it('streams the whole range asked for, part by part', async () => {
-    const bytes = new Uint8Array(FILE_PART_BYTES * 3).map((_, i) => i % 251);
+    const bytes = pattern(FILE_PART_BYTES * 3, 251);
     const { read, reads } = store(bytes);
     const small = await fileResponse(get({ range: 'bytes=10-19' }), read);
     expect(small.status).toBe(206);
@@ -98,7 +111,9 @@ describe('fileResponse', () => {
       `bytes 5-${bytes.length - 1}/${bytes.length}`,
     );
     expect(open.headers.get('content-length')).toBe(String(bytes.length - 5));
-    expect(new Uint8Array(await open.arrayBuffer())).toEqual(bytes.slice(5));
+    expect(same(new Uint8Array(await open.arrayBuffer()), bytes.slice(5))).toBe(
+      true,
+    );
     // One small read to learn the size, then parts of at most a message each.
     expect(
       reads.slice(1).every(([, length]) => length <= FILE_PART_BYTES),

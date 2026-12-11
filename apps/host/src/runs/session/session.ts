@@ -117,6 +117,7 @@ export class Sessions {
   readonly #envOf: (row: RunRow) => Env | undefined;
   readonly #namesIdentities: () => boolean;
   readonly #mcpOf: (row: RunRow) => AgentEndpoint | undefined;
+  readonly #shutdownWaitMs: number;
 
   constructor(options: {
     records: RunRecords;
@@ -140,6 +141,8 @@ export class Sessions {
      * identity needs that; revoked once the agent exits.
      */
     mcpOf?: (row: RunRow) => AgentEndpoint | undefined;
+    /** How long shutdown waits for runs to stop; tests shorten it. */
+    shutdownWaitMs?: number | undefined;
   }) {
     this.#records = options.records;
     this.#tracker = options.tracker;
@@ -150,6 +153,7 @@ export class Sessions {
     this.#envOf = options.envOf;
     this.#namesIdentities = options.namesIdentities ?? (() => false);
     this.#mcpOf = options.mcpOf ?? (() => undefined);
+    this.#shutdownWaitMs = options.shutdownWaitMs ?? SHUTDOWN_WAIT_MS;
   }
 
   /** Whether the run's agent is working now. */
@@ -283,7 +287,7 @@ export class Sessions {
       if (live.ending === undefined) this.#end(live, 'shutdown');
     await within(
       Promise.allSettled(lives.map((live) => live.done)),
-      SHUTDOWN_WAIT_MS,
+      this.#shutdownWaitMs,
     );
     // Any that did not exit in time are cut off all the same.
     this.interruptStale();

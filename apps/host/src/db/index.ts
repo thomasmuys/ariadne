@@ -52,21 +52,34 @@ export interface OpenedDatabase {
   close(): void;
 }
 
+/**
+ * A fresh in-memory workspace with every migration applied, kept as bytes.
+ * Each new in-memory database (tests, the assistant's check) starts as a
+ * copy of it, which takes a millisecond; migrating took fifty.
+ */
+let migratedEmpty: Buffer | undefined;
+
 /** Opens the workspace database, creating it if needed, and applies pending migrations. */
 export function openDatabase(
   path: string,
   { migrationsFolder = MIGRATIONS_FOLDER }: { migrationsFolder?: string } = {},
 ): OpenedDatabase {
+  const inMemory = path === ':memory:';
   // The workspace holds personal data: keep its folder private to the user.
-  if (path !== ':memory:') {
+  if (!inMemory) {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   }
-  const sqlite = new Database(path);
+  const copy = inMemory && migrationsFolder === MIGRATIONS_FOLDER;
+  const sqlite = new Database(copy && migratedEmpty ? migratedEmpty : path);
   try {
     sqlite.pragma('journal_mode = WAL');
     sqlite.pragma('foreign_keys = ON');
     sqlite.pragma('busy_timeout = 5000');
     const db = drizzle(sqlite, { schema });
+    const close = () => {
+      if (sqlite.open) sqlite.close();
+    };
+    if (copy && migratedEmpty) return { db, close };
     const hadKeys = hasKeyTable(sqlite);
     const migrateAll = () => migrate(db, { migrationsFolder });
     // Migration 0038 drops the old API keys. Zero their pages as it frees
@@ -76,12 +89,8 @@ export function openDatabase(
     else migrateAll();
     // Leave no copy in free pages either.
     if (hadKeys && !hasKeyTable(sqlite)) wipeFreePages(sqlite);
-    return {
-      db,
-      close() {
-        if (sqlite.open) sqlite.close();
-      },
-    };
+    if (copy) migratedEmpty = sqlite.serialize();
+    return { db, close };
   } catch (error) {
     sqlite.close();
     throw error;

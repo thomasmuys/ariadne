@@ -27,6 +27,8 @@ export interface HostLauncherOptions {
   readyTimeoutMs?: number;
   /** How long a host that seems hung gets to answer a fresh health call. */
   probeTimeoutMs?: number;
+  /** How long `stop` waits for the host to exit before killing it. */
+  stopTimeoutMs?: number;
   /** Where a started host's output and crash reports go. Tests drop them. */
   hostOutput?: 'inherit' | 'ignore';
   /**
@@ -253,7 +255,10 @@ export class HostLauncher {
     const graceful = await Promise.race([
       exited.then(() => true),
       new Promise<boolean>((resolve) => {
-        timer = setTimeout(() => resolve(false), 5000);
+        timer = setTimeout(
+          () => resolve(false),
+          this.#options.stopTimeoutMs ?? 5000,
+        );
       }),
     ]);
     clearTimeout(timer);
