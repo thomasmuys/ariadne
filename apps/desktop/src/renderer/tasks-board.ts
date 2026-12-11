@@ -4,6 +4,7 @@ import { createTaskDrag } from './task-drag.ts';
 import { laneOf, sortLabel } from './task-fields.ts';
 import { dropIndex, groupByStatus, STATUS_LABELS } from './task-moves.ts';
 import { markSelected } from './task-selection/task-selection.ts';
+import { didAction } from './tips/actions.ts';
 import {
   createVirtualList,
   markPosition,
@@ -15,6 +16,8 @@ import {
   scoped,
   shownColumns,
   statusTitle,
+  TASK_KEYS,
+  byKeyboard,
   visible,
   type TasksContext,
 } from './tasks-context.ts';
@@ -41,6 +44,14 @@ interface Column {
   /** How many cards it shows, drawn or not. */
   size: number;
 }
+
+/** J and K move between cards as Down and Up do (#818). */
+const CARD_KEYS: Partial<Record<string, string>> = {
+  j: 'ArrowDown',
+  J: 'ArrowDown',
+  k: 'ArrowUp',
+  K: 'ArrowUp',
+};
 
 /** A column's key: its row (an epic, `none`, or the plain board's) and status. */
 const columnKey = (status: TaskStatus, lane?: string) =>
@@ -350,7 +361,7 @@ export function createTasksBoard(
     open.setAttribute('aria-describedby', hint.id);
     open.setAttribute(
       'aria-keyshortcuts',
-      'Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight',
+      `${TASK_KEYS} Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight`,
     );
     const key = document.createElement('span');
     key.className = 'task-key';
@@ -363,14 +374,15 @@ export function createTasksBoard(
       title.dataset.empty = 'true';
     }
     open.append(key, title);
-    open.addEventListener('click', () =>
-      context.run(context.openTask(task.id)),
+    open.addEventListener('click', (event) =>
+      context.run(context.openTask(task.id, byKeyboard(event))),
     );
     open.addEventListener('keydown', (event) => {
       if (event.ctrlKey || event.metaKey || event.shiftKey) return;
       const handled = event.altKey
         ? nudge(task, event.key)
-        : step(task, event.key);
+        : step(task, CARD_KEYS[event.key] ?? event.key);
+      if (handled && CARD_KEYS[event.key]) didAction('task-key-used');
       if (handled) event.preventDefault();
     });
 

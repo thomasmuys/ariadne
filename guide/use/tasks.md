@@ -50,9 +50,21 @@ The switch at the top right changes the layout. Each project remembers the one y
 
 ## Change several tasks at once
 
-In the list, the table or the board, hold Ctrl (⌘ on macOS) and click tasks to select them, or click one and Shift-click another to select every task between them. **Ctrl+A** selects every task shown, and **Esc** clears the selection. With the keyboard, Tab to a task's key (or a card) and press **Shift+Space**.
+In the list, the table or the board, hold Ctrl (⌘ on macOS) and click tasks to select them, or click one and Shift-click another to select every task between them. **Ctrl+A** selects every task shown, and **Esc** clears the selection. With the keyboard, move to a task with **J** and **K** and press **X** (or **Shift+Space**).
 
 A bar at the bottom shows how many tasks are selected. Use it to set their **Status**, **Priority**, **Due date** (pick a day or type one in words), **Project**, to add or take off a **Label**, or to add them to [Today](/use/home#today) or remove them, all at once. **Undo** (or **Ctrl+Z**) puts back what the last change set, as long as the tasks stay selected; a field you changed again since stays as you left it. **Delete** moves the selected tasks to the [Trash](#delete-and-restore-tasks) once you press it again, with an **Undo** right after. The calendar has no selection.
+
+## Work from the keyboard
+
+In the list, the board or the table, press **J** and **K** to move from task to task (the arrow keys do the same on a task's key), and **Enter** to open the one you are on, with its title ready to edit (press **Enter** again to write in its text). **Esc** brings you back to the list, on the same task.
+
+On a task, a letter opens a small menu to change it: **S** for its status, **P** its priority, **D** its due date, **L** its labels and **M** its project. Type a few letters to find a choice, use ↑ and ↓, and press **Enter**; **Esc** closes the menu without a change. **D** opens the task's date picker, where you can type a day in words, such as _fri_, _next week_, _in 3 days_ or _14 dec_. **Ctrl+Z** puts back what the last status, priority, label or project change set.
+
+![The priority menu that P opens on a task, with No priority checked](/shots/task-keys.png)
+
+**X** selects the task, so you can pick several and change them all at once: with tasks selected, the same letters change every one of them. **Ctrl+K** on a task lists these actions too, with their keys.
+
+The keys don't work while you type in a field, such as a task's title. See every key in [Keyboard shortcuts](/reference/shortcuts#tasks).
 
 ## Filter and save views
 

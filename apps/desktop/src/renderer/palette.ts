@@ -185,7 +185,11 @@ export const commandHit = (command: Command, mac: boolean): PaletteHit => ({
   id: command.id,
   title: command.title,
   snippet: '',
-  ...(command.key ? { shortcut: keyLabel(command.key, mac) } : {}),
+  ...(command.key
+    ? { shortcut: keyLabel(command.key, mac) }
+    : command.letter
+      ? { shortcut: command.letter.toUpperCase() }
+      : {}),
 });
 
 /** Every command that matches `text`, for a query after `>`. */

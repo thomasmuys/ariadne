@@ -22,7 +22,7 @@ import {
 import { statusPicker, type TaskControls } from './task-controls.ts';
 import { isFiltered } from './task-fields.ts';
 import { STATUS_LABELS } from './task-moves.ts';
-import type { TasksContext } from './tasks-context.ts';
+import type { TaskFocus, TasksContext } from './tasks-context.ts';
 import { keepOnOneLine, showSaveState } from './view-head.ts';
 import { sprintPicker } from './sprints/sprint-field.ts';
 import { createTaskTime } from './time/task-time.ts';
@@ -57,8 +57,7 @@ export interface TaskDetailOptions {
   focusList(was: string | undefined): void;
 }
 
-/** Where focus goes in a task that opens, other than its description. */
-export type TaskFocus = 'title' | 'comment';
+export type { TaskFocus } from './tasks-context.ts';
 
 export interface TaskDetail {
   readonly element: HTMLElement;

@@ -158,6 +158,14 @@ export const TIPS: readonly Tip[] = [
     where: ['chat', 'page'],
   },
   {
+    id: 'task-keys',
+    when: { action: 'task-field-set', count: 3 },
+    learnedBy: 'task-key-used',
+    text: 'Press J and K to move between tasks, then S, P, D, L or M to change the status, priority, due date, labels or project.',
+    guide: { page: 'use/tasks', anchor: 'work-from-the-keyboard' },
+    where: ['tasks'],
+  },
+  {
     id: 'shortcut-sheet',
     when: { action: 'key:search', count: 5 },
     learnedBy: 'key:shortcuts.show',

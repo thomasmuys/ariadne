@@ -24,7 +24,10 @@ function setUp(selectedProject?: string, openTask?: string) {
     showTasks: vi.fn(),
     showRuns: vi.fn(),
     openTask: () => openTask,
-    today: { toggle: vi.fn(), ready: () => true },
+    tasks: {
+      today: { toggle: vi.fn(), ready: () => true },
+      commands: () => [],
+    },
   };
   addWindowCommands(shell, actions);
   return { shell, call, actions, answer: (id: string) => answer({ id }) };

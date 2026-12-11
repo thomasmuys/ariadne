@@ -2,6 +2,7 @@ import type { Shortcut, ShortcutTarget } from '@ariadne/contracts';
 import type { Command } from './commands/registry.ts';
 import { CHAT_TAG } from './palette-sources.ts';
 import { commandHit, type PaletteHit } from './palette.ts';
+import { TASK_KEY_COMMANDS } from './task-keys/task-key-commands.ts';
 
 /** Most items the palette lists under Recent before anything is typed. */
 export const MAX_RECENT_HITS = 8;
@@ -84,10 +85,16 @@ interface Suggestion {
   title?: string;
 }
 
+/**
+ * Actions on the task with focus in Tasks (or the selected tasks): they
+ * can run only while there is one, and then come first.
+ */
+const TASK_ACTIONS: readonly string[] = TASK_KEY_COMMANDS;
+
 /** What each view suggests first; the rest of the list follows. */
 const BY_VIEW: Partial<Record<string, readonly string[]>> = {
   page: ['assistant.toggle', 'tasks.new'],
-  tasks: ['tasks.new', 'runs.start'],
+  tasks: [...TASK_ACTIONS, 'tasks.new', 'runs.start'],
   mail: ['mail.new', 'tasks.new'],
   runs: ['runs.start', 'tasks.new'],
   chat: ['page.new', 'tasks.new'],
@@ -132,14 +139,28 @@ export function suggestedHits(
   mac: boolean,
 ): PaletteHit[] {
   const byId = new Map(commands.map((command) => [command.id, command]));
-  return suggestions(place)
-    .flatMap(({ id, title }) => {
-      const command = byId.get(id);
-      if (!command) return [];
-      const hit = commandHit(command, mac);
-      return [
-        { ...hit, ...(title ? { title } : {}), section: SUGGESTED_SECTION },
-      ];
-    })
-    .slice(0, MAX_SUGGESTED_HITS);
+  const hits = suggestions(place).flatMap(({ id, title }) => {
+    const command = byId.get(id);
+    if (!command) return [];
+    const hit = commandHit(command, mac);
+    return [
+      { ...hit, ...(title ? { title } : {}), section: SUGGESTED_SECTION },
+    ];
+  });
+  // A task's actions all show, so Ctrl+K on a task lists each of them.
+  const onTask = TASK_ACTIONS.includes(hits[0]?.id ?? '');
+  return hits.slice(0, onTask ? TASK_ACTIONS.length : MAX_SUGGESTED_HITS);
+}
+
+/**
+ * What the palette lists before anything is typed: Recent, then
+ * Suggested; actions on a task with focus come before Recent, since Ctrl+K
+ * on a task asks what to do with it.
+ */
+export function startOrder(
+  recent: readonly PaletteHit[],
+  suggested: readonly PaletteHit[],
+): PaletteHit[] {
+  const onTask = suggested.some((hit) => TASK_ACTIONS.includes(hit.id));
+  return onTask ? [...suggested, ...recent] : [...recent, ...suggested];
 }

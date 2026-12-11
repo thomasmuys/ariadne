@@ -32,6 +32,9 @@ import { outsideArchived } from './archived-projects.ts';
 
 export const LAYOUT_KEY = 'ariadne.tasks.layout';
 
+/** Where focus goes in a task that opens, other than its description. */
+export type TaskFocus = 'title' | 'comment';
+
 /** Fields `tasks.setFields` changes. */
 export interface TaskFieldChange {
   priority?: TaskPriority;
@@ -134,15 +137,15 @@ export interface TasksContext {
   /** Sends a change of fields; the answer settles it. */
   setFields(task: Task, fields: TaskFieldChange, onDone?: () => void): void;
   /** Shows a task in the detail pane. */
-  openTask(id: string): Promise<void>;
+  openTask(id: string, focus?: TaskFocus): Promise<void>;
   /** Called after this view renamed or deleted a task. */
   tasksChanged(): void;
   /** Says tasks went to the trash (`text`), with an Undo for `trashed`. */
   deleted(text: string, trashed: readonly string[]): void;
   /** Brings back the last delete while its Undo shows; false if none. */
   undoDelete(): boolean;
-  /** Focuses the element with this `data-focus-key`. */
-  focusKey(key: string): void;
+  /** Focuses the element with this `data-focus-key`; says if it found it. */
+  focusKey(key: string): boolean;
 }
 
 /** Each list's tasks by id, built the first time the list is asked. */
@@ -252,6 +255,20 @@ export function saveFilters(context: TasksContext): void {
   }
 }
 
+/** The keys that work on a task's key or card (`task-keys/`), as ARIA names them. */
+export const TASK_KEYS = 'Enter J K X S P D L M';
+
+/** The tooltip on a task's key; its other keys are in `TASK_KEYS`. */
+export const TASK_KEY_HINT = 'Open task (Enter)';
+
+/**
+ * Where an open task takes the focus: its title when opened from the
+ * keyboard (a click with no pointer), so Escape brings the user straight
+ * back (#818); its text otherwise.
+ */
+export const byKeyboard = (event: MouseEvent): TaskFocus | undefined =>
+  event.detail === 0 ? 'title' : undefined;
+
 /** A button with a task's key that opens it. */
 export function openKeyButton(
   context: TasksContext,
@@ -261,10 +278,13 @@ export function openKeyButton(
   key.type = 'button';
   key.className = 'task-key task-open';
   key.textContent = task.key;
-  key.title = 'Open task';
+  key.title = TASK_KEY_HINT;
   key.dataset.focusKey = `${task.id}:open`;
+  key.setAttribute('aria-keyshortcuts', TASK_KEYS);
   key.setAttribute('aria-label', `Open ${task.key}`);
-  key.addEventListener('click', () => context.run(context.openTask(task.id)));
+  key.addEventListener('click', (event) =>
+    context.run(context.openTask(task.id, byKeyboard(event))),
+  );
   return key;
 }
 
