@@ -12,6 +12,7 @@ on:
       - 'docs/**'
       - 'guide/**'
       - '**/*.md'
+      - 'test-fixtures/**'
   workflow_dispatch:
 permissions:
   contents: read
