@@ -96,6 +96,19 @@ main[data-view='usage'] > #empty {
   color: var(--text-2);
 }
 
+.usage-plans {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: calc(-1 * var(--space-2)) 0 var(--space-4);
+  color: var(--text);
+}
+
+.usage-plans[hidden] {
+  display: none;
+}
+
 .usage-tools {
   margin: 0;
   padding: 0;

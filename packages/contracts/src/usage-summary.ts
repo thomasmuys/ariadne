@@ -5,6 +5,7 @@ import {
   UsageChoices,
   UsageFilter,
 } from './usage-breakdown.ts';
+import { UsagePlans } from './usage-plans.ts';
 import { UsageCost } from './usage-prices.ts';
 import { UsageTokens, UsageTool } from './usage.ts';
 
@@ -126,6 +127,11 @@ export const UsageSummary = z.object({
   breakdown: UsageBreakdown,
   /** What the filter menus offer. */
   choices: UsageChoices,
+  /**
+   * This month's use next to its plans' prices; null when no account the
+   * filters pick has a price, or a project is picked (plans are per account).
+   */
+  plans: UsagePlans.nullable(),
 });
 export type UsageSummary = z.infer<typeof UsageSummary>;
 

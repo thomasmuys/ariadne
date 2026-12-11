@@ -5,6 +5,7 @@ import { versionTime } from '../history.ts';
 import { latestAnswer } from '../latest-answer.ts';
 import type { SettingsSection } from '../settings/settings-section.ts';
 import { mountOutsideSetting } from './outside-setting.ts';
+import { mountPlanPrices } from './plan-prices-setting.ts';
 
 /** Where the price table in use came from, and how current it is. */
 export function priceTableText(
@@ -30,7 +31,8 @@ export function priceProblemText(
 /**
  * Settings › Usage: the price list AI use is costed at, how current it
  * is, and Refresh prices (the host gets a new list once a day by itself);
- * and whether the AI tools’ use outside Ariadne counts.
+ * what each account's plan costs per month; and whether the AI tools’ use
+ * outside Ariadne counts.
  */
 export const usageSection: SettingsSection = {
   id: 'usage',
@@ -47,6 +49,8 @@ export const usageSection: SettingsSection = {
     'litellm',
     'terminal',
     'outside',
+    'plan',
+    'subscription',
   ],
   settings: [
     {
@@ -60,6 +64,21 @@ export const usageSection: SettingsSection = {
       help: 'Gets the newest API prices now.',
       keywords: ['update', 'download', 'cost'],
       anchor: 'usage-refresh-prices',
+    },
+    {
+      label: 'Plan prices',
+      help: 'What each AI account’s plan costs per month, to compare with its use at API prices.',
+      keywords: [
+        'subscription',
+        'plan',
+        'monthly',
+        'price',
+        'pro',
+        'max',
+        'plus',
+        'worth',
+      ],
+      anchor: 'usage-plans',
     },
     {
       label: 'Count AI tools’ use outside Ariadne',
@@ -97,7 +116,9 @@ export const usageSection: SettingsSection = {
       el('div', { className: 'settings-actions' }, refresh),
       announcer,
     );
+    const plans = mountPlanPrices(root, { api, onError, connected });
     const outside = mountOutsideSetting(root, { api, onError, connected });
+    const parts = [plans, outside];
     let shown = false;
     /** True while a refresh the user asked for is on its way. */
     let refreshing = false;
@@ -166,17 +187,17 @@ export const usageSection: SettingsSection = {
       show() {
         shown = true;
         load();
-        outside.show?.();
+        for (const part of parts) part.show?.();
       },
       hide() {
         shown = false;
         loads.drop();
-        outside.hide?.();
+        for (const part of parts) part.hide?.();
       },
       setConnected(isConnected) {
         if (isConnected) load();
         setBusy(refreshing);
-        outside.setConnected?.(isConnected);
+        for (const part of parts) part.setConnected?.(isConnected);
       },
     };
   },

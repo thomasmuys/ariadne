@@ -1,5 +1,6 @@
 import {
   priceTotals,
+  type PlanPrices,
   totalTokens,
   usageBuckets,
   type PriceList,
@@ -13,6 +14,7 @@ import {
 } from '@ariadne/contracts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { usageBreakdown, usageChoices, type AccountName } from './breakdown.ts';
+import { monthPlans } from './plans.ts';
 import {
   addUp,
   groupBy,
@@ -41,6 +43,8 @@ export interface SummaryOptions {
   accountName: AccountName;
   /** Whether use outside Ariadne is counted. */
   outside: boolean;
+  /** Each account's plan price per month. */
+  plans: PlanPrices;
 }
 
 /**
@@ -59,6 +63,7 @@ export function usageSummary({
   now,
   accountName,
   outside,
+  plans,
 }: SummaryOptions): UsageSummary {
   const spans = usageBuckets(range, now);
   const from = spans[0]?.start ?? now.toISOString();
@@ -117,6 +122,7 @@ export function usageSummary({
       }),
     },
     choices: usageChoices({ db, from, to, filter, accountName, outside }),
+    plans: monthPlans({ db, prices, plans, filter, outside, now }),
   };
 }
 

@@ -4,6 +4,9 @@ import { BREAKDOWN_LABELS, BREAKDOWN_TABS } from './breakdown-lines.ts';
 import { RANGE_LABELS, VIEW_TABS, type ViewTab } from './usage-figures.ts';
 import { createUsageView } from './usage-view.ts';
 
+/** Settings › Usage, at the plans' prices. */
+const PLANS_TARGET = 'usage#usage-plans';
+
 const TAB_COMMANDS: Record<ViewTab, string> = {
   cost: 'Show usage at API prices',
   tokens: 'Show usage in tokens',
@@ -57,6 +60,7 @@ export const usageView: MainViewPlugin = {
       root,
       api: shell.api,
       openPrices: () => shell.commands.run('settings.usage'),
+      openPlans: () => links.openSettings(PLANS_TARGET),
       openRuns: () => shell.commands.run('view.runs'),
       openRun: links.openRun,
       openConversation: links.openConversation,
@@ -110,6 +114,12 @@ export const usageView: MainViewPlugin = {
         keywords: ['usage', 'outside', 'terminal', 'filter'],
         enabled: () => shell.connected,
         run: () => open(() => view.showSource('ariadne')),
+      },
+      {
+        id: 'usage.planPrices',
+        title: 'Set what your AI plans cost',
+        keywords: ['usage', 'plan', 'subscription', 'price', 'monthly'],
+        run: () => links.openSettings(PLANS_TARGET),
       },
       {
         id: 'usage.clearFilters',

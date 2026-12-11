@@ -82,6 +82,7 @@ function summary(
     filter,
     outside: true,
     breakdown: { by, rows: ROWS[by] },
+    plans: null,
     choices: {
       tools: ['claude'],
       projects: [
@@ -156,13 +157,24 @@ function fakeHost() {
       event: 'usage.pricesChanged',
       data: { ...PRICES, updatedAt, refreshing },
     });
+  const plansChanged = () =>
+    listener({ type: 'event', event: 'usage.plansChanged', data: {} });
   const pricesAsked = () => calls.filter((m) => m === 'usage.prices').length;
   /** Answers the last question as asked, with `usd` spent. */
   const answer = (usd = 1) => {
     const last = asked.at(-1);
     last?.answer(summary(last.range, usd, 3, last.by, last.filter));
   };
-  return { api, asked, copied, answer, spent, prices, pricesAsked };
+  return {
+    api,
+    asked,
+    copied,
+    answer,
+    spent,
+    prices,
+    pricesAsked,
+    plansChanged,
+  };
 }
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -191,6 +203,7 @@ function open(
   const root = document.createElement('section');
   document.body.append(root);
   const openPrices = vi.fn();
+  const openPlans = vi.fn();
   const openRuns = vi.fn();
   const openRun = vi.fn();
   const openConversation = vi.fn();
@@ -200,6 +213,7 @@ function open(
     api: host.api,
     storage,
     openPrices,
+    openPlans,
     openRuns,
     openRun,
     openConversation,
@@ -229,6 +243,7 @@ function open(
     press,
     picker,
     openPrices,
+    openPlans,
     openRuns,
     openRun,
     showNotice,
@@ -407,6 +422,38 @@ describe('the Usage view', () => {
     await settled();
     root.querySelector<HTMLButtonElement>('.usage-prices')?.click();
     expect(openPrices).toHaveBeenCalled();
+  });
+
+  it('sets this month’s use beside the plans’ prices on Cost only, and loads again when a price changes', async () => {
+    vi.useFakeTimers();
+    const host = fakeHost();
+    const { root, text, press, openPlans } = open(host);
+    const plans = root.querySelector<HTMLElement>('.usage-plans');
+    host.asked[0]?.answer(summary('30d', 5));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(plans?.hidden).toBe(true);
+
+    host.plansChanged();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(host.asked).toHaveLength(2);
+    host.asked[1]?.answer({
+      ...summary('30d', 5),
+      plans: {
+        usd: 300,
+        accounts: 2,
+        monthStart: '2026-12-01T00:00:00.000Z',
+        cost: { ...NO_COST, usd: 3032.41, pricedTokens: 1 },
+      },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(plans?.hidden).toBe(false);
+    expect(text('.usage-plans span')).toBe(
+      '$3,032.41 of API use this month on $300.00 of plans, 10.1× what they cost',
+    );
+    press('Plan prices');
+    expect(openPlans).toHaveBeenCalled();
+    press('Tokens');
+    expect(plans?.hidden).toBe(true);
   });
 });
 
