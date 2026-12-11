@@ -12,6 +12,7 @@ import { button, el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
 import { createPopoverMenu } from '../popover-menu.ts';
 import { newerState, profileBadge } from './tab-display.ts';
+import { icon } from '../icons.ts';
 
 export interface ProfileMenuOptions {
   /** The button that opens the menu, named after the profile new tabs use. */
@@ -244,8 +245,8 @@ export function createProfileMenu(options: ProfileMenuOptions): ProfileMenu {
       profiles.profiles.find((profile) => profile.id === current)?.name ??
       DEFAULT_PROFILE.name;
     // Written only when it changes, so screen readers don't hear it again.
-    if (toggle.textContent === `${name} ▾`) return;
-    toggle.textContent = `${name} ▾`;
+    if (toggle.textContent === name) return;
+    toggle.replaceChildren(name, icon('chevronDown'));
     toggle.title = `Profiles: new tabs open in ${name}`;
     toggle.setAttribute('aria-label', `${name}, profile for new tabs`);
   }

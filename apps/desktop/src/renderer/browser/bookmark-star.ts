@@ -4,6 +4,7 @@ import { webUrl } from '../../browser-tabs/address.ts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { followHost, type FollowHostApi } from '../follow-host.ts';
 import { latestAnswer, latestAnswerPer } from '../latest-answer.ts';
+import { icon } from '../icons.ts';
 
 export interface BookmarkStarOptions {
   /** The star button. */
@@ -39,6 +40,7 @@ export function createBookmarkStar(options: BookmarkStarOptions): BookmarkStar {
   const { element, api, active, onError } = options;
   element.setAttribute('aria-label', LABEL);
   element.title = LABEL;
+  element.replaceChildren(icon('star'));
   let saved = new Set<string>();
   /** Presses on their way to the host, by address: bookmarked or not. */
   const pending = new Map<string, { on: boolean }>();
@@ -62,7 +64,6 @@ export function createBookmarkStar(options: BookmarkStarOptions): BookmarkStar {
     const url = bookmarkable(active());
     element.disabled = !url;
     const on = !!url && isOn(url);
-    element.textContent = on ? '★' : '☆';
     element.setAttribute('aria-pressed', String(on));
   }
 

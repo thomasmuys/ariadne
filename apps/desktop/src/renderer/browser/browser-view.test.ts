@@ -450,11 +450,12 @@ describe('browser view', () => {
       ui.view.show();
       await flush();
       expect(ui.tabs()).toEqual(['Mail', 'Mail']);
-      expect(menuButton(ui).textContent).toBe('Personal ▾');
+      expect(menuButton(ui).textContent).toBe('Personal');
+      expect(menuButton(ui).querySelector('[data-icon]')).not.toBeNull();
       ui.pushProfiles(TWO_PROFILES);
       expect(ui.tabs()).toEqual(['PersonalMail', 'StudioMail']);
       // New tabs open in the active tab's profile.
-      expect(menuButton(ui).textContent).toBe('Studio ▾');
+      expect(menuButton(ui).textContent).toBe('Studio');
       const studio = ui.root.querySelectorAll<HTMLElement>('[role="tab"]')[1]!;
       expect(studio.title).toBe('Mail\nStudio profile');
       // An older answer to the first load does not undo the push.
@@ -732,7 +733,8 @@ describe('browser view', () => {
     star.click();
     // Shown at once, before the host answers.
     expect(star.getAttribute('aria-pressed')).toBe('true');
-    expect(star.textContent).toBe('★');
+    // The star is drawn from the icon set; CSS fills it while it is pressed.
+    expect(star.querySelector('[data-icon="star"]')).not.toBeNull();
     await flush();
     expect(ui.calls).toContainEqual([
       'bookmarks.add',

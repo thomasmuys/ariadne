@@ -284,6 +284,9 @@ for (const file of readdirSync(join(inter, 'files'))) {
     copyFileSync(join(inter, 'files', file), `${out}/fonts/${file}`);
 }
 copyFileSync(join(inter, 'LICENSE'), `${out}/fonts/LICENSE-Inter.txt`);
+// The icons are copied into the code (THIRD-PARTY-NOTICES.md): their licence
+// goes along.
+copyFileSync('licenses/LICENSE-Lucide.txt', `${out}/LICENSE-Lucide.txt`);
 writeFileSync(
   `${out}/fonts.css`,
   readFileSync(join(inter, 'opsz.css'), 'utf8')

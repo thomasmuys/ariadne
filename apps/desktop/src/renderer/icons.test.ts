@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { icon, iconButton, setIcon } from './icons.ts';
+import { ICON_PATHS } from './icon-paths.ts';
+import { icon, iconButton, setIcon, type IconName } from './icons.ts';
 
 describe('icons', () => {
   it('draws a decorative icon that screen readers skip', () => {
@@ -8,6 +9,50 @@ describe('icons', () => {
     expect(svg.getAttribute('aria-hidden')).toBe('true');
     expect(svg.getAttribute('focusable')).toBe('false');
     expect(svg.querySelector('path')?.getAttribute('d')).toBeTruthy();
+  });
+
+  it('draws every icon from the one set, in its 24 × 24 box', () => {
+    const names = Object.keys(ICON_PATHS) as IconName[];
+    // The names the redesign's views need (navigation, status, priority,
+    // toolbars) are all there.
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'home',
+        'inbox',
+        'tasks',
+        'pages',
+        'search',
+        'statusTodo',
+        'statusDoing',
+        'statusDone',
+        'statusCancelled',
+        'priorityNone',
+        'priorityLow',
+        'priorityMedium',
+        'priorityHigh',
+        'priorityUrgent',
+        'calendar',
+        'filter',
+        'display',
+        'plus',
+        'more',
+      ]),
+    );
+    for (const name of names) {
+      const svg = icon(name);
+      expect(svg.getAttribute('viewBox')).toBe('0 0 24 24');
+      const paths = [...svg.querySelectorAll('path')];
+      expect(paths.length, name).toBe(ICON_PATHS[name].length);
+      for (const path of paths) {
+        // Each shape starts with its own move, so none lands elsewhere.
+        expect(path.getAttribute('d'), name).toMatch(/^[Mm][-\d.]/);
+      }
+    }
+  });
+
+  it('fills an icon only when asked', () => {
+    expect(icon('star').classList.contains('filled')).toBe(false);
+    expect(icon('star', 'filled').classList.contains('filled')).toBe(true);
   });
 
   it('names an icon button and gives it the same words as a tooltip', () => {

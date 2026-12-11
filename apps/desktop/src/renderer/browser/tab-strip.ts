@@ -4,6 +4,7 @@ import type {
 } from '../../browser-tabs/browser-state.ts';
 import { attachTabDrag } from './tab-drag.ts';
 import { pinnedMark, tabLabel } from './tab-display.ts';
+import { icon } from '../icons.ts';
 
 export interface TabStripOptions {
   /** The `role="tablist"` element. */
@@ -178,7 +179,7 @@ function makeItem(
   close.type = 'button';
   close.className = 'icon small';
   close.tabIndex = -1;
-  close.textContent = '×';
+  close.append(icon('close'));
   close.addEventListener('click', () => options.close(id));
   item.append(tab, close);
   return { item, tab, agent, profile, label, close, pinned: false };

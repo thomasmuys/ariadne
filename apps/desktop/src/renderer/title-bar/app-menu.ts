@@ -1,5 +1,6 @@
 import type { AppMenuEntry } from '../../app-menu/channels.ts';
 import { el } from '../dom.ts';
+import { icon } from '../icons.ts';
 import { dialogOpen } from '../modal.ts';
 
 /** How the menu reads the app menu from main and runs its items there. */
@@ -352,8 +353,9 @@ function itemElement(
   if (entry.kind === 'submenu') {
     item.setAttribute('aria-haspopup', 'menu');
     item.setAttribute('aria-expanded', 'false');
-    item.append(el('span', { className: 'app-menu-more', textContent: '›' }));
-    item.lastElementChild?.setAttribute('aria-hidden', 'true');
+    const more = icon('chevronRight');
+    more.classList.add('app-menu-more');
+    item.append(more);
     return item;
   }
   if (entry.keys) {

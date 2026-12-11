@@ -157,5 +157,7 @@ button.title-bar-search kbd {
 .app-menu-item kbd,
 .app-menu-more {
   flex: none;
+  width: 14px;
+  height: 14px;
   color: var(--text-2);
 }

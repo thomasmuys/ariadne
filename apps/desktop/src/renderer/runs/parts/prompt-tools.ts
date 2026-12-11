@@ -2,6 +2,7 @@ import { button, el } from '../../dom.ts';
 import { createMenuButton } from '../../menu-button.ts';
 import { anyPromptFor, promptChoices } from '../state/saved-prompts.ts';
 import type { RunsContext } from './context.ts';
+import { icon } from '../../icons.ts';
 
 let menus = 0;
 
@@ -22,13 +23,11 @@ export function createPromptTools(
   projectId: () => string | undefined,
 ): PromptTools {
   const { prompts } = context;
-  const chevron = el('span', { textContent: ' ▾' });
-  chevron.setAttribute('aria-hidden', 'true');
   const menuButton = el(
     'button',
-    { type: 'button', className: 'quiet small prompt-menu-button' },
+    { type: 'button', className: 'quiet small with-icon prompt-menu-button' },
     'Prompts',
-    chevron,
+    icon('chevronDown'),
   );
   const menu = el('div', {
     className: 'menu prompt-menu',

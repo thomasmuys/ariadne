@@ -141,11 +141,18 @@ button.nav-row[hidden] {
 }
 
 #new-from-template {
-  padding: 4px 6px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 3px;
   border-left: none;
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
   color: var(--text-2);
+}
+
+#new-from-template > .icon-glyph {
+  width: 14px;
+  height: 14px;
 }
 
 #template-menu {
@@ -209,6 +216,18 @@ button.nav-row[hidden] {
 
 .row .icon {
   visibility: hidden;
+}
+
+/* A page row's Add and Move to trash: one line of the row's text high, so the
+   row keeps its height. */
+.row button.icon.square {
+  width: 20px;
+  height: 18px;
+}
+
+.row button.icon.square > .icon-glyph {
+  width: 14px;
+  height: 14px;
 }
 
 .row:hover .icon,
@@ -314,8 +333,6 @@ button.star {
   border-color: transparent;
   background: transparent;
   color: var(--text-2);
-  font-size: 18px;
-  line-height: 1;
 }
 
 button.star[aria-pressed='true'] {
