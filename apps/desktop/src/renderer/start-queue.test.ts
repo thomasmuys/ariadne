@@ -9,7 +9,7 @@ function fakeCall() {
     sent.push(method);
     return Promise.resolve(method);
   }) as unknown as HostApi['call'];
-  return { sent, call };
+  return { sent, call: { call } };
 }
 
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -22,9 +22,9 @@ describe('createStartQueue', () => {
   it('sends the start’s own calls at once and holds the others', async () => {
     const { sent, call } = fakeCall();
     const start = createStartQueue(call);
-    void start.call('mail.list');
-    void start.call('pages.list');
-    void start.call('projects.list');
+    void start.api.call('mail.list');
+    void start.api.call('pages.list');
+    void start.api.call('projects.list');
     await settle();
     expect(sent).toEqual(['pages.list', 'projects.list']);
     start.started();
@@ -36,8 +36,8 @@ describe('createStartQueue', () => {
     const { sent, call } = fakeCall();
     const start = createStartQueue(call);
     const answers = [
-      start.call('runs.list', {}),
-      start.call('conversations.list'),
+      start.api.call('runs.list', {}),
+      start.api.call('conversations.list'),
       start.later('pages.list'),
     ];
     start.started();
@@ -65,28 +65,38 @@ describe('createStartQueue', () => {
     const start = createStartQueue(call);
     start.started();
     start.started();
-    void start.call('mail.list');
+    void start.api.call('mail.list');
     void start.later('tasks.list');
     await settle();
     expect(sent).toEqual(['mail.list', 'tasks.list']);
   });
 
-  it('stops holding calls when the start never comes', async () => {
+  it('stops holding calls when the start never comes, and says so', async () => {
     vi.useFakeTimers();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { sent, call } = fakeCall();
     const start = createStartQueue(call);
-    void start.call('mail.list');
+    void start.api.call('mail.list');
     await vi.advanceTimersByTimeAsync(START_WAIT_MS - 1);
     expect(sent).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
     expect(sent).toEqual(['mail.list']);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^\[start\] 1 /));
+    warn.mockRestore();
+  });
+
+  it('keeps the rest of the bridge as it is', () => {
+    const onHostEvent = () => () => undefined;
+    const { call } = fakeCall();
+    const start = createStartQueue({ ...call, onHostEvent });
+    expect(start.api.onHostEvent).toBe(onHostEvent);
   });
 
   it('passes a failed call’s error on', async () => {
     const call = (() =>
       Promise.reject(new Error('Not connected'))) as unknown as HostApi['call'];
-    const start = createStartQueue(call);
-    const held = start.call('mail.list');
+    const start = createStartQueue({ call });
+    const held = start.api.call('mail.list');
     start.started();
     await expect(held).rejects.toThrow('Not connected');
   });

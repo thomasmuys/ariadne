@@ -36,6 +36,14 @@ export async function watchdogRuntime(): Promise<WatchdogRuntime | undefined> {
 }
 
 /**
+ * Whether to run the bundled host (`build.mjs --package`) in a build that is
+ * not packaged, as the full-app benchmark does so its start times are the
+ * installed app's (#869). Read once: hosts and their children never see it.
+ */
+const BUNDLED_HOST = process.env.ARIADNE_BUNDLED_HOST === '1';
+delete process.env.ARIADNE_BUNDLED_HOST;
+
+/**
  * How to run the host. It always runs as its own process, on the Node 24 that
  * ships inside Electron (`ELECTRON_RUN_AS_NODE`), unless `ARIADNE_NODE` names
  * another Node. Packaged builds use the bundled host next to the app. Node
@@ -48,19 +56,15 @@ function hostRuntime(): {
   env: Record<string, string>;
 } {
   const packagedHost = join(import.meta.dirname, 'host');
-  const hostEntry = app.isPackaged
+  const bundled = app.isPackaged || BUNDLED_HOST;
+  const hostEntry = bundled
     ? join(packagedHost, 'main.mjs')
     : requireFromHere.resolve('@ariadne/host/main');
-  const compileCache = {
+  const env: Record<string, string> = {
     NODE_COMPILE_CACHE: join(app.getPath('userData'), 'host-code-cache'),
   };
-  const env: Record<string, string> = app.isPackaged
-    ? {
-        ...compileCache,
-        ARIADNE_MIGRATIONS_DIR: join(packagedHost, 'drizzle'),
-        ARIADNE_HOST_VERSION: app.getVersion(),
-      }
-    : compileCache;
+  if (bundled) env.ARIADNE_MIGRATIONS_DIR = join(packagedHost, 'drizzle');
+  if (app.isPackaged) env.ARIADNE_HOST_VERSION = app.getVersion();
   const node = process.env.ARIADNE_NODE;
   if (node) return { hostEntry, nodePath: node, env };
   return {

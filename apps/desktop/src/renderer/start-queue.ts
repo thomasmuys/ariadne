@@ -4,18 +4,16 @@ import type { RendererMethod } from '../ipc.ts';
 type Call = HostApi['call'];
 
 /**
- * The host calls that draw the sidebar and open Home or a page when a
- * window starts. The host answers calls one after another, so every other
- * call a view makes while the window starts waits until these are answered
- * (#869): a mail list or a run list asked for first would hold the page
- * tree back.
+ * The host calls that draw the sidebar when a window starts. The host
+ * answers calls one after another, so every other call a view makes while
+ * the window starts waits until the page tree is drawn (#869): a mail list
+ * or a run list asked for first would hold the tree back.
  */
 export const START_METHODS: ReadonlySet<RendererMethod> = new Set([
   'projects.list',
   'pages.list',
   'daily.list',
   'shortcuts.list',
-  'pages.load',
 ]);
 
 /**
@@ -24,23 +22,32 @@ export const START_METHODS: ReadonlySet<RendererMethod> = new Set([
  */
 export const START_WAIT_MS = 5000;
 
-export interface StartQueue {
-  /** `call` for the window: the start's own calls go at once, others wait for it. */
-  readonly call: Call;
+export interface StartQueue<Bridge extends { call: Call }> {
+  /** The window's bridge: the start's own calls go at once, others wait for it. */
+  readonly api: Bridge;
   /** `call` that always waits for the start, for a view that fills in after it (Home). */
   readonly later: Call;
-  /** The sidebar and Home are usable (or could not be): let the waiting calls go, in order. */
+  /** The page tree is drawn: let the waiting calls go, in order. */
   started(): void;
 }
 
 /** Holds back a window's host calls that can wait until it has started. */
-export function createStartQueue(
-  call: Call,
+export function createStartQueue<Bridge extends { call: Call }>(
+  bridge: Bridge,
   waitMs: number = START_WAIT_MS,
-): StartQueue {
+): StartQueue<Bridge> {
+  const { call } = bridge;
   let open = false;
   const waiting: (() => void)[] = [];
-  const timer = setTimeout(started, waitMs);
+  const timer = setTimeout(() => {
+    // No tree by now: no host, a list that failed, or a call the tree
+    // needs that START_METHODS leaves out. Say so, then let them go.
+    if (waiting.length > 0)
+      console.warn(
+        `[start] ${waiting.length} host calls waited ${waitMs} ms for a start that did not finish`,
+      );
+    started();
+  }, waitMs);
 
   function started(): void {
     if (open) return;
@@ -56,9 +63,10 @@ export function createStartQueue(
           call(method, params),
         );
 
+  const startCall: Call = (method, params) =>
+    START_METHODS.has(method) ? call(method, params) : later(method, params);
   return {
-    call: (method, params) =>
-      START_METHODS.has(method) ? call(method, params) : later(method, params),
+    api: { ...bridge, call: startCall },
     later,
     started,
   };

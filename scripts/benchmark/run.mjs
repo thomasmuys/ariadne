@@ -3,9 +3,9 @@
 // search palette, typing, scrolling and changes from an agent, one line
 // per budget. The host reads the text of the linked folders meanwhile,
 // from 10 s after it starts; search inside them is timed once that first
-// read is done. Build the app first and run it under a display:
+// read is done. It builds the app with its bundled host first, as the
+// installed app runs it; run it under a display:
 //
-//   pnpm --filter @ariadne/desktop build
 //   xvfb-run -a -s "-screen 0 1400x900x24" node scripts/benchmark/run.mjs \
 //     [--report <file.json>] [--compare <earlier.json or folder of them>]
 //
@@ -21,6 +21,7 @@ import {
   SEEDED,
 } from '../../apps/host/src/benchmark/sizes.ts';
 import {
+  build,
   commit,
   connectAgent,
   hostInfo,
@@ -67,6 +68,8 @@ let seeded;
 let seedSeconds;
 let app;
 try {
+  console.log('Building the app…');
+  build();
   console.log('Seeding the workspace…');
   const seededAt = Date.now();
   seeded = {
@@ -93,8 +96,9 @@ try {
  */
 async function measure(seeded) {
   let window;
+  let startWarnings;
   const startedAt = Date.now();
-  ({ app, window } = await launch({ dataDir, profileDir }));
+  ({ app, window, startWarnings } = await launch({ dataDir, profileDir }));
   report.time(
     'start.cold',
     'start, host not running: sidebar and Home usable',
@@ -111,6 +115,9 @@ async function measure(seeded) {
   } finally {
     firstRead.stop();
     agent.close();
+  }
+  if (startWarnings.length > 0) {
+    report.fail('start.held', 'calls held for the start', startWarnings[0]);
   }
   const memory = hostMemoryMb(host.pid);
   if (memory === undefined) {

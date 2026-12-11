@@ -79,18 +79,45 @@ export function seed(dataDir, foldersRoot) {
   });
 }
 
+/** The bundled host, as installed apps run it (`build.mjs --package`). */
+const bundledHost = path.join(desktop, 'out/host');
+
+/**
+ * Builds the app with its bundled host, so start times are those of the
+ * installed app: the host's sources take Node about a second longer to load.
+ */
+export function build() {
+  execFileSync(process.execPath, ['build.mjs', '--package'], {
+    cwd: desktop,
+    stdio: 'inherit',
+  });
+}
+
 /** Opens the app on `dataDir`; it starts a host unless one runs. */
 export async function launch({ dataDir, profileDir }) {
   const app = await _electron.launch({
     executablePath: electron,
     args: [desktop, `--user-data-dir=${profileDir}`],
-    env: { ...process.env, ARIADNE_DATA_DIR: dataDir, ARIADNE_MCP_PORT: '0' },
+    env: {
+      ...process.env,
+      ARIADNE_DATA_DIR: dataDir,
+      ARIADNE_MCP_PORT: '0',
+      // The host as the installed app runs it, not its sources (#869).
+      ARIADNE_BUNDLED_HOST: '1',
+    },
   });
   const window = await app.firstWindow();
+  // The window warns when calls held for its start waited for nothing
+  // (`renderer/start-queue.ts`): a call the start needs is held back.
+  const startWarnings = [];
+  window.on('console', (message) => {
+    if (message.text().startsWith('[start]'))
+      startWarnings.push(message.text());
+  });
   // A view that draws thousands of rows can hold the window for seconds.
   window.setDefaultTimeout(60_000);
   await window.setViewportSize({ width: 1280, height: 800 });
-  return { app, window };
+  return { app, window, startWarnings };
 }
 
 /** Longest wait for the app to save and quit. */
@@ -117,14 +144,15 @@ export async function quit(app) {
 export async function startHost(dataDir) {
   const file = path.join(dataDir, 'host.json');
   fs.rmSync(file, { force: true });
-  const child = spawn(
-    process.execPath,
-    [path.join(repo, 'apps/host/src/main.ts')],
-    {
-      env: { ...process.env, ARIADNE_DATA_DIR: dataDir, ARIADNE_MCP_PORT: '0' },
-      stdio: 'ignore',
+  const child = spawn(process.execPath, [path.join(bundledHost, 'main.mjs')], {
+    env: {
+      ...process.env,
+      ARIADNE_DATA_DIR: dataDir,
+      ARIADNE_MCP_PORT: '0',
+      ARIADNE_MIGRATIONS_DIR: path.join(bundledHost, 'drizzle'),
     },
-  );
+    stdio: 'ignore',
+  });
   child.on('error', (error) => console.error('host:', error.message));
   for (let wait = 0; wait < 300; wait++) {
     if (fs.existsSync(file)) return child.pid;
