@@ -1,6 +1,7 @@
 import { appHistoryApi } from './app-history/channels.ts';
 import { backupApi } from './backup-channels.ts';
 import type { RendererIpc } from './bridge-ipc.ts';
+import { bookmarkImportApi } from './browser-tabs/bookmark-import-channels.ts';
 import { browserApi } from './browser-tabs/channels.ts';
 import { defaultBrowserApi } from './browser-tabs/default-browser-channels.ts';
 import { extensionsApi } from './browser-tabs/extension-channels.ts';
@@ -282,6 +283,7 @@ const BRIDGE_PARTS = [
   updateApi,
   browserApi,
   defaultBrowserApi,
+  bookmarkImportApi,
   extensionsApi,
   backupApi,
   filesApi,

@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { MAX_BOOKMARKS, type Bookmark } from '@ariadne/contracts';
+import {
+  MAX_BOOKMARKS,
+  type Bookmark,
+  type BookmarkImport,
+} from '@ariadne/contracts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { RpcError } from '../rpc.ts';
 import { searchText, searchWords, wordTerms } from './site-words.ts';
@@ -101,6 +105,60 @@ export class Bookmarks {
     })();
     if (saved.changed) this.#emit(origin);
     return saved.bookmark;
+  }
+
+  /**
+   * Adds bookmarks from another browser in one go. An address bookmarked
+   * already keeps its bookmark, the same address twice is added once, and
+   * those past `MAX_BOOKMARKS` are left out. A time in the future becomes
+   * now. Tells every connection, the one that asked too: the desktop app's
+   * windows share it, and the import came from none of them.
+   */
+  import(
+    bookmarks: readonly {
+      url: string;
+      title: string;
+      addedAt?: string | undefined;
+    }[],
+  ): BookmarkImport {
+    const sqlite = this.#db.$client;
+    const now = this.#now().toISOString();
+    const result = sqlite.transaction(() => {
+      const known = new Set(
+        sqlite
+          .prepare<[], { url: string }>('SELECT url FROM bookmarks')
+          .all()
+          .map(({ url }) => url),
+      );
+      const insert = sqlite.prepare(
+        'INSERT INTO bookmarks (id, url, title, search_text, created_at) VALUES (?, ?, ?, ?, ?)',
+      );
+      const counts: BookmarkImport = { added: 0, existing: 0, overLimit: 0 };
+      const seen = new Set<string>();
+      for (const { url, title, addedAt } of bookmarks) {
+        if (seen.has(url)) continue;
+        seen.add(url);
+        if (known.has(url)) counts.existing++;
+        else if (known.size >= MAX_BOOKMARKS) counts.overLimit++;
+        else {
+          const added = addedAt && new Date(addedAt).toISOString();
+          // Both from `toISOString`, so they compare as text.
+          const createdAt = added && added < now ? added : now;
+          insert.run(
+            randomUUID(),
+            url,
+            title,
+            searchText(title, url),
+            createdAt,
+          );
+          known.add(url);
+          counts.added++;
+        }
+      }
+      return counts;
+    })();
+    if (result.added > 0) this.#emit(undefined);
+    return result;
   }
 
   /** Removes the bookmark for `url`; false when there was none. */

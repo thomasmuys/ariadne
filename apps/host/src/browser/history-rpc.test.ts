@@ -96,6 +96,30 @@ describe('history and bookmarks over RPC', () => {
       other.events.filter((event) => event.event === 'bookmarks.changed'),
     ).toHaveLength(2);
   });
+
+  it('imports bookmarks and tells every client, the one that asked too', async () => {
+    host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
+    const app = await connectClient(host.url, TOKEN);
+    expect(
+      result(
+        await app.call('bookmarks.import', {
+          bookmarks: [
+            { url: 'https://godotengine.org/', title: 'Godot Engine' },
+            { url: 'https://godotengine.org/', title: 'Godot again' },
+          ],
+        }),
+      ),
+    ).toEqual({ added: 1, existing: 0, overLimit: 0 });
+    expect(
+      await app.call('bookmarks.import', {
+        bookmarks: [{ url: 'javascript:alert(1)', title: 'Not a site' }],
+      }),
+    ).toMatchObject({ error: { code: 'invalid_params' } });
+    await app.call('health');
+    expect(
+      app.events.filter((event) => event.event === 'bookmarks.changed'),
+    ).toHaveLength(1);
+  });
 });
 
 describe('suggestions', () => {

@@ -50,6 +50,28 @@ export const Bookmark = z.object({
 export type Bookmark = z.infer<typeof Bookmark>;
 
 /**
+ * A bookmark read from another browser: when it was added there, if the
+ * file said, becomes its added time here.
+ */
+export const ImportedBookmark = z.object({
+  url: WebUrl,
+  title: PageTitle,
+  addedAt: z.iso.datetime().optional(),
+});
+export type ImportedBookmark = z.input<typeof ImportedBookmark>;
+
+/**
+ * What an import did: bookmarks added, ones whose address was bookmarked
+ * already, and ones left out because the workspace was full.
+ */
+export const BookmarkImport = z.object({
+  added: z.number().int().min(0),
+  existing: z.number().int().min(0),
+  overLimit: z.number().int().min(0),
+});
+export type BookmarkImport = z.infer<typeof BookmarkImport>;
+
+/**
  * A site that matches what was typed: a bookmark, a page in history, or
  * both. `profile` is where it was last visited, for opening it there.
  */
@@ -126,6 +148,17 @@ export const BrowserHistoryMethods = {
   'bookmarks.add': {
     params: z.object({ url: WebUrl, title: PageTitle }),
     result: Bookmark,
+  },
+  /**
+   * Adds bookmarks read from another browser, in their order. An address
+   * already bookmarked keeps its bookmark and title; the same address twice
+   * is added once.
+   */
+  'bookmarks.import': {
+    params: z.object({
+      bookmarks: z.array(ImportedBookmark).max(MAX_BOOKMARKS),
+    }),
+    result: BookmarkImport,
   },
   /** Removes the bookmark for an address, if there is one. */
   'bookmarks.remove': {
