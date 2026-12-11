@@ -36,6 +36,8 @@ Tasks you chose on an earlier day and didn't finish wait under **From yesterday*
 
 The [assistant](/use/assistant) and agents can read Today and put tasks in it or take them out, too.
 
+To see the rest of the week, open [Upcoming](/use/upcoming), right under Today in the sidebar.
+
 ## Today's daily note
 
 Press **Ctrl+D**, or choose **Today** in the sidebar, to open today's note. It lives under **Daily notes** in your pages, and the cursor waits in the first bullet under **Plan**. Above the note, [Today](#today) lists the tasks you chose for the day, the **Agenda** lists today's events (when you have a calendar), and **Due today**, **Overdue** and **Done today** list your tasks. Pressing Ctrl+D again later brings back the same note.

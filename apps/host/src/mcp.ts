@@ -17,6 +17,7 @@ import { registerArtifactTools } from './artifacts/mcp.ts';
 import type { ArtifactStore } from './artifacts/store.ts';
 import type { FileLookup } from './files/markdown.ts';
 import type { BrowserTabs } from './browser/bridge.ts';
+import type { CalendarStore } from './calendars/store.ts';
 import { registerDiagnosticsTools } from './diagnostics/mcp.ts';
 import type { DiagnosticsLog } from './diagnostics/log.ts';
 import { registerBrowserTools } from './browser/mcp.ts';
@@ -93,6 +94,8 @@ export interface McpOptions {
   projectFiles?: ProjectTextSearch;
   /** Search over agent runs; agents get a tool to find runs when given. */
   runSearch?: RunFinder;
+  /** The user's calendars; Upcoming lists their events when given. */
+  calendars?: Pick<CalendarStore, 'list' | 'events'>;
 }
 
 /**
@@ -159,6 +162,8 @@ export interface WorkspaceTools {
   projectFiles?: ProjectTextSearch | undefined;
   /** Search over agent runs. Only agents get it for now. */
   runSearch?: RunFinder | undefined;
+  /** The user's calendars, for the events Upcoming lists. */
+  calendars?: Pick<CalendarStore, 'list' | 'events'> | undefined;
   /** Who calls: task activity names them. An agent of the user's own by default. */
   actor?: TaskActor | undefined;
 }
@@ -181,6 +186,7 @@ export function workspaceServer({
   diagnostics,
   projectFiles,
   runSearch,
+  calendars,
   actor = { kind: 'agent', name: null, runId: null },
 }: WorkspaceTools): McpServer {
   const server = new McpServer({ name: 'ariadne', version: '0.1.0' });
@@ -547,6 +553,7 @@ export function workspaceServer({
     scope,
     files,
     origin: new ActorOrigin(actor),
+    calendars,
   });
   if (comments) registerCommentTools(server, comments, pages);
   if (projects) registerProjectTools(server, projects, pages, tasks);

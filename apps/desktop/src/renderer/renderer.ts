@@ -119,7 +119,7 @@ const shell: Shell = {
   renderHome: () => {
     projects.renderHome();
     homeSwitch.view.render();
-    calendar.render();
+    views.dataChanged();
   },
 };
 
@@ -591,7 +591,7 @@ const mail = createMailSwitch({
   editors: () => [shell.current?.editor, chips.descriptionEditor],
 });
 
-const calendar = createCalendarSwitch({ views, shell });
+createCalendarSwitch({ views, shell });
 
 // ── Views that need only the shell ─────────────────────────────────────────
 

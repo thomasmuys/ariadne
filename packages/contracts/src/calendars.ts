@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { NoParams } from './no-params.ts';
 import { LabelColor } from './colors.ts';
 import { Page, PageId } from './pages.ts';
+import { addDays } from './task-repeat.ts';
 
 export const CalendarId = z.uuid();
 export type CalendarId = z.infer<typeof CalendarId>;
@@ -151,3 +152,27 @@ export const CalendarEvents = [
     data: z.object({}),
   }),
 ] as const;
+
+/**
+ * The first and last day `event` covers, `YYYY-MM-DD`, with `dayOf` giving
+ * the day an instant falls on in the zone shown. An all-day event's end is
+ * the day after its last; a timed one ending at midnight stays off the next
+ * day.
+ */
+export function eventDays(
+  event: Pick<CalendarEvent, 'allDay' | 'start' | 'end'>,
+  dayOf: (instant: string) => string,
+): { first: string; last: string } {
+  if (event.allDay) {
+    const last = addDays(event.end, -1);
+    return {
+      first: event.start,
+      last: last < event.start ? event.start : last,
+    };
+  }
+  const first = dayOf(event.start);
+  const end = Date.parse(event.end) - 1;
+  const last =
+    end > Date.parse(event.start) ? dayOf(new Date(end).toISOString()) : first;
+  return { first, last };
+}

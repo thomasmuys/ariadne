@@ -22,6 +22,10 @@ import { DaySpanInput } from '../search-scope.ts';
 import type { PageStore } from '../pages.ts';
 import { ProjectError } from '../projects.ts';
 import { labelNames } from './label-names.ts';
+import {
+  registerUpcomingTools,
+  type UpcomingCalendars,
+} from './mcp/upcoming.ts';
 import { TaskError, type TaskFilter, type TaskStore } from './store.ts';
 import {
   failure,
@@ -113,6 +117,8 @@ export interface TaskTools {
   files?: FileLookup | undefined;
   /** Who the caller is: every write is theirs, in task activity too. */
   origin: unknown;
+  /** The user's calendars, whose events Upcoming lists beside the tasks. */
+  calendars?: UpcomingCalendars | undefined;
 }
 
 /** Turns errors an agent can fix into tool failures it can read. */
@@ -227,6 +233,12 @@ export function registerTaskTools(server: McpServer, tools: TaskTools): void {
 
   registerCommentTools(server, { ...tools, guard });
   registerTodayTools(server, { tasks, origin: tools.origin, guard });
+  registerUpcomingTools(server, {
+    tasks,
+    calendars: tools.calendars,
+    scope: tools.scope,
+    guard,
+  });
 
   // Emptying the trash stays with the user: it cannot be undone.
   server.registerTool(

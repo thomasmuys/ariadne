@@ -1,0 +1,350 @@
+// @vitest-environment happy-dom
+import type {
+  Calendar,
+  CalendarEvent,
+  Project,
+  Task,
+} from '@ariadne/contracts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { NoticeAction } from '../notice.ts';
+import { task } from '../tasks-test-setup.ts';
+import { createUpcomingView, type UpcomingView } from './upcoming-view.ts';
+
+// Friday 11 December 2026, 10:30 local time.
+const NOW = new Date(2026, 11, 11, 10, 30);
+const at = (day: number, hour: number, minute = 0) =>
+  new Date(2026, 11, day, hour, minute).toISOString();
+
+const work: Calendar = {
+  id: '00000000-0000-4000-b000-000000000001',
+  name: 'Work',
+  site: 'outlook.office365.com',
+  hasLink: true,
+  color: 'blue',
+  shown: true,
+  syncedAt: '2026-12-11T08:00:00.000Z',
+  problem: null,
+};
+
+const event = (title: string, start: string, end: string): CalendarEvent => ({
+  id: title,
+  calendarId: work.id,
+  title,
+  location: '',
+  attendees: [],
+  allDay: !start.includes('T'),
+  start,
+  end,
+  notePageId: null,
+});
+
+const game: Project = {
+  id: '00000000-0000-4000-a000-000000000001',
+  name: 'Game',
+  icon: '',
+  folders: [],
+  position: 0,
+  archivedAt: null,
+} as unknown as Project;
+
+const due = (
+  title: string,
+  day: string | null,
+  fields: Partial<Task> = {},
+) => ({ ...task(title, 'todo', 0), dueDate: day, ...fields });
+
+const flush = async () => {
+  for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0));
+};
+const made: UpcomingView[] = [];
+
+function setup({
+  tasks = [] as Task[],
+  calendars = [work] as Calendar[],
+  events = [] as CalendarEvent[],
+  project = undefined as string | undefined,
+  ready = true,
+  failCalendars = 0,
+} = {}) {
+  const errors: unknown[] = [];
+  const notices: { text: string; action?: NoticeAction }[] = [];
+  let list = tasks;
+  let tasksReady = ready;
+  let shownProject = project;
+  const clock = { now: NOW };
+  const call = vi.fn((method: string, params?: unknown) => {
+    if (method === 'calendars.list') {
+      if (failCalendars-- > 0) return Promise.reject(new Error('offline'));
+      return Promise.resolve(calendars);
+    }
+    if (method === 'calendars.events') return Promise.resolve(events);
+    if (method === 'tasks.setFields') {
+      const { id, dueDate } = params as { id: string; dueDate: string };
+      return Promise.resolve({ ...list.find((t) => t.id === id)!, dueDate });
+    }
+    if (method === 'tasks.move') {
+      const { id, status } = params as { id: string; status: Task['status'] };
+      return Promise.resolve([{ ...list.find((t) => t.id === id)!, status }]);
+    }
+    return Promise.reject(new Error(`Unexpected ${method}`));
+  });
+  const root = document.createElement('section');
+  document.body.replaceChildren(root);
+  const openTask = vi.fn();
+  const addCalendar = vi.fn();
+  const take = (changed: readonly Task[]) => {
+    list = list.map((t) => changed.find((c) => c.id === t.id) ?? t);
+  };
+  const view = createUpcomingView({
+    root,
+    api: { call, onHostEvent: () => () => {} } as never,
+    tasks: () => list,
+    tasksReady: () => tasksReady,
+    project: () => shownProject,
+    projects: () => [game],
+    openTask,
+    takeTasks: (changed) => {
+      take(changed);
+      view.render();
+    },
+    loadTasks: () => Promise.resolve(),
+    addCalendar,
+    showNotice: (text, action) =>
+      notices.push({ text, ...(action ? { action } : {}) }),
+    onError: (error) => errors.push(error),
+    now: () => clock.now,
+  });
+  made.push(view);
+  const texts = (selector: string) =>
+    [...root.querySelectorAll(selector)].map((e) => e.textContent);
+  const row = (title: string) =>
+    [...root.querySelectorAll<HTMLElement>('.upcoming-task')].find((r) =>
+      r.textContent?.includes(title),
+    )!;
+  return {
+    view,
+    root,
+    call,
+    errors,
+    notices,
+    clock,
+    openTask,
+    addCalendar,
+    texts,
+    row,
+    tasks: () => list,
+    setReady: (value: boolean) => (tasksReady = value),
+    setProject: (value: string | undefined) => (shownProject = value),
+  };
+}
+
+afterEach(() => {
+  for (const view of made.splice(0)) view.hide();
+  document.body.replaceChildren();
+});
+
+describe('Upcoming view', () => {
+  it('lists overdue tasks, the next seven days with events and tasks, then later by week', async () => {
+    const page = setup({
+      tasks: [
+        due('Invoice', '2026-12-09'),
+        due('Demo build', '2026-12-12'),
+        due('Trailer', '2027-01-06'),
+        due('Someday', null),
+      ],
+      events: [event('Standup', at(11, 9, 30), at(11, 10))],
+    });
+    page.view.show();
+    await flush();
+    const heads = page.texts('.upcoming-head > :first-child > :first-child');
+    expect(heads.slice(0, 3)).toEqual(['Overdue', 'Today', 'Tomorrow']);
+    expect(heads).toContain('Monday');
+    expect(heads).toContain('Later');
+    expect(heads).toHaveLength(1 + 7 + 2);
+    const rows = [...page.root.querySelectorAll('.upcoming-row')].map(
+      (row) => row.textContent,
+    );
+    expect(rows.some((text) => text?.includes('Standup'))).toBe(true);
+    expect(page.texts('.upcoming-task-title')).toEqual([
+      'Invoice',
+      'Demo build',
+      'Trailer',
+    ]);
+    // Tomorrow's task sits under Tomorrow; overdue and later ones say when.
+    expect(page.row('Demo build').dataset.part).toBe('day');
+    expect(
+      page.row('Invoice').querySelector('.upcoming-due')?.textContent,
+    ).toMatch(/^(9 Dec|Dec 9)$/);
+    expect(page.texts('.upcoming-empty')).toHaveLength(5);
+  });
+
+  it("shows the project's tasks, with names under All projects", async () => {
+    const page = setup({
+      tasks: [
+        due('Level 2', '2026-12-12', { projectId: game.id }),
+        due('Taxes', '2026-12-12'),
+      ],
+    });
+    page.view.show();
+    await flush();
+    expect(page.texts('.upcoming-project')).toEqual(['Game']);
+    page.setProject(game.id);
+    page.view.render();
+    expect(page.texts('.upcoming-task-title')).toEqual(['Level 2']);
+    expect(page.texts('.upcoming-project')).toEqual([]);
+  });
+
+  it('ticks a task off in place, and keeps an overdue one until left', async () => {
+    const page = setup({
+      tasks: [due('Invoice', '2026-12-09'), due('Demo', '2026-12-12')],
+    });
+    page.view.show();
+    await flush();
+    const box = page.row('Invoice').querySelector('input')!;
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    await flush();
+    expect(page.call).toHaveBeenCalledWith('tasks.move', {
+      id: page.tasks()[0]!.id,
+      status: 'done',
+      index: 0,
+      subtasks: 'open',
+    });
+    expect(page.row('Invoice').dataset.done).toBe('true');
+    page.view.hide();
+    page.view.show();
+    await flush();
+    expect(page.texts('.upcoming-task-title')).toEqual(['Demo']);
+  });
+
+  it('moves a task a day later with Alt+Right, and offers Undo', async () => {
+    const page = setup({ tasks: [due('Demo', '2026-12-12')] });
+    page.view.show();
+    await flush();
+    const open = page.row('Demo').querySelector<HTMLElement>('.upcoming-open')!;
+    open.focus();
+    open.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowRight',
+        altKey: true,
+        bubbles: true,
+      }),
+    );
+    await flush();
+    const id = page.tasks()[0]!.id;
+    expect(page.call).toHaveBeenCalledWith('tasks.setFields', {
+      id,
+      dueDate: '2026-12-13',
+    });
+    expect(page.row('Demo').closest('li')?.dataset.dropDay).toBe('2026-12-13');
+    // Focus follows the task to its new day.
+    expect(document.activeElement?.closest('.upcoming-task')).toBe(
+      page.row('Demo'),
+    );
+    page.notices.at(-1)!.action!.run();
+    await flush();
+    expect(page.call).toHaveBeenLastCalledWith('tasks.setFields', {
+      id,
+      dueDate: '2026-12-12',
+    });
+  });
+
+  it('moves a task dropped on another day there', async () => {
+    const page = setup({ tasks: [due('Demo', '2026-12-12')] });
+    page.view.show();
+    await flush();
+    const dragged = page.row('Demo');
+    dragged.dispatchEvent(new Event('dragstart', { bubbles: true }));
+    const monday = [
+      ...page.root.querySelectorAll<HTMLElement>('.upcoming-head'),
+    ].find((head) => head.dataset.dropDay === '2026-12-14')!;
+    monday.dispatchEvent(
+      new Event('dragover', { bubbles: true, cancelable: true }),
+    );
+    expect(monday.classList.contains('drop-target')).toBe(true);
+    monday.dispatchEvent(
+      new Event('drop', { bubbles: true, cancelable: true }),
+    );
+    await flush();
+    expect(page.call).toHaveBeenCalledWith('tasks.setFields', {
+      id: page.tasks()[0]!.id,
+      dueDate: '2026-12-14',
+    });
+  });
+
+  it('moves between tasks with Up and Down', async () => {
+    const page = setup({
+      tasks: [due('First', '2026-12-11'), due('Second', '2026-12-15')],
+    });
+    page.view.show();
+    await flush();
+    const first = page
+      .row('First')
+      .querySelector<HTMLElement>('.upcoming-open')!;
+    first.focus();
+    first.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+    );
+    expect(document.activeElement?.textContent).toContain('Second');
+  });
+
+  it('says it is loading, then that nothing is due', async () => {
+    const page = setup({ ready: false, calendars: [] });
+    page.view.show();
+    await flush();
+    expect(page.root.querySelector('.hint')?.textContent).toBe('Loading…');
+    page.setReady(true);
+    page.view.render();
+    await flush();
+    expect(page.root.querySelector<HTMLElement>('.hint')?.hidden).toBe(true);
+    expect(page.texts('.empty-state:not([hidden]) .empty-state-text')).toEqual([
+      'Add a calendar to see your meetings here beside your tasks.',
+      'Nothing is due in the next seven days. Give a task a due date to see it here.',
+    ]);
+    page.root
+      .querySelector<HTMLButtonElement>('.empty-state:not([hidden]) button')!
+      .click();
+    expect(page.addCalendar).toHaveBeenCalled();
+  });
+
+  it('offers to try again when calendars fail to load', async () => {
+    const page = setup({
+      failCalendars: 1,
+      events: [event('Standup', at(11, 9), at(11, 10))],
+    });
+    page.view.show();
+    await flush();
+    expect(page.texts('.empty-state:not([hidden]) .empty-state-text')).toEqual([
+      'Your calendars could not be loaded.',
+      'Nothing is due in the next seven days. Give a task a due date to see it here.',
+    ]);
+    page.root
+      .querySelector<HTMLButtonElement>('.empty-state:not([hidden]) button')!
+      .click();
+    await flush();
+    expect(page.texts('.calendar-event-title')).toEqual(['Standup']);
+  });
+
+  it('moves on to the next day after midnight', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const page = setup({ tasks: [due('Demo', '2026-12-12')] });
+      page.view.show();
+      await flush();
+      expect(page.row('Demo').dataset.part).toBe('day');
+      page.clock.now = new Date(2026, 11, 12, 0, 1);
+      vi.advanceTimersByTime(60_000);
+      const heads = page.texts('.upcoming-head > :first-child > :first-child');
+      expect(heads[0]).toBe('Today');
+      expect(page.row('Demo').closest('li')?.dataset.dropDay).toBe(
+        '2026-12-12',
+      );
+      expect(
+        [...page.root.querySelectorAll<HTMLElement>('.upcoming-head')][0]
+          ?.dataset.dropDay,
+      ).toBe('2026-12-12');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

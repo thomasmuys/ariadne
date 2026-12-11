@@ -27,7 +27,9 @@ export function calendarFeature(
   {
     web = new WebFetcher({ userAgent: USER_AGENT }),
   }: CalendarFeatureOptions = {},
-): HostFeature<Extract<RpcMethodName, `calendars.${string}`>> {
+): HostFeature<Extract<RpcMethodName, `calendars.${string}`>> & {
+  agentTools: { calendars: CalendarStore };
+} {
   const store = new CalendarStore(db);
   const changed = () =>
     clients.broadcast({ type: 'event', event: 'calendars.changed', data: {} });
@@ -67,6 +69,7 @@ export function calendarFeature(
         return opened;
       },
     },
+    agentTools: { calendars: store },
     async close() {
       stop();
       await sync.close();

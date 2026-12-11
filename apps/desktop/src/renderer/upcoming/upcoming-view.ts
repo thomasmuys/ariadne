@@ -1,0 +1,365 @@
+import {
+  localDay,
+  upcoming,
+  upcomingDays,
+  type Project,
+  type Task,
+} from '@ariadne/contracts';
+import type { AriadneBridge } from '../../ipc.ts';
+import { createTaskDues } from '../calendar-view/task-dues.ts';
+import { createCalendarSource } from '../calendars/calendar-source.ts';
+import { eventsByDay } from '../calendars/day-events.ts';
+import { el, keepingFocus } from '../dom.ts';
+import { createEmptyState } from '../empty-state.ts';
+import type { MainAreaView } from '../main-view.ts';
+import type { ShowNotice } from '../notice.ts';
+import { holdWhilePressed } from '../press-guard.ts';
+import { TASK_MOVE_HINT } from '../task-calendar.ts';
+import { createTaskDrag } from '../task-drag.ts';
+import { createTodayChanges } from '../today/today-changes.ts';
+import { createViewHead } from '../view-head.ts';
+import {
+  createVirtualList,
+  type VirtualList,
+} from '../virtual-list/virtual-list.ts';
+import { drawRow, MOVE_HINT_ID, type RowScope } from './upcoming-row-dom.ts';
+import { upcomingRows, type UpcomingRow } from './upcoming-rows.ts';
+
+/** How often the view checks whether midnight passed. */
+const TICK_MS = 60_000;
+
+export interface UpcomingViewOptions {
+  root: HTMLElement;
+  api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
+  /** Every task outside archived projects, as the window last loaded them. */
+  tasks(): readonly Task[];
+  /** False until tasks have loaded once, so the view doesn't claim it is empty. */
+  tasksReady(): boolean;
+  /** The project the sidebar shows, or undefined for All projects. */
+  project(): string | undefined;
+  projects(): readonly Project[];
+  openTask(id: string): void;
+  /** Takes tasks this window changed: the host tells only other windows. */
+  takeTasks(changed: readonly Task[]): void;
+  loadTasks(): Promise<void>;
+  /** Opens Settings at Calendars. */
+  addCalendar(): void;
+  showNotice: ShowNotice;
+  onError(error: unknown): void;
+  now?: () => Date;
+}
+
+export interface UpcomingView extends MainAreaView<never> {
+  show(): void;
+  /** Draws again, after tasks, projects or the project shown changed. */
+  render(): void;
+}
+
+/**
+ * Upcoming: what is coming, at a glance. Each of the next seven days lists
+ * its events and the tasks due, with Overdue above and Later, by week,
+ * below. A task moves to another day by dragging it there or with Alt and
+ * an arrow key, and is ticked off in place.
+ */
+export function createUpcomingView(options: UpcomingViewOptions): UpcomingView {
+  const { root, api } = options;
+  const now = options.now ?? (() => new Date());
+  const today = () => localDay(now());
+  let visible = false;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  /** What the list shows now, to skip redraws that change nothing. */
+  let drawn: string | undefined;
+  /** Rows shown now, in order, for moving between tasks with the arrows. */
+  let shownRows: UpcomingRow[] = [];
+  /** Tasks ticked off under Overdue: they stay until the view is left. */
+  const kept = new Set<string>();
+
+  const frame = createFrame(root, {
+    retry: () => source.retry(),
+    addCalendar: options.addCalendar,
+  });
+  const source = createCalendarSource({
+    api,
+    onError: options.onError,
+    changed: () => render(),
+  });
+  const drag = createTaskDrag(root, () => {
+    for (const target of root.querySelectorAll('.drop-target'))
+      target.classList.remove('drop-target');
+    render();
+  });
+  const guard = holdWhilePressed(frame.list, () => render());
+  const dues = createTaskDues({
+    api,
+    takeTask: (task) => options.takeTasks([task]),
+    loadTasks: options.loadTasks,
+    showNotice: options.showNotice,
+    onError: options.onError,
+    changed: () => render(),
+  });
+  const changes = createTodayChanges({
+    api,
+    tasks: options.tasks,
+    today,
+    take: options.takeTasks,
+    reload: options.loadTasks,
+    redraw: () => render(),
+    onError: options.onError,
+  });
+
+  /** Every task of the project shown, with changes on their way. */
+  function shownTasks(): Task[] {
+    const project = options.project();
+    return changes
+      .shown()
+      .filter((task) => project === undefined || task.projectId === project)
+      .map((task) => ({ ...task, dueDate: dues.dueOf(task) }));
+  }
+
+  const scope = (day: string): RowScope =>
+    rowScope({
+      options,
+      day,
+      drag,
+      shownTasks,
+      finish: (task, done) => {
+        if (done && task.dueDate !== null && task.dueDate < day)
+          kept.add(task.id);
+        changes.finish(task, done);
+      },
+      move: (task, to) => dues.move(task, to),
+    });
+
+  const list = createVirtualList<UpcomingRow>({
+    container: frame.list,
+    key: (row) => row.key,
+    render: (row) => drawRow(row, scope(today())),
+    spacer: () => el('li', { className: 'upcoming-spacer' }),
+    rowHeight: 32,
+  });
+
+  function render(): void {
+    if (!visible || drag.id || guard.held()) return;
+    const day = today();
+    const days = upcomingDays(day);
+    source.want(day, days.at(-1) ?? day);
+    frame.showCalendars(source);
+    if (!options.tasksReady()) {
+      if (drawn === 'loading') return;
+      drawn = 'loading';
+      frame.showLoading(true);
+      return;
+    }
+    frame.showLoading(false);
+    const events = eventsByDay(source.events, source.calendars, days);
+    const groups = upcoming(shownTasks(), day, { keep: kept });
+    const rows = upcomingRows(groups, events, day);
+    const key = drawKey(rows, day, options);
+    if (key === drawn) return;
+    drawn = key;
+    shownRows = rows;
+    frame.showNothing(rows);
+    keepingFocus(frame.list, () => list.setItems(rows));
+  }
+
+  moveFocusByArrows(frame.list, list, () => shownRows);
+
+  return {
+    get visible() {
+      return visible;
+    },
+    show() {
+      visible = true;
+      root.hidden = false;
+      drawn = undefined;
+      render();
+      frame.title.focus();
+      clearInterval(timer);
+      // A new day moves every row: the drawn key holds the day.
+      timer = setInterval(render, TICK_MS);
+    },
+    hide() {
+      visible = false;
+      root.hidden = true;
+      clearInterval(timer);
+      drag.endStray();
+      source.pause();
+      kept.clear();
+    },
+    render,
+    dataChanged: render,
+  };
+}
+
+/** What a task row can do, for the project shown on `day`. */
+function rowScope({
+  options,
+  day,
+  drag,
+  shownTasks,
+  finish,
+  move,
+}: {
+  options: Pick<UpcomingViewOptions, 'project' | 'projects' | 'openTask'>;
+  day: string;
+  drag: RowScope['drag'];
+  shownTasks(): Task[];
+  finish: RowScope['finish'];
+  move: RowScope['move'];
+}): RowScope {
+  const names = new Map(options.projects().map((p) => [p.id, p.name]));
+  const all = options.project() === undefined;
+  return {
+    drag,
+    today: day,
+    projectName: (task) =>
+      all && task.projectId ? names.get(task.projectId) : undefined,
+    openTask: options.openTask,
+    finish,
+    move,
+    drop: (id, to) => {
+      const task = shownTasks().find((candidate) => candidate.id === id);
+      if (task) move(task, to);
+    },
+  };
+}
+
+/** Up and Down move between tasks, drawing the next one if need be. */
+function moveFocusByArrows(
+  container: HTMLElement,
+  list: VirtualList<UpcomingRow>,
+  rows: () => readonly UpcomingRow[],
+): void {
+  container.addEventListener('keydown', (event) => {
+    const step = arrowStep(event);
+    const from = (event.target as HTMLElement).closest<HTMLElement>(
+      '.upcoming-open',
+    )?.dataset.focusKey;
+    if (!step || !from) return;
+    const shown = rows();
+    let index = shown.findIndex((row) => row.key === from) + step;
+    while (shown[index] && shown[index]?.kind !== 'task') index += step;
+    const next = shown[index];
+    if (!next) return;
+    event.preventDefault();
+    list
+      .reveal(next.key)
+      ?.querySelector<HTMLElement>('.upcoming-open')
+      ?.focus();
+  });
+}
+
+/** -1 for a plain Up, 1 for a plain Down. */
+function arrowStep(event: KeyboardEvent): -1 | 1 | undefined {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+    return undefined;
+  if (event.key === 'ArrowUp') return -1;
+  return event.key === 'ArrowDown' ? 1 : undefined;
+}
+
+/** What the list shows, so a redraw that changes nothing is skipped. */
+function drawKey(
+  rows: readonly UpcomingRow[],
+  day: string,
+  options: Pick<UpcomingViewOptions, 'project' | 'projects'>,
+): string {
+  return JSON.stringify([
+    day,
+    options.project(),
+    // Rows name projects under All projects: a rename redraws them.
+    options.projects().map((p) => p.name),
+    rows.map(rowSignature),
+  ]);
+}
+
+/** What a row shows, for `drawKey`. */
+function rowSignature(row: UpcomingRow): unknown {
+  switch (row.kind) {
+    case 'task': {
+      const { key, title, status, dueDate, projectId } = row.task;
+      return [row.key, key, title, status, dueDate, projectId];
+    }
+    case 'event': {
+      const { event, time, calendar } = row.shown;
+      return [row.key, event.title, event.location, time, calendar.color];
+    }
+    case 'head':
+      return [row.key, row.title, row.detail];
+    case 'empty':
+      return row.key;
+  }
+}
+
+/** The parts around the list: the header, states and the move hint. */
+function createFrame(
+  root: HTMLElement,
+  actions: { retry(): void; addCalendar(): void },
+) {
+  const head = createViewHead();
+  head.title.textContent = 'Upcoming';
+  const noCalendars = createEmptyState({
+    text: 'Add a calendar to see your meetings here beside your tasks.',
+    action: { label: 'Add a calendar', run: actions.addCalendar },
+    compact: true,
+    hidden: true,
+  });
+  const failed = createEmptyState({
+    text: 'Your calendars could not be loaded.',
+    action: { label: 'Try again', run: actions.retry },
+    compact: true,
+    hidden: true,
+  });
+  const nothing = createEmptyState({
+    text: 'Nothing is due in the next seven days. Give a task a due date to see it here.',
+    compact: true,
+    hidden: true,
+  });
+  const loading = el('p', {
+    className: 'hint',
+    textContent: 'Loading…',
+    hidden: true,
+  });
+  const hint = el('p', {
+    id: MOVE_HINT_ID,
+    className: 'visually-hidden',
+    textContent: TASK_MOVE_HINT,
+  });
+  const list = el('ul', { className: 'upcoming-list' });
+  list.setAttribute('aria-label', 'Upcoming');
+  root.append(
+    head.element,
+    noCalendars.element,
+    failed.element,
+    nothing.element,
+    loading,
+    hint,
+    list,
+  );
+  return {
+    title: head.title,
+    list,
+    showCalendars({
+      ready,
+      failed: down,
+      calendars,
+    }: {
+      ready: boolean;
+      failed: boolean;
+      calendars: readonly unknown[];
+    }) {
+      noCalendars.show(ready && !down && calendars.length === 0);
+      failed.show(down);
+    },
+    showLoading(shown: boolean) {
+      loading.hidden = !shown;
+      list.hidden = shown;
+      list.setAttribute('aria-busy', String(shown));
+    },
+    /** Says nothing is due when `rows` hold no task or event. */
+    showNothing(rows: readonly UpcomingRow[]) {
+      nothing.show(
+        rows.every((row) => row.kind === 'head' || row.kind === 'empty'),
+      );
+    },
+  };
+}

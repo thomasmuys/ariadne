@@ -13,6 +13,11 @@ export interface MainAreaView<T> {
   setConnected?(connected: boolean): void;
   /** Merges in what changed on the host while it was away. */
   catchUp?(): Promise<void>;
+  /**
+   * For views that show tasks or projects: they changed, or the project
+   * chosen did. Draws again if it shows.
+   */
+  dataChanged?(): void;
 }
 
 /**
@@ -110,6 +115,8 @@ export interface MainViews {
   setConnected(connected: boolean): void;
   /** Lets every view catch up after a reconnect. */
   catchUp(): Promise<unknown>;
+  /** Tells every view that tasks, projects or the project chosen changed. */
+  dataChanged(): void;
   /** The palette's commands, for views that add their own. */
   readonly commands: Pick<CommandRegistry, 'add'>;
 }
@@ -231,6 +238,9 @@ export function createMainViews(options: MainViewsOptions): MainViews {
         if (needsHost) row.disabled = !value && !view.visible;
         view.setConnected?.(value);
       }
+    },
+    dataChanged() {
+      for (const entry of entries) entry.view.dataChanged?.();
     },
     catchUp: () =>
       Promise.all(

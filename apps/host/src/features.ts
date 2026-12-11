@@ -42,6 +42,7 @@ export function startFeatures(context: HostContext) {
   const backups = backupFeature(context);
   const projectFiles = projectFileFeature(context);
   const mail = mailFeature(context);
+  const calendars = calendarFeature(context);
   return [
     pageFeature(context),
     searchFeature(context),
@@ -70,6 +71,7 @@ export function startFeatures(context: HostContext) {
     conversationFeature(context, {
       projectFiles: projectFiles.agentTools.projectFiles,
       mail: mail.agentTools.mail,
+      calendars: calendars.agentTools.calendars,
     }),
     rewriteFeature(context),
     memoryFeature(context),
@@ -77,7 +79,7 @@ export function startFeatures(context: HostContext) {
     browserHistoryFeature(context),
     backups,
     artifactFeature(context),
-    calendarFeature(context),
+    calendars,
     mail,
     diagnosticsFeature(context),
   ] as const;

@@ -192,6 +192,7 @@ export function createCalendarView(options: CalendarViewOptions): CalendarView {
       layer.close();
     },
     render,
+    dataChanged: render,
     showRange: (value) => place.setRange(value),
     showToday: () => place.act('today'),
   };
