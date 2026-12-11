@@ -67,7 +67,7 @@ function drawChanges(
       'div',
       { className: 'whats-new-group' },
       el(level === 'h3' ? 'h4' : 'h5', {
-        className: `whats-new-kind kind-${group.kind}`,
+        className: 'whats-new-kind',
         textContent: group.label,
       }),
       el(

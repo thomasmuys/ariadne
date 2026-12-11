@@ -38,7 +38,7 @@
   padding: 0 var(--space-2);
 }
 
-/* New, Improved and Fixed: section labels, each with a dot of its own. */
+/* New, Improved and Fixed: section labels. */
 .whats-new-group {
   display: flex;
   flex-direction: column;
@@ -46,31 +46,12 @@
 }
 
 .whats-new-kind {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
   margin: var(--space-1) 0 0;
   color: var(--text-2);
   font-size: var(--text-xs);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-}
-
-.whats-new-kind::before {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-full);
-  background: var(--accent);
-  content: '';
-}
-
-.whats-new-kind.kind-improved::before {
-  background: var(--text-2);
-}
-
-.whats-new-kind.kind-fixed::before {
-  background: var(--status-ok);
 }
 
 .whats-new-changes {

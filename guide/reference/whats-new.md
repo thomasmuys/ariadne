@@ -24,7 +24,7 @@ Each build's changes are grouped under **New** (something to try), **Improved** 
   <div v-for="entry in data.builds" :key="entry.build">
     <h2 :id="`build-${entry.build}`" tabindex="-1">Build {{ entry.build }} <small>· {{ entry.day }}</small></h2>
     <template v-for="group in entry.groups" :key="group.kind">
-      <h3 :class="['whats-new-kind', `kind-${group.kind}`]">{{ group.label }}</h3>
+      <h3 class="whats-new-kind">{{ group.label }}</h3>
       <ul>
         <li v-for="change in group.changes" :key="`${change.pr}-${change.text}`">
           {{ change.text }}
@@ -40,7 +40,7 @@ Each build's changes are grouped under **New** (something to try), **Improved** 
   <div v-for="day in data.days" :key="day.date">
     <h2 :id="`day-${day.date}`" tabindex="-1">{{ day.day }} <small>· {{ day.span }}</small></h2>
     <template v-for="group in day.groups" :key="group.kind">
-      <h3 :class="['whats-new-kind', `kind-${group.kind}`]">{{ group.label }}</h3>
+      <h3 class="whats-new-kind">{{ group.label }}</h3>
       <ul>
         <li v-for="change in group.changes" :key="`${change.pr}-${change.text}`">
           {{ change.text }}
@@ -87,25 +87,6 @@ Each build's changes are grouped under **New** (something to try), **Improved** 
   font-size: 12px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-}
-
-.whats-new-kind::before {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-right: 6px;
-  border-radius: 50%;
-  background: var(--vp-c-brand-1);
-  vertical-align: middle;
-  content: '';
-}
-
-.whats-new-kind.kind-improved::before {
-  background: var(--vp-c-text-2);
-}
-
-.whats-new-kind.kind-fixed::before {
-  background: var(--vp-c-green-1);
 }
 
 .whats-new-upkeep {
