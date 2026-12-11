@@ -1,4 +1,5 @@
 import {
+  hasSpan,
   MAX_BOOKMARKS,
   type Bookmark,
   type RpcMethodName,
@@ -34,12 +35,14 @@ export function browserHistoryFeature({
       'browserHistory.clear': ({ profile, range }) => ({
         removed: history.clear(profile, range),
       }),
-      'browserHistory.suggest': ({ query, profile, limit }) =>
+      'browserHistory.suggest': ({ query, profile, limit, ...span }) =>
         suggestions(
-          // No words, no suggestions: not every bookmark.
-          query.trim() ? bookmarks.matching(query, limit) : [],
+          // No words and no span, no suggestions: not every bookmark.
+          query.trim() || hasSpan(span)
+            ? bookmarks.matching(query, limit, span)
+            : [],
           // Bookmarked addresses may be among them: ask for enough.
-          history.sites(query, profile, limit * 2),
+          history.sites(query, profile, { limit: limit * 2, ...span }),
           limit,
         ),
       'bookmarks.list': ({ query }) => bookmarks.matching(query, MAX_BOOKMARKS),

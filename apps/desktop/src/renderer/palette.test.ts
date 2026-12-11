@@ -10,12 +10,12 @@ import {
   pageHit,
   recentPages,
   MAX_HITS,
-  snippetParts,
   type PaletteHit,
   withFileHits,
   withMeaningHits,
   withTaskHits,
 } from './palette.ts';
+import { snippetParts } from './palette-rows.ts';
 
 describe('snippetParts', () => {
   it('splits matched words from plain text', () => {

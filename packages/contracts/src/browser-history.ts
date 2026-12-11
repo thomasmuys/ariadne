@@ -3,6 +3,7 @@ import { MAX_CLIP_TITLE } from './clips.ts';
 import { WebUrl } from './links.ts';
 import { BrowserProfileId } from './browser-profile.ts';
 import { NoParams } from './no-params.ts';
+import { SearchSpan } from './search-scope.ts';
 
 /**
  * Browsing history and bookmarks. The desktop app records each page the
@@ -127,9 +128,11 @@ export const BrowserHistoryMethods = {
   /**
    * Bookmarks, then pages in history, whose address or title has every
    * word typed, one row per address. `profile` keeps history to one profile.
+   * `after` and `before` keep to visits, and bookmarks made, in that span;
+   * with a span and no words, the latest visits and bookmarks in it.
    */
   'browserHistory.suggest': {
-    params: z.object({
+    params: SearchSpan.extend({
       query: Query,
       profile: BrowserProfileId.optional(),
       limit: Limit.default(8),

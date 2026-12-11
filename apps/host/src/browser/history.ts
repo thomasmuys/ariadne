@@ -1,11 +1,14 @@
 import {
+  hasSpan,
   HISTORY_DAYS,
   MAX_VISITS,
   type BrowserVisit,
   type HistoryRange,
+  type SearchSpan,
 } from '@ariadne/contracts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { withSecureDelete } from '../db/secure-delete.ts';
+import { scopeTerms } from '../search-scope.ts';
 import { searchText, searchWords, wordTerms } from './site-words.ts';
 
 /** A return to the same page within this time is the same visit. */
@@ -137,19 +140,35 @@ export class BrowserHistory {
    * Pages with every word in their title or address, once per address,
    * the most visited first. Empty when no word was typed.
    */
-  sites(query: string, profile: string | undefined, limit: number) {
+  sites(
+    query: string,
+    profile: string | undefined,
+    { limit, ...span }: SearchSpan & { limit: number },
+  ) {
     const words = searchWords(query);
-    if (words.length === 0) return [];
+    // No words and no span, no sites: not the whole history.
+    if (words.length === 0 && !hasSpan(span)) return [];
     const inProfile = profile === undefined ? '' : ' AND profile = ?';
+    const inSpan = scopeTerms(span, { changed: 'visited_at' });
+    // With words, the most visited first; a span alone lists the latest.
+    const order = words.length
+      ? 'COUNT(*) DESC, visitedAt DESC'
+      : 'visitedAt DESC';
     // SQLite takes the other columns from the row with the latest time among
     // those that match, so a page renamed since may show an older title.
     return this.#db.$client
       .prepare<unknown[], VisitedSite>(
         `SELECT url, title, profile, MAX(visited_at) AS visitedAt
-         FROM browser_visits WHERE 1 = 1${inProfile}${wordTerms(words)}
-         GROUP BY url ORDER BY COUNT(*) DESC, visitedAt DESC LIMIT ?`,
+         FROM browser_visits
+         WHERE 1 = 1${inProfile}${wordTerms(words)} ${inSpan.sql}
+         GROUP BY url ORDER BY ${order} LIMIT ?`,
       )
-      .all(...(profile === undefined ? [] : [profile]), ...words, limit);
+      .all(
+        ...(profile === undefined ? [] : [profile]),
+        ...words,
+        ...inSpan.args,
+        limit,
+      );
   }
 
   /** Forgets a profile's visits from the last hour or day, or all of them. */

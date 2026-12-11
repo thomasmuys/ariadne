@@ -1,6 +1,4 @@
 import {
-  MATCH_END,
-  MATCH_START,
   type MailSearchHit,
   type MeaningHit,
   type MeaningResult,
@@ -13,8 +11,10 @@ import {
 import { shortUrl } from './browser/site-menu.ts';
 import { rankCommands, type CommandMatch } from './commands/rank.ts';
 import { keyLabel, type Command } from './commands/registry.ts';
-import { prependIcon } from './page-icons/icon-label.ts';
 import { latestAnswer, type Asked } from './latest-answer.ts';
+import { hitItem } from './palette-rows.ts';
+import type { FilterBar, FilteredQuery } from './search-filters/filter-bar.ts';
+import { hasFilters } from './search-filters/filter-words.ts';
 
 /**
  * How long a typed key waits before words are searched: long enough to
@@ -27,11 +27,11 @@ const SLOW_SOURCES_AFTER_MS = 60;
 
 /**
  * One row in the palette: a page, a task with its key, a command, a site
- * from the browser's bookmarks or history, a message in the inbox, or a
- * line inside a file of the chosen project's linked folders.
+ * from the browser's bookmarks or history, a message in the inbox, a chat
+ * conversation, or a line inside a file of a project's linked folders.
  */
 export interface PaletteHit {
-  kind: 'page' | 'task' | 'command' | 'site' | 'mail' | 'file';
+  kind: 'page' | 'task' | 'command' | 'site' | 'mail' | 'chat' | 'file';
   id: string;
   title: string;
   /** Matched text with markers from the host, for pages. */
@@ -49,7 +49,7 @@ export interface PaletteHit {
   path?: string;
   /**
    * Said after the title: Bookmark or Visited for a site, Mail for a
-   * message, In files for a line inside a file.
+   * message, Chat for a conversation, In files for a line inside a file.
    */
   tag?: string;
 }
@@ -109,11 +109,12 @@ export const MAX_HITS = 20;
 
 /**
  * Adds what the host found by meaning after the word matches, leaving out
- * anything already listed, up to `MAX_HITS` rows.
+ * anything already listed, up to `most` rows.
  */
 export function withMeaningHits(
   hits: readonly PaletteHit[],
   meaning: readonly MeaningHit[],
+  most = MAX_HITS,
 ): PaletteHit[] {
   const listed = new Set(hits.map((hit) => `${hit.kind}:${hit.id}`));
   const related: PaletteHit[] = meaning
@@ -128,10 +129,7 @@ export function withMeaningHits(
     }));
   // Lines inside files don't count, so they never push related rows out.
   const files = hits.filter((hit) => hit.kind === 'file').length;
-  return [...hits, ...related].slice(
-    0,
-    Math.max(MAX_HITS + files, hits.length),
-  );
+  return [...hits, ...related].slice(0, Math.max(most + files, hits.length));
 }
 
 /**
@@ -221,36 +219,6 @@ export function meaningNote(state: MeaningResult['state']): string {
   }
 }
 
-/** A piece of a search snippet, marked when it is a matched word. */
-export interface SnippetPart {
-  text: string;
-  match: boolean;
-}
-
-/** Splits a host snippet into plain and matched parts, for safe rendering. */
-export function snippetParts(snippet: string): SnippetPart[] {
-  const parts: SnippetPart[] = [];
-  let match = false;
-  let text = '';
-  const push = () => {
-    if (text) parts.push({ text, match });
-    text = '';
-  };
-  for (const char of snippet) {
-    if (char === MATCH_START) {
-      push();
-      match = true;
-    } else if (char === MATCH_END) {
-      push();
-      match = false;
-    } else {
-      text += char;
-    }
-  }
-  push();
-  return parts;
-}
-
 /** What the palette shows before anything is typed: recently edited pages. */
 export function recentPages(pages: Page[], count = 8): PaletteHit[] {
   return [...pages]
@@ -260,92 +228,38 @@ export function recentPages(pages: Page[], count = 8): PaletteHit[] {
 }
 
 /** What the palette says when nothing matches `query`. */
-function emptyText(query: string): string {
-  if (commandQuery(query) !== undefined) return 'No commands match';
-  return query.trim() ? 'Nothing found' : 'No pages yet';
+function emptyText({ words, filters }: FilteredQuery): string {
+  if (commandQuery(words) !== undefined) return 'No commands match';
+  return words.trim() || hasFilters(filters) ? 'Nothing found' : 'No pages yet';
 }
 
-/** One result row, the `index`th; pressing it chooses that hit. */
-function hitItem(
-  hit: PaletteHit,
-  { index, active }: { index: number; active: boolean },
-  pageIcon: (id: string) => string,
-  choose: (index: number) => void,
-): HTMLLIElement {
-  const item = document.createElement('li');
-  item.id = `palette-hit-${index}`;
-  item.setAttribute('role', 'option');
-  item.setAttribute('aria-selected', String(active));
-  item.dataset.kind = hit.kind;
-  if (hit.related) item.dataset.related = 'true';
-  // Read out too: a command and a page can have the same words.
-  if (hit.kind === 'command') item.setAttribute('aria-description', 'Command');
-  if (hit.tag) item.setAttribute('aria-description', hit.tag);
-  if (hit.key) {
-    const key = document.createElement('span');
-    key.className = 'hit-key';
-    key.textContent = hit.key;
-    item.append(key);
-  }
-  const title = document.createElement('span');
-  title.className = 'hit-title';
-  title.textContent = hit.title || 'Untitled';
-  if (hit.kind === 'page') prependIcon(title, pageIcon(hit.id));
-  item.append(title);
-  if (hit.shortcut) {
-    const shortcut = document.createElement('kbd');
-    shortcut.className = 'hit-shortcut';
-    shortcut.textContent = hit.shortcut;
-    item.append(shortcut);
-  }
-  if (hit.tag) {
-    const tag = document.createElement('span');
-    tag.className = 'hit-related';
-    tag.textContent = hit.tag;
-    tag.setAttribute('aria-hidden', 'true');
-    item.append(tag);
-  }
-  if (hit.related) {
-    // Found by meaning: the typed words may not appear. Read out too.
-    const tag = document.createElement('span');
-    tag.className = 'hit-related';
-    tag.textContent = 'Related';
-    item.append(tag);
-  }
-  if (hit.snippet) {
-    const snippet = document.createElement('span');
-    snippet.className = 'hit-snippet';
-    for (const part of snippetParts(hit.snippet)) {
-      if (part.match) {
-        const mark = document.createElement('mark');
-        mark.textContent = part.text;
-        snippet.append(mark);
-      } else {
-        snippet.append(part.text);
-      }
-    }
-    item.append(snippet);
-  }
-  // mousedown, so the input keeps focus until the page opens.
-  item.addEventListener('mousedown', (event) => {
-    event.preventDefault();
-    choose(index);
-  });
-  return item;
-}
+/** A query of words alone, with no filters. */
+const wordsOnly = (words: string): FilteredQuery => ({
+  words,
+  filters: {},
+});
 
 export interface PaletteOptions {
   root: HTMLElement;
   input: HTMLInputElement;
   list: HTMLUListElement;
-  search(query: string): Promise<PaletteHit[]>;
-  /** Matches by meaning, added below once they arrive. */
-  related?(query: string): Promise<MeaningResult>;
+  search(query: FilteredQuery): Promise<PaletteHit[]>;
+  /**
+   * Matches by meaning, added below once they arrive; undefined when the
+   * filters leave nothing they could find.
+   */
+  related?(query: FilteredQuery): Promise<MeaningResult> | undefined;
   /**
    * Lines inside files, added after the word matches once they arrive;
    * undefined when there is nowhere to look.
    */
-  files?(query: string): Promise<PaletteHit[]> | undefined;
+  files?(query: FilteredQuery): Promise<PaletteHit[]> | undefined;
+  /** The chips that narrow the search, under the box. */
+  filters?: FilterBar;
+  /** What to say when nothing matches a narrowed search. */
+  emptyText?(query: FilteredQuery): string | undefined;
+  /** Most rows a query lists, words and meaning together. */
+  most?(query: FilteredQuery): number;
   recent(): PaletteHit[];
   /** A page's icon, shown before its title; empty for none. */
   pageIcon(id: string): string;
@@ -367,6 +281,10 @@ export function createPalette(options: PaletteOptions): {
   let returnFocus: HTMLElement | null = null;
   /** Said under the results, such as that Related ones are still coming. */
   let note = '';
+  /** What the box asks for now, read when it changes. */
+  let asked: FilteredQuery = wordsOnly('');
+  /** Reads the box, moving filters typed in full into chips. */
+  const read = () => options.filters?.read() ?? wordsOnly(input.value);
 
   const render = () => {
     list.replaceChildren(
@@ -383,7 +301,7 @@ export function createPalette(options: PaletteOptions): {
     empty.className = 'palette-empty';
     empty.setAttribute('role', 'presentation');
     if (hits.length === 0) {
-      empty.textContent = emptyText(input.value);
+      empty.textContent = options.emptyText?.(asked) ?? emptyText(asked);
       list.append(empty);
     }
     if (note) {
@@ -406,7 +324,7 @@ export function createPalette(options: PaletteOptions): {
   let running: Promise<boolean> | undefined;
 
   /** Runs the search for the current text. Resolves false if it was superseded. */
-  const runSearch = (query: string, mine: Asked): Promise<boolean> =>
+  const runSearch = (query: FilteredQuery, mine: Asked): Promise<boolean> =>
     options.search(query).then(
       (found) => {
         // A newer query was typed, or the palette closed, while this one ran.
@@ -433,12 +351,12 @@ export function createPalette(options: PaletteOptions): {
    * Adds matches by meaning below the word matches once they arrive. Word
    * matches never wait for them, and Enter does not either.
    */
-  const addRelated = (query: string, mine: Asked) => {
-    if (!options.related || !wantsMeaning(query)) return;
-    options.related(query).then(
+  const addRelated = (query: FilteredQuery, mine: Asked) => {
+    if (!wantsMeaning(query.words)) return;
+    options.related?.(query)?.then(
       (result) => {
         if (mine.stale() || root.hidden) return;
-        hits = withMeaningHits(hits, result.hits);
+        hits = withMeaningHits(hits, result.hits, options.most?.(query));
         note = meaningNote(result.state);
         // Rows are only added after the others, so the active one stays.
         render();
@@ -452,7 +370,7 @@ export function createPalette(options: PaletteOptions): {
    * Adds lines found inside files once they arrive, after the word
    * matches. Like related matches, nothing waits for them.
    */
-  const addFiles = (query: string, mine: Asked) => {
+  const addFiles = (query: FilteredQuery, mine: Asked) => {
     options.files?.(query)?.then(
       (files) => {
         if (mine.stale() || root.hidden || files.length === 0) return;
@@ -471,9 +389,10 @@ export function createPalette(options: PaletteOptions): {
   const update = () => {
     clearTimeout(timer);
     running = undefined;
-    const query = input.value;
+    const query = read();
+    asked = query;
     const mine = searches.ask();
-    if (!query.trim()) {
+    if (!query.words.trim() && !hasFilters(query.filters)) {
       note = '';
       hits = options.recent();
       active = 0;
@@ -492,7 +411,7 @@ export function createPalette(options: PaletteOptions): {
     if (timer !== undefined) {
       clearTimeout(timer);
       timer = undefined;
-      running = runSearch(input.value, mine);
+      running = runSearch(asked, mine);
     }
     if (!running) {
       choose(active);
@@ -519,6 +438,7 @@ export function createPalette(options: PaletteOptions): {
     returnFocus = document.activeElement as HTMLElement | null;
     root.hidden = false;
     input.value = '';
+    options.filters?.reset();
     update();
     input.focus();
   }
@@ -536,7 +456,10 @@ export function createPalette(options: PaletteOptions): {
 
   input.addEventListener('input', update);
   input.addEventListener('keydown', (event) => {
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    if (options.filters?.key(event)) {
+      event.preventDefault();
+      update();
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       if (hits.length === 0) return;
       const step = event.key === 'ArrowDown' ? 1 : -1;

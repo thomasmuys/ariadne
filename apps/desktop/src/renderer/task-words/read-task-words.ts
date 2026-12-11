@@ -1,4 +1,14 @@
 import { localDay, type TaskPriority } from '@ariadne/contracts';
+import {
+  calendarDay,
+  dayAfter,
+  dayOfMonth,
+  isoDay,
+  LED_WEEKDAYS,
+  MONTHS,
+  WEEKDAYS,
+  yearOf,
+} from './day-words.ts';
 
 /** What task words can set. */
 export const TASK_WORD_KINDS = ['due', 'time', 'project', 'priority'] as const;
@@ -78,53 +88,6 @@ const PRIORITY_WORDS: Record<string, Exclude<TaskPriority, 'none'>> = {
   urgent: 'urgent',
 };
 
-const WEEKDAYS: Record<string, number> = {
-  sunday: 0,
-  monday: 1,
-  mon: 1,
-  tuesday: 2,
-  tue: 2,
-  tues: 2,
-  wednesday: 3,
-  thursday: 4,
-  thu: 4,
-  thur: 4,
-  thurs: 4,
-  friday: 5,
-  fri: 5,
-  saturday: 6,
-};
-
-/** Short weekdays that are also words ("sun cream"): read after on, by, due. */
-const LED_WEEKDAYS: Record<string, number> = { sun: 0, wed: 3, sat: 6 };
-
-const MONTHS: Record<string, number> = {
-  january: 0,
-  jan: 0,
-  february: 1,
-  feb: 1,
-  march: 2,
-  mar: 2,
-  april: 3,
-  apr: 3,
-  may: 4,
-  june: 5,
-  jun: 5,
-  july: 6,
-  jul: 6,
-  august: 7,
-  aug: 7,
-  september: 8,
-  sep: 8,
-  sept: 8,
-  october: 9,
-  oct: 9,
-  november: 10,
-  nov: 10,
-  december: 11,
-  dec: 11,
-};
-
 /** Words before a date or a time that go with it: "on Friday", "at 14:00". */
 const DATE_LEAD = new Set(['on', 'by', 'due']);
 const TIME_LEAD = new Set(['at']);
@@ -142,17 +105,6 @@ function wordsOf(text: string): Word[] {
     } else if (!space && start < 0) start = i;
   }
   return words;
-}
-
-/** Noon on the day `days` after `day`, in local time, clear of DST changes. */
-function dayAfter(day: Date, days: number): Date {
-  return new Date(day.getFullYear(), day.getMonth(), day.getDate() + days, 12);
-}
-
-/** The local day for `year`, `month` (0-11), `date`, or undefined if none. */
-function calendarDay(year: number, month: number, date: number) {
-  const day = new Date(year, month, date, 12);
-  return day.getMonth() === month && day.getDate() === date ? day : undefined;
 }
 
 function due(day: Date | undefined, count: number): Found | undefined {
@@ -191,11 +143,6 @@ function inDays(amount: string, unit: string, today: Date): Date | undefined {
   return days ? dayAfter(today, count * days) : undefined;
 }
 
-const dayOfMonth = (key: string | undefined) =>
-  key && /^\d{1,2}(?:st|nd|rd|th)?$/.test(key) ? parseInt(key, 10) : undefined;
-const yearOf = (key: string | undefined) =>
-  key && /^\d{4}$/.test(key) && +key >= 2000 && +key < 2200 ? +key : undefined;
-
 /** 14 dec, dec 14, 14 December 2027. Without a year, the next one to come. */
 function monthDay(words: Word[], i: number, today: Date): Found | undefined {
   const first = words[i]?.key;
@@ -213,13 +160,6 @@ function monthDay(words: Word[], i: number, today: Date): Found | undefined {
     if (day && localDay(day) >= localDay(today)) return due(day, 2);
   }
   return undefined;
-}
-
-function isoDay(key: string): Date | undefined {
-  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);
-  return parts
-    ? calendarDay(+parts[1]!, +parts[2]! - 1, +parts[3]!)
-    : undefined;
 }
 
 function readDue(
@@ -273,31 +213,57 @@ function readPriority(words: Word[], i: number): Found | undefined {
   return priority && { count: 1, seen: { kind: 'priority', priority } };
 }
 
-/** `#` and a project's name, the longest that fits when names share words. */
+/**
+ * The project named by `#` and the words from `keys[i]` on (lower case,
+ * without a trailing `,` or `.`), the longest name that fits when names
+ * share words, and how many words it took.
+ */
+export function projectAt<P extends TaskWordsProject>(
+  keys: readonly string[],
+  i: number,
+  projects: readonly P[],
+): { count: number; project: P } | undefined {
+  const first = keys[i];
+  if (!first?.startsWith('#') || first.length < 2) return undefined;
+  let best: { count: number; project: P } | undefined;
+  for (const project of projects) {
+    const name = projectWords(project.name);
+    const count = name.length;
+    if (count === 0 || count <= (best?.count ?? 0)) continue;
+    const typed = keys.slice(i, i + count);
+    typed[0] = typed[0]!.slice(1);
+    if (typed.length === count && typed.every((w, n) => w === name[n])) {
+      best = { count, project };
+    }
+  }
+  return best;
+}
+
+/** A project's name as the keys `projectAt` compares typed words with. */
+export const projectWords = (name: string): string[] =>
+  name
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word.replace(/[,.]$/, ''));
+
+/** `#` and a project's name (see `projectAt`). */
 function readProject(
   words: Word[],
   i: number,
   projects: readonly TaskWordsProject[],
 ): Found | undefined {
-  const first = words[i]!.text;
-  if (!first.startsWith('#') || first.length < 2) return undefined;
-  let best: Found | undefined;
-  for (const project of projects) {
-    const name = project.name
-      .toLowerCase()
-      .split(/\s+/)
-      .filter(Boolean)
-      .map((word) => word.replace(/[,.]$/, ''));
-    const count = name.length;
-    if (count === 0 || count <= (best?.count ?? 0)) continue;
-    // Keys: a trailing comma or full stop ends the name, as for dates.
-    const typed = words.slice(i, i + count).map((w) => w.key);
-    typed[0] = typed[0]!.slice(1);
-    if (typed.length === count && typed.every((w, n) => w === name[n])) {
-      best = { count, seen: { kind: 'project', project } };
+  const found = projectAt(
+    words.map((w) => w.key),
+    i,
+    projects,
+  );
+  return (
+    found && {
+      count: found.count,
+      seen: { kind: 'project', project: found.project },
     }
-  }
-  return best;
+  );
 }
 
 /** A reader with the words that may come before what it reads. */

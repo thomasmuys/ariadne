@@ -4,11 +4,32 @@ Press **Ctrl+K**, or choose **Search** in the sidebar, from anywhere in Ariadne,
 
 ## Search
 
-Type words to find pages and conversations by their title and text, and up to five tasks by their title or description, open ones first and title matches before the rest; matches are highlighted. Each word you type finds words that start with it, accents or not: `plan` finds **Planning** and `cafe` finds **Café**, but `lan` finds neither. Messages in your inbox show too, marked **Mail**, found by subject, sender and the text Ariadne has read of them, and open in [Mail](/use/mail#read). Sites from the browser's bookmarks and history show too, marked **Bookmark** or **Visited**, and open in a [browser](/use/browser#bookmarks-and-history) tab. Type a task key such as `T-12` to jump straight to it. Use ↑ and ↓ to move and Enter to open.
+Type words to find pages by their title and text, chat conversations by their title and what was said in them (marked **Chat**, opening in the [Assistant](/use/assistant)), and up to five tasks by their title or description, open ones first and title matches before the rest; matches are highlighted. Each word you type finds words that start with it, accents or not: `plan` finds **Planning** and `cafe` finds **Café**, but `lan` finds neither. Messages in your inbox show too, marked **Mail**, found by subject, sender and the text Ariadne has read of them, and open in [Mail](/use/mail#read). Sites from the browser's bookmarks and history show too, marked **Bookmark** or **Visited**, and open in a [browser](/use/browser#bookmarks-and-history) tab. Type a task key such as `T-12` to jump straight to it. Use ↑ and ↓ to move and Enter to open.
 
 When a project is chosen in the sidebar and it has linked folders, lines inside their files show too, after pages and tasks and marked **In files**: the file's name and line number (`Director.cs:42`), then the line with your words highlighted. Type at least three letters; parts of words count, so `wave` finds `SpawnWave`. You see one line from each of up to five files, and Enter opens the file in its app. For more lines, search from the project's [Files](/start/projects#files) instead. Nothing shows from files when **All projects** is chosen.
 
 Search also works **by meaning**: a page about "the director sends bigger waves of monsters" shows up, marked **Related**, when you search for "enemy spawning", even across languages. The first start downloads the model for this (about 120 MB) in the background. After each start, Ariadne waits a few seconds before it loads the model, so the window is ready first, and then reads again only the pages and tasks that changed since it last looked; until then, words search works as usual and **Related** results may be missing.
+
+## Narrow a search
+
+Every search lists a mix of everything. To keep to one kind, one project or a span of days, pick a chip under the box or type a filter in it:
+
+| Type                                                  | To find only                                                                          |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `page:`, `task:`, `mail:`, `chat:`, `file:` or `web:` | Pages, tasks, messages, conversations, lines in files, or bookmarks and visited sites |
+| `#` and a project's name, such as `#Cave Game`        | That project's pages and tasks, and lines in its files                                |
+| `after:` and a day, such as `after:monday`            | What last changed (or arrived, or was visited) on that day or later                   |
+| `before:` and a day, such as `before:1 dec`           | What last changed before that day                                                     |
+
+![Search narrowed to the Cave Game project with a #Cave Game chip under the box, the kinds offered beside it, and the project's task and page listed](/shots/search-filters.png)
+
+A filter turns into a chip under the box as soon as it is complete, so `page: plan` leaves `plan` in the box and shows a **Pages** chip. While you type `#`, matching projects show under the box; press **Tab** to take the first. After `after:` or `before:`, **Today**, **Yesterday**, **This week**, **Last week**, **This month** and **Last month** show the same way. Days take the words a new task takes for its due date, looking back instead of ahead: `today`, `yesterday`, a weekday (the last one, today included), `last week`, `this month`, `3 days ago`, `2w`, `14 dec` (the last 14 December) or `2026-12-14`. A chip says the day it starts from, such as **From 7 Dec**.
+
+When search is narrowed to one kind, it lists up to 50 results instead of five, so `task:` alone lists your 50 most recently changed tasks, open ones first, and `#Cave Game after:monday` lists what changed in that project this week. A project or a date filter alone lists up to 20 tasks instead of five. Commands don't show in a narrowed search.
+
+To take a filter off, click its chip, or press **Backspace** at the start of the box to take off the last one. **Ctrl+Z** (**Cmd+Z** on a Mac) puts it back. Each time you open search it starts without filters.
+
+Mail, chats and sites belong to no project, so a project filter leaves them out. Lines in files have no date, so a date filter leaves them out; `file:` searches the project you name with `#`, or else the project chosen in the sidebar.
 
 ## Commands
 

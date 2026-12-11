@@ -1,83 +1,99 @@
+import { MAX_NARROWED_HITS } from '@ariadne/contracts';
 import { didAction } from './tips/actions.ts';
-import { queueFileSearch, wantsFiles } from './palette-files.ts';
+import { MAX_FILE_HITS, queueFileSearch, wantsFiles } from './palette-files.ts';
+import { hostSpan, searchHost } from './palette-sources.ts';
 import { withLocalTitle } from './page-sidebar.ts';
 import {
   commandHits,
   commandQuery,
   createPalette,
+  MAX_HITS,
   type PaletteHit,
-  mailHit,
-  MAX_MAIL_HITS,
-  MAX_SITE_HITS,
-  MAX_TASK_HITS,
-  pageHit,
   recentPages,
-  siteHit,
   withCommandHits,
-  withTaskHits,
 } from './palette.ts';
+import {
+  createFilterBar,
+  type FilteredQuery,
+} from './search-filters/filter-bar.ts';
+import {
+  hasFilters,
+  narrowedEmptyText,
+} from './search-filters/filter-words.ts';
 import { $, isMac, onCommandKey, type Shell } from './shell.ts';
 
+export interface SearchPaletteOptions {
+  /** Shows a message in Mail. */
+  openMail(id: number): void;
+  /** Shows a chat conversation in the Assistant. */
+  openConversation(id: string): void;
+}
+
 /**
- * The search palette (Ctrl K): pages by words and meaning, tasks, mail,
- * sites, lines inside the chosen project's linked files, and the window's
- * commands (only those after `>`). Opens from the
- * sidebar's Search row or the shortcut; `openMail` shows a message in Mail.
+ * The search palette (Ctrl K): pages by words and meaning, tasks, chat
+ * conversations, mail, sites, lines inside a project's linked files, and
+ * the window's commands (only those after `>`). Chips under the box, or
+ * `page:`, `#Project`, `after:` and `before:` typed in it, narrow the
+ * search to one kind, one project or a span of days. Opens from the
+ * sidebar's Search row or the shortcut.
  */
 export function createSearchPalette(
   shell: Shell,
   searchButton: HTMLButtonElement,
-  openMail: (id: number) => void,
+  { openMail, openConversation }: SearchPaletteOptions,
 ): ReturnType<typeof createPalette> {
   const { api, commands } = shell;
   const mac = isMac();
   const searchFiles = queueFileSearch(({ projectId, query }) =>
     api.call('projectFiles.searchText', { projectId, query }),
   );
+  const input = $<HTMLInputElement>('#palette-input');
+  const filters = createFilterBar({
+    input,
+    projects: () => shell.projects,
+    onChange: () => input.dispatchEvent(new Event('input')),
+  });
+  input.after(filters.element);
+  /** The project whose files a query looks in: its own, or the chosen one. */
+  const filesProject = ({ filters: { project } }: FilteredQuery) =>
+    shell.projects.find((p) => p.id === (project?.id ?? shell.selectedProject));
   const palette = createPalette({
     root: $('#palette'),
-    input: $<HTMLInputElement>('#palette-input'),
+    input,
     list: $<HTMLUListElement>('#palette-results'),
+    filters,
     search: async (query) => {
-      const only = commandQuery(query);
+      const only = commandQuery(query.words);
       if (only !== undefined) return commandHits(only, commands.list(), mac);
-      // One failing list must not hide the others.
-      const [found, tasks, sites, mail] = await Promise.allSettled([
-        api.call('pages.search', { query }),
-        api.call('tasks.search', { query, limit: MAX_TASK_HITS }),
-        api.call('browserHistory.suggest', { query, limit: MAX_SITE_HITS }),
-        api.call('mail.search', { query, limit: MAX_MAIL_HITS }),
-      ]);
-      if (found.status === 'rejected' && tasks.status === 'rejected') {
-        throw found.reason;
-      }
-      for (const failed of [found, tasks, sites, mail]) {
-        if (failed.status === 'rejected') shell.showError(failed.reason);
-      }
-      const mailHits =
-        mail.status === 'fulfilled' ? mail.value.map(mailHit) : [];
-      const hits = withTaskHits(
-        tasks.status === 'fulfilled' ? tasks.value : [],
-        found.status === 'fulfilled' ? found.value.map(pageHit) : [],
-      );
-      const siteHits =
-        sites.status === 'fulfilled' ? sites.value.map(siteHit) : [];
-      return withCommandHits(
-        query,
-        commands.list(),
-        [...hits, ...mailHits, ...siteHits],
-        mac,
-      );
+      const found = await searchHost(api, query, shell.showError);
+      if (hasFilters(query.filters)) return found;
+      return withCommandHits(query.words, commands.list(), found, mac);
     },
-    related: (query) => api.call('search.meaning', { query }),
+    related: ({ words, filters: { kind, project, ...days } }) => {
+      if (kind !== undefined && kind !== 'page' && kind !== 'task') return;
+      return api.call('search.meaning', {
+        query: words,
+        ...(kind ? { kind, limit: MAX_NARROWED_HITS } : {}),
+        ...(project ? { projectId: project.id } : {}),
+        ...hostSpan(days),
+      });
+    },
     files: (query) => {
-      // Only the chosen project's folders; All projects looks in none.
-      const project = shell.projects.find(
-        (p) => p.id === shell.selectedProject,
-      );
-      if (!project?.folders.length || !wantsFiles(query)) return undefined;
-      return searchFiles({ projectId: project.id, query });
+      const { kind, after, before } = query.filters;
+      // Lines have no date: a date filter leaves them out.
+      if ((kind && kind !== 'file') || after || before) return undefined;
+      // Only one project's folders; All projects looks in none.
+      const project = filesProject(query);
+      if (!project?.folders.length || !wantsFiles(query.words))
+        return undefined;
+      const most = kind ? MAX_NARROWED_HITS : MAX_FILE_HITS;
+      return searchFiles({ projectId: project.id, query: query.words, most });
     },
+    emptyText: (query) =>
+      narrowedEmptyText(query, {
+        hasFolders: !!filesProject(query)?.folders.length,
+      }),
+    most: ({ filters }) => (hasFilters(filters) ? MAX_NARROWED_HITS : MAX_HITS),
     recent: () => recentPages(shell.pages.map((p) => withLocalTitle(shell, p))),
     pageIcon: (id) => shell.pagesById.get(id)?.icon ?? '',
     open: (hit) => {
@@ -102,6 +118,10 @@ export function createSearchPalette(
       }
       if (hit.kind === 'mail') {
         openMail(Number(hit.id));
+        return;
+      }
+      if (hit.kind === 'chat') {
+        openConversation(hit.id);
         return;
       }
       shell.focusedId = hit.id;

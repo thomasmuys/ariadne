@@ -113,7 +113,7 @@ function pageHandlers<C extends { watching: Set<string> }>(
       connection.watching = new Set(ids);
       return { watching: connection.watching.size };
     },
-    'pages.search': ({ query, limit }) => pages.search(query, limit),
+    'pages.search': ({ query, ...scope }) => pages.search(query, scope),
     'pages.links': ({ id }) => pages.links(id),
     'pages.history': ({ id }) => pages.history(id),
     'pages.version': ({ id, versionId }) => ({

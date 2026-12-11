@@ -16,6 +16,8 @@ type TextAnswer = RpcResult<'projectFiles.searchText'>;
 export interface FileQuery {
   projectId: string;
   query: string;
+  /** Most files to list a line from; `MAX_FILE_HITS` when not said. */
+  most?: number;
 }
 
 /** Most files the palette lists lines from for one search. */
@@ -46,15 +48,18 @@ export function fileHit(hit: TextHit): PaletteHit {
   };
 }
 
-/** The first line of each of the first `MAX_FILE_HITS` files found. */
-export function fileHits(hits: readonly TextHit[]): PaletteHit[] {
+/** The first line of each of the first `most` files found. */
+export function fileHits(
+  hits: readonly TextHit[],
+  most = MAX_FILE_HITS,
+): PaletteHit[] {
   const seen = new Set<string>();
   const rows: PaletteHit[] = [];
   for (const hit of hits) {
     if (seen.has(hit.path)) continue;
     seen.add(hit.path);
     rows.push(fileHit(hit));
-    if (rows.length === MAX_FILE_HITS) break;
+    if (rows.length === most) break;
   }
   return rows;
 }
@@ -99,7 +104,7 @@ export function queueFileSearch(
       if (queued) queued.answer(send(queued.asked));
     };
     call.then(next, next);
-    return call.then((answer) => fileHits(answer.hits));
+    return call.then((answer) => fileHits(answer.hits, asked.most));
   };
 
   return (asked) => {

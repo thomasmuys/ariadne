@@ -7,7 +7,7 @@ import {
   MAX_FILE_HITS,
   wantsFiles,
 } from './palette-files.ts';
-import { snippetParts } from './palette.ts';
+import { snippetParts } from './palette-rows.ts';
 
 type TextAnswer = RpcResult<'projectFiles.searchText'>;
 

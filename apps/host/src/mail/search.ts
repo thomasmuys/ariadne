@@ -1,8 +1,10 @@
 import {
+  inSpan,
   MATCH_END,
   MATCH_START,
   type MailSearchHit,
   type MailSummary,
+  type SearchSpan,
 } from '@ariadne/contracts';
 
 /** Most of a kept body's text a search reads; the start says most. */
@@ -73,23 +75,40 @@ function whole(text: string, at: number, step: 1 | -1): number {
   return code >= 0xdc00 && code <= 0xdfff ? at + step : at;
 }
 
+/** What a mail search looks for, and where. */
+export interface MailQuery extends SearchSpan {
+  query: string;
+  limit: number;
+}
+
 /**
- * Messages in `messages` (the inbox, newest first) with every word of
- * `query` at the start of a word in their subject, sender, triage summary
- * or kept body text (`text`). Those found by subject or sender come first;
- * each group stays newest first.
+ * Messages in `messages` (the inbox, newest first) that arrived in the
+ * query's span with every word of `query` at the start of a word in their
+ * subject, sender, triage summary or kept body text (`text`). Those found
+ * by subject or sender come first; each group stays newest first. With no
+ * words, the newest messages in the span.
  */
 export function searchMail(
   messages: readonly MailSummary[],
-  query: string,
-  limit: number,
+  { query, limit, ...span }: MailQuery,
   text: (id: number) => string | undefined,
 ): MailSearchHit[] {
   const typed = words(query.slice(0, 500));
-  if (typed.length === 0) return [];
+  const inside = messages.filter((message) => inSpan(message.date, span));
+  if (typed.length === 0) {
+    if (query.trim()) return [];
+    return inside.slice(0, limit).map(({ id, from, subject, date, seen }) => ({
+      id,
+      from,
+      subject,
+      date,
+      seen,
+      snippet: from.name || from.address,
+    }));
+  }
   const byHeader: MailSearchHit[] = [];
   const byText: MailSearchHit[] = [];
-  for (const message of messages) {
+  for (const message of inside) {
     if (byHeader.length >= limit) break;
     const { id, from, subject, date, seen, summary } = message;
     const sender = from.name || from.address;

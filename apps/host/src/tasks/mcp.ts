@@ -1,5 +1,6 @@
 import {
   childrenOf,
+  daySpan,
   DUE_FILTERS,
   localDay,
   PAGE_CONTENT_FIELD,
@@ -17,6 +18,7 @@ import type { FileLookup } from '../files/markdown.ts';
 import { fromMarkdown, MarkdownError } from '../markdown/parse.ts';
 import { toMarkdown } from '../markdown/write.ts';
 import { ProjectRef, projectName } from '../mcp-projects.ts';
+import { DaySpanInput } from '../search-scope.ts';
 import { AGENT_ORIGIN } from '../origins.ts';
 import type { PageStore } from '../pages.ts';
 import { ProjectError } from '../projects.ts';
@@ -85,9 +87,10 @@ const CreateInput = {
 };
 
 const SearchInput = {
-  query: z.string().min(1).max(200),
+  query: z.string().trim().min(1).max(200),
   limit: z.number().int().min(1).max(50).optional(),
   project: ProjectRef.optional(),
+  ...DaySpanInput,
 };
 
 type ListArgs = z.infer<z.ZodObject<typeof ListInput>>;
@@ -146,7 +149,7 @@ export function registerTaskTools(server: McpServer, tools: TaskTools): void {
     {
       title: 'Search tasks',
       description:
-        'Find tasks by key (T-12) or by words in their title or description: every word must match a word or the start of one. Open tasks come first, then those whose title matches. Give a project to search only its tasks.',
+        'Find tasks by key (T-12) or by words in their title or description: every word must match a word or the start of one. Open tasks come first, then those whose title matches. Give a project to search only its tasks, and after or before to keep to tasks last changed in those days.',
       inputSchema: SearchInput,
       annotations: { readOnlyHint: true },
     },
@@ -275,10 +278,14 @@ function listFilter(
 
 function searchTasks(
   { tasks, scope }: TaskTools,
-  { query, limit = 10, project: ref }: SearchArgs,
+  { query, limit = 10, project: ref, after, before }: SearchArgs,
 ): ToolResult {
   const project = scope(ref);
-  const hits = tasks.search(query, { limit, projectId: project?.id });
+  const hits = tasks.search(query, {
+    limit,
+    projectId: project?.id,
+    ...daySpan({ after, before }),
+  });
   if (hits.length === 0) {
     const where = project ? ` in ${projectName(project)}` : '';
     return text(`No tasks${where} match “${query}”.`);

@@ -3,9 +3,11 @@ import {
   MAX_BOOKMARKS,
   type Bookmark,
   type BookmarkImport,
+  type SearchSpan,
 } from '@ariadne/contracts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { RpcError } from '../rpc.ts';
+import { scopeTerms } from '../search-scope.ts';
 import { searchText, searchWords, wordTerms } from './site-words.ts';
 
 const COLUMNS = 'id, url, title, created_at AS createdAt';
@@ -45,14 +47,16 @@ export class Bookmarks {
    * Bookmarks with every word of `query` in their title or address, newest
    * first; all of them, up to `limit`, when no word was typed.
    */
-  matching(query: string, limit: number): Bookmark[] {
+  matching(query: string, limit: number, span: SearchSpan = {}): Bookmark[] {
     const words = searchWords(query);
+    const made = scopeTerms(span, { changed: 'created_at' });
     return this.#db.$client
       .prepare<unknown[], Bookmark>(
-        `SELECT ${COLUMNS} FROM bookmarks WHERE 1 = 1${wordTerms(words)}
+        `SELECT ${COLUMNS} FROM bookmarks
+         WHERE 1 = 1${wordTerms(words)} ${made.sql}
          ORDER BY created_at DESC, rowid DESC LIMIT ?`,
       )
-      .all(...words, limit);
+      .all(...words, ...made.args, limit);
   }
 
   /** Bookmarks `url`, or gives its bookmark the new title. */

@@ -18,7 +18,7 @@ import { MailRefused, type MailSession, type OpenMailSession } from './imap.ts';
 import { replySubject, replyText } from './assist.ts';
 import { parseBody, type MailThread } from './parse.ts';
 import { attachmentList } from './parts.ts';
-import { searchMail } from './search.ts';
+import { searchMail, type MailQuery } from './search.ts';
 import type { SendMail } from './smtp.ts';
 import { MailStore, type StoredMessage } from './store.ts';
 import { syncInbox } from './sync.ts';
@@ -130,12 +130,11 @@ export class Mail {
     return this.#store.list();
   }
 
-  /** Listed messages matching `query`, with the text of opened ones. */
-  search(query: string, limit: number): MailSearchHit[] {
+  /** Listed messages matching `asked`, with the text of opened ones. */
+  search(asked: MailQuery): MailSearchHit[] {
     return searchMail(
       this.#store.list(),
-      query,
-      limit,
+      asked,
       (id) => this.#bodies.get(id)?.body.text,
     );
   }

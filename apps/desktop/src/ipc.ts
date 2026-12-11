@@ -36,6 +36,7 @@ export const RENDERER_METHODS = [
   'pages.update',
   'pages.search',
   'search.meaning',
+  'conversations.search',
   'pages.links',
   'pages.history',
   'pages.version',

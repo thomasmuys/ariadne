@@ -1,4 +1,11 @@
-import { MATCH_END, MATCH_START, PageId } from '@ariadne/contracts';
+import {
+  daySpan,
+  hasSpan,
+  inSpan,
+  MATCH_END,
+  MATCH_START,
+  PageId,
+} from '@ariadne/contracts';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as Y from 'yjs';
 import { z } from 'zod';
@@ -37,6 +44,7 @@ import { meaningHitsText } from './semantic-text.ts';
 import type { Runs } from './runs/tracker.ts';
 import type { TaskStore } from './tasks/store.ts';
 import { startMcpHttp, type RunningMcp } from './mcp-http.ts';
+import { DaySpanInput } from './search-scope.ts';
 
 export type { RunningMcp } from './mcp-http.ts';
 
@@ -233,11 +241,12 @@ export function workspaceServer({
     {
       title: 'Search pages',
       description:
-        'Find pages by words in their title or text. Returns ids, titles and a snippet with matches in **bold**. Give a project to search only its pages.',
+        'Find pages by words in their title or text. Returns ids, titles and a snippet with matches in **bold**. Give a project to search only its pages, and after or before to keep to pages last changed in those days.',
       inputSchema: {
-        query: z.string().min(1).max(200),
+        query: z.string().trim().min(1).max(200),
         limit: z.number().int().min(1).max(50).optional(),
         project: ProjectRef.optional(),
+        ...DaySpanInput,
       },
       annotations: { readOnlyHint: true },
     },
@@ -246,13 +255,21 @@ export function workspaceServer({
         query,
         limit,
         project,
+        after,
+        before,
       }: {
         query: string;
         limit?: number | undefined;
         project?: string | undefined;
+        after?: string | undefined;
+        before?: string | undefined;
       }) => {
         const scoped = scope(project);
-        const hits = pages.search(query, limit ?? 10, scoped?.id);
+        const hits = pages.search(query, {
+          limit: limit ?? 10,
+          projectId: scoped?.id,
+          ...daySpan({ after, before }),
+        });
         if (hits.length === 0) {
           return text(
             `No pages${scoped ? ` in ${projectName(scoped)}` : ''} match “${query}”.`,
@@ -280,15 +297,16 @@ export function workspaceServer({
       {
         title: 'Search by meaning',
         description:
-          'Find pages and tasks about a topic even when they use other words or another language, such as “enemy spawning” finding a page about wave generation. Returns ids, titles and the passage that matched best. Use search_pages for exact words. Give a project to search only its pages and tasks.',
+          'Find pages and tasks about a topic even when they use other words or another language, such as “enemy spawning” finding a page about wave generation. Returns ids, titles and the passage that matched best. Use search_pages for exact words. Give a project to search only its pages and tasks, and after or before to keep to those last changed in those days.',
         inputSchema: {
           query: z.string().min(1).max(500),
           limit: z.number().int().min(1).max(50).optional(),
           project: ProjectRef.optional(),
+          ...DaySpanInput,
         },
         annotations: { readOnlyHint: true },
       },
-      async ({ query, limit, project: ref }) => {
+      async ({ query, limit, project: ref, after, before }) => {
         let project;
         try {
           project = scope(ref);
@@ -296,16 +314,23 @@ export function workspaceServer({
           if (isBadRequest(error)) return failure((error as Error).message);
           throw error;
         }
+        const span = daySpan({ after, before });
         let keep: MeaningFilter | undefined;
-        if (project) {
+        if (project || hasSpan(span)) {
+          const kept = (item: {
+            projectId: string | null;
+            updatedAt: string;
+          }) =>
+            (!project || item.projectId === project.id) &&
+            inSpan(item.updatedAt, span);
           const inside = new Set([
             ...pages
               .list()
-              .filter((page) => page.projectId === project.id)
+              .filter(kept)
               .map((page) => `page:${page.id}`),
             ...tasks
               .list()
-              .filter((task) => task.projectId === project.id)
+              .filter(kept)
               .map((task) => `task:${task.id}`),
           ]);
           keep = (kind, id) => inside.has(`${kind}:${id}`);

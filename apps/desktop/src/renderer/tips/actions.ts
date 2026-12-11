@@ -31,6 +31,10 @@ export type TipAction =
   | 'calendar-button-used'
   /** The same with T or an arrow key, or a range picked with D, W or M. */
   | 'calendar-key-used'
+  /** A kind, project or day picked from the chips under the search box. */
+  | 'search-chip-picked'
+  /** A filter such as `page:` or `#Project` typed into the search box. */
+  | 'search-filter-typed'
   /** A command run by its key: `key:today.open`; `key:search` for Ctrl+K. */
   | `key:${string}`
   /** A sidebar row clicked: `row:chat`, `row:today`. */

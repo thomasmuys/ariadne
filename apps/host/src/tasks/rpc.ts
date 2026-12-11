@@ -124,7 +124,7 @@ function taskHandlers<C>({
 }): Pick<RpcHandlers<C>, TaskMethod> {
   return {
     'tasks.list': () => tasks.list(),
-    'tasks.search': ({ query, limit }) => tasks.search(query, { limit }),
+    'tasks.search': ({ query, ...scope }) => tasks.search(query, scope),
     'tasks.create': ({ title, ...task }, connection) =>
       tasks.add(title, task, connection),
     'tasks.rename': ({ id, title }, connection) =>

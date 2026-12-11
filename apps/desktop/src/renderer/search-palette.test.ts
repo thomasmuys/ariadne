@@ -16,6 +16,7 @@ function setUp() {
     'search.meaning': { state: 'ready', hits: [] },
     'browserHistory.suggest': [],
     'mail.search': [],
+    'conversations.search': [],
     'projectFiles.searchText': { hits: [], truncated: false, folders: [] },
   };
   const call = vi.fn(async (method: string) => answers[method]);
@@ -50,7 +51,8 @@ function setUp() {
   } as unknown as Shell;
   const button = document.querySelector<HTMLButtonElement>('#search')!;
   const openMail = vi.fn();
-  createSearchPalette(shell, button, openMail);
+  const openConversation = vi.fn();
+  createSearchPalette(shell, button, { openMail, openConversation });
   const input = document.querySelector<HTMLInputElement>('#palette-input')!;
   const type = async (text: string) => {
     button.click();
@@ -75,6 +77,7 @@ function setUp() {
     showView,
     showTasks,
     openMail,
+    openConversation,
     openProjectFile,
     shell,
   };
@@ -268,3 +271,187 @@ describe('search palette', () => {
 });
 
 const input = () => document.querySelector<HTMLInputElement>('#palette-input')!;
+
+const chips = () =>
+  [...document.querySelectorAll('.palette-filters button.filter-chip')].map(
+    (chip) => chip.textContent,
+  );
+const offers = () =>
+  [...document.querySelectorAll('.palette-filters .palette-suggestion')].map(
+    (offer) => offer.textContent,
+  );
+const methods = (call: { mock: { calls: unknown[][] } }) =>
+  call.mock.calls.map(([method]) => method);
+
+async function press(key: string, init: KeyboardEventInit = {}) {
+  input().dispatchEvent(
+    new KeyboardEvent('keydown', { key, bubbles: true, ...init }),
+  );
+  await vi.advanceTimersByTimeAsync(100);
+}
+
+describe('search palette filters', () => {
+  it('narrows to a kind typed in the box, as a chip, listing up to 50', async () => {
+    const t = setUp();
+    await t.type('page: new');
+    expect(input().value).toBe('new');
+    expect(chips()).toEqual(['Pages']);
+    expect(t.call).toHaveBeenCalledWith('pages.search', {
+      query: 'new',
+      limit: 50,
+    });
+    expect(methods(t.call)).not.toContain('tasks.search');
+    expect(methods(t.call)).not.toContain('mail.search');
+    // A narrowed search lists no commands.
+    expect(t.rows()).toEqual(['New task ideas']);
+  });
+
+  it('offers the kinds as chips and narrows to the one picked', async () => {
+    const t = setUp();
+    await t.type('lunch');
+    expect(offers()).toEqual([
+      'Pages',
+      'Tasks',
+      'Mail',
+      'Chats',
+      'Files',
+      'Web',
+    ]);
+    t.call.mockClear();
+    document
+      .querySelectorAll<HTMLButtonElement>('.palette-suggestion')[2]!
+      .click();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(chips()).toEqual(['Mail']);
+    expect(offers()).toEqual([]);
+    expect(methods(t.call)).toEqual(['mail.search']);
+    expect(document.activeElement).toBe(input());
+  });
+
+  it('keeps to a project typed with #, leaving out mail, chats and sites', async () => {
+    const t = setUp();
+    await t.type('#ember run plan');
+    expect(chips()).toEqual(['#Ember Run']);
+    expect(input().value).toBe('plan');
+    expect(t.call).toHaveBeenCalledWith('pages.search', {
+      query: 'plan',
+      limit: 20,
+      projectId: 'game',
+    });
+    // A project narrows: more tasks than the usual five.
+    expect(t.call).toHaveBeenCalledWith('tasks.search', {
+      query: 'plan',
+      limit: 20,
+      projectId: 'game',
+    });
+    expect(methods(t.call)).not.toContain('mail.search');
+    expect(methods(t.call)).not.toContain('conversations.search');
+  });
+
+  it('offers projects after #, and Tab picks the first', async () => {
+    const t = setUp();
+    await t.type('plan #emb');
+    expect(offers()).toEqual(['#Ember Run']);
+    await press('Tab');
+    expect(chips()).toEqual(['#Ember Run']);
+    expect(input().value).toBe('plan ');
+    expect(t.call).toHaveBeenLastCalledWith(
+      'search.meaning',
+      expect.objectContaining({ projectId: 'game' }),
+    );
+  });
+
+  it('keeps to days from after: and before:, from local midnight', async () => {
+    vi.setSystemTime(new Date(2026, 11, 11, 15, 0));
+    const t = setUp();
+    await t.type('after:yesterday before:today plan');
+    expect(chips()).toEqual(['From yesterday', 'Before today']);
+    expect(t.call).toHaveBeenCalledWith('mail.search', {
+      query: 'plan',
+      limit: 5,
+      after: new Date(2026, 11, 10).toISOString(),
+      before: new Date(2026, 11, 11).toISOString(),
+    });
+    // Lines in files have no date.
+    expect(methods(t.call)).not.toContain('projectFiles.searchText');
+  });
+
+  it('lists the latest in scope when only filters are given', async () => {
+    const t = setUp();
+    await t.type('task:');
+    expect(chips()).toEqual(['Tasks']);
+    expect(t.call).toHaveBeenCalledWith('tasks.search', {
+      query: '',
+      limit: 50,
+    });
+  });
+
+  it('takes the last chip off with Backspace and puts it back with Ctrl+Z', async () => {
+    const t = setUp();
+    await t.type('page: #ember run ');
+    expect(chips()).toEqual(['Pages', '#Ember Run']);
+    input().setSelectionRange(0, 0);
+    await press('Backspace');
+    expect(chips()).toEqual(['Pages']);
+    expect(
+      document.querySelector('.palette-filters [role=status]')?.textContent,
+    ).toContain('#Ember Run filter removed');
+    await press('z', { ctrlKey: true });
+    expect(chips()).toEqual(['Pages', '#Ember Run']);
+    await press('Backspace');
+    await press('Backspace');
+    expect(chips()).toEqual([]);
+    expect(t.rows()).toEqual([]);
+  });
+
+  it('takes a chip off when its × is pressed, keeping focus in the box', async () => {
+    const t = setUp();
+    await t.type('web: docs');
+    document.querySelector<HTMLButtonElement>('button.filter-chip')!.click();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(chips()).toEqual([]);
+    expect(document.activeElement).toBe(input());
+    expect(t.rows()).toEqual(['New task ideas']);
+  });
+
+  it('finds chat conversations, marked Chat, and opens one in the Assistant', async () => {
+    const t = setUp();
+    t.answers['conversations.search'] = [
+      {
+        id: 'c-1',
+        title: 'Cave ideas',
+        snippet: 'how deep is the \u0002cave\u0003',
+        updatedAt: '2026-12-10T08:00:00.000Z',
+      },
+    ];
+    await t.type('chat: cave');
+    expect(t.rows()).toEqual(['Cave ideasChathow deep is the cave']);
+    t.enter();
+    await vi.runAllTimersAsync();
+    expect(t.openConversation).toHaveBeenCalledWith('c-1');
+  });
+
+  it('says why a narrowed search can find nothing', async () => {
+    const t = setUp();
+    t.shell.selectedProject = undefined;
+    await t.type('file: spawn');
+    expect(document.querySelector('.palette-empty')?.textContent).toBe(
+      'Choose a project with linked folders, or add #project, to search its files.',
+    );
+    await t.type('#ember run mail: ann');
+    expect(document.querySelector('.palette-empty')?.textContent).toBe(
+      'Mail has no project. Remove the project filter to find them.',
+    );
+  });
+
+  it('starts with no filters each time it opens, and reads none after >', async () => {
+    const t = setUp();
+    await t.type('page: plan');
+    await press('Escape');
+    await t.type('> page: new');
+    expect(chips()).toEqual([]);
+    expect(t.rows()).toEqual([]);
+    await t.type('new');
+    expect(chips()).toEqual([]);
+  });
+});
