@@ -66,14 +66,6 @@ export function connectionEnv(
   return found && signInFolderEnv(found.harness, found.folder);
 }
 
-/** The commands that sign each tool in and out, in a terminal. */
-const SIGN_OUT: Record<FolderHarness, string | undefined> = {
-  claude: 'claude auth logout',
-  codex: 'codex logout',
-  // Gemini CLI has no command for it; its login is a file in the folder.
-  gemini: undefined,
-};
-
 /**
  * A command for the user's terminal that runs `command` with the
  * connection's sign-in folder set: POSIX shells on macOS and Linux,
@@ -99,9 +91,4 @@ export function signInCommand(
   platform?: NodeJS.Platform,
 ): string {
   return inFolder(harness, folder, RUN_HARNESSES[harness].signIn, platform);
-}
-
-/** The program and arguments that sign a tool out, if it has them. */
-export function signOutArgs(harness: FolderHarness): string[] | undefined {
-  return SIGN_OUT[harness]?.split(' ');
 }

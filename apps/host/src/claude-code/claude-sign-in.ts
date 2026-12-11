@@ -24,6 +24,12 @@ const AuthStatus = z.object({
   email: OptionalText,
   orgName: OptionalText,
   subscriptionType: OptionalText,
+  /**
+   * When the claude.ai sign-in ends (ISO time), as far as Claude Code
+   * knows; renewing its access token doesn't move it. Null or left out by
+   * older versions.
+   */
+  loginExpiresAt: OptionalText,
 });
 
 /** Who Claude Code is signed in as, as `claude auth status` says. */
@@ -33,6 +39,8 @@ export interface ClaudeAuth {
   account: string | undefined;
   /** Where an API key it would use comes from, such as `apiKeyHelper`. */
   keySource?: string | undefined;
+  /** When the sign-in ends, an ISO time, where Claude Code says so. */
+  endsAt?: string | undefined;
 }
 
 /** What `claude auth status --json` printed, as a sign-in and account. */
@@ -55,10 +63,12 @@ export function authFromStatus(output: string): ClaudeAuth {
   ].filter(Boolean);
   // Runs refuse an API key (see `signInProblem`), so it does not count.
   const keyed = authMethod === 'api_key' || Boolean(apiKeySource);
+  const endsAt = status.data.loginExpiresAt;
   return {
     state: keyed ? 'apiKey' : 'signedIn',
     account: account.length > 0 ? account.join(' · ') : undefined,
     ...(keyed ? { keySource: accountPart(apiKeySource) } : {}),
+    ...(endsAt && !Number.isNaN(Date.parse(endsAt)) ? { endsAt } : {}),
   };
 }
 

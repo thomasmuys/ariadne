@@ -7,7 +7,7 @@ Ariadne works with the AI subscriptions you already have, such as Claude, ChatGP
 **Connections** lists the routes Ariadne reaches models through, what each is for, and whether it is set up:
 
 - **Claude Code** (your Claude subscription): the [assistant](/use/assistant), [Mail](/use/mail) and agent runs.
-- **Codex** (your ChatGPT subscription): the [assistant](/use/assistant#models) and [agent runs](/use/agent-runs). Choose **Sign in with ChatGPT** when you run `codex login`.
+- **Codex** (your ChatGPT subscription): the [assistant](/use/assistant#models) and [agent runs](/use/agent-runs). Sign in with your ChatGPT account.
 - **Gemini CLI** (your Google account): the [assistant](/use/assistant#models) and [agent runs](/use/agent-runs). Choose **Sign in with Google** when you first run `gemini`.
 - **Antigravity CLI** (your Google account): [agent runs](/use/agent-runs).
 - **Copilot CLI** (your GitHub Copilot subscription): the [assistant](/use/assistant#models) and [agent runs](/use/agent-runs). Sign in with your GitHub account when you run `copilot login`.
@@ -17,7 +17,21 @@ Each row checks its tool when you open the section, without using any of your pl
 
 - **Ready**, **Needs attention**, **Not installed**, or for the local server **Not running**.
 - The tool's **Version**, where it is **Installed at**, and who it is **Signed in as** where the tool says (your email and plan for Claude Code and Codex, your Google account for Gemini CLI). Antigravity CLI and Copilot CLI keep their sign-in in your computer's keychain, so only **Test** can check it. For the local server, its **Address** and how many models it **Has**.
-- What is wrong, in red, with a way to fix it: **Install…** (see below), **Install page…** to open the tool's own install page, and a command such as `claude auth login` with **Copy**, to paste into a terminal. Ariadne refuses a tool set up with an API key; the row says so and how to sign in with your subscription instead. For Copilot CLI that includes models you added yourself with `/model` (its own `providers.json`), since those use your own keys rather than your Copilot subscription.
+- What is wrong, in red, with a way to fix it: **Install…** (see below), **Install page…** to open the tool's own install page, **Sign in** (see below), or a command such as `gemini` with **Copy**, to paste into a terminal. Ariadne refuses a tool set up with an API key; the row says so and how to sign in with your subscription instead. For Copilot CLI that includes models you added yourself with `/model` (its own `providers.json`), since those use your own keys rather than your Copilot subscription.
+
+### Sign in and out
+
+Claude Code and Codex sign in from their row, with no terminal:
+
+1. Choose **Sign in**. Ariadne runs the tool's own sign-in, which opens your browser on its sign-in page. If the browser did not open, choose **Open the sign-in page**.
+2. Sign in there with your subscription's account. Claude Code signs in to your Claude plan, Codex to your ChatGPT plan; neither uses an API key.
+3. Back in Ariadne, the row says **Signed in to Claude Code** (or Codex) and checks the tool again. If the sign-in page shows a code instead, paste it into **If the page shows a code, paste it here** and choose **Send code**.
+
+**Stop** ends a sign-in you don't want to finish; one that waits 10 minutes stops by itself. If a sign-in fails, the row shows what the tool printed and the same step as a command to **Copy** into a terminal.
+
+A signed-in row has **Sign out** (press it twice), which runs the tool's own sign-out. It waits while a run is working on that connection.
+
+Claude Code says when its sign-in ends. From 10 days before, its row warns how many days are left, with **Sign in** to renew it. Gemini CLI, Antigravity CLI and Copilot CLI sign in only in their own terminal screen, so their rows keep the command to **Copy**.
 
 ### Install or update a tool
 
@@ -28,7 +42,7 @@ A tool that isn't on your computer yet has an **Install** button in its row, suc
 
    ![Gemini CLI's row, saying what installing it will run](/shots/ai-install.png)
 
-3. While it works, the row shows the installer's latest line, and **What the installer printed** shows all of it. When it is done, the row says which version is installed and checks the tool again. The next step is signing in: the keyboard lands on the **Sign in** command's **Copy**.
+3. While it works, the row shows the installer's latest line, and **What the installer printed** shows all of it. When it is done, the row says which version is installed and checks the tool again. The next step is signing in: the keyboard lands on **Sign in**, or on the sign-in command's **Copy** for a tool that signs in in a terminal.
 
 Ariadne only uses each company's own method: Anthropic's installer for Claude Code and OpenAI's for Codex, which both go in your own user folder, and Google's npm package for Gemini CLI. Gemini CLI needs Node.js 20 or later. Ariadne never asks for admin rights: if npm would need them on your computer, or a program the installer needs is missing, the row says why and gives the command to **Copy** and run in a terminal instead. If an install fails, the row says so and opens what the installer printed. Antigravity CLI, Copilot CLI and the local model server keep their **Install page…** link for now.
 
@@ -44,7 +58,7 @@ You can sign in to Claude Code, Codex or Gemini CLI with more than one account, 
 
 1. Under the list, choose **Add connection…**.
 2. Pick the **Tool**, give it a **Name** such as "Work", and choose **Add**. Leave **Sign-in folder** empty and Ariadne makes a folder for its sign-in; or give the full path of a folder you already sign in from, such as `~/.claude-work`.
-3. The new row shows **Sign in** with a command such as `CLAUDE_CONFIG_DIR='…' claude auth login`. **Copy** it, run it in a terminal and sign in with the other account, then choose **Check again**. The row shows who it is signed in as.
+3. Choose **Sign in** in the new row and sign in with the other account, as [above](#sign-in-and-out). The row shows who it is signed in as. For Gemini CLI, the row shows a command such as `GEMINI_CLI_HOME='…' gemini` instead: **Copy** it, run it in a terminal and sign in there, then choose **Check again**.
 
 ![A second Claude Code connection, signed in to a work account](/shots/ai-connections.png)
 

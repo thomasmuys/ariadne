@@ -121,6 +121,9 @@ const CheckText = z.string().max(MAX_CONNECTION_TEXT_CHARS);
  *   which Settings offers to copy.
  * - `run`: installing or updating the tool, which Ariadne can do itself
  *   (`connections.install`); `version` is the newest one, where known.
+ * - `signIn`, `signOut`: signing the connection in or out, which Ariadne
+ *   does itself by running the tool's own command (`connections.signIn`,
+ *   `connections.signOut`); `command` is the same step for a terminal.
  */
 export const ConnectionFix = z.discriminatedUnion('kind', [
   z.object({
@@ -140,6 +143,14 @@ export const ConnectionFix = z.discriminatedUnion('kind', [
     action: InstallAction,
     version: z.string().max(100).nullable(),
   }),
+  z.object({
+    kind: z.literal('signIn'),
+    command: z.string().min(1).max(17_000),
+  }),
+  z.object({
+    kind: z.literal('signOut'),
+    command: z.string().min(1).max(17_000),
+  }),
 ]);
 export type ConnectionFix = z.infer<typeof ConnectionFix>;
 
@@ -154,7 +165,10 @@ export type ConnectionFix = z.infer<typeof ConnectionFix>;
  *   in to (the local server).
  * - `account`: who it is signed in as, or the plan, where the tool says so.
  * - `problem`: what stops it from working, in words for the user.
- * - `fixes`: what the user can do about that problem.
+ * - `warning`: what will stop it soon (its sign-in ends in a few days),
+ *   while it still works.
+ * - `fixes`: what the user can do about that problem or warning, and
+ *   Sign out for a connection Ariadne can sign out.
  */
 export const ConnectionStatus = z.object({
   id: ConnectionId,
@@ -163,6 +177,7 @@ export const ConnectionStatus = z.object({
   signedIn: z.boolean().nullable(),
   account: z.string().max(MAX_ACCOUNT_CHARS).nullable(),
   problem: CheckText.nullable(),
+  warning: CheckText.nullable().optional(),
   fixes: z.array(ConnectionFix).max(4),
 });
 export type ConnectionStatus = z.infer<typeof ConnectionStatus>;
@@ -180,6 +195,50 @@ export const ConnectionTest = z.object({
   ms: z.number().int().nonnegative(),
 });
 export type ConnectionTest = z.infer<typeof ConnectionTest>;
+
+/**
+ * The tools Ariadne can sign in and out itself: their own sign-in opens the
+ * browser and waits for it, with no terminal (`claude auth login`, `codex
+ * login`). Gemini CLI and Antigravity CLI sign in only inside their own
+ * terminal screen, and Copilot CLI's sign-in can't be checked without a
+ * test, so those keep a command to copy.
+ */
+export const SIGN_IN_HERE: readonly DefaultConnectionId[] = ['claude', 'codex'];
+
+/** Whether Ariadne can sign connection `id` in and out itself. */
+export function signsInHere(id: ConnectionId): boolean {
+  return SIGN_IN_HERE.includes(connectionHarness(id));
+}
+
+/** Longest sign-in page address and output a sign-in reports. */
+export const MAX_SIGN_IN_URL_CHARS = 4000;
+export const MAX_SIGN_IN_TEXT_CHARS = 4000;
+/** Longest code the user can paste from the sign-in page. */
+export const MAX_SIGN_IN_CODE_CHARS = 2000;
+
+/**
+ * A sign-in Ariadne runs for a connection, with the tool's own command:
+ * - `state`: `waiting` while the tool waits for the user to finish in the
+ *   browser; `done` once it signed in; `failed` when it ended otherwise;
+ *   `stopped` when the user or Ariadne stopped it.
+ * - `url`: the sign-in page the tool printed, for when the browser did not
+ *   open by itself; null until it prints one.
+ * - `text`: the end of what the tool printed, without terminal codes, so
+ *   a one-time code or why it failed shows.
+ * - `takesCode`: whether the tool takes a code the sign-in page shows
+ *   (Claude Code does, when its page can't reach it by itself).
+ */
+export const SignIn = z.object({
+  id: ConnectionId,
+  state: z.enum(['waiting', 'done', 'failed', 'stopped']),
+  url: z
+    .url({ protocol: /^https$/ })
+    .max(MAX_SIGN_IN_URL_CHARS)
+    .nullable(),
+  text: z.string().max(MAX_SIGN_IN_TEXT_CHARS),
+  takesCode: z.boolean(),
+});
+export type SignIn = z.infer<typeof SignIn>;
 
 export const ConnectionMethods = {
   /**
@@ -234,6 +293,38 @@ export const ConnectionMethods = {
     params: z.object({ id: AddedConnectionId }),
     result: ConnectionSetup,
   },
+  /**
+   * Starts the tool's own browser sign-in for a connection Ariadne can sign
+   * in (`signsInHere`), with that connection's sign-in folder, and answers
+   * at once; how it goes comes as `connections.signIn` events, since it
+   * waits for the user. A sign-in already running for it is answered as it
+   * stands. Never with an API key.
+   */
+  'connections.signIn': {
+    params: z.object({ id: ConnectionId }),
+    result: SignIn,
+  },
+  /** Passes a code the sign-in page showed on to a running sign-in. */
+  'connections.signInCode': {
+    params: z.object({
+      id: ConnectionId,
+      code: z.string().trim().min(1).max(MAX_SIGN_IN_CODE_CHARS),
+    }),
+    result: z.null(),
+  },
+  /** Stops a running sign-in; nothing when none runs. */
+  'connections.signInStop': {
+    params: z.object({ id: ConnectionId }),
+    result: z.null(),
+  },
+  /**
+   * Signs a connection out with the tool's own command. Refused while a
+   * run on it is working, waiting or queued.
+   */
+  'connections.signOut': {
+    params: z.object({ id: ConnectionId }),
+    result: z.null(),
+  },
 } as const;
 
 /** Events the host pushes about connections. */
@@ -243,5 +334,11 @@ export const ConnectionEvents = [
     type: z.literal('event'),
     event: z.literal('connections.changed'),
     data: ConnectionSetup,
+  }),
+  /** A sign-in Ariadne runs moved on: a page to open, output, its end. */
+  z.object({
+    type: z.literal('event'),
+    event: z.literal('connections.signIn'),
+    data: SignIn,
   }),
 ] as const;

@@ -114,6 +114,8 @@ function suggested(
 
 /** What to do about a problem, from the fixes Settings offers too. */
 function fixText(fixes: readonly ConnectionFix[]): string {
+  if (fixes.some((fix) => fix.kind === 'signIn'))
+    return 'Sign in to it in Settings, then check again.';
   const commands = fixes.flatMap((fix) =>
     fix.kind === 'command' ? `\`${fix.command}\`` : [],
   );

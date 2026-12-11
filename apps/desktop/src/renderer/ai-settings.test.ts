@@ -330,6 +330,31 @@ describe('AI settings', () => {
     expect(opened).toEqual(['https://geminicli.com']);
   });
 
+  it('warns before a sign-in ends, and signs in and out from the row', async () => {
+    const { settings } = setUp({
+      statuses: withRow('claude', {
+        warning:
+          'This sign-in can end in 6 days. Sign in again to keep runs and replies working.',
+        fixes: [
+          { kind: 'signIn', command: 'claude auth login' },
+          { kind: 'signOut', command: 'claude auth logout' },
+        ],
+      }),
+    });
+    await settings.refresh();
+    const claude = rowOf('claude');
+    expect(claude.querySelector('.ai-sub-state')!.textContent).toBe('Ready');
+    const warning = claude.querySelector<HTMLElement>('.ai-sub-problem')!;
+    expect(warning.textContent).toContain('can end in 6 days');
+    expect(warning.dataset['state']).toBe('warning');
+    expect(
+      [...claude.querySelectorAll('.ai-sub-fixes button')].map(
+        (b) => b.textContent,
+      ),
+    ).toEqual(['Sign in', 'Sign out']);
+    expect(claude.querySelector('.ai-sign-in')).not.toBeNull();
+  });
+
   it('tests a connection and says what it answered', async () => {
     const { settings, calls, flush } = setUp();
     await settings.refresh();

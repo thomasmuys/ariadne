@@ -239,6 +239,18 @@ describe('setupSteps', () => {
         'gemini is not signed in. Run `gemini login` in a terminal, then check again.',
       action: { label: 'Check again', does: 'checkAi' },
     });
+    // A tool Ariadne signs in itself points to Settings, not a terminal.
+    const codex = statuses({ codex: 'signedOut' }).map((row) =>
+      row.id === 'codex'
+        ? {
+            ...row,
+            fixes: [{ kind: 'signIn' as const, command: 'codex login' }],
+          }
+        : row,
+    );
+    expect(ai(codex).detail).toBe(
+      'codex is not signed in. Sign in to it in Settings, then check again.',
+    );
   });
 
   it('names the capture shortcut, and asks for no API key', () => {

@@ -53,6 +53,19 @@ describe('signInFromStatus', () => {
 });
 
 describe('authFromStatus', () => {
+  it('reads when the sign-in ends, where Claude Code says so', () => {
+    const signedIn = { loggedIn: true, authMethod: 'claude.ai' };
+    expect(
+      authFromStatus(
+        status({ ...signedIn, loginExpiresAt: '2026-12-20T12:00:00.000Z' }),
+      ).endsAt,
+    ).toBe('2026-12-20T12:00:00.000Z');
+    for (const loginExpiresAt of [null, 1766232000000, 'soon', undefined])
+      expect(
+        authFromStatus(status({ ...signedIn, loginExpiresAt })).endsAt,
+      ).toBeUndefined();
+  });
+
   it('reads the account and plan Claude Code names', () => {
     expect(
       authFromStatus(
