@@ -7,8 +7,9 @@
 //
 // Both lists are also compared with the branch's base (BUDGET_BASE, else where
 // the branch left origin/main): a new entry or a higher number fails, so
-// neither list can be used to make a check pass. A file Git sees as moved
-// (`git mv`) keeps its old entries under its new path.
+// neither list can be used to make a check pass. A file Git sees as renamed
+// (moved with its content mostly unchanged) keeps its old entries under its
+// new path; rename its keys in both lists.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
