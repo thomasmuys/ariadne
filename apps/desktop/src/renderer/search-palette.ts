@@ -194,6 +194,7 @@ function searchMailCommand(
   return {
     id: SEARCH_MAIL,
     title: 'Search mail',
+    letter: '/',
     keywords: ['find', 'message', 'inbox', 'email'],
     enabled: () => shell.connected,
     run: () => openSearch({ kind: 'mail' }),

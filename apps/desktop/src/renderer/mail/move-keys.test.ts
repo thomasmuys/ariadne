@@ -29,14 +29,20 @@ function setUp() {
   const rows = [row(3), row(2), row(1)];
   const pane = document.createElement('section');
   const card = document.createElement('button');
-  pane.append(card);
-  area.append(...rows, pane);
+  const reply = document.createElement('section');
+  reply.className = 'mail-reply';
+  const send = document.createElement('button');
+  reply.append(send);
+  pane.append(card, reply);
+  const folder = document.createElement('button');
+  area.append(folder, ...rows, pane);
   document.body.append(area);
   let openId: number | undefined;
   const options = {
     area,
     listed: () => [3, 2, 1],
     openId: () => openId,
+    inReader: (node: HTMLElement) => pane.contains(node),
     focusRow: vi.fn(() => true),
     focusList: vi.fn(() => true),
     open: vi.fn((id: number) => (openId = id)),
@@ -47,7 +53,15 @@ function setUp() {
   listenForMoveKeys(options);
   const press = (target: HTMLElement, key: string, init?: KeyboardEventInit) =>
     target.dispatchEvent(keydown(key, init));
-  return { options, rows, card, press, open: (id: number) => (openId = id) };
+  return {
+    options,
+    rows,
+    card,
+    send,
+    folder,
+    press,
+    open: (id: number) => (openId = id),
+  };
 }
 
 describe('Mail move keys', () => {
@@ -94,6 +108,12 @@ describe('Mail move keys', () => {
     expect(moveKeyOf(on(button, keydown('j', { ctrlKey: true })))).toBe(
       undefined,
     );
+    expect(moveKeyOf(on(button, keydown('J', { shiftKey: true })))).toBe(
+      undefined,
+    );
+    expect(moveKeyOf(on(button, keydown('/', { shiftKey: true })))).toBe(
+      'search',
+    );
     const taken = on(button, keydown('Escape'));
     taken.preventDefault();
     expect(moveKeyOf(taken)).toBeUndefined();
@@ -119,6 +139,22 @@ describe('Mail move keys', () => {
     // Held, it would open one conversation after another.
     t.press(t.card, 'k', { repeat: true });
     expect(t.options.open).toHaveBeenCalledOnce();
+    // Outside the list and the conversation, J goes to the list.
+    t.press(t.folder, 'j');
+    expect(t.options.focusList).toHaveBeenCalledTimes(2);
+    expect(t.options.open).toHaveBeenCalledOnce();
+  });
+
+  it('leaves a reply form open: only Escape counts there', () => {
+    const t = setUp();
+    t.open(2);
+    for (const key of ['j', 'k', 'o', 'c', '/']) t.press(t.send, key);
+    expect(t.options.open).not.toHaveBeenCalled();
+    expect(t.options.focusOpen).not.toHaveBeenCalled();
+    expect(t.options.compose).not.toHaveBeenCalled();
+    expect(t.options.search).not.toHaveBeenCalled();
+    t.press(t.send, 'Escape');
+    expect(t.options.focusList).toHaveBeenCalledOnce();
   });
 
   it('opens a row with Enter or O, goes back with Escape, writes with C and searches with /', () => {

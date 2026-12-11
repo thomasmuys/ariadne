@@ -117,22 +117,22 @@ What you type is kept as a draft as you go, even after closing Ariadne. Drafts a
 
 Mail works without the mouse. The keys do nothing while you type in a field, so a J in a reply stays a J.
 
-| Keys    | What it does                                                                                                    |
-| ------- | --------------------------------------------------------------------------------------------------------------- |
-| J K     | In the list, move to the next or previous conversation. In an open conversation, open the next or previous one. |
-| ↓ ↑     | Move along the list                                                                                             |
-| Enter O | Open the conversation you moved to, with the keyboard in it                                                     |
-| Esc     | Go back to the list, on the open conversation                                                                   |
-| C       | Write a new mail                                                                                                |
-| /       | Search mail: Ctrl+K opens with **Mail** chosen                                                                  |
-| R A F   | Reply, reply all, forward                                                                                       |
-| E       | Archive                                                                                                         |
-| Delete  | Delete                                                                                                          |
-| V       | Move to another folder                                                                                          |
-| H       | Snooze                                                                                                          |
-| U       | Mark unread                                                                                                     |
+| Keys    | What it does                                                                                                                                   |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| J K     | In the list, move to the next or previous conversation. In an open conversation, open the next or previous one. Anywhere else, go to the list. |
+| ↓ ↑     | Move along the list                                                                                                                            |
+| Enter O | Open the conversation you moved to, with the keyboard in it                                                                                    |
+| Esc     | Go back to the list, on the open conversation                                                                                                  |
+| C       | Write a new mail                                                                                                                               |
+| /       | Search mail: Ctrl+K opens with **Mail** chosen                                                                                                 |
+| R A F   | Reply, reply all, forward                                                                                                                      |
+| E       | Archive                                                                                                                                        |
+| Delete  | Delete                                                                                                                                         |
+| V       | Move to another folder                                                                                                                         |
+| H       | Snooze                                                                                                                                         |
+| U       | Mark unread                                                                                                                                    |
 
-A held J or K runs along the list; in an open conversation it opens one conversation per press. Press **Ctrl+/** for every key in the app.
+A held J or K runs along the list; in an open conversation it opens one conversation per press. In a reply or a new mail, only Esc counts, and only on its buttons. After a click inside an HTML message, click beside it to use the keys again. Press **Ctrl+/** for every key in the app.
 
 ## The assistant and agents
 

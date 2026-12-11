@@ -18,6 +18,9 @@ const MOVE_KEYS: Record<string, MailMoveKey> = {
 /** A row of the conversation list. */
 const ROW = '[data-mail-id]';
 
+/** A reply or new mail form, whose buttons J or C would swap for another. */
+const FORM = '.mail-reply, .mail-compose';
+
 /**
  * A control that takes letters, Escape or arrows itself: a field, a
  * picker, an open menu or a dialog.
@@ -35,8 +38,9 @@ function takesKeys(node: HTMLElement): boolean {
 
 /**
  * What a key press in Mail does, or undefined. Keys typed in a field,
- * held with Ctrl, Alt or Cmd, or a key another control took, are left
- * alone. Enter counts only on a row, which it opens.
+ * held with Ctrl, Alt, Cmd or (letters) Shift, or a key another control
+ * took, are left alone. Enter counts only on a row, which it opens. In a
+ * reply or new mail form only Escape counts, which goes back to the list.
  */
 export function moveKeyOf(event: KeyboardEvent): MailMoveKey | undefined {
   if (event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented)
@@ -45,6 +49,13 @@ export function moveKeyOf(event: KeyboardEvent): MailMoveKey | undefined {
   if (!target || takesKeys(target)) return undefined;
   if (event.key === 'Enter')
     return target.matches(ROW) && !event.shiftKey ? 'open' : undefined;
+  const kind = keyKind(event);
+  return kind !== 'back' && target.closest(FORM) ? undefined : kind;
+}
+
+/** The kind `event`'s key names; `/` takes Shift on some layouts, a letter with Shift is not ours. */
+function keyKind(event: KeyboardEvent): MailMoveKey | undefined {
+  if (event.shiftKey && /^[a-z]$/i.test(event.key)) return undefined;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   return Object.hasOwn(MOVE_KEYS, key) ? MOVE_KEYS[key] : undefined;
 }
@@ -56,6 +67,8 @@ export interface MoveKeysOptions {
   listed(): readonly number[];
   /** The open conversation. */
   openId(): number | undefined;
+  /** Whether `node` is in the open conversation, where J and K open the next one. */
+  inReader(node: HTMLElement): boolean;
   /** Puts the keyboard on a row; false when it is not listed. */
   focusRow(id: number): boolean;
   /** Puts the keyboard on the open row, else the first; false with none. */
@@ -80,7 +93,8 @@ function stepFrom(
 
 /**
  * J and K move between conversations: on a row they move the keyboard,
- * in the open conversation they open the next or previous one. Enter or
+ * in the open conversation they open the next or previous one, anywhere
+ * else they go to the list. Enter or
  * O opens a row with the keyboard in it, Escape goes back to the list,
  * C starts a new mail and / searches mail.
  */
@@ -99,7 +113,8 @@ export function listenForMoveKeys(options: MoveKeysOptions): void {
       event.preventDefault();
       return;
     }
-    if (!act(kind, rowId, options)) return;
+    const reading = rowId === undefined && options.inReader(target);
+    if (!act(kind, { rowId, reading }, options)) return;
     event.preventDefault();
     didAction('mail-move-key-used');
   });
@@ -108,7 +123,7 @@ export function listenForMoveKeys(options: MoveKeysOptions): void {
 /** Does what `kind` asks; false when it had nothing to do. */
 function act(
   kind: MailMoveKey,
-  rowId: number | undefined,
+  { rowId, reading }: { rowId: number | undefined; reading: boolean },
   options: MoveKeysOptions,
 ): boolean {
   if (kind === 'compose') options.compose();
@@ -127,7 +142,8 @@ function act(
     }
     const open = options.openId();
     const to = open === undefined ? undefined : stepFrom(listed, open, step);
-    if (open === undefined || !listed.includes(open))
+    // Outside the list and the conversation, J and K go to the list.
+    if (!reading || open === undefined || !listed.includes(open))
       return options.focusList();
     if (to !== undefined) options.open(to);
   }

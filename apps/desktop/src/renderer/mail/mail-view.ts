@@ -339,6 +339,7 @@ function moveKeys({
     area: root,
     listed: () => state.messages.map((message) => message.id),
     openId: () => state.openId,
+    inReader: (node) => layout.reader.element.contains(node),
     focusRow: (id) => layout.list.focus(id),
     focusList: () => layout.list.focusCurrent(),
     open(id) {

@@ -188,6 +188,7 @@ export function createMailSwitch({
     {
       id: 'mail.new',
       title: 'New mail',
+      letter: 'c',
       keywords: ['mail', 'compose', 'write', 'email', 'send'],
       enabled: () => shell.connected,
       run: () => {

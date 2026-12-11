@@ -724,3 +724,9 @@ button.mail-card-head:hover {
 .mail-scheduled-actions[hidden] {
   display: none;
 }
+
+/* The reader holds the keyboard while a conversation opened by a key loads,
+   and after a click on its text; it is not a control, so it wears no ring. */
+.mail-pane[tabindex='-1']:focus {
+  outline: none;
+}
