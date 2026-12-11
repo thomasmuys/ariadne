@@ -28,7 +28,7 @@ To put a task in Today:
 - drag a task (from the board, the calendar, or by its key in the list) onto **Today** in the sidebar;
 - select several tasks and choose **Add to Today** in the bar at the bottom (see [Change several tasks at once](/use/tasks#change-several-tasks-at-once)).
 
-Today shows on Home and above today's daily note. Drag a task up or down to change the order, or press **Alt+↑** or **Alt+↓** on it. Press its status circle to finish it; it stays in the list, with a filled tick and a greyed title, until tomorrow. Press **×** or **Delete** to take it out of Today, and **Undo** (or **Ctrl+Z**) right after to put it back. **Today** in the sidebar shows how many tasks in it are still open.
+Today shows on Home and above today's daily note. Drag a task up or down to change the order, or press **Alt+↑** or **Alt+↓** on it. Press its status circle to finish it; it stays in the list, with an indigo tick and a greyed title, until tomorrow. Press **×** or **Delete** to take it out of Today, and **Undo** (or **Ctrl+Z**) right after to put it back. **Today** in the sidebar shows how many tasks in it are still open.
 
 Tasks you chose on an earlier day and didn't finish wait under **From yesterday**. Press **Keep** to carry one into today, **Keep all** for every one, or **Clear** to let them go. Finished ones drop off on their own.
 

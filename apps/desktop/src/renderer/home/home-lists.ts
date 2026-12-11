@@ -2,6 +2,7 @@ import type { Shortcut, ShortcutTarget, Task } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
 import { createEmptyState } from '../empty-state.ts';
 import { duePill, statusIcon } from '../task-marks/task-marks.ts';
+import { STATUS_LABELS } from '../task-moves.ts';
 
 /** Most recent items Home lists. */
 export const HOME_RECENT = 8;
@@ -62,6 +63,10 @@ function taskList(
       open: () => open({ kind: 'task', id: task.id }),
       parts: [
         statusIcon(task.status),
+        el('span', {
+          className: 'visually-hidden',
+          textContent: `${STATUS_LABELS[task.status]}, `,
+        }),
         el('span', { className: 'task-key', textContent: task.key }),
         el('span', {
           className: 'home-task-title',

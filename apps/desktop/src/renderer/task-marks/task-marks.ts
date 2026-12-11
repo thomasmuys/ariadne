@@ -57,20 +57,26 @@ export function statusMark(
   task: { key: string; status: TaskStatus },
   move: (status: TaskStatus) => void,
 ): Picker {
-  const mark = createPicker({
+  const mark: Picker = createPicker({
     className: 'task-status-mark',
     choices: statusChoices(),
     value: task.status,
     iconOnly: true,
     letters: false,
-    onSpace: () => move(task.status === 'done' ? 'todo' : 'done'),
+    onSpace: () => move(mark.value === 'done' ? 'todo' : 'done'),
   });
   mark.setAttribute('aria-label', `${task.key} status`);
   mark.setAttribute('aria-keyshortcuts', 'Space');
-  mark.title = `${STATUS_LABELS[task.status]}: change status (Space ${
-    task.status === 'done' ? 'reopens' : 'finishes'
-  } it)`;
-  mark.addEventListener('change', () => move(mark.value as TaskStatus));
+  const describe = () => {
+    mark.title = `${STATUS_LABELS[mark.value as TaskStatus]}: change status (Space ${
+      mark.value === 'done' ? 'reopens' : 'finishes'
+    } it)`;
+  };
+  describe();
+  mark.addEventListener('change', () => {
+    describe();
+    move(mark.value as TaskStatus);
+  });
   return mark;
 }
 
@@ -94,7 +100,6 @@ export function statusToggle(
     'aria-label',
     `${done ? 'Reopen' : 'Finish'} ${task.key}`,
   );
-  toggle.setAttribute('aria-pressed', String(done));
   toggle.title = `${STATUS_LABELS[task.status]}: ${done ? 'reopen' : 'finish'} it`;
   toggle.addEventListener('click', () => finish(!done));
   return toggle;
@@ -128,7 +133,7 @@ export function statusHead(
   if (add) {
     const plus = iconButton('plus', `Add a task to ${STATUS_LABELS[status]}`);
     plus.classList.add('task-group-add');
-    plus.dataset.focusKey = `add:${status}`;
+    plus.dataset.focusKey = `add:${title.id}`;
     plus.addEventListener('click', () => add(status));
     element.append(plus);
   }

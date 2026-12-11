@@ -86,6 +86,10 @@ describe('tasks view', () => {
     await t.settle();
     expect(t.rows('done')).toEqual(['Sketch']);
     expect(mark.open).toBe(false);
+    // The focus follows the task to its new row's circle.
+    expect(document.activeElement).toBe(
+      t.rowOf('Sketch').querySelector('.task-status-mark'),
+    );
 
     const again = t.rowOf('Sketch').querySelector<Picker>('.task-status-mark')!;
     expect(again.textContent).toBe('Done');

@@ -1,5 +1,6 @@
 import { el } from '../../dom.ts';
 import { icon } from '../../icons.ts';
+import { choiceIcon } from '../../picker/picker.ts';
 import { placeMenu } from '../../menu-button.ts';
 import type { KeyChoice } from './key-choices.ts';
 
@@ -47,11 +48,7 @@ function option(
     item.setAttribute('aria-description', 'Current');
   }
   item.append(icon('check'));
-  if (choice.icon) {
-    const glyph = icon(choice.icon);
-    glyph.classList.add('picker-icon');
-    item.append(glyph);
-  }
+  if (choice.icon) item.append(choiceIcon(choice.icon));
   item.append(choice.text);
   // Keep the focus in the field; the click picks.
   item.addEventListener('mousedown', (event) => event.preventDefault());

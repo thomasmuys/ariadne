@@ -84,8 +84,10 @@ export function followSelectInput(options: SelectInputOptions): void {
       if (!isSelectKey(event)) return;
       const target = event.target as HTMLElement;
       const id = rowOf(target);
-      if (id === undefined || !target.dataset.focusKey?.endsWith(':open'))
-        return;
+      const onTask =
+        target.dataset.focusKey?.endsWith(':open') === true ||
+        target.dataset.letters === 'off';
+      if (id === undefined || !onTask) return;
       event.preventDefault();
       event.stopPropagation();
       pickAt(id, { toggle: true, range: false });

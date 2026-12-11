@@ -396,6 +396,7 @@ export function createTasksBoard(
     );
     const fields = document.createElement('div');
     fields.className = 'task-fields task-card-fields';
+    // The column shows the status, as in the chosen design (#883).
     fields.append(priority, due, labelButton);
     const marks = controls.treeBadges(task);
     if (marks.length > 0) {

@@ -106,10 +106,9 @@ button.tasks-block-open:hover {
 
 /* A section label, not one of the page's own headings. */
 .tasks-block h3.tasks-block-status {
-  margin: 0 0 var(--space-1);
+  margin: 0;
   font-family: var(--font-ui);
   line-height: 1.4;
-  color: var(--text-2);
   font-size: var(--text-sm);
   font-weight: 600;
 }
@@ -119,4 +118,8 @@ button.tasks-block-open:hover {
   padding: var(--space-2) 0;
   color: var(--text-2);
   font-size: var(--text-sm);
+}
+
+.tasks-block-column > .task-group-head {
+  margin: 0 0 var(--space-1);
 }

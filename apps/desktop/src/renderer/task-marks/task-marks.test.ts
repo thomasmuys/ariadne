@@ -90,7 +90,6 @@ describe('status toggle', () => {
     const finish = vi.fn();
     const open = statusToggle({ key: 'T-1', status: 'doing' }, finish);
     expect(open.getAttribute('aria-label')).toBe('Finish T-1');
-    expect(open.getAttribute('aria-pressed')).toBe('false');
     expect(open.querySelector('[data-icon]')!.getAttribute('data-icon')).toBe(
       'statusDoing',
     );

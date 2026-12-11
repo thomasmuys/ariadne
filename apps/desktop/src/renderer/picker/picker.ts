@@ -111,6 +111,7 @@ export class Picker extends HTMLButtonElement {
     });
     picker.addEventListener('focusout', () => picker.close());
     picker.#placeholder = options.placeholder ?? '';
+    if (options.iconOnly) picker.#text.classList.add('visually-hidden');
     picker.#onSpace = options.onSpace;
     if (options.letters === false) {
       picker.#letters = false;
@@ -435,8 +436,8 @@ export class Picker extends HTMLButtonElement {
   }
 }
 
-/** A choice's icon, before its words. */
-function choiceIcon(name: IconName): SVGSVGElement {
+/** A choice's icon, before its words (`.picker-icon`). */
+export function choiceIcon(name: IconName): SVGSVGElement {
   const glyph = icon(name);
   glyph.classList.add('picker-icon');
   return glyph;

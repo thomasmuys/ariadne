@@ -186,7 +186,10 @@ export function followTaskKeys(options: TaskKeysOptions): TaskKeys {
     const action = target && keyAction(event, target);
     if (!target || !action) return;
     const focused = rowId(pane, target);
-    const onKey = target.dataset.focusKey === `${focused}:open`;
+    // A row's status circle counts as the task, as its key does.
+    const onKey =
+      target.dataset.focusKey === `${focused}:open` ||
+      (focused !== undefined && target.dataset.letters === 'off');
     const handled =
       'step' in action
         ? step(focused, action.step)
