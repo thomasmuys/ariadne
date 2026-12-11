@@ -42,6 +42,7 @@ const message = (
   reads: [],
   changes: [],
   memory: [],
+  attachments: [],
   error: null,
   at: '2026-12-09T09:00:00.000Z',
   ...fields,
@@ -194,6 +195,7 @@ describe('the Assistant view', () => {
     expect(sent![1]).toEqual({
       id,
       text: 'What did I decide?',
+      attachments: [],
       projectId: null,
     });
     expect(input.value).toBe('');

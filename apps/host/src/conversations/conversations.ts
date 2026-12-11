@@ -1,29 +1,26 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
-  connectionHarness,
   onIdentity,
   OWN_CONNECTIONS,
   type AssistantChoice,
   type Identity,
   type Conversation,
+  type AttachmentInput,
   type ConversationMessage,
   type ConversationPage,
 } from '@ariadne/contracts';
 import { tmpdir } from 'node:os';
-import {
-  connectionEnv,
-  type ConnectionFinder,
-  type Env,
-} from '../ai/sign-in-folder.ts';
+import type { ConnectionFinder } from '../ai/sign-in-folder.ts';
 import type { AiService } from '../ai/ai.ts';
 import type { ArtifactStore } from '../artifacts/store.ts';
 import type { CommentStore } from '../comments.ts';
+import type { FileStore } from '../files/store.ts';
 import {
   claudeEnv,
   defaultQuery,
   type RunQuery,
 } from '../claude-code/claude-code.ts';
-import { findClaude, NO_CLAUDE_TEXT } from '../claude-code/claude-program.ts';
+import { findClaude } from '../claude-code/claude-program.ts';
 import { codexAccess, type CodexAccess } from '../codex/codex.ts';
 import { acpAccess, type AcpAccess, type AcpStart } from '../acp/acp-access.ts';
 import {
@@ -38,15 +35,19 @@ import type { Memory } from '../memory.ts';
 import type { PageStore } from '../pages.ts';
 import { RpcError } from '../rpc.ts';
 import type { Runs } from '../runs/tracker.ts';
-import { storedMarkdown } from '../stored-markdown.ts';
 import type { TaskStore } from '../tasks/store.ts';
 import { recordChanges, type NewChange } from './changes.ts';
-import { acpReply, onAcpAgent } from './acp-reply.ts';
-import { codexReply } from './codex-reply.ts';
 import { addMemoryTool } from './memory-tool.ts';
-import { promptFor, systemPrompt, type AskedPage } from './prompt.ts';
-import { providerReply } from './provider-reply.ts';
-import { reply, type Reply } from './reply.ts';
+import { attach, type AttachmentSources, type Picture } from './attachments.ts';
+import { systemPrompt } from './prompt.ts';
+import {
+  askedPage,
+  askingFor,
+  transcript,
+  type Question,
+  type QuestionSources,
+} from './question.ts';
+import type { Reply } from './reply.ts';
 import {
   ConversationStore,
   storedChoice,
@@ -60,6 +61,7 @@ import {
   TEST_TIMEOUT_MS,
 } from './connection-test.ts';
 import { undoChange } from './undo.ts';
+import { answerWith } from './answer-with.ts';
 
 /** Something about conversations changed, for the server to tell clients. */
 export type ConversationChange =
@@ -72,8 +74,6 @@ export type ConversationChange =
 const MAX_ANSWERING = 4;
 
 const STOPPED_TEXT = 'Stopped.';
-const REMOVED_CONNECTION_TEXT =
-  'The connection picked for this conversation was removed in Settings › AI. Pick another one below.';
 /** How a reply was ended, as it is now. */
 const endingOf = (live: Live): Live['ending'] => live.ending;
 const SHUTDOWN_TEXT =
@@ -103,6 +103,7 @@ export class Conversations {
     tasks: TaskStore;
     artifacts: ArtifactStore;
     comments: CommentStore;
+    files: Pick<FileStore, 'info' | 'read'> | undefined;
     memory: Memory;
     tools: (around: ToolHook) => McpServer;
     ai: Pick<AiService, 'reply'>;
@@ -125,6 +126,7 @@ export class Conversations {
     tasks,
     artifacts,
     comments,
+    files,
     memory,
     tools,
     ai,
@@ -146,6 +148,8 @@ export class Conversations {
     tasks: TaskStore;
     artifacts: ArtifactStore;
     comments: CommentStore;
+    /** Where attached files are stored; none refuses them. */
+    files?: Pick<FileStore, 'info' | 'read'> | undefined;
     /** Sent with every question; saves the facts replies suggest. */
     memory: Memory;
     /** The workspace tools agents get, made fresh for each reply. */
@@ -180,6 +184,7 @@ export class Conversations {
       tasks,
       artifacts,
       comments,
+      files,
       memory,
       tools,
       ai,
@@ -233,6 +238,8 @@ export class Conversations {
    * conversation remembers who answered. A question asked beside a `page`
    * sends that page along and lists it on the question. The reply signs in
    * as the identity of `projectId`, or the default one outside a project.
+   * `attachments` go along (see `attachments.ts`); one that can't be sent
+   * refuses the question before anything is stored.
    */
   send(
     id: string,
@@ -241,10 +248,12 @@ export class Conversations {
       ai = { provider: 'claude' },
       page,
       projectId = null,
+      attachments = [],
     }: {
       ai?: AssistantChoice;
       page?: ConversationPage;
       projectId?: string | null;
+      attachments?: readonly AttachmentInput[];
     } = {},
   ): Conversation {
     if (this.#closed) throw new RpcError('bad_request', 'Ariadne is closing');
@@ -255,7 +264,8 @@ export class Conversations {
         'bad_request',
         'Other conversations are still answering. Try again in a moment.',
       );
-    const asked = page && this.#askedPage(page);
+    const attached = attach(this.#sources(), attachments, ai);
+    const asked = page && askedPage(this.#sources(), page);
     const row = this.#store.find(id) ?? this.#store.create(id, titleFrom(text));
     this.#store.choose(id, ai);
     const history = this.#store.messages(id);
@@ -265,6 +275,7 @@ export class Conversations {
       reads: asked ? [{ kind: 'page', id: asked.id, title: asked.title }] : [],
       changes: [],
       memory: [],
+      attachments: attached.map((a) => a.attachment),
       error: null,
     });
     const live: Live = {
@@ -276,9 +287,9 @@ export class Conversations {
     this.#emit({ kind: 'message', conversationId: id, message: question });
     const conversation = this.#announce(id);
     const endWork = this.#deps.tracker?.begin();
-    const prompt = promptFor(history, text, asked);
     const signedIn = onIdentity(ai, this.#deps.identityOf(projectId));
-    live.done = this.#answer(row, live, prompt, signedIn)
+    const asking = { question, history, page: asked, attached };
+    live.done = this.#answer(row, live, asking, signedIn)
       .catch((error: unknown) => {
         console.error('[host] a reply failed', error);
         this.#storeFailure(id);
@@ -391,6 +402,7 @@ export class Conversations {
       const work = this.#reply({
         live,
         prompt: TEST_PROMPT,
+        pictures: [],
         ai,
         progress: () => {},
       });
@@ -423,15 +435,30 @@ export class Conversations {
   async #answer(
     row: ConversationRow,
     live: Live,
-    prompt: string,
+    asking: Question,
     ai: AssistantChoice,
   ): Promise<void> {
     const id = row.id;
     const changes: NewChange[] = [];
     const suggested: string[] = [];
+    const { prompt, pictures, changed } = await askingFor(this.#sources(), {
+      ...asking,
+      conversationId: id,
+      ai,
+      signal: live.abort.signal,
+      onStep: (step) =>
+        this.#emit({ kind: 'progress', conversationId: id, step }),
+    });
+    // A file that could not be read says so on the question.
+    if (changed && this.#store.find(id))
+      this.#emit({
+        kind: 'message',
+        ...this.#store.message(asking.question.id),
+      });
     const result = await this.#reply({
       live,
       prompt,
+      pictures,
       ai,
       changes,
       suggested,
@@ -464,6 +491,7 @@ export class Conversations {
   async #reply({
     live,
     prompt,
+    pictures,
     ai,
     changes,
     suggested,
@@ -471,6 +499,8 @@ export class Conversations {
   }: {
     live: Live;
     prompt: string;
+    /** Pictures that go with the prompt, for a model that can see them. */
+    pictures: Picture[];
     ai: AssistantChoice;
     /** Where its changes go; left out for a connection test. */
     changes?: NewChange[];
@@ -497,71 +527,29 @@ export class Conversations {
       system: systemPrompt(this.#deps.now(), memory?.text),
       memoryPageId: memory?.pageId,
       prompt,
+      pictures,
       abort: live.abort,
       refOf: (call: ToolCall) =>
         refOf({ pages: () => pages.list(), tasks: () => tasks.list() }, call),
       onText: (text: string) => progress({ text }),
       onStep: (step: string) => progress({ step }),
     };
-    if (ai.provider === 'local')
-      return providerReply({ ...common, ai: this.#deps.ai, choice: ai });
-    // On an added connection, the tool signs in from that connection's folder.
-    const env = this.#envOf(ai);
-    if (env === undefined)
-      return { text: '', reads: [], error: REMOVED_CONNECTION_TEXT };
-    if (ai.provider === 'codex')
-      return codexReply({
-        ...common,
-        codex: {
-          ...this.#deps.codex,
-          env: { ...this.#deps.codex.env, ...env },
-        },
-        model: ai.model,
-      });
-    if (onAcpAgent(ai)) {
-      const acp = this.#deps.acp[ai.provider];
-      return acpReply({
-        ...common,
-        acp: { ...acp, env: { ...acp.env, ...env } },
-        model: 'model' in ai ? ai.model : undefined,
-      });
-    }
-    const claudePath = await this.#deps.claudePath();
-    if (!claudePath) return { text: '', reads: [], error: NO_CLAUDE_TEXT };
-    const result = await reply({
-      ...common,
-      query: this.#deps.query,
-      claudePath,
-      env: { ...this.#deps.env, ...env },
-      cwd: this.#deps.cwd,
-      model: ai.model,
-    });
-    return result.text || result.error !== undefined
-      ? result
-      : { ...result, error: 'Claude Code ended without an answer.' };
+    return answerWith(this.#deps, ai, common);
   }
 
-  /**
-   * What a reply on `ai`'s connection sets over its tool's environment;
-   * undefined once that connection is removed, or when it is another tool's.
-   */
-  #envOf(ai: AssistantChoice): Env | undefined {
-    if (!('connection' in ai) || ai.connection === undefined) return {};
-    if (connectionHarness(ai.connection) !== ai.provider) return undefined;
-    return connectionEnv(this.#deps.connections, ai.connection);
-  }
-
-  /** The page a question is about, as it reads now; none once it is gone. */
-  #askedPage({ id, selection }: ConversationPage): AskedPage | undefined {
-    const { pages, tasks } = this.#deps;
-    const found = pages.list().find((p) => p.id === id);
-    if (!found) return undefined;
-    const markdown = storedMarkdown(pages.load(id), {
-      pages,
-      tasks,
-      conversationTitle: (conversation) => this.title(conversation),
-    });
-    return { id, title: found.title, markdown, selection };
+  /** What questions and what they carry are read from. */
+  #sources(): QuestionSources & AttachmentSources {
+    const store = this.#store;
+    return {
+      ...this.#deps,
+      conversationTitle: (id) => this.title(id),
+      conversation: (id) => {
+        const found = store.find(id);
+        return (
+          found && { title: found.title, text: transcript(store.messages(id)) }
+        );
+      },
+    };
   }
 
   /** Says so in the conversation when a reply failed before it could. */

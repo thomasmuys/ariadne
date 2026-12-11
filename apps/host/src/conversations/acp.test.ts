@@ -10,6 +10,7 @@ import { CommentStore } from '../comments.ts';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { workspaceServer } from '../mcp.ts';
 import { Memory } from '../memory.ts';
+import { FileStore } from '../files/store.ts';
 import { PageStore } from '../pages.ts';
 import {
   ANTIGRAVITY,
@@ -32,6 +33,7 @@ const COPILOT_CHOICE = { provider: 'copilot' } as const;
 let database: OpenedDatabase;
 let pages: PageStore;
 let tasks: TaskStore;
+let files: FileStore;
 let service: Conversations | undefined;
 let changes: ConversationChange[];
 let home: string;
@@ -49,6 +51,7 @@ function signedIn(selectedType: string): void {
 beforeEach(() => {
   database = openDatabase(':memory:');
   pages = new PageStore(database.db);
+  files = new FileStore(database.db);
   tasks = new TaskStore(database.db);
   changes = [];
   home = mkdtempSync(join(tmpdir(), 'ariadne-acp-home-'));
@@ -77,6 +80,7 @@ function create(
     tasks,
     artifacts,
     comments,
+    files,
     memory,
     tools: (around) =>
       workspaceServer({ pages, tasks, artifacts, comments, around }),
@@ -270,6 +274,33 @@ describe('the assistant through Gemini CLI and Antigravity CLI', () => {
     }[];
     expect(prompt[0]!.text).toContain('Ariadne');
     expect(prompt.at(-1)!.text).toContain('Hello');
+  });
+
+  it('sends pictures to an agent that takes them, and says so to one that does not', async () => {
+    const picture = files.store(
+      new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    ).id;
+    const attachments = [{ kind: 'file' as const, id: picture, name: 'a.png' }];
+    const sentTo = async (images: boolean) => {
+      const { conversations, agent } = create(
+        (_text, tools) => says(tools, 'Hi'),
+        { images },
+      );
+      const reply = replied(conversations);
+      conversations.send(ID, 'What is this?', { ai: GEMINI, attachments });
+      await reply;
+      await conversations.close();
+      return agent.sent('session/prompt')[0]!.params['prompt'] as {
+        type: string;
+        text?: string;
+        mimeType?: string;
+      }[];
+    };
+    expect((await sentTo(true))[1]).toMatchObject({
+      type: 'image',
+      mimeType: 'image/png',
+    });
+    expect((await sentTo(false))[1]!.text).toContain('takes no pictures');
   });
 
   it('starts Antigravity CLI with a worker per session for HTTP MCP servers', async () => {

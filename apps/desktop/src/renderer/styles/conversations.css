@@ -266,6 +266,161 @@ button.chat-item[aria-current='true'] {
   gap: var(--space-2);
   padding: var(--space-3) var(--space-5);
   border-top: 1px solid var(--border);
+  position: relative;
+}
+
+/* Files dragged over the question box. */
+.chat-ask[data-dropping] {
+  outline: 2px dashed var(--accent);
+  outline-offset: -4px;
+  border-radius: var(--radius);
+}
+
+.chat-ask-gap {
+  flex: 1;
+}
+
+/* Attachments: on the question being written, and under a sent one. */
+.chat-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-attachments[hidden] {
+  display: none;
+}
+
+.chat-attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  min-height: 26px;
+  padding: 0 var(--space-1) 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  font-size: var(--text-sm);
+}
+
+.chat-attachment-kind {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.chat-attachment-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A sent file's name opens it: a quiet button that keeps the chip's height. */
+.chat-attachment button.chat-attachment-name {
+  height: 24px;
+  min-height: 0;
+  padding: 0 var(--space-1);
+}
+
+.chat-attachment-note {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.chat-attachment[data-state='refused'] .chat-attachment-note {
+  color: var(--danger-strong);
+}
+
+.chat-attachment-thumb {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+}
+
+.chat-question .chat-attachment-thumb {
+  width: 32px;
+  height: 32px;
+}
+
+.chat-question .chat-attachments {
+  margin-top: var(--space-2);
+}
+
+.chat-attachment-status {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.chat-attachment-status:empty {
+  display: none;
+}
+
+.chat-attachment-area {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* The @ menu: above the question box, where there is room. */
+.chat-mention-menu {
+  position: absolute;
+  bottom: calc(100% - var(--space-2));
+  left: var(--space-5);
+  z-index: 20;
+  width: min(360px, calc(100% - 2 * var(--space-5)));
+  max-height: 260px;
+  margin: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.chat-mention-menu[hidden] {
+  display: none;
+}
+
+.chat-mention-menu .menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.chat-mention-menu .menu-item[aria-selected='true'] {
+  background: var(--selected);
+}
+
+.chat-mention-kind {
+  flex: none;
+  width: 3.5em;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.chat-mention-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-mention-empty {
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-2);
+  font-size: var(--text-sm);
 }
 
 .chat-ask-row {

@@ -1,5 +1,10 @@
 import { z } from 'zod';
 import { AddedConnectionId, isAddedConnection } from './connection-ids.ts';
+import {
+  AttachmentInput,
+  ConversationAttachment,
+  MAX_ATTACHMENTS,
+} from './conversation-attachments.ts';
 import { identityConnection, type Identity } from './identities.ts';
 import { MemorySuggestion } from './memory.ts';
 import { AiChoice, ModelId } from './models.ts';
@@ -179,6 +184,8 @@ export const ConversationMessage = z.object({
   reads: z.array(ConversationRef),
   /** What the reply changed, in the order it changed it. */
   changes: z.array(ReplyChange),
+  /** On a question: the files, pictures and items attached to it. */
+  attachments: z.array(ConversationAttachment),
   /** Facts the reply suggested remembering, in the order it suggested them. */
   memory: z.array(MemorySuggestion),
   /** Why a reply stopped short, in words for the user. */
@@ -239,6 +246,8 @@ export const ConversationMethods = {
       ai: AssistantChoice.optional(),
       /** The page the question is about, from the assistant panel. */
       page: ConversationPage.optional(),
+      /** Files, pictures, pages, tasks and conversations sent along. */
+      attachments: z.array(AttachmentInput).max(MAX_ATTACHMENTS).default([]),
       /**
        * The project it is asked in: the reply signs in as that project's
        * identity. Left out or null, as the default identity.

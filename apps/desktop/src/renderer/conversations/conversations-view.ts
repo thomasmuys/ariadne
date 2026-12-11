@@ -22,6 +22,8 @@ export interface ConversationsViewOptions {
   openArtifacts(): void;
   /** Shows connection `id`'s row in Settings, where its problem is fixed. */
   openConnection(id: ConnectionId): void;
+  /** Opens an attached file with the computer's own app. */
+  openFile?(file: { id: string; name: string }): void;
   /**
    * The saved conversation the view shows, each time that changes while
    * it is visible: undefined for a new one not asked in yet.
@@ -70,6 +72,7 @@ export function createConversationsView({
   onError,
   openArtifacts,
   openConnection,
+  openFile,
 }: ConversationsViewOptions): ConversationsView {
   let visible = false;
   const shown = reporter(onShown);
@@ -79,6 +82,7 @@ export function createConversationsView({
     star,
     askLabel: 'Ask about your workspace',
     openConnection,
+    openFile,
     visible: () => visible,
     renderList: (list, openId) => layout.listPane.render(list, openId),
     onRender: (id) => shown.report(id),
