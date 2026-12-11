@@ -162,12 +162,22 @@ describe('TaskSearch', () => {
     const task = store.add('Ferry');
     describe_(task.id, 'timetable');
     allStale();
-    await catchUpInBackground(database.db, 60_000)();
+    await catchUpInBackground(database.db, { afterMs: 60_000 })();
     expect(staleCount()).toBe(1);
-    const stop = catchUpInBackground(database.db, 0);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    const stop = catchUpInBackground(database.db, { afterMs: 0, everyMs: 5 });
+    const until = async (done: () => boolean) => {
+      while (!done()) await new Promise((resolve) => setTimeout(resolve, 5));
+    };
+    await until(() => staleCount() === 0);
+    // A backlog made later, more than a search reads, is read too.
+    const later = Array.from({ length: 30 }, (_, at) =>
+      store.add(`Later ${at}`),
+    );
+    for (const task of later) describe_(task.id, 'quayside');
+    expect(staleCount()).toBe(30);
+    await until(() => staleCount() === 0);
     await stop();
-    expect(staleCount()).toBe(0);
+    expect(keys('quayside', 50)).toHaveLength(30);
   });
 
   it('searches one project, its keys included', () => {

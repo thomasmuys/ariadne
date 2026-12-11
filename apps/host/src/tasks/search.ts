@@ -149,27 +149,47 @@ export class TaskSearch {
 /** How long after the host starts the background catch-up begins. */
 const CATCH_UP_AFTER_MS = 3000;
 
+/** How often the background catch-up looks again for a new backlog. */
+const CATCH_UP_EVERY_MS = 10_000;
+
 /**
  * Reads changed descriptions into the index in the background (`catchUp`),
- * starting a moment after the host does so the app's start comes first.
+ * starting a moment after the host does so the app's start comes first,
+ * then again every few seconds: an agent or an import that changes many
+ * descriptions between two searches leaves more than a search reads.
  * Returns what stops it; that waits for the step under way, so the
  * database can close after.
  */
 export function catchUpInBackground(
   db: WorkspaceDb,
-  afterMs = CATCH_UP_AFTER_MS,
+  { afterMs = CATCH_UP_AFTER_MS, everyMs = CATCH_UP_EVERY_MS } = {},
 ): () => Promise<void> {
+  const search = new TaskSearch(db);
   let stopped = false;
-  let begin = () => {};
-  const timer = setTimeout(() => begin(), afterMs);
-  timer.unref();
-  const running = new Promise<void>((resolve) => (begin = resolve)).then(() =>
-    stopped ? undefined : new TaskSearch(db).catchUp(() => stopped),
-  );
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let wake = () => {};
+  const wait = (ms: number) =>
+    new Promise<void>((resolve) => {
+      wake = resolve;
+      timer = setTimeout(resolve, ms);
+      timer.unref();
+    });
+  const running = (async () => {
+    await wait(afterMs);
+    while (!stopped) {
+      try {
+        await search.catchUp(() => stopped);
+      } catch (error) {
+        // The next round tries again; searches still read their own.
+        console.error('[tasks] reading descriptions for search failed', error);
+      }
+      if (!stopped) await wait(everyMs);
+    }
+  })();
   return () => {
     stopped = true;
     clearTimeout(timer);
-    begin();
+    wake();
     return running;
   };
 }

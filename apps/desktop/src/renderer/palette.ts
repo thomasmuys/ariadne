@@ -16,6 +16,15 @@ import { keyLabel, type Command } from './commands/registry.ts';
 import { prependIcon } from './page-icons/icon-label.ts';
 
 /**
+ * How long a typed key waits before words are searched: long enough to
+ * take a few quick keys at once, short of the 100 ms budget (#706).
+ */
+const WORDS_AFTER_MS = 25;
+
+/** How much longer search by meaning and inside files wait. */
+const SLOW_SOURCES_AFTER_MS = 60;
+
+/**
  * One row in the palette: a page, a task with its key, a command, a site
  * from the browser's bookmarks or history, a message in the inbox, or a
  * line inside a file of the chosen project's linked folders.
@@ -404,8 +413,12 @@ export function createPalette(options: PaletteOptions): {
         active = 0;
         note = '';
         render();
-        addFiles(query, mine);
-        addRelated(query, mine);
+        // The slower sources wait for a pause in typing, not every key.
+        setTimeout(() => {
+          if (mine !== sequence) return;
+          addFiles(query, mine);
+          addRelated(query, mine);
+        }, SLOW_SOURCES_AFTER_MS);
         return true;
       },
       (error: unknown) => {
@@ -468,7 +481,7 @@ export function createPalette(options: PaletteOptions): {
     timer = setTimeout(() => {
       timer = undefined;
       running = runSearch(query, mine);
-    }, 80);
+    }, WORDS_AFTER_MS);
   };
 
   /** Opens the active hit, waiting for results of what was just typed. */
