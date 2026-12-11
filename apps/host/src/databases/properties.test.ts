@@ -163,6 +163,44 @@ describe('a row page’s properties', () => {
     expect(() => rows.setValue(late, id.id, 3)).toThrow(
       'ID is set by Ariadne.',
     );
+    expect(() => rows.setValue(late, id.id, null)).toThrow(
+      'ID is set by Ariadne.',
+    );
+    expect(rows.row(late)?.values[id.id]).toBe(12);
+  });
+
+  it('numbers rows only when the row read has no ID, and says so', () => {
+    const id = rows.addProperty(recipes, { name: 'ID', type: 'id' });
+    changes = [];
+    expect(rows.row(soup)?.values[id.id]).toBe(1);
+    expect(changes).toEqual([]);
+    const bread = pages.create(recipes, 'Bread').id;
+    expect(rows.row(bread)?.values[id.id]).toBe(2);
+    expect(changes).toEqual([{ databaseId: recipes, rows: null }]);
+  });
+
+  it('stores an emptied multi-select as no value', () => {
+    const tags = rows.addProperty(recipes, {
+      name: 'Tags',
+      type: 'multiSelect',
+    });
+    const quick = rows.addChoice(tags.id, 'Quick');
+    rows.setValue(soup, tags.id, [quick.id]);
+    expect(rows.setValue(soup, tags.id, []).values).toEqual({});
+  });
+
+  it('shows only the values of the database the row is in now', () => {
+    const minutes = rows.addProperty(recipes, {
+      name: 'Minutes',
+      type: 'number',
+    });
+    rows.setValue(soup, minutes.id, 20);
+    const books = pages.create(null, 'Books').id;
+    pages.setDatabase(books, true);
+    pages.move(soup, books, 0);
+    expect(rows.row(soup)?.values).toEqual({});
+    pages.move(soup, recipes, 0);
+    expect(rows.row(soup)?.values).toEqual({ [minutes.id]: 20 });
   });
 });
 

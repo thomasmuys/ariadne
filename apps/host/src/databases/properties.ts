@@ -1,5 +1,7 @@
 import {
   hasChoices,
+  isEmptyValue,
+  isSetByAriadne,
   MAX_DATABASE_PROPERTIES,
   MAX_PROPERTY_CHOICES,
   nextChoiceColor,
@@ -84,15 +86,20 @@ export class RowPropertyStore {
 
   /**
    * A row page's properties and values, or null when page `id` is not a
-   * row of a database. Rows without an ID get theirs now.
+   * row of a database. When this row has no ID yet, every row without one
+   * gets its number now, in order, and the other views hear of it.
    */
   row(id: string): RowProperties | null {
-    return this.#db.transaction((tx) => {
+    let numbered: string | undefined;
+    const answer = this.#db.transaction((tx) => {
       const databaseId = databaseOf(tx, id);
       if (databaseId === undefined) return null;
-      giveIds(tx, databaseId);
+      if (giveIds(tx, databaseId, id)) numbered = databaseId;
       return readRow(tx, id, databaseId);
     });
+    if (numbered)
+      this.#changed({ databaseId: numbered, rows: null, origin: undefined });
+    return answer;
   }
 
   /** Sets a row's value for a property; null takes it off. */
@@ -257,8 +264,12 @@ function writeValue(
     eq(pagePropertyValues.pageId, rowId),
     eq(pagePropertyValues.propertyId, property.id),
   );
+  // Ariadne's own values (an ID) are never cleared or set by a caller.
+  if (isSetByAriadne(property.type)) {
+    throw new PageError(`${property.name} is set by Ariadne.`);
+  }
   const had = tx.select().from(pagePropertyValues).where(where).get();
-  if (value === null || value === false || value === '') {
+  if (value === null || isEmptyValue(value)) {
     if (!had) return false;
     tx.delete(pagePropertyValues).where(where).run();
     return true;
@@ -278,16 +289,21 @@ function writeValue(
 
 function readRow(tx: Tx, id: string, databaseId: string): RowProperties {
   const page = requireLive(tx, id);
+  const own = propertiesOf(tx, databaseId);
+  const ids = new Set(own.map((p) => p.id));
   const values: Record<string, PropertyValue> = {};
   const rows = tx
     .select()
     .from(pagePropertyValues)
     .where(eq(pagePropertyValues.pageId, id))
     .all();
-  for (const row of rows) values[row.propertyId] = row.value;
+  // Values for another database's properties stay, unseen, if it moves back.
+  for (const row of rows) {
+    if (ids.has(row.propertyId)) values[row.propertyId] = row.value;
+  }
   return {
     databaseId,
-    properties: propertiesOf(tx, databaseId),
+    properties: own,
     values,
     createdAt: page.createdAt,
     updatedAt: page.updatedAt,
@@ -297,11 +313,16 @@ function readRow(tx: Tx, id: string, databaseId: string): RowProperties {
 
 /**
  * Numbers the database's live rows that have no ID yet, in their order,
- * after the highest number given so far, for each ID property it has.
+ * after the highest number given so far, for each ID property it has. With
+ * `rowId`, only when that row has none, so reading a numbered row is cheap.
+ * Returns whether it numbered any.
  */
-function giveIds(tx: Tx, databaseId: string): void {
-  const ids = propertiesOf(tx, databaseId).filter((p) => p.type === 'id');
-  if (ids.length === 0) return;
+function giveIds(tx: Tx, databaseId: string, rowId?: string): boolean {
+  const ids = propertiesOf(tx, databaseId).filter(
+    (p) =>
+      p.type === 'id' && (rowId === undefined || !hasValue(tx, rowId, p.id)),
+  );
+  if (ids.length === 0) return false;
   const rows = tx
     .select({ id: pages.id })
     .from(pages)
@@ -325,6 +346,15 @@ function giveIds(tx: Tx, databaseId: string): void {
         .run();
     }
   }
+  return true;
+}
+
+function hasValue(tx: Tx, rowId: string, propertyId: string): boolean {
+  const where = and(
+    eq(pagePropertyValues.pageId, rowId),
+    eq(pagePropertyValues.propertyId, propertyId),
+  );
+  return tx.select().from(pagePropertyValues).where(where).get() !== undefined;
 }
 
 function highestId(tx: Tx, propertyId: string): number {

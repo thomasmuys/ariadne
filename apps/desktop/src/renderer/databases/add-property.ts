@@ -133,7 +133,7 @@ export function createAddPropertyForm({
     format,
     problem,
   );
-  element.setAttribute('role', 'group');
+  element.setAttribute('role', 'dialog');
   element.setAttribute('aria-label', 'Add a property');
   return { element, focus: () => name.focus() };
 }

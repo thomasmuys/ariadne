@@ -4,6 +4,8 @@ export interface OpenPopover {
   /** Closes it; `focusAnchor` puts the keyboard back on what opened it. */
   close(focusAnchor?: boolean): void;
   readonly element: HTMLElement;
+  /** Whether it closed, however: a late answer then leaves it be. */
+  readonly closed: boolean;
 }
 
 /**
@@ -86,5 +88,11 @@ export function openPopover(
     if (!(next instanceof Node) || panel.contains(next)) return;
     close();
   });
-  return { close, element: panel };
+  return {
+    close,
+    element: panel,
+    get closed() {
+      return !open;
+    },
+  };
 }

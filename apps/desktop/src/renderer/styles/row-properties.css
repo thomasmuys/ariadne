@@ -87,7 +87,10 @@ button.property-value[aria-disabled='true']:hover {
   background: none;
 }
 
-button.property-value:disabled {
+/* Offline: dimmed like a disabled button, but it keeps the focus. */
+button.property-value[data-offline='true'],
+button.property-add[aria-disabled='true'] {
+  opacity: 0.5;
   cursor: default;
 }
 

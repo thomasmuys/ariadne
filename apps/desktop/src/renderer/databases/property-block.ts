@@ -1,10 +1,13 @@
 import {
+  isEmptyValue,
   isSetByAriadne,
   type Property,
   type PropertyValue,
+  type RowProperties,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { button, el } from '../dom.ts';
+import type { ShowNotice } from '../notice.ts';
 import { createEditors } from './property-editors.ts';
 import { propertyLine } from './property-line.ts';
 import { createRowSource } from './row-source.ts';
@@ -15,6 +18,8 @@ export interface PropertyBlockOptions {
   root: HTMLElement;
   api: Pick<AriadneBridge, 'call' | 'onHostEvent' | 'openWebLink'>;
   showError(error: unknown): void;
+  /** Says a value was cleared, with its Undo, in the window's notice bar. */
+  notify: ShowNotice;
   /** Takes the keyboard when Escape leaves the block. */
   onLeave(): void;
 }
@@ -46,32 +51,22 @@ export function createPropertyBlock(
 ): PropertyBlock {
   const { root, api, showError } = options;
   const { list, fold, addButton } = frame(root, {
-    toggleEmpty: () => toggleEmpty(),
-    add: () => editors.add(addButton),
+    toggleEmpty: () => block.toggleEmpty(),
+    add: () => block.add(),
   });
-  const toggleEmpty = () => {
-    state.showEmpty = !state.showEmpty;
-    draw();
-  };
 
-  const state = {
-    rowId: undefined as string | undefined,
+  const state: BlockState = {
     connected: true,
     showEmpty: false,
-    /** Properties shown though empty: just added or just cleared. */
-    keep: new Set<string>(),
-    /** The property whose value holds the tab stop. */
-    roving: undefined as string | undefined,
-    /** A redraw waited for a field or popover on a value. */
+    keep: new Set(),
     held: false,
   };
   const source = createRowSource({ api, showError, changed: () => draw() });
   const { current } = source;
-  const cell = (id: string) =>
-    list.querySelector<HTMLElement>(`[data-property="${CSS.escape(id)}"]`);
-  const store = (property: Property, value: PropertyValue | null) => {
+  const cell = (id: string) => cellIn(list, id);
+  const store: Store = (property, value, forRow) => {
     if (value === null) state.keep.add(property.id);
-    source.store(property, value);
+    source.store(property, value, forRow);
   };
 
   function draw(): void {
@@ -98,10 +93,7 @@ export function createPropertyBlock(
       ),
     );
     list.hidden = shown.length === 0;
-    fold.hidden = folded === 0;
-    fold.textContent = foldLabel(folded, state.showEmpty);
-    fold.setAttribute('aria-expanded', String(state.showEmpty));
-    addButton.disabled = !state.connected;
+    drawFoot({ fold, addButton }, folded, state);
     if (hadFocus && state.roving) cell(state.roving)?.focus();
   }
 
@@ -109,13 +101,14 @@ export function createPropertyBlock(
     api,
     showError,
     current,
+    rowId: source.rowId,
     cell: (id) => cell(id) ?? undefined,
     store,
-    added(property) {
+    added(property, focus) {
       state.keep.add(property.id);
-      state.roving = property.id;
+      if (focus) state.roving = property.id;
       source.added(property);
-      cell(property.id)?.focus();
+      if (focus) cell(property.id)?.focus();
     },
     closed: () => {
       if (state.held) draw();
@@ -129,28 +122,33 @@ export function createPropertyBlock(
     property: (id) => current()?.properties.find((p) => p.id === id),
     busy: () => editors.open,
     edit,
-    clear(property) {
-      if (!isSetByAriadne(property.type) && state.connected) {
-        store(property, null);
-      }
-    },
+    clear: (property) =>
+      state.connected &&
+      clearWithUndo(property, current(), source.rowId(), {
+        store,
+        notify: options.notify,
+      }),
     leave: options.onLeave,
     focused(id) {
       state.roving = id;
     },
   });
 
-  return {
+  const block: PropertyBlock = {
     get showing() {
       return current() !== undefined;
     },
-    add: () => {
+    add() {
+      if (!state.connected) return;
       addButton.scrollIntoView({ block: 'nearest' });
       editors.add(addButton);
     },
-    toggleEmpty,
+    toggleEmpty() {
+      state.showEmpty = !state.showEmpty;
+      draw();
+    },
     show(next) {
-      if (next?.id === state.rowId) {
+      if (next?.id === source.rowId()) {
         // Moved into another database: its properties are others.
         const row = current();
         if (next && row && row.databaseId !== next.databaseId) source.reload();
@@ -158,18 +156,71 @@ export function createPropertyBlock(
       }
       // Keep what is being typed before the block moves to another row.
       editors.close();
-      state.rowId = next?.id;
       state.keep = new Set();
       state.roving = undefined;
       source.follow(next?.id);
       draw();
     },
     setConnected(connected) {
+      if (connected === state.connected) return;
       state.connected = connected;
       if (!connected) editors.close();
       draw();
+      // Changes sent while the host was away are lost: ask again.
+      if (connected) source.reload();
     },
   };
+  return block;
+}
+
+/** What the block keeps between draws. */
+interface BlockState {
+  connected: boolean;
+  showEmpty: boolean;
+  /** Properties shown though empty: just added or just cleared. */
+  keep: Set<string>;
+  /** The property whose value holds the tab stop. */
+  roving?: string | undefined;
+  /** A redraw waited for a field or popover on a value. */
+  held: boolean;
+}
+
+type Store = (p: Property, v: PropertyValue | null, row: string) => void;
+
+/** The value button of property `id` in `list`, if drawn. */
+const cellIn = (list: HTMLElement, id: string) =>
+  list.querySelector<HTMLElement>(`[data-property="${CSS.escape(id)}"]`);
+
+/** Delete on a value: takes it off, with an Undo that puts it back. */
+function clearWithUndo(
+  property: Property,
+  row: RowProperties | undefined,
+  forRow: string | undefined,
+  { store, notify }: { store: Store; notify: ShowNotice },
+): void {
+  const before = row?.values[property.id];
+  if (!forRow || isSetByAriadne(property.type)) return;
+  if (before === undefined || isEmptyValue(before)) return;
+  store(property, null, forRow);
+  notify(`${property.name} cleared.`, {
+    label: 'Undo',
+    name: `Undo clearing ${property.name}`,
+    run: () => store(property, before, forRow),
+  });
+}
+
+/** Show empty properties and Add a property, as the row and host stand. */
+function drawFoot(
+  { fold, addButton }: { fold: HTMLElement; addButton: HTMLElement },
+  folded: number,
+  { showEmpty, connected }: { showEmpty: boolean; connected: boolean },
+): void {
+  fold.hidden = folded === 0;
+  fold.textContent = foldLabel(folded, showEmpty);
+  fold.setAttribute('aria-expanded', String(showEmpty));
+  // aria-disabled, not disabled: a host restart must not drop the focus.
+  if (connected) addButton.removeAttribute('aria-disabled');
+  else addButton.setAttribute('aria-disabled', 'true');
 }
 
 interface KeyContext {

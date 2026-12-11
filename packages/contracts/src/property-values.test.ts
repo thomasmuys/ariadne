@@ -53,6 +53,22 @@ describe('propertyValueProblem', () => {
     ).toBeUndefined();
   });
 
+  it('takes times only as two-digit hours and minutes', () => {
+    const date = property('date');
+    for (const start of [
+      '2026-12-11T:',
+      '2026-12-11T9:5',
+      '2026-12-11T-1:-5',
+      '2026-12-11T14:30:99',
+      '2026-12-11T24:00',
+    ]) {
+      expect(propertyValueProblem(date, { start })).toBeDefined();
+    }
+    expect(
+      propertyValueProblem(date, { start: '2026-12-11T23:59' }),
+    ).toBeUndefined();
+  });
+
   it('refuses values of the wrong kind', () => {
     expect(propertyValueProblem(property('number'), '4')).toBe(
       'Field takes a number.',

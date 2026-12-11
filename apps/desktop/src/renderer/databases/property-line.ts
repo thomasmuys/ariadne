@@ -71,7 +71,11 @@ export function propertyLine(
   // The name first, then the value: "Stage: In progress".
   valueButton.setAttribute('aria-label', `${property.name}: ${words}`);
   markRole(valueButton, property, value === true);
-  valueButton.disabled = !options.connected && !isSetByAriadne(property.type);
+  // aria-disabled, not disabled: a host restart must not drop the focus.
+  if (!options.connected && !isSetByAriadne(property.type)) {
+    valueButton.setAttribute('aria-disabled', 'true');
+    valueButton.dataset.offline = 'true';
+  }
   valueButton.addEventListener('click', options.edit);
   const line = el('li', { className: 'property' }, name, valueButton);
   if (property.type === 'url' && typeof value === 'string') {
@@ -95,8 +99,11 @@ export interface TextEditOptions {
   save(value: PropertyValue | null): void;
   /** Leaving the field threw away words that can't be a value. */
   dropped(problem: string): void;
-  /** The field is gone and the button back. */
-  closed(): void;
+  /**
+   * The field is gone and the button back; `byKey` when Enter or Escape
+   * ended it, so the keyboard goes back to the button.
+   */
+  closed(byKey: boolean): void;
 }
 
 /** A text edit in progress; `end` saves (if the words can be kept) or not. */
@@ -122,7 +129,7 @@ export function editInPlace(options: TextEditOptions): TextEdit {
   let done = false;
 
   /** Ends the edit; false while the words can't be saved. */
-  function end(save: boolean): boolean {
+  function end(save: boolean, byKey = false): boolean {
     if (done) return true;
     if (save) {
       const parsed = parsePropertyText(property, field.value);
@@ -138,7 +145,7 @@ export function editInPlace(options: TextEditOptions): TextEdit {
     done = true;
     field.replaceWith(cell);
     problem.remove();
-    options.closed();
+    options.closed(byKey);
     return true;
   }
 
@@ -149,11 +156,11 @@ export function editInPlace(options: TextEditOptions): TextEdit {
   field.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
       event.preventDefault();
-      end(true);
+      end(true, true);
     } else if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      end(false);
+      end(false, true);
     }
   });
   // Leaving the field keeps what was typed, if it can be kept.

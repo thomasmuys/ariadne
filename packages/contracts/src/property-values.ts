@@ -38,8 +38,10 @@ function isDayOrTime(text: string): boolean {
   const [day = '', time] = text.split('T');
   if (!isDay(day)) return false;
   if (time === undefined) return true;
-  const [h, m] = time.split(':').map(Number);
-  return h !== undefined && m !== undefined && h < 24 && m < 60;
+  // Exactly HH:MM: `end < start` compares the text, so the shape is fixed.
+  if (!/^\d{2}:\d{2}$/.test(time)) return false;
+  const [h = 99, m = 99] = time.split(':').map(Number);
+  return h < 24 && m < 60;
 }
 
 function dateProblem(name: string, value: unknown): string | undefined {

@@ -27,8 +27,13 @@ export interface RowSource {
   follow(id: string | undefined): void;
   /** Loads the followed row again. */
   reload(): void;
-  /** Stores a value; null takes it off. */
-  store(property: Property, value: PropertyValue | null): void;
+  /** The row page followed, if any. */
+  rowId(): string | undefined;
+  /**
+   * Stores a value on row `forRow` (the followed row unless named); null
+   * takes it off. A value for a row no longer followed is sent as is.
+   */
+  store(property: Property, value: PropertyValue | null, forRow?: string): void;
   /** Shows a property just added, before the host's change arrives. */
   added(property: Property): void;
 }
@@ -75,9 +80,21 @@ export function createRowSource({
       void load();
     },
     reload: () => void load(),
-    store(property, value) {
-      const id = rowId;
+    rowId: () => rowId,
+    store(property, value, forRow = rowId) {
+      const id = forRow;
       if (!id) return;
+      if (id !== rowId) {
+        // Undo for a row left meanwhile: its page shows the change on open.
+        api
+          .call('databases.setValue', {
+            rowId: id,
+            propertyId: property.id,
+            value,
+          })
+          .catch(showError);
+        return;
+      }
       pending.set(property.id, value);
       loads.drop();
       changed();

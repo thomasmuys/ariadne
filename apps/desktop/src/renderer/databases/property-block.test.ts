@@ -7,6 +7,7 @@ import {
   type RowProperties,
 } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
+import type { NoticeAction } from '../notice.ts';
 import { createPropertyBlock } from './property-block.ts';
 
 const DB = '00000000-0000-4000-8000-000000000001';
@@ -67,6 +68,9 @@ function setup(
   const errors: string[] = [];
   /** Set to make the next call fail, as a refusing host would. */
   let refuse: string | undefined;
+  /** Set to hold the next call's answer until `release` runs. */
+  let hold: Promise<void> | undefined;
+  const notices: { text: string; action?: NoticeAction }[] = [];
   const copy = (id: string) => structuredClone(rows.get(id) ?? null);
 
   const handlers: Record<string, (params: Record<string, unknown>) => unknown> =
@@ -110,6 +114,9 @@ function setup(
       calls.push({ method, params });
       const refused = refuse;
       refuse = undefined;
+      const held = hold;
+      hold = undefined;
+      if (held) return held.then(() => handlers[method]!(params));
       try {
         if (refused) throw new Error(refused);
         return Promise.resolve(handlers[method]!(params));
@@ -132,6 +139,7 @@ function setup(
     api: api as never,
     showError: (error) =>
       errors.push(error instanceof Error ? error.message : String(error)),
+    notify: (text, action) => notices.push({ text, ...(action && { action }) }),
     onLeave: () => editor.focus(),
   });
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -171,9 +179,19 @@ function setup(
     key,
     emit,
     editor,
+    notices,
     refuse: (message: string) => {
       refuse = message;
     },
+    /** Holds the next call's answer; the result lets it through. */
+    hold: () => {
+      let release = () => {};
+      hold = new Promise((resolve) => {
+        release = resolve;
+      });
+      return release;
+    },
+    loads: () => calls.filter((c) => c.method === 'databases.row').length,
     sets: () =>
       calls
         .filter((c) => c.method === 'databases.setValue')
@@ -462,16 +480,117 @@ describe('a row’s property block', () => {
     expect(t.labels()).toEqual(['ID: R-2']);
   });
 
-  it('turns its values off while the host is away', async () => {
+  it('turns its values off while the host is away, keeping the focus, and loads again on return', async () => {
     const t = setup();
     t.block.show({ id: SOUP, databaseId: DB });
     await t.settle();
+    t.cell('Minutes')!.focus();
     t.block.setConnected(false);
-    expect(t.cell('Minutes')?.disabled).toBe(true);
+    const minutes = t.cell('Minutes')!;
+    expect(minutes.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(minutes);
     expect(
-      t.root.querySelector<HTMLButtonElement>('.property-add')?.disabled,
-    ).toBe(true);
+      t.root.querySelector('.property-add')?.getAttribute('aria-disabled'),
+    ).toBe('true');
+    minutes.click();
+    t.key(minutes, 'Delete');
+    t.block.add();
+    expect(document.querySelector('.property-field, .add-property')).toBeNull();
+    expect(t.sets()).toEqual([]);
+
+    // A change made while away arrives with the load on return.
+    t.rows.get(SOUP)!.values[MINUTES] = 40;
+    const loads = t.loads();
     t.block.setConnected(true);
-    expect(t.cell('Minutes')?.disabled).toBe(false);
+    await t.settle();
+    expect(t.loads()).toBe(loads + 1);
+    expect(t.cell('Minutes')?.hasAttribute('aria-disabled')).toBe(false);
+    expect(t.cell('Minutes')?.getAttribute('aria-label')).toBe('Minutes: 40');
+    expect(document.activeElement).toBe(t.cell('Minutes'));
+  });
+
+  it('offers Undo after Delete, which puts the value back on its row', async () => {
+    const t = setup();
+    t.block.show({ id: SOUP, databaseId: DB });
+    await t.settle();
+    t.key(t.cell('Minutes')!, 'Delete');
+    await t.settle();
+    expect(t.notices.map((n) => n.text)).toEqual(['Minutes cleared.']);
+    // Undo after moving to another row still goes to the first.
+    t.block.show({ id: STEW, databaseId: DB });
+    await t.settle();
+    t.notices[0]!.action!.run();
+    await t.settle();
+    expect(t.sets().at(-1)).toEqual({
+      rowId: SOUP,
+      propertyId: MINUTES,
+      value: 25,
+    });
+    expect(t.rows.get(SOUP)!.values[MINUTES]).toBe(25);
+    expect(t.labels()).toEqual(['ID: R-2']);
+    // Nothing to take off: no notice.
+    t.block.toggleEmpty();
+    t.key(t.cell('Notes')!, 'Delete');
+    expect(t.notices).toHaveLength(1);
+  });
+
+  it('drops a Create answered after its menu closed', async () => {
+    const t = setup();
+    t.block.show({ id: SOUP, databaseId: DB });
+    await t.settle();
+    t.block.toggleEmpty();
+    t.cell('Stage')!.click();
+    const field =
+      document.querySelector<HTMLInputElement>('.choice-menu-field')!;
+    typeInto(field, 'Plated');
+    const release = t.hold();
+    t.key(field, 'Enter');
+    t.key(field, 'Escape');
+    expect(document.querySelector('.choice-menu-field')).toBeNull();
+    t.block.show({ id: STEW, databaseId: DB });
+    await t.settle();
+    t.cell('Notes')!.click();
+    const notes = t.root.querySelector<HTMLInputElement>('.property-field')!;
+    release();
+    await t.settle();
+    await t.settle();
+    expect(t.sets()).toEqual([]);
+    // The field on the other row stays open, with the keys.
+    expect(notes.isConnected).toBe(true);
+    expect(document.activeElement).toBe(notes);
+  });
+
+  it('leaves the focus alone when a property is added after its form closed', async () => {
+    const t = setup();
+    t.block.show({ id: SOUP, databaseId: DB });
+    await t.settle();
+    t.block.add();
+    const name = document.querySelector<HTMLInputElement>(
+      '.add-property input',
+    )!;
+    name.value = 'Serves';
+    const release = t.hold();
+    t.key(name, 'Enter');
+    t.key(name, 'Escape');
+    t.cell('Minutes')!.focus();
+    release();
+    await t.settle();
+    await t.settle();
+    expect(document.activeElement).toBe(t.cell('Minutes'));
+    expect(t.labels()).toContain('Serves: Empty');
+  });
+
+  it('keeps the focus where a click took it when a text field closes', async () => {
+    const t = setup();
+    t.block.show({ id: SOUP, databaseId: DB });
+    await t.settle();
+    t.cell('Minutes')!.click();
+    const field = t.root.querySelector<HTMLInputElement>('.property-field')!;
+    typeInto(field, '30');
+    t.editor.focus();
+    field.dispatchEvent(new Event('blur'));
+    await t.settle();
+    expect(t.sets()).toEqual([{ rowId: SOUP, propertyId: MINUTES, value: 30 }]);
+    expect(document.activeElement).toBe(t.editor);
   });
 });

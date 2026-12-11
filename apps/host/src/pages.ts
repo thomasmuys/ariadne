@@ -275,14 +275,17 @@ export class PageStore {
     fields: Partial<Pick<PageRow, 'title' | 'icon' | 'isTemplate'>>,
     origin: unknown,
   ): Page {
-    const [row] = this.#db
-      .update(pages)
-      .set({ ...fields, updatedAt: now() })
-      .where(and(eq(pages.id, id), live))
-      .returning()
-      .all();
-    if (!row) throw new PageError('Page not found');
-    noteAuthor(this.#db, id, authorOf(origin));
+    const row = this.#db.transaction((tx) => {
+      const [updated] = tx
+        .update(pages)
+        .set({ ...fields, updatedAt: now() })
+        .where(and(eq(pages.id, id), live))
+        .returning()
+        .all();
+      if (!updated) throw new PageError('Page not found');
+      noteAuthor(tx, id, authorOf(origin));
+      return updated;
+    });
     this.#emit({ kind: 'tree', origin });
     return toPage(row, this.databases.is(id));
   }

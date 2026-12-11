@@ -93,6 +93,7 @@ export function createDatabasePage(shell: Shell): DatabasePage {
     root: $('#row-properties'),
     api,
     showError: (error) => shell.showError(error),
+    notify: (text, action) => shell.showNotice(text, action),
     onLeave: () => shell.current?.editor.commands.focus(),
   });
 
