@@ -19,6 +19,7 @@ import { createClipPanel, type ClipPanelOptions } from './clip-panel.ts';
 import { createDownloadsMenu, type DownloadsMenu } from './downloads-menu.ts';
 import { createFindBar } from './find-bar.ts';
 import { createPermissionBar } from './permission-bar.ts';
+import { createSignInBar } from './sign-in-bar.ts';
 import { createSitePermissionsMenu } from './site-permissions-menu.ts';
 import { watchPagePlacement } from './page-placement.ts';
 import { createProfileMenu, type ProfileMenu } from './profile-menu.ts';
@@ -152,7 +153,7 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
       awaitingNewTab = false;
     }
     showToolbar(dom, tab);
-    sites.render(tab);
+    sites.render(tab, state.tabs);
     findBar.render(tab);
     showMessage(dom, tab);
     clipPanel.render();
@@ -225,8 +226,8 @@ function createDownloads(
 /**
  * The address bar with its suggestions, the star after it, the History
  * and Bookmarks lists, which open a site in the active tab, and the site's
- * permissions: the Site menu and the bar where a page asks. Returns the
- * parts that follow the tab.
+ * permissions: the Site menu, the bar where a page asks, and the bar where
+ * a site asks to sign in. Returns the parts that follow the tab.
  */
 function createSites(
   dom: BrowserDom,
@@ -238,8 +239,11 @@ function createSites(
   },
 ): {
   addressBar: AddressBar;
-  /** Follows the active tab: the star, the Site menu and the page's question. */
-  render(tab: BrowserTab | undefined): void;
+  /**
+   * Follows the active tab: the star, the Site menu, the page's question
+   * and a site's request to sign in; `tabs` are all the window's.
+   */
+  render(tab: BrowserTab | undefined, tabs: readonly BrowserTab[]): void;
 } {
   const { api, onError } = options;
   const addressBar = wireAddressBar(dom, {
@@ -289,6 +293,15 @@ function createSites(
     act: view.act,
     afterAnswer: () => dom.address.focus(),
   });
+  const signInBar = createSignInBar({
+    root: dom.signIn,
+    act: view.act,
+    afterAnswer: () => dom.address.focus(),
+    // Right after an address was sent, the keyboard may move to the bar.
+    mayFocus: () =>
+      document.activeElement === document.body ||
+      document.activeElement === dom.address,
+  });
   const siteMenu = createSitePermissionsMenu({
     toggle: dom.site,
     panel: dom.siteMenu,
@@ -298,9 +311,10 @@ function createSites(
   });
   return {
     addressBar,
-    render(tab) {
+    render(tab, tabs) {
       star.render();
       permissionBar.render(tab);
+      signInBar.render(tab, tabs);
       siteMenu.render(tab);
     },
   };

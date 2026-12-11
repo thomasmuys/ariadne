@@ -4,7 +4,7 @@ import type {
 } from '../../browser-tabs/browser-state.ts';
 import { shortcutLabel } from '../../browser-tabs/shortcuts.ts';
 import { iconButton, setIcon } from '../icons.ts';
-import { pageMessage } from './tab-display.ts';
+import { pageMessage, type MessageAction } from './tab-display.ts';
 
 const mac = navigator.platform.startsWith('Mac');
 const KEYS = {
@@ -55,8 +55,12 @@ export interface BrowserDom {
   /** Where main draws the active tab's page. */
   page: HTMLElement;
   message: HTMLElement;
+  messageTitle: HTMLElement;
   messageText: HTMLElement;
+  messageDetail: HTMLElement;
   messageAction: HTMLButtonElement;
+  /** Under the address bar: a site's request for a user name and password. */
+  signIn: HTMLFormElement;
 }
 
 /** Draws the tab row, the address bar and the page area into `root`. */
@@ -137,20 +141,16 @@ export function createBrowserDom(root: HTMLElement): BrowserDom {
   const permission = document.createElement('div');
   permission.className = 'browser-permission';
   permission.hidden = true;
+  const signIn = document.createElement('form');
+  signIn.className = 'browser-sign-in';
+  signIn.hidden = true;
 
   const page = document.createElement('div');
   page.id = 'browser-page';
   page.className = 'browser-page';
   page.setAttribute('role', 'tabpanel');
-  const message = document.createElement('p');
-  message.className = 'browser-message';
-  const messageText = document.createElement('span');
-  const messageAction = Object.assign(document.createElement('button'), {
-    type: 'button' as const,
-    className: '',
-    textContent: '',
-  });
-  message.append(messageText, messageAction);
+  const { message, messageTitle, messageText, messageDetail, messageAction } =
+    createMessage();
   page.append(message);
   const clipPanel = document.createElement('aside');
   clipPanel.id = 'browser-clip';
@@ -158,11 +158,12 @@ export function createBrowserDom(root: HTMLElement): BrowserDom {
   const body = document.createElement('div');
   body.className = 'browser-body';
   body.append(page, clipPanel);
-  root.replaceChildren(head, bar, permission, find, body);
+  root.replaceChildren(head, bar, permission, signIn, find, body);
   const dom = { strip, newTab, back, forward, reload, address, clip, bar };
-  const tools = { zoom, find, permission, downloads, downloadMenu };
+  const tools = { zoom, find, permission, signIn, downloads, downloadMenu };
   const marks = { suggestions, star, site: sites.site.toggle };
   const parts = { page, clipPanel, message, messageText, messageAction };
+  const words = { messageTitle, messageDetail };
   const lists = {
     history: sites.history.toggle,
     historyMenu: sites.history.menu,
@@ -171,7 +172,33 @@ export function createBrowserDom(root: HTMLElement): BrowserDom {
     siteMenu: sites.site.menu,
   };
   const profile = { profiles, profileMenu };
-  return { ...dom, ...parts, ...tools, ...marks, ...lists, ...profile };
+  return {
+    ...dom,
+    ...parts,
+    ...words,
+    ...tools,
+    ...marks,
+    ...lists,
+    ...profile,
+  };
+}
+
+/** What the page area says when no page shows there, with its one button. */
+function createMessage() {
+  const message = document.createElement('div');
+  message.className = 'browser-message';
+  const messageTitle = document.createElement('h2');
+  messageTitle.className = 'browser-message-title';
+  const messageText = document.createElement('p');
+  const messageDetail = document.createElement('p');
+  messageDetail.className = 'browser-message-detail';
+  const messageAction = Object.assign(document.createElement('button'), {
+    type: 'button' as const,
+    className: '',
+    textContent: '',
+  });
+  message.append(messageTitle, messageText, messageDetail, messageAction);
+  return { message, messageTitle, messageText, messageDetail, messageAction };
 }
 
 /** A button in the address bar and the popover it opens below it. */
@@ -219,8 +246,12 @@ export function wireToolbar(
     dom.address.focus();
   });
   dom.messageAction.addEventListener('click', () => {
-    if (active()) onActive('reload');
-    else openTab();
+    const tab = active();
+    const action = pageMessage(tab)?.action;
+    if (!tab || action === 'new-tab') openTab();
+    else if (action === 'close-tab') act({ type: 'close', id: tab.id });
+    else if (action === 'back') onActive('back');
+    else onActive('reload');
   });
 }
 
@@ -248,8 +279,21 @@ export function showMessage(
 ): void {
   const shown = pageMessage(tab);
   dom.message.hidden = !shown;
+  dom.message.classList.toggle('warning', !!shown?.title);
+  dom.messageTitle.hidden = !shown?.title;
+  dom.messageTitle.textContent = shown?.title ?? '';
   dom.messageText.textContent = shown?.text ?? '';
+  dom.messageDetail.hidden = !shown?.detail;
+  dom.messageDetail.textContent = shown?.detail ?? '';
   dom.messageAction.hidden = !shown?.action;
-  dom.messageAction.textContent =
-    shown?.action === 'new-tab' ? 'New tab' : 'Reload';
+  dom.messageAction.textContent = shown?.action
+    ? ACTION_LABELS[shown.action]
+    : '';
 }
+
+const ACTION_LABELS: Record<MessageAction, string> = {
+  'new-tab': 'New tab',
+  reload: 'Reload',
+  back: 'Back',
+  'close-tab': 'Close tab',
+};

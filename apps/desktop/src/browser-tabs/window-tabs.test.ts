@@ -819,6 +819,42 @@ describe('WindowTabs', () => {
     expect(asked.at(-1)).toBe('third:false');
   });
 
+  it("passes a sign-in answer to its tab's page, and never asks in agents' tabs", async () => {
+    const t = setUp();
+    t.tabs.act({ type: 'open', text: 'intranet.example' });
+    const login = (contents: FakeContents) => {
+      const answers: string[][] = [];
+      contents.emit(
+        'login',
+        { preventDefault: () => undefined },
+        {
+          url: 'https://intranet.example/',
+          isRequestForNavigation: true,
+          firstAuthAttempt: true,
+        },
+        { isProxy: false, scheme: 'basic', host: 'h', port: 443, realm: '' },
+        (...given: string[]) => answers.push(given),
+      );
+      return answers;
+    };
+    const answers = login(t.views[0]!.webContents);
+    const tab = t.state().tabs[0]!;
+    expect(tab.signIn?.origin).toBe('https://intranet.example');
+    t.tabs.act({
+      type: 'sign-in',
+      id: tab.id,
+      prompt: tab.signIn!.id,
+      credentials: { user: 'ann', password: 'pw' },
+    });
+    expect(answers).toEqual([['ann', 'pw']]);
+    expect(t.state().tabs[0]!.signIn).toBeUndefined();
+    const opening = t.tabs
+      .openForAgent('https://intranet.example/', 10)
+      .catch(() => undefined);
+    expect(login(t.views[1]!.webContents)).toEqual([[]]);
+    await opening;
+  });
+
   it('never asks in agents’ tabs and shows a tab whose notification was clicked', async () => {
     const t = setUp();
     t.tabs.act({ type: 'open', text: 'mine.example' });

@@ -15,11 +15,13 @@ const tab = (permission: PermissionPrompt | undefined): BrowserTab => ({
   canGoBack: false,
   canGoForward: false,
   error: undefined,
+  certificate: undefined,
   byAgent: false,
   profile: 'personal',
   zoom: 100,
   found: undefined,
   permission,
+  signIn: undefined,
   pinned: false,
 });
 

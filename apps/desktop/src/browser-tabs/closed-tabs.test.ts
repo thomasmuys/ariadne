@@ -18,11 +18,13 @@ const tab = (url: string, profile = 'personal'): BrowserTab => ({
   canGoBack: false,
   canGoForward: false,
   error: undefined,
+  certificate: undefined,
   byAgent: false,
   profile,
   zoom: 100,
   found: undefined,
   permission: undefined,
+  signIn: undefined,
   pinned: false,
 });
 

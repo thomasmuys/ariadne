@@ -2,6 +2,7 @@ import type {
   BrowserState,
   BrowserTab,
 } from '../../browser-tabs/browser-state.ts';
+import type { CertificateProblem } from '../../browser-tabs/certificate-error.ts';
 import type { BrowserProfiles } from '../../browser-tabs/profiles.ts';
 
 /** What a tab is called: its page's title, else its host, else "New tab". */
@@ -24,12 +25,45 @@ export function newerState<T extends { version: number }>(
   return current && current.version >= next.version ? current : next;
 }
 
+/** What the page area's button does. */
+export type MessageAction = 'new-tab' | 'reload' | 'back' | 'close-tab';
+
+/** What the page area says when no page shows there. */
+export interface PageMessage {
+  /** A heading above the words, for a page that warns. */
+  title?: string;
+  text: string;
+  /** Chromium's own name for the error, in small type under the words. */
+  detail?: string;
+  action: MessageAction | undefined;
+}
+
+/** What a site's certificate shows, after its name. */
+const CERTIFICATE_PROBLEMS: Record<CertificateProblem, string> = {
+  'other-site': 'showed a certificate that belongs to a different site.',
+  expired:
+    "showed a certificate that has expired or isn't valid yet. If your computer's date or time is wrong, correct it and reload.",
+  'unknown-issuer':
+    "showed a certificate from an issuer Ariadne doesn't trust.",
+  revoked: 'showed a certificate that its issuer has withdrawn.',
+  untrusted: "showed a certificate that can't be trusted.",
+};
+
 /** What the page area says when no page shows there, or undefined when one does. */
 export function pageMessage(
   tab: BrowserTab | undefined,
-): { text: string; action: 'new-tab' | 'reload' | undefined } | undefined {
+): PageMessage | undefined {
   if (!tab) {
     return { text: 'No tabs are open.', action: 'new-tab' };
+  }
+  if (tab.certificate) {
+    const { host, problem } = tab.certificate;
+    return {
+      title: "This connection isn't private",
+      text: `${host} ${CERTIFICATE_PROBLEMS[problem]} Someone could be pretending to be the site to read what you send it, such as passwords, so Ariadne won't open it.`,
+      ...(tab.error ? { detail: tab.error } : {}),
+      action: tab.canGoBack ? 'back' : 'close-tab',
+    };
   }
   if (tab.error) {
     return { text: `This page didn't load: ${tab.error}.`, action: 'reload' };

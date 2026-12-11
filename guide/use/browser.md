@@ -92,6 +92,21 @@ When you press a call's present or share screen button (in Meet, Teams, Zoom or 
 
 To stop sharing, use the call's own stop button, or close the tab.
 
+## Sites that ask you to sign in
+
+Some sites, often a company intranet, a router or a test server, ask for a user name and password themselves instead of showing a sign-in page. A bar under the address bar then says which site asks, such as "intranet.example.com asks you to sign in", with a **User name** and a **Password** field:
+
+- **Sign in** (or Enter) sends them to the site. If they don't work, the bar asks again, says so and keeps the user name filled in.
+- **Cancel** (or Esc) signs in to nothing, and the tab shows whatever the site shows people who don't sign in.
+
+When a site is reached with a plain `http://` address, the bar warns that what you type can be read on the way. Ariadne doesn't keep the password; the site may ask again after you restart. Images or other files from another site inside a page never ask, and neither do agents' tabs.
+
+## Sites with a certificate that can't be trusted
+
+Ariadne checks every `https://` site's certificate, which proves the site is who it says it is. When the check fails, the tab doesn't open the site. It shows **This connection isn't private** instead, with what was wrong, such as a certificate that belongs to another site, that has expired or that comes from an issuer Ariadne doesn't trust, and the technical name of the error in small type.
+
+There is no way past this page, on purpose: someone could be pretending to be the site to read your passwords. **Back** takes you to the page you were on, or **Close tab** closes a tab that had nothing before it. If the certificate has expired and your computer's date or time is wrong, correct them and reload.
+
 ## Downloads
 
 Click a link to a file and it saves straight to your Downloads folder, or to the folder you chose in [Settings > Browser](/settings/apps#browser). A file never replaces one with the same name: the second `report.pdf` saves as `report (1).pdf`.

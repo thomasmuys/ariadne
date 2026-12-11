@@ -1,6 +1,5 @@
 import type {
   BrowserWindow,
-  ContextMenuParams,
   Event,
   MenuItemConstructorOptions,
   Input,
@@ -18,7 +17,6 @@ import type {
 } from './browser-state.ts';
 import { withTimeout } from '../with-timeout.ts';
 import { ClosedTabs } from './closed-tabs.ts';
-import { menuTemplate, pageMenu, type PageMenuAction } from './context-menu.ts';
 import {
   browserShortcut,
   isTabMove,
@@ -35,8 +33,9 @@ import {
   type PermissionRequest,
 } from './permission-prompts.ts';
 import { MAX_TABS, TabList } from './tab-list.ts';
-import { TabPage } from './tab-page.ts';
-import { tabMenu, TabPins, type PinStore } from './tab-pins.ts';
+import { TabPage, type TabPageEvents } from './tab-page.ts';
+import { TabMenus } from './tab-menus.ts';
+import { TabPins, type PinStore } from './tab-pins.ts';
 import { TabZoom } from './tab-zoom.ts';
 import type { SiteZoom } from './zoom.ts';
 
@@ -112,6 +111,7 @@ export class WindowTabs {
   /** Tabs the user closed, to reopen with Ctrl+Shift+T. */
   readonly #closed = new ClosedTabs();
   readonly #pins: TabPins;
+  readonly #menus: TabMenus;
   /** Questions pages ask the user, on their tab's bar. */
   readonly #prompts = new PermissionPrompts((id, permission) => {
     if (this.#list.update(id, { permission })) this.#sync();
@@ -133,6 +133,20 @@ export class WindowTabs {
       page: (id) => this.#pages.get(id),
       shownPage: (id) => this.#pageOf(id),
       update: (id, change) => this.#list.update(id, change),
+      sync: () => this.#sync(),
+    });
+    this.#menus = new TabMenus({
+      showMenu: (template, at) => options.showMenu(template, at),
+      copyText: (text) => options.copyText(text),
+      tab: (id) => this.#list.get(id),
+      page: (id) => this.#pages.get(id),
+      activeId: () => this.#list.activeId,
+      shown: () => (this.#shown ? { bounds: this.#bounds } : undefined),
+      savePdf: (page) => options.savePdf(page.contents),
+      openBeside: (id, url, background) =>
+        this.#openBeside(id, url, background),
+      closeByUser: (id) => this.#closeByUser(id),
+      pin: (id, pinned) => this.#list.pin(id, pinned),
       sync: () => this.#sync(),
     });
     this.#pins = new TabPins(options.pins);
@@ -160,19 +174,30 @@ export class WindowTabs {
       this.#bounds = action.bounds;
     } else if (action.type === 'close') this.#closeByUser(action.id);
     else if (action.type === 'select') this.#list.select(action.id);
-    else if (action.type === 'find') this.#find(action);
-    else if (action.type === 'stop-find') {
+    else if (action.type === 'find') {
+      this.#pageOf(action.id)?.find(action.text, action);
+    } else if (action.type === 'stop-find') {
       this.#stopFind(action.id, action.focusPage);
     } else if (action.type === 'zoom') {
       this.#zoom.step(action.id, action.change);
     } else if (action.type === 'move') {
       this.#list.moveBeside(action.id, action.over, action.after);
-    } else if (action.type === 'tab-menu') this.#tabMenu(action.id, action.at);
-    else if (action.type === 'permission') {
-      const { id, prompt, answer, source } = action;
-      this.#prompts.answer(id, prompt, answer, source);
+    } else if (action.type === 'tab-menu')
+      this.#menus.tab(action.id, action.at);
+    else if (action.type === 'permission' || action.type === 'sign-in') {
+      this.#answer(action);
     } else this.#onTab(action.type, action.id);
     this.#sync();
+  }
+
+  /** The user's answer on a tab's bar: a permission, or a sign-in. */
+  #answer(action: Extract<BrowserAction, { type: 'permission' | 'sign-in' }>) {
+    if (action.type === 'sign-in') {
+      this.#pages.get(action.id)?.signIn(action.prompt, action.credentials);
+      return;
+    }
+    const { id, prompt, answer, source } = action;
+    this.#prompts.answer(id, prompt, answer, source);
   }
 
   /** Reads the text selected in a tab's page, or its article, for a clip. */
@@ -401,14 +426,19 @@ export class WindowTabs {
     page.close();
   }
 
-  #pageFor({ id, profile }: BrowserTab): TabPage {
+  #pageFor({ id, profile, byAgent }: BrowserTab): TabPage {
     const existing = this.#pages.get(id);
     if (existing) return existing;
     const view = this.#options.createView(profile);
     view.setVisible(false);
-    const page = new TabPage(view, {
+    const events: TabPageEvents = {
       update: (change) => {
-        if (this.#list.update(id, change)) this.#sync();
+        if (!this.#list.update(id, change)) return;
+        // A site that asks to sign in gets the keyboard, as in other browsers.
+        if (change.signIn && this.#shown && id === this.#list.activeId) {
+          this.#focusWindow();
+        }
+        this.#sync();
       },
       settled: () => this.#settle(id),
       newDocument: () => {
@@ -423,53 +453,12 @@ export class WindowTabs {
         if (!this.#shown || this.#onKey(event, input)) return;
         passWindowKey(this.#windowContents, event, input, this.#mac);
       },
-      contextMenu: (params) => this.#contextMenu(id, params),
-    });
+      contextMenu: (params) => this.#menus.page(id, params),
+    };
+    const page = new TabPage(view, events, byAgent);
     this.#pages.set(id, page);
     this.#options.window.contentView.addChildView(view);
     return page;
-  }
-
-  /** Shows the right-click menu for a spot in the shown tab's page. */
-  #contextMenu(id: string, params: ContextMenuParams): void {
-    const tab = this.#list.get(id);
-    if (!this.#shown || !tab || id !== this.#list.activeId) return;
-    const run = (action: PageMenuAction) => this.#runMenu(id, tab.url, action);
-    const template = menuTemplate(pageMenu(params, tab), run);
-    // The menu key has no pointer: open where the page says, in its view.
-    const bounds = this.#bounds;
-    const byKey = params.menuSourceType === 'keyboard' && bounds;
-    this.#options.showMenu(
-      template,
-      byKey ? { x: bounds.x + params.x, y: bounds.y + params.y } : undefined,
-    );
-  }
-
-  /** Shows a tab's right-click menu: pin or unpin it, or close it. */
-  #tabMenu(id: string, at?: { x: number; y: number }): void {
-    const tab = this.#list.get(id);
-    if (!this.#shown || !tab) return;
-    const template = tabMenu(tab, (action) => {
-      if (action === 'close') this.#closeByUser(id);
-      else this.#list.pin(id, action === 'pin');
-      this.#sync();
-    });
-    this.#options.showMenu(template, at);
-  }
-
-  /**
-   * Runs a right-click menu item, if its tab still shows the page it was
-   * opened on (`url`) in the shown browser: the spot it names is gone otherwise.
-   */
-  #runMenu(id: string, url: string, action: PageMenuAction): void {
-    const page = this.#pages.get(id);
-    if (!this.#shown || !page?.alive || this.#list.get(id)?.url !== url) return;
-    if (action.type === 'open-tab') {
-      this.#openBeside(id, action.url, action.background);
-    } else if (action.type === 'copy-text') this.#options.copyText(action.text);
-    else if (action.type === 'save-pdf') this.#options.savePdf(page.contents);
-    else page.run(action);
-    this.#sync();
   }
 
   /** Tells `onPage` what a tab shows now. */
@@ -549,14 +538,7 @@ export class WindowTabs {
 
   /** Ctrl+F: the window opens its find bar, if the tab shows a page. */
   #openFind(id: string): void {
-    if (!this.#pageOf(id) || this.#windowContents.isDestroyed()) return;
-    this.#windowContents.focus();
-    this.#options.openFind();
-  }
-
-  #find(action: Extract<BrowserAction, { type: 'find' }>): void {
-    const { id, text, forward, again } = action;
-    this.#pageOf(id)?.find(text, { forward, again });
+    if (this.#pageOf(id) && this.#focusWindow()) this.#options.openFind();
   }
 
   #stopFind(id: string, focusPage: boolean): void {
@@ -568,9 +550,14 @@ export class WindowTabs {
   }
 
   #focusAddress(): void {
-    if (this.#windowContents.isDestroyed()) return;
+    if (this.#focusWindow()) this.#options.focusAddress();
+  }
+
+  /** Gives the window's own page the keyboard; false once it closed. */
+  #focusWindow(): boolean {
+    if (this.#windowContents.isDestroyed()) return false;
     this.#windowContents.focus();
-    this.#options.focusAddress();
+    return true;
   }
 
   /** Sends the tabs to the window and shows the active tab's page, if any. */

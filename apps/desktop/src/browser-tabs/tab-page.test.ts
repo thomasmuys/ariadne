@@ -4,7 +4,7 @@ import { TabPage, type TabPageEvents } from './tab-page.ts';
 import { asView, FakeView } from './test-fixtures/fake-page.ts';
 
 /** A page with every event it sends written down, in order. */
-function setUp() {
+function setUp(byAgent = false) {
   const view = new FakeView('personal');
   const contents = view.webContents;
   const said: (string | Partial<BrowserTab>)[] = [];
@@ -20,7 +20,7 @@ function setUp() {
     key,
     contextMenu: (params) => said.push(`menu at ${params.x},${params.y}`),
   };
-  const page = new TabPage(asView(view), events);
+  const page = new TabPage(asView(view), events, byAgent);
   return { page, view, contents, key, said };
 }
 
@@ -80,6 +80,28 @@ describe('TabPage', () => {
       false,
     );
     expect(said).toEqual([]);
+  });
+
+  it('names a certificate error, and forgets it on the next load', () => {
+    const { contents, said } = setUp();
+    contents.emit(
+      'did-fail-load',
+      {},
+      -202,
+      'ERR_CERT_AUTHORITY_INVALID',
+      'https://self-signed.example/',
+      true,
+    );
+    contents.emit('did-start-loading');
+    expect(said).toEqual([
+      {
+        loading: false,
+        error: 'ERR_CERT_AUTHORITY_INVALID',
+        certificate: { host: 'self-signed.example', problem: 'unknown-issuer' },
+      },
+      'settled',
+      { loading: true, error: undefined, certificate: undefined },
+    ]);
   });
 
   it('shows a page whose process stopped as an error', () => {
@@ -309,6 +331,87 @@ describe('TabPage', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+  });
+
+  describe('sign-in', () => {
+    /** Emits Electron's `login` event; returns what the callback got. */
+    function login(
+      contents: FakeView['webContents'],
+      url: string,
+      navigation = true,
+    ) {
+      const answers: string[][] = [];
+      const event = {
+        prevented: false,
+        preventDefault() {
+          this.prevented = true;
+        },
+      };
+      contents.emit(
+        'login',
+        event,
+        { url, isRequestForNavigation: navigation, firstAuthAttempt: true },
+        { isProxy: false, scheme: 'basic', host: 'h', port: 443, realm: 'r' },
+        (...given: string[]) => answers.push(given),
+      );
+      return { event, answers };
+    }
+    const signIns = (said: (string | Partial<BrowserTab>)[]) =>
+      said.flatMap((s) =>
+        typeof s === 'object' && 'signIn' in s ? [s.signIn] : [],
+      );
+
+    it('asks on the bar and signs in with what the user typed', () => {
+      const { page, contents, said } = setUp();
+      const { event, answers } = login(contents, 'https://intranet.example/');
+      expect(event.prevented).toBe(true);
+      const [prompt] = signIns(said);
+      expect(prompt).toMatchObject({ origin: 'https://intranet.example' });
+      page.signIn(prompt!.id, { user: 'ann', password: 'secret' });
+      expect(answers).toEqual([['ann', 'secret']]);
+      expect(signIns(said).at(-1)).toBeUndefined();
+    });
+
+    it('cancels on Cancel, Stop, a new page or closing the tab', () => {
+      const { page, contents, said } = setUp();
+      const first = login(contents, 'https://a.example/');
+      page.signIn(signIns(said)[0]!.id);
+      expect(first.answers).toEqual([[]]);
+      const second = login(contents, 'https://a.example/');
+      page.go('stop');
+      expect(second.answers).toEqual([[]]);
+      const third = login(contents, 'https://a.example/');
+      // A frame's navigation, or one in the page, leaves it waiting.
+      contents.emit('did-start-navigation', {
+        isMainFrame: false,
+        isSameDocument: false,
+      });
+      contents.emit('did-start-navigation', {
+        isMainFrame: true,
+        isSameDocument: true,
+      });
+      expect(third.answers).toEqual([]);
+      contents.emit('did-start-navigation', {
+        isMainFrame: true,
+        isSameDocument: false,
+      });
+      expect(third.answers).toEqual([[]]);
+      const fourth = login(contents, 'https://a.example/');
+      page.close();
+      expect(fourth.answers).toEqual([[]]);
+    });
+
+    it("refuses at once in agents' tabs and for other sites' images", () => {
+      const agent = setUp(true);
+      expect(login(agent.contents, 'https://a.example/').answers).toEqual([[]]);
+      expect(signIns(agent.said)).toEqual([]);
+      const mine = setUp();
+      mine.contents.url = 'https://news.example/';
+      expect(
+        login(mine.contents, 'https://ads.example/pixel', false).answers,
+      ).toEqual([[]]);
+      expect(signIns(mine.said)).toEqual([]);
     });
   });
 });

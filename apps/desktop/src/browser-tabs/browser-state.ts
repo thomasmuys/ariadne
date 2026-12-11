@@ -1,4 +1,10 @@
+import type { CertificateError } from './certificate-error.ts';
 import { isProfileId } from './profiles.ts';
+import {
+  MAX_CREDENTIAL_LENGTH,
+  type Credentials,
+  type SignInPrompt,
+} from './site-sign-in.ts';
 import type { PermissionPrompt, PromptAnswer } from './site-permissions.ts';
 import type { ZoomChange } from './zoom.ts';
 
@@ -18,6 +24,8 @@ export interface BrowserTab {
   canGoForward: boolean;
   /** Why the page did not load, until the next load starts. */
   error: string | undefined;
+  /** The error is the site's certificate, which can't be trusted. */
+  certificate: CertificateError | undefined;
   /** An agent opened it; the tab row says so, so the user can watch. */
   byAgent: boolean;
   /** The id of the profile whose cookies and sign-ins the page uses. */
@@ -28,6 +36,8 @@ export interface BrowserTab {
   found: FoundInPage | undefined;
   /** What the page asks to use, shown on a bar until the user answers. */
   permission: PermissionPrompt | undefined;
+  /** A site asks for a user name and password, on a bar until the user answers. */
+  signIn: SignInPrompt | undefined;
   /** Pinned: small, kept before the other tabs, reopened at the next start. */
   pinned: boolean;
 }
@@ -90,6 +100,11 @@ export type BrowserAction =
       answer: PromptAnswer;
       source?: string;
     }
+  /**
+   * Signs in to the tab's sign-in request `prompt` (`SignInPrompt.id`) with
+   * `credentials`, or cancels it without them.
+   */
+  | { type: 'sign-in'; id: string; prompt: string; credentials?: Credentials }
   /**
    * Where the browser view is: `shown` while it is the window's current
    * view, `bounds` undefined while something covers the page or the active
@@ -210,6 +225,7 @@ function parsePageAction(
     return { type, id, change };
   }
   if (type === 'permission') return parsePermissionAnswer(id, value);
+  if (type === 'sign-in') return parseSignIn(id, value);
   return parseTabPlace(type, id, value);
 }
 
@@ -247,6 +263,22 @@ function parsePermissionAnswer(
   return isId(source)
     ? { type: 'permission', id, prompt, answer, source }
     : undefined;
+}
+
+const isCredential = (value: unknown): value is string =>
+  typeof value === 'string' && value.length <= MAX_CREDENTIAL_LENGTH;
+
+/** The user's answer to a tab's sign-in request: what they typed, or cancel. */
+function parseSignIn(
+  id: string,
+  { prompt, credentials }: Record<string, unknown>,
+): BrowserAction | undefined {
+  if (!isId(prompt)) return undefined;
+  if (credentials === undefined) return { type: 'sign-in', id, prompt };
+  if (!isRecord(credentials)) return undefined;
+  const { user, password } = credentials;
+  if (!isCredential(user) || !isCredential(password)) return undefined;
+  return { type: 'sign-in', id, prompt, credentials: { user, password } };
 }
 
 /** A window's clip request, or undefined when it is not one. */

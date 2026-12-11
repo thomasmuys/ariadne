@@ -61,6 +61,26 @@ describe('parseBrowserAction', () => {
     expect(parseBrowserAction({ ...answer, answer: 'maybe' })).toBeUndefined();
   });
 
+  it('accepts a sign-in with what was typed, or a cancel', () => {
+    const answer = { type: 'sign-in', id: 'tab-1', prompt: 'sign-in-1' };
+    expect(parseBrowserAction(answer)).toEqual(answer);
+    const credentials = { user: 'ann', password: 'pw' };
+    expect(parseBrowserAction({ ...answer, credentials })).toEqual({
+      ...answer,
+      credentials,
+    });
+    expect(
+      parseBrowserAction({ ...answer, credentials: { user: 'ann' } }),
+    ).toBeUndefined();
+    expect(
+      parseBrowserAction({
+        ...answer,
+        credentials: { user: 'ann', password: 'x'.repeat(1025) },
+      }),
+    ).toBeUndefined();
+    expect(parseBrowserAction({ ...answer, prompt: 7 })).toBeUndefined();
+  });
+
   it('refuses anything else', () => {
     expect(parseBrowserAction(undefined)).toBeUndefined();
     expect(parseBrowserAction({ type: 'eval', id: 'tab-1' })).toBeUndefined();
