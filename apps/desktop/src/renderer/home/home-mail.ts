@@ -3,6 +3,7 @@ import type { AriadneBridge } from '../../ipc.ts';
 import { button, el, keepingFocus } from '../dom.ts';
 import { holdWhilePressed } from '../press-guard.ts';
 import { homeSection } from './home-lists.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 /** Most unread messages Home lists. */
 export const HOME_MAIL = 3;
@@ -84,8 +85,8 @@ export function createHomeMail({
   element.querySelector('h2')?.append(count);
   element.hidden = true;
   let visible = false;
-  /** Bumped by every load and by hiding, so an older answer never lands last. */
-  let seq = 0;
+  /** Hiding drops the load on its way, so an older answer never lands last. */
+  const loads = latestAnswer();
   let drawn = '';
   /** The latest answer, drawn once no button is held down. */
   let latest: ReturnType<typeof unreadMail> | undefined;
@@ -93,16 +94,16 @@ export function createHomeMail({
   const guard = holdWhilePressed(body, () => draw());
 
   async function load(): Promise<void> {
-    const asked = ++seq;
+    const asked = loads.ask();
     const status: MailStatus = await api.call('mail.status');
-    if (asked !== seq) return;
+    if (asked.stale()) return;
     if (!status.account) {
       latest = undefined;
       element.hidden = true;
       return;
     }
     const messages = await api.call('mail.list');
-    if (asked !== seq) return;
+    if (asked.stale()) return;
     latest = unreadMail(messages);
     draw();
   }
@@ -142,7 +143,7 @@ export function createHomeMail({
     },
     hide() {
       visible = false;
-      seq += 1;
+      loads.drop();
       clearTimeout(timer);
     },
   };

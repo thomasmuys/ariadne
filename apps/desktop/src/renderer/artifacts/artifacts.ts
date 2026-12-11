@@ -80,9 +80,9 @@ export function createArtifacts({
     // A list asked for before a pushed change is older than it: ask again,
     // a few times at most; the pushed changes are kept either way.
     for (let tries = 0; tries < MAX_LOADS; tries++) {
-      const askedAt = list.version;
+      const asked = list.fetching();
       const fetched = await api.call('artifacts.list');
-      if (list.take(fetched, askedAt)) break;
+      if (list.take(fetched, asked)) break;
       if (tries === MAX_LOADS - 1) list.merge(fetched);
     }
     redraw();

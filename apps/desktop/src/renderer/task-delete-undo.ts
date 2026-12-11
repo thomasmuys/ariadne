@@ -32,7 +32,7 @@ export function createDeleteUndo(
 
   async function restore(ids: readonly string[]): Promise<void> {
     last = undefined;
-    context.changes += 1;
+    context.changes.drop();
     try {
       const { restored } = await context.api.call('tasks.untrash', {
         ids: [...ids],

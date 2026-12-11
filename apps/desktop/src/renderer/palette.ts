@@ -14,6 +14,7 @@ import { shortUrl } from './browser/site-menu.ts';
 import { rankCommands, type CommandMatch } from './commands/rank.ts';
 import { keyLabel, type Command } from './commands/registry.ts';
 import { prependIcon } from './page-icons/icon-label.ts';
+import { latestAnswer, type Asked } from './latest-answer.ts';
 
 /**
  * How long a typed key waits before words are searched: long enough to
@@ -360,7 +361,8 @@ export function createPalette(options: PaletteOptions): {
   const { root, input, list } = options;
   let hits: PaletteHit[] = [];
   let active = 0;
-  let sequence = 0;
+  /** Each keystroke asks anew; closing drops every search on its way. */
+  const searches = latestAnswer();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let returnFocus: HTMLElement | null = null;
   /** Said under the results, such as that Related ones are still coming. */
@@ -404,25 +406,25 @@ export function createPalette(options: PaletteOptions): {
   let running: Promise<boolean> | undefined;
 
   /** Runs the search for the current text. Resolves false if it was superseded. */
-  const runSearch = (query: string, mine: number): Promise<boolean> =>
+  const runSearch = (query: string, mine: Asked): Promise<boolean> =>
     options.search(query).then(
       (found) => {
         // A newer query was typed, or the palette closed, while this one ran.
-        if (mine !== sequence) return false;
+        if (mine.stale()) return false;
         hits = found;
         active = 0;
         note = '';
         render();
         // The slower sources wait for a pause in typing, not every key.
         setTimeout(() => {
-          if (mine !== sequence) return;
+          if (mine.stale()) return;
           addFiles(query, mine);
           addRelated(query, mine);
         }, SLOW_SOURCES_AFTER_MS);
         return true;
       },
       (error: unknown) => {
-        if (mine === sequence) options.onError(error);
+        if (!mine.stale()) options.onError(error);
         return false;
       },
     );
@@ -431,11 +433,11 @@ export function createPalette(options: PaletteOptions): {
    * Adds matches by meaning below the word matches once they arrive. Word
    * matches never wait for them, and Enter does not either.
    */
-  const addRelated = (query: string, mine: number) => {
+  const addRelated = (query: string, mine: Asked) => {
     if (!options.related || !wantsMeaning(query)) return;
     options.related(query).then(
       (result) => {
-        if (mine !== sequence || root.hidden) return;
+        if (mine.stale() || root.hidden) return;
         hits = withMeaningHits(hits, result.hits);
         note = meaningNote(result.state);
         // Rows are only added after the others, so the active one stays.
@@ -450,10 +452,10 @@ export function createPalette(options: PaletteOptions): {
    * Adds lines found inside files once they arrive, after the word
    * matches. Like related matches, nothing waits for them.
    */
-  const addFiles = (query: string, mine: number) => {
+  const addFiles = (query: string, mine: Asked) => {
     options.files?.(query)?.then(
       (files) => {
-        if (mine !== sequence || root.hidden || files.length === 0) return;
+        if (mine.stale() || root.hidden || files.length === 0) return;
         const shown = hits.length;
         const placed = withFileHits(hits, files);
         hits = placed.hits;
@@ -470,7 +472,7 @@ export function createPalette(options: PaletteOptions): {
     clearTimeout(timer);
     running = undefined;
     const query = input.value;
-    const mine = ++sequence;
+    const mine = searches.ask();
     if (!query.trim()) {
       note = '';
       hits = options.recent();
@@ -486,7 +488,7 @@ export function createPalette(options: PaletteOptions): {
 
   /** Opens the active hit, waiting for results of what was just typed. */
   const chooseActive = () => {
-    const mine = sequence;
+    const mine = searches.last();
     if (timer !== undefined) {
       clearTimeout(timer);
       timer = undefined;
@@ -497,7 +499,7 @@ export function createPalette(options: PaletteOptions): {
       return;
     }
     void running.then((fresh) => {
-      if (fresh && mine === sequence && !root.hidden) choose(active);
+      if (fresh && !mine.stale() && !root.hidden) choose(active);
     });
   };
 
@@ -526,7 +528,7 @@ export function createPalette(options: PaletteOptions): {
     clearTimeout(timer);
     timer = undefined;
     running = undefined;
-    sequence++;
+    searches.drop();
     root.hidden = true;
     if (restoreFocus) returnFocus?.focus();
     returnFocus = null;

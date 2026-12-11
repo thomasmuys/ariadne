@@ -27,14 +27,14 @@ export function addWindowCommands(
    * title, unless the user went elsewhere meanwhile.
    */
   function newTask(): void {
-    const { openSequence } = shell;
+    const opened = shell.opens.last();
     const view = mainArea.dataset.view;
     shell.run(
       shell.api
         .call('tasks.create', { projectId: shell.selectedProject ?? null })
         .then((task) => {
           const stayed = mainArea.dataset.view === view;
-          if (stayed && openSequence === shell.openSequence) {
+          if (stayed && !opened.stale()) {
             showTasks(task.id, 'title');
           }
         }),

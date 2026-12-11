@@ -21,6 +21,7 @@ import { button, el } from './dom.ts';
 import { createVirtualList } from './virtual-list/virtual-list.ts';
 import { prependIcon } from './page-icons/icon-label.ts';
 import { createPageIconControl } from './page-icons/page-icon-control.ts';
+import { latestAnswer, type Asked } from './latest-answer.ts';
 
 export interface PageSidebarOptions {
   /** Called when pages were listed, renamed or deleted, for favourites. */
@@ -81,21 +82,22 @@ export function createPageSidebar(
   const titleInput = $<HTMLTextAreaElement>('#page-title');
   const pageIcon = createPageIconControl(shell, onPagesChanged);
 
-  /** Counts daily note lists asked for and applied, newest wins. */
-  let dailyRequests = 0;
-  let dailyApplied = 0;
+  /** Daily note lists asked for; an older one never replaces a newer one. */
+  const dailyLists = latestAnswer();
+  /** The `order` of the list shown. */
+  let dailyShown = 0;
 
   /** The pages were listed once: changes apply to a whole list. */
   let pagesListed = false;
 
   async function refresh(): Promise<void> {
     let listed: Page[];
-    let before: number;
+    let before: Asked;
     do {
-      before = shell.renameCount;
+      before = shell.renames.last();
       listed = await pageChanges.load(() => api.call('pages.list'));
       // A rename landed while the list was on its way: it may be stale.
-    } while (before !== shell.renameCount);
+    } while (before.stale());
     pagesListed = true;
     await showPages(listed, { addedOrRemoved: true, trash: true });
   }
@@ -134,11 +136,11 @@ export function createPageSidebar(
       listed.map((page) => withLocalTitle(shell, page)),
     );
     if (addedOrRemoved) {
-      const dailySequence = ++dailyRequests;
+      const asked = dailyLists.ask();
       const notes = await api.call('daily.list');
       // An older list that lands after a newer one must not replace it.
-      if (dailySequence > dailyApplied) {
-        dailyApplied = dailySequence;
+      if (asked.order > dailyShown) {
+        dailyShown = asked.order;
         shell.dailyNotes = notes;
       }
     }

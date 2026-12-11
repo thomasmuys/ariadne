@@ -10,6 +10,7 @@ import { createPicker } from './picker/picker.ts';
 import type { PickerChoice } from './picker/choices.ts';
 import { STATUS_LABELS } from './task-moves.ts';
 import type { TasksContext } from './tasks-context.ts';
+import { latestAnswerPer } from './latest-answer.ts';
 
 /** Which side of a blocking link the open task is on. */
 type Side = 'blockedBy' | 'blocks';
@@ -114,7 +115,7 @@ export function createTaskBlocks(context: TasksContext): TaskBlocks {
   element.append(heading, ...sides.map((s) => s.group));
   element.setAttribute('aria-labelledby', heading.id);
   /** The last link change sent for each blocked task, to skip older answers. */
-  const sent = new Map<string, number>();
+  const sent = latestAnswerPer<string>();
 
   /** Adds or takes off the link between the open task and `other`. */
   function send(task: Task, side: Side, other: string, blocks: boolean): void {
@@ -123,13 +124,12 @@ export function createTaskBlocks(context: TasksContext): TaskBlocks {
         ? { blockerId: other, blockedId: task.id }
         : { blockerId: task.id, blockedId: other };
     const otherKey = context.tasks.find((t) => t.id === other)?.key ?? 'it';
-    const sequence = (sent.get(link.blockedId) ?? 0) + 1;
-    sent.set(link.blockedId, sequence);
-    context.changes += 1;
+    const asked = sent.ask(link.blockedId);
+    context.changes.drop();
     context.api.call('tasks.setBlock', { ...link, blocks }).then(
       (changed) => {
         // A newer change to the same task's blockers carries this one too.
-        if (sent.get(link.blockedId) === sequence) context.mergeFields(changed);
+        if (!asked.stale()) context.mergeFields(changed);
         context.announce(
           blocks
             ? side === 'blockedBy'

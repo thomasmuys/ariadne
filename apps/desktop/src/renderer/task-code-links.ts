@@ -1,6 +1,7 @@
 import type { CodeLink, CodeLinkSource } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import { runTime } from './runs/run-time.ts';
+import { latestAnswer, type Asked } from './latest-answer.ts';
 
 export interface CodeLinksOptions {
   api: Pick<AriadneBridge, 'call' | 'openWebLink'>;
@@ -48,8 +49,8 @@ export function createTaskCodeLinks({
   } satisfies Record<CodeLinkSource, HTMLUListElement>;
   element.append(heading, lists.pullRequests, lists.commits);
   let taskId: string | undefined;
-  /** Bumped on every change of task; each answer checks it. */
-  let sequence = 0;
+  /** Every change of task asks anew; each answer checks it. */
+  const loads = latestAnswer();
 
   function list(label: string): HTMLUListElement {
     const ul = document.createElement('ul');
@@ -83,7 +84,7 @@ export function createTaskCodeLinks({
     element.hidden = lists.pullRequests.hidden && lists.commits.hidden;
   }
 
-  async function load(source: CodeLinkSource, mine: number): Promise<void> {
+  async function load(source: CodeLinkSource, mine: Asked): Promise<void> {
     const id = taskId;
     if (!id) return;
     let links: CodeLink[];
@@ -93,14 +94,14 @@ export function createTaskCodeLinks({
       // The host went away: the list stays empty; reopening loads again.
       return;
     }
-    if (mine === sequence && taskId === id) fill(source, links);
+    if (!mine.stale() && taskId === id) fill(source, links);
   }
 
   return {
     element,
     async show(next) {
       taskId = next;
-      const mine = ++sequence;
+      const mine = loads.ask();
       fill('pullRequests', []);
       fill('commits', []);
       if (next)

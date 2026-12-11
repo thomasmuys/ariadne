@@ -12,6 +12,7 @@ import {
 import type { AriadneBridge } from '../ipc.ts';
 import { button, el } from './dom.ts';
 import { createPanelHead } from './view-head.ts';
+import { latestAnswer } from './latest-answer.ts';
 
 export interface CommentsPanelOptions {
   root: HTMLElement;
@@ -70,8 +71,7 @@ export function createCommentsPanel(options: CommentsPanelOptions) {
   let pageId: string | undefined;
   let threads: CommentThread[] = [];
   let loaded = false;
-  /** Bumped by every load and write, so an older answer never lands last. */
-  let sequence = 0;
+  const answers = latestAnswer(); // The newest load or write wins.
   let active: string | null = null;
   let composer: Composer | undefined;
   let showResolved = false;
@@ -171,9 +171,9 @@ export function createCommentsPanel(options: CommentsPanelOptions) {
   async function load(): Promise<void> {
     const id = pageId;
     if (!id) return;
-    const mine = ++sequence;
+    const mine = answers.ask();
     const list = await api.call('comments.list', { pageId: id });
-    if (mine !== sequence || pageId !== id) return;
+    if (mine.stale() || pageId !== id) return;
     threads = list;
     loaded = true;
     announce();
@@ -192,14 +192,14 @@ export function createCommentsPanel(options: CommentsPanelOptions) {
     force = false,
   ): Promise<boolean> {
     const id = pageId;
-    const mine = ++sequence;
+    const mine = answers.ask();
     busy.add(threadId);
     // Waits while another reply is being typed, unless it is the composer's.
     redraw(force);
     try {
       const thread = await send();
       if (pageId !== id) return true;
-      if (mine === sequence) merge(thread);
+      if (!mine.stale()) merge(thread);
       return true;
     } catch (error) {
       onError(error);
@@ -211,7 +211,7 @@ export function createCommentsPanel(options: CommentsPanelOptions) {
         notify();
         redraw(force);
         // A later load may have been dropped by this write's number.
-        if (mine !== sequence) void load().catch(onError);
+        if (mine.stale()) void load().catch(onError);
       }
     }
   }
@@ -556,7 +556,7 @@ export function createCommentsPanel(options: CommentsPanelOptions) {
       busy.clear();
       seen = undefined;
       showResolved = false;
-      sequence += 1;
+      answers.drop();
       notify();
       redraw(true);
       if (id) void load().catch(onError);

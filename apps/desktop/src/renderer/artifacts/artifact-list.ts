@@ -1,19 +1,22 @@
 import type { ArtifactSummary } from '@ariadne/contracts';
+import { latestAnswer, type Asked } from '../latest-answer.ts';
 
 /**
  * The artifacts the window knows of, kept current from host events. Every
- * change bumps `version`, so a list fetched before a change landed is
- * known to be older than it and is not taken.
+ * change drops the fetches on their way, so a list fetched before a change
+ * landed is known to be older than it and is not taken.
  */
 export class ArtifactList {
   #items = new Map<string, ArtifactSummary>();
   /** Deleted since the window started, so an older list can't bring them back. */
   #removed = new Set<string>();
-  #version = 0;
+  /** Pushed changes drop every fetch on its way. */
+  readonly #fetches = latestAnswer();
   #ready = false;
 
-  get version(): number {
-    return this.#version;
+  /** Tags a fetch of the whole list, for `take`: a change since makes it stale. */
+  fetching(): Asked {
+    return this.#fetches.last();
   }
 
   /** False until a whole list has been taken. */
@@ -34,10 +37,10 @@ export class ArtifactList {
 
   /**
    * Takes a fetched list, unless something changed since it was asked for
-   * at `askedAt`. Returns whether it was taken.
+   * (`asked`, from `fetching`). Returns whether it was taken.
    */
-  take(list: ArtifactSummary[], askedAt: number): boolean {
-    if (askedAt !== this.#version) return false;
+  take(list: ArtifactSummary[], asked: Asked): boolean {
+    if (asked.stale()) return false;
     this.#items = new Map(list.map((artifact) => [artifact.id, artifact]));
     this.#ready = true;
     return true;
@@ -59,7 +62,7 @@ export class ArtifactList {
 
   /** Keeps a changed artifact, unless a newer copy is already here. */
   put(artifact: ArtifactSummary): void {
-    this.#version += 1;
+    this.#fetches.drop();
     // A late answer about one deleted meanwhile must not bring it back.
     if (this.#removed.has(artifact.id)) return;
     const known = this.#items.get(artifact.id);
@@ -68,7 +71,7 @@ export class ArtifactList {
   }
 
   remove(id: string): void {
-    this.#version += 1;
+    this.#fetches.drop();
     this.#items.delete(id);
     this.#removed.add(id);
   }

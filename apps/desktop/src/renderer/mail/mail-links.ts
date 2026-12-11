@@ -1,6 +1,7 @@
 import type { MailStatus, MailSummary } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { subjectLine } from './sender.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 /** A message pages can link to: one with a Message-ID. */
 export type LinkableMessage = MailSummary & { messageId: string };
@@ -81,16 +82,16 @@ export function createMailLinks({
   onError,
 }: MailLinksOptions): MailLinks {
   let current: MailLinkState | undefined;
-  let sequence = 0;
+  const loads = latestAnswer();
 
   /** Fetches the list, and the status too unless an event just brought it. */
   async function load(pushed?: MailStatus): Promise<void> {
-    const at = ++sequence;
+    const asked = loads.ask();
     const [status, list] = await Promise.all([
       pushed ?? api.call('mail.status'),
       api.call('mail.list'),
     ]);
-    if (at !== sequence) return;
+    if (asked.stale()) return;
     const next = mailLinkState(status, list);
     const changed = !current || shownBy(current) !== shownBy(next);
     current = next;

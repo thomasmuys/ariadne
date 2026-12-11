@@ -2,6 +2,7 @@ import type { CloudHarness, Project } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { el, keepingFocus } from '../dom.ts';
 import { drawnState, holdRedraws } from '../hold-redraws.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 interface CloudRunsContext {
   api: Pick<AriadneBridge, 'call'>;
@@ -75,8 +76,8 @@ export function createCloudRunsSetting(
     empty,
     list,
   );
-  /** Bumped by every load and change, so an older answer never lands last. */
-  let sequence = 0;
+  /** Every load and change asks anew, so an older answer never lands last. */
+  const answers = latestAnswer();
   let last: readonly Project[] = [];
   const pending = new Map<string, boolean>();
   let drawn = drawnState();
@@ -85,16 +86,16 @@ export function createCloudRunsSetting(
   const held = holdRedraws(list, () => draw());
 
   function load(): void {
-    const mine = ++sequence;
+    const mine = answers.ask();
     if (!context.connected()) return;
     context.api.call('projects.list').then(
       (projects) => {
-        if (mine !== sequence) return;
+        if (mine.stale()) return;
         last = projects;
         draw();
       },
       (error: unknown) => {
-        if (mine === sequence) context.onError(error);
+        if (!mine.stale()) context.onError(error);
       },
     );
   }
@@ -121,12 +122,12 @@ export function createCloudRunsSetting(
     box.addEventListener('change', () => {
       const on = box.checked;
       pending.set(key, on);
-      const mine = ++sequence;
+      const mine = answers.ask();
       context.api.call('projects.update', { id: project.id, [field]: on }).then(
         (saved) => {
           if (pending.get(key) === on) pending.delete(key);
           last = last.map((p) => (p.id === saved.id ? saved : p));
-          if (mine === sequence) draw();
+          if (!mine.stale()) draw();
         },
         (error: unknown) => {
           if (pending.get(key) === on) pending.delete(key);
@@ -154,14 +155,14 @@ export function createCloudRunsSetting(
       load();
     },
     hide() {
-      sequence += 1;
+      answers.drop();
     },
     setConnected(connected) {
       live = connected;
       drawn = drawnState();
       draw();
       if (connected) load();
-      else sequence += 1;
+      else answers.drop();
     },
   };
 }

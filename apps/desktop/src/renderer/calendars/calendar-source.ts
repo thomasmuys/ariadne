@@ -1,5 +1,6 @@
 import type { Calendar, CalendarEvent, HostEvent } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
+import { latestAnswer, type Asked } from '../latest-answer.ts';
 
 export type CalendarApi = Pick<AriadneBridge, 'call' | 'onHostEvent'>;
 
@@ -41,7 +42,8 @@ export interface CalendarSource {
 /**
  * Loads calendars and their events, again when the host says they changed,
  * and calls `changed` after each answer. Lists and events each have their
- * own sequence, bumped by every write, so an older answer never lands last.
+ * own `latestAnswer`, dropped by every write, so an older answer never lands
+ * last.
  */
 export function createCalendarSource({
   api,
@@ -54,8 +56,8 @@ export function createCalendarSource({
 }): CalendarSource {
   let calendars: Calendar[] = [];
   let events: CalendarEvent[] = [];
-  let listSeq = 0;
-  let eventsSeq = 0;
+  const lists = latestAnswer();
+  const eventLists = latestAnswer();
   /** The days asked for, `from/to`; loaded or loading. */
   let range: { from: string; to: string } | undefined;
   /** The days whose events arrived last, `from/to`; '' once only a list did. */
@@ -76,18 +78,18 @@ export function createCalendarSource({
   let active = false;
   /** The host changed calendars while paused. */
   let stale = false;
-  /** The sequence of the last list asked for. */
-  let requested = 0;
+  /** The last list asked for. */
+  let requested: Asked | undefined;
 
   function loadList(): void {
     listed = true;
-    const seq = ++listSeq;
-    requested = seq;
+    const request = lists.ask();
+    requested = request;
     api.call('calendars.list').then((list) => {
-      if (seq !== listSeq) {
+      if (request.stale()) {
         // A change of ours came after it was asked for, and no newer list
         // is on its way: ask again rather than miss what it carried.
-        if (seq === requested) loadList();
+        if (request === requested) loadList();
         return;
       }
       calendars = list;
@@ -102,10 +104,10 @@ export function createCalendarSource({
   /** Loads the events of the days asked for, when there are calendars. */
   function loadEvents(): void {
     if (!range || calendars.length === 0) return;
-    const seq = ++eventsSeq;
+    const request = eventLists.ask();
     const days = asked();
     api.call('calendars.events', range).then((list) => {
-      if (seq !== eventsSeq) return;
+      if (request.stale()) return;
       events = list;
       loaded = days;
       changed();
@@ -124,7 +126,7 @@ export function createCalendarSource({
   });
 
   function merge(calendar: Calendar): void {
-    listSeq += 1;
+    lists.drop();
     calendars = calendars.some((c) => c.id === calendar.id)
       ? calendars.map((c) => (c.id === calendar.id ? calendar : c))
       : [...calendars, calendar];
@@ -167,7 +169,7 @@ export function createCalendarSource({
       if (listed) stale = true;
     },
     setShown(id, shown) {
-      listSeq += 1;
+      lists.drop();
       sendShown(
         { api, pending, id, shown },
         { merge, loadList, changed, onError },
@@ -175,7 +177,7 @@ export function createCalendarSource({
     },
     merge,
     replace(list) {
-      listSeq += 1;
+      lists.drop();
       calendars = [...list];
       changed();
     },

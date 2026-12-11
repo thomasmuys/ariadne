@@ -8,6 +8,7 @@ import { button, el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
 import { createPicker } from '../picker/picker.ts';
 import type { SettingsPart } from '../settings/settings-section.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 /** Main's word for a file the user picks; the renderer takes only types from main. */
 const FROM_FILE: typeof BOOKMARK_FILE = 'file';
@@ -127,12 +128,12 @@ export function mountBookmarkImportSetting(
   }
 
   /** Only the newest look for sources is shown. */
-  let asked = 0;
+  const looks = latestAnswer();
   function load(): void {
-    const seq = ++asked;
+    const asked = looks.ask();
     api.bookmarkSources().then(
       (sources) => {
-        if (seq !== asked) return;
+        if (asked.stale()) return;
         if (!running) message.hidden = true;
         const kept = picker.value;
         picker.setChoices(
@@ -149,7 +150,7 @@ export function mountBookmarkImportSetting(
         none.hidden = sources.length > 0;
       },
       (error: unknown) => {
-        if (seq !== asked) return;
+        if (asked.stale()) return;
         message.textContent = errorText(error);
         message.hidden = false;
       },

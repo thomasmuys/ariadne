@@ -8,6 +8,7 @@ import {
 import * as Y from 'yjs';
 import type { AriadneBridge } from '../ipc.ts';
 import type { SaveState } from './view-head.ts';
+import { latestAnswer } from './latest-answer.ts';
 
 /** Origin for updates that come from the host, so they are not sent back. */
 const FROM_HOST = Symbol('host');
@@ -74,7 +75,7 @@ export function createTaskDescriptions({
   /** The description being loaded, and changes to it that arrived meanwhile. */
   let loading: { id: string; updates: Uint8Array[] } | undefined;
   /** Increases with every open, so a slower earlier open gives way. */
-  let sequence = 0;
+  const loads = latestAnswer();
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
   const show = (session: Session, state: SaveState) => {
@@ -164,7 +165,7 @@ export function createTaskDescriptions({
 
   async function close(): Promise<void> {
     // An open still loading gives way: the user already left it.
-    sequence += 1;
+    loads.drop();
     loading = undefined;
     const session = current;
     if (!session) return;
@@ -186,9 +187,9 @@ export function createTaskDescriptions({
   async function open(id: string): Promise<void> {
     if (current?.id === id) return;
     const closing = close();
-    const mine = sequence;
+    const mine = loads.last();
     await closing;
-    if (mine !== sequence) return;
+    if (mine.stale()) return;
     const kept = [...unsaved].find((s) => s.id === id);
     let session: Session;
     if (kept) {
@@ -204,7 +205,7 @@ export function createTaskDescriptions({
         if (loading === waiting) loading = undefined;
       }
       // Another open started while this one waited: let it win.
-      if (mine !== sequence || current) return;
+      if (mine.stale() || current) return;
       session = createSession(id, state);
       for (const update of waiting.updates) {
         Y.applyUpdate(session.doc, update, FROM_HOST);
@@ -238,7 +239,7 @@ export function createTaskDescriptions({
       for (const session of unsaved) if (session.id === id) drop(session);
       if (loading?.id === id) {
         loading = undefined;
-        sequence += 1;
+        loads.drop();
       }
     },
   };

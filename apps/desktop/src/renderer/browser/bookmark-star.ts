@@ -3,6 +3,7 @@ import type { BrowserTab } from '../../browser-tabs/browser-state.ts';
 import { webUrl } from '../../browser-tabs/address.ts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { followHost, type FollowHostApi } from '../follow-host.ts';
+import { latestAnswer, latestAnswerPer } from '../latest-answer.ts';
 
 export interface BookmarkStarOptions {
   /** The star button. */
@@ -40,16 +41,18 @@ export function createBookmarkStar(options: BookmarkStarOptions): BookmarkStar {
   element.title = LABEL;
   let saved = new Set<string>();
   /** Presses on their way to the host, by address: bookmarked or not. */
-  const pending = new Map<string, { on: boolean; request: number }>();
-  let loads = 0;
-  let requests = 0;
+  const pending = new Map<string, { on: boolean }>();
+  /** Only the newest load is shown; a press drops the ones on their way. */
+  const loads = latestAnswer();
+  /** Only the newest press on each address settles it. */
+  const presses = latestAnswerPer<string>();
 
   const isOn = (url: string) => pending.get(url)?.on ?? saved.has(url);
 
   function load(): void {
-    const mine = ++loads;
+    const asked = loads.ask();
     api.call('bookmarks.list').then((bookmarks) => {
-      if (mine !== loads) return;
+      if (asked.stale()) return;
       saved = new Set(bookmarks.map((bookmark) => bookmark.url));
       render();
     }, onError);
@@ -68,10 +71,10 @@ export function createBookmarkStar(options: BookmarkStarOptions): BookmarkStar {
     const url = bookmarkable(tab);
     if (!tab || !url) return;
     const on = !isOn(url);
-    const request = ++requests;
-    pending.set(url, { on, request });
+    const press = presses.ask(url);
+    pending.set(url, { on });
     // Any load on its way started before this press.
-    loads++;
+    loads.drop();
     render();
     const done = on
       ? api.call('bookmarks.add', { url, title: tab.title })
@@ -88,7 +91,7 @@ export function createBookmarkStar(options: BookmarkStarOptions): BookmarkStar {
         },
       )
       .finally(() => {
-        if (pending.get(url)?.request === request) pending.delete(url);
+        if (!press.stale()) pending.delete(url);
         render();
       });
   }

@@ -10,6 +10,7 @@ import {
   createVirtualList,
   markPosition,
 } from '../../virtual-list/virtual-list.ts';
+import { latestAnswer } from '../../latest-answer.ts';
 
 export interface RunListPane {
   readonly element: HTMLElement;
@@ -42,8 +43,8 @@ export function createRunListPane({
   const listElement = el('div', { className: 'runs-groups' });
   const element = el('nav', { className: 'runs-side' }, listElement);
   element.setAttribute('aria-label', 'Runs');
-  /** Bumped by every list fetch, and by leaving the view. */
-  let sequence = 0;
+  /** Every list fetch asks anew; leaving the view drops it. */
+  const lists = latestAnswer();
   /**
    * The project whose list arrived last (null for all of them). Until the
    * shown project's list arrives, no runs means not known yet.
@@ -141,20 +142,20 @@ export function createRunListPane({
     element,
     render,
     async load() {
-      const mine = ++sequence;
+      const mine = lists.ask();
       const projectId = context.selectedProject();
       const runs = await context.api.call(
         'runs.list',
         projectId === undefined ? {} : { projectId },
       );
-      if (mine !== sequence || !context.visible) return;
+      if (mine.stale() || !context.visible) return;
       for (const run of runs) context.list.put(run);
       loadedFor = projectId ?? null;
       render();
       loaded();
     },
     cancel() {
-      sequence += 1;
+      lists.drop();
     },
   };
 }

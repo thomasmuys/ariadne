@@ -16,6 +16,7 @@ import { modalDialog, setOthersInert } from './modal.ts';
 import { createPicker, Picker } from './picker/picker.ts';
 import { holdWhilePressed } from './press-guard.ts';
 import type { SettingsSection } from './settings/settings-section.ts';
+import { latestAnswer } from './latest-answer.ts';
 
 type BackupPanelApi = Pick<
   AriadneBridge,
@@ -79,8 +80,8 @@ export function createBackupPanel({
   onStatus,
 }: BackupPanelOptions): void {
   let status: BackupStatus | undefined;
-  /** Answers to older status requests are dropped (AGENTS.md: stale answers). */
-  let sequence = 0;
+  /** Answers to older status requests are dropped. */
+  const statuses = latestAnswer();
   let busy = false;
   /** Why the last button's work failed. */
   let message = '';
@@ -97,7 +98,7 @@ export function createBackupPanel({
   });
 
   function apply(next: BackupStatus): void {
-    sequence += 1;
+    statuses.drop();
     status = next;
     loadProblem = '';
     onAttention(backupAttention(next));
@@ -106,13 +107,13 @@ export function createBackupPanel({
   }
 
   function refresh(): void {
-    const mine = (sequence += 1);
+    const asked = statuses.ask();
     api.call('backups.status').then(
       (next) => {
-        if (mine === sequence) apply(next);
+        if (!asked.stale()) apply(next);
       },
       (error: unknown) => {
-        if (mine === sequence) loadFailed(error);
+        if (!asked.stale()) loadFailed(error);
       },
     );
   }

@@ -6,6 +6,7 @@ import {
 import type { AriadneBridge } from '../../ipc.ts';
 import { createEntryForm } from './entry-form.ts';
 import { createEntryList } from './entry-rows.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 type TimeApi = Pick<AriadneBridge, 'call' | 'onHostEvent'>;
 
@@ -112,7 +113,7 @@ export function createTaskTime({
     save: async (editing, times) => {
       if (!taskId) return undefined;
       const key = taskKey;
-      sequence += 1;
+      loads.drop();
       const why = await saveEntry({ api, taskId, editing, times, now: now() });
       if (why) void load();
       else announce(editing ? 'Saved the entry.' : `Added time to ${key}.`);
@@ -138,8 +139,8 @@ export function createTaskTime({
   let taskId: string | undefined;
   let taskKey = 'this task';
   let entries: TimeEntry[] = [];
-  /** Bumped on every change of task and every write; each answer checks it. */
-  let sequence = 0;
+  /** Every change of task and every write drops the loads on their way. */
+  const loads = latestAnswer();
 
   const running = () => entries.find((entry) => entry.endedAt === null);
 
@@ -151,7 +152,7 @@ export function createTaskTime({
 
   async function load(): Promise<void> {
     const id = taskId;
-    const mine = ++sequence;
+    const mine = loads.ask();
     if (!id) return;
     let listed: TimeEntry[];
     try {
@@ -161,14 +162,14 @@ export function createTaskTime({
       // reconnecting or reopening loads again.
       return;
     }
-    if (mine !== sequence || taskId !== id) return;
+    if (mine.stale() || taskId !== id) return;
     entries = listed;
     draw();
   }
 
   /** Sends a change; the host's event then loads the list again. */
   function write(call: Promise<unknown>, done: string): void {
-    sequence += 1;
+    loads.drop();
     call.then(
       () => announce(done),
       (error: unknown) => {

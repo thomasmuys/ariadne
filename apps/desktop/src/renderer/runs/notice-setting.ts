@@ -1,6 +1,7 @@
 import type { AriadneBridge } from '../../ipc.ts';
 import { el } from '../dom.ts';
 import type { SettingsSection } from '../settings/settings-section.ts';
+import { latestAnswer, type Asked } from '../latest-answer.ts';
 
 export type NoticeSettingApi = Pick<
   AriadneBridge,
@@ -29,29 +30,29 @@ export function createNoticeSetting(
   root.replaceChildren(label);
 
   /** Answers to older requests must not undo a newer choice. */
-  let sequence = 0;
+  const answers = latestAnswer();
   const show = (enabled: boolean) => {
     box.checked = enabled;
   };
-  const reload = (sent: number) =>
+  const reload = (sent: Asked) =>
     api.getRunNotices().then(
       (enabled) => {
-        if (sent === sequence) show(enabled);
+        if (!sent.stale()) show(enabled);
       },
       // Main always answers; if not, the box keeps the last known state.
       () => undefined,
     );
 
   box.addEventListener('change', () => {
-    const sent = ++sequence;
+    const sent = answers.ask();
     // Ask again so the box shows what is really in force.
     api.setRunNotices(box.checked).catch(() => reload(sent));
   });
   api.onRunNotices((enabled) => {
-    sequence += 1;
+    answers.drop();
     show(enabled);
   });
-  void reload(++sequence);
+  void reload(answers.ask());
 }
 
 /** Settings > Notifications: desktop notifications about agent runs. */

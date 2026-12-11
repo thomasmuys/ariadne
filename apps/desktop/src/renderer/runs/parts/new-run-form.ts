@@ -16,6 +16,7 @@ import { createCloudChoice } from './cloud-choice.ts';
 import { createFormTask, type TaskLink } from './form-task.ts';
 import { createProjectChoice, field } from './project-choice.ts';
 import { createPromptTools } from './prompt-tools.ts';
+import { latestAnswer } from '../../latest-answer.ts';
 
 /** A new run to fill in, such as one for a task. */
 export interface NewRunDraft {
@@ -68,8 +69,8 @@ export function createNewRunForm({
   const parts = layout(context, { editProjects, openSettings });
   const { element, choice, promptInput } = parts;
   const { startButton, queueButton, task, agent, also, cloud } = parts;
-  /** Bumped whenever the form is filled in or cleared. */
-  let sequence = 0;
+  /** Dropped whenever the form is filled in or cleared. */
+  const fills = latestAnswer();
   /** Projects changed while the user was in the form: redraw on leaving. */
   let renderLater = false;
   let starting = false;
@@ -115,7 +116,7 @@ export function createNewRunForm({
     try {
       if (where === 'cloud' && !(await cloud.allowed(projectId))) return;
       // A description arriving now must not refill the form being sent.
-      sequence += 1;
+      fills.drop();
       const run = await context.api.call(
         'runs.start',
         startParams(parts, { projectId, prompt, queue, where }),
@@ -138,7 +139,7 @@ export function createNewRunForm({
   return {
     element,
     fill(draft) {
-      const mine = ++sequence;
+      const mine = fills.ask();
       task.set(draft.task);
       // An empty draft (from a project's home) keeps what the user typed.
       if (draft.prompt) promptInput.value = draft.prompt;
@@ -151,7 +152,7 @@ export function createNewRunForm({
           // Only over what the view put there: never over the user's typing.
           if (
             full !== undefined &&
-            mine === sequence &&
+            !mine.stale() &&
             promptInput.value === draft.prompt
           )
             promptInput.value = full;
@@ -162,7 +163,7 @@ export function createNewRunForm({
     render,
     startOver() {
       if (context.selected !== undefined || !task.value) return;
-      sequence += 1;
+      fills.drop();
       task.set(undefined);
       promptInput.value = '';
     },

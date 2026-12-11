@@ -28,6 +28,7 @@ import { keepOnOneLine, showSaveState } from './view-head.ts';
 import { sprintPicker } from './sprints/sprint-field.ts';
 import { createTaskTime } from './time/task-time.ts';
 import { el } from './dom.ts';
+import { latestAnswer } from './latest-answer.ts';
 
 export interface TaskDetailOptions {
   context: TasksContext;
@@ -284,7 +285,7 @@ export function createTaskDetail({
     addSubtask.value = '';
     api.call('tasks.create', { title, parentId }).then(
       (task) => {
-        context.changes += 1;
+        context.changes.drop();
         context.tasks = [
           ...context.tasks.filter((t) => t.id !== task.id),
           task,
@@ -307,10 +308,10 @@ export function createTaskDetail({
     );
   });
 
-  let mentionsSequence = 0;
+  const mentionLists = latestAnswer();
 
   async function loadMentions(): Promise<void> {
-    const sequence = ++mentionsSequence;
+    const asked = mentionLists.ask();
     const id = context.openId;
     if (!id) return showMentions([]);
     let pages: PageRef[];
@@ -320,7 +321,7 @@ export function createTaskDetail({
       // The host went away: keep what is shown; reconnecting refreshes it.
       return;
     }
-    if (sequence !== mentionsSequence || context.openId !== id) return;
+    if (asked.stale() || context.openId !== id) return;
     showMentions(pages);
   }
 
@@ -374,7 +375,7 @@ export function createTaskDetail({
     }
     context.openId = undefined;
     picker.close(false);
-    mentionsSequence += 1;
+    mentionLists.drop();
     showMentions([]);
     run(codeLinks.show(undefined));
     run(time.show(undefined));

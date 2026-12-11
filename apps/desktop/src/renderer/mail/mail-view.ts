@@ -24,6 +24,7 @@ import {
 } from './message-moves.ts';
 import { mailScreen, statusProblem, statusWord } from './status-line.ts';
 import { ReadMarks } from './read-marks.ts';
+import { latestAnswer, type LatestAnswer } from '../latest-answer.ts';
 
 export interface MailViewOptions {
   /** The empty `<section>` the view is drawn in. */
@@ -261,18 +262,18 @@ function openMessage(
   {
     api,
     state,
-    seq,
+    answers,
     layout,
     render,
   }: {
     api: Pick<AriadneBridge, 'call'>;
     state: MailState;
-    seq: { message: number; list: number };
+    answers: { message: LatestAnswer; list: LatestAnswer };
     layout: MailLayout;
     render(): void;
   },
 ): void {
-  const at = ++seq.message;
+  const asked = answers.message.ask();
   state.openId = id;
   // What the new mail holds stays for when New mail is pressed again.
   state.composing = false;
@@ -280,9 +281,9 @@ function openMessage(
   render();
   api.call('mail.get', { id }).then(
     (message) => {
-      if (at !== seq.message || !state.visible) return;
+      if (asked.stale()) return;
       // Mark it read here too: the host's event may come before or after.
-      state.marks.set(id, true, seq.list);
+      state.marks.set(id, true, answers.list.last().order);
       state.messages = state.messages.map((m) =>
         m.id === id ? { ...m, seen: true } : m,
       );
@@ -290,7 +291,7 @@ function openMessage(
       render();
     },
     (error: unknown) => {
-      if (at !== seq.message || !state.visible) return;
+      if (asked.stale()) return;
       layout.reader.show({ kind: 'error', text: errorText(error) });
     },
   );
@@ -302,18 +303,18 @@ function openMessage(
  */
 function composeActions({
   state,
-  seq,
+  answers,
   render,
   layout,
 }: {
   state: MailState;
-  seq: { message: number };
+  answers: { message: LatestAnswer };
   render(): void;
   layout(): MailLayout;
 }): Pick<MailActions, 'compose' | 'composed'> {
   return {
     compose() {
-      seq.message += 1;
+      answers.message.drop();
       state.openId = undefined;
       // Saves a reply being typed, as closing the message always does.
       layout().reader.show({ kind: 'none' });
@@ -334,6 +335,16 @@ function composeActions({
   };
 }
 
+/** Each kind of request the view makes; answers count while it shows. */
+function mailAnswers(state: MailState) {
+  const visible = () => state.visible;
+  return {
+    status: latestAnswer(visible),
+    list: latestAnswer(visible),
+    message: latestAnswer(visible),
+  };
+}
+
 /** The Mail view, and what the palette's mail commands do in it. */
 export interface MailView extends MainAreaView<number> {
   /** Whether a message is open to act on. */
@@ -347,19 +358,19 @@ export interface MailView extends MainAreaView<number> {
 /**
  * The Mail view: one account's inbox beside the open message, or the form
  * that connects an account. The list follows the host's `mail.changed`
- * events; each kind of request has its own sequence, so an older answer
+ * events; each kind of request has its own `latestAnswer`, so an older answer
  * never lands over a newer one. Shown with a message's id, it opens that
  * message.
  */
 export function createMailView(options: MailViewOptions): MailView {
   const { root, api, onError } = options;
   const state = hiddenState();
-  const seq = { status: 0, list: 0, message: 0 };
+  const answers = mailAnswers(state);
   const { leaving } = state;
   const render = () => draw(layout, state);
 
   function apply(next: MailStatus): void {
-    seq.status += 1;
+    answers.status.drop();
     if (!state.visible) return;
     state.status = next;
     render();
@@ -367,19 +378,19 @@ export function createMailView(options: MailViewOptions): MailView {
   }
 
   async function loadStatus(): Promise<void> {
-    const at = ++seq.status;
+    const asked = answers.status.ask();
     const next = await api.call('mail.status');
-    if (at !== seq.status || !state.visible) return;
+    if (asked.stale()) return;
     state.status = next;
     render();
   }
 
   async function loadList(): Promise<void> {
-    const at = ++seq.list;
+    const asked = answers.list.ask();
     const next = await api.call('mail.list');
-    if (at !== seq.list || !state.visible) return;
+    if (asked.stale()) return;
     const listed = next.filter((m) => !leaving.has(m.id));
-    state.messages = state.marks.apply(listed, at);
+    state.messages = state.marks.apply(listed, asked.order);
     if (!next.some((message) => message.id === state.openId)) {
       state.openId = undefined;
       layout.reader.show({ kind: 'none' });
@@ -389,17 +400,17 @@ export function createMailView(options: MailViewOptions): MailView {
 
   /** Checks for new mail; an answer older than another status is dropped. */
   async function sync(): Promise<void> {
-    const at = ++seq.status;
+    const asked = answers.status.ask();
     const next = await api.call('mail.sync');
-    if (at === seq.status) apply(next);
+    if (!asked.stale()) apply(next);
   }
 
   const open = (id: number) =>
-    openMessage(id, { api, state, seq, layout, render });
+    openMessage(id, { api, state, answers, layout, render });
 
   const { compose, composed } = composeActions({
     state,
-    seq,
+    answers,
     render,
     layout: () => layout,
   });
@@ -407,7 +418,7 @@ export function createMailView(options: MailViewOptions): MailView {
   const act = createMessageActs({
     api,
     state,
-    listSeq: () => seq.list,
+    listOrder: () => answers.list.last().order,
     open,
     render,
     loadList,
@@ -475,9 +486,9 @@ export function createMailView(options: MailViewOptions): MailView {
       state.visible = false;
       root.hidden = true;
       // Drop answers to requests made while the view showed.
-      seq.status += 1;
-      seq.list += 1;
-      seq.message += 1;
+      answers.status.drop();
+      answers.list.drop();
+      answers.message.drop();
     },
     async catchUp() {
       if (state.visible) await Promise.all([loadStatus(), loadList()]);

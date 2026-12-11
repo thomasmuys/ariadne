@@ -13,14 +13,14 @@ const artifact = (updatedAt: string, title = 'Calc'): ArtifactSummary => ({
 describe('ArtifactList', () => {
   it('refuses a list asked for before a change landed', () => {
     const list = new ArtifactList();
-    const askedAt = list.version;
+    const asked = list.fetching();
     list.put(artifact('2026-12-10T09:00:02.000Z', 'New'));
-    expect(list.take([artifact('2026-12-10T09:00:01.000Z')], askedAt)).toBe(
+    expect(list.take([artifact('2026-12-10T09:00:01.000Z')], asked)).toBe(
       false,
     );
     expect(list.ready).toBe(false);
     expect(
-      list.take([artifact('2026-12-10T09:00:02.000Z', 'New')], list.version),
+      list.take([artifact('2026-12-10T09:00:02.000Z', 'New')], list.fetching()),
     ).toBe(true);
     expect(list.ready).toBe(true);
   });

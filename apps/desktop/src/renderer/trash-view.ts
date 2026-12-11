@@ -7,6 +7,7 @@ import {
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import { createEmptyState } from './empty-state.ts';
+import { latestAnswer } from './latest-answer.ts';
 
 export interface TrashViewOptions {
   /** The `<details>` element the trash is drawn in. */
@@ -314,8 +315,8 @@ export function createTrashView({
   now = () => Date.now(),
 }: TrashViewOptions): TrashView {
   let items: TrashEntry[] = [];
-  /** Counts fetches and writes, so an older answer never replaces a newer one. */
-  let requested = 0;
+  /** Writes drop fetches on their way, so an older answer never lands last. */
+  const lists = latestAnswer();
   /** Pages being restored or deleted: hidden until the host has answered. */
   const pending = new Set<string>();
   let connected = false;
@@ -391,13 +392,13 @@ export function createTrashView({
   }
 
   async function refresh(): Promise<void> {
-    const ticket = ++requested;
+    const asked = lists.ask();
     const [pages, tasks] = await Promise.all([
       api.call('pages.listTrash'),
       api.call('tasks.listTrash'),
     ]);
     // A newer fetch or a write started since: its answer wins.
-    if (ticket !== requested) return;
+    if (asked.stale()) return;
     items = trashEntries(pages, tasks);
     render();
   }
@@ -405,7 +406,7 @@ export function createTrashView({
   /** Hides `ids` at once and runs `write`; the list is fetched again after. */
   async function change(ids: string[], write: () => Promise<void>) {
     // Any fetch already on its way predates this write.
-    requested++;
+    lists.drop();
     for (const id of ids) pending.add(id);
     render();
     try {

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCommandRegistry } from './commands/registry.ts';
 import type { Shell } from './shell.ts';
 import { addWindowCommands } from './window-commands.ts';
+import { latestAnswer } from './latest-answer.ts';
 
 function setUp(selectedProject?: string) {
   document.body.innerHTML = '<main></main>';
@@ -15,7 +16,7 @@ function setUp(selectedProject?: string) {
     commands: createCommandRegistry(() => {}),
     connected: true,
     selectedProject,
-    openSequence: 0,
+    opens: latestAnswer(),
     run: (work: Promise<unknown>) => void work,
   } as unknown as Shell;
   const actions = {
@@ -50,7 +51,7 @@ describe('addWindowCommands', () => {
     expect(t.actions.showTasks).not.toHaveBeenCalled();
 
     t.shell.commands.run('tasks.new');
-    t.shell.openSequence += 1; // a page opened meanwhile
+    t.shell.opens.ask(); // a page opened meanwhile
     t.answer('t2');
     await settle();
     expect(t.actions.showTasks).not.toHaveBeenCalled();

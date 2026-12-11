@@ -7,6 +7,7 @@ import {
 import type { AriadneBridge } from '../../ipc.ts';
 import { button, el } from '../dom.ts';
 import { identitySetup } from './identity-setup.ts';
+import { latestAnswerPer } from '../latest-answer.ts';
 
 /**
  * After a folder is linked, the Projects view asks the host whether the
@@ -54,12 +55,11 @@ export function createIdentitySuggestions({
 }): IdentitySuggestions {
   const offers = new Map<string, IdentitySuggestion>();
   /** Each project's latest question, so an older answer is dropped. */
-  const asked = new Map<string, number>();
-  let next = 0;
+  const suggestions = latestAnswerPer<string>();
 
   const drop = (projectId: string) => {
     // A question still on its way must not bring the offer back.
-    asked.set(projectId, ++next);
+    suggestions.drop(projectId);
     if (offers.delete(projectId)) changed();
   };
   /** The offer's buttons are gone: the keyboard goes to the identity field. */
@@ -74,11 +74,10 @@ export function createIdentitySuggestions({
 
   return {
     ask(projectId) {
-      const mine = ++next;
-      asked.set(projectId, mine);
+      const asked = suggestions.ask(projectId);
       api.call('identities.suggest', { projectId }).then(
         (suggestion) => {
-          if (asked.get(projectId) !== mine) return;
+          if (asked.stale()) return;
           if (suggestion) offers.set(projectId, suggestion);
           else offers.delete(projectId);
           changed();

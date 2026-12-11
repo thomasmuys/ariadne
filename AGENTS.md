@@ -52,7 +52,7 @@ Node 24 and pnpm 10.
 
 Reviews found each of these at least three times. Check for them before asking for a review.
 
-- **Stale answers.** Any view that asks the host for data can get answers out of order. Give each kind of request its own sequence counter, bump it on every write to the same list, and keep pending local changes on top of any older answer. (PRs #307, #363, #364, #365, and #368 for issue #330)
+- **Stale answers.** Any view that asks the host for data can get answers out of order. Give each kind of request its own `latestAnswer()` (`apps/desktop/src/renderer/latest-answer.ts`; `latestAnswerPer` for one per task or folder): `ask()` before each request and apply the answer only while it is not `stale()`, `drop()` on every write to the same list and when the view closes, and keep pending local changes on top of any older answer. `pnpm lint` refuses a hand-written request counter in the renderer. (PRs #307, #363, #364, #365, and #368 for issue #330; #802)
 - **Don't redraw under the user.** A host event or refresh must not replace an input, menu or button the user is typing in, focused on or pressing, and must not switch the view they are in. Save a field's value before anything can hide it. (PRs #356, #359, and #368 for issue #330)
 - **Cancel what is closed.** Closing or leaving a view cancels its loads, closes its popovers through the editor's own state and drops late events from requests it made. (PRs #315, #359, #360, #370)
 - **Untrusted input.** Text from pages, pastes, the network or the model is untrusted: no unbounded regex over it, cap sizes and depth, and every loop in a parser must make progress. (PRs #311, #316, #317, #369)

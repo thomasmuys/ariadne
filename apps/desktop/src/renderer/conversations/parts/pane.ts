@@ -25,6 +25,7 @@ import {
 import { createTranscript } from './transcript.ts';
 import { createUndo } from './undo.ts';
 import { assistantValue } from '../state/assistant-choice.ts';
+import { latestAnswer } from '../../latest-answer.ts';
 
 export interface ConversationPaneOptions {
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
@@ -89,8 +90,8 @@ export function createConversationPane(
   const list = new ConversationList();
   let current = new OpenConversation(crypto.randomUUID(), true);
   let connected = false;
-  /** Bumped by every fetch of a conversation's messages, and by leaving. */
-  let messagesSequence = 0;
+  /** Every fetch of a conversation's messages asks anew; leaving drops it. */
+  const messageLoads = latestAnswer(visible);
   const redraw = () => (visible() ? render() : undefined);
   const actions = {
     openConnection: options.openConnection,
@@ -131,7 +132,7 @@ export function createConversationPane(
   }
 
   function startNew(): void {
-    messagesSequence += 1;
+    messageLoads.drop();
     current = new OpenConversation(crypto.randomUUID(), true);
     choice.show(current.id, undefined);
     redraw();
@@ -146,10 +147,10 @@ export function createConversationPane(
 
   async function loadMessages(): Promise<void> {
     if (current.isNew) return;
-    const sequence = ++messagesSequence;
+    const asked = messageLoads.ask();
     const target = current;
     const { messages } = await api.call('conversations.get', { id: target.id });
-    if (sequence !== messagesSequence || !visible()) return;
+    if (asked.stale()) return;
     target.take(messages);
     render();
   }
@@ -197,7 +198,7 @@ export function createConversationPane(
     render,
     loadList,
     loadMessages,
-    leave: () => void (messagesSequence += 1),
+    leave: () => messageLoads.drop(),
     setConnected(value) {
       connected = value;
       redraw();
@@ -343,9 +344,9 @@ async function fetchList(
   visible: () => boolean,
 ): Promise<boolean> {
   for (;;) {
-    const askedAt = list.version;
+    const asked = list.fetching();
     const fetched = await api.call('conversations.list');
     if (!visible()) return false;
-    if (list.take(fetched, askedAt)) return true;
+    if (list.take(fetched, asked)) return true;
   }
 }

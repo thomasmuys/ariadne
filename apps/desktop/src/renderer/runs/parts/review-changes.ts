@@ -2,6 +2,7 @@ import { isRunLive, type AgentRun } from '@ariadne/contracts';
 import type { RunsContext } from './context.ts';
 import { el } from '../../dom.ts';
 import { reviewDetails } from './review-details.ts';
+import { latestAnswer } from '../../latest-answer.ts';
 
 export interface ReviewChanges {
   readonly element: HTMLElement;
@@ -16,8 +17,8 @@ export interface ReviewChanges {
 /** A run's changes as loaded from the host: summary, tests and diff. */
 export function createReviewChanges(context: RunsContext): ReviewChanges {
   const element = el('div', { className: 'run-review-body' });
-  /** Bumped when the shown run or its review changes; drops older loads. */
-  let sequence = 0;
+  /** Dropped when the shown run or its review changes, with older loads. */
+  const loads = latestAnswer();
   /** What the shown changes were loaded for: run, review and last end. */
   let loadedKey = '';
 
@@ -42,7 +43,7 @@ export function createReviewChanges(context: RunsContext): ReviewChanges {
       const key = reviewable ? `${run.id}|${run.review}|${run.endedAt}` : '';
       if (key === loadedKey) return;
       loadedKey = key;
-      const mine = ++sequence;
+      const mine = loads.ask();
       if (!reviewable) {
         element.replaceChildren();
         return;
@@ -52,21 +53,21 @@ export function createReviewChanges(context: RunsContext): ReviewChanges {
       );
       context.api.call('runs.review', { id: run.id }).then(
         (details) => {
-          if (mine === sequence && context.visible)
+          if (!mine.stale() && context.visible)
             element.replaceChildren(...reviewDetails(details));
         },
         (error: unknown) => {
-          if (mine === sequence && context.visible) failed(error);
+          if (!mine.stale() && context.visible) failed(error);
         },
       );
     },
     clear() {
-      sequence += 1;
+      loads.drop();
       loadedKey = '';
       element.replaceChildren();
     },
     cancel() {
-      sequence += 1;
+      loads.drop();
       loadedKey = '';
     },
   };

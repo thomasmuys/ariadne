@@ -10,6 +10,7 @@ import type { AriadneBridge } from '../ipc.ts';
 import { armOnce } from './armed-button.ts';
 import { el } from './dom.ts';
 import { errorText } from './error-text.ts';
+import { latestAnswer } from './latest-answer.ts';
 
 /**
  * Signing a connection in and out from its row in Settings › AI ›
@@ -134,8 +135,8 @@ class SignInView {
   #stopWatching: (() => void) | undefined;
   /** The page the running sign-in printed. */
   #url: string | null = null;
-  /** Counts starts and events, so an older answer changes nothing. */
-  #seen = 0;
+  /** Starts ask anew and events drop them, so an older answer changes nothing. */
+  readonly #starts = latestAnswer();
   #waiting = false;
 
   constructor(api: SignInApi, target: SignInTarget, options: SignInOptions) {
@@ -191,7 +192,7 @@ class SignInView {
   start(command: string): void {
     this.#terminal.textContent = command;
     if (this.#waiting) return;
-    const mine = ++this.#seen;
+    const asked = this.#starts.ask();
     this.element.hidden = false;
     this.#instead.hidden = true;
     this.#copied.textContent = '';
@@ -202,10 +203,10 @@ class SignInView {
     this.#target.start().then(
       (signIn) => {
         // An event about it may have come first, and is newer.
-        if (mine === this.#seen) this.#show(signIn);
+        if (!asked.stale()) this.#show(signIn);
       },
       (error: unknown) => {
-        if (mine === this.#seen) this.#fail(errorText(error));
+        if (!asked.stale()) this.#fail(errorText(error));
       },
     );
   }
@@ -220,7 +221,7 @@ class SignInView {
     return this.#api.onHostEvent((event) => {
       const signIn = this.#target.pick(event);
       if (!signIn) return;
-      this.#seen += 1;
+      this.#starts.drop();
       this.#show(signIn);
     });
   }
@@ -280,7 +281,7 @@ class SignInView {
 
   /** Says the connection was signed out, which the row's redraw can't. */
   signedOut(): void {
-    this.#seen += 1;
+    this.#starts.drop();
     this.#setWaiting(false);
     this.element.hidden = false;
     this.#code.show(false);

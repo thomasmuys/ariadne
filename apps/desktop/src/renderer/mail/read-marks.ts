@@ -17,7 +17,7 @@ export interface Mark {
 export class ReadMarks {
   readonly #marks = new Map<number, Mark>();
 
-  /** Marked here; `after` is the list sequence once the host took it. */
+  /** Marked here; `after` is the list request's `order` once the host took it. */
   set(id: number, seen: boolean, after = Infinity): Mark {
     const mark = { seen, after };
     this.#marks.set(id, mark);

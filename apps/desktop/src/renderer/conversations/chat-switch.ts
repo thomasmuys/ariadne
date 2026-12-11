@@ -20,6 +20,7 @@ import {
   type ConversationsView,
   type ConversationsViewOptions,
 } from './conversations-view.ts';
+import { latestAnswer, latestAnswerPer } from '../latest-answer.ts';
 
 /**
  * The Assistant view's sidebar row, after Search, and its root. The row and
@@ -217,23 +218,24 @@ function modelLoader(
     'setLocalModels' | 'setToolModels'
   >[],
 ): () => void {
-  const sequences = { local: 0, codex: 0, copilot: 0 };
+  const local = latestAnswer();
+  const listings = latestAnswerPer<(typeof LISTING_TOOLS)[number]>();
   return () => {
     options.run(checkConnectionsUnlessRecent(options.api));
-    const local = ++sequences.local;
+    const localAsked = local.ask();
     options.run(
       options.api.call('ai.localServer').then(({ models }) => {
-        if (local !== sequences.local) return;
+        if (localAsked.stale()) return;
         for (const target of targets) target.setLocalModels(models);
       }),
     );
     for (const tool of LISTING_TOOLS) {
-      const mine = ++sequences[tool];
+      const asked = listings.ask(tool);
       options.run(
         options.api
           .call('runs.models', { harness: tool })
           .then(({ models }) => {
-            if (mine !== sequences[tool]) return;
+            if (asked.stale()) return;
             for (const target of targets) target.setToolModels(tool, models);
           }),
       );

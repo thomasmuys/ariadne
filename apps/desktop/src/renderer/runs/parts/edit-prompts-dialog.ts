@@ -5,6 +5,7 @@ import { errorText } from '../../error-text.ts';
 import { modalDialog, setOthersInert } from '../../modal.ts';
 import { promptGroups } from '../state/saved-prompts.ts';
 import type { RunsContext } from './context.ts';
+import { latestAnswer } from '../../latest-answer.ts';
 
 export interface EditPromptsDialog {
   readonly element: HTMLElement;
@@ -44,8 +45,8 @@ export function createEditPromptsDialog(
   );
   element.firstElementChild?.classList.add('edit-prompts');
   let opener: HTMLElement | undefined;
-  /** Bumped by each open and close, so a late answer is dropped. */
-  let opened = 0;
+  /** Each open and close drops it, so a late answer is ignored. */
+  const openings = latestAnswer();
   /** The list changed while the user was in it: redraw on leaving. */
   let renderLater = false;
 
@@ -72,30 +73,30 @@ export function createEditPromptsDialog(
   const rowActions: RowActions = {
     rename(prompt, name, refused) {
       status.textContent = '';
-      const mine = opened;
+      const mine = openings.last();
       context.api
         .call('prompts.rename', { id: prompt.id, name })
         .catch((error: unknown) => {
-          if (mine !== opened) return;
+          if (mine.stale()) return;
           refused();
           status.textContent = errorText(error);
         });
     },
     remove(prompt) {
       status.textContent = '';
-      const mine = opened;
+      const mine = openings.last();
       // The row goes once the host says the list changed; focus stays near.
       title.focus();
       context.api
         .call('prompts.delete', { id: prompt.id })
         .catch((error: unknown) => {
-          if (mine === opened) status.textContent = errorText(error);
+          if (!mine.stale()) status.textContent = errorText(error);
         });
     },
   };
 
   function close(): void {
-    opened += 1;
+    openings.drop();
     if (element.hidden) return;
     element.hidden = true;
     setOthersInert(element, false);
@@ -122,7 +123,7 @@ export function createEditPromptsDialog(
   return {
     element,
     open(from) {
-      opened += 1;
+      openings.drop();
       opener = from;
       status.textContent = '';
       renderLater = false;

@@ -5,6 +5,7 @@ import { RunList } from './state/run-list.ts';
 import { runTime } from './run-time.ts';
 import { runBadge } from './state/run-text.ts';
 import { el } from '../dom.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 /**
  * Which runs a list shows: a task's, a project's, or those that need a look
@@ -108,8 +109,8 @@ export function createRunLinks({
   let runs = new RunList();
   /** False until the shown filter's first list arrives. */
   let loaded = false;
-  /** Bumped by every fetch and by every change of filter. */
-  let sequence = 0;
+  /** Every fetch asks anew; every change of filter drops it. */
+  const lists = latestAnswer();
   /** The fetch on its way for the shown filter, so redraws don't repeat it. */
   let pending: Promise<void> | undefined;
   /** Changes pushed while that fetch is on its way, to keep on top of its answer. */
@@ -155,13 +156,13 @@ export function createRunLinks({
     const wanted = filter;
     if (!wanted) return Promise.resolve();
     if (pending) return pending;
-    const mine = ++sequence;
+    const mine = lists.ask();
     const pushedDuring = new RunList();
     pushed = pushedDuring;
     const fetching: Promise<void> = (async () => {
       try {
         const list = await fetchRuns(api, wanted);
-        if (mine !== sequence || !sameFilter(wanted, filter)) return;
+        if (mine.stale() || !sameFilter(wanted, filter)) return;
         // The answer replaces what is held: a run that left the host's
         // answer while the app was away (answered, reviewed) must go too.
         const next = new RunList();
@@ -172,7 +173,7 @@ export function createRunLinks({
         render();
       } catch (error) {
         // Not "Loading…" forever: show what is known; a reconnect loads again.
-        if (mine === sequence && !loaded) {
+        if (!mine.stale() && !loaded) {
           loaded = true;
           render();
         }
@@ -213,7 +214,7 @@ export function createRunLinks({
         return;
       }
       filter = next;
-      sequence += 1;
+      lists.drop();
       pending = undefined;
       pushed = undefined;
       runs = new RunList();

@@ -11,6 +11,7 @@ import {
   type ClipWhat,
 } from './clip-dom.ts';
 import { clippedText, clipTargets, type ClipTarget } from './clip-targets.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 type ClipApi = Pick<AriadneBridge, 'call' | 'readClip'>;
 
@@ -53,8 +54,8 @@ export function createClipPanel(options: ClipPanelOptions): ClipPanel {
   /** The page the last clip went to: offered first next time. */
   let lastPage: string | undefined;
   let busy = false;
-  /** Only the newest clip may say how it went. */
-  let sequence = 0;
+  /** Only the newest clip may say how it went, while the panel is open. */
+  const clips = latestAnswer(() => open);
   let openTarget: string | undefined;
   /** Pages made here that the sidebar's list may not hold yet. */
   let made: Page[] = [];
@@ -97,10 +98,10 @@ export function createClipPanel(options: ClipPanelOptions): ClipPanel {
     const tab = options.activeTab();
     const target = targets.find((each) => targetKey(each) === chosen);
     if (!tab?.url || !target || busy) return;
-    const mine = ++sequence;
+    const asked = clips.ask();
     let madePage: string | undefined;
     const report = (text: string, page?: string) => {
-      if (mine === sequence && open) say(text, page);
+      if (!asked.stale()) say(text, page);
     };
     busy = true;
     report(what === 'link' ? 'Saving…' : 'Clipping…');

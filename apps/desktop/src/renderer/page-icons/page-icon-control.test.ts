@@ -3,6 +3,7 @@ import type { Page } from '@ariadne/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import type { Shell } from '../shell.ts';
 import { createPageIconControl } from './page-icon-control.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 const A = '00000000-0000-4000-8000-000000000001';
 const B = '00000000-0000-4000-8000-000000000002';
@@ -44,7 +45,7 @@ function setup() {
     pages: [page(A, 'Design doc'), page(B, 'Notes')],
     pagesById: new Map<string, Page>(),
     current: { id: A },
-    renameCount: 0,
+    renames: latestAnswer(),
     renderTree: () => {
       shell.pagesById = new Map(shell.pages.map((p) => [p.id, p]));
       control.render();

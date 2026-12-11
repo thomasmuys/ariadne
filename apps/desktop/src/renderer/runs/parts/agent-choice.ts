@@ -10,6 +10,7 @@ import { nameOf, onConnectionNames } from '../../connection-names.ts';
 import { connectionIn, onIdentities } from '../../identities/identity-setup.ts';
 import { el } from '../../dom.ts';
 import { createPicker, type Picker } from '../../picker/picker.ts';
+import { latestAnswer } from '../../latest-answer.ts';
 
 export interface AgentChoice {
   /** Which agent runs: Claude Code, Codex or an ACP agent. */
@@ -59,8 +60,8 @@ export function createAgentChoice(
   const hint = el('p', { className: 'hint new-run-agent-hint' });
   /** Each agent's models, once it listed some. */
   const lists = new Map<RunHarness, RunModel[]>();
-  /** Bumped by every load and change of agent. */
-  let sequence = 0;
+  /** Every load and change of agent asks anew. */
+  const answers = latestAnswer();
   /** A list that came while the user was in the model choice. */
   let later: RunModel[] | undefined;
   /** A model set in code, kept as a choice even if the agent lists no such model. */
@@ -98,12 +99,12 @@ export function createAgentChoice(
 
   function load(): void {
     const chosen = harness();
-    const mine = ++sequence;
+    const mine = answers.ask();
     showModels(lists.get(chosen) ?? []);
     if (lists.has(chosen)) return;
     context.api.call('runs.models', { harness: chosen }).then(
       ({ models }) => {
-        if (mine !== sequence) return;
+        if (mine.stale()) return;
         if (models.length > 0) lists.set(chosen, models);
         showModels(models);
       },
@@ -160,7 +161,7 @@ export function createAgentChoice(
     load,
     rename: nameAgents,
     cancel() {
-      sequence += 1;
+      answers.drop();
     },
   };
 }

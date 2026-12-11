@@ -1,6 +1,7 @@
 import type { MailStatus } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
 import type { SettingsSection } from '../settings/settings-section.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 /** What Settings says about the mail account. */
 export function mailSummary(status: MailStatus | undefined): string {
@@ -28,21 +29,21 @@ export const mailSection: SettingsSection = {
     const summary = el('p', { className: 'settings-status' });
     const open = button('Open Mail', () => openView('mail'));
     root.append(summary, el('div', { className: 'settings-actions' }, open));
-    /** Answers to older requests are dropped (AGENTS.md: stale answers). */
-    let sequence = 0;
+    /** Answers to older requests are dropped. */
+    const statuses = latestAnswer();
 
     function load(): void {
-      const mine = ++sequence;
+      const asked = statuses.ask();
       if (!connected()) {
         summary.textContent = mailSummary(undefined);
         return;
       }
       api.call('mail.status', {}).then((status) => {
-        if (mine === sequence) summary.textContent = mailSummary(status);
+        if (!asked.stale()) summary.textContent = mailSummary(status);
       }, onError);
     }
 
     summary.textContent = mailSummary(undefined);
-    return { show: load, hide: () => void ++sequence };
+    return { show: load, hide: () => statuses.drop() };
   },
 };

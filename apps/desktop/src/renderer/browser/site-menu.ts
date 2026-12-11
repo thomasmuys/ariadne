@@ -1,5 +1,6 @@
 import { button, el } from '../dom.ts';
 import { createPopoverMenu, type PopoverMenu } from '../popover-menu.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 /** One site in a History or Bookmarks list. */
 export interface SiteRow {
@@ -79,7 +80,7 @@ export function createSiteMenu(options: SiteMenuOptions): SiteMenu {
   const foot = el('div', { className: 'browser-site-foot' });
   panel.append(heading, search, list, status, foot);
 
-  let sequence = 0;
+  const searches = latestAnswer();
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const popover = createPopoverMenu({
@@ -93,16 +94,16 @@ export function createSiteMenu(options: SiteMenuOptions): SiteMenu {
 
   function load(): void {
     clearTimeout(timer);
-    const mine = ++sequence;
+    const mine = searches.ask();
     // Closed meanwhile: a search typed just before needs no answer.
     if (panel.hidden) return;
     const query = search.value.trim();
     options.load(query).then(
       (rows) => {
-        if (mine === sequence && !panel.hidden) render(rows, query);
+        if (!mine.stale() && !panel.hidden) render(rows, query);
       },
       (error: unknown) => {
-        if (mine === sequence && !panel.hidden) options.onError(error);
+        if (!mine.stale() && !panel.hidden) options.onError(error);
       },
     );
   }

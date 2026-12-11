@@ -11,6 +11,7 @@ import {
 } from './history.ts';
 import { createViewHead } from './view-head.ts';
 import { el } from './dom.ts';
+import { latestAnswer } from './latest-answer.ts';
 
 /** The page the history is for, as the renderer has it open. */
 export interface HistoryPage {
@@ -124,10 +125,10 @@ export function createHistoryView({
   let selectedDoc: Y.Doc | undefined;
   let mode: Mode = 'preview';
   let unmount: (() => void) | undefined;
-  /** Bumped by every list load, so a slower earlier list gives way. */
-  let listSequence = 0;
-  /** Bumped by every choice, so a slower earlier version gives way. */
-  let chooseSequence = 0;
+  /** Every list load asks anew, so a slower earlier list gives way. */
+  const lists = latestAnswer();
+  /** Every choice asks anew, so a slower earlier version gives way. */
+  const choices = latestAnswer();
   let restoring = false;
   /** False until the first list arrives, so "no versions" doesn't flash. */
   let loaded = false;
@@ -259,7 +260,7 @@ export function createHistoryView({
   async function choose(version: PageVersion): Promise<void> {
     const id = pageId;
     if (!id) return;
-    const mine = ++chooseSequence;
+    const mine = choices.ask();
     forget();
     selected = version;
     renderList();
@@ -273,11 +274,11 @@ export function createHistoryView({
         versionId: version.id,
       }));
     } catch (error) {
-      if (mine === chooseSequence) clearBody();
+      if (!mine.stale()) clearBody();
       onError(error);
       return;
     }
-    if (mine !== chooseSequence || pageId !== id || !visible()) return;
+    if (mine.stale() || pageId !== id || !visible()) return;
     const doc = new Y.Doc();
     Y.applyUpdate(doc, fromBase64(state));
     selectedDoc = doc;
@@ -287,9 +288,9 @@ export function createHistoryView({
   async function load(): Promise<void> {
     const id = pageId;
     if (!id) return;
-    const mine = ++listSequence;
+    const mine = lists.ask();
     const listed = await api.call('pages.history', { id });
-    if (mine !== listSequence || pageId !== id) return;
+    if (mine.stale() || pageId !== id) return;
     versions = listed;
     loaded = true;
     const keep = versions.find((v) => v.id === selected?.id);
@@ -313,8 +314,8 @@ export function createHistoryView({
     // Focus would fall to the page body; the caller puts it back.
     const hadFocus = root.contains(document.activeElement);
     root.hidden = true;
-    listSequence++;
-    chooseSequence++;
+    lists.drop();
+    choices.drop();
     forget();
     versions = [];
     pageId = undefined;

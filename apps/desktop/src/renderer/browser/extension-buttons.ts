@@ -8,6 +8,7 @@ import {
 } from '../../browser-tabs/extensions.ts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { newerState } from './tab-display.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 export interface ExtensionButtonsOptions {
   /** The group at the right of the address bar the buttons go in. */
@@ -65,7 +66,7 @@ export function createExtensionButtons(
   /** The profile whose buttons are followed, and how to stop. */
   let watched: { profile: string; stop: () => void } | undefined;
   /** Each load of the buttons; an older answer is dropped. */
-  let loads = 0;
+  const loads = latestAnswer();
   let latest: unknown;
   let lastTab: BrowserTab | undefined;
 
@@ -88,19 +89,19 @@ export function createExtensionButtons(
 
   function reload(): void {
     const profile = watched?.profile;
-    const load = ++loads;
+    const asked = loads.ask();
     if (profile === undefined) {
       draw();
       return;
     }
     api.getExtensionButtons(profile).then(
       (state) => {
-        if (load !== loads) return;
+        if (asked.stale()) return;
         latest = state;
         draw();
       },
       (error: unknown) => {
-        if (load === loads) onError(error);
+        if (!asked.stale()) onError(error);
       },
     );
   }

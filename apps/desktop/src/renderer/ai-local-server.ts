@@ -2,6 +2,7 @@ import { LocalServerUrl, type LocalServer } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import { el } from './dom.ts';
 import { errorText } from './error-text.ts';
+import { latestAnswer } from './latest-answer.ts';
 
 export interface LocalServerFormOptions {
   api: Pick<AriadneBridge, 'call'>;
@@ -21,10 +22,10 @@ export function createLocalServerForm({
   const { input, save, cancel, status, form, button } = formParts();
 
   let server: LocalServer | undefined;
-  /** The request of a save the user started, while it is on its way. */
-  let saving = 0;
-  /** Counts requests, so only the newest answer is shown. */
-  let asked = 0;
+  /** Whether a save the user started is on its way. */
+  let saving = false;
+  /** Only the newest answer is shown. */
+  const answers = latestAnswer();
   let shown = false;
   let forceForm = false;
   /** The user changed the address and has not saved it yet. */
@@ -39,25 +40,25 @@ export function createLocalServerForm({
     byUser = false,
   ): Promise<void> {
     // A background check must not drop a save the user started.
-    if (!byUser && saving !== 0) return;
-    const mine = ++asked;
+    if (!byUser && saving) return;
+    const asked = answers.ask();
     if (byUser) {
-      saving = mine;
+      saving = true;
       render();
     }
     let failure: string | undefined;
     try {
       const answer = await work();
-      if (mine !== asked) return;
+      if (asked.stale()) return;
       server = answer;
       if (!edited) input.value = answer.url;
       if (byUser && answer.error === null && answer.models.length > 0)
         forceForm = false;
     } catch (error) {
-      if (mine !== asked) return;
+      if (asked.stale()) return;
       failure = errorText(error);
     }
-    saving = 0;
+    saving = false;
     render();
     if (failure === undefined) {
       onChange();
@@ -69,7 +70,7 @@ export function createLocalServerForm({
 
   /** Shows the form while the server has no models, or when asked to. */
   function render(): void {
-    const checking = saving !== 0;
+    const checking = saving;
     const ready = server?.error === null && server.models.length > 0;
     form.hidden = !shown || (ready && !forceForm && !edited);
     button.hidden = !shown || !form.hidden;
@@ -85,7 +86,7 @@ export function createLocalServerForm({
   });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    if (saving !== 0) return;
+    if (saving) return;
     const parsed = LocalServerUrl.safeParse(input.value);
     if (!parsed.success) {
       status.textContent =

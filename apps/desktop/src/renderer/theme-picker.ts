@@ -5,6 +5,7 @@ import { el } from './dom.ts';
 import { labelled } from './picker/choices.ts';
 import { createPicker } from './picker/picker.ts';
 import type { SettingsSection } from './settings/settings-section.ts';
+import { latestAnswer } from './latest-answer.ts';
 
 type ThemeApi = Pick<AriadneBridge, 'getTheme' | 'onTheme' | 'setTheme'>;
 
@@ -42,7 +43,7 @@ export function createThemePicker(
   root.replaceChildren(label, select);
 
   /** Answers to older requests must not undo a newer choice. */
-  let sequence = 0;
+  const answers = latestAnswer();
 
   /** A choice from elsewhere that arrived while the menu had focus. */
   let held: ThemeSource | undefined;
@@ -64,15 +65,14 @@ export function createThemePicker(
   function choose(theme: ThemeSource): void {
     select.value = theme;
     held = undefined;
-    sequence += 1;
-    const sent = sequence;
+    const sent = answers.ask();
     api.setTheme(theme).catch(() => {
-      if (sent !== sequence) return;
+      if (sent.stale()) return;
       // Ask again so the menu shows what is really in force.
       void api
         .getTheme()
         .then((current) => {
-          if (sent === sequence) select.value = current;
+          if (!sent.stale()) select.value = current;
         })
         .catch(() => undefined);
     });
@@ -90,15 +90,15 @@ export function createThemePicker(
   );
 
   api.onTheme((theme) => {
-    sequence += 1;
+    answers.drop();
     show(theme);
   });
 
-  const asked = ++sequence;
+  const asked = answers.ask();
   void api
     .getTheme()
     .then((theme) => {
-      if (asked === sequence) show(theme);
+      if (!asked.stale()) show(theme);
     })
     .catch(() => undefined);
 }

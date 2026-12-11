@@ -42,6 +42,7 @@ import { createViewHead, createViewToolbar } from './view-head.ts';
 import { el, isTextField } from './dom.ts';
 import { everyMidnight } from './midnight.ts';
 import { createDeleteUndo, type TaskTrashOptions } from './task-delete-undo.ts';
+import { latestAnswer, type Asked } from './latest-answer.ts';
 
 export interface TasksViewOptions {
   root: HTMLElement;
@@ -122,11 +123,11 @@ export function createTasksView({
   today = () => localDay(),
   projects = () => [],
 }: TasksViewOptions): TasksView {
-  /** Counts lists asked for, so an older answer never replaces a newer one. */
-  let requested = 0;
+  /** Only the newest list asked for is shown. */
+  const lists = latestAnswer();
   /** A redraw asked for while held; it waits so nothing moves under the user. */
   let renderLater = false;
-  let shows = 0; // Counts shows: a slower earlier one gives way.
+  const shows = latestAnswer(); // A slower earlier show gives way.
   /**
    * A button is pressed and not released yet. A redraw then would replace
    * the element under the pointer and lose the click, for example when
@@ -156,7 +157,7 @@ export function createTasksView({
     table: storedTable(storage),
     savedView: undefined,
     openId: undefined,
-    changes: 0,
+    changes: latestAnswer(),
     typing: new Map(),
     pinned: new Set(),
     selected: new Set(),
@@ -331,14 +332,14 @@ export function createTasksView({
   const taskChanges = followTasks(context, () => movesInFlight > 0);
 
   async function refresh(): Promise<void> {
-    const ticket = ++requested;
+    const asked = lists.ask();
     let listed: Task[];
     let listedLabels: typeof context.labels;
     let listedSprints: typeof context.sprints;
     let listedFields: typeof context.fields;
-    let before: number;
+    let before: Asked;
     do {
-      before = context.changes;
+      before = context.changes.last();
       [listed, listedLabels, listedSprints, listedFields] = await Promise.all([
         taskChanges.load(() => api.call('tasks.list')),
         api.call('taskLabels.list'),
@@ -346,8 +347,8 @@ export function createTasksView({
         api.call('customFields.list'),
       ]);
       // A change of ours landed while the list was on its way: it may be stale.
-    } while (before !== context.changes && ticket === requested);
-    if (ticket !== requested) return;
+    } while (before.stale() && !asked.stale());
+    if (asked.stale()) return;
     context.tasks = listed;
     context.labels = listedLabels;
     context.sprints = listedSprints;
@@ -387,7 +388,7 @@ export function createTasksView({
 
   /** Applies tasks the host returned after a change, and adds copies it made. */
   function merge(changed: readonly Task[]): void {
-    context.changes += 1;
+    context.changes.drop();
     context.tasks = withChanged(context.tasks, changed);
     render();
   }
@@ -440,7 +441,7 @@ export function createTasksView({
         });
       return false;
     }
-    context.changes += 1;
+    context.changes.drop();
     context.tasks = planMoveWithSubtasks(tasks, id, status, at, subtasks);
     render();
     movesInFlight += 1;
@@ -537,7 +538,7 @@ export function createTasksView({
 
   return {
     async show(taskId, focus) {
-      const shown = ++shows;
+      const shown = shows.ask();
       board.endStrayDrag();
       calendar.endStrayDrag();
       root.hidden = false;
@@ -545,7 +546,7 @@ export function createTasksView({
       // The saved view first, so the tasks never show in another layout.
       await savedViews.load().catch(onError);
       await refresh();
-      if (shown !== shows || root.hasAttribute('hidden')) return;
+      if (shown.stale() || root.hasAttribute('hidden')) return;
       if (taskId && context.tasks.some((task) => task.id === taskId)) {
         await detail.open(taskId, focus);
       } else if (context.openId) detail.close();

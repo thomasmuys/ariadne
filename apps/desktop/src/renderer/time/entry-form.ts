@@ -5,6 +5,7 @@ import {
   newEntryInputs,
   timesFromInputs,
 } from './time-text.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 export interface EntryForm {
   readonly element: HTMLFormElement;
@@ -66,11 +67,11 @@ export function createEntryForm({
   problem.setAttribute('role', 'alert');
   form.append(saveButton, cancel, problem);
   let editing: TimeEntry | undefined;
-  /** Bumped on every open and close, so a late answer leaves a new form alone. */
-  let opened = 0;
+  /** Every open and close drops it, so a late answer leaves a new form alone. */
+  const openings = latestAnswer();
 
   function open(entry: TimeEntry | undefined): void {
-    opened += 1;
+    openings.drop();
     editing = entry;
     const values = entry ? inputsFromEntry(entry) : newEntryInputs(now());
     day.value = values.day;
@@ -85,7 +86,7 @@ export function createEntryForm({
   }
 
   function close(): void {
-    opened += 1;
+    openings.drop();
     editing = undefined;
     const hadFocus = form.contains(document.activeElement);
     form.hidden = true;
@@ -105,11 +106,11 @@ export function createEntryForm({
       problem.textContent = 'Fill in the day and times.';
       return;
     }
-    const mine = opened;
+    const mine = openings.last();
     saveButton.disabled = true;
     void save(editing?.id, times).then((why) => {
       saveButton.disabled = false;
-      if (mine !== opened) return;
+      if (mine.stale()) return;
       if (why) problem.textContent = why;
       else close();
     });

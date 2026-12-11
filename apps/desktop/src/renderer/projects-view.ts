@@ -14,6 +14,7 @@ import { projectAiField } from './project-ai-field.ts';
 import { createIdentitySuggestions } from './identities/identity-suggestions.ts';
 import { projectIdentityField } from './identities/project-identity-field.ts';
 import { createViewHead } from './view-head.ts';
+import { latestAnswer } from './latest-answer.ts';
 
 export interface ProjectsViewOptions {
   root: HTMLElement;
@@ -113,12 +114,12 @@ export function createProjectsView({
   let pressing = false;
   /** The local server's models, for the AI model field. */
   let localModels: readonly string[] = [];
-  let localAsked = 0;
+  const localLists = latestAnswer();
   async function loadLocalModels(): Promise<void> {
-    const mine = ++localAsked;
+    const asked = localLists.ask();
     try {
       const { models } = await api.call('ai.localServer');
-      if (mine !== localAsked) return;
+      if (asked.stale()) return;
       localModels = models;
       render();
     } catch {
@@ -486,7 +487,7 @@ export function createProjectsView({
       root.hidden = true;
       iconPicker.close(false);
       // Drop a model list still on its way.
-      localAsked++;
+      localLists.drop();
     },
     get visible() {
       return !root.hidden;

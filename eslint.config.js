@@ -10,6 +10,35 @@ import tseslint from 'typescript-eslint';
 // Keep in step with TEST in .dependency-cruiser.cjs.
 const TESTS = ['**/*.test.ts', '**/*test-setup.ts', '**/test-fixtures/**'];
 
+const NO_INNER_HTML = {
+  selector:
+    'AssignmentExpression[left.property.name=/^(innerHTML|outerHTML)$/]',
+  message:
+    'Build DOM with createElement and textContent; innerHTML turns text into markup.',
+};
+
+// A counter bumped by hand to drop late answers (`++sequence`,
+// `seq.list += 1`): the renderer's views share latestAnswer() for that (#802).
+// Names alone miss some (views also said `opened`, `visit`, `session`), so
+// the shape `const mine = ++anything` is refused whatever its name.
+const COUNTER =
+  '/^(seqs?|sequences?|generation|tickets?|asked|requested|requests|opened|seen|visits?|sessions?|versions?|loads|pushes|saves)$|[a-z](Seqs?|Sequences?|Generation|Tickets?|Requests)$/';
+const BUMPS = ['UpdateExpression', "AssignmentExpression[operator='+=']"];
+const NO_REQUEST_COUNTERS = [
+  'VariableDeclarator > UpdateExpression[prefix=true]',
+  "VariableDeclarator > AssignmentExpression[operator='+=']",
+  ...BUMPS.flatMap((bump) => {
+    const target = bump.startsWith('Update') ? 'argument' : 'left';
+    return ['', '.property', '.object'].map(
+      (part) => `${bump}[${target}${part}.name=${COUNTER}]`,
+    );
+  }),
+].map((selector) => ({
+  selector,
+  message:
+    'Count requests with latestAnswer() from renderer/latest-answer.ts, not by hand.',
+}));
+
 export default tseslint.config(
   {
     ignores: [
@@ -52,15 +81,7 @@ export default tseslint.config(
     },
     rules: {
       eqeqeq: ['error', 'smart'],
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector:
-            'AssignmentExpression[left.property.name=/^(innerHTML|outerHTML)$/]',
-          message:
-            'Build DOM with createElement and textContent; innerHTML turns text into markup.',
-        },
-      ],
+      'no-restricted-syntax': ['error', NO_INNER_HTML],
       '@typescript-eslint/switch-exhaustiveness-check': [
         'error',
         { considerDefaultExhaustiveForUnions: true },
@@ -99,6 +120,12 @@ export default tseslint.config(
     // DOM and Tiptap APIs pass methods around that are bound already.
     files: ['apps/desktop/src/renderer/**/*.ts', 'packages/editor/src/**/*.ts'],
     rules: { '@typescript-eslint/unbound-method': 'off' },
+  },
+  {
+    files: ['apps/desktop/src/renderer/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', NO_INNER_HTML, ...NO_REQUEST_COUNTERS],
+    },
   },
   {
     // Tests read best as long, flat scenarios; keep their budgets looser.

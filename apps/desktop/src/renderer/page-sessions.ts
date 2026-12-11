@@ -95,14 +95,14 @@ export function createPageSessions(
   }
 
   async function openPageNow(id: string): Promise<void> {
-    const sequence = ++shell.openSequence;
+    const asked = shell.opens.ask();
     await closePage();
     // Edits the host hasn't taken yet stay in memory: reopen that copy.
     const kept = [...shell.unsaved].find((s) => s.id === id);
     let doc: Y.Doc;
     let batcher: UpdateBatcher;
     if (kept) {
-      if (sequence !== shell.openSequence || shell.current) return;
+      if (asked.stale() || shell.current) return;
       shell.unsaved.delete(kept);
       ({ doc, batcher } = kept);
     } else {
@@ -117,7 +117,7 @@ export function createPageSessions(
         if (loading === waiting) loading = undefined;
       }
       // Another open started while this one waited: let it win.
-      if (sequence !== shell.openSequence || shell.current) {
+      if (asked.stale() || shell.current) {
         updateWatch();
         return;
       }
@@ -237,7 +237,7 @@ export function createPageSessions(
     const renames = [...pendingRenames];
     const work: Promise<unknown>[] = renames.map(async ([id, title]) => {
       await api.call('pages.rename', { id, title });
-      shell.renameCount += 1;
+      shell.renames.drop();
       onTitleStored();
       // Keep a newer title typed while this one was on its way.
       if (pendingRenames.get(id) === title) pendingRenames.delete(id);

@@ -6,6 +6,7 @@ import { createPicker } from '../../picker/picker.ts';
 import { suggestedName } from '../state/saved-prompts.ts';
 import type { RunsContext } from './context.ts';
 import { field } from './project-choice.ts';
+import { latestAnswer } from '../../latest-answer.ts';
 
 export interface SavePromptDialog {
   readonly element: HTMLElement;
@@ -29,12 +30,12 @@ export function createSavePromptDialog(
   const element = modalDialog(parts.title.id, form);
   let text = '';
   let opener: HTMLElement | undefined;
-  /** Bumped by each open and close, so a late answer is dropped. */
-  let opened = 0;
+  /** Each open and close drops it, so a late answer is ignored. */
+  const openings = latestAnswer();
   let saving = false;
 
   function close(): void {
-    opened += 1;
+    openings.drop();
     if (element.hidden) return;
     element.hidden = true;
     setOthersInert(element, false);
@@ -53,7 +54,7 @@ export function createSavePromptDialog(
       problem.textContent = 'Ariadne is not connected. Try again in a moment.';
       return;
     }
-    const mine = opened;
+    const mine = openings.last();
     saving = true;
     saveButton.disabled = true;
     try {
@@ -62,11 +63,11 @@ export function createSavePromptDialog(
         prompt: text,
         projectId: scope.value || null,
       });
-      if (mine !== opened) return;
+      if (mine.stale()) return;
       close();
       context.onNotice(`Saved the prompt ${saved.name}.`);
     } catch (error) {
-      if (mine === opened) problem.textContent = errorText(error);
+      if (!mine.stale()) problem.textContent = errorText(error);
     } finally {
       saving = false;
       saveButton.disabled = false;
@@ -90,7 +91,7 @@ export function createSavePromptDialog(
   return {
     element,
     open(next, projectId, from) {
-      opened += 1;
+      openings.drop();
       text = next;
       opener = from;
       const project = context.projects().find((p) => p.id === projectId);

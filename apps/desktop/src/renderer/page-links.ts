@@ -20,6 +20,7 @@ import { openLinksOnClick } from './link-clicks.ts';
 import { $, type Shell } from './shell.ts';
 import { el } from './dom.ts';
 import { prependIcon } from './page-icons/icon-label.ts';
+import { latestAnswer } from './latest-answer.ts';
 
 export interface PageLinks {
   /** What the page editor needs for links, link cards and web embeds. */
@@ -108,10 +109,10 @@ export function createPageLinks(
     insertChip(editor, linkRange(editor, query), choice, page);
   }
 
-  let backlinksSequence = 0;
+  const backlinkLists = latestAnswer();
 
   async function loadBacklinks(): Promise<void> {
-    const sequence = ++backlinksSequence;
+    const asked = backlinkLists.ask();
     const id = shell.current?.id;
     if (!id) return showBacklinks([]);
     // Offline: keep what is shown; reconnecting refreshes it.
@@ -123,7 +124,7 @@ export function createPageLinks(
       // Deleted meanwhile, or the host went away: keep what is shown.
       return;
     }
-    if (sequence !== backlinksSequence || shell.current?.id !== id) return;
+    if (asked.stale() || shell.current?.id !== id) return;
     showBacklinks(backlinks);
   }
 
