@@ -13,6 +13,7 @@ import { IndexedFolder, rmQuietly } from './indexed-folder.ts';
 import { findLines } from './lines.ts';
 import type { TextSearchResult, WorkerSettings } from './protocol.ts';
 import { readText } from './read-text.ts';
+import { watchNatively, type WatchFolder } from './watcher.ts';
 
 /** Most candidate files one search reads from disk, per folder. */
 const MAX_CANDIDATES = 500;
@@ -38,6 +39,7 @@ export function indexFileName(folder: string): string {
 export class FolderIndexes {
   readonly #settings: WorkerSettings;
   readonly #now: () => number;
+  readonly #watch: WatchFolder | undefined;
   readonly #folders = new Map<string, IndexedFolder>();
   /** Checks wait for each other here. */
   #turn: Promise<void> = Promise.resolve();
@@ -47,9 +49,13 @@ export class FolderIndexes {
   readonly #queued = new Set<IndexedFolder>();
   #closed = false;
 
-  constructor(settings: WorkerSettings, now: () => number = Date.now) {
+  constructor(
+    settings: WorkerSettings,
+    options: { now?: () => number; watch?: WatchFolder } = {},
+  ) {
     this.#settings = settings;
-    this.#now = now;
+    this.#now = options.now ?? Date.now;
+    this.#watch = settings.watch ? (options.watch ?? watchNatively) : undefined;
   }
 
   /** Starts reading new folders and deletes the indexes of unlinked ones. */
@@ -77,6 +83,12 @@ export class FolderIndexes {
           : ':memory:',
         pauseMs: this.#settings.pauseMs,
         now: this.#now,
+        watch: this.#watch,
+        quietMs: this.#settings.quietMs,
+        freshMs: this.#settings.freshMs,
+        requestCheck: () => {
+          this.#check(indexed);
+        },
       });
       this.#folders.set(folder, indexed);
       this.#check(indexed);
@@ -147,9 +159,9 @@ export class FolderIndexes {
   }
 
   /**
-   * Lines inside the files of `folders` that hold `query`. Folders whose
-   * last check is older than `freshMs` are checked again meanwhile; the
-   * answer never waits for that, and every line is read from disk now, so
+   * Lines inside the files of `folders` that hold `query`. Folders not
+   * watched whose last check is older than `freshMs` are checked again
+   * meanwhile; the answer never waits for that, and every line is read from disk now, so
    * a stale index can only cost a hit, never show one the file lost.
    */
   async search(
@@ -162,7 +174,10 @@ export class FolderIndexes {
       return found ? [found] : [];
     });
     for (const each of indexed) {
-      if (this.#now() - each.checkedAt >= this.#settings.freshMs)
+      if (
+        !each.watching &&
+        this.#now() - each.checkedAt >= this.#settings.freshMs
+      )
         this.#check(each);
     }
     const states = folders.map((folder) => this.#stateOf(folder));

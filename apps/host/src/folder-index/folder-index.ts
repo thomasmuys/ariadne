@@ -12,6 +12,15 @@ export type { TextSearchResult } from './worker/protocol.ts';
 
 /** How long a folder's last check serves searches before another runs. */
 export const FOLDER_FRESH_MS = 30_000;
+/** How long changes on disk must stop before the worker reads them. */
+const QUIET_MS = 300;
+/**
+ * Whether Node watches a whole folder natively. On Linux its recursive
+ * watch adds a watch per folder, too many for a large one, so folders
+ * there are checked again on search instead.
+ */
+const WATCHES_NATIVELY =
+  process.platform === 'win32' || process.platform === 'darwin';
 /** The worker's rest after every few files read. */
 const PAUSE_MS = 20;
 /** Longest the host waits for the worker to answer. */
@@ -44,6 +53,9 @@ export interface FolderIndexOptions {
   folder: string | undefined;
   freshMs?: number;
   pauseMs?: number;
+  /** Watch folders for changes; on by default where Node does it natively. */
+  watch?: boolean;
+  quietMs?: number;
 }
 
 /**
@@ -65,6 +77,8 @@ export class FolderIndex {
       folder: options.folder,
       freshMs: options.freshMs ?? FOLDER_FRESH_MS,
       pauseMs: options.pauseMs ?? PAUSE_MS,
+      watch: options.watch ?? WATCHES_NATIVELY,
+      quietMs: options.quietMs ?? QUIET_MS,
     };
   }
 

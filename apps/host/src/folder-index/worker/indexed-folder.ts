@@ -3,13 +3,17 @@ import { rmSync } from 'node:fs';
 import { lstat, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { GeneratedFolders } from '../../project-files/generated.ts';
 import { locateInside, timed } from '../../project-files/inside.ts';
 import { filesOf } from '../../project-files/search.ts';
 import { IndexFile, type KnownFile } from './index-file.ts';
 import { readText } from './read-text.ts';
+import { ChangeWatch, type ChangeBatch, type WatchFolder } from './watcher.ts';
 
 /** Files read between two rests. */
 const PAUSE_EVERY = 50;
+/** Longest a change waits for a burst to end before it is read. */
+const MAX_BATCH_WAIT_MS = 2000;
 
 /** Where a folder's index lives, and how its reads are paced. */
 export interface IndexedFolderOptions {
@@ -19,6 +23,14 @@ export interface IndexedFolderOptions {
   file: string;
   pauseMs: number;
   now: () => number;
+  /** How changes are watched; none checks the folder on search instead. */
+  watch: WatchFolder | undefined;
+  /** How long changes must stop before they are read. */
+  quietMs: number;
+  /** Shortest time between two whole checks a watch asks for. */
+  freshMs: number;
+  /** Queues a whole check of this folder behind the other folders' reads. */
+  requestCheck: () => void;
 }
 
 const yieldTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -27,7 +39,9 @@ const yieldTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
  * One linked folder's index in the worker: brought up to date by `check`,
  * which reads only files whose size or modified time changed, and searched
  * by `candidates`. A read that stopped part way carries on at the next
- * check, since every file is kept as soon as it is read.
+ * check, since every file is kept as soon as it is read. Where changes are
+ * watched, a changed file is read again on its own; a new file or folder
+ * asks for a whole check, at most once every `freshMs`.
  */
 export class IndexedFolder {
   readonly folder: string;
@@ -37,7 +51,15 @@ export class IndexedFolder {
   #real: string | undefined;
   #progress: { read: number; total: number } = { read: 0, total: 0 };
   #failed: string | undefined;
-  #running: Promise<void> | undefined;
+  /** Checks and batches of changes run one after another on this chain. */
+  #busy: Promise<void> = Promise.resolve();
+  /** The whole check waiting or running, which a new one joins. */
+  #checking: Promise<void> | undefined;
+  readonly #changes: ChangeWatch | undefined;
+  /** Generated folders, from the markers the last listing held. */
+  #generated = new GeneratedFolders();
+  /** A whole check a watch asked for, waiting for `freshMs` to pass. */
+  #checkLater: NodeJS.Timeout | undefined;
   #closed = false;
   /** When the last check started; 0 before the first. */
   checkedAt = 0;
@@ -45,6 +67,32 @@ export class IndexedFolder {
   constructor(options: IndexedFolderOptions) {
     this.folder = options.folder;
     this.#options = options;
+    const { watch, quietMs } = options;
+    this.#changes = watch
+      ? new ChangeWatch({
+          watch,
+          quietMs,
+          maxWaitMs: Math.max(quietMs, MAX_BATCH_WAIT_MS),
+          ignored: (within) =>
+            this.#generated.isGenerated(within) ||
+            this.#generated.holds(within),
+          onBatch: (batch) => {
+            void this.#after(() => this.#apply(batch));
+          },
+        })
+      : undefined;
+  }
+
+  /** Whether changes on disk reach the index as they happen. */
+  get watching(): boolean {
+    return this.#changes?.watching ?? false;
+  }
+
+  /** Runs `task` after every check and batch before it. */
+  #after(task: () => Promise<void>): Promise<void> {
+    const next = this.#busy.then(task);
+    this.#busy = next.catch(() => {});
+    return next;
   }
 
   /** The index, opened at first use; a damaged file is made again. */
@@ -68,13 +116,62 @@ export class IndexedFolder {
     return { folder, state: 'reading', ...this.#progress, leftOut };
   }
 
-  /** Checks the folder, or joins the check already running. */
+  /** Checks the folder, or joins the check already waiting or running. */
   check(): Promise<void> {
     if (this.#closed) return Promise.resolve();
-    this.#running ??= this.#run().finally(() => {
-      this.#running = undefined;
+    this.#checking ??= this.#after(() => this.#run()).finally(() => {
+      this.#checking = undefined;
     });
-    return this.#running;
+    return this.#checking;
+  }
+
+  /** Reads the files a watch saw change; anything new asks for a whole check. */
+  async #apply({ paths, whole }: ChangeBatch): Promise<void> {
+    const real = this.#real;
+    if (this.#isClosed() || real === undefined) return;
+    let wholeCheck = whole;
+    try {
+      const index = this.#index();
+      for (const within of paths) {
+        if (this.#isClosed()) return;
+        const known = index.knownFile(within);
+        if (known) await this.#update(real, within, known);
+        else wholeCheck ||= await this.#isNew(real, within, index);
+      }
+    } catch (error) {
+      console.error(`[folder-index] could not read changes in ${real}`, error);
+      wholeCheck = true;
+    }
+    if (wholeCheck) this.#checkSoon();
+  }
+
+  /**
+   * Whether a path the index doesn't know needs a whole check: it is there
+   * now (a new file, or a folder moved in), or a folder that went held
+   * known files.
+   */
+  async #isNew(
+    real: string,
+    within: string,
+    index: IndexFile,
+  ): Promise<boolean> {
+    const path = join(real, ...within.split('/'));
+    const there = await timed(lstat(path), path).then(
+      () => true,
+      () => false,
+    );
+    return there || index.holdsUnder(within);
+  }
+
+  /** A whole check, once `freshMs` passed since the last one started. */
+  #checkSoon(): void {
+    if (this.#isClosed() || this.#checkLater) return;
+    const { freshMs, now, requestCheck } = this.#options;
+    const wait = Math.max(0, this.checkedAt + freshMs - now());
+    this.#checkLater = setTimeout(() => {
+      this.#checkLater = undefined;
+      if (!this.#isClosed()) requestCheck();
+    }, wait);
   }
 
   async #run(): Promise<void> {
@@ -122,11 +219,16 @@ export class IndexedFolder {
     const { folder } = this;
     const { realFolder } = await locateInside(folder, [folder]);
     this.#real = realFolder;
+    // Watched before listing, so nothing changed meanwhile is missed.
+    if (!this.#isClosed()) this.#changes?.start(realFolder);
     const listed = await filesOf(realFolder);
     // A listing that failed outright must not empty the index.
     if (listed.cut && listed.files.length === 0)
       throw new Error(`${folder} could not be listed.`);
     if (this.#isClosed()) return;
+    const generated = new GeneratedFolders();
+    for (const within of listed.files) generated.noteFile(within);
+    this.#generated = generated;
     const index = this.#index();
     const known = index.known();
     const kept = new Set(listed.files);
@@ -171,7 +273,10 @@ export class IndexedFolder {
    */
   async close({ deleteFile }: { deleteFile: boolean }): Promise<void> {
     this.#closed = true;
-    await this.#running;
+    this.#changes?.close();
+    clearTimeout(this.#checkLater);
+    this.#checkLater = undefined;
+    await this.#busy;
     this.#file?.close();
     this.#file = undefined;
     if (deleteFile)
