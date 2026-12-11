@@ -49,3 +49,27 @@ export function followHost(
   }, onError);
   return { connected: () => connected };
 }
+
+/**
+ * Opens what main asks a window to show after a click on a notification (a
+ * task, a meeting). A window opened for the click hears of it before it
+ * connects to the host, so it waits until then; the last ask wins.
+ */
+export function openWhenConnected<T>(
+  api: FollowHostApi,
+  listen: (listener: (value: T) => void) => void,
+  open: (value: T) => void,
+): void {
+  let pending: { value: T } | undefined;
+  const host = followHost(api, {
+    load: () => {
+      const asked = pending;
+      pending = undefined;
+      if (asked) open(asked.value);
+    },
+  });
+  listen((value) => {
+    if (host.connected()) open(value);
+    else pending = { value };
+  });
+}

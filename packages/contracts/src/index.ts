@@ -11,6 +11,7 @@ import { BrowserEvents, BrowserMethods } from './browser.ts';
 import { BookmarkEvents, BrowserHistoryMethods } from './browser-history.ts';
 import { TopSiteEvents, TopSiteMethods } from './top-sites.ts';
 import { CalendarEvents, CalendarMethods } from './calendars.ts';
+import { MeetingAlertEvents, MeetingAlertMethods } from './meeting-alerts.ts';
 import { CaptureMethods } from './capture.ts';
 import { ClipMethods } from './clips.ts';
 import { ProjectFileMethods } from './project-files.ts';
@@ -68,6 +69,7 @@ export * from './top-sites.ts';
 export * from './browser-profile.ts';
 export * from './calendars.ts';
 export * from './calendar-calls.ts';
+export * from './meeting-alerts.ts';
 export * from './capture.ts';
 export * from './colors.ts';
 export * from './clips.ts';
@@ -322,6 +324,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   ...BackupEvents,
   ...ArtifactEvents,
   ...CalendarEvents,
+  ...MeetingAlertEvents,
   ...MailEvents,
   ...MailLaterEvents,
   ...ConnectionEvents,
@@ -384,6 +387,7 @@ export const RpcMethods = {
   ...ArtifactMethods,
   ...ImproveMethods,
   ...CalendarMethods,
+  ...MeetingAlertMethods,
   ...MailMethods,
   ...MailAttachmentMethods,
   ...MailDraftMethods,

@@ -59,6 +59,14 @@ export const calendarEvents = sqliteTable(
     organizer: text('organizer').notNull().default(''),
     /** Its Teams, Meet, Zoom or Webex link, which Join opens. */
     callUrl: text('call_url'),
+    /**
+     * The addresses of attendees who declined it, lower case, as a JSON
+     * array: a meeting the user declined gets no notification.
+     */
+    declinedBy: text('declined_by', { mode: 'json' })
+      .$type<string[]>()
+      .notNull()
+      .default([]),
   },
   (table) => [
     primaryKey({ columns: [table.calendarId, table.id] }),
@@ -83,4 +91,23 @@ export const calendarEventNotes = sqliteTable(
       .references(() => pages.id, { onDelete: 'cascade' }),
   },
   (table) => [primaryKey({ columns: [table.calendarId, table.eventId] })],
+);
+
+/**
+ * The meeting notifications already handed out, one per event occurrence
+ * and start, so each meeting notifies once, also across restarts, and once
+ * more when it moves. Rows for meetings long started are dropped.
+ */
+export const calendarAlerts = sqliteTable(
+  'calendar_alerts',
+  {
+    calendarId: text('calendar_id')
+      .notNull()
+      .references(() => calendars.id, { onDelete: 'cascade' }),
+    eventId: text('event_id').notNull(),
+    start: text('start').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.calendarId, table.eventId, table.start] }),
+  ],
 );

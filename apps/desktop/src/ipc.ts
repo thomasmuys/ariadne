@@ -14,6 +14,7 @@ import { helpApi } from './help/guide-channels.ts';
 import { projectFilesApi } from './project-files/channels.ts';
 import { hostApi } from './host-channels.ts';
 import { mailApi } from './mail/channels.ts';
+import { meetingAlertsApi } from './meeting-alerts/channels.ts';
 import { runNoticesApi } from './run-notices/channels.ts';
 import { taskRemindersApi } from './task-reminders/channels.ts';
 import { themeApi } from './theme-channels.ts';
@@ -253,6 +254,8 @@ export const RENDERER_METHODS = [
   'calendars.events',
   'calendars.event',
   'calendars.meetingNote',
+  'calendars.alertSetting',
+  'calendars.setAlertSetting',
   // `mail.connect`, `mail.unlock` and `mail.disconnect` stay in main: it
   // holds the app password (see mail/credentials.ts).
   'mail.status',
@@ -354,6 +357,7 @@ const BRIDGE_PARTS = [
   mailApi,
   runNoticesApi,
   taskRemindersApi,
+  meetingAlertsApi,
   helpApi,
   diagnosticsApi,
   appHistoryApi,

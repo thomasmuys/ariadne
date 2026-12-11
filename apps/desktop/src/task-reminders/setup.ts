@@ -1,5 +1,6 @@
 import type { HostClient } from '../host-client.ts';
 import type { Notifier } from '../notices/shown.ts';
+import { takeWhenDue } from '../notices/take-due.ts';
 import { OPEN_TASK_CHANNEL } from './channels.ts';
 import { reminderNotice } from './notice.ts';
 
@@ -18,40 +19,15 @@ export function setUpTaskReminders({
   client,
   notifier,
 }: TaskRemindersSetup): void {
-  // One take at a time; a call asked for meanwhile runs once after it.
-  let taking: Promise<void> | undefined;
-  let again = false;
-  const take = (): void => {
-    if (taking) {
-      again = true;
-      return;
-    }
-    taking = client
-      .call('tasks.takeReminders', undefined)
-      .then(
-        (tasks) => {
-          for (const task of tasks) {
-            notifier.notify(`reminder:${task.id}`, reminderNotice(task), {
-              channel: OPEN_TASK_CHANNEL,
-              id: task.id,
-            });
-          }
-        },
-        (error: unknown) =>
-          console.warn('[reminders] tasks.takeReminders failed', error),
-      )
-      .finally(() => {
-        taking = undefined;
-        if (again) {
-          again = false;
-          take();
-        }
-      });
-  };
-  client.onState((state) => {
-    if (state.status === 'connected') take();
-  });
-  client.onEvent((event) => {
-    if (event.event === 'tasks.remindersDue') take();
+  takeWhenDue({
+    client,
+    name: 'reminders',
+    dueEvent: 'tasks.remindersDue',
+    take: () => client.call('tasks.takeReminders', undefined),
+    show: (task) =>
+      notifier.notify(`reminder:${task.id}`, reminderNotice(task), {
+        channel: OPEN_TASK_CHANNEL,
+        id: task.id,
+      }),
   });
 }

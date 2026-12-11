@@ -1,6 +1,8 @@
 import type { RpcMethodName } from '@ariadne/contracts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
+import { DueClock } from '../due-clock.ts';
 import { WebFetcher } from '../web-fetch.ts';
+import { MeetingAlerts } from './alerts.ts';
 import { shiftDay } from './ics.ts';
 import { MeetingNotes } from './meeting-notes.ts';
 import { CalendarStore } from './store.ts';
@@ -15,6 +17,9 @@ const USER_AGENT = 'Mozilla/5.0 (compatible; AriadneCalendar/1.0)';
 export interface CalendarFeatureOptions {
   /** The fetcher for calendar links; tests reach a server of their own. */
   web?: Pick<WebFetcher, 'get'>;
+  now?: () => Date;
+  /** False in tests, which fetch and check for due notifications themselves. */
+  timers?: boolean;
 }
 
 /**
@@ -26,16 +31,33 @@ export function calendarFeature(
   { db, clients, workspace }: Pick<HostContext, 'db' | 'clients' | 'workspace'>,
   {
     web = new WebFetcher({ userAgent: USER_AGENT }),
+    now = () => new Date(),
+    timers = true,
   }: CalendarFeatureOptions = {},
 ): HostFeature<Extract<RpcMethodName, `calendars.${string}`>> & {
   agentTools: { calendars: CalendarStore };
+  alerts: DueClock;
 } {
   const store = new CalendarStore(db);
   const changed = () =>
     clients.broadcast({ type: 'event', event: 'calendars.changed', data: {} });
   const notes = new MeetingNotes({ db, store, ...workspace });
   const sync = new CalendarSync({ store, web, onChange: changed });
-  const stop = sync.every({ firstMs: FIRST_FETCH_MS, everyMs: FETCH_EVERY_MS });
+  const stop = timers
+    ? sync.every({ firstMs: FIRST_FETCH_MS, everyMs: FETCH_EVERY_MS })
+    : () => undefined;
+  const alerts = new MeetingAlerts(db, store);
+  const alertClock = new DueClock({
+    name: 'meeting alerts',
+    isDue: () => alerts.hasDue(now()),
+    due: () =>
+      clients.broadcast({
+        type: 'event',
+        event: 'calendars.alertsDue',
+        data: {},
+      }),
+  });
+  if (timers) alertClock.every();
   return {
     handlers: {
       'calendars.list': () => store.list(),
@@ -70,9 +92,24 @@ export function calendarFeature(
         if (opened.created) changed();
         return opened;
       },
+      'calendars.alertSetting': () => ({ minutes: alerts.minutes() }),
+      'calendars.setAlertSetting': ({ minutes }) => {
+        alerts.setMinutes(minutes);
+        // Every window's Settings, the one that changed it too.
+        clients.broadcast({
+          type: 'event',
+          event: 'calendars.alertSettingChanged',
+          data: { minutes },
+        });
+        alertClock.check();
+        return { minutes };
+      },
+      'calendars.takeAlerts': () => alerts.take(now()),
     },
     agentTools: { calendars: store },
+    alerts: alertClock,
     async close() {
+      alertClock.close();
       stop();
       await sync.close();
     },
