@@ -2,6 +2,17 @@
 
 Press **Ctrl+K**, or choose **Search** in the sidebar, from anywhere in Ariadne, including over a web page.
 
+## Before you type
+
+Search opens on two short lists, so you can often press Enter right away:
+
+- **Recent** has up to eight pages, tasks and conversations you opened lately, newest first, the same ones as Recent in the sidebar. The one you are looking at is left out, so Enter takes you back to the one before. Pages you edited lately fill the list when you haven't opened many yet.
+- **Suggested** has a few actions for where you are, with their keys: on a page, **Ask the assistant about this page** and **New task in** the chosen project; in Mail, **New mail**; in Runs, **Start an agent run**; and **Open Today** and **New page** everywhere.
+
+Use ↑ and ↓ to move and Enter to open or run. Start typing to search instead.
+
+![Search opened over a page, before anything is typed: a task and a page under Recent, then Ask the assistant about this page, New task, Open Today and New page under Suggested](/shots/search-start.png)
+
 ## Search
 
 Type words to find pages by their title and text, chat conversations by their title and what was said in them (marked **Chat**, opening in the [Assistant](/use/assistant)), and up to five tasks by their title, description or comments, open ones first and title matches before the rest; matches are highlighted. Each word you type finds words that start with it, accents or not: `plan` finds **Planning** and `cafe` finds **Café**, but `lan` finds neither. Messages in your inbox show too, marked **Mail**, found by subject, sender and the text Ariadne has read of them, and open in [Mail](/use/mail#read). Sites from the browser's bookmarks and history show too, marked **Bookmark** or **Visited**, and open in a [browser](/use/browser#bookmarks-and-history) tab. Type a task key such as `T-12` to jump straight to it. Use ↑ and ↓ to move and Enter to open. Pages and tasks of [archived projects](/start/projects#archive-a-finished-project) don't show; restore the project to find them here again.
