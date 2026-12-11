@@ -7,6 +7,7 @@ import {
 } from 'electron';
 import { join } from 'node:path';
 import { windowBackground } from './theme.ts';
+import { DEFAULT_THEME, type ThemeInput } from './theme-palette.ts';
 
 const WIDTH = 560;
 const HEIGHT = 104;
@@ -20,6 +21,8 @@ const HEIGHT = 104;
  */
 export class CaptureWindow {
   #window: BrowserWindow | null = null;
+  /** The chosen accent and contrast, for the native background. */
+  #theme: ThemeInput = DEFAULT_THEME;
 
   /** Whether `frame` is the capture window's page. */
   isFrame(frame: WebFrameMain | null): boolean {
@@ -56,14 +59,25 @@ export class CaptureWindow {
     if (window && !window.isDestroyed() && window.isVisible()) window.hide();
   }
 
-  /** Repaints the window's background after the theme changed. */
-  syncTheme(): void {
+  /**
+   * Repaints the window's background after the theme changed; `theme`
+   * replaces the accent and contrast it is worked out from.
+   */
+  syncTheme(theme: ThemeInput = this.#theme): void {
+    this.#theme = theme;
     const window = this.#window;
     if (window && !window.isDestroyed()) {
       window.setBackgroundColor(
-        windowBackground('capture', nativeTheme.shouldUseDarkColors),
+        windowBackground('capture', nativeTheme.shouldUseDarkColors, theme),
       );
     }
+  }
+
+  /** Sends a message to the window's page, if it is open. */
+  send(channel: string, payload: unknown): void {
+    const window = this.#window;
+    if (window && !window.isDestroyed())
+      window.webContents.send(channel, payload);
   }
 
   /** Closes the window for good, so the app can quit with its last window. */
@@ -91,6 +105,7 @@ export class CaptureWindow {
       backgroundColor: windowBackground(
         'capture',
         nativeTheme.shouldUseDarkColors,
+        this.#theme,
       ),
       webPreferences: {
         preload: join(import.meta.dirname, 'preload.cjs'),

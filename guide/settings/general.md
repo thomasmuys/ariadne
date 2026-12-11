@@ -4,7 +4,15 @@
 
 **Theme** picks **Light**, **Dark** or **Follow system**, which follows your operating system's light or dark mode. The whole window and the quick capture box change at once.
 
-Both themes are calm greys with a near-black accent in Light and a near-white one in Dark. The interface uses the Inter typeface, which comes with Ariadne, so it looks the same on every computer; pages keep their serif text for reading and writing.
+![Settings › Appearance with the Indigo accent](/shots/settings-appearance.png)
+
+**Accent** is the colour of links, the focus ring, the current place and the main button in each view. **Monochrome**, the default, is near-black in Light and near-white in Dark; **Indigo**, **Blue**, **Violet**, **Orange** and **Rose** colour them instead. Each accent gets a lighter or darker shade where it needs one, so its text stays readable in both themes.
+
+**Contrast** is **Standard** or **High**. High makes text, secondary text and lines stand out more from the background, which helps on a dim screen or in bright light.
+
+Accent and contrast change every open window and the quick capture box at once, and stay after you restart Ariadne. To switch from the keyboard, press Ctrl+K (Cmd+K on macOS) and type `accent` or `contrast`: **Switch accent to Indigo** and **Turn on high contrast** are there too.
+
+The greys behind everything are calm and warm in both themes. The interface uses the Inter typeface, which comes with Ariadne, so it looks the same on every computer; pages keep their serif text for reading and writing.
 
 ## Notifications
 

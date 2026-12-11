@@ -1,9 +1,13 @@
-import { app, nativeTheme } from 'electron';
+import { app, ipcMain, nativeTheme } from 'electron';
 import { join } from 'node:path';
 import type { AppWindows } from './app-windows.ts';
 import type { CaptureWindow } from './capture-window.ts';
+import { isAppearance, themeInputOf } from './appearance.ts';
 import {
+  APPEARANCE_CHANNEL,
+  GET_APPEARANCE_CHANNEL,
   GET_THEME_CHANNEL,
+  SET_APPEARANCE_CHANNEL,
   SET_THEME_CHANNEL,
   THEME_CHANNEL,
 } from './theme-channels.ts';
@@ -11,10 +15,13 @@ import { isThemeSource } from './theme.ts';
 import { ThemeStore } from './theme-store.ts';
 
 /**
- * Light, Dark or Follow system. `nativeTheme.themeSource` switches every
- * window's `prefers-color-scheme`, which theme.css follows, so windows need
- * no code to repaint; only their native background is set here. Call before
- * the first window, so it opens in the chosen theme.
+ * Light, Dark or Follow system, and the accent and contrast.
+ * `nativeTheme.themeSource` switches every window's `prefers-color-scheme`,
+ * which theme.css follows, so windows need no code to repaint for it. The
+ * accent and contrast go to every window, the quick capture one too, which
+ * paint the generated colours over theme.css's (`theme-colours.ts`). Native
+ * backgrounds are set here. Call before the first window, so it opens in the
+ * chosen theme.
  */
 export function setUpTheme({
   windows,
@@ -25,6 +32,9 @@ export function setUpTheme({
 }): void {
   const store = new ThemeStore(join(app.getPath('userData'), 'theme.json'));
   nativeTheme.themeSource = store.get();
+  let appearance = store.appearance();
+  windows.syncBackgrounds(themeInputOf(appearance));
+  capture.syncTheme(themeInputOf(appearance));
   // Keeps native backgrounds in step when the theme or the OS mode changes.
   nativeTheme.on('updated', () => {
     windows.syncBackgrounds();
@@ -43,5 +53,30 @@ export function setUpTheme({
     }
     // Other windows show the choice too.
     windows.send(THEME_CHANNEL, theme);
+  });
+
+  // The quick capture window paints the accent too, so it may ask.
+  ipcMain.handle(GET_APPEARANCE_CHANNEL, (event) => {
+    if (
+      !windows.isOwnFrame(event.senderFrame) &&
+      !capture.isFrame(event.senderFrame)
+    )
+      throw new Error('Not allowed');
+    return appearance;
+  });
+  windows.handle(SET_APPEARANCE_CHANNEL, (_event, chosen) => {
+    if (!isAppearance(chosen)) throw new Error('Not an appearance');
+    appearance = { accent: chosen.accent, contrast: chosen.contrast };
+    windows.syncBackgrounds(themeInputOf(appearance));
+    capture.syncTheme(themeInputOf(appearance));
+    // Like the theme, kept in the windows even if saving fails.
+    try {
+      store.setAppearance(appearance);
+    } catch (error) {
+      console.warn('[theme] could not save the appearance', error);
+    }
+    // Every window, the one that chose included: they all paint from this.
+    windows.send(APPEARANCE_CHANNEL, appearance);
+    capture.send(APPEARANCE_CHANNEL, appearance);
   });
 }

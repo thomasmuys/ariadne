@@ -6,6 +6,8 @@ import { labelled } from './picker/choices.ts';
 import { createPicker } from './picker/picker.ts';
 import type { SettingsSection } from './settings/settings-section.ts';
 import { latestAnswer } from './latest-answer.ts';
+import { createColourChoices } from './appearance/colour-choices.ts';
+import { followThemeColours } from './appearance/theme-colours.ts';
 
 type ThemeApi = Pick<AriadneBridge, 'getTheme' | 'onTheme' | 'setTheme'>;
 
@@ -103,12 +105,16 @@ export function createThemePicker(
     .catch(() => undefined);
 }
 
-/** Settings > Appearance: the theme. */
+/**
+ * Settings > Appearance: the theme, the accent and the contrast. Mounted
+ * once as the window starts, so it also starts painting the chosen accent
+ * and contrast.
+ */
 export const appearanceSection: SettingsSection = {
   id: 'appearance',
   label: 'Appearance',
   group: 'General',
-  keywords: ['theme', 'dark', 'light'],
+  keywords: ['theme', 'dark', 'light', 'accent', 'contrast'],
   settings: [
     {
       label: 'Theme',
@@ -116,11 +122,27 @@ export const appearanceSection: SettingsSection = {
       keywords: ['colour', 'color', 'mode', 'dark mode'],
       anchor: 'theme-select',
     },
+    {
+      label: 'Accent',
+      help: 'The colour of links, focus and the main button.',
+      keywords: ['colour', 'color', 'highlight', 'indigo', 'blue', 'violet'],
+      anchor: 'accent-setting',
+    },
+    {
+      label: 'Contrast',
+      help: 'Standard or High, for text and lines that stand out more.',
+      keywords: ['high contrast', 'accessibility', 'readable', 'legible'],
+      anchor: 'contrast-setting',
+    },
   ],
   mount(root, { api, commands }) {
+    const colours = followThemeColours(api);
     const theme = document.createElement('div');
     theme.id = 'theme';
-    root.append(theme);
+    const choices = document.createElement('div');
+    choices.className = 'appearance-colours';
+    root.append(theme, choices);
     createThemePicker(theme, api, commands);
+    return createColourChoices(choices, { api, colours, commands });
   },
 };

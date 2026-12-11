@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { isThemeSource, windowBackground } from './theme.ts';
+import { titleBarOverlay, isThemeSource, windowBackground } from './theme.ts';
 import { DEFAULT_THEME, themeColours } from './theme-palette.ts';
 import { ThemeStore } from './theme-store.ts';
 
@@ -43,6 +43,53 @@ describe('ThemeStore', () => {
   it('refuses anything but a theme', () => {
     expect(() => new ThemeStore(file()).set('neon' as never)).toThrow();
   });
+
+  it('keeps the accent and contrast beside the theme', () => {
+    const path = file();
+    expect(new ThemeStore(path).appearance()).toEqual({
+      accent: 'monochrome',
+      contrast: 'standard',
+    });
+    new ThemeStore(path).set('dark');
+    new ThemeStore(path).setAppearance({ accent: 'indigo', contrast: 'high' });
+    new ThemeStore(path).set('light');
+    const store = new ThemeStore(path);
+    expect(store.get()).toBe('light');
+    expect(store.appearance()).toEqual({ accent: 'indigo', contrast: 'high' });
+  });
+
+  it('keeps fields a newer build saved, and reads past unknown values', () => {
+    const path = file();
+    new ThemeStore(path).set('dark');
+    writeFileSync(
+      path,
+      JSON.stringify({
+        theme: 'dark',
+        accent: 'lime',
+        contrast: 'high',
+        font: 'big',
+      }),
+    );
+    const store = new ThemeStore(path);
+    expect(store.appearance()).toEqual({
+      accent: 'monochrome',
+      contrast: 'high',
+    });
+    store.set('light');
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({
+      theme: 'light',
+      accent: 'lime',
+      contrast: 'high',
+      font: 'big',
+    });
+  });
+
+  it('refuses anything but an appearance', () => {
+    const store = new ThemeStore(file());
+    expect(() =>
+      store.setAppearance({ accent: 'green', contrast: 'high' } as never),
+    ).toThrow();
+  });
 });
 
 describe('isThemeSource', () => {
@@ -64,5 +111,19 @@ describe('windowBackground', () => {
     expect(windowBackground('main', true)).not.toBe(
       windowBackground('main', false),
     );
+  });
+});
+
+describe('titleBarOverlay', () => {
+  it('draws the window buttons in the chosen contrast', () => {
+    const high = { ...DEFAULT_THEME, contrast: 100 };
+    for (const dark of [false, true]) {
+      const colours = themeColours(high, dark ? 'dark' : 'light');
+      expect(titleBarOverlay(dark, high)).toMatchObject({
+        color: colours.chrome,
+        symbolColor: colours['text-2'],
+      });
+      expect(windowBackground('capture', dark, high)).toBe(colours.surface);
+    }
   });
 });
