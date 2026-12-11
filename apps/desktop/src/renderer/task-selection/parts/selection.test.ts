@@ -44,38 +44,20 @@ describe('kept', () => {
 });
 
 describe('changeOf', () => {
-  // Thursday.
-  const today = '2026-12-10';
   it('reads each picker choice as a change', () => {
-    expect(changeOf('status:doing', today)).toEqual({
+    expect(changeOf('status:doing')).toEqual({
       field: 'status',
       status: 'doing',
     });
-    expect(changeOf('priority:urgent', today)).toEqual({
+    expect(changeOf('priority:urgent')).toEqual({
       field: 'priority',
       priority: 'urgent',
     });
-    expect(changeOf('due:tomorrow', today)).toEqual({
-      field: 'dueDate',
-      dueDate: '2026-12-11',
-    });
-    expect(changeOf('due:monday', today)).toEqual({
-      field: 'dueDate',
-      dueDate: '2026-12-14',
-    });
-    expect(changeOf('due:week', today)).toEqual({
-      field: 'dueDate',
-      dueDate: '2026-12-17',
-    });
-    expect(changeOf('due:none', today)).toEqual({
-      field: 'dueDate',
-      dueDate: null,
-    });
-    expect(changeOf('project:', today)).toEqual({
+    expect(changeOf('project:')).toEqual({
       field: 'project',
       projectId: null,
     });
-    expect(changeOf('label-:l1', today)).toEqual({
+    expect(changeOf('label-:l1')).toEqual({
       field: 'label',
       labelId: 'l1',
       on: false,
@@ -87,15 +69,8 @@ describe('changeOf', () => {
     });
     expect(changeOf('today:off', today)).toMatchObject({ on: false });
     // The heading, and anything else, changes nothing.
-    expect(changeOf('', today)).toBeUndefined();
-    expect(changeOf('status:later', today)).toBeUndefined();
-  });
-
-  it('counts next Monday from a Monday as a week on', () => {
-    expect(changeOf('due:monday', '2026-12-14')).toEqual({
-      field: 'dueDate',
-      dueDate: '2026-12-21',
-    });
+    expect(changeOf('')).toBeUndefined();
+    expect(changeOf('status:later')).toBeUndefined();
   });
 
   it('gives every choice the bar offers a change', () => {
@@ -105,7 +80,7 @@ describe('changeOf', () => {
     });
     for (const list of Object.values(choices)) {
       for (const choice of list.slice(1))
-        expect(changeOf(choice.value, today)).toBeDefined();
+        expect(changeOf(choice.value)).toBeDefined();
     }
   });
 });

@@ -43,6 +43,23 @@ Every menu that picks one value, such as a task's status, a label's colour or a 
 | Enter, Space or Tab  | Pick the highlighted choice                    |
 | Esc                  | Close the menu without picking                 |
 
+## Date fields
+
+A due date, your own date fields, a sprint's days and a time entry's day open the same [date picker](/use/tasks#pick-a-due-date).
+
+| Keys                    | What it does                                          |
+| ----------------------- | ----------------------------------------------------- |
+| Enter, Space, ↑ or ↓    | Open the date picker                                  |
+| Letters or digits       | Open it with what you type, such as `fri` or `14 dec` |
+| Enter                   | Set the day the words mean                            |
+| ↓ (in the box)          | Move into the month                                   |
+| ← → ↑ ↓                 | Move a day or a week in the month                     |
+| Home, End               | Go to the start or end of the week                    |
+| Page Up, Page Down      | Go a month back or ahead (with Shift, a year)         |
+| Enter or Space on a day | Set that day                                          |
+| Esc                     | Close without a change                                |
+| Delete or Backspace     | On a closed date field, take the date off             |
+
 ## Search and commands
 
 | Keys                                                | What it does                                           |

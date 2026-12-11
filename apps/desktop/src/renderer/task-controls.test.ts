@@ -1,11 +1,23 @@
 // @vitest-environment happy-dom
 import type { Task, TaskLabel } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { DatePicker } from './date-picker/date-picker.ts';
 import type { Picker } from './picker/picker.ts';
 import { LAYOUT_KEY } from './tasks-context.ts';
 import { setup, task } from './tasks-test-setup.ts';
 
 afterEach(() => vi.useRealTimers());
+
+/** Opens `picker`, types `words` and presses Enter. */
+function pickWords(picker: DatePicker, words: string): void {
+  picker.click();
+  const input = document.querySelector<HTMLInputElement>('.date-picker-input')!;
+  input.value = words;
+  input.dispatchEvent(new Event('input'));
+  input.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+  );
+}
 
 describe('priority, due date and labels', () => {
   const TODAY = '2026-12-09';
@@ -13,7 +25,10 @@ describe('priority, due date and labels', () => {
     ...t,
     ...fields,
   });
-  const change = (element: HTMLInputElement | Picker, value: string) => {
+  const change = (
+    element: HTMLInputElement | Picker | DatePicker,
+    value: string,
+  ) => {
     element.value = value;
     element.dispatchEvent(new Event('change'));
   };
@@ -119,29 +134,16 @@ describe('priority, due date and labels', () => {
     expect(t.errors).toEqual([]);
   });
 
-  it('stores a typed due date once it is whole, and clears it', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  it('stores a due date typed in words, and clears it with Delete', async () => {
     const t = setup([task('Plan', 'todo', 0)], undefined, {
       today: () => TODAY,
     });
     await t.view.show();
-    const due = () =>
-      t.rowOf('Plan').querySelector<HTMLInputElement>('.task-due')!;
+    const due = () => t.rowOf('Plan').querySelector<DatePicker>('.task-due')!;
     due().focus();
-    // Typing the year digit by digit: each step is a valid date.
-    for (const value of [
-      '0002-12-11',
-      '0020-12-11',
-      '0202-12-11',
-      '2026-12-11',
-    ]) {
-      due().value = value;
-      due().dispatchEvent(new Event('input'));
-      due().dispatchEvent(new Event('change'));
-      await vi.advanceTimersByTimeAsync(100);
-    }
-    expect(t.calls.filter((c) => c.method === 'tasks.setFields')).toEqual([]);
-    await vi.advanceTimersByTimeAsync(800);
+    // Wednesday 9 December: "fri" is the 11th.
+    pickWords(due(), 'fri');
+    await t.settle();
     expect(t.calls.filter((c) => c.method === 'tasks.setFields')).toEqual([
       {
         method: 'tasks.setFields',
@@ -149,13 +151,13 @@ describe('priority, due date and labels', () => {
       },
     ]);
     expect(due().value).toBe('2026-12-11');
+    expect(due().textContent).toBe('Fri');
     expect(document.activeElement).toBe(due());
 
-    // Emptied and left: cleared at once.
-    due().value = '';
-    due().dispatchEvent(new Event('input'));
-    due().blur();
-    await vi.advanceTimersByTimeAsync(0);
+    due().dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }),
+    );
+    await t.settle();
     expect(t.calls.at(-1)).toMatchObject({ params: { dueDate: null } });
     expect(due().value).toBe('');
   });
@@ -185,36 +187,26 @@ describe('priority, due date and labels', () => {
     expect(fields.contains(due('Plan'))).toBe(true);
     expect(fields.querySelector('.task-status-select')).not.toBeNull();
 
-    // Typing marks it filled; Escape takes the typing back.
-    due('Plan').focus();
-    due('Plan').value = '2026-12-24';
-    due('Plan').dispatchEvent(new Event('input'));
+    // Picking a day marks it filled.
+    change(due('Plan'), '2026-12-24');
     expect(due('Plan').dataset.empty).toBe('false');
-    due('Plan').dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
-    );
-    expect(due('Plan').value).toBe('');
-    expect(due('Plan').dataset.empty).toBe('true');
     expect(t.errors).toEqual([]);
   });
 
-  it('keeps a due date being typed over a refresh from elsewhere', async () => {
+  it('keeps a picked due date over a refresh before the host answers', async () => {
     const t = setup([task('Plan', 'todo', 0)], undefined, {
       today: () => TODAY,
     });
     await t.view.show();
-    const due = () =>
-      t.rowOf('Plan').querySelector<HTMLInputElement>('.task-due')!;
-    due().focus();
-    // Picked, but not stored yet.
-    due().value = '2026-12-24';
-    due().dispatchEvent(new Event('input'));
+    const due = () => t.rowOf('Plan').querySelector<DatePicker>('.task-due')!;
+    change(due(), '2026-12-24');
     await t.view.refresh();
     expect(due().value).toBe('2026-12-24');
-    expect(document.activeElement).toBe(due());
-    due().blur();
     await t.settle();
-    expect(t.calls.at(-1)).toMatchObject({ params: { dueDate: '2026-12-24' } });
+    expect(
+      t.calls.filter((c) => c.method === 'tasks.setFields').at(-1),
+    ).toMatchObject({ params: { dueDate: '2026-12-24' } });
+    expect(due().value).toBe('2026-12-24');
   });
 
   it('puts labels on a task, makes new ones and keeps quick clicks', async () => {

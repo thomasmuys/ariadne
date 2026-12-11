@@ -69,13 +69,6 @@ export function fieldCell(
   const press = () => {
     const control = use();
     if (!(control instanceof HTMLInputElement)) control.click();
-    else if (field.type === 'date') {
-      try {
-        control.showPicker();
-      } catch {
-        // No calendar here (no user gesture): the focused field will do.
-      }
-    }
   };
   // Tabbing in, or focus put back by a redraw.
   cell.addEventListener('focus', use);

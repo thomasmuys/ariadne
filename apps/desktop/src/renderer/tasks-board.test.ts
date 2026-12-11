@@ -349,12 +349,12 @@ describe('board', () => {
       ].map((field) => [field.className, field.dataset.empty]);
     expect(empty('A')).toEqual([
       ['picker task-priority', 'true'],
-      ['task-due', 'true'],
+      ['picker date-picker task-due', 'true'],
       ['task-labels', 'true'],
     ]);
     expect(empty('B')).toEqual([
       ['picker task-priority', 'false'],
-      ['task-due', 'false'],
+      ['picker date-picker task-due', 'false'],
       ['task-labels', 'true'],
     ]);
     // Empty fields stay in the tab order, so the keyboard can reach them.

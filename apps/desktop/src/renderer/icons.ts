@@ -23,6 +23,8 @@ const PATHS = {
   /** The assistant's previous and next answer to a question. */
   chevronLeft: 'm10 4-4 4 4 4',
   chevronRight: 'm6 4 4 4-4 4',
+  /** A date picker's field (`date-picker/`). */
+  calendar: 'M2.5 3.5h11v10h-11zM2.5 6.5h11M5.5 2v3M10.5 2v3',
   /** Two arrows chasing each other: a task that repeats. */
   repeat:
     'M2.5 7.5v-1A2.5 2.5 0 0 1 5 4h8.5M11 1.5 13.5 4 11 6.5M13.5 8.5v1A2.5 2.5 0 0 1 11 12H2.5M5 14.5 2.5 12 5 9.5',

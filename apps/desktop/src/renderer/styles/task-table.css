@@ -70,8 +70,7 @@ button.task-table-sort:focus-visible {
   text-decoration: line-through;
 }
 
-.task-table .picker,
-.task-table input[type='date'] {
+.task-table .picker {
   font: inherit;
   font-size: var(--text-sm);
   color: var(--text-2);
@@ -85,9 +84,7 @@ button.task-table-sort:focus-visible {
 }
 
 .task-table tr:hover .picker,
-.task-table tr:hover input[type='date'],
-.task-table .picker:focus-visible,
-.task-table input[type='date']:focus-visible {
+.task-table .picker:focus-visible {
   border-color: var(--border);
 }
 
