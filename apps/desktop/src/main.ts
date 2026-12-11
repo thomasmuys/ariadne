@@ -9,6 +9,7 @@ import { handleFiles } from './files/handlers.ts';
 import { setUpBrowserTabs } from './browser-tabs/browser-tabs.ts';
 import { handleLaunchLinks } from './browser-tabs/outside-links.ts';
 import { setUpHistoryButtons } from './app-history/history-buttons.ts';
+import { setUpAppMenu } from './app-menu/setup.ts';
 import { CaptureWindow } from './capture-window.ts';
 import { handleDesktopActions } from './desktop-actions.ts';
 import { setUpDiagnostics } from './diagnostics/setup.ts';
@@ -65,7 +66,13 @@ function run(): void {
   const browserTabs = setUpBrowserTabs(windows, client);
   setUpHistoryButtons(windows, browserTabs.stepTab);
   const updates = setUpUpdates({ windows, client, launcher });
-  const quickCapture = setUpQuickCapture({ windows, capture });
+  /** Set once the app is ready, before the first window. */
+  let appMenu: { rebuild(): void } | undefined;
+  const quickCapture = setUpQuickCapture({
+    windows,
+    capture,
+    onShortcutChange: () => appMenu?.rebuild(),
+  });
   setUpTheme({ windows, capture });
 
   // A second launch focuses this instance instead, opening the links it
@@ -80,6 +87,11 @@ function run(): void {
     setUpSession(client);
     client.start();
     quickCapture.start();
+    appMenu = setUpAppMenu({
+      windows,
+      quickCapture: () => capture.show(),
+      captureKey: quickCapture.accelerator,
+    });
     windows.create();
     openLaunchLinks();
     app.on('activate', () => {

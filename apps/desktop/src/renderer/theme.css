@@ -52,6 +52,8 @@
   --control-height: 28px;
   --control-height-sm: 24px;
   --sidebar-width: 240px;
+  /* The slim title bar; app-windows.ts gives Windows' buttons the same height. */
+  --title-bar-height: 36px;
   /* The project rail on the window's left edge, and its square tiles. */
   --app-rail: 56px;
   --rail-tile: 36px;

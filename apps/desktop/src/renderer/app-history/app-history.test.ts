@@ -3,6 +3,28 @@ import { describe, expect, it } from 'vitest';
 import { settle, setUp } from './app-history-test-setup.ts';
 
 describe('createAppHistory', () => {
+  it('says when Back and Forward can step, and tells whoever listens', async () => {
+    const t = setUp();
+    let changes = 0;
+    t.app.onChange(() => changes++);
+    expect(t.app.canStep('back')).toBe(false);
+    t.shell.leaveForPage('a');
+    await settle();
+    t.shell.showTasks();
+    await settle();
+    expect(changes).toBeGreaterThan(0);
+    expect(t.app.canStep('back')).toBe(true);
+    expect(t.app.canStep('forward')).toBe(false);
+    const before = changes;
+    t.app.go('back');
+    await settle();
+    expect(changes).toBeGreaterThan(before);
+    expect(t.where()).toBe('page a');
+    expect(t.app.canStep('forward')).toBe(true);
+    t.shell.connected = false;
+    expect(t.app.canStep('forward')).toBe(false);
+  });
+
   it('steps back and forward through pages, tasks and views', async () => {
     const t = setUp();
     t.shell.leaveForPage('a');

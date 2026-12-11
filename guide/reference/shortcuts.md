@@ -13,8 +13,30 @@ Press **Ctrl+/** in Ariadne for the full list, which always matches your build. 
 | Ctrl+\\         | Hide or show the sidebar                                                                                                                      |
 | Alt+← →         | [Go back, go forward](/start/first-start#go-back-and-forward) between places, as the mouse's back and forward buttons do (⌘[ and ⌘] on macOS) |
 | F1              | Open [Help](/settings/ariadne#help), the guide inside the app                                                                                 |
+| Ctrl+N          | New page                                                                                                                                      |
+| Ctrl+Shift+N    | New window                                                                                                                                    |
+| Ctrl+,          | Open [Settings](/settings/general)                                                                                                            |
+| Alt or F10      | Open the [menu](/start/first-start#find-your-way-around) in the title bar                                                                     |
 | Alt+Shift+Space | Quick capture from any app (Control+Shift+Space on macOS, with ⌃; change it in [Settings](/settings/general#quick-capture))                   |
 | Esc             | Close a menu, panel or dialog                                                                                                                 |
+
+## Window
+
+These are the menu's **Edit**, **View** and **Window** keys. They work anywhere in Ariadne; in the Browser, Ctrl+R, Ctrl+W and the zoom keys act on the open tab instead.
+
+| Keys                   | What it does                         |
+| ---------------------- | ------------------------------------ |
+| Ctrl+Z, Ctrl+Y         | Undo, redo                           |
+| Ctrl+X, Ctrl+C, Ctrl+V | Cut, copy, paste                     |
+| Ctrl+A                 | Select all                           |
+| Ctrl+Plus, Ctrl+-      | Zoom in, zoom out                    |
+| Ctrl+0                 | Actual size                          |
+| F11                    | Full screen                          |
+| Ctrl+R, Ctrl+Shift+R   | Reload the window, without its cache |
+| Ctrl+Shift+I           | Developer tools                      |
+| Ctrl+M                 | Minimise the window                  |
+| Ctrl+W                 | Close the window                     |
+| Ctrl+Q                 | Quit Ariadne                         |
 
 ## Project rail
 

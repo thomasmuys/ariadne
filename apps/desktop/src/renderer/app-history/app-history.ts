@@ -25,6 +25,11 @@ export interface AppHistoryOptions {
 export interface AppHistory {
   /** The open page may have changed: notes it once the change settles. */
   track(): void;
+  /** Whether Back or Forward would show a place now. */
+  canStep(step: HistoryStep): boolean;
+  go(step: HistoryStep): void;
+  /** Calls `listener` whenever where the user is among the places changed. */
+  onChange(listener: () => void): void;
   /** The task view shows task `id` now, or the list when undefined. */
   taskShown(id: string | undefined): void;
 }
@@ -44,6 +49,8 @@ export function createAppHistory(options: AppHistoryOptions): AppHistory {
   const history = new PlaceHistory();
   let shownTask: string | undefined;
   let queued = false;
+  const listeners: (() => void)[] = [];
+  const changed = () => listeners.forEach((listener) => listener());
 
   /**
    * Where the main area is, or undefined for no place: a page opening has
@@ -75,6 +82,7 @@ export function createAppHistory(options: AppHistoryOptions): AppHistory {
       queued = false;
       const place = where();
       if (place) history.visit(place);
+      changed();
     });
   }
 
@@ -119,7 +127,11 @@ export function createAppHistory(options: AppHistoryOptions): AppHistory {
       place = history.step(step, usable);
     }
     if (place) open(place);
+    changed();
   }
+
+  const canStep = (step: HistoryStep) =>
+    shell.connected && history.canStep(step, usable);
 
   // A project's home shows the new project's once another is chosen.
   projects.onSwitch(track);
@@ -155,20 +167,23 @@ export function createAppHistory(options: AppHistoryOptions): AppHistory {
       id: 'history.back',
       title: 'Go back',
       keywords: ['previous', 'history', 'return'],
-      enabled: () => shell.connected && history.canStep('back', usable),
+      enabled: () => canStep('back'),
       run: () => go('back'),
     },
     {
       id: 'history.forward',
       title: 'Go forward',
       keywords: ['next', 'history'],
-      enabled: () => shell.connected && history.canStep('forward', usable),
+      enabled: () => canStep('forward'),
       run: () => go('forward'),
     },
   );
 
   return {
     track,
+    canStep,
+    go,
+    onChange: (listener) => listeners.push(listener),
     taskShown(id) {
       // A task that is gone shows the list instead.
       shownTask = id && usable({ kind: 'tasks', task: id }) ? id : undefined;

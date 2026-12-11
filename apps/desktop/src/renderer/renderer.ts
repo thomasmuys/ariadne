@@ -286,7 +286,7 @@ showTimerInTitle({ api });
 
 // ── Search ─────────────────────────────────────────────────────────────────
 
-createSearchPalette(shell, searchButton, {
+createSearchPalette(shell, [searchButton, rail.titleBar.search], {
   openMail: (id) => mail.open(id),
   openConversation: (id) => chat.links.chipOptions.openConversation(id),
   shortcuts: () => shortcuts,
@@ -482,6 +482,7 @@ const projects = createSidebarProjects(shell, {
   improve,
 });
 const appHistory = createAppHistory({ shell, main: mainArea, projects });
+rail.titleBar.connect({ shell, history: appHistory });
 
 // ── Views in the page's place ──────────────────────────────────────────────
 

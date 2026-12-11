@@ -1,7 +1,7 @@
 /* The project rail (docs/design.md, Project rail): square tiles on the
  * window's left edge. Home and All projects at the top, the projects in a
- * list that scrolls on its own (pinned first), then Hide sidebar, the
- * app's status icon and Settings at the bottom. */
+ * list that scrolls on its own (pinned first), then the app's status icon
+ * and Settings at the bottom. */
 
 #app-rail {
   display: flex;

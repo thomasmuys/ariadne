@@ -36,6 +36,9 @@ const PATHS = {
   sidebar: 'M2.5 3h11v10h-11zM6.5 3v10',
   /** A heartbeat line: the app's status. */
   pulse: 'M1.5 8.5h3l1.75-4.5 3.5 8 1.75-3.5h3',
+  /** The title bar's menu button and search box (#921). */
+  menu: 'M2.5 4h11M2.5 8h11M2.5 12h11',
+  search: 'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 1 0 0-9zM10.4 10.4l3.1 3.1',
   /** The selection toolbar's marks (docs/design.md, Button). */
   code: 'M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5',
   link: 'M6.75 9.25a2.5 2.5 0 0 0 3.54 0l2.47-2.47a2.5 2.5 0 0 0-3.54-3.54l-.97.97M9.25 6.75a2.5 2.5 0 0 0-3.54 0L3.24 9.22a2.5 2.5 0 0 0 3.54 3.54l.97-.97',

@@ -9,6 +9,9 @@ import {
 /** How long a window must stay put before its new state is written. */
 const SAVE_DELAY_MS = 500;
 
+/** How far down and right a new window opens from the one it came from. */
+const NEW_WINDOW_STEP = 28;
+
 const CHANGES = [
   'resize',
   'move',
@@ -44,6 +47,28 @@ export class WindowStateKeeper {
   place(): WindowState {
     return placeWindow(
       this.#store.get(),
+      screen.getAllDisplays().map((display) => display.workArea),
+      screen.getPrimaryDisplay().workArea,
+    );
+  }
+
+  /**
+   * Where a new window opens beside `window`: its size, a step down and to
+   * the right, fitted to today's screens, neither maximized nor full screen.
+   */
+  placeBeside(window: BrowserWindow): WindowState {
+    const { x, y, width, height } = this.#normalBounds(window);
+    return placeWindow(
+      {
+        bounds: {
+          x: x + NEW_WINDOW_STEP,
+          y: y + NEW_WINDOW_STEP,
+          width,
+          height,
+        },
+        maximized: false,
+        fullScreen: false,
+      },
       screen.getAllDisplays().map((display) => display.workArea),
       screen.getPrimaryDisplay().workArea,
     );
