@@ -54,8 +54,8 @@ A log of what went wrong, or was slow, in Ariadne over the last week, so you can
 - **Status**: whether the app is connected to its background service (the host), the same as the [status icon](/start/first-start#see-the-app-s-status) in the rail. If agent access could not start, for example because another program holds its port, it says so here.
 - **Build**: the build you run, and its update:
   - **Check for updates** looks now; Ariadne also checks every 30 minutes.
-  - When a newer build is available, the line under it says how large the download is, roughly how much room the installed build takes, and whether there is enough free space on your drive.
-  - **Update now** checks the free space once more, then downloads and installs the newer build and restarts. While a download runs, its progress shows here.
+  - When a newer build is available, the line under it says how large the download is, roughly how much room the installed build takes, and whether there is enough free space on your drive. Ariadne downloads only what changed since your build, usually a few MB, and the line says so, for example "2.5 MB download (only what changed)". When it can't (your build's copy of its installer is missing), it downloads the whole installer, about 150 MB.
+  - **Update now** checks the free space once more, then downloads and installs the newer build and restarts. While a download runs, its progress shows here, with how much it downloads, for example "Downloading build 437… 40% of 2.5 MB".
   - If the drive is too full, nothing downloads. The line says how much space the update needs and how much is free, for example "needs 460 MB, 180 MB free on C:". Free up some space, then choose **Check again**.
   - **Restart to update** installs a build that is already downloaded.
 - **New since build N**: while an update is available, downloading or ready, every build between the one you run and the one on offer, newest first, with what each changed. Ariadne reads this from the new build's release. Offline, it says it can't load the changes and tries again the next time you open **Updates**; the update itself works either way.
