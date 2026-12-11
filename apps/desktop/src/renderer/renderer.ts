@@ -5,7 +5,7 @@ import * as Y from 'yjs';
 import type { HostConnectionState } from '../host-client.ts';
 import type { AriadneBridge } from '../ipc.ts';
 import { openPageContext } from './ai-page-context.ts';
-import { createCommentsPanel } from './comments-panel.ts';
+import { createCommentsPanel } from './comments/comments-panel.ts';
 import { followConnectionNames } from './connection-names.ts';
 import { followIdentities } from './identities/identity-setup.ts';
 import {
