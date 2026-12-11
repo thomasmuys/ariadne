@@ -79,11 +79,22 @@ export function gitHubFolder(dataFolder: string, identityId: string): string {
 }
 
 /** Inherited variables that would win over an identity's Git settings. */
-const GIT_LEFT_OUT =
-  /^(?:GIT_CONFIG_(?:COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)|GIT_(?:AUTHOR|COMMITTER)_(?:NAME|EMAIL)|EMAIL)$/i;
+const CONFIG_LEFT_OUT = /^GIT_CONFIG_(?:COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)$/i;
+/** ...over its author's name and email, which beat `user.*`. */
+const AUTHOR_LEFT_OUT = /^(?:GIT_(?:AUTHOR|COMMITTER)_(?:NAME|EMAIL)|EMAIL)$/i;
+/** ...over its SSH key: Git reads these before `core.sshCommand`. */
+const SSH_LEFT_OUT = /^GIT_SSH(?:_COMMAND|_VARIANT)?$/i;
 /** Inherited variables that would win over an identity's `gh` folder. */
 export const GITHUB_LEFT_OUT =
   /^(?:GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_HOST|GH_CONFIG_DIR)$/i;
+
+/** Whether an inherited variable would win over what `as` sets. */
+function leftOut(key: string, as: GitAs, github: boolean): boolean {
+  if (CONFIG_LEFT_OUT.test(key)) return true;
+  if (AUTHOR_LEFT_OUT.test(key)) return as.name !== null || as.email !== null;
+  if (SSH_LEFT_OUT.test(key)) return as.sshKey !== null;
+  return github && GITHUB_LEFT_OUT.test(key);
+}
 
 /** `text` as one word for the POSIX shell Git runs commands in. */
 function shellWord(text: string, platform: NodeJS.Platform): string {
@@ -125,8 +136,7 @@ export function gitAsEnv(
   if (!github && !setsAny(as)) return {};
   const env: Env = {};
   for (const key of Object.keys(inherited))
-    if (GIT_LEFT_OUT.test(key) || (github && GITHUB_LEFT_OUT.test(key)))
-      env[key] = undefined;
+    if (leftOut(key, as, github)) env[key] = undefined;
   const config = gitConfig(as, github, gh ?? 'gh', platform);
   if (github && folder !== undefined) env['GH_CONFIG_DIR'] = folder;
   env['GIT_CONFIG_COUNT'] = String(config.length);

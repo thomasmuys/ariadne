@@ -184,7 +184,7 @@ function textField(
 function signOutButton(
   identity: Identity,
   login: string,
-  { api }: GitFieldsContext,
+  { api, fail }: GitFieldsContext,
   signIn: SignInPart,
 ): HTMLElement {
   const said = el('span', { className: 'ai-sub-copied' });
@@ -208,7 +208,11 @@ function signOutButton(
           said.textContent = '';
           signIn.signedOut();
         },
-        (error: unknown) => (said.textContent = errorText(error)),
+        (error: unknown) => {
+          said.textContent = errorText(error);
+          // Also where a redraw can't take it away.
+          fail(error);
+        },
       );
     },
   });

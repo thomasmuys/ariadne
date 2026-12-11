@@ -133,8 +133,9 @@ function mountIdentities(root: HTMLElement, context: SettingsContext) {
   };
   /** Lets go of the sign-ins of identities that were deleted. */
   const dropSignIns = (setup: IdentitySetup | undefined) => {
+    if (!setup) return;
     for (const [id, part] of signIns)
-      if (!setup?.identities.some((identity) => identity.id === id)) {
+      if (!setup.identities.some((identity) => identity.id === id)) {
         part.dispose();
         signIns.delete(id);
       }

@@ -75,8 +75,13 @@ export async function checkGitHubAccount(
     login = await gitHubLogin(cwd, as.overlay);
   } catch (error) {
     if (error instanceof GitError && error.message === MISSING.gh) throw error;
+    const said = error instanceof Error ? error.message : String(error);
+    // Signed out answers 401 or tells to log in; anything else (offline, a
+    // timeout) is said as it is, so nobody signs in again for nothing.
     throw new GitError(
-      `GitHub is not signed in as ${as.github} here. Sign in to GitHub in Settings › Identities, then try again.`,
+      /\b401\b|auth login|not logged in/i.test(said)
+        ? `GitHub is not signed in as ${as.github} here. Sign in to GitHub in Settings › Identities, then try again.`
+        : `Could not ask GitHub who is signed in, so nothing was pushed: ${said}`,
     );
   }
   if (login.toLowerCase() !== as.github.toLowerCase())

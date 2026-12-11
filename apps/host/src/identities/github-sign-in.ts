@@ -95,13 +95,39 @@ export class GitHubSignIns {
       throw new RpcError('bad_request', 'That identity was deleted');
     const folder = this.#folder(id);
     if (!(await exists(folder))) return;
-    const login = this.#options.store.resolve(id).git.github;
-    const failure = await this.#logout(folder, login);
-    if (failure && !/not logged in/i.test(failure))
+    const failure = await this.#signOutAll(
+      folder,
+      this.#options.store.resolve(id).git.github,
+    );
+    if (failure)
       throw new RpcError(
         'bad_request',
         `GitHub CLI could not sign out: ${failure}`,
       );
+  }
+
+  /**
+   * Signs out every account the folder may hold: the one `gh` is signed
+   * in as now and the identity's, which differ once the user changed the
+   * field after signing in. Answers why one failed, if one did.
+   */
+  async #signOutAll(
+    folder: string,
+    stored: string | null,
+  ): Promise<string | undefined> {
+    const active = await gitHubLogin(
+      tmpdir(),
+      gitHubOverlay(folder),
+      await this.#gh(),
+    ).catch(() => undefined);
+    const logins = [
+      ...new Set([active, stored].filter((login) => login != null)),
+    ];
+    for (const login of logins.length > 0 ? logins : [null]) {
+      const failure = await this.#logout(folder, login);
+      if (failure && !/not logged in/i.test(failure)) return failure;
+    }
+    return undefined;
   }
 
   /**
@@ -113,7 +139,7 @@ export class GitHubSignIns {
     if (this.#options.dataFolder === undefined) return;
     const folder = this.#folder(id);
     if (!(await exists(folder))) return;
-    await this.#logout(folder, login).catch(() => undefined);
+    await this.#signOutAll(folder, login).catch(() => undefined);
     await rm(folder, { recursive: true, force: true });
   }
 

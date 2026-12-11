@@ -134,7 +134,7 @@ export function findProgram(name: 'git' | 'gh'): Promise<string | undefined> {
 
 export const MISSING: Record<'git' | 'gh', string> = {
   git: 'Git is not installed on this computer.',
-  gh: 'Opening a pull request needs the GitHub CLI (`gh`). Install it and sign in with `gh auth login`, or keep the branch instead.',
+  gh: 'Opening a pull request needs the GitHub CLI (`gh`). Install it and sign in (with `gh auth login`, or from Settings › Identities for an identity with a GitHub account), or keep the branch instead.',
 };
 
 /** How long a command may take, and what is set over its environment. */

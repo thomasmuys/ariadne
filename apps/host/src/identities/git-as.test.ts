@@ -102,7 +102,27 @@ describe('gitAsEnv', () => {
       GIT_CONFIG_VALUE_0: `ssh -i 'C:/Users/Tom'\\''s/.ssh/work' -o IdentitiesOnly=yes`,
       GIT_CONFIG_COUNT: '1',
     });
-    // The default identity with only a key keeps the computer's GitHub.
+    // The default identity with only a key keeps the computer's GitHub,
+    // and the author the environment sets.
+    expect(
+      gitAsEnv(
+        { ...PERSONAL, sshKey: '/k' },
+        {
+          gitHubFolder: undefined,
+          inherited: {
+            GIT_SSH_COMMAND: 'ssh -i other',
+            GIT_AUTHOR_EMAIL: 'a@b',
+          },
+        },
+      ),
+    ).toMatchObject({ GIT_SSH_COMMAND: undefined });
+    expect(
+      'GIT_AUTHOR_EMAIL' in
+        gitAsEnv(
+          { ...PERSONAL, sshKey: '/k' },
+          { gitHubFolder: undefined, inherited: { GIT_AUTHOR_EMAIL: 'a@b' } },
+        ),
+    ).toBe(false);
     expect(env['GH_CONFIG_DIR']).toBeUndefined();
   });
 
