@@ -29,6 +29,12 @@ describe('descriptionText', () => {
     ).toBe('Bring slides');
   });
 
+  it('keeps a < that starts no tag', () => {
+    expect(descriptionText('<p>Price < 5 and 3<4</p><p>tail')).toBe(
+      'Price < 5 and 3<4\n\ntail',
+    );
+  });
+
   it('stops at an unclosed tag and caps what it keeps', () => {
     expect(htmlToText('<b>Kept</b> and <i then nothing')).toBe('Kept and ');
     expect(descriptionText('x'.repeat(MAX_EVENT_DESCRIPTION * 2))).toHaveLength(

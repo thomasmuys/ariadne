@@ -118,7 +118,7 @@ The **secret** (app password, or a Microsoft account's refresh token) never reac
 
 ## Calendars
 
-Calendars are subscriptions to ICS links. `calendars` keeps the **link** (a secret address in practice: it reads the calendar for anyone who has it), name, colour, last sync and any problem. `calendar_events` keeps each calendar's occurrences from 120 days back to 400 days ahead, replaced on every fetch, for offline use, with each one's description as plain text (HTML from the feed turned into text, capped at 8,000 characters), organiser and Teams, Meet, Zoom or Webex call link; lists of events leave the description out, and `calendars.event` reads it for one event. `calendar_event_notes` links an occurrence to its meeting note page, apart from the events so it outlives a fetch. The host fetches every calendar 15 seconds after start and every 30 minutes.
+Calendars are subscriptions to ICS links. `calendars` keeps the **link** (a secret address in practice: it reads the calendar for anyone who has it), name, colour, last sync and any problem. `calendar_events` keeps each calendar's occurrences from 120 days back to 400 days ahead, replaced on every fetch, for offline use, with each one's description as plain text (HTML from the feed turned into text, capped at 8,000 characters), organiser and Teams, Meet, Zoom or Webex call link; lists of events leave the description out, and `calendars.event` reads it for one event. Each occurrence of a series keeps its own copy, so a daily meeting with a long invite adds up to about a megabyte over the window. `calendar_event_notes` links an occurrence to its meeting note page, apart from the events so it outlives a fetch. The host fetches every calendar 15 seconds after start and every 30 minutes.
 
 ## Browser
 

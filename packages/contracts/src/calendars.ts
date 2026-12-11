@@ -3,6 +3,7 @@ import { NoParams } from './no-params.ts';
 import { LabelColor } from './colors.ts';
 import { Page, PageId } from './pages.ts';
 import { addDays } from './task-repeat.ts';
+import { MAX_CALL_URL } from './calendar-calls.ts';
 
 export const CalendarId = z.uuid();
 export type CalendarId = z.infer<typeof CalendarId>;
@@ -79,7 +80,7 @@ export const CalendarEvent = z.object({
    * Its Teams, Meet, Zoom or Webex link (`findCallLink`), which Join opens;
    * null when it has none.
    */
-  callUrl: z.string().nullable(),
+  callUrl: z.string().max(MAX_CALL_URL).nullable(),
   /** The meeting note made for it, while that page is not in the trash. */
   notePageId: PageId.nullable(),
 });
@@ -96,7 +97,7 @@ export const MAX_EVENT_DESCRIPTION = 8000;
 export const CalendarEventDetails = CalendarEvent.extend({
   description: z.string().max(MAX_EVENT_DESCRIPTION),
   /** The organiser's name, or else address; empty when the feed has none. */
-  organizer: z.string(),
+  organizer: z.string().max(200),
 });
 export type CalendarEventDetails = z.infer<typeof CalendarEventDetails>;
 

@@ -190,7 +190,11 @@ describe('event details', () => {
     expect(
       t.dialog.querySelector('.event-details-description')?.textContent,
     ).toBe('The description could not load. Try again');
+    t.button('Try again').focus();
     t.button('Try again').click();
+    expect(document.activeElement).toBe(
+      t.dialog.querySelector('.dialog-title'),
+    );
     await flush();
     expect(
       t.dialog.querySelector('.event-details-text')?.textContent,

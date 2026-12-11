@@ -26,6 +26,12 @@ describe('callServiceOf', () => {
     expect(callServiceOf('http://meet.google.com/abc-defg-hij')).toBe(null);
     expect(callServiceOf('https://meet.google.com/')).toBe(null);
     expect(callServiceOf('https://zoom.us/pricing')).toBe(null);
+    expect(callServiceOf('https://teams.microsoft.com/v2/?chat=19:abc')).toBe(
+      null,
+    );
+    expect(
+      callServiceOf('https://acme.webex.com/webappng/sites/acme/dashboard'),
+    ).toBe(null);
     expect(callServiceOf('not a link')).toBe(null);
   });
 });
@@ -54,6 +60,11 @@ describe('findCallLink', () => {
       ]),
     ).toBe('https://teams.microsoft.com/l/meetup-join/19%3a1');
     expect(findCallLink(['Lunch at noon', ''])).toBe(null);
+    expect(
+      findCallLink([
+        '<a href="https://us02web.zoom.us/j/123?uname=x&amp;pwd=abc">Join</a>',
+      ]),
+    ).toBe('https://us02web.zoom.us/j/123?uname=x&pwd=abc');
   });
 
   it('stays quick on a huge run of punctuation', () => {

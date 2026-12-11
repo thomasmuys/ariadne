@@ -42,6 +42,7 @@
   background: var(--color-fg);
 }
 
+/* The event opens its details: it reads as text, not a button. */
 button.agenda-event {
   display: flex;
   flex: 1 1 24ch;
@@ -49,6 +50,13 @@ button.agenda-event {
   gap: 0 var(--space-2);
   align-items: baseline;
   min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+  white-space: normal;
+  cursor: pointer;
 }
 
 .agenda-when {
@@ -88,17 +96,6 @@ button.agenda-event {
 .agenda-note,
 .agenda-join {
   flex: none;
-}
-
-/* The event opens its details: it reads as text, not a button. */
-button.agenda-event {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  text-align: start;
-  white-space: normal;
-  cursor: pointer;
 }
 
 button.agenda-event:hover .agenda-title {

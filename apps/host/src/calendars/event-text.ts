@@ -114,7 +114,14 @@ export function htmlToText(html: string): string {
   while (at < source.length) {
     const open = source.indexOf('<', at);
     reading.out += textOf(source.slice(at, open < 0 ? undefined : open));
-    const close = open < 0 ? -1 : source.indexOf('>', open + 1);
+    if (open < 0) break;
+    // "Price < 5": a `<` that starts no tag is text.
+    if (!/[a-z/!]/i.test(source.charAt(open + 1))) {
+      reading.out += '<';
+      at = open + 1;
+      continue;
+    }
+    const close = source.indexOf('>', open + 1);
     if (close < 0) break;
     const tag = source.slice(open + 1, close);
     at = close + 1;

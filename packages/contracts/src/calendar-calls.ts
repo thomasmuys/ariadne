@@ -16,8 +16,9 @@ const SERVICES: readonly {
     service: 'Teams',
     matches: (host, path) =>
       ((host === 'teams.microsoft.com' || host === 'teams.live.com') &&
-        /^\/(l\/meetup-join|meet|v2)\//.test(path)) ||
-      host.endsWith('.teams.microsoft.us'),
+        /^\/(l\/meetup-join|meet)\//.test(path)) ||
+      (host.endsWith('.teams.microsoft.us') &&
+        path.startsWith('/l/meetup-join/')),
   },
   {
     service: 'Meet',
@@ -36,7 +37,9 @@ const SERVICES: readonly {
   },
   {
     service: 'Webex',
-    matches: (host) => host.endsWith('.webex.com'),
+    matches: (host, path) =>
+      host.endsWith('.webex.com') &&
+      /^\/(meet|join|j\.php|[^/]+\/j\.php)\b/i.test(path),
   },
 ];
 
@@ -66,7 +69,9 @@ export function linksIn(text: string): string[] {
   for (const match of text.slice(0, MAX_SCAN).matchAll(LINK)) {
     let end = match[0].length;
     while (end > 0 && TRAILING.has(match[0].charAt(end - 1))) end -= 1;
-    if (end <= MAX_CALL_URL) links.push(match[0].slice(0, end));
+    // Out of HTML, `&amp;` between parameters is a plain `&`.
+    const link = match[0].slice(0, end).replaceAll('&amp;', '&');
+    if (link.length <= MAX_CALL_URL) links.push(link);
   }
   return links;
 }

@@ -152,6 +152,8 @@ class EventDialog implements EventDetails {
   #failed = false;
   #makingNote = false;
   #opener: HTMLElement | undefined;
+  /** Where the opener was pressed, to find it again once redrawn. */
+  #area: ParentNode = document;
   /** What the facts and description show: a redraw with nothing new keeps them. */
   #drawn: string | undefined;
   readonly #loads = latestAnswer(() => this.#isOpen());
@@ -190,6 +192,7 @@ class EventDialog implements EventDetails {
     this.#makingNote = false;
     this.#drawn = undefined;
     this.#opener = opener;
+    this.#area = document;
     this.element.hidden = false;
     setOthersInert(this.element, true);
     void this.#load();
@@ -205,6 +208,7 @@ class EventDialog implements EventDetails {
       const { eventCalendar, eventId } = pressed?.dataset ?? {};
       if (!pressed || !eventCalendar || !eventId) return;
       this.open({ calendarId: eventCalendar, id: eventId }, pressed);
+      this.#area = area;
     });
   }
 
@@ -301,7 +305,12 @@ class EventDialog implements EventDetails {
     parts.facts.replaceChildren(
       ...eventFacts(event, organizer, (url) => this.#openLink(url)),
     );
+    const hadFocus = parts.description.contains(document.activeElement);
     parts.description.replaceChildren(...this.#descriptionPart(text));
+    // Try again went with the redraw: the title holds focus meanwhile.
+    if (hadFocus && !parts.description.contains(document.activeElement)) {
+      parts.title.focus();
+    }
   }
 
   /** The description, or what stands in for it while it can't show. */
@@ -374,12 +383,16 @@ class EventDialog implements EventDetails {
     const opener = this.#opener;
     if (!refocus || !opener) return;
     const key = opener.dataset.focusKey;
+    // The event as redrawn where it was pressed, on a day that shows: a
+    // hidden view or another day may hold a button with the same key.
     const target =
       opener.isConnected || !key
         ? opener
-        : document.querySelector<HTMLElement>(
-            `[data-focus-key="${CSS.escape(key)}"]`,
-          );
+        : [
+            ...this.#area.querySelectorAll<HTMLElement>(
+              `[data-focus-key="${CSS.escape(key)}"]`,
+            ),
+          ].find((candidate) => candidate.checkVisibility());
     target?.focus();
   }
 }
