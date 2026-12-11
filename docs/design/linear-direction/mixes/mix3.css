@@ -1,0 +1,7 @@
+/* Mix 3: mix 2 with Linear's indigo as the accent instead of green */
+:root { --accent: #5e6ad2; --on-accent: #ffffff; --cell-selected: rgb(94 106 210 / 12%); }
+@media (prefers-color-scheme: dark) { :root { --accent: #8f99f3; --on-accent: #101225; --cell-selected: rgb(143 153 243 / 16%); } }
+.m-status[data-s=Done] { color: var(--accent) !important; }
+button.nav-row[aria-pressed='true'] .proto-icon { color: var(--accent); opacity: 1; }
+.saved-view[aria-selected='true'] { background: color-mix(in srgb, var(--accent) 14%, transparent) !important; }
+#app-rail [aria-current='true']::before { background: var(--accent) !important; }

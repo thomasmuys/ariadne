@@ -1,0 +1,10 @@
+/* Mix 2: + full-bleed rows and header hairlines (Linear's grid), same Refined header */
+#tasks.view { max-width: none !important; padding-left: 0 !important; padding-right: 0 !important; }
+#tasks .task-list > .view-head, #tasks .saved-views, #tasks .view-toolbar, #tasks .task-board-hint { padding-left: 28px; padding-right: 24px; }
+#tasks .new-task { margin: 12px 24px 8px 28px !important; width: calc(100% - 52px) !important; }
+#tasks .saved-views { border-bottom: 1px solid var(--border) !important; padding-bottom: 8px; margin-bottom: 0 !important; }
+#tasks .view-toolbar { padding-top: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--border); margin: 0 !important; }
+
+#tasks .task-status h2 { margin: 0 !important; border-radius: 0 !important; padding: 0 24px 0 28px !important; height: 36px; font-weight: 500 !important; }
+#tasks .task { border-radius: 0 !important; padding: 0 24px 0 28px !important; min-height: 40px; }
+#tasks .task-board { padding: 12px 24px 12px 28px; }

@@ -1,0 +1,4 @@
+/* No green: a neutral accent (Linear's monochrome) */
+:root { --accent: #2b2f33; --on-accent: #ffffff; --cell-selected: rgb(0 0 0 / 6%); --canvas: #f4f4f3; }
+@media (prefers-color-scheme: dark) { :root { --accent: #e6e7e8; --on-accent: #111213; --cell-selected: rgb(255 255 255 / 8%); --canvas: #0e0e0f; --surface: #161617; --selected: #242526; --border: #27282a; } }
+#app-rail [aria-current='true']::before { background: var(--text) !important; }
