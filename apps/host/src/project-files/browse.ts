@@ -105,12 +105,24 @@ export class ProjectFiles {
     return { folder: at.folder, ...why };
   }
 
-  /** The generated folders found in a linked folder; none while it can't be read. */
+  /**
+   * The generated folders found in a linked folder, none while it can't be
+   * read. The last listing serves whatever rules it was read under, so a
+   * change in Settings never waits for the whole folder to be read again;
+   * whether each is searched comes from the rules as they are now.
+   */
   async generatedIn(folder: string): Promise<GeneratedFolder[]> {
     try {
       const { realFolder } = await locateInside(folder, [folder]);
-      const { leftOut } = await this.#filesIn(realFolder, folder);
-      return leftOut.generated();
+      const listed = await (this.#files.get(realFolder)?.files ??
+        this.#filesIn(realFolder, folder));
+      const searched = new Set(
+        this.#rulesOf(folder).searched.map((path) => path.toLowerCase()),
+      );
+      return listed.leftOut.generated().map((found) => ({
+        ...found,
+        searched: searched.has(found.within.toLowerCase()),
+      }));
     } catch {
       // A folder that is gone lists nothing; Settings says it can't be read.
       return [];
@@ -180,7 +192,10 @@ export class ProjectFiles {
     const files = filesOf(realFolder, rules);
     this.#files.set(realFolder, { at: this.#now(), rules, files });
     // A failed read is not kept.
-    files.catch(() => this.#files.delete(realFolder));
+    files.catch(() => {
+      if (this.#files.get(realFolder)?.files === files)
+        this.#files.delete(realFolder);
+    });
     return files;
   }
 

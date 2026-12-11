@@ -45,6 +45,7 @@ export class LeftOutFolders {
   constructor(rules: SearchRules, markers = new GeneratedFolders()) {
     this.rules = rules;
     this.markers = markers;
+    // `ignore` compares ignoring case, as generated folders do, on every system.
     this.#patterns =
       rules.leftOut.length > 0 ? ignore().add([...rules.leftOut]) : undefined;
     this.#searched = new Set(rules.searched.map((path) => path.toLowerCase()));

@@ -293,6 +293,8 @@ export class IndexedFolder {
     for (const within of listed.files) {
       if (this.#isClosed()) return;
       this.#progress.read++;
+      // Rules changed during a long read: what they leave out waits for the next check.
+      if (this.#leftOut.leavesOut(within)) continue;
       if (await this.#update(realFolder, within, known.get(within))) {
         await yieldTurn();
         if (++read % PAUSE_EVERY === 0) await sleep(this.#options.pauseMs);

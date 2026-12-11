@@ -22,7 +22,7 @@ Ariadne reads the text files in your projects' linked folders, so a project's se
 - **Read again** deletes the folder's index and reads the whole folder from the start. Use it if a search misses something you know is there.
 - **Left out of search**, under each folder, lists what search leaves out of it, both when you search file names and inside files. Files left out are also taken out of the index.
   - **Generated folders** that Ariadne found for a project inside the folder, such as `Games/Ember Run/Library` for a Unity project, each with the kind of project it was found for. Tick one to search it after all; untick it to leave it out again.
-  - Your own folders and patterns, one per line, written the way a `.gitignore` file writes them: `Assets/ThirdParty/` for a folder, `*.meta` for every file ending in `.meta`. **Remove** searches it again. Type a new one in the field and choose **Leave out** (or press Enter). **Leave out of search** on a folder in a project's [Files](/start/projects#files) adds that folder here.
+  - Your own folders and patterns, one per line, written the way a `.gitignore` file writes them: `Assets/ThirdParty/` for a folder, `*.meta` for every file ending in `.meta`. Case doesn't matter, and a rule can hold at most four `*`. **Remove** searches it again. Type a new one in the field and choose **Leave out** (or press Enter). **Leave out of search** on a folder in a project's [Files](/start/projects#files) adds that folder here.
   - A folder linked to two projects leaves out the same things in both.
 
 ## Sample content

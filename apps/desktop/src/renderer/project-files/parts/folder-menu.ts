@@ -20,11 +20,17 @@ export function createFolderMenu({
   tree,
   projectId,
   onError,
-}: FolderMenuOptions): { element: HTMLElement; close(): void } {
+}: FolderMenuOptions): {
+  element: HTMLElement;
+  /** Closes the menu and drops answers to choices made in it. */
+  close(): void;
+} {
   const element = el('div', { className: 'menu file-folder-menu' });
   element.setAttribute('aria-label', 'Folder');
   /** The folder the menu was opened on. */
   let menuFor: { path: string; leftOut: boolean } | undefined;
+  /** Bumped when the view hides or shows another project: late answers are dropped. */
+  let generation = 0;
 
   const menu = createMenu<MenuChoice>({
     menu: element,
@@ -41,6 +47,7 @@ export function createFolderMenu({
     choose: () => {
       if (!menuFor) return;
       const { path, leftOut } = menuFor;
+      const mine = generation;
       // Focus goes back to the folder, which the reload keeps.
       tree.folderButton(path)?.focus();
       api
@@ -49,7 +56,9 @@ export function createFolderMenu({
           path,
           leftOut: !leftOut,
         })
-        .then(() => tree.reload(), onError);
+        .then(() => {
+          if (mine === generation) tree.reload();
+        }, onError);
     },
     // Looked up by path: a reload may have replaced the row.
     opener: () => (menuFor ? tree.folderButton(menuFor.path) : undefined),
@@ -69,5 +78,11 @@ export function createFolderMenu({
     placeMenu(element, button, event.detail === 0 ? undefined : event);
   });
 
-  return { element, close: () => menu.close(false) };
+  return {
+    element,
+    close() {
+      generation++;
+      menu.close(false);
+    },
+  };
 }

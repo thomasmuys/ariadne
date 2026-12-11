@@ -1,4 +1,4 @@
-import { leftOutRuleFor } from '@ariadne/contracts';
+import { LeftOutRule, leftOutRuleFor } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import { LeftOutFolders, withoutLeftOut } from './left-out.ts';
 
@@ -67,5 +67,20 @@ describe('leftOutRuleFor', () => {
     expect(leftOut.leavesOutFolder('Assets/#1 !ideas?')).toBe(true);
     expect(leftOut.leavesOutFolder('Assets/#1 !ideasX')).toBe(false);
     expect(leftOut.leavesOutFolder('Other/Assets/#1 !ideas?')).toBe(false);
+  });
+});
+
+describe('LeftOutRule', () => {
+  it('refuses rules with so many * that matching them could hang', () => {
+    expect(LeftOutRule.safeParse('**/Generated/**').success).toBe(true);
+    expect(LeftOutRule.safeParse('**/a/**/a/**/b').success).toBe(false);
+  });
+
+  it('matches the longest rule it takes against a deep path in a moment', () => {
+    const rule = LeftOutRule.parse('**/a/**/b');
+    const leftOut = new LeftOutFolders({ leftOut: [rule], searched: [] });
+    const started = performance.now();
+    leftOut.leavesOut(`${'a/'.repeat(120)}c.txt`);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 });

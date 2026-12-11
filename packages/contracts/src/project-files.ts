@@ -20,6 +20,8 @@ export const MIN_TEXT_QUERY = 3;
 export const MAX_LINES_PER_FILE = 5;
 /** Most folders and patterns one linked folder leaves out of search. */
 export const MAX_LEFT_OUT_RULES = 200;
+/** Most `*` in one rule (`**` counts two). */
+export const MAX_RULE_STARS = 4;
 
 /**
  * The page node of a chip that opens a file in a project's folder. It keeps
@@ -64,7 +66,13 @@ export const LeftOutRule = z
   .min(1)
   .max(300)
   .refine((rule) => !/[\r\n\0]/.test(rule), 'A rule is one line.')
-  .refine((rule) => !rule.startsWith('#'), 'A rule can’t start with #.');
+  .refine((rule) => !rule.startsWith('#'), 'A rule can’t start with #.')
+  // Each `*` becomes a regex part that backtracks: many of them can take
+  // minutes against a deep path, on the host's main thread.
+  .refine(
+    (rule) => (rule.match(/\*/g)?.length ?? 0) <= MAX_RULE_STARS,
+    `A rule can hold at most ${MAX_RULE_STARS} *.`,
+  );
 
 /**
  * The rule that leaves out one folder inside a linked folder (`within`,
