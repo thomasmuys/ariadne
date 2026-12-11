@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HostApi } from '../host-channels.ts';
-import { createStartQueue, START_WAIT_MS } from './start-queue.ts';
+import {
+  createStartQueue,
+  START_OPENED,
+  START_TIMED_OUT,
+  START_WAIT_MS,
+} from './start-queue.ts';
 
 /** A stand-in for the bridge's `call` that records what went out. */
 function fakeCall() {
@@ -98,6 +103,34 @@ describe('createStartQueue', () => {
     await settle();
     expect(sent).toEqual(['tasks.list']);
     expect(drawn).toHaveBeenCalledTimes(2);
+  });
+
+  it('counts the wait again from the start’s first call', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { sent, call } = fakeCall();
+    const start = createStartQueue(call);
+    void start.api.call('mail.list');
+    // The host took a while to start.
+    await vi.advanceTimersByTimeAsync(START_WAIT_MS - 100);
+    void start.api.call('projects.list');
+    await vi.advanceTimersByTimeAsync(START_WAIT_MS - 1);
+    expect(sent).toEqual(['projects.list']);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sent).toEqual(['projects.list', 'mail.list']);
+    vi.restoreAllMocks();
+  });
+
+  it('marks how it opened, for the benchmark', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    performance.clearMarks();
+    createStartQueue(fakeCall().call, 5).started();
+    expect(performance.getEntriesByName(START_OPENED)).toHaveLength(1);
+    expect(performance.getEntriesByName(START_TIMED_OUT)).toHaveLength(0);
+    createStartQueue(fakeCall().call, 5);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(performance.getEntriesByName(START_TIMED_OUT)).toHaveLength(1);
+    vi.restoreAllMocks();
   });
 
   it('keeps the rest of the bridge as it is', () => {

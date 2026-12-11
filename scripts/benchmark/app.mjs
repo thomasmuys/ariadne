@@ -107,17 +107,10 @@ export async function launch({ dataDir, profileDir }) {
     },
   });
   const window = await app.firstWindow();
-  // The window warns when calls held for its start waited for nothing
-  // (`renderer/start-queue.ts`): a call the start needs is held back.
-  const startWarnings = [];
-  window.on('console', (message) => {
-    if (message.text().startsWith('[start]'))
-      startWarnings.push(message.text());
-  });
   // A view that draws thousands of rows can hold the window for seconds.
   window.setDefaultTimeout(60_000);
   await window.setViewportSize({ width: 1280, height: 800 });
-  return { app, window, startWarnings };
+  return { app, window };
 }
 
 /** Longest wait for the app to save and quit. */

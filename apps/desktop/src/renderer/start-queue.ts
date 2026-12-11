@@ -17,10 +17,15 @@ export const START_METHODS: ReadonlySet<RendererMethod> = new Set([
 ]);
 
 /**
- * Longest a call waits for the start, for a window that never gets that
- * far (no host to connect to): then it goes out and fails as it would.
+ * Longest a call waits for the start, counted again from the start's first
+ * call, for a window that never gets that far (no host to connect to, a
+ * list that failed): then it goes out and fails as it would.
  */
 export const START_WAIT_MS = 5000;
+
+/** Performance marks for how the queue opened: the tree drawn, or the wait ran out. */
+export const START_OPENED = 'ariadne:start-opened';
+export const START_TIMED_OUT = 'ariadne:start-timed-out';
 
 export interface StartQueue<Bridge extends { call: Call }> {
   /** The window's bridge: the start's own calls go at once, others wait for it. */
@@ -44,20 +49,28 @@ export function createStartQueue<Bridge extends { call: Call }>(
   const { call } = bridge;
   let open = false;
   const waiting: (() => void)[] = [];
-  const timer = setTimeout(() => {
-    // No tree by now: no host, a list that failed, or a call the tree
-    // needs that START_METHODS leaves out. Say so, then let them go.
+  let timer = setTimeout(timedOut, waitMs);
+  let connected = false;
+
+  /**
+   * No tree by now: no host, a list that failed, or a call the tree needs
+   * that START_METHODS leaves out. Say so (the benchmark reads the mark),
+   * then let them go.
+   */
+  function timedOut(): void {
     if (waiting.length > 0)
       console.warn(
         `[start] ${waiting.length} host calls waited ${waitMs} ms for a start that did not finish`,
       );
+    performance.mark(START_TIMED_OUT);
     started();
-  }, waitMs);
+  }
 
   function started(): void {
     if (open) return;
     open = true;
     clearTimeout(timer);
+    performance.mark(START_OPENED);
     for (const go of waiting.splice(0)) go();
   }
 
@@ -68,8 +81,17 @@ export function createStartQueue<Bridge extends { call: Call }>(
           call(method, params),
         );
 
-  const startCall: Call = (method, params) =>
-    START_METHODS.has(method) ? call(method, params) : later(method, params);
+  const startCall: Call = (method, params) => {
+    if (!START_METHODS.has(method)) return later(method, params);
+    // The start's first call means the host answers: a slow host start
+    // (a first launch, an update) does not count against the wait.
+    if (!connected && !open) {
+      connected = true;
+      clearTimeout(timer);
+      timer = setTimeout(timedOut, waitMs);
+    }
+    return call(method, params);
+  };
   return {
     api: { ...bridge, call: startCall },
     later,

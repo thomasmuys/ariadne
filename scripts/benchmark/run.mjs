@@ -42,7 +42,7 @@ import {
   reportFile,
 } from './report.mjs';
 import { viewsTour } from './tour.mjs';
-import { startTime } from './window.mjs';
+import { startOpened, startTime } from './window.mjs';
 
 const { values: options } = parseArgs({
   options: {
@@ -96,15 +96,15 @@ try {
  */
 async function measure(seeded) {
   let window;
-  let startWarnings;
   const startedAt = Date.now();
-  ({ app, window, startWarnings } = await launch({ dataDir, profileDir }));
+  ({ app, window } = await launch({ dataDir, profileDir }));
   report.time(
     'start.cold',
     'start, host not running: sidebar and Home usable',
     [await startTime(window)],
     BUDGETS.coldStart,
   );
+  await checkStartOpened(window, 'start.cold.held');
   const host = hostInfo(dataDir);
   const agent = await connectAgent(host);
   const firstRead = watchFirstRead(agent, seeded, startedAt);
@@ -115,9 +115,6 @@ async function measure(seeded) {
   } finally {
     firstRead.stop();
     agent.close();
-  }
-  if (startWarnings.length > 0) {
-    report.fail('start.held', 'calls held for the start', startWarnings[0]);
   }
   const memory = hostMemoryMb(host.pid);
   if (memory === undefined) {
@@ -143,8 +140,21 @@ async function measure(seeded) {
     [await startTime(window)],
     BUDGETS.warmStart,
   );
+  await checkStartOpened(window, 'start.warm.held');
   await quit(app);
   app = undefined;
+}
+
+/**
+ * Fails when the window let its held calls go because its start ran out of
+ * time instead of drawing the page tree (`renderer/start-queue.ts`): a call
+ * the tree needs is held back.
+ */
+async function checkStartOpened(window, id) {
+  const how = await startOpened(window);
+  if (how !== 'opened') {
+    report.fail(id, 'calls held for the start', `the start ${how}`);
+  }
 }
 
 /** The host still running on the data folder, if any. */

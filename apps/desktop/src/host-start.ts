@@ -1,4 +1,5 @@
 import { app } from 'electron';
+import { readdir, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { HostLauncher, type HostRuntime } from './host-launcher.ts';
@@ -60,9 +61,7 @@ function hostRuntime(): {
   const hostEntry = bundled
     ? join(packagedHost, 'main.mjs')
     : requireFromHere.resolve('@ariadne/host/main');
-  const env: Record<string, string> = {
-    NODE_COMPILE_CACHE: join(app.getPath('userData'), 'host-code-cache'),
-  };
+  const env: Record<string, string> = { NODE_COMPILE_CACHE: codeCache() };
   if (bundled) env.ARIADNE_MIGRATIONS_DIR = join(packagedHost, 'drizzle');
   if (app.isPackaged) env.ARIADNE_HOST_VERSION = app.getVersion();
   const node = process.env.ARIADNE_NODE;
@@ -72,6 +71,27 @@ function hostRuntime(): {
     nodePath: process.execPath,
     env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
   };
+}
+
+/**
+ * Where Node keeps the host's compiled code: one folder per app version,
+ * so an update's first start leaves the older ones to be removed.
+ */
+function codeCache(): string {
+  const root = join(app.getPath('userData'), 'host-code-cache');
+  const version = app.getVersion();
+  void readdir(root)
+    .then((names) =>
+      Promise.all(
+        names
+          .filter((name) => name !== version)
+          .map((name) =>
+            rm(join(root, name), { recursive: true, force: true }),
+          ),
+      ),
+    )
+    .catch(() => undefined);
+  return join(root, version);
 }
 
 /**
