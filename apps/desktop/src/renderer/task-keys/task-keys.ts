@@ -46,12 +46,18 @@ function rowId(
   return row && pane.contains(row) ? row.dataset.id : undefined;
 }
 
-/** A control that takes letters and arrows itself: a field, a picker, a menu. */
+/**
+ * A control that takes letters and arrows itself: a field, a picker, a
+ * menu. A picker that leaves letters to the view (a row's status circle)
+ * lets J and K through.
+ */
 function takesKeys(node: HTMLElement): boolean {
   return (
     isTextField(node) ||
     node.isContentEditable ||
-    node.matches('select, .picker, [aria-expanded="true"]')
+    node.matches(
+      'select, .picker:not([data-letters="off"]), [aria-expanded="true"]',
+    )
   );
 }
 

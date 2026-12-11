@@ -580,13 +580,6 @@ button.task-subtask-open:focus-visible {
 
 .task-subtasks li[data-status='done'] button.task-subtask-open {
   color: var(--text-2);
-  text-decoration: line-through;
-}
-
-.task-subtask-status {
-  margin-left: auto;
-  color: var(--text-2);
-  font-size: var(--text-sm);
 }
 
 .new-subtask {

@@ -183,7 +183,7 @@ describe('Upcoming view', () => {
     expect(page.row('Demo build').dataset.part).toBe('day');
     expect(
       page.row('Invoice').querySelector('.upcoming-due')?.textContent,
-    ).toMatch(/^(9 Dec|Dec 9)$/);
+    ).toMatch(/^Due (9 Dec|Dec 9)$/);
     expect(page.texts('.upcoming-empty')).toHaveLength(5);
   });
 
@@ -209,9 +209,10 @@ describe('Upcoming view', () => {
     });
     page.view.show();
     await flush();
-    const box = page.row('Invoice').querySelector('input')!;
-    box.checked = true;
-    box.dispatchEvent(new Event('change'));
+    page
+      .row('Invoice')
+      .querySelector<HTMLButtonElement>('.task-status-toggle')!
+      .click();
     await flush();
     expect(page.call).toHaveBeenCalledWith('tasks.move', {
       id: page.tasks()[0]!.id,

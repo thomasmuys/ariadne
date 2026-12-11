@@ -178,7 +178,7 @@ export function createTasksView({
   head.title.textContent = 'Tasks';
   const layoutSwitch = createLayoutSwitch(context);
   const newTask = createNewTaskBox(context);
-  const add = newTask.input;
+  const { input: add, startIn } = newTask;
   // Says where a card went after a keyboard move.
   const announcer = el('div', { className: 'visually-hidden' });
   announcer.setAttribute('role', 'status');
@@ -193,11 +193,12 @@ export function createTasksView({
     controls,
     forget: (id) => detail.descriptions.forget(id),
     add,
+    addIn: startIn,
   });
   const drawWaiting = () => {
     if (renderLater) render();
   };
-  const board = createTasksBoard(context, controls, drawWaiting);
+  const board = createTasksBoard(context, controls, drawWaiting, startIn);
   const calendar = createTaskCalendar(context, controls, drawWaiting);
   const layouts = [list, board, table, calendar].map((part) => part.element);
   const empty = createTasksEmpty(context, [...layouts, board.hint], add);

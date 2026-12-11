@@ -20,6 +20,8 @@ import { projectProgress } from './project-progress/progress.ts';
 import { progressSection } from './project-progress/progress-section.ts';
 import { createRunLinks, type RunLinks } from './runs/run-links.ts';
 import { createViewHead } from './view-head.ts';
+import { duePill, statusIcon } from './task-marks/task-marks.ts';
+import { STATUS_LABELS } from './task-moves.ts';
 import {
   hasIdentities,
   identityOf,
@@ -85,12 +87,6 @@ export interface ProjectHome {
   /** Moves the keyboard to the Activity section, if the home has one. */
   focusActivity(): void;
 }
-
-const STATUS_LABEL: Record<Task['status'], string> = {
-  doing: 'In progress',
-  todo: 'To do',
-  done: 'Done',
-};
 
 /** Open tasks first by how far along they are, then in board order. */
 const STATUS_RANK: Record<Task['status'], number> = {
@@ -247,16 +243,12 @@ export function createProjectHome({
       const title = el('span');
       title.className = 'home-task-title';
       title.textContent = task.title || 'Untitled task';
-      const status = el('span');
-      status.className = `badge status-${task.status}`;
-      status.textContent = STATUS_LABEL[task.status];
-      b.append(key, title, status);
-      if (task.dueDate) {
-        const due = el('span');
-        due.className = 'home-due';
-        due.textContent = `Due ${task.dueDate}`;
-        b.append(due);
-      }
+      const status = el('span', {
+        className: 'home-task-status',
+        textContent: STATUS_LABELS[task.status],
+      });
+      b.append(statusIcon(task.status), key, title, status);
+      if (task.dueDate) b.append(duePill(task.dueDate, localDay(), 'home-due'));
       li.append(b);
       ul.append(li);
     }

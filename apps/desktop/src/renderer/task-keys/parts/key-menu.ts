@@ -46,7 +46,13 @@ function option(
     item.dataset.current = 'true';
     item.setAttribute('aria-description', 'Current');
   }
-  item.append(icon('check'), choice.text);
+  item.append(icon('check'));
+  if (choice.icon) {
+    const glyph = icon(choice.icon);
+    glyph.classList.add('picker-icon');
+    item.append(glyph);
+  }
+  item.append(choice.text);
   // Keep the focus in the field; the click picks.
   item.addEventListener('mousedown', (event) => event.preventDefault());
   item.addEventListener('click', pick);

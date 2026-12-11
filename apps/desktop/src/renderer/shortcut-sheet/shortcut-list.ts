@@ -231,6 +231,7 @@ const TASKS: readonly ShortcutEntry[] = [
   ),
   press('Calendar: move the task a day', 'Alt-ArrowLeft', 'Alt-ArrowRight'),
   press('Calendar: move the task a week', 'Alt-ArrowUp', 'Alt-ArrowDown'),
+  press('Finish or reopen the task, on its status circle', 'Space'),
   press('Select or unselect a task', 'Mod-Click', 'Shift-Space', 'x'),
   press('Select every task from the last one clicked', 'Shift-Click'),
   press('Select every task shown', 'Mod-a'),

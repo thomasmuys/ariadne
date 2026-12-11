@@ -191,6 +191,7 @@ On a [row page's properties](/use/pages#properties):
 | L              | Add or take off a label                                                                   |
 | M              | Move to a project                                                                         |
 | X              | Select or unselect the task                                                               |
+| Space          | On a task's status circle: finish the task, or open a finished one again                  |
 | Ctrl+K         | On a task: list what you can do with it                                                   |
 | Arrow keys     | Board: move between cards                                                                 |
 | Alt+arrow keys | Board: move the card                                                                      |

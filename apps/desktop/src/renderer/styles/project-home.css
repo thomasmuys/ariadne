@@ -60,21 +60,11 @@ button.home-item:hover {
   overflow-wrap: anywhere;
 }
 
-.home-tasks .badge {
-  padding: 0 6px;
-  border-radius: var(--radius-full);
-  background: var(--canvas);
-  border: 1px solid var(--border);
-  color: var(--text-2);
-  font-size: var(--text-xs);
-  white-space: nowrap;
+.home-tasks .task-status-icon {
+  align-self: center;
 }
 
-.home-tasks .status-doing {
-  color: var(--status-doing);
-  border-color: var(--status-doing);
-}
-
+.home-task-status,
 .home-due {
   color: var(--text-2);
   font-size: var(--text-sm);

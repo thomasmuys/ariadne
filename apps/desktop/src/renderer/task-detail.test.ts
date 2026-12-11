@@ -3,7 +3,7 @@ import type { AgentRun, Project, TaskStatus } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Picker } from './picker/picker.ts';
 import { LAYOUT_KEY } from './tasks-context.ts';
-import { drag, setup, task } from './tasks-test-setup.ts';
+import { drag, pressStatus, setup, task } from './tasks-test-setup.ts';
 
 afterEach(() => vi.useRealTimers());
 
@@ -90,11 +90,11 @@ describe('epics and subtasks', () => {
     );
 
     // Finishing one from the list moves the bar.
-    const box = [
-      ...section.querySelectorAll<HTMLInputElement>('li input'),
-    ].find((input) => input.closest('li')!.textContent.includes('Knockback'))!;
-    box.checked = true;
-    box.dispatchEvent(new Event('change'));
+    pressStatus(
+      [...section.querySelectorAll('li')].find((li) =>
+        li.textContent.includes('Knockback'),
+      )!,
+    );
     await t.settle();
     expect(section.querySelector('h2')!.textContent).toBe(
       'Tasks (2 of 3 done)',
@@ -117,31 +117,22 @@ describe('epics and subtasks', () => {
     const { all, epic, hit, draw } = tree();
     const t = setup(all);
     await t.view.show();
-    const finish = (title: string) => {
-      const box = t
-        .rowOf(title)
-        .querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-      box.focus();
-      box.checked = true;
-      box.dispatchEvent(new Event('change'));
-    };
+    const finish = (title: string) => pressStatus(t.rowOf(title));
     const dialog = t.root.querySelector<HTMLElement>('.subtasks-confirm')!;
     const button = (text: string) =>
       [...dialog.querySelectorAll('button')].find(
         (b) => b.textContent === text,
       )!;
 
-    // Cancel: nothing moves and the box is unticked again.
+    // Cancel: nothing moves and the circle still says To do.
     finish('Hit boxes');
     expect(dialog.hidden).toBe(false);
     expect(dialog.textContent).toContain(
       `${hit.key} Hit boxes has 1 open subtask.`,
     );
     expect(
-      t
-        .rowOf('Hit boxes')
-        .querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked,
-    ).toBe(false);
+      t.rowOf('Hit boxes').querySelector<Picker>('.task-status-mark')!.value,
+    ).toBe('todo');
     dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await t.settle();
     expect(dialog.hidden).toBe(true);
@@ -332,11 +323,7 @@ describe('epics and subtasks', () => {
     const { all } = tree();
     const t = setup(all);
     await t.view.show();
-    const box = t
-      .rowOf('Hit boxes')
-      .querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-    box.checked = true;
-    box.dispatchEvent(new Event('change'));
+    pressStatus(t.rowOf('Hit boxes'));
     const dialog = t.root.querySelector<HTMLElement>('.subtasks-confirm')!;
     expect(dialog.hidden).toBe(false);
     expect(t.root.querySelector<HTMLElement>('.task-list')!.inert).toBe(true);

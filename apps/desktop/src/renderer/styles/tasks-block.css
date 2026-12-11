@@ -46,9 +46,8 @@
   padding: 2px 0;
 }
 
-.tasks-block-task input[type='checkbox'] {
-  flex: none;
-  margin: 0;
+.tasks-block-task .task-status-toggle {
+  align-self: center;
 }
 
 button.tasks-block-open {
@@ -77,7 +76,6 @@ button.tasks-block-open:hover {
 
 .tasks-block-task[data-status='done'] .tasks-block-title {
   color: var(--text-2);
-  text-decoration: line-through;
 }
 
 .tasks-block-task .badge {

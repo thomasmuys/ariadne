@@ -175,7 +175,6 @@ button.calendar-task-open .task-key {
 
 .calendar-task[data-status='done'] .calendar-task-title {
   color: var(--text-2);
-  text-decoration: line-through;
 }
 
 .calendar-task[data-overdue] button.calendar-task-open {

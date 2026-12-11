@@ -1,5 +1,10 @@
 import { TASK_STATUSES, type Task, type TaskStatus } from '@ariadne/contracts';
 import type { TaskControls } from './task-controls.ts';
+import {
+  statusHead,
+  statusMark,
+  type StatusHead,
+} from './task-marks/task-marks.ts';
 import { carryTask } from './today/today-row.ts';
 import { groupByStatus } from './task-moves.ts';
 import { markSelected } from './task-selection/task-selection.ts';
@@ -8,7 +13,7 @@ import {
   openKeyButton,
   scoped,
   shownColumns,
-  statusTitle,
+  statusCount,
   type TasksContext,
 } from './tasks-context.ts';
 import {
@@ -24,6 +29,8 @@ export interface TasksListOptions {
   forget(id: string): void;
   /** The field that adds tasks; focus goes there when no row is left. */
   add: HTMLElement;
+  /** Starts adding a task with `status`, from a group's +. */
+  addIn(status: TaskStatus): void;
 }
 
 export interface TasksList {
@@ -35,15 +42,17 @@ export interface TasksList {
 }
 
 /**
- * The tasks as a list: one section per status and per task a checkbox to
- * finish or reopen it, its title (edited in place), its fields, a status
- * menu and a delete button that asks twice.
+ * The tasks as a list: one section per status, headed by its icon, name,
+ * count and a + that adds a task there, and per task its status circle
+ * (a press picks a status, Space finishes or reopens it), its title (edited
+ * in place), its fields and a delete button that asks twice.
  */
 export function createTasksList({
   context,
   controls,
   forget,
   add,
+  addIn,
 }: TasksListOptions): TasksList {
   const sections = document.createElement('div');
   sections.className = 'task-sections';
@@ -92,7 +101,7 @@ export function createTasksList({
 
   interface Section {
     element: HTMLElement;
-    title: HTMLElement;
+    head: StatusHead;
     rows: VirtualList<Task>;
   }
 
@@ -106,9 +115,10 @@ export function createTasksList({
     element.dataset.status = status;
     const title = document.createElement('h2');
     title.id = `tasks-${status}`;
+    const head = statusHead(status, title, addIn);
     const list = document.createElement('ul');
     list.setAttribute('aria-labelledby', title.id);
-    element.append(title, list);
+    element.append(head.element, list);
     const rows = createVirtualList<Task>({
       container: list,
       key: (task) => task.id,
@@ -120,7 +130,7 @@ export function createTasksList({
       // A one-line row of `.task` in tasks.css, as drawn.
       rowHeight: 38,
     });
-    return { element, title, rows };
+    return { element, head, rows };
   }
 
   const bySection = new Map(
@@ -133,24 +143,14 @@ export function createTasksList({
     item.className = 'task';
     item.dataset.id = task.id;
 
-    const done = document.createElement('input');
-    done.type = 'checkbox';
-    done.checked = task.status === 'done';
-    done.dataset.focusKey = `${task.id}:done`;
-    done.setAttribute(
-      'aria-label',
-      task.status === 'done' ? `Reopen ${task.key}` : `Finish ${task.key}`,
-    );
-    done.addEventListener('change', () =>
-      context.move(task.id, done.checked ? 'done' : 'todo'),
-    );
+    const status = statusMark(task, (to) => context.move(task.id, to));
+    status.dataset.focusKey = `${task.id}:status`;
 
     const key = openKeyButton(context, task);
     // The key drags the task, to Today in the sidebar; the title stays selectable.
     key.draggable = true;
     key.addEventListener('dragstart', (event) => carryTask(event, task));
     const title = controls.titleInput(task);
-    const status = controls.rowStatus(task);
 
     const del = document.createElement('button');
     del.type = 'button';
@@ -178,8 +178,8 @@ export function createTasksList({
     // The controls wrap as one group under the title in a narrow window.
     const fields = document.createElement('div');
     fields.className = 'task-row-fields';
-    fields.append(labelButton, priority, due, status, del);
-    item.append(done, key, main, fields);
+    fields.append(labelButton, priority, due, del);
+    item.append(status, key, main, fields);
     markSelected(context, item, key);
     return item;
   }
@@ -194,14 +194,9 @@ export function createTasksList({
       }
       const all = groupByStatus(scoped(context));
       const columns = shownColumns(context);
-      for (const [status, { title, rows }] of bySection) {
+      for (const [status, { head, rows }] of bySection) {
         const shown = columns[status];
-        title.textContent = statusTitle(
-          context,
-          status,
-          shown.length,
-          all[status].length,
-        );
+        head.setCount(statusCount(context, shown.length, all[status].length));
         sizes.set(status, shown.length);
         rows.setItems(shown);
       }

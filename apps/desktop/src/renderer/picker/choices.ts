@@ -1,3 +1,5 @@
+import type { IconName } from '../icons.ts';
+
 /** One entry of a picker's menu. */
 export interface PickerChoice {
   readonly value: string;
@@ -12,6 +14,8 @@ export interface PickerChoice {
    * its heading to make sense (a model and its route).
    */
   readonly shown?: string;
+  /** An icon before its words, in the menu and on the button (a status). */
+  readonly icon?: IconName;
 }
 
 /** How long typed letters stay together as one search. */
