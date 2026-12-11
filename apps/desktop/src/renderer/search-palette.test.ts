@@ -24,6 +24,7 @@ function setUp(start: Partial<StartState> = {}) {
     'browserHistory.suggest': [],
     'mail.search': [],
     'conversations.search': [],
+    'runs.search': [],
     'projectFiles.searchText': { hits: [], truncated: false, folders: [] },
   };
   const call = vi.fn(async (method: string) => answers[method]);
@@ -68,6 +69,7 @@ function setUp(start: Partial<StartState> = {}) {
   const button = document.querySelector<HTMLButtonElement>('#search')!;
   const openMail = vi.fn();
   const openConversation = vi.fn();
+  const openRun = vi.fn();
   const state: StartState = {
     opened: [],
     openNow: undefined,
@@ -77,6 +79,7 @@ function setUp(start: Partial<StartState> = {}) {
   createSearchPalette(shell, button, {
     openMail,
     openConversation,
+    openRun,
     shortcuts: () => ({
       recent: () => state.opened,
       current: () => state.openNow,
@@ -108,6 +111,7 @@ function setUp(start: Partial<StartState> = {}) {
     showTasks,
     openMail,
     openConversation,
+    openRun,
     openProjectFile,
     shell,
     state,
@@ -192,6 +196,33 @@ describe('search palette', () => {
     t.enter();
     await vi.runAllTimersAsync();
     expect(t.openMail).toHaveBeenCalledWith(7);
+  });
+
+  it('finds agent runs, marked Run, after pages and opens one in Agent runs', async () => {
+    const t = setUp();
+    const id = '00000000-0000-4000-8000-000000000009';
+    t.answers['runs.search'] = [
+      {
+        id,
+        title: 'Fix the jump',
+        projectId: 'game',
+        connection: 'claude',
+        status: 'done',
+        review: null,
+        createdAt: '2026-12-10T08:00:00.000Z',
+        snippet: 'the \u0002gravity\u0003 was off',
+      },
+    ];
+    t.answers['pages.search'] = [];
+    await t.type('gravity');
+    expect(t.call).toHaveBeenCalledWith('runs.search', {
+      query: 'gravity',
+      limit: 5,
+    });
+    expect(t.rows()).toEqual(['Fix the jumpRunthe gravity was off']);
+    t.enter();
+    await vi.runAllTimersAsync();
+    expect(t.openRun).toHaveBeenCalledWith(id);
   });
 
   it('asks the host for a few tasks, lists them before pages and opens one', async () => {
@@ -345,6 +376,7 @@ describe('search palette filters', () => {
       'Tasks',
       'Mail',
       'Chats',
+      'Runs',
       'Files',
       'Web',
     ]);

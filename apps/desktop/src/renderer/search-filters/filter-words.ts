@@ -19,6 +19,7 @@ export const KIND_LABELS: Record<SearchKind, string> = {
   task: 'Tasks',
   mail: 'Mail',
   chat: 'Chats',
+  run: 'Runs',
   file: 'Files',
   web: 'Web',
 };
@@ -29,6 +30,7 @@ export const KIND_PREFIXES: Record<SearchKind, string> = {
   task: 'task:',
   mail: 'mail:',
   chat: 'chat:',
+  run: 'run:',
   file: 'file:',
   web: 'web:',
 };

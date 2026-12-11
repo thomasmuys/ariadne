@@ -8,8 +8,8 @@ import { createPopoverMenu } from './popover-menu.ts';
 export type FilterKey =
   'priority' | 'due' | 'label' | 'epic' | 'sprint' | 'field';
 
-export interface FilterControl {
-  key: FilterKey;
+export interface FilterControl<K extends string = FilterKey> {
+  key: K;
   /** The filter's name, shown above its menu in the popover. */
   name: string;
   picker: Picker;
@@ -20,21 +20,27 @@ export interface FilterControl {
   named: boolean;
 }
 
-export interface TaskFilterMenu {
+export interface TaskFilterMenu<F = TaskFilters> {
   /** The Filter button with its popover, the chips and Clear. */
   readonly element: HTMLElement;
   /** Shows the count, a chip per filter in use and Clear, from the menus' values. */
-  render(filters: TaskFilters): void;
+  render(filters: F): void;
 }
 
 /**
  * One Filter button that opens the filter menus in a popover. Filters in use
  * show as chips beside it, each removing its filter, and Clear removes them all.
+ * The tasks view's filters by default; another view (Agent runs) passes its
+ * own keys, and a `panelId` of its own so the two popovers' ids differ.
  */
-export function createTaskFilterMenu(
-  controls: readonly FilterControl[],
-  change: (filters: Partial<TaskFilters>) => void,
-): TaskFilterMenu {
+export function createTaskFilterMenu<
+  K extends string = FilterKey,
+  F = TaskFilters,
+>(
+  controls: readonly FilterControl<K>[],
+  change: (filters: Partial<F>) => void,
+  { panelId = 'task-filter-panel' }: { panelId?: string } = {},
+): TaskFilterMenu<F> {
   const toggle = el('button', { type: 'button', className: 'small' });
   const count = el('span', { className: 'filter-count' });
   count.setAttribute('aria-hidden', 'true');
@@ -45,7 +51,7 @@ export function createTaskFilterMenu(
     className: 'menu task-filter-panel',
     hidden: true,
   });
-  panel.id = 'task-filter-panel';
+  panel.id = panelId;
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-label', 'Filters');
   toggle.setAttribute('aria-controls', panel.id);
@@ -64,9 +70,9 @@ export function createTaskFilterMenu(
 
   const chips = el('div', { className: 'filter-chips' });
   const clear = button('Clear', () => {
-    const off: Partial<Record<FilterKey, 'any'>> = {};
+    const off: Partial<Record<K, 'any'>> = {};
     for (const { key } of controls) off[key] = 'any';
-    change(off);
+    change(off as Partial<F>);
     toggle.focus();
   });
   clear.className = 'clear-filters';
@@ -80,7 +86,7 @@ export function createTaskFilterMenu(
   );
 
   /** The chip of each filter in use, kept and changed in place. */
-  const shown = new Map<FilterKey, HTMLButtonElement>();
+  const shown = new Map<K, HTMLButtonElement>();
 
   /** Puts the keyboard on the chip now at `at`, or the button if none is left. */
   function focusChip(at: number): void {
@@ -88,10 +94,10 @@ export function createTaskFilterMenu(
     (next instanceof HTMLElement ? next : toggle).focus();
   }
 
-  function makeChip(key: FilterKey): HTMLButtonElement {
+  function makeChip(key: K): HTMLButtonElement {
     const remove = button('', () => {
       const at = [...chips.children].indexOf(remove);
-      change({ [key]: 'any' });
+      change({ [key]: 'any' } as Partial<F>);
       focusChip(at);
     });
     remove.className = 'filter-chip';
@@ -102,14 +108,14 @@ export function createTaskFilterMenu(
   }
 
   /** The words of a filter's chip. */
-  function words({ name, picker, named }: FilterControl): string {
+  function words({ name, picker, named }: FilterControl<K>): string {
     const text =
       picker.choices.find((choice) => choice.value === picker.value)?.text ??
       name;
     return named && picker.value !== 'none' ? `${name}: ${text}` : text;
   }
 
-  function renderChips(active: readonly FilterControl[]): void {
+  function renderChips(active: readonly FilterControl<K>[]): void {
     for (const [key, chip] of shown) {
       if (active.some((control) => control.key === key)) continue;
       // Gone without a click (a host event): keep the keyboard nearby.
@@ -136,7 +142,7 @@ export function createTaskFilterMenu(
     });
   }
 
-  function render(filters: TaskFilters): void {
+  function render(filters: F): void {
     controls.forEach(({ picker }, i) => {
       const row = rows[i];
       if (!row) return;
@@ -146,7 +152,8 @@ export function createTaskFilterMenu(
       }
       row.hidden = picker.hidden;
     });
-    const active = controls.filter(({ key }) => filters[key] !== 'any');
+    const values = filters as Readonly<Record<K, string>>;
+    const active = controls.filter(({ key }) => values[key] !== 'any');
     count.textContent = active.length ? String(active.length) : '';
     count.hidden = active.length === 0;
     if (active.length) {

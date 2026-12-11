@@ -47,6 +47,7 @@ export function createAgentRuns(options: AgentRunsOptions): AgentRuns {
       root,
       api,
       projects: () => shell.projects,
+      archivedProjects: () => shell.archivedProjects,
       selectedProject: () => shell.selectedProject,
       editProjects: options.editProjects,
       openSettings: options.openSettings,
@@ -61,6 +62,16 @@ export function createAgentRuns(options: AgentRunsOptions): AgentRuns {
   );
   const { view } = runs;
   const show = (target?: RunsTarget) => runs.show(target);
+  shell.commands.add({
+    id: 'runs.find',
+    title: 'Find agent runs',
+    keywords: ['search', 'filter', 'runs', 'agents'],
+    enabled: () => shell.connected,
+    run: () => {
+      runs.show();
+      view.focusFind();
+    },
+  });
   view.setConnected(shell.connected);
   const badge = createWaitingBadge({
     row: $(`#open-${RUNS_VIEW.name}`),

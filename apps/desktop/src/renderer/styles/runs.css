@@ -30,10 +30,46 @@ main[data-view='runs'] > #empty {
 }
 
 .runs-side {
+  display: flex;
+  flex-direction: column;
   min-height: 0;
-  overflow: auto;
   border-right: 1px solid var(--border);
   background: var(--canvas);
+}
+
+/* The list scrolls under the search box and filters, which stay put; the
+   Filter popover reaches over the run beside the list. */
+.runs-groups {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.runs-side-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) 0;
+}
+
+.runs-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.runs-filters .runs-find {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.runs-filter-summary {
+  margin: 0;
+}
+
+.runs-filter-summary:empty {
+  display: none;
 }
 
 .runs-list {

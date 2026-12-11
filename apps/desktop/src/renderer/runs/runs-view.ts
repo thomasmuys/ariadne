@@ -14,6 +14,9 @@ import { onConnectionNames } from '../connection-names.ts';
 import { RunList } from './state/run-list.ts';
 import { createSavedPrompts } from './parts/saved-prompts.ts';
 import { createViewHead } from '../view-head.ts';
+import { dialogOpen } from '../modal.ts';
+import { findKeyAction } from '../page-find/find-keys.ts';
+import { isMac } from '../shell.ts';
 
 export type { NewRunDraft } from './parts/new-run-form.ts';
 
@@ -33,6 +36,8 @@ export interface RunsViewOptions {
   root: HTMLElement;
   api: RunsApi;
   projects: () => readonly Project[];
+  /** Archived projects; All projects leaves their runs out. */
+  archivedProjects?: () => readonly Project[];
   /** The project the sidebar shows, or undefined for all of them. */
   selectedProject: () => string | undefined;
   /** Opens the projects list, to link a folder. */
@@ -68,8 +73,10 @@ export interface RunsView {
   readonly shownRun: string | undefined;
   /** Shows the runs of another project, or of all. */
   setProject(): void;
-  /** Projects changed: redraws the new run form's choices. */
+  /** Projects changed: redraws the new run form's and filters' choices. */
   projectsChanged(): void;
+  /** Puts the keyboard in the Find runs box of the view shown. */
+  focusFind(): void;
   setConnected(connected: boolean): void;
   /** After a reconnect: loads what happened while away. */
   catchUp(): Promise<void>;
@@ -117,6 +124,7 @@ function createContext(options: RunsViewOptions): RunsContext {
     api: options.api,
     list: new RunList(),
     projects: options.projects,
+    archivedProjects: options.archivedProjects ?? (() => []),
     selectedProject: options.selectedProject,
     onNotice: options.onNotice,
     onError: options.onError,
@@ -141,7 +149,7 @@ function followRunEvents(
   // Runs and schedules name their agent by its connection.
   onConnectionNames(() => {
     if (!context.visible) return;
-    runList.render();
+    runList.filtering.choicesChanged();
     const shown = context.selected && context.list.get(context.selected);
     if (shown) runPane.render(shown);
     if (context.schedules) schedulesPane.load();
@@ -160,6 +168,7 @@ function followRunEvents(
       const { run } = event.data;
       if (!context.list.put(run)) return;
       runList.render();
+      runList.filtering.runChanged();
       if (run.id === context.selected)
         runPane.render(context.list.get(run.id) ?? run);
       // The other run of the pair shown: Compare and Keep follow it.
@@ -173,6 +182,16 @@ function followRunEvents(
     }
     if (event.event === 'run.events' && event.data.runId === context.selected)
       runPane.pushed(event.data.events, event.data.files);
+  });
+}
+
+/** Ctrl+F (Cmd+F) finds runs while the view shows, unless a dialog is open. */
+function onFindKey(context: RunsContext, runList: RunListPane): void {
+  document.addEventListener('keydown', (event) => {
+    if (!context.visible || event.defaultPrevented || dialogOpen()) return;
+    if (findKeyAction(event, isMac()) !== 'find') return;
+    event.preventDefault();
+    runList.filtering.focus();
   });
 }
 
@@ -226,6 +245,7 @@ function createPanes(
     area: options.root,
     openRun: select,
   });
+  onFindKey(context, runList);
   return { runList, runPane, form, schedulesPane };
 }
 
@@ -369,6 +389,7 @@ export function createRunsView(options: RunsViewOptions): RunsView {
       root.hidden = true;
       leave(context, panes);
     },
+    focusFind: () => runList.filtering.focus(),
     get visible() {
       return context.visible;
     },
@@ -377,13 +398,13 @@ export function createRunsView(options: RunsViewOptions): RunsView {
     },
     setProject() {
       if (!context.visible) return;
-      runList.render();
+      runList.filtering.choicesChanged();
       if (context.selected === undefined) form.render();
       void runList.load().catch(options.onError);
     },
     projectsChanged() {
       if (!context.visible) return;
-      runList.render();
+      runList.filtering.choicesChanged();
       form.projectsChanged();
       schedulesPane.projectsChanged();
     },

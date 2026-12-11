@@ -290,6 +290,7 @@ createSearchPalette(shell, searchButton, {
   // The Assistant is made further down; a search opens one only later.
   openConversation: (id) => chat.links.chipOptions.openConversation(id),
   shortcuts: () => shortcuts,
+  openRun: (id) => agentRuns.show({ run: id }),
 });
 
 // ── Comments ───────────────────────────────────────────────────────────────

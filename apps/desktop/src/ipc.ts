@@ -167,6 +167,7 @@ export const RENDERER_METHODS = [
   // Agent runs. `runs.watch` stays in main: it replaces the list of the
   // connection all windows share (see run-watch.ts).
   'runs.list',
+  'runs.search',
   'runs.attention',
   'runs.get',
   'runs.models',
