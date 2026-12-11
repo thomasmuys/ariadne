@@ -110,6 +110,8 @@ export class ScreenShare {
       share: sources.map(shareSource),
       done(granted, picked) {
         const source = granted && sources.find(({ id }) => id === picked);
+        // Sharing a screen is a call, which keeps the tab awake.
+        if (source) found.tabs.inCall(found.tab.id);
         answer(source ? { video: source } : null);
       },
     };

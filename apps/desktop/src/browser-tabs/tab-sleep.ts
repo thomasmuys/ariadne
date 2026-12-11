@@ -6,11 +6,19 @@ export const SLEEP_AFTER_MS = 30 * 60 * 1000;
 /** How often tabs are looked at; a tab sleeps at most this late. */
 export const SLEEP_CHECK_MS = 60 * 1000;
 
+/** A sleeping tab's fields: no page, so nothing loading or found in it. */
+export const ASLEEP: Partial<BrowserTab> = {
+  pageId: undefined,
+  asleep: true,
+  loading: false,
+  found: undefined,
+};
+
 /** What `TabSleep` reads and does of one window's tabs. */
 export interface SleepingTabs {
   tabs(): readonly BrowserTab[];
-  /** The tab whose page the user sees now, if any. */
-  shownId(): string | undefined;
+  /** The window's active tab, which never sleeps. */
+  activeId(): string | undefined;
   /**
    * Whether a tab's page is in use where the user can't see it: playing
    * sound, or with DevTools open. False when it has no page.
@@ -28,7 +36,7 @@ export interface SleepingTabs {
 /**
  * Puts tabs nobody used for `SLEEP_AFTER_MS` to sleep: their page is freed
  * and its history kept, to load again when the tab shows. A tab is in use
- * while it shows, plays sound or has been given the camera, microphone or
+ * while it is the window's active tab, plays sound or has been given the camera, microphone or
  * screen (a call) since its page loaded. Pinned tabs, agents' tabs and tabs
  * asking the user something never sleep.
  */
@@ -71,12 +79,13 @@ export class TabSleep {
 
   /** The tab shows: it is in use, and wakes if it sleeps. */
   shown(id: string): void {
-    this.#lastUsed.set(id, this.#tabs.now());
     const history = this.#asleep.get(id);
     const tab = this.#tabs.tabs().find((candidate) => candidate.id === id);
-    if (!history || !tab) return;
-    this.#asleep.delete(id);
-    this.#tabs.wake(tab, history);
+    if (history && tab) {
+      this.#asleep.delete(id);
+      this.#tabs.wake(tab, history);
+    }
+    this.#lastUsed.set(id, this.#tabs.now());
   }
 
   /** The tab closed, or gets a new page of its own (an address typed in it). */
@@ -89,12 +98,16 @@ export class TabSleep {
   /** Puts every tab unused for `SLEEP_AFTER_MS` to sleep. */
   check(): void {
     const now = this.#tabs.now();
-    const shownId = this.#tabs.shownId();
+    const activeId = this.#tabs.activeId();
     for (const tab of this.#tabs.tabs()) {
       const { id } = tab;
-      if (this.#asleep.has(id) || !this.#canSleep(tab)) continue;
+      if (this.#asleep.has(id)) continue;
+      // A tab that can't sleep now (pinned, asking) counts from when it can.
       const busy =
-        id === shownId || this.#inCall.has(id) || this.#tabs.busy(id);
+        id === activeId ||
+        !this.#canSleep(tab) ||
+        this.#inCall.has(id) ||
+        this.#tabs.busy(id);
       const last = this.#lastUsed.get(id);
       if (busy || last === undefined) this.#lastUsed.set(id, now);
       else if (now - last >= SLEEP_AFTER_MS) this.#sleep(tab);
@@ -121,7 +134,11 @@ export class TabSleep {
     const page = this.#tabs.history(id);
     // Kept as a closed tab's is: web pages only, page state capped.
     const history = page && closedHistory(page.entries, page.index, url);
-    if (!history) return;
+    if (!history) {
+      // Nothing to load again: it stays awake, and is looked at later.
+      this.#lastUsed.set(id, this.#tabs.now());
+      return;
+    }
     this.#asleep.set(id, history);
     this.#inCall.delete(id);
     this.#tabs.free(id);

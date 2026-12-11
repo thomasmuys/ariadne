@@ -143,16 +143,15 @@ export function setUpSitePermissions(
 }
 
 /**
- * A tab given the camera, microphone or a screen to share is in a call,
- * which keeps it awake (`tab-sleep.ts`).
+ * A tab given the camera or microphone is in a call, which keeps it awake
+ * (`tab-sleep.ts`); `ScreenShare` tells of a screen the user picked.
  */
 function inCallWhenGiven(
   { tabs, tab }: FoundTab,
   permission: string,
   callback: (granted: boolean) => void,
 ): (granted: boolean) => void {
-  if (permission !== 'media' && permission !== 'display-capture')
-    return callback;
+  if (permission !== 'media') return callback;
   return (granted) => {
     if (granted) tabs.inCall(tab.id);
     callback(granted);

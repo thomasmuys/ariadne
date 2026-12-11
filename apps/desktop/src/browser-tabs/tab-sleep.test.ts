@@ -119,14 +119,41 @@ describe('Sleeping tabs', () => {
     expect(t.asleep()).toEqual([]);
   });
 
-  it('lets the shown tab sleep while the browser is hidden', () => {
-    const t = withTabs('a.example');
+  it('keeps the active tab awake while the browser is hidden', () => {
+    const t = withTabs('a.example', 'b.example');
     t.tabs.act({ type: 'layout', shown: false });
     t.pass(31);
     expect(t.asleep()).toEqual(['https://a.example/']);
     t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
-    expect(t.asleep()).toEqual([]);
     expect(t.views[1]!.visible).toBe(true);
+  });
+
+  it('counts a tab unpinned or answered as unused from then', () => {
+    const t = withTabs('a.example', 'b.example', 'c.example');
+    const [a, b] = t.ids;
+    t.tabs.act({ type: 'tab-menu', id: a! });
+    const pin = t.menus.at(-1)!.template.find((i) => i.label === 'Pin tab');
+    (pin!.click as () => void)();
+    t.tabs.askPermission(b!, {
+      origin: 'https://b.example',
+      check: () => ['camera'],
+      remember: vi.fn(),
+      done: vi.fn(),
+    });
+    t.pass(60);
+    t.tabs.act({ type: 'tab-menu', id: a! });
+    const unpin = t.menus.at(-1)!.template.find((i) => i.label === 'Unpin tab');
+    (unpin!.click as () => void)();
+    t.tabs.act({
+      type: 'permission',
+      id: b!,
+      prompt: t.state().tabs.find((tab) => tab.id === b)!.permission!.id,
+      answer: 'block',
+    });
+    t.pass(29);
+    expect(t.asleep()).toEqual([]);
+    t.pass(2);
+    expect(t.asleep()).toEqual(['https://a.example/', 'https://b.example/']);
   });
 
   it('gives a sleeping tab’s page the keys when Ctrl+Tab shows it', () => {

@@ -29,7 +29,7 @@ import { runShortcut, type ShortcutTabs } from './tab-keys.ts';
 import { TabPage, type TabPageEvents } from './tab-page.ts';
 import { TabMenus } from './tab-menus.ts';
 import { TabPins, type PinStore } from './tab-pins.ts';
-import { TabSleep } from './tab-sleep.ts';
+import { ASLEEP, TabSleep } from './tab-sleep.ts';
 import { TabZoom } from './tab-zoom.ts';
 import type { SiteZoom } from './zoom.ts';
 
@@ -167,7 +167,7 @@ export class WindowTabs {
     });
     this.#sleep = new TabSleep({
       tabs: () => this.#list.state().tabs,
-      shownId: () => (this.#shown ? this.#list.activeId : undefined),
+      activeId: () => this.#list.activeId,
       busy: (id) => this.#pages.get(id)?.busy ?? false,
       history: (id) => this.#pages.get(id)?.history(),
       free: (id) => this.#free(id),
@@ -230,7 +230,7 @@ export class WindowTabs {
     const tab = this.#list.get(id);
     const page = this.#pageOf(id);
     if (tab?.asleep)
-      throw new Error('This tab is asleep: show it to load its page again.');
+      throw new Error('This tab is asleep until the user shows it again.');
     if (!tab || !page) throw new Error('This tab shows no page to clip.');
     const text = await page.clip(mode);
     return { url: tab.url, title: tab.title, ...text };
@@ -441,7 +441,7 @@ export class WindowTabs {
   /** Puts a tab to sleep: its page closes, and the tab stays in the row. */
   #free(id: string): void {
     this.#dropPage(id);
-    this.#list.update(id, { pageId: undefined, asleep: true, loading: false });
+    this.#list.update(id, ASLEEP);
     this.#sync();
   }
 

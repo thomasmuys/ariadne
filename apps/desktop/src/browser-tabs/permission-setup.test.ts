@@ -263,8 +263,11 @@ describe('sharing a screen', () => {
         thumbnail: Buffer.from('jpeg of Slides').toString('base64'),
       },
     ]);
+    // Only a screen the user picked makes the tab a call.
+    expect(t.inCall).not.toHaveBeenCalled();
     asked.done(true, 'window:7:0');
     expect(answered).toHaveBeenCalledWith({ video: sources[1] });
+    expect(t.inCall).toHaveBeenCalledWith('tab-1');
     // Nothing is remembered: the next share asks again.
     asked.remember([], 'allow');
     share(t);
@@ -283,6 +286,7 @@ describe('sharing a screen', () => {
     t.asked[1]!.done(true, 'screen:9:0');
     expect(no.answered).toHaveBeenCalledWith(null);
     expect(unknown.answered).toHaveBeenCalledWith(null);
+    expect(t.inCall).not.toHaveBeenCalled();
   });
 
   it('shares nothing once the page changed while the list was made', async () => {

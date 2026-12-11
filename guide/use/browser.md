@@ -43,9 +43,10 @@ A tab you haven't looked at for 30 minutes goes to sleep: Ariadne closes its pag
 
 These tabs stay awake:
 
-- pinned tabs, so pin a tab you want to keep running (a chat or a mail site);
+- the tab you are on, even while you are in another view of Ariadne;
+- pinned tabs, so pin a tab you want to keep running (a chat or a mail site); a tab you pin while it sleeps starts again the next time you show it;
 - a tab playing sound, until 30 minutes after the sound stops;
-- a tab you gave the camera, microphone or a screen to share, such as a call, until it leaves that page;
+- a tab you gave the camera or microphone, or shared a screen with, such as a call, until it leaves that page;
 - a tab asking you something on its bar, a tab with developer tools open, a page that didn't load, and agents' tabs.
 
 ## Right-click menu
