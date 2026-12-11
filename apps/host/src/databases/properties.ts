@@ -2,12 +2,10 @@ import {
   DATABASE_FULL_TEXT,
   FieldChoiceName,
   hasChoices,
-  isEmptyValue,
   isSetByAriadne,
   MAX_DATABASE_PROPERTIES,
   MAX_PROPERTY_CHOICES,
   nextChoiceColor,
-  propertyValueProblem,
   type Property,
   type PropertyChoice,
   type PropertyOptions,
@@ -15,15 +13,15 @@ import {
   type PropertyValue,
   type RowAuthor,
   type RowProperties,
+  type RowValueBefore,
+  type RpcParams,
 } from '@ariadne/contracts';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
-import { pagePropertyValues, properties } from '../db/databases-schema.ts';
+import { properties } from '../db/databases-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
-import { pages } from '../db/schema.ts';
 import { authorOf } from '../origins.ts';
-import { live, now, PageError, requireLive, type Tx } from '../page-rows.ts';
-import { authorsOf, noteAuthor } from './authors.ts';
+import { now, PageError, requireLive, type Tx } from '../page-rows.ts';
 import {
   findProperty,
   inputValue,
@@ -31,11 +29,28 @@ import {
   sameName,
   type InputChange,
 } from './row-input.ts';
+import {
+  databaseOf,
+  databaseOfRows,
+  type RowsWritten,
+  giveIds,
+  liveRowIds,
+  propertiesOf,
+  readRowsOf,
+  requireProperty,
+  valuesOf,
+  writeRows,
+  type RowChange,
+} from './row-values.ts';
 import { databasesAmong } from './store.ts';
 
 type PropertyRow = typeof properties.$inferSelect;
-type Reader = Pick<WorkspaceDb, 'select'>;
 type NumberOptions = Pick<PropertyOptions, 'numberFormat' | 'currency'>;
+
+export type { RowChange } from './row-values.ts';
+
+type SetMany = RpcParams<'databases.setMany'>;
+type UndoSetMany = RpcParams<'databases.undoSetMany'>;
 
 /** What changed, for telling clients: a database's properties, or rows' values. */
 export interface DatabaseChange {
@@ -43,20 +58,6 @@ export interface DatabaseChange {
   /** The rows whose values changed; null when the properties did. */
   rows: string[] | null;
   origin: unknown;
-}
-
-function toProperty(row: PropertyRow): Property {
-  if (row.databaseId === null) {
-    // Callers read a database's properties only.
-    throw new Error(`Property ${row.id} belongs to tasks, not a database`);
-  }
-  return {
-    id: row.id,
-    databaseId: row.databaseId,
-    name: row.name,
-    type: row.type,
-    options: row.options,
-  };
 }
 
 /** A status's options when it is added: not started, under way, done. */
@@ -109,7 +110,7 @@ export class RowPropertyStore {
       const databaseId = databaseOf(tx, id);
       if (databaseId === undefined) return null;
       if (giveIds(tx, databaseId, id)) numbered = databaseId;
-      return readRow(tx, id, databaseId);
+      return readRowsOf(tx, databaseId, [id])[0] ?? null;
     });
     if (numbered)
       this.#changed({ databaseId: numbered, rows: null, origin: undefined });
@@ -140,43 +141,126 @@ export class RowPropertyStore {
     given: readonly RowChange[] | ((tx: Tx) => readonly RowChange[]),
     origin?: unknown,
   ): RowProperties[] {
+    return this.#write(given, origin, true).rows;
+  }
+
+  /**
+   * Sets property `propertyId` to `value` on rows `rowIds` of database
+   * `databaseId` in one go (#998); null takes it off. Answers with the rows
+   * it changed and the value each had, for Undo.
+   */
+  setMany(
+    { databaseId, rowIds, propertyId, value }: SetMany,
+    origin?: unknown,
+  ): { changed: string[]; before: RowValueBefore[] } {
+    const { written } = this.#write(
+      rowIds.map((rowId) => ({ rowId, values: { [propertyId]: value } })),
+      origin,
+      false,
+      databaseId,
+    );
+    return {
+      changed: written.changed,
+      before: written.changed.map((rowId) => ({
+        rowId,
+        value: written.before.get(rowId)?.[propertyId] ?? null,
+      })),
+    };
+  }
+
+  /**
+   * Undoes `setMany`: puts back each row's value from `before`, on the rows
+   * still live that still hold `value`, the one it set. A row changed since
+   * keeps its new value. Answers with the rows put back.
+   */
+  undoSetMany(
+    { databaseId, propertyId, value, before }: UndoSetMany,
+    origin?: unknown,
+  ): string[] {
+    const { written } = this.#write(
+      (tx) => {
+        const live = liveRowIds(
+          tx,
+          databaseId,
+          before.map((row) => row.rowId),
+        );
+        const now = valuesOf(tx, [...live], propertyId);
+        const set = JSON.stringify(value ?? null);
+        return before
+          .filter(
+            ({ rowId }) =>
+              live.has(rowId) && JSON.stringify(now.get(rowId) ?? null) === set,
+          )
+          .map(({ rowId, value }) => ({
+            rowId,
+            values: { [propertyId]: value },
+          }));
+      },
+      origin,
+      false,
+      databaseId,
+    );
+    return written.changed;
+  }
+
+  /**
+   * Writes `given` in one transaction, keeping the rows' history, and tells
+   * clients which rows changed. With `databaseId`, the rows must be its
+   * own, and no change at all is no error. Answers with the rows after when
+   * `read`.
+   */
+  #write(
+    given: readonly RowChange[] | ((tx: Tx) => readonly RowChange[]),
+    origin: unknown,
+    read: boolean,
+    expected?: string,
+  ): { rows: RowProperties[]; written: RowsWritten } {
     const author = authorOf(origin);
+    const nothing: RowsWritten = { changed: [], before: new Map() };
     let changes: readonly RowChange[] = [];
-    const { rows, databaseId, changed, versioned } = this.#db.transaction(
+    const { rows, databaseId, written, versioned } = this.#db.transaction(
       (tx) => {
         changes = typeof given === 'function' ? given(tx) : given;
-        const databaseId = sameDatabase(tx, changes);
-        const changed: string[] = [];
-        const versioned = new Set<string>();
-        for (const { rowId, values } of changes) {
-          const writes = Object.entries(values).map(
-            ([id, value]) => [ownProperty(tx, id, databaseId), value] as const,
-          );
-          if (this.#history?.before(tx, rowId, author)) versioned.add(rowId);
-          let any = false;
-          for (const [property, value] of writes) {
-            if (writeValue(tx, rowId, property, value)) any = true;
-          }
-          if (!any) continue;
-          changed.push(rowId);
-          tx.update(pages)
-            .set({ updatedAt: now() })
-            .where(eq(pages.id, rowId))
-            .run();
-          noteAuthor(tx, rowId, author);
+        if (expected !== undefined && changes.length === 0) {
+          return {
+            rows: [],
+            databaseId: expected,
+            written: nothing,
+            versioned: new Set<string>(),
+          };
         }
-        const rows = changes.map(({ rowId }) => readRow(tx, rowId, databaseId));
-        return { rows, databaseId, changed, versioned };
+        const databaseId = databaseOfRows(
+          tx,
+          changes.map((change) => change.rowId),
+        );
+        if (expected !== undefined && databaseId !== expected) {
+          throw new PageError('Those rows are in another database.');
+        }
+        const versioned = new Set<string>();
+        for (const { rowId } of changes) {
+          if (this.#history?.before(tx, rowId, author)) versioned.add(rowId);
+        }
+        const written = writeRows(tx, databaseId, changes, author);
+        const rows = read
+          ? readRowsOf(
+              tx,
+              databaseId,
+              changes.map(({ rowId }) => rowId),
+            )
+          : [];
+        return { rows, databaseId, written, versioned };
       },
     );
-    for (const { rowId } of changes) {
-      if (changed.includes(rowId) || versioned.has(rowId)) {
+    const changed = new Set(written.changed);
+    for (const rowId of new Set(changes.map((change) => change.rowId))) {
+      if (changed.has(rowId) || versioned.has(rowId)) {
         this.#history?.after(rowId, author, versioned.has(rowId));
       }
     }
-    if (changed.length > 0)
-      this.#changed({ databaseId, rows: changed, origin });
-    return rows;
+    if (changed.size > 0) {
+      this.#changed({ databaseId, rows: written.changed, origin });
+    }
+    return { rows, written };
   }
 
   /**
@@ -267,7 +351,10 @@ export class RowPropertyStore {
     // Set inside the transaction, read after it.
     const added = { choices: false };
     const rows = this.setValues((tx) => {
-      const databaseId = sameDatabase(tx, changes);
+      const databaseId = databaseOfRows(
+        tx,
+        changes.map((change) => change.rowId),
+      );
       let own = propertiesOf(tx, databaseId);
       const named = (ref: string) => findProperty(own, ref);
       for (const { values } of changes) {
@@ -337,12 +424,6 @@ function addChoiceIn(
   return { choice, added: true };
 }
 
-/** One row's new values, by property id; null takes a value off. */
-export interface RowChange {
-  rowId: string;
-  values: Record<string, PropertyValue | null>;
-}
-
 /**
  * Keeps row pages' history when their values change (#935): `before`
  * inside the change's transaction saves a version when someone else's
@@ -351,181 +432,4 @@ export interface RowChange {
 export interface RowHistory {
   before(tx: Tx, id: string, author: RowAuthor): boolean;
   after(id: string, author: RowAuthor, versioned: boolean): void;
-}
-
-/** The one database every row of `changes` belongs to. */
-function sameDatabase(
-  tx: Tx,
-  changes: readonly Pick<RowChange, 'rowId'>[],
-): string {
-  let found: string | undefined;
-  for (const { rowId } of changes) {
-    const databaseId = databaseOf(tx, rowId);
-    if (databaseId === undefined) {
-      throw new PageError('That page is not a row of a database.');
-    }
-    if (found !== undefined && found !== databaseId) {
-      throw new PageError('Those rows are in different databases.');
-    }
-    found = databaseId;
-  }
-  if (found === undefined) throw new PageError('Name a row to change.');
-  return found;
-}
-
-/** Property `id`, which must belong to database `databaseId`. */
-function ownProperty(tx: Tx, id: string, databaseId: string): Property {
-  const property = requireProperty(tx, id);
-  if (property.databaseId !== databaseId) {
-    throw new PageError(`${property.name} is a property of another database.`);
-  }
-  return property;
-}
-
-/** The database page `id` is a row of, if it is a live row of one in use. */
-export function databaseOf(tx: Reader, id: string): string | undefined {
-  const page = tx
-    .select({ parentId: pages.parentId })
-    .from(pages)
-    .where(and(eq(pages.id, id), live))
-    .get();
-  const parentId = page?.parentId;
-  if (parentId === null || parentId === undefined) return undefined;
-  return databasesAmong(tx, [parentId]).has(parentId) ? parentId : undefined;
-}
-
-export function propertiesOf(tx: Reader, databaseId: string): Property[] {
-  return tx
-    .select()
-    .from(properties)
-    .where(eq(properties.databaseId, databaseId))
-    .orderBy(asc(properties.position))
-    .all()
-    .map(toProperty);
-}
-
-export function requireProperty(tx: Tx, id: string): Property {
-  const row = tx.select().from(properties).where(eq(properties.id, id)).get();
-  if (row?.databaseId == null) {
-    throw new PageError('Property not found');
-  }
-  return toProperty(row);
-}
-
-/** Stores a row's value, or takes it off for null. Returns whether it changed. */
-export function writeValue(
-  tx: Tx,
-  rowId: string,
-  property: Property,
-  value: PropertyValue | null,
-): boolean {
-  const where = and(
-    eq(pagePropertyValues.pageId, rowId),
-    eq(pagePropertyValues.propertyId, property.id),
-  );
-  // Ariadne's own values (an ID) are never cleared or set by a caller.
-  if (isSetByAriadne(property.type)) {
-    throw new PageError(`${property.name} is set by Ariadne.`);
-  }
-  const had = tx.select().from(pagePropertyValues).where(where).get();
-  if (value === null || isEmptyValue(value)) {
-    if (!had) return false;
-    tx.delete(pagePropertyValues).where(where).run();
-    return true;
-  }
-  const problem = propertyValueProblem(property, value);
-  if (problem) throw new PageError(problem);
-  if (had && JSON.stringify(had.value) === JSON.stringify(value)) return false;
-  tx.insert(pagePropertyValues)
-    .values({ pageId: rowId, propertyId: property.id, value })
-    .onConflictDoUpdate({
-      target: [pagePropertyValues.pageId, pagePropertyValues.propertyId],
-      set: { value },
-    })
-    .run();
-  return true;
-}
-
-function readRow(tx: Tx, id: string, databaseId: string): RowProperties {
-  const page = requireLive(tx, id);
-  const own = propertiesOf(tx, databaseId);
-  const ids = new Set(own.map((p) => p.id));
-  const values: Record<string, PropertyValue> = {};
-  const rows = tx
-    .select()
-    .from(pagePropertyValues)
-    .where(eq(pagePropertyValues.pageId, id))
-    .all();
-  // Values for another database's properties stay, unseen, if it moves back.
-  for (const row of rows) {
-    if (ids.has(row.propertyId)) values[row.propertyId] = row.value;
-  }
-  return {
-    databaseId,
-    properties: own,
-    values,
-    createdAt: page.createdAt,
-    updatedAt: page.updatedAt,
-    ...authorsOf(tx, id),
-  };
-}
-
-/**
- * Numbers the database's live rows that have no ID yet, in their order,
- * after the highest number given so far, for each ID property it has. With
- * `rowId`, only when that row has none, so reading a numbered row is cheap.
- * Returns whether it numbered any.
- */
-export function giveIds(tx: Tx, databaseId: string, rowId?: string): boolean {
-  const ids = propertiesOf(tx, databaseId).filter(
-    (p) =>
-      p.type === 'id' && (rowId === undefined || !hasValue(tx, rowId, p.id)),
-  );
-  if (ids.length === 0) return false;
-  const rows = tx
-    .select({ id: pages.id })
-    .from(pages)
-    .where(and(eq(pages.parentId, databaseId), live))
-    .orderBy(asc(pages.position))
-    .all()
-    .map((row) => row.id);
-  for (const property of ids) {
-    const numbered = tx
-      .select({ pageId: pagePropertyValues.pageId })
-      .from(pagePropertyValues)
-      .where(eq(pagePropertyValues.propertyId, property.id))
-      .all();
-    const has = new Set(numbered.map((row) => row.pageId));
-    const missing = rows.filter((id) => !has.has(id));
-    if (missing.length === 0) continue;
-    let next = highestId(tx, property.id) + 1;
-    for (const pageId of missing) {
-      tx.insert(pagePropertyValues)
-        .values({ pageId, propertyId: property.id, value: next++ })
-        .run();
-    }
-  }
-  return true;
-}
-
-function hasValue(tx: Tx, rowId: string, propertyId: string): boolean {
-  const where = and(
-    eq(pagePropertyValues.pageId, rowId),
-    eq(pagePropertyValues.propertyId, propertyId),
-  );
-  return tx.select().from(pagePropertyValues).where(where).get() !== undefined;
-}
-
-function highestId(tx: Tx, propertyId: string): number {
-  const row = tx
-    // Values are JSON text: compare them as numbers, or 9 beats 12.
-    .select({
-      top: sql<
-        number | null
-      >`max(cast(${pagePropertyValues.value} as integer))`,
-    })
-    .from(pagePropertyValues)
-    .where(eq(pagePropertyValues.propertyId, propertyId))
-    .get();
-  return typeof row?.top === 'number' ? row.top : 0;
 }

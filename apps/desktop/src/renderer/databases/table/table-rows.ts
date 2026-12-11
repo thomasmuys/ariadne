@@ -5,6 +5,7 @@ import {
   type Property,
   type PropertyValue,
   type RowProperties,
+  type RowValueBefore,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../../ipc.ts';
 import { latestAnswerPer, type Asked } from '../../latest-answer.ts';
@@ -197,6 +198,62 @@ export class TableRows {
         this.#options.showError(error);
         void this.#loadRows([rowId]);
       });
+  }
+
+  /**
+   * Sets `property` to `value` on rows `rowIds` in one host call (#998),
+   * shown at once. Answers with the rows changed and what each held, for
+   * Undo; undefined when the host refused, which it says.
+   */
+  async storeMany(
+    rowIds: readonly string[],
+    property: Property,
+    value: PropertyValue | null,
+  ): Promise<{ changed: string[]; before: RowValueBefore[] } | undefined> {
+    const databaseId = this.#database;
+    if (!databaseId || rowIds.length === 0) return undefined;
+    const mine = rowIds.map((rowId) => {
+      const forRow: Pending =
+        this.#pending.get(rowId) ?? new Map<string, PropertyValue | null>();
+      forRow.set(property.id, value);
+      this.#pending.set(rowId, forRow);
+      return { rowId, forRow, asked: this.#answers.ask(rowId) };
+    });
+    this.#redraw();
+    const settle = () => {
+      for (const { rowId, forRow } of mine) {
+        if (forRow.get(property.id) !== value) continue;
+        forRow.delete(property.id);
+        if (forRow.size === 0 && this.#pending.get(rowId) === forRow) {
+          this.#pending.delete(rowId);
+        }
+      }
+    };
+    try {
+      const answer = await this.#options.api.call('databases.setMany', {
+        databaseId,
+        rowIds: [...rowIds],
+        propertyId: property.id,
+        value,
+      });
+      // What the host now holds, until the rows are read again: any read
+      // asked after this call still lands over it.
+      const set: Pending = new Map([[property.id, value]]);
+      for (const { rowId, asked } of mine) {
+        const read = this.#reads.get(rowId);
+        if (!read || read.order > asked.order) continue;
+        this.#reads.set(rowId, { ...read, row: withPending(read.row, set) });
+      }
+      settle();
+      this.#redraw();
+      return answer;
+    } catch (error) {
+      settle();
+      this.#redraw();
+      this.#options.showError(error);
+      void this.#loadRows(rowIds);
+      return undefined;
+    }
   }
 
   /** Shows a property just added, before the host's change arrives. */

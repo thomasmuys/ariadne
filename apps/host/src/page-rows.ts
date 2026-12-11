@@ -50,6 +50,18 @@ export function toPages(
 }
 
 export const now = () => new Date().toISOString();
+
+/** SQLite takes so many values per statement; read and write in slices. */
+export const SLICE = 500;
+
+/** `ids` in slices of `SLICE`, for one statement each. */
+export function sliced<T>(ids: readonly T[]): T[][] {
+  const slices: T[][] = [];
+  for (let at = 0; at < ids.length; at += SLICE) {
+    slices.push(ids.slice(at, at + SLICE));
+  }
+  return slices;
+}
 /** Pages in the tree, not in the trash. */
 export const live = isNull(pages.trashedAt);
 /**

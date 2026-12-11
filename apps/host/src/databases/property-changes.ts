@@ -24,12 +24,8 @@ import {
 } from '../db/databases-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { now, PageError, type Tx } from '../page-rows.ts';
-import {
-  giveIds,
-  propertiesOf,
-  requireProperty,
-  type DatabaseChange,
-} from './properties.ts';
+import type { DatabaseChange } from './properties.ts';
+import { giveIds, propertiesOf, requireProperty } from './row-values.ts';
 import { sameName } from './row-input.ts';
 import { rowIdsOf } from './row-text.ts';
 

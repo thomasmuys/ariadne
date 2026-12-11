@@ -1,21 +1,17 @@
 import type { Property, PropertyType, PropertyValue } from '@ariadne/contracts';
-import { pagePropertyValues } from '../../db/databases-schema.ts';
-import type { WorkspaceDb } from '../../db/index.ts';
 import type { Databases } from '../../databases/databases.ts';
 import type { PageStore } from '../../pages.ts';
+import { SEEDED } from '../sizes.ts';
 import { wordAt } from './words.ts';
 
 /*
  * A big database for the speed checks (#995): `rows` rows with values in
- * `properties` properties of every type people set, cycled. The database,
- * its properties and rows go in through the stores; the values go in as
- * rows, since setting 100,000 of them one by one through the store takes
- * longer than every check together (bulk edits get faster in #998), and
- * search's copy of them is left out: search is checked over pages' text.
+ * `properties` properties of every type people set, cycled, all through
+ * the stores, as a bulk edit sets them (#998).
  */
 
 /** The title the speed checks find the database by. */
-export const BIG_DATABASE = 'Benchmark: database';
+export const BIG_DATABASE = SEEDED.database;
 
 const TYPES: PropertyType[] = [
   'text',
@@ -63,11 +59,7 @@ function valueAt(property: Property, at: number): PropertyValue {
 
 /** Seeds the database at the top level; returns its id. */
 export function seedDatabase(
-  {
-    db,
-    pages,
-    databases,
-  }: { db: WorkspaceDb; pages: PageStore; databases: Databases },
+  { pages, databases }: { pages: PageStore; databases: Databases },
   { rows, properties }: { rows: number; properties: number },
 ): string {
   const id = pages.create(null, BIG_DATABASE).id;
@@ -92,18 +84,13 @@ export function seedDatabase(
     })),
     undefined,
   );
-  db.transaction((tx) => {
-    for (const [at, pageId] of ids.entries()) {
-      tx.insert(pagePropertyValues)
-        .values(
-          added.map((property) => ({
-            pageId,
-            propertyId: property.id,
-            value: valueAt(property, at),
-          })),
-        )
-        .run();
-    }
-  });
+  databases.rows.setValues(
+    ids.map((rowId, at) => ({
+      rowId,
+      values: Object.fromEntries(
+        added.map((property) => [property.id, valueAt(property, at)]),
+      ),
+    })),
+  );
   return id;
 }

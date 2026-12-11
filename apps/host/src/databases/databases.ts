@@ -1,16 +1,21 @@
 import {
+  isSetByAriadne,
   PAGE_CONTENT_FIELD,
+  positionBetween,
   type DatabaseRow,
   type DatabaseTable,
 } from '@ariadne/contracts';
-import type * as Y from 'yjs';
+import { and, asc, eq, inArray } from 'drizzle-orm';
+import * as Y from 'yjs';
 import type { WorkspaceDb } from '../db/index.ts';
-import { editPage } from '../page-edit.ts';
-import { PageError } from '../page-rows.ts';
+import { pages as pageRows } from '../db/schema.ts';
+import { copyContent, editPage } from '../page-edit.ts';
+import { live, PageError, sliced } from '../page-rows.ts';
 import type { PageStore } from '../pages.ts';
 import { PropertyChangeStore } from './property-changes.ts';
 import { RowPropertyStore, type DatabaseChange } from './properties.ts';
 import { readRows, readTable } from './query.ts';
+import { databaseOfRows, propertiesOf, readRowsOf } from './row-values.ts';
 import type { InputValue } from './row-input.ts';
 import { rowIdsOf } from './row-text.ts';
 import { DatabaseViewStore, type ViewsChange } from './views.ts';
@@ -116,6 +121,124 @@ export class Databases {
         return ids;
       }),
     );
+  }
+
+  /**
+   * Copies rows `ids` of database `databaseId`, each right after itself
+   * (#998): title, icon, text and values; an ID gets the next number when
+   * the copy is first read. All or none. Answers with the copies' ids, in
+   * the order of `ids`.
+   */
+  duplicateRows(
+    databaseId: string,
+    ids: readonly string[],
+    origin: unknown,
+  ): string[] {
+    const pages = this.#pages;
+    const unique = [...new Set(ids)];
+    return pages.hold(() =>
+      this.#db.transaction((tx) => {
+        this.#ownRows(databaseId, unique);
+        const copied = propertiesOf(tx, databaseId).filter(
+          (p) => !isSetByAriadne(p.type),
+        );
+        const values = readRowsOf(tx, databaseId, unique);
+        // The rows in order, read once: each copy goes between its
+        // original and the row after it, which no other copy takes.
+        const order = tx
+          .select()
+          .from(pageRows)
+          .where(and(eq(pageRows.parentId, databaseId), live))
+          .orderBy(asc(pageRows.position))
+          .all();
+        const at = new Map(order.map((row, index) => [row.id, index]));
+        const created = unique.map((id) => {
+          const index = at.get(id) ?? -1;
+          const original = order[index];
+          if (!original) throw new PageError('Page not found');
+          const copy = pages.create(databaseId, original.title, origin);
+          if (original.icon) pages.setIcon(copy.id, original.icon, origin);
+          const doc = copyContent(pages.load(id));
+          try {
+            if (doc.getXmlFragment(PAGE_CONTENT_FIELD).length > 0) {
+              pages.applyUpdate(copy.id, Y.encodeStateAsUpdate(doc), origin);
+            }
+          } finally {
+            doc.destroy();
+          }
+          const position = positionBetween(
+            original.position,
+            order[index + 1]?.position,
+          );
+          if (position === undefined) {
+            pages.move(copy.id, databaseId, index + 1, origin);
+          } else {
+            tx.update(pageRows)
+              .set({ position })
+              .where(eq(pageRows.id, copy.id))
+              .run();
+          }
+          return copy.id;
+        });
+        const changes = created
+          .map((rowId, at) => {
+            const from = values[at]?.values ?? {};
+            return {
+              rowId,
+              values: Object.fromEntries(
+                copied.flatMap((p) => {
+                  const value = from[p.id];
+                  return value === undefined ? [] : [[p.id, value]];
+                }),
+              ),
+            };
+          })
+          .filter((change) => Object.keys(change.values).length > 0);
+        // Last, so nothing after it can roll back what it told views.
+        if (changes.length > 0) this.rows.setValues(changes, origin);
+        return created;
+      }),
+    );
+  }
+
+  /**
+   * Moves rows `ids` of database `databaseId` to the trash in one go
+   * (#998). Answers with every page that left the tree.
+   */
+  trashRows(databaseId: string, ids: readonly string[], origin: unknown) {
+    this.#ownRows(databaseId, ids);
+    return this.#pages.trash.putMany(ids, origin);
+  }
+
+  /**
+   * Puts rows `ids` that left database `databaseId` for the trash back in
+   * their places (#998); others are passed over. Answers with their ids.
+   */
+  restoreRows(databaseId: string, ids: readonly string[], origin: unknown) {
+    const own = sliced([...new Set(ids)]).flatMap((slice) =>
+      this.#db
+        .select({ id: pageRows.id })
+        .from(pageRows)
+        .where(
+          and(
+            inArray(pageRows.id, slice),
+            eq(pageRows.trashedParentId, databaseId),
+          ),
+        )
+        .all()
+        .map((row) => row.id),
+    );
+    const back = new Set(
+      this.#pages.trash.untrashMany(own, origin).map((page) => page.id),
+    );
+    return [...new Set(ids)].filter((id) => back.has(id));
+  }
+
+  /** Refuses unless every one of `ids` is a live row of `databaseId`. */
+  #ownRows(databaseId: string, ids: readonly string[]): void {
+    if (databaseOfRows(this.#db, ids) !== databaseId) {
+      throw new PageError('Those rows are in another database.');
+    }
   }
 
   /** Calls `listener` after views change. Returns an unsubscribe. */

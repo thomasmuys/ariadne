@@ -7,13 +7,11 @@ import { inArray, or, eq } from 'drizzle-orm';
 import { pagePropertyValues } from '../db/databases-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { pages } from '../db/schema.ts';
-import { propertiesOf } from './properties.ts';
+import { sliced } from '../page-rows.ts';
+import { propertiesOf } from './row-values.ts';
 import { databasesAmong } from './store.ts';
 
 type Reader = Pick<WorkspaceDb, 'select'>;
-
-/** SQLite takes so many values per statement; ask in slices. */
-const SLICE = 500;
 
 /** The types whose words search finds a row by (#935). */
 const SEARCHED: ReadonlySet<PropertyType> = new Set([
@@ -48,8 +46,7 @@ export function rowSearchTexts(
 ): Map<string, string> {
   const texts = new Map<string, string>(ids.map((id) => [id, '']));
   const properties = new Map<string, Property[]>();
-  for (let at = 0; at < ids.length; at += SLICE) {
-    const slice = ids.slice(at, at + SLICE);
+  for (const slice of sliced(ids)) {
     const parents = tx
       .select({
         id: pages.id,

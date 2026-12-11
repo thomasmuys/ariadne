@@ -132,6 +132,8 @@ export class PageHistory {
    * it is, so this reads it. Call inside the change's transaction.
    */
   beforeValues(tx: Tx, pageId: string, author: PageVersionAuthor): boolean {
+    // Nothing to save: no document to read (a bulk edit's rows, #998).
+    if (this.#pending.get(pageId)?.author === author) return false;
     return (
       this.#withDoc(pageId, (doc) => this.before(tx, pageId, doc, author)) ??
       false
@@ -254,7 +256,8 @@ export class PageHistory {
   #withDoc<T>(pageId: string, use: (doc: Y.Doc) => T): T | undefined {
     const state = this.#load(pageId);
     if (!state) return undefined;
-    const doc = new Y.Doc();
+    // A guid of its own: a random one costs more than reading many a row.
+    const doc = new Y.Doc({ guid: pageId });
     try {
       Y.applyUpdate(doc, state);
       return use(doc);

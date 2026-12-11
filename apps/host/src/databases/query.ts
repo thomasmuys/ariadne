@@ -3,8 +3,8 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { pageAuthors, pagePropertyValues } from '../db/databases-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { pages } from '../db/schema.ts';
-import { live, PageError } from '../page-rows.ts';
-import { giveIds, propertiesOf } from './properties.ts';
+import { live, PageError, SLICE, sliced } from '../page-rows.ts';
+import { giveIds, propertiesOf } from './row-values.ts';
 import { databasesAmong } from './store.ts';
 
 /*
@@ -14,9 +14,6 @@ import { databasesAmong } from './store.ts';
  */
 
 type Tx = Parameters<Parameters<WorkspaceDb['transaction']>[0]>[0];
-
-/** SQLite takes so many values per statement; ask in slices. */
-const SLICE = 500;
 
 /** Each row's values and authors, filled in from their tables. */
 function fillRows(tx: Tx, rows: DatabaseRow[]): DatabaseRow[] {
@@ -73,14 +70,6 @@ function liveRows(tx: Tx, id: string, ids?: readonly string[]): DatabaseRow[] {
       editedBy: 'user',
     })),
   );
-}
-
-function sliced(ids: readonly string[]): string[][] {
-  const slices: string[][] = [];
-  for (let at = 0; at < ids.length; at += SLICE) {
-    slices.push(ids.slice(at, at + SLICE));
-  }
-  return slices;
 }
 
 function checkDatabase(tx: Tx, id: string): void {

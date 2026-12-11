@@ -17,6 +17,7 @@ export const BUDGETS = {
   typing: { p95: 16, max: 50 },
   scrolling: { p95: 34, max: 100 },
   agentChange: 200,
+  bulkEdit: 1000,
   hostMemoryMb: 1536,
 };
 

@@ -10,6 +10,7 @@ import {
 import * as Y from 'yjs';
 import type { WorkspaceDb } from './db/index.ts';
 import { fromMarkdown } from './markdown/parse.ts';
+import { copyContent } from './page-edit.ts';
 import { TASK_MENTION_NODE } from './page-links.ts';
 import { PageError, type PageStore } from './pages.ts';
 import type { TaskStore } from './tasks/store.ts';
@@ -130,26 +131,6 @@ function taskChips(doc: Y.Doc): Y.XmlElement[] {
   };
   walk(doc.getXmlFragment(PAGE_CONTENT_FIELD));
   return chips;
-}
-
-/**
- * A fresh document with a copy of `state`'s content and none of its history,
- * so a copy does not carry what was deleted from the original.
- */
-function copyContent(state: Uint8Array): Y.Doc {
-  const source = new Y.Doc();
-  try {
-    Y.applyUpdate(source, state);
-    const copy = new Y.Doc();
-    const blocks = source
-      .getXmlFragment(PAGE_CONTENT_FIELD)
-      .toArray()
-      .map((block) => block.clone() as Y.XmlElement | Y.XmlText);
-    copy.getXmlFragment(PAGE_CONTENT_FIELD).insert(0, blocks);
-    return copy;
-  } finally {
-    source.destroy();
-  }
 }
 
 /**

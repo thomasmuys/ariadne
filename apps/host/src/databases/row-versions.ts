@@ -9,7 +9,7 @@ import { pagePropertyValues } from '../db/databases-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { pageVersions } from '../db/schema.ts';
 import { PageError, type Tx } from '../page-rows.ts';
-import { databaseOf, propertiesOf, writeValue } from './properties.ts';
+import { databaseOf, propertiesOf, writeValue } from './row-values.ts';
 
 /*
  * A row page's values in its history (#935). Each page version keeps the

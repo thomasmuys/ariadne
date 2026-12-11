@@ -21,6 +21,14 @@ import {
 } from './parts/selection.ts';
 
 export { bulkChoices, changeOf } from './parts/selection.ts';
+// A database's table selects its rows the same way (#998).
+export {
+  clicked,
+  kept,
+  NOTHING,
+  type ClickKeys,
+  type Selected,
+} from './parts/selection.ts';
 
 export interface TaskSelection {
   /** The bar that changes the selected tasks; shown while any are. */
@@ -70,8 +78,11 @@ export function shownOrder(context: TasksContext): string[] {
     .map((task) => task.id);
 }
 
-/** The first task shown after the last of `ids`, else the one before them. */
-function nextShown(
+/**
+ * The first task shown after the last of `ids`, else the one before them;
+ * a database's table finds its next row the same way (#998).
+ */
+export function nextShown(
   order: readonly string[],
   ids: ReadonlySet<string>,
 ): string | undefined {

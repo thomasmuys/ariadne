@@ -34,7 +34,7 @@ import { startHost, type RunningHost } from '../server.ts';
 import { connectClient } from '../test-client.ts';
 import { createHostToken } from '../token.ts';
 import { openWorkspace } from '../workspace.ts';
-import { BIG_DATABASE, seedDatabase } from './parts/database.ts';
+import { BIG_DATABASE } from './parts/database.ts';
 import { codeNameAt } from './parts/folders.ts';
 import { seedWorkspace, type SeededWorkspace } from './seed.ts';
 import { CHECKED_WORKSPACE as SIZES, SEEDED } from './sizes.ts';
@@ -55,7 +55,14 @@ const LIMIT_MS = {
   findFile: 1_000,
   searchText: 300,
   change: 150,
+  /** A value set on `BULK_ROWS` rows of the big database at once (#998). */
+  bulkChange: 1_000,
 };
+
+/** Rows one bulk edit changes, as the full benchmark's does. */
+const BULK_ROWS = 1_000;
+/** Most bytes the answer and event of a bulk edit take per row changed. */
+const BULK_ROW_BYTES = 200;
 
 /** Most bytes a client gets for one change to one task or page. */
 const CHANGE_BYTES = 4_096;
@@ -69,12 +76,6 @@ const CHANGE_ROWS = 1;
 
 const TIMES = 5;
 
-/**
- * A big database: fewer rows than the full benchmark's 5,000, as the other
- * lists here are smaller, still enough that sending it all again shows.
- * The rules' own time over 5,000 rows is checked in `packages/database`.
- */
-const DATABASE = { rows: 2_000, properties: 20 };
 /** Most bytes one database row takes with its 20 values. */
 const DATABASE_ROW_BYTES = 2_048;
 /** Most bytes a row page's properties and values take (#933's answer). */
@@ -141,7 +142,6 @@ async function seed(databasePath: string): Promise<SeededWorkspace> {
       sizes: SIZES,
       foldersRoot: FOLDERS,
     });
-    seedDatabase({ ...workspace, db: opened.db }, DATABASE);
     workspace.pages.flushHistory();
     const { semantic } = openWorkspace(opened.db, {
       embedder: new HashEmbedder(),
@@ -314,7 +314,7 @@ describe('host speed in a large workspace', () => {
     const pages = await timed<Page[]>('pages.list');
     // The big database and its rows are pages too.
     expect(pages.result).toHaveLength(
-      SIZES.pages - SIZES.trashedPages + 1 + DATABASE.rows,
+      SIZES.pages - SIZES.trashedPages + 1 + SIZES.databaseRows,
     );
     expect(pages.bytes / pages.result.length).toBeLessThan(ROW_BYTES);
     expect(pages.ms).toBeLessThan(LIMIT_MS.list);
@@ -564,9 +564,9 @@ describe('host speed in a large workspace', () => {
     const pages = answer<Page[]>(await app.call('pages.list'));
     const id = pages.find((page) => page.title === BIG_DATABASE)?.id;
     const table = await timed<DatabaseTable>('databases.table', { id });
-    expect(table.result.rows).toHaveLength(DATABASE.rows);
-    expect(table.result.properties).toHaveLength(DATABASE.properties);
-    expect(table.bytes / DATABASE.rows).toBeLessThan(DATABASE_ROW_BYTES);
+    expect(table.result.rows).toHaveLength(SIZES.databaseRows);
+    expect(table.result.properties).toHaveLength(SIZES.databaseProperties);
+    expect(table.bytes / SIZES.databaseRows).toBeLessThan(DATABASE_ROW_BYTES);
     expect(table.ms).toBeLessThan(LIMIT_MS.list);
     const [text, number, select, , status, date] = table.result.properties;
     const query: DatabaseQuery = {
@@ -592,7 +592,7 @@ describe('host speed in a large workspace', () => {
     };
     const found = queryRows(table.result, query);
     expect(found.length).toBeGreaterThan(0);
-    expect(found.length).toBeLessThan(DATABASE.rows);
+    expect(found.length).toBeLessThan(SIZES.databaseRows);
   });
 
   it('tells other windows of a database row change, and sends that row alone', async () => {
@@ -627,5 +627,38 @@ describe('host speed in a large workspace', () => {
     ]);
     expect(again.bytes).toBeLessThan(CHANGE_BYTES);
     expect(again.ms).toBeLessThan(LIMIT_MS.change);
+  });
+
+  it('sets a value on many database rows in one call and names only those', async () => {
+    const pages = answer<Page[]>(await app.call('pages.list'));
+    const databaseId = pages.find((page) => page.title === BIG_DATABASE)?.id;
+    const { properties, rows } = answer<DatabaseTable>(
+      await app.call('databases.table', { id: databaseId }),
+    );
+    const rowIds = rows.slice(0, BULK_ROWS).map((row) => row.id);
+    const propertyId = properties[1]!.id;
+    // Out of the seeded numbers' range, so every row changes.
+    const params = { databaseId, rowIds, propertyId, value: 4_243 };
+    const change = await changeSeenElsewhere('databases.setMany', params);
+    const heard = other.events.findLast(
+      (event) => event.event === 'databases.changed',
+    );
+    expect(heard?.data).toEqual({ databaseId, rows: rowIds });
+    // One event for the whole change, naming the rows, never their values.
+    expect(change.events.filter((e) => e === 'databases.changed')).toHaveLength(
+      1,
+    );
+    expect(change.eventBytes / BULK_ROWS).toBeLessThan(BULK_ROW_BYTES);
+    expect(change.answerBytes / BULK_ROWS).toBeLessThan(BULK_ROW_BYTES);
+    expect(change.ms).toBeLessThan(LIMIT_MS.bulkChange);
+    const again = await timed<DatabaseRow[]>('databases.rows', {
+      databaseId,
+      ids: rowIds,
+    });
+    expect(new Set(again.result.map((row) => row.values[propertyId]))).toEqual(
+      new Set([4_243]),
+    );
+    expect(again.bytes / BULK_ROWS).toBeLessThan(DATABASE_ROW_BYTES);
+    expect(again.ms).toBeLessThan(LIMIT_MS.list);
   });
 });

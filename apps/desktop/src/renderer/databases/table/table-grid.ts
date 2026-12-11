@@ -23,6 +23,13 @@ import {
 import { createColumnDrag } from './column-drag.ts';
 import { createTableFooter, type TableFooter } from './table-footer.ts';
 import { tableKeyAction, type TableKeyAction } from './table-keys.ts';
+import {
+  boxOfEvent,
+  keysOf,
+  picks,
+  selectBox,
+  type ClickKeys,
+} from './row-boxes.ts';
 
 /*
  * A database's table (#996): a header band with the title column, one
@@ -47,6 +54,8 @@ export interface GridModel {
   narrowed: boolean;
   connected: boolean;
   loaded: boolean;
+  /** The rows selected for a change to all of them (#998). */
+  selected: ReadonlySet<string>;
 }
 
 /** What the grid's cells and buttons ask for. */
@@ -64,6 +73,10 @@ export interface GridActions {
   resize(id: string, width: number | undefined): void;
   /** Column `id` was dragged to place `to` among the properties shown. */
   moveColumn(id: string, to: number): void;
+  /** A click on row `rowId`'s box, or with Ctrl or Shift, picks it. */
+  select(rowId: string, keys: ClickKeys): void;
+  /** The heading's box: every row shown (`on`), or none. */
+  selectAll(on: boolean): void;
 }
 
 /** A cell's place: its row's id and its column's id. */
@@ -156,6 +169,8 @@ export class TableGrid {
   #empty = el('p', { className: 'db-empty', textContent: EMPTY_TEXT });
   #loading = el('p', { className: 'db-empty', textContent: 'Loading rows…' });
   #view: VirtualList<DatabaseRow>;
+  /** The heading's box, which selects every row shown or none. */
+  #all = selectBox('Select every row shown');
   #footer: TableFooter;
   #model: GridModel | undefined;
   #columns: Column[] = [];
@@ -250,6 +265,7 @@ export class TableGrid {
     this.#drawnColumns = columns;
     this.#drawnRows = rows;
     this.#drawRest(model);
+    this.#drawSelection(model);
     this.#table.dataset.wrap = String(model.wrap);
     this.#widths(model.widths);
     const roving = this.#roving;
@@ -301,6 +317,7 @@ export class TableGrid {
   #renderRow(row: DatabaseRow, index: number): HTMLElement {
     const tr = el('tr');
     tr.dataset.id = row.id;
+    const box = selectBox('');
     tr.setAttribute('aria-rowindex', String(index + 2));
     const roving = this.#roving;
     const cells = this.#columns.map((column) => {
@@ -312,7 +329,8 @@ export class TableGrid {
     });
     const filler = el('td', { className: 'db-filler' });
     filler.setAttribute('aria-hidden', 'true');
-    tr.append(...cells, filler);
+    tr.append(el('td', { className: 'db-select' }, box), ...cells, filler);
+    this.#mark(tr, row);
     return tr;
   }
 
@@ -329,8 +347,34 @@ export class TableGrid {
     tr.setAttribute('aria-rowindex', '1');
     const menu = (id: string) => this.#actions.headerMenu(id);
     const add = el('th', { className: 'db-filler' }, this.addButton);
-    tr.append(...this.#columns.map((c) => heading(c, menu)), add);
+    const all = el('th', { className: 'db-select' }, this.#all);
+    tr.append(all, ...this.#columns.map((c) => heading(c, menu)), add);
     this.#head.replaceChildren(tr);
+  }
+
+  /** Marks drawn row `tr` selected or not, with its box. */
+  #mark(tr: HTMLElement, row: DatabaseRow): void {
+    const on = this.#model?.selected.has(row.id) ?? false;
+    const box = tr.querySelector<HTMLInputElement>('input.db-select-box');
+    if (box) {
+      box.checked = on;
+      box.setAttribute('aria-label', `Select ${row.title || 'Untitled'}`);
+    }
+    tr.setAttribute('aria-selected', String(on));
+    tr.dataset.selected = String(on);
+  }
+
+  /** The heading's box and the table's mark, for the selection. */
+  #drawSelection(model: GridModel): void {
+    const count = model.rows.filter((r) => model.selected.has(r.id)).length;
+    this.#all.checked = count > 0 && count === model.rows.length;
+    this.#all.indeterminate = count > 0 && count < model.rows.length;
+    this.#all.disabled = model.rows.length === 0;
+    this.#table.dataset.selecting = String(count > 0);
+    for (const row of model.rows) {
+      const tr = this.#view.row(row.id);
+      if (tr) this.#mark(tr, row);
+    }
   }
 
   /** Fills in place every drawn cell whose look changed. */
@@ -351,7 +395,8 @@ export class TableGrid {
   /** The counts, footer, empty and loading text, and what needs the host. */
   #drawRest(model: GridModel): void {
     this.#table.setAttribute('aria-rowcount', String(model.rows.length + 1));
-    this.#table.setAttribute('aria-colcount', String(this.#columns.length));
+    // The box column comes first.
+    this.#table.setAttribute('aria-colcount', String(this.#columns.length + 1));
     this.#caption.textContent = rowCount(model.rows.length);
     const fields = this.#columns.flatMap(
       (c) => fieldOf(model.properties, c.id) ?? [],
@@ -430,13 +475,34 @@ export class TableGrid {
       this.#setRoving(at.row, at.column);
       this.#actions.focused(at.row);
     });
+    // A click with Ctrl or Shift picks rows rather than what it would do:
+    // no text selected, no focus moved, nothing opened (#998).
+    this.#body.addEventListener(
+      'mousedown',
+      (event) => {
+        if (picks(event) && cellOfEvent(event)) event.preventDefault();
+      },
+      true,
+    );
     this.#body.addEventListener('click', (event) => {
+      const box = boxOfEvent(event);
+      if (box) {
+        this.#actions.select(box, keysOf(event, true));
+        return;
+      }
       const at = cellOfEvent(event);
       if (!at) return;
+      if (picks(event)) {
+        this.#actions.select(at.row, keysOf(event, false));
+        return;
+      }
       const kind = at.column === TITLE_FIELD ? 'open' : 'edit';
       this.#actions.act(at.row, at.column, { kind });
     });
     this.#body.addEventListener('keydown', (event) => this.#onKey(event));
+    this.#all.addEventListener('click', () =>
+      this.#actions.selectAll(this.#all.checked),
+    );
   }
 
   #onKey(event: KeyboardEvent): void {
@@ -455,6 +521,7 @@ export class TableGrid {
       last: { row: rows.length - 1, column: columns.length - 1 },
       column: on.column,
       checkbox: !isTitle(column) && column.type === 'checkbox',
+      selecting: (this.#model?.selected.size ?? 0) > 0,
     });
     if (!action) return;
     event.preventDefault();
