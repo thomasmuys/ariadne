@@ -1,5 +1,6 @@
 import type { Property, RowProperties } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
+import { typicalMs } from '../../../../test-fixtures/timing.ts';
 import { readFrontMatter, writeFrontMatter } from './front-matter.ts';
 
 const DB = '00000000-0000-4000-8000-000000000000';
@@ -147,11 +148,12 @@ describe('front matter', () => {
     const many = `---\n${lines.join('\n')}\n---\n`;
     expect(readFrontMatter(many)).toBeUndefined();
     const long = `---\nNote: "${'\\\\'.repeat(100_000)}"\n---\n`;
-    const started = performance.now();
     expect(readFrontMatter(long)).toBeUndefined();
     const brackets = `---\nTags: [${'"a",'.repeat(20_000)}]\n---\n`;
     expect(readFrontMatter(brackets)).toBeUndefined();
-    expect(performance.now() - started).toBeLessThan(1000);
+    expect(
+      typicalMs(() => [readFrontMatter(long), readFrontMatter(brackets)]),
+    ).toBeLessThan(200);
     // A body past the cap is kept whole.
     const big = readFrontMatter(`---\nNote: x\n---\n${'y'.repeat(100_000)}`);
     expect(big?.body).toHaveLength(100_000);
