@@ -262,6 +262,14 @@ export const diagnosticsSection: SettingsSection = {
     'slow',
     'performance',
   ],
+  settings: [
+    {
+      label: 'Problems shown',
+      help: 'Which problems the list shows: warnings and errors, or everything.',
+      keywords: ['level', 'filter'],
+      anchor: 'diagnostics-level',
+    },
+  ],
   mount(root, { api, connected }) {
     return createDiagnostics(root, api, connected());
   },

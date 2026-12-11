@@ -25,9 +25,19 @@ export const mailSection: SettingsSection = {
   description:
     'Mail reads one inbox over IMAP, sorts it, and drafts replies with your AI subscription or local model.',
   keywords: ['inbox', 'email', 'account', 'imap', 'outlook'],
+  settings: [
+    {
+      label: 'Mail account',
+      help: 'Connect or change your inbox in Mail.',
+      keywords: ['connect', 'imap', 'smtp', 'password'],
+      anchor: 'settings-open-mail',
+    },
+  ],
   mount(root, { api, connected, openView, onError }) {
     const summary = el('p', { className: 'settings-status' });
-    const open = button('Open Mail', () => openView('mail'));
+    const open = button('Open Mail', () => openView('mail'), {
+      id: 'settings-open-mail',
+    });
     root.append(summary, el('div', { className: 'settings-actions' }, open));
     /** Answers to older requests are dropped. */
     const statuses = latestAnswer();

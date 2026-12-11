@@ -111,7 +111,11 @@ export function createAiSubscriptions(api: SubscriptionsApi): AiSubscriptions {
     el(
       'div',
       { className: 'ai-subs-head' },
-      el('h3', { className: 'ai-subs-title', textContent: 'Connections' }),
+      el('h3', {
+        className: 'ai-subs-title',
+        id: 'ai-connections',
+        textContent: 'Connections',
+      }),
       check,
     ),
     el('p', {

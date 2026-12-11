@@ -54,6 +54,20 @@ export const tipsSection: SettingsSection = {
   description:
     'Ariadne shows a tip only after you do something it could make quicker. Each tip shows once, and never once you use what it suggests.',
   keywords: ['hints', 'help', 'learn'],
+  settings: [
+    {
+      label: 'Show tips',
+      help: 'When they help, at most one a day, or never.',
+      keywords: ['hints', 'off', 'frequency'],
+      anchor: 'tips-frequency',
+    },
+    {
+      label: 'Show tips again',
+      help: 'Shows the tips you have seen once more.',
+      keywords: ['reset'],
+      anchor: 'tips-again',
+    },
+  ],
   mount(root) {
     const store = createTipStore();
     const card = createTipCard({ fallbackFocus: focusAfterCard });

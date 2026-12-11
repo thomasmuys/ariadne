@@ -191,6 +191,15 @@ These work in a page and in a task's description. See [Find and replace](/use/pa
 | Delete | Delete the conversation (moves it to Trash) |
 | U      | Mark the conversation unread                |
 
+## Settings
+
+| Keys   | What it does                    |
+| ------ | ------------------------------- |
+| Ctrl+F | Search Settings                 |
+| ↓ ↑    | Move through the settings found |
+| Enter  | Open the first setting found    |
+| Escape | Clear the search                |
+
 ## Quick capture box
 
 | Keys      | What it does                         |

@@ -14,6 +14,14 @@ export const shortcutsSection: SettingsSection = {
   label: 'Keyboard shortcuts',
   group: 'General',
   keywords: ['keys', 'hotkeys', 'keyboard'],
+  settings: [
+    {
+      label: 'Show every shortcut',
+      help: 'The sheet of every key, also on Ctrl+/.',
+      keywords: ['keys', 'cheat sheet'],
+      anchor: 'open-shortcuts',
+    },
+  ],
   mount(root, { api, commands, open }) {
     const mac = isMac();
     const sheet = createShortcutSheet({

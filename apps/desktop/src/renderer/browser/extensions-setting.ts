@@ -54,6 +54,7 @@ export function mountExtensionsSetting(
   let profiles: BrowserProfiles | undefined;
   const heading = el('h3', {
     className: 'settings-subhead',
+    id: 'browser-extensions-title',
     textContent: 'Extensions',
     tabIndex: -1,
   });

@@ -67,7 +67,11 @@ export function createCloudRunsSetting(
   const element = el(
     'div',
     { className: 'settings-fields' },
-    el('h3', { className: 'settings-subhead', textContent: 'Cloud runs' }),
+    el('h3', {
+      className: 'settings-subhead',
+      id: 'cloud-runs',
+      textContent: 'Cloud runs',
+    }),
     el('p', {
       className: 'settings-intro',
       textContent:
