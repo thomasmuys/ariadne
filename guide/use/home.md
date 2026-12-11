@@ -6,6 +6,7 @@ Ariadne opens on **Home**; the house at the top of the project rail brings you b
 
 - a capture box: type and press Enter to add a **Task**, or switch to **Note** to add the text to the end of your Inbox page. A task's words can set its [due date, reminder, project and priority](/use/tasks#dates-projects-and-priority-as-you-type);
 - **Agenda**: today's events from your [calendars](/use/calendars), in time order. The event under way is marked **Now**; when none is, the next one is marked **Next**. Without a calendar, **Add a calendar** opens Settings where you add one;
+- **Today**: the tasks you chose to do today, in your order (see [Today](#today));
 - **Overdue** and **Due today**: tasks with those due dates, which open when clicked;
 - **Mail**, once a [mail account](/use/mail) is connected: how many messages are unread and the newest three. Click one to read it in Mail, or press **Open Mail**;
 - **Agent runs**: runs that wait for your answer or review, and runs that ended since you last left Home;
@@ -16,9 +17,28 @@ Ariadne opens on **Home**; the house at the top of the project rail brings you b
 
 On a new workspace Home also shows the **Get started** checklist, with **Explore with sample content** to try Ariadne on a small demo project first; see [First start](/start/first-start).
 
+## Today
+
+**Today** is your plan for the day: the tasks you chose to work on, in the order you want to do them. It is not the same as a due date. A due date says when a task must be done; Today says what you will work on now. A task can be in Today without a due date, and a task due next week can be in Today if you want to start on it.
+
+To put a task in Today:
+
+- press **Ctrl+T** on a task in Tasks, or with a task open (press it again to take the task out);
+- press **Today** at the top of an open task;
+- drag a task (from the board, the calendar, or by its key in the list) onto **Today** in the sidebar;
+- select several tasks and choose **Add to Today** in the bar at the bottom (see [Change several tasks at once](/use/tasks#change-several-tasks-at-once)).
+
+Today shows on Home and above today's daily note. Drag a task up or down to change the order, or press **Alt+↑** or **Alt+↓** on it. Tick its box to finish it; it stays in the list, crossed out, until tomorrow. Press **×** or **Delete** to take it out of Today, and **Undo** (or **Ctrl+Z**) right after to put it back. **Today** in the sidebar shows how many tasks in it are still open.
+
+Tasks you chose on an earlier day and didn't finish wait under **From yesterday**. Press **Keep** to carry one into today, **Keep all** for every one, or **Clear** to let them go. Finished ones drop off on their own.
+
+![Today on Home, with a task from yesterday](/shots/home-today.png)
+
+The [assistant](/use/assistant) and agents can read Today and put tasks in it or take them out, too.
+
 ## Today's daily note
 
-Press **Ctrl+D**, or choose **Today** in the sidebar, to open today's note. It lives under **Daily notes** in your pages, and the cursor waits in the first bullet under **Plan**. Above the note, the **Agenda** lists today's events (when you have a calendar), and **Due today**, **Overdue** and **Done today** list your tasks. Pressing Ctrl+D again later brings back the same note.
+Press **Ctrl+D**, or choose **Today** in the sidebar, to open today's note. It lives under **Daily notes** in your pages, and the cursor waits in the first bullet under **Plan**. Above the note, [Today](#today) lists the tasks you chose for the day, the **Agenda** lists today's events (when you have a calendar), and **Due today**, **Overdue** and **Done today** list your tasks. Pressing Ctrl+D again later brings back the same note.
 
 To use your own layout, choose **New page ▾ › Daily note**, change it, press **Template** and keep the title "Daily note". From the next day on, new notes use it.
 

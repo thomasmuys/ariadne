@@ -113,6 +113,7 @@ const shell: Shell = {
   leaveForPage,
   showView: (name) => views.show(name),
   loadTasks: () => chips.loadTasks(),
+  takeTasks: (changed) => chips.takeChanged(changed),
   renderDaily: () => daily.render(),
   renderPageProject: () => projects.renderPageProject(),
   renderHome: () => {
@@ -510,6 +511,7 @@ const homeSwitch = views.add(
       projects: () => shell.projects,
       tasksReady: () => shell.tasksReady,
       loadTasks: () => chips.loadTasks(),
+      takeTasks: shell.takeTasks,
       open: openItem,
       openTasks: () => showTasks(),
       openRun: (id) => showRuns({ run: id }),
@@ -553,6 +555,7 @@ addWindowCommands(shell, {
   showTasks,
   showRuns,
   openTask: () => tasksView.openId,
+  today: tasksView.today,
 });
 openRemindedTasks(api, (id) => showTasks(id));
 
@@ -587,11 +590,7 @@ const mail = createMailSwitch({
   editors: () => [shell.current?.editor, chips.descriptionEditor],
 });
 
-const calendar = createCalendarSwitch({
-  views,
-  shell,
-  takeTask: (task) => chips.takeTask(task),
-});
+const calendar = createCalendarSwitch({ views, shell });
 
 // ── Views that need only the shell ─────────────────────────────────────────
 

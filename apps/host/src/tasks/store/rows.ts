@@ -88,6 +88,10 @@ export function toTask(
     blockedBy: [...blockedBy],
     repeat: row.repeat,
     remindAt: row.remindAt,
+    today:
+      row.todayOn === null
+        ? null
+        : { day: row.todayOn, position: row.todayPosition ?? 0 },
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

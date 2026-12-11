@@ -35,7 +35,7 @@ export interface BulkBar {
 
 /**
  * The bar that changes the selected tasks: their count, a picker per field
- * (status, priority, due date, project, labels), a date field, Delete (on a
+ * (status, priority, due date, Today, project, labels), a date field, Delete (on a
  * second press), Undo and Clear selection.
  */
 export function createBulkBar(options: BulkBarOptions): BulkBar {
@@ -55,6 +55,7 @@ export function createBulkBar(options: BulkBarOptions): BulkBar {
     status: picker('Set the status of the selected tasks'),
     priority: picker('Set the priority of the selected tasks'),
     due: picker('Set the due date of the selected tasks'),
+    today: picker('Add the selected tasks to Today, or remove them'),
     project: picker('Move the selected tasks to a project'),
     label: picker('Add or take off a label on the selected tasks'),
   };

@@ -80,6 +80,12 @@ describe('changeOf', () => {
       labelId: 'l1',
       on: false,
     });
+    expect(changeOf('today:on', today)).toEqual({
+      field: 'today',
+      on: true,
+      day: today,
+    });
+    expect(changeOf('today:off', today)).toMatchObject({ on: false });
     // The heading, and anything else, changes nothing.
     expect(changeOf('', today)).toBeUndefined();
     expect(changeOf('status:later', today)).toBeUndefined();
@@ -116,5 +122,11 @@ describe('changeWords', () => {
     expect(
       changeWords({ field: 'label', labelId: 'x', on: false }, 2, names),
     ).toBe('Label Bug taken off 2 tasks.');
+    expect(
+      changeWords({ field: 'today', on: true, day: '2026-12-11' }, 2, names),
+    ).toBe('2 tasks added to Today.');
+    expect(
+      changeWords({ field: 'today', on: false, day: '2026-12-11' }, 1, names),
+    ).toBe('1 task removed from Today.');
   });
 });

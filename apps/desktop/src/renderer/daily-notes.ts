@@ -2,6 +2,8 @@ import { didAction } from './tips/actions.ts';
 import { outsideArchived } from './archived-projects.ts';
 import { dailyTitle, firstEmptyLine, localDay } from './daily-note.ts';
 import { createDailyPanel } from './daily-panel.ts';
+import { createTodayRow } from './today/today-row.ts';
+import { createTodaySection } from './today/today-section.ts';
 import { everyMidnight } from './midnight.ts';
 import { $, type Shell } from './shell.ts';
 
@@ -22,6 +24,34 @@ export function createDailyNotes(shell: Shell): DailyNotes {
     shell.showPages(id);
     run(shell.openPage(id));
   };
+  const todayList = createTodaySection({
+    className: 'daily-today',
+    api,
+    tasks: () => shell.taskList,
+    ready: () => shell.tasksReady,
+    today: () => localDay(),
+    take: (changed) => shell.takeTasks(changed),
+    reload: () => shell.loadTasks(),
+    openTask: (id) => shell.showTasks(id),
+    openTasks: () => shell.showTasks(),
+    onError: (error) => shell.showError(error),
+  });
+  const todayRow = createTodayRow(todayButton, {
+    add: (id) =>
+      run(
+        api
+          .call('tasks.changeMany', {
+            ids: [id],
+            change: { field: 'today', on: true, day: localDay() },
+          })
+          .then(({ changed }) => {
+            shell.takeTasks(changed);
+            // One already there for today keeps its place, unchanged.
+            const task = changed.find((t) => t.id === id);
+            if (task) shell.showNotice(`${task.key} added to Today.`);
+          }),
+      ),
+  });
   const dailyPanel = createDailyPanel({
     root: $('#daily'),
     api,
@@ -30,10 +60,12 @@ export function createDailyNotes(shell: Shell): DailyNotes {
     goTo: (note) => openPage(note.pageId),
     openToday: () => run(openToday()),
     openTasks: () => shell.showTasks(),
+    today: todayList,
     onError: (error) => shell.showError(error),
   });
 
   function renderDaily(): void {
+    todayRow.render(shell.taskList, localDay());
     const { current, dailyNotes } = shell;
     const note = current && dailyNotes.find((n) => n.pageId === current.id);
     if (!note) {

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "829014c4-9670-4533-a033-cf6689595c3d",
+  "id": "4662daf3-15fb-4c6e-832c-ce6b947887f3",
   "prevId": "7677d56c-4e52-4f78-9ed7-e00701421895",
   "tables": {
     "agent_run_events": {
@@ -1524,6 +1524,20 @@
         "remind_at": {
           "name": "remind_at",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "today_on": {
+          "name": "today_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "today_position": {
+          "name": "today_position",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -3391,74 +3405,6 @@
           "name": "bookmarks_url",
           "columns": ["url"],
           "isUnique": true
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "browser_hidden_sites": {
-      "name": "browser_hidden_sites",
-      "columns": {
-        "origin": {
-          "name": "origin",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "hidden_at": {
-          "name": "hidden_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "browser_site_icons": {
-      "name": "browser_site_icons",
-      "columns": {
-        "origin": {
-          "name": "origin",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "type": {
-          "name": "type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "data": {
-          "name": "data",
-          "type": "blob",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "browser_site_icons_age": {
-          "name": "browser_site_icons_age",
-          "columns": ["updated_at"],
-          "isUnique": false
         }
       },
       "foreignKeys": {},

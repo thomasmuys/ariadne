@@ -223,6 +223,10 @@ export const tasks = sqliteTable(
     repeat: text('repeat', { mode: 'json' }).$type<TaskRepeat>(),
     /** When to remind the user, as an ISO time in UTC; null once it fired. */
     remindAt: text('remind_at'),
+    /** The day it was chosen for Today, `YYYY-MM-DD`, or null. */
+    todayOn: text('today_on'),
+    /** Its place among the tasks chosen for Today; null when not chosen. */
+    todayPosition: integer('today_position'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },

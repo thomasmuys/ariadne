@@ -5,6 +5,7 @@ import {
   TaskRepeat,
   TASK_STATUSES,
   TaskStatus,
+  TaskToday,
   type Task,
 } from '@ariadne/contracts';
 import { z } from 'zod';
@@ -24,6 +25,7 @@ const TrackedFields = z.object({
   projectId: z.string().nullable(),
   blockedBy: z.array(TaskId),
   repeat: TaskRepeat.nullable(),
+  today: TaskToday.nullable(),
 });
 export type TrackedFields = z.infer<typeof TrackedFields>;
 const TRACKED = TrackedFields.keyof().options;
@@ -160,6 +162,28 @@ function unlinkAdded(
   return relinked;
 }
 
+/**
+ * Puts back a task's title and its place in Today, which `setFields` does
+ * not set, where they still hold what the change set.
+ */
+function restoreOwn(
+  tasks: TaskStore,
+  {
+    id,
+    before,
+    still,
+    origin,
+  }: {
+    id: string;
+    before: TaskDiff['before'];
+    still: (key: keyof TaskDiff['before']) => boolean;
+    origin: unknown;
+  },
+): void {
+  if (still('title') && before.title !== undefined)
+    tasks.rename(id, before.title, origin);
+}
+
 /** What `restoreTasks` takes back. */
 export interface TaskRestore {
   /** The tasks changed, in the order to put them back (`taskDiffs`). */
@@ -194,6 +218,7 @@ export function restoreTasks(
         changes.filter((c) => exists(c.id)),
         origin,
       );
+      const today: { id: string; today: TaskToday | null }[] = [];
       for (const { id, before, after, index } of changes) {
         if (!exists(id)) continue;
         const now = tasks.get(id);
@@ -203,8 +228,9 @@ export function restoreTasks(
             : key in before && sameValue(now[key], after[key]);
         const fields = restoredFields(before, still, exists);
         if (Object.keys(fields).length > 0) tasks.setFields(id, fields, origin);
-        if (still('title') && before.title !== undefined)
-          tasks.rename(id, before.title, origin);
+        restoreOwn(tasks, { id, before, still, origin });
+        if (still('today') && before.today !== undefined)
+          today.push({ id, today: before.today });
         const status = before.status ?? now.status;
         // Moved to another status, or within its own.
         const moved =
@@ -212,6 +238,7 @@ export function restoreTasks(
         if (moved)
           tasks.move(id, { status, index: index ?? before.position }, origin);
       }
+      tasks.today.restore(today, origin);
     }),
   );
 }

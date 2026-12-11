@@ -19,6 +19,8 @@ export interface DailyPanelOptions {
   openToday(): void;
   /** Opens the task view, where the first task is added. */
   openTasks(): void;
+  /** Today's chosen tasks, which show on today's note only. */
+  today: { readonly element: HTMLElement; render(): void };
   onError(error: unknown): void;
 }
 
@@ -58,7 +60,7 @@ export function createDailyPanel(options: DailyPanelOptions): DailyPanel {
     openPage: (id) => options.openPage(id),
     onError: options.onError,
   });
-  root.replaceChildren(nav, agenda.element, lists);
+  root.replaceChildren(nav, agenda.element, options.today.element, lists);
 
   let targets: ReturnType<typeof neighbours> = {
     previous: undefined,
@@ -108,8 +110,11 @@ export function createDailyPanel(options: DailyPanelOptions): DailyPanel {
       next.title = targets.next
         ? `Note for ${targets.next.date}`
         : 'No later note';
-      if (state.day === state.today) agenda.show();
+      const isToday = state.day === state.today;
+      if (isToday) agenda.show();
       else agenda.hide();
+      options.today.element.hidden = !isToday;
+      if (isToday) options.today.render();
       shown = state;
       drawLists();
       root.hidden = false;
