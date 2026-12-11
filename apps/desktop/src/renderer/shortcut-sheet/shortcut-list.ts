@@ -315,6 +315,8 @@ const AGENTS: readonly ShortcutEntry[] = [
   press('New line in the assistant', 'Shift-Enter'),
   press('Attach files to a question', 'Mod-u'),
   press('Attach a page, task or conversation to a question', '@'),
+  press('Edit your last question, in an empty question box', 'ArrowUp'),
+  press('Stop editing a question', 'Escape'),
 ];
 
 const MAC_NAMES: Record<string, string> = {

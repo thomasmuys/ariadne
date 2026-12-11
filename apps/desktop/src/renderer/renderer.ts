@@ -574,6 +574,7 @@ const chat = createChatSwitch({
   connected: () => shell.connected,
   projectAi: () => projectAi(anyProjects(shell), shell.selectedProject),
   openSettings,
+  commands: shell.commands,
   run,
   onError: showError,
 });

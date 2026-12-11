@@ -6,7 +6,7 @@ import {
   type ConversationMessage,
   type ReplyChange,
 } from '@ariadne/contracts';
-import { asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray } from 'drizzle-orm';
 import type { WorkspaceDb } from '../db/index.ts';
 import {
   conversationMessages,
@@ -23,8 +23,10 @@ export type ConversationRow = typeof conversations.$inferSelect;
 /** A message before it is stored, with the changes a reply made. */
 export type NewMessage = Omit<
   ConversationMessage,
-  'id' | 'at' | 'changes' | 'attachments'
+  'id' | 'at' | 'changes' | 'attachments' | 'ai' | 'hidden'
 > & {
+  /** On a reply: who was asked for it. */
+  ai?: AssistantChoice | undefined;
   changes: NewChange[];
   /** What a question carried; none for replies. */
   attachments?: readonly ConversationAttachment[];
@@ -183,8 +185,48 @@ export class ConversationStore {
       memory: suggestions(row.memory),
       attachments: attachments.get(row.id) ?? [],
       error: row.error,
+      ai: row.role === 'assistant' ? storedChoice(row.ai) : null,
+      hidden: row.hidden,
       at: row.at,
     }));
+  }
+
+  /**
+   * Shows answer `answerId` and hides the other answers in `answers` (its
+   * question's), or hides them all when `answerId` is undefined.
+   */
+  showAnswer(answers: readonly number[], answerId: number | undefined): void {
+    this.#db.transaction((tx) => {
+      tx.update(conversationMessages)
+        .set({ hidden: true })
+        .where(inArray(conversationMessages.id, [...answers]))
+        .run();
+      if (answerId !== undefined)
+        tx.update(conversationMessages)
+          .set({ hidden: false })
+          .where(eq(conversationMessages.id, answerId))
+          .run();
+    });
+  }
+
+  /**
+   * Takes message `fromId` of conversation `id` out, and every message after
+   * it, with what they carried and their undo records. Answers with the ids
+   * taken out.
+   */
+  dropFrom(id: string, fromId: number): number[] {
+    return this.#db
+      .delete(conversationMessages)
+      .where(
+        and(
+          eq(conversationMessages.conversationId, id),
+          gte(conversationMessages.id, fromId),
+        ),
+      )
+      .returning({ id: conversationMessages.id })
+      .all()
+      .map((row) => row.id)
+      .sort((a, b) => a - b);
   }
 
   /** One message, with the conversation it is in. */
@@ -315,6 +357,7 @@ export class ConversationStore {
           reads: JSON.stringify(message.reads),
           memory: JSON.stringify(message.memory),
           error: message.error,
+          ai: message.ai ? JSON.stringify(message.ai) : null,
           at,
         })
         .returning({ id: conversationMessages.id })
@@ -340,7 +383,16 @@ export class ConversationStore {
         .set({ updatedAt: at })
         .where(eq(conversations.id, id))
         .run();
-      return { ...message, changes, attachments, id: row.id, at };
+      const ai = message.role === 'assistant' ? (message.ai ?? null) : null;
+      return {
+        ...message,
+        changes,
+        attachments,
+        ai,
+        hidden: false,
+        id: row.id,
+        at,
+      };
     });
   }
 }

@@ -184,8 +184,11 @@ export const Conversation = z.object({
 });
 export type Conversation = z.infer<typeof Conversation>;
 
+/** A message's id: questions and answers count up together. */
+export const ConversationMessageId = z.number().int().positive();
+
 export const ConversationMessage = z.object({
-  id: z.number().int().positive(),
+  id: ConversationMessageId,
   role: z.enum(['user', 'assistant']),
   /** Markdown; links to items read `[Title](ariadne:page/<id>)`. */
   text: z.string(),
@@ -202,6 +205,14 @@ export const ConversationMessage = z.object({
   memory: z.array(MemorySuggestion),
   /** Why a reply stopped short, in words for the user. */
   error: z.string().nullable(),
+  /** On a reply: who was asked for it; null on questions and older replies. */
+  ai: AssistantChoice.nullable(),
+  /**
+   * On a reply: true while another answer to the same question shows in
+   * its place (asked again, or flipped to). Hidden answers stay out of what
+   * later replies read.
+   */
+  hidden: z.boolean(),
   at: z.iso.datetime(),
 });
 export type ConversationMessage = z.infer<typeof ConversationMessage>;
@@ -265,8 +276,37 @@ export const ConversationMethods = {
        * identity. Left out or null, as the default identity.
        */
       projectId: ProjectId.nullable().optional(),
+      /**
+       * Edit: the conversation's last question, which this one replaces,
+       * with every answer to it. What those answers changed stays.
+       */
+      replaces: ConversationMessageId.optional(),
     }),
     result: Conversation,
+  },
+  /**
+   * Asks the last question again, of `ai` or whoever gave `answerId`. The
+   * answers it had stay, hidden, to flip back to; the new one shows. Only
+   * an answer to the conversation's last question can be asked again.
+   */
+  'conversations.retry': {
+    params: z.object({
+      answerId: ConversationMessageId,
+      ai: AssistantChoice.optional(),
+      projectId: ProjectId.nullable().optional(),
+    }),
+    result: Conversation,
+  },
+  /**
+   * Shows answer `answerId` in place of the other answers to its question,
+   * so later replies read it. Answers with every answer to that question.
+   */
+  'conversations.showAnswer': {
+    params: z.object({ answerId: ConversationMessageId }),
+    result: z.object({
+      conversationId: ConversationId,
+      answers: z.array(ConversationMessage),
+    }),
   },
   /** Stops a reply that is on its way; does nothing otherwise. */
   'conversations.stop': {
@@ -330,6 +370,15 @@ export const ConversationEvents = [
     data: z.object({
       conversationId: ConversationId,
       message: ConversationMessage,
+    }),
+  }),
+  /** Messages were taken out, when a question was edited. */
+  z.object({
+    type: z.literal('event'),
+    event: z.literal('conversation.removed'),
+    data: z.object({
+      conversationId: ConversationId,
+      ids: z.array(ConversationMessageId),
     }),
   }),
   /**

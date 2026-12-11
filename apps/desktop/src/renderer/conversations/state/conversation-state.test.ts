@@ -29,6 +29,8 @@ const message = (
   memory: [],
   attachments: [],
   error: null,
+  ai: null,
+  hidden: false,
   at: '2026-12-01T00:00:00.000Z',
 });
 
@@ -125,5 +127,35 @@ describe('OpenConversation', () => {
     open.progress({ text: 'Working' });
     open.add(message(2, 'assistant'));
     expect(open.live?.text).toBe('Working');
+  });
+});
+
+describe('OpenConversation fetches', () => {
+  it('fetches again when a flip or an edit was pushed meanwhile', () => {
+    const open = new OpenConversation('c', false);
+    const asked = open.fetching();
+    open.remove([2]);
+    expect(
+      open.take([message(1, 'user'), message(2, 'assistant')], asked),
+    ).toBe(false);
+    expect(open.messages().map((m) => m.id)).toEqual([]);
+    const again = open.fetching();
+    expect(open.take([message(1, 'user')], again)).toBe(true);
+    expect(open.messages().map((m) => m.id)).toEqual([1]);
+  });
+
+  it('shows one answer and hides the others to its question', () => {
+    const open = new OpenConversation('c', false);
+    open.take([
+      message(1, 'user'),
+      message(2, 'assistant'),
+      { ...message(3, 'assistant'), hidden: true },
+    ]);
+    open.showAnswer(3);
+    expect(open.messages().map((m) => [m.id, m.hidden])).toEqual([
+      [1, false],
+      [2, true],
+      [3, false],
+    ]);
   });
 });

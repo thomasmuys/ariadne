@@ -44,6 +44,8 @@ const message = (
   memory: [],
   attachments: [],
   error: null,
+  ai: null,
+  hidden: false,
   at: '2026-12-09T09:00:00.000Z',
   ...fields,
 });
@@ -667,5 +669,188 @@ describe('the Assistant view', () => {
     expect(texts(root, '.chat-change-state')).toEqual(['Not saved']);
     expect(document.activeElement?.textContent).toBe('Not saved');
     dismissAnswer = false;
+  });
+});
+
+describe('Edit, Retry and the answers to flip between', () => {
+  beforeEach(() => vi.restoreAllMocks());
+
+  const question = (id: number, text: string) => message(id, { text });
+  const answer = (id: number, fields: Partial<ConversationMessage> = {}) =>
+    message(id, { role: 'assistant', text: `Answer ${id}`, ...fields });
+  const buttonNamed = (root: HTMLElement, name: string) =>
+    [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => (b.getAttribute('aria-label') ?? b.textContent) === name,
+    );
+
+  async function opened(messages: ConversationMessage[]) {
+    const found = setup([conversation()], messages);
+    await found.view.show(ID);
+    await flush();
+    return found;
+  }
+
+  it('offers Edit and Retry only on the last question while idle', async () => {
+    const { root, emit } = await opened([
+      question(1, 'First'),
+      answer(2),
+      question(3, 'Second'),
+      answer(4),
+    ]);
+    const edits = root.querySelectorAll('.chat-question-bar button');
+    expect(edits).toHaveLength(1);
+    expect(edits[0]!.closest('li')!.textContent).toContain('Second');
+    expect(root.querySelectorAll('.chat-retry')).toHaveLength(1);
+    expect(
+      root.querySelector('.chat-retry')!.closest('li')!.textContent,
+    ).toContain('Answer 4');
+
+    emit({
+      type: 'event',
+      event: 'conversations.changed',
+      data: { conversation: conversation({ status: 'answering' }) },
+    });
+    expect(root.querySelector('.chat-question-bar')).toBeNull();
+    expect(root.querySelector('.chat-retry')).toBeNull();
+  });
+
+  it('edits the last question in the box and sends it in its place', async () => {
+    const { root, call } = await opened([
+      question(1, 'Add risks'),
+      answer(2, { changes: [change()] }),
+    ]);
+    const input = root.querySelector('textarea')!;
+    input.value = 'A draft';
+    buttonNamed(root, 'Edit')!.click();
+    expect(input.value).toBe('Add risks');
+    expect(document.activeElement).toBe(input);
+    const bar = root.querySelector<HTMLElement>('.chat-edit-bar')!;
+    expect(bar.hidden).toBe(false);
+    expect(bar.textContent).toContain('Send replaces it and its answer');
+    // What the answer changed is listed with Undo before it goes.
+    expect(bar.textContent).toContain('They stay unless you undo them');
+    expect(buttonNamed(bar, 'Undo, Added to Game design')).toBeDefined();
+    expect(root.querySelectorAll('.chat-replacing')).toHaveLength(2);
+
+    input.value = 'Add a risks list';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await flush();
+    const sent = call.mock.calls.find(([m]) => m === 'conversations.send');
+    expect(sent![1]).toMatchObject({ text: 'Add a risks list', replaces: 1 });
+    // The draft set aside comes back once the edit is sent.
+    expect(input.value).toBe('A draft');
+    expect(bar.hidden).toBe(true);
+  });
+
+  it('edits with ↑ in an empty box, and Esc puts the draft back', async () => {
+    const { root } = await opened([question(1, 'Hello'), answer(2)]);
+    const input = root.querySelector('textarea')!;
+    const up = new KeyboardEvent('keydown', {
+      key: 'ArrowUp',
+      cancelable: true,
+    });
+    input.dispatchEvent(up);
+    expect(up.defaultPrevented).toBe(true);
+    expect(input.value).toBe('Hello');
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(input.value).toBe('');
+    expect(root.querySelector<HTMLElement>('.chat-edit-bar')!.hidden).toBe(
+      true,
+    );
+    // ↑ in a box with text moves the caret as usual.
+    input.value = 'typing';
+    const again = new KeyboardEvent('keydown', {
+      key: 'ArrowUp',
+      cancelable: true,
+    });
+    input.dispatchEvent(again);
+    expect(again.defaultPrevented).toBe(false);
+  });
+
+  it('retries with the same model, or another from its menu', async () => {
+    const { root, call } = await opened([
+      question(1, 'Hello'),
+      answer(2, { ai: { provider: 'claude', model: 'claude-haiku-5-5' } }),
+    ]);
+    buttonNamed(root, 'Retry')!.click();
+    await flush();
+    expect(
+      call.mock.calls.find(([m]) => m === 'conversations.retry')![1],
+    ).toEqual({ answerId: 2, projectId: null });
+
+    call.mockClear();
+    buttonNamed(root, 'Ask another model')!.click();
+    const menu = root.querySelector<HTMLElement>('.chat-retry-menu')!;
+    expect(menu.hidden).toBe(false);
+    const codex = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    expect(codex.length).toBeGreaterThan(1);
+    // Claude Code's own default is asked for by name, not left to the answer.
+    codex[0]!.click();
+    await flush();
+    expect(
+      call.mock.calls.find(([m]) => m === 'conversations.retry')![1],
+    ).toEqual({ answerId: 2, ai: { provider: 'claude' }, projectId: null });
+  });
+
+  it('flips between answers at once, and the host confirms', async () => {
+    const { root, call, emit } = await opened([
+      question(1, 'Pick a name'),
+      answer(2, { hidden: true }),
+      answer(3),
+    ]);
+    expect(texts(root, '.chat-answer-count')).toEqual(['2 of 2']);
+    expect(texts(root, '.chat-answer .chat-text')).toEqual(['Answer 3']);
+    const next = buttonNamed(root, 'Next answer')!;
+    expect(next.getAttribute('aria-disabled')).toBe('true');
+
+    buttonNamed(root, 'Previous answer')!.focus();
+    buttonNamed(root, 'Previous answer')!.click();
+    expect(texts(root, '.chat-answer-count')).toEqual(['1 of 2']);
+    expect(texts(root, '.chat-answer .chat-text')).toEqual(['Answer 2']);
+    // Focus stays on the button pressed, now at the first answer.
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(
+      'Previous answer',
+    );
+    expect(
+      call.mock.calls.find(([m]) => m === 'conversations.showAnswer')![1],
+    ).toEqual({ answerId: 2 });
+
+    // Another window flipped back: its events win.
+    for (const [id, hidden] of [
+      [2, true],
+      [3, false],
+    ] as const)
+      emit({
+        type: 'event',
+        event: 'conversation.message',
+        data: { conversationId: ID, message: answer(id, { hidden }) },
+      });
+    expect(texts(root, '.chat-answer-count')).toEqual(['2 of 2']);
+  });
+
+  it('shows no answer for the last question while it is asked again', async () => {
+    const { root, emit } = await opened([question(1, 'Hello'), answer(2)]);
+    emit({
+      type: 'event',
+      event: 'conversation.message',
+      data: { conversationId: ID, message: answer(2, { hidden: true }) },
+    });
+    emit({
+      type: 'event',
+      event: 'conversations.changed',
+      data: { conversation: conversation({ status: 'answering' }) },
+    });
+    expect(texts(root, '.chat-answer .chat-text')).toEqual([]);
+    expect(root.querySelector('.chat-live')).not.toBeNull();
+  });
+
+  it('drops the messages an edit in another window replaced', async () => {
+    const { root, emit } = await opened([question(1, 'Hello'), answer(2)]);
+    emit({
+      type: 'event',
+      event: 'conversation.removed',
+      data: { conversationId: ID, ids: [1, 2] },
+    });
+    expect(root.querySelector('.chat-intro')).not.toBeNull();
   });
 });

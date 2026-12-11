@@ -142,6 +142,14 @@ export const TIPS: readonly Tip[] = [
     where: ['page'],
   },
   {
+    id: 'edit-question-key',
+    when: { action: 'question-edit-button-used', count: 2 },
+    learnedBy: 'question-edit-key-used',
+    text: 'Press ↑ in an empty question box to edit your last question to the assistant.',
+    guide: { page: 'use/assistant', anchor: 'edit-retry-or-ask-another-model' },
+    where: ['chat', 'page'],
+  },
+  {
     id: 'shortcut-sheet',
     when: { action: 'key:search', count: 5 },
     learnedBy: 'key:shortcuts.show',

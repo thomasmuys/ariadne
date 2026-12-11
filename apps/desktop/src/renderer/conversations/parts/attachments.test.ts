@@ -50,6 +50,9 @@ function setUp(host = fakeHost()) {
     api: host.api,
     send,
     stop: () => {},
+    open: () => {},
+    undo: () => {},
+    undoing: new Set(),
     label: 'Ask',
     openConnection: () => {},
   });
@@ -112,9 +115,12 @@ describe('attaching to a question', () => {
     input.value = 'Sum it up';
     sendButton.click();
     await flush();
-    expect(send).toHaveBeenCalledWith('Sum it up', undefined, [
-      { kind: 'file', id: FILE_ID, name: 'notes.md' },
-    ]);
+    expect(send).toHaveBeenCalledWith(
+      'Sum it up',
+      undefined,
+      [{ kind: 'file', id: FILE_ID, name: 'notes.md' }],
+      undefined,
+    );
     expect(chips()).toEqual([]);
   });
 
@@ -156,6 +162,53 @@ describe('attaching to a question', () => {
     status.querySelector('button')!.click();
     expect(chips()).toEqual(['Texta.txt', 'Textb.txt']);
     expect(document.activeElement).toBe(input);
+  });
+
+  it('edits a question with what it carried, and puts the draft back after', async () => {
+    const { composer, input, send, sendButton, chips } = setUp();
+    input.value = 'Half a thought';
+    composer.edit({
+      id: 5,
+      role: 'user',
+      text: 'Compare these',
+      reads: [],
+      changes: [],
+      memory: [],
+      error: null,
+      ai: null,
+      hidden: false,
+      at: '2026-12-10T09:00:00.000Z',
+      attachments: [
+        { kind: 'page', id: PAGE_ID, title: 'Roadmap' },
+        {
+          kind: 'file',
+          id: FILE_ID,
+          name: 'notes.md',
+          type: 'text',
+          size: 5,
+          leftOut: false,
+        },
+      ],
+    });
+    expect(input.value).toBe('Compare these');
+    expect(chips()).toEqual([
+      expect.stringContaining('Roadmap'),
+      expect.stringContaining('notes.md'),
+    ]);
+    sendButton.click();
+    await flush();
+    expect(send).toHaveBeenCalledWith(
+      'Compare these',
+      undefined,
+      [
+        { kind: 'page', id: PAGE_ID },
+        { kind: 'file', id: FILE_ID, name: 'notes.md' },
+      ],
+      5,
+    );
+    expect(input.value).toBe('Half a thought');
+    expect(chips()).toEqual([]);
+    expect(composer.editing).toBeUndefined();
   });
 
   it('removes the last chip with Backspace in an empty box', async () => {

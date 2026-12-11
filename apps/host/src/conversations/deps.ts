@@ -1,0 +1,141 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { OWN_CONNECTIONS, type Identity } from '@ariadne/contracts';
+import { tmpdir } from 'node:os';
+import type { ConnectionFinder } from '../ai/sign-in-folder.ts';
+import type { AiService } from '../ai/ai.ts';
+import type { ArtifactStore } from '../artifacts/store.ts';
+import type { CommentStore } from '../comments.ts';
+import type { FileStore } from '../files/store.ts';
+import {
+  claudeEnv,
+  defaultQuery,
+  type RunQuery,
+} from '../claude-code/claude-code.ts';
+import { findClaude } from '../claude-code/claude-program.ts';
+import { codexAccess, type CodexAccess } from '../codex/codex.ts';
+import { acpAccess, type AcpAccess, type AcpStart } from '../acp/acp-access.ts';
+import {
+  ANTIGRAVITY_CLI,
+  COPILOT_CLI,
+  GEMINI_CLI,
+  type AcpHarnessId,
+} from '../acp/acp-agents.ts';
+import type { WorkspaceDb } from '../db/index.ts';
+import type { ToolHook } from '../mcp-hook.ts';
+import type { Memory } from '../memory.ts';
+import type { PageStore } from '../pages.ts';
+import type { MailAgent } from '../mail/agent.ts';
+import type { Runs } from '../runs/tracker.ts';
+import type { TaskStore } from '../tasks/store.ts';
+import type { UndoStores } from './undo.ts';
+
+/** What `Conversations` is made with; tests pass stand-ins. */
+export interface ConversationOptions {
+  db: WorkspaceDb;
+  /** Names what a reply read, and records and undoes what it changed. */
+  pages: PageStore;
+  tasks: TaskStore;
+  artifacts: ArtifactStore;
+  comments: CommentStore;
+  /** Where attached files are stored; none refuses them. */
+  files?: Pick<FileStore, 'info' | 'read'> | undefined;
+  /** Sent with every question; saves the facts replies suggest. */
+  memory: Memory;
+  /** Mail, whose changes the chat records and undoes. */
+  mail?: MailAgent | undefined;
+  /** The workspace tools agents get, made fresh for each reply. */
+  tools: (around: ToolHook) => McpServer;
+  /** Answers with a local model. */
+  ai: Pick<AiService, 'reply'>;
+  query?: RunQuery;
+  /** Claude Code to start, instead of looking for one. */
+  claudePath?: string | undefined;
+  findClaudePath?: () => Promise<string | undefined>;
+  env?: Record<string, string | undefined>;
+  /** The user's Codex, for replies on their ChatGPT plan. */
+  codex?: CodexAccess;
+  /** How the ACP agents start: stand-ins in tests. */
+  acp?: AcpStart;
+  /** The connections the user added, each with its own sign-in folder. */
+  connections?: ConnectionFinder;
+  /**
+   * Who Ariadne works as in a project (null: outside one), whose
+   * connections replies sign in with.
+   */
+  identityOf?: (projectId: string | null) => Pick<Identity, 'connections'>;
+  cwd?: string;
+  /** Counts replies as agent work, so an update waits for them. */
+  tracker?: Runs | undefined;
+  now?: () => Date;
+}
+
+/** What `Conversations` works with, its defaults filled in. */
+export type ConversationDeps = UndoStores & {
+  files: Pick<FileStore, 'info' | 'read'> | undefined;
+  memory: Memory;
+  tools: (around: ToolHook) => McpServer;
+  ai: Pick<AiService, 'reply'>;
+  query: RunQuery;
+  claudePath: () => Promise<string | undefined>;
+  env: Record<string, string | undefined>;
+  codex: CodexAccess;
+  acp: Record<AcpHarnessId, AcpAccess>;
+  connections: ConnectionFinder;
+  identityOf: (projectId: string | null) => Pick<Identity, 'connections'>;
+  cwd: string;
+  tracker: Runs | undefined;
+  now: () => Date;
+};
+
+/** The options with their defaults: the user's own tools, found as needed. */
+export function conversationDeps({
+  db,
+  pages,
+  tasks,
+  artifacts,
+  comments,
+  files,
+  memory,
+  mail,
+  tools,
+  ai,
+  query = defaultQuery,
+  claudePath = process.env['ARIADNE_CLAUDE_PATH'] || undefined,
+  findClaudePath = findClaude,
+  env = claudeEnv(process.env),
+  codex = codexAccess(),
+  acp = {},
+  connections = { find: () => undefined },
+  identityOf = () => ({ connections: OWN_CONNECTIONS }),
+  cwd = tmpdir(),
+  tracker,
+  now = () => new Date(),
+}: ConversationOptions): ConversationDeps {
+  return {
+    db,
+    pages,
+    tasks,
+    artifacts,
+    comments,
+    files,
+    memory,
+    mail,
+    tools,
+    ai,
+    query,
+    // Looked for at each reply, so installing Claude Code needs no restart.
+    claudePath: claudePath ? () => Promise.resolve(claudePath) : findClaudePath,
+    env,
+    codex,
+    acp: {
+      gemini: acpAccess(GEMINI_CLI, acp),
+      antigravity: acpAccess(ANTIGRAVITY_CLI, acp),
+      copilot: acpAccess(COPILOT_CLI, acp),
+    },
+    connections,
+    identityOf,
+    cwd,
+    tracker,
+    now,
+  };
+}

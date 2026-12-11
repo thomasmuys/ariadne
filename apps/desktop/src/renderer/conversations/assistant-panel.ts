@@ -10,7 +10,7 @@ import { button, el } from '../dom.ts';
 import { createPanelHead } from '../view-head.ts';
 import type { ListingTool } from './parts/composer.ts';
 import { createListPane } from './parts/list-pane.ts';
-import { createConversationPane } from './parts/pane.ts';
+import { createConversationPane, type LastAnswer } from './parts/pane.ts';
 import type { LinkTarget } from './state/markdown.ts';
 import type { ProjectOf } from './parts/connection-note.ts';
 
@@ -48,6 +48,8 @@ export interface AssistantPanelOptions {
 
 export interface AssistantPanel {
   readonly visible: boolean;
+  /** Edit and Retry on the last question, for their commands. */
+  readonly answers: LastAnswer;
   show(): void;
   hide(): void;
   toggle(): void;
@@ -178,6 +180,7 @@ export function createAssistantPanel(
   }
 
   return {
+    answers: pane,
     get visible() {
       return !root.hidden;
     },

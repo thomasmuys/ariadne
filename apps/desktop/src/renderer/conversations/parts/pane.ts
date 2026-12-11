@@ -13,7 +13,9 @@ import {
   ConversationList,
   OpenConversation,
 } from '../state/conversation-state.ts';
+import { answerActions, createLastAnswer } from './answer-actions.ts';
 import { createComposer, type Composer } from './composer.ts';
+import { replacingOf } from './edit-bar.ts';
 import type { ProjectOf } from './connection-note.ts';
 import {
   createConversationHead,
@@ -26,7 +28,7 @@ import {
 import { createTranscript } from './transcript.ts';
 import { createUndo } from './undo.ts';
 import { assistantValue } from '../state/assistant-choice.ts';
-import { latestAnswer } from '../../latest-answer.ts';
+import { latestAnswer, type Asked } from '../../latest-answer.ts';
 
 export interface ConversationPaneOptions {
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
@@ -53,8 +55,18 @@ export interface ConversationPaneOptions {
   onError(error: unknown): void;
 }
 
+/** Edit and Retry on the open conversation's last question. */
+export interface LastAnswer {
+  /** Puts the last question in the box to edit; false when there is none. */
+  editLast(): boolean;
+  /** Asks the last question again; false when there is nothing to ask. */
+  retryLast(): boolean;
+  /** Whether the open conversation has a question and is not answering. */
+  canChange(): boolean;
+}
+
 /** One conversation on screen and the list it belongs to, kept with the host. */
-export interface ConversationPane {
+export interface ConversationPane extends LastAnswer {
   readonly element: HTMLElement;
   readonly composer: Composer;
   /** The saved conversation shown; undefined for a new one not asked in yet. */
@@ -96,30 +108,21 @@ export function createConversationPane(
   /** Every fetch of a conversation's messages asks anew; leaving drops it. */
   const messageLoads = latestAnswer(visible);
   const redraw = () => (visible() ? render() : undefined);
-  const actions = {
-    openConnection: options.openConnection,
-    open: (target: LinkTarget) =>
-      target.kind === 'conversation' ? select(target.id) : options.open(target),
-    ...createUndo({ api, onError, open: () => current, redraw }),
-    ...memoryAnswers(options, () => current, redraw),
-    ...hostActions(api, { ...options, open: () => current, took }),
-  };
-  const head = createConversationHead({ ...actions, star: options.star });
-  const transcript = createTranscript(actions);
-  const composer = createComposer({
-    ...actions,
-    api,
-    label: options.askLabel,
-    project: options.project,
+  const actions = paneActions(options, {
+    open: () => current,
+    select: (id) => select(id),
+    took: (conversation) => took(conversation),
+    redraw,
+    reload: () => loadMessages(),
+    composer: () => composer,
+    changeable: () =>
+      !current.isNew && connected && stored()?.status !== 'answering',
   });
-  const element = el(
-    'section',
-    { className: 'chat-pane' },
-    head.element,
-    transcript.element,
-    composer.element,
+  const { head, transcript, composer, element } = paneParts(
+    options,
+    actions,
+    redraw,
   );
-  element.setAttribute('aria-label', 'Conversation');
   const choice = createChoice(composer);
 
   const stored = () => list.get(current.id);
@@ -130,12 +133,18 @@ export function createConversationPane(
     options.onRender?.(openId());
     renderList();
     const answering = stored()?.status === 'answering';
+    const editing = composer.editing;
     head.render(stored());
-    transcript.render(current, answering);
-    composer.render({ answering, connected });
+    transcript.render(current, { answering, editing });
+    composer.render({
+      answering,
+      connected,
+      replacing: replacingOf(current.messages(), editing),
+    });
   }
 
   function startNew(): void {
+    composer.cancelEdit();
     messageLoads.drop();
     current = new OpenConversation(crypto.randomUUID(), true);
     choice.show(current.id, undefined);
@@ -152,11 +161,7 @@ export function createConversationPane(
   async function loadMessages(): Promise<void> {
     if (current.isNew) return;
     const asked = messageLoads.ask();
-    const target = current;
-    const { messages } = await api.call('conversations.get', { id: target.id });
-    if (asked.stale()) return;
-    target.take(messages);
-    render();
+    if (await fetchMessages(api, current, asked)) render();
   }
 
   function select(id: string): void {
@@ -165,6 +170,7 @@ export function createConversationPane(
       choice.learned(id, stored());
       return;
     }
+    composer.cancelEdit();
     current = new OpenConversation(id, false);
     choice.show(id, stored());
     render();
@@ -213,6 +219,9 @@ export function createConversationPane(
       await Promise.all([loadList(), loadMessages()]);
     },
     openMemory: () => actions.openMemory(),
+    editLast: actions.editLast,
+    retryLast: actions.retryLast,
+    canChange: actions.canChange,
     useDefault: (ai) => {
       composer.rename();
       choice.useDefault(ai, current.id, stored());
@@ -310,6 +319,7 @@ function hostActions(
       text: string,
       ai: AssistantChoice | undefined,
       attachments: AttachmentInput[],
+      replaces: number | undefined,
     ): Promise<boolean> {
       const target = open();
       const sent = await (aboutPage?.() ?? Promise.resolve(undefined))
@@ -321,6 +331,7 @@ function hostActions(
             ...(page ? { page } : {}),
             attachments,
             projectId: project?.()?.id ?? null,
+            ...(replaces === undefined ? {} : { replaces }),
           }),
         )
         .catch((error: unknown) => void onError(error));
@@ -343,6 +354,86 @@ function hostActions(
     remove: (id: string) =>
       void api.call('conversations.delete', { id }).catch(onError),
   };
+}
+
+/** The header, the messages and the question box, in a section. */
+function paneParts(
+  options: ConversationPaneOptions,
+  actions: ReturnType<typeof paneActions>,
+  redraw: () => void,
+) {
+  const head = createConversationHead({ ...actions, star: options.star });
+  const transcript = createTranscript(actions);
+  const composer = createComposer({
+    ...actions,
+    api: options.api,
+    label: options.askLabel,
+    project: options.project,
+    editChanged: redraw,
+  });
+  const element = el(
+    'section',
+    { className: 'chat-pane' },
+    head.element,
+    transcript.element,
+    composer.element,
+  );
+  element.setAttribute('aria-label', 'Conversation');
+  return { head, transcript, composer, element };
+}
+
+/**
+ * Everything a pane's parts can do: open links, undo, answer memory
+ * suggestions, ask, edit, retry and flip answers.
+ */
+function paneActions(
+  options: ConversationPaneOptions,
+  pane: {
+    open: () => OpenConversation;
+    select: (id: string) => void;
+    took: (conversation: Conversation) => void;
+    redraw: () => void;
+    reload: () => Promise<void>;
+    composer: () => Composer;
+    /** Whether Edit and Retry can work on the open conversation now. */
+    changeable: () => boolean;
+  },
+) {
+  const { api, onError } = options;
+  const { open, redraw } = pane;
+  const answers = answerActions(api, { ...options, ...pane });
+  return {
+    openConnection: options.openConnection,
+    open: (target: LinkTarget) =>
+      target.kind === 'conversation'
+        ? pane.select(target.id)
+        : options.open(target),
+    ...createUndo({ api, onError, open, redraw }),
+    ...memoryAnswers(options, open, redraw),
+    ...hostActions(api, { ...options, open, took: pane.took }),
+    ...answers,
+    ...createLastAnswer({ ...pane, retry: answers.retry }),
+  };
+}
+
+/**
+ * Loads `target`'s messages into it. A copy asked for before an answer was
+ * flipped or a question edited is older than that, so it is asked for
+ * again. False once `asked` went stale.
+ */
+async function fetchMessages(
+  api: Pick<AriadneBridge, 'call'>,
+  target: OpenConversation,
+  asked: Asked,
+): Promise<boolean> {
+  for (;;) {
+    const fetching = target.fetching();
+    const { messages } = await api.call('conversations.get', {
+      id: target.id,
+    });
+    if (asked.stale()) return false;
+    if (target.take(messages, fetching)) return true;
+  }
 }
 
 /**

@@ -40,6 +40,10 @@ export const conversationMessages = sqliteTable(
     /** Facts the reply suggested remembering, as a JSON list of `MemorySuggestion`. */
     memory: text('memory').notNull().default('[]'),
     error: text('error'),
+    /** On a reply: who was asked for it, as a JSON `AssistantChoice`. */
+    ai: text('ai'),
+    /** On a reply: another answer to its question shows in its place. */
+    hidden: integer('hidden', { mode: 'boolean' }).notNull().default(false),
     at: text('at').notNull(),
   },
   (table) => [

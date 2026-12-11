@@ -47,6 +47,10 @@ export type TipAction =
   | 'ask-ai-bar-used'
   /** Ask AI opened by its key, Ctrl+Shift+J. */
   | 'ask-ai-key-used'
+  /** The assistant's last question edited with its Edit button. */
+  | 'question-edit-button-used'
+  /** The same with ↑ in an empty question box. */
+  | 'question-edit-key-used'
   /** A command run by its key: `key:today.open`; `key:search` for Ctrl+K. */
   | `key:${string}`
   /** A sidebar row clicked: `row:chat`, `row:today`. */
