@@ -19,6 +19,7 @@ const page = (id: string, title: string, updatedAt: string): Page => ({
   projectId: null,
   position: 0,
   isTemplate: false,
+  isDatabase: false,
   icon: '',
   updatedAt,
 });

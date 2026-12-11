@@ -6,6 +6,7 @@ import {
   keyboardMove,
   moveTarget,
   pagesOf,
+  rowShowing,
   treeRows,
 } from './page-tree.ts';
 
@@ -18,6 +19,7 @@ function page(id: string, parentId: string | null, position: number): Page {
     position,
     title: id,
     isTemplate: false,
+    isDatabase: false,
     icon: '',
     projectId: null,
     updatedAt: new Date(n).toISOString(),
@@ -50,6 +52,38 @@ describe('page tree', () => {
       ['B', 1, 2, 3, false],
       ['C', 1, 3, 3, false],
     ]);
+  });
+
+  it('shows a database as one node that counts its rows', () => {
+    const recipes = { ...page('R', null, 3), isDatabase: true };
+    const withRows = [
+      ...pages,
+      recipes,
+      page('R1', 'R', 0),
+      page('R2', 'R', 1),
+      // A row's own subpages stay out of the tree too.
+      page('R1a', 'R1', 0),
+    ];
+    const rows = treeRows(buildTree(withRows));
+    expect(rows.map((row) => row.page.id)).toEqual([
+      'A',
+      'A1',
+      'A2',
+      'B',
+      'C',
+      'R',
+    ]);
+    expect(rows.at(-1)).toMatchObject({ hasChildren: false, rows: 2 });
+    expect(rows[0]?.rows).toBe(0);
+  });
+
+  it('finds the row that shows a page, a database row by its database', () => {
+    const withRows = [...pages, { ...page('R', null, 3), isDatabase: true }];
+    withRows.push(page('R1', 'R', 0));
+    const rows = treeRows(buildTree(withRows));
+    expect(rowShowing(rows, withRows, 'A1')).toBe('A1');
+    expect(rowShowing(rows, withRows, 'R1')).toBe('R');
+    expect(rowShowing(rows, withRows, 'gone')).toBeUndefined();
   });
 
   it('nests and orders pages', () => {

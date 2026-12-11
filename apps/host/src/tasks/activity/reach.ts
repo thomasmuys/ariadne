@@ -1,6 +1,6 @@
 import { descendantsOf } from '@ariadne/contracts';
 import { eq, inArray, or } from 'drizzle-orm';
-import { taskFieldValues } from '../../db/custom-fields-schema.ts';
+import { taskPropertyValues } from '../../db/databases-schema.ts';
 import { taskBlocks, taskLabelLinks, tasks } from '../../db/schema.ts';
 import { nodes } from '../store/queries.ts';
 import type { Tx } from '../store/rows.ts';
@@ -71,9 +71,9 @@ export function inSprint(tx: Tx, sprintId: string): string[] {
 /** The tasks with a value for custom field `fieldId`. */
 export function withField(tx: Tx, fieldId: string): string[] {
   return tx
-    .select({ id: taskFieldValues.taskId })
-    .from(taskFieldValues)
-    .where(eq(taskFieldValues.fieldId, fieldId))
+    .select({ id: taskPropertyValues.taskId })
+    .from(taskPropertyValues)
+    .where(eq(taskPropertyValues.propertyId, fieldId))
     .all()
     .map((row) => row.id);
 }

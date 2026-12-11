@@ -1,0 +1,117 @@
+import type { Page } from '@ariadne/contracts';
+import { createPageFlag } from '../page-flags.ts';
+import { $, type Shell } from '../shell.ts';
+import { createRowList, rowCount, rowsOf } from './row-list.ts';
+
+export interface DatabasePage {
+  /** Shows whether the open page is a database, and its rows if it is. */
+  render(): void;
+  setConnected(connected: boolean): void;
+}
+
+/** What turning `page` into a database or back did, in words. */
+export function turnedText(page: Page, rows: number): string {
+  const title = page.title || 'Untitled';
+  return page.isDatabase
+    ? `“${title}” is a database now, with ${rowCount(rows)}.`
+    : `“${title}” is a page again; its rows are subpages.`;
+}
+
+/**
+ * Databases on the page (epic #882): Turn into database and Turn into page
+ * from the header's Database button and Ctrl+K, each with Undo, and the
+ * rows listed under a database's title with New row.
+ */
+export function createDatabasePage(shell: Shell): DatabasePage {
+  const { api, run } = shell;
+  const titleInput = $<HTMLTextAreaElement>('#page-title');
+
+  const openPage = (): Page | undefined =>
+    shell.current && shell.pages.find((p) => p.id === shell.current?.id);
+
+  const toggle = createPageFlag({
+    shell,
+    button: $<HTMLButtonElement>('#page-database'),
+    flag: 'isDatabase',
+    store: (id, isDatabase) =>
+      api.call('pages.setDatabase', { id, isDatabase }),
+    changed: (page) => announce(page),
+  });
+
+  /** Says what changed, with Undo, which turns it back without asking. */
+  function announce(page: Page): void {
+    shell.showNotice(turnedText(page, rowsOf(page, shell.pages).length), {
+      label: 'Undo',
+      name: page.isDatabase
+        ? 'Undo, turn back into a page'
+        : 'Undo, turn back into a database',
+      run: () => run(toggle.set(page.id, !page.isDatabase)),
+    });
+  }
+
+  function turn(isDatabase: boolean): void {
+    const page = openPage();
+    if (!page) return;
+    run(
+      toggle.set(page.id, isDatabase).then((updated) => {
+        if (updated) announce(updated);
+      }),
+    );
+  }
+
+  async function newRow(): Promise<void> {
+    const database = openPage();
+    if (!database?.isDatabase) return;
+    const row = await api.call('pages.create', { parentId: database.id });
+    // The host's change event may have listed it already.
+    if (!shell.pages.some((p) => p.id === row.id)) shell.pages.push(row);
+    shell.renderTree();
+    await shell.openPage(row.id);
+    titleInput.focus();
+  }
+
+  const rows = createRowList({
+    root: $('#database-rows'),
+    openRow: (id) => run(shell.openPage(id)),
+    newRow: () => run(newRow()),
+    onLeave: () => titleInput.focus(),
+  });
+
+  const can = (isDatabase: boolean) => () =>
+    shell.connected && openPage()?.isDatabase === isDatabase;
+  shell.commands.add(
+    {
+      id: 'database.turnOn',
+      title: 'Turn into database',
+      keywords: ['database', 'table', 'properties', 'rows', 'subpages'],
+      enabled: can(false),
+      run: () => turn(true),
+    },
+    {
+      id: 'database.turnOff',
+      title: 'Turn into page',
+      keywords: ['database', 'page', 'subpages'],
+      enabled: can(true),
+      run: () => turn(false),
+    },
+    {
+      id: 'database.newRow',
+      title: 'New row',
+      keywords: ['database', 'add', 'create', 'page'],
+      enabled: can(true),
+      run: () => run(newRow()),
+    },
+  );
+
+  return {
+    render() {
+      toggle.render();
+      const page = openPage();
+      rows.show(page?.isDatabase ? page : undefined, shell.pages);
+    },
+    setConnected(connected) {
+      toggle.setConnected(connected);
+      rows.setConnected(connected);
+    },
+  };
+}

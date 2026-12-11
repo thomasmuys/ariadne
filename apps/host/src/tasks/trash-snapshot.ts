@@ -9,7 +9,7 @@ import {
 } from '@ariadne/contracts';
 import { and, eq, inArray, isNull, max, notInArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { customFields, taskFieldValues } from '../db/custom-fields-schema.ts';
+import { properties, taskPropertyValues } from '../db/databases-schema.ts';
 import {
   agentRuns,
   projects,
@@ -24,6 +24,7 @@ import {
 import { setBlock } from './store/blocks.ts';
 import { countBelow, moveTask } from './store/move.ts';
 import { checkPlacement } from './store/placement.ts';
+import { taskFields, toField } from './store/field-values.ts';
 import { TaskError, type TaskRow, type Tx } from './store/rows.ts';
 
 /*
@@ -142,9 +143,15 @@ export function takeSnapshot(
       .map((entry) => ({ ...entry, endedAt: entry.endedAt ?? at })),
     values: tx
       .select()
-      .from(taskFieldValues)
-      .where(inArray(taskFieldValues.taskId, list))
-      .all(),
+      .from(taskPropertyValues)
+      .where(inArray(taskPropertyValues.taskId, list))
+      .all()
+      // Snapshots name the property `fieldId`, as those kept before #932 do.
+      .map(({ taskId, propertyId, value }) => ({
+        taskId,
+        fieldId: propertyId,
+        value,
+      })),
     runs: tx
       .select({ id: agentRuns.id, taskId: agentRuns.taskId })
       .from(agentRuns)
@@ -255,7 +262,17 @@ function insertRest(
   const labels = snapshot.labels.filter((link) => labelIds.has(link.labelId));
   if (labels.length > 0) tx.insert(taskLabelLinks).values(labels).run();
   const values = snapshot.values.filter((value) => fieldApplies(tx, value));
-  if (values.length > 0) tx.insert(taskFieldValues).values(values).run();
+  if (values.length > 0) {
+    tx.insert(taskPropertyValues)
+      .values(
+        values.map(({ taskId, fieldId, value }) => ({
+          taskId,
+          propertyId: fieldId,
+          value,
+        })),
+      )
+      .run();
+  }
   if (snapshot.times.length > 0)
     tx.insert(timeEntries).values(snapshot.times).run();
   for (const run of snapshot.runs)
@@ -283,17 +300,13 @@ function insertRest(
  * still takes it (a choice removed meanwhile does not come back).
  */
 function fieldApplies(tx: Tx, value: TrashSnapshot['values'][number]): boolean {
-  const field = tx
-    .select({
-      projectId: customFields.projectId,
-      name: customFields.name,
-      type: customFields.type,
-      choices: customFields.choices,
-    })
-    .from(customFields)
-    .where(eq(customFields.id, value.fieldId))
+  const row = tx
+    .select()
+    .from(properties)
+    .where(and(eq(properties.id, value.fieldId), taskFields))
     .get();
-  if (!field) return false;
+  if (!row) return false;
+  const field = toField(row);
   const task = tx
     .select({ projectId: tasks.projectId })
     .from(tasks)

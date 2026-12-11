@@ -2,39 +2,58 @@ import {
   fieldValueProblem,
   type CustomField,
   type CustomFieldValue,
+  type FieldChoice,
   type FieldValues,
 } from '@ariadne/contracts';
-import { and, eq, inArray, notInArray } from 'drizzle-orm';
-import {
-  customFields,
-  taskFieldValues,
-} from '../../db/custom-fields-schema.ts';
+import { and, eq, inArray, isNotNull, notInArray } from 'drizzle-orm';
+import { properties, taskPropertyValues } from '../../db/databases-schema.ts';
 import { TaskError, type Tx } from './rows.ts';
 
-export type FieldRow = typeof customFields.$inferSelect;
+/*
+ * A task's custom field is a property of its project's tasks (epic #882):
+ * stored in `properties` with a project as owner, a choice field as a
+ * select. The task views see them as custom fields until they move onto
+ * database views (#915).
+ */
 
-export const toField = ({
-  id,
-  projectId,
-  name,
-  type,
-  choices,
-}: FieldRow): CustomField => ({
-  id,
-  projectId,
-  name,
-  type,
-  choices: choices.map((choice) => ({ ...choice })),
-});
+type PropertyRow = typeof properties.$inferSelect;
 
-export function requireField(tx: Tx, id: string): FieldRow {
+/** Properties that are a project's task fields, not a database's. */
+export const taskFields = isNotNull(properties.projectId);
+
+/** A project's task property as the custom field the task views know. */
+export function toField(row: PropertyRow): CustomField {
+  if (row.projectId === null) {
+    // Callers read task properties only (`taskFields`).
+    throw new Error(`Property ${row.id} belongs to a database, not tasks`);
+  }
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    name: row.name,
+    type: row.type === 'select' ? 'choice' : row.type,
+    choices: (row.options.choices ?? []).map((choice) => ({ ...choice })),
+  };
+}
+
+/** What `properties` stores for a custom field of `type` with `choices`. */
+export function fieldColumns(
+  type: CustomField['type'],
+  choices: readonly FieldChoice[],
+): Pick<PropertyRow, 'type' | 'options'> {
+  return type === 'choice'
+    ? { type: 'select', options: { choices: [...choices] } }
+    : { type, options: {} };
+}
+
+export function requireField(tx: Tx, id: string): CustomField {
   const row = tx
     .select()
-    .from(customFields)
-    .where(eq(customFields.id, id))
+    .from(properties)
+    .where(and(eq(properties.id, id), taskFields))
     .get();
   if (!row) throw new TaskError('Custom field not found');
-  return row;
+  return toField(row);
 }
 
 /** Custom field values per task (all tasks, or just `ids`). */
@@ -42,14 +61,14 @@ export function valuesOf(
   tx: Tx,
   ids?: readonly string[],
 ): Map<string, FieldValues> {
-  const query = tx.select().from(taskFieldValues);
+  const query = tx.select().from(taskPropertyValues);
   const rows = (
-    ids ? query.where(inArray(taskFieldValues.taskId, [...ids])) : query
+    ids ? query.where(inArray(taskPropertyValues.taskId, [...ids])) : query
   ).all();
   const map = new Map<string, FieldValues>();
-  for (const { taskId, fieldId, value } of rows) {
+  for (const { taskId, propertyId, value } of rows) {
     const values = map.get(taskId) ?? {};
-    values[fieldId] = value;
+    values[propertyId] = value;
     map.set(taskId, values);
   }
   return map;
@@ -79,19 +98,19 @@ export function writeValues(
       continue;
     changed = true;
     const where = and(
-      eq(taskFieldValues.taskId, taskId),
-      eq(taskFieldValues.fieldId, fieldId),
+      eq(taskPropertyValues.taskId, taskId),
+      eq(taskPropertyValues.propertyId, fieldId),
     );
     if (value === null) {
-      tx.delete(taskFieldValues).where(where).run();
+      tx.delete(taskPropertyValues).where(where).run();
       continue;
     }
     const problem = fieldValueProblem(field, value);
     if (problem) throw new TaskError(problem);
-    tx.insert(taskFieldValues)
-      .values({ taskId, fieldId, value })
+    tx.insert(taskPropertyValues)
+      .values({ taskId, propertyId: fieldId, value })
       .onConflictDoUpdate({
-        target: [taskFieldValues.taskId, taskFieldValues.fieldId],
+        target: [taskPropertyValues.taskId, taskPropertyValues.propertyId],
         set: { value },
       })
       .run();
@@ -109,16 +128,16 @@ export function dropOtherProjectValues(
   projectId: string | null,
 ): void {
   if (ids.length === 0) return;
-  const ofTasks = inArray(taskFieldValues.taskId, [...ids]);
+  const ofTasks = inArray(taskPropertyValues.taskId, [...ids]);
   if (projectId === null) {
-    tx.delete(taskFieldValues).where(ofTasks).run();
+    tx.delete(taskPropertyValues).where(ofTasks).run();
     return;
   }
   const own = tx
-    .select({ id: customFields.id })
-    .from(customFields)
-    .where(eq(customFields.projectId, projectId));
-  tx.delete(taskFieldValues)
-    .where(and(ofTasks, notInArray(taskFieldValues.fieldId, own)))
+    .select({ id: properties.id })
+    .from(properties)
+    .where(eq(properties.projectId, projectId));
+  tx.delete(taskPropertyValues)
+    .where(and(ofTasks, notInArray(taskPropertyValues.propertyId, own)))
     .run();
 }

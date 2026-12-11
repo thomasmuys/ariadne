@@ -7,10 +7,15 @@ import {
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { WorkspaceDb } from '../db/index.ts';
-import { customFields, taskFieldValues } from '../db/custom-fields-schema.ts';
+import { properties, taskPropertyValues } from '../db/databases-schema.ts';
 import type { TaskActivityLog } from './activity/log.ts';
 import { withField } from './activity/reach.ts';
-import { requireField, toField } from './store/field-values.ts';
+import {
+  fieldColumns,
+  requireField,
+  taskFields,
+  toField,
+} from './store/field-values.ts';
 import { foldName } from './store/labels.ts';
 import { requireProject } from './store/queries.ts';
 import { now, TaskError, type Tx } from './store/rows.ts';
@@ -54,13 +59,13 @@ export class CustomFieldStore {
 
   /** Every field, by project, in each project's order; or only `projectId`'s. */
   list(projectId?: string): CustomField[] {
-    const query = this.#db.select().from(customFields);
+    const query = this.#db.select().from(properties);
     return (
       projectId === undefined
-        ? query
-        : query.where(eq(customFields.projectId, projectId))
+        ? query.where(taskFields)
+        : query.where(eq(properties.projectId, projectId))
     )
-      .orderBy(asc(customFields.projectId), asc(customFields.position))
+      .orderBy(asc(properties.projectId), asc(properties.position))
       .all()
       .map(toField);
   }
@@ -71,8 +76,8 @@ export class CustomFieldStore {
       requireProject(tx, field.projectId);
       const siblings = tx
         .select()
-        .from(customFields)
-        .where(eq(customFields.projectId, field.projectId))
+        .from(properties)
+        .where(eq(properties.projectId, field.projectId))
         .all();
       if (siblings.length >= MAX_PROJECT_FIELDS) {
         throw new TaskError(
@@ -84,12 +89,15 @@ export class CustomFieldStore {
         id: randomUUID(),
         projectId: field.projectId,
         name: field.name,
-        type: field.type,
-        choices: newChoices(field.type, [], field.choices ?? []),
+        databaseId: null,
+        ...fieldColumns(
+          field.type,
+          newChoices(field.type, [], field.choices ?? []),
+        ),
         position: Math.max(-1, ...siblings.map((s) => s.position)) + 1,
         createdAt: now(),
       };
-      tx.insert(customFields).values(row).run();
+      tx.insert(properties).values(row).run();
       return toField(row);
     });
     this.#changed(origin);
@@ -115,27 +123,27 @@ export class CustomFieldStore {
       const gone = before.choices.filter((choice) => !kept.has(choice.id));
       if (gone.length > 0) {
         const lost = and(
-          eq(taskFieldValues.fieldId, id),
+          eq(taskPropertyValues.propertyId, id),
           inArray(
-            taskFieldValues.value,
+            taskPropertyValues.value,
             gone.map((choice) => choice.id),
           ),
         );
         const holders = tx
-          .select({ id: taskFieldValues.taskId })
-          .from(taskFieldValues)
+          .select({ id: taskPropertyValues.taskId })
+          .from(taskPropertyValues)
           .where(lost)
           .all()
           .map((row) => row.id);
         this.#activity.around(tx, holders, origin, () =>
-          tx.delete(taskFieldValues).where(lost).run(),
+          tx.delete(taskPropertyValues).where(lost).run(),
         );
       }
-      tx.update(customFields)
-        .set({ name, choices })
-        .where(eq(customFields.id, id))
+      tx.update(properties)
+        .set({ name, ...fieldColumns(before.type, choices) })
+        .where(eq(properties.id, id))
         .run();
-      return toField({ ...before, name, choices });
+      return { ...before, name, choices };
     });
     this.#changed(origin);
     return updated;
@@ -146,7 +154,7 @@ export class CustomFieldStore {
     this.#db.transaction((tx) => {
       requireField(tx, id);
       this.#activity.around(tx, withField(tx, id), origin, () =>
-        tx.delete(customFields).where(eq(customFields.id, id)).run(),
+        tx.delete(properties).where(eq(properties.id, id)).run(),
       );
     });
     this.#changed(origin);
@@ -157,8 +165,8 @@ export class CustomFieldStore {
 function siblingsOf(tx: Tx, projectId: string, except: string) {
   return tx
     .select()
-    .from(customFields)
-    .where(eq(customFields.projectId, projectId))
+    .from(properties)
+    .where(eq(properties.projectId, projectId))
     .all()
     .filter((field) => field.id !== except);
 }

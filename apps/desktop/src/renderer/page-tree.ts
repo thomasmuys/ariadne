@@ -4,6 +4,8 @@ import { outsideArchived } from './archived-projects.ts';
 export interface TreeNode {
   page: Page;
   children: TreeNode[];
+  /** A database's rows (its subpages), which the tree never lists. */
+  rows: number;
 }
 
 /**
@@ -35,21 +37,26 @@ export function pagesOf(
 /**
  * Builds the nested tree from the flat page list, siblings in position
  * order. Top-level pages of different projects come in `projectOrder`
- * (project ids), then those in no project.
+ * (project ids), then those in no project. A database is one node that
+ * counts its rows: a database of 5,000 rows draws one tree row, not 5,001.
  */
 export function buildTree(
   pages: readonly Page[],
   projectOrder: readonly string[] = [],
 ): TreeNode[] {
   const nodes = new Map(
-    pages.map((page) => [page.id, { page, children: [] as TreeNode[] }]),
+    pages.map((page) => [
+      page.id,
+      { page, children: [] as TreeNode[], rows: 0 },
+    ]),
   );
   const roots: TreeNode[] = [];
   for (const node of nodes.values()) {
     const parent = node.page.parentId
       ? nodes.get(node.page.parentId)
       : undefined;
-    (parent ? parent.children : roots).push(node);
+    if (parent?.page.isDatabase) parent.rows += 1;
+    else (parent ? parent.children : roots).push(node);
   }
   const rank = (projectId: string | null) => {
     const at = projectId === null ? -1 : projectOrder.indexOf(projectId);
@@ -76,6 +83,8 @@ export interface TreeRow {
   position: number;
   siblings: number;
   hasChildren: boolean;
+  /** A database's rows, or 0. */
+  rows: number;
 }
 
 /** The tree's rows from top to bottom, each page after its parent. */
@@ -89,12 +98,33 @@ export function treeRows(roots: readonly TreeNode[]): TreeRow[] {
         position: at + 1,
         siblings: nodes.length,
         hasChildren: node.children.length > 0,
+        rows: node.rows,
       });
       walk(node.children, level + 1);
     });
   };
   walk(roots, 1);
   return rows;
+}
+
+/**
+ * The row that shows page `id`: its own, or for a database's row (just
+ * moved into one) its nearest ancestor's.
+ */
+export function rowShowing(
+  rows: readonly TreeRow[],
+  pages: readonly Page[],
+  id: string | undefined,
+): string | undefined {
+  const shown = new Set(rows.map((row) => row.page.id));
+  const byId = new Map(pages.map((page) => [page.id, page]));
+  const seen = new Set<string>();
+  for (let at = id; at !== undefined && !seen.has(at);) {
+    if (shown.has(at)) return at;
+    seen.add(at);
+    at = byId.get(at)?.parentId ?? undefined;
+  }
+  return undefined;
 }
 
 /** Where a dragged page lands relative to the page it is dropped on. */

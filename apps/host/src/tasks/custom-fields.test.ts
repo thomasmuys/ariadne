@@ -219,7 +219,7 @@ describe('custom fields', () => {
     tasks.setFields(task.id, { fieldValues: { [notes.id]: 'Hi' } });
     tasks.delete(task.id);
     const left = database.db.$client
-      .prepare('SELECT count(*) AS n FROM task_field_values')
+      .prepare('SELECT count(*) AS n FROM task_property_values')
       .get() as { n: number };
     expect(left.n).toBe(0);
   });

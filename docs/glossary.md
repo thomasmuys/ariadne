@@ -18,6 +18,23 @@ _Avoid_: Journal, diary
 A **starter** is a template that comes with Ariadne.
 _Avoid_: Blueprint, preset
 
+**Database**: A page whose subpages are its **rows**, each still an ordinary
+page (`isDatabase`). It has **properties** and **views**. A project's tasks are
+a built-in database whose rows are tasks. **Turn into database** makes a page
+one; **Turn into page** makes it an ordinary page again.
+_Avoid_: Table (a table is one way to show a database), collection
+
+**Row**: A page inside a database, or a task in a project's tasks.
+_Avoid_: Record, entry, item
+
+**Property**: A named, typed column of a database, such as Stage (a select)
+or Due (a date). A project's custom fields are its tasks' properties.
+_Avoid_: Attribute, column (a column is how the table shows one)
+
+**View**: A saved layout of a database or of tasks, with its filters, sort
+and shown properties (once "saved view").
+_Avoid_: Saved search, filter
+
 **Inbox**: The top-level page quick capture adds text to.
 _Avoid_: Scratchpad
 
@@ -152,7 +169,9 @@ _Avoid_: Tag
 choosing: text, a number, a choice (such as Engine: Unity or Godot) or a
 date. Names are unique within a project, ignoring case. A task that moves to
 another project loses its values for the old project's fields.
-_Avoid_: Property, attribute, column (a column is how the table shows one)
+Stored as a property of the project's tasks (a choice is a select); the task
+views call it a custom field until they move onto database views (#915).
+_Avoid_: Attribute, column (a column is how the table shows one)
 
 **Task mention**: A chip in a page that shows a task's key, current title and
 status. The task lists the page under Mentioned in.

@@ -7,8 +7,8 @@ import {
   type TaskRepeat,
   type TaskStatus,
 } from '@ariadne/contracts';
-import { inArray } from 'drizzle-orm';
-import { customFields } from '../../db/custom-fields-schema.ts';
+import { and, inArray } from 'drizzle-orm';
+import { properties } from '../../db/databases-schema.ts';
 import {
   projects,
   sprints,
@@ -17,7 +17,7 @@ import {
   tasks,
 } from '../../db/schema.ts';
 import { blockersOf } from '../store/blocks.ts';
-import { valuesOf } from '../store/field-values.ts';
+import { taskFields, toField, valuesOf } from '../store/field-values.ts';
 import { labelsOf } from '../store/queries.ts';
 import type { Tx } from '../store/rows.ts';
 
@@ -127,9 +127,10 @@ function customOf(
       ? []
       : tx
           .select()
-          .from(customFields)
-          .where(inArray(customFields.id, [...fieldIds]))
-          .all();
+          .from(properties)
+          .where(and(inArray(properties.id, [...fieldIds]), taskFields))
+          .all()
+          .map(toField);
   const byId = new Map(fields.map((field) => [field.id, field]));
   const result = new Map<string, Map<string, CustomSnapshot>>();
   for (const [taskId, taskValues] of values) {

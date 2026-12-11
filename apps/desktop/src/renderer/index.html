@@ -150,6 +150,15 @@
               Template
             </button>
             <button
+              id="page-database"
+              class="quiet small"
+              type="button"
+              aria-pressed="false"
+              title="Turn this page into a database: its subpages become its rows"
+            >
+              Database
+            </button>
+            <button
               id="page-outline-button"
               class="quiet small"
               type="button"
@@ -185,6 +194,7 @@
           placeholder="Untitled"
           aria-label="Page title"
         ></textarea>
+        <section id="database-rows" class="database-rows" hidden></section>
         <section id="daily" aria-label="Daily note" hidden></section>
         <div id="editor"></div>
         <nav id="page-outline" class="page-outline" hidden></nav>

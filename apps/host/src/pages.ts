@@ -8,6 +8,7 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import * as Y from 'yjs';
 import type { WorkspaceDb } from './db/index.ts';
+import { DatabaseStore } from './databases/store.ts';
 import { pageDocs, pages, projects } from './db/schema.ts';
 import type { ListChanges } from './list-changes.ts';
 import { authorOf } from './origins.ts';
@@ -23,6 +24,7 @@ import {
   siblingsWhere,
   subtree,
   toPage,
+  toPages,
   type PageRow,
   type Tx,
 } from './page-rows.ts';
@@ -112,6 +114,7 @@ export class PageStore {
     { versionPauseMs }: { versionPauseMs?: number } = {},
   ) {
     this.#db = db;
+    this.databases = new DatabaseStore(db);
     this.changes = pageListChanges(db);
     this.#search = new PageSearch(db);
     this.#links = new PageLinkIndex(db);
@@ -129,6 +132,9 @@ export class PageStore {
 
   /** Deleted pages, until restored or deleted for good. */
   readonly trash: PageTrash;
+
+  /** Which pages are databases of their subpages. */
+  readonly databases: DatabaseStore;
 
   /** Moves a page and every page inside it to the trash. */
   delete(id: string, origin?: unknown): string[] {
@@ -176,13 +182,13 @@ export class PageStore {
 
   /** Every page in the tree, without those in the trash. */
   list(): Page[] {
-    return this.#db
+    const rows = this.#db
       .select()
       .from(pages)
       .where(live)
       .orderBy(asc(pages.parentId), asc(pages.position))
-      .all()
-      .map(toPage);
+      .all();
+    return toPages(this.#db, rows);
   }
 
   /**
@@ -219,7 +225,7 @@ export class PageStore {
           state: Buffer.from(Y.encodeStateAsUpdate(new Y.Doc())),
         })
         .run();
-      return toPage(row);
+      return toPage(row, false);
     });
     this.#emit({ kind: 'tree', origin });
     return page;
@@ -239,6 +245,28 @@ export class PageStore {
     return this.#set(id, { isTemplate }, origin);
   }
 
+  /**
+   * Makes a page a database whose rows are its subpages, or an ordinary page
+   * again (see `DatabaseStore`).
+   */
+  setDatabase(id: string, isDatabase: boolean, origin?: unknown): Page {
+    const { row, changed } = this.#db.transaction((tx) => {
+      const before = requireLive(tx, id);
+      if (!this.databases.set(tx, id, isDatabase, now())) {
+        return { row: before, changed: false };
+      }
+      const [after] = tx
+        .update(pages)
+        .set({ updatedAt: now() })
+        .where(eq(pages.id, id))
+        .returning()
+        .all();
+      return { row: after ?? before, changed: true };
+    });
+    if (changed) this.#emit({ kind: 'tree', origin });
+    return toPage(row, isDatabase);
+  }
+
   /** Changes fields of a live page that only the tree shows. */
   #set(
     id: string,
@@ -253,7 +281,7 @@ export class PageStore {
       .all();
     if (!row) throw new PageError('Page not found');
     this.#emit({ kind: 'tree', origin });
-    return toPage(row);
+    return toPage(row, this.databases.is(id));
   }
 
   /**
@@ -331,7 +359,7 @@ export class PageStore {
           changed.set(row.id, row);
         }
       }
-      return [...changed.values()].map(toPage);
+      return toPages(tx, [...changed.values()]);
     });
     if (moved.length > 0) this.#emit({ kind: 'tree', origin });
     return moved;

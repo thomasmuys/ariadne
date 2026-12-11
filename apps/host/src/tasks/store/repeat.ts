@@ -1,7 +1,7 @@
 import { nextDueDate, TaskRepeat, withMonthDay } from '@ariadne/contracts';
 import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
-import { taskFieldValues } from '../../db/custom-fields-schema.ts';
+import { taskPropertyValues } from '../../db/databases-schema.ts';
 import { taskDocs, taskLabelLinks, tasks } from '../../db/schema.ts';
 import { endPosition } from './move.ts';
 import { labelsOf, takeNumber } from './queries.ts';
@@ -91,11 +91,11 @@ function copyOf(tx: Tx, row: TaskRow, today: string): TaskRow | undefined {
   }
   const values = tx
     .select()
-    .from(taskFieldValues)
-    .where(eq(taskFieldValues.taskId, row.id))
+    .from(taskPropertyValues)
+    .where(eq(taskPropertyValues.taskId, row.id))
     .all();
   if (values.length > 0) {
-    tx.insert(taskFieldValues)
+    tx.insert(taskPropertyValues)
       .values(values.map((value) => ({ ...value, taskId: copy.id })))
       .run();
   }

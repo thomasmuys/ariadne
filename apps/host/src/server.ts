@@ -282,6 +282,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   phases.report(diagnostics);
 
   const stopPurging = workspace.pages.trash.purgeHourly();
+  const stopDatabases = workspace.pages.databases.purgeHourly();
 
   const port = (wss.address() as AddressInfo).port;
 
@@ -293,6 +294,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     close() {
       closing ??= (async () => {
         stopPurging();
+        stopDatabases();
         agentKeys.serving(undefined);
         await mcp?.close();
         for (const feature of features) await feature.close?.();

@@ -38,6 +38,8 @@ export const Page = z.object({
   position: z.number().int(),
   /** New page offers it as a starting point. */
   isTemplate: z.boolean(),
+  /** Its subpages are a database's rows: the tree shows it as one node. */
+  isDatabase: z.boolean(),
   /** The project it belongs to, or null. A page's children share its project. */
   projectId: ProjectId.nullable(),
   updatedAt: z.iso.datetime(),
@@ -169,6 +171,15 @@ export const PageMethods = {
       projectId: ProjectId.nullable().default(null),
     }),
     result: z.object({ page: Page, tasksCreated: z.number().int() }),
+  },
+  /**
+   * Makes a page a database whose rows are its subpages, or an ordinary
+   * page again. A page turned back keeps its properties and views for
+   * `TRASH_DAYS`, so turning it into a database again brings them back.
+   */
+  'pages.setDatabase': {
+    params: z.object({ id: PageId, isDatabase: z.boolean() }),
+    result: Page,
   },
   /** Marks a page as a template, or makes it an ordinary page again. */
   'pages.setTemplate': {

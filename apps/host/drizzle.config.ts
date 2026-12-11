@@ -4,8 +4,7 @@ export default defineConfig({
   dialect: 'sqlite',
   schema: [
     './src/db/schema.ts',
-    './src/db/custom-fields-schema.ts',
-    './src/db/saved-views-schema.ts',
+    './src/db/databases-schema.ts',
     './src/db/calendars-schema.ts',
     './src/db/mail-schema.ts',
     './src/db/schedules-schema.ts',

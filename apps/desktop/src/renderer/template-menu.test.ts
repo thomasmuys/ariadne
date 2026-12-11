@@ -12,6 +12,7 @@ function page(title: string, isTemplate: boolean): Page {
     title,
     position: n,
     isTemplate,
+    isDatabase: false,
     icon: '',
     projectId: null,
     updatedAt: '2026-12-09T00:00:00.000Z',

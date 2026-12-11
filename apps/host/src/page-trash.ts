@@ -20,7 +20,7 @@ import {
   PageError,
   requireLive,
   subtree,
-  toPage,
+  toPages,
   type PageRow,
   type Tx,
 } from './page-rows.ts';
@@ -179,12 +179,8 @@ export class PageTrash {
         .set({ parentId, trashedParentId: null, position })
         .where(eq(pages.id, id))
         .run();
-      return tx
-        .select()
-        .from(pages)
-        .where(inArray(pages.id, ids))
-        .all()
-        .map(toPage);
+      const rows = tx.select().from(pages).where(inArray(pages.id, ids)).all();
+      return toPages(tx, rows);
     });
     this.#changed(origin);
     return restored;
