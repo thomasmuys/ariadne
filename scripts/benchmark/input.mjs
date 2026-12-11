@@ -231,7 +231,7 @@ async function scrolling(context, seeded) {
       open: async () => {
         // The run list draws only the rows in view: back to its top first.
         await window.evaluate(() => {
-          document.querySelector('#runs .runs-side').scrollTop = 0;
+          document.querySelector('#runs .runs-groups').scrollTop = 0;
         });
         await shown(window, '#runs .runs-list li:first-child .runs-item');
         await window.click('#runs .runs-list li:first-child .runs-item');

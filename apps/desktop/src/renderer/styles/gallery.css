@@ -192,9 +192,17 @@ main[data-view='gallery'] > #empty {
   background: var(--chrome);
 }
 
+/* Rows run edge to edge in their sample, with the view's side padding. */
 .gallery-task-list {
+  --view-inline: var(--space-4);
+
   width: 720px;
   max-width: 100%;
+}
+
+.gallery-list {
+  width: 320px;
+  background: var(--canvas);
 }
 
 .gallery-task-list ul {
@@ -206,7 +214,9 @@ main[data-view='gallery'] > #empty {
 .gallery-cards {
   width: 240px;
   margin: 0;
-  padding: 0;
+  padding: 8px;
+  border-radius: var(--radius-lg);
+  background: var(--sunken);
   list-style: none;
 }
 

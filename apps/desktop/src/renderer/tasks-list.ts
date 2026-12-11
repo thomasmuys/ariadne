@@ -127,8 +127,8 @@ export function createTasksList({
         return markPosition(row(task), index, sizes.get(status) ?? 0);
       },
       spacer: () => document.createElement('li'),
-      // A one-line row of `.task` in tasks.css, as drawn.
-      rowHeight: 38,
+      // A one-line row of `.task` in tasks.css, as drawn: 40 px with its hairline.
+      rowHeight: 40,
     });
     return { element, head, rows };
   }

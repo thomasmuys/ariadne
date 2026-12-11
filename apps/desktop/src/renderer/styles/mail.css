@@ -151,7 +151,6 @@ main[data-view='mail'] > #empty {
 /* New mail kept as drafts, above the inbox, under a section label. */
 .mail-drafts {
   flex: none;
-  border-bottom: 1px solid var(--border);
 }
 
 .mail-drafts[hidden] {
@@ -160,7 +159,9 @@ main[data-view='mail'] > #empty {
 
 .mail-drafts-heading {
   margin: 0;
-  padding: var(--space-3) var(--space-3) var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--hairline);
+  background: var(--sunken);
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text-2);
@@ -192,16 +193,17 @@ main[data-view='mail'] > #empty {
   overflow-wrap: anywhere;
 }
 
+/* Rows run the column's full width on hairlines (#926). */
 .mail-list {
   margin: 0;
-  padding: var(--space-2);
+  padding: 0;
   list-style: none;
 }
 
 /* On the row, not its button: a long inbox draws only the rows in view and
-   measures each with its margin. */
+   measures each with its hairline. */
 .mail-list > li:not(.virtual-gap) {
-  margin-bottom: 2px;
+  border-bottom: 1px solid var(--hairline);
 }
 
 button.mail-item {
@@ -211,11 +213,12 @@ button.mail-item {
   gap: 2px;
   width: 100%;
   height: auto;
-  padding: 6px 10px;
+  padding: var(--space-2) var(--space-3);
   text-align: left;
   font-weight: 400;
   background: none;
   border-color: transparent;
+  border-radius: 0;
 }
 
 button.mail-item:hover {

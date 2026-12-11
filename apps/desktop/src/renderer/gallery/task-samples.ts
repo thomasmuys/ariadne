@@ -1,14 +1,19 @@
 /**
  * Task rows and board cards in the gallery: open, selected and done, with
- * the row's own controls. The markup follows `tasks-list.ts` and
- * `tasks-board.ts`, which need a whole task view to draw.
+ * the row's own controls, each row under its status group's band. The
+ * markup follows `tasks-list.ts` and `tasks-board.ts`, which need a whole
+ * task view to draw.
  */
 import type { TaskStatus } from '@ariadne/contracts';
 import { createDatePicker } from '../date-picker/date-picker.ts';
 import { el } from '../dom.ts';
 import { createPicker } from '../picker/picker.ts';
 import { labelChip } from '../task-fields.ts';
-import { priorityChoices, statusMark } from '../task-marks/task-marks.ts';
+import {
+  priorityChoices,
+  statusHead,
+  statusMark,
+} from '../task-marks/task-marks.ts';
 import { specimen } from './specimen.ts';
 
 interface SampleTask {
@@ -62,9 +67,12 @@ function taskRow({ key, title, status, selected }: SampleTask): HTMLElement {
     open.setAttribute('aria-description', 'Selected');
   }
   // The section, not the row, marks a done task's title.
+  const head = statusHead(status, el('h2'), () => {});
+  head.setCount('1');
   const section = el(
     'section',
     { className: 'task-status gallery-task-list' },
+    head.element,
     el('ul', {}, row),
   );
   section.dataset.status = status;
@@ -86,7 +94,8 @@ function boardCard({ key, title, selected }: SampleTask): HTMLElement {
   return el('ul', { className: 'gallery-cards' }, card);
 }
 
-/** Task rows, then board cards, each open, selected and done. */
+/** Task rows under their group's band, then board cards, each open,
+ * selected and done. */
 export function taskSamples(): [rows: HTMLElement[], cards: HTMLElement[]] {
   const samples: [string, SampleTask][] = [
     ['Open', { key: 'T-12', title: 'Sketch level 2 layout', status: 'todo' }],

@@ -85,7 +85,7 @@ h3.task-group-title {
 }
 
 .task-status > .task-group-head {
-  margin: 24px 0 4px;
+  margin: 0;
 }
 
 .task-column > .task-group-head {

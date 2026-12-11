@@ -286,6 +286,25 @@ describe('the component gallery', () => {
         '.task-status[data-status="done"] .task-status-mark',
       )!.value,
     ).toBe('done');
+    // Each row sits under its status group's band.
+    expect(
+      [...rows.querySelectorAll('.task-status > .task-group-head')].map(
+        (h) => h.textContent,
+      ),
+    ).toEqual(['To do 1', 'Doing 1', 'Done 1']);
+  });
+
+  it('shows mail rows current and unread, and runs under a group band', () => {
+    const { root } = openGallery();
+    const rows = section(root, 'Rows and cards');
+    const mail = [...rows.querySelectorAll<HTMLElement>('.mail-item')];
+    expect(mail.map((m) => m.getAttribute('aria-current'))).toEqual([
+      'true',
+      'false',
+      'false',
+    ]);
+    expect(mail.map((m) => m.dataset.seen)).toEqual(['true', 'false', 'true']);
+    expect(rows.querySelector('.runs-group + .runs-list')).not.toBeNull();
   });
 
   it('keeps the menu drawn open out of the keys', () => {

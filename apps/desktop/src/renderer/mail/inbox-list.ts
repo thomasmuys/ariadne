@@ -116,7 +116,7 @@ export function createInboxList({
     },
     spacer: () => el('li'),
     // A row of sender and subject, in mail.css.
-    rowHeight: 50,
+    rowHeight: 52,
   });
 
   /** Draws a message's row if it is out of view and puts the keyboard on it. */
