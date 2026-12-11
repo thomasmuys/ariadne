@@ -1,0 +1,206 @@
+/* The developers' component gallery (renderer/gallery/): each component in
+   its states, laid out as specimens with a caption under each. */
+
+/* It replaces the page view; the page stays open behind it. */
+main[data-view='gallery'] > #page,
+main[data-view='gallery'] > #empty {
+  display: none;
+}
+
+.gallery-intro {
+  margin: 0 0 var(--space-4);
+  color: var(--text-2);
+}
+
+.gallery-theme {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.gallery-contents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin-bottom: var(--space-5);
+  font-size: var(--text-sm);
+}
+
+.gallery-contents a {
+  color: var(--accent);
+}
+
+.gallery-section {
+  padding: var(--space-5) 0;
+  border-top: 1px solid var(--border-soft);
+}
+
+.gallery-title {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.gallery-title:focus {
+  outline: none;
+}
+
+.gallery-row + .gallery-row {
+  margin-top: var(--space-4);
+}
+
+.gallery-row-label {
+  margin: 0 0 var(--space-2);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.gallery-specimens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.gallery-specimen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}
+
+.gallery-specimen > figcaption {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.gallery-sample {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height);
+}
+
+.gallery-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* A colour role's swatch, filled with the role itself. */
+.gallery-swatch {
+  width: 64px;
+  height: 32px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--swatch);
+}
+
+.gallery-type {
+  font-size: var(--size);
+}
+
+.gallery-writing {
+  max-width: 40ch;
+  margin: 0;
+  font-family: var(--font-writing);
+  font-size: var(--writing-size);
+  line-height: 1.7;
+}
+
+.gallery-text-2 {
+  color: var(--text-2);
+}
+
+.gallery-icon,
+.gallery-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.gallery-icon .icon-glyph,
+.gallery-mark .icon-glyph {
+  width: 16px;
+  height: 16px;
+}
+
+/* A task field inside a bare row, so the row's rules draw it. */
+.gallery-task-row {
+  display: flex;
+  padding: 0;
+  border: 0;
+}
+
+/* Menus and dialogs drawn open in the page's flow, not as overlays. */
+.gallery-static.menu,
+.gallery-static.dialog {
+  position: static;
+  display: flex;
+  flex-direction: column;
+}
+
+.gallery-static.menu {
+  min-width: 180px;
+}
+
+.gallery-static.dialog {
+  width: min(360px, 100%);
+  max-width: 100%;
+}
+
+.gallery-anchor {
+  position: relative;
+}
+
+.gallery-sheet {
+  width: 280px;
+  height: 160px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--elevation-panel);
+}
+
+.gallery-sheet-body {
+  margin: 0;
+  padding: var(--space-3);
+}
+
+.gallery-view-head {
+  width: min(560px, 100%);
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--elevation-panel);
+}
+
+.gallery-view-head .view-head {
+  margin: 0;
+  padding: 0;
+}
+
+.gallery-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: var(--sidebar-width);
+  padding: var(--space-2);
+  border-radius: var(--radius-lg);
+  background: var(--chrome);
+}
+
+.gallery-cards {
+  width: 240px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gallery .tip-card,
+.gallery .empty-state {
+  width: 280px;
+  margin: 0;
+}

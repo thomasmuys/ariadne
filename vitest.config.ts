@@ -43,6 +43,8 @@ for (const found of globSync(TESTS, { cwd: root, exclude: SLOW })) {
 }
 
 export default defineConfig({
+  // Tests run the development build's renderer (apps/desktop/build.mjs).
+  define: { ARIADNE_DEV_BUILD: 'true' },
   test: {
     setupFiles: ['./vitest.setup.ts'],
     // `pnpm check` runs lint and typecheck beside the tests, so a test can
