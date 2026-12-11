@@ -1,16 +1,13 @@
 name: Windows build
-# Windows minutes count double against the monthly Actions budget, so the
-# installer is built on merges to main only (not on pull requests), and on
-# demand (Actions > Windows build > Run workflow), for example on a branch
-# that changes packaging. Merges that land while a build runs share the next
-# build: only one run waits in the queue.
+# Windows minutes count double against the monthly Actions budget. With the
+# factory merging 5 to 10 pull requests an hour, building on every merge used
+# about 760 billed minutes a day, so main is built at most every two hours,
+# and only when something that ships changed since the last published build.
+# A build can also be started by hand (Actions > Windows build > Run
+# workflow), for example on a branch that changes packaging.
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - 'docs/**'
-      - 'guide/**'
-      - '**/*.md'
+  schedule:
+    - cron: '23 */2 * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,8 +17,43 @@ concurrency:
 env:
   BUILD: ${{ github.run_number }}
 jobs:
+  changes:
+    name: Anything new to build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != schedule ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          last=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=20" \
+            --jq '[.[] | select(.tag_name | startswith("build-"))][0].target_commitish // ""')
+          # Same paths the push trigger used to ignore: docs and the guide
+          # never ship in the app.
+          if [ -n "$last" ] && git cat-file -e "$last^{commit}" 2>/dev/null &&
+            git diff --quiet "$last" HEAD -- . ':(exclude)docs/**' ':(exclude)guide/**' ':(exclude)**/*.md'; then
+            echo "Nothing that ships changed since $last."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
   build:
     name: Build installer
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
     permissions:
