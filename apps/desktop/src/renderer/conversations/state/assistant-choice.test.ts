@@ -10,6 +10,7 @@ describe('assistant choices as select values', () => {
       { provider: 'gemini' },
       { provider: 'antigravity' },
       { provider: 'copilot' },
+      { provider: 'copilot', model: 'claude-sonnet-4.6' },
       { provider: 'local', model: 'qwen3:8b' },
     ] as const)
       expect(assistantChoiceFrom(assistantValue(choice))).toEqual(choice);

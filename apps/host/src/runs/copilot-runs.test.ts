@@ -46,12 +46,14 @@ function withAgent(prompt: AcpPrompt, options: FakeAcpOptions = {}) {
 const start = (
   runs: ReturnType<typeof create>,
   permissionMode: 'ask' | 'acceptEdits' | 'plan' = 'ask',
+  model?: string,
 ) =>
   runs.start({
     projectId,
     prompt: 'Fix the jump',
     harness: 'copilot',
     permissionMode,
+    ...(model ? { model } : {}),
   });
 
 /** Variables that would sign it in some other way than its own login. */
@@ -78,7 +80,10 @@ describe('Copilot CLI runs', () => {
       const done = await settled(runs, run.id);
       expect(done).toMatchObject({ status: 'done', error: null });
       const events = runs.read(run.id).events;
-      expect(events[1]).toMatchObject({ text: 'Copilot CLI 1.0.124 started.' });
+      // The note names the model it uses, Auto by default.
+      expect(events[1]).toMatchObject({
+        text: 'Copilot CLI 1.0.124 started with auto.',
+      });
       expect(events.at(-1)).toMatchObject({ text: 'Fixed the jump.' });
       expect(agent.started[0]?.program.args).toEqual([
         'g.js',
@@ -210,5 +215,81 @@ describe('Copilot CLI runs', () => {
     expect(run.error).toBe(
       'Copilot CLI is not signed in: run `copilot login` in a terminal and sign in with your GitHub account, then reply to try again.',
     );
+  });
+
+  it('lists the models a session names, without asking anything', async () => {
+    const { agent, runs } = withAgent(() => {});
+    expect(await runs.models('copilot')).toEqual([
+      { id: 'auto', label: 'Auto' },
+      { id: 'claude-sonnet-4.6', label: 'Claude Sonnet 4.6' },
+      { id: 'gpt-5.4', label: 'GPT-5.4' },
+    ]);
+    expect(agent.sent('session/new')).toHaveLength(1);
+    expect(agent.sent('session/prompt')).toEqual([]);
+    expect(agent.killed).toBe(1);
+    // Kept: the picker does not start it again.
+    await runs.models('copilot');
+    expect(agent.started).toHaveLength(1);
+  });
+
+  it('lists no models when it is not signed in', async () => {
+    const { runs } = withAgent(() => {}, { authRequired: true });
+    expect(await runs.models('copilot')).toEqual([]);
+  });
+
+  it('switches to the picked model before the first message, and says so', async () => {
+    const { agent, runs } = withAgent((_text, tools) => {
+      says(tools, 'Fixed.', 'm1');
+    });
+    const run = await start(runs, 'ask', 'gpt-5.4');
+    expect(run.model).toBe('gpt-5.4');
+    expect(await settled(runs, run.id)).toMatchObject({ status: 'done' });
+    const set = agent.sent('session/set_config_option').map((r) => r.params);
+    // The model first, then allow-all held off.
+    expect(set).toEqual([
+      { sessionId: 'session-1', configId: 'model', value: 'gpt-5.4' },
+      { sessionId: 'session-1', configId: 'allow_all', value: 'off' },
+    ]);
+    expect(runs.read(run.id).events[1]).toMatchObject({
+      text: 'Copilot CLI 1.0.124 started with gpt-5.4.',
+    });
+    // A reply resumes the session on the same model.
+    await runs.reply(run.id, 'And the fall');
+    expect((await settled(runs, run.id)).status).toBe('done');
+    expect(agent.sent('session/load')).toHaveLength(1);
+    expect(
+      agent
+        .sent('session/set_config_option')
+        .filter((r) => r.params['configId'] === 'model')
+        .map((r) => r.params['value']),
+    ).toEqual(['gpt-5.4', 'gpt-5.4']);
+  });
+
+  it('switches the model before its plan mode, so the switch can’t undo it', async () => {
+    const { agent, runs } = withAgent(() => {});
+    await settled(runs, (await start(runs, 'plan', 'gpt-5.4')).id);
+    const order = agent.requests
+      .map((r) =>
+        r.method === 'session/set_config_option'
+          ? `config:${String(r.params['configId'])}`
+          : r.method,
+      )
+      .filter((m) => m.startsWith('config:') || m === 'session/set_mode');
+    expect(order).toEqual([
+      'config:model',
+      'session/set_mode',
+      'config:allow_all',
+    ]);
+  });
+
+  it('ends the run when the picked model is not offered', async () => {
+    const { agent, runs } = withAgent(() => {});
+    const run = await start(runs, 'ask', 'gpt-4');
+    const done = await settled(runs, run.id);
+    expect(done.status).toBe('failed');
+    expect(done.error).toMatch(
+      /^Copilot CLI could not switch to gpt-4: its model setting did not change \(Invalid modelId 'gpt-4'.*Start a new run with another model\.$/,
+    );
+    expect(agent.sent('session/prompt')).toEqual([]);
   });
 });

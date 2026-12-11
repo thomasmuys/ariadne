@@ -55,12 +55,17 @@ export interface FakeAcpOptions {
   refusedConfig?: string[];
   /** Settings it says it changed, but keeps as they were. */
   stuckConfig?: string[];
+  /**
+   * The models a session lists, as Copilot CLI's `models` does; the one in
+   * use is its `model` setting, which takes only these.
+   */
+  models?: Json[];
 }
 
 /** What Copilot CLI's `copilot --acp --stdio` says it is, its modes and settings. */
 export const COPILOT: Pick<
   FakeAcpOptions,
-  'identity' | 'modes' | 'currentMode' | 'config' | 'resume'
+  'identity' | 'modes' | 'currentMode' | 'config' | 'resume' | 'models'
 > = {
   identity: {
     agentInfo: { name: 'Copilot', title: 'Copilot', version: '1.0.124' },
@@ -70,6 +75,19 @@ export const COPILOT: Pick<
   currentMode: `${COPILOT_MODE}agent`,
   config: { model: 'auto', allow_all: 'off' },
   resume: 'load',
+  models: [
+    { modelId: 'auto', name: 'Auto', description: 'Let Copilot pick' },
+    {
+      modelId: 'claude-sonnet-4.6',
+      name: 'Claude Sonnet 4.6',
+      _meta: { copilotUsage: '1x', copilotEnablement: 'enabled' },
+    },
+    {
+      modelId: 'gpt-5.4',
+      name: 'GPT-5.4',
+      _meta: { copilotUsage: '1x', copilotEnablement: 'enabled' },
+    },
+  ],
 };
 
 /** What Antigravity CLI's `agy acp` says it is, its sign-ins and modes. */
@@ -267,10 +285,11 @@ class FakeProcess {
         return {
           sessionId: `session-${++this.sessions.next}`,
           modes,
+          ...this.#models(),
           configOptions: configOptions(),
         };
       case 'session/resume':
-        return { modes, configOptions: configOptions() };
+        return { modes, ...this.#models(), configOptions: configOptions() };
       case 'session/load':
         // Replays the history before it answers.
         this.out({
@@ -283,7 +302,7 @@ class FakeProcess {
             },
           },
         });
-        return { modes, configOptions: configOptions() };
+        return { modes, ...this.#models(), configOptions: configOptions() };
       case 'session/set_config_option':
         return this.#setConfig(params);
       case 'session/set_mode':
@@ -306,9 +325,31 @@ class FakeProcess {
         }));
   }
 
+  /** Its models and the one in use, as Copilot CLI lists them; none without. */
+  #models(): Json {
+    const { models } = this.options;
+    return models
+      ? {
+          models: {
+            availableModels: models,
+            currentModelId: this.#config['model'],
+          },
+        }
+      : {};
+  }
+
   #setConfig(params: Json): Json | Error {
     const { options } = this;
     const id = String(params['configId']);
+    if (
+      id === 'model' &&
+      options.models &&
+      !options.models.some((model) => model['modelId'] === params['value'])
+    )
+      return refuse(
+        -32602,
+        `Invalid modelId '${String(params['value'])}': not one of this session's models.`,
+      );
     if (options.refusedConfig?.includes(id))
       return refuse(-32603, 'Permission mode change was blocked by policy.');
     if (!(id in this.#config)) return refuse(-32601, 'Method not found');

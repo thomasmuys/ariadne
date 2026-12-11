@@ -113,7 +113,10 @@ function replied(conversations: Conversations): Promise<ConversationMessage> {
 
 async function ask(
   conversations: Conversations,
-  ai: typeof GEMINI | typeof AGY | typeof COPILOT_CHOICE = GEMINI,
+  ai:
+    | typeof GEMINI
+    | typeof AGY
+    | { provider: 'copilot'; model?: string } = GEMINI,
   text = 'Hello',
 ): Promise<ConversationMessage> {
   const reply = replied(conversations);
@@ -508,6 +511,42 @@ describe('the assistant through Copilot CLI', () => {
       'Copilot CLI must ask before it acts, but its allow_all setting did not change',
     );
     expect(stuck.agent.sent('session/prompt')).toEqual([]);
+  });
+
+  it('answers on the model picked from its list, or says it could not', async () => {
+    const { conversations, agent } = create(
+      (_text, tools) => says(tools, 'Hi'),
+      COPILOT,
+    );
+    const message = await ask(conversations, {
+      provider: 'copilot',
+      model: 'claude-sonnet-4.6',
+    });
+    expect(message.error).toBeNull();
+    // Kept with the conversation, so its next reply picks it again.
+    expect(conversations.get(ID).conversation.ai).toEqual({
+      provider: 'copilot',
+      model: 'claude-sonnet-4.6',
+    });
+    // The model first, then allow-all held off.
+    expect(
+      agent.sent('session/set_config_option').map((r) => r.params['configId']),
+    ).toEqual(['model', 'allow_all']);
+    expect(agent.sent('session/set_config_option')[0]!.params).toMatchObject({
+      value: 'claude-sonnet-4.6',
+    });
+
+    await conversations.close();
+
+    const gone = create(() => {}, COPILOT);
+    const refused = await ask(gone.conversations, {
+      provider: 'copilot',
+      model: 'gpt-4',
+    });
+    expect(refused.error).toMatch(
+      /^Copilot CLI could not switch to gpt-4: its model setting did not change \(Invalid modelId 'gpt-4'.*Pick another model, then ask again\.$/,
+    );
+    expect(gone.agent.sent('session/prompt')).toEqual([]);
   });
 });
 

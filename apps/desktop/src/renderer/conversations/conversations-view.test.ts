@@ -243,6 +243,28 @@ describe('the Assistant view', () => {
     expect((await ask('Copilot', 'copilot:')).ai).toEqual({
       provider: 'copilot',
     });
+    // Then the models Copilot CLI lists, apart from the same models through
+    // Claude Code or Codex.
+    view.setToolModels('copilot', [
+      { id: 'auto', label: 'Auto' },
+      { id: 'gpt-5.4', label: 'GPT-5.4' },
+    ]);
+    expect(
+      model.choices
+        .filter((c) => c.group === 'Copilot CLI')
+        .map((c) => [c.value, c.shown]),
+    ).toEqual([
+      ['copilot:', 'Default model · Copilot CLI'],
+      ['copilot:auto', 'Auto · Copilot CLI'],
+      ['copilot:gpt-5.4', 'GPT-5.4 · Copilot CLI'],
+    ]);
+    expect((await ask('Copilot GPT', 'copilot:gpt-5.4')).ai).toEqual({
+      provider: 'copilot',
+      model: 'gpt-5.4',
+    });
+    // A conversation on a model the list no longer has keeps it.
+    view.useDefault({ provider: 'copilot', model: 'gpt-4.1' });
+    expect(model.textContent).toBe('gpt-4.1 · Copilot CLI');
     // Antigravity CLI is not offered yet, but a conversation using it keeps it.
     expect(model.choices.some((c) => c.value === 'antigravity:')).toBe(false);
     view.useDefault({ provider: 'antigravity' });

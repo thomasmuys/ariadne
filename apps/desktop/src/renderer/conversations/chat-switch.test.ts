@@ -18,7 +18,7 @@ function setUp() {
     choice: { provider: 'claude', model: 'claude-sonnet-5-5' },
     page: undefined,
   };
-  const call = vi.fn<(method: string) => Promise<never>>(
+  const call = vi.fn<(method: string, params?: unknown) => Promise<never>>(
     () => new Promise(() => {}),
   );
   const panelRoot = document.createElement('aside');
@@ -157,5 +157,34 @@ describe('the assistant switch', () => {
     expect(
       viewRoot.querySelector<HTMLTextAreaElement>('.chat-input')!.value,
     ).toBe('Plan the caves');
+  });
+
+  it('lists the models Codex and Copilot CLI list, the newest answer for each', async () => {
+    const { chat, call, viewRoot } = setUp();
+    const answers: Record<string, ((value: unknown) => void)[]> = {};
+    call.mockImplementation(
+      (method: string, params?: unknown) =>
+        new Promise((resolve) => {
+          const { harness = '' } = (params ?? {}) as { harness?: string };
+          const key = `${method}:${harness}`;
+          (answers[key] ??= []).push(resolve as (value: unknown) => void);
+        }),
+    );
+    chat.toggle();
+    chat.toggle();
+    const copilot = answers['runs.models:copilot']!;
+    expect(copilot).toHaveLength(2);
+    expect(answers['runs.models:codex']).toHaveLength(2);
+    // The second open's answer comes first; the older one lands after it.
+    copilot[1]!({ models: [{ id: 'gpt-5.4', label: 'GPT-5.4' }] });
+    await Promise.resolve();
+    copilot[0]!({ models: [{ id: 'gpt-4.1', label: 'GPT-4.1' }] });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const picker = viewRoot.querySelector<Picker>('.chat-model')!;
+    expect(
+      picker.choices
+        .filter((c) => c.group === 'Copilot CLI')
+        .map((c) => c.value),
+    ).toEqual(['copilot:', 'copilot:gpt-5.4']);
   });
 });

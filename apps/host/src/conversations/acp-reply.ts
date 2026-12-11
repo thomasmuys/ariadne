@@ -15,6 +15,7 @@ import {
   PROTOCOL_VERSION,
   record,
 } from '../acp/acp-protocol.ts';
+import { useModel } from '../acp/acp-models.ts';
 import { LineRpc, LineRpcError, type LineChannel } from '../line-rpc.ts';
 import { ariadneTool } from './acp-permission.ts';
 import { serveReplyTools, type ReplyEndpoint } from './reply-endpoint.ts';
@@ -30,6 +31,8 @@ export interface AcpReplyRequest {
   prompt: string;
   /** The Memory page, which the model may suggest additions to but not change. */
   memoryPageId?: string | undefined;
+  /** A model the agent listed; left out for its own default. */
+  model?: string | undefined;
   abort: AbortController;
   /** Names the page or task a finished tool call read. */
   refOf(call: ToolCall): ConversationRef | undefined;
@@ -306,6 +309,16 @@ class AcpTurn {
     const id = session['sessionId'];
     if (typeof id !== 'string' || !id) throw new Error('it started no session');
     this.#sessionId = id;
+    // The model first: switching it must not undo the mode and settings
+    // below. Agents that list no models in the pickers keep their default.
+    const { model } = this.#request;
+    if (model !== undefined && this.#request.acp.agent.listsModels) {
+      const failed = await useModel(rpc, id, model);
+      if (failed !== undefined) {
+        this.#error = `${this.#name} could not switch to ${model}: ${failed}. Pick another model, then ask again.`;
+        return undefined;
+      }
+    }
     if (!(await this.#asking(rpc, id, record(session['modes']))))
       return undefined;
     const held = await holdConfig(rpc, id, this.#request.acp.agent.config);

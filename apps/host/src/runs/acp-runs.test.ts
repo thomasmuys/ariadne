@@ -73,6 +73,21 @@ const start = (
   });
 
 describe('ACP runs', () => {
+  it('lists no models and keeps its own default, even when a run names one', async () => {
+    const { agent, runs } = withAgent(() => {}, { config: { model: 'x' } });
+    expect(await runs.models('gemini')).toEqual([]);
+    expect(agent.started).toEqual([]);
+    const run = await runs.start({
+      projectId,
+      prompt: 'Fix the jump',
+      harness: 'gemini',
+      model: 'gemini-3-pro',
+      permissionMode: 'ask',
+    });
+    expect((await settled(runs, run.id)).status).toBe('done');
+    expect(agent.sent('session/set_config_option')).toEqual([]);
+  });
+
   it('works in the folder on the Google sign-in and records what the agent did', async () => {
     const { agent, runs } = withAgent((_text, tools) => {
       says(tools, 'Looking at the jump.', 'm1');

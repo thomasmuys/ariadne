@@ -10,6 +10,7 @@ import type { MainViews, MainViewSpec } from '../main-view.ts';
 import { followProjectAi, type ProjectAi } from '../project-ai.ts';
 import type { ShortcutsView } from '../shortcuts.ts';
 import { createAssistantPanel, type OpenPage } from './assistant-panel.ts';
+import { LISTING_TOOLS } from './parts/composer.ts';
 import {
   createConversationLinks,
   type ConversationLinks,
@@ -204,7 +205,8 @@ export function createChatSwitch(options: ChatSwitchOptions): {
 }
 
 /**
- * Loads the models the local server and Codex list into `targets`, and
+ * Loads the models the local server, Codex and Copilot CLI list into
+ * `targets`, and
  * checks every connection, as they are when the assistant opens. Each list
  * keeps only its newest answer; the pickers hear of the check themselves.
  */
@@ -212,10 +214,10 @@ function modelLoader(
   options: Pick<ChatSwitchOptions, 'api' | 'run'>,
   targets: readonly Pick<
     ConversationsView,
-    'setLocalModels' | 'setCodexModels'
+    'setLocalModels' | 'setToolModels'
   >[],
 ): () => void {
-  const sequences = { local: 0, codex: 0 };
+  const sequences = { local: 0, codex: 0, copilot: 0 };
   return () => {
     options.run(checkConnectionsUnlessRecent(options.api));
     const local = ++sequences.local;
@@ -225,14 +227,16 @@ function modelLoader(
         for (const target of targets) target.setLocalModels(models);
       }),
     );
-    const codex = ++sequences.codex;
-    options.run(
-      options.api
-        .call('runs.models', { harness: 'codex' })
-        .then(({ models }) => {
-          if (codex !== sequences.codex) return;
-          for (const target of targets) target.setCodexModels(models);
-        }),
-    );
+    for (const tool of LISTING_TOOLS) {
+      const mine = ++sequences[tool];
+      options.run(
+        options.api
+          .call('runs.models', { harness: tool })
+          .then(({ models }) => {
+            if (mine !== sequences[tool]) return;
+            for (const target of targets) target.setToolModels(tool, models);
+          }),
+      );
+    }
   };
 }
