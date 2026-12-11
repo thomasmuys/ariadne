@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { contrastRatio, fromHex } from '../oklch.ts';
 import {
@@ -163,6 +165,25 @@ describe('the default theme', () => {
       expect(hue('status-doing')).toBeLessThan(95);
       expect(hue('status-done')).toBeGreaterThan(255);
       expect(hue('status-done')).toBeLessThan(300);
+    }
+  });
+});
+
+describe("the guide's What's new page", () => {
+  // It can't load theme.css, so it copies the kind colours: keep them in step.
+  const page = readFileSync(
+    join(import.meta.dirname, '../../../../guide/reference/whats-new.md'),
+    'utf8',
+  );
+  it('copies the kinds of change as the generator makes them', () => {
+    for (const scheme of ['light', 'dark'] as const) {
+      const colours = themeColours(DEFAULT_THEME, scheme);
+      const prefix = scheme === 'dark' ? ':global(.dark) ' : '\n';
+      for (const kind of ['new', 'improved', 'fixed']) {
+        expect(page).toContain(
+          `${prefix}.kind-${kind} {\n  --kind: ${colours[`kind-${kind}`]};\n  --kind-bg: ${colours[`kind-${kind}-bg`]};`,
+        );
+      }
     }
   });
 });

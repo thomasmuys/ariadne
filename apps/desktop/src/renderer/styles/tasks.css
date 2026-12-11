@@ -16,7 +16,7 @@ main[data-view='tasks'] > #empty {
 
 .task-status h2 {
   margin: 24px 0 4px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text-2);
 }
@@ -123,7 +123,7 @@ button.task-open:focus-visible {
 
 .task-detail h2 {
   margin: 24px 0 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text-2);
 }
@@ -205,7 +205,7 @@ button.task-open:focus-visible {
 
 .task-column h2 {
   margin: 4px 4px 8px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text-2);
 }

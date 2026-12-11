@@ -204,7 +204,8 @@ function accentRoles(g: Ground, accentHex: string) {
     away,
     (hex) => readable(hex) && contrastRatio(hex, onAccentFor(hex)) >= floor,
   );
-  const alpha = mono ? pick(7, 10) : pick(12, 16);
+  // Clear of the 4 to 6 % hover, so a selected cell reads as selected.
+  const alpha = mono ? pick(10, 14) : pick(12, 16);
   return {
     accent,
     'on-accent': onAccentFor(accent),

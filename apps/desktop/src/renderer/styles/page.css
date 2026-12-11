@@ -216,7 +216,7 @@ main {
   padding: 10px 12px;
   border-radius: var(--radius);
   background: var(--selected);
-  font: var(--text-base)/1.5 var(--font-mono);
+  font: var(--writing-code)/1.5 var(--font-mono);
 }
 
 /* Code blocks: a language picker over highlighted code. */

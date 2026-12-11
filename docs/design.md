@@ -58,12 +58,13 @@ The default theme (`DEFAULT_THEME`) is warm grey with a monochrome accent: near-
 | `--writing-size` | 18 px | Page body text, at line height 1.7                 |
 | `--writing-h1`   | 24 px | A heading in a page                                |
 | `--writing-h2`   | 20 px | A second-level heading in a page                   |
+| `--writing-code` | 14 px | Code blocks in a page                              |
 
 - `--font-ui` (Inter, bundled with the app as a variable font, so every machine draws it with no network request) is for everything in the interface. `--font-display` is the same family at Inter Display's optical size (`font-variation-settings: 'opsz' 32`), for view titles.
 - `--font-writing` (Georgia) is for document content only: a page's title and body, and a task's description.
 - `--font-mono` is for code, keys like `T-12` and run output.
 - Weights: 400 for text, 600 for titles, section labels and the selected nav row. Don't use other weights.
-- A page's title is always larger than any heading inside the page: headings in a page are `--text-xl`, `--text-lg` and `--writing-size`.
+- A page's title is always larger than any heading inside the page: headings in a page are `--writing-h1`, `--writing-h2` and `--writing-size`, and code in a page is `--writing-code` (14 px).
 
 Pages keep their own sizes (`--writing-*`) whatever the interface's scale.
 
