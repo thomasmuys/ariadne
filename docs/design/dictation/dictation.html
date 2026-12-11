@@ -1,0 +1,152 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Dictation mockups</title><style>
+/* Mockups for the dictation epic. Made-up data. Query: ?scene=assistant|first|page|settings  &dark=1  &narrow=1 */
+:root{--font:'Inter',system-ui,sans-serif;--writing:Georgia,serif;--canvas:#f4f4f3;--surface:#fff;--raised:#fff;--text:#1c1d1f;--text-2:#5f6368;--text-3:#8d9196;--border:#e6e6e4;--hair:#eeeeec;--selected:#ebebea;--hover:#f1f1f0;--track:rgb(0 0 0/5%);--accent:#2b2f33;--on-accent:#fff;--danger:#c0392b;--warn:#b26b00;--live:#d9473a;
+--p1:#d9734f;--p2:#4f7cf0;--p3:#9b7bf0;--p4:#c06bb8;
+--panel-shadow:0 0 0 1px rgb(0 0 0/5%),0 1px 2px rgb(0 0 0/4%),0 4px 16px rgb(0 0 0/4%);--menu-shadow:0 0 0 1px rgb(0 0 0/7%),0 8px 28px rgb(0 0 0/14%)}
+.dark{--canvas:#0e0e0f;--surface:#161617;--raised:#1d1d1f;--text:#ebeced;--text-2:#a3a6aa;--text-3:#74777c;--border:#2c2d2f;--hair:#212224;--selected:#242526;--hover:#1f2021;--track:rgb(255 255 255/6%);--accent:#e6e7e8;--on-accent:#141415;--danger:#ef7b6c;--warn:#e3a23b;--live:#f07a6c;
+--panel-shadow:0 0 0 1px rgb(255 255 255/5%),0 1px 0 rgb(255 255 255/4%) inset,0 8px 30px rgb(0 0 0/45%);--menu-shadow:0 0 0 1px rgb(255 255 255/8%),0 12px 36px rgb(0 0 0/60%)}
+*{box-sizing:border-box}body{margin:0;font:13px/1.45 var(--font);background:var(--canvas);color:var(--text);-webkit-font-smoothing:antialiased}
+svg.i{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.titlebar{height:36px;display:flex;align-items:center;gap:6px;padding:0 10px;color:var(--text-2)}
+.search{margin:0 auto;width:320px;height:24px;border-radius:7px;background:var(--track);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--text-3);font-size:12px}
+.search kbd{margin-left:auto;font:11px var(--font);color:var(--text-3)}
+.win{display:flex;gap:18px;color:var(--text-3)}
+.shell{display:flex;height:calc(100vh - 36px)}
+.rail{width:44px;display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:8px;color:var(--text-2)}
+.rb{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center}
+.rb.on{background:var(--selected);color:var(--text)}
+.sep{width:20px;height:1px;background:var(--border)}
+.tile{width:26px;height:26px;border-radius:8px;color:#fff;font-weight:600;font-size:12px;display:flex;align-items:center;justify-content:center}
+.side{width:212px;padding:8px;color:var(--text-2);flex:none}
+.side .pname{font-weight:600;color:var(--text);padding:4px 8px 10px}
+.row{display:flex;align-items:center;gap:9px;height:28px;padding:0 8px;border-radius:6px;font-weight:500}
+.row.on{background:var(--selected);color:var(--text)}
+.sh{font-size:12px;color:var(--text-3);padding:12px 8px 4px;font-weight:500}
+main{flex:1;min-width:0;margin:0 8px 8px 0;border-radius:12px;background:var(--surface);box-shadow:var(--panel-shadow);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.head{padding:18px 24px 12px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--hair)}
+h1{font:600 18px/1.25 var(--font);letter-spacing:-.01em;margin:0}
+.sp{flex:1}
+.btn{height:28px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;border-radius:6px;border:1px solid var(--border);background:var(--surface);font-weight:500;font-size:13px;color:var(--text);white-space:nowrap}
+.btn.p{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.btn.qb{border-color:transparent;color:var(--text-2)}
+.btn kbd,.tip kbd{font:11px var(--font);color:inherit;opacity:.7}
+/* chat */
+.chat{flex:1;overflow:hidden;display:flex;flex-direction:column}
+.msgs{flex:1;padding:24px 0;overflow:hidden}
+.col{max-width:700px;margin:0 auto;padding:0 24px}
+.you{margin-left:auto;max-width:78%;background:var(--track);border-radius:12px;padding:9px 13px;margin-bottom:18px;width:fit-content}
+.ans{font-size:14px;line-height:1.6;margin-bottom:18px}
+.ans p{margin:0 0 8px}
+.composer{margin:0 auto 18px;max-width:700px;width:calc(100% - 48px);border:1px solid var(--border);border-radius:12px;background:var(--surface);padding:12px 12px 8px;position:relative}
+.composer.live{border-color:var(--text-2)}
+.ctext{font-size:14px;line-height:1.55;min-height:44px}
+.ctext .interim{color:var(--text-3)}
+.caret{display:inline-block;width:1.5px;height:17px;background:var(--text);vertical-align:-3px;margin-left:1px}
+.cbar{display:flex;align-items:center;gap:6px;margin-top:8px;color:var(--text-2)}
+.ib{width:28px;height:28px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;color:var(--text-2)}
+.ib.rec{background:var(--live);color:#fff}
+.ib.send{background:var(--accent);color:var(--on-accent)}
+.model{font-size:12px;color:var(--text-2);display:inline-flex;align-items:center;gap:4px;padding:0 6px}
+.meter{display:inline-flex;align-items:center;gap:2px;height:16px}
+.meter i{display:block;width:3px;border-radius:2px;background:var(--live)}
+.status{font-size:12px;color:var(--text-2);display:inline-flex;align-items:center;gap:8px}
+.status b{color:var(--text);font-weight:500}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--live)}
+.tip{position:absolute;background:var(--accent);color:var(--on-accent);font-size:12px;border-radius:6px;padding:4px 8px;white-space:nowrap}
+/* popover */
+.pop{position:absolute;width:330px;background:var(--raised);border-radius:10px;box-shadow:var(--menu-shadow);padding:14px 16px;z-index:5}
+.pop h3{font-size:13px;margin:0 0 6px}
+.pop p{margin:0 0 10px;color:var(--text-2);font-size:12.5px}
+.progress{height:4px;border-radius:2px;background:var(--track);overflow:hidden;margin:6px 0 4px}.progress i{display:block;height:100%;background:var(--text-2)}
+.small{font-size:12px;color:var(--text-3)}
+/* page */
+.page{flex:1;overflow:hidden;padding:44px 0}
+.pcol{max-width:680px;margin:0 auto;padding:0 24px}
+.pmeta{color:var(--text-2);font-size:12px;margin-bottom:10px}
+.ptitle{font:600 30px/1.2 var(--writing);margin:0 0 12px}
+.pbody{font:16px/1.7 var(--writing)}
+.pbody h2{font:600 19px/1.3 var(--writing);margin:22px 0 6px}
+.pbody ul{margin:0;padding-left:22px}
+.pbody .interim{color:var(--text-3)}
+.pill{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:var(--raised);box-shadow:var(--menu-shadow);border-radius:999px;padding:6px 8px 6px 14px;display:flex;align-items:center;gap:12px;font-size:12.5px}
+.pill .t{font-variant-numeric:tabular-nums;color:var(--text-2)}
+/* settings */
+.set{flex:1;overflow:hidden;padding:26px 0}
+.scol{max-width:640px;margin:0 auto;padding:0 24px}
+.sdesc{color:var(--text-2);margin:4px 0 18px}
+.grp{border:1px solid var(--border);border-radius:10px;margin-bottom:18px}
+.srow{display:flex;align-items:center;gap:16px;padding:12px 16px;border-top:1px solid var(--hair)}
+.srow:first-child{border-top:0}
+.srow .l{flex:1;min-width:0}.srow .l b{font-weight:500;display:block}.srow .l span{color:var(--text-2);font-size:12px}
+.sel{height:28px;display:inline-flex;align-items:center;gap:8px;padding:0 10px;border-radius:6px;border:1px solid var(--border);font-size:12.5px;white-space:nowrap}
+.key{display:inline-flex;gap:3px}.key kbd{font:500 11.5px var(--font);border:1px solid var(--border);border-bottom-width:2px;border-radius:5px;padding:1px 6px;background:var(--surface)}
+.sw{width:30px;height:18px;border-radius:9px;background:var(--accent);position:relative;flex:none}.sw:after{content:'';position:absolute;right:2px;top:2px;width:14px;height:14px;border-radius:50%;background:var(--on-accent)}
+.gh{font-size:12px;color:var(--text-3);font-weight:600;margin:0 0 6px 2px}
+.ok{color:var(--text-2);font-size:12px;display:inline-flex;align-items:center;gap:5px}
+/* narrow */
+.narrow .side{display:none}
+.narrow .head{padding:14px 16px 10px}
+</style></head><body>
+<div class="titlebar"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg><svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg><svg class="i" viewBox="0 0 24 24" style="opacity:.4"><path d="m9 18 6-6-6-6"/></svg>
+<div class="search"><svg class="i" viewBox="0 0 24 24" style="width:13px"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Search or run a command<kbd>Ctrl K</kbd></div>
+<div class="win"><span>—</span><span>☐</span><span>✕</span></div></div>
+<div class="shell" id="shell"></div>
+<script>
+const P=new URLSearchParams(location.search);
+if(P.get('dark'))document.documentElement.classList.add('dark');
+if(P.get('narrow'))document.body.classList.add('narrow');
+const S=P.get('scene')||'assistant';
+const ic={
+ home:'<path d="M3 10.5 12 3l9 7.5V21H3z"/>',grid:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',search:'<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+ spark:'<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2"/>',
+ check:'<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',bot:'<rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M9 14h.01M15 14h.01"/>',
+ mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',page:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>',
+ gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+ mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+ stop:'<rect x="7" y="7" width="10" height="10" rx="2"/>',up:'<path d="M12 19V5M5 12l7-7 7 7"/>',clip:'<path d="m21 11-8.5 8.5a5 5 0 0 1-7-7l8.5-8.5a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"/>',
+ lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',down:'<path d="m6 9 6 6 6-6"/>',x:'<path d="M18 6 6 18M6 6l12 12"/>'};
+const I=(n,s='')=>`<svg class="i" viewBox="0 0 24 24" ${s}>${ic[n]}</svg>`;
+const meter=(h)=>`<span class="meter">${h.map(x=>`<i style="height:${x}px"></i>`).join('')}</span>`;
+const rail=`<div class="rail"><div class="rb">${I('home')}</div><div class="rb">${I('grid')}</div><div class="sep"></div>
+<div class="tile" style="background:var(--p1)">A</div><div class="tile" style="background:var(--p2)">L</div><div class="tile" style="background:var(--p3)">W</div><div class="rb">${I('plus')}</div></div>`;
+const side=(on)=>`<div class="side"><div class="pname">Ariadne</div>
+<div class="row">${I('search')}Search</div><div class="row ${on==='a'?'on':''}">${I('spark')}Assistant</div><div class="row">${I('sun')}Today</div><div class="row">${I('check')}Tasks</div><div class="row">${I('bot')}Agent runs</div><div class="row">${I('mail')}Mail</div>
+<div class="sh">Pages</div><div class="row ${on==='p'?'on':''}">${I('page')}Trip to Ghent</div><div class="row">${I('page')}Release checklist</div><div class="row ${on==='s'?'on':''}">${I('gear')}Settings</div></div>`;
+function chat(first){
+ const listening=!first;
+ return `<div class="head"><h1>Plan the offline sync</h1><span class="sp"></span><span class="btn qb">Claude · Sonnet 5.5 ${I('down','style="width:12px"')}</span></div>
+<div class="chat"><div class="msgs"><div class="col">
+<div class="you">What would it take to keep the task queue working offline?</div>
+<div class="ans"><p>Three things: a local queue of changes, a way to replay them when the host is back, and a rule for conflicts. The host already keeps tasks in SQLite, so the queue can be one more table…</p></div>
+</div></div>
+<div class="composer ${listening?'live':''}">
+${listening?`<div class="ctext">Good, let's go with the table. Can you also check how the backups handle it <span class="interim">and whether a restore keeps the queue</span><span class="caret"></span></div>`
+:`<div class="ctext" style="color:var(--text-3)">Ask anything, @ to add a page or task</div>`}
+<div class="cbar"><span class="ib">${I('clip')}</span><span class="model">Project files</span><span class="sp"></span>
+${listening?`<span class="status"><span class="dot"></span><b>Listening</b> 0:14 ${meter([5,9,14,8,12,6,10,4])}<span class="small">Esc cancels</span></span>`:''}
+<span class="ib ${listening?'rec':''}" title="Dictate (Ctrl+Shift+M)">${I(listening?'stop':'mic')}</span><span class="ib send">${I('up')}</span></div>
+${first?`<div class="pop" style="right:40px;bottom:58px"><h3>Dictation needs a speech model</h3><p>A one-time download of 640 MB. Your voice is turned into text on this computer and is never sent anywhere.</p>
+<div class="progress"><i style="width:38%"></i></div><div class="small" style="display:flex"><span>Downloading · 243 of 640 MB</span><span class="sp"></span><span>about 1 min</span></div>
+<div style="display:flex;gap:8px;margin-top:12px"><span class="sp"></span><span class="btn">Cancel</span><span class="btn qb">Open Settings</span></div></div>`:''}
+</div></div>`}
+function page(){return `<div class="head"><span class="small">Personal › Trips</span><span class="sp"></span><span class="btn qb">Share</span></div>
+<div class="page"><div class="pcol"><div class="pmeta">Edited just now</div><div class="ptitle">Trip to Ghent</div>
+<div class="pbody"><h2>Things to do</h2><ul><li>Walk along the Graslei in the evening</li><li>Gravensteen castle, book tickets ahead</li></ul>
+<h2>Notes</h2><p>We arrive on Friday around noon. The hotel is a ten minute walk from the station, so we can drop the bags first and have lunch near the Korenmarkt. <span class="interim">On Saturday morning we could rent bikes</span><span class="caret"></span></p></div></div></div>
+<div class="pill"><span class="dot"></span><b style="font-weight:500">Listening</b><span class="t">0:42</span>${meter([6,11,15,9,13,7,10,5,8])}<span class="btn qb" style="height:24px;padding:0 8px">Cancel <kbd>Esc</kbd></span><span class="btn p" style="height:24px;padding:0 10px">Done <kbd>Ctrl+Shift+M</kbd></span></div>`}
+function settings(){return `<div class="head"><h1>Dictation</h1></div>
+<div class="set"><div class="scol"><div class="sdesc">Speak instead of typing in any text field. Press <span class="key"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>M</kbd></span> or click the microphone. Your voice is turned into text on this computer and never leaves it.</div>
+<div class="gh">Speech model</div><div class="grp">
+<div class="srow"><div class="l"><b>Parakeet v3 · 25 languages</b><span>640 MB on disk · Dutch, English, French, German and 21 more</span></div><span class="ok">${I('check','style="width:13px"')}Ready</span><span class="btn qb">Remove</span></div>
+<div class="srow"><div class="l"><b>Language</b><span>Detected from what you say, sentence by sentence</span></div><span class="sel">Detect automatically ${I('down','style="width:12px"')}</span></div></div>
+<div class="gh">Microphone</div><div class="grp">
+<div class="srow"><div class="l"><b>Input</b><span>The system default unless you pick one</span></div><span class="sel">System default (Jabra Evolve2 65) ${I('down','style="width:12px"')}</span><span class="btn">Test</span></div>
+<div class="srow"><div class="l"><b>Shortcut</b><span>Tap to start and stop, or hold while you speak</span></div><span class="key"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>M</kbd></span><span class="btn qb">Change</span></div>
+<div class="srow"><div class="l"><b>Send when I stop in chats</b><span>In the assistant and agent replies, stopping dictation sends the message</span></div><span class="sw" style="background:var(--track)"></span></div>
+<div class="srow"><div class="l"><b>Show the microphone in text fields</b><span>Off keeps the shortcut and hides the icon</span></div><span class="sw"></span></div></div>
+</div></div>`}
+const on={assistant:'a',first:'a',page:'p',settings:'s'}[S];
+const body={assistant:()=>chat(false),first:()=>chat(true),page,settings}[S]();
+document.getElementById('shell').innerHTML=rail+side(on)+`<main>${body}</main>`;
+</script></body></html>
