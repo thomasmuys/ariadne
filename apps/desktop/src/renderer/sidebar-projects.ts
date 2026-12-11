@@ -1,6 +1,6 @@
 import type { Project } from '@ariadne/contracts';
-import { withLocalTitle } from './page-sidebar.ts';
-import type { MoveTarget } from './page-tree.ts';
+import { withLocalTitle } from './page-tree/local-title.ts';
+import type { MoveTarget } from './page-tree/tree.ts';
 import {
   createProjectHome,
   type ProjectHomeImprove,

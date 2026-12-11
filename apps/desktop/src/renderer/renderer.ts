@@ -19,7 +19,7 @@ import { createCalendarSwitch } from './calendar-view/calendar-switch.ts';
 import { createMailSwitch, isMailTarget } from './mail/mail-switch.ts';
 import { createPageLinks } from './page-links.ts';
 import { createPageSessions } from './page-sessions.ts';
-import { createPageSidebar } from './page-sidebar.ts';
+import { createPageSidebar } from './page-tree/page-sidebar.ts';
 import { createNotice } from './notice.ts';
 import { createCommandRegistry } from './commands/registry.ts';
 import { createMainViews } from './main-view.ts';

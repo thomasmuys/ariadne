@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import type { ListChange, Page, Project } from '@ariadne/contracts';
 import { describe, expect, it, vi } from 'vitest';
-import { createCommandRegistry } from './commands/registry.ts';
-import { latestAnswer } from './latest-answer.ts';
+import { createCommandRegistry } from '../commands/registry.ts';
+import { latestAnswer } from '../latest-answer.ts';
 import { createPageSidebar } from './page-sidebar.ts';
-import type { Shell } from './shell.ts';
+import type { Shell } from '../shell.ts';
 
 const GAME = '00000000-0000-4000-8000-000000000001';
 const LEVELS = '00000000-0000-4000-8000-000000000002';

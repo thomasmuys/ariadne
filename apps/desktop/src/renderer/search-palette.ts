@@ -9,7 +9,7 @@ import { didAction } from './tips/actions.ts';
 import { MAX_FILE_HITS, queueFileSearch, wantsFiles } from './palette-files.ts';
 import { hostSpan, searchHost } from './palette-sources.ts';
 import { recentHits, startOrder, suggestedHits } from './palette-start.ts';
-import { withLocalTitle } from './page-sidebar.ts';
+import { withLocalTitle } from './page-tree/local-title.ts';
 import {
   commandHits,
   commandQuery,

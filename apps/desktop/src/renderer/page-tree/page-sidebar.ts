@@ -1,0 +1,146 @@
+import type { ListChange, Page } from '@ariadne/contracts';
+import { refreshPageLinks } from '@ariadne/editor';
+import { $, type Shell } from '../shell.ts';
+import { templateChoices } from '../template-menu.ts';
+import { createMenuButton } from '../menu-button.ts';
+import { createPageIconControl } from '../page-icons/page-icon-control.ts';
+import { createPageFlag } from '../page-flags.ts';
+import { createDatabasePage } from '../databases/database-page.ts';
+import { icon } from '../icons.ts';
+import { withLocalTitle } from './local-title.ts';
+import { buildTree, rowShowing, treeRows, type MoveTarget } from './tree.ts';
+import type { TreeContext } from './parts/context.ts';
+import { createPageActions } from './parts/page-actions.ts';
+import {
+  createPageShowing,
+  projectOrder,
+  shownPages,
+} from './parts/showing.ts';
+import { createSidebarTrash } from './parts/sidebar-trash.ts';
+import { createTreeList } from './parts/tree-list.ts';
+
+export interface PageSidebarOptions {
+  /** Called when pages were listed, renamed or deleted, for favourites. */
+  onPagesChanged(): void;
+  /** Called after tasks came back from the trash: the task view lists them. */
+  onTasksRestored(): Promise<void>;
+}
+
+export interface PageSidebar {
+  refresh(): Promise<void>;
+  /** Takes a `pages.changed` event: what a change did to the tree. */
+  pagesChanged(change: ListChange<Page>): void;
+  renderTree(): void;
+  showEmpty(): void;
+  openFirstShown(): Promise<void>;
+  movePage(id: string, target: MoveTarget): Promise<void>;
+  /** Enables the page buttons while the host is connected. */
+  setConnected(connected: boolean): void;
+  /** Lists the trash again, after this window deleted or restored tasks. */
+  refreshTrash(): Promise<void>;
+}
+
+/**
+ * The page tree in the sidebar: listing, opening, adding (also from a
+ * template), moving by drag or keyboard, and deleting pages.
+ */
+export function createPageSidebar(
+  shell: Shell,
+  { onPagesChanged, onTasksRestored }: PageSidebarOptions,
+): PageSidebar {
+  const newPageButton = $<HTMLButtonElement>('#new-page');
+  const templateButton = $<HTMLButtonElement>('#new-from-template');
+  templateButton.replaceChildren(icon('chevronDown'));
+  const pageIcon = createPageIconControl(shell, onPagesChanged);
+  const templateFlag = createPageFlag({
+    shell,
+    button: $<HTMLButtonElement>('#page-template'),
+    flag: 'isTemplate',
+    store: (id, isTemplate) =>
+      shell.api.call('pages.setTemplate', { id, isTemplate }),
+  });
+  const databasePage = createDatabasePage(shell);
+  const ctx: TreeContext = {
+    shell,
+    tree: $<HTMLUListElement>('#page-tree'),
+    empty: $('#empty'),
+    titleInput: $<HTMLTextAreaElement>('#page-title'),
+    rows: [],
+    roving: undefined,
+    dragged: undefined,
+  };
+  const showing = createPageShowing(ctx, {
+    withPending: (pages) => pageIcon.withPending(pages),
+    renderTree,
+    refreshTrash: () => trash.refresh(),
+    onPagesChanged,
+  });
+  const actions = createPageActions(ctx, {
+    renderTree,
+    refresh: showing.refresh,
+  });
+  const treeList = createTreeList(ctx, actions);
+  const trash = createSidebarTrash(shell, {
+    refresh: showing.refresh,
+    onPagesChanged,
+    onTasksRestored,
+  });
+
+  function renderTree(): void {
+    const hadFocus = ctx.tree.contains(document.activeElement);
+    const rows = treeRows(buildTree(shownPages(ctx), projectOrder(ctx)));
+    ctx.rows = rows;
+    const shown = (id: string | undefined) => rowShowing(rows, shell.pages, id);
+    ctx.roving =
+      shown(shell.focusedId) ?? shown(shell.current?.id) ?? rows[0]?.page.id;
+    treeList.setRows();
+    if (hadFocus && ctx.roving) treeList.row(ctx.roving)?.focus();
+    // Titles may have changed: link chips show the current ones.
+    shell.pagesById = new Map(shell.pages.map((page) => [page.id, page]));
+    if (shell.current) refreshPageLinks(shell.current.editor);
+    templateFlag.render();
+    databasePage.render();
+    pageIcon.render();
+    // Project names may have loaded since.
+    trash.render();
+    shell.renderPageProject();
+    shell.renderHome();
+  }
+
+  newPageButton.addEventListener('click', () =>
+    shell.run(actions.createPage(null)),
+  );
+  shell.commands.add({
+    id: 'page.new',
+    title: 'New page',
+    keywords: ['create', 'add', 'document'],
+    enabled: () => shell.connected,
+    run: () => shell.run(actions.createPage(null)),
+  });
+  const templateMenu = createMenuButton({
+    button: templateButton,
+    menu: $('#template-menu'),
+    choices: () =>
+      templateChoices(shell.pages.map((page) => withLocalTitle(shell, page))),
+    choose: (choice) => shell.run(actions.createFromTemplate(choice)),
+  });
+
+  return {
+    refresh: showing.refresh,
+    pagesChanged: showing.pagesChanged,
+    renderTree,
+    showEmpty: showing.showEmpty,
+    openFirstShown: showing.openFirstShown,
+    movePage: actions.movePage,
+    refreshTrash: () => trash.refresh(),
+    setConnected(connected) {
+      newPageButton.disabled = !connected;
+      templateButton.disabled = !connected;
+      templateFlag.setConnected(connected);
+      databasePage.setConnected(connected);
+      pageIcon.setConnected(connected);
+      trash.setConnected(connected);
+      if (!connected) templateMenu.close();
+    },
+  };
+}
