@@ -58,6 +58,8 @@
 @import url('sample.css');
 @import url('runs.css');
 @import url('cloud-runs.css');
+@import url('chart.css');
+@import url('usage-view.css');
 @import url('run-diff.css');
 @import url('conversations.css');
 @import url('trash.css');

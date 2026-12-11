@@ -227,3 +227,11 @@ main[data-view='gallery'] > #empty {
   width: 280px;
   margin: 0;
 }
+
+/* A chart specimen takes a chart's usual width. */
+.gallery-chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: min(480px, 80vw);
+}

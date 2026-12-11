@@ -5,6 +5,7 @@ import { seedActivity } from './parts/activity.ts';
 import { codeNameAt, fileAt, makeFolder, textFileAt } from './parts/folders.ts';
 import { seedPages } from './parts/pages.ts';
 import { seedTasks } from './parts/tasks.ts';
+import { seedUsage } from './parts/usage.ts';
 import { wordAt } from './parts/words.ts';
 import { SEEDED, type WorkspaceSizes } from './sizes.ts';
 
@@ -89,6 +90,7 @@ export function seedWorkspace({
       now,
     }),
   );
+  db.transaction(() => seedUsage(db, sizes.usageEntries, now));
   const largest = folders.length > 0 ? (sizes.folderFiles[0] ?? 0) : 0;
   const spread = [0.1, 0.3, 0.5, 0.7, 0.9]
     .map((share) => Math.floor(largest * share))

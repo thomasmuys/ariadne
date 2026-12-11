@@ -333,6 +333,17 @@ describe('host speed in a large workspace', () => {
     expect(events.ms).toBeLessThan(LIMIT_MS.list);
   });
 
+  it('sums 90 days of usage for the Usage view in time', async () => {
+    const summary = await timed<RpcResult<'usage.summary'>>('usage.summary', {
+      range: '90d',
+    });
+    expect(summary.result.buckets).toHaveLength(90);
+    expect(summary.result.tools.length).toBeGreaterThan(1);
+    expect(summary.result.turns).toBeGreaterThan(0);
+    expect(summary.bytes).toBeLessThan(90 * ROW_BYTES);
+    expect(summary.ms).toBeLessThan(LIMIT_MS.list);
+  });
+
   it('opens the long page', async () => {
     const long = await timed<{ state: string }>('pages.load', {
       id: seeded.longPageId,

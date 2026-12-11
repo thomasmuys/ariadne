@@ -36,6 +36,7 @@ export const SIDEBAR: SidebarGroup[] = [
       { text: 'Search and commands', link: '/use/search' },
       { text: 'Assistant', link: '/use/assistant' },
       { text: 'Agent runs', link: '/use/agent-runs' },
+      { text: 'Usage', link: '/use/usage' },
       { text: 'Browser', link: '/use/browser' },
       { text: 'Mail', link: '/use/mail' },
       { text: 'Upcoming', link: '/use/upcoming' },

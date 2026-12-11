@@ -1,7 +1,9 @@
 import {
   NO_USAGE,
   priceTotals,
+  type UsageRange,
   type UsageSubject,
+  type UsageSummary,
   type UsageTokens,
   type UsageTool,
   type UsageTotals,
@@ -13,6 +15,7 @@ import { agentRuns, conversations, projects } from '../db/schema.ts';
 import { usageEntries } from '../db/usage-schema.ts';
 import { PriceTable } from './price-table.ts';
 import type { UsageBatch, UsageReport } from './reports.ts';
+import { usageSummary } from './summary.ts';
 
 /** Who spent the tokens: the tool, as whom, where, and for what. */
 export interface UsageOwner {
@@ -72,6 +75,7 @@ export class UsageStore {
   readonly #db: WorkspaceDb;
   readonly #now: () => Date;
   readonly #listeners = new Set<Listener>();
+  readonly #spentListeners = new Set<(at: string) => void>();
   /**
    * The last count each session reported per model, so a count that
    * started over is told apart from one that goes on. After a restart the
@@ -93,6 +97,22 @@ export class UsageStore {
   onChange(listener: Listener): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
+  }
+
+  /** Hears when any turn's tokens are kept, whatever it was for. */
+  onSpent(listener: (at: string) => void): () => void {
+    this.#spentListeners.add(listener);
+    return () => this.#spentListeners.delete(listener);
+  }
+
+  /** What every run and answer spent over `range`, for the Usage view. */
+  summary(range: UsageRange): UsageSummary {
+    return usageSummary({
+      db: this.#db,
+      prices: this.prices.list(),
+      range,
+      now: this.#now(),
+    });
   }
 
   /**
@@ -147,7 +167,15 @@ export class UsageStore {
       const key = counted(report);
       if (key) this.#remember(key, report);
     }
-    if (added > 0) this.#announce(owner);
+    if (added === 0) return;
+    this.#announce(owner);
+    for (const listener of this.#spentListeners) {
+      try {
+        listener(at);
+      } catch (error) {
+        console.error('[host] a usage listener failed', error);
+      }
+    }
   }
 
   /** What a run or a conversation has spent so far. */

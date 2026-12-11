@@ -60,6 +60,7 @@ const ICONS = [
   ['database', 'database', 'Databases.'],
   ['sprints', 'iteration-ccw', 'Sprints.'],
   ['artifacts', 'shapes', 'Artifacts.'],
+  ['usage', 'chart-column', 'Usage: tokens and what they would have cost.'],
   ['statusTodo', 'circle', 'A task to do.'],
   ['statusDoing', 'contrast', 'A task in progress.'],
   ['statusDone', 'circle-check', 'A finished task.'],

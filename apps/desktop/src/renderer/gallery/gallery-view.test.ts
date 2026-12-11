@@ -73,6 +73,7 @@ describe('the component gallery', () => {
       'Checkboxes and switches',
       'Chips and badges',
       'Status and priority',
+      'Charts',
       'Menus and popovers',
       'Dialogs and sheets',
       'Empty states',
@@ -142,6 +143,7 @@ describe('the component gallery', () => {
         '--accent',
         '--status-done',
         '--label-blue-bg',
+        '--chart-1',
       ]),
     );
     const accent = section(root, 'Colour roles').querySelectorAll<HTMLElement>(

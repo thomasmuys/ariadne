@@ -26,6 +26,7 @@ import { type GallerySection, specimen, specimenRow } from './specimen.ts';
 const ROLE_GROUPS: readonly [string, RegExp][] = [
   ['Marks', /^(status|priority|epic|kind)-|^epic/],
   ['Content', /^(code|callout|label|highlight|text-highlight|find-match)/],
+  ['Charts', /^chart-/],
 ];
 
 /**

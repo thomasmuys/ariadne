@@ -603,6 +603,20 @@
       "when": 1797016989987,
       "tag": "0085_version_properties",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "6",
+      "when": 1797018987468,
+      "tag": "0086_usage_slices",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "6",
+      "when": 1797018988673,
+      "tag": "0087_usage_slices_fill",
+      "breakpoints": true
     }
   ]
 }
