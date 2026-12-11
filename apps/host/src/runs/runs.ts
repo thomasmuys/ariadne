@@ -53,7 +53,7 @@ import { checkFolder, folderFor } from './folders/folders.ts';
 import { Sessions } from './session/session.ts';
 import type { Runs } from './tracker.ts';
 import type { AgentEndpoint, AgentKeys } from '../agent-keys.ts';
-import { IdentityStore } from '../identities/store.ts';
+import type { IdentityStore } from '../identities/store.ts';
 import {
   gitAsEnv,
   gitAsOf,
@@ -125,8 +125,8 @@ export class AgentRuns {
     acp = {},
     now = () => new Date(),
     worktrees,
-    connections = { find: () => undefined },
-    identities = new IdentityStore({ db, connections }),
+    connections,
+    identities,
     dataFolder,
     agentKeys,
     cloud = {},
@@ -150,9 +150,9 @@ export class AgentRuns {
     /** The folder queued runs' worktrees go in. Without it, nothing queues. */
     worktrees?: string | undefined;
     /** The connections the user added, each with its own sign-in folder. */
-    connections?: ConnectionFinder;
+    connections: ConnectionFinder;
     /** Who each project works as, which picks a run's connection. */
-    identities?: IdentityStore;
+    identities: IdentityStore;
     /** Ariadne's data folder, where each identity's `gh` folder is. */
     dataFolder?: string | undefined;
     /** Keys to the MCP server for runs whose identity has its own browser. */

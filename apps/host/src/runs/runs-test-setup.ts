@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach } from 'vitest';
 import type { AgentKeys } from '../agent-keys.ts';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
+import { IdentityStore } from '../identities/store.ts';
 import { PageStore } from '../pages.ts';
 import { ProjectStore } from '../projects.ts';
 import { TaskStore } from '../tasks/store.ts';
@@ -146,6 +147,7 @@ export function create(
     cloud?: NonNullable<ConstructorParameters<typeof AgentRuns>[0]['cloud']>;
   } = {},
 ) {
+  const connections = extra.connections ?? { find: () => undefined };
   service = new AgentRuns({
     db: database.db,
     projects,
@@ -154,7 +156,9 @@ export function create(
     query,
     findClaudePath: () => Promise.resolve('/found/claude'),
     env: claudeEnv({ PATH: '/bin', ANTHROPIC_API_KEY: 'sk-secret' }),
+    identities: new IdentityStore({ db: database.db, connections }),
     ...extra,
+    connections,
   });
   return service;
 }

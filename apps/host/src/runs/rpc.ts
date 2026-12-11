@@ -2,7 +2,6 @@ import type { RpcMethodName } from '@ariadne/contracts';
 import { join } from 'node:path';
 import type { HostContext, HostFeature } from '../host-feature.ts';
 import type { RpcHandlers } from '../rpc.ts';
-import { AddedConnections } from '../ai/added-connections.ts';
 import { findProgram } from '../git.ts';
 import { AgentRuns } from './runs.ts';
 
@@ -34,7 +33,8 @@ export function runFeature({
     ...(dataFolder === undefined
       ? {}
       : { worktrees: join(dataFolder, 'worktrees') }),
-    connections: new AddedConnections({ db, dataFolder }),
+    connections: workspace.connections,
+    identities: workspace.identities,
     dataFolder,
     agentKeys,
     ...claude,

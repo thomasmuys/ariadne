@@ -1,8 +1,10 @@
+import { AddedConnections } from './ai/added-connections.ts';
 import { ArtifactStore } from './artifacts/store.ts';
 import { CommentStore } from './comments.ts';
 import type { WorkspaceDb } from './db/index.ts';
 import type { Embedder } from './embeddings.ts';
 import { FileStore } from './files/store.ts';
+import { IdentityStore } from './identities/store.ts';
 import { LinkPreviewer } from './links.ts';
 import { Memory } from './memory.ts';
 import { PageStore } from './pages.ts';
@@ -19,6 +21,10 @@ export interface Workspace {
   /** Search by meaning; undefined when the host has no model. */
   semantic: SemanticIndex | undefined;
   projects: ProjectStore;
+  /** The AI connections the user added, each with its own sign-in folder. */
+  connections: AddedConnections;
+  /** Who each project works as, which picks its connections and Git identity. */
+  identities: IdentityStore;
   templates: TemplateService;
   files: FileStore;
   linkPreviewer: LinkPreviewer;
@@ -29,6 +35,8 @@ export interface Workspace {
 }
 
 export interface WorkspaceOptions {
+  /** The folder the workspace file is in, where added connections keep their sign-in folders; none for one in memory. */
+  dataFolder?: string | undefined;
   /** How long editing must pause before a page version is saved. */
   versionPauseMs?: number | undefined;
   /** Model for search by meaning; off when left out. */
@@ -65,12 +73,18 @@ export function openWorkspace(
   semantic?.follow(pages, tasks);
   const projects = new ProjectStore(db, pages, tasks);
   const files = new FileStore(db);
+  const connections = new AddedConnections({
+    db,
+    dataFolder: options.dataFolder,
+  });
   return {
     pages,
     tasks,
     comments,
     semantic,
     projects,
+    connections,
+    identities: new IdentityStore({ db, connections }),
     templates: new TemplateService(db, pages, tasks),
     files,
     linkPreviewer: new LinkPreviewer({ db, files }),

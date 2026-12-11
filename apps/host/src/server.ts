@@ -162,7 +162,11 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   }
   phases.phase('database');
 
-  const workspace = openWorkspace(database.db, options);
+  const dataFolder =
+    options.databasePath === ':memory:'
+      ? undefined
+      : dirname(options.databasePath);
+  const workspace = openWorkspace(database.db, { ...options, dataFolder });
   phases.phase('workspace');
   const connections = new Set<Connection>();
   const clients: Clients = {
@@ -190,10 +194,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
           findClaudePath: () => Promise.resolve('claude'),
         }
       : {},
-    dataFolder:
-      options.databasePath === ':memory:'
-        ? undefined
-        : dirname(options.databasePath),
+    dataFolder,
     restart: options.onRestart ?? (() => undefined),
     diagnostics,
     folderReadDelayMs: options.folderReadDelayMs,
