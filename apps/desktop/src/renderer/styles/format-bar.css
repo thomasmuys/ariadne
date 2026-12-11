@@ -80,3 +80,8 @@
   color: var(--danger);
   font-size: var(--text-sm);
 }
+
+/* Ask AI leads the row: the assistant's way in, in the accent colour. */
+.format-bar button.format-ask {
+  color: var(--accent);
+}

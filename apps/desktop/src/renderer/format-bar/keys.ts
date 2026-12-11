@@ -98,17 +98,21 @@ export function listenToolbarKeys(
   });
 }
 
+/** The key that opens Ask AI over selected text. */
+export const ASK_AI_KEY = 'Mod-Shift-j';
+
 /**
  * What a key pressed in the editor asks of the bar: Alt+F10 moves into it,
- * the link key opens the link field, and a mark's key is worth noting for
- * tips (the editor applies the mark itself).
+ * the link key opens the link field, the Ask AI key opens Ask AI, and a
+ * mark's key is worth noting for tips (the editor applies the mark itself).
  */
 export function editorKeyAction(
   event: Parameters<typeof matchesKey>[0],
   mac: boolean,
-): 'toolbar' | 'link' | 'format' | undefined {
+): 'toolbar' | 'link' | 'ask' | 'format' | undefined {
   if (matchesKey(event, 'Alt-F10', mac)) return 'toolbar';
   if (matchesKey(event, LINK_KEY, mac)) return 'link';
+  if (matchesKey(event, ASK_AI_KEY, mac)) return 'ask';
   return FORMAT_MARKS.some(({ key }) => matchesKey(event, key, mac))
     ? 'format'
     : undefined;

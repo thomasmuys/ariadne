@@ -124,15 +124,13 @@ function showHostState(state: HostConnectionState): void {
   const connected = state.status === 'connected';
   shell.connected = connected;
   sidebar.setConnected(connected);
-  searchButton.disabled = !connected;
-  tasksButton.disabled = !connected;
+  for (const button of [searchButton, tasksButton, todayButton, historyButton])
+    button.disabled = !connected;
+  commentsButton.disabled = !connected;
   views.setConnected(connected);
   chat.setConnected(connected);
   mail.setConnected(connected);
-  todayButton.disabled = !connected;
-  historyButton.disabled = !connected;
   projects.setConnected(connected);
-  commentsButton.disabled = !connected;
   if (connected && !wasConnected) {
     // First connection, or back after a host restart: retry saves, refresh.
     const reconnected = everConnected;
@@ -376,6 +374,7 @@ const tasksView = createTasksView({
   trash: { notify: showNotice, changed: () => run(sidebar.refreshTrash()) },
   onTaskShown: (id) => {
     appHistory.taskShown(id);
+    chips.taskShown(id);
     shortcuts.setCurrent(id ? { kind: 'task', id } : undefined);
     if (id) shortcuts.opened({ kind: 'task', id });
   },

@@ -70,3 +70,14 @@ export function placeOver(
   bar.style.top = `${spot.top}px`;
   return true;
 }
+
+/**
+ * Calls `place` whenever something placed over the text may have moved on
+ * screen without an edit: the window scrolls or resizes, or an element the
+ * returned observer watches changes size (an image loads, a toggle folds).
+ */
+export function followOnScreen(place: () => void): ResizeObserver {
+  window.addEventListener('scroll', place, { capture: true, passive: true });
+  window.addEventListener('resize', place);
+  return new ResizeObserver(place);
+}

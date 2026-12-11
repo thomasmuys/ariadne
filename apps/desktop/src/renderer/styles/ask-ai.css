@@ -1,0 +1,109 @@
+/* Ask AI over selected text (ask-ai/): the menu of what to do and the
+   suggestion under the text, both popovers (docs/design.md, Menu and
+   popover) as wide as the text column allows, and the text they are for
+   marked in the page while they show. */
+.ask-ai-menu,
+.ask-ai-panel {
+  position: fixed;
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+}
+
+.ask-ai-menu[hidden],
+.ask-ai-panel[hidden],
+.ask-ai-menu [hidden],
+.ask-ai-panel [hidden] {
+  display: none;
+}
+
+.ask-ai-menu {
+  width: min(360px, calc(100vw - 2 * var(--space-2)));
+}
+
+.ask-ai-panel {
+  width: min(640px, calc(100vw - 2 * var(--space-2)));
+  max-height: min(70vh, 560px);
+  padding: var(--space-2) var(--space-3);
+}
+
+.ask-ai-menu-head,
+.ask-ai-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height-sm);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.ask-ai-level {
+  font-weight: 600;
+}
+
+.ask-ai-status {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.ask-ai-field {
+  width: 100%;
+}
+
+.ask-ai-list {
+  max-height: 300px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.ask-ai-item[aria-selected='true'] {
+  background: var(--selected);
+}
+
+/* The suggestion as the page shows it, in a column of its own. */
+.page-editor.ask-ai-preview {
+  min-height: 0;
+  max-height: 40vh;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  overflow-y: auto;
+  background: var(--canvas);
+  border-radius: var(--radius);
+  overflow-wrap: break-word;
+}
+
+.page-editor.ask-ai-preview > :last-child {
+  margin-bottom: 0;
+}
+
+.page-editor.ask-ai-preview a {
+  cursor: default;
+}
+
+.ask-ai-problem {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
+.ask-ai-refine .field {
+  width: 100%;
+}
+
+.ask-ai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* The text a suggestion is for, while Ask AI is open. */
+.rewrite-target {
+  background: var(--selected);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}

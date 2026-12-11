@@ -270,3 +270,24 @@ function toIdentity(row: Row): Identity {
     browserProfile: row.browserProfile,
   } as Identity;
 }
+
+/** The projects `projectIdentity` looks in. */
+interface ProjectList {
+  list(): readonly { id: string; identityId: string | null }[];
+}
+
+/**
+ * Who project `projectId` works as: its identity, or the default one outside
+ * a project or when the project names none.
+ */
+export function projectIdentity(
+  identities: Pick<IdentityStore, 'resolve'>,
+  projects: ProjectList,
+  projectId: string | null,
+): Identity {
+  const project =
+    projectId === null
+      ? undefined
+      : projects.list().find((p) => p.id === projectId);
+  return identities.resolve(project?.identityId ?? null);
+}

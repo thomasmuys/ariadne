@@ -17,6 +17,26 @@ export function fromBase64(text: string): Uint8Array {
   return bytes;
 }
 
+/** Who made an update, when not the user: the assistant (`'ai'`). */
+export type UpdateAuthor = 'ai';
+
+/** Documents whose edits right now are the assistant's, not the user's. */
+const assisting = new WeakSet<Y.Doc>();
+
+/**
+ * Runs `change`, which edits `doc` at once, as the assistant's: a batcher
+ * sends those updates on their own, marked `'ai'`, so the page's History
+ * names the assistant (a suggestion the user took with Ask AI).
+ */
+export function asAssistant<T>(doc: Y.Doc, change: () => T): T {
+  assisting.add(doc);
+  try {
+    return change();
+  } finally {
+    assisting.delete(doc);
+  }
+}
+
 export interface UpdateBatcherOptions {
   /** How long to wait after the last edit before sending. */
   delayMs?: number;
@@ -41,11 +61,11 @@ export interface UpdateBatcherOptions {
  * does not cost one round trip per keystroke.
  */
 export class UpdateBatcher {
-  #pending: Uint8Array[] = [];
+  #pending: { update: Uint8Array; by: UpdateAuthor | undefined }[] = [];
   #sending = 0;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #inFlight: Promise<void> = Promise.resolve();
-  #send: (update: Uint8Array) => Promise<void>;
+  #send: (update: Uint8Array, by?: UpdateAuthor) => Promise<void>;
   #delayMs: number;
   #maxBytes: number;
   #doc: Y.Doc;
@@ -54,7 +74,8 @@ export class UpdateBatcher {
 
   constructor(
     doc: Y.Doc,
-    send: (update: Uint8Array) => Promise<void>,
+    /** Sends one merged update; `by` marks the assistant's. */
+    send: (update: Uint8Array, by?: UpdateAuthor) => Promise<void>,
     {
       delayMs = 400,
       remoteOrigin,
@@ -72,7 +93,10 @@ export class UpdateBatcher {
     this.#onUpdate = (update, origin) => {
       if (remoteOrigin !== undefined && origin === remoteOrigin) return;
       if (remoteOrigins.includes(origin)) return;
-      this.#pending.push(update);
+      this.#pending.push({
+        update,
+        by: assisting.has(doc) ? 'ai' : undefined,
+      });
       clearTimeout(this.#timer);
       this.#timer = setTimeout(() => {
         this.flush().catch((error: unknown) => onError?.(error));
@@ -99,8 +123,12 @@ export class UpdateBatcher {
         while (this.#pending.length > 0) {
           const batch = this.#takeBatch();
           this.#sending += 1;
+          const by = batch[0]?.by;
           try {
-            await this.#send(Y.mergeUpdates(batch));
+            await this.#send(
+              Y.mergeUpdates(batch.map(({ update }) => update)),
+              by,
+            );
           } catch (error) {
             this.#pending = [...batch, ...this.#pending];
             throw error;
@@ -119,11 +147,16 @@ export class UpdateBatcher {
     this.#doc.off('update', this.#onUpdate);
   }
 
-  /** Takes updates from the front of the queue up to `maxBytes`. */
-  #takeBatch(): Uint8Array[] {
+  /**
+   * Takes updates from the front of the queue up to `maxBytes`, all by the
+   * same author: the assistant's edits never merge with the user's.
+   */
+  #takeBatch() {
     let size = 0;
     let count = 0;
-    for (const update of this.#pending) {
+    const by = this.#pending[0]?.by;
+    for (const { update, by: author } of this.#pending) {
+      if (author !== by) break;
       if (count > 0 && size + update.length > this.#maxBytes) break;
       size += update.length;
       count += 1;

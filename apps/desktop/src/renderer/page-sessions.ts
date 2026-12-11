@@ -154,9 +154,13 @@ export function createPageSessions(
     Y.applyUpdate(doc, fromBase64(state), FROM_HOST);
     const batcher: UpdateBatcher = new UpdateBatcher(
       doc,
-      async (update) => {
+      async (update, by) => {
         if (shell.current?.batcher === batcher) showSave('saving');
-        await api.call('pages.update', { id, update: toBase64(update) });
+        await api.call('pages.update', {
+          id,
+          update: toBase64(update),
+          ...(by ? { by } : {}),
+        });
       },
       {
         remoteOrigin: FROM_HOST,

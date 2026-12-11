@@ -39,6 +39,10 @@ export type TipAction =
   | 'run-sent-back'
   /** A comment added on lines of a run's changes. */
   | 'run-line-commented'
+  /** Ask AI opened from the toolbar over selected text. */
+  | 'ask-ai-bar-used'
+  /** Ask AI opened by its key, Ctrl+Shift+J. */
+  | 'ask-ai-key-used'
   /** A command run by its key: `key:today.open`; `key:search` for Ctrl+K. */
   | `key:${string}`
   /** A sidebar row clicked: `row:chat`, `row:today`. */

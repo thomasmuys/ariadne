@@ -3,7 +3,11 @@ import { createPageEditor, type Editor } from '@ariadne/editor';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { onAction } from '../tips/actions.ts';
-import { createFormatBar, type SelectionAction } from './format-bar.ts';
+import {
+  createFormatBar,
+  type FormatBarAskAi,
+  type SelectionAction,
+} from './format-bar.ts';
 
 const editors: Editor[] = [];
 afterEach(() => {
@@ -11,13 +15,17 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function setup(html: string, actions?: SelectionAction[]) {
+function setup(
+  html: string,
+  actions?: SelectionAction[],
+  askAi?: FormatBarAskAi,
+) {
   const element = document.createElement('div');
   document.body.append(element);
   const editor = createPageEditor({ element, doc: new Y.Doc() });
   editor.commands.setContent(html);
   editors.push(editor);
-  const formatBar = createFormatBar(false);
+  const formatBar = createFormatBar(false, askAi);
   formatBar.watch(editor, actions);
   const bar = document.querySelector<HTMLElement>('.format-bar')!;
   return { editor, bar, formatBar };
@@ -186,5 +194,44 @@ describe('the format bar', () => {
     press(editor.view.dom, 'b', { ctrlKey: true });
     stop();
     expect(seen).toEqual(['format-bar-used', 'format-key-used']);
+  });
+
+  it('offers Ask AI first, by button or Ctrl+Shift+J, while it can be asked', () => {
+    const seen: string[] = [];
+    const stop = onAction((action) => seen.push(action));
+    const open = vi.fn();
+    let online = true;
+    const { editor, bar } = setup('<p>one two</p>', [], {
+      open,
+      available: () => online,
+    });
+    select(editor, 'two');
+    const ask = named(bar, 'Ask AI');
+    expect(bar.querySelector('button')).toBe(ask);
+    expect(ask.title).toBe(
+      'Ask AI to rewrite the selected text (Ctrl+Shift+J)',
+    );
+    expect(ask.getAttribute('aria-keyshortcuts')).toBe('Control+Shift+J');
+    ask.click();
+    expect(open).toHaveBeenLastCalledWith(editor);
+    expect(bar.hidden).toBe(true);
+    select(editor, 'one');
+    press(editor.view.dom, 'J', {
+      ctrlKey: true,
+      shiftKey: true,
+      code: 'KeyJ',
+    });
+    expect(open).toHaveBeenCalledTimes(2);
+    online = false;
+    select(editor, 'two');
+    expect(named(bar, 'Ask AI').hidden).toBe(true);
+    press(editor.view.dom, 'J', {
+      ctrlKey: true,
+      shiftKey: true,
+      code: 'KeyJ',
+    });
+    expect(open).toHaveBeenCalledTimes(2);
+    stop();
+    expect(seen).toEqual(['ask-ai-bar-used', 'ask-ai-key-used']);
   });
 });

@@ -16,7 +16,10 @@ import {
   type TasksBlocks,
 } from '@ariadne/editor';
 import type * as Y from 'yjs';
+import { createAskAi } from './ask-ai/ask-ai.ts';
+import { addAskAiCommand } from './ask-ai/command.ts';
 import { createFormatBar } from './format-bar/format-bar.ts';
+import { lastAiChoice } from './project-ai.ts';
 import { createPageFind } from './page-find/page-find.ts';
 import { $, commandKey, isMac, type Shell } from './shell.ts';
 import type { MountedEditor } from './task-descriptions.ts';
@@ -81,6 +84,8 @@ export interface TaskChips {
    */
   watchPageSelection(editor: Editor): void;
   hideFormatBar(): void;
+  /** The task the task view shows now, whose description Ask AI rewrites. */
+  taskShown(id: string | undefined): void;
 }
 
 /**
@@ -93,8 +98,29 @@ export function createTaskChips(
 ): TaskChips {
   const { api, run } = shell;
   const editorElement = $('#editor');
+  let shownTask: string | undefined;
+  const askAi = createAskAi({
+    api,
+    // The project's model and sign-in, or Settings › AI's pick outside one.
+    modelFor: (editor) => {
+      const projectId =
+        editor === descriptionEditor
+          ? (tasksById.get(shownTask ?? '')?.projectId ?? null)
+          : currentProject();
+      const project = shell.projects.find((p) => p.id === projectId);
+      return { ai: project?.ai ?? lastAiChoice(localStorage), projectId };
+    },
+  });
+  const asking = {
+    open: (editor: Editor) => askAi.open(editor),
+    available: () => shell.connected,
+  };
+  addAskAiCommand(shell.commands, asking, () => [
+    descriptionEditor,
+    shell.current?.editor,
+  ]);
   // One toolbar over selected text, for the page and task descriptions.
-  const formatBar = createFormatBar(isMac());
+  const formatBar = createFormatBar(isMac(), asking);
   // And one find bar (Ctrl+F) for both.
   const pageFind = createPageFind(isMac());
 
@@ -393,5 +419,8 @@ export function createTaskChips(
     },
     watchPageSelection,
     hideFormatBar,
+    taskShown: (id) => {
+      shownTask = id;
+    },
   };
 }

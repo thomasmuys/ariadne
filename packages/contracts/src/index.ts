@@ -28,6 +28,7 @@ import { Page, PageId, PageMethods } from './pages.ts';
 import { SampleEvents, SampleMethods } from './sample.ts';
 import { SearchMethods } from './search.ts';
 import { ProjectEvents, ProjectMethods } from './projects.ts';
+import { RewriteEvents, RewriteMethods } from './rewrite.ts';
 import { PromptEvents, PromptMethods } from './prompts.ts';
 import { RunCommentEvents, RunCommentMethods } from './run-comments.ts';
 import { RunEvents, RunMethods } from './runs.ts';
@@ -76,6 +77,7 @@ export * from './pages.ts';
 export * from './search.ts';
 export * from './search-scope.ts';
 export * from './projects.ts';
+export * from './rewrite.ts';
 export * from './prompts.ts';
 export * from './runs.ts';
 export * from './run-attention.ts';
@@ -269,6 +271,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   ...ScheduleEvents,
   ...PromptEvents,
   ...ConversationEvents,
+  ...RewriteEvents,
   ...BrowserEvents,
   ...BookmarkEvents,
   ...BackupEvents,
@@ -316,6 +319,7 @@ export const RpcMethods = {
   ...ScheduleMethods,
   ...PromptMethods,
   ...ConversationMethods,
+  ...RewriteMethods,
   ...MemoryMethods,
   ...BrowserMethods,
   ...BrowserHistoryMethods,

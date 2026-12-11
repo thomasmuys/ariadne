@@ -41,6 +41,7 @@ import { createPlacer } from './placing.ts';
 import { parseVideoUrl, VideoEmbed } from './video.ts';
 import { WebEmbed } from './web-embed.ts';
 import { FindReplace } from './find.ts';
+import { RewriteTarget } from './rewrite.ts';
 import type { PageEditorOptions } from './editor-options.ts';
 
 export type {
@@ -330,6 +331,7 @@ export function createPageEditor({
       TasksBlock.configure({ blocks: tasksBlocks }),
       WebEmbed.configure({ openWebPage, createPicker }),
       FindReplace,
+      RewriteTarget,
     ],
     editorProps: {
       // A function, so `refreshEditorLabel` can rename the text box.
@@ -580,4 +582,15 @@ export {
   type ArtifactInfo,
 } from './artifact-frame.ts';
 export { fromBase64, toBase64, UpdateBatcher } from './sync.ts';
+export {
+  holdRewriteTarget,
+  releaseRewriteTarget,
+  rewriteTarget,
+  selectionContent,
+  suggestionContent,
+  suggestionPreview,
+  takeSuggestion,
+  textAround,
+  type TextRange,
+} from './rewrite.ts';
 export type { Editor } from '@tiptap/core';

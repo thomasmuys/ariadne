@@ -22,7 +22,7 @@ Choose **Link folder…** under a project and pick a folder, such as your game's
 
 ## Choose a project's AI model
 
-Under each project, **AI model** picks the model the assistant and Mail start with while that project is chosen. Models are listed under the connection they run through, such as **Claude Code**. Projects without one use the default in [Settings › AI](/settings/ai).
+Under each project, **AI model** picks the model the assistant and Mail start with while that project is chosen, and the one [Ask AI](/use/pages#rewrite-with-ask-ai) rewrites the project's pages and tasks with. Models are listed under the connection they run through, such as **Claude Code**. Projects without one use the default in [Settings › AI](/settings/ai).
 
 ## Choose who a project works as
 

@@ -108,6 +108,13 @@ export const TIPS: readonly Tip[] = [
     guide: { page: 'use/search', anchor: 'narrow-a-search' },
   },
   {
+    id: 'ask-ai-key',
+    when: { action: 'ask-ai-bar-used', count: 3 },
+    learnedBy: 'ask-ai-key-used',
+    text: 'Select text and press Shift with {key:j} to ask AI to rewrite it, without the toolbar.',
+    guide: { page: 'use/pages', anchor: 'rewrite-with-ask-ai' },
+  },
+  {
     id: 'shortcut-sheet',
     when: { action: 'key:search', count: 5 },
     learnedBy: 'key:shortcuts.show',

@@ -43,6 +43,8 @@ export interface ClaudeCompletion {
   signal?: AbortSignal | undefined;
   /** How long the answer may take before it counts as stalled. */
   timeoutMs?: number;
+  /** Takes each piece of text as it streams in, for an answer shown live. */
+  onText?: ((text: string) => void) | undefined;
 }
 
 /** Long enough for a thinking model; a stalled Claude Code ends here. */
@@ -73,6 +75,7 @@ export async function claudeComplete(
     maxChars,
     signal,
     timeoutMs = DEFAULT_TIMEOUT_MS,
+    onText,
   }: ClaudeCompletion,
 ): Promise<string> {
   const claudePath = await access.claudePath();
@@ -107,12 +110,13 @@ export async function claudeComplete(
     strictMcpConfig: true,
     mcpServers: {},
     persistSession: false,
+    ...(onText ? { includePartialMessages: true } : {}),
     maxTurns: 1,
     // Every tool is refused; there are none to ask for anyway.
     canUseTool: () =>
       Promise.resolve({ behavior: 'deny', message: 'No tools here.' }),
   };
-  const answer = new Answer(maxChars);
+  const answer = new Answer(maxChars, onText);
   try {
     for await (const message of access.query({ prompt: input, options })) {
       if (answer.read(message)) break;
@@ -138,11 +142,13 @@ export async function claudeComplete(
 class Answer {
   readonly #texts: string[] = [];
   readonly #maxChars: number;
+  readonly #onText: ((text: string) => void) | undefined;
   #length = 0;
   #error: string | undefined;
 
-  constructor(maxChars: number) {
+  constructor(maxChars: number, onText?: (text: string) => void) {
     this.#maxChars = maxChars;
+    this.#onText = onText;
   }
 
   /** Takes one message; true once there is nothing more to read. */
@@ -150,6 +156,13 @@ class Answer {
     if (message.type === 'system' && message.subtype === 'init') {
       // Stop before the first request rather than bill an API account.
       this.#error = signInProblem(message.apiKeySource);
+    } else if (message.type === 'stream_event') {
+      const { event } = message;
+      if (
+        event.type === 'content_block_delta' &&
+        event.delta.type === 'text_delta'
+      )
+        this.#onText?.(event.delta.text);
     } else if (message.type === 'assistant') {
       if (message.error) this.#error = claudeErrorText(message.error);
       for (const block of message.message.content)
