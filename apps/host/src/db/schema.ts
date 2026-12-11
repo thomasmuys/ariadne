@@ -37,6 +37,10 @@ export const projects = sqliteTable('projects', {
   cloudRuns: integer('cloud_runs', { mode: 'boolean' })
     .notNull()
     .default(false),
+  /** Whether its Codex runs may go to Codex Cloud (`Project.codexCloudRuns`). */
+  codexCloudRuns: integer('codex_cloud_runs', { mode: 'boolean' })
+    .notNull()
+    .default(false),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
@@ -498,7 +502,7 @@ export const agentRuns = sqliteTable(
     where: text('where', { enum: ['computer', 'cloud'] })
       .notNull()
       .default('computer'),
-    /** A cloud run's session on claude.ai, once it has one. */
+    /** Where a cloud run is seen: its claude.ai session, or Codex Cloud. */
     cloudUrl: text('cloud_url'),
     /**
      * The commit a cloud run's branch on GitHub was at when its work last

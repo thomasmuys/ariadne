@@ -1,13 +1,12 @@
-import type {
-  AgentRun,
-  CloudReadiness,
-  RunHarness,
-  RunWhere,
+import {
+  hasCloud,
+  type AgentRun,
+  type CloudHarness,
+  type CloudReadiness,
+  type RunWhere,
 } from '@ariadne/contracts';
 
-/** The agents that can work in the cloud, and how each one's cloud reads. */
-export type CloudHarness = Extract<RunHarness, 'claude' | 'codex'>;
-
+/** How each cloud agent's cloud reads. */
 export const CLOUD_AGENTS: Record<
   CloudHarness,
   {
@@ -34,11 +33,6 @@ export const CLOUD_AGENTS: Record<
     continueCommand: (id) => `codex resume --cloud ${id}`,
   },
 };
-
-/** Whether runs of `harness` can work in the cloud. */
-export function hasCloud(harness: RunHarness): harness is CloudHarness {
-  return harness === 'claude' || harness === 'codex';
-}
 
 /** How a cloud run's agent's cloud reads; Claude Code's for any other. */
 export function cloudAgent(

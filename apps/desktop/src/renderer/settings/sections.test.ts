@@ -54,7 +54,14 @@ describe('Agents', () => {
       Promise.resolve(
         method === 'runs.queueLimit'
           ? { limit: 2 }
-          : [{ id: 'p1', name: 'Game', cloudRuns: true }],
+          : [
+              {
+                id: 'p1',
+                name: 'Game',
+                cloudRuns: true,
+                codexCloudRuns: false,
+              },
+            ],
       ),
     );
     const t = mount(agentsSection, call, online);
@@ -71,12 +78,23 @@ describe('Agents', () => {
       '.cloud-runs-list input',
     )!;
     expect(cloud.checked).toBe(true);
-    expect(cloud.closest('label')!.textContent).toContain('Game');
+    expect(cloud.getAttribute('aria-label')).toBe('Game: Claude Code');
+    const codex = t.root.querySelectorAll<HTMLInputElement>(
+      '.cloud-runs-list input',
+    )[1]!;
+    expect(codex.checked).toBe(false);
+    expect(codex.getAttribute('aria-label')).toBe('Game: Codex');
     cloud.checked = false;
     cloud.dispatchEvent(new Event('change'));
     expect(call).toHaveBeenCalledWith('projects.update', {
       id: 'p1',
       cloudRuns: false,
+    });
+    codex.checked = true;
+    codex.dispatchEvent(new Event('change'));
+    expect(call).toHaveBeenCalledWith('projects.update', {
+      id: 'p1',
+      codexCloudRuns: true,
     });
     t.part.setConnected?.(false);
     expect(select.disabled).toBe(true);

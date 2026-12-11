@@ -1,4 +1,6 @@
 import {
+  cloudAllowed,
+  hasCloud,
   identityConnection,
   isAddedConnection,
   type AgentRun,
@@ -198,8 +200,7 @@ export class AgentRuns {
       records: this.#records,
       tracker,
       harnessOf: (row) =>
-        row.where === 'cloud' &&
-        (row.harness === 'claude' || row.harness === 'codex')
+        row.where === 'cloud' && hasCloud(row.harness)
           ? this.#cloud[row.harness]
           : this.#harnesses[row.harness],
       now,
@@ -439,7 +440,9 @@ export class AgentRuns {
       throw new RunError('This run’s work is being accepted or discarded');
     if (
       row.where === 'cloud' &&
-      (row.projectId === null || !this.#projects.get(row.projectId).cloudRuns)
+      (row.projectId === null ||
+        !hasCloud(row.harness) ||
+        !cloudAllowed(this.#projects.get(row.projectId), row.harness))
     )
       throw new RunError(CLOUD_NOT_ALLOWED);
   }

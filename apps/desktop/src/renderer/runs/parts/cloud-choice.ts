@@ -1,5 +1,8 @@
 import {
+  cloudAllowed,
+  hasCloud,
   RunWhere,
+  type CloudHarness,
   type CloudReadiness,
   type Project,
   type RunHarness,
@@ -8,12 +11,7 @@ import { button, el } from '../../dom.ts';
 import { errorText } from '../../error-text.ts';
 import { modalDialog, setOthersInert } from '../../modal.ts';
 import { createPicker } from '../../picker/picker.ts';
-import {
-  CLOUD_AGENTS,
-  cloudHint,
-  hasCloud,
-  type CloudHarness,
-} from '../state/cloud-text.ts';
+import { CLOUD_AGENTS, cloudHint } from '../state/cloud-text.ts';
 import type { RunsContext } from './context.ts';
 import { field } from './project-choice.ts';
 
@@ -30,9 +28,9 @@ export interface CloudChoice {
    */
   update(harness: RunHarness, projectId: string, folder?: string): void;
   /**
-   * Whether the project may send this run to the cloud: asks once, the
-   * first time, with what leaves the computer, and keeps a yes on the
-   * project. False when the user said no.
+   * Whether the project may send this run to the cloud: asks once per
+   * agent's company, the first time, with what leaves the computer, and
+   * keeps a yes on the project. False when the user said no.
    */
   allowed(projectId: string): Promise<boolean>;
   onChange(listener: () => void): void;
@@ -150,11 +148,14 @@ export function createCloudChoice(context: CloudContext): CloudChoice {
         (p) => p.id === projectId,
       );
       if (!project) return false;
-      if (project.cloudRuns) return true;
-      if (!(await ask.open(project, harness))) return false;
+      // Each company is agreed to on its own: a yes to Anthropic is no yes
+      // to OpenAI. The agent is the one asked about when Start was pressed.
+      const agent = harness;
+      if (cloudAllowed(project, agent)) return true;
+      if (!(await ask.open(project, agent))) return false;
       await context.api.call('projects.update', {
         id: projectId,
-        cloudRuns: true,
+        ...(agent === 'codex' ? { codexCloudRuns: true } : { cloudRuns: true }),
       });
       return true;
     },

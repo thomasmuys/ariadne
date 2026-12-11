@@ -169,6 +169,25 @@ export const RunQueueLimit = z.number().int().min(1).max(MAX_RUN_QUEUE_LIMIT);
 export const RunWhere = z.enum(['computer', 'cloud']);
 export type RunWhere = z.infer<typeof RunWhere>;
 
+/** The agents whose runs can work in the cloud: on claude.ai, on Codex Cloud. */
+export type CloudHarness = Extract<RunHarness, 'claude' | 'codex'>;
+
+/** Whether runs of `harness` can work in the cloud. */
+export function hasCloud(harness: RunHarness): harness is CloudHarness {
+  return harness === 'claude' || harness === 'codex';
+}
+
+/**
+ * Whether the project lets runs of `harness` go to the cloud: each agent's
+ * company (Anthropic, OpenAI) is agreed to on its own.
+ */
+export function cloudAllowed(
+  project: { cloudRuns: boolean; codexCloudRuns: boolean },
+  harness: CloudHarness,
+): boolean {
+  return harness === 'codex' ? project.codexCloudRuns : project.cloudRuns;
+}
+
 /**
  * Whether a folder can send a run to the cloud, and what the cloud will
  * start from:

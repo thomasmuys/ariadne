@@ -1,4 +1,10 @@
-import type { CloudReadiness, Project } from '@ariadne/contracts';
+import {
+  cloudAllowed,
+  hasCloud,
+  type CloudReadiness,
+  type Project,
+  type RunHarness,
+} from '@ariadne/contracts';
 import { githubRepositoryOf } from '../../code-links.ts';
 import { checkGitHubAccount, type PushAs } from '../../github.ts';
 import {
@@ -110,12 +116,6 @@ export const MAX_CLOUD_PROMPT_CHARS = 20_000;
 export const CLOUD_NOT_ALLOWED =
   'This project does not send runs to the cloud. Allow it when you start a cloud run, or in Settings › Agents.';
 
-/** The agents that can work in the cloud: in a claude.ai session, or on Codex Cloud. */
-export const CLOUD_HARNESSES: ReadonlySet<string> = new Set([
-  'claude',
-  'codex',
-]);
-
 /** The commit and branch a cloud run starts from. */
 export interface CloudBase {
   head: string;
@@ -131,14 +131,15 @@ export interface CloudBase {
 export async function checkCloudStart(
   params: {
     prompt: string;
-    harness?: string | undefined;
+    harness?: RunHarness | undefined;
     queue?: boolean | undefined;
     alsoRun?: unknown;
   },
-  project: Pick<Project, 'cloudRuns'>,
+  project: Pick<Project, 'cloudRuns' | 'codexCloudRuns'>,
   folder: string,
 ): Promise<CloudBase> {
-  if (!CLOUD_HARNESSES.has(params.harness ?? 'claude'))
+  const harness = params.harness ?? 'claude';
+  if (!hasCloud(harness))
     throw new RunError(
       'Only Claude Code and Codex runs can work in the cloud.',
     );
@@ -146,7 +147,7 @@ export async function checkCloudStart(
     throw new RunError(
       'A cloud run starts at once: it does not go through the queue.',
     );
-  if (!project.cloudRuns) throw new RunError(CLOUD_NOT_ALLOWED);
+  if (!cloudAllowed(project, harness)) throw new RunError(CLOUD_NOT_ALLOWED);
   if (params.prompt.length > MAX_CLOUD_PROMPT_CHARS)
     throw new RunError(
       `A cloud run’s prompt can be at most ${MAX_CLOUD_PROMPT_CHARS.toLocaleString('en')} characters.`,

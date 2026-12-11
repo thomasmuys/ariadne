@@ -31,6 +31,7 @@ function project(n: number, folders: string[] = []): Project {
     ai: null,
     identityId: null,
     cloudRuns: false,
+    codexCloudRuns: false,
     createdAt: '2026-12-01T00:00:00.000Z',
     updatedAt: '2026-12-01T00:00:00.000Z',
   };

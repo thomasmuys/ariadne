@@ -52,3 +52,17 @@
   color: var(--text);
   user-select: all;
 }
+
+/* Settings › Agents: a project's name, then a tick per agent. */
+.cloud-runs-project {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.cloud-runs-name {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow-wrap: break-word;
+}

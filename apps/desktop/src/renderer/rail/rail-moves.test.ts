@@ -18,6 +18,7 @@ const project = (name: string, position: number, pinned = false): Project => ({
   ai: null,
   identityId: null,
   cloudRuns: false,
+  codexCloudRuns: false,
   createdAt: '2026-12-10T00:00:00.000Z',
   updatedAt: '2026-12-10T00:00:00.000Z',
 });

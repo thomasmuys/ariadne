@@ -107,7 +107,14 @@ export class CodexCloudHarness implements Harness {
       ? ['exec', 'resume', '--cloud', params.resume, '--json', '-']
       : ['exec', '--cloud', '--json', '-'];
     const started = await startTurn(
-      { path, args, cwd: params.cwd, env, text },
+      {
+        path,
+        args,
+        cwd: params.cwd,
+        env,
+        text,
+        resuming: Boolean(params.resume),
+      },
       signal,
     );
     if ('problem' in started) {
@@ -143,6 +150,8 @@ function startTurn(
     cwd: string;
     env: Record<string, string | undefined>;
     text: string;
+    /** A reply to a thread Ariadne already knows. */
+    resuming: boolean;
   },
   signal: AbortSignal,
 ): Promise<{ thread: string | undefined } | { problem: string }> {
@@ -169,6 +178,8 @@ function startTurn(
       resolve(answer);
     };
     // A Stop before the turn started: SIGTERM lets Codex call off the turn.
+    // Windows has no SIGTERM (Node ends the process at once), so there a
+    // turn admitted in that moment works on.
     const onAbort = () => {
       settle({ problem: 'Stopped.' }, 'SIGTERM');
     };
@@ -193,7 +204,13 @@ function startTurn(
         const event = parseEvent(line);
         if (event?.type === 'thread.started') thread = event.thread;
         else if (event?.type === 'error') reported ??= event.message;
-        else if (event?.type === 'turn.started') settle({ thread }, 'SIGKILL');
+        else if (event?.type === 'turn.started')
+          // A new thread Ariadne could not name would work on unseen:
+          // SIGTERM calls its turn off instead.
+          settle(
+            { thread },
+            thread !== undefined || start.resuming ? 'SIGKILL' : 'SIGTERM',
+          );
       }),
     );
     child.stdin.on('error', () => {

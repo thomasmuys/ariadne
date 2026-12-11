@@ -40,8 +40,10 @@ export interface ProjectFields {
   ai?: AiChoice | null | undefined;
   /** An identity's id; null for the default one. */
   identityId?: string | null | undefined;
-  /** Whether its runs may go to the cloud. */
+  /** Whether its Claude Code runs may go to the cloud. */
   cloudRuns?: boolean | undefined;
+  /** Whether its Codex runs may go to the cloud. */
+  codexCloudRuns?: boolean | undefined;
 }
 
 const now = () => new Date().toISOString();
@@ -211,6 +213,7 @@ export class ProjectStore {
         aiModel: null,
         identityId: null,
         cloudRuns: false,
+        codexCloudRuns: false,
         createdAt: now(),
         updatedAt: now(),
       };
@@ -446,6 +449,7 @@ export class ProjectStore {
       ai: aiChoiceOf(row),
       identityId: row.identityId,
       cloudRuns: row.cloudRuns,
+      codexCloudRuns: row.codexCloudRuns,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     };
@@ -517,10 +521,10 @@ function changedFields(
   if (icon !== undefined && icon !== before.icon) set.icon = icon;
   if (fields.color !== undefined && fields.color !== before.color)
     set.color = fields.color;
-  if (fields.pinned !== undefined && fields.pinned !== before.pinned)
-    set.pinned = fields.pinned;
-  if (fields.cloudRuns !== undefined && fields.cloudRuns !== before.cloudRuns)
-    set.cloudRuns = fields.cloudRuns;
+  for (const key of ['pinned', 'cloudRuns', 'codexCloudRuns'] as const) {
+    const value = fields[key];
+    if (value !== undefined && value !== before[key]) set[key] = value;
+  }
   if (
     fields.identityId !== undefined &&
     fields.identityId !== before.identityId

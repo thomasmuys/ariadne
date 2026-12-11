@@ -12,7 +12,7 @@ export interface ContinueHere {
 }
 
 /** The command that moves a cloud session to a terminal in the run's folder. */
-export function teleportCommand(
+export function continueCommand(
   run: Pick<AgentRun, 'sessionId' | 'harness'>,
 ): string {
   return cloudAgent(run).continueCommand(run.sessionId ?? '');
@@ -80,7 +80,7 @@ export function createContinueHere(context: RunsContext): ContinueHere {
         said.textContent = '';
       }
       folder.textContent = `In a terminal in ${run.folder}, run `;
-      command.textContent = teleportCommand(run);
+      command.textContent = continueCommand(run);
     },
   };
 }

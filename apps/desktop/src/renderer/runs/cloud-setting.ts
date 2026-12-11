@@ -1,4 +1,4 @@
-import type { Project } from '@ariadne/contracts';
+import type { CloudHarness, Project } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { el, keepingFocus } from '../dom.ts';
 import { drawnState, holdRedraws } from '../hold-redraws.ts';
@@ -18,22 +18,41 @@ export interface CloudRunsSetting {
   setConnected(connected: boolean): void;
 }
 
+/** Each agent's tick, the field it is kept in and what it is called. */
+const TICKS: {
+  harness: CloudHarness;
+  field: 'cloudRuns' | 'codexCloudRuns';
+  name: string;
+}[] = [
+  { harness: 'claude', field: 'cloudRuns', name: 'Claude Code' },
+  { harness: 'codex', field: 'codexCloudRuns', name: 'Codex' },
+];
+
+/** A pending switch's key: the project and the agent. */
+const pendingKey = (id: string, harness: CloudHarness) => `${id}:${harness}`;
+
 /** The projects with the switches sent and not answered yet drawn over them. */
 export function withCloudPending(
   projects: readonly Project[],
   pending: ReadonlyMap<string, boolean>,
-): { id: string; name: string; on: boolean }[] {
-  return projects.map(({ id, name, cloudRuns }) => ({
-    id,
-    name,
-    on: pending.get(id) ?? cloudRuns,
+): { id: string; name: string; on: Record<CloudHarness, boolean> }[] {
+  return projects.map((project) => ({
+    id: project.id,
+    name: project.name,
+    on: {
+      claude:
+        pending.get(pendingKey(project.id, 'claude')) ?? project.cloudRuns,
+      codex:
+        pending.get(pendingKey(project.id, 'codex')) ?? project.codexCloudRuns,
+    },
   }));
 }
 
 /**
- * Settings › Agents › Cloud runs: which projects may send a Claude Code run
- * to a cloud session. A project asks the first time; here the user can
- * change that answer either way.
+ * Settings › Agents › Cloud runs: which projects may send Claude Code runs
+ * to claude.ai and Codex runs to Codex Cloud, each agent's on its own. A
+ * project asks the first time; here the user can change that answer
+ * either way.
  */
 export function createCloudRunsSetting(
   context: CloudRunsContext,
@@ -87,36 +106,44 @@ export function createCloudRunsSetting(
     keepingFocus(list, () => list.replaceChildren(...rows.map(row)));
   }
 
-  function row(project: { id: string; name: string; on: boolean }) {
+  function tick(
+    project: ReturnType<typeof withCloudPending>[number],
+    { harness, field, name }: (typeof TICKS)[number],
+  ): HTMLElement {
+    const key = pendingKey(project.id, harness);
     const box = el('input', {
       type: 'checkbox',
-      checked: project.on,
+      checked: project.on[harness],
       disabled: !live,
     });
-    box.dataset['focusKey'] = `cloud:${project.id}`;
+    box.setAttribute('aria-label', `${project.name}: ${name}`);
+    box.dataset['focusKey'] = `cloud:${key}`;
     box.addEventListener('change', () => {
       const on = box.checked;
-      pending.set(project.id, on);
+      pending.set(key, on);
       const mine = ++sequence;
-      context.api
-        .call('projects.update', { id: project.id, cloudRuns: on })
-        .then(
-          (saved) => {
-            if (pending.get(project.id) === on) pending.delete(project.id);
-            last = last.map((p) => (p.id === saved.id ? saved : p));
-            if (mine === sequence) draw();
-          },
-          (error: unknown) => {
-            if (pending.get(project.id) === on) pending.delete(project.id);
-            context.onError(error);
-            load();
-          },
-        );
+      context.api.call('projects.update', { id: project.id, [field]: on }).then(
+        (saved) => {
+          if (pending.get(key) === on) pending.delete(key);
+          last = last.map((p) => (p.id === saved.id ? saved : p));
+          if (mine === sequence) draw();
+        },
+        (error: unknown) => {
+          if (pending.get(key) === on) pending.delete(key);
+          context.onError(error);
+          load();
+        },
+      );
     });
+    return el('label', { className: 'setting-check' }, box, name);
+  }
+
+  function row(project: ReturnType<typeof withCloudPending>[number]) {
     return el(
       'li',
-      {},
-      el('label', { className: 'setting-check' }, box, project.name),
+      { className: 'cloud-runs-project' },
+      el('span', { className: 'cloud-runs-name', textContent: project.name }),
+      ...TICKS.map((each) => tick(project, each)),
     );
   }
 

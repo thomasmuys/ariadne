@@ -130,9 +130,9 @@ export const THREAD = '019b2c4e-7f1a-7c3d-9e8f-0a1b2c3d4e5f';
  * prompt on their input, print `thread.started` and `turn.started` as
  * JSONL and stay open while the cloud turn works. SIGTERM interrupts the
  * turn, as Ctrl-C does, and is written to the log. `signedOut` exits as
- * Codex does without a ChatGPT sign-in. Each call is written to `log`.
+ * Codex does without a ChatGPT sign-in; `holdTurn` never starts the turn. Each call is written to `log`.
  */
-export function codexStandIn({ signedOut = false } = {}): {
+export function codexStandIn({ signedOut = false, holdTurn = false } = {}): {
   path: string;
   calls: () => {
     args: string[];
@@ -159,12 +159,12 @@ process.stdin.on('end', () => {
   }
   const resumed = args[1] === 'resume';
   const thread = resumed ? args[3] : ${JSON.stringify(THREAD)};
-  if (!resumed) console.log(JSON.stringify({ type: 'thread.started', thread_id: thread }));
-  console.log(JSON.stringify({ type: 'turn.started' }));
   process.on('SIGTERM', () => {
     note({ interrupted: true });
     process.exit(130);
   });
+  if (!resumed) console.log(JSON.stringify({ type: 'thread.started', thread_id: thread }));
+  if (!${holdTurn}) console.log(JSON.stringify({ type: 'turn.started' }));
   setInterval(() => {}, 1000);
 });
 `,

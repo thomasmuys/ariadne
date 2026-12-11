@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { askedBranch } from './cloud/cloud-branch.ts';
 import {
   cloudRepository,
@@ -29,7 +29,7 @@ describe.skipIf(process.platform === 'win32')('Codex cloud runs', () => {
 
   beforeEach(() => {
     remote = cloudRepository();
-    projects.update(projectId, { cloudRuns: true });
+    projects.update(projectId, { codexCloudRuns: true });
   });
 
   /** Agent runs whose Codex is the stand-in, signed in as `account`. */
@@ -118,6 +118,30 @@ describe.skipIf(process.platform === 'win32')('Codex cloud runs', () => {
       ) as unknown,
     });
     expect(runs.get(id)).toMatchObject({ status: 'cloud', sessionId: THREAD });
+  });
+
+  it('needs the project’s leave for OpenAI, apart from Anthropic’s', async () => {
+    const codex = codexStandIn();
+    const { runs } = codexRuns(codex.path);
+    projects.update(projectId, { cloudRuns: true, codexCloudRuns: false });
+
+    await expect(runs.start(start())).rejects.toThrow(
+      /does not send runs to the cloud/,
+    );
+    expect(codex.calls()).toEqual([]);
+  });
+
+  it('calls the turn off when stopped before it started', async () => {
+    const codex = codexStandIn({ holdTurn: true });
+    const { runs } = codexRuns(codex.path);
+    const { id } = await runs.start(start());
+    // The stand-in's log is a file: no run event says it changed.
+    await vi.waitFor(() => expect(codex.calls()).toHaveLength(1));
+
+    await runs.stop(id);
+    await vi.waitFor(() => expect(codex.calls()).toHaveLength(2));
+    expect(codex.calls()[1]).toMatchObject({ interrupted: true });
+    expect(runs.get(id)).toMatchObject({ status: 'stopped', cloudUrl: null });
   });
 
   it('refuses Codex signed in with an API key before starting anything', async () => {

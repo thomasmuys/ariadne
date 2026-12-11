@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Picker } from '../picker/picker.ts';
 import type { RunsContext } from './parts/context.ts';
 import { createNewRunForm } from './parts/new-run-form.ts';
-import { teleportCommand } from './parts/continue-here.ts';
+import { continueCommand } from './parts/continue-here.ts';
 import { cloudHint } from './state/cloud-text.ts';
 
 const PROJECT = '00000000-0000-4000-8000-000000000001';
@@ -35,7 +35,7 @@ function setup(readiness: CloudReadiness, { cloudRuns = false } = {}) {
       case 'projects.list':
         return [project];
       case 'projects.update':
-        project = { ...project, cloudRuns: true };
+        project = { ...project, ...(params as Partial<Project>) };
         return project;
       case 'runs.start':
         return { id: 'run' } as AgentRun;
@@ -123,7 +123,8 @@ describe('Where on the new run form', () => {
   });
 
   it('sends a Codex run to Codex Cloud, naming OpenAI, and no other agent', async () => {
-    const t = setup(READY);
+    // A yes for Claude Code is no yes for Codex: OpenAI is asked about apart.
+    const t = setup(READY, { cloudRuns: true });
     await flush();
     const agent = t.q<Picker>('.new-run-harness');
     agent.value = 'codex';
@@ -146,6 +147,9 @@ describe('Where on the new run form', () => {
       .click();
     await flush();
     await flush();
+    expect(t.calls.find((c) => c.method === 'projects.update')?.params).toEqual(
+      { id: PROJECT, codexCloudRuns: true },
+    );
     expect(t.calls.find((c) => c.method === 'runs.start')?.params).toEqual({
       projectId: PROJECT,
       prompt: 'Make the jump higher',
@@ -246,12 +250,12 @@ describe('cloudHint', () => {
   });
 });
 
-describe('teleportCommand', () => {
+describe('continueCommand', () => {
   it('goes on with each agent’s cloud session its own way', () => {
     expect(
-      teleportCommand({ harness: 'claude', sessionId: 'session_01A' }),
+      continueCommand({ harness: 'claude', sessionId: 'session_01A' }),
     ).toBe('claude --teleport session_01A');
-    expect(teleportCommand({ harness: 'codex', sessionId: 'thread-1' })).toBe(
+    expect(continueCommand({ harness: 'codex', sessionId: 'thread-1' })).toBe(
       'codex resume --cloud thread-1',
     );
   });

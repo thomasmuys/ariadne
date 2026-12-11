@@ -29,6 +29,7 @@ const project = (
   ai: null,
   identityId: null,
   cloudRuns: false,
+  codexCloudRuns: false,
   createdAt: NOW,
   updatedAt: NOW,
 });
