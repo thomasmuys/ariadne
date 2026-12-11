@@ -526,16 +526,20 @@ export function placementProblem(
   id: string,
   next: { kind: TaskKind; parentId: string | null },
 ): string | undefined {
+  // Asked for every row of a long table: answer an epic without reading
+  // the whole tree (#706).
+  if (next.kind === 'epic') {
+    if (!next.parentId) return undefined;
+    return tasks.some((task) => task.id === next.parentId)
+      ? 'An epic cannot sit inside another task.'
+      : 'Parent task not found';
+  }
   const byId = new Map(tasks.map((task) => [task.id, task]));
   const children = childrenOf(tasks, id);
   const hasChildren = (task: TaskNode) =>
     tasks.some((t) => t.parentId === task.id);
   const parent = next.parentId ? byId.get(next.parentId) : undefined;
   if (next.parentId && !parent) return 'Parent task not found';
-  if (next.kind === 'epic') {
-    if (parent) return 'An epic cannot sit inside another task.';
-    return undefined;
-  }
   if (parent) {
     if (parent.id === id) return 'A task cannot sit inside itself.';
     const seen = new Set<string>();
