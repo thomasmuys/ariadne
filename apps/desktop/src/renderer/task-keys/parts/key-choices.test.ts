@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { Project, TaskLabel } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
-import { task } from '../../tasks-test-setup.ts';
+import { task } from '../../tasks/tasks-test-setup.ts';
 import { keyChoices, matchingChoices } from './key-choices.ts';
 
 const labels: TaskLabel[] = [

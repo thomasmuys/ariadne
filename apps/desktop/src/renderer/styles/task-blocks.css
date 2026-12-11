@@ -1,5 +1,5 @@
 /* Blocking links: the Blocked mark on rows and cards, and the open task's
-   Blocked by and Blocks lists (task-blocks.ts). */
+   Blocked by and Blocks lists (tasks/parts/task-blocks.ts). */
 
 .task-blocked {
   padding: 0 6px;

@@ -10,7 +10,7 @@ import { holdRedraws } from '../hold-redraws.ts';
 import { modalDialog, setOthersInert } from '../modal.ts';
 import { labelled as choicesFrom } from '../picker/choices.ts';
 import { createPicker } from '../picker/picker.ts';
-import type { TasksContext } from '../tasks-context.ts';
+import type { TasksContext } from '../tasks/tasks-context.ts';
 import { FIELD_TYPE_LABELS } from './field-filters.ts';
 import { createFieldRows } from './field-rows.ts';
 

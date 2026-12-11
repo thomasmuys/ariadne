@@ -1,7 +1,7 @@
 import { plannedOn, type BulkTaskChange, type Task } from '@ariadne/contracts';
 import { button } from '../dom.ts';
 import { didAction } from '../tips/actions.ts';
-import { findTask, type TasksContext } from '../tasks-context.ts';
+import { findTask, type TasksContext } from '../tasks/tasks-context.ts';
 
 /**
  * The change Ctrl+T makes to `tasks`: out of Today when all of them are in

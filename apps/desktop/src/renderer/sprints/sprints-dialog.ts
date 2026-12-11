@@ -1,7 +1,7 @@
 import type { Sprint } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
 import { modalDialog, setOthersInert } from '../modal.ts';
-import type { TasksContext } from '../tasks-context.ts';
+import type { TasksContext } from '../tasks/tasks-context.ts';
 import { createCloseStep } from './close-step.ts';
 import { createSprintForm } from './sprint-form.ts';
 import { createSprintLists } from './sprint-lists.ts';

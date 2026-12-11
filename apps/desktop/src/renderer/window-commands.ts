@@ -1,5 +1,5 @@
 import type { RunsTarget } from './runs/runs-view.ts';
-import type { TaskFocus } from './task-detail.ts';
+import type { TaskFocus } from './tasks/task-detail.ts';
 import { addSampleCommand } from './sample/sample-command.ts';
 import { $, type Shell } from './shell.ts';
 import type { TodayKey } from './today/today-toggle.ts';

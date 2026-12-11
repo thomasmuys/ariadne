@@ -5,7 +5,7 @@ import {
 } from '../date-picker/date-picker.ts';
 import { el } from '../dom.ts';
 import { createPicker, type Picker } from '../picker/picker.ts';
-import { findTask, type TasksContext } from '../tasks-context.ts';
+import { findTask, type TasksContext } from '../tasks/tasks-context.ts';
 
 /** Makes the control that edits a task's value for one custom field. */
 export interface FieldInputs {

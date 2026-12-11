@@ -5,7 +5,7 @@ import {
   NO_FILTERS,
   parseFilters,
   sortTasks,
-} from '../task-fields.ts';
+} from '../tasks/task-fields.ts';
 import { fieldFilterOptions, fieldsInScope } from './field-filters.ts';
 
 const GAME = '00000000-0000-4000-c000-000000000001';

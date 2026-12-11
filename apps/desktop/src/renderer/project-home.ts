@@ -21,7 +21,7 @@ import { progressSection } from './project-progress/progress-section.ts';
 import { createRunLinks, type RunLinks } from './runs/run-links.ts';
 import { createViewHead } from './view-head.ts';
 import { duePill, statusIcon } from './task-marks/task-marks.ts';
-import { STATUS_LABELS } from './task-moves.ts';
+import { STATUS_LABELS } from './tasks/task-moves.ts';
 import {
   hasIdentities,
   identityOf,

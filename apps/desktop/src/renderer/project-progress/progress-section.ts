@@ -1,6 +1,6 @@
 import type { Task } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
-import { dueText } from '../task-fields.ts';
+import { dueText } from '../tasks/task-fields.ts';
 import type { ProjectProgress, Tally } from './progress.ts';
 
 export interface ProgressSectionOptions {

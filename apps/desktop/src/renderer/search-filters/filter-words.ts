@@ -4,7 +4,7 @@ import {
   SEARCH_KINDS,
   type SearchKind,
 } from '@ariadne/contracts';
-import { dueText } from '../task-fields.ts';
+import { dueText } from '../tasks/task-fields.ts';
 import { projectWords } from '../task-words/read-task-words.ts';
 import { readSearchDay } from './search-dates.ts';
 import type {

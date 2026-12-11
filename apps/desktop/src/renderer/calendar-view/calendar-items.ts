@@ -1,8 +1,8 @@
 import type { Task } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
-import { nudgedDate } from '../task-calendar.ts';
-import { acceptTaskDrops, type TaskDrag } from '../task-drag.ts';
-import { isOverdue } from '../task-fields.ts';
+import { nudgedDate } from '../tasks/task-calendar.ts';
+import { acceptTaskDrops, type TaskDrag } from '../tasks/task-drag.ts';
+import { isOverdue } from '../tasks/task-fields.ts';
 import type { TaskDues } from './task-dues.ts';
 
 /** What the Calendar view's tasks and drop targets share. */

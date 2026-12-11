@@ -9,7 +9,7 @@ import {
 import { createProjectsView } from './projects-view.ts';
 import type { Command } from './commands/registry.ts';
 import { $, PROJECT_KEY, type Shell } from './shell.ts';
-import type { TasksView } from './tasks-view.ts';
+import type { TasksView } from './tasks/tasks-view.ts';
 import { setIcon } from './icons.ts';
 import { createPicker } from './picker/picker.ts';
 import { movedProjects } from './rail/rail-moves.ts';

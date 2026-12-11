@@ -14,11 +14,15 @@ import { el } from '../dom.ts';
 import { icon, type IconName } from '../icons.ts';
 import { ICON_PATHS } from '../icon-paths.ts';
 import { createPicker } from '../picker/picker.ts';
-import { progressMark } from '../task-controls.ts';
+import { progressMark } from '../tasks/task-controls.ts';
 import { priorityChoices, statusMark } from '../task-marks/task-marks.ts';
 import { STATUS_ICONS } from '../task-marks/mark-icons.ts';
-import { COLOR_LABELS, labelChip, PRIORITY_LABELS } from '../task-fields.ts';
-import { STATUS_LABELS } from '../task-moves.ts';
+import {
+  COLOR_LABELS,
+  labelChip,
+  PRIORITY_LABELS,
+} from '../tasks/task-fields.ts';
+import { STATUS_LABELS } from '../tasks/task-moves.ts';
 import { showSaveState, type SaveState } from '../view-head.ts';
 import { type GallerySection, specimen, specimenRow } from './specimen.ts';
 

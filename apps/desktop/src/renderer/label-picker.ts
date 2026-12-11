@@ -8,7 +8,7 @@ import {
 import type { AriadneBridge } from '../ipc.ts';
 import { labelled } from './picker/choices.ts';
 import { createPicker, Picker } from './picker/picker.ts';
-import { COLOR_LABELS } from './task-fields.ts';
+import { COLOR_LABELS } from './tasks/task-fields.ts';
 import { icon } from './icons.ts';
 
 export interface LabelPickerOptions {

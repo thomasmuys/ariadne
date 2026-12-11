@@ -1,5 +1,5 @@
 import { el } from '../../dom.ts';
-import { dayName, toTime } from '../../task-calendar.ts';
+import { dayName, toTime } from '../../tasks/task-calendar.ts';
 import { quickDays, readTyped, type Typed } from './days.ts';
 import { createMonthGrid } from './month-grid.ts';
 

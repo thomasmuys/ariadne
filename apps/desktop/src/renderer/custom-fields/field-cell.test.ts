@@ -3,7 +3,7 @@ import { localDay, type CustomField } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { shortDay } from '../date-picker/short-day.ts';
 import { createPicker } from '../picker/picker.ts';
-import { task } from '../tasks-test-setup.ts';
+import { task } from '../tasks/tasks-test-setup.ts';
 import { fieldCell, fieldText } from './field-cell.ts';
 import type { FieldInputs } from './field-input.ts';
 

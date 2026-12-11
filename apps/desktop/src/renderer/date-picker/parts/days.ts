@@ -1,5 +1,5 @@
 import { readDay } from '../../task-words/read-task-words.ts';
-import { addDays, toTime } from '../../task-calendar.ts';
+import { addDays, toTime } from '../../tasks/task-calendar.ts';
 
 /** What the words typed in a date picker stand for. */
 export type Typed =

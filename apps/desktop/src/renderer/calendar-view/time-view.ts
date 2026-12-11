@@ -6,7 +6,7 @@ import {
 } from '../calendars/day-events.ts';
 import { button, el } from '../dom.ts';
 import { eventButton } from '../calendars/event-details.ts';
-import { dayName, toTime } from '../task-calendar.ts';
+import { dayName, toTime } from '../tasks/task-calendar.ts';
 import {
   dropOnColumns,
   dropTarget,

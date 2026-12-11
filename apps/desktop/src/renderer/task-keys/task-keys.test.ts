@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import type { TaskLabel } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
-import { LAYOUT_KEY } from '../tasks-context.ts';
-import { setup, task } from '../tasks-test-setup.ts';
+import { LAYOUT_KEY } from '../tasks/tasks-context.ts';
+import { setup, task } from '../tasks/tasks-test-setup.ts';
 
 type Harness = ReturnType<typeof setup>;
 

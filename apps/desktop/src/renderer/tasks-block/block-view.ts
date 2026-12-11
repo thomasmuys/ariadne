@@ -8,7 +8,7 @@ import {
 } from '@ariadne/contracts';
 import { el } from '../dom.ts';
 import { createPicker, type Picker } from '../picker/picker.ts';
-import { STATUS_LABELS } from '../task-moves.ts';
+import { STATUS_LABELS } from '../tasks/task-moves.ts';
 import { statusHead, statusToggle } from '../task-marks/task-marks.ts';
 import { blockTasks, boardColumns, listRows } from './block-tasks.ts';
 

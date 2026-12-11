@@ -7,7 +7,9 @@
 //
 // Both lists are also compared with the branch's base (BUDGET_BASE, else where
 // the branch left origin/main): a new entry or a higher number fails, so
-// neither list can be used to make a check pass.
+// neither list can be used to make a check pass. A file Git sees as renamed
+// (moved with its content mostly unchanged) keeps its old entries under its
+// new path; rename its keys in both lists.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -97,8 +99,11 @@ function growthSinceBase() {
   const before = readAt(base, BASELINE);
   const was = readAt(base, SUPPRESSIONS);
   if (before === undefined || was === undefined) return found; // lists are new
+  const movedFrom = renamesSince(base);
+  const old = (file) => movedFrom.get(file) ?? file;
   for (const [file, lines] of Object.entries(read(BASELINE))) {
-    if (before[file] === undefined || lines > before[file]) {
+    const allowed = before[old(file)];
+    if (allowed === undefined || lines > allowed) {
       found.push(
         `${BASELINE} may not gain or raise entries (${file}). Split the file instead.`,
       );
@@ -106,7 +111,7 @@ function growthSinceBase() {
   }
   for (const [file, rules] of Object.entries(read(SUPPRESSIONS))) {
     for (const [rule, { count }] of Object.entries(rules)) {
-      if (count > (was[file]?.[rule]?.count ?? 0)) {
+      if (count > (was[old(file)]?.[rule]?.count ?? 0)) {
         found.push(
           `${SUPPRESSIONS} may not gain or raise entries (${file}, ${rule}). Fix the code instead.`,
         );
@@ -114,6 +119,32 @@ function growthSinceBase() {
     }
   }
   return found;
+}
+
+/** New path to old path of every file moved since the base commit. */
+function renamesSince(base) {
+  const moved = new Map();
+  let out;
+  try {
+    out = execFileSync(
+      'git',
+      ['diff', '--name-status', '-z', '--find-renames', base, '--'],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+    );
+  } catch {
+    return moved;
+  }
+  const parts = out.split('\0');
+  for (let i = 0; i < parts.length - 1;) {
+    const kind = parts[i];
+    if (kind.startsWith('R') || kind.startsWith('C')) {
+      if (kind.startsWith('R')) moved.set(parts[i + 2], parts[i + 1]);
+      i += 3;
+    } else {
+      i += 2;
+    }
+  }
+  return moved;
 }
 
 function baseCommit() {

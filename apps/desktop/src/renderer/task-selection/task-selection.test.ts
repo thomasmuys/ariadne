@@ -2,8 +2,8 @@
 import { localDay } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Picker } from '../picker/picker.ts';
-import { LAYOUT_KEY } from '../tasks-context.ts';
-import { setup, task } from '../tasks-test-setup.ts';
+import { LAYOUT_KEY } from '../tasks/tasks-context.ts';
+import { setup, task } from '../tasks/tasks-test-setup.ts';
 
 type Harness = ReturnType<typeof setup>;
 

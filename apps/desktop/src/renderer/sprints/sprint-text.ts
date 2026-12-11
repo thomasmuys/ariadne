@@ -4,7 +4,7 @@ import {
   type Sprint,
   type Task,
 } from '@ariadne/contracts';
-import { addDays, toTime } from '../task-calendar.ts';
+import { addDays, toTime } from '../tasks/task-calendar.ts';
 
 /** How long a first sprint runs, in days. */
 const DEFAULT_DAYS = 14;

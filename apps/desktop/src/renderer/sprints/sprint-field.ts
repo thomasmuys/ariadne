@@ -1,6 +1,6 @@
 import type { Task } from '@ariadne/contracts';
 import { createPicker, type Picker } from '../picker/picker.ts';
-import type { TasksContext } from '../tasks-context.ts';
+import type { TasksContext } from '../tasks/tasks-context.ts';
 import { sprintChoices } from './sprint-text.ts';
 
 /**

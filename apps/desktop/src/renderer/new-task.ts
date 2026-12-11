@@ -1,8 +1,8 @@
 import type { TaskStatus } from '@ariadne/contracts';
 import { el } from './dom.ts';
-import { isFiltered } from './task-fields.ts';
-import { STATUS_LABELS } from './task-moves.ts';
-import type { TasksContext } from './tasks-context.ts';
+import { isFiltered } from './tasks/task-fields.ts';
+import { STATUS_LABELS } from './tasks/task-moves.ts';
+import type { TasksContext } from './tasks/tasks-context.ts';
 import { createTaskWordChips } from './task-words/task-word-chips.ts';
 
 export interface NewTaskBox {

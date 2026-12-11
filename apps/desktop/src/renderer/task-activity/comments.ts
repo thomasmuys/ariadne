@@ -2,7 +2,7 @@ import type { TaskActivityEntry } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { el } from '../dom.ts';
 import type { ShowNotice } from '../notice.ts';
-import type { MountEditor } from '../task-descriptions.ts';
+import type { MountEditor } from '../tasks/task-descriptions.ts';
 import { createCommentForm, type CommentForm } from './comment-form.ts';
 import { createCommentView, type CommentView } from './comment-view.ts';
 

@@ -19,8 +19,8 @@ import { createEmptyState } from '../empty-state.ts';
 import type { MainAreaView } from '../main-view.ts';
 import type { ShowNotice } from '../notice.ts';
 import { holdWhilePressed } from '../press-guard.ts';
-import { TASK_MOVE_HINT } from '../task-calendar.ts';
-import { createTaskDrag } from '../task-drag.ts';
+import { TASK_MOVE_HINT } from '../tasks/task-calendar.ts';
+import { createTaskDrag } from '../tasks/task-drag.ts';
 import { createTodayChanges } from '../today/today-changes.ts';
 import { createViewHead } from '../view-head.ts';
 import {

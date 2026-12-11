@@ -1,14 +1,14 @@
 import { TASK_STATUSES, type BulkTaskChange } from '@ariadne/contracts';
 import type { Asked } from '../latest-answer.ts';
-import { isFiltered } from '../task-fields.ts';
+import { isFiltered } from '../tasks/task-fields.ts';
 import { didAction } from '../tips/actions.ts';
-import { sortTable } from '../task-table.ts';
+import { sortTable } from '../tasks/task-table.ts';
 import {
   grouped,
   shownColumns,
   visible,
   type TasksContext,
-} from '../tasks-context.ts';
+} from '../tasks/tasks-context.ts';
 import { createBulkBar } from './parts/bulk-bar.ts';
 import { followSelectInput } from './parts/select-input.ts';
 import {
