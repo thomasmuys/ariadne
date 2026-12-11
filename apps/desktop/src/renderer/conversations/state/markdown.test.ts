@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { linkTarget, parseInline, parseMarkdown } from './markdown.ts';
+import { typicalMs } from '../../../../../../test-fixtures/timing.ts';
 
 const PAGE = '0d6f1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b';
 
@@ -73,9 +74,11 @@ describe('parseInline', () => {
 
   it('reads a long run of openers quickly', () => {
     const text = '['.repeat(50_000) + '`'.repeat(1) + '*'.repeat(50_000);
-    const start = performance.now();
-    parseInline(text);
-    expect(performance.now() - start).toBeLessThan(500);
+    expect(
+      typicalMs(() => {
+        parseInline(text);
+      }),
+    ).toBeLessThan(500);
   });
 });
 

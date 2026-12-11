@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
+import { typicalMs } from '../../../../test-fixtures/timing.ts';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { migrationsBefore } from '../test-migrations.ts';
 import { PageStore } from '../pages.ts';
@@ -219,20 +220,16 @@ describe('TaskSearch', () => {
         "UPDATE task_search SET body = 'Notes on the spool, the shuttle and the loom ' || rowid",
       )
       .run();
-    const times: number[] = [];
-    for (const query of [
-      'weav',
-      'thread',
-      'T-9999',
-      's',
-      'spinning 42',
-      'spoo',
-    ]) {
-      const started = performance.now();
-      expect(search.search(query, { limit: 5 }).length).toBeGreaterThan(0);
-      times.push(performance.now() - started);
-    }
-    expect(Math.max(...times)).toBeLessThan(100);
+    // The slowest query's typical time: one slow call on a busy machine
+    // moves a median little, a slower search moves every call.
+    const slowest = Math.max(
+      ...['weav', 'thread', 'T-9999', 's', 'spinning 42', 'spoo'].map((query) =>
+        typicalMs(() => {
+          expect(search.search(query, { limit: 5 }).length).toBeGreaterThan(0);
+        }),
+      ),
+    );
+    expect(slowest).toBeLessThan(100);
   });
 });
 

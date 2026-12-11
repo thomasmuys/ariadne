@@ -10,6 +10,7 @@ import * as Y from 'yjs';
 import { pageText } from '../search.ts';
 import { fromMarkdown } from './parse.ts';
 import { toMarkdown } from './write.ts';
+import { typicalMs } from '../../../../test-fixtures/timing.ts';
 
 const schema = getSchema([
   StarterKit.configure({ codeBlock: false }),
@@ -196,11 +197,13 @@ describe('equations in Markdown', () => {
   });
 
   it('reads hostile input quickly', () => {
-    const started = performance.now();
-    pageFrom(`${'$a '.repeat(1500)}\n\n${'$$\nx\n'.repeat(1200)}`);
-    pageFrom(`x ${'$\\'.repeat(2000)}`);
-    pageFrom(`$$\n${'x\n'.repeat(50_000)}`);
-    expect(performance.now() - started).toBeLessThan(1000);
+    expect(
+      typicalMs(() => {
+        pageFrom(`${'$a '.repeat(1500)}\n\n${'$$\nx\n'.repeat(1200)}`);
+        pageFrom(`x ${'$\\'.repeat(2000)}`);
+        pageFrom(`$$\n${'x\n'.repeat(50_000)}`);
+      }),
+    ).toBeLessThan(1000);
   });
 
   it('search finds equations by their TeX', () => {

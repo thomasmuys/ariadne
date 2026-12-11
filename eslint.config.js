@@ -10,6 +10,23 @@ import tseslint from 'typescript-eslint';
 // Keep in step with TEST in .dependency-cruiser.cjs.
 const TESTS = ['**/*.test.ts', '**/*test-setup.ts', '**/test-fixtures/**'];
 
+/**
+ * A speed check in a test times one call, which a busy CI machine fails
+ * whenever the scheduler pauses the worker. `typicalMs` from
+ * `test-fixtures/timing.ts` takes the median of several warm calls.
+ */
+const ONE_TIMED_CALL = {
+  selector: [
+    // A budget: `expect(…).toBeLessThan(…)`, `expect.soft` too.
+    'CallExpression[callee.property.name=/^toBeLessThan/] > MemberExpression.callee',
+    "CallExpression.object:matches([callee.name='expect'], [callee.object.name='expect'])",
+    "BinaryExpression[operator='-']",
+    "CallExpression.left[callee.property.name='now'][callee.object.name=/^(performance|Date)$/]",
+  ].join(' '),
+  message:
+    'Time code with typicalMs (test-fixtures/timing.ts): one timed call fails on a busy machine.',
+};
+
 const NO_INNER_HTML = {
   selector:
     'AssignmentExpression[left.property.name=/^(innerHTML|outerHTML)$/]',
@@ -167,7 +184,8 @@ export default tseslint.config(
       '@typescript-eslint/restrict-template-expressions': 'off',
       '@typescript-eslint/no-unnecessary-condition': 'off',
       '@typescript-eslint/no-deprecated': 'off',
-      'no-restricted-syntax': 'off', // fixtures set up DOM with innerHTML
+      // Fixtures may set up DOM with innerHTML; only timing is checked.
+      'no-restricted-syntax': ['error', ONE_TIMED_CALL],
     },
   },
 );
