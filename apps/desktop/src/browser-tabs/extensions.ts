@@ -2,15 +2,22 @@ import { AGENT_PROFILE_ID, isProfileId, MAX_PROFILES } from './profiles.ts';
 
 /**
  * Browser extensions (a password manager, say), added per profile from an
- * unpacked folder and shown as buttons at the right of the address bar.
+ * unpacked folder or installed from the Chrome Web Store, and shown as
+ * buttons at the right of the address bar.
  * Pure: the renderer imports the types and reads the toolbar's state with
  * `toolbarButtons`; main checks what windows send and what the file holds.
  */
 
 /** One extension the user added to a profile. */
 export interface BrowserExtension {
-  /** The folder it was added from, which names it within its profile. */
+  /**
+   * The folder it was added from, which names it within its profile. For
+   * one from the Chrome Web Store, Ariadne's own folder for it, which holds
+   * a folder per version.
+   */
   folder: string;
+  /** Installed from the Chrome Web Store: it updates by itself, and removing it deletes its files. */
+  store: boolean;
   /** Its name and version from its manifest, as last loaded. */
   name: string;
   version: string;
@@ -35,8 +42,14 @@ export type SavedExtensions = Record<string, SavedExtension[]>;
 export type ExtensionAction =
   /** Asks for a folder and adds the extension in it. */
   | { type: 'add'; profile: string }
+  /** Opens the Chrome Web Store in a new tab of the profile, ready to install. */
+  | { type: 'store'; profile: string }
   | { type: 'turn'; profile: string; folder: string; on: boolean }
   | { type: 'remove'; profile: string; folder: string };
+
+/** Where Add extensions from the Chrome Web Store leads. */
+export const CHROME_WEB_STORE_URL =
+  'https://chromewebstore.google.com/category/extensions';
 
 /** Most extensions one profile keeps. */
 export const MAX_EXTENSIONS = 20;
@@ -66,7 +79,7 @@ export function parseExtensionAction(
 ): ExtensionAction | undefined {
   if (!isRecord(value) || !isUserProfile(value.profile)) return undefined;
   const { type, profile, folder, on } = value;
-  if (type === 'add') return { type, profile };
+  if (type === 'add' || type === 'store') return { type, profile };
   if (!isFolder(folder)) return undefined;
   if (type === 'turn' && typeof on === 'boolean') {
     return { type, profile, folder, on };
@@ -104,9 +117,10 @@ export function parseSavedExtensions(data: unknown): SavedExtensions {
 
 function parseSavedExtension(entry: unknown): SavedExtension | undefined {
   if (!isRecord(entry) || !isFolder(entry.folder)) return undefined;
-  const { folder, name, version, on } = entry;
+  const { folder, name, version, on, store } = entry;
   return {
     folder,
+    store: store === true,
     name: typeof name === 'string' ? cleanLabel(name) : '',
     version: typeof version === 'string' ? cleanLabel(version) : '',
     on: on !== false,
@@ -139,7 +153,7 @@ export interface ExtensionButton {
 }
 
 /** Chrome extension ids: 32 letters from a to p. */
-const EXTENSION_ID = /^[a-p]{32}$/;
+export const EXTENSION_ID = /^[a-p]{32}$/;
 /** Longest title or badge read; Chrome cuts badges to four characters. */
 const MAX_TITLE_LENGTH = 200;
 const MAX_BADGE_LENGTH = 4;

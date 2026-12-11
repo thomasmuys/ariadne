@@ -19,9 +19,14 @@ import {
   GET_BROWSER_EXTENSIONS_CHANNEL,
 } from './extension-channels.ts';
 import { ExtensionService } from './extension-service.ts';
-import { isExtensionPage, parseExtensionAction } from './extensions.ts';
+import {
+  CHROME_WEB_STORE_URL,
+  isExtensionPage,
+  parseExtensionAction,
+} from './extensions.ts';
 import { AGENT_PROFILE_ID } from './profiles.ts';
 import type { ProfileService } from './profile-service.ts';
+import { setUpWebStore } from './web-store-sessions.ts';
 import type { WindowTabs } from './window-tabs.ts';
 
 /** Longest extensions file read: 12 profiles of 20 extensions with long folders. */
@@ -117,6 +122,13 @@ export function setUpExtensions(
     }
   }
 
+  const webStore = setUpWebStore({
+    service: () => service(),
+    isUserTab: (contents) => userTabs.has(contents),
+    profileName: (profile) => profileName(profiles(), profile),
+    prepare: (session) => supportFor(session),
+  });
+
   let made: ExtensionService<Session> | undefined;
   function service(): ExtensionService<Session> {
     if (made) return made;
@@ -130,14 +142,22 @@ export function setUpExtensions(
         profileOf.set(session, profile);
         opened.set(profile, session);
         guardExtensionPages(host, session, profile);
+        if (profile !== AGENT_PROFILE_ID) {
+          webStore.enable(profile, session).catch((error: unknown) => {
+            console.warn('Could not set up the Chrome Web Store', error);
+          });
+        }
         return session;
       },
-      async load(session, folder) {
+      async load(session, { folder, store }) {
         await supportFor(session);
-        const loaded = await session.extensions.loadExtension(folder);
+        const loaded = store
+          ? await webStore.load(session, folder)
+          : await session.extensions.loadExtension(folder);
         return { id: loaded.id, name: loaded.name, version: loaded.version };
       },
       unload: (session, id) => session.extensions.removeExtension(id),
+      discard: (folder) => webStore.discard(folder),
       chooseFolder: () => chooseFolder(),
     });
     return made;
@@ -157,7 +177,12 @@ export function setUpExtensions(
     const action = parseExtensionAction(value);
     if (!action) throw new Error('Not an extension action');
     profiles().check(action.profile);
-    return service().act(action);
+    if (action.type !== 'store') return service().act(action);
+    // Opens the store in the profile once its pages can install there.
+    const session = service().sessionOf(action.profile);
+    return webStore.enable(action.profile, session).then(() => {
+      openTab(host, action.profile, { url: CHROME_WEB_STORE_URL });
+    });
   });
 
   return {
@@ -178,6 +203,11 @@ export function setUpExtensions(
       support.get(page.session)?.selectTab(page);
     },
   };
+}
+
+/** A profile's name as the user sees it, or its id once it is gone. */
+function profileName(profiles: ProfileService<Session>, id: string): string {
+  return profiles.state().profiles.find((p) => p.id === id)?.name ?? id;
 }
 
 type IconHandler = (request: Request) => Response | Promise<Response>;

@@ -28,6 +28,7 @@ function setUp(
   ]);
   const choices = [...(options.folders ?? [])];
   let failSave = false;
+  const discarded: string[] = [];
   /** Loads waiting to finish, when a test holds them. */
   let held: (() => void)[] | undefined;
   const service = new ExtensionService<FakeSession>({
@@ -46,7 +47,7 @@ function setUp(
       }
       return session;
     },
-    async load(session, folder) {
+    async load(session, { folder }) {
       if (held) await new Promise<void>((resolve) => held!.push(resolve));
       const found = folders.get(folder);
       if (!found) throw new Error(`No such folder: ${folder}`);
@@ -54,7 +55,15 @@ function setUp(
       session.running.set(found.id, folder);
       return found;
     },
-    unload: (session, id) => session.running.delete(id),
+    unload(session, id) {
+      session.running.delete(id);
+      // The session tells of every stop, as Electron's does.
+      service.unloaded(session.profile, id);
+    },
+    discard: (folder) => {
+      discarded.push(folder);
+      return Promise.resolve();
+    },
     chooseFolder: () => Promise.resolve(choices.shift()),
   });
   return {
@@ -63,6 +72,7 @@ function setUp(
     broadcasts,
     saves,
     folders,
+    discarded,
     running: (profile: string) => [
       ...(sessions.get(profile)?.running.values() ?? []),
     ],
@@ -92,6 +102,7 @@ describe('ExtensionService', () => {
     expect(t.service.state().byProfile.personal).toEqual([
       {
         folder: '/bw',
+        store: false,
         name: 'Bitwarden',
         version: '2025.11.0',
         on: true,
@@ -100,7 +111,13 @@ describe('ExtensionService', () => {
     ]);
     expect(t.saves.at(-1)).toEqual({
       personal: [
-        { folder: '/bw', name: 'Bitwarden', version: '2025.11.0', on: true },
+        {
+          folder: '/bw',
+          store: false,
+          name: 'Bitwarden',
+          version: '2025.11.0',
+          on: true,
+        },
       ],
     });
     expect(t.broadcasts.at(-1)!.byProfile.personal).toHaveLength(1);
@@ -263,5 +280,142 @@ describe('ExtensionService', () => {
     expect(t.running('personal')).toEqual([]);
     expect(t.service.state().byProfile).toEqual({});
     expect(t.saves.at(-1)).toEqual({});
+  });
+
+  describe('from the Chrome Web Store', () => {
+    const STORE = '/store/personal/nngceckbapebfimnlniiiahkandclblb';
+    const installed = (t: ReturnType<typeof setUp>, version = '2025.11.0') => {
+      const session = t.sessions.get('personal')!;
+      session.running.set(BW.id, STORE);
+      t.service.installed('personal', STORE, { ...BW, version });
+    };
+
+    it('lists an extension the store installed, turned on, and saves it', () => {
+      const t = setUp();
+      t.service.sessionOf('personal');
+      installed(t);
+      expect(t.service.state().byProfile.personal).toEqual([
+        {
+          folder: STORE,
+          store: true,
+          name: 'Bitwarden',
+          version: '2025.11.0',
+          on: true,
+          problem: undefined,
+        },
+      ]);
+      expect(t.saves.at(-1)).toEqual({
+        personal: [
+          {
+            folder: STORE,
+            store: true,
+            name: 'Bitwarden',
+            version: '2025.11.0',
+            on: true,
+          },
+        ],
+      });
+    });
+
+    it('takes a new version for the one it lists, and its own loads for none', async () => {
+      const t = setUp({
+        saved: {
+          profiles: {
+            personal: [{ folder: STORE, store: true, name: 'B', on: true }],
+          },
+        },
+      });
+      t.folders.set(STORE, BW);
+      t.hold();
+      t.service.sessionOf('personal');
+      // Its own load, seen by the session before it finishes.
+      t.service.installed('personal', STORE, { ...BW, version: '0.1' });
+      t.release();
+      await flush();
+      expect(t.service.state().byProfile.personal![0]!.version).toBe(
+        '2025.11.0',
+      );
+      // An update: the stop it announced is no removal.
+      t.service.expectUnload('personal', BW.id);
+      t.service.unloaded('personal', BW.id);
+      installed(t, '2026.1.0');
+      expect(t.list()).toEqual([
+        { folder: STORE, on: true, problem: undefined },
+      ]);
+      expect(t.service.state().byProfile.personal![0]!.version).toBe(
+        '2026.1.0',
+      );
+    });
+
+    it('says why a new version did not load', () => {
+      const t = setUp();
+      t.service.sessionOf('personal');
+      installed(t);
+      t.service.failed('personal', STORE, new Error('Bad manifest'));
+      expect(t.list()).toEqual([
+        { folder: STORE, on: true, problem: 'Bad manifest' },
+      ]);
+    });
+
+    it('turns an extension the store installed again back on', async () => {
+      const t = setUp();
+      t.service.sessionOf('personal');
+      installed(t);
+      await t.service.act({
+        type: 'turn',
+        profile: 'personal',
+        folder: STORE,
+        on: false,
+      });
+      expect(t.running('personal')).toEqual([]);
+      installed(t);
+      expect(t.list()).toEqual([
+        { folder: STORE, on: true, problem: undefined },
+      ]);
+    });
+
+    it('drops one the store removed, but only turns off a folder the user added', async () => {
+      const t = setUp({ folders: ['/reader'] });
+      t.folders.set('/reader', { ...BW, id: 'a'.repeat(32), name: 'Reader' });
+      t.service.sessionOf('personal');
+      installed(t);
+      await t.service.act({ type: 'add', profile: 'personal' });
+      t.service.unloaded('personal', BW.id);
+      t.service.unloaded('personal', 'a'.repeat(32));
+      expect(t.list()).toEqual([
+        { folder: '/reader', on: false, problem: undefined },
+      ]);
+      expect(t.discarded).toEqual([]);
+    });
+
+    it('deletes the files of one removed in Settings or with its profile', async () => {
+      const t = setUp();
+      t.service.sessionOf('personal');
+      installed(t);
+      await t.service.act({
+        type: 'remove',
+        profile: 'personal',
+        folder: STORE,
+      });
+      expect(t.running('personal')).toEqual([]);
+      expect(t.discarded).toEqual([STORE]);
+      installed(t);
+      t.service.forget('personal');
+      expect(t.discarded).toEqual([STORE, STORE]);
+    });
+
+    it('stops and deletes an install past MAX_EXTENSIONS', () => {
+      const saved = Array.from({ length: MAX_EXTENSIONS }, (_, i) => ({
+        folder: `/e${i}`,
+        on: false,
+      }));
+      const t = setUp({ saved: { profiles: { personal: saved } } });
+      t.service.sessionOf('personal');
+      expect(t.service.isFull('personal')).toBe(true);
+      installed(t);
+      expect(t.running('personal')).toEqual([]);
+      expect(t.discarded).toEqual([STORE]);
+      expect(t.list()).toHaveLength(MAX_EXTENSIONS);
+    });
   });
 });

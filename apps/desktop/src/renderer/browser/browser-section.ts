@@ -57,7 +57,7 @@ export const browserSection: SettingsSection = {
     const downloads = mountDownloadsSetting(root, api);
     const agents = mountAgentsProfileSetting(root, api);
     const sites = mountSitePermissionsSetting(root, api);
-    const extensions = mountExtensionsSetting(root, api);
+    const extensions = mountExtensionsSetting(root, api, openView);
     return {
       show() {
         defaultBrowser.show?.();

@@ -14,6 +14,7 @@ import {
 
 const bitwarden: BrowserExtension = {
   folder: '/ext/bitwarden',
+  store: false,
   name: 'Bitwarden',
   version: '2025.11.0',
   on: true,
@@ -55,13 +56,15 @@ function setUp(refuse?: Error) {
     getBrowserProfiles: vi.fn(() => Promise.resolve(profiles())),
     onBrowserProfiles: () => () => undefined,
   };
-  const part = mountExtensionsSetting(root, api);
+  const opened: string[] = [];
+  const part = mountExtensionsSetting(root, api, (view) => opened.push(view));
   part.show?.();
   const named = (name: string) =>
     root.querySelector<HTMLElement>(`[aria-label="${name}"]`)!;
   return {
     root,
     acts,
+    opened,
     named,
     push: (state: BrowserExtensionsState) => pushExtensions(state),
     text: () => root.textContent ?? '',
@@ -86,6 +89,15 @@ describe('mountExtensionsSetting', () => {
     expect(t.text()).toContain('None yet.');
     t.named('Add extension to Work').click();
     expect(t.acts).toEqual([{ type: 'add', profile: 'p-work' }]);
+  });
+
+  it('opens the Chrome Web Store in a profile, then the browser', async () => {
+    const t = setUp();
+    await flush();
+    t.named('Open the Chrome Web Store in Work').click();
+    expect(t.acts).toEqual([{ type: 'store', profile: 'p-work' }]);
+    await flush();
+    expect(t.opened).toEqual(['browser']);
   });
 
   it('turns an extension off with its switch, and removes it', async () => {
@@ -156,6 +168,12 @@ describe('extensionDetail', () => {
     );
     expect(extensionDetail({ ...bitwarden, problem: 'No manifest' })).toBe(
       'Didn’t load: No manifest',
+    );
+    expect(extensionDetail({ ...bitwarden, store: true })).toBe(
+      'Version 2025.11.0 · Chrome Web Store',
+    );
+    expect(extensionDetail({ ...bitwarden, store: true, on: false })).toBe(
+      'Version 2025.11.0 · Chrome Web Store · Off',
     );
   });
 });

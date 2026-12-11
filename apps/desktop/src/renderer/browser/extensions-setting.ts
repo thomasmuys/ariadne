@@ -14,9 +14,12 @@ import { newerState } from './tab-display.ts';
 /** What an extension's row says under its name: its version, or why it doesn't run. */
 export function extensionDetail(extension: BrowserExtension): string {
   if (extension.problem) return `Didn’t load: ${extension.problem}`;
-  const version = extension.version ? `Version ${extension.version}` : '';
-  if (!extension.on) return version ? `${version} · Off` : 'Off';
-  return version;
+  const parts = [
+    ...(extension.version ? [`Version ${extension.version}`] : []),
+    ...(extension.store ? ['Chrome Web Store'] : []),
+    ...(extension.on ? [] : ['Off']),
+  ];
+  return parts.join(' · ');
 }
 
 /** The note for a profile agents browse in too, or '' for another. */
@@ -28,8 +31,10 @@ export function agentsNote(profiles: BrowserProfiles, profile: string): string {
 
 /**
  * Settings > Browser's Extensions: each of the user's profiles with the
- * extensions added to it, a switch to turn each on or off, Remove, and
- * **Add extension…**, which asks for an unpacked extension's folder.
+ * extensions added to it, a switch to turn each on or off, Remove,
+ * **Chrome Web Store**, which opens the store in a tab of the profile
+ * (`openView` shows the browser), and **Add extension…**, which asks for
+ * an unpacked extension's folder.
  * Follows changes from other windows; a list being used is redrawn once
  * the keyboard leaves it.
  */
@@ -43,6 +48,7 @@ export function mountExtensionsSetting(
     | 'getBrowserProfiles'
     | 'onBrowserProfiles'
   >,
+  openView: (view: 'browser') => void,
 ): SettingsPart {
   let state: BrowserExtensionsState | undefined;
   let profiles: BrowserProfiles | undefined;
@@ -60,7 +66,7 @@ export function mountExtensionsSetting(
     el('p', {
       className: 'settings-intro',
       textContent:
-        'Extensions, such as a password manager, run in one profile and show their buttons at the right of the address bar. Add one from its unpacked folder, the one that holds its manifest.json. Agents’ own profile runs none.',
+        'Extensions, such as a password manager, run in one profile and show their buttons at the right of the address bar. Install one from the Chrome Web Store with Add to Chrome on its page, and it updates by itself; or add one from its unpacked folder, the one that holds its manifest.json. Agents’ own profile runs none.',
     }),
     groups,
     message,
@@ -81,6 +87,12 @@ export function mountExtensionsSetting(
   const lists: Lists = {
     heading,
     act,
+    openStore: (profile) => {
+      act({ type: 'store', profile }).then(
+        () => openView('browser'),
+        () => undefined,
+      );
+    },
     redraw: () => render(true),
   };
   /** One profile's part: its name, its extensions, and Add extension. */
@@ -144,6 +156,8 @@ interface Lists {
   act(action: ExtensionAction): Promise<void>;
   /** Draws the lists again now, keeping the focus where it is. */
   redraw(): void;
+  /** Opens the Chrome Web Store in a tab of `profile`, and shows it. */
+  openStore(profile: string): void;
 }
 
 /** A profile's part of the section: its extensions and Add extension. */
@@ -166,6 +180,9 @@ function profileGroup(
   });
   add.setAttribute('aria-label', `Add extension to ${name}`);
   add.dataset.focusKey = `add ${id}`;
+  const store = button('Chrome Web Store', () => lists.openStore(id));
+  store.setAttribute('aria-label', `Open the Chrome Web Store in ${name}`);
+  store.dataset.focusKey = `store ${id}`;
   const words = [
     ...(extensions.length === 0 ? ['None yet.'] : []),
     ...(note ? [note] : []),
@@ -181,7 +198,7 @@ function profileGroup(
     ...words.map((text) =>
       el('p', { className: 'settings-intro', textContent: text }),
     ),
-    el('div', { className: 'settings-actions' }, add),
+    el('div', { className: 'settings-actions' }, store, add),
   );
 }
 

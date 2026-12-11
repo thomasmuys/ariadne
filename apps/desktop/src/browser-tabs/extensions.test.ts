@@ -19,6 +19,10 @@ describe('parseExtensionAction', () => {
       type: 'add',
       profile: 'personal',
     });
+    expect(parseExtensionAction({ type: 'store', profile: 'p-1a' })).toEqual({
+      type: 'store',
+      profile: 'p-1a',
+    });
     expect(
       parseExtensionAction({
         type: 'turn',
@@ -39,6 +43,7 @@ describe('parseExtensionAction', () => {
   it('refuses agents’ own profile, unknown kinds and bad fields', () => {
     for (const value of [
       { type: 'add', profile: 'agent' },
+      { type: 'store', profile: 'agent' },
       { type: 'add', profile: 'Not An Id' },
       { type: 'turn', profile: 'personal', folder: '/x' },
       { type: 'turn', profile: 'personal', folder: '/x', on: 'yes' },
@@ -74,16 +79,25 @@ describe('parseSavedExtensions', () => {
           'nonsense',
         ],
         agent: [{ folder: '/agent', name: 'No', version: '1', on: true }],
-        'p-work': [{ folder: '/w' }],
+        'p-work': [{ folder: '/w' }, { folder: '/s', store: true }],
         ['__proto__']: [{ folder: '/evil' }],
       },
     });
     expect(saved).toEqual({
       personal: [
-        { folder: '/bw', name: 'Bit warden', version: '2025.11.0', on: true },
-        { folder: '/old', name: 'Old', version: '1', on: false },
+        {
+          folder: '/bw',
+          store: false,
+          name: 'Bit warden',
+          version: '2025.11.0',
+          on: true,
+        },
+        { folder: '/old', store: false, name: 'Old', version: '1', on: false },
       ],
-      'p-work': [{ folder: '/w', name: '', version: '', on: true }],
+      'p-work': [
+        { folder: '/w', store: false, name: '', version: '', on: true },
+        { folder: '/s', store: true, name: '', version: '', on: true },
+      ],
     });
   });
 
