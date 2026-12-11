@@ -317,7 +317,7 @@ export class WindowTabs {
     if (this.#list.select(id)) this.#sync();
   }
 
-  /** Closes every tab in a profile, which is being deleted. */
+  /** Closes every tab in a profile, which is being deleted or cleared. */
   closeProfile(profile: string): void {
     const { tabs } = this.#list.state();
     const ids = tabs.filter((t) => t.profile === profile).map((t) => t.id);

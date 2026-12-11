@@ -200,6 +200,7 @@ describe('agents profile setting', () => {
       // Presses while it clears neither arm nor send again.
       press(t);
       press(t);
+      clear.dispatchEvent(new FocusEvent('blur'));
       expect(t.sent).toHaveLength(1);
       expect(clear.textContent).toBe('Clearing…');
       answer();

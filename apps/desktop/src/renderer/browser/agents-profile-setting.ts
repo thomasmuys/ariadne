@@ -38,6 +38,10 @@ function clearAgentsParts(
     },
     { className: 'danger', id: 'browser-clear-agent-profile' },
   );
+  // `armOnce` resets the text on blur: while clearing it keeps saying so.
+  clear.addEventListener('blur', (event) => {
+    if (running) event.stopImmediatePropagation();
+  });
   const status = el('p', { className: 'settings-status' });
   status.setAttribute('role', 'status');
   armOnce(clear, {
