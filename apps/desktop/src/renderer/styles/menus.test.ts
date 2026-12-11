@@ -52,3 +52,38 @@ describe('menu highlight', () => {
     expect(others).toEqual([]);
   });
 });
+
+describe('menu keys', () => {
+  // The app menu's keys were drawn 14 px wide and showed only "Ctrl" (#987).
+  // A menu's key column keeps its whole width and stays on one line; a
+  // narrow window shortens the label instead.
+  const keyRules = sheets.flatMap((name) =>
+    rules(read(name))
+      .filter(({ selector }) =>
+        /(menu-item|menuitem)[^,{]*\bkbd\b/.test(selector),
+      )
+      .map((rule) => ({ ...rule, name })),
+  );
+
+  it('are styled somewhere', () => {
+    expect(keyRules.map(({ name }) => name)).toContain('title-bar.css');
+  });
+
+  it('are never cut off', () => {
+    for (const { name, selector, body } of keyRules) {
+      const where = `${name}: ${selector}`;
+      expect(body, where).not.toMatch(/(^|[\s;])(max-)?width\s*:/);
+      expect(body, where).not.toMatch(/overflow\s*:\s*hidden/);
+      expect(body, where).toMatch(/flex\s*:\s*none/);
+      expect(body, where).toMatch(/white-space\s*:\s*nowrap/);
+    }
+  });
+
+  it('leave the label to give way', () => {
+    const label = rules(read('title-bar.css')).find(
+      ({ selector }) => selector === '.app-menu-label',
+    );
+    expect(label?.body).toMatch(/min-width\s*:\s*0/);
+    expect(label?.body).toMatch(/text-overflow\s*:\s*ellipsis/);
+  });
+});
