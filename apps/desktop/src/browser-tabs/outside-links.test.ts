@@ -74,18 +74,59 @@ function fakeWindow({ loading = false, minimized = false } = {}) {
   return { window, calls, sent, load: () => onLoad?.() };
 }
 
+/**
+ * A window's tabs: the active tab is the one opened last, as in the real
+ * list, starting with one in `profile` (none when undefined).
+ */
+function windowTabs(profile: string | undefined, acts: unknown[] = []) {
+  let active = profile;
+  return {
+    state: () => ({
+      tabs: active ? [{ id: 't', profile: active }] : [],
+      activeId: active ? 't' : undefined,
+    }),
+    act: (action: { profile?: string }) => {
+      acts.push(action);
+      active = action.profile;
+    },
+  } as never;
+}
+
 describe('opening links from other apps', () => {
-  it('opens each link in a new tab, shows the browser and brings the window forward', () => {
+  it('opens links no rule covers in the default profile in a window with no tabs, and never in agents’ own', () => {
+    const w = fakeWindow();
+    for (const [start, expected] of [
+      [undefined, 'personal'],
+      ['agent', 'personal'],
+    ] as const) {
+      const acts: unknown[] = [];
+      outsideLinkOpener(
+        { focusedOrFirst: () => w.window, create: () => w.window },
+        () => windowTabs(start, acts),
+        () => ({ profileForLink: () => undefined }),
+      )(['https://b.example/']);
+      expect(acts).toEqual([
+        { type: 'open', text: 'https://b.example/', profile: expected },
+      ]);
+    }
+  });
+
+  it('opens each link in a new tab, in its site rule’s profile, shows the browser and brings the window forward', () => {
     const w = fakeWindow({ minimized: true });
     const acts: unknown[] = [];
     const open = outsideLinkOpener(
       { focusedOrFirst: () => w.window, create: () => w.window },
-      () => ({ act: (action: unknown) => acts.push(action) }) as never,
+      () => windowTabs('p-home', acts),
+      () => ({
+        profileForLink: (link) =>
+          link.includes('a.example') ? 'p-work' : undefined,
+      }),
     );
     open(['https://a.example/', 'https://b.example/']);
+    // b.example has no rule: the profile used before the click, not a.example's.
     expect(acts).toEqual([
-      { type: 'open', text: 'https://a.example/' },
-      { type: 'open', text: 'https://b.example/' },
+      { type: 'open', text: 'https://a.example/', profile: 'p-work' },
+      { type: 'open', text: 'https://b.example/', profile: 'p-home' },
     ]);
     expect(w.sent).toEqual([SHOW_BROWSER_CHANNEL]);
     expect(w.calls).toEqual(['restore', 'show', 'focus']);
@@ -96,7 +137,8 @@ describe('opening links from other apps', () => {
     const create = vi.fn(() => w.window);
     const open = outsideLinkOpener(
       { focusedOrFirst: () => undefined, create },
-      () => ({ act: () => undefined }) as never,
+      () => windowTabs(undefined),
+      () => ({ profileForLink: () => undefined }),
     );
     open(['https://a.example/']);
     expect(create).toHaveBeenCalledOnce();
@@ -112,10 +154,12 @@ describe('opening links from other apps', () => {
       { focusedOrFirst: () => w.window, create: () => w.window },
       () =>
         ({
+          state: () => ({ tabs: [], activeId: undefined }),
           act: () => {
             throw new Error('Close a tab first');
           },
         }) as never,
+      () => ({ profileForLink: () => undefined }),
     );
     open(['https://a.example/']);
     expect(w.sent).toEqual([]);

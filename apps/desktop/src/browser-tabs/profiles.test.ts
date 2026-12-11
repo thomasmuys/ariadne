@@ -9,6 +9,7 @@ import {
   profilePartition,
   ProfileList,
 } from './profiles.ts';
+import { MAX_SITE_RULES } from './site-rules.ts';
 
 const ids = () => {
   let next = 0;
@@ -24,6 +25,7 @@ describe('ProfileList', () => {
       version: 0,
       profiles: [DEFAULT_PROFILE],
       agentProfile: AGENT_PROFILE_ID,
+      siteRules: [],
     });
   });
 
@@ -96,6 +98,64 @@ describe('ProfileList', () => {
     }
   });
 
+  it('keeps one rule a site, and drops a deleted profile’s rules', () => {
+    const list = new ProfileList({ profiles: [] }, ids());
+    const work = list.create('Work');
+    expect(list.setSiteRule('https://Contoso.com/x', work.id)).toBe(true);
+    expect(list.setSiteRule('contoso.com', work.id)).toBe(false);
+    expect(list.setSiteRule('contoso.com', DEFAULT_PROFILE.id)).toBe(true);
+    expect(list.setSiteRule('*.fabrikam.com', work.id)).toBe(true);
+    expect(list.state().siteRules).toEqual([
+      { site: 'contoso.com', profile: DEFAULT_PROFILE.id },
+      { site: '*.fabrikam.com', profile: work.id },
+    ]);
+    expect(() => list.setSiteRule('not a site', work.id)).toThrow(
+      'Type a site',
+    );
+    expect(() => list.setSiteRule('a.com', 'p-9')).toThrow('no longer exists');
+    expect(list.removeSiteRule('nowhere.com')).toBe(false);
+    list.delete(work.id);
+    expect(list.state().siteRules).toEqual([
+      { site: 'contoso.com', profile: DEFAULT_PROFILE.id },
+    ]);
+    expect(list.removeSiteRule('contoso.com')).toBe(true);
+    expect(list.state().siteRules).toEqual([]);
+  });
+
+  it('caps site rules', () => {
+    const list = new ProfileList({ profiles: [] }, ids());
+    for (let i = 0; i < MAX_SITE_RULES; i++) {
+      list.setSiteRule(`s${i}.com`, DEFAULT_PROFILE.id);
+    }
+    expect(() => list.setSiteRule('one-more.com', DEFAULT_PROFILE.id)).toThrow(
+      `${MAX_SITE_RULES} site rules`,
+    );
+    // Changing a rule that is kept still works.
+    const work = list.create('Work');
+    expect(list.setSiteRule('s0.com', work.id)).toBe(true);
+  });
+
+  it('reads saved rules, skipping odd ones, unknown profiles and repeats', () => {
+    const list = new ProfileList(
+      {
+        profiles: [{ id: 'p-1', name: 'Work' }],
+        siteRules: [
+          { site: '*.Contoso.com', profile: 'p-1' },
+          { site: '*.contoso.com', profile: DEFAULT_PROFILE.id },
+          { site: 'gone.com', profile: 'p-9' },
+          { site: 'agents.com', profile: AGENT_PROFILE_ID },
+          { site: 'not a site', profile: 'p-1' },
+          { site: 7, profile: 'p-1' },
+          'x',
+        ],
+      },
+      ids(),
+    );
+    expect(list.state().siteRules).toEqual([
+      { site: '*.contoso.com', profile: 'p-1' },
+    ]);
+  });
+
   it('points agents at a profile, and back at their own when it goes', () => {
     const list = new ProfileList({ profiles: [] }, ids());
     const work = list.create('Work');
@@ -104,6 +164,7 @@ describe('ProfileList', () => {
     expect(list.saved()).toEqual({
       profiles: [DEFAULT_PROFILE, work],
       agentProfile: work.id,
+      siteRules: [],
     });
     expect(() => list.setAgentProfile('p-9')).toThrow('no longer exists');
     list.delete(work.id);
@@ -147,6 +208,16 @@ describe('profiles', () => {
     expect(
       parseProfileAction({ type: 'agent-profile', id: 7 }),
     ).toBeUndefined();
+    expect(
+      parseProfileAction({ type: 'site-rule', site: 'a.com', profile: 'p-1' }),
+    ).toEqual({ type: 'site-rule', site: 'a.com', profile: 'p-1' });
+    expect(
+      parseProfileAction({ type: 'remove-site-rule', site: 'a.com' }),
+    ).toEqual({ type: 'remove-site-rule', site: 'a.com' });
+    expect(
+      parseProfileAction({ type: 'site-rule', site: 'a.com', profile: '../x' }),
+    ).toBeUndefined();
+    expect(parseProfileAction({ type: 'remove-site-rule' })).toBeUndefined();
     expect(parseProfileAction({ type: 'create' })).toBeUndefined();
     expect(parseProfileAction('create')).toBeUndefined();
   });

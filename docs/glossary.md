@@ -329,6 +329,11 @@ the text selected in it or its article, under a "From" line that links back to
 it. Clips go at the end of the page chosen in the Clip panel.
 _Avoid_: Web clipper, snippet
 
+**Site rule**: A site (`contoso.com`, or `*.contoso.com` for it and its
+subdomains) sent to a browser profile in Settings › Browser, so links to it
+from other apps open in that profile.
+_Avoid_: Site permission (what a site may use), profile switching
+
 **Bookmark**: A web address the user starred in the browser's address bar,
 with its title. Bookmarks are the same in every browser profile.
 _Avoid_: Favourite (that is a starred page, task or conversation), saved site

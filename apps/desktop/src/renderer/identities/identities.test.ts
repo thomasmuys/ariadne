@@ -71,6 +71,7 @@ const PROFILES: BrowserProfiles = {
     { id: 'p-work', name: 'Work' },
   ],
   agentProfile: AGENT_PROFILE_ID,
+  siteRules: [],
 };
 
 const project = (fields: Partial<Project>): Project =>

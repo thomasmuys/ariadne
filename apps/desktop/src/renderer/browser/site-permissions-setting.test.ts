@@ -17,6 +17,7 @@ const PROFILES: BrowserProfiles = {
     { id: 'p-1', name: 'Work' },
   ],
   agentProfile: 'agent',
+  siteRules: [],
 };
 
 const STATE: SitePermissionsState = {

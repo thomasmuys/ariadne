@@ -24,6 +24,7 @@ const ONE_PROFILE: BrowserProfiles = {
   version: 0,
   profiles: [{ id: 'personal', name: 'Personal' }],
   agentProfile: 'agent',
+  siteRules: [],
 };
 const TWO_PROFILES: BrowserProfiles = {
   version: 1,
@@ -32,6 +33,7 @@ const TWO_PROFILES: BrowserProfiles = {
     { id: 'p-1', name: 'Studio' },
   ],
   agentProfile: 'agent',
+  siteRules: [],
 };
 
 const tab = (id: string, change: Partial<BrowserTab> = {}): BrowserTab => ({

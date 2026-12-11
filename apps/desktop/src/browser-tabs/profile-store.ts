@@ -2,13 +2,18 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { BrowserProfile, SavedProfiles } from './profiles.ts';
 
-/** Longest profiles file read, in characters; anything bigger was not written by the app. */
-const MAX_FILE_CHARS = 16 * 1024;
+/**
+ * Longest profiles file read, in characters; anything bigger was not
+ * written by the app. A full file (12 profiles, 50 site rules of 255
+ * characters) is under 20 000.
+ */
+const MAX_FILE_CHARS = 64 * 1024;
 
 /**
- * The user's browser profiles and where agents browse, kept as JSON in the
- * app's data folder. A missing or unreadable file means only the default
- * profile and agents' own; `ProfileList` checks every entry read.
+ * The user's browser profiles, where agents browse and the site rules for
+ * links from other apps, kept as JSON in the app's data folder. A missing
+ * or unreadable file means only the default profile and agents' own;
+ * `ProfileList` checks every entry read.
  */
 export class ProfileStore {
   readonly #file: string;
@@ -26,9 +31,10 @@ export class ProfileStore {
     } catch {
       return { profiles: [] };
     }
-    const { profiles, agentProfile } = (data ?? {}) as {
+    const { profiles, agentProfile, siteRules } = (data ?? {}) as {
       profiles?: unknown;
       agentProfile?: unknown;
+      siteRules?: unknown;
     };
     if (!Array.isArray(profiles)) return { profiles: [] };
     const valid = profiles.filter(
@@ -38,14 +44,17 @@ export class ProfileStore {
         typeof (profile as BrowserProfile).id === 'string' &&
         typeof (profile as BrowserProfile).name === 'string',
     );
-    return { profiles: valid, agentProfile };
+    return { profiles: valid, agentProfile, siteRules };
   }
 
-  save({ profiles, agentProfile }: SavedProfiles): void {
+  save({ profiles, agentProfile, siteRules }: SavedProfiles): void {
     mkdirSync(dirname(this.#file), { recursive: true });
     // Write beside it and rename, so a crash never leaves half a file.
     const temporary = `${this.#file}.tmp`;
-    writeFileSync(temporary, JSON.stringify({ profiles, agentProfile }));
+    writeFileSync(
+      temporary,
+      JSON.stringify({ profiles, agentProfile, siteRules }),
+    );
     renameSync(temporary, this.#file);
   }
 }

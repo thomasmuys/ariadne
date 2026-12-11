@@ -18,6 +18,7 @@ const state = (version: number, agentProfile: string): BrowserProfiles => ({
     { id: 'p-1', name: 'Work' },
   ],
   agentProfile,
+  siteRules: [],
 });
 
 afterEach(() => {
@@ -144,6 +145,7 @@ describe('agents profile setting', () => {
       version: 3,
       profiles: [{ id: 'personal', name: 'Personal' }],
       agentProfile: AGENT_PROFILE_ID,
+      siteRules: [],
     });
     expect(t.picker.value).toBe(AGENT_PROFILE_ID);
   });
@@ -158,12 +160,14 @@ describe('agents profile setting', () => {
         { id: 'p-1', name: 'Clients' },
       ],
       agentProfile: 'p-1',
+      siteRules: [],
     });
     expect(t.root.textContent).toContain('your Clients profile');
     t.push({
       version: 4,
       profiles: [{ id: 'personal', name: 'Home' }],
       agentProfile: AGENT_PROFILE_ID,
+      siteRules: [],
     });
     expect(t.picker.choices.map((c) => c.text)).toEqual([
       'Agents’ own profile',
