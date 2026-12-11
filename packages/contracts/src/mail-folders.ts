@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MailFolder } from './mail-folder-key.ts';
+import { MAX_MAIL_FIELD_CHARS } from './mail.ts';
 import { NoParams } from './no-params.ts';
 
 /**
@@ -44,7 +45,7 @@ export const MailFolderInfo = z.object({
   /** Its full path on the server, such as `Projects/2026`. */
   path: z.string().max(MAX_MAIL_FOLDER_PATH),
   /** Its own name, without its parents', as the list shows it. */
-  name: z.string(),
+  name: z.string().max(MAX_MAIL_FIELD_CHARS),
   role: MailFolderRole.nullable(),
   /** How many parents it has, which the list indents it by. */
   depth: z.number().int().min(0).max(MAX_MAIL_FOLDER_DEPTH),

@@ -69,7 +69,7 @@ export interface ReplyDraftAsk {
   writtenBy: string;
 }
 
-const GONE = 'That conversation is no longer in the inbox.';
+const GONE = 'That conversation is no longer there.';
 
 /**
  * Mail as agents and the assistant work it: they read and search the

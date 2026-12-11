@@ -1,8 +1,9 @@
-import type {
-  MailFolder,
-  MailFolderInfo,
-  MailFolderRole,
-  MailStatus,
+import {
+  MAX_MAIL_FOLDER_MESSAGES,
+  type MailFolder,
+  type MailFolderInfo,
+  type MailFolderRole,
+  type MailStatus,
 } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
 import { createPicker } from '../picker/picker.ts';
@@ -35,15 +36,27 @@ export function loadingText(
   return `Reading ${name} from the server… ${done.toLocaleString()} of ${of.toLocaleString()}`;
 }
 
+/** Whether a page more of older messages can still come in. */
+export function olderLeft(
+  folder: Pick<MailFolderInfo, 'listed' | 'total'>,
+): boolean {
+  return folder.listed < Math.min(folder.total, MAX_MAIL_FOLDER_MESSAGES);
+}
+
 /** What the end of a folder's list says, and whether older mail is left. */
 export function moreText(folder: Pick<MailFolderInfo, 'listed' | 'total'>): {
   text: string;
   more: boolean;
 } {
-  const more = folder.listed < folder.total;
+  const more = olderLeft(folder);
+  const shown = `Showing the newest ${folder.listed.toLocaleString()} of ${folder.total.toLocaleString()} messages.`;
+  if (more) return { text: shown, more };
+  // Ariadne keeps at most this many of a folder; older mail stays on the server.
+  const capped =
+    folder.total > folder.listed && folder.listed >= MAX_MAIL_FOLDER_MESSAGES;
   return {
-    text: more
-      ? `Showing the newest ${folder.listed.toLocaleString()} of ${folder.total.toLocaleString()} messages.`
+    text: capped
+      ? `${shown} Older mail stays on the server; your mail app can show it.`
       : '',
     more,
   };
@@ -142,14 +155,15 @@ function folderFoot(more: () => void) {
     render(folder: MailFolderInfo | undefined, paging: boolean): void {
       const end = folder ? moreText(folder) : { text: '', more: false };
       const hadFocus = foot.contains(document.activeElement);
-      foot.hidden = !end.more;
+      foot.hidden = !end.text;
+      older.hidden = !end.more;
       text.textContent = end.text;
       older.textContent = paging
         ? 'Loading older messages…'
         : 'Show older messages';
       older.setAttribute('aria-disabled', String(paging));
       // Every message shows now: the keyboard goes to the list's end.
-      if (hadFocus && foot.hidden)
+      if (hadFocus && older.hidden)
         [
           ...(foot.parentElement?.querySelectorAll<HTMLElement>('.mail-item') ??
             []),

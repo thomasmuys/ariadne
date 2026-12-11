@@ -78,7 +78,7 @@ export async function listFolders(client: ImapFlow): Promise<ListedFolder[]> {
     let role = roleOf(folder);
     if (role && taken.has(role)) role = null;
     if (role) taken.add(role);
-    const name = (folder.name || folder.path).slice(0, MAX_MAIL_FIELD_CHARS);
+    const name = cutName(folder.name || folder.path);
     found.push({
       path: folder.path,
       name: role === 'inbox' ? 'Inbox' : name,
@@ -112,4 +112,10 @@ export async function findFolder(
   if (found) return found;
   const created = await client.mailboxCreate(ARCHIVE_NAME);
   return created.path;
+}
+
+/** A name cut to the longest the contracts take, never through a character. */
+function cutName(name: string): string {
+  const cut = name.slice(0, MAX_MAIL_FIELD_CHARS);
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
 }

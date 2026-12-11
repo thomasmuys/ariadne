@@ -77,7 +77,7 @@ export class MailMoves {
       if (from === folder)
         throw new RpcError(
           'bad_request',
-          `It is in ${folderName(folder)} already.`,
+          `It is in ${this.#named(folder)} already.`,
         );
       const moved: MovedRow[] = [];
       let left = 0;
@@ -102,6 +102,7 @@ export class MailMoves {
           break;
         }
       }
+      for (const one of moved) this.#counted(one, 1);
       this.#mail.notify();
       // Each is found again by its UID there, else by its Message-ID.
       const undoable =
@@ -111,7 +112,7 @@ export class MailMoves {
       // Mail moved into the inbox shows once the next check lists it.
       if (folder === 'INBOX') void this.#mail.sync();
       return {
-        folder: folderName(folder),
+        folder: this.#named(folder),
         undoable,
         moved: Math.max(moved.length, 1),
         left,
@@ -141,12 +142,14 @@ export class MailMoves {
       throw error;
     }
     const { back, left, away, unlisted } = outcome;
+    for (const one of undoable.moved)
+      if (!left.includes(one)) this.#counted(one, -1);
     if (left.length > 0) this.#keep(id, { ...undoable, moved: left });
     this.#mail.notify();
     if (away === undoable.moved.length)
       throw new MovedAway(
         'bad_request',
-        `The message is no longer in ${folderName(undoable.moved[0]?.folder ?? '')}.`,
+        `The message is no longer in ${this.#named(undoable.moved[0]?.folder ?? '')}.`,
       );
     if (left.length === undoable.moved.length)
       throw new RpcError(
@@ -162,6 +165,17 @@ export class MailMoves {
           ? null
           : (this.#store.conversation(first)?.key ?? null),
     };
+  }
+
+  /** A folder's name as listed, else the last part of its path. */
+  #named(path: string): string {
+    return this.#folders.byPath(path)?.name ?? folderName(path);
+  }
+
+  /** Moves the folders' counts along with a message, or back with -1. */
+  #counted({ from, folder, row }: MovedRow, way: 1 | -1): void {
+    this.#folders.count(from, -way as 1 | -1, !(row.serverSeen ?? row.seen));
+    this.#folders.count(folder, way, !row.seen);
   }
 
   /**

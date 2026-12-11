@@ -185,8 +185,14 @@ describe('MailFolderBrowser', () => {
     await browser.open(archive.id);
     const [row] = mail.list(archive.key);
     if (!row) throw new Error('not listed');
+    const before = folder('Archive');
     const moved = await moves.move(row.id, { folder: folder('Inbox').id });
-    expect(moved).toMatchObject({ folder: 'INBOX', undoable: true, moved: 1 });
+    expect(moved).toMatchObject({ folder: 'Inbox', undoable: true, moved: 1 });
+    // The counts follow at once, before the next listing.
+    expect(folder('Archive')).toMatchObject({
+      total: before.total - 1,
+      unread: before.unread - 1,
+    });
     expect(server.messages('Archive')).toEqual([]);
     expect(server.messages().map((m) => m.subject)).toContain('Filed away');
     expect(mail.list(archive.key)).toEqual([]);
@@ -196,6 +202,10 @@ describe('MailFolderBrowser', () => {
     ]);
     expect(back.id).not.toBeNull();
     expect(subjects('Archive')).toEqual(['Filed away']);
+    expect(folder('Archive')).toMatchObject({
+      total: before.total,
+      unread: before.unread,
+    });
   });
 
   it('moves inbox mail into one of the user’s folders, and refuses its own folder', async () => {
@@ -204,7 +214,7 @@ describe('MailFolderBrowser', () => {
     if (!row) throw new Error('not listed');
     await expect(
       moves.move(row.id, { folder: folder('Inbox').id }),
-    ).rejects.toThrow('in INBOX already');
+    ).rejects.toThrow('in Inbox already');
     await moves.move(row.id, { folder: folder('Cave').id });
     expect(server.messages('Projects/Cave').map((m) => m.subject)).toEqual([
       'In the inbox',

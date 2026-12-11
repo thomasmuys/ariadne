@@ -91,10 +91,7 @@ export class MailOutbox {
   /** Keeps the user's draft with its kind and fields, or drops it for null. */
   saveDraft(id: number, draft: string | null, head: MailReplyHead): void {
     if (!this.#store.find(id))
-      throw new RpcError(
-        'bad_request',
-        'That message is no longer in the inbox.',
-      );
+      throw new RpcError('bad_request', 'That message is no longer there.');
     this.#store.setDraft(id, draft, head);
   }
 

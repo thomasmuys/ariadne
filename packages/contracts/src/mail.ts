@@ -381,7 +381,7 @@ export const MailSearchHit = MailSummary.pick({
 }).extend({
   snippet: z.string(),
   /** The folder's name for a message outside the inbox; null in the inbox. */
-  place: z.string().nullable(),
+  place: z.string().max(MAX_MAIL_FIELD_CHARS).nullable(),
 });
 export type MailSearchHit = z.infer<typeof MailSearchHit>;
 

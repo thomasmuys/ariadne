@@ -114,6 +114,15 @@ export class MailFolderStore {
     );
   }
 
+  /** Each folder's name by its key, without counting what is kept. */
+  names(): Map<string, string> {
+    const rows = this.#db
+      .select({ id: mailFolders.id, name: mailFolders.name })
+      .from(mailFolders)
+      .all();
+    return new Map(rows.map((row) => [folderKey(row.id), row.name]));
+  }
+
   find(id: number): StoredFolder | undefined {
     const row = this.#db
       .select()
@@ -169,6 +178,24 @@ export class MailFolderStore {
           .run();
       });
     });
+  }
+
+  /**
+   * Counts a message moved in (`by` 1) or out (`by` -1) of the folder at
+   * `path`, unread or not, until the next listing gives the server's own
+   * counts.
+   */
+  count(path: string, by: 1 | -1, unread: boolean): void {
+    this.#db
+      .update(mailFolders)
+      .set({
+        total: sql`max(0, ${mailFolders.total} + ${by})`,
+        ...(unread
+          ? { unseen: sql`max(0, ${mailFolders.unseen} + ${by})` }
+          : {}),
+      })
+      .where(eq(mailFolders.path, path))
+      .run();
   }
 
   /** Keeps the newest `keep` messages of folder `id` from now on. */

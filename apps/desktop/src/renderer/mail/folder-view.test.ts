@@ -52,6 +52,7 @@ function setUp() {
   const root = document.createElement('section');
   document.body.replaceChildren(root);
   const listeners: ((event: HostEvent) => void)[] = [];
+  let folders = mailFolders();
   let openFolder: () => Promise<unknown> = () =>
     Promise.resolve({ listed: 100, total: 250 });
   const call = vi.fn((method: string, params?: Record<string, unknown>) => {
@@ -64,7 +65,7 @@ function setUp() {
           LISTS[(params?.['folder'] as string | undefined) ?? 'inbox'] ?? [],
         );
       case 'mail.folders':
-        return Promise.resolve(mailFolders());
+        return Promise.resolve(folders);
       case 'mail.openFolder':
         return openFolder();
       case 'mail.drafts':
@@ -117,6 +118,7 @@ function setUp() {
     call,
     onError,
     failFolder: (error: Error) => (openFolder = () => Promise.reject(error)),
+    setFolders: (next: typeof folders) => (folders = next),
     emit: (status: MailStatus) =>
       listeners.forEach((listener) =>
         listener({
@@ -152,6 +154,11 @@ describe('mail folders', () => {
       more: true,
     });
     expect(moreText({ listed: 250, total: 250 }).more).toBe(false);
+    // Ariadne keeps 5,000 of a folder: no more pages, and the foot says why.
+    expect(moreText({ listed: 5000, total: 9000 })).toEqual({
+      text: 'Showing the newest 5,000 of 9,000 messages. Older mail stays on the server; your mail app can show it.',
+      more: false,
+    });
     expect(
       loadingText('Archive', { folder: 'folder:4', done: 100, of: 2500 }),
     ).toBe('Reading Archive from the server… 100 of 2,500');
@@ -244,6 +251,21 @@ describe('mail folders', () => {
       'Cave could not be read: The server is busy.',
     );
     expect(progress()?.dataset['problem']).toBe('true');
+  });
+
+  it('goes back to the inbox when the folder shown goes from the server', async () => {
+    const app = setUp();
+    void app.view.show();
+    await flush();
+    app.setFolders(mailFolders().filter((folder) => folder.id !== 7));
+    folderRow(app.root, 'folder:7')?.click();
+    await flush();
+    await flush();
+    expect(listed(app.root)).toEqual([1, 2]);
+    expect(folderRow(app.root, 'folder:7')).toBeNull();
+    expect(app.root.querySelector('.mail-folder-progress')?.textContent).toBe(
+      'Cave is no longer on the mail server.',
+    );
   });
 
   it('goes to the folder of a conversation opened from search, and keeps it open', async () => {

@@ -9,6 +9,7 @@ import type { AriadneBridge } from '../../ipc.ts';
 import { errorText } from '../error-text.ts';
 import type { LatestAnswer, LatestAnswerPer } from '../latest-answer.ts';
 import { INBOX_EMPTY, type MailLayout } from './layout.ts';
+import { olderLeft } from './folder-list.ts';
 import { drawDrafts, type DraftState } from './view-drafts.ts';
 
 /** The parts of the Mail view's state that folders change. */
@@ -101,13 +102,23 @@ export function folderLoads({
     try {
       const next = await api.call('mail.folders');
       if (asked.stale()) return;
+      const was = state.folders.find((f) => f.key === state.folder);
       state.folders = next;
-      render();
+      if (state.folder !== 'inbox' && !next.some((f) => f.key === state.folder))
+        leaveGone(was?.name);
+      else render();
     } finally {
       // Once the list is in place; one that fails still lets a waiting
       // conversation show.
       loaded();
     }
+  }
+
+  /** The shown folder went from the server: back to the inbox, saying so. */
+  function leaveGone(name: string | undefined): void {
+    void open('inbox');
+    state.folderProblem = `${name ?? 'That folder'} is no longer on the mail server.`;
+    render();
   }
 
   /** The id of the shown folder on the server, if it is a browsed one. */
@@ -163,7 +174,7 @@ export function folderLoads({
   /** A page of older messages, once the list's end comes into view. */
   function more(): void {
     const folder = state.folders.find((f) => f.key === state.folder);
-    if (state.paging || !folder || folder.listed >= folder.total) return;
+    if (state.paging || !folder || !olderLeft(folder)) return;
     void read(true);
   }
 

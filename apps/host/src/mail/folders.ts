@@ -1,4 +1,8 @@
-import { MAIL_FOLDER_PAGE, MAX_MAIL_FOLDER_MESSAGES } from '@ariadne/contracts';
+import {
+  MAIL_FOLDER_PAGE,
+  MAX_MAIL_FOLDER_MESSAGES,
+  folderKey,
+} from '@ariadne/contracts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { RpcError } from '../rpc.ts';
 import { MailFolderStore, type StoredFolder } from './folder-store.ts';
@@ -49,7 +53,7 @@ export class MailFolderBrowser {
       return { listed: this.#store.uids('inbox').length, total: asked.total };
     }
     return this.#mail.act((session, current) =>
-      this.#mail.touching(async (touched) => {
+      this.#mail.touching(folderKey(id), async (touched) => {
         // Read again inside the queue: a check may have changed it.
         const folder = this.#folder(id);
         const keep = keepAfter(folder, more);

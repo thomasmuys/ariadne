@@ -84,7 +84,8 @@ export class Mail {
    * UIDs opened while a check runs; undefined between checks. Marking
    * unread waits for the check, so only opening needs this.
    */
-  #touched: Set<number> | undefined;
+  /** UIDs opened in the folder a check is reading, while it runs. */
+  #touched: { folder: MailFolder; uids: Set<number> } | undefined;
   /** A browsed folder being read from the server, and how far it got. */
   #loading: MailStatus['loading'];
 
@@ -143,11 +144,14 @@ export class Mail {
    * Runs `work` with the UIDs the user opens meanwhile collected, so a
    * check keeps the read state they got here (as `#syncNow` does).
    */
-  async touching<T>(work: (touched: ReadonlySet<number>) => Promise<T>) {
-    const touched = new Set<number>();
+  async touching<T>(
+    folder: MailFolder,
+    work: (touched: ReadonlySet<number>) => Promise<T>,
+  ) {
+    const touched = { folder, uids: new Set<number>() };
     this.#touched = touched;
     try {
-      return await work(touched);
+      return await work(touched.uids);
     } finally {
       if (this.#touched === touched) this.#touched = undefined;
     }
@@ -160,9 +164,7 @@ export class Mail {
    */
   search(asked: MailQuery): MailSearchHit[] {
     const keys = this.#store.conversationKeys();
-    const names = new Map(
-      this.#folders.list().map((folder) => [folder.key, folder.name]),
-    );
+    const names = this.#folders.names();
     return searchMail(this.#store.messages(), asked, {
       text: (id) => this.#bodies.get(id)?.body.text,
       conversationOf: (id) => keys.get(id) ?? id,
@@ -254,17 +256,14 @@ export class Mail {
   conversation(id: number): MailConversation {
     const found = this.#store.conversation(id);
     if (!found)
-      throw new RpcError(
-        'bad_request',
-        'That message is no longer in the inbox.',
-      );
+      throw new RpcError('bad_request', 'That message is no longer there.');
     const { key, home, messages } = found;
     const inbox = messages.filter((message) => message.folder === home);
     const newest = inbox.at(-1);
     if (!newest)
       throw new RpcError(
         'bad_request',
-        'That conversation is no longer in the inbox.',
+        'That conversation is no longer there.',
       );
     const unread = inbox.filter((message) => !message.seen);
     if (unread.length > 0) {
@@ -291,7 +290,7 @@ export class Mail {
     for (const row of rows) {
       if (row.folder === 'sent') continue;
       // Opened while a check runs: the check must not mark it unread.
-      this.#touched?.add(row.uid);
+      if (this.#touched?.folder === row.folder) this.#touched.uids.add(row.uid);
       this.#store.markSeen(row.id);
     }
   }
@@ -342,10 +341,7 @@ export class Mail {
   #found(id: number): StoredMessage {
     const row = this.#store.find(id);
     if (!row)
-      throw new RpcError(
-        'bad_request',
-        'That message is no longer in the inbox.',
-      );
+      throw new RpcError('bad_request', 'That message is no longer there.');
     return row;
   }
 
@@ -469,14 +465,15 @@ export class Mail {
     this.#state = 'syncing';
     this.#changed(this.status());
     // Messages opened during the check keep the read state they got here.
-    this.#touched = new Set();
+    const touched = { folder: 'inbox' as const, uids: new Set<number>() };
+    this.#touched = touched;
     try {
       const session = await this.#sessionNow();
       await syncInbox({
         session,
         store: this.#store,
         current: () => generation === this.#generation,
-        touched: this.#touched,
+        touched: touched.uids,
       });
       // The inbox stands without them: folders that can't be listed keep
       // the list of the last check.
@@ -517,7 +514,7 @@ export class Mail {
         row.folder === 'sent'
           ? 'That message is no longer in the Sent folder.'
           : row.folder === 'inbox'
-            ? 'That message is no longer in the inbox.'
+            ? 'That message is no longer there.'
             : `That message is no longer in ${at?.box ?? 'that folder'}. Open the folder again to see what it holds now.`,
       );
     const { source, structure } = fetched;
