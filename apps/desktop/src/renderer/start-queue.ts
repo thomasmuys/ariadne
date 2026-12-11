@@ -29,6 +29,11 @@ export interface StartQueue<Bridge extends { call: Call }> {
   readonly later: Call;
   /** The page tree is drawn: let the waiting calls go, in order. */
   started(): void;
+  /**
+   * `listener`, which also lets the waiting calls go: for the event that
+   * says the page tree is drawn (the sidebar's `onPagesChanged`).
+   */
+  openOn(listener: () => void): () => void;
 }
 
 /** Holds back a window's host calls that can wait until it has started. */
@@ -69,5 +74,9 @@ export function createStartQueue<Bridge extends { call: Call }>(
     api: { ...bridge, call: startCall },
     later,
     started,
+    openOn: (listener) => () => {
+      started();
+      listener();
+    },
   };
 }

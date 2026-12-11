@@ -270,10 +270,7 @@ const sessions = createPageSessions(shell, {
 });
 
 const sidebar = createPageSidebar(shell, {
-  onPagesChanged: () => {
-    start.started(); // The tree is drawn: calls that can wait go out (#869).
-    shortcuts.changed();
-  },
+  onPagesChanged: start.openOn(() => shortcuts.changed()),
   onTasksRestored: () => tasksView.refresh(),
 });
 

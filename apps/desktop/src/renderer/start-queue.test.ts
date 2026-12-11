@@ -85,6 +85,21 @@ describe('createStartQueue', () => {
     warn.mockRestore();
   });
 
+  it('lets the held calls go when the tree is drawn', async () => {
+    const { sent, call } = fakeCall();
+    const start = createStartQueue(call);
+    const drawn = vi.fn();
+    const onPagesChanged = start.openOn(drawn);
+    void start.api.call('tasks.list');
+    await settle();
+    expect(sent).toEqual([]);
+    onPagesChanged();
+    onPagesChanged();
+    await settle();
+    expect(sent).toEqual(['tasks.list']);
+    expect(drawn).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps the rest of the bridge as it is', () => {
     const onHostEvent = () => () => undefined;
     const { call } = fakeCall();
