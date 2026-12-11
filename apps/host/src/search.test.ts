@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { PageStore } from './pages.ts';
+import { ProjectStore } from './projects.ts';
+import { TaskStore } from './tasks/store.ts';
 import { matchQuery, pageText } from './search.ts';
 
 /** A Yjs update that appends paragraphs, the way the editor stores them. */
@@ -73,6 +75,12 @@ describe('PageStore.search', () => {
   });
   afterEach(() => database.close());
 
+  /** Says when page `id` last changed, as an edit then would have. */
+  const setChanged = (id: string, at: string) =>
+    database.db.$client
+      .prepare('UPDATE pages SET updated_at = ? WHERE id = ?')
+      .run(at, id);
+
   it('finds a page by a word in its body as soon as it is saved', () => {
     const page = store.create(null, 'Game ideas');
     store.applyUpdate(
@@ -109,10 +117,45 @@ describe('PageStore.search', () => {
     expect(store.search('thread')).toEqual([]);
   });
 
-  it('returns nothing for an empty or symbol-only query', () => {
-    store.create(null, 'Anything');
-    expect(store.search('')).toEqual([]);
+  it('lists the latest pages for no words, and nothing for symbols', () => {
+    const first = store.create(null, 'First');
+    const second = store.create(null, 'Second');
+    setChanged(first.id, '2026-12-01T09:00:00.000Z');
+    setChanged(second.id, '2026-12-02T09:00:00.000Z');
+    expect(store.search('')).toEqual([
+      { id: second.id, title: 'Second', snippet: '' },
+      { id: first.id, title: 'First', snippet: '' },
+    ]);
     expect(store.search('"*')).toEqual([]);
+  });
+
+  it('keeps to a project and to when pages last changed', () => {
+    const projects = new ProjectStore(
+      database.db,
+      store,
+      new TaskStore(database.db),
+    );
+    const game = projects.create('Game');
+    const inGame = store.create(null, 'Plan for the cave', undefined, game.id);
+    const elsewhere = store.create(null, 'Plan for the garden');
+    setChanged(inGame.id, '2026-12-05T10:00:00.000Z');
+    setChanged(elsewhere.id, '2026-12-01T10:00:00.000Z');
+    const titles = (scope: Parameters<PageStore['search']>[1]) =>
+      store.search('plan', scope).map((hit) => hit.title);
+    expect(titles({ projectId: game.id })).toEqual(['Plan for the cave']);
+    expect(titles({ after: '2026-12-05T10:00:00.000Z' })).toEqual([
+      'Plan for the cave',
+    ]);
+    // Any form of the same instant counts the same.
+    expect(titles({ before: '2026-12-05T11:00:00+01:00' })).toEqual([
+      'Plan for the garden',
+    ]);
+    expect(
+      titles({ projectId: game.id, before: '2026-12-02T00:00:00Z' }),
+    ).toEqual([]);
+    expect(
+      store.search('', { projectId: game.id }).map((hit) => hit.title),
+    ).toEqual(['Plan for the cave']);
   });
 
   it('indexes text of pages that existed before search', () => {

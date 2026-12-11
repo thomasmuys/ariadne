@@ -6,6 +6,7 @@ import {
 } from '@ariadne/contracts';
 import * as Y from 'yjs';
 import type { WorkspaceDb } from './db/index.ts';
+import { scopeTerms, type SearchScope } from './search-scope.ts';
 
 /** Bumped when the way page text is extracted changes, to rebuild bodies. */
 const BODY_INDEX_VERSION = '1';
@@ -102,24 +103,35 @@ export class PageSearch {
   }
 
   /**
-   * Pages matching `input`, best first. With `projectId`, only that
-   * project's pages.
+   * Pages matching `input`, best first, kept to `scope`'s project and
+   * span. With no words, the most recently changed pages in scope.
    */
-  search(input: string, limit: number, projectId?: string): PageSearchHit[] {
+  search(input: string, scope: SearchScope): PageSearchHit[] {
+    const sqlite = this.#db.$client;
+    // Pages in the trash are not found.
+    const inScope = scopeTerms(scope, {
+      project: 'project_id',
+      changed: 'updated_at',
+    });
+    if (!input.trim()) {
+      return sqlite
+        .prepare(
+          `SELECT id, title, '' AS snippet FROM live_pages
+           WHERE 1 = 1 ${inScope.sql}
+           ORDER BY updated_at DESC, id LIMIT ?`,
+        )
+        .all(...inScope.args, scope.limit) as HitRow[];
+    }
     const query = matchQuery(input);
     if (!query) return [];
-    // Pages in the trash are not found.
-    const inProject =
-      projectId === undefined
-        ? 'AND page_id IN (SELECT id FROM live_pages)'
-        : 'AND page_id IN (SELECT id FROM live_pages WHERE project_id = ?)';
     // Title matches count ten times as much as body matches.
-    const rows = this.#db.$client
+    const rows = sqlite
       .prepare(
         `SELECT page_id AS id, title,
            snippet(page_search, 2, ?, ?, '…', 12) AS snippet
          FROM page_search
-         WHERE page_search MATCH ? ${inProject}
+         WHERE page_search MATCH ?
+           AND page_id IN (SELECT id FROM live_pages WHERE 1 = 1 ${inScope.sql})
          ORDER BY bm25(page_search, 0, 10, 1)
          LIMIT ?`,
       )
@@ -127,8 +139,8 @@ export class PageSearch {
         MATCH_START,
         MATCH_END,
         query,
-        ...(projectId === undefined ? [] : [projectId]),
-        limit,
+        ...inScope.args,
+        scope.limit,
       ) as HitRow[];
     return rows.map((row) => ({
       id: row.id,

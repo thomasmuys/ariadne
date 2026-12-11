@@ -45,6 +45,55 @@ kbd {
   outline: none;
 }
 
+/* The filter chips under the box: those in use, then the kinds, projects
+   or days offered (docs/design.md, Chip and badge). */
+.palette-filters {
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.palette-filters[hidden] {
+  display: none;
+}
+
+.palette-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+/* Read from the box while still typed: it narrows, but has no × yet. */
+.palette-filters .filter-chip[data-pending] {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-2);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-full);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+/* Offered: an outline pill that reads as a choice, not a filter in use. */
+button.palette-suggestion {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: 22px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+button.palette-suggestion:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
 #palette-results {
   list-style: none;
   margin: 0;
@@ -106,6 +155,7 @@ kbd {
 #palette-results li[data-related='true'],
 #palette-results li[data-kind='site'],
 #palette-results li[data-kind='mail'],
+#palette-results li[data-kind='chat'],
 #palette-results li[data-kind='file'] {
   position: relative;
   padding-right: 72px;

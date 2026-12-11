@@ -63,7 +63,7 @@ export function mailFeature({
     handlers: {
       'mail.status': () => mail.status(),
       'mail.list': () => mail.list(),
-      'mail.search': ({ query, limit }) => mail.search(query, limit),
+      'mail.search': (asked) => mail.search(asked),
       'mail.get': ({ id }) => mail.get(id),
       'mail.sync': () => mail.sync(),
       'mail.triage': ({ ai }) => assistant.triage(ai),

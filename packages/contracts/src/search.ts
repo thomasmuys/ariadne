@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { PageId, PageTitle } from './pages.ts';
+import { ProjectId } from './projects.ts';
+import { MAX_NARROWED_HITS, SearchSpan } from './search-scope.ts';
 import { Task, TaskId, TaskKey, TaskTitle } from './tasks.ts';
 
 /** A page or task found by what it is about rather than by its words. */
@@ -38,7 +40,7 @@ export const MeaningResult = z.object({
 export type MeaningResult = z.infer<typeof MeaningResult>;
 
 /** Most tasks one task search returns. */
-export const MAX_TASK_SEARCH_HITS = 50;
+export const MAX_TASK_SEARCH_HITS = MAX_NARROWED_HITS;
 
 /** How many tasks a task search returns when not told. */
 export const TASK_SEARCH_HITS = 5;
@@ -58,9 +60,12 @@ export const SearchMethods = {
    * tasks with every typed word starting a word of their title or
    * description, open ones before done ones, title matches first, most
    * recently changed first. The agents' `search_tasks` finds the same.
+   * With no words, the most recently changed tasks, open ones first.
+   * `projectId` keeps to one project's tasks, and `after` and `before` to
+   * when they last changed.
    */
   'tasks.search': {
-    params: z.object({
+    params: SearchSpan.extend({
       query: z.string().max(500),
       limit: z
         .number()
@@ -68,14 +73,21 @@ export const SearchMethods = {
         .min(1)
         .max(MAX_TASK_SEARCH_HITS)
         .default(TASK_SEARCH_HITS),
+      projectId: ProjectId.optional(),
     }),
     result: z.array(TaskSearchHit),
   },
-  /** Pages and tasks whose content is close in meaning to `query`, best first. */
+  /**
+   * Pages and tasks whose content is close in meaning to `query`, best
+   * first. `kind` keeps to pages or tasks, `projectId` to one project's,
+   * and `after` and `before` to when they last changed.
+   */
   'search.meaning': {
-    params: z.object({
+    params: SearchSpan.extend({
       query: z.string().max(500),
-      limit: z.number().int().min(1).max(50).default(10),
+      limit: z.number().int().min(1).max(MAX_NARROWED_HITS).default(10),
+      kind: z.enum(['page', 'task']).optional(),
+      projectId: ProjectId.optional(),
     }),
     result: MeaningResult,
   },

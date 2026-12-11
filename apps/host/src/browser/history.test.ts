@@ -88,8 +88,8 @@ describe('BrowserHistory', () => {
     expect(history.list('p-work', '', 50)).toMatchObject([
       { url: 'https://mail.example.com/' },
     ]);
-    expect(history.sites('mail', 'personal', 10)).toEqual([]);
-    expect(history.sites('mail', undefined, 10)).toMatchObject([
+    expect(history.sites('mail', 'personal', { limit: 10 })).toEqual([]);
+    expect(history.sites('mail', undefined, { limit: 10 })).toMatchObject([
       { url: 'https://mail.example.com/', profile: 'p-work' },
     ]);
   });
@@ -101,7 +101,7 @@ describe('BrowserHistory', () => {
       { title: 'Élan vital' },
     ]);
     expect(history.list('personal', 'godot élan', 50)).toEqual([]);
-    expect(history.sites('docs', undefined, 10)).toMatchObject([
+    expect(history.sites('docs', undefined, { limit: 10 })).toMatchObject([
       { url: 'https://example.com/docs' },
     ]);
     // Text that means something in SQL is just text here.
@@ -114,7 +114,7 @@ describe('BrowserHistory', () => {
       later(60);
       visit('https://b.example/', title);
     }
-    expect(history.sites('example', undefined, 10)).toEqual([
+    expect(history.sites('example', undefined, { limit: 10 })).toEqual([
       {
         url: 'https://b.example/',
         title: 'Twice again',
@@ -128,7 +128,30 @@ describe('BrowserHistory', () => {
         visitedAt: '2026-12-09T10:00:00.000Z',
       },
     ]);
-    expect(history.sites('  ', undefined, 10)).toEqual([]);
+    expect(history.sites('  ', undefined, { limit: 10 })).toEqual([]);
+  });
+
+  it('keeps to visits in a span, and lists the latest for a span alone', () => {
+    visit('https://a.example/', 'Early');
+    later(60);
+    visit('https://b.example/', 'Late');
+    // 10:00 and 11:00 on 9 December.
+    const eleven = { after: '2026-12-09T11:00:00.000Z' };
+    expect(
+      history.sites('example', undefined, { limit: 10, ...eleven }),
+    ).toMatchObject([{ title: 'Late' }]);
+    expect(
+      history.sites('example', undefined, {
+        limit: 10,
+        before: '2026-12-09T11:00:00.000Z',
+      }),
+    ).toMatchObject([{ title: 'Early' }]);
+    expect(
+      history.sites('', undefined, {
+        limit: 10,
+        after: '2026-12-09T00:00:00.000Z',
+      }),
+    ).toMatchObject([{ title: 'Late' }, { title: 'Early' }]);
   });
 
   it('clears the last hour, the last day or everything, in one profile', () => {

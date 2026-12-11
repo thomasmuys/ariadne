@@ -290,7 +290,11 @@ showTimerInTitle({ api });
 
 // ── Search ─────────────────────────────────────────────────────────────────
 
-createSearchPalette(shell, searchButton, (id) => mail.open(id));
+createSearchPalette(shell, searchButton, {
+  openMail: (id) => mail.open(id),
+  // The Assistant is made further down; a search opens one only later.
+  openConversation: (id) => chat.links.chipOptions.openConversation(id),
+});
 
 // ── Comments ───────────────────────────────────────────────────────────────
 

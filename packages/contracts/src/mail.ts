@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { outsideLink } from './links.ts';
 import { AiChoice } from './models.ts';
 import { NoParams } from './no-params.ts';
+import { MAX_NARROWED_HITS, SearchSpan } from './search-scope.ts';
 
 /**
  * Mail: one IMAP account whose inbox the host keeps a list of. Its secret
@@ -213,7 +214,7 @@ export const MailNew = z.object({
 export type MailNew = z.infer<typeof MailNew>;
 
 /** Most messages one mail search returns. */
-export const MAX_MAIL_SEARCH_HITS = 20;
+export const MAX_MAIL_SEARCH_HITS = MAX_NARROWED_HITS;
 
 /**
  * A message search found: its list row, and a snippet with the matched
@@ -332,9 +333,11 @@ export const MailMethods = {
    * Messages whose subject, sender or text already fetched (triage's
    * summary, recently opened bodies) has every word typed, at the start
    * of a word. Those matching on subject or sender come first, then newest.
+   * With no words, the newest messages. `after` and `before` keep to when
+   * messages arrived.
    */
   'mail.search': {
-    params: z.object({
+    params: SearchSpan.extend({
       query: z.string().max(500),
       limit: z.number().int().min(1).max(MAX_MAIL_SEARCH_HITS).default(5),
     }),

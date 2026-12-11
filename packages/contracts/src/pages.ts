@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ProjectIcon, ProjectId } from './projects.ts';
+import { MAX_NARROWED_HITS, SearchSpan } from './search-scope.ts';
 
 /**
  * Largest Yjs update a client may send in one call, as base64. Must stay
@@ -254,11 +255,16 @@ export const PageMethods = {
     params: z.object({ ids: z.array(PageId).max(100) }),
     result: z.object({ watching: z.number().int() }),
   },
-  /** Pages whose title or text contain every word of `query`, best first. */
+  /**
+   * Pages whose title or text contain every word of `query`, best first;
+   * with no words, the most recently changed. `projectId` keeps to one
+   * project's pages, and `after` and `before` to when they last changed.
+   */
   'pages.search': {
-    params: z.object({
+    params: SearchSpan.extend({
       query: z.string().max(500),
-      limit: z.number().int().min(1).max(50).default(20),
+      limit: z.number().int().min(1).max(MAX_NARROWED_HITS).default(20),
+      projectId: ProjectId.optional(),
     }),
     result: z.array(PageSearchHit),
   },

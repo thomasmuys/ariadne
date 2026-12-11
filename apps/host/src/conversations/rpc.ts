@@ -11,6 +11,7 @@ import { ANTIGRAVITY_CLI } from '../acp/acp-agents.ts';
 import { checkAcpSession } from '../acp/acp-session-check.ts';
 import { testConnection } from './connection-test.ts';
 import { Conversations, type ConversationChange } from './conversations.ts';
+import { ConversationSearch } from './search.ts';
 
 type ConversationMethod = Extract<RpcMethodName, `conversations.${string}`>;
 
@@ -80,7 +81,7 @@ export function conversationFeature(
   );
   return {
     handlers: {
-      ...conversationHandlers(conversations),
+      ...conversationHandlers(conversations, new ConversationSearch(db)),
       'connections.test': ({ id }) =>
         testConnection(
           conversations,
@@ -105,9 +106,11 @@ export function conversationFeature(
 /** The `conversations.*` RPC methods: thin adapters over `Conversations`. */
 function conversationHandlers<C>(
   conversations: Conversations,
+  search: ConversationSearch,
 ): Pick<RpcHandlers<C>, ConversationMethod> {
   return {
     'conversations.list': () => conversations.list(),
+    'conversations.search': (asked) => search.search(asked),
     'conversations.get': ({ id }) => conversations.get(id),
     'conversations.send': ({ id, text, ai, page, projectId }) =>
       conversations.send(id, text, {

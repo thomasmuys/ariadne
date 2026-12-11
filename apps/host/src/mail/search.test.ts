@@ -27,7 +27,7 @@ describe('searchMail', () => {
   it('finds a sender by the start of their name or address', () => {
     const ann = message({});
     const bob = message({ from: { name: '', address: 'bob@annex.org' } });
-    expect(searchMail([ann, bob], 'lee', 5, noText)).toEqual([
+    expect(searchMail([ann, bob], { query: 'lee', limit: 5 }, noText)).toEqual([
       {
         id: ann.id,
         from: ann.from,
@@ -38,24 +38,36 @@ describe('searchMail', () => {
       },
     ]);
     // "ann" starts a word of both addresses, but not "x".
-    expect(searchMail([ann, bob], 'ann', 5, noText)).toHaveLength(2);
-    expect(searchMail([ann, bob], 'nnex', 5, noText)).toEqual([]);
+    expect(
+      searchMail([ann, bob], { query: 'ann', limit: 5 }, noText),
+    ).toHaveLength(2);
+    expect(searchMail([ann, bob], { query: 'nnex', limit: 5 }, noText)).toEqual(
+      [],
+    );
   });
 
   it('ignores accents both ways', () => {
     const lea = message({ from: { name: 'Léa Martin', address: 'lm@x.org' } });
-    expect(searchMail([lea], 'lea', 5, noText)[0]?.snippet).toBe(
-      mark('[Léa] Martin'),
+    expect(
+      searchMail([lea], { query: 'lea', limit: 5 }, noText)[0]?.snippet,
+    ).toBe(mark('[Léa] Martin'));
+    expect(searchMail([lea], { query: 'LÉA', limit: 5 }, noText)).toHaveLength(
+      1,
     );
-    expect(searchMail([lea], 'LÉA', 5, noText)).toHaveLength(1);
     const decomposed = message({ subject: 'Cafe\u0301 menu' });
-    expect(searchMail([decomposed], 'café', 5, noText)).toHaveLength(1);
+    expect(
+      searchMail([decomposed], { query: 'café', limit: 5 }, noText),
+    ).toHaveLength(1);
   });
 
   it('needs every word, across subject and sender', () => {
     const invoice = message({ subject: 'Invoice for December' });
     const other = message({ subject: 'December plans' });
-    const hits = searchMail([invoice, other], 'ann invoice', 5, noText);
+    const hits = searchMail(
+      [invoice, other],
+      { query: 'ann invoice', limit: 5 },
+      noText,
+    );
     expect(hits.map((hit) => hit.id)).toEqual([invoice.id]);
   });
 
@@ -63,7 +75,11 @@ describe('searchMail', () => {
     const byText = message({ summary: 'About the budget review' });
     const newer = message({ subject: 'Budget' });
     const older = message({ subject: 'Budget draft' });
-    const hits = searchMail([byText, newer, older], 'budget', 5, noText);
+    const hits = searchMail(
+      [byText, newer, older],
+      { query: 'budget', limit: 5 },
+      noText,
+    );
     expect(hits.map((hit) => hit.id)).toEqual([newer.id, older.id, byText.id]);
     expect(hits[2]?.snippet).toBe(mark('Ann Lee: About the [budget] review'));
   });
@@ -71,7 +87,7 @@ describe('searchMail', () => {
   it('reads kept body text, around the first match', () => {
     const opened = message({});
     const body = `${'word '.repeat(30)}the parcel arrives friday ${'more '.repeat(30)}`;
-    const [hit] = searchMail([opened], 'parcel', 5, (id) =>
+    const [hit] = searchMail([opened], { query: 'parcel', limit: 5 }, (id) =>
       id === opened.id ? body : undefined,
     );
     expect(hit?.snippet.startsWith('Ann Lee: …')).toBe(true);
@@ -82,8 +98,45 @@ describe('searchMail', () => {
 
   it('stops at the limit and ignores text that has no word', () => {
     const many = Array.from({ length: 10 }, () => message({}));
-    expect(searchMail(many, 'hello', 3, noText)).toHaveLength(3);
-    expect(searchMail(many, ' "*" ', 3, noText)).toEqual([]);
+    expect(searchMail(many, { query: 'hello', limit: 3 }, noText)).toHaveLength(
+      3,
+    );
+    expect(searchMail(many, { query: ' "*" ', limit: 3 }, noText)).toEqual([]);
+  });
+});
+
+describe('searchMail in a span', () => {
+  const early = message({ subject: 'Budget', date: '2026-12-01T09:00:00Z' });
+  const late = message({ subject: 'Budget', date: '2026-12-09T09:00:00Z' });
+
+  it('keeps to messages that arrived from after and before before', () => {
+    const found = (span: { after?: string; before?: string }) =>
+      searchMail(
+        [late, early],
+        { query: 'budget', limit: 5, ...span },
+        noText,
+      ).map((hit) => hit.id);
+    expect(found({ after: '2026-12-05T00:00:00.000Z' })).toEqual([late.id]);
+    expect(found({ before: '2026-12-05T00:00:00.000Z' })).toEqual([early.id]);
+    expect(found({ after: '2026-12-01T09:00:00.000Z' })).toEqual([
+      late.id,
+      early.id,
+    ]);
+    expect(found({ before: '2026-12-01T09:00:00.000Z' })).toEqual([]);
+  });
+
+  it('lists the newest in the span when no words are typed', () => {
+    const hits = searchMail(
+      [late, early],
+      { query: '', limit: 5, before: '2026-12-05T00:00:00.000Z' },
+      noText,
+    );
+    expect(hits.map((hit) => [hit.id, hit.snippet])).toEqual([
+      [early.id, 'Ann Lee'],
+    ]);
+    expect(searchMail([late, early], { query: '', limit: 1 }, noText)).toEqual([
+      expect.objectContaining({ id: late.id }),
+    ]);
   });
 });
 

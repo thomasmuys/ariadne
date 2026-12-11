@@ -1,6 +1,10 @@
 import type { TaskSearchHit, TaskStatus } from '@ariadne/contracts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { matchQuery, stateText } from '../search.ts';
+import { scopeTerms, type SearchScope } from '../search-scope.ts';
+
+/** Where a task search looks: a project, a span, and how many to return. */
+export type TaskSearchScope = SearchScope;
 
 interface HitRow {
   id: string;
@@ -31,13 +35,6 @@ const CATCH_UP_STEP = 10;
 const pauseBriefly = () =>
   new Promise<void>((resolve) => setTimeout(resolve, 5));
 
-/** Where a task search looks, and how many tasks it may return. */
-export interface TaskSearchScope {
-  limit: number;
-  /** Only this project's tasks; undefined searches them all. */
-  projectId?: string | undefined;
-}
-
 /**
  * Word search over task titles and descriptions, kept in the `task_search`
  * table, so a search reads a few rows instead of every task. Triggers keep
@@ -56,25 +53,37 @@ export class TaskSearch {
    * those with every typed word starting a word of their title or
    * description, open ones before done ones, title matches before matches
    * in the description alone, most recently changed (then made) first.
-   * Writes first: it reads the descriptions changed last into the index.
+   * All kept to `scope`'s project and span; with no words, the most
+   * recently changed tasks in scope, open ones first. Writes first: it
+   * reads the descriptions changed last into the index.
    */
-  search(
-    input: string,
-    { limit, projectId }: TaskSearchScope,
-  ): TaskSearchHit[] {
-    this.#readStale(SEARCH_READS);
+  search(input: string, scope: SearchScope): TaskSearchHit[] {
+    const { limit } = scope;
     const sqlite = this.#db.$client;
-    const inProject = (table: string) =>
-      projectId === undefined ? '' : `AND ${table}project_id = ?`;
-    const scope = projectId === undefined ? [] : [projectId];
+    const inScope = (table: string) =>
+      scopeTerms(scope, {
+        project: `${table}project_id`,
+        changed: `${table}updated_at`,
+      });
+    if (!input.trim()) {
+      const terms = inScope('');
+      const recent = sqlite
+        .prepare(
+          `SELECT id, number, title, status FROM tasks WHERE 1 = 1 ${terms.sql}
+           ORDER BY status = 'done', updated_at DESC, number DESC LIMIT ?`,
+        )
+        .all(...terms.args, limit) as HitRow[];
+      return recent.map(toHit);
+    }
+    this.#readStale(SEARCH_READS);
     const keyed = /^t-?(\d{1,15})$/i.exec(input.trim());
     const byKey = keyed
       ? (sqlite
           .prepare(
             `SELECT id, number, title, status FROM tasks
-             WHERE number = ? ${inProject('')}`,
+             WHERE number = ? ${inScope('').sql}`,
           )
-          .get(Number(keyed[1]), ...scope) as HitRow | undefined)
+          .get(Number(keyed[1]), ...inScope('').args) as HitRow | undefined)
       : undefined;
     // A typed key finds tasks that mention it (`Fix T-3`), not any task
     // with words starting with `t` and `3`.
@@ -87,12 +96,17 @@ export class TaskSearch {
             .prepare(
               `SELECT t.id, t.number, t.title, t.status
                FROM task_search s JOIN tasks t ON t.id = s.task_id
-               WHERE task_search MATCH ? AND t.id IS NOT ? ${inProject('t.')}
+               WHERE task_search MATCH ? AND t.id IS NOT ? ${inScope('t.').sql}
                ORDER BY t.status = 'done', bm25(task_search, 0, 1, 0) = 0,
                  t.updated_at DESC, t.number DESC
                LIMIT ?`,
             )
-            .all(query, byKey?.id ?? null, ...scope, rest) as HitRow[])
+            .all(
+              query,
+              byKey?.id ?? null,
+              ...inScope('t.').args,
+              rest,
+            ) as HitRow[])
         : [];
     return [...(byKey ? [byKey] : []), ...byWords].map(toHit);
   }

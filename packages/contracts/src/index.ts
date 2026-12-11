@@ -72,6 +72,7 @@ export * from './memory.ts';
 export * from './models.ts';
 export * from './pages.ts';
 export * from './search.ts';
+export * from './search-scope.ts';
 export * from './projects.ts';
 export * from './prompts.ts';
 export * from './runs.ts';

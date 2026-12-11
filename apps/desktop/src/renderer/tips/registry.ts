@@ -94,6 +94,13 @@ export const TIPS: readonly Tip[] = [
     guide: { page: 'use/pages', anchor: 'format-text' },
   },
   {
+    id: 'search-filter-words',
+    when: { action: 'search-chip-picked', count: 3 },
+    learnedBy: 'search-filter-typed',
+    text: 'Type page:, task: or mail: in the search box to narrow it without the mouse, or #project and after:monday.',
+    guide: { page: 'use/search', anchor: 'narrow-a-search' },
+  },
+  {
     id: 'shortcut-sheet',
     when: { action: 'key:search', count: 5 },
     learnedBy: 'key:shortcuts.show',

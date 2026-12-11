@@ -6,7 +6,7 @@ Press **Ctrl+/** in Ariadne for the full list, which always matches your build. 
 
 | Keys            | What it does                                                                                                                                  |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ctrl+K          | Search pages and tasks, and run commands                                                                                                      |
+| Ctrl+K          | Search everything, and run commands                                                                                                           |
 | Ctrl+J          | Open or close the assistant                                                                                                                   |
 | Ctrl+D          | Open today's note                                                                                                                             |
 | Ctrl+/          | Show every shortcut                                                                                                                           |
@@ -45,12 +45,16 @@ Every menu that picks one value, such as a task's status, a label's colour or a 
 
 ## Search and commands
 
-| Keys   | What it does                    |
-| ------ | ------------------------------- |
-| `>`    | Show only commands              |
-| `T-12` | Find a task by its key          |
-| ↑ ↓    | Move through the results        |
-| Enter  | Open or run the highlighted one |
+| Keys                                                | What it does                                           |
+| --------------------------------------------------- | ------------------------------------------------------ |
+| `>`                                                 | Show only commands                                     |
+| `T-12`                                              | Find a task by its key                                 |
+| `page:`, `task:`, `mail:`, `chat:`, `file:`, `web:` | [Narrow](/use/search#narrow-a-search) to one kind      |
+| `#Project`                                          | Narrow to one project; Tab takes the first one offered |
+| `after:monday`, `before:1 dec`                      | Narrow to a span of days                               |
+| Backspace at the start                              | Take off the last filter; Ctrl+Z puts it back          |
+| ↑ ↓                                                 | Move through the results                               |
+| Enter                                               | Open or run the highlighted one                        |
 
 ## Writing in a page
 

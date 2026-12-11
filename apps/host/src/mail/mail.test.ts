@@ -249,15 +249,17 @@ describe('Mail', () => {
 
   it('finds messages by sender and subject, and by text once opened', async () => {
     await mail.connect(login());
-    expect(mail.search('ann', 5).map((hit) => hit.subject)).toEqual(['Older']);
-    expect(mail.search('hél', 5).map((hit) => hit.subject)).toEqual([
-      'Héllo today',
-    ]);
-    expect(mail.search('there', 5)).toEqual([]);
+    expect(
+      mail.search({ query: 'ann', limit: 5 }).map((hit) => hit.subject),
+    ).toEqual(['Older']);
+    expect(
+      mail.search({ query: 'hél', limit: 5 }).map((hit) => hit.subject),
+    ).toEqual(['Héllo today']);
+    expect(mail.search({ query: 'there', limit: 5 })).toEqual([]);
     const older = mail.list()[1];
     if (!older) throw new Error('no message');
     await mail.get(older.id);
-    expect(mail.search('there', 5)).toMatchObject([
+    expect(mail.search({ query: 'there', limit: 5 })).toMatchObject([
       { subject: 'Older', snippet: 'Ann Lee: Hello \u0002there\u0003' },
     ]);
   });

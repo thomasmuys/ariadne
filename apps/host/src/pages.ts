@@ -28,6 +28,7 @@ import {
 } from './page-rows.ts';
 import { PageTrash } from './page-trash.ts';
 import { PageSearch } from './search.ts';
+import type { SearchScope } from './search-scope.ts';
 
 export { PageError } from './page-rows.ts';
 
@@ -135,11 +136,11 @@ export class PageStore {
   }
 
   /**
-   * Pages whose title or text contain every word of `query`, best first.
-   * With `projectId`, only that project's pages.
+   * Pages whose title or text contain every word of `query`, best first,
+   * kept to `scope` (see `PageSearch.search`).
    */
-  search(query: string, limit = 20, projectId?: string) {
-    return this.#search.search(query, limit, projectId);
+  search(query: string, { limit = 20, ...scope }: Partial<SearchScope> = {}) {
+    return this.#search.search(query, { limit, ...scope });
   }
 
   /**

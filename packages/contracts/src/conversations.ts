@@ -4,6 +4,7 @@ import { identityConnection, type Identity } from './identities.ts';
 import { MemorySuggestion } from './memory.ts';
 import { AiChoice, ModelId } from './models.ts';
 import { ProjectId } from './projects.ts';
+import { MAX_NARROWED_HITS, SearchSpan } from './search-scope.ts';
 
 /**
  * Conversations: chats with the assistant about the whole workspace, in the
@@ -184,11 +185,38 @@ export const ConversationMessage = z.object({
 });
 export type ConversationMessage = z.infer<typeof ConversationMessage>;
 
+/** A conversation a search found, with a piece of its text around the match. */
+export const ConversationSearchHit = z.object({
+  id: ConversationId,
+  title: z.string(),
+  /**
+   * Around the first match in its messages, matched words between
+   * MATCH_START and MATCH_END; plain text. When only the title matched, the
+   * start of the conversation; empty when nothing was typed.
+   */
+  snippet: z.string(),
+  updatedAt: z.iso.datetime(),
+});
+export type ConversationSearchHit = z.infer<typeof ConversationSearchHit>;
+
 export const ConversationMethods = {
   /** Every conversation, most recently active first. */
   'conversations.list': {
     params: z.object({}).default({}),
     result: z.array(Conversation),
+  },
+  /**
+   * Conversations whose title and messages hold every word of `query`, at
+   * the start of a word, title matches first; with no words, the most
+   * recently active. `after` and `before` keep to when they were last
+   * active.
+   */
+  'conversations.search': {
+    params: SearchSpan.extend({
+      query: z.string().max(500),
+      limit: z.number().int().min(1).max(MAX_NARROWED_HITS).default(5),
+    }),
+    result: z.array(ConversationSearchHit),
   },
   'conversations.get': {
     params: z.object({ id: ConversationId }),

@@ -18,8 +18,9 @@ function setup(
     root: document.querySelector<HTMLElement>('#palette')!,
     input: document.querySelector<HTMLInputElement>('#q')!,
     list: document.querySelector<HTMLUListElement>('#list')!,
-    search,
-    ...(related ? { related } : {}),
+    // These tests type words alone: no filter bar.
+    search: (query) => search(query.words),
+    ...(related ? { related: (query) => related(query.words) } : {}),
     recent: () => [hit('recent')],
     pageIcon: (id) => (id === 'design' ? '🎮' : ''),
     open: (found) => opened.push(found.id),
@@ -282,7 +283,7 @@ describe('palette with lines inside files', () => {
       root: document.querySelector<HTMLElement>('#palette')!,
       input: document.querySelector<HTMLInputElement>('#q')!,
       list: document.querySelector<HTMLUListElement>('#list')!,
-      search: async (q) => [hit(q)],
+      search: async (q) => [hit(q.words)],
       related: () => new Promise((resolve) => (releaseMeaning = resolve)),
       files: () => new Promise((resolve) => (releaseFiles = resolve)),
       recent: () => [],
@@ -322,8 +323,8 @@ describe('palette with lines inside files', () => {
 
   it('drops file lines for an older query, and never asks when there is nowhere to look', async () => {
     const releases: ((hits: PaletteHit[]) => void)[] = [];
-    const files = vi.fn((query: string) =>
-      query === 'ab'
+    const files = vi.fn(({ words }: { words: string }) =>
+      words === 'ab'
         ? undefined
         : new Promise<PaletteHit[]>((resolve) => releases.push(resolve)),
     );
@@ -333,7 +334,7 @@ describe('palette with lines inside files', () => {
       root: document.querySelector<HTMLElement>('#palette')!,
       input: document.querySelector<HTMLInputElement>('#q')!,
       list: document.querySelector<HTMLUListElement>('#list')!,
-      search: async (q) => [hit(q)],
+      search: async (q) => [hit(q.words)],
       files,
       recent: () => [],
       pageIcon: () => '',

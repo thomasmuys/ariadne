@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
+import { PageStore } from '../pages.ts';
+import { ProjectStore } from '../projects.ts';
 import {
   MAX_LABELS,
   TaskError,
@@ -407,6 +409,36 @@ describe('TaskStore', () => {
         doc.getXmlFragment('content').toString(),
       ),
     ).toBe('enemy timing');
+  });
+
+  it('keeps a search to a project and to when tasks last changed', () => {
+    const pages = new PageStore(database.db);
+    const projectId = new ProjectStore(database.db, pages, store).create(
+      'Game',
+    ).id;
+    const old = store.add('Old plan', { status: 'done' });
+    const recent = store.add('Recent plan', { projectId });
+    const setChanged = (id: string, at: string) =>
+      database.db.$client
+        .prepare('UPDATE tasks SET updated_at = ? WHERE id = ?')
+        .run(at, id);
+    setChanged(old.id, '2026-12-01T09:00:00.000Z');
+    setChanged(recent.id, '2026-12-08T09:00:00.000Z');
+    const titles = (query: string, scope: object = {}) =>
+      store.search(query, { limit: 10, ...scope }).map((task) => task.title);
+    expect(titles('plan', { projectId })).toEqual(['Recent plan']);
+    expect(titles('plan', { after: '2026-12-05T00:00:00Z' })).toEqual([
+      'Recent plan',
+    ]);
+    expect(titles('plan', { before: '2026-12-05T00:00:00Z' })).toEqual([
+      'Old plan',
+    ]);
+    expect(titles('T-1', { after: '2026-12-05T00:00:00Z' })).toEqual([]);
+    // No words: the latest changed, open ones first.
+    expect(titles('')).toEqual(['Recent plan', 'Old plan']);
+    expect(titles('', { before: '2026-12-05T00:00:00Z' })).toEqual([
+      'Old plan',
+    ]);
   });
 
   it('lists tasks by status, priority, label and what they sit inside', () => {
