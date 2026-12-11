@@ -28,6 +28,7 @@ const project = (
   folders: folders.map((path) => ({ path, missing: path.includes('gone') })),
   ai: null,
   identityId: null,
+  cloudRuns: false,
   createdAt: NOW,
   updatedAt: NOW,
 });
@@ -271,6 +272,8 @@ describe('Claude Code runs on the project home', () => {
     identity: null,
     git: null,
     permissionMode: 'acceptEdits',
+    where: 'computer',
+    cloudUrl: null,
     status: 'done',
     sessionId: null,
     error: null,

@@ -3,6 +3,7 @@ import {
   RunPermissionMode,
   type AgentRun,
   type RpcInput,
+  type RunWhere,
 } from '@ariadne/contracts';
 import { PERMISSION_MODE_LABEL } from '../state/run-text.ts';
 import type { RunsContext } from './context.ts';
@@ -11,6 +12,7 @@ import { labelled } from '../../picker/choices.ts';
 import { createPicker } from '../../picker/picker.ts';
 import { createAgentChoice } from './agent-choice.ts';
 import { createAlsoChoice } from './also-choice.ts';
+import { createCloudChoice } from './cloud-choice.ts';
 import { createFormTask, type TaskLink } from './form-task.ts';
 import { createProjectChoice, field } from './project-choice.ts';
 import { createPromptTools } from './prompt-tools.ts';
@@ -65,7 +67,7 @@ export function createNewRunForm({
 }: NewRunFormOptions): NewRunForm {
   const parts = layout(context, { editProjects, openSettings });
   const { element, choice, promptInput } = parts;
-  const { startButton, queueButton, task, agent, also } = parts;
+  const { startButton, queueButton, task, agent, also, cloud } = parts;
   /** Bumped whenever the form is filled in or cleared. */
   let sequence = 0;
   /** Projects changed while the user was in the form: redraw on leaving. */
@@ -75,6 +77,7 @@ export function createNewRunForm({
   function render(): void {
     choice.render();
     agent.rename();
+    parts.askCloud();
     renderState();
   }
 
@@ -87,16 +90,11 @@ export function createNewRunForm({
     startButton.disabled = !context.connected || !choice.any;
     queueButton.disabled = startButton.disabled;
     showPairButtons(parts);
+    showCloudFields(parts);
     parts.prompts.render();
   }
   also.onChange(renderButtons);
-
-  choice.onChange(() => {
-    // A run in another project would not show with the task.
-    if (task.value && task.value.projectId !== choice.projectId)
-      task.set(undefined);
-    parts.prompts.render();
-  });
+  cloud.onChange(renderButtons);
   element.addEventListener('focusout', (event) => {
     if (!renderLater || element.contains(event.relatedTarget as Node | null))
       return;
@@ -108,9 +106,11 @@ export function createNewRunForm({
     const prompt = promptInput.value.trim();
     const { projectId } = choice;
     const forTask = task.value;
+    const where = cloud.where;
     // Ctrl+Enter with a second agent queues both: they never start at once.
-    const queue = asked || also.agent !== undefined;
+    const queue = where === 'computer' && (asked || also.agent !== undefined);
     if (!prompt || !projectId || starting || !context.connected) return;
+    if (where === 'cloud' && !(await cloud.allowed(projectId))) return;
     // A description arriving now must not refill the form being sent.
     sequence += 1;
     starting = true;
@@ -119,7 +119,7 @@ export function createNewRunForm({
     try {
       const run = await context.api.call(
         'runs.start',
-        startParams(parts, { projectId, prompt, queue }),
+        startParams(parts, { projectId, prompt, queue, where }),
       );
       // Clear only what was sent; the user may have changed it meanwhile.
       if (promptInput.value.trim() === prompt) {
@@ -145,6 +145,7 @@ export function createNewRunForm({
       if (draft.prompt) promptInput.value = draft.prompt;
       choice.pick(draft.projectId);
       agent.rename();
+      parts.askCloud();
       renderState();
       void draft.fullPrompt?.then(
         (full) => {
@@ -188,6 +189,7 @@ export function createNewRunForm({
     cancel() {
       agent.cancel();
       also.cancel();
+      cloud.cancel();
     },
   };
 }
@@ -199,9 +201,19 @@ function startParams(
     projectId,
     prompt,
     queue,
-  }: { projectId: string; prompt: string; queue: boolean },
+    where,
+  }: { projectId: string; prompt: string; queue: boolean; where: RunWhere },
 ): RpcInput<'runs.start'> {
   const { folder } = choice;
+  if (where === 'cloud')
+    return {
+      projectId,
+      prompt,
+      harness: 'claude',
+      where,
+      ...(folder === undefined ? {} : { folder }),
+      ...(task.value ? { taskId: task.value.id } : {}),
+    };
   const second = also.agent;
   return {
     projectId,
@@ -224,8 +236,42 @@ function showPairButtons({
 }: Pick<ReturnType<typeof layout>, 'also' | 'startButton' | 'queueButton'>) {
   const paired = also.agent !== undefined;
   startButton.hidden = paired;
+  startButton.textContent = 'Start';
+  queueButton.hidden = false;
   queueButton.textContent = paired ? 'Add both to queue' : 'Add to queue';
   queueButton.classList.toggle('primary', paired);
+}
+
+/**
+ * A cloud run starts at once on Claude Code, which picks its model and
+ * permissions on claude.ai: those fields, the second agent and the queue
+ * step aside.
+ */
+function showCloudFields({
+  cloud,
+  queueButton,
+  startButton,
+  also,
+  agentModel,
+  permissions,
+  queueHint,
+}: Pick<
+  ReturnType<typeof layout>,
+  | 'cloud'
+  | 'queueButton'
+  | 'startButton'
+  | 'also'
+  | 'agentModel'
+  | 'permissions'
+  | 'queueHint'
+>): void {
+  const inCloud = cloud.where === 'cloud';
+  for (const part of [also.element, agentModel, permissions, queueHint])
+    part.hidden = inCloud;
+  if (!inCloud) return;
+  queueButton.hidden = true;
+  startButton.hidden = false;
+  startButton.textContent = 'Start in the cloud';
 }
 
 /** Starts on Start or Ctrl+Enter in the prompt; queues on Add to queue. */
@@ -267,6 +313,11 @@ function layout(
   });
   choice.onChange(() => agent.rename());
   const also = createAlsoChoice(context);
+  const cloud = createCloudChoice(context);
+  const askCloud = () =>
+    cloud.update(agent.harness, choice.projectId, choice.folder);
+  agent.onChange(askCloud);
+  choice.onChange(askCloud);
   const promptInput = el('textarea', {
     className: 'field new-run-prompt',
     rows: 6,
@@ -298,6 +349,25 @@ function layout(
     }),
   );
   const task = createFormTask();
+  choice.onChange(() => {
+    // A run in another project would not show with the task.
+    if (task.value && task.value.projectId !== choice.projectId)
+      task.set(undefined);
+    prompts.render();
+  });
+  const agentModel = field('Model', agent.modelSelect);
+  const permissions = field('Permissions', modeSelect);
+  const queueHint = el(
+    'p',
+    { className: 'hint new-run-queue-hint' },
+    'A queued run waits its turn, then works on a new Git branch in its own copy of the folder, so you can review its changes later. ',
+    el('button', {
+      type: 'button',
+      className: 'new-run-link',
+      textContent: 'How many run at a time',
+      onclick: () => links.openSettings('agents'),
+    }),
+  );
   const prompts = createPromptTools(
     context,
     promptInput,
@@ -315,23 +385,15 @@ function layout(
       'div',
       { className: 'new-run-agent' },
       field('Agent', agent.harnessSelect),
-      field('Model', agent.modelSelect),
+      agentModel,
     ),
+    cloud.element,
     also.element,
-    field('Permissions', modeSelect),
+    permissions,
     prompts.field,
     el('div', { className: 'new-run-actions' }, queueButton, startButton),
-    el(
-      'p',
-      { className: 'hint new-run-queue-hint' },
-      'A queued run waits its turn, then works on a new Git branch in its own copy of the folder, so you can review its changes later. ',
-      el('button', {
-        type: 'button',
-        className: 'new-run-link',
-        textContent: 'How many run at a time',
-        onclick: () => links.openSettings('agents'),
-      }),
-    ),
+    queueHint,
+    cloud.dialog,
   );
   return {
     element,
@@ -344,6 +406,11 @@ function layout(
     task,
     agent,
     also,
+    cloud,
+    askCloud,
+    agentModel,
+    permissions,
+    queueHint,
     prompts,
   };
 }

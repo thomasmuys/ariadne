@@ -162,6 +162,8 @@ export const RENDERER_METHODS = [
   'runs.attention',
   'runs.get',
   'runs.models',
+  'runs.cloudReadiness',
+  'runs.pushForCloud',
   'runs.start',
   'runs.reply',
   'runs.stop',

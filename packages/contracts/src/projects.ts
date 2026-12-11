@@ -61,6 +61,12 @@ export const Project = z.object({
    * this identity's connections. Null for the default identity.
    */
   identityId: IdentityId.nullable(),
+  /**
+   * Whether its runs may go to the cloud: the user has read what leaves the
+   * computer then (the prompt, the GitHub repository and the run's
+   * conversation go to Anthropic) and agreed, for this project.
+   */
+  cloudRuns: z.boolean(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -99,6 +105,7 @@ export const ProjectMethods = {
       pinned: z.boolean().optional(),
       ai: AiChoice.nullable().optional(),
       identityId: IdentityId.nullable().optional(),
+      cloudRuns: z.boolean().optional(),
     }),
     result: Project,
   },

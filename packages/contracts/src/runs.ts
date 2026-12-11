@@ -118,6 +118,8 @@ export const RunPrompt = z
  * - `failed`: it stopped on an error, such as not being signed in.
  * - `stopped`: the user stopped it.
  * - `interrupted`: the host stopped while it worked. A reply resumes it.
+ * - `cloud`: handed to a cloud session, which works on without this
+ *   computer. Its link opens it on claude.ai; a reply is sent to it there.
  */
 export const RunStatus = z.enum([
   'queued',
@@ -127,6 +129,7 @@ export const RunStatus = z.enum([
   'failed',
   'stopped',
   'interrupted',
+  'cloud',
 ]);
 export type RunStatus = z.infer<typeof RunStatus>;
 
@@ -157,6 +160,34 @@ export type RunReview = z.infer<typeof RunReview>;
 /** Most queued runs that work at the same time. */
 export const MAX_RUN_QUEUE_LIMIT = 5;
 export const RunQueueLimit = z.number().int().min(1).max(MAX_RUN_QUEUE_LIMIT);
+
+/**
+ * Where a run's agent works: on this computer, or in a cloud session that
+ * keeps going with the computer off (Claude Code only, for a folder whose
+ * repository is on GitHub).
+ */
+export const RunWhere = z.enum(['computer', 'cloud']);
+export type RunWhere = z.infer<typeof RunWhere>;
+
+/**
+ * Whether a folder can send a run to the cloud, and what the cloud will
+ * start from:
+ * - `ready`: its repository is on GitHub. `branch` is the branch checked
+ *   out (null when HEAD is detached); `unpushed` counts its commits that are
+ *   not on GitHub as far as Git last heard, and is null when the branch was
+ *   never pushed. The cloud clones GitHub's copy, so those are left out.
+ * - `unavailable`: it can't, and `reason` says why in words for the user.
+ */
+export const CloudReadiness = z.discriminatedUnion('state', [
+  z.object({
+    state: z.literal('ready'),
+    repository: z.string(),
+    branch: z.string().nullable(),
+    unpushed: z.number().int().nonnegative().nullable(),
+  }),
+  z.object({ state: z.literal('unavailable'), reason: z.string() }),
+]);
+export type CloudReadiness = z.infer<typeof CloudReadiness>;
 
 /** A tool call waiting for the user's yes or no. */
 export const RunPermissionRequest = z.object({
@@ -202,6 +233,9 @@ export const AgentRun = z.object({
   /** Null for the harness's own default model. */
   model: ModelId.nullable(),
   permissionMode: RunPermissionMode,
+  where: RunWhere,
+  /** A cloud run's session on claude.ai, once it has one. */
+  cloudUrl: z.string().nullable(),
   status: RunStatus,
   /** The agent's session (Codex's thread), set once it has started. Replies resume it. */
   sessionId: z.string().nullable(),
@@ -406,6 +440,12 @@ export const RunMethods = {
        */
       queue: z.boolean().default(false),
       /**
+       * Where it works. `cloud` takes Claude Code, starts at once (not with
+       * `queue` or `alsoRun`), and needs the project's leave to send its
+       * work to the cloud (`Project.cloudRuns`).
+       */
+      where: RunWhere.default('computer'),
+      /**
        * Queues the same prompt for a second agent too, on a branch of its
        * own, as a pair to compare. Only with `queue`. Answers with the
        * first run; the second arrives as `runs.changed`.
@@ -422,6 +462,22 @@ export const RunMethods = {
    * interrupted one resumes its session with it. A queued run that waits for
    * review is sent back: it goes through the queue again with the reply.
    */
+  /**
+   * Whether a run in this folder of the project can go to the cloud, and
+   * what it would start from. `folder` may be left out as for `runs.start`.
+   */
+  'runs.cloudReadiness': {
+    params: z.object({ projectId: ProjectId, folder: FolderPath.optional() }),
+    result: CloudReadiness,
+  },
+  /**
+   * Pushes the folder's branch to GitHub as the project's identity, so a
+   * cloud run starts from it. Answers with the folder's readiness after.
+   */
+  'runs.pushForCloud': {
+    params: z.object({ projectId: ProjectId, folder: FolderPath.optional() }),
+    result: CloudReadiness,
+  },
   'runs.reply': {
     params: z.object({ id: RunId, text: RunPrompt }),
     result: AgentRun,

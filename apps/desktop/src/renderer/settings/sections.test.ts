@@ -51,7 +51,11 @@ describe('Agents', () => {
   it('loads the queue limit when shown, and asks nothing while offline', async () => {
     const online = { value: false };
     const call = vi.fn((method: string) =>
-      Promise.resolve(method === 'runs.queueLimit' ? { limit: 2 } : {}),
+      Promise.resolve(
+        method === 'runs.queueLimit'
+          ? { limit: 2 }
+          : [{ id: 'p1', name: 'Game', cloudRuns: true }],
+      ),
     );
     const t = mount(agentsSection, call, online);
     const select = t.root.querySelector<Picker>('#queue-limit')!;
@@ -63,8 +67,23 @@ describe('Agents', () => {
     await flush();
     expect(select.value).toBe('2');
     expect(select.disabled).toBe(false);
+    const cloud = t.root.querySelector<HTMLInputElement>(
+      '.cloud-runs-list input',
+    )!;
+    expect(cloud.checked).toBe(true);
+    expect(cloud.closest('label')!.textContent).toContain('Game');
+    cloud.checked = false;
+    cloud.dispatchEvent(new Event('change'));
+    expect(call).toHaveBeenCalledWith('projects.update', {
+      id: 'p1',
+      cloudRuns: false,
+    });
     t.part.setConnected?.(false);
     expect(select.disabled).toBe(true);
+    expect(
+      t.root.querySelector<HTMLInputElement>('.cloud-runs-list input')!
+        .disabled,
+    ).toBe(true);
   });
 });
 

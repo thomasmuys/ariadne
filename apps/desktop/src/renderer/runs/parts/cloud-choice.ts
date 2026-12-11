@@ -1,0 +1,242 @@
+import {
+  RunWhere,
+  type CloudReadiness,
+  type Project,
+  type RunHarness,
+} from '@ariadne/contracts';
+import { button, el } from '../../dom.ts';
+import { errorText } from '../../error-text.ts';
+import { modalDialog, setOthersInert } from '../../modal.ts';
+import { createPicker } from '../../picker/picker.ts';
+import { cloudHint } from '../state/cloud-text.ts';
+import type { RunsContext } from './context.ts';
+import { field } from './project-choice.ts';
+
+export interface CloudChoice {
+  /** The Where field and its hint. */
+  readonly element: HTMLElement;
+  /** The asking dialog, kept beside the form. */
+  readonly dialog: HTMLElement;
+  /** Where the run works: `cloud` only when it is offered and picked. */
+  readonly where: RunWhere;
+  /**
+   * Asks the folder again whether it can go to the cloud, for this agent,
+   * project and folder. The choice shows for Claude Code only.
+   */
+  update(harness: RunHarness, projectId: string, folder?: string): void;
+  /**
+   * Whether the project may send this run to the cloud: asks once, the
+   * first time, with what leaves the computer, and keeps a yes on the
+   * project. False when the user said no.
+   */
+  allowed(projectId: string): Promise<boolean>;
+  onChange(listener: () => void): void;
+  /** Drops answers on their way and closes the dialog. */
+  cancel(): void;
+}
+
+type CloudContext = Pick<RunsContext, 'api' | 'onError' | 'connected'>;
+
+/** Where: this computer, or the cloud for a GitHub repository. */
+export function createCloudChoice(context: CloudContext): CloudChoice {
+  const select = createPicker({
+    className: 'field new-run-where',
+    choices: [
+      { value: 'computer', text: 'This computer' },
+      { value: 'cloud', text: 'The cloud' },
+    ],
+    value: 'computer',
+  });
+  const whereField = field('Where', select);
+  const hint = el('p', { className: 'hint new-run-where-hint' });
+  const pushButton = button('Push first', () => void push(), {
+    className: 'new-run-link',
+  });
+  const element = el(
+    'div',
+    { className: 'new-run-where-field' },
+    whereField,
+    hint,
+  );
+  const ask = createLeaveDialog();
+  const listeners = new Set<() => void>();
+  /** Bumped by each ask, so only the latest answer shows. */
+  let sequence = 0;
+  let readiness: CloudReadiness | undefined;
+  let asked: { projectId: string; folder?: string | undefined } | undefined;
+  let offered = false;
+
+  const where = (): RunWhere =>
+    offered && readiness?.state === 'ready'
+      ? RunWhere.parse(select.value || 'computer')
+      : 'computer';
+
+  function show(): void {
+    whereField.hidden = !offered || readiness?.state !== 'ready';
+    const { text, push } = offered
+      ? cloudHint(readiness, where())
+      : { text: '', push: false };
+    hint.hidden = text === '';
+    hint.replaceChildren(text, ...(push ? [' ', pushButton] : []));
+    for (const listener of listeners) listener();
+  }
+
+  function load(): void {
+    const mine = ++sequence;
+    readiness = undefined;
+    show();
+    if (!offered || !asked || !context.connected) return;
+    context.api
+      .call('runs.cloudReadiness', asked)
+      .then((answer) => {
+        if (mine !== sequence) return;
+        readiness = answer;
+        show();
+      })
+      .catch((error: unknown) => {
+        if (mine !== sequence) return;
+        readiness = { state: 'unavailable', reason: errorText(error) };
+        show();
+      });
+  }
+
+  async function push(): Promise<void> {
+    if (!asked || pushButton.disabled) return;
+    const mine = ++sequence;
+    pushButton.disabled = true;
+    pushButton.textContent = 'Pushing…';
+    try {
+      const answer = await context.api.call('runs.pushForCloud', asked);
+      if (mine === sequence) readiness = answer;
+    } catch (error) {
+      context.onError(error);
+    } finally {
+      pushButton.disabled = false;
+      pushButton.textContent = 'Push first';
+      if (mine === sequence) show();
+    }
+  }
+
+  select.addEventListener('change', show);
+
+  return {
+    element,
+    dialog: ask.element,
+    get where() {
+      return where();
+    },
+    update(harness, projectId, folder) {
+      offered = harness === 'claude' && projectId !== '';
+      asked = { projectId, ...(folder === undefined ? {} : { folder }) };
+      load();
+    },
+    async allowed(projectId) {
+      // Asked of the host: a window never hears of its own changes, so its
+      // list may predate a yes given here or a change in Settings.
+      const project = (await context.api.call('projects.list')).find(
+        (p) => p.id === projectId,
+      );
+      if (!project) return false;
+      if (project.cloudRuns) return true;
+      if (!(await ask.open(project))) return false;
+      await context.api.call('projects.update', {
+        id: projectId,
+        cloudRuns: true,
+      });
+      return true;
+    },
+    onChange(listener) {
+      listeners.add(listener);
+    },
+    cancel() {
+      sequence += 1;
+      ask.close(false);
+    },
+  };
+}
+
+/**
+ * Asks once per project, before its first cloud run, whether to send its
+ * work to Anthropic, saying what goes and what stays. Yes is stored on the
+ * project, where Settings › Agents can change it.
+ */
+function createLeaveDialog() {
+  const title = el('h2', {
+    className: 'dialog-title',
+    id: 'cloud-leave-title',
+    textContent: 'Send runs to the cloud?',
+  });
+  const name = el('strong');
+  let settle: ((yes: boolean) => void) | undefined;
+  let opener: Element | null = null;
+  const yes = button('Send to the cloud', () => close(true), {
+    className: 'primary',
+  });
+  const element = modalDialog(
+    title.id,
+    title,
+    el(
+      'p',
+      {},
+      'A cloud run works in a Claude Code session on claude.ai, so it keeps going with this computer off. For ',
+      name,
+      ', these go to Anthropic and are kept there:',
+    ),
+    el(
+      'ul',
+      { className: 'cloud-leave-list' },
+      el('li', { textContent: 'the prompt you write,' }),
+      el('li', {
+        textContent:
+          'the project’s repository on GitHub, at the branch you are on,',
+      }),
+      el('li', { textContent: 'the run’s conversation and its changes.' }),
+    ),
+    el('p', {
+      textContent:
+        'Your pages, tasks, mail and the rest of the workspace stay on this computer. You can change this later in Settings › Agents.',
+    }),
+    el(
+      'div',
+      { className: 'dialog-actions' },
+      button('Not now', () => close(false)),
+      yes,
+    ),
+  );
+
+  function close(answer: boolean): void {
+    const done = settle;
+    settle = undefined;
+    if (!done) return;
+    element.hidden = true;
+    setOthersInert(element, false);
+    if (opener instanceof HTMLElement) opener.focus();
+    done(answer);
+  }
+
+  element.addEventListener('click', (event) => {
+    if (event.target === element) close(false);
+  });
+  element.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    close(false);
+  });
+
+  return {
+    element,
+    open(project: Project): Promise<boolean> {
+      close(false);
+      name.textContent = project.name;
+      opener = document.activeElement;
+      element.hidden = false;
+      setOthersInert(element, true);
+      yes.focus();
+      return new Promise<boolean>((resolve) => {
+        settle = resolve;
+      });
+    },
+    close,
+  };
+}

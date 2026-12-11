@@ -57,6 +57,11 @@ export interface HarnessSink {
   error(text: string): void;
   /** The run cannot go on (not installed, signed in with an API key). */
   fail(text: string): void;
+  /**
+   * The run went to a cloud session, which `url` opens: once the program
+   * exits, the run works on in the cloud instead of being done.
+   */
+  handedOff(url: string): void;
 }
 
 /** The agent program working on one run. */

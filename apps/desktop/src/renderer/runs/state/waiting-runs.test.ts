@@ -20,6 +20,8 @@ function makeRun(id: string, second: number, asks: string[] = []): AgentRun {
     identity: null,
     git: null,
     permissionMode: 'ask',
+    where: 'computer',
+    cloudUrl: null,
     status: asks.length > 0 ? 'waiting' : 'running',
     sessionId: null,
     error: null,

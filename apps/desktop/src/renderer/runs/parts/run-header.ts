@@ -5,6 +5,7 @@ import {
   identityLine,
   needsSignIn,
   runBadge,
+  whereLine,
 } from '../state/run-text.ts';
 import type { RunsContext } from './context.ts';
 import { connectionSettings, statusOf } from '../../connection-checks.ts';
@@ -29,6 +30,8 @@ interface RunHeaderOptions {
     ((id: string) => { key: string; title: string } | undefined) | undefined;
   /** Opens Settings at `target`, such as a connection's row. */
   openSettings?: ((target: string) => void) | undefined;
+  /** Opens a web address, such as a cloud run's session. */
+  openUrl?: ((url: string) => void) | undefined;
   /** The run the host sent back once stopped. */
   runChanged(run: AgentRun): void;
 }
@@ -39,6 +42,7 @@ export function createRunHeader({
   openTask,
   taskOf,
   openSettings,
+  openUrl,
   runChanged,
 }: RunHeaderOptions): RunHeader {
   const title = el('h2', { className: 'run-title' });
@@ -58,6 +62,12 @@ export function createRunHeader({
     className: 'small',
   });
   signIn.hidden = true;
+  // A cloud run's session on claude.ai, to watch or steer from any device.
+  let cloudUrl = '';
+  const openCloud = button('Open in Claude', () => openUrl?.(cloudUrl), {
+    className: 'small run-open-cloud',
+  });
+  openCloud.hidden = true;
   // The task the run is for, opening it in the task view.
   const task = el('button', { type: 'button', className: 'run-task' });
   task.hidden = true;
@@ -92,20 +102,30 @@ export function createRunHeader({
       git,
       task,
       signIn,
+      openCloud,
     ),
     status,
     stop,
   );
 
+  /** The task the run is for, named when the window knows it. */
+  function showTask(run: AgentRun): void {
+    task.hidden = !run.taskId || !openTask;
+    if (!run.taskId) return;
+    const known = taskOf?.(run.taskId);
+    task.dataset['taskId'] = run.taskId;
+    task.textContent = known
+      ? `For task ${known.key}: ${known.title || 'Untitled'}`
+      : 'Open its task';
+  }
+
   return {
     element,
     render(run) {
       title.textContent = run.title;
-      folder.textContent = [
-        agentLabel(run),
-        run.folder,
-        ...(run.branch ? [`branch ${run.branch}`] : []),
-      ].join(' · ');
+      folder.textContent = whereLine(run);
+      cloudUrl = run.cloudUrl ?? '';
+      openCloud.hidden = cloudUrl === '' || !openUrl;
       const who = identityLine(run, statusOf(run.connection)?.account);
       identity.hidden = !who || !hasIdentities();
       identity.textContent = who ?? '';
@@ -118,14 +138,7 @@ export function createRunHeader({
         'aria-label',
         `Sign in to ${agentLabel({ connection: run.connection, model: null })}${run.identity ? ` for ${run.identity.name}` : ''}`,
       );
-      task.hidden = !run.taskId || !openTask;
-      if (run.taskId) {
-        const known = taskOf?.(run.taskId);
-        task.dataset['taskId'] = run.taskId;
-        task.textContent = known
-          ? `For task ${known.key}: ${known.title || 'Untitled'}`
-          : 'Open its task';
-      }
+      showTask(run);
       const badge = runBadge(run);
       status.textContent = badge.text;
       status.className = `run-status ${badge.className}`;

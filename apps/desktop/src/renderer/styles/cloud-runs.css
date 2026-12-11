@@ -1,0 +1,24 @@
+/* Cloud runs: Where on the run form, the notice, Settings › Agents. */
+
+/* A cloud run's form hides the second agent. */
+.new-run-agent[hidden] {
+  display: none;
+}
+
+.new-run-where-hint {
+  margin: -4px 0 12px;
+}
+
+.cloud-leave-list {
+  margin: 0 0 var(--space-2);
+  padding-left: 20px;
+}
+
+.cloud-runs-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

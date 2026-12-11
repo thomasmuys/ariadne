@@ -17,6 +17,8 @@ function run(fields: Partial<AgentRun>): AgentRun {
     identity: null,
     git: null,
     permissionMode: 'acceptEdits',
+    where: 'computer',
+    cloudUrl: null,
     status: 'done',
     sessionId: null,
     error: null,
