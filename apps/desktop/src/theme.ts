@@ -33,6 +33,13 @@ export function windowBackground(
   return colour;
 }
 
+/**
+ * The raised view's corner radius in px; theme.css's `--radius-lg`. A web
+ * tab's page is drawn over the window, so its view takes the same corners
+ * where it meets the view's.
+ */
+export const PANEL_RADIUS = 10;
+
 /** The slim title bar's height in px; theme.css's `--title-bar-height`. */
 export const TITLE_BAR_HEIGHT = 36;
 

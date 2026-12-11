@@ -90,6 +90,8 @@ describe.each(themes)('%s', (_name, input) => {
       expect(contrastRatio(role('text-2'), hovered)).toBeGreaterThanOrEqual(
         4.5,
       );
+      // A key shown on the current row.
+      expect(ratio('text-2', 'selected')).toBeGreaterThanOrEqual(4.5);
       expect(ratio('text', 'selected')).toBeGreaterThanOrEqual(7);
     });
 

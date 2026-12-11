@@ -35,8 +35,11 @@ export interface MainViewSpec {
   /** The sidebar row's text and tooltip. */
   label: string;
   title: string;
-  /** The icon before the row's text. */
-  icon: IconName;
+  /**
+   * The icon before the sidebar row's text. Left out by a view that opens
+   * from a button of its own (`MainViewHooks.row`) and has no row.
+   */
+  icon?: IconName;
   /** The row's keyboard shortcut, shown at its end, such as `Ctrl J`. */
   shortcut?: string;
   /** The id of the sidebar row this one follows; the end when left out. */
@@ -210,7 +213,8 @@ export function createMainViews(options: MainViewsOptions): MainViews {
       className: 'nav-row',
       title: navRowTitle(spec.title, spec.shortcut),
     });
-    fillNavRow(row, spec.icon, spec.label, spec.shortcut);
+    if (spec.icon) fillNavRow(row, spec.icon, spec.label, spec.shortcut);
+    else row.textContent = spec.label;
     const before = spec.before && nav.querySelector(`#${spec.before}`);
     const after = spec.after && nav.querySelector(`#${spec.after}`);
     if (before) before.before(row);

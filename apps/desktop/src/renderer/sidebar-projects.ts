@@ -11,7 +11,6 @@ import type { Command } from './commands/registry.ts';
 import { $, PROJECT_KEY, type Shell } from './shell.ts';
 import type { TasksView } from './tasks-view.ts';
 import { setIcon } from './icons.ts';
-import { fillNavRow } from './nav-row.ts';
 import { createPicker } from './picker/picker.ts';
 import { movedProjects } from './rail/rail-moves.ts';
 import { createProjectRail } from './rail/project-rail.ts';
@@ -140,7 +139,6 @@ export function createSidebarProjects(
   const projectsButton = $<HTMLButtonElement>('#open-projects');
   setIcon(projectsButton, 'plus', 'Create or edit projects');
   const homeButton = $<HTMLButtonElement>('#open-project-home');
-  fillNavRow(homeButton, 'home', 'Project home');
   const pageProjectNote = $('#page-project-note');
   const pageProject = createPicker({ className: 'field small' });
   pageProject.id = 'page-project';

@@ -559,7 +559,7 @@ textarea.doc-title:focus-visible {
    sheets on the chrome, `--panel-gap` from the window's right and bottom
    edges and from each other. Their own scroll stays inside the corners. */
 body > main,
-.side-panel {
+body > .side-panel {
   margin: 0 var(--panel-gap) var(--panel-gap) 0;
   border-radius: var(--radius-lg);
   background: var(--panel);
@@ -567,13 +567,20 @@ body > main,
 }
 
 /* Side panels: a column on the right with a header row and its own scroll.
-   Narrow windows lay them over the view. */
+   Narrow windows lay the window's own panels over the view. One inside a
+   view (the browser's clip panel) keeps a border on its left instead. */
 .side-panel {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  border-left: 1px solid var(--border);
+  background: var(--canvas);
+}
+
+body > .side-panel {
+  border-left: 0;
 }
 
 .side-panel[hidden] {
@@ -630,7 +637,7 @@ button.panel-close {
     grid-template-columns: var(--app-rail) var(--sidebar-column) minmax(0, 1fr);
   }
 
-  .side-panel {
+  body > .side-panel {
     position: fixed;
     inset: var(--title-bar-height) 0 0 auto;
     z-index: 30;

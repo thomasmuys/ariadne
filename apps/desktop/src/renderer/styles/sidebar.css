@@ -310,7 +310,7 @@ button.nav-row[hidden] {
 }
 
 .shortcut:hover .shortcut-open,
-.shortcut-open[aria-current='true'] {
+.shortcut-open[aria-current] {
   color: var(--text);
 }
 
@@ -326,7 +326,7 @@ button.nav-row[hidden] {
   text-align: left;
 }
 
-.shortcut-open[aria-current='true'] {
+.shortcut-open[aria-current] {
   font-weight: 600;
 }
 

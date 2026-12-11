@@ -7,6 +7,7 @@ describe('drawNavRows', () => {
     document.body.innerHTML = `
       <nav>
         <button id="open-search" class="nav-row"><span>Search</span><kbd>Ctrl K</kbd></button>
+        <button id="open-today" class="nav-row"><span>Today</span><kbd>Ctrl D</kbd><span class="nav-badge">3</span></button>
         <button id="open-tasks" class="nav-row">
           Tasks
         </button>
@@ -20,6 +21,14 @@ describe('drawNavRows', () => {
     );
     expect(search.querySelector('.nav-label')?.textContent).toBe('Search');
     expect(search.querySelector('kbd')?.textContent).toBe('Ctrl K');
+    // A count another module put in the row first stays, after the key.
+    const today = document.querySelector('#open-today')!;
+    expect(
+      [...today.children].map(
+        (child) => child.getAttribute('class') ?? child.tagName,
+      ),
+    ).toEqual(['icon-glyph', 'nav-label', 'KBD', 'nav-badge']);
+    expect(today.querySelector('.nav-label')?.textContent).toBe('Today');
     const tasks = document.querySelector('#open-tasks')!;
     expect(tasks.querySelector('.icon-glyph')?.getAttribute('data-icon')).toBe(
       'tasks',
