@@ -6,9 +6,9 @@ import type {
 
 /**
  * The notice bar, which floats over the bottom of the view while the sidebar
- * is hidden, and a tip card: the page stops above them instead of hiding them.
+ * is hidden: the page stops above it instead of hiding it.
  */
-const FLOATING = '#notice, .tip-card';
+const FLOATING = '#notice';
 /** Space left between the page and a notice over it: `--space-3`, as the notice sits from the window's edge. */
 const FLOATING_GAP = 12;
 

@@ -13,9 +13,11 @@ This guide, built into the app. It matches the version you run and works offline
 
 ## Tips
 
-Ariadne shows a tip only after you do something it could make quicker. For example, after you open pages from the sidebar a few times, a small card in the bottom right corner suggests Ctrl+K. Each tip shows once, and a tip about something you already use never shows.
+Ariadne shows a tip only after you do something it could make quicker. For example, after you open pages from the sidebar a few times, a small card at the bottom of the sidebar suggests Ctrl+K. Each tip shows once you put it away, and a tip about something you already use never shows.
 
-- On the card, **Learn more** opens the matching page of [Help](#help), and **Got it** puts the tip away. If you do what it suggests while it shows, it says so and goes away by itself.
+- A tip shows only where it applies: a tip about writing pages shows on a page, a tip about Mail in Mail. If you go somewhere else before you put it away, it goes too and comes back the next time you are there. Tips about keys that work everywhere, such as Ctrl+K, show in any view.
+- The card sits at the bottom of the sidebar, so it never covers what you are working on. While the sidebar is hidden, tips wait.
+- On the card, **Learn more** opens the matching page of [Help](#help), and **Got it** puts the tip away. Press Tab to reach these buttons, and Escape on them to put the tip away. If you do what it suggests while it shows, it says so and goes away by itself.
 - **Show tips** sets how often: **When they help, at most one a day**, **Less often, at most one a week**, or **Never**.
 - **All tips** lists every tip with where it stands: **Not shown yet**, **Shown** or **You use this**. **Learn more** opens its page of Help.
 - **Show tips again** lets tips you have seen show once more, one at a time.

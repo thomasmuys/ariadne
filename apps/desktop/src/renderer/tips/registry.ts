@@ -19,6 +19,12 @@ export interface Tip {
   text: string;
   /** Where Help says more: a guide page and a heading on it. */
   guide: { page: string; anchor?: string };
+  /**
+   * The views the tip is about, by the main area's `data-view` (`page` for
+   * a page), or `anywhere` for a key that works everywhere. It shows only
+   * there, and goes when the user leaves.
+   */
+  where: readonly string[] | 'anywhere';
 }
 
 /** Every tip, in the order they are offered when several could show. */
@@ -29,6 +35,7 @@ export const TIPS: readonly Tip[] = [
     learnedBy: 'key:search',
     text: 'Press {key:k} and type a few letters to open any page, task or command.',
     guide: { page: 'use/search' },
+    where: 'anywhere',
   },
   {
     id: 'review-comments',
@@ -36,6 +43,7 @@ export const TIPS: readonly Tip[] = [
     learnedBy: 'run-line-commented',
     text: 'Press a line number in a run’s changes to comment on that line. Send review sends all your comments at once.',
     guide: { page: 'use/agent-runs', anchor: 'comment-on-the-changes' },
+    where: ['runs'],
   },
   {
     id: 'slash-menu',
@@ -43,6 +51,7 @@ export const TIPS: readonly Tip[] = [
     learnedBy: 'slash-menu-used',
     text: 'Type / in a page for headings, lists, tables, callouts and more.',
     guide: { page: 'use/pages', anchor: 'write' },
+    where: ['page'],
   },
   {
     id: 'today-key',
@@ -50,6 +59,7 @@ export const TIPS: readonly Tip[] = [
     learnedBy: 'key:today.open',
     text: "Press {key:d} to open today's note from anywhere.",
     guide: { page: 'use/home' },
+    where: 'anywhere',
   },
   {
     id: 'assistant-key',
@@ -57,6 +67,7 @@ export const TIPS: readonly Tip[] = [
     learnedBy: 'key:assistant.toggle',
     text: 'Press {key:j} to open the assistant beside the page you are on.',
     guide: { page: 'use/assistant' },
+    where: ['page'],
   },
   {
     id: 'page-links',
@@ -64,6 +75,7 @@ export const TIPS: readonly Tip[] = [
     learnedBy: 'page-link-added',
     text: 'Type [[ and part of a title to link another page, or /task to mention a task.',
     guide: { page: 'use/pages', anchor: 'link-pages-tasks-and-conversations' },
+    where: ['page'],
   },
   {
     id: 'move-pages',
@@ -71,6 +83,7 @@ export const TIPS: readonly Tip[] = [
     learnedBy: 'page-moved',
     text: 'Drag pages in the sidebar to reorder or nest them. Alt+arrow keys work too.',
     guide: { page: 'use/pages', anchor: 'create-and-organise-pages' },
+    where: ['page'],
   },
   {
     id: 'calendar-keys',
@@ -78,6 +91,7 @@ export const TIPS: readonly Tip[] = [
     learnedBy: 'calendar-key-used',
     text: 'In the calendar, press ← and → to turn it, T for today, and D, W or M for a day, a week or a month.',
     guide: { page: 'use/calendar', anchor: 'move-around' },
+    where: ['calendar'],
   },
   {
     id: 'mail-keys',
@@ -85,6 +99,7 @@ export const TIPS: readonly Tip[] = [
     learnedBy: 'mail-key-used',
     text: 'In Mail, press E to archive, Delete to delete and U to mark a message unread.',
     guide: { page: 'use/mail', anchor: 'archive-delete-and-mark-unread' },
+    where: ['mail'],
   },
   {
     id: 'mail-reply-keys',
@@ -92,6 +107,7 @@ export const TIPS: readonly Tip[] = [
     learnedBy: 'mail-reply-key-used',
     text: 'In Mail, press R to reply, A to reply all and F to forward.',
     guide: { page: 'use/mail', anchor: 'reply-reply-all-and-forward' },
+    where: ['mail'],
   },
   {
     id: 'change-many-tasks',
@@ -99,6 +115,7 @@ export const TIPS: readonly Tip[] = [
     learnedBy: 'tasks-selected',
     text: 'Select several tasks with Shift-click or {key:a} and change them all at once from the bar.',
     guide: { page: 'use/tasks', anchor: 'change-several-tasks-at-once' },
+    where: ['tasks'],
   },
   {
     id: 'format-keys',
@@ -106,6 +123,7 @@ export const TIPS: readonly Tip[] = [
     learnedBy: 'format-key-used',
     text: 'Press {key:b} for bold or {key:i} for italic without the toolbar. Each button shows its key when you point at it.',
     guide: { page: 'use/pages', anchor: 'format-text' },
+    where: ['page'],
   },
   {
     id: 'search-filter-words',
@@ -113,6 +131,7 @@ export const TIPS: readonly Tip[] = [
     learnedBy: 'search-filter-typed',
     text: 'Type page:, task: or mail: in the search box to narrow it without the mouse, or #project and after:monday.',
     guide: { page: 'use/search', anchor: 'narrow-a-search' },
+    where: 'anywhere',
   },
   {
     id: 'ask-ai-key',
@@ -120,6 +139,7 @@ export const TIPS: readonly Tip[] = [
     learnedBy: 'ask-ai-key-used',
     text: 'Select text and press Shift with {key:j} to ask AI to rewrite it, without the toolbar.',
     guide: { page: 'use/pages', anchor: 'rewrite-with-ask-ai' },
+    where: ['page'],
   },
   {
     id: 'shortcut-sheet',
@@ -127,6 +147,7 @@ export const TIPS: readonly Tip[] = [
     learnedBy: 'key:shortcuts.show',
     text: 'Press {key:/} to see every keyboard shortcut.',
     guide: { page: 'reference/shortcuts' },
+    where: 'anywhere',
   },
 ];
 

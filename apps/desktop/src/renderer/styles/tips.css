@@ -1,21 +1,20 @@
 /*
- * Tips (tips/): the quiet hint card in the window's corner, and the list in
- * Settings > Tips.
+ * Tips (tips/): the quiet hint card at the foot of the sidebar, and the list
+ * in Settings > Tips.
  */
+
+/* In the sidebar's flow, above notices: the page list scrolls in less room,
+   and nothing in a view is ever covered. */
 .tip-card {
-  position: fixed;
-  right: var(--space-4);
-  bottom: var(--space-4);
-  /* Under menus and popovers (20), which may open over it. */
-  z-index: 15;
-  width: min(340px, calc(100vw - 2 * var(--space-4)));
+  flex: none;
+  margin: var(--space-2);
   padding: var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: var(--elevation-2);
+  box-shadow: var(--elevation-1);
   color: var(--text);
-  font-size: var(--text-base);
+  font-size: var(--text-sm);
 }
 
 .tip-card[hidden],
@@ -39,6 +38,7 @@
 
 .tip-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-2);
   margin-top: var(--space-3);

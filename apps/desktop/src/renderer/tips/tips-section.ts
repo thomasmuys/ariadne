@@ -1,3 +1,4 @@
+import { currentView } from '../current-view.ts';
 import { button, el } from '../dom.ts';
 import { openHelp } from '../help/help-section.ts';
 import { overlayOpen } from '../modal.ts';
@@ -13,6 +14,12 @@ import {
   type TipStatus,
 } from './coach.ts';
 import { TIPS, tipText, type Tip } from './registry.ts';
+import {
+  cardPlaced,
+  focusAfterCard,
+  placeCard,
+  watchPlace,
+} from './placement.ts';
 import { createTipCard } from './tip-card.ts';
 import { startTipCoach } from './tip-coach.ts';
 import { createTipStore, type TipStore } from './tip-store.ts';
@@ -49,8 +56,8 @@ export const tipsSection: SettingsSection = {
   keywords: ['hints', 'help', 'learn'],
   mount(root) {
     const store = createTipStore();
-    const card = createTipCard();
-    document.body.append(card.element);
+    const card = createTipCard({ fallbackFocus: focusAfterCard });
+    placeCard(card.element);
     const list = el('ul', { className: 'tips-list' });
     const frequency = frequencyField(store);
     const again = button('Show tips again', () => {
@@ -84,10 +91,10 @@ export const tipsSection: SettingsSection = {
       card,
       key: keyName,
       learnMore,
-      blocked: () =>
-        overlayOpen() ||
-        // Web tabs draw over the window, so a tip there would be hidden.
-        document.querySelector('main')?.dataset.view === 'browser',
+      blocked: overlayOpen,
+      view: currentView,
+      placed: () => cardPlaced(card.element),
+      onPlaceChange: watchPlace,
       onChange: () => {
         if (visible) draw();
         // Another window may have changed it; not under a user choosing.

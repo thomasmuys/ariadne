@@ -66,15 +66,21 @@ export function recordAction(
   };
 }
 
+/** Whether `tip` is about `view`, the main area's `data-view` or `page`. */
+export function tipFits(tip: Tip, view: string): boolean {
+  return tip.where === 'anywhere' || tip.where.includes(view);
+}
+
 /**
- * The tip to show now, if any: the first one whose action happened often
- * enough, that the user hasn't learned or seen, and only if tips are on and
- * the last one showed long enough ago.
+ * The tip to show now in `view`, if any: the first one about that view
+ * whose action happened often enough, that the user hasn't learned or seen,
+ * and only if tips are on and the last one showed long enough ago.
  */
 export function tipToShow(
   state: TipState,
   tips: readonly Tip[],
   now: number,
+  view: string,
 ): Tip | undefined {
   if (state.frequency === 'off') return undefined;
   const gap = GAPS[state.frequency];
@@ -83,6 +89,7 @@ export function tipToShow(
   }
   return tips.find(
     (tip) =>
+      tipFits(tip, view) &&
       tipStatus(state, tip) === 'new' &&
       (state.counts[tip.when.action] ?? 0) >= tip.when.count,
   );
@@ -91,6 +98,27 @@ export function tipToShow(
 /** The state once `tip` showed at `now`. */
 export function markShown(state: TipState, tip: Tip, now: number): TipState {
   return { ...state, seen: [...state.seen, tip.id], lastShown: now };
+}
+
+/**
+ * The state as if `tip` never showed: it went before the user could read
+ * it (they left its view). `shown` says when it showed and what
+ * `lastShown` was before; a tip shown since (in another window) keeps its
+ * time.
+ */
+export function unmarkShown(
+  state: TipState,
+  tip: Tip,
+  shown: { at: number; before: number | undefined },
+): TipState {
+  const next: TipState = {
+    ...state,
+    seen: state.seen.filter((id) => id !== tip.id),
+  };
+  if (state.lastShown !== shown.at) return next;
+  if (shown.before === undefined) delete next.lastShown;
+  else next.lastShown = shown.before;
+  return next;
 }
 
 /** Saved state as the coach can trust it; anything unreadable starts over. */

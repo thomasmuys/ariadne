@@ -5,7 +5,7 @@ export interface TipCardContent {
   learnMore(): void;
 }
 
-/** The quiet hint in the window's corner, never a dialog. */
+/** The quiet hint at the foot of the sidebar, never a dialog. */
 export interface TipCard {
   readonly element: HTMLElement;
   /** Whether a tip shows now. */
@@ -21,12 +21,20 @@ const THANKS_MS = 2500;
 /** How long after the card shows its words go in. */
 const ANNOUNCE_MS = 50;
 
+export interface TipCardOptions {
+  /**
+   * Where the keyboard goes when the card hides while it has it and the
+   * control it came from no longer shows (the user left that view).
+   */
+  fallbackFocus?(): HTMLElement | undefined;
+}
+
 /**
- * A small card at the bottom right that says one tip, with Learn more and
- * Got it. It takes no focus and blocks nothing: screen readers hear its
- * words once, as a status, and its buttons are in the tab order.
+ * A small card at the foot of the sidebar that says one tip, with Learn
+ * more and Got it. It takes no focus and blocks nothing: screen readers
+ * hear its words once, as a status, and its buttons are in the tab order.
  */
-export function createTipCard(): TipCard {
+export function createTipCard(options: TipCardOptions = {}): TipCard {
   const text = el('p', { className: 'tip-text' });
   const status = el('div', {}, text);
   status.setAttribute('role', 'status');
@@ -64,7 +72,11 @@ export function createTipCard(): TipCard {
     const hadFocus = element.contains(document.activeElement);
     current = undefined;
     element.hidden = true;
-    if (hadFocus && returnTo?.isConnected) returnTo.focus();
+    if (hadFocus) {
+      const back =
+        returnTo && shows(returnTo) ? returnTo : options.fallbackFocus?.();
+      back?.focus();
+    }
     returnTo = undefined;
   }
 
@@ -92,4 +104,13 @@ export function createTipCard(): TipCard {
     },
     hide,
   };
+}
+
+/** Whether `element` is on screen: in a hidden view, the keyboard can't go there. */
+function shows(element: HTMLElement): boolean {
+  return (
+    element.isConnected &&
+    !element.closest('[hidden]') &&
+    element.checkVisibility()
+  );
 }
