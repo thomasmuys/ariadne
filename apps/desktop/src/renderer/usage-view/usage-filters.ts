@@ -143,7 +143,7 @@ export function createUsageFilters(on: {
   );
   source.group.classList.add('usage-source');
   source.group.title =
-    'Count Claude Code and Codex work done anywhere on this computer, or only in Ariadne';
+    'Count work with the AI tools done anywhere on this computer, or only in Ariadne';
   const pickers = Object.fromEntries(
     FILTER_KINDS.map((kind) => {
       const picker = createPicker({

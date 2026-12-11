@@ -43,8 +43,8 @@ export interface OutsideImportOptions {
 }
 
 /**
- * Counts Claude Code and Codex use from outside Ariadne: reads what the
- * tools' logs on this computer gained since the last read, in a worker
+ * Counts the AI tools' use from outside Ariadne: reads what the tools'
+ * logs and databases on this computer gained since the last read, in a worker
  * thread, and keeps their turns as use from outside (`UsageStore`). How
  * far each file was read is kept, so a restart, or turning it off and on,
  * catches up from there. No sign-in or credential is ever read.
@@ -249,7 +249,13 @@ export class OutsideImport {
 
   /** Keeps one part of a file: its turns and how far it was read. */
   #keep(
-    { root, progress, turns, skipped }: Extract<ScanMessage, { type: 'file' }>,
+    {
+      root,
+      progress,
+      turns,
+      skipped,
+      wholeFile,
+    }: Extract<ScanMessage, { type: 'file' }>,
     project: (cwd: string | null) => string | null,
   ): number {
     return this.#db.transaction(() => {
@@ -278,7 +284,9 @@ export class OutsideImport {
           target: usageImportFiles.path,
           set: {
             ...values,
-            skipped: sql`${usageImportFiles.skipped} + ${skipped}`,
+            skipped: wholeFile
+              ? skipped
+              : sql`${usageImportFiles.skipped} + ${skipped}`,
           },
         })
         .run();

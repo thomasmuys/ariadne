@@ -43,7 +43,7 @@ export interface UsageRecord extends UsageBatch {
 
 /** A turn a tool's log on this computer tells of, done outside Ariadne. */
 export interface OutsideTurn {
-  tool: 'claude' | 'codex';
+  tool: Exclude<UsageTool, 'local'>;
   /** As `toISOString` writes it. */
   at: string;
   model: string | null;

@@ -124,7 +124,15 @@ A model the list has no price for shows **Unpriced**, and a model on your own co
 
 ### Use outside Ariadne
 
-**Count Claude Code and Codex use outside Ariadne** (on by default) makes [Usage](/use/usage) count the work you do with Claude Code and Codex in a terminal or another app on this computer too, not only the runs and chats you start in Ariadne. Ariadne reads the usage figures both tools keep in their own logs, about every half minute: for Claude Code under `~/.claude/projects` (and `~/.config/claude/projects`), for Codex under `~/.codex/sessions`, and in the sign-in folder of every connection you added above, so each shows under its account. It reads only the model and token counts, never the text of the work, and never a sign-in. A session's folder puts it under the project that links that folder.
+**Count AI tools’ use outside Ariadne** (on by default) makes [Usage](/use/usage) count the work you do with Claude Code, Codex, Gemini CLI, Antigravity CLI and Copilot CLI in a terminal or another app on this computer too, not only the runs and chats you start in Ariadne. Ariadne reads the usage figures the tools keep on this computer, about every half minute:
+
+- Claude Code under `~/.claude/projects` (and `~/.config/claude/projects`)
+- Codex under `~/.codex/sessions`
+- Gemini CLI in its chats under `~/.gemini/tmp`
+- Antigravity CLI in its conversations under `~/.gemini/antigravity-cli/conversations`
+- Copilot CLI in `~/.copilot/session-store.db` (or under `COPILOT_HOME`)
+
+It also reads the sign-in folder of every connection you added above, so each shows under its account. It reads only the model and token counts, never the text of the work, and never a sign-in. A session's folder puts it under the project that links that folder; Antigravity CLI doesn't say which folder a conversation worked in, so its sessions show under **No project**. Antigravity CLI keeps its figures in a form Google doesn't publish, so a model it names only by an internal number shows with no model.
 
 A run Ariadne started counts once, as Ariadne recorded it, even though the tool logs it too.
 

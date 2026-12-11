@@ -3,7 +3,7 @@ import { record } from '../../acp/acp-protocol.ts';
 import { count, modelName } from '../counts.ts';
 import { pathText } from './claude-log.ts';
 import { idText, logTime, type LineResult } from './fields.ts';
-import type { CodexState } from './protocol.ts';
+import type { ReaderState } from './protocol.ts';
 
 /*
  * Codex's session logs (`<sign-in folder>/sessions/YYYY/MM/DD/rollout-*.jsonl`):
@@ -24,7 +24,7 @@ const TOKEN_TYPES = [
 ] as const satisfies readonly (keyof UsageTokens)[];
 
 /** A reader's state at the start of a Codex log. */
-export function freshCodexState(file: string): CodexState {
+export function freshCodexState(file: string): ReaderState {
   return { session: sessionOfFile(file), cwd: null, model: null, total: null };
 }
 
@@ -32,7 +32,7 @@ export function freshCodexState(file: string): CodexState {
  * The turn one line of a Codex log tells of, keeping what later lines
  * need in `state`.
  */
-export function codexTurn(line: string, state: CodexState): LineResult {
+export function codexTurn(line: string, state: ReaderState): LineResult {
   if (
     !line.includes('token_count') &&
     !line.includes('session_meta') &&
@@ -68,7 +68,7 @@ export function codexTurn(line: string, state: CodexState): LineResult {
 function countedTurn(
   entry: Record<string, unknown>,
   payload: Record<string, unknown>,
-  state: CodexState,
+  state: ReaderState,
 ): LineResult {
   const info = record(payload['info']);
   // Codex sends counts without info before the first request: nothing yet.

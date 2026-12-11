@@ -6,9 +6,12 @@ import type { UsageTokens } from '@ariadne/contracts';
  */
 
 /** The tools whose logs are read. */
-export type LogTool = 'claude' | 'codex';
+export type LogTool = 'claude' | 'codex' | 'gemini' | 'antigravity' | 'copilot';
 
-/** A sign-in folder to read the logs of, and the account they belong to. */
+/**
+ * A folder to read the logs of, and the account they belong to: a tool's
+ * sign-in folder, or the home folder it keeps its logs under.
+ */
 export interface LogRoot {
   tool: LogTool;
   /** The connection that signs in there (`ConnectionId`). */
@@ -16,8 +19,8 @@ export interface LogRoot {
   folder: string;
 }
 
-/** What a Codex log's reader needs to go on mid-file. */
-export interface CodexState {
+/** What a reader of Codex or Gemini CLI logs needs to go on mid-file. */
+export interface ReaderState {
   session: string | null;
   cwd: string | null;
   model: string | null;
@@ -28,11 +31,15 @@ export interface CodexState {
 /** How far a file was read, and what the reader needs to go on. */
 export interface FileProgress {
   path: string;
-  /** Bytes read: always the end of a whole line. */
+  /**
+   * Bytes read, always the end of a whole line; in a tool's database, the
+   * row to read from next.
+   */
   offset: number;
+  /** In a database, with its write-ahead log's. */
   size: number;
   mtimeMs: number;
-  state: CodexState | null;
+  state: ReaderState | null;
 }
 
 /** One model turn a log tells of. */
@@ -40,7 +47,10 @@ export interface LogTurn {
   /** When, as `toISOString` writes it. */
   at: string;
   model: string | null;
-  /** The tool's session (Claude Code's session, Codex's thread). */
+  /**
+   * The tool's session (Claude Code's session, Codex's thread): the id
+   * its ACP sessions go by too, so Ariadne's own runs are known.
+   */
   sessionId: string;
   /** The turn's id, unique for the tool. */
   requestId: string;
@@ -65,6 +75,11 @@ export type ScanMessage =
       turns: LogTurn[];
       /** Lines skipped in this part. */
       skipped: number;
+      /**
+       * Whether `skipped` counts the whole file, read whole again (an
+       * older Gemini CLI chat), rather than adding to what it said before.
+       */
+      wholeFile?: boolean;
     }
   | {
       type: 'done';

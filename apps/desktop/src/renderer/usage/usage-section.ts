@@ -30,7 +30,7 @@ export function priceProblemText(
 /**
  * Settings › Usage: the price list AI use is costed at, how current it
  * is, and Refresh prices (the host gets a new list once a day by itself);
- * and whether Claude Code and Codex use outside Ariadne counts.
+ * and whether the AI tools’ use outside Ariadne counts.
  */
 export const usageSection: SettingsSection = {
   id: 'usage',
@@ -62,9 +62,19 @@ export const usageSection: SettingsSection = {
       anchor: 'usage-refresh-prices',
     },
     {
-      label: 'Count Claude Code and Codex use outside Ariadne',
+      label: 'Count AI tools’ use outside Ariadne',
       help: 'Counts work done in a terminal or another app on this computer, read from the tools’ own logs.',
-      keywords: ['terminal', 'cli', 'logs', 'import', 'outside', 'codex'],
+      keywords: [
+        'terminal',
+        'cli',
+        'logs',
+        'import',
+        'outside',
+        'codex',
+        'gemini',
+        'antigravity',
+        'copilot',
+      ],
       anchor: 'usage-outside',
     },
   ],

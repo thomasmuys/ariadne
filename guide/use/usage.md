@@ -20,7 +20,7 @@ Ariadne remembers the range, **Cost** or **Tokens**, the filters and the breakdo
 
 ## Filters
 
-Under the title, **Everywhere** or **Ariadne only** chooses whether Claude Code and Codex work you did outside Ariadne on this computer (in a terminal or another app) counts, or only the runs and chats you started in Ariadne. It shows while [Settings › Usage](/settings/ai#use-outside-ariadne) counts use outside Ariadne. Outside sessions show under the project whose linked folder they worked in, and under the account whose sign-in folder they were logged in; in **Top runs** they read **Claude Code session** or **Codex session**. **Ctrl+K** › **Count only usage in Ariadne** or **Count usage everywhere on this computer** switch it from anywhere.
+Under the title, **Everywhere** or **Ariadne only** chooses whether work with your AI tools (Claude Code, Codex, Gemini CLI, Antigravity CLI and Copilot CLI) you did outside Ariadne on this computer (in a terminal or another app) counts, or only the runs and chats you started in Ariadne. It shows while [Settings › Usage](/settings/ai#use-outside-ariadne) counts use outside Ariadne. Outside sessions show under the project whose linked folder they worked in, and under the account whose sign-in folder they were logged in; in **Top runs** they read as the tool's session, such as **Claude Code session** or **Copilot CLI session**. **Ctrl+K** › **Count only usage in Ariadne** or **Count usage everywhere on this computer** switch it from anywhere.
 
 **Project**, **Tool** and **Account** narrow everything below them, the big number, the tools, the chart and the breakdown, to one project (or **No project**, for work outside any), one tool, or one account. An account is a sign-in of a tool, named as in [Settings › AI](/settings/ai). Each menu lists what spent something in the range. **Clear** shows everything again. If nothing in the range matches, Usage says so, with **Clear filters**.
 
@@ -41,7 +41,7 @@ Each row has its cost at API prices, its share of the whole and its tokens, with
 
 **Copy as CSV** copies the rows shown, with every type of token, to paste into a spreadsheet. **Ctrl+K** › **Copy usage breakdown as CSV** does the same.
 
-Usage counts every agent run and every answer from the assistant made in Ariadne, the answers Ariadne asks for itself (**Ask AI** rewrites on a page, and Mail's triage, summaries and reply drafts), and Claude Code and Codex work done outside it (see [Settings › Usage](/settings/ai#use-outside-ariadne)). Ask AI and Mail count under their tool, model, project and account, but in no session, so they don't show in **Top runs**. A turn you stopped, or one that failed, still counts what it spent. A tool that didn't say how many tokens a turn took counts the turn but no tokens, with its cost when the tool told one.
+Usage counts every agent run and every answer from the assistant made in Ariadne, the answers Ariadne asks for itself (**Ask AI** rewrites on a page, and Mail's triage, summaries and reply drafts), and work with the AI tools done outside it (see [Settings › Usage](/settings/ai#use-outside-ariadne)). Ask AI and Mail count under their tool, model, project and account, but in no session, so they don't show in **Top runs**. A turn you stopped, or one that failed, still counts what it spent. A tool that didn't say how many tokens a turn took counts the turn but no tokens, with its cost when the tool told one.
 
 ## Prices
 
