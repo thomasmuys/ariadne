@@ -1,9 +1,6 @@
 import type { Task } from '@ariadne/contracts';
 import { getTableName, inArray } from 'drizzle-orm';
-import {
-  customFields,
-  taskFieldValues,
-} from '../../db/custom-fields-schema.ts';
+import { properties, taskPropertyValues } from '../../db/databases-schema.ts';
 import type { WorkspaceDb } from '../../db/index.ts';
 import {
   sprints,
@@ -34,8 +31,8 @@ export function taskListChanges(db: WorkspaceDb): ListChanges<Task> {
         column: taskLabelLinks.taskId.name,
       },
       {
-        table: getTableName(taskFieldValues),
-        column: taskFieldValues.taskId.name,
+        table: getTableName(taskPropertyValues),
+        column: taskPropertyValues.taskId.name,
       },
       { table: getTableName(taskBlocks), column: taskBlocks.blockedId.name },
       // A comment changes no field, but its task's activity shows it.
@@ -47,7 +44,9 @@ export function taskListChanges(db: WorkspaceDb): ListChanges<Task> {
     marks: [
       { table: getTableName(taskLabels), mark: 'whole' },
       { table: getTableName(sprints), mark: 'whole' },
-      { table: getTableName(customFields), mark: 'whole' },
+      // Task fields only until #933 adds database properties, which must
+      // not reload every task: that part narrows this mark.
+      { table: getTableName(properties), mark: 'whole' },
       { table: getTableName(taskTrash), mark: 'trash' },
     ],
     load: (ids) => {

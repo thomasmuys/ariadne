@@ -50,6 +50,7 @@ const page = (
   title,
   position,
   isTemplate: false,
+  isDatabase: false,
   icon: '',
   projectId,
   updatedAt: NOW,

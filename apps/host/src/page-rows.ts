@@ -2,6 +2,7 @@ import type { Page } from '@ariadne/contracts';
 import { and, eq, isNull, type SQL } from 'drizzle-orm';
 import type { WorkspaceDb } from './db/index.ts';
 import { pages } from './db/schema.ts';
+import { databasesAmong } from './databases/store.ts';
 import { RpcError } from './rpc.ts';
 
 /*
@@ -19,7 +20,8 @@ export class PageError extends RpcError {
 export type PageRow = typeof pages.$inferSelect;
 export type Tx = Pick<WorkspaceDb, 'select' | 'insert' | 'update' | 'delete'>;
 
-export function toPage(row: PageRow): Page {
+/** A row as a page; `isDatabase` comes from `DatabaseStore`. */
+export function toPage(row: PageRow, isDatabase: boolean): Page {
   return {
     id: row.id,
     parentId: row.parentId,
@@ -27,9 +29,24 @@ export function toPage(row: PageRow): Page {
     icon: row.icon,
     position: row.position,
     isTemplate: row.isTemplate,
+    isDatabase,
     projectId: row.projectId,
     updatedAt: row.updatedAt,
   };
+}
+
+/** Rows as pages, each marked whether it is a database. */
+export function toPages(
+  tx: Pick<WorkspaceDb, 'select'>,
+  rows: readonly PageRow[],
+): Page[] {
+  // Past a few hundred ids, reading every database is cheaper (and stays
+  // under SQLite's limit on bound values).
+  const isDatabase = databasesAmong(
+    tx,
+    rows.length > 500 ? undefined : rows.map((row) => row.id),
+  );
+  return rows.map((row) => toPage(row, isDatabase.has(row.id)));
 }
 
 export const now = () => new Date().toISOString();

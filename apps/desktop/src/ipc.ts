@@ -24,6 +24,7 @@ export const RENDERER_METHODS = [
   'pages.create',
   'pages.createFromTemplate',
   'pages.setTemplate',
+  'pages.setDatabase',
   'pages.rename',
   'pages.setIcon',
   'pages.move',

@@ -4,16 +4,19 @@ import {
   type SavedView,
   type SavedViewSettings,
 } from '@ariadne/contracts';
-import { asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { WorkspaceDb } from '../db/index.ts';
-import { savedViews } from '../db/saved-views-schema.ts';
+import { views } from '../db/databases-schema.ts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
 import { foldName } from './store/labels.ts';
 import { requireProject } from './store/queries.ts';
 import { now, TaskError, type Tx } from './store/rows.ts';
 
-type ViewRow = typeof savedViews.$inferSelect;
+type ViewRow = typeof views.$inferSelect;
+
+/** Views of tasks, not of a database's rows. */
+const taskViews = isNull(views.databaseId);
 
 const toView = ({ id, projectId, name, settings }: ViewRow): SavedView => ({
   id,
@@ -46,8 +49,9 @@ export class SavedViewStore {
   list(): SavedView[] {
     return this.#db
       .select()
-      .from(savedViews)
-      .orderBy(asc(savedViews.projectId), asc(savedViews.position))
+      .from(views)
+      .where(taskViews)
+      .orderBy(asc(views.projectId), asc(views.position))
       .all()
       .map(toView);
   }
@@ -66,10 +70,11 @@ export class SavedViewStore {
       const created: ViewRow = {
         id: randomUUID(),
         ...view,
+        databaseId: null,
         position: Math.max(-1, ...siblings.map((s) => s.position)) + 1,
         createdAt: now(),
       };
-      tx.insert(savedViews).values(created).run();
+      tx.insert(views).values(created).run();
       return created;
     });
     this.#changed(origin);
@@ -90,7 +95,7 @@ export class SavedViewStore {
         name: change.name ?? before.name,
         settings: change.settings ?? before.settings,
       };
-      tx.update(savedViews).set(next).where(eq(savedViews.id, id)).run();
+      tx.update(views).set(next).where(eq(views.id, id)).run();
       return { ...before, ...next };
     });
     this.#changed(origin);
@@ -100,7 +105,7 @@ export class SavedViewStore {
   delete(id: string, origin?: unknown): string {
     this.#db.transaction((tx) => {
       requireView(tx, id);
-      tx.delete(savedViews).where(eq(savedViews.id, id)).run();
+      tx.delete(views).where(eq(views.id, id)).run();
     });
     this.#changed(origin);
     return id;
@@ -110,17 +115,24 @@ export class SavedViewStore {
 function viewsOf(tx: Tx, projectId: string | null): ViewRow[] {
   return tx
     .select()
-    .from(savedViews)
+    .from(views)
     .where(
-      projectId === null
-        ? isNull(savedViews.projectId)
-        : eq(savedViews.projectId, projectId),
+      and(
+        taskViews,
+        projectId === null
+          ? isNull(views.projectId)
+          : eq(views.projectId, projectId),
+      ),
     )
     .all();
 }
 
 function requireView(tx: Tx, id: string): ViewRow {
-  const row = tx.select().from(savedViews).where(eq(savedViews.id, id)).all();
+  const row = tx
+    .select()
+    .from(views)
+    .where(and(eq(views.id, id), taskViews))
+    .all();
   if (!row[0]) throw new TaskError('View not found');
   return row[0];
 }

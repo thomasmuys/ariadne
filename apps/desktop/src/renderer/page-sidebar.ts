@@ -7,6 +7,7 @@ import {
   keyboardMove,
   moveTarget,
   pagesOf,
+  rowShowing,
   treeRows,
   type MoveTarget,
   type TreeRow,
@@ -23,6 +24,9 @@ import { createVirtualList } from './virtual-list/virtual-list.ts';
 import { prependIcon } from './page-icons/icon-label.ts';
 import { createPageIconControl } from './page-icons/page-icon-control.ts';
 import { latestAnswer, type Asked } from './latest-answer.ts';
+import { createPageFlag } from './page-flags.ts';
+import { createDatabasePage } from './databases/database-page.ts';
+import { rowCount } from './databases/row-list.ts';
 
 export interface PageSidebarOptions {
   /** Called when pages were listed, renamed or deleted, for favourites. */
@@ -78,10 +82,17 @@ export function createPageSidebar(
   const tree = $<HTMLUListElement>('#page-tree');
   const newPageButton = $<HTMLButtonElement>('#new-page');
   const templateButton = $<HTMLButtonElement>('#new-from-template');
-  const pageTemplateToggle = $<HTMLButtonElement>('#page-template');
   const empty = $('#empty');
   const titleInput = $<HTMLTextAreaElement>('#page-title');
   const pageIcon = createPageIconControl(shell, onPagesChanged);
+  const templateFlag = createPageFlag({
+    shell,
+    button: $<HTMLButtonElement>('#page-template'),
+    flag: 'isTemplate',
+    store: (id, isTemplate) =>
+      api.call('pages.setTemplate', { id, isTemplate }),
+  });
+  const databasePage = createDatabasePage(shell);
 
   /** Daily note lists asked for; an older one never replaces a newer one. */
   const dailyLists = latestAnswer();
@@ -219,8 +230,7 @@ export function createPageSidebar(
   function renderTree(): void {
     const hadFocus = tree.contains(document.activeElement);
     rows = treeRows(buildTree(shownPages(), projectOrder()));
-    const shown = (id: string | undefined) =>
-      rows.find((row) => row.page.id === id)?.page.id;
+    const shown = (id: string | undefined) => rowShowing(rows, shell.pages, id);
     roving =
       shown(shell.focusedId) ?? shown(shell.current?.id) ?? rows[0]?.page.id;
     treeList.setItems(rows);
@@ -228,7 +238,8 @@ export function createPageSidebar(
     // Titles may have changed: link chips show the current ones.
     shell.pagesById = new Map(shell.pages.map((page) => [page.id, page]));
     if (shell.current) refreshPageLinks(shell.current.editor);
-    showTemplateToggle();
+    templateFlag.render();
+    databasePage.render();
     pageIcon.render();
     // Project names may have loaded since.
     trash.render();
@@ -261,6 +272,19 @@ export function createPageSidebar(
     label.textContent = node.page.title || 'Untitled';
     prependIcon(label, node.page.icon);
     row.append(label);
+    if (node.page.isDatabase) {
+      const badge = el('span');
+      badge.className = 'badge';
+      badge.textContent = node.rows.toLocaleString();
+      badge.title = rowCount(node.rows);
+      badge.append(
+        el('span', {
+          className: 'visually-hidden',
+          textContent: node.rows === 1 ? ' row' : ' rows',
+        }),
+      );
+      row.append(badge);
+    }
     if (node.page.isTemplate) {
       const badge = el('span');
       badge.className = 'badge';
@@ -448,43 +472,6 @@ export function createPageSidebar(
     titleInput.select();
   }
 
-  /** Shows whether the open page is a template. */
-  function showTemplateToggle(): void {
-    const page =
-      shell.current && shell.pages.find((p) => p.id === shell.current?.id);
-    pageTemplateToggle.setAttribute(
-      'aria-pressed',
-      String(page?.isTemplate === true),
-    );
-  }
-
-  let templateToggleBusy = false;
-
-  async function toggleTemplate(): Promise<void> {
-    const page =
-      shell.current && shell.pages.find((p) => p.id === shell.current?.id);
-    if (!page || templateToggleBusy) return;
-    // One change at a time, so a double click can't send the same flip twice.
-    templateToggleBusy = true;
-    pageTemplateToggle.disabled = true;
-    let updated: Page;
-    try {
-      updated = await api.call('pages.setTemplate', {
-        id: page.id,
-        isTemplate: !page.isTemplate,
-      });
-    } finally {
-      templateToggleBusy = false;
-      pageTemplateToggle.disabled = !shell.connected;
-    }
-    // Keep a title typed meanwhile; only the flag changed.
-    shell.pages = shell.pages.map((p) =>
-      p.id === updated.id ? { ...p, isTemplate: updated.isTemplate } : p,
-    );
-    renderTree();
-    showTemplateToggle();
-  }
-
   async function movePage(id: string, target: MoveTarget): Promise<void> {
     const changed = await api.call('pages.move', { id, ...target });
     didAction('page-moved');
@@ -568,7 +555,6 @@ export function createPageSidebar(
       templateChoices(shell.pages.map((page) => withLocalTitle(shell, page))),
     choose: (choice) => run(createFromTemplate(choice)),
   });
-  pageTemplateToggle.addEventListener('click', () => run(toggleTemplate()));
 
   // Tasks deleted or restored, here, by another window or an agent.
   api.onHostEvent((event) => {
@@ -591,7 +577,8 @@ export function createPageSidebar(
     setConnected(connected) {
       newPageButton.disabled = !connected;
       templateButton.disabled = !connected;
-      pageTemplateToggle.disabled = !connected || templateToggleBusy;
+      templateFlag.setConnected(connected);
+      databasePage.setConnected(connected);
       pageIcon.setConnected(connected);
       trash.setConnected(connected);
       if (!connected) templateMenu.close();

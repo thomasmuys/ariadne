@@ -1,0 +1,80 @@
+/* A database page's rows under its title (databases/row-list.ts), until the
+   table view (#908): rows edge to edge on hairlines. Tokens only (#883). */
+
+.database-rows {
+  margin: var(--space-4) 0 var(--space-5);
+}
+
+.database-rows[hidden] {
+  display: none;
+}
+
+.database-rows-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--border);
+}
+
+.database-rows-title {
+  margin: 0;
+  color: var(--text-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.database-rows-count {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.database-rows-head button {
+  margin-left: auto;
+}
+
+.database-row-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.database-row-list[hidden],
+.database-rows-empty[hidden] {
+  display: none;
+}
+
+.database-row-list > li {
+  margin: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.database-row {
+  display: block;
+  width: 100%;
+  height: var(--control-height);
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.database-row:hover {
+  background: var(--hover);
+}
+
+.database-rows-empty {
+  margin: var(--space-2) 0 0;
+  color: var(--text-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+}

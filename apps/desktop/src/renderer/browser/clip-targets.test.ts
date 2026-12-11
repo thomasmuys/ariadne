@@ -14,6 +14,7 @@ const page = (
   projectId: null,
   position: 0,
   isTemplate: false,
+  isDatabase: false,
   icon: '',
   updatedAt,
   ...more,
@@ -25,6 +26,7 @@ const PAGES = [
   page('c', '', '2026-12-03T00:00:00.000Z'),
   page('t', 'Meeting template', '2026-12-09T00:00:00.000Z', {
     isTemplate: true,
+    isDatabase: false,
   }),
 ];
 

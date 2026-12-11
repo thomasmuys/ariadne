@@ -127,6 +127,20 @@ Select text and choose **Comment** (or press **Ctrl+Alt+M**), write, and press *
 
 Press **Template** on any page to make it a template: it gets a badge in the tree and shows under **New page ▾ › Your templates**. A new page from a template gets fresh copies of the tasks it mentions. Press **Template** again to make it an ordinary page.
 
+## Databases
+
+A database is a page whose subpages are its rows, such as a Recipes page with a page per recipe. Each row is still an ordinary page you can open, write in, link to and search.
+
+![A Recipes database listing its rows](/shots/database.png)
+
+- Press **Database** in the header of a page, or choose **Turn into database** in Ctrl+K. Its subpages become its rows, listed under its title. The notice says how many rows it has, with **Undo**.
+- **New row** under the title (or **New row** in Ctrl+K) adds a row and opens it with its title ready to type. Up and Down move between rows, Home and End go to the first and last, and Enter opens one.
+- In the sidebar a database is one entry with its number of rows; its rows are not listed there, so a database of thousands of rows keeps the tree short. Drag a page onto it to make the page a row.
+- Press **Database** again, or choose **Turn into page**, to make it an ordinary page: its rows show as subpages again, with **Undo**. Turn it back into a database within 30 days and anything it held comes back.
+- Moving, trashing and restoring a database takes its rows along, like any page with subpages.
+
+Properties on each row, and table, board and calendar views, are on their way.
+
 ## Trash
 
 Press × on a page, or **Delete** in the tree, to move it and its subpages to the **Trash** at the bottom of the sidebar. Trashed pages stay 30 days. **Restore** puts a page back where it was, with its history; **Delete forever** and **Empty trash** ask once more before removing them for good. [Deleted tasks](/use/tasks#delete-and-restore-tasks) wait in the same Trash, with their key before their title, and **Empty trash** removes them too.

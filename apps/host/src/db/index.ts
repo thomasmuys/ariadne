@@ -11,12 +11,11 @@ import { withSecureDelete } from './secure-delete.ts';
 import * as browserTables from './browser-schema.ts';
 import * as calendarTables from './calendars-schema.ts';
 import * as connectionTables from './connections-schema.ts';
-import * as customFieldTables from './custom-fields-schema.ts';
+import * as databaseTables from './databases-schema.ts';
 import * as identityTables from './identities-schema.ts';
 import * as mailTables from './mail-schema.ts';
 import * as promptTables from './prompts-schema.ts';
 import * as runCommentTables from './run-comments-schema.ts';
-import * as savedViewTables from './saved-views-schema.ts';
 import * as scheduleTables from './schedules-schema.ts';
 import * as tables from './schema.ts';
 import * as taskActivityTables from './task-activity-schema.ts';
@@ -24,8 +23,7 @@ import * as taskTrashTables from './task-trash-schema.ts';
 
 const schema = {
   ...tables,
-  ...customFieldTables,
-  ...savedViewTables,
+  ...databaseTables,
   ...calendarTables,
   ...mailTables,
   ...scheduleTables,

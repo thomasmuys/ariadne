@@ -79,6 +79,8 @@ function pageHandlers<C extends { watching: Set<string> }>(
       pages.create(parentId, title, connection, projectId),
     'pages.createFromTemplate': ({ template, parentId, projectId }) =>
       templates.create(template, parentId, undefined, projectId),
+    'pages.setDatabase': ({ id, isDatabase }, connection) =>
+      pages.setDatabase(id, isDatabase, connection),
     'pages.setTemplate': ({ id, isTemplate }, connection) =>
       pages.setTemplate(id, isTemplate, connection),
     'pages.rename': ({ id, title }, connection) =>

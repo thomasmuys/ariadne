@@ -36,6 +36,7 @@ const page = (title: string, parentId: string | null = null): Page => ({
   title,
   position: n,
   isTemplate: false,
+  isDatabase: false,
   icon: '',
   projectId: P1,
   updatedAt: NOW,
