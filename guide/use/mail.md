@@ -11,7 +11,7 @@ Your password or sign-in is stored encrypted on this computer, so Mail opens wit
 
 ## Read
 
-Your inbox is listed as conversations, newest first: a message and every reply to it share one row. The row names the people who wrote (you show as **me**), how many messages the conversation holds, and the subject it started with. Unread conversations are bold. **Mail** in the sidebar shows how many conversations have unread mail, and the number drops as you open them. Use ↑ and ↓ to move between conversations.
+Your inbox is listed as conversations, newest first: a message and every reply to it share one row. The row names the people who wrote (you show as **me**), how many messages the conversation holds, and the subject it started with. Unread conversations are bold. **Mail** in the sidebar shows how many conversations have unread mail, and the number drops as you open them. Use J and K, or ↑ and ↓, to move between conversations, and Enter to open one (see [Work from the keyboard](#work-from-the-keyboard)).
 
 Opening a conversation shows its messages oldest first. The newest message and any you haven't read yet are open; the others fold to one line with the sender and who it went to. Click a line to open that message, and click its name again to fold it. A long conversation hides the middle behind **N older messages**. Your own replies from the account's **Sent** folder show in the conversation too, whether you sent them from Ariadne, Outlook or your phone. If a new message comes in while you read, a note offers **Show them**, so nothing moves under you.
 
@@ -21,7 +21,7 @@ Mail you read or mark unread in another app, such as Outlook or your phone, foll
 
 ![A conversation open beside the inbox, with its actions above it](/shots/mail-conversation.png)
 
-To find a message, press **Ctrl+K** and type a sender's name, an address or words from the subject: conversations show marked **Mail** and the folder they are in, such as **Mail · Archive**, one row each, and Enter opens one in its folder. Search covers every folder Ariadne has fetched. Search also reads the AI summary from triage and the text of messages you opened recently.
+To find a message, press **/** in Mail (or run **Search mail** from Ctrl+K) to search with **Mail** chosen, or press **Ctrl+K**, and type a sender's name, an address or words from the subject: conversations show marked **Mail** and the folder they are in, such as **Mail · Archive**, one row each, and Enter opens one in its folder. Search covers every folder Ariadne has fetched. Search also reads the AI summary from triage and the text of messages you opened recently.
 
 ## Folders
 
@@ -103,7 +103,7 @@ What you type is saved as a draft with the message, also who it goes to, and com
 
 ## Write a new mail
 
-Press **New mail** above the inbox, or run **New mail** from Ctrl+K. A form takes the place of the open message:
+Press **New mail** above the inbox, press C, or run **New mail** from Ctrl+K. A form takes the place of the open message:
 
 - **To**: type two letters of a name or address and Ariadne suggests people you have mail from. Use ↓ and Enter, or click, to pick one. Separate several addresses with commas.
 - **Cc** and **Bcc**: press them beside **To** to add people who get a copy. Those in **Bcc** stay hidden from the others.
@@ -112,6 +112,27 @@ Press **New mail** above the inbox, or run **New mail** from Ctrl+K. A form take
 **Send**, then **Send now?**, sends it to the addresses in **To**, **Cc** and **Bcc** and nobody else; the header then says who it went to. **Discard**, pressed twice, clears the form and throws the draft away.
 
 What you type is kept as a draft as you go, even after closing Ariadne. Drafts are listed under **Drafts** above the inbox; press one to go on writing it.
+
+## Work from the keyboard
+
+Mail works without the mouse. The keys do nothing while you type in a field, so a J in a reply stays a J.
+
+| Keys    | What it does                                                                                                    |
+| ------- | --------------------------------------------------------------------------------------------------------------- |
+| J K     | In the list, move to the next or previous conversation. In an open conversation, open the next or previous one. |
+| ↓ ↑     | Move along the list                                                                                             |
+| Enter O | Open the conversation you moved to, with the keyboard in it                                                     |
+| Esc     | Go back to the list, on the open conversation                                                                   |
+| C       | Write a new mail                                                                                                |
+| /       | Search mail: Ctrl+K opens with **Mail** chosen                                                                  |
+| R A F   | Reply, reply all, forward                                                                                       |
+| E       | Archive                                                                                                         |
+| Delete  | Delete                                                                                                          |
+| V       | Move to another folder                                                                                          |
+| H       | Snooze                                                                                                          |
+| U       | Mark unread                                                                                                     |
+
+A held J or K runs along the list; in an open conversation it opens one conversation per press. Press **Ctrl+/** for every key in the app.
 
 ## The assistant and agents
 

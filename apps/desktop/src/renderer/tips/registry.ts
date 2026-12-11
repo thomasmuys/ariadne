@@ -118,6 +118,14 @@ export const TIPS: readonly Tip[] = [
     where: ['mail'],
   },
   {
+    id: 'mail-move-keys',
+    when: { action: 'mail-row-clicked', count: 5 },
+    learnedBy: 'mail-move-key-used',
+    text: 'In Mail, press J and K to move between conversations, Enter to open one and Esc to go back to the list. C writes a new mail and / searches mail.',
+    guide: { page: 'use/mail', anchor: 'work-from-the-keyboard' },
+    where: ['mail'],
+  },
+  {
     id: 'change-many-tasks',
     when: { action: 'task-field-set', count: 8 },
     learnedBy: 'tasks-selected',

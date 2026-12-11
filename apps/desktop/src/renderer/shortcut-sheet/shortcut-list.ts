@@ -358,11 +358,16 @@ const CALENDAR: readonly ShortcutEntry[] = [
 ];
 
 /**
- * Listened for in the Mail view (`MAIL_KEYS` in mail/message-moves.ts and
- * `REPLY_KEYS` in mail/reply-keys.ts).
+ * Listened for in the Mail view (`MOVE_KEYS` in mail/move-keys.ts,
+ * `MAIL_KEYS` in mail/message-moves.ts and `REPLY_KEYS` in mail/reply-keys.ts).
  */
 const MAIL: readonly ShortcutEntry[] = [
-  press('Next or previous conversation', 'ArrowUp', 'ArrowDown'),
+  press('Next or previous conversation', 'j', 'k'),
+  press('In the list: next or previous conversation', 'ArrowDown', 'ArrowUp'),
+  press('Open the conversation', 'Enter', 'o'),
+  press('Back to the list', 'Escape'),
+  press('Write a new mail', 'c'),
+  press('Search mail', '/'),
   press('Reply to the message', 'r'),
   press('Reply to everyone on the message', 'a'),
   press('Forward the message', 'f'),

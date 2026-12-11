@@ -11,6 +11,7 @@ import { mailItem, mailMessage } from './mail-test-setup.ts';
 import {
   createReader,
   hiddenAtFirst,
+  NOTHING_OPEN,
   openAtFirst,
   type ReaderActions,
 } from './reader.ts';
@@ -350,9 +351,7 @@ describe('the conversation reader', () => {
     t.reader.show({ kind: 'none' });
     t.loads.get(6)?.resolve(mailMessage(6, { text: 'late' }));
     await t.flush();
-    expect(t.reader.element.textContent).toBe(
-      'Choose a conversation to read it.',
-    );
+    expect(t.reader.element.textContent).toBe(NOTHING_OPEN);
   });
 });
 

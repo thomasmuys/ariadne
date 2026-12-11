@@ -48,8 +48,8 @@ export interface FilterBar {
    * when the key did one of those; the caller then searches again.
    */
   key(event: KeyboardEvent): boolean;
-  /** Takes every chip off, for a palette opened anew. */
-  reset(): void;
+  /** Takes every chip off, for a palette opened anew, then puts `filters` on. */
+  reset(filters?: SearchFilters): void;
 }
 
 /** The chips' DOM: chips and offers, and a line screen readers hear. */
@@ -215,8 +215,9 @@ export function createFilterBar(options: FilterBarOptions): FilterBar {
     read,
     key: (event) =>
       !event.altKey && (removeLast(event) || undo(event) || pickFirst(event)),
-    reset() {
+    reset(filters) {
       set.clear();
+      if (filters) set.set(filters);
       pending = {};
       status.textContent = '';
     },

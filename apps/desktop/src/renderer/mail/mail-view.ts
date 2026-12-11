@@ -30,6 +30,7 @@ import {
   listenForMailKeys,
   type MailAct,
 } from './message-moves.ts';
+import { listenForMoveKeys, type MoveKeysOptions } from './move-keys.ts';
 import { listenForReplyKeys } from './reply-keys.ts';
 import { mailScreen, statusProblem, statusWord } from './status-line.ts';
 import { ReadMarks } from './read-marks.ts';
@@ -67,6 +68,8 @@ export interface MailViewOptions {
   openPage(id: string): void;
   /** The model triage and drafts use: the project's, else the last one used. */
   aiChoice(): AiChoice;
+  /** Opens Ctrl+K search narrowed to mail. */
+  search(): void;
   onError(error: unknown): void;
 }
 
@@ -150,10 +153,13 @@ function draw(layout: MailLayout, state: MailState): void {
 
 /**
  * Opens the conversation message `id` is in, and marks it read in the
- * list, unless another was opened or the view hid meanwhile.
+ * list, unless another was opened or the view hid meanwhile. Opened by a
+ * key, `hold` has the keyboard meanwhile, and the keyboard goes to the
+ * newest message if it is still there.
  */
 function openConversation(
   id: number,
+  hold: HTMLElement | undefined,
   {
     api,
     state,
@@ -202,6 +208,9 @@ function openConversation(
         m.id === key ? { ...m, seen: true, unread: 0 } : m,
       );
       layout.reader.show({ kind: 'conversation', conversation });
+      const keys = document.activeElement;
+      if (hold && (keys === hold || keys === document.body))
+        layout.reader.focus();
       // Opened from search or a link: the list goes to its folder.
       const home = conversation.snoozedUntil ? 'snoozed' : conversation.folder;
       if (home !== state.folder) showFolder(home);
@@ -305,6 +314,43 @@ function listenForKeys(
     (kind, id) => layout.reader.answer(kind, id),
     openId,
   );
+}
+
+/**
+ * What J, K, Enter, O, Escape, C and / do in the view: a conversation
+ * opened by key takes the keyboard into the reader.
+ */
+function moveKeys({
+  root,
+  layout,
+  state,
+  open,
+  compose,
+  options,
+}: {
+  root: HTMLElement;
+  layout: MailLayout;
+  state: MailState;
+  open(id: number, hold?: HTMLElement): void;
+  compose(): void;
+  options: Pick<MailViewOptions, 'search'>;
+}): MoveKeysOptions {
+  return {
+    area: root,
+    listed: () => state.messages.map((message) => message.id),
+    openId: () => state.openId,
+    focusRow: (id) => layout.list.focus(id),
+    focusList: () => layout.list.focusCurrent(),
+    open(id) {
+      if (state.openId === id && layout.reader.focus()) return;
+      const pane = layout.reader.element;
+      open(id, pane);
+      pane.focus();
+    },
+    focusOpen: () => layout.reader.focus(),
+    compose,
+    search: options.search,
+  };
 }
 
 /** What the view loads as it shows and after the host comes back. */
@@ -445,8 +491,8 @@ export function createMailView(options: MailViewOptions): MailView {
     loadList,
   });
 
-  const open = (id: number) =>
-    openConversation(id, {
+  const open = (id: number, hold?: HTMLElement) =>
+    openConversation(id, hold, {
       api,
       state,
       answers,
@@ -498,6 +544,7 @@ export function createMailView(options: MailViewOptions): MailView {
   });
 
   listenForKeys(layout, act, () => state.openId);
+  listenForMoveKeys(moveKeys({ root, layout, state, open, compose, options }));
   api.onHostEvent((event) => {
     if (event.event === 'mail.changed') apply(event.data.status);
   });

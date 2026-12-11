@@ -62,7 +62,13 @@ export interface Reader {
   answer(kind: MailReplyKind, id?: number): void;
   /** Opens Move to… or Snooze for the open conversation. */
   openMenu(menu: 'move' | 'snooze'): void;
+  /** Puts the keyboard on the newest message; false with none shown. */
+  focus(): boolean;
 }
+
+/** What the reader says with nothing open, with the keys that open one. */
+export const NOTHING_OPEN =
+  'Choose a conversation to read it, or press J and K to move and Enter to open.';
 
 /** Folded messages in a row that show as one "N older messages" line. */
 const HIDE_FROM = 4;
@@ -397,6 +403,8 @@ function drawConversation(
 export function createReader(actions: ReaderActions): Reader {
   const element = el('section', { className: 'mail-pane' });
   element.setAttribute('aria-label', 'Conversation');
+  // Holds the keyboard while a conversation opened by key loads.
+  element.tabIndex = -1;
   let shown: Shown | undefined;
   /** Show them was pressed: the keyboard goes to the newest message. */
   let focusNewest = false;
@@ -412,6 +420,11 @@ export function createReader(actions: ReaderActions): Reader {
     element,
     flush: () => shown?.box?.flush(),
     openMenu: (menu) => shown?.openMenu(menu),
+    focus() {
+      const newest = [...(shown?.cards.values() ?? [])].at(-1);
+      newest?.focus();
+      return newest !== undefined;
+    },
     answer(kind, id) {
       if (!shown) return;
       answerWhenLoaded(
@@ -433,7 +446,7 @@ export function createReader(actions: ReaderActions): Reader {
       }
       element.replaceChildren(
         view.kind === 'none'
-          ? placeholder('Choose a conversation to read it.')
+          ? placeholder(NOTHING_OPEN)
           : view.kind === 'loading'
             ? placeholder('Loading…', 'status')
             : placeholder(view.text, 'alert'),
