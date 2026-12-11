@@ -47,6 +47,8 @@ import { setUpSitePermissions, type FoundTab } from './permission-setup.ts';
 import { setUpProfiles, type OnDownload } from './profile-sessions.ts';
 import { setUpTabSession } from './session-files.ts';
 import { pageSeen } from './visits.ts';
+import { fetchIcon, SiteIcons } from './site-icons.ts';
+import { AGENT_PROFILE_ID } from './profiles.ts';
 import { WindowTabs } from './window-tabs.ts';
 import { ZoomStore } from './zoom.ts';
 
@@ -90,6 +92,7 @@ export function setUpBrowserTabs(
   const tabs = new Map<BrowserWindow, WindowTabs>();
   const zoomStore = lazyZoomStore();
   const downloads = setUpDownloads(windows);
+  const icons = siteIcons(client);
   /** The tab whose page `contents` is, in whichever window. */
   const findTab = (contents: WebContents): FoundTab | undefined => {
     for (const [window, own] of tabs) {
@@ -148,7 +151,7 @@ export function setUpBrowserTabs(
     const created = new WindowTabs({
       window,
       createView: (profile, byAgent) =>
-        tabView(extensions, { profile, byAgent, window }),
+        tabView(extensions, icons, { profile, byAgent, window }),
       send(state) {
         extensions.show(state);
         contents.send(BROWSER_STATE_CHANNEL, state);
@@ -217,6 +220,7 @@ export function setUpBrowserTabs(
  */
 function tabView(
   extensions: ExtensionSupport,
+  icons: SiteIcons,
   tab: { profile: string; byAgent: boolean; window: BrowserWindow },
 ): WebContentsView {
   const view = new WebContentsView({
@@ -229,7 +233,16 @@ function tabView(
       safeDialogs: true,
     },
   });
-  if (!tab.byAgent) extensions.addTab(view.webContents, tab.window);
+  const contents = view.webContents;
+  if (!tab.byAgent) extensions.addTab(contents, tab.window);
+  // Only the user's own pages: what agents browse stays out of history.
+  if (!tab.byAgent && tab.profile !== AGENT_PROFILE_ID) {
+    contents.on('page-favicon-updated', (_event, favicons) => {
+      void icons.seen(contents.getURL(), favicons, (url) =>
+        fetchIcon(contents.session, url),
+      );
+    });
+  }
   return view;
 }
 
@@ -286,6 +299,16 @@ function agentWindows(
       return window && { id: window.id, tabs: tabsOfWindow(window) };
     },
   };
+}
+
+/** Each site's icon, for a new tab's tiles; while the host is away, it misses them. */
+function siteIcons(client: HostClient): SiteIcons {
+  return new SiteIcons({
+    record: (url, icon) =>
+      void client
+        .call('browserHistory.recordIcon', { url, icon })
+        .catch(() => undefined),
+  });
 }
 
 /** Adds a page to history; while the host is away, history misses it. */

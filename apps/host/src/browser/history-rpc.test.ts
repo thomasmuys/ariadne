@@ -1,3 +1,4 @@
+import type { NewTabSites } from '@ariadne/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startHost, type RunningHost } from '../server.ts';
 import { connectClient, result } from '../test-client.ts';
@@ -118,6 +119,79 @@ describe('history and bookmarks over RPC', () => {
     await app.call('health');
     expect(
       app.events.filter((event) => event.event === 'bookmarks.changed'),
+    ).toHaveLength(1);
+  });
+
+  it('shows a new tab its sites, removes and restores them, and tells other clients', async () => {
+    host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
+    const app = await connectClient(host.url, TOKEN);
+    const other = await connectClient(host.url, TOKEN);
+    const url = 'https://godotengine.org/';
+    await app.call('browserHistory.record', {
+      profile: 'personal',
+      url,
+      title: 'Godot Engine',
+      navigated: true,
+    });
+    const icon = { type: 'image/png', data: 'iVBORw0KGgo=' };
+    expect(
+      result(await app.call('browserHistory.recordIcon', { url, icon })),
+    ).toEqual({ recorded: true });
+    expect(
+      await app.call('browserHistory.recordIcon', {
+        url,
+        icon: { type: 'text/html', data: 'PGI+' },
+      }),
+    ).toMatchObject({ error: { code: 'invalid_params' } });
+
+    const newTab = () =>
+      app
+        .call('browserHistory.newTab', { profile: 'personal' })
+        .then((answer) => result<NewTabSites>(answer));
+    expect(await newTab()).toEqual({
+      topSites: [
+        {
+          origin: 'https://godotengine.org',
+          url,
+          title: 'Godot Engine',
+          visits: 1,
+          icon,
+        },
+      ],
+      removed: 0,
+      bookmarks: [],
+    });
+
+    await app.call('browserHistory.removeTopSite', { url });
+    expect(await newTab()).toMatchObject({ topSites: [], removed: 1 });
+    await app.call('browserHistory.restoreTopSites', { urls: [url] });
+    expect(await newTab()).toMatchObject({ removed: 0 });
+
+    // Clearing history forgets the site's icon and that it was removed.
+    await app.call('browserHistory.removeTopSite', { url });
+    await app.call('browserHistory.clear', {
+      profile: 'personal',
+      range: 'all',
+    });
+    await app.call('browserHistory.record', {
+      profile: 'personal',
+      url,
+      title: '',
+      navigated: true,
+    });
+    expect(await newTab()).toMatchObject({
+      topSites: [{ origin: 'https://godotengine.org', visits: 1 }],
+      removed: 0,
+    });
+    expect((await newTab()).topSites[0]?.icon).toBeUndefined();
+
+    await other.call('health');
+    expect(
+      other.events.filter((event) => event.event === 'topSites.changed'),
+    ).toHaveLength(4);
+    // Clearing history tells the asking client too: its new tab may show them.
+    expect(
+      app.events.filter((event) => event.event === 'topSites.changed'),
     ).toHaveLength(1);
   });
 });

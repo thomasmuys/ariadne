@@ -92,11 +92,14 @@ export const RENDERER_METHODS = [
   'shortcuts.list',
   'shortcuts.star',
   'shortcuts.opened',
-  // Browsing history and bookmarks. `browserHistory.record` stays in main,
-  // which alone sees what the tabs show.
+  // Browsing history and bookmarks. `browserHistory.record` and
+  // `browserHistory.recordIcon` stay in main, which alone sees what the tabs show.
   'browserHistory.list',
   'browserHistory.clear',
   'browserHistory.suggest',
+  'browserHistory.newTab',
+  'browserHistory.removeTopSite',
+  'browserHistory.restoreTopSites',
   'bookmarks.list',
   'bookmarks.add',
   'bookmarks.remove',

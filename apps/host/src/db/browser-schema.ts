@@ -1,4 +1,5 @@
 import {
+  blob,
   index,
   integer,
   sqliteTable,
@@ -44,4 +45,30 @@ export const bookmarks = sqliteTable(
     createdAt: text('created_at').notNull(),
   },
   (table) => [uniqueIndex('bookmarks_url').on(table.url)],
+);
+
+/**
+ * Sites the user took off a new tab's tiles, by origin (`https://github.com`),
+ * in every profile, until put back.
+ */
+export const browserHiddenSites = sqliteTable('browser_hidden_sites', {
+  origin: text('origin').primaryKey(),
+  hiddenAt: text('hidden_at').notNull(),
+});
+
+/**
+ * The icon (favicon) each site's pages last showed in the user's own tabs,
+ * by origin, for a new tab's tiles. Forgotten when history is cleared, and
+ * within a day of the site leaving history or bookmarks.
+ */
+export const browserSiteIcons = sqliteTable(
+  'browser_site_icons',
+  {
+    origin: text('origin').primaryKey(),
+    /** The picture's type, one of `SiteIconType`. */
+    type: text('type').notNull(),
+    data: blob('data', { mode: 'buffer' }).notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [index('browser_site_icons_age').on(table.updatedAt)],
 );

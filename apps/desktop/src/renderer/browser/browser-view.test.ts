@@ -930,4 +930,59 @@ describe('browser view', () => {
       { url: 'https://godotengine.org/' },
     ]);
   });
+
+  it('shows a new tab its own page, and opens sites and closed tabs from it', async () => {
+    const ui = setUp(
+      {
+        version: 1,
+        tabs: [tab('tab-1')],
+        activeId: 'tab-1',
+        closed: [
+          {
+            id: 'closed-1',
+            profile: 'personal',
+            url: 'https://b/',
+            title: 'B',
+          },
+        ],
+      },
+      {
+        'browserHistory.newTab': () => ({
+          topSites: [
+            {
+              origin: 'https://a.example',
+              url: 'https://a.example/',
+              title: 'A',
+              visits: 2,
+            },
+          ],
+          removed: 0,
+          bookmarks: [],
+        }),
+      },
+    );
+    ui.view.show();
+    await flush();
+    const page = ui.root.querySelector<HTMLElement>('.new-tab')!;
+    expect(page.hidden).toBe(false);
+    expect(ui.root.querySelector<HTMLElement>('.browser-message')!.hidden).toBe(
+      true,
+    );
+    page.querySelector<HTMLElement>('.new-tab-tile')!.click();
+    page.querySelector<HTMLElement>('.new-tab-row')!.click();
+    expect(ui.acts()).toEqual([
+      { type: 'navigate', id: 'tab-1', text: 'https://a.example/' },
+      { type: 'reopen', closed: 'closed-1', id: 'tab-1' },
+    ]);
+
+    ui.push({
+      version: 2,
+      tabs: [tab('tab-1', { url: 'https://a.example/' })],
+      activeId: 'tab-1',
+    });
+    expect(page.hidden).toBe(true);
+    ui.push({ version: 3, tabs: [tab('tab-1')], activeId: 'tab-1' });
+    ui.view.hide();
+    expect(page.hidden).toBe(true);
+  });
 });

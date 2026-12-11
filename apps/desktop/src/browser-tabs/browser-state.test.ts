@@ -2,6 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { parseBrowserAction } from './browser-state.ts';
 
 describe('parseBrowserAction', () => {
+  it('reads a reopen of a closed tab, in place of a tab or not', () => {
+    expect(
+      parseBrowserAction({ type: 'reopen', closed: 'closed-1', id: 'tab-2' }),
+    ).toEqual({ type: 'reopen', closed: 'closed-1', id: 'tab-2' });
+    expect(parseBrowserAction({ type: 'reopen', closed: 'closed-1' })).toEqual({
+      type: 'reopen',
+      closed: 'closed-1',
+    });
+    expect(parseBrowserAction({ type: 'reopen', closed: 5 })).toBeUndefined();
+  });
+
   it('accepts the actions a window sends', () => {
     expect(parseBrowserAction({ type: 'open' })).toEqual({ type: 'open' });
     expect(parseBrowserAction({ type: 'open', text: 'a.com' })).toEqual({

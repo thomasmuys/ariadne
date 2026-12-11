@@ -104,6 +104,16 @@ describe('PageWatch', () => {
     expect(
       PageWatch.fromWindow('browserHistory.clear', { profile: 'personal' }),
     ).toBeUndefined();
+    expect(
+      PageWatch.fromWindow('browserHistory.removeTopSite', {
+        url: 'https://a.example/',
+      }),
+    ).toEqual({ type: 'event', event: 'topSites.changed', data: {} });
+    expect(PageWatch.fromWindow('browserHistory.restoreTopSites', {})).toEqual({
+      type: 'event',
+      event: 'topSites.changed',
+      data: {},
+    });
     expect(PageWatch.fromWindow('savedViews.update', { id: 'v1' })).toEqual({
       type: 'event',
       event: 'savedViews.changed',

@@ -19,6 +19,8 @@ import { createClipPanel, type ClipPanelOptions } from './clip-panel.ts';
 import { createDownloadsMenu, type DownloadsMenu } from './downloads-menu.ts';
 import { createExtensionButtons } from './extension-buttons.ts';
 import { createFindBar } from './find-bar.ts';
+import { createNewTabPage, type NewTabPage } from './new-tab-page.ts';
+import type { NoticeAction } from '../notice.ts';
 import { createPermissionBar } from './permission-bar.ts';
 import { createSignInBar } from './sign-in-bar.ts';
 import { createSitePermissionsMenu } from './site-permissions-menu.ts';
@@ -65,8 +67,8 @@ export interface BrowserViewOptions {
   clip: Omit<ClipPanelOptions, 'panel' | 'toggle' | 'api' | 'activeTab'>;
   /** Opens Settings > Browser, where the downloads folder is chosen. */
   openSettings(): void;
-  /** Shows a short message in the window's notice bar. */
-  onNotice(text: string): void;
+  /** Shows a short message in the window's notice bar, with a button (Undo). */
+  onNotice(text: string, action?: NoticeAction): void;
   onError(error: unknown): void;
 }
 
@@ -162,7 +164,7 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
       awaitingNewTab = false;
     }
     showToolbar(dom, tab);
-    sites.render(tab, state.tabs);
+    sites.render(tab, state, visible);
     findBar.render(tab);
     showMessage(dom, tab);
     clipPanel.render();
@@ -173,14 +175,7 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
     state = newerState(state, next);
     render();
   });
-  api.onBrowserFind(() => {
-    if (visible) findBar.show();
-  });
-  api.onBrowserFocusAddress(() => {
-    if (!visible) return;
-    address.focus();
-    address.select();
-  });
+  followKeys(api, { findBar, address, visible: () => visible });
   return {
     get visible() {
       return visible;
@@ -207,10 +202,30 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
       if (!visible) return;
       visible = false;
       findBar.close(false);
+      sites.newTab.render(undefined, [], false);
       root.hidden = true;
       sendLayout();
     },
   };
+}
+
+/** Ctrl+F and Ctrl+L, which main reads, open the find bar and select the address. */
+function followKeys(
+  api: BrowserViewOptions['api'],
+  view: {
+    findBar: { show(): void };
+    address: HTMLInputElement;
+    visible(): boolean;
+  },
+): void {
+  api.onBrowserFind(() => {
+    if (view.visible()) view.findBar.show();
+  });
+  api.onBrowserFocusAddress(() => {
+    if (!view.visible()) return;
+    view.address.focus();
+    view.address.select();
+  });
 }
 
 /** The downloads button and list in the address bar. */
@@ -232,6 +247,39 @@ function createDownloads(
   });
 }
 
+/** What a new tab shows: top sites, bookmarks and tabs closed lately. */
+function createNewTab(
+  dom: BrowserDom,
+  options: BrowserViewOptions,
+  view: {
+    act(action: BrowserAction): void;
+    active(): BrowserTab | undefined;
+  },
+): NewTabPage {
+  return createNewTabPage({
+    page: dom.page,
+    api: options.api,
+    open: (url, inNewTab) => {
+      const id = view.active()?.id;
+      view.act(
+        id && !inNewTab
+          ? { type: 'navigate', id, text: url }
+          : { type: 'open', text: url },
+      );
+    },
+    reopen: (closed) => {
+      const id = view.active()?.id;
+      view.act(
+        id ? { type: 'reopen', closed, id } : { type: 'reopen', closed },
+      );
+    },
+    openBookmarks: () => dom.bookmarks.click(),
+    focusAddress: () => dom.address.focus(),
+    onNotice: options.onNotice,
+    onError: options.onError,
+  });
+}
+
 /**
  * The address bar with its suggestions, the star after it, the History
  * and Bookmarks lists, which open a site in the active tab, and the site's
@@ -249,14 +297,21 @@ function createSites(
   },
 ): {
   addressBar: AddressBar;
+  /** What a new tab shows. */
+  newTab: NewTabPage;
   /**
    * Follows the active tab: the star, the extensions' buttons, the Site
-   * menu, the page's question and a site's request to sign in; `tabs` are
-   * all the window's.
+   * menu, the page's question, a site's request to sign in, and the new
+   * tab page while the browser is `visible`.
    */
-  render(tab: BrowserTab | undefined, tabs: readonly BrowserTab[]): void;
+  render(
+    tab: BrowserTab | undefined,
+    state: BrowserState,
+    visible: boolean,
+  ): void;
 } {
   const { api, onError } = options;
+  const newTab = createNewTab(dom, options, view);
   const addressBar = wireAddressBar(dom, {
     act: view.act,
     active: view.active,
@@ -296,7 +351,10 @@ function createSites(
     panel: dom.bookmarkMenu,
     api,
     open,
-    onChange: star.reload,
+    onChange: () => {
+      star.reload();
+      newTab.reload();
+    },
     onError,
   });
   const extensions = createExtensionButtons({
@@ -332,12 +390,14 @@ function createSites(
   });
   return {
     addressBar,
-    render(tab, tabs) {
+    newTab,
+    render(tab, state, visible) {
       star.render();
       extensions.render(tab);
       permissionBar.render(tab);
-      signInBar.render(tab, tabs);
+      signInBar.render(tab, state.tabs);
       siteMenu.render(tab);
+      newTab.render(tab, state.closed ?? [], visible);
     },
   };
 }

@@ -1,0 +1,213 @@
+/* A new tab's page (`new-tab-page.ts`): top sites as tiles, then the newest
+   bookmarks and the tabs closed lately side by side, in the page area. */
+
+.new-tab {
+  align-self: stretch;
+  width: 100%;
+  overflow-y: auto;
+  padding: var(--space-6) var(--space-5);
+  box-sizing: border-box;
+}
+
+.new-tab[hidden],
+.new-tab [hidden] {
+  display: none;
+}
+
+.new-tab > * {
+  max-width: var(--view-wide);
+  margin-inline: auto;
+}
+
+.new-tab-section + .new-tab-section,
+.new-tab-section + .new-tab-columns {
+  margin-top: var(--space-6);
+}
+
+.new-tab-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--control-height-sm);
+  margin-bottom: var(--space-2);
+}
+
+.new-tab .section-label {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.new-tab-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.new-tab-empty {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+/* What went wrong loading, with Try again. */
+.new-tab-problem-box {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+  color: var(--text-2);
+}
+
+.new-tab-problem {
+  margin: 0;
+}
+
+/* Tiles: up to eight, four to a row, fewer in a narrow window. */
+.new-tab-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: var(--space-3);
+}
+
+.new-tab-tile-item {
+  position: relative;
+}
+
+button.new-tab-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: auto;
+  padding: var(--space-4) var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+button.new-tab-tile:hover {
+  background: var(--hover);
+}
+
+.new-tab-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Remove (×) shows on the tile the pointer or keyboard is on; Delete does the same. */
+button.new-tab-remove {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  padding: 0;
+  opacity: 0;
+}
+
+.new-tab-tile-item:hover button.new-tab-remove,
+.new-tab-tile-item:focus-within button.new-tab-remove {
+  opacity: 1;
+}
+
+/* A site's icon, or its first letter on a colour from its name. */
+.new-tab-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--color-bg, transparent);
+  color: var(--color-fg, var(--text));
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.new-tab-mark img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.new-tab-row .new-tab-mark {
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+}
+
+.new-tab-row .new-tab-mark img {
+  width: 16px;
+  height: 16px;
+}
+
+/* Bookmarks and Recently closed, side by side; one under the other when narrow. */
+.new-tab-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-6);
+}
+
+.new-tab-columns > .new-tab-section + .new-tab-section {
+  margin-top: 0;
+}
+
+@media (max-width: 900px) {
+  .new-tab {
+    padding: var(--space-5) var(--space-4);
+  }
+
+  .new-tab-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Flat rows, like the History and Bookmarks lists: mark, title, address. */
+button.new-tab-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-2);
+  align-items: center;
+  width: 100%;
+  height: auto;
+  padding: var(--space-1) var(--space-2);
+  border-color: transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+button.new-tab-row:hover {
+  background: var(--hover);
+}
+
+.new-tab-row .new-tab-mark {
+  grid-row: span 2;
+}
+
+.new-tab-row-title,
+.new-tab-row-url {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.new-tab-row-url {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}

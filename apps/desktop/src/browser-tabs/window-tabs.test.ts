@@ -388,6 +388,50 @@ describe('WindowTabs', () => {
     expect(t.state().tabs).toHaveLength(3);
   });
 
+  it('lists closed tabs and reopens one in place of the new tab asking', () => {
+    const t = setUp();
+    t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+    t.tabs.act({ type: 'open', text: 'a.example' });
+    t.tabs.act({ type: 'open', text: 'b.example', profile: 'p-work' });
+    t.views[1]!.webContents.entries = {
+      list: [{ url: 'https://b.example/', title: 'B' }],
+      index: 0,
+    };
+    for (const tab of t.state().tabs) t.tabs.act({ type: 'close', id: tab.id });
+    t.tabs.act({ type: 'open', text: 'c.example' });
+    t.tabs.act({ type: 'open' });
+    const blank = t.state().activeId!;
+    const closed = t.state().closed!;
+    expect(
+      closed.map(({ url, title, profile }) => [url, title, profile]),
+    ).toEqual([
+      ['https://b.example/', 'B', 'p-work'],
+      ['https://a.example/', '', 'personal'],
+    ]);
+
+    t.tabs.act({ type: 'reopen', closed: closed[1]!.id, id: blank });
+
+    const tabs = t.state().tabs;
+    expect(tabs.map((tab) => tab.url)).toEqual([
+      'https://c.example/',
+      'https://a.example/',
+    ]);
+    expect(t.state().activeId).toBe(tabs[1]!.id);
+    expect(t.state().closed!.map((tab) => tab.url)).toEqual([
+      'https://b.example/',
+    ]);
+    // Gone already, or a tab that shows a page: nothing is replaced.
+    t.tabs.act({ type: 'reopen', closed: closed[1]!.id, id: tabs[0]!.id });
+    t.tabs.act({ type: 'reopen', closed: closed[0]!.id, id: tabs[0]!.id });
+    // At its own place when it closed, the first.
+    expect(t.state().tabs.map((tab) => tab.url)).toEqual([
+      'https://b.example/',
+      'https://c.example/',
+      'https://a.example/',
+    ]);
+    expect(t.state().closed).toEqual([]);
+  });
+
   it('reopens only tabs the user closed, never a deleted profile’s', async () => {
     const t = setUp();
     t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
