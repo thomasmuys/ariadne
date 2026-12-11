@@ -45,8 +45,11 @@ type TabStep = 'back' | 'forward' | 'reload' | 'stop';
 
 export interface WindowTabsOptions {
   window: BrowserWindow;
-  /** Makes a hidden view for one tab's page, in its profile's session. */
-  createView(profile: string): WebContentsView;
+  /**
+   * Makes a hidden view for one tab's page, in its profile's session;
+   * extensions may act on it unless an agent's tab it is.
+   */
+  createView(profile: string, byAgent: boolean): WebContentsView;
   /** Sends the tabs to the window after every change. */
   send(state: BrowserState): void;
   /** Asks the window to put the cursor in its address bar. */
@@ -436,8 +439,9 @@ export class WindowTabs {
   #pageFor({ id, profile, byAgent }: BrowserTab): TabPage {
     const existing = this.#pages.get(id);
     if (existing) return existing;
-    const view = this.#options.createView(profile);
+    const view = this.#options.createView(profile, byAgent);
     view.setVisible(false);
+    this.#list.update(id, { pageId: view.webContents.id });
     const events: TabPageEvents = {
       update: (change) => {
         if (!this.#list.update(id, change)) return;

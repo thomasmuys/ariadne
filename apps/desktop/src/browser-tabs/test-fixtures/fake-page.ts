@@ -3,6 +3,9 @@ import type { WebContentsView } from 'electron';
 
 /** Stands in for a tab's `webContents`: records calls, emits events. */
 export class FakeContents extends EventEmitter {
+  static #made = 0;
+  /** Unique, as Electron's `webContents.id` is. */
+  readonly id = ++FakeContents.#made;
   url = '';
   destroyed = false;
   loads: string[] = [];
@@ -120,8 +123,11 @@ export class FakeContents extends EventEmitter {
 export class FakeView {
   readonly webContents = new FakeContents();
   readonly profile: string;
-  constructor(profile: string) {
+  /** Made for an agent's tab, as `createView` was told. */
+  readonly byAgent: boolean;
+  constructor(profile: string, byAgent = false) {
     this.profile = profile;
+    this.byAgent = byAgent;
   }
   visible = true;
   bounds: unknown;

@@ -35,6 +35,10 @@ import { parseDownloadAction } from './downloads.ts';
 import { serveAgents, type AgentWindows } from './agent-tabs.ts';
 import { parseBrowserAction, parseClipRequest } from './browser-state.ts';
 import { handleDefaultBrowser } from './default-browser.ts';
+import {
+  setUpExtensions,
+  type ExtensionSupport,
+} from './extension-sessions.ts';
 import { handleOpenLinks, type OpenLink } from './open-links.ts';
 import { outsideLinkOpener } from './outside-links.ts';
 import { setUpSitePermissions, type FoundTab } from './permission-setup.ts';
@@ -108,6 +112,7 @@ export function setUpBrowserTabs(
     windows,
     (profile) => {
       for (const own of tabs.values()) own.closeProfile(profile);
+      extensions.service().forget(profile);
       zoomStore().forget(profile);
       permissions.forget(profile);
       // A profile's history goes with it.
@@ -120,6 +125,7 @@ export function setUpBrowserTabs(
     onDownload,
     permissions.session,
   );
+  const extensions = setUpExtensions({ windows, tabsOfWindow }, profiles);
 
   function tabsOf(event: IpcMainInvokeEvent): WindowTabs {
     const window = BrowserWindow.fromWebContents(event.sender);
@@ -133,19 +139,12 @@ export function setUpBrowserTabs(
     const contents = window.webContents;
     const created = new WindowTabs({
       window,
-      createView: (profile) =>
-        new WebContentsView({
-          webPreferences: {
-            session: profiles().sessionOf(profile),
-            sandbox: true,
-            // Only tells main when the page's own notification is clicked.
-            preload: WEB_TAB_PRELOAD,
-            contextIsolation: true,
-            nodeIntegration: false,
-            safeDialogs: true,
-          },
-        }),
-      send: (state) => contents.send(BROWSER_STATE_CHANNEL, state),
+      createView: (profile, byAgent) =>
+        tabView(extensions, { profile, byAgent, window }),
+      send(state) {
+        extensions.show(state);
+        contents.send(BROWSER_STATE_CHANNEL, state);
+      },
       focusAddress: () => contents.send(BROWSER_FOCUS_ADDRESS_CHANNEL),
       openFind: () => contents.send(BROWSER_FIND_CHANNEL),
       stepWindow: (step) => stepWindow(window, step),
@@ -205,6 +204,30 @@ export function setUpBrowserTabs(
     openLink,
     openOutsideLinks: outsideLinkOpener(windows, tabsOfWindow, profiles),
   };
+}
+
+/**
+ * A view for a tab's page in its profile's session, with the profile's
+ * extensions loaded; extensions may act on it unless an agent's tab it is.
+ * Pages get no Node and only the preload that tells main of a click on
+ * their own notification.
+ */
+function tabView(
+  extensions: ExtensionSupport,
+  tab: { profile: string; byAgent: boolean; window: BrowserWindow },
+): WebContentsView {
+  const view = new WebContentsView({
+    webPreferences: {
+      session: extensions.service().sessionOf(tab.profile),
+      sandbox: true,
+      preload: WEB_TAB_PRELOAD,
+      contextIsolation: true,
+      nodeIntegration: false,
+      safeDialogs: true,
+    },
+  });
+  if (!tab.byAgent) extensions.addTab(view.webContents, tab.window);
+  return view;
 }
 
 /**

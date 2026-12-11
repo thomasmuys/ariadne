@@ -3,6 +3,7 @@ import type { SettingsSection } from '../settings/settings-section.ts';
 import { mountAgentsProfileSetting } from './agents-profile-setting.ts';
 import { mountDefaultBrowserSetting } from './default-browser-setting.ts';
 import { mountDownloadsSetting } from './downloads-setting.ts';
+import { mountExtensionsSetting } from './extensions-setting.ts';
 import { mountLinkTargetSetting } from './link-target-setting.ts';
 import { mountOutsideLinksSetting } from './outside-links-setting.ts';
 import { mountSitePermissionsSetting } from './site-permissions-setting.ts';
@@ -10,15 +11,16 @@ import { mountSitePermissionsSetting } from './site-permissions-setting.ts';
 /**
  * Settings > Browser: whether Ariadne is the default browser, which
  * profile opens links from other apps, where web links open, the folder
- * downloads go to, the profile agents browse in and what each site may use. Profiles are added, renamed and removed from the
- * profile menu beside the browser's tabs, which this opens.
+ * downloads go to, the profile agents browse in, what each site may use
+ * and each profile's extensions. Profiles are added, renamed and removed
+ * from the profile menu beside the browser's tabs, which this opens.
  */
 export const browserSection: SettingsSection = {
   id: 'browser',
   label: 'Browser',
   group: 'Apps',
   description:
-    'Whether Ariadne is your default browser, which profile opens links from other apps, where web links open, where browser downloads are saved, where agents browse, and what sites may use. Each browser profile keeps its own sign-ins and cookies: add, rename or remove profiles from the profile menu at the end of the browser’s tab row.',
+    'Whether Ariadne is your default browser, which profile opens links from other apps, where web links open, where browser downloads are saved, where agents browse, what sites may use, and each profile’s extensions. Each browser profile keeps its own sign-ins and cookies: add, rename or remove profiles from the profile menu at the end of the browser’s tab row.',
   keywords: [
     'profiles',
     'cookies',
@@ -37,6 +39,9 @@ export const browserSection: SettingsSection = {
     'notifications',
     'location',
     'clipboard',
+    'extensions',
+    'password manager',
+    'add-ons',
   ],
   mount(root, { api, openView }) {
     root.append(
@@ -52,6 +57,7 @@ export const browserSection: SettingsSection = {
     const downloads = mountDownloadsSetting(root, api);
     const agents = mountAgentsProfileSetting(root, api);
     const sites = mountSitePermissionsSetting(root, api);
+    const extensions = mountExtensionsSetting(root, api);
     return {
       show() {
         defaultBrowser.show?.();
@@ -60,6 +66,7 @@ export const browserSection: SettingsSection = {
         downloads.show?.();
         agents.show?.();
         sites.show?.();
+        extensions.show?.();
       },
     };
   },

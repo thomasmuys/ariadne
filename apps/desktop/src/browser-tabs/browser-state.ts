@@ -40,6 +40,11 @@ export interface BrowserTab {
   signIn: SignInPrompt | undefined;
   /** Pinned: small, kept before the other tabs, reopened at the next start. */
   pinned: boolean;
+  /**
+   * The id of the tab's page (its `webContents`) once it has one, which
+   * browser extensions know the tab by.
+   */
+  pageId: number | undefined;
 }
 
 /** Matches of a find in a page: the one selected (from 1) and how many. */
