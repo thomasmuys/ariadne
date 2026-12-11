@@ -4,7 +4,11 @@ import { agentRuns, workspaceMeta } from '../db/schema.ts';
 import { startHost, type RunningHost } from '../server.ts';
 import { connectClient, result } from '../test-client.ts';
 import { createHostToken } from '../token.ts';
-import { ConnectionNameStore, refuseIfInUse } from './connections.ts';
+import {
+  ConnectionNameStore,
+  refuseIfInUse,
+  SignedInWatch,
+} from './connections.ts';
 
 const TOKEN = createHostToken();
 let host: RunningHost | undefined;
@@ -177,5 +181,28 @@ describe('connection names', () => {
     } finally {
       database.close();
     }
+  });
+});
+
+describe('SignedInWatch', () => {
+  const status = (id: 'claude' | 'copilot', signedIn: boolean | null) => ({
+    id,
+    found: null,
+    version: null,
+    signedIn,
+    account: null,
+    problem: null,
+    fixes: [],
+  });
+
+  it('tells of a connection whose sign-in changed since the last look, not the first look', () => {
+    const changed: string[] = [];
+    const watch = new SignedInWatch((id) => changed.push(id));
+    watch.saw([status('claude', false), status('copilot', null)]);
+    expect(changed).toEqual([]);
+    watch.saw([status('claude', true), status('copilot', null)]);
+    expect(changed).toEqual(['claude']);
+    watch.saw([status('claude', true), status('copilot', true)]);
+    expect(changed).toEqual(['claude', 'copilot']);
   });
 });

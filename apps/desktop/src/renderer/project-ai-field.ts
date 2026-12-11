@@ -1,4 +1,4 @@
-import type { AiChoice, Project } from '@ariadne/contracts';
+import type { AiChoice, Project, RunModel } from '@ariadne/contracts';
 import { onConnectionNames } from './connection-names.ts';
 import { el } from './dom.ts';
 import { createPicker } from './picker/picker.ts';
@@ -13,6 +13,8 @@ export function projectAiField(
   save: (ai: AiChoice | null) => Promise<unknown>,
   /** The models the local server listed. */
   localModels: readonly string[] = [],
+  /** The models Claude Code listed; the current family when left out. */
+  claudeModels?: readonly RunModel[],
 ): HTMLElement {
   const picker = createPicker({ className: 'field project-ai-model' });
   picker.id = `project-ai-${project.id}`;
@@ -20,7 +22,7 @@ export function projectAiField(
   const fill = (choice: AiChoice | null) => {
     picker.setChoices([
       { value: '', text: 'Last one used' },
-      ...modelChoices(choice, localModels),
+      ...modelChoices(choice, localModels, claudeModels),
     ]);
     picker.value = choice ? choiceValue(choice) : '';
   };

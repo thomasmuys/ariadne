@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { ConversationId } from './conversations.ts';
 import { NoParams } from './no-params.ts';
-import { RunId } from './runs.ts';
+import { RUN_HARNESSES, RunId } from './runs.ts';
 import { NO_COST, PriceTableStatus, UsageCost } from './usage-prices.ts';
 
 /**
@@ -20,6 +20,11 @@ export const UsageTool = z.enum([
   'local',
 ]);
 export type UsageTool = z.infer<typeof UsageTool>;
+
+/** A tool as the app names it: Claude Code, Codex, Local model. */
+export function usageToolName(tool: UsageTool): string {
+  return tool === 'local' ? 'Local model' : RUN_HARNESSES[tool].name;
+}
 
 const Count = z.number().int().nonnegative();
 

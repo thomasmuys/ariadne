@@ -353,7 +353,7 @@ class AcpTurn {
     const { model } = this.#request;
     this.#model = modelName(model ?? sessionModel(session));
     if (model !== undefined && this.#request.acp.agent.listsModels) {
-      const failed = await useModel(rpc, id, model);
+      const failed = await useModel(rpc, { id, answer: session }, model);
       if (failed !== undefined) {
         this.#error = `${this.#name} could not switch to ${model}: ${failed}. Pick another model, then ask again.`;
         return undefined;

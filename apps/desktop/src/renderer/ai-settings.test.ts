@@ -97,6 +97,13 @@ function setUp({
           return plan;
         }
         if (method === 'ai.localServer') return local;
+        if (method === 'runs.models')
+          return {
+            models: [
+              { id: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
+              { id: 'claude-next-1', label: 'Claude Next 1' },
+            ],
+          };
         if (method === 'connections.rename') {
           const { id, name } = params as { id: string; name: string };
           if (name === 'Offline') throw new Error('Not connected');
@@ -450,6 +457,41 @@ describe('AI settings', () => {
     });
     const models = q<Picker>('#ai-model');
     expect([...models.choices].map((o) => o.value)).toEqual(['qwen3:8b']);
+  });
+
+  it('offers the models Claude Code lists once it answers, keeping the pick', async () => {
+    const { settings, q, flush } = setUp({
+      stored: {
+        'ariadne:ai-choice': JSON.stringify({
+          provider: 'claude',
+          model: 'claude-fable-5-2',
+        }),
+      },
+    });
+    const model = q<Picker>('#ai-model');
+    // The current family until then, Fable included.
+    expect(model.choices.map((c) => c.value)).toContain('claude-fable-5-2');
+    await settings.refresh();
+    await flush();
+    // The saved pick stays, by its name, though Claude Code no longer lists it.
+    expect(model.choices.map((c) => c.text)).toEqual([
+      'Claude Opus 5.5',
+      'Claude Next 1',
+      'Claude Fable 5.2',
+    ]);
+    expect(model.value).toBe('claude-fable-5-2');
+  });
+
+  it('offers only what Claude Code lists when nothing was picked', async () => {
+    const { settings, q, flush } = setUp();
+    await settings.refresh();
+    await flush();
+    const model = q<Picker>('#ai-model');
+    expect(model.choices.map((c) => c.value)).toEqual([
+      'claude-opus-5-5',
+      'claude-next-1',
+    ]);
+    expect(model.value).toBe('claude-opus-5-5');
   });
 
   it('forgets an old provider and starts with Claude', () => {

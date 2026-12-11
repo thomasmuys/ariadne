@@ -9,6 +9,7 @@ import {
 import { button, el } from '../dom.ts';
 import { createEmptyState, type EmptyState } from '../empty-state.ts';
 import { createViewHead, createViewToolbar } from '../view-head.ts';
+import { segmented } from './segmented.ts';
 import {
   axisValue,
   barValue,
@@ -25,8 +26,9 @@ import {
 
 /*
  * The Usage view's elements: the header with its range and Cost or Tokens
- * switches, the price line, the states, and the figures, drawn again from
- * each new summary without touching the switches.
+ * switches, the filters and the price line, the states, and the figures
+ * down to the breakdown, drawn again from each new summary without
+ * touching the switches.
  */
 
 export interface UsageFrameOptions {
@@ -37,7 +39,12 @@ export interface UsageFrameOptions {
   chooseTab(tab: UsageTab): void;
   retry(): void;
   openPrices(): void;
-  openRuns(): void;
+  /** The empty state's button: Open agent runs, or Clear filters. */
+  emptyAction(): void;
+  /** The filters, on the row under the header. */
+  filters: HTMLElement;
+  /** The breakdown, last of the figures. */
+  breakdown: HTMLElement;
 }
 
 export interface UsageFrame {
@@ -49,31 +56,12 @@ export interface UsageFrame {
   showPrices(text: string): void;
   /** Loading, a problem with Try again, or nothing; figures stay below. */
   showStatus(state: 'loading' | 'idle' | { error: string }): void;
-  /** The empty state in place of the figures, saying what it means. */
-  showEmpty(text: string | undefined): void;
+  /**
+   * The empty state in place of the figures, saying what it means, with
+   * its button's words.
+   */
+  showEmpty(empty: { text: string; action: string } | undefined): void;
   draw(figures: UsageFigures): void;
-}
-
-/** A segmented switch of `choices`, pressed by `mark`. */
-function segmented<T extends string>(
-  label: string,
-  choices: readonly T[],
-  names: Record<T, string>,
-  choose: (value: T) => void,
-) {
-  const buttons = choices.map((value) =>
-    button(names[value], () => choose(value), { value }),
-  );
-  const group = el('div', { className: 'segmented' }, ...buttons);
-  group.setAttribute('role', 'group');
-  group.setAttribute('aria-label', label);
-  return {
-    group,
-    mark(chosen: T) {
-      for (const each of buttons)
-        each.setAttribute('aria-pressed', String(each.value === chosen));
-    },
-  };
 }
 
 const heading = (text: string) =>
@@ -155,7 +143,7 @@ export function createUsageFrame(options: UsageFrameOptions): UsageFrame {
     className: 'quiet small usage-prices',
     title: 'Open Settings › Usage',
   });
-  const toolbar = createViewToolbar(prices);
+  const toolbar = createViewToolbar(options.filters, prices);
   toolbar.classList.add('usage-toolbar');
 
   const statusText = el('span');
@@ -167,7 +155,7 @@ export function createUsageFrame(options: UsageFrameOptions): UsageFrame {
 
   const empty: EmptyState = createEmptyState({
     text: '',
-    action: { label: 'Open agent runs', run: () => options.openRuns() },
+    action: { label: 'Open agent runs', run: () => options.emptyAction() },
     hidden: true,
   });
 
@@ -208,6 +196,7 @@ export function createUsageFrame(options: UsageFrameOptions): UsageFrame {
     ),
     el('section', {}, heading('Totals'), totals),
     el('section', {}, heading('Tokens by type'), typeBar, typeList),
+    options.breakdown,
   );
   // Nothing to show until the first summary comes.
   figures.hidden = true;
@@ -233,10 +222,13 @@ export function createUsageFrame(options: UsageFrameOptions): UsageFrame {
           ? `Could not load usage: ${state.error}`
           : 'Loading usage…';
     },
-    showEmpty(text) {
-      empty.show(text !== undefined);
-      if (text !== undefined) empty.say(text);
-      figures.hidden = text !== undefined;
+    showEmpty(shown) {
+      empty.show(shown !== undefined);
+      if (shown) {
+        empty.say(shown.text);
+        if (empty.button) empty.button.textContent = shown.action;
+      }
+      figures.hidden = shown !== undefined;
     },
     draw(next) {
       headline.textContent = next.headline;

@@ -1,5 +1,6 @@
 import { USAGE_RANGES } from '@ariadne/contracts';
 import type { MainViewPlugin } from '../main-view.ts';
+import { BREAKDOWN_LABELS, BREAKDOWN_TABS } from './breakdown-lines.ts';
 import { RANGE_LABELS, USAGE_TABS, type UsageTab } from './usage-figures.ts';
 import { createUsageView } from './usage-view.ts';
 
@@ -10,7 +11,8 @@ const TAB_COMMANDS: Record<UsageTab, string> = {
 
 /**
  * The Usage view in the main window: its sidebar row after Agent runs,
- * and commands that open it on a range or counting in cost or tokens.
+ * and commands that open it on a range, counting in cost or tokens, or
+ * on a breakdown, copy its breakdown and clear its filters.
  */
 export const usageView: MainViewPlugin = {
   spec: {
@@ -25,12 +27,15 @@ export const usageView: MainViewPlugin = {
     needsHost: true,
     keywords: ['tokens', 'cost', 'price', 'api', 'spend', 'dollars', 'chart'],
   },
-  mount(root, shell) {
+  mount(root, shell, links) {
     const view = createUsageView({
       root,
       api: shell.api,
       openPrices: () => shell.commands.run('settings.usage'),
       openRuns: () => shell.commands.run('view.runs'),
+      openRun: links.openRun,
+      openConversation: links.openConversation,
+      showNotice: shell.showNotice,
     });
     const open = (then: () => void) => {
       if (shell.commands.run('view.usage')) then();
@@ -50,6 +55,30 @@ export const usageView: MainViewPlugin = {
         enabled: () => shell.connected,
         run: () => open(() => view.showTab(tab)),
       })),
+      ...BREAKDOWN_TABS.map((by) => ({
+        id: `usage.by.${by}`,
+        title:
+          by === 'top'
+            ? 'Show the runs and chats that used most'
+            : `Break down usage by ${BREAKDOWN_LABELS[by].toLowerCase()}`,
+        keywords: ['usage', 'breakdown', 'tokens', 'cost', by],
+        enabled: () => shell.connected,
+        run: () => open(() => view.showBreakdown(by)),
+      })),
+      {
+        id: 'usage.copyCsv',
+        title: 'Copy usage breakdown as CSV',
+        keywords: ['usage', 'csv', 'spreadsheet', 'export', 'copy'],
+        enabled: () => shell.connected && view.visible,
+        run: () => view.copyCsv(),
+      },
+      {
+        id: 'usage.clearFilters',
+        title: 'Clear usage filters',
+        keywords: ['usage', 'filter', 'project', 'tool', 'account'],
+        enabled: () => shell.connected,
+        run: () => open(() => view.clearFilters()),
+      },
     );
     return view;
   },

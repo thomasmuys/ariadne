@@ -4,7 +4,7 @@
 
 ![Usage over the last 30 days, at API prices, with a row per tool and a daily chart](/shots/usage.png)
 
-From anywhere, press **Ctrl+K**, type **usage** and choose **Open Usage**, or **Show usage for the last 7 days** and the like to open it on a range.
+From anywhere, press **Ctrl+K**, type **usage** and choose **Open Usage**, or **Show usage for the last 7 days**, **Break down usage by project** and the like to open it on a range or a breakdown.
 
 ## What it shows
 
@@ -16,7 +16,28 @@ From anywhere, press **Ctrl+K**, type **usage** and choose **Open Usage**, or **
 - **Totals**: every token processed, cached input (what was read from the prompt cache, and its share of all input), uncached input, output (with the part the model spent reasoning) and how much the cache saved at API prices.
 - **Tokens by type**: input, cache read, cache write and output, as parts of one bar.
 
-Ariadne remembers the range and **Cost** or **Tokens** you chose, also after a restart. The figures update by themselves while a run or a chat works.
+Ariadne remembers the range, **Cost** or **Tokens**, the filters and the breakdown you chose, also after a restart. The figures update by themselves while a run or a chat works.
+
+## Filters
+
+Under the title, **Project**, **Tool** and **Account** narrow everything below them, the big number, the tools, the chart and the breakdown, to one project (or **No project**, for work outside any), one tool, or one account. An account is a sign-in of a tool, named as in [Settings › AI](/settings/ai). Each menu lists what spent something in the range. **Clear** shows everything again. If nothing in the range matches, Usage says so, with **Clear filters**.
+
+## Breakdown
+
+At the bottom, **Breakdown** lists where the usage went, a row per:
+
+- **Model**: each model, with the tools that ran it. A model without a price shows **Unpriced**.
+- **Project**: each project, with how many tools and sessions worked in it.
+- **Tool**: each tool, with its sessions.
+- **Account**: each account, with its tool and sessions.
+- **Day**: each day with usage, newest first (each hour, for the last 24 hours).
+- **Top runs**: the 50 agent runs and chats that cost the most (or took the most tokens, under **Tokens**), with their project.
+
+Each row has its cost at API prices, its share of the whole and its tokens, with a bar. Click a project, tool or account to see only its usage, by model; click a run or a chat to open it.
+
+![The breakdown by project, under Totals and Tokens by type](/shots/usage-breakdown.png)
+
+**Copy as CSV** copies the rows shown, with every type of token, to paste into a spreadsheet. **Ctrl+K** › **Copy usage breakdown as CSV** does the same.
 
 Usage counts every agent run and every answer from the assistant made in Ariadne. A tool that didn't say how many tokens a turn took counts the turn but no tokens.
 

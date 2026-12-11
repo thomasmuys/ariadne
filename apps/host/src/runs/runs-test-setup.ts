@@ -1,4 +1,5 @@
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { AskClaudeModels } from '../claude-code/claude-models.ts';
 import type { AgentRun, RunEvent } from '@ariadne/contracts';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -166,6 +167,7 @@ export function create(
   extra: {
     claudePath?: string;
     findClaudePath?: () => Promise<string | undefined>;
+    askClaudeModels?: AskClaudeModels;
     worktrees?: string;
     codex?: NonNullable<ConstructorParameters<typeof AgentRuns>[0]['codex']>;
     acp?: NonNullable<ConstructorParameters<typeof AgentRuns>[0]['acp']>;
@@ -185,6 +187,8 @@ export function create(
     tracker,
     query,
     findClaudePath: () => Promise.resolve('/found/claude'),
+    // Lists none unless a test says, so the pickers offer the fallback.
+    askClaudeModels: () => Promise.resolve([]),
     env: claudeEnv({ PATH: '/bin', ANTHROPIC_API_KEY: 'sk-secret' }),
     // A test's own identities win; the default one finds the same connections.
     identities: new IdentityStore({ db: database.db, connections }),

@@ -63,6 +63,11 @@ export interface FakeAcpOptions {
    */
   models?: Json[];
   /**
+   * The model a session starts on when it switches models with
+   * `session/set_model`, as Gemini CLI does, rather than a `model` setting.
+   */
+  setModel?: string;
+  /**
    * The `usage` its `session/prompt` answers carry, by how many prompts it
    * answered (from 1): what the session spent so far. None when left out.
    */
@@ -199,6 +204,8 @@ class FakeProcess {
   #cancel: () => void = () => {};
   /** The session's settings, as changed. */
   readonly #config: Record<string, string>;
+  /** The model in use, for an agent that switches with `session/set_model`. */
+  #current: string | undefined;
 
   readonly prompt: AcpPrompt;
   readonly options: FakeAcpOptions;
@@ -216,6 +223,7 @@ class FakeProcess {
     this.requests = requests;
     this.sessions = sessions;
     this.#config = { ...options.config };
+    this.#current = options.setModel;
     this.exited = new Promise((resolve) => (this.#exit = resolve));
   }
 
@@ -314,6 +322,11 @@ class FakeProcess {
         return { modes, ...this.#models(), configOptions: configOptions() };
       case 'session/set_config_option':
         return this.#setConfig(params);
+      case 'session/set_model':
+        if (this.#current === undefined)
+          return refuse(-32601, 'Method not found');
+        this.#current = String(params['modelId']);
+        return {};
       case 'session/set_mode':
         return options.refusedModes?.includes(String(params['modeId']))
           ? refuse(-32603, 'Internal error')
@@ -341,7 +354,7 @@ class FakeProcess {
       ? {
           models: {
             availableModels: models,
-            currentModelId: this.#config['model'],
+            currentModelId: this.#config['model'] ?? this.#current,
           },
         }
       : {};

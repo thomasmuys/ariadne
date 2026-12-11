@@ -266,6 +266,32 @@ describe('the Assistant view', () => {
       provider: 'copilot',
       model: 'gpt-5.4',
     });
+    // Gemini CLI's models, once it lists them, after its own default.
+    view.setToolModels('gemini', [
+      { id: 'auto-gemini-3', label: 'Auto (Gemini 3)' },
+    ]);
+    expect(
+      model.choices.filter((c) => c.group === 'Gemini CLI').map((c) => c.value),
+    ).toEqual(['gemini:', 'gemini:auto-gemini-3']);
+    expect((await ask('Gemini auto', 'gemini:auto-gemini-3')).ai).toEqual({
+      provider: 'gemini',
+      model: 'auto-gemini-3',
+    });
+    // Claude's current family until Claude Code lists its own, then those.
+    expect(
+      model.choices.some((c) => c.value === 'claude:claude-fable-5-2'),
+    ).toBe(true);
+    view.setToolModels('claude', [
+      { id: 'claude-next-1', label: 'Claude Next 1' },
+    ]);
+    expect(
+      model.choices
+        .filter((c) => c.group === 'Claude Code')
+        .map((c) => c.value),
+    ).toEqual(['', 'claude:claude-next-1']);
+    view.setToolModels('claude', [
+      { id: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
+    ]);
     // A conversation on a model the list no longer has keeps it.
     view.useDefault({ provider: 'copilot', model: 'gpt-4.1' });
     expect(model.textContent).toBe('gpt-4.1 · Copilot CLI');

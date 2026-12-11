@@ -72,7 +72,7 @@ To use it, pick it in an [identity](#identities) and set a project to work as th
 **Default model** sets what [Mail](/use/mail), [Ask AI](/use/pages#rewrite-with-ask-ai), and [projects](/start/projects#choose-a-project-s-ai-model) without a model of their own, use:
 
 - **Runs on**: **Claude Code** for your Claude subscription, or **Local model server** for a model server such as Ollama or LM Studio. For a local server, fill in its **Model server address** and press **Save and check** to list its models. For the assistant to change pages and tasks, pick a model that supports tools, such as `qwen3:8b`.
-- **Model**: which of its models.
+- **Model**: which of its models. For Claude Code, these are the models your Claude Code lists for your plan, such as **Claude Fable 5.2**; until it answers, the current models are offered.
 
 If an older version of Ariadne had saved API keys, it deletes them when it updates and says so here once.
 

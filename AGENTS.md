@@ -62,7 +62,7 @@ Depth before breadth (Thomas, 2026-12-11): a feature is done when it is finished
 - **At scale.** It stays within the speed budgets with thousands of items (docs/engineering.md, Speed).
 - **AI and agents.** The assistant and agents can read and do it through the same store and MCP tools, with the same confirms.
 - **Findable.** Its content shows in search, and its settings live in Settings.
-- **Polished.** It follows docs/design.md in both themes and at 760 px, with no raw system controls, and its guide page is current.
+- **Polished.** It looks and works like Linear, the reference for look and interaction in every area: it follows docs/design.md in both themes and at 760 px, with no raw system controls, and its guide page is current.
 
 What a pull request can't fit goes into the area's depth epic as a gap, never silently dropped.
 

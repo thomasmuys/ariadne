@@ -2,22 +2,32 @@
 
 How Ariadne looks and feels, and the rules every view follows. Read this before changing anything a user sees. [design/VISUAL-BASELINE.md](design/VISUAL-BASELINE.md) still holds the routes, required states and the keyboard and focus contract. Where the two differ on looks (colours, type, spacing, components), this file wins. Accessibility and focus rules from the baseline still apply in full.
 
+## Reference
+
+**Linear is the reference for how Ariadne looks and works** (Thomas, 2026-12-11; epic #883): its layered planes, its calm chrome that steps back so the work stands forward, structure that is felt rather than seen, icon and word on every property, quick quiet motion, and every action a keystroke away. Each feature area also has its own reference for what it does ([maturity.md](maturity.md)); Linear sets the bar for how it looks and feels everywhere. It is a reference, not a skin to copy: Ariadne keeps its own serif reading column for pages, and no green (Thomas, 2026-12-11).
+
 ## Status
 
-The tokens exist and every sheet uses them where a value matched. The layout and component rules below are the **target**: views adopt them in their own pull requests, tracked as issues labelled `design`. Until a view is moved over, it may still differ. Known gaps today:
+The redesign in #883 is done: every view sits on the raised panel over the chrome, with the generated theme, Inter, one icon set, the app's own controls, the slim title bar and motion. The task list and table, the mail list and the runs list run their rows edge to edge, and the board's cards sit raised on soft columns. Where a view still differs from the rules below:
 
-- The search palette, embed prompt and subtasks dialog have their own surfaces (issue #439).
+- The History list and the assistant's list of conversations still use rounded rows with gaps, not rows edge to edge on hairlines like the mail and runs lists beside them. Today's rows (on Home and the daily note) keep rounded rows too, and the File archive divides its rows with a full border inside the view's padding instead of hairlines edge to edge. Database tables move in their own epic (#882).
 - Rows that act as links (history entries, favourites, home items, run links, a task's parent, labels and subtask links, board lanes) keep their own flat style. The label picker and the table's column menu list checkboxes and colour pickers, so their rows aren't `menu-item`s.
 - Runs and chat keep their two panes side by side at 760 px, so each pane is narrow there.
-- A few icons are still text characters: the task list's remove × and the task table's sort ▲, ▼ and ▾ (moved with the task views' redesign in #883), the editor's task chips (○ ◐ ✓ ×) and table menu arrows (← Column, → Column) in `packages/editor`, and the disclosure triangles and block handle drawn in CSS (page toggles, the page's block handle, the file tree).
+- A few icons are still text characters: the task list's Delete ×, the task table's sort ▲ and ▼, its column menu's ▾ and its ↑ and ↓ for moving a column, the editor's task chips (○ ◐ ✓ ×) and table menu arrows (← Column, → Column) in `packages/editor`, and the disclosure triangles and block handle drawn in CSS (page toggles, the page's block handle, the file tree), plus the ↗ 💬 ✉ 📄 link marks in pages and the ↳ before a subtask's parent, drawn in CSS.
+- A few system controls remain: the built-in controls of audio and video in a page, and the up and down arrows on number fields (a task's repeat, the mail connection's ports).
 
 Don't restyle another view as a side effect: move a view to the target only in a pull request meant for it, and update this list when you do.
 
 ## Principles
 
 - **Calm and readable first.** Writing is the main job, so the page is quiet: one serif reading column, few borders, and controls that stay out of the way until you need them.
+- **Layers, not lines.** The chrome (title bar, rail, sidebar) is one dim plane; the work sits on a raised panel above it. Group things by surface tone and space, and draw a hairline only where rows need dividing.
+- **Don't compete for attention you haven't earned.** Navigation, inactive rows, key hints and secondary actions are muted until the pointer or the keys reach them; the current place and the content are bright.
+- **Structure is felt, not seen.** Fewer separators and softer borders; lists run edge to edge on hairlines; a border only where a boundary matters (fields, cards, panels).
+- **Icon and word.** Properties, navigation and toolbar actions show a quiet icon before their words, from one set. The words carry the meaning, so an icon never stands for a state on its own.
+- **Keyboard first.** Every action has a place in Ctrl+K, the frequent ones have a key that shows in their tooltip, and the item under the keys is always clear.
+- **Quick, quiet motion.** Menus, popovers and panels fade and slide in 120 to 180 ms, and not at all with reduced motion. Nothing waits for an animation.
 - **One way to do each thing.** A button, field, menu or panel looks and behaves the same in every view. Before inventing a style, reuse the pattern below.
-- **Hierarchy through type and space, not boxes.** Use size, weight and whitespace to group things. Add a border only where a boundary matters (fields, cards, panels).
 - **Colour carries meaning, not decoration.** The accent marks the current place and the main action. Status always comes with text.
 - **Both themes are first class.** Every change is checked in light and dark.
 
