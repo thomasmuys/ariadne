@@ -93,7 +93,8 @@ Each build's changes are grouped under **New** (something to try), **Improved** 
   text-transform: uppercase;
 }
 
-/* The app's colours for each kind (theme.css), light then dark. */
+/* The app's --kind-new, --kind-improved and --kind-fixed (and their -bg)
+   from theme.css, light then dark: keep the two in step. */
 .kind-new {
   --kind: #4b44b0;
   --kind-bg: #ebeafb;

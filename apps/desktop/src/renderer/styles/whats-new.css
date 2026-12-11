@@ -116,6 +116,7 @@ p.whats-new-date {
 /* The list and, beside it, the timeline of days and builds. */
 #settings-whats-new {
   max-width: calc(var(--measure) + 200px);
+  container-type: inline-size;
 }
 
 .whats-new-body {
@@ -130,6 +131,7 @@ p.whats-new-date {
   top: var(--space-4);
   max-height: calc(100vh - var(--space-7) * 2);
   overflow: hidden auto;
+  overscroll-behavior: contain;
   border-left: 2px solid var(--border);
   scrollbar-width: thin;
 }
@@ -139,9 +141,8 @@ p.whats-new-date {
   scroll-margin-top: var(--space-4);
 }
 
-.timeline-list {
-  display: flex;
-  flex-direction: column;
+.timeline-list,
+.timeline-list ul {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -183,6 +184,12 @@ li:first-child > .timeline-day {
   background: var(--hover);
 }
 
+/* Inside the rail, which clips anything past its edges. */
+.timeline-day:focus-visible,
+.timeline-build:focus-visible {
+  outline-offset: -2px;
+}
+
 .timeline-day[aria-current],
 .timeline-build[aria-current] {
   box-shadow: inset 2px 0 0 var(--text);
@@ -198,7 +205,9 @@ li:first-child > .timeline-day {
 .timeline-bars {
   display: flex;
   gap: 2px;
+  min-width: 0;
   margin-left: auto;
+  overflow: hidden;
 }
 
 .timeline-bar {
@@ -208,8 +217,8 @@ li:first-child > .timeline-day {
   background: var(--kind);
 }
 
-/* Settings shows its sections as tabs here: the list takes the width. */
-@media (width < 900px) {
+/* Too narrow for both: the list takes the width. */
+@container (width < 600px) {
   .whats-new-body {
     grid-template-columns: minmax(0, 1fr);
   }

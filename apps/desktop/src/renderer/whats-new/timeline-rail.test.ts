@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { daysOf, type BuildEntry } from './changelog.ts';
-import { changeCounts, createTimelineRail } from './timeline-rail.ts';
+import {
+  barWidths,
+  changeCounts,
+  createTimelineRail,
+} from './timeline-rail.ts';
 
 const build = (n: number, date: string, upkeep = 0): BuildEntry => ({
   build: n,
@@ -43,6 +47,14 @@ describe('changeCounts', () => {
   });
 });
 
+describe('barWidths', () => {
+  it('keeps small counts and shares big ones out in proportion', () => {
+    expect(barWidths([2, 1])).toEqual([2, 1]);
+    expect(barWidths([12, 3, 1])).toEqual([6, 2, 1]);
+    expect(barWidths([40, 40])).toEqual([4, 4]);
+  });
+});
+
 describe('the timeline rail', () => {
   it('lists each day then its builds, named with what they changed', () => {
     const { rows } = setup();
@@ -56,7 +68,7 @@ describe('the timeline rail', () => {
     expect(rows[1]?.querySelectorAll('.timeline-bar')).toHaveLength(2);
   });
 
-  it('is one tab stop that arrows, Home and End move through', () => {
+  it('is one tab stop that arrows, pages, Home and End move through', () => {
     const { rows } = setup();
     expect(rows.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1, -1]);
     rows[0]?.focus();
@@ -71,6 +83,10 @@ describe('the timeline rail', () => {
     key('ArrowUp');
     expect(document.activeElement).toBe(rows[3]);
     key('Home');
+    expect(document.activeElement).toBe(rows[0]);
+    key('PageDown');
+    expect(document.activeElement).toBe(rows[4]);
+    key('PageUp');
     expect(document.activeElement).toBe(rows[0]);
     expect(rows.filter((r) => r.tabIndex === 0)).toEqual([rows[0]]);
   });

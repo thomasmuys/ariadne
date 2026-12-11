@@ -1,6 +1,7 @@
 import { el } from '../dom.ts';
 import {
   CHANGE_KINDS,
+  dayLabel,
   kindOf,
   type BuildEntry,
   type DayEntry,
@@ -13,8 +14,14 @@ const SHORT_DAY = new Intl.DateTimeFormat(undefined, {
   timeZone: 'UTC',
 });
 
-/** Bars no wider than this many changes, so one big build can't fill the rail. */
-const MAX_BAR = 6;
+/**
+ * A row's bars together are never wider than this many changes: a busy day
+ * or build shares it out by kind, so its bars keep their proportions.
+ */
+const MAX_BARS = 8;
+
+/** Rows Page Up and Page Down move. */
+const PAGE = 10;
 
 /** Where a rail row jumps to: a day, or one build. */
 export type RailTarget = { day: string } | { build: number };
@@ -23,6 +30,15 @@ export interface TimelineRail {
   readonly element: HTMLElement;
   /** Marks the row for what the list shows at its top. */
   setCurrent(target: RailTarget | undefined): void;
+}
+
+/** How many changes wide each bar is drawn: counts shared out over `MAX_BARS`. */
+export function barWidths(counts: readonly number[]): number[] {
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  if (total <= MAX_BARS) return [...counts];
+  return counts.map((count) =>
+    Math.max(1, Math.round((count * MAX_BARS) / total)),
+  );
 }
 
 /** "2 new, 1 fixed": what a build or day changed, for its row's name. */
@@ -42,14 +58,16 @@ export function changeCounts(entry: Pick<BuildEntry, 'changes' | 'upkeep'>): {
   return { counts, words: words.join(', ') || 'no changes listed' };
 }
 
-/** A row's bars: one per kind, as wide as its count. */
+/** A row's bars: one per kind, as wide as its share of the changes. */
 function bars(entry: Pick<BuildEntry, 'changes' | 'upkeep'>): HTMLElement {
+  const { counts } = changeCounts(entry);
+  const widths = barWidths(counts.map((item) => item.count));
   const box = el(
     'span',
     { className: 'timeline-bars' },
-    ...changeCounts(entry).counts.map(({ kind, count }) => {
+    ...counts.map(({ kind }, index) => {
       const bar = el('span', { className: `timeline-bar kind-${kind}` });
-      bar.style.setProperty('--count', String(Math.min(count, MAX_BAR)));
+      bar.style.setProperty('--count', String(widths[index]));
       return bar;
     }),
   );
@@ -57,11 +75,37 @@ function bars(entry: Pick<BuildEntry, 'changes' | 'upkeep'>): HTMLElement {
   return box;
 }
 
+/** Up, Down, Page Up, Page Down, Home and End move focus between `rows`. */
+function moveWithKeys(
+  element: HTMLElement,
+  rows: readonly HTMLButtonElement[],
+  rove: (to: HTMLButtonElement) => void,
+): void {
+  element.addEventListener('keydown', (event) => {
+    const at = rows.indexOf(document.activeElement as HTMLButtonElement);
+    if (at < 0) return;
+    const to: Record<string, number> = {
+      ArrowDown: at + 1,
+      ArrowUp: at - 1,
+      PageDown: Math.min(at + PAGE, rows.length - 1),
+      PageUp: Math.max(at - PAGE, 0),
+      Home: 0,
+      End: rows.length - 1,
+    };
+    const index = to[event.key];
+    const next = index === undefined ? undefined : rows[index];
+    if (!next) return;
+    event.preventDefault();
+    rove(next);
+    next.focus();
+  });
+}
+
 /**
  * The timeline beside What's new: every day and its builds, newest first,
  * each build with bars for how many new, improved and fixed changes it has.
- * A click (or Enter) jumps the list there. One tab stop: Up, Down, Home and
- * End move between rows.
+ * A click (or Enter) jumps the list there. One tab stop: Up, Down, Page Up,
+ * Page Down, Home and End move between rows.
  */
 export function createTimelineRail(
   days: readonly DayEntry[],
@@ -84,7 +128,7 @@ export function createTimelineRail(
     text: string;
     name: string;
     entry: Pick<BuildEntry, 'changes' | 'upkeep'>;
-  }): HTMLLIElement {
+  }): HTMLButtonElement {
     const button = el(
       'button',
       { type: 'button', className, tabIndex: -1 },
@@ -99,15 +143,18 @@ export function createTimelineRail(
     });
     rows.push(button);
     rowFor.set(key, button);
-    return el('li', {}, button);
+    return button;
   }
 
+  // Each day, then its builds in a list of their own inside it.
   const list = el(
     'ul',
     { className: 'timeline-list' },
-    ...days.flatMap((day) => {
-      const label = SHORT_DAY.format(new Date(`${day.date}T00:00:00Z`));
-      return [
+    ...days.map((day) => {
+      const label = dayLabel(day.date, SHORT_DAY);
+      return el(
+        'li',
+        {},
         row({
           key: `day:${day.date}`,
           target: { day: day.date },
@@ -116,21 +163,29 @@ export function createTimelineRail(
           name: label,
           entry: day,
         }),
-        ...day.builds.map((entry) =>
-          row({
-            key: `build:${entry.build}`,
-            target: { build: entry.build },
-            className: 'timeline-build',
-            text: String(entry.build),
-            name: `Build ${entry.build}`,
-            entry,
-          }),
+        el(
+          'ul',
+          {},
+          ...day.builds.map((entry) =>
+            el(
+              'li',
+              {},
+              row({
+                key: `build:${entry.build}`,
+                target: { build: entry.build },
+                className: 'timeline-build',
+                text: String(entry.build),
+                name: `Build ${entry.build}`,
+                entry,
+              }),
+            ),
+          ),
         ),
-      ];
+      );
     }),
   );
   const element = el('nav', { className: 'timeline-rail' }, list);
-  element.setAttribute('aria-label', 'Timeline');
+  element.setAttribute('aria-label', "What's new timeline");
   if (rows[0]) rows[0].tabIndex = 0;
 
   /** The row that takes Tab: the current one. */
@@ -138,24 +193,7 @@ export function createTimelineRail(
     for (const button of rows) button.tabIndex = button === to ? 0 : -1;
   }
 
-  element.addEventListener('keydown', (event) => {
-    const at = rows.indexOf(document.activeElement as HTMLButtonElement);
-    if (at < 0) return;
-    const next =
-      event.key === 'ArrowDown'
-        ? rows[at + 1]
-        : event.key === 'ArrowUp'
-          ? rows[at - 1]
-          : event.key === 'Home'
-            ? rows[0]
-            : event.key === 'End'
-              ? rows.at(-1)
-              : undefined;
-    if (!next) return;
-    event.preventDefault();
-    rove(next);
-    next.focus();
-  });
+  moveWithKeys(element, rows, rove);
 
   let current: HTMLButtonElement | undefined;
   return {
