@@ -16,7 +16,7 @@ The agents:
 | Antigravity CLI | [Antigravity's installer](https://antigravity.google/docs/cli/install)                                                                              | `agy`, then sign in with your Google account (signing in to the Antigravity app does this too) |
 | Copilot CLI     | `npm i -g @github/copilot`, or [GitHub's other ways](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli) | `copilot login`, then sign in with your GitHub account                                         |
 
-If an agent is not signed in, or is set to use an API key, the run stops at once and tells you what to do. Ariadne never quietly switches to another account: if the identity's connection is signed out or removed, the run stops, names the identity and the tool, and **Sign in…** opens that connection in Settings. **Model** picks one of the agent's models; without one, the run's first note names the model it used.
+If an agent is not signed in, or is set to use an API key, the run stops at once and tells you what to do. Ariadne never quietly switches to another account: if the identity's connection is signed out or removed, the run stops, names the identity and the tool, and **Sign in…** opens that connection in Settings. **Model** picks one of the agent's models: Claude Code's, the models Codex lists, or the models Copilot CLI lists for your Copilot plan (Gemini CLI and Antigravity CLI use their own default). Without one, the run's first note names the model it used; with one, the note names the model you picked, such as **Copilot CLI 1.0.124 started with gpt-5.4.** If Copilot CLI no longer offers the model a run asks for, the run stops and says so.
 
 ## Start a run
 

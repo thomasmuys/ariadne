@@ -59,6 +59,12 @@ export interface AcpAgent {
    * gets, and prefixes of more: ones that would sign it in some other way.
    */
   blockedEnv?: { names: string[]; prefixes: string[] };
+  /**
+   * Whether the pickers list its models, which it names when it opens a
+   * session (Copilot CLI's `models`). A run or reply on a picked model sets
+   * it through its `model` config option before the first message.
+   */
+  listsModels?: boolean;
   /** How the assistant starts it for one reply. */
   reply: AcpReplyProfile;
 }
@@ -274,6 +280,9 @@ export const COPILOT_CLI: AcpAgent = {
   // Manual: it asks before tools, paths and URLs, rather than letting a
   // model judge (`auto`) or approving everything (`on`).
   config: { allow_all: 'off' },
+  // Checked on Copilot CLI 1.0.124: `session/new` lists `auto` and each
+  // model the account may use, with the one it uses now.
+  listsModels: true,
   // A GitHub token wins over its own login; a file of models the user
   // brings, its own provider (`COPILOT_PROVIDER_*`) and offline mode use
   // the user's own keys; and allow-all approves every tool. Only Copilot

@@ -4,6 +4,7 @@ import type {
   RunModel,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
+import type { ListingTool } from './parts/composer.ts';
 import type { ConversationStar } from './parts/conversation-head.ts';
 import { createChatLayout } from './parts/layout.ts';
 import { createConversationPane } from './parts/pane.ts';
@@ -45,8 +46,8 @@ export interface ConversationsView {
   useDefault(choice: AssistantChoice | undefined): void;
   /** The models the local server lists. */
   setLocalModels(models: readonly string[]): void;
-  /** The models Codex lists. */
-  setCodexModels(models: readonly RunModel[]): void;
+  /** The models Codex or Copilot CLI lists. */
+  setToolModels(tool: ListingTool, models: readonly RunModel[]): void;
   /** Shows a new conversation, with `draft` in its question box. */
   startNew(draft: string): void;
   /** Puts `draft` in the question box, unless something is typed there. */
@@ -118,7 +119,7 @@ export function createConversationsView({
     setConnected: (value) => pane.setConnected(value),
     useDefault: (choice) => pane.useDefault(choice),
     setLocalModels: (models) => pane.composer.setLocalModels(models),
-    setCodexModels: (models) => pane.composer.setCodexModels(models),
+    setToolModels: (tool, models) => pane.composer.setToolModels(tool, models),
     catchUp: () => pane.catchUp(),
     startNew(draft) {
       pane.startNew();

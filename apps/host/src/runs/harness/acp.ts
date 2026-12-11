@@ -15,6 +15,7 @@ import {
   type AcpCall,
 } from './acp-calls.ts';
 import { AUTH_REQUIRED } from '../../acp/acp-protocol.ts';
+import { listAcpModels } from '../../acp/acp-session-check.ts';
 import { openSession, outcome, RunEnds } from './acp-session.ts';
 import { record } from './record.ts';
 import type {
@@ -31,6 +32,9 @@ import type {
  * never answers.
  */
 const OPEN_TIMEOUT_MS = 60_000;
+
+/** How long listing the agent's models may take. */
+const MODELS_WAIT_MS = 20_000;
 
 /** Told to an agent with no plan mode of its own, before each message. */
 const PLAN_TEXT =
@@ -59,11 +63,14 @@ export class AcpHarness implements Harness {
   }
 
   /**
-   * ACP agents list their models only inside a session, so the picker
-   * offers none and runs use the agent's own default.
+   * ACP agents list their models only inside a session: for one whose
+   * profile says it lists them, a session is opened in an empty folder and
+   * closed again, asking nothing. The others offer none, and runs use the
+   * agent's own default.
    */
   models(): Promise<RunModel[]> {
-    return Promise.resolve([]);
+    if (!this.#options.agent.listsModels) return Promise.resolve([]);
+    return listAcpModels(this.#options, { timeoutMs: MODELS_WAIT_MS });
   }
 }
 

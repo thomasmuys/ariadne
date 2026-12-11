@@ -88,9 +88,8 @@ interface Live {
 /**
  * Chats with the AI about the whole workspace. The host keeps every
  * conversation and answers through the user's own Claude Code, Codex,
- * Gemini CLI, Antigravity CLI or Copilot CLI, so replies use their Claude,
- * ChatGPT, Google or GitHub Copilot subscription, or through a local model from Settings > AI. Every
- * way, replies get the same tools and go on when windows close.
+ * Gemini CLI, Antigravity CLI or Copilot CLI on their own subscription, or
+ * a local model, with the same tools; replies go on when windows close.
  */
 export class Conversations {
   readonly #store: ConversationStore;
@@ -524,6 +523,7 @@ export class Conversations {
       return acpReply({
         ...common,
         acp: { ...acp, env: { ...acp.env, ...env } },
+        model: 'model' in ai ? ai.model : undefined,
       });
     }
     const claudePath = await this.#deps.claudePath();

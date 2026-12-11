@@ -7,8 +7,14 @@ import {
   outcome as acpOutcome,
   PROTOCOL_VERSION,
 } from '../../acp/acp-protocol.ts';
+import { sessionModel, useModel } from '../../acp/acp-models.ts';
 import { LineRpcError, type LineRpc } from '../../line-rpc.ts';
-import type { HarnessSink, HarnessStart, ToolAnswer } from './harness.ts';
+import {
+  startedNote,
+  type HarnessSink,
+  type HarnessStart,
+  type ToolAnswer,
+} from './harness.ts';
 import { record } from './record.ts';
 
 // Opening an ACP agent's session for a run: the handshake, a new or resumed
@@ -46,11 +52,20 @@ export async function openSession(start: SessionStart): Promise<OpenedSession> {
     throw new RunEnds(
       `${agent.name} speaks a version of the Agent Client Protocol Ariadne does not know (${String(init['protocolVersion']).slice(0, 20)}). Update it, or Ariadne, then reply to try again.`,
     );
-  const { id, modes } = await newOrResumed(
+  const { id, answer } = await newOrResumed(
     start,
     record(init['agentCapabilities']),
   );
-  const agentPlans = await setMode(start, id, modes);
+  const agentPlans = await setMode(start, id, record(answer['modes']));
+  // The model first: switching it must not undo the settings held below.
+  const { model } = start.params;
+  if (model !== null) {
+    const failed = await useModel(rpc, id, model);
+    if (failed !== undefined)
+      throw new RunEnds(
+        `${agent.name} could not switch to ${model}: ${failed}. Start a new run with another model.`,
+      );
+  }
   const held = await holdConfig(rpc, id, agent.config);
   if (held !== undefined)
     throw new RunEnds(
@@ -59,20 +74,18 @@ export async function openSession(start: SessionStart): Promise<OpenedSession> {
   const info = record(init['agentInfo']);
   const version =
     typeof info['version'] === 'string' ? info['version'].slice(0, 40) : '';
-  sink.note(
-    version ? `${agent.name} ${version} started.` : `${agent.name} started.`,
-  );
+  sink.note(startedNote(agent.name, version, model ?? sessionModel(answer)));
   return { id, agentPlans };
 }
 
 /**
  * Starts the run's session, or resumes the one a reply continues. Answers
- * its id and modes.
+ * its id and what the agent answered, with its modes and models.
  */
 async function newOrResumed(
   start: SessionStart,
   capabilities: Record<string, unknown>,
-): Promise<{ id: string; modes: Record<string, unknown> }> {
+): Promise<{ id: string; answer: Record<string, unknown> }> {
   const { rpc, agent, sink, params } = start;
   const base = { cwd: params.cwd, mcpServers: [] };
   try {
@@ -80,7 +93,7 @@ async function newOrResumed(
       const resumed = await resume(start, capabilities, params.resume, base);
       if (resumed) {
         sink.session(params.resume);
-        return { id: params.resume, modes: record(resumed['modes']) };
+        return { id: params.resume, answer: resumed };
       }
       sink.note(
         `${agent.name} could not resume its session, so this reply starts a new one.`,
@@ -91,7 +104,7 @@ async function newOrResumed(
     if (typeof id !== 'string' || !id || id.length > MAX_SESSION_ID_CHARS)
       throw new Error('it started no session');
     sink.session(id);
-    return { id, modes: record(created['modes']) };
+    return { id, answer: created };
   } catch (error) {
     if (error instanceof LineRpcError && error.code === AUTH_REQUIRED)
       throw new RunEnds(`${agent.name} is not signed in: ${agent.signIn}`);

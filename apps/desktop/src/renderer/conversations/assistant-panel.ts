@@ -8,6 +8,7 @@ import {
 import type { AriadneBridge } from '../../ipc.ts';
 import { button, el } from '../dom.ts';
 import { createPanelHead } from '../view-head.ts';
+import type { ListingTool } from './parts/composer.ts';
 import { createListPane } from './parts/list-pane.ts';
 import { createConversationPane } from './parts/pane.ts';
 import type { LinkTarget } from './state/markdown.ts';
@@ -54,8 +55,8 @@ export interface AssistantPanel {
   useDefault(choice: AssistantChoice | undefined): void;
   /** The models the local server lists. */
   setLocalModels(models: readonly string[]): void;
-  /** The models Codex lists. */
-  setCodexModels(models: readonly RunModel[]): void;
+  /** The models Codex or Copilot CLI lists. */
+  setToolModels(tool: ListingTool, models: readonly RunModel[]): void;
 }
 
 /**
@@ -184,7 +185,7 @@ export function createAssistantPanel(
     catchUp: () => pane.catchUp(),
     useDefault: (choice) => pane.useDefault(choice),
     setLocalModels: (models) => pane.composer.setLocalModels(models),
-    setCodexModels: (models) => pane.composer.setCodexModels(models),
+    setToolModels: (tool, models) => pane.composer.setToolModels(tool, models),
   };
 }
 

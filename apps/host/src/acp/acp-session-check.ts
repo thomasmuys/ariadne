@@ -1,8 +1,10 @@
+import type { RunModel } from '@ariadne/contracts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LineRpc, LineRpcError } from '../line-rpc.ts';
 import type { AcpAccess } from './acp-access.ts';
+import { sessionModels } from './acp-models.ts';
 import type { AgentProgram } from './acp-program.ts';
 import { AUTH_REQUIRED, initializeAgent, record } from './acp-protocol.ts';
 
@@ -29,8 +31,34 @@ export interface CheckOptions {
 /** Why the agent did not open a session, in words; undefined when it did. */
 export async function checkAcpSession(
   access: AcpAccess,
-  { timeoutMs = OPEN_TIMEOUT_MS, signal }: CheckOptions = {},
+  options: CheckOptions = {},
 ): Promise<string | undefined> {
+  const opened = await openAcpSession(access, options);
+  return typeof opened === 'string' ? opened : undefined;
+}
+
+/**
+ * The models the agent lists when it opens a session, in its order; none
+ * when it lists none or does not open one. Like the check, this asks
+ * nothing, so it uses none of the subscription.
+ */
+export async function listAcpModels(
+  access: AcpAccess,
+  options: CheckOptions = {},
+): Promise<RunModel[]> {
+  const opened = await openAcpSession(access, options);
+  return typeof opened === 'string' ? [] : sessionModels(opened);
+}
+
+/**
+ * Opens a session the way a run would, in an empty folder of its own, and
+ * stops the agent. Answers what `session/new` answered, or why it did not
+ * open one, in words.
+ */
+async function openAcpSession(
+  access: AcpAccess,
+  { timeoutMs = OPEN_TIMEOUT_MS, signal }: CheckOptions,
+): Promise<string | Record<string, unknown>> {
   const { agent } = access;
   const program = await access.find();
   if (!program) return agent.notInstalled;
@@ -63,7 +91,7 @@ async function open(
     timeoutMs,
     signal,
   }: Required<Pick<CheckOptions, 'timeoutMs'>> & CheckOptions,
-): Promise<string | undefined> {
+): Promise<string | Record<string, unknown>> {
   const channel = spawn(
     { command: program.command, args: [...program.args, ...agent.args] },
     { cwd, env: { ...env, ...agent.extraEnv } },
@@ -87,7 +115,7 @@ async function open(
           await rpc.request('session/new', { cwd, mcpServers: [] }),
         );
         return typeof session['sessionId'] === 'string'
-          ? undefined
+          ? session
           : `${agent.name} did not open a session.`;
       })(),
       channel.exited.then(

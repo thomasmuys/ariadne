@@ -22,6 +22,10 @@ import {
   type ProjectOf,
 } from './connection-note.ts';
 
+/** The tools whose own lists of models the picker offers. */
+export const LISTING_TOOLS = ['codex', 'copilot'] as const;
+export type ListingTool = (typeof LISTING_TOOLS)[number];
+
 export interface Composer {
   readonly element: HTMLElement;
   readonly input: HTMLTextAreaElement;
@@ -34,8 +38,8 @@ export interface Composer {
   useChoice(choice: AssistantChoice | undefined): void;
   /** The models the local server lists, offered after the providers'. */
   setLocalModels(models: readonly string[]): void;
-  /** The models Codex lists, offered after its own default. */
-  setCodexModels(models: readonly RunModel[]): void;
+  /** The models Codex or Copilot CLI lists, offered after its own default. */
+  setToolModels(tool: ListingTool, models: readonly RunModel[]): void;
   /** Names each tool again, after the project or its identity changed. */
   rename(): void;
 }
@@ -88,7 +92,7 @@ export function createComposer({
   project?: ProjectOf | undefined;
 }): Composer {
   const { input, button, modelSelect } = composerControls(label);
-  let models: OfferedModels = { local: [], codex: [] };
+  let models: OfferedModels = { local: [], codex: [], copilot: [] };
   /**
    * A refill held back while the user is in the picker: rebuilding the
    * options would close it under them. `keep` keeps what is picked then.
@@ -191,9 +195,9 @@ export function createComposer({
       // What is picked now stays picked.
       fill('keep');
     },
-    setCodexModels(codex) {
-      if (sameList(codex, models.codex, sameModel)) return;
-      models = { ...models, codex };
+    setToolModels(tool, listed) {
+      if (sameList(listed, models[tool], sameModel)) return;
+      models = { ...models, [tool]: listed };
       fill('keep');
     },
     rename: () => fill('keep'),
@@ -201,10 +205,10 @@ export function createComposer({
 }
 
 /** The models the tools and servers list, which the picker offers. */
-interface OfferedModels {
-  local: readonly string[];
-  codex: readonly RunModel[];
-}
+type OfferedModels = { local: readonly string[] } & Record<
+  ListingTool,
+  readonly RunModel[]
+>;
 
 const sameModel = (a: RunModel, b: RunModel) =>
   a.id === b.id && a.label === b.label;
@@ -222,10 +226,10 @@ function sameList<T>(
  * the connection the identity of `project` picks for it: Claude on the
  * user's own sign-in first, with Claude Code's own default, then Codex on
  * their ChatGPT sign-in, with Codex's own default, then Gemini CLI on
- * their Google sign-in and Copilot CLI on their GitHub Copilot sign-in,
- * each with its own default, then the local server's models, and picks
- * `choice`. Only the model asked for now shows under its own name when a
- * list lacks it.
+ * their Google sign-in with its own default, then Copilot CLI on their
+ * GitHub Copilot sign-in, with its own default and the models it lists,
+ * then the local server's models, and picks `choice`. Only the model asked
+ * for now shows under its own name when a list lacks it.
  */
 function fillAssistantChoices(
   picker: Picker,
@@ -265,8 +269,8 @@ function fillAssistantChoices(
           shown: modelVia(DEFAULT_MODEL, named('claude')),
         },
         ...claude,
-        ...codexChoices(asked, models.codex, named('codex')),
-        ...acpChoices(asked, named),
+        ...listedChoices('codex', asked, models.codex, named('codex')),
+        ...acpChoices(asked, named, models.copilot),
         ...local,
       ],
       project,
@@ -276,43 +280,49 @@ function fillAssistantChoices(
 }
 
 /**
- * Gemini CLI's own default, on the Google sign-in, and Copilot CLI's, on
- * the GitHub Copilot sign-in. Antigravity CLI is offered only to a
- * conversation that already uses it, until its own tools are known to stay
- * off on the real program (see the host's acp-agents).
+ * Gemini CLI's own default, on the Google sign-in, then Copilot CLI's and
+ * the models it lists, on the GitHub Copilot sign-in. Antigravity CLI is
+ * offered only to a conversation that already uses it, until its own tools
+ * are known to stay off on the real program (see the host's acp-agents).
  */
 function acpChoices(
   choice: AssistantChoice | undefined,
   named: (provider: 'gemini' | 'copilot' | 'antigravity') => ConnectionId,
+  copilotModels: readonly RunModel[],
 ): PickerChoice[] {
-  const providers: ('gemini' | 'copilot' | 'antigravity')[] =
-    choice?.provider === 'antigravity'
-      ? ['gemini', 'copilot', 'antigravity']
-      : ['gemini', 'copilot'];
-  return providers.map((provider) => ({
+  const defaultOf = (provider: 'gemini' | 'antigravity') => ({
     value: assistantValue({ provider }),
     text: DEFAULT_MODEL,
     group: nameOf(named(provider)),
     shown: modelVia(DEFAULT_MODEL, named(provider)),
-  }));
+  });
+  return [
+    defaultOf('gemini'),
+    ...listedChoices('copilot', choice, copilotModels, named('copilot')),
+    ...(choice?.provider === 'antigravity' ? [defaultOf('antigravity')] : []),
+  ];
 }
 
-/** Codex's own default, then the models it lists, on the ChatGPT sign-in. */
-function codexChoices(
+/**
+ * A tool's own default, then the models it lists, on its connection. Only
+ * the model asked for now shows under its own name when the list lacks it.
+ */
+function listedChoices(
+  tool: ListingTool,
   choice: AssistantChoice | undefined,
   models: readonly RunModel[],
   connection: ConnectionId,
 ): PickerChoice[] {
   const listed = [...models];
   if (
-    choice?.provider === 'codex' &&
+    choice?.provider === tool &&
     choice.model &&
     !models.some((m) => m.id === choice.model)
   )
     listed.push({ id: choice.model, label: choice.model });
   return [{ id: undefined, label: DEFAULT_MODEL }, ...listed].map((m) => ({
     value: assistantValue({
-      provider: 'codex',
+      provider: tool,
       ...(m.id ? { model: m.id } : {}),
     }),
     text: m.label,
