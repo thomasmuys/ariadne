@@ -198,10 +198,6 @@ button.palette-suggestion:hover {
 }
 
 /* Before anything is typed: Recent and Suggested, each under a heading. */
-#palette-results .palette-section {
-  padding: 0;
-}
-
 #palette-results .palette-section ul {
   list-style: none;
   margin: 0;

@@ -259,7 +259,8 @@ function grouped(
       const heading = document.createElement('div');
       heading.id = id;
       heading.className = 'palette-heading';
-      heading.setAttribute('role', 'presentation');
+      // The group says its name; the text alone would say it twice.
+      heading.setAttribute('aria-hidden', 'true');
       heading.textContent = section;
       group = document.createElement('ul');
       group.setAttribute('role', 'presentation');
@@ -274,7 +275,9 @@ function grouped(
 /** What the palette says when nothing matches `query`. */
 function emptyText({ words, filters }: FilteredQuery): string {
   if (commandQuery(words) !== undefined) return 'No commands match';
-  return words.trim() || hasFilters(filters) ? 'Nothing found' : 'No pages yet';
+  return words.trim() || hasFilters(filters)
+    ? 'Nothing found'
+    : 'Type to search pages, tasks and more';
 }
 
 /** A query of words alone, with no filters. */

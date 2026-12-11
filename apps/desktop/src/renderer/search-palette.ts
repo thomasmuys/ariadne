@@ -111,7 +111,7 @@ export function createSearchPalette(
         hasFolders: !!filesProject(query)?.folders.length,
       }),
     most: ({ filters }) => (hasFilters(filters) ? MAX_NARROWED_HITS : MAX_HITS),
-    start: () => startHits(shell, options),
+    start: () => startHits(shell, options, mac),
     pageIcon: (id) => shell.pagesById.get(id)?.icon ?? '',
     open: (hit) => {
       if (hit.kind === 'command') {
@@ -176,19 +176,16 @@ export function createSearchPalette(
  * lately (then pages edited lately), less the one in front and those of
  * archived projects, and the actions worth doing where the user is.
  */
-function startHits(shell: Shell, options: SearchPaletteOptions): PaletteHit[] {
+function startHits(
+  shell: Shell,
+  options: SearchPaletteOptions,
+  mac: boolean,
+): PaletteHit[] {
   const view = currentView();
   const shortcuts = options.shortcuts();
   const now = SHOWS_ITEM.has(view) ? shortcuts.current() : undefined;
   const front = (item: { kind: string; id: string }) =>
-    item.id === now?.id &&
-    (item.kind === now.kind ||
-      (item.kind === 'chat' && now.kind === 'conversation'));
-  const archived = new Set(shell.archivedProjects.map((p) => p.id));
-  const archivedTask = (id: string) => {
-    const projectId = shell.taskList.find((task) => task.id === id)?.projectId;
-    return projectId != null && archived.has(projectId);
-  };
+    item.kind === now?.kind && item.id === now.id;
   const recent = recentHits({
     opened: shortcuts.recent(),
     edited: recentPages(
@@ -196,20 +193,18 @@ function startHits(shell: Shell, options: SearchPaletteOptions): PaletteHit[] {
         withLocalTitle(shell, p),
       ),
     ),
-    skip: (item) =>
-      front(item) ||
-      inArchivedProject(shell, item) ||
-      (item.kind === 'task' && archivedTask(item.id)),
+    skip: (item) => front(item) || inArchivedProject(shell, item),
   });
   const suggested = suggestedHits(
     {
       view,
+      hasPage: shell.current !== undefined,
       project: anyProject(shell, shell.selectedProject)?.name,
       // The assistant panel beside the page sets this while it shows.
       assistantOpen: document.body.classList.contains('ai-open'),
     },
     shell.commands.list(),
-    isMac(),
+    mac,
   );
   return [...recent, ...suggested];
 }

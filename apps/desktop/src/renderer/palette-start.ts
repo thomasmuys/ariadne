@@ -70,6 +70,8 @@ export function recentHits({
 export interface SuggestionPlace {
   /** The view in front: `page`, `tasks`, `mail`, `runs` and so on. */
   view: string;
+  /** Whether a page is open in the page view. */
+  hasPage: boolean;
   /** The chosen project's name; undefined for All projects. */
   project: string | undefined;
   /** Whether the assistant panel shows beside the page already. */
@@ -113,7 +115,7 @@ export function suggestions(place: SuggestionPlace): Suggestion[] {
       if (id === 'tasks.new' && place.project) {
         return { id, title: `New task in ${place.project}` };
       }
-      if (id === 'assistant.toggle' && place.view === 'page') {
+      if (id === 'assistant.toggle' && place.view === 'page' && place.hasPage) {
         return { id, title: 'Ask the assistant about this page' };
       }
       return { id };

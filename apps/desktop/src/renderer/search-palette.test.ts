@@ -59,6 +59,8 @@ function setUp(start: Partial<StartState> = {}) {
     pages: [],
     pagesById: new Map(),
     taskList: [],
+    // A page is open, so the assistant is offered for it.
+    current: { id: 'p-now' },
     pendingRenames: new Map(),
     saveAll: async () => true,
     showError: vi.fn(),
@@ -556,6 +558,28 @@ describe('search palette before anything is typed', () => {
     });
     await t.type('');
     expect(t.rows().slice(0, 2)).toEqual(['Level ideas', 'Boss fightChat']);
+  });
+
+  it('keeps the page behind another view, and leaves out the conversation in front', async () => {
+    const t = setUp({ opened, openNow: { kind: 'page', id: 'p-now' } });
+    document.body.insertAdjacentHTML('beforeend', '<main data-view="mail">');
+    await t.type('');
+    expect(t.rows()[0]).toBe('Level ideas');
+    document.querySelector('main')!.dataset.view = 'chat';
+    t.state.openNow = { kind: 'conversation', id: 'c-1' };
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await t.type('');
+    expect(t.rows()).not.toContain('Boss fightChat');
+  });
+
+  it('points the box at a row in the second group', async () => {
+    const t = setUp({ opened: [opened[3]!] });
+    await t.type('');
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    const id = input().getAttribute('aria-activedescendant')!;
+    const row = document.getElementById(id)!;
+    expect(row.closest('[role=group]')?.textContent).toContain('Suggested');
+    expect(row.getAttribute('aria-selected')).toBe('true');
   });
 
   it('does not offer the assistant while its panel shows', async () => {

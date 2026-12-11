@@ -47,7 +47,12 @@ describe('recentHits', () => {
 });
 
 describe('suggestions', () => {
-  const place = { view: 'page', project: undefined, assistantOpen: false };
+  const place = {
+    view: 'page',
+    hasPage: true,
+    project: undefined,
+    assistantOpen: false,
+  };
   const titles = (view: string, extra = {}) =>
     suggestions({ ...place, view, ...extra }).map((s) => s.title ?? s.id);
 
@@ -61,6 +66,10 @@ describe('suggestions', () => {
     expect(titles('mail')[0]).toBe('mail.new');
     expect(titles('runs')[0]).toBe('runs.start');
     expect(titles('tasks').slice(0, 2)).toEqual(['tasks.new', 'runs.start']);
+  });
+
+  it('asks about the page only when one is open', () => {
+    expect(titles('page', { hasPage: false })).toContain('assistant.toggle');
   });
 
   it('leaves the assistant out where it shows already', () => {
