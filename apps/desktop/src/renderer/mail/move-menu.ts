@@ -85,6 +85,10 @@ export function createMoveButtons(
       didAction('mail-button-used');
       actions.act({ folder: choice.id }, id);
     },
+    label: 'Move to',
+    floating: true,
+    // Over the reader it acts on, never past its edge.
+    within: () => moveButton.closest('.mail-pane'),
   });
   const buttons = [
     ...(role === 'archive'
@@ -105,7 +109,8 @@ export function createMoveButtons(
             'Move the conversation to the account’s Trash (Delete)',
           ),
         ]),
-    el('span', { className: 'mail-move' }, moveButton, menu),
+    // The menu right after its button, so Tab leaves it for the next one.
+    el('span', {}, moveButton, menu),
     make(
       'Mark unread',
       'unread',

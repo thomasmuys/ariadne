@@ -297,8 +297,9 @@ button.picker > .icon-glyph {
 }
 
 /* Its menu opens in the top layer (a popover), over every view and panel,
-   placed under the button by script. */
-.picker-list {
+   placed under the button by script; so do floating menus. */
+.picker-list,
+.menu-floating {
   inset: auto;
   margin: 0;
   max-width: min(480px, calc(100vw - 16px));
@@ -358,6 +359,12 @@ button.picker > .icon-glyph {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--elevation-2);
+}
+
+/* A menu opened over every view (`floating` in menu-button.ts), set up
+   like the picker's list above; its height is the room on its side. */
+.menu-floating {
+  max-height: var(--menu-room, none);
 }
 
 /* Suggestions under a field while typing (`createSuggestionList`), on a `.menu`. */

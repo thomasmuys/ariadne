@@ -196,3 +196,164 @@ describe('createMenuButton', () => {
     expect(picked).toEqual(['Edit…']);
   });
 });
+
+describe('createMenuButton, floating', () => {
+  let button: HTMLButtonElement;
+  let menu: HTMLElement;
+  let holder: HTMLElement;
+  const width = innerWidth;
+  const height = innerHeight;
+
+  beforeEach(() => {
+    document.body.innerHTML =
+      '<div id="h"><button id="b">Move to…</button><div id="m"></div></div>';
+    holder = document.querySelector('#h')!;
+    button = document.querySelector('#b')!;
+    menu = document.querySelector('#m')!;
+    createMenuButton({
+      button,
+      menu,
+      choices: () => [{ label: 'Archive' }, { label: 'A long folder name' }],
+      choose: () => undefined,
+      label: 'Move to',
+      floating: true,
+    });
+    // At the window's right edge, as Move to… sits in the reader.
+    button.getBoundingClientRect = () =>
+      ({ left: 700, right: 760, top: 40, bottom: 64, width: 60 }) as DOMRect;
+    Object.defineProperty(menu, 'offsetWidth', { value: 240 });
+    Object.defineProperty(menu, 'offsetHeight', { value: 120 });
+    Object.assign(window, { innerWidth: 760, innerHeight: 820 });
+    return () =>
+      Object.assign(window, { innerWidth: width, innerHeight: height });
+  });
+
+  it('is named for screen readers', () => {
+    expect(menu.getAttribute('role')).toBe('menu');
+    expect(menu.getAttribute('aria-label')).toBe('Move to');
+  });
+
+  it('opens over the view, under its button and inside the window', () => {
+    const show = vi.spyOn(menu, 'showPopover');
+    button.click();
+    expect(menu.popover).toBe('manual');
+    expect(show).toHaveBeenCalledOnce();
+    expect(menu.hidden).toBe(false);
+    // Shifted left so its right edge keeps 8 px from the window's.
+    expect(menu.style.left).toBe(`${760 - 240 - 8}px`);
+    expect(menu.style.top).toBe('68px');
+    expect(menu.style.getPropertyValue('--menu-room')).toBe(
+      `${820 - 64 - 4 - 8}px`,
+    );
+    expect(document.activeElement?.textContent).toBe('Archive');
+  });
+
+  it('opens above its button when there is more room there', () => {
+    button.getBoundingClientRect = () =>
+      ({ left: 10, right: 70, top: 780, bottom: 804, width: 60 }) as DOMRect;
+    button.click();
+    expect(menu.style.top).toBe(`${780 - 4 - 120}px`);
+    expect(menu.style.left).toBe('10px');
+  });
+
+  it('leaves the top layer when it closes, and opens again', () => {
+    const hide = vi.spyOn(menu, 'hidePopover');
+    button.click();
+    menu.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    expect(menu.hidden).toBe(true);
+    expect(hide).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(button);
+    button.click();
+    expect(menu.hidden).toBe(false);
+  });
+
+  it('closes when what holds its button scrolls or the window resizes', () => {
+    button.click();
+    holder.dispatchEvent(new Event('scroll'));
+    expect(menu.hidden).toBe(true);
+    button.click();
+    window.dispatchEvent(new Event('resize'));
+    expect(menu.hidden).toBe(true);
+  });
+
+  it('stays open when something elsewhere scrolls', () => {
+    const elsewhere = document.createElement('div');
+    document.body.append(elsewhere);
+    button.click();
+    elsewhere.dispatchEvent(new Event('scroll'));
+    expect(menu.hidden).toBe(false);
+  });
+
+  it('closes at the next scroll once a redraw took its button out', () => {
+    const hide = vi.spyOn(menu, 'hidePopover');
+    button.click();
+    holder.remove();
+    const elsewhere = document.createElement('div');
+    document.body.append(elsewhere);
+    elsewhere.dispatchEvent(new Event('scroll'));
+    expect(menu.hidden).toBe(true);
+    expect(hide).toHaveBeenCalledOnce();
+  });
+
+  it('stops listening once closed', () => {
+    const hide = vi.spyOn(menu, 'hidePopover');
+    button.click();
+    button.click();
+    window.dispatchEvent(new Event('resize'));
+    holder.dispatchEvent(new Event('scroll'));
+    expect(hide).toHaveBeenCalledOnce();
+  });
+});
+
+describe('createMenuButton, floating within a panel', () => {
+  const width = innerWidth;
+  beforeEach(() => {
+    Object.assign(window, { innerWidth: 1280 });
+    return () => Object.assign(window, { innerWidth: width });
+  });
+
+  it('never runs past the panel’s right edge', () => {
+    document.body.innerHTML =
+      '<section id="p"><button id="b">Move to…</button><div id="m"></div></section>';
+    const panel = document.querySelector<HTMLElement>('#p')!;
+    const button = document.querySelector<HTMLButtonElement>('#b')!;
+    const menu = document.querySelector<HTMLElement>('#m')!;
+    let panelRight = 1240;
+    createMenuButton({
+      button,
+      menu,
+      choices: () => [{ label: 'Archive' }],
+      choose: () => undefined,
+      floating: true,
+      within: () => panel,
+    });
+    panel.getBoundingClientRect = () =>
+      ({ left: 820, right: panelRight, top: 0, bottom: 800 }) as DOMRect;
+    button.getBoundingClientRect = () =>
+      ({
+        left: 1060,
+        right: 1130,
+        top: 170,
+        bottom: 190,
+        width: 70,
+      }) as DOMRect;
+    Object.defineProperty(menu, 'offsetWidth', { value: 320 });
+    Object.defineProperty(menu, 'offsetHeight', { value: 120 });
+    button.click();
+    expect(menu.style.left).toBe(`${1240 - 8 - 320}px`);
+    button.click();
+    // A panel narrower than the menu: it reaches left over what is beside.
+    panelRight = 1000;
+    button.click();
+    expect(menu.style.left).toBe(`${1000 - 8 - 320}px`);
+    button.click();
+    // Never past the window's left edge.
+    panelRight = 200;
+    button.click();
+    expect(menu.style.left).toBe('8px');
+    button.click();
+    document.body.replaceChildren();
+  });
+});
