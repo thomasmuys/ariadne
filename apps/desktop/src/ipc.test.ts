@@ -95,6 +95,25 @@ describe('createBridge', () => {
     expect(heard).toHaveLength(12);
   });
 
+  it('hands the host state to every view from one IPC listener', () => {
+    const { ipc, listeners, fromMain } = fakeIpc();
+    const bridge = createBridge(ipc);
+    const heard: string[] = [];
+    const views = Array.from({ length: 12 }, (_, i) =>
+      bridge.onHostState((state) => heard.push(`${i}:${state.status}`)),
+    );
+    expect(listeners.get('ariadne:host-state')?.size).toBe(1);
+    fromMain('ariadne:host-state', { status: 'connected' });
+    expect(heard).toHaveLength(12);
+    views[3]?.();
+    fromMain('ariadne:host-state', { status: 'disconnected' });
+    expect(heard).toHaveLength(23);
+    expect(heard).not.toContain('3:disconnected');
+    for (const stop of views) stop();
+    fromMain('ariadne:host-state', { status: 'connected' });
+    expect(heard).toHaveLength(23);
+  });
+
   it("stops passing on main's messages once unsubscribed", () => {
     const { ipc, fromMain } = fakeIpc();
     const bridge = createBridge(ipc);
