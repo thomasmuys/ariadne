@@ -14,11 +14,13 @@ const tab = (id: string, change: Partial<BrowserTab> = {}): BrowserTab => ({
   canGoBack: false,
   canGoForward: false,
   error: undefined,
+  certificate: undefined,
   byAgent: false,
   profile: 'personal',
   zoom: 100,
   found: undefined,
   permission: undefined,
+  signIn: undefined,
   pinned: false,
   ...change,
 });

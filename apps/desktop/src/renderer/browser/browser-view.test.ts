@@ -42,11 +42,13 @@ const tab = (id: string, change: Partial<BrowserTab> = {}): BrowserTab => ({
   canGoBack: false,
   canGoForward: false,
   error: undefined,
+  certificate: undefined,
   byAgent: false,
   profile: 'personal',
   zoom: 100,
   found: undefined,
   permission: undefined,
+  signIn: undefined,
   pinned: false,
   ...change,
 });
@@ -592,6 +594,86 @@ describe('browser view', () => {
       .querySelector<HTMLButtonElement>('.browser-message button')!
       .click();
     expect(ui.acts()).toEqual([{ type: 'reload', id: 'tab-1' }]);
+  });
+
+  it("explains a certificate that can't be trusted and offers only a way back", async () => {
+    const certificate = {
+      host: 'bank.example',
+      problem: 'unknown-issuer' as const,
+    };
+    const failed = {
+      url: 'https://bank.example/',
+      error: 'ERR_CERT_AUTHORITY_INVALID',
+      certificate,
+    };
+    const ui = setUp({
+      version: 1,
+      tabs: [
+        tab('tab-1', { ...failed, canGoBack: true }),
+        tab('tab-2', failed),
+      ],
+      activeId: 'tab-1',
+    });
+    ui.view.show();
+    await flush();
+    const message = ui.root.querySelector('.browser-message')!;
+    expect(message.querySelector('h2')?.textContent).toBe(
+      "This connection isn't private",
+    );
+    expect(message.textContent).toContain(
+      "bank.example showed a certificate from an issuer Ariadne doesn't trust.",
+    );
+    expect(message.textContent).toContain('ERR_CERT_AUTHORITY_INVALID');
+    const action = message.querySelector<HTMLButtonElement>('button')!;
+    expect(action.textContent).toBe('Back');
+    action.click();
+    expect(ui.acts()).toEqual([{ type: 'back', id: 'tab-1' }]);
+    // A tab with nothing to go back to closes instead.
+    ui.push({
+      version: 2,
+      tabs: [
+        tab('tab-1', { ...failed, canGoBack: true }),
+        tab('tab-2', failed),
+      ],
+      activeId: 'tab-2',
+    });
+    expect(action.textContent).toBe('Close tab');
+    action.click();
+    expect(ui.acts().at(-1)).toEqual({ type: 'close', id: 'tab-2' });
+  });
+
+  it('lets only a page being opened take the keyboard from the address bar', async () => {
+    const signIn = (id: string, opening: boolean) => ({
+      id,
+      origin: 'https://intranet.example',
+      realm: '',
+      proxy: false,
+      plain: false,
+      retry: false,
+      opening,
+    });
+    const ui = setUp({ version: 1, tabs: [tab('tab-1')], activeId: 'tab-1' });
+    ui.view.show();
+    await flush();
+    ui.address.focus();
+    // A script in the page asks while the user types an address.
+    ui.push({
+      version: 2,
+      tabs: [tab('tab-1', { signIn: signIn('sign-in-1', false) })],
+      activeId: 'tab-1',
+    });
+    expect(document.activeElement).toBe(ui.address);
+    // The address just sent opens a page that asks.
+    ui.push({
+      version: 3,
+      tabs: [tab('tab-1', { signIn: signIn('sign-in-2', true) })],
+      activeId: 'tab-1',
+    });
+    expect(
+      (document.activeElement as HTMLInputElement | null)?.closest(
+        '.browser-sign-in',
+      ),
+    ).not.toBeNull();
   });
 
   it('puts the cursor in the address bar when a page asks', async () => {

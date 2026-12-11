@@ -8,10 +8,16 @@ import type {
 import { MAX_CLIP_MARKDOWN } from '@ariadne/contracts';
 import { webUrl } from './address.ts';
 import type { BrowserTab, ClipMode, PageClip } from './browser-state.ts';
+import { certificateError } from './certificate-error.ts';
 import { clipScript, parseClipText } from './clip-reader.ts';
 import { printPage } from './tab-print.ts';
 import type { TabHistory } from './closed-tabs.ts';
 import type { PageMenuAction } from './context-menu.ts';
+import {
+  signInQuestion,
+  SignInQueue,
+  type Credentials,
+} from './site-sign-in.ts';
 import { withTimeout } from '../with-timeout.ts';
 
 /** Chromium's code for a load that was cut short by another one. */
@@ -76,11 +82,16 @@ export class TabPage {
   readonly #events: TabPageEvents;
   /** The latest find, so results of older ones are dropped. */
   #latestFind: { request: number; text: string } | undefined;
+  /** Sites asking for a user name and password, shown on the tab's bar. */
+  readonly #signIns: SignInQueue;
 
-  constructor(view: WebContentsView, events: TabPageEvents) {
+  /** An agent's page (`byAgent`) never asks the user to sign in. */
+  constructor(view: WebContentsView, events: TabPageEvents, byAgent = false) {
     this.view = view;
     this.#events = events;
+    this.#signIns = new SignInQueue((signIn) => events.update({ signIn }));
     this.#watch();
+    this.#watchSignIns(byAgent);
   }
 
   get contents(): WebContents {
@@ -136,7 +147,16 @@ export class TabPage {
     if (step === 'back' && history.canGoBack()) history.goBack();
     else if (step === 'forward' && history.canGoForward()) history.goForward();
     else if (step === 'reload') this.contents.reload();
-    else if (step === 'stop') this.contents.stop();
+    else if (step === 'stop') {
+      // Stopping ends the load that asked to sign in.
+      this.#signIns.drop();
+      this.contents.stop();
+    }
+  }
+
+  /** Signs in to the site's request `prompt` with `credentials`, or cancels it. */
+  signIn(prompt: string, credentials?: Credentials): void {
+    this.#signIns.answer(prompt, credentials);
   }
 
   /** True when the page has an entry that way to step to. */
@@ -209,6 +229,7 @@ export class TabPage {
   }
 
   close(): void {
+    this.#signIns.drop();
     if (this.alive) this.contents.close();
   }
 
@@ -255,7 +276,11 @@ export class TabPage {
     const { contents } = this;
     const events = this.#events;
     contents.on('did-start-loading', () =>
-      events.update({ loading: true, error: undefined }),
+      events.update({
+        loading: true,
+        error: undefined,
+        certificate: undefined,
+      }),
     );
     contents.on('did-stop-loading', () => {
       events.update({ loading: false, ...this.#history() });
@@ -284,19 +309,48 @@ export class TabPage {
     contents.on(
       'did-fail-load',
       // eslint-disable-next-line max-params -- Electron's did-fail-load signature
-      (_event, code, description, _url, mainFrame) => {
+      (_event, code, description, url, mainFrame) => {
         if (mainFrame && code !== ERR_ABORTED) {
-          events.update({ loading: false, error: description });
+          // Electron refuses a bad certificate, and Ariadne never lets it by.
+          const certificate = certificateError(code, url);
+          events.update({ loading: false, error: description, certificate });
           events.settled();
         }
       },
     );
     contents.on('render-process-gone', (_event, details) => {
+      this.#signIns.drop();
       events.update({
         loading: false,
         error: `The page stopped (${details.reason})`,
+        certificate: undefined,
       });
       events.settled();
+    });
+  }
+
+  /**
+   * Sites that ask for a user name and password (HTTP sign-in) ask on the
+   * tab's bar, if they may (`signInQuestion`); a new page in the tab
+   * cancels what the one before asked.
+   */
+  #watchSignIns(byAgent: boolean): void {
+    const { contents } = this;
+    contents.on('login', (event, details, auth, callback) => {
+      event.preventDefault();
+      const question = signInQuestion(details, auth, contents.getURL());
+      if (byAgent || !question) {
+        callback();
+        return;
+      }
+      const done = (credentials?: Credentials) => {
+        if (credentials) callback(credentials.user, credentials.password);
+        else callback();
+      };
+      this.#signIns.ask({ question, done });
+    });
+    contents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+      if (isMainFrame && !isSameDocument) this.#signIns.drop();
     });
   }
 

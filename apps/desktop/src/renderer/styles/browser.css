@@ -456,9 +456,32 @@ button.browser-profile-open[aria-current='true'] {
   text-align: center;
 }
 
+.browser-message p {
+  margin: 0;
+}
+
 .browser-message[hidden],
-.browser-message button[hidden] {
+.browser-message [hidden] {
   display: none;
+}
+
+/* A page that warns (a certificate that can't be trusted): a heading in
+   danger text, the words in the body colour, Chromium's name for it small. */
+.browser-message-title {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.browser-message.warning {
+  color: var(--text);
+}
+
+.browser-message-detail {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-family: var(--font-mono);
 }
 
 /* The page area and, beside it, the clip panel. Pages are drawn over the

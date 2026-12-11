@@ -65,11 +65,13 @@ export class TabList {
       canGoBack: false,
       canGoForward: false,
       error: undefined,
+      certificate: undefined,
       byAgent: options.byAgent ?? false,
       profile: options.profile ?? profileForNewTab(this.#activeProfile()),
       zoom: 100,
       found: undefined,
       permission: undefined,
+      signIn: undefined,
       pinned: options.pinned ?? false,
     };
     const active = this.#tabs.findIndex((t) => t.id === this.#activeId);
