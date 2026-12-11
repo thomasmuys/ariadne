@@ -69,8 +69,13 @@ export function createExtensionButtons(
   let latest: unknown;
   let lastTab: BrowserTab | undefined;
 
-  function follow(profile: string | undefined): void {
-    if (watched?.profile === profile) return;
+  /**
+   * Follows `profile`'s buttons. `again` asks main to follow them anew: a
+   * request made before the profile's extensions had loaded found nothing
+   * to follow there.
+   */
+  function follow(profile: string | undefined, again: boolean): void {
+    if (watched?.profile === profile && !again) return;
     watched?.stop();
     watched = undefined;
     latest = undefined;
@@ -155,7 +160,7 @@ export function createExtensionButtons(
         ? target.profile
         : undefined;
     const changed = watched?.profile !== profile;
-    follow(profile);
+    follow(profile, fresh);
     if (changed || fresh) reload();
     else draw();
   }
@@ -229,5 +234,6 @@ function update(
     badge.textContent = button.badge;
     badge.hidden = !button.badge;
     badge.style.backgroundColor = button.badgeColor;
+    badge.style.color = button.badgeText;
   }
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isExtensionPage,
   extensionIconUrl,
   extensionLabel,
   MAX_EXTENSIONS,
@@ -132,13 +133,15 @@ describe('toolbarButtons', () => {
         title: 'Bitwarden: 3 logins',
         badge: '3',
         badgeColor: 'rgba(23, 93, 220, 1.00)',
+        badgeText: '#fff',
         iconVersion: 99,
       },
       {
         id: OTHER,
         title: 'Reader',
         badge: '',
-        badgeColor: '#ff0000',
+        badgeColor: 'rgba(255, 0, 0, 1.00)',
+        badgeText: '#000',
         iconVersion: 0,
       },
     ]);
@@ -150,6 +153,7 @@ describe('toolbarButtons', () => {
       title: 'Bitwarden',
       badge: '',
       badgeColor: 'rgba(23, 93, 220, 1.00)',
+      badgeText: '#fff',
       iconVersion: 0,
     });
   });
@@ -169,8 +173,26 @@ describe('toolbarButtons', () => {
     expect(buttons[0]!.title).toHaveLength(200);
     expect(buttons[0]!.badge).toBe('1234');
     expect(buttons[0]!.badgeColor).toBe('');
+    expect(buttons[0]!.badgeText).toBe('');
     expect(toolbarButtons(undefined, 1)).toEqual([]);
     expect(toolbarButtons({ actions: 'x' }, 1)).toEqual([]);
+  });
+
+  it('reads short colours and picks black text on a light badge', () => {
+    const colorOf = (color: unknown) => {
+      const [button] = toolbarButtons({ actions: [{ id: ID, color }] }, 1);
+      return [button!.badgeColor, button!.badgeText];
+    };
+    expect(colorOf('#ff08')).toEqual(['rgba(255, 255, 0, 0.53)', '#000']);
+    expect(colorOf('#000')).toEqual(['rgba(0, 0, 0, 1.00)', '#fff']);
+    expect(colorOf('#12345')).toEqual(['', '']);
+  });
+});
+
+describe('isExtensionPage', () => {
+  it('tells an extension’s own pages from web pages', () => {
+    expect(isExtensionPage(`chrome-extension://${ID}/popup.html`)).toBe(true);
+    expect(isExtensionPage('https://example.com/')).toBe(false);
   });
 });
 

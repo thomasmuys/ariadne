@@ -80,7 +80,7 @@ Each profile can run its own Chrome extensions, such as a password manager. Add 
 
 The buttons of a profile's extensions show at the right of the address bar, before **Clip**. Click one to open its popup, such as Bitwarden's vault to fill a sign-in form; click again or click away to close it. Right-click a button for the extension's own menu, with its options. A button can show a small badge, such as a count. Tabs of other profiles show their own extensions' buttons.
 
-Ariadne runs extensions with Electron's support, which covers most of what password managers and ad blockers use but not everything Chrome offers. An extension that needs a missing part says so in Settings or doesn't work on some pages.
+Ariadne runs extensions with Electron's support, which covers most of what password managers and ad blockers use but not everything Chrome offers. An extension that needs a missing part says so in Settings or doesn't work on some pages. An extension's own settings pages don't open in a tab; a web link from its popup opens in a new tab of the same profile.
 
 ## Clip to a page
 

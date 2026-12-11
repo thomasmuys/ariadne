@@ -1,4 +1,4 @@
-import { AGENT_PROFILE_ID, isProfileId } from './profiles.ts';
+import { AGENT_PROFILE_ID, isProfileId, MAX_PROFILES } from './profiles.ts';
 
 /**
  * Browser extensions (a password manager, say), added per profile from an
@@ -47,7 +47,6 @@ const MAX_LABEL_LENGTH = 100;
 /** Longest reason kept for an extension that did not load. */
 export const MAX_PROBLEM_LENGTH = 300;
 /** Profiles read from the file: at most `MAX_PROFILES`. */
-const MAX_SAVED_PROFILES = 12;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -88,7 +87,7 @@ export function cleanLabel(text: string): string {
 export function parseSavedExtensions(data: unknown): SavedExtensions {
   const saved: SavedExtensions = {};
   if (!isRecord(data) || !isRecord(data.profiles)) return saved;
-  const profiles = Object.entries(data.profiles).slice(0, MAX_SAVED_PROFILES);
+  const profiles = Object.entries(data.profiles).slice(0, MAX_PROFILES);
   for (const [profile, list] of profiles) {
     if (!isUserProfile(profile) || !Array.isArray(list)) continue;
     const kept: SavedExtension[] = [];
@@ -133,6 +132,8 @@ export interface ExtensionButton {
   badge: string;
   /** The badge's background as a CSS colour, or '' for the default. */
   badgeColor: string;
+  /** The badge's text colour, black or white to stand out on `badgeColor`, or ''. */
+  badgeText: string;
   /** Changes whenever the extension sets a new icon, so the picture reloads. */
   iconVersion: number;
 }
@@ -148,10 +149,16 @@ const MAX_BUTTONS = MAX_EXTENSIONS;
 const text = (value: unknown, max: number): string | undefined =>
   typeof value === 'string' ? value.slice(0, max) : undefined;
 
-/** A colour an extension set: a CSS colour string or `[r, g, b, a]` (0–255). */
-function badgeColor(value: unknown): string | undefined {
+/** A colour an extension set: `#rgb(a)`, `#rrggbb(aa)` or `[r, g, b, a]` (0–255). */
+function channels(value: unknown): number[] | undefined {
   if (typeof value === 'string') {
-    return /^#[0-9a-f]{3,8}$/i.test(value) ? value : undefined;
+    if (!/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value)) return;
+    const hex = value.slice(1);
+    const pairs =
+      hex.length <= 4
+        ? [...hex].map((digit) => digit + digit)
+        : (hex.match(/../g) ?? []);
+    return [...pairs.map((pair) => parseInt(pair, 16)), 255].slice(0, 4);
   }
   if (!Array.isArray(value) || value.length !== 4) return undefined;
   const parts = value.map((part: unknown) =>
@@ -159,9 +166,25 @@ function badgeColor(value: unknown): string | undefined {
       ? Math.round(part)
       : undefined,
   );
-  if (parts.some((part) => part === undefined)) return undefined;
-  const [r, g, b, a] = parts as number[];
-  return `rgba(${r}, ${g}, ${b}, ${((a ?? 255) / 255).toFixed(2)})`;
+  return parts.some((part) => part === undefined)
+    ? undefined
+    : (parts as number[]);
+}
+
+/** The badge's colours: its background and black or white text, whichever reads better. */
+function badgeColors(value: unknown): [string, string] | undefined {
+  const parts = channels(value);
+  if (!parts) return undefined;
+  const [r = 0, g = 0, b = 0, a = 255] = parts;
+  const linear = (c: number) => {
+    const v = c / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance =
+    0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+  // Black wins above the luminance where both contrasts are equal (about 0.18).
+  const text = luminance > 0.179 ? '#000' : '#fff';
+  return [`rgba(${r}, ${g}, ${b}, ${(a / 255).toFixed(2)})`, text];
 }
 
 /**
@@ -174,27 +197,33 @@ export function toolbarButtons(
   tabId: number,
 ): ExtensionButton[] {
   if (!isRecord(state) || !Array.isArray(state.actions)) return [];
-  const buttons: ExtensionButton[] = [];
-  for (const action of state.actions.slice(0, MAX_BUTTONS)) {
-    if (!isRecord(action) || typeof action.id !== 'string') continue;
-    if (!EXTENSION_ID.test(action.id)) continue;
-    const tabs = isRecord(action.tabs) ? action.tabs : {};
-    const own = tabs[String(tabId)];
-    const forTab = isRecord(own) ? own : {};
-    const read = <T>(pick: (from: Record<string, unknown>) => T | undefined) =>
-      pick(forTab) ?? pick(action);
-    buttons.push({
-      id: action.id,
-      title: read((from) => text(from.title, MAX_TITLE_LENGTH)) ?? '',
-      badge: read((from) => text(from.text, MAX_BADGE_LENGTH)) ?? '',
-      badgeColor: read((from) => badgeColor(from.color)) ?? '',
-      iconVersion:
-        read((from) =>
-          typeof from.iconModified === 'number' ? from.iconModified : undefined,
-        ) ?? 0,
-    });
-  }
-  return buttons;
+  return state.actions
+    .slice(0, MAX_BUTTONS)
+    .map((action) => buttonOf(action, tabId))
+    .filter((button) => button !== undefined);
+}
+
+/** One extension's button for tab `tabId`, or undefined when unreadable. */
+function buttonOf(action: unknown, tabId: number): ExtensionButton | undefined {
+  if (!isRecord(action) || typeof action.id !== 'string') return undefined;
+  if (!EXTENSION_ID.test(action.id)) return undefined;
+  const tabs = isRecord(action.tabs) ? action.tabs : {};
+  const own = tabs[String(tabId)];
+  const forTab = isRecord(own) ? own : {};
+  const read = <T>(pick: (from: Record<string, unknown>) => T | undefined) =>
+    pick(forTab) ?? pick(action);
+  const colors = read((from) => badgeColors(from.color));
+  return {
+    id: action.id,
+    title: read((from) => text(from.title, MAX_TITLE_LENGTH)) ?? '',
+    badge: read((from) => text(from.text, MAX_BADGE_LENGTH)) ?? '',
+    badgeColor: colors?.[0] ?? '',
+    badgeText: colors?.[1] ?? '',
+    iconVersion:
+      read((from) =>
+        typeof from.iconModified === 'number' ? from.iconModified : undefined,
+      ) ?? 0,
+  };
 }
 
 /**
@@ -212,4 +241,9 @@ export function extensionIconUrl(
     t: String(button.iconVersion),
   });
   return `crx://extension-icon/${button.id}/32/2?${query.toString()}`;
+}
+
+/** Whether `url` is one of an extension's own pages, such as its popup. */
+export function isExtensionPage(url: string): boolean {
+  return url.startsWith('chrome-extension://');
 }

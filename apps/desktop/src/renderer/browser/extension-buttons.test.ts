@@ -234,6 +234,14 @@ describe('createExtensionButtons', () => {
     await flush();
     expect(t.root.hidden).toBe(true);
   });
+
+  it('follows the profile anew when its extensions change, in case main missed the first time', () => {
+    const t = setUp();
+    t.push(running(2));
+    t.buttons.render(tab());
+    t.push(running(3));
+    expect(t.watched).toEqual(['personal', 'stop personal', 'personal']);
+  });
 });
 
 describe('buttonName', () => {
@@ -242,6 +250,7 @@ describe('buttonName', () => {
       id: BW,
       title: 'Bitwarden',
       badgeColor: '',
+      badgeText: '',
       iconVersion: 0,
     };
     expect(buttonName({ ...button, badge: '3' })).toBe('Bitwarden (3)');

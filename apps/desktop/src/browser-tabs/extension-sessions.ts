@@ -19,7 +19,8 @@ import {
   GET_BROWSER_EXTENSIONS_CHANNEL,
 } from './extension-channels.ts';
 import { ExtensionService } from './extension-service.ts';
-import { parseExtensionAction } from './extensions.ts';
+import { isExtensionPage, parseExtensionAction } from './extensions.ts';
+import { AGENT_PROFILE_ID } from './profiles.ts';
 import type { ProfileService } from './profile-service.ts';
 import type { WindowTabs } from './window-tabs.ts';
 
@@ -67,6 +68,10 @@ export function setUpExtensions(
   const userTabs = new Map<WebContents, BrowserWindow>();
   const support = new Map<Session, ElectronChromeExtensions>();
   const profileOf = new Map<Session, string>();
+  /** Profiles whose session is open, by id: extensions' calls reach only these. */
+  const opened = new Map<string, Session>();
+  /** The page each session last showed extensions as the active tab. */
+  const shownIn = new Map<Session, WebContents>();
   let module: Promise<typeof import('electron-chrome-extensions')> | undefined;
   /** Draws the buttons' pictures, once extension support has loaded. */
   let serveIcon: IconHandler | undefined;
@@ -75,14 +80,12 @@ export function setUpExtensions(
     module ??= import('electron-chrome-extensions').then((loaded) => {
       // Windows show a profile's toolbar buttons by its id (the toolbar's
       // "partition"); their pictures come from the windows' own session.
-      loaded.setSessionPartitionResolver((profile) => {
-        try {
-          return service().sessionOf(profile);
-        } catch {
-          // An unknown profile: a session without extensions answers nothing.
-          return electronSession.defaultSession;
-        }
-      });
+      // A profile whose session isn't open yet has no extensions running:
+      // the default session, which runs none, answers for it, so a call
+      // never opens a session.
+      loaded.setSessionPartitionResolver(
+        (profile) => opened.get(profile) ?? electronSession.defaultSession,
+      );
       loaded.ElectronChromeExtensions.handleCRXProtocol(
         iconCatcher((handler) => {
           serveIcon = handler;
@@ -125,6 +128,8 @@ export function setUpExtensions(
       sessionOf(profile) {
         const session = profiles().sessionOf(profile);
         profileOf.set(session, profile);
+        opened.set(profile, session);
+        guardExtensionPages(host, session, profile);
         return session;
       },
       async load(session, folder) {
@@ -166,7 +171,11 @@ export function setUpExtensions(
       const shown = state.tabs.find((tab) => tab.id === state.activeId);
       if (!shown || shown.byAgent || shown.pageId === undefined) return;
       const page = webContents.fromId(shown.pageId);
-      if (page) support.get(page.session)?.selectTab(page);
+      // Selecting a tab changes the window's tabs again: tell each session
+      // only when its shown page changed.
+      if (!page || shownIn.get(page.session) === page) return;
+      shownIn.set(page.session, page);
+      support.get(page.session)?.selectTab(page);
     },
   };
 }
@@ -218,9 +227,12 @@ function openTab(
   const url = details.url && webUrl(details.url);
   if (!url || !profile)
     throw new Error('Ariadne opens only web pages in tabs.');
+  const named = BrowserWindow.fromId(details.windowId ?? -1);
+  const ours = host.windows.contents();
   const window =
-    BrowserWindow.fromId(details.windowId ?? -1) ??
-    host.windows.focusedOrFirst();
+    named && ours.includes(named.webContents)
+      ? named
+      : host.windows.focusedOrFirst();
   if (!window) throw new Error('No window is open.');
   const tabs = host.tabsOfWindow(window);
   tabs.act({ type: 'open', text: url, profile });
@@ -243,4 +255,41 @@ function tabAction(
   const tabs = host.tabsOfWindow(window);
   const tab = tabs.tabOf(contents);
   if (tab && !tab.byAgent) tabs.act({ type, id: tab.id });
+}
+
+/**
+ * Pages in a profile's session open no windows of their own: a web link
+ * goes to a new tab in the profile, anything else is refused. The user's
+ * tabs set their own handler after this one. An extension's own pages
+ * (popups, options) never leave the extension: a web link they follow opens
+ * in a tab too. Added once per session; agents' own profile runs no extensions.
+ */
+const guarded = new WeakSet<Session>();
+function guardExtensionPages(
+  host: TabHost,
+  session: Session,
+  profile: string,
+): void {
+  if (guarded.has(session) || profile === AGENT_PROFILE_ID) return;
+  guarded.add(session);
+  app.on('web-contents-created', (_event, contents) => {
+    if (contents.session !== session) return;
+    contents.setWindowOpenHandler(({ url }) => {
+      if (webUrl(url)) openTabSafely(host, profile, url);
+      return { action: 'deny' };
+    });
+    contents.on('will-navigate', (event, url) => {
+      if (!isExtensionPage(contents.getURL()) || isExtensionPage(url)) return;
+      event.preventDefault();
+      if (webUrl(url)) openTabSafely(host, profile, url);
+    });
+  });
+}
+
+function openTabSafely(host: TabHost, profile: string, url: string): void {
+  try {
+    openTab(host, profile, { url });
+  } catch {
+    // No window is open: the link is dropped.
+  }
 }

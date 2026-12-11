@@ -16,7 +16,7 @@ Under **Agents**, **Agents browse in** picks the profile [tabs that agents open]
 
 Under **Site permissions**, every site you allowed or blocked from using your camera, microphone, notifications, location or clipboard, with what you answered, such as **Camera allowed, Microphone allowed**. When you have more than one profile, each row also names the profile. **Reset** forgets that site's answers, so it [asks again](/use/browser#camera-microphone-and-other-permissions) next time.
 
-Under **Extensions**, the Chrome extensions each of your profiles runs, grouped by profile. **Add extension…** picks an extension's unpacked folder and turns it on in that profile; its button then shows at the right of the address bar (see [Extensions](/use/browser#extensions)). The switch on each row turns an extension off or back on, and **Remove** takes it off the list; Ariadne never deletes the folder. A row says when an extension couldn't load and why. A profile runs at most 20 extensions. Agents' own profile runs none; a profile agents browse in says that its extensions also run on the pages agents open.
+Under **Extensions**, the Chrome extensions each of your profiles runs, grouped by profile. **Add extension…** picks an extension's unpacked folder and turns it on in that profile; its button then shows at the right of the address bar (see [Extensions](/use/browser#extensions)). The tick box on each row turns an extension off or back on, and **Remove** takes it off the list; Ariadne never deletes the folder. A row says when an extension couldn't load and why. A profile runs at most 20 extensions. Agents' own profile runs none; a profile agents browse in says that its extensions also run on the pages agents open.
 
 ## Mail
 
