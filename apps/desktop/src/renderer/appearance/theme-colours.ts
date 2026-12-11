@@ -17,8 +17,13 @@ const CACHE_KEY = 'ariadne.appearance';
 export interface ThemeColours {
   /** The appearance painted now. */
   current(): Appearance;
-  /** Paints an appearance at once, before main confirms it (a preview). */
+  /**
+   * Paints an appearance at once, before main confirms it (a preview). Until
+   * main sends it back, older appearances main sends are passed over.
+   */
   paint(appearance: Appearance): void;
+  /** Paints what main says is in force, ending any preview (a refused save). */
+  settle(appearance: Appearance): void;
   /** Hears each appearance painted, from this window or another. */
   onChange(listener: (appearance: Appearance) => void): () => void;
 }
@@ -38,11 +43,11 @@ export function followThemeColours(
   const sheet = new CSSStyleSheet();
   const listeners = new Set<(appearance: Appearance) => void>();
   let painted: Appearance = DEFAULT_APPEARANCE;
+  /** The latest preview main has not sent back yet. */
+  let pending: Appearance | undefined;
 
   const paint = (appearance: Appearance) => {
-    const same =
-      appearance.accent === painted.accent &&
-      appearance.contrast === painted.contrast;
+    const same = sameAppearance(appearance, painted);
     painted = appearance;
     const others = doc.adoptedStyleSheets.filter((each) => each !== sheet);
     if (isDefaultAppearance(appearance)) {
@@ -64,9 +69,16 @@ export function followThemeColours(
 
   /** Main's answer to an older ask must not undo a newer appearance. */
   const answers = latestAnswer();
-  api.onAppearance((appearance) => {
+  api.onAppearance((sent) => {
+    const appearance = readAppearance(sent);
+    // Main sends each choice back in order: one before the latest preview
+    // would briefly paint older colours over it.
+    if (pending) {
+      if (!sameAppearance(appearance, pending)) return;
+      pending = undefined;
+    }
     answers.drop();
-    paint(readAppearance(appearance));
+    paint(appearance);
   });
   const asked = answers.ask();
   void api
@@ -81,6 +93,12 @@ export function followThemeColours(
     paint: (appearance) => {
       // A preview wins over an answer still on its way.
       answers.drop();
+      pending = appearance;
+      paint(appearance);
+    },
+    settle: (appearance) => {
+      answers.drop();
+      pending = undefined;
       paint(appearance);
     },
     onChange(listener) {
@@ -88,6 +106,10 @@ export function followThemeColours(
       return () => listeners.delete(listener);
     },
   };
+}
+
+function sameAppearance(a: Appearance, b: Appearance): boolean {
+  return a.accent === b.accent && a.contrast === b.contrast;
 }
 
 function cached(storage: Pick<Storage, 'getItem'>): unknown {

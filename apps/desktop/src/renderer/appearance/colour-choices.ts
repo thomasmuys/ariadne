@@ -162,7 +162,11 @@ export function createColourChoices(
       void api
         .getAppearance()
         .then((current) => {
-          if (!sent.stale()) colours.paint(readAppearance(current));
+          if (sent.stale()) return;
+          // The user's own choice was refused: show what is in force now.
+          held = undefined;
+          colours.settle(readAppearance(current));
+          check(colours.current());
         })
         .catch(() => undefined);
     });

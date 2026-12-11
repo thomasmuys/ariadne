@@ -17,6 +17,9 @@ function fakeColours(start: Appearance) {
       now = appearance;
       for (const listener of listeners) listener(appearance);
     }),
+    settle(appearance: Appearance) {
+      colours.paint(appearance);
+    },
     onChange(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -55,6 +58,7 @@ function setup(
 
 afterEach(() => {
   vi.restoreAllMocks();
+  document.body.innerHTML = '';
 });
 
 const checked = (root: HTMLElement, name: string) =>

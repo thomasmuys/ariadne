@@ -110,6 +110,25 @@ describe('followThemeColours', () => {
     expect(paintedAccent()).not.toBe(roseAccent);
   });
 
+  it('passes over older choices main sends back while a preview waits', () => {
+    const { colours, push } = setup(new Promise(() => undefined));
+    colours.paint(indigo);
+    colours.paint(rose);
+    push(indigo);
+    expect(colours.current()).toEqual(rose);
+    push(rose);
+    push(plain);
+    expect(colours.current()).toEqual(plain);
+  });
+
+  it('ends a preview when the save is refused', () => {
+    const { colours, push } = setup(new Promise(() => undefined));
+    colours.paint(rose);
+    colours.settle(indigo);
+    push(plain);
+    expect(colours.current()).toEqual(plain);
+  });
+
   it('keeps other adopted sheets', () => {
     const other = new CSSStyleSheet();
     document.adoptedStyleSheets = [other];
