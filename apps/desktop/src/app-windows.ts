@@ -14,9 +14,13 @@ import { allowEmbeddedViews } from './embedded-views.ts';
 import { openPdfLinks } from './files/pdf-links.ts';
 import { mailNavigation } from './mail/frame.ts';
 import { FLUSH_CHANNEL, FLUSHED_CHANNEL } from './host-channels.ts';
-import { windowBackground } from './theme.ts';
+import { titleBarOverlay, windowBackground } from './theme.ts';
 import { isVideoSiteUrl, isWebUrl } from './web-links.ts';
+import type { WindowState } from './window-state/store.ts';
 import { WindowStateKeeper } from './window-state/keeper.ts';
+
+/** Whether the system draws the window buttons over the page (not macOS). */
+const DRAWS_WINDOW_BUTTONS = process.platform !== 'darwin';
 
 /** How the first window's start went; an update's trial waits on it. */
 export interface FirstWindowState {
@@ -116,11 +120,18 @@ export class AppWindows {
     for (const contents of this.contents()) contents.send(channel, payload);
   }
 
-  /** Repaints every window's native background after a theme change. */
+  /**
+   * Repaints every window's native background, and the window buttons over
+   * its title bar, after a theme change.
+   */
   syncBackgrounds(): void {
-    const color = windowBackground('main', nativeTheme.shouldUseDarkColors);
+    const dark = nativeTheme.shouldUseDarkColors;
+    const color = windowBackground('main', dark);
     for (const window of this.#windows) {
-      if (!window.isDestroyed()) window.setBackgroundColor(color);
+      if (window.isDestroyed()) continue;
+      window.setBackgroundColor(color);
+      if (DRAWS_WINDOW_BUTTONS)
+        window.setTitleBarOverlay(titleBarOverlay(dark));
     }
   }
 
@@ -159,10 +170,15 @@ export class AppWindows {
     for (const window of this.#windows) this.#closable.add(window);
   }
 
-  create(): BrowserWindow {
-    // Only ever called with no window open, so the new one takes the place
-    // the last one was left in.
-    const place = this.#state.place();
+  /** Opens another window beside the focused one (New window, Ctrl+Shift+N). */
+  createBeside(): BrowserWindow {
+    const from = this.focusedOrFirst();
+    return this.create(from ? this.#state.placeBeside(from) : undefined);
+  }
+
+  /** Opens a window at `place`, else where the last one was left. */
+  create(place: WindowState = this.#state.place()): BrowserWindow {
+    const dark = nativeTheme.shouldUseDarkColors;
     const window = new BrowserWindow({
       ...place.bounds,
       // Shown below, once maximized or full screen as it was left.
@@ -175,10 +191,14 @@ export class AppWindows {
         process.platform === 'win32' ? 'icon.ico' : 'icon.png',
       ),
       // Painted before the stylesheet loads: no white flash in the dark theme.
-      backgroundColor: windowBackground(
-        'main',
-        nativeTheme.shouldUseDarkColors,
-      ),
+      backgroundColor: windowBackground('main', dark),
+      // The slim title bar (#921): the page draws it, with the system's own
+      // window buttons over its right end on Windows and Linux (Snap layouts
+      // included) and the traffic lights at its left on macOS.
+      titleBarStyle: 'hidden',
+      ...(DRAWS_WINDOW_BUTTONS
+        ? { titleBarOverlay: titleBarOverlay(dark) }
+        : { trafficLightPosition: { x: 14, y: 11 } }),
       webPreferences: {
         preload: join(import.meta.dirname, 'preload.cjs'),
         contextIsolation: true,
@@ -191,6 +211,9 @@ export class AppWindows {
     // Again once created: with mixed scaling, Windows can size a window
     // the constructor puts on another monitor by the primary one's scale.
     window.setBounds(place.bounds);
+    // The app menu stays set, so its keys work, but never shows as a bar:
+    // the title bar's menu button draws it.
+    window.setMenuBarVisibility(false);
     this.#state.track(window, place.bounds);
     // Maximized first, so leaving full screen goes back to maximized.
     if (place.maximized) window.maximize();

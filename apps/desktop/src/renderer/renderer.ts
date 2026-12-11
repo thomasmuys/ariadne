@@ -125,7 +125,7 @@ const shell: Shell = {
 
 // ── Host connection ────────────────────────────────────────────────────────
 
-const rail = createAppRail(api, (id) => openSettings(id));
+const rail = createAppRail(shell, (id) => openSettings(id));
 
 function showHostState(state: HostConnectionState): void {
   rail.showHostState(state);
@@ -286,7 +286,7 @@ showTimerInTitle({ api });
 
 // ── Search ─────────────────────────────────────────────────────────────────
 
-createSearchPalette(shell, searchButton, {
+createSearchPalette(shell, [searchButton, rail.titleBar.search], {
   openMail: (id) => mail.open(id),
   openConversation: (id) => chat.links.chipOptions.openConversation(id),
   shortcuts: () => shortcuts,

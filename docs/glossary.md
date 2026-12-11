@@ -220,6 +220,14 @@ sidebar to that project. A tile shows the project's icon or first letter on
 its **tile colour**, chosen in the Projects view or picked from its name.
 _Avoid_: Project switcher (the menu it replaced), dock, sidebar
 
+**Title bar**: The slim row along the top of a main window: the **app
+menu**'s button, Hide sidebar, Back and Forward, and a search box that opens
+the Ctrl+K palette, with the system's own window buttons at its right end.
+The **app menu** is the one menu of every window command (New page, Edit,
+View, Window, Settings, Quit), kept as the hidden application menu so its
+keys work everywhere (`app-menu/`).
+_Avoid_: Menu bar, toolbar, header (a view's own top row)
+
 **Sample content**: A made-up project (Lantern Keeper) with linked pages,
 tasks, a sprint and a daily note, added from Get started or Settings to try
 Ariadne, and removed in one step (`SampleService`). Only what it added goes.

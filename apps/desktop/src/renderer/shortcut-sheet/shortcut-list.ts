@@ -88,6 +88,11 @@ function anywhere(
       ? press('Go back, go forward', 'Mod-[', 'Mod-]')
       : press('Go back, go forward', 'Alt-ArrowLeft', 'Alt-ArrowRight'),
     press('Open Help', 'F1'),
+    // The app menu's own keys (app-menu/template.ts).
+    press('New page', 'Mod-n'),
+    press('New window', 'Mod-Shift-n'),
+    press('Open Settings', 'Mod-,'),
+    ...(mac ? [] : [press('Open the menu', 'Alt', 'F10')]),
     captureEntry(capture),
     press('Close a menu, panel or dialog', 'Escape'),
   ];

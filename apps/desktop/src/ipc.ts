@@ -1,4 +1,5 @@
 import { appHistoryApi } from './app-history/channels.ts';
+import { appMenuApi } from './app-menu/channels.ts';
 import { backupApi } from './backup-channels.ts';
 import type { RendererIpc } from './bridge-ipc.ts';
 import { bookmarkImportApi } from './browser-tabs/bookmark-import-channels.ts';
@@ -322,6 +323,7 @@ const BRIDGE_PARTS = [
   helpApi,
   diagnosticsApi,
   appHistoryApi,
+  appMenuApi,
 ] as const;
 
 type Intersection<U> = (U extends unknown ? (x: U) => void : never) extends (

@@ -32,3 +32,23 @@ export function windowBackground(
   if (!colour) throw new Error(`No ${BACKGROUNDS[kind]} colour`);
   return colour;
 }
+
+/** The slim title bar's height in px; theme.css's `--title-bar-height`. */
+export const TITLE_BAR_HEIGHT = 36;
+
+/**
+ * The window buttons Windows and Linux draw over the title bar (minimise,
+ * maximise, close): on the chrome plane, with glyphs in the secondary text
+ * colour, as tall as the bar.
+ */
+export function titleBarOverlay(dark: boolean): {
+  color: string;
+  symbolColor: string;
+  height: number;
+} {
+  const colours = themeColours(DEFAULT_THEME, dark ? 'dark' : 'light');
+  const color = colours.chrome;
+  const symbolColor = colours['text-2'];
+  if (!color || !symbolColor) throw new Error('No title bar colours');
+  return { color, symbolColor, height: TITLE_BAR_HEIGHT };
+}

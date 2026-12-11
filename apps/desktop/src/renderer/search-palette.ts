@@ -53,11 +53,12 @@ const SHOWS_ITEM = new Set(['page', 'tasks', 'chat']);
  * the window's commands (only those after `>`). Chips under the box, or
  * `page:`, `#Project`, `after:` and `before:` typed in it, narrow the
  * search to one kind, one project or a span of days. Opens from the
- * sidebar's Search row or the shortcut.
+ * sidebar's Search row, the title bar's search box (`searchButtons`) or
+ * the shortcut.
  */
 export function createSearchPalette(
   shell: Shell,
-  searchButton: HTMLButtonElement,
+  searchButtons: readonly HTMLButtonElement[],
   options: SearchPaletteOptions,
 ): ReturnType<typeof createPalette> {
   const { api, commands } = shell;
@@ -169,7 +170,9 @@ export function createSearchPalette(
   api.onHostState((state) => {
     if (state.status !== 'connected') palette.hide();
   });
-  searchButton.addEventListener('click', openSearch);
+  for (const button of searchButtons) {
+    button.addEventListener('click', openSearch);
+  }
   onCommandKey('k', () => {
     didAction('key:search');
     openSearch();

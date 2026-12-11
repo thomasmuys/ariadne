@@ -21,10 +21,13 @@ import {
 export function setUpQuickCapture({
   windows,
   capture,
+  onShortcutChange,
 }: {
   windows: AppWindows;
   capture: CaptureWindow;
-}): { start: () => void } {
+  /** The hotkey changed, or was turned off (the app menu shows it). */
+  onShortcutChange: () => void;
+}): { start: () => void; accelerator: () => string | null } {
   const shortcut = new CaptureShortcut({
     store: new CaptureShortcutStore(
       join(app.getPath('userData'), 'quick-capture.json'),
@@ -50,12 +53,16 @@ export function setUpQuickCapture({
     }
     const result = shortcut.set(accelerator);
     // Other windows show the hotkey too.
-    if (result.ok) windows.send(CAPTURE_SHORTCUT_CHANNEL, result.state);
+    if (result.ok) {
+      windows.send(CAPTURE_SHORTCUT_CHANNEL, result.state);
+      onShortcutChange();
+    }
     return result;
   });
   app.on('will-quit', () => shortcut.stop());
 
   return {
+    accelerator: () => shortcut.state().accelerator,
     /** Registers the hotkey; call once the app is ready, before the first window asks for it. */
     start: () => {
       // A taken hotkey is shown in the sidebar, never in a dialog.

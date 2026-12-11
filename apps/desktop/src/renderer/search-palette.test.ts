@@ -76,7 +76,7 @@ function setUp(start: Partial<StartState> = {}) {
     assistantOpen: false,
     ...start,
   };
-  createSearchPalette(shell, button, {
+  createSearchPalette(shell, [button], {
     openMail,
     openConversation,
     openRun,

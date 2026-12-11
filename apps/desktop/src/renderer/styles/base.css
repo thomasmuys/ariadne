@@ -18,6 +18,8 @@ body {
   height: 100vh;
   display: grid;
   grid-template-columns: var(--app-rail) var(--sidebar-column) minmax(0, 1fr);
+  /* The title bar (title-bar.css) above everything else. */
+  grid-template-rows: var(--title-bar-height) minmax(0, 1fr);
 }
 
 :focus-visible {
@@ -579,7 +581,7 @@ button.panel-close {
 
   .side-panel {
     position: fixed;
-    inset: 0 0 0 auto;
+    inset: var(--title-bar-height) 0 0 auto;
     z-index: 30;
     width: min(360px, 100vw);
     box-shadow: var(--elevation-3);

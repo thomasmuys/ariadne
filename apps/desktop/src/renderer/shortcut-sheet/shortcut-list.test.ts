@@ -31,12 +31,21 @@ describe('shortcutGroups', () => {
       ['Mod-\\'],
       ['Alt-ArrowLeft', 'Alt-ArrowRight'],
       ['F1'],
+      ['Mod-n'],
+      ['Mod-Shift-n'],
+      ['Mod-,'],
+      ['Alt', 'F10'],
       [],
       ['Escape'],
     ]);
     expect(anywhere[1]?.what).toBe('Ask AI');
     expect(anywhere[5]?.what).toBe('Open Help');
-    expect(anywhere.some((entry) => entry.what === 'New page')).toBe(false);
+    // A command without a key isn't listed; New page only with the menu's key.
+    expect(
+      anywhere
+        .filter((entry) => entry.what === 'New page')
+        .map((entry) => entry.keys),
+    ).toEqual([['Mod-n']]);
   });
 
   it('shows the quick capture hotkey, and says when it is off or taken', () => {
