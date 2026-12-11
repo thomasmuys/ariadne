@@ -80,7 +80,8 @@ export function usageBreakdown(options: BreakdownOptions): UsageBreakdownRow[] {
     key,
     sums,
     ...spent(options, sums),
-    sessions: sessions?.get(key) ?? 1,
+    // A Top row is one session.
+    sessions: sessions ? (sessions.get(key) ?? 0) : 1,
   }));
   const kept =
     by === 'top'

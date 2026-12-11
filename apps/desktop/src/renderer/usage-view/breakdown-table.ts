@@ -1,7 +1,7 @@
 import type { UsageBreakdownBy, UsageOpens } from '@ariadne/contracts';
 import { shareBar } from '../chart/share-bar.ts';
 import { swatch } from '../chart/stacked-bars.ts';
-import { button, el } from '../dom.ts';
+import { button, el, keepingFocus } from '../dom.ts';
 import {
   BREAKDOWN_LABELS,
   BREAKDOWN_TABS,
@@ -50,6 +50,8 @@ function nameCell(
         title: OPENS_TITLES[opens.kind],
       })
     : el('span', { className: 'usage-line-name', textContent: line.name });
+  // A refresh while a run spends keeps the keys on the same row.
+  name.dataset.focusKey = line.key;
   return el(
     'td',
     { className: 'usage-line' },
@@ -111,24 +113,33 @@ export function createBreakdownTable(
     draw(lines, heading) {
       nameHead.textContent = heading;
       table.setAttribute('aria-label', `Breakdown by ${heading.toLowerCase()}`);
-      body.replaceChildren(
-        ...lines.map((line, at) =>
-          el(
-            'tr',
-            {},
-            cell('td', String(at + 1), 'usage-rank'),
-            nameCell(line, options.open),
-            cell(
-              'td',
-              line.cost,
-              `usage-number${line.cost === 'Unpriced' || line.cost === 'Local' ? ' usage-quiet' : ''}`,
+      const had = body.contains(document.activeElement);
+      keepingFocus(body, () =>
+        body.replaceChildren(
+          ...lines.map((line, at) =>
+            el(
+              'tr',
+              {},
+              cell('td', String(at + 1), 'usage-rank'),
+              nameCell(line, options.open),
+              cell(
+                'td',
+                line.cost,
+                `usage-number${line.cost === 'Unpriced' || line.cost === 'Local' ? ' usage-quiet' : ''}`,
+              ),
+              cell('td', line.share, 'usage-number'),
+              cell('td', line.tokens, 'usage-number'),
             ),
-            cell('td', line.share, 'usage-number'),
-            cell('td', line.tokens, 'usage-number'),
           ),
         ),
       );
       copyButton.disabled = lines.length === 0;
+      // The row the keys were on is gone: they go to the first row.
+      if (had && !body.contains(document.activeElement))
+        (
+          body.querySelector<HTMLElement>('button.usage-line-name') ??
+          copyButton
+        ).focus();
     },
   };
 }

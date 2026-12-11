@@ -480,6 +480,27 @@ describe('the Usage view’s breakdown and filters', () => {
     expect(pressed?.textContent).toBe('Model');
   });
 
+  it('keeps the keys on a row while the figures load again', async () => {
+    vi.useFakeTimers();
+    const host = fakeHost();
+    const { root, press } = open(host);
+    host.answer();
+    await vi.advanceTimersByTimeAsync(0);
+    press('Top runs');
+    host.answer();
+    await vi.advanceTimersByTimeAsync(0);
+    const row = () =>
+      root.querySelector<HTMLButtonElement>('button.usage-line-name');
+    const before = row();
+    before?.focus();
+    host.spent();
+    await vi.advanceTimersByTimeAsync(2000);
+    host.answer(2);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(row()).not.toBe(before);
+    expect(document.activeElement).toBe(row());
+  });
+
   it('opens a run from the top runs and chats', async () => {
     const host = fakeHost();
     const { press, openRun } = open(host);
