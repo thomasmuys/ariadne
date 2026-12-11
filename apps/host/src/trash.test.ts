@@ -1,9 +1,9 @@
 import { TRASH_DAYS } from '@ariadne/contracts';
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { commentOnPassage, CommentStore } from './comments.ts';
 import { DailyNotes } from './daily.ts';
-import { eq } from 'drizzle-orm';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { pages } from './db/schema.ts';
 import { addText } from './page-edit.ts';

@@ -111,7 +111,9 @@ export class PageTrash {
    * Takes the trashed pages inside any of `parents` that are not among
    * `parents` themselves out of them, as trash entries of their own that
    * restore under the page they were in, so deleting `parents` for good
-   * leaves them. Returns their ids.
+   * leaves them. Returns their ids. They keep their sort key as `position`
+   * rather than an index: that parent is about to go, so they restore at
+   * the end of the top level anyway.
    */
   detachFrom(parents: ReadonlySet<string>): string[] {
     const ids = this.#db
@@ -138,7 +140,8 @@ export class PageTrash {
   /**
    * Puts a trashed page and the pages inside it back: under the parent it
    * had at the position it had, or at the end of its project's top level
-   * when that parent is gone or in the trash. Returns the restored pages.
+   * when that parent is gone or in the trash. Returns the restored pages;
+   * siblings spread out to make room reach clients through `pages.changed`.
    */
   untrash(id: string, origin?: unknown): Page[] {
     const restored = this.#db.transaction((tx) => {

@@ -4,7 +4,8 @@
  * item takes a position between its new neighbours. Only when two
  * neighbours sit next to each other are the items around them spread out
  * again, as few as give room. The host and the app both place tasks with
- * these, so a move shown at once matches the host's answer.
+ * these, so a move shown at once matches the host's answer; pages are
+ * placed by the host alone.
  */
 
 /** The room between items at the ends of a list and in a fresh spread. */
