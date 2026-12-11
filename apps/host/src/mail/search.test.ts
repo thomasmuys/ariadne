@@ -33,11 +33,13 @@ describe('searchMail', () => {
     ).toEqual([
       {
         id: ann.id,
+        folder: 'inbox',
         from: ann.from,
         subject: 'Hello',
         date: ann.date,
         seen: false,
         snippet: mark('Ann [Lee]'),
+        place: null,
       },
     ]);
     // "ann" starts a word of both addresses, but not "x".

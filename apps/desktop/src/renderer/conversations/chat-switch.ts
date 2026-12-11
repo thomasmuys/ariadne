@@ -10,7 +10,7 @@ import type { MainViews, MainViewSpec } from '../main-view.ts';
 import { followProjectAi, type ProjectAi } from '../project-ai.ts';
 import type { ShortcutsView } from '../shortcuts.ts';
 import { createAssistantPanel, type OpenPage } from './assistant-panel.ts';
-import type { Command, CommandRegistry } from '../commands/registry.ts';
+import type { Command } from '../commands/registry.ts';
 import type { LastAnswer } from './parts/pane.ts';
 import { LISTING_TOOLS } from './parts/composer.ts';
 import {
@@ -72,8 +72,6 @@ export interface ChatSwitchOptions {
   projectAi(): ProjectAi;
   /** Opens Settings, on a section or a part of one (`assistant#…`). */
   openSettings(target: string): void;
-  /** Where Edit and Retry add their commands. */
-  commands?: Pick<CommandRegistry, 'add'> | undefined;
   run(work: Promise<unknown>): void;
   onError(error: unknown): void;
 }
@@ -184,7 +182,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
     panel.useDefault(choice ?? undefined);
   });
   const loadModels = modelLoader(options, [view, panel]);
-  options.commands?.add(...answerCommands(view, panel));
+  options.views.commands.add(...answerCommands(view, panel));
   projectChanged();
   let connected = false;
   let everConnected = false;

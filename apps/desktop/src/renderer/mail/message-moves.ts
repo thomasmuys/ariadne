@@ -1,6 +1,7 @@
 import type {
+  MailFolderInfo,
   MailMoved,
-  MailMoveTo,
+  MailMoveTarget,
   MailConversationSummary,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
@@ -11,13 +12,17 @@ import type { MailLayout } from './layout.ts';
 import { subjectLine } from './sender.ts';
 import type { ReadMarks } from './read-marks.ts';
 
-/** What the user can do to a message from the list or the reader. */
-export type MailAct = MailMoveTo | 'unread';
+/**
+ * What the user can do to a message from the list or the reader: move it,
+ * open Move to… for it, or mark it unread.
+ */
+export type MailAct = MailMoveTarget | 'move' | 'unread';
 
 /** The keys that act on a message, as the Ctrl+/ sheet lists them. */
 export const MAIL_KEYS: Record<string, MailAct> = {
   e: 'archive',
   Delete: 'trash',
+  v: 'move',
   u: 'unread',
 };
 
@@ -64,18 +69,23 @@ export function nextAfter(
   return (messages[at + 1] ?? messages[at - 1])?.id;
 }
 
-/** What the undo bar says after a move. */
+/** What the undo bar says after a move; `to` names a folder by its id. */
 export function movedText(
-  to: MailMoveTo,
+  to: MailMoveTarget,
   { folder, moved, left }: Pick<MailMoved, 'folder' | 'moved' | 'left'>,
   subject: string,
+  folders: readonly Pick<MailFolderInfo, 'id' | 'name'>[] = [],
 ): string {
   const count = left > 0 ? ` (${moved} of ${moved + left} messages)` : '';
   const what = `“${subjectLine(subject)}”${count || (moved > 1 ? ` (${moved} messages)` : '')}`;
+  const name =
+    typeof to === 'object'
+      ? (folders.find((each) => each.id === to.folder)?.name ?? folder)
+      : folder;
   const done =
-    to === 'archive' ? `Archived ${what}.` : `Moved ${what} to ${folder}.`;
+    to === 'archive' ? `Archived ${what}.` : `Moved ${what} to ${name}.`;
   return left > 0
-    ? `${done} The mail server kept the rest in the inbox.`
+    ? `${done} The mail server kept the rest where they were.`
     : done;
 }
 
@@ -165,9 +175,12 @@ export interface MessageActsOptions {
   state: {
     visible: boolean;
     messages: MailConversationSummary[];
+    folders: MailFolderInfo[];
     openId: number | undefined;
     marks: ReadMarks;
     leaving: Set<number>;
+    /** Open Move to… once the conversation being opened shows. */
+    moveWhenOpen: boolean;
   };
   open(id: number): void;
   render(): void;
@@ -225,7 +238,7 @@ export function createMessageActs(
     );
   }
 
-  function move(to: MailMoveTo, id: number): void {
+  function move(to: MailMoveTarget, id: number): void {
     const layout = options.layout();
     const message = state.messages.find((m) => m.id === id);
     if (!message || leaving.has(id)) return;
@@ -248,7 +261,7 @@ export function createMessageActs(
         // Over any list answer asked for before the host took it out.
         reload();
         layout.undo.show(
-          movedText(to, moved, message.subject),
+          movedText(to, moved, message.subject, state.folders),
           moved.undoable ? () => undo(id) : undefined,
         );
       },
@@ -260,8 +273,19 @@ export function createMessageActs(
     );
   }
 
+  /** Opens Move to… for `id`, opening its conversation first. */
+  function chooseFolder(id: number): void {
+    if (state.openId === id) {
+      options.layout().reader.move();
+      return;
+    }
+    state.moveWhenOpen = true;
+    options.open(id);
+  }
+
   return (act, id) => {
     if (act === 'unread') markUnread(id);
+    else if (act === 'move') chooseFolder(id);
     else move(act, id);
   };
 }

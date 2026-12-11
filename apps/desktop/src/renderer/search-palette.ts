@@ -1,8 +1,14 @@
 import { MAX_NARROWED_HITS } from '@ariadne/contracts';
-import { anyProject, outsideArchived } from './archived-projects.ts';
+import {
+  anyProject,
+  inArchivedProject,
+  outsideArchived,
+} from './archived-projects.ts';
+import { currentView } from './current-view.ts';
 import { didAction } from './tips/actions.ts';
 import { MAX_FILE_HITS, queueFileSearch, wantsFiles } from './palette-files.ts';
 import { hostSpan, searchHost } from './palette-sources.ts';
+import { recentHits, suggestedHits } from './palette-start.ts';
 import { withLocalTitle } from './page-sidebar.ts';
 import {
   commandHits,
@@ -21,6 +27,7 @@ import {
   hasFilters,
   narrowedEmptyText,
 } from './search-filters/filter-words.ts';
+import type { ShortcutsView } from './shortcuts.ts';
 import { $, isMac, onCommandKey, type Shell } from './shell.ts';
 
 export interface SearchPaletteOptions {
@@ -28,7 +35,15 @@ export interface SearchPaletteOptions {
   openMail(id: number): void;
   /** Shows a chat conversation in the Assistant. */
   openConversation(id: string): void;
+  /**
+   * The sidebar's Recent and the item marked open, made after the palette:
+   * asked for only once it opens.
+   */
+  shortcuts(): Pick<ShortcutsView, 'recent' | 'current'>;
 }
+
+/** Views where the item marked open is the one in front. */
+const SHOWS_ITEM = new Set(['page', 'tasks', 'chat']);
 
 /**
  * The search palette (Ctrl K): pages by words and meaning, tasks, chat
@@ -41,9 +56,10 @@ export interface SearchPaletteOptions {
 export function createSearchPalette(
   shell: Shell,
   searchButton: HTMLButtonElement,
-  { openMail, openConversation }: SearchPaletteOptions,
+  options: SearchPaletteOptions,
 ): ReturnType<typeof createPalette> {
   const { api, commands } = shell;
+  const { openMail, openConversation } = options;
   const mac = isMac();
   const searchFiles = queueFileSearch(({ projectId, query }) =>
     api.call('projectFiles.searchText', { projectId, query }),
@@ -95,13 +111,7 @@ export function createSearchPalette(
         hasFolders: !!filesProject(query)?.folders.length,
       }),
     most: ({ filters }) => (hasFilters(filters) ? MAX_NARROWED_HITS : MAX_HITS),
-    // Like search, recent pages leave archived projects out.
-    recent: () =>
-      recentPages(
-        outsideArchived(shell.pages, shell.archivedProjects).map((p) =>
-          withLocalTitle(shell, p),
-        ),
-      ),
+    start: () => startHits(shell, options, mac),
     pageIcon: (id) => shell.pagesById.get(id)?.icon ?? '',
     open: (hit) => {
       if (hit.kind === 'command') {
@@ -159,6 +169,44 @@ export function createSearchPalette(
     openSearch();
   });
   return palette;
+}
+
+/**
+ * What the palette lists before anything is typed: the items opened
+ * lately (then pages edited lately), less the one in front and those of
+ * archived projects, and the actions worth doing where the user is.
+ */
+function startHits(
+  shell: Shell,
+  options: SearchPaletteOptions,
+  mac: boolean,
+): PaletteHit[] {
+  const view = currentView();
+  const shortcuts = options.shortcuts();
+  const now = SHOWS_ITEM.has(view) ? shortcuts.current() : undefined;
+  const front = (item: { kind: string; id: string }) =>
+    item.kind === now?.kind && item.id === now.id;
+  const recent = recentHits({
+    opened: shortcuts.recent(),
+    edited: recentPages(
+      outsideArchived(shell.pages, shell.archivedProjects).map((p) =>
+        withLocalTitle(shell, p),
+      ),
+    ),
+    skip: (item) => front(item) || inArchivedProject(shell, item),
+  });
+  const suggested = suggestedHits(
+    {
+      view,
+      hasPage: shell.current !== undefined,
+      project: anyProject(shell, shell.selectedProject)?.name,
+      // The assistant panel beside the page sets this while it shows.
+      assistantOpen: document.body.classList.contains('ai-open'),
+    },
+    shell.commands.list(),
+    mac,
+  );
+  return [...recent, ...suggested];
 }
 
 /** Opens a bookmark or visited page in a new tab, in the profile it was visited in. */

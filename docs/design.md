@@ -26,19 +26,19 @@ Every colour, size and shadow comes from a token in `apps/desktop/src/renderer/t
 
 ### Colour roles
 
-| Role            | Token                                                                                                               | Use                                                                |
-| --------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Canvas          | `--canvas`                                                                                                          | Window background behind the sidebar and views                     |
-| Surface         | `--surface`                                                                                                         | Pages, panels, cards, fields                                       |
-| Text            | `--text`                                                                                                            | Body text and titles: at least 7:1 on canvas, surface and selected |
-| Secondary text  | `--text-2`                                                                                                          | Metadata, hints, labels: at least 4.5:1 on the same                |
-| Accent          | `--accent`, `--on-accent`                                                                                           | Links, focus ring, the current place, primary buttons              |
-| Selected        | `--selected`                                                                                                        | The selected nav row, list item or toggle                          |
-| Border          | `--border`                                                                                                          | Separators, cards, panels                                          |
-| Hover           | `--hover`, `--hover-strong`                                                                                         | Hover backgrounds over any surface                                 |
-| Danger          | `--danger`, `--danger-bg`, `--danger-strong`                                                                        | Destructive actions and errors                                     |
-| Depth           | `--shadow`, `--shadow-soft`, `--backdrop`                                                                           | Only through the elevation tokens and dialogs                      |
-| Content colours | `--callout-*`, `--code-*`, `--label-*`, `--highlight*`, `--text-highlight`, `--status-*`, `--priority-*`, `--epic*` | Inside documents, task fields, calendar events and project tiles   |
+| Role            | Token                                                                                                                           | Use                                                                                                 |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Canvas          | `--canvas`                                                                                                                      | Window background behind the sidebar and views                                                      |
+| Surface         | `--surface`                                                                                                                     | Pages, panels, cards, fields                                                                        |
+| Text            | `--text`                                                                                                                        | Body text and titles: at least 7:1 on canvas, surface and selected                                  |
+| Secondary text  | `--text-2`                                                                                                                      | Metadata, hints, labels: at least 4.5:1 on the same                                                 |
+| Accent          | `--accent`, `--on-accent`                                                                                                       | Links, focus ring, the current place, primary buttons                                               |
+| Selected        | `--selected`                                                                                                                    | The selected nav row, list item or toggle                                                           |
+| Border          | `--border`                                                                                                                      | Separators, cards, panels                                                                           |
+| Hover           | `--hover`, `--hover-strong`                                                                                                     | Hover backgrounds over any surface                                                                  |
+| Danger          | `--danger`, `--danger-bg`, `--danger-strong`                                                                                    | Destructive actions and errors                                                                      |
+| Depth           | `--shadow`, `--shadow-soft`, `--backdrop`                                                                                       | Only through the elevation tokens and dialogs                                                       |
+| Content colours | `--callout-*`, `--code-*`, `--label-*`, `--highlight*`, `--text-highlight`, `--status-*`, `--priority-*`, `--epic*`, `--kind-*` | Inside documents, task fields, calendar events, project tiles and the kinds of change in What's new |
 
 The light theme is warm (green-grey text on off-white). The dark theme is neutral grey with no tint, and the green appears only as the accent. Add a new colour as a role in both themes, never as a one-off.
 

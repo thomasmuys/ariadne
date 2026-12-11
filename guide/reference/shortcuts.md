@@ -194,7 +194,9 @@ These work in a page and in a task's description. See [Find and replace](/use/pa
 | F      | Forward the message                         |
 | E      | Archive the conversation                    |
 | Delete | Delete the conversation (moves it to Trash) |
+| V      | Move the conversation to another folder     |
 | U      | Mark the conversation unread                |
+| ↑ ↓    | In the folder list: next or previous folder |
 
 ## Settings
 

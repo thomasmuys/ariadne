@@ -63,6 +63,12 @@ export interface Composer {
   readonly editing: number | undefined;
   /** Stops editing, putting back what was in the box. */
   cancelEdit(): void;
+  /**
+   * The question being edited is no longer the last (another window asked
+   * or edited): editing ends, keeping what is typed to send as a new one.
+   * An edit being sent ends on its own.
+   */
+  questionGone(): void;
   /** The models the picker offers, for Retry's menu. */
   models(): RetryModel[];
   /** Who gave an answer, as the picker names that model. */
@@ -330,6 +336,9 @@ export function createComposer({
       return edit.editing;
     },
     cancelEdit: () => edit.cancel(),
+    questionGone: () => {
+      if (!sending) edit.end(false);
+    },
     models: () => retryModels(modelSelect),
     modelName: (ai) => modelName(modelSelect, ai),
     useChoice: fill,

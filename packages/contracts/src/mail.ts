@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AiChoice } from './models.ts';
+import { MailFolder } from './mail-folder-key.ts';
 import { NoParams } from './no-params.ts';
 import { MAX_NARROWED_HITS, SearchSpan } from './search-scope.ts';
 
@@ -86,6 +87,14 @@ export const MailStatus = z.object({
    * Left out by hosts from before the count.
    */
   unread: z.number().int().nonnegative().optional(),
+  /** A browsed folder being read from the server: how far it got. */
+  loading: z
+    .object({
+      folder: MailFolder,
+      done: z.number().int().nonnegative(),
+      of: z.number().int().nonnegative(),
+    })
+    .optional(),
 });
 export type MailStatus = z.infer<typeof MailStatus>;
 
@@ -141,14 +150,6 @@ export type MailTriage = z.infer<typeof MailTriage>;
 /** Longest one-line summary triage keeps, in characters. */
 export const MAX_MAIL_SUMMARY_CHARS = 200;
 
-/**
- * Which of the account's folders a kept message is in: the inbox, or the
- * Sent folder, whose newest messages are kept so conversations show the
- * user's own replies.
- */
-export const MailFolder = z.enum(['inbox', 'sent']);
-export type MailFolder = z.infer<typeof MailFolder>;
-
 /** Most messages kept from the account's Sent folder: the newest. */
 export const MAX_MAIL_SENT_MESSAGES = 200;
 
@@ -193,6 +194,8 @@ export const MailConversationSummary = MailSummary.extend({
   people: z.array(MailAddress).max(MAX_MAIL_PEOPLE),
   /** Its messages' Message-IDs, which pages link by; the newest, capped. */
   messageIds: z.array(MessageIdHeader).max(MAX_MAIL_CONVERSATION_IDS),
+  /** To and Cc of its newest message, which Sent and Drafts show. */
+  recipients: z.string().optional(),
 });
 export type MailConversationSummary = z.infer<typeof MailConversationSummary>;
 
@@ -211,9 +214,11 @@ export type MailConversationMessage = z.infer<typeof MailConversationMessage>;
  */
 export const MailConversation = z.object({
   id: MailMessageId,
+  /** Where it is listed: the inbox, or the browsed folder it is in. */
+  folder: MailFolder,
   subject: z.string(),
   messages: z.array(MailConversationMessage).min(1),
-  /** The newest inbox message, which Reply answers. */
+  /** Its newest message in `folder`, which Reply answers. */
   replyTo: MailMessageId,
 });
 export type MailConversation = z.infer<typeof MailConversation>;
@@ -368,11 +373,16 @@ export const MAX_MAIL_SEARCH_HITS = MAX_NARROWED_HITS;
  */
 export const MailSearchHit = MailSummary.pick({
   id: true,
+  folder: true,
   from: true,
   subject: true,
   date: true,
   seen: true,
-}).extend({ snippet: z.string() });
+}).extend({
+  snippet: z.string(),
+  /** The folder's name for a message outside the inbox; null in the inbox. */
+  place: z.string().max(MAX_MAIL_FIELD_CHARS).nullable(),
+});
 export type MailSearchHit = z.infer<typeof MailSearchHit>;
 
 /** Largest message body the host fetches, in bytes. */
@@ -413,6 +423,13 @@ export type MailTriageResult = z.infer<typeof MailTriageResult>;
 export const MailMoveTo = z.enum(['archive', 'trash']);
 export type MailMoveTo = z.infer<typeof MailMoveTo>;
 
+/** Where Move to… sends a conversation: the archive, the Trash or a folder by id. */
+export const MailMoveTarget = z.union([
+  MailMoveTo,
+  z.object({ folder: z.number().int().positive() }),
+]);
+export type MailMoveTarget = z.infer<typeof MailMoveTarget>;
+
 /**
  * Where a moved conversation went, by the folder's own name (`Deleted
  * Items`), how many of its messages moved, and whether Ariadne can find
@@ -429,9 +446,12 @@ export type MailMoved = z.infer<typeof MailMoved>;
 
 export const MailMethods = {
   'mail.status': { params: NoParams, result: MailStatus },
-  /** The inbox's conversations, newest first. */
+  /**
+   * The conversations of the inbox, or of a browsed folder, newest first:
+   * what Ariadne keeps, without asking the server (`mail.openFolder` does).
+   */
   'mail.list': {
-    params: NoParams,
+    params: z.union([NoParams, z.object({ folder: MailFolder })]),
     result: z.array(MailConversationSummary),
   },
   /**
@@ -521,12 +541,13 @@ export const MailMethods = {
     result: z.object({ taskId: z.uuid(), key: z.string() }),
   },
   /**
-   * Moves the inbox messages of a message's conversation to the account's
-   * archive (made if it has none) or its Trash; the user's own copies stay
-   * in Sent. Delete never erases: an account without a Trash is refused.
+   * Moves the messages of a message's conversation in its folder (the
+   * inbox, or a browsed folder) to the account's archive (made if it has
+   * none), its Trash or another folder; the user's own copies stay in
+   * Sent. Delete never erases: an account without a Trash is refused.
    */
   'mail.move': {
-    params: z.object({ id: MailMessageId, to: MailMoveTo }),
+    params: z.object({ id: MailMessageId, to: MailMoveTarget }),
     result: MailMoved,
   },
   /**
@@ -538,7 +559,7 @@ export const MailMethods = {
     params: z.object({ id: MailMessageId }),
     result: z.object({ id: MailMessageId.nullable() }),
   },
-  /** Marks a message's conversation unread in Ariadne and on the server. */
+  /** Marks a message's conversation unread in Ariadne and on the server, in its folder. */
   'mail.markUnread': {
     params: z.object({ id: MailMessageId }),
     result: z.null(),

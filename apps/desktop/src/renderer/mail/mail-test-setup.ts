@@ -1,6 +1,7 @@
 import type {
   MailConversationMessage,
   MailConversationSummary,
+  MailFolderInfo,
   MailMessage,
   MailSummary,
 } from '@ariadne/contracts';
@@ -81,4 +82,35 @@ export function mailMessage(
     },
     ...fields,
   };
+}
+
+/** An account's folders as `mail.folders` gives them: well-known ones, then the user's. */
+export function mailFolders(): MailFolderInfo[] {
+  const folder = (
+    id: number,
+    name: string,
+    role: MailFolderInfo['role'],
+    fields: Partial<MailFolderInfo> = {},
+  ): MailFolderInfo => ({
+    id,
+    key: role === 'inbox' ? 'inbox' : `folder:${id}`,
+    path: role === 'inbox' ? 'INBOX' : name,
+    name,
+    role,
+    depth: 0,
+    selectable: true,
+    unread: 0,
+    total: 0,
+    listed: 0,
+    ...fields,
+  });
+  return [
+    folder(1, 'Inbox', 'inbox', { unread: 1, total: 3 }),
+    folder(2, 'Drafts', 'drafts', { total: 1 }),
+    folder(3, 'Sent', 'sent', { total: 40 }),
+    folder(4, 'Archive', 'archive', { unread: 2, total: 250, listed: 100 }),
+    folder(5, 'Trash', 'trash'),
+    folder(6, 'Projects', null, { selectable: false }),
+    folder(7, 'Cave', null, { path: 'Projects/Cave', depth: 1, total: 2 }),
+  ];
 }

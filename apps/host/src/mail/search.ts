@@ -2,6 +2,7 @@ import {
   inSpan,
   MATCH_END,
   MATCH_START,
+  type MailFolder,
   type MailSearchHit,
   type MailSummary,
   type SearchSpan,
@@ -82,7 +83,7 @@ export interface MailQuery extends SearchSpan {
 }
 
 /**
- * Messages in `messages` (the inbox, newest first) that arrived in the
+ * Messages in `messages` (the inbox and browsed folders, newest first) that arrived in the
  * query's span with every word of `query` at the start of a word in their
  * subject, sender, triage summary or kept body text (`text`). Those found
  * by subject or sender come first; each group stays newest first. With no
@@ -94,11 +95,14 @@ export function searchMail(
   {
     text,
     conversationOf = (id) => id,
+    placeOf = () => null,
   }: {
     /** An opened message's text, if the host keeps it. */
     text: (id: number) => string | undefined;
     /** The conversation a message is in: one hit each. */
     conversationOf?: (id: number) => number;
+    /** The name of the folder a message is in, null for the inbox. */
+    placeOf?: (folder: MailFolder) => string | null;
   },
 ): MailSearchHit[] {
   const typed = words(query.slice(0, 500));
@@ -106,13 +110,15 @@ export function searchMail(
   if (typed.length === 0) {
     if (query.trim()) return [];
     return oncePerConversation(
-      inside.map(({ id, from, subject, date, seen }) => ({
+      inside.map(({ id, folder, from, subject, date, seen }) => ({
         id,
+        folder,
         from,
         subject,
         date,
         seen,
         snippet: from.name || from.address,
+        place: placeOf(folder),
       })),
       conversationOf,
     ).slice(0, limit);
@@ -122,31 +128,56 @@ export function searchMail(
   const headerFound = new Set<number>();
   for (const message of inside) {
     if (headerFound.size >= limit) break;
-    const { id, from, subject, date, seen, summary } = message;
+    const { id, folder, from, subject, date, seen } = message;
     const sender = from.name || from.address;
     const header = [subject, from.name, from.address].flatMap(words);
-    const hit = { id, from, subject, date, seen };
+    const hit = {
+      id,
+      folder,
+      from,
+      subject,
+      date,
+      seen,
+      place: placeOf(folder),
+    };
     if (hasAll(typed, header)) {
       byHeader.push({ ...hit, snippet: markWords(sender, typed) });
       headerFound.add(conversationOf(id));
       continue;
     }
     if (byText.length >= limit) continue;
-    // One line each: the palette shows the snippet on one.
-    const body = [summary ?? '', text(id)?.slice(0, BODY_CHARS) ?? ''].map(
-      (part) => part.replace(/\s+/g, ' '),
-    );
-    if (!hasAll(typed, [...header, ...body.flatMap(words)])) continue;
-    const matched = body.find((part) =>
-      words(part).some((each) => typed.some((word) => each.startsWith(word))),
-    );
-    const shown = matched === undefined ? '' : markWords(matched, typed, true);
-    byText.push({ ...hit, snippet: shown ? `${sender}: ${shown}` : sender });
+    const snippet = textSnippet(message, typed, header, text(id));
+    if (snippet === undefined) continue;
+    byText.push({
+      ...hit,
+      snippet: snippet ? `${sender}: ${snippet}` : sender,
+    });
   }
   return oncePerConversation([...byHeader, ...byText], conversationOf).slice(
     0,
     limit,
   );
+}
+
+/**
+ * The marked words of a message found by its summary or kept text, or
+ * undefined when not every typed word is in it.
+ */
+function textSnippet(
+  { summary }: Pick<MailSummary, 'summary'>,
+  typed: readonly string[],
+  header: readonly string[],
+  kept: string | undefined,
+): string | undefined {
+  // One line each: the palette shows the snippet on one.
+  const body = [summary ?? '', kept?.slice(0, BODY_CHARS) ?? ''].map((part) =>
+    part.replace(/\s+/g, ' '),
+  );
+  if (!hasAll(typed, [...header, ...body.flatMap(words)])) return undefined;
+  const matched = body.find((part) =>
+    words(part).some((each) => typed.some((word) => each.startsWith(word))),
+  );
+  return matched === undefined ? '' : markWords(matched, typed, true);
 }
 
 /** The first hit of each conversation, in order. */

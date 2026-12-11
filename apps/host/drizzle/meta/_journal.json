@@ -516,8 +516,15 @@
     {
       "idx": 73,
       "version": "6",
-      "when": 1797002077494,
-      "tag": "0073_answer_variants",
+      "when": 1797001458410,
+      "tag": "0073_mail_folders",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "6",
+      "when": 1797003260960,
+      "tag": "0074_answer_variants",
       "breakpoints": true
     }
   ]

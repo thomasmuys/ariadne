@@ -26,7 +26,7 @@ const MAX_PART_BYTES = Math.ceil((MAX_MAIL_ATTACHMENT_BYTES / 57) * 78) + 1_000;
 /** How long the last attachment stays in memory after a read. */
 const KEEP_MS = 60_000;
 
-const GONE = 'That message is no longer in the inbox.';
+const GONE = 'That message is no longer there.';
 
 /** A file sent with a message, fetched. */
 interface AttachmentFile {

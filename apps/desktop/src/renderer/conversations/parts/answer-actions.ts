@@ -44,8 +44,12 @@ export function answerActions(
     modelName: (ai: AssistantChoice | null) => composer().modelName(ai),
     retry(answer: ConversationMessage, ai?: AssistantChoice): void {
       const { input } = composer();
-      const transcript = input.closest('.chat-pane');
-      if (transcript?.contains(document.activeElement)) input.focus();
+      const pane = input.closest('.chat-pane');
+      const active = document.activeElement;
+      // Retry, or the menu item picked (which took focus to the body as the
+      // menu closed), goes while the answer is on its way.
+      if (!active || active === document.body || pane?.contains(active))
+        input.focus();
       api
         .call('conversations.retry', {
           answerId: answer.id,

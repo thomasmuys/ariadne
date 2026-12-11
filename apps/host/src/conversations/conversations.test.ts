@@ -1010,23 +1010,26 @@ describe('Edit, Retry and the answers to flip between', () => {
     expect(conversations.get(ID).messages).toHaveLength(4);
   });
 
-  it('asks again or flips only while nothing is answering', async () => {
+  it('asks again only while idle, and flips only earlier answers meanwhile', async () => {
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
-    let first = true;
+    let calls = 0;
     const conversations = create(
       fakeClaude(async function* () {
-        if (!first) await held;
-        first = false;
-        yield assistant({ type: 'text', text: 'Hi' });
+        if (++calls > 3) await held;
+        yield assistant({ type: 'text', text: `Hi ${calls}` });
       }),
     );
     const answer = await ask(conversations, 'Hello');
-    conversations.retry(answer.id);
-    expect(() => conversations.retry(answer.id)).toThrow(/Wait for the reply/);
-    expect(() => conversations.showAnswer(answer.id)).toThrow(
+    await retry(conversations, answer.id);
+    const next = await ask(conversations, 'And?');
+    conversations.retry(next.id);
+    expect(() => conversations.retry(next.id)).toThrow(/Wait for the reply/);
+    expect(() => conversations.showAnswer(next.id)).toThrow(
       /Wait for the reply/,
     );
+    // An earlier question's answers still flip: that reply read them already.
+    expect(conversations.showAnswer(answer.id).answers[0]!.hidden).toBe(false);
     const done = idle(conversations);
     release();
     await done;

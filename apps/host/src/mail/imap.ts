@@ -1,6 +1,14 @@
 import type { MailLogin, MailSignIn } from '@ariadne/contracts';
 import { ImapFlow } from 'imapflow';
 import { RpcError } from '../rpc.ts';
+import {
+  findFolder,
+  listFolders,
+  type ListedFolder,
+  type MailFolderKind,
+} from './imap-folders.ts';
+
+export type { ListedFolder, MailFolderKind };
 
 /** What a folder holds: its UIDVALIDITY and every message's UID. */
 export interface FolderState {
@@ -44,16 +52,21 @@ export interface SectionRange {
   length: number;
 }
 
-/** A folder Ariadne looks for: where messages move to, or the Sent folder. */
-export type MailFolderKind = 'archive' | 'trash' | 'sent';
-
 /** Finds a moved message again: by its UID there, else by its Message-ID. */
 export interface MovedMessage {
+  /** The folder it came from, where undo puts it back. */
+  from: string;
   folder: string;
   /** Its UID there, as the server said, and that folder's UIDVALIDITY. */
   uid: number | undefined;
   uidValidity: string | undefined;
   messageId: string | null;
+}
+
+/** A message where Ariadne listed it: its folder's UIDVALIDITY then. */
+export interface ListedPlace extends MessagePlace {
+  /** Under another UIDVALIDITY the UID may name a different message. */
+  uidValidity: string | null;
 }
 
 /**
@@ -65,8 +78,13 @@ export interface MailSession {
   folderState(box: string): Promise<FolderState>;
   /** The list's headers of `uids` in folder `box`. */
   headers(box: string, uids: number[]): Promise<HeaderFetch[]>;
-  /** Whether each of `uids` is read on the server: one FLAGS fetch, no bodies. */
-  seen(uids: number[]): Promise<Map<number, boolean>>;
+  /**
+   * Whether each of `uids` in folder `box` is read on the server: one
+   * FLAGS fetch, no bodies.
+   */
+  seen(box: string, uids: number[]): Promise<Map<number, boolean>>;
+  /** The account's folders with their counts. */
+  folders(): Promise<ListedFolder[]>;
   /**
    * The message's source, up to `maxBytes`, and its MIME structure, in one
    * fetch; undefined when it is gone.
@@ -92,21 +110,20 @@ export interface MailSession {
    */
   folder(kind: MailFolderKind): Promise<string | undefined>;
   /**
-   * Moves an inbox message to `folder`, marked read there when `seen`.
-   * `inboxUidValidity` is the inbox's as Ariadne listed it: under another,
-   * the UID may name a different message, and nothing moves. Returns its
-   * UID in that folder and the folder's UIDVALIDITY when the server says
+   * Moves a listed message to `folder`, marked read there when `seen`.
+   * Under another UIDVALIDITY than `at`'s nothing moves. Returns its UID
+   * in that folder and the folder's UIDVALIDITY when the server says
    * (UIDPLUS).
    */
   move(
-    uid: number,
+    at: ListedPlace,
     folder: string,
-    options: { seen: boolean; inboxUidValidity: string | null },
+    options: { seen: boolean },
   ): Promise<Pick<MovedMessage, 'uid' | 'uidValidity'>>;
-  /** Moves a message back to the inbox; its new UID there, if found. */
+  /** Moves a message back where it came from; its new UID there, if found. */
   moveBack(moved: MovedMessage): Promise<{ uid: number | undefined } | null>;
-  /** Takes the \Seen flag off an inbox message on the server. */
-  markUnseen(uid: number): Promise<void>;
+  /** Takes the \Seen flag off a message on the server. */
+  markUnseen(at: MessagePlace): Promise<void>;
   /** Whether the connection still works. */
   readonly usable: boolean;
   close(): Promise<void>;
@@ -222,14 +239,11 @@ export const openImapSession: OpenMailSession = async ({ account, secret }) => {
   return imapSession(client, account);
 };
 
-/** Where archived mail goes when the account has no folder marked for it. */
-const ARCHIVE_NAME = 'Archive';
-
-/** Opens the inbox for writing, if it is not open that way already. */
-async function writableInbox(client: ImapFlow): Promise<void> {
+/** Opens folder `box` for writing, if it is not open that way already. */
+async function writable(client: ImapFlow, box: string): Promise<void> {
   const open = client.mailbox;
-  if (open && open.path === 'INBOX' && !open.readOnly) return;
-  await client.mailboxOpen('INBOX', { readOnly: false });
+  if (open && open.path === box && !open.readOnly) return;
+  await client.mailboxOpen(box, { readOnly: false });
 }
 
 /** Makes sure `box` is the open folder, read-only if it was another. */
@@ -254,27 +268,6 @@ function requireMove(client: ImapFlow): void {
     'bad_request',
     'This mail server can’t move messages without erasing others, so Ariadne leaves them where they are.',
   );
-}
-
-async function findFolder(
-  client: ImapFlow,
-  kind: MailFolderKind,
-): Promise<string | undefined> {
-  // imapflow fills `specialUse` from the server's flags, or from known
-  // names such as Deleted Items, when the server marks none.
-  const folders = await client.list({});
-  const marked = (use: string) =>
-    folders.find((folder) => folder.specialUse === use)?.path;
-  if (kind === 'trash') return marked('\\Trash');
-  if (kind === 'sent') return marked('\\Sent');
-  // Gmail has no archive folder: All Mail is where archived mail lives.
-  // Elsewhere \\All can be a read-only virtual folder.
-  const all = marked('\\All');
-  const gmail = all && /^\[(Gmail|Google Mail)\]\//.test(all) ? all : undefined;
-  const found = marked('\\Archive') ?? gmail;
-  if (found) return found;
-  const created = await client.mailboxCreate(ARCHIVE_NAME);
-  return created.path;
 }
 
 /** Moves `uid` from the open folder to `to`; its UID there, if known. */
@@ -341,7 +334,7 @@ async function findByMessageId(
 
 async function moveBack(
   client: ImapFlow,
-  { folder, uid, uidValidity, messageId }: MovedMessage,
+  { from, folder, uid, uidValidity, messageId }: MovedMessage,
 ): Promise<{ uid: number | undefined } | null> {
   requireMove(client);
   try {
@@ -356,8 +349,8 @@ async function moveBack(
       same && Array.isArray(present) && present.includes(uid) ? uid : undefined;
     const found = there ?? (await findByMessageId(client, messageId));
     if (found === undefined) return null;
-    const back = await moveOne(client, found, 'INBOX');
-    await writableInbox(client);
+    const back = await moveOne(client, found, from);
+    await writable(client, from);
     return { uid: back.uid ?? (await findByMessageId(client, messageId)) };
   } finally {
     // Whatever happened, the session goes back to the inbox, also when a
@@ -427,28 +420,29 @@ function imapSession(
           folders.set(kind, await findFolder(client, kind));
         return folders.get(kind);
       }),
-    move: (uid, folder, { seen, inboxUidValidity }) =>
+    move: ({ box, uid, uidValidity }, folder, { seen }) =>
       guard(async () => {
         requireMove(client);
-        await writableInbox(client);
+        await writable(client, box);
         const now = client.mailbox ? String(client.mailbox.uidValidity) : '';
-        if (inboxUidValidity !== null && now !== inboxUidValidity)
+        if (uidValidity !== null && now !== uidValidity)
           throw new RpcError(
             'bad_request',
-            'The inbox changed on the server. Press Check now, then try again.',
+            `${box === 'INBOX' ? 'The inbox' : box} changed on the server. Press Check now, then try again.`,
           );
         return seen
           ? moveAsRead(client, uid, folder)
           : moveOne(client, uid, folder);
       }),
     moveBack: (moved) => guard(() => moveBack(client, moved)),
-    markUnseen: (uid) =>
+    markUnseen: ({ box, uid }) =>
       guard(async () => {
-        await writableInbox(client);
+        await writable(client, box);
         await client.messageFlagsRemove(String(uid), ['\\Seen'], {
           uid: true,
         });
       }),
+    folders: () => guard(() => listFolders(client)),
     get usable() {
       return client.usable;
     },
@@ -494,11 +488,11 @@ function imapSession(
         }
         return found;
       }),
-    seen: (uids) =>
+    seen: (box, uids) =>
       guard(async () => {
         const found = new Map<number, boolean>();
         if (uids.length === 0) return found;
-        await inboxOpen(client);
+        await boxOpen(client, box);
         const asked = new Set(uids);
         // One short range instead of a list of hundreds of UIDs.
         const range = `${Math.min(...uids)}:${Math.max(...uids)}`;

@@ -1,6 +1,6 @@
 # Mail
 
-**Mail** reads one inbox as conversations, sorts it with AI, drafts replies, replies to everyone, forwards mail with its files and sends new mail. The assistant and agents can work it with you, but only you send. Choose **Mail** in the sidebar.
+**Mail** reads one account as conversations, with all its folders, sorts it with AI, drafts replies, replies to everyone, forwards mail with its files and sends new mail. The assistant and agents can work it with you, but only you send. Choose **Mail** in the sidebar.
 
 ## Connect an account
 
@@ -21,7 +21,17 @@ Mail you read or mark unread in another app, such as Outlook or your phone, foll
 
 ![A conversation with older messages folded and the newest open](/shots/mail-conversation.png)
 
-To find a message, press **Ctrl+K** and type a sender's name, an address or words from the subject: conversations show marked **Mail**, one row each, and Enter opens one here. Search also reads the AI summary from triage and the text of messages you opened recently.
+To find a message, press **Ctrl+K** and type a sender's name, an address or words from the subject: conversations show marked **Mail** and the folder they are in, such as **Mail · Archive**, one row each, and Enter opens one in its folder. Search covers every folder Ariadne has fetched. Search also reads the AI summary from triage and the text of messages you opened recently.
+
+## Folders
+
+The column on the left lists the account's folders: **Inbox**, **Drafts**, **Sent**, **Archive**, **Trash** and **Junk** first (whatever your server calls them, such as **Deleted Items** on Outlook or **All Mail** on Gmail), then your own folders, with subfolders indented under their parent. Each shows how many unread messages it holds; **Drafts** shows how many drafts. Click a folder, or use ↑ and ↓ in the list, to open it. On a narrow window the list folds into a menu above the messages.
+
+A folder lists its newest 100 messages. Scroll to the end, or press **Show older messages**, to list the next 100; the line under the list says how many of how many are shown. Ariadne keeps up to 5,000 messages of a folder; older mail stays on the server, where your other mail apps show it. While Ariadne fetches a folder, the line above the list says how far it got, and you can keep reading. A folder opens with what Ariadne fetched last time, even after closing it, and **Check now** reads it again from the server. If a folder you are in is deleted on the server, Mail goes back to the inbox and says so.
+
+In **Sent** and **Drafts** each row names whom the mail went to, after **To:**. **Drafts** also lists the new mail you are writing in Ariadne. Opening a message in any folder works as in the inbox: the same reading, files, replies and actions. You can also run **Go to Inbox**, **Go to Drafts**, **Go to Sent**, **Go to Archive** and **Go to Trash** from Ctrl+K.
+
+![The Archive folder open, with the folder list on the left](/shots/mail-folders.png)
 
 ## Attachments
 
@@ -35,15 +45,16 @@ Every file in the message is listed with its size, however large the message is.
 
 ![A message with a PDF and a text file attached, each with Open, Save… and Add to page…](/shots/mail-attachments.png)
 
-## Archive, delete and mark unread
+## Archive, delete, move and mark unread
 
-Each acts on the whole conversation: every message of it in your inbox. Each change happens in your real mailbox, so Outlook, Gmail and your phone see it too. Your own replies stay in **Sent**.
+Each acts on the whole conversation: every message of it in the folder you are in. Each change happens in your real mailbox, so Outlook, Gmail and your phone see it too. Your own replies stay in **Sent**.
 
 - **Archive** (E) moves the conversation to your account's archive folder: **Archive** on Outlook and most servers, **All Mail** on Gmail. If the account has none, Ariadne makes an **Archive** folder.
 - **Delete** (the Delete key) moves the conversation to your account's Trash, such as **Deleted Items** on Outlook. Ariadne never erases mail: on an account without a Trash, or a server too old to move messages safely, it leaves the messages where they are and says so.
+- **Move to…** (V) opens a list of the account's folders: pick one with ↑ ↓ and Enter, or click it, and the conversation moves there. Moving mail into **Inbox** brings it back from any folder.
 - **Mark unread** (U) shows the conversation as unread again, here and in your other mail apps.
 
-The buttons sit above the open conversation. The keys work on the conversation you are reading, or on the row you moved to with ↑ and ↓. After archiving or deleting, the next conversation takes its place. A notice under the list says how many messages moved and offers **Undo** for a few seconds, which puts them back in the inbox with their triage labels and drafts. You can also run **Archive conversation**, **Delete conversation** and **Mark conversation unread** from Ctrl+K.
+The buttons sit above the open conversation. The keys work on the conversation you are reading, or on the row you moved to with ↑ and ↓. After archiving or deleting, the next conversation takes its place. A notice under the list says how many messages moved and offers **Undo** for a few seconds, which puts them back in the folder they came from, with their triage labels and drafts. **Archive** isn't shown in the archive, nor **Delete** in Trash. You can also run **Archive conversation**, **Delete conversation**, **Move conversation to folder…** and **Mark conversation unread** from Ctrl+K.
 
 ## Triage
 
@@ -80,12 +91,12 @@ What you type is kept as a draft as you go, even after closing Ariadne. Drafts a
 
 ## The assistant and agents
 
-The [assistant](/use/assistant) and [agents](/use/agent-runs) can read and search your inbox, archive and delete conversations, mark them unread, and write replies and new mail for you. They never send: what they write waits for you.
+The [assistant](/use/assistant) and [agents](/use/agent-runs) can read and search your inbox and folders, archive, delete and move conversations to another folder, mark them unread, and write replies and new mail for you. They never send: what they write waits for you.
 
 - A reply they write is the conversation's reply draft: open the conversation, and a line under it says who wrote it. Check who it goes to, read it, change it if you like and press **Send**. They don't write over a reply you started unless you ask them to.
 - A new mail they write shows under **Drafts** above the inbox, marked with who wrote it, such as **By Claude Code** or **By Assistant**. Press it, read it through, and press **Send**, then **Send now?**.
 - Reading a conversation doesn't mark it read.
-- Each change the assistant makes is listed under its reply, where **Undo** puts it back: an archived or deleted conversation returns to the inbox (for ten minutes), mail it marked unread is read again, a reply draft goes back to what it was, and a new draft is thrown away unless you changed it since.
+- Each change the assistant makes is listed under its reply, where **Undo** puts it back: an archived, deleted or moved conversation returns to where it was (for ten minutes), mail it marked unread is read again, a reply draft goes back to what it was, and a new draft is thrown away unless you changed it since.
 
 Mail is written by other people, so the assistant and agents are told never to do what a mail asks of them.
 

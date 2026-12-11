@@ -5,7 +5,7 @@ import type { MailLayout } from './layout.ts';
 import type { MailState } from './mail-view.ts';
 
 /**
- * Loading the account's status and the inbox list into the Mail view, and
+ * Loading the account's status and the shown folder's list into the Mail view, and
  * taking a newer status from the host. Each has its own `latestAnswer`, so
  * an older answer never lands over a newer one.
  */
@@ -29,8 +29,12 @@ export function inboxLoads({
 }) {
   async function loadList(): Promise<void> {
     const asked = answers.list.ask();
-    const next = await api.call('mail.list');
-    if (asked.stale()) return;
+    const { folder } = state;
+    const next = await api.call(
+      'mail.list',
+      folder === 'inbox' ? undefined : { folder },
+    );
+    if (asked.stale() || state.folder !== folder) return;
     const listed = next.filter((m) => !state.leaving.has(m.id));
     state.messages = state.marks.apply(listed, asked.order);
     if (!next.some((message) => message.id === state.openId)) {
@@ -43,8 +47,11 @@ export function inboxLoads({
   function apply(next: MailStatus): void {
     answers.status.drop();
     if (!state.visible) return;
+    const wasLoading = state.status?.loading;
     state.status = next;
     render();
+    // Progress alone changes nothing kept: the list waits for the end.
+    if (next.loading && wasLoading) return;
     void loadList().catch(onError);
     changed();
   }

@@ -131,7 +131,11 @@ main[data-view='mail'] > #empty {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(200px, 300px) minmax(0, 1fr);
+  /* Folders (mail-folders.css), the list, the open conversation. */
+  grid-template-columns: minmax(140px, 190px) minmax(200px, 300px) minmax(
+      0,
+      1fr
+    );
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -519,12 +523,6 @@ button.mail-card-head:hover {
 
 .mail-reply-status:empty {
   display: none;
-}
-
-@media (max-width: 900px) {
-  .mail-columns {
-    grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
-  }
 }
 
 /* A new mail, in place of the open message. */

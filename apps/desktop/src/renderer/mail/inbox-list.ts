@@ -27,11 +27,29 @@ export const TRIAGE_WORDS: Record<MailTriage, string> = {
   newsletter: 'Newsletter',
 };
 
+/**
+ * Who a row names: the people in it, or in Sent and Drafts whom its
+ * newest message went to.
+ */
+export function whoLine(
+  message: Pick<MailConversationSummary, 'people' | 'recipients'>,
+  me: string,
+  toLine: boolean,
+): string {
+  return toLine && message.recipients
+    ? `To: ${message.recipients}`
+    : peopleLine(message.people, me);
+}
+
 /** The words a screen reader hears for a row, in the order it shows them. */
-export function rowLabel(message: MailConversationSummary, me: string): string {
+export function rowLabel(
+  message: MailConversationSummary,
+  me: string,
+  toLine = false,
+): string {
   return [
     message.seen ? '' : 'Unread',
-    peopleLine(message.people, me),
+    whoLine(message, me, toLine),
     message.count > 1 ? `${message.count} messages` : '',
     subjectLine(message.subject),
     message.summary ?? '',
@@ -69,15 +87,18 @@ export function createInboxList({
   area,
   open,
   me,
+  toLine = () => false,
 }: {
   area: HTMLElement;
   open(id: number): void;
   /** The account's address, which rows name as "me". */
   me(): string;
+  /** Rows name whom mail went to, as in Sent and Drafts. */
+  toLine?: () => boolean;
 }): InboxList {
   const list = el('ul', { className: 'mail-list' });
   const element = el('nav', { className: 'mail-side' }, list);
-  element.setAttribute('aria-label', 'Inbox');
+  element.setAttribute('aria-label', 'Messages');
   let last: {
     list: readonly MailConversationSummary[];
     openId: number | undefined;
@@ -110,7 +131,7 @@ export function createInboxList({
     const subject = subjectLine(message.subject);
     const from = el('span', {
       className: 'mail-item-from',
-      textContent: peopleLine(message.people, me()),
+      textContent: whoLine(message, me(), toLine()),
     });
     const row = el(
       'button',
@@ -147,7 +168,7 @@ export function createInboxList({
     );
     row.dataset['mailId'] = String(message.id);
     row.dataset['seen'] = String(message.seen);
-    row.setAttribute('aria-label', rowLabel(message, me()));
+    row.setAttribute('aria-label', rowLabel(message, me(), toLine()));
     row.setAttribute('aria-current', String(message.id === openId));
     row.addEventListener('click', () => open(message.id));
     return el('li', {}, row);

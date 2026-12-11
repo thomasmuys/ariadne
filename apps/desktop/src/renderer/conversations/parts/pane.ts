@@ -1,9 +1,10 @@
-import type {
-  AssistantChoice,
-  AttachmentInput,
-  ConnectionId,
-  Conversation,
-  ConversationPage,
+import {
+  lastQuestion,
+  type AssistantChoice,
+  type AttachmentInput,
+  type ConnectionId,
+  type Conversation,
+  type ConversationPage,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../../ipc.ts';
 import { el } from '../../dom.ts';
@@ -93,6 +94,13 @@ export interface ConversationPane extends LastAnswer {
   useDefault(choice: AssistantChoice | undefined): void;
 }
 
+/** An edit ends once its question is no longer the last one. */
+function endStaleEdit(composer: Composer, open: OpenConversation): void {
+  const editing = composer.editing;
+  if (editing !== undefined && editing !== lastQuestion(open.messages())?.id)
+    composer.questionGone();
+}
+
 /**
  * A conversation with the assistant: its title, messages and question box,
  * and the list of every conversation, following host events. The Assistant
@@ -133,6 +141,7 @@ export function createConversationPane(
     options.onRender?.(openId());
     renderList();
     const answering = stored()?.status === 'answering';
+    endStaleEdit(composer, current);
     const editing = composer.editing;
     head.render(stored());
     transcript.render(current, { answering, editing });

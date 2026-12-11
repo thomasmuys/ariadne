@@ -98,7 +98,7 @@ export const TIPS: readonly Tip[] = [
     when: { action: 'mail-button-used', count: 3 },
     learnedBy: 'mail-key-used',
     text: 'In Mail, press E to archive, Delete to delete and U to mark a message unread.',
-    guide: { page: 'use/mail', anchor: 'archive-delete-and-mark-unread' },
+    guide: { page: 'use/mail', anchor: 'archive-delete-move-and-mark-unread' },
     where: ['mail'],
   },
   {

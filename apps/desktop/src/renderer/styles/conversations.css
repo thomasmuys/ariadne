@@ -301,13 +301,18 @@ button.chat-item[aria-current='true'] {
   align-items: center;
 }
 
+.chat-retry-note {
+  flex-basis: 100%;
+}
+
 .chat-retry-more {
   padding-inline: var(--space-1);
 }
 
 .chat-retry-menu {
   position: absolute;
-  top: calc(100% + 4px);
+  /* Upwards: the last answer sits at the bottom of the scrolling messages. */
+  bottom: calc(100% + 4px);
   left: 0;
   z-index: 20;
   min-width: 220px;
@@ -322,8 +327,10 @@ button.chat-item[aria-current='true'] {
 }
 
 /* The question being edited and its answers, which sending replaces. */
-.chat-replacing {
-  opacity: 0.55;
+.chat-replacing,
+.chat-replacing .chat-text,
+.chat-replacing .chat-refs {
+  color: var(--text-2);
 }
 
 .chat-edit-bar {

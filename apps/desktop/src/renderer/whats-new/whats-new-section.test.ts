@@ -7,6 +7,7 @@ import {
   GROUPING_KEY,
   newSince,
   SEEN_KEY,
+  topEntry,
 } from './whats-new-section.ts';
 
 const entry = (build: number, upkeep = 0): BuildEntry => ({
@@ -165,5 +166,57 @@ describe("What's new", () => {
     const again = setup(undefined);
     await tick();
     expect(again.root.querySelectorAll('.whats-new-entry')).toHaveLength(1);
+  });
+
+  it('jumps to a build, or its day in By day, from the timeline', async () => {
+    const { root } = setup(undefined);
+    await tick();
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(
+        (this as HTMLElement).dataset.build ??
+          (this as HTMLElement).dataset.day ??
+          '',
+      );
+    };
+    const row = (name: string) =>
+      [
+        ...root.querySelectorAll<HTMLButtonElement>('.timeline-rail button'),
+      ].find((b) => b.getAttribute('aria-label')?.startsWith(name))!;
+    row('Build 7').dispatchEvent(new MouseEvent('click', { detail: 0 }));
+    expect(scrolled).toEqual(['7']);
+    expect(document.activeElement?.textContent).toContain('Build 7');
+    [...root.querySelectorAll('button')]
+      .find((b) => b.textContent === 'By day')!
+      .click();
+    row('Build 7').click();
+    expect(scrolled).toEqual(['7', '2026-12-10']);
+  });
+
+  it('keeps focus on the entry when another window switches the grouping', async () => {
+    localStorage.setItem(GROUPING_KEY, 'build');
+    const { root } = setup(undefined);
+    await tick();
+    Element.prototype.scrollIntoView = () => undefined;
+    const row = [
+      ...root.querySelectorAll<HTMLButtonElement>('.timeline-rail button'),
+    ].find((b) => b.getAttribute('aria-label')?.startsWith('Build 7'))!;
+    row.dispatchEvent(new MouseEvent('click', { detail: 0 }));
+    expect(document.activeElement?.textContent).toContain('Build 7');
+
+    localStorage.setItem(GROUPING_KEY, 'day');
+    window.dispatchEvent(new StorageEvent('storage', { key: GROUPING_KEY }));
+    const day = root.querySelector<HTMLElement>('[data-day="2026-12-10"]')!;
+    expect(day.querySelector('.whats-new-build')).toBe(document.activeElement);
+  });
+});
+
+describe('topEntry', () => {
+  it('is the first entry in list order that is shown', () => {
+    const [a, b, c] = ['a', 'b', 'c'].map((id) =>
+      Object.assign(document.createElement('section'), { id }),
+    );
+    expect(topEntry([a!, b!, c!], new Set([c!, b!]))).toBe(b);
+    expect(topEntry([a!, b!, c!], new Set())).toBeUndefined();
   });
 });

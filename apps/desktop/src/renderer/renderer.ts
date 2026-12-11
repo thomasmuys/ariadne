@@ -289,6 +289,7 @@ createSearchPalette(shell, searchButton, {
   openMail: (id) => mail.open(id),
   // The Assistant is made further down; a search opens one only later.
   openConversation: (id) => chat.links.chipOptions.openConversation(id),
+  shortcuts: () => shortcuts,
 });
 
 // ── Comments ───────────────────────────────────────────────────────────────
@@ -574,7 +575,6 @@ const chat = createChatSwitch({
   connected: () => shell.connected,
   projectAi: () => projectAi(anyProjects(shell), shell.selectedProject),
   openSettings,
-  commands: shell.commands,
   run,
   onError: showError,
 });

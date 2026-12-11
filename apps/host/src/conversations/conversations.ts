@@ -1,4 +1,5 @@
 import {
+  lastQuestion,
   onIdentity,
   shownMessages,
   type AssistantChoice,
@@ -197,7 +198,10 @@ export class Conversations {
     this.#checkCanAsk(id);
     const messages = this.#store.messages(id);
     const { question, answer, answers } = retried(messages, answerId);
-    const choice = ai ?? answer.ai ?? { provider: 'claude' };
+    const row = this.#store.require(id);
+    const choice = ai ??
+      answer.ai ??
+      storedChoice(row.ai) ?? { provider: 'claude' };
     const attached = attach(
       this.#sources(),
       question.attachments.map(attachmentInput),
@@ -230,9 +234,12 @@ export class Conversations {
     answers: ConversationMessage[];
   } {
     const { conversationId: id } = this.#store.message(answerId);
-    if (this.#live.has(id))
+    const messages = this.#store.messages(id);
+    const { question, answers } = answersAround(messages, answerId);
+    // An earlier question's answers can flip while the last one is answered:
+    // that reply already has the conversation it reads.
+    if (this.#live.has(id) && question.id === lastQuestion(messages)?.id)
       throw new RpcError('bad_request', 'Wait for the reply, or stop it');
-    const { answers } = answersAround(this.#store.messages(id), answerId);
     this.#store.showAnswer(
       answers.map((a) => a.id),
       answerId,

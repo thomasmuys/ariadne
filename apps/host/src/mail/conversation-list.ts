@@ -3,24 +3,27 @@ import {
   MAX_MAIL_PEOPLE,
   type MailAddress,
   type MailConversationSummary,
+  type MailFolder,
 } from '@ariadne/contracts';
 import { onceEach, toSummary, type MessageRow } from './rows.ts';
 
 /**
- * The inbox's rows: one per conversation with at least one inbox message,
- * newest first by its newest message, the user's own replies included.
- * `groups` holds each conversation's messages oldest first, under its key
- * (see `conversationKeys`), which becomes the row's id.
+ * The rows of folder `home` (the inbox, or a browsed folder): one per
+ * conversation with at least one message there, newest first by its
+ * newest message, the user's own replies from Sent included in the
+ * inbox's. `groups` holds each conversation's messages oldest first,
+ * under its key (see `conversationKeys`), which becomes the row's id.
  */
 export function summarize(
   groups: Iterable<[number, MessageRow[]]>,
   me: string,
+  home: MailFolder = 'inbox',
 ): MailConversationSummary[] {
   const rows: { row: MailConversationSummary; uid: number }[] = [];
   for (const [key, group] of groups) {
-    const row = conversationRow(key, group, me);
+    const row = conversationRow(key, group, me, home);
     // Among mail of the same time, the one the server got last goes first.
-    const uid = group.findLast((message) => message.folder === 'inbox')?.uid;
+    const uid = group.findLast((message) => message.folder === home)?.uid;
     if (row && uid !== undefined) rows.push({ row, uid });
   }
   return rows
@@ -32,8 +35,9 @@ function conversationRow(
   key: number,
   group: readonly MessageRow[],
   me: string,
+  home: MailFolder,
 ): MailConversationSummary | undefined {
-  const inbox = group.filter((row) => row.folder === 'inbox');
+  const inbox = group.filter((row) => row.folder === home);
   const newestInbox = inbox.at(-1);
   const newest = group.at(-1);
   if (!newestInbox || !newest) return undefined;
@@ -60,6 +64,7 @@ function conversationRow(
         group.flatMap((row) => (row.messageId ? [row.messageId] : [])),
       ),
     ].slice(-MAX_MAIL_CONVERSATION_IDS),
+    recipients: newest.recipients,
   };
 }
 

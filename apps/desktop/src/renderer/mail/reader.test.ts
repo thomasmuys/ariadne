@@ -23,7 +23,13 @@ function conversation(
   messages: MailConversationMessage[],
   replyTo = messages.at(-1)?.id ?? 0,
 ): MailConversation {
-  return { id: messages[0]?.id ?? 0, subject: 'Plan', messages, replyTo };
+  return {
+    id: messages[0]?.id ?? 0,
+    folder: 'inbox',
+    subject: 'Plan',
+    messages,
+    replyTo,
+  };
 }
 
 function setUp() {
@@ -39,6 +45,7 @@ function setUp() {
         ),
     ),
     act: vi.fn(),
+    folders: () => [],
     reopen: vi.fn(),
     me: () => ME,
     makeTask: vi.fn(),

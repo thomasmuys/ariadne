@@ -118,6 +118,8 @@ export function createAssistantPanel(
     button(
       'Full screen',
       () => {
+        // An edit stays here: the view gets what was being typed before it.
+        pane.composer.cancelEdit();
         const draft = pane.composer.input.value;
         hide();
         options.openFullScreen(pane.openId, draft);

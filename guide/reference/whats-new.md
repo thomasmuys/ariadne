@@ -24,7 +24,7 @@ Each build's changes are grouped under **New** (something to try), **Improved** 
   <div v-for="entry in data.builds" :key="entry.build">
     <h2 :id="`build-${entry.build}`" tabindex="-1">Build {{ entry.build }} <small>· {{ entry.day }}</small></h2>
     <template v-for="group in entry.groups" :key="group.kind">
-      <h3 class="whats-new-kind">{{ group.label }}</h3>
+      <h3 :class="['whats-new-kind', `kind-${group.kind}`]">{{ group.label }}</h3>
       <ul>
         <li v-for="change in group.changes" :key="`${change.pr}-${change.text}`">
           {{ change.text }}
@@ -40,7 +40,7 @@ Each build's changes are grouped under **New** (something to try), **Improved** 
   <div v-for="day in data.days" :key="day.date">
     <h2 :id="`day-${day.date}`" tabindex="-1">{{ day.day }} <small>· {{ day.span }}</small></h2>
     <template v-for="group in day.groups" :key="group.kind">
-      <h3 class="whats-new-kind">{{ group.label }}</h3>
+      <h3 :class="['whats-new-kind', `kind-${group.kind}`]">{{ group.label }}</h3>
       <ul>
         <li v-for="change in group.changes" :key="`${change.pr}-${change.text}`">
           {{ change.text }}
@@ -80,13 +80,49 @@ Each build's changes are grouped under **New** (something to try), **Improved** 
 }
 
 .whats-new-kind {
+  display: inline-block;
   margin: 16px 0 4px;
-  padding: 0;
+  padding: 0 8px;
   border: 0;
-  color: var(--vp-c-text-2);
+  border-radius: 999px;
+  color: var(--kind);
+  background: var(--kind-bg);
   font-size: 12px;
   letter-spacing: 0.04em;
+  line-height: 20px;
   text-transform: uppercase;
+}
+
+/* The app's --kind-new, --kind-improved and --kind-fixed (and their -bg)
+   from theme.css, light then dark: keep the two in step. */
+.kind-new {
+  --kind: #4b44b0;
+  --kind-bg: #ebeafb;
+}
+
+.kind-improved {
+  --kind: #1b5ea8;
+  --kind-bg: #e2edfa;
+}
+
+.kind-fixed {
+  --kind: #1d7041;
+  --kind-bg: #e0f2e7;
+}
+
+:global(.dark) .kind-new {
+  --kind: #a9acf6;
+  --kind-bg: #2c2c4d;
+}
+
+:global(.dark) .kind-improved {
+  --kind: #7fbdfc;
+  --kind-bg: #1d3247;
+}
+
+:global(.dark) .kind-fixed {
+  --kind: #73d39e;
+  --kind-bg: #1d3a2b;
 }
 
 .whats-new-upkeep {

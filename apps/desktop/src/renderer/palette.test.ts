@@ -2,6 +2,7 @@ import { MATCH_END, MATCH_START, type Page } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import type { Command } from './commands/registry.ts';
 import {
+  mailHit,
   commandHits,
   commandQuery,
   MAX_COMMAND_HITS,
@@ -16,6 +17,26 @@ import {
   withTaskHits,
 } from './palette.ts';
 import { snippetParts } from './palette-rows.ts';
+
+describe('mailHit', () => {
+  const hit = {
+    id: 4,
+    folder: 'folder:2' as const,
+    from: { name: 'Ann', address: 'ann@example.com' },
+    subject: 'Plans',
+    date: '2026-12-10T09:00:00.000Z',
+    seen: true,
+    snippet: 'Ann',
+  };
+
+  it('tags mail outside the inbox with its folder, cut short', () => {
+    expect(mailHit({ ...hit, place: null }).tag).toBe('Mail');
+    expect(mailHit({ ...hit, place: 'Archive' }).tag).toBe('Mail · Archive');
+    expect(mailHit({ ...hit, place: 'x'.repeat(50) }).tag).toBe(
+      `Mail · ${'x'.repeat(29)}…`,
+    );
+  });
+});
 
 describe('snippetParts', () => {
   it('splits matched words from plain text', () => {

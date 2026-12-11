@@ -38,7 +38,7 @@
   padding: 0 var(--space-2);
 }
 
-/* New, Improved and Fixed: section labels. */
+/* New, Improved and Fixed: a tinted chip in each kind's colour. */
 .whats-new-group {
   display: flex;
   flex-direction: column;
@@ -46,12 +46,31 @@
 }
 
 .whats-new-kind {
+  align-self: flex-start;
   margin: var(--space-1) 0 0;
-  color: var(--text-2);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  color: var(--kind);
+  background: var(--kind-bg);
   font-size: var(--text-xs);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+.kind-new {
+  --kind: var(--kind-new);
+  --kind-bg: var(--kind-new-bg);
+}
+
+.kind-improved {
+  --kind: var(--kind-improved);
+  --kind-bg: var(--kind-improved-bg);
+}
+
+.kind-fixed {
+  --kind: var(--kind-fixed);
+  --kind-bg: var(--kind-fixed-bg);
 }
 
 .whats-new-changes {
@@ -92,4 +111,119 @@
 
 p.whats-new-date {
   margin: 0;
+}
+
+/* The list and, beside it, the timeline of days and builds. */
+#settings-whats-new {
+  max-width: calc(var(--measure) + 200px);
+  container-type: inline-size;
+}
+
+.whats-new-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 168px;
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.timeline-rail {
+  position: sticky;
+  top: var(--space-4);
+  max-height: calc(100vh - var(--space-7) * 2);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  border-left: 2px solid var(--border);
+  scrollbar-width: thin;
+}
+
+/* A jump lands with a little room above the entry. */
+.whats-new-entry {
+  scroll-margin-top: var(--space-4);
+}
+
+.timeline-list,
+.timeline-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline-day,
+.timeline-build {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  width: 100%;
+  height: 22px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: none;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  text-align: left;
+}
+
+.timeline-day {
+  margin-top: var(--space-3);
+  color: var(--text);
+  font-weight: 600;
+}
+
+li:first-child > .timeline-day {
+  margin-top: 0;
+}
+
+.timeline-build {
+  padding-left: var(--space-4);
+}
+
+.timeline-day:hover,
+.timeline-build:hover {
+  background: var(--hover);
+}
+
+/* Inside the rail, which clips anything past its edges. */
+.timeline-day:focus-visible,
+.timeline-build:focus-visible {
+  outline-offset: -2px;
+}
+
+.timeline-day[aria-current],
+.timeline-build[aria-current] {
+  box-shadow: inset 2px 0 0 var(--text);
+  background: var(--selected);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.timeline-label {
+  flex: none;
+}
+
+.timeline-bars {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+}
+
+.timeline-bar {
+  width: calc(var(--count) * 5px);
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--kind);
+}
+
+/* Too narrow for both: the list takes the width. */
+@container (width < 600px) {
+  .whats-new-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .timeline-rail {
+    display: none;
+  }
 }

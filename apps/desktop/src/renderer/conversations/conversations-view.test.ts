@@ -790,6 +790,32 @@ describe('Edit, Retry and the answers to flip between', () => {
     expect(
       call.mock.calls.find(([m]) => m === 'conversations.retry')![1],
     ).toEqual({ answerId: 2, ai: { provider: 'claude' }, projectId: null });
+    // The menu and Retry go while it answers: the keyboard is in the box.
+    expect(document.activeElement).toBe(root.querySelector('textarea'));
+  });
+
+  it('ends an edit when another window asks after it, keeping the text', async () => {
+    const { root, emit } = await opened([question(1, 'Hello'), answer(2)]);
+    const input = root.querySelector('textarea')!;
+    buttonNamed(root, 'Edit')!.click();
+    input.value = 'Hello there';
+    emit({
+      type: 'event',
+      event: 'conversation.message',
+      data: { conversationId: ID, message: question(3, 'Elsewhere') },
+    });
+    expect(root.querySelector<HTMLElement>('.chat-edit-bar')!.hidden).toBe(
+      true,
+    );
+    expect(input.value).toBe('Hello there');
+  });
+
+  it('says a retried answer’s changes stay', async () => {
+    const { root } = await opened([
+      question(1, 'Add risks'),
+      answer(2, { changes: [change()] }),
+    ]);
+    expect(texts(root, '.chat-retry-note')[0]).toMatch(/changes stay/);
   });
 
   it('flips between answers at once, and the host confirms', async () => {

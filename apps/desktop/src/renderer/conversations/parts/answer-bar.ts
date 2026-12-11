@@ -28,8 +28,11 @@ export interface RetryControls {
   readonly element: HTMLElement;
   /** Whether its menu is open: the transcript holds redraws meanwhile. */
   readonly isOpen: boolean;
-  /** Points Retry at `answer`, the shown answer to the last question. */
-  set(answer: ConversationMessage): void;
+  /**
+   * Points Retry at `answer`, the shown answer to the last question.
+   * Answers with a note to show beside it, when that answer's changes stay.
+   */
+  set(answer: ConversationMessage): HTMLElement[];
   close(): void;
 }
 
@@ -72,6 +75,11 @@ export function createRetryControls(
     }
   });
   const element = el('span', { className: 'chat-retry' }, retry, more, list);
+  const note = el('span', {
+    className: 'chat-retry-note',
+    textContent:
+      'Its changes stay when you retry. Undo them first if the new answer should make them again.',
+  });
   return {
     element,
     get isOpen() {
@@ -81,6 +89,7 @@ export function createRetryControls(
       answer = next;
       const name = actions.modelName(next.ai);
       retry.title = name ? `Ask again with ${name}` : 'Ask again';
+      return next.changes.some((c) => !c.undone) ? [note] : [];
     },
     close: () => menu.close(false),
   };
@@ -112,10 +121,7 @@ export function answerBar(
 ): HTMLElement[] {
   const parts: HTMLElement[] = [];
   if (answers.length > 1) parts.push(...answerSwitch(answers, shown, actions));
-  if (retry) {
-    retry.set(shown);
-    parts.push(retry.element);
-  }
+  if (retry) parts.push(retry.element, ...retry.set(shown));
   if (parts.length === 0) return [];
   return [el('div', { className: 'chat-answer-bar' }, ...parts)];
 }

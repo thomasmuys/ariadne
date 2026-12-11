@@ -122,6 +122,8 @@ export class OpenConversation {
    * before the host says so.
    */
   showAnswer(answerId: number): void {
+    // A fetch on its way would put the answer shown before back.
+    this.#fetches.drop();
     const group = answerGroups(this.messages()).find(({ answers }) =>
       answers.some((answer) => answer.id === answerId),
     );
