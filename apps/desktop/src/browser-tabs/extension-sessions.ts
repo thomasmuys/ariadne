@@ -156,7 +156,11 @@ export function setUpExtensions(
           : await session.extensions.loadExtension(folder);
         return { id: loaded.id, name: loaded.name, version: loaded.version };
       },
-      unload: (session, id) => session.extensions.removeExtension(id),
+      unload(session, id) {
+        if (!session.extensions.getExtension(id)) return false;
+        session.extensions.removeExtension(id);
+        return true;
+      },
       discard: (folder) => webStore.discard(folder),
       chooseFolder: () => chooseFolder(),
     });

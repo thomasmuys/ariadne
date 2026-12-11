@@ -1,9 +1,10 @@
 import { readdir, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   app,
   BrowserWindow,
   dialog,
+  ipcMain,
   webContents,
   type Session,
   type WebContents,
@@ -12,12 +13,12 @@ import type { ExtensionService } from './extension-service.ts';
 import {
   installQuestion,
   isStoreFolder,
+  mayCallStore,
   newestVersionFolder,
+  STORE_ORIGIN,
   storeFolderOf,
 } from './web-store.ts';
 
-/** The Chrome Web Store's address: its pages get the install support. */
-const STORE_ORIGIN = 'https://chromewebstore.google.com';
 /** How often extensions from the store look for a new version. */
 const UPDATE_EVERY_MS = 5 * 60 * 60 * 1000;
 /** How often the app checks whether a profile is due. */
@@ -77,7 +78,12 @@ export function setUpWebStore(host: WebStoreHost): WebStore {
   async function update(profile: string, session: Session): Promise<void> {
     checked.set(profile, { session, at: Date.now() });
     const { updateExtensions } = await loadModule();
-    await updateExtensions(updatingSession(host, profile, session, folderOf));
+    try {
+      await updateExtensions(updatingSession(host, profile, session, folderOf));
+    } catch (error) {
+      // Offline, say: the next check tries again.
+      console.warn('Could not update browser extensions', error);
+    }
   }
 
   const timer = setInterval(() => {
@@ -97,25 +103,23 @@ export function setUpWebStore(host: WebStoreHost): WebStore {
       host.service().unloaded(profile, extension.id);
     });
     const { installChromeWebStore } = await loadModule();
-    await installChromeWebStore({
-      session,
-      extensionsPath: folderOf(profile),
-      // The extension service loads them, and updates come from `update`.
-      loadExtensions: false,
-      autoUpdate: false,
-      beforeInstall: (details) => askToInstall(host, profile, details),
-    });
+    await guardingStoreCalls(host, () =>
+      installChromeWebStore({
+        session,
+        extensionsPath: folderOf(profile),
+        // The extension service loads them, and updates come from `update`.
+        loadExtensions: false,
+        autoUpdate: false,
+        beforeInstall: (details) => askToInstall(host, profile, details),
+      }),
+    );
     // A store page that opened before its support was ready lacks it.
     for (const contents of webContents.getAllWebContents()) {
       if (contents.session !== session) continue;
       if (contents.getURL().startsWith(`${STORE_ORIGIN}/`)) contents.reload();
     }
     // Waits for the extensions turned on to load first.
-    setTimeout(() => {
-      update(profile, session).catch((error: unknown) => {
-        console.warn('Could not update browser extensions', error);
-      });
-    }, 10_000).unref();
+    setTimeout(() => void update(profile, session), 10_000).unref();
   }
 
   return {
@@ -134,6 +138,8 @@ export function setUpWebStore(host: WebStoreHost): WebStore {
       if (!ready) {
         ready = enable(profile, session);
         enabled.set(profile, ready);
+        // A failed setup is tried again the next time it is asked for.
+        ready.catch(() => enabled.delete(profile));
       }
       return ready;
     },
@@ -151,6 +157,7 @@ async function askToInstall(
 ): Promise<{ action: 'allow' | 'deny' }> {
   const deny = { action: 'deny' } as const;
   const contents = webContents.fromFrame(details.frame);
+  if (details.frame.origin !== STORE_ORIGIN) return deny;
   if (!contents || !host.isUserTab(contents)) return deny;
   const window = details.browserWindow ?? BrowserWindow.getFocusedWindow();
   const name = host.profileName(profile);
@@ -188,10 +195,34 @@ async function askToInstall(
 }
 
 /**
+ * Registers the store support's calls from pages (which it does once, the
+ * first time it is set up) behind `mayCallStore`: only the store's exact
+ * origin, and only the user's own tabs install or remove.
+ */
+function guardingStoreCalls<T>(host: WebStoreHost, setUp: () => T): T {
+  const handle = ipcMain.handle.bind(ipcMain);
+  ipcMain.handle = (channel, listener) => {
+    handle(channel, (event, ...args: unknown[]) => {
+      const origin = event.senderFrame?.origin;
+      if (!mayCallStore(channel, origin, host.isUserTab(event.sender))) return;
+      return listener(event, ...args) as unknown;
+    });
+  };
+  try {
+    // It registers before its first `await`.
+    return setUp();
+  } finally {
+    ipcMain.handle = handle;
+  }
+}
+
+/**
  * The session as the store's updater sees it: only the profile's store
  * extensions, and the stop before loading a new version announced to the
- * extension service, so it isn't taken for a removal. A version that fails
- * to load leaves the extension stopped, saying why.
+ * extension service, so it isn't taken for a removal. A new version is not
+ * loaded for an extension turned off or removed meanwhile. One that fails
+ * to load is deleted and the old one runs again; failing that, the
+ * extension stays stopped, saying why.
  */
 function updatingSession(
   host: WebStoreHost,
@@ -200,25 +231,44 @@ function updatingSession(
   folderOf: (profile: string) => string,
 ): Session {
   const real = session.extensions;
+  const root = folderOf(profile);
+  /** The version each extension ran before its update, to fall back on. */
+  const before = new Map<string, string>();
   const extensions: Pick<
     Electron.Extensions,
     'getAllExtensions' | 'getExtension' | 'removeExtension' | 'loadExtension'
   > = {
     getAllExtensions: () =>
-      real
-        .getAllExtensions()
-        .filter((e) => storeFolderOf(e.path, folderOf(profile))),
+      real.getAllExtensions().filter((e) => storeFolderOf(e.path, root)),
     getExtension: (id) => real.getExtension(id),
     removeExtension(id) {
+      const running = real.getExtension(id);
+      if (!running) return;
+      before.set(dirname(running.path), running.path);
       host.service().expectUnload(profile, id);
       real.removeExtension(id);
     },
     async loadExtension(path, options) {
+      const folder = storeFolderOf(path, root);
+      if (!folder) throw new Error('Not a store extension');
+      const service = host.service();
+      if (!service.isOn(profile, folder)) {
+        // Removed meanwhile: the download put its folder back.
+        if (!service.isListed(profile, folder)) {
+          await rm(folder, { recursive: true, force: true });
+        }
+        throw new Error('Turned off or removed while it updated');
+      }
       try {
         return await real.loadExtension(path, options);
       } catch (error) {
-        const folder = storeFolderOf(path, folderOf(profile));
-        if (folder) host.service().failed(profile, folder, error);
+        await rm(path, { recursive: true, force: true });
+        const old = before.get(folder);
+        const back = old
+          ? await real.loadExtension(old, options).catch(() => undefined)
+          : undefined;
+        if (!back) service.failed(profile, folder, error);
+        // Rejecting keeps the updater from deleting the old version.
         throw error;
       }
     },

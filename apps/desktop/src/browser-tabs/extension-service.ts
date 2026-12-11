@@ -35,8 +35,8 @@ export interface ExtensionServiceOptions<S> {
     session: S,
     extension: Pick<SavedExtension, 'folder' | 'store'>,
   ): Promise<LoadedExtension>;
-  /** Stops an extension the session runs. */
-  unload(session: S, id: string): void;
+  /** Stops an extension the session runs; false when it wasn't running. */
+  unload(session: S, id: string): boolean;
   /** Deletes the files of an extension from the Chrome Web Store, once it is removed. */
   discard(folder: string): Promise<void>;
   /** Asks the user for an extension's folder; undefined when they cancel. */
@@ -122,6 +122,21 @@ export class ExtensionService<S> {
     const waiting = (this.#byProfile.get(profile) ?? []).filter((e) => e.on);
     void this.#loadAll(profile, session, waiting);
     return session;
+  }
+
+  /** Whether the extension in `folder` is listed in `profile`. */
+  isListed(profile: string, folder: string): boolean {
+    return (
+      this.#byProfile.get(profile)?.some((e) => e.folder === folder) ?? false
+    );
+  }
+
+  /** Whether the extension in `folder` is listed in `profile` and turned on. */
+  isOn(profile: string, folder: string): boolean {
+    return (
+      this.#byProfile.get(profile)?.some((e) => e.folder === folder && e.on) ??
+      false
+    );
   }
 
   /** Whether `profile` keeps as many extensions as it may. */
@@ -323,7 +338,7 @@ export class ExtensionService<S> {
     try {
       const loaded = await this.#loadOwn(profile, session, entry);
       // Turned off or removed while it loaded: it stops again.
-      if (!entry.on || !this.#isListed(profile, entry)) {
+      if (!entry.on || !this.#stillListed(profile, entry)) {
         this.#unload(profile, session, loaded.id);
         return;
       }
@@ -352,8 +367,10 @@ export class ExtensionService<S> {
   }
 
   #unload(profile: string, session: S, id: string): void {
-    this.expectUnload(profile, id);
-    this.#options.unload(session, id);
+    // Only a stop that happens is heard of; a key left waiting would hide a removal.
+    const stopping = key(profile, id);
+    this.#stopping.add(stopping);
+    if (!this.#options.unload(session, id)) this.#stopping.delete(stopping);
   }
 
   #discard(folder: string): void {
@@ -363,7 +380,7 @@ export class ExtensionService<S> {
     });
   }
 
-  #isListed(profile: string, entry: Entry): boolean {
+  #stillListed(profile: string, entry: Entry): boolean {
     return this.#byProfile.get(profile)?.includes(entry) ?? false;
   }
 

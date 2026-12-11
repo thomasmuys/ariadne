@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   installQuestion,
+  mayCallStore,
   isStoreFolder,
   newestVersionFolder,
   storeFolderOf,
@@ -86,5 +87,32 @@ describe('installQuestion', () => {
       detail:
         'It runs in this profile’s tabs. It updates by itself from the Chrome Web Store. Turn it off or remove it in Settings › Browser › Extensions.',
     });
+  });
+});
+
+describe('mayCallStore', () => {
+  it('answers only the store’s own origin, and lets only the user’s tabs change extensions', () => {
+    const store = 'https://chromewebstore.google.com';
+    expect(
+      mayCallStore('chromeWebstore.getExtensionStatus', store, false),
+    ).toBe(true);
+    expect(mayCallStore('chromeWebstore.beginInstall', store, true)).toBe(true);
+    for (const channel of [
+      'chromeWebstore.beginInstall',
+      'chrome.management.uninstall',
+      'chrome.management.setEnabled',
+    ]) {
+      expect(mayCallStore(channel, store, false)).toBe(false);
+    }
+    for (const origin of [
+      'https://chromewebstore.google.com.example',
+      'http://chromewebstore.google.com',
+      'https://example.com',
+      undefined,
+    ]) {
+      expect(mayCallStore('chrome.management.getAll', origin, true)).toBe(
+        false,
+      );
+    }
   });
 });

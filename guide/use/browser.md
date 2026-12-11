@@ -76,7 +76,7 @@ Each profile keeps its own sign-ins and cookies, so work and personal accounts s
 
 ## Extensions
 
-Each profile can run its own Chrome extensions, such as a password manager. To install one, open its page on the [Chrome Web Store](https://chromewebstore.google.com) in a tab of that profile and press **Add to Chrome**. Ariadne asks first, naming the extension, the profile and whether it can read the sites you visit; press **Add extension** to install it. **Chrome Web Store** under **Extensions** in [Settings › Browser](/settings/apps#browser) opens the store in that profile for you. Extensions from the store update by themselves: Ariadne looks for new versions when it starts and every few hours. Agents can't install extensions, even in one of your profiles.
+Each profile can run its own Chrome extensions, such as a password manager. To install one, open its page on the [Chrome Web Store](https://chromewebstore.google.com) in a tab of that profile and press **Add to Chrome**. Ariadne asks first, naming the extension, the profile and whether it can read the sites you visit; press **Add extension** to install it. **Chrome Web Store** under **Extensions** in [Settings › Browser](/settings/apps#browser) opens the store in that profile for you. Extensions from the store update by themselves: Ariadne looks for new versions shortly after a profile's first tab opens and every few hours. Agents can't install or remove extensions, even in one of your profiles.
 
 You can also add an extension you have as a folder: **Add extension…** in Settings picks its unpacked folder (the folder with its `manifest.json`). Ariadne remembers the folder and loads it again each time it starts; such an extension doesn't update by itself.
 

@@ -66,6 +66,31 @@ export function isStoreFolder(folder: string, root: string): boolean {
   );
 }
 
+/** The Chrome Web Store's origin: only its pages get the install support. */
+export const STORE_ORIGIN = 'https://chromewebstore.google.com';
+
+/** Calls from a store page that change what a profile runs: only the user's own tabs may make them. */
+const CHANGING_CALLS = new Set([
+  'chromeWebstore.beginInstall',
+  'chrome.management.uninstall',
+  'chrome.management.setEnabled',
+]);
+
+/**
+ * Whether a page may make the store support's call `channel`: only the
+ * store's own origin, exactly (the library only checks that the origin
+ * starts with it, which `chromewebstore.google.com.example` does), and for
+ * a call that installs or removes, only from one of the user's tabs.
+ */
+export function mayCallStore(
+  channel: string,
+  origin: string | undefined,
+  userTab: boolean,
+): boolean {
+  if (origin !== STORE_ORIGIN) return false;
+  return userTab || !CHANGING_CALLS.has(channel);
+}
+
 /** A host permission that reaches every site. */
 const EVERY_SITE = new Set([
   '<all_urls>',

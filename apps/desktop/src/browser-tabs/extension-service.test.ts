@@ -56,9 +56,10 @@ function setUp(
       return found;
     },
     unload(session, id) {
-      session.running.delete(id);
-      // The session tells of every stop, as Electron's does.
+      if (!session.running.delete(id)) return false;
+      // The session tells of every stop it makes, as Electron's does.
       service.unloaded(session.profile, id);
+      return true;
     },
     discard: (folder) => {
       discarded.push(folder);
@@ -416,6 +417,48 @@ describe('ExtensionService', () => {
       expect(t.running('personal')).toEqual([]);
       expect(t.discarded).toEqual([STORE]);
       expect(t.list()).toHaveLength(MAX_EXTENSIONS);
+    });
+
+    it('tells whether a folder is listed and on', async () => {
+      const t = setUp();
+      t.service.sessionOf('personal');
+      installed(t);
+      expect(t.service.isOn('personal', STORE)).toBe(true);
+      await t.service.act({
+        type: 'turn',
+        profile: 'personal',
+        folder: STORE,
+        on: false,
+      });
+      expect(t.service.isOn('personal', STORE)).toBe(false);
+      expect(t.service.isListed('personal', STORE)).toBe(true);
+      expect(t.service.isListed('personal', '/other')).toBe(false);
+    });
+
+    it('still hears a removal after turning off one the updater had stopped', async () => {
+      const t = setUp();
+      t.service.sessionOf('personal');
+      installed(t);
+      // The updater stopped it; the user turns it off before the new version loads.
+      t.service.expectUnload('personal', BW.id);
+      t.sessions.get('personal')!.running.delete(BW.id);
+      t.service.unloaded('personal', BW.id);
+      await t.service.act({
+        type: 'turn',
+        profile: 'personal',
+        folder: STORE,
+        on: false,
+      });
+      await t.service.act({
+        type: 'turn',
+        profile: 'personal',
+        folder: STORE,
+        on: true,
+      });
+      installed(t);
+      // Removed on the store's page: no leftover expected stop hides it.
+      t.service.unloaded('personal', BW.id);
+      expect(t.list()).toEqual([]);
     });
   });
 });
