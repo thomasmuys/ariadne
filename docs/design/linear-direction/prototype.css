@@ -1,0 +1,108 @@
+/* Prototype only: a Linear-inspired direction for Ariadne, injected for mockups. */
+:root {
+  --font-ui: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Inter Display', 'Inter', 'Segoe UI Variable Display', system-ui, sans-serif;
+  --text-base: 13px;
+  --text-xl: 20px;
+  --control-height: 28px;
+  --radius: 7px;
+  --radius-lg: 12px;
+  --sidebar-width: 236px;
+  /* Light: warm grey chrome, white raised content panel */
+  --canvas: #f3f3f0;
+  --surface: #ffffff;
+  --text: #1d2420;
+  --text-2: #5d655f;
+  --text-3: #8a918b;
+  --accent: #2a6a52;
+  --selected: #e6e8e3;
+  --border: #e4e5e0;
+  --hover: rgb(0 0 0 / 3.5%);
+  --panel-shadow: 0 0 0 1px rgb(0 0 0 / 5%), 0 1px 2px rgb(0 0 0 / 4%), 0 4px 16px rgb(0 0 0 / 4%);
+  --elevation-2: 0 0 0 1px rgb(0 0 0 / 6%), 0 8px 24px rgb(0 0 0 / 10%);
+  font-feature-settings: 'cv11', 'ss01';
+  -webkit-font-smoothing: antialiased;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #0e0f0f;
+    --surface: #161718;
+    --text: #ebedec;
+    --text-2: #a3a8a5;
+    --text-3: #737975;
+    --accent: #8fd1b4;
+    --selected: #232526;
+    --border: #262829;
+    --hover: rgb(255 255 255 / 4%);
+    --hover-strong: rgb(255 255 255 / 7%);
+    --label-bg: #232526;
+    --panel-shadow: 0 0 0 1px rgb(255 255 255 / 5%), 0 1px 0 rgb(255 255 255 / 4%) inset, 0 8px 30px rgb(0 0 0 / 45%);
+    --elevation-2: 0 0 0 1px rgb(255 255 255 / 8%), 0 12px 32px rgb(0 0 0 / 55%);
+  }
+}
+:root, body { background: var(--canvas); }
+
+/* 1. The view sits on a raised, rounded panel; rail and sidebar recede into the canvas. */
+main {
+  margin: 8px 8px 8px 0;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--panel-shadow);
+  background: var(--surface);
+  height: calc(100vh - 16px);
+}
+#app-rail, #sidebar { background: transparent; border: 0 !important; }
+#sidebar { border-right: 0; }
+.sidebar-nav { border-bottom: 0; padding-bottom: 4px; }
+
+/* 2. Sidebar: dimmed, icon per row, active row bright. */
+button.nav-row { color: var(--text-2); font-weight: 500; min-height: 28px; padding: 0 8px; border-radius: 6px; justify-content: flex-start; }
+button.nav-row kbd { margin-left: auto; color: var(--text-3); opacity: 0; transition: opacity .12s; }
+button.nav-row:hover kbd { opacity: 1; }
+button.nav-row[aria-pressed='true'] { color: var(--text); background: var(--selected); font-weight: 500; }
+.sidebar-heading { color: var(--text-3); text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 12px; }
+#sidebar .sidebar-lists button, #sidebar .sidebar-lists a, #page-tree { color: var(--text-2); }
+#page-tree [aria-selected='true'], #page-tree .selected { color: var(--text); }
+#new-page, #new-from-template { background: var(--surface); box-shadow: 0 0 0 1px var(--border), 0 1px 1px rgb(0 0 0 / 4%); border-color: transparent; }
+
+/* 3. View header: compact title in display type, a hairline under the header row. */
+.view-title { font: 600 var(--text-xl)/1.25 var(--font-display); letter-spacing: -0.012em; }
+.view-head { margin-bottom: 12px; align-items: center; }
+.view { padding-top: 28px !important; }
+.doc-title, #page-title { letter-spacing: -0.01em; }
+
+/* 4. Controls: segmented control as a pill track; buttons soft. */
+.task-layouts { background: var(--hover-strong, rgb(0 0 0 / 5%)); padding: 2px; border-radius: 9px; gap: 2px; display: inline-flex; }
+.task-layouts button, .task-layouts button + button { border: 0 !important; border-radius: 7px !important; background: transparent; color: var(--text-2); padding: 2px 12px; height: 24px; }
+.task-layouts button[aria-pressed='true'] { background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px rgb(0 0 0 / 6%), 0 1px 2px rgb(0 0 0 / 8%); }
+button { border-color: var(--border); }
+button.quiet { color: var(--text-2); }
+#tasks .new-task input, #tasks .new-task { border-radius: 8px; }
+#tasks .new-task input:focus { outline: none; border-color: var(--text-3); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+
+/* 5. Lists: group headers as soft bands, dense rows, hairlines. */
+.task-status h2 { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 600; color: var(--text); background: color-mix(in srgb, var(--canvas) 70%, var(--surface)); padding: 6px 12px; border-radius: 8px; margin: 14px 0 4px; }
+.task { min-height: 38px; border-radius: 6px; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+.task:hover { background: var(--hover); }
+.task-key { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.task-title { font-weight: 500; }
+.task .picker { color: var(--text-2); }
+
+/* Board columns: soft wells, cards lifted. */
+.task-column { background: color-mix(in srgb, var(--canvas) 55%, var(--surface)); border: 0 !important; border-radius: 10px; }
+.task-column h2 { text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--text); }
+.task-column li, .task-card { background: var(--surface); border: 0 !important; border-radius: 8px; box-shadow: 0 0 0 1px var(--border), 0 1px 2px rgb(0 0 0 / 5%); }
+
+/* Home and setup cards */
+.setup-guide { border: 0 !important; box-shadow: 0 0 0 1px var(--border), 0 1px 3px rgb(0 0 0 / 4%); border-radius: 12px; }
+.home-section > h2, .section-label { text-transform: none !important; letter-spacing: 0 !important; font-size: 13px !important; color: var(--text) !important; }
+
+/* Palette: glassy, larger radius */
+#palette > div, #palette .palette-box, #palette form { border-radius: 14px; }
+
+/* Motion */
+button, .task, .nav-row { transition: background-color .12s ease, color .12s ease, box-shadow .12s ease; }
+
+.proto-icon { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
+button.nav-row { gap: 10px; }
+
+#page { font-size: 14px; }
