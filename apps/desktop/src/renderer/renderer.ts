@@ -8,6 +8,7 @@ import { openPageContext } from './ai-page-context.ts';
 import { createCommentsPanel } from './comments/comments-panel.ts';
 import { followConnectionNames } from './connection-names.ts';
 import { followIdentities } from './identities/identity-setup.ts';
+import { createConnectLoads } from './connect-loads.ts';
 import {
   createChatSwitch,
   type ItemTarget,
@@ -141,35 +142,34 @@ function showHostState(state: HostConnectionState): void {
   chat.setConnected(connected);
   mail.setConnected(connected);
   projects.setConnected(connected);
+  if (!connected) connectLoads.disconnected();
   if (connected && !wasConnected) {
     // First connection, or back after a host restart: retry saves, refresh.
     const reconnected = everConnected;
     everConnected = true;
     if (opensHome(!reconnected, mainArea.dataset.view)) homeSwitch.show();
-    const pagesShown = saveAll()
-      // Which pages show depends on the projects there are.
-      .then(() => projects.loadProjects().catch(showError))
-      .then(() => Promise.all([sidebar.refresh(), shortcuts.refresh()]));
-    // Then the tasks: a big task list would hold the page tree back (#706).
-    // Chips and Home say loading until it lands, even if the pages fail (said below).
-    const tasksLoaded = pagesShown
-      .catch(() => undefined)
-      .then(() => chips.loadTasks());
-    void Promise.all([pagesShown, tasksLoaded])
-      .then(() =>
-        reconnected
-          ? Promise.all([
-              catchUp(),
-              tasksView.catchUp(),
-              views.catchUp(),
-              projects.catchUpHome(),
-            ])
-          : undefined,
-      )
-      .then(() => (tasksView.visible ? tasksView.refresh() : undefined))
-      .catch(showError);
+    connectLoads.connected(reconnected);
   }
 }
+
+const connectLoads = createConnectLoads({
+  saveAll,
+  loadProjects: () => projects.loadProjects(),
+  loadPages: () => sidebar.refresh(),
+  loadShortcuts: () => shortcuts.refresh(),
+  loadTasks: () => chips.loadTasks(),
+  catchUp: () =>
+    Promise.all([
+      catchUp(),
+      tasksView.catchUp(),
+      views.catchUp(),
+      projects.catchUpHome(),
+    ]),
+  refreshShown: async () => {
+    if (tasksView.visible) await tasksView.refresh();
+  },
+  showError,
+});
 
 followConnectionNames(api, showError);
 followIdentities(api, showError);

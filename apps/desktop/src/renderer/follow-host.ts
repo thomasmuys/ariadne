@@ -73,3 +73,50 @@ export function openWhenConnected<T>(
     else pending = { value };
   });
 }
+
+/** How long to wait before each new try of a load that failed. */
+const RETRY_DELAYS_MS: readonly number[] = [1000, 3000, 10_000, 30_000];
+
+interface RetryOptions {
+  /** False once the load is no longer wanted (the connection it was for ended). */
+  wanted: () => boolean;
+  /** Hears the error once every try has failed. */
+  onError: (error: unknown) => void;
+  delaysMs?: readonly number[];
+  wait?: (ms: number) => Promise<void>;
+}
+
+/**
+ * Runs `load`, and again after each failure while it is still wanted, a
+ * little later each time. A load made on connect otherwise stays failed until
+ * the next reconnect: the first launch of an update held the app's main
+ * process for half a minute, every call timed out, and the sidebar showed no
+ * projects or pages until a restart. Never rejects: the last error goes to
+ * `onError`, and a load no longer wanted ends quietly.
+ */
+export async function retryWhileWanted(
+  load: () => Promise<unknown>,
+  {
+    wanted,
+    onError,
+    delaysMs = RETRY_DELAYS_MS,
+    wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  }: RetryOptions,
+): Promise<void> {
+  for (let tried = 0; ; tried += 1) {
+    try {
+      await load();
+      return;
+    } catch (error) {
+      if (!wanted()) return;
+      const delay = delaysMs[tried];
+      if (delay === undefined) {
+        onError(error);
+        return;
+      }
+      console.warn('[host] a load failed; trying again', error);
+      await wait(delay);
+      if (!wanted()) return;
+    }
+  }
+}

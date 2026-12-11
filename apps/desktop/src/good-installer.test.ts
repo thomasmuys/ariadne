@@ -38,11 +38,15 @@ function download(version: string, fileName = `Ariadne-Setup-${version}.exe`) {
 }
 
 describe('keepGoodInstaller', () => {
-  it('keeps the installer of the build that proved itself, and only that one', () => {
+  it('keeps the installer of the build that proved itself, and only that one', async () => {
     mkdirSync(goodDir);
     writeFileSync(join(goodDir, 'Ariadne-Setup-0.1.89.exe'), 'old');
     download('0.1.92');
-    const kept = keepGoodInstaller({ pendingDir, goodDir, version: '0.1.92' });
+    const kept = await keepGoodInstaller({
+      pendingDir,
+      goodDir,
+      version: '0.1.92',
+    });
     expect(kept).toBe(join(goodDir, 'Ariadne-Setup-0.1.92.exe'));
     expect(readFileSync(kept!, 'utf8')).toBe('installer 0.1.92');
     expect(readdirSync(goodDir)).toEqual(['Ariadne-Setup-0.1.92.exe']);
@@ -51,20 +55,34 @@ describe('keepGoodInstaller', () => {
     expect(findGoodInstaller(goodDir, '0.1.89')).toBeUndefined();
   });
 
-  it('keeps the older one when the download is another build', () => {
+  it('keeps the older one when the download is another build', async () => {
     mkdirSync(goodDir);
     writeFileSync(join(goodDir, 'Ariadne-Setup-0.1.89.exe'), 'old');
     download('0.1.95');
     expect(
-      keepGoodInstaller({ pendingDir, goodDir, version: '0.1.92' }),
+      await keepGoodInstaller({ pendingDir, goodDir, version: '0.1.92' }),
     ).toBeUndefined();
     expect(readdirSync(goodDir)).toEqual(['Ariadne-Setup-0.1.89.exe']);
     expect(existsSync(pendingDir)).toBe(false);
   });
 
-  it('copes with no download at all', () => {
+  it('copies in the background, leaving the main process free', async () => {
+    download('0.1.92');
+    const keeping = keepGoodInstaller({
+      pendingDir,
+      goodDir,
+      version: '0.1.92',
+    });
+    // Nothing was copied before the call returned: a copy in the call's
+    // own turn holds every window and host answer back until it ends.
+    expect(existsSync(join(goodDir, 'Ariadne-Setup-0.1.92.exe'))).toBe(false);
+    expect(existsSync(pendingDir)).toBe(true);
+    expect(await keeping).toBe(join(goodDir, 'Ariadne-Setup-0.1.92.exe'));
+  });
+
+  it('copes with no download at all', async () => {
     expect(
-      keepGoodInstaller({ pendingDir, goodDir, version: '0.1.92' }),
+      await keepGoodInstaller({ pendingDir, goodDir, version: '0.1.92' }),
     ).toBeUndefined();
   });
 });

@@ -282,10 +282,13 @@ export async function startUpdates(options: {
     trial = new TrialGuard({
       file: trialFile,
       trial: started.trial,
-      onGood: () => {
-        if (pendingDir) keepGoodInstaller({ pendingDir, goodDir, version });
-        ensureGoodInstaller();
-      },
+      // Never blocks the main process: the first window is loading its lists.
+      onGood: () =>
+        void (
+          pendingDir
+            ? keepGoodInstaller({ pendingDir, goodDir, version })
+            : Promise.resolve()
+        ).then(ensureGoodInstaller),
       onBad: options.onBadStart,
       lastProblem: options.hostProblem,
     });

@@ -1,15 +1,21 @@
 import { createHash } from 'node:crypto';
 import {
-  copyFileSync,
   createWriteStream,
   existsSync,
   mkdirSync,
   readdirSync,
-  readFileSync,
   renameSync,
   rmSync,
   type WriteStream,
 } from 'node:fs';
+import {
+  access,
+  copyFile,
+  mkdir,
+  readFile,
+  rename,
+  rm,
+} from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { fetchAsset, readCapped, type Fetch } from './release-assets.ts';
 
@@ -36,34 +42,51 @@ export function findGoodInstaller(
 /**
  * Once an updated build has proven itself: keeps the installer that installed
  * it (electron-updater's download in `pendingDir`) as the good one, drops the
- * older one and removes the download. Returns the kept path, if any.
+ * older one and removes the download. Resolves to the kept path, if any.
+ *
+ * It runs in the main process right as the first window loads its lists, so
+ * every step is asynchronous: copying the installer (about 150 MB, which
+ * Windows Defender scans as it is written) took the main process away for
+ * half a minute, and every host call of that first load timed out at once.
  */
-export function keepGoodInstaller(options: {
+export async function keepGoodInstaller(options: {
   pendingDir: string;
   goodDir: string;
   version: string;
-}): string | undefined {
+}): Promise<string | undefined> {
   const { pendingDir, goodDir, version } = options;
   const name = installerName(version);
   let kept: string | undefined;
   try {
     const info = JSON.parse(
-      readFileSync(join(pendingDir, 'update-info.json'), 'utf8'),
+      await readFile(join(pendingDir, 'update-info.json'), 'utf8'),
     ) as { fileName?: unknown };
     // The download must be this build's installer, not a newer one.
-    if (info.fileName === name && existsSync(join(pendingDir, name))) {
-      mkdirSync(goodDir, { recursive: true });
+    if (info.fileName === name && (await exists(join(pendingDir, name)))) {
+      await mkdir(goodDir, { recursive: true });
       const partial = join(goodDir, `${name}.partial`);
-      copyFileSync(join(pendingDir, name), partial);
-      renameSync(partial, join(goodDir, name));
+      await copyFile(join(pendingDir, name), partial);
+      await rename(partial, join(goodDir, name));
       kept = join(goodDir, name);
     }
   } catch (error) {
     console.warn('[updates] could not keep the installer', error);
   }
   if (kept) dropOthers(goodDir, name);
-  rmSync(pendingDir, { recursive: true, force: true });
+  await rm(pendingDir, { recursive: true, force: true }).catch(
+    (error: unknown) =>
+      console.warn('[updates] could not remove the download', error),
+  );
   return kept;
+}
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Removes every file in `dir` except `keep`. */
