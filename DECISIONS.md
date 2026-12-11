@@ -227,6 +227,8 @@ Like T3 Code, the host owns each run, so it keeps going when windows close; ever
 
 ## 2026-12-09: Windows is built on merges only, not on pull requests
 
+_Update 2026-12-11: the repository has been public since 2026-12-10, so standard runners cost nothing and the minutes budget below no longer applies. The split stays because Windows runs are long and share the concurrency limit._
+
 GitHub Actions minutes are a monthly budget (GitHub Pro: 3,000 minutes, Windows minutes counted double), and checking and building on Windows for every pull request push used about a month's worth in a day. Pull requests now run the Linux check only, and the threads run the full suite locally before pushing. The Windows installer is built and released on merges to `main` (Thomas's choice; he tests new builds himself), skipping docs-only merges, and merges that land during a build share the next one. A run can also be started by hand from Actions, which a PR that changes packaging or the updater does on its branch. Windows-only breakage now shows up after merge. If the budget still runs short, building nightly instead is the next step.
 
 ## 2026-12-09: Themes come from the OS colour scheme, set by the main process

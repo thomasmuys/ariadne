@@ -1,7 +1,7 @@
 name: Check
-# Actions minutes are a monthly budget (GitHub Pro, 3,000 minutes; Windows
-# minutes count double). Pull requests run on Linux only; Windows is covered
-# by the installer build on merges to main (windows-build.yml).
+# Standard runners are free for this public repository, but runs take time
+# and share a concurrency limit. Pull requests run on Linux only; Windows is
+# covered by the installer build on merges to main (windows-build.yml).
 on:
   pull_request:
   workflow_dispatch:
