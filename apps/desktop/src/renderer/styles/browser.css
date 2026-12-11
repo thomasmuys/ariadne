@@ -59,7 +59,11 @@ main[data-view='browser'] > #empty {
   width: calc(var(--control-height) + var(--space-2));
 }
 
+/* The letter gets the whole square: a title's side padding would leave it
+   10 px, too narrow for a wide letter like M, which then showed as "M…". */
 .browser-tab.pinned button.browser-tab-title {
+  padding: 0;
+  text-overflow: clip;
   text-align: center;
 }
 
