@@ -88,7 +88,7 @@ function setup(saved: SavedPrompt[]) {
     projects: () => projects,
     selectedProject: () => GAME,
     editProjects: vi.fn(),
-    openQueueSettings: vi.fn(),
+    openSettings: vi.fn(),
     onNotice: (text) => notices.push(text),
     onError: (error) => {
       throw error;

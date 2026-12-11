@@ -8,6 +8,7 @@ import type { ConversationStar } from './parts/conversation-head.ts';
 import { createChatLayout } from './parts/layout.ts';
 import { createConversationPane } from './parts/pane.ts';
 import type { LinkTarget } from './state/markdown.ts';
+import type { ProjectOf } from './parts/connection-note.ts';
 
 export interface ConversationsViewOptions {
   root: HTMLElement;
@@ -27,6 +28,8 @@ export interface ConversationsViewOptions {
   onShown?(id: string | undefined): void;
   /** Runs as the view comes on screen. */
   onOpen?(): void;
+  /** The chosen project: replies sign in as its identity. */
+  project?: ProjectOf;
   onError(error: unknown): void;
 }
 
@@ -62,6 +65,7 @@ export function createConversationsView({
   star,
   onShown = () => {},
   onOpen,
+  project,
   onError,
   openArtifacts,
   openConnection,
@@ -77,6 +81,7 @@ export function createConversationsView({
     visible: () => visible,
     renderList: (list, openId) => layout.listPane.render(list, openId),
     onRender: (id) => shown.report(id),
+    project,
     onError,
   });
   const layout = createChatLayout(root, {

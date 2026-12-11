@@ -1,0 +1,46 @@
+/* Settings › Identities, and where a project or run shows its identity. */
+
+.identity-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.identity {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.identity-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.identity-head .identity-name {
+  flex: 1 1 12rem;
+  min-width: 0;
+  font-weight: 600;
+}
+
+/* One connection picker per tool, side by side while they fit. */
+.identity-connections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--space-2);
+}
+
+.identity-status:empty {
+  display: none;
+}
+
+/* "Works as Work" in a project's or run's header: a link to the setting. */
+.identity-chip {
+  align-self: flex-start;
+  font-size: var(--text-sm);
+}

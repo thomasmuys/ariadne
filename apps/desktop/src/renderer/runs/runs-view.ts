@@ -36,8 +36,11 @@ export interface RunsViewOptions {
   selectedProject: () => string | undefined;
   /** Opens the projects list, to link a folder. */
   editProjects: () => void;
-  /** Opens Settings > Agents, where the queue's limit is set. */
-  openQueueSettings: () => void;
+  /**
+   * Opens a section of Settings, such as `agents` where the queue's limit
+   * is set, or a connection's row.
+   */
+  openSettings: (target: string) => void;
   /** Opens a run's task in the task view. */
   openTask?: (id: string) => void;
   /** A task's key and title, if the window knows the task. */
@@ -204,12 +207,13 @@ function createPanes(
     openTask: options.openTask,
     taskOf: options.taskOf,
     openUrl: options.openUrl,
+    openSettings: options.openSettings,
     listChanged: runList.render,
   });
   const form = createNewRunForm({
     context,
     editProjects: options.editProjects,
-    openQueueSettings: options.openQueueSettings,
+    openSettings: options.openSettings,
     started,
   });
   const schedulesPane = createSchedulesPane({

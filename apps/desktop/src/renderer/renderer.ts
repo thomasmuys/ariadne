@@ -8,6 +8,7 @@ import type { AriadneBridge } from '../ipc.ts';
 import { openPageContext } from './ai-page-context.ts';
 import { createCommentsPanel } from './comments-panel.ts';
 import { followConnectionNames } from './connection-names.ts';
+import { followIdentities } from './identities/identity-setup.ts';
 import { createChatSwitch } from './conversations/chat-switch.ts';
 import { createDailyNotes } from './daily-notes.ts';
 import { closeMenusOnLeave, createEditorTools } from './editor-tools.ts';
@@ -159,6 +160,7 @@ function showHostState(state: HostConnectionState): void {
 }
 
 followConnectionNames(api, showError);
+followIdentities(api, showError);
 
 // ── Changes made elsewhere ─────────────────────────────────────────────────
 
@@ -537,7 +539,7 @@ const agentRuns = createAgentRuns({
   shell,
   views,
   editProjects: () => projects.showProjects(),
-  openQueueSettings: () => openSettings('agents'),
+  openSettings,
   openTask: (id) => showTasks(id),
   improve: () => improve.open(),
   saveTasks: () => tasksView.saveNow(),

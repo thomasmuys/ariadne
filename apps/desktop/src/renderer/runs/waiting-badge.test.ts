@@ -29,6 +29,7 @@ function makeRun(id: string, second: number, ask?: string): AgentRun {
     model: null,
     harness: 'claude',
     connection: 'claude',
+    identity: null,
     permissionMode: 'ask',
     status: ask ? 'waiting' : 'running',
     sessionId: null,

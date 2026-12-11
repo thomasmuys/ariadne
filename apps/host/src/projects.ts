@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { stat } from 'node:fs/promises';
 import { isAbsolute, resolve, sep } from 'node:path';
 import type { WorkspaceDb } from './db/index.ts';
+import { identities } from './db/identities-schema.ts';
 import { projectFolders, projects } from './db/schema.ts';
 import type { PageStore } from './pages.ts';
 import { RpcError } from './rpc.ts';
@@ -36,6 +37,8 @@ export interface ProjectFields {
   color?: LabelColor | null | undefined;
   pinned?: boolean | undefined;
   ai?: AiChoice | null | undefined;
+  /** An identity's id; null for the default one. */
+  identityId?: string | null | undefined;
 }
 
 const now = () => new Date().toISOString();
@@ -203,6 +206,7 @@ export class ProjectStore {
         position: (last?.value ?? -1) + 1,
         aiProvider: null,
         aiModel: null,
+        identityId: null,
         createdAt: now(),
         updatedAt: now(),
       };
@@ -231,6 +235,7 @@ export class ProjectStore {
    */
   update(id: string, fields: ProjectFields, origin?: unknown): Project {
     const before = this.#require(id);
+    if (fields.identityId != null) this.#requireIdentity(fields.identityId);
     const set = changedFields(before, fields);
     if (Object.keys(set).length === 0) return this.#toProject(before);
     const [row] = this.#db
@@ -394,6 +399,28 @@ export class ProjectStore {
     return id;
   }
 
+  /**
+   * Moves the projects that work as identity `id` to the default identity,
+   * once it is deleted.
+   */
+  clearIdentity(id: string, origin?: unknown): void {
+    const moved = this.#db
+      .update(projects)
+      .set({ identityId: null })
+      .where(eq(projects.identityId, id))
+      .run().changes;
+    if (moved > 0) this.#emit(origin);
+  }
+
+  #requireIdentity(id: string): void {
+    const found = this.#db
+      .select({ id: identities.id })
+      .from(identities)
+      .where(eq(identities.id, id))
+      .get();
+    if (!found) throw new ProjectError('That identity was deleted');
+  }
+
   /** Throws unless project `id` exists; null always does. */
   requireOrNull(id: string | null, tx: Tx = this.#db): void {
     if (id !== null) this.#require(id, tx);
@@ -410,6 +437,7 @@ export class ProjectStore {
       position: row.position,
       folders: paths.map((path) => ({ path, missing: this.#missing(path) })),
       ai: aiChoiceOf(row),
+      identityId: row.identityId,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     };
@@ -483,6 +511,11 @@ function changedFields(
     set.color = fields.color;
   if (fields.pinned !== undefined && fields.pinned !== before.pinned)
     set.pinned = fields.pinned;
+  if (
+    fields.identityId !== undefined &&
+    fields.identityId !== before.identityId
+  )
+    set.identityId = fields.identityId;
   return { ...set, ...changedAi(before, fields.ai) };
 }
 

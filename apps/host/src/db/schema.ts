@@ -31,6 +31,8 @@ export const projects = sqliteTable('projects', {
   /** The AI panel's and chat's starting provider and model; null for none. */
   aiProvider: text('ai_provider'),
   aiModel: text('ai_model'),
+  /** Its identity (`identities`); null for the default one. */
+  identityId: text('identity_id'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
@@ -486,6 +488,9 @@ export const agentRuns = sqliteTable(
       .default('claude'),
     /** An added connection it runs on (`ai_connections`); null: the harness's. */
     connection: text('connection'),
+    /** The identity it works as, and its name then; null until it starts. */
+    identityId: text('identity_id'),
+    identityName: text('identity_name'),
     model: text('model'),
     permissionMode: text('permission_mode', {
       enum: ['ask', 'acceptEdits', 'plan'],

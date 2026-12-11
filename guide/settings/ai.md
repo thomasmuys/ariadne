@@ -65,9 +65,9 @@ You can sign in to Claude Code, Codex or Gemini CLI with more than one account, 
 
 ![A second Claude Code connection, signed in to a work account](/shots/ai-connections.png)
 
-The connection then shows under its name in the **Agent** menu of a [new run](/use/agent-runs#agents-you-can-use) and in the assistant's [Model](/use/assistant#models) menu. A run stays on the connection it started on, replies too. Your first sign-in of each tool works as before.
+To use it, pick it in an [identity](#identities) and set a project to work as that identity. Runs and assistant replies in that project then sign in with it. Your first sign-in of each tool works as before.
 
-**Remove connection** (press it twice) removes one you added. For a folder Ariadne made, it signs the tool out there first and deletes the folder; a folder you gave stays as it is. It waits while a run is working on that connection. Antigravity CLI keeps one Google sign-in per computer, and Copilot CLI one GitHub sign-in, so neither has a second connection; use Gemini CLI for a second Google account. Ariadne never stores your sign-in: each tool keeps it in its folder, and backups leave it out.
+**Remove connection** (press it twice) removes one you added. For a folder Ariadne made, it signs the tool out there first and deletes the folder; a folder you gave stays as it is. It waits while a run is working on that connection, and while an identity picks it. Antigravity CLI keeps one Google sign-in per computer, and Copilot CLI one GitHub sign-in, so neither has a second connection; use Gemini CLI for a second Google account. Ariadne never stores your sign-in: each tool keeps it in its folder, and backups leave it out.
 
 **Default model** sets what [Mail](/use/mail), and [projects](/start/projects#choose-a-project-s-ai-model) without a model of their own, use:
 
@@ -75,6 +75,20 @@ The connection then shows under its name in the **Agent** menu of a [new run](/u
 - **Model**: which of its models.
 
 If an older version of Ariadne had saved API keys, it deletes them when it updates and says so here once.
+
+## Identities
+
+An identity is who Ariadne works as: one connection of Claude Code, Codex and Gemini CLI each, such as your personal accounts for your own projects and your [work accounts](#more-than-one-account-of-a-tool) for a work project. Ariadne starts with one identity, **Personal**, on each tool's own sign-in, so nothing changes until you add another.
+
+1. In **Settings › Identities**, type a name under **New identity**, such as "Work", and choose **Add identity**.
+2. Under its name, pick the connection it signs in with for **Claude Code**, **Codex** and **Gemini CLI**. Antigravity CLI, Copilot CLI and the local model server have one sign-in per computer, so every identity shares them.
+3. In the project's settings, pick it under **Identity**; see [Projects](/start/projects#choose-who-a-project-works-as).
+
+![Settings › Identities, with Personal and Work](/shots/identities.png)
+
+Agent runs and assistant replies in a project use its identity's connections. [Mail](/use/mail), the daily note and anything outside a project use the **Default** identity. **Make default** picks another one; type in a name and press Enter or click away to rename it.
+
+**Delete** (press it twice) removes an identity. If projects work as it, the second press names them, and they move to the default identity. Ariadne won't delete the default identity, or one a run is working as. A connection an identity picks can't be removed in **Connections** until you pick another one here.
 
 ## Agents
 

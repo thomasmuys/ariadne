@@ -1,11 +1,16 @@
+import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { AddedConnection } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import type { SpawnCodex } from '../codex/codex.ts';
 import { fakeCodex } from './codex-stand-in.ts';
+import { IdentityStore } from '../identities/store.ts';
 import {
+  assistant,
   create,
+  database,
   fakeClaude,
   projectId,
+  projects,
   settled,
   useRunsFixture,
 } from './runs-test-setup.ts';
@@ -29,18 +34,44 @@ function connections(...list: AddedConnection[]) {
   };
 }
 
+/**
+ * Makes a Work identity on `connections` and sets the project to it.
+ * Answers how to change it later.
+ */
+function workAs(
+  finder: ReturnType<typeof connections>,
+  picks: { claude?: string; codex?: string } = {},
+) {
+  const identities = new IdentityStore({
+    db: database.db,
+    connections: finder,
+  });
+  const setup = identities.add('Work', {
+    claude: (picks.claude ?? 'claude') as 'claude',
+    codex: (picks.codex ?? 'codex') as 'codex',
+    gemini: 'gemini',
+  });
+  const work = setup.identities.find((one) => one.name === 'Work')!;
+  projects.update(projectId, { identityId: work.id });
+  return { identities, work };
+}
+
 describe('runs on a connection', () => {
-  it('starts Claude Code with the connection’s sign-in folder, and replies keep it', async () => {
+  it('starts Claude Code with the project identity’s connection, and replies keep it', async () => {
     const claude = fakeClaude(() => []);
-    const runs = create(claude, { connections: connections(WORK) });
+    const kept = connections(WORK);
+    const { identities, work } = workAs(kept, { claude: WORK.id });
+    const runs = create(claude, { connections: kept });
     const run = await runs.start({
       projectId,
       prompt: 'Fix the jump',
       harness: 'claude',
-      connection: WORK.id,
       permissionMode: 'acceptEdits',
     });
     expect(run.connection).toBe(WORK.id);
+    expect(run.identity).toEqual({ id: work.id, name: 'Work' });
+    // Edits apply to the next run, not to this one's replies.
+    identities.update(work.id, { name: 'Office' });
     await settled(runs, run.id);
     await runs.reply(run.id, 'Now the landing');
     await settled(runs, run.id);
@@ -56,9 +87,10 @@ describe('runs on a connection', () => {
       );
     }
     expect(claude.calls[1]?.resume).toBe('session-1');
+    expect(runs.get(run.id).identity?.name).toBe('Work');
   });
 
-  it('leaves a run on the harness’s own connection as it was', async () => {
+  it('runs a project without an identity as the default one, on each tool’s own connection', async () => {
     const claude = fakeClaude(() => []);
     const runs = create(claude, { connections: connections(WORK) });
     const run = await runs.start({
@@ -68,6 +100,7 @@ describe('runs on a connection', () => {
       permissionMode: 'acceptEdits',
     });
     expect(run.connection).toBe('claude');
+    expect(run.identity?.name).toBe('Personal');
     await settled(runs, run.id);
     expect(claude.calls[0]?.env).not.toHaveProperty('CLAUDE_CONFIG_DIR');
     expect(claude.calls[0]?.env?.['PATH']).toBe('/bin');
@@ -80,63 +113,84 @@ describe('runs on a connection', () => {
       envs.push(options.env);
       return codex.spawn(path, options);
     };
+    const kept = connections({
+      id: 'codex-9f8e7d6c',
+      harness: 'codex',
+      name: 'Work',
+      folder: '/home/ada/.codex-work',
+      own: false,
+    });
+    workAs(kept, { codex: 'codex-9f8e7d6c' });
     const runs = create(
       fakeClaude(() => []),
       {
         codex: { path: () => Promise.resolve('/found/codex'), spawn },
-        connections: connections({
-          id: 'codex-9f8e7d6c',
-          harness: 'codex',
-          name: 'Work',
-          folder: '/home/ada/.codex-work',
-          own: false,
-        }),
+        connections: kept,
       },
     );
     const run = await runs.start({
       projectId,
       prompt: 'Fix the jump',
       harness: 'codex',
-      connection: 'codex-9f8e7d6c',
       permissionMode: 'acceptEdits',
     });
     await settled(runs, run.id);
     expect(envs[0]?.['CODEX_HOME']).toBe('/home/ada/.codex-work');
   });
 
-  it('refuses another agent’s connection and one that was removed', async () => {
-    const runs = create(
-      fakeClaude(() => []),
-      {
-        connections: connections(WORK),
-      },
-    );
-    const start = (harness: 'claude' | 'codex', connection: string) =>
-      runs.start({
-        projectId,
-        prompt: 'Fix the jump',
-        harness,
-        connection: connection as typeof WORK.id,
-        permissionMode: 'acceptEdits',
-      });
-    await expect(start('codex', WORK.id)).rejects.toThrow(
-      'That connection is not for this agent',
-    );
-    await expect(start('claude', 'claude-ffffffff')).rejects.toThrow(
-      'That connection was removed',
-    );
-    expect(runs.list()).toEqual([]);
-  });
-
-  it('fails a reply once its connection is removed, never falling back', async () => {
+  it('fails a run whose identity’s connection was removed, never falling back', async () => {
     const claude = fakeClaude(() => []);
     const kept = connections(WORK);
+    workAs(kept, { claude: WORK.id });
+    kept.remove(WORK.id);
     const runs = create(claude, { connections: kept });
     const run = await runs.start({
       projectId,
       prompt: 'Fix the jump',
       harness: 'claude',
-      connection: WORK.id,
+      permissionMode: 'acceptEdits',
+    });
+    const ended = await settled(runs, run.id);
+    expect(ended.status).toBe('failed');
+    expect(ended.error).toContain('was removed');
+    expect(claude.calls).toEqual([]);
+  });
+
+  it('names the identity when its connection is signed out', async () => {
+    const claude = fakeClaude(
+      function* () {
+        yield {
+          ...assistant({ type: 'text', text: 'Not logged in' }),
+          error: 'authentication_failed',
+        } as SDKMessage;
+      },
+      { isError: true },
+    );
+    const kept = connections(WORK);
+    workAs(kept, { claude: WORK.id });
+    const runs = create(claude, { connections: kept });
+    const run = await runs.start({
+      projectId,
+      prompt: 'Fix the jump',
+      harness: 'claude',
+      permissionMode: 'acceptEdits',
+    });
+    const ended = await settled(runs, run.id);
+    expect(ended.status).toBe('failed');
+    expect(ended.error).toBe(
+      'Work is not signed in to Claude Code on this connection. Choose Sign in… to sign it in from Settings, then reply to try again.',
+    );
+  });
+
+  it('fails a reply once its connection is removed, never falling back', async () => {
+    const claude = fakeClaude(() => []);
+    const kept = connections(WORK);
+    workAs(kept, { claude: WORK.id });
+    const runs = create(claude, { connections: kept });
+    const run = await runs.start({
+      projectId,
+      prompt: 'Fix the jump',
+      harness: 'claude',
       permissionMode: 'acceptEdits',
     });
     await settled(runs, run.id);
@@ -144,7 +198,9 @@ describe('runs on a connection', () => {
     await runs.reply(run.id, 'Now the landing');
     const ended = await settled(runs, run.id);
     expect(ended.status).toBe('failed');
-    expect(ended.error).toContain('The connection this run used was removed');
+    expect(ended.error).toContain(
+      'The connection this run signs in with was removed',
+    );
     expect(claude.calls).toHaveLength(1);
   });
 });

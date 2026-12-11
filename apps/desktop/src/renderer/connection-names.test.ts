@@ -12,7 +12,6 @@ import {
   nameOf,
   onConnectionNames,
   renameConnection,
-  runConnectionChoices,
   useConnectionNames,
 } from './connection-names.ts';
 
@@ -98,7 +97,7 @@ describe('connection names', () => {
     expect(nameOf('codex')).toBe('Plus 2');
   });
 
-  it('lists added connections after each agent’s own, and names a removed one by its tool', () => {
+  it('names added connections, and a removed one by its tool', () => {
     useConnectionNames({ codex: 'Plus' }, [
       {
         id: 'claude-0a1b2c3d',
@@ -107,14 +106,6 @@ describe('connection names', () => {
         folder: '/w',
         own: true,
       },
-    ]);
-    expect(runConnectionChoices()).toEqual([
-      { value: 'claude', text: 'Claude Code' },
-      { value: 'claude-0a1b2c3d', text: 'Work' },
-      { value: 'codex', text: 'Plus' },
-      { value: 'gemini', text: 'Gemini CLI' },
-      { value: 'antigravity', text: 'Antigravity CLI' },
-      { value: 'copilot', text: 'Copilot CLI' },
     ]);
     expect(nameOf('claude-0a1b2c3d')).toBe('Work');
     expect(nameOf('codex-ffffffff')).toBe('Codex (removed)');

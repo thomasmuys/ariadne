@@ -1,16 +1,12 @@
 import {
-  PROVIDERS,
-  type AddedConnection,
+  onIdentity,
+  OWN_CONNECTIONS,
   type AssistantChoice,
   type ConnectionId,
   type RunModel,
 } from '@ariadne/contracts';
-import {
-  addedConnections,
-  modelVia,
-  nameOf,
-  onConnectionNames,
-} from '../../connection-names.ts';
+import { modelVia, nameOf, onConnectionNames } from '../../connection-names.ts';
+import { connectionIn, onIdentities } from '../../identities/identity-setup.ts';
 import { el } from '../../dom.ts';
 import type { PickerChoice } from '../../picker/choices.ts';
 import { createPicker, type Picker } from '../../picker/picker.ts';
@@ -20,7 +16,11 @@ import {
   assistantChoiceFrom,
   assistantValue,
 } from '../state/assistant-choice.ts';
-import { createConnectionNote, markConnections } from './connection-note.ts';
+import {
+  createConnectionNote,
+  markConnections,
+  type ProjectOf,
+} from './connection-note.ts';
 
 export interface Composer {
   readonly element: HTMLElement;
@@ -36,6 +36,8 @@ export interface Composer {
   setLocalModels(models: readonly string[]): void;
   /** The models Codex lists, offered after its own default. */
   setCodexModels(models: readonly RunModel[]): void;
+  /** Names each tool again, after the project or its identity changed. */
+  rename(): void;
 }
 
 /** Claude Code's own choice of model, when the user picks none. */
@@ -44,25 +46,8 @@ const DEFAULT_MODEL = 'Default model';
 /** Composers made so far, for ids that differ. */
 let composers = 0;
 
-/**
- * Where the user asks. Enter sends and Shift+Enter starts a new line. What
- * is typed is only cleared once the host has the question, and only if it
- * was not changed meanwhile.
- */
-export function createComposer({
-  send,
-  stop,
-  label,
-  openConnection,
-}: {
-  /** Sends `text` for `ai` to answer; resolves true once the host has it. */
-  send(text: string, ai: AssistantChoice | undefined): Promise<boolean>;
-  stop(): void;
-  /** What the box is for, such as "Ask about your workspace". */
-  label: string;
-  /** Shows connection `id`'s row in Settings. */
-  openConnection(id: ConnectionId): void;
-}): Composer {
+/** The box, the Send button and the model picker, unwired. */
+function composerControls(label: string) {
   const input = el('textarea', {
     className: 'chat-input',
     rows: 3,
@@ -77,6 +62,32 @@ export function createComposer({
   const modelSelect = createPicker({ className: 'field chat-model' });
   // The Assistant view and the side panel each have one.
   modelSelect.id = `chat-model-${++composers}`;
+  return { input, button, modelSelect };
+}
+
+/**
+ * Where the user asks. Enter sends and Shift+Enter starts a new line. What
+ * is typed is only cleared once the host has the question, and only if it
+ * was not changed meanwhile.
+ */
+export function createComposer({
+  send,
+  stop,
+  label,
+  openConnection,
+  project = () => undefined,
+}: {
+  /** Sends `text` for `ai` to answer; resolves true once the host has it. */
+  send(text: string, ai: AssistantChoice | undefined): Promise<boolean>;
+  stop(): void;
+  /** What the box is for, such as "Ask about your workspace". */
+  label: string;
+  /** Shows connection `id`'s row in Settings. */
+  openConnection(id: ConnectionId): void;
+  /** The chosen project, whose identity's connections answer. */
+  project?: ProjectOf | undefined;
+}): Composer {
+  const { input, button, modelSelect } = composerControls(label);
   let models: OfferedModels = { local: [], codex: [] };
   /**
    * A refill held back while the user is in the picker: rebuilding the
@@ -91,7 +102,7 @@ export function createComposer({
     }
     const picked =
       choice === 'keep' ? assistantChoiceFrom(modelSelect.value) : choice;
-    fillAssistantChoices(modelSelect, picked, models);
+    fillAssistantChoices(modelSelect, picked, models, project);
     note.show();
   };
   // What the user picks meanwhile wins over a held choice.
@@ -103,10 +114,11 @@ export function createComposer({
     held = undefined;
     if (refill) fill(refill.choice);
   });
-  const note = createConnectionNote(modelSelect, openConnection, fill);
+  const note = createConnectionNote(modelSelect, openConnection, fill, project);
   fill(undefined);
   // A renamed connection shows its new name; what is picked stays.
   onConnectionNames(() => fill('keep'));
+  onIdentities(() => fill('keep'));
   const element = el(
     'form',
     { className: 'chat-ask' },
@@ -184,6 +196,7 @@ export function createComposer({
       models = { ...models, codex };
       fill('keep');
     },
+    rename: () => fill('keep'),
   };
 }
 
@@ -205,47 +218,61 @@ function sameList<T>(
 }
 
 /**
- * Fills the model picker with every connection's models, under its name:
- * Claude on the user's own sign-in first, with Claude Code's own default,
- * then Codex on their ChatGPT sign-in, with Codex's own default, then
- * Gemini CLI on their Google sign-in and Copilot CLI on their GitHub
- * Copilot sign-in, each with its own default, then the local server's
- * models, and picks `choice`. Only the model asked
- * for now shows under its own name when a list lacks it.
+ * Fills the model picker with every tool's models, each under the name of
+ * the connection the identity of `project` picks for it: Claude on the
+ * user's own sign-in first, with Claude Code's own default, then Codex on
+ * their ChatGPT sign-in, with Codex's own default, then Gemini CLI on
+ * their Google sign-in and Copilot CLI on their GitHub Copilot sign-in,
+ * each with its own default, then the local server's models, and picks
+ * `choice`. Only the model asked for now shows under its own name when a
+ * list lacks it.
  */
 function fillAssistantChoices(
   picker: Picker,
   choice: AssistantChoice | undefined,
   models: OfferedModels,
+  project: ProjectOf,
 ): void {
-  const asked =
-    choice?.provider === 'claude' || choice?.provider === 'local'
-      ? choice
+  // The identity picks the connection, so a choice names only its tool.
+  const asked = choice && onIdentity(choice, { connections: OWN_CONNECTIONS });
+  const named = (provider: Exclude<AssistantChoice['provider'], 'local'>) =>
+    connectionIn(project(), provider);
+  const claudeModels =
+    asked?.provider === 'claude' || asked?.provider === 'local'
+      ? asked
       : undefined;
   const others = modelChoices(
-    asked?.model ? { provider: asked.provider, model: asked.model } : null,
+    claudeModels?.model
+      ? { provider: claudeModels.provider, model: claudeModels.model }
+      : null,
     models.local,
   );
-  const claude = others.filter((c) => c.value.startsWith('claude:'));
+  const claude = others
+    .filter((c) => c.value.startsWith('claude:'))
+    .map((c) => ({
+      ...c,
+      group: nameOf(named('claude')),
+      shown: modelVia(c.text, named('claude')),
+    }));
   const local = others.filter((c) => !c.value.startsWith('claude:'));
   picker.setChoices(
-    markConnections([
-      {
-        value: '',
-        text: DEFAULT_MODEL,
-        group: nameOf('claude'),
-        shown: modelVia(DEFAULT_MODEL, 'claude'),
-      },
-      ...claude,
-      ...codexChoices(choice, models.codex),
-      ...acpChoices(choice),
-      ...addedConnections().flatMap((connection) =>
-        addedChoices(connection, models.codex),
-      ),
-      ...local,
-    ]),
+    markConnections(
+      [
+        {
+          value: '',
+          text: DEFAULT_MODEL,
+          group: nameOf(named('claude')),
+          shown: modelVia(DEFAULT_MODEL, named('claude')),
+        },
+        ...claude,
+        ...codexChoices(asked, models.codex, named('codex')),
+        ...acpChoices(asked, named),
+        ...local,
+      ],
+      project,
+    ),
   );
-  picker.value = assistantValue(choice);
+  picker.value = assistantValue(asked);
 }
 
 /**
@@ -254,7 +281,10 @@ function fillAssistantChoices(
  * conversation that already uses it, until its own tools are known to stay
  * off on the real program (see the host's acp-agents).
  */
-function acpChoices(choice: AssistantChoice | undefined): PickerChoice[] {
+function acpChoices(
+  choice: AssistantChoice | undefined,
+  named: (provider: 'gemini' | 'copilot' | 'antigravity') => ConnectionId,
+): PickerChoice[] {
   const providers: ('gemini' | 'copilot' | 'antigravity')[] =
     choice?.provider === 'antigravity'
       ? ['gemini', 'copilot', 'antigravity']
@@ -262,8 +292,8 @@ function acpChoices(choice: AssistantChoice | undefined): PickerChoice[] {
   return providers.map((provider) => ({
     value: assistantValue({ provider }),
     text: DEFAULT_MODEL,
-    group: nameOf(provider),
-    shown: modelVia(DEFAULT_MODEL, provider),
+    group: nameOf(named(provider)),
+    shown: modelVia(DEFAULT_MODEL, named(provider)),
   }));
 }
 
@@ -271,6 +301,7 @@ function acpChoices(choice: AssistantChoice | undefined): PickerChoice[] {
 function codexChoices(
   choice: AssistantChoice | undefined,
   models: readonly RunModel[],
+  connection: ConnectionId,
 ): PickerChoice[] {
   const listed = [...models];
   if (
@@ -285,31 +316,7 @@ function codexChoices(
       ...(m.id ? { model: m.id } : {}),
     }),
     text: m.label,
-    group: nameOf('codex'),
-    shown: modelVia(m.label, 'codex'),
-  }));
-}
-
-/**
- * A connection the user added (another sign-in of the same tool): its
- * tool's own default, then the models it offers there.
- */
-function addedChoices(
-  connection: AddedConnection,
-  codexModels: readonly RunModel[],
-): PickerChoice[] {
-  const { id, harness } = connection;
-  const listed: readonly { id: string; label: string }[] =
-    harness === 'claude'
-      ? (PROVIDERS.find((provider) => provider.id === 'claude')?.models ?? [])
-      : harness === 'codex'
-        ? codexModels
-        : [];
-  return [{ id: undefined, label: DEFAULT_MODEL }, ...listed].map((m) => ({
-    // As `assistantValue` writes a choice on an added connection.
-    value: `${id}:${m.id ?? ''}`,
-    text: m.label,
-    group: nameOf(id),
-    shown: modelVia(m.label, id),
+    group: nameOf(connection),
+    shown: modelVia(m.label, connection),
   }));
 }

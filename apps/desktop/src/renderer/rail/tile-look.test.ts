@@ -16,6 +16,7 @@ const project = (name: string, fields: Partial<Project> = {}): Project => ({
   position: 0,
   folders: [],
   ai: null,
+  identityId: null,
   createdAt: '2026-12-10T00:00:00.000Z',
   updatedAt: '2026-12-10T00:00:00.000Z',
   ...fields,

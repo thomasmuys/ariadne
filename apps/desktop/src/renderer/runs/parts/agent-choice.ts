@@ -1,17 +1,13 @@
 import {
-  connectionHarness,
   isAddedConnection,
   RUN_HARNESSES,
   RunHarness,
-  type AddedConnectionId,
+  type Project,
   type RunModel,
 } from '@ariadne/contracts';
 import type { RunsContext } from './context.ts';
-import {
-  agentChoices,
-  onConnectionNames,
-  runConnectionChoices,
-} from '../../connection-names.ts';
+import { nameOf, onConnectionNames } from '../../connection-names.ts';
+import { connectionIn, onIdentities } from '../../identities/identity-setup.ts';
 import { el } from '../../dom.ts';
 import { createPicker, type Picker } from '../../picker/picker.ts';
 
@@ -22,11 +18,6 @@ export interface AgentChoice {
   /** How the chosen agent signs in, and how it differs from the others. */
   readonly hint: HTMLElement;
   readonly harness: RunHarness;
-  /**
-   * The connection the user added that the run uses; undefined for the
-   * agent's own (and always, without `connections`).
-   */
-  readonly connection: AddedConnectionId | undefined;
   /** The model picked; undefined for the agent's own default. */
   readonly model: string | undefined;
   /** Chooses an agent and model, as a schedule being edited has them. */
@@ -35,33 +26,35 @@ export interface AgentChoice {
   onChange(listener: (name: string) => void): void;
   /** Loads the chosen agent's models. */
   load(): void;
+  /** Names the agents again, after the project changed. */
+  rename(): void;
   /** Drops answers on their way. */
   cancel(): void;
 }
 
 /**
- * The choice of agent (harness) and model for a new run. With
- * `connections`, the agent list also offers the connections the user added
- * (another sign-in of the same agent).
+ * The choice of agent (harness) and model for a new run. Each agent is
+ * named by the connection it signs in with: the one the identity of
+ * `project` picks (the default identity's when it gives none).
  */
 export function createAgentChoice(
   context: RunsContext,
-  { connections = false }: { connections?: boolean } = {},
+  { project = () => undefined }: { project?: () => Project | undefined } = {},
 ): AgentChoice {
   const harnessSelect = createPicker({ className: 'field new-run-harness' });
+  const connection = () => connectionIn(project(), harness());
   // Each agent by its connection's name; what is picked stays.
-  const nameAgents = () =>
+  const nameAgents = () => {
     harnessSelect.setChoices(
-      connections ? runConnectionChoices() : agentChoices(),
+      RunHarness.options.map((value) => ({
+        value,
+        text: nameOf(connectionIn(project(), value)),
+      })),
     );
-  nameAgents();
-  // A removed connection leaves the list: what the picker falls back to
-  // counts as a new pick, with its own models and hint.
-  onConnectionNames(() => {
-    const before = harnessSelect.value;
-    nameAgents();
-    if (harnessSelect.value !== before) agentPicked();
-  });
+    showHint();
+  };
+  onConnectionNames(nameAgents);
+  onIdentities(nameAgents);
   const modelSelect = createPicker({ className: 'field new-run-model' });
   const hint = el('p', { className: 'hint new-run-agent-hint' });
   /** Each agent's models, once it listed some. */
@@ -74,12 +67,7 @@ export function createAgentChoice(
   let wanted: string | undefined;
   const listeners: ((name: string) => void)[] = [];
 
-  const harness = () => {
-    const value = harnessSelect.value;
-    return RunHarness.parse(
-      isAddedConnection(value) ? connectionHarness(value) : value,
-    );
-  };
+  const harness = () => RunHarness.parse(harnessSelect.value || 'claude');
 
   function showModels(models: readonly RunModel[]): void {
     // Not under the user's hand while they pick one.
@@ -104,7 +92,7 @@ export function createAgentChoice(
 
   function showHint(): void {
     hint.replaceChildren(
-      ...hintParts(harness(), isAddedConnection(harnessSelect.value)),
+      ...hintParts(harness(), isAddedConnection(connection())),
     );
   }
 
@@ -138,6 +126,7 @@ export function createAgentChoice(
     changed();
   }
 
+  nameAgents();
   harnessSelect.addEventListener('change', agentPicked);
   // The user's own pick, Default too, wins over the saved model.
   modelSelect.addEventListener('change', () => {
@@ -156,10 +145,6 @@ export function createAgentChoice(
     get harness() {
       return harness();
     },
-    get connection() {
-      const value = harnessSelect.value;
-      return isAddedConnection(value) ? value : undefined;
-    },
     get model() {
       return modelSelect.value || undefined;
     },
@@ -173,6 +158,7 @@ export function createAgentChoice(
       listeners.push(listener);
     },
     load,
+    rename: nameAgents,
     cancel() {
       sequence += 1;
     },

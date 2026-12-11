@@ -1,8 +1,7 @@
 import {
-  connectionHarness,
+  identityConnection,
   isAddedConnection,
   type AgentRun,
-  type ConnectionId,
   type RunEvent,
   type RunFile,
   type RunHarness,
@@ -36,6 +35,7 @@ import type { Harness } from './harness/harness.ts';
 import { checkFolder, folderFor } from './folders/folders.ts';
 import { Sessions } from './session/session.ts';
 import type { Runs } from './tracker.ts';
+import { IdentityStore } from '../identities/store.ts';
 import {
   connectionEnv,
   type ConnectionFinder,
@@ -53,8 +53,6 @@ export interface StartRun {
   taskId?: string | undefined;
   prompt: string;
   harness?: RunHarness | undefined;
-  /** An added connection of `harness`; the harness's own when left out. */
-  connection?: ConnectionId | undefined;
   model?: string | undefined;
   permissionMode: RunPermissionMode;
   /** Wait in the queue and work on a new branch in its own worktree. */
@@ -81,6 +79,7 @@ export class AgentRuns {
   readonly #harnesses: Record<RunHarness, Harness>;
   readonly #claude: ClaudeHarness;
   readonly #connections: ConnectionFinder;
+  readonly #identities: IdentityStore;
   /** Each harness's models: a list on its way, or kept once it came. */
   readonly #models = new Map<RunHarness, Promise<RunModel[]>>();
   #closed = false;
@@ -99,6 +98,7 @@ export class AgentRuns {
     now = () => new Date(),
     worktrees,
     connections = { find: () => undefined },
+    identities = new IdentityStore({ db, connections }),
   }: {
     db: WorkspaceDb;
     projects: ProjectStore;
@@ -120,8 +120,11 @@ export class AgentRuns {
     worktrees?: string | undefined;
     /** The connections the user added, each with its own sign-in folder. */
     connections?: ConnectionFinder;
+    /** Who each project works as, which picks a run's connection. */
+    identities?: IdentityStore;
   }) {
     this.#connections = connections;
+    this.#identities = identities;
     this.#projects = projects;
     this.#tasks = tasks;
     this.#now = now;
@@ -160,6 +163,7 @@ export class AgentRuns {
       now,
       closed: () => this.#closed,
       worktrees,
+      assignIdentity: (id) => this.#assignIdentity(id),
     });
     this.#review = new RunReview({
       records: this.#records,
@@ -241,7 +245,6 @@ export class AgentRuns {
       params.folder,
     );
     this.#refuseIfClosed();
-    this.#checkConnection(params);
     if (params.taskId !== undefined) {
       // A run belongs with its task: the task's list and its project's home.
       const task = this.#tasks.get(params.taskId);
@@ -263,8 +266,6 @@ export class AgentRuns {
         {
           ...params,
           harness: params.alsoRun.harness,
-          // The second agent signs in with its tool's own connection.
-          connection: undefined,
           model: params.alsoRun.model,
           alsoRun: undefined,
         },
@@ -280,6 +281,7 @@ export class AgentRuns {
       this.#queue.pump();
       return run;
     }
+    this.#assignIdentity(id);
     this.#sessions.launch(this.#records.require(id), params.prompt);
     return this.#records.announce(id);
   }
@@ -396,10 +398,6 @@ export class AgentRuns {
       folder,
       title,
       harness: params.harness ?? 'claude',
-      connection:
-        params.connection !== undefined && isAddedConnection(params.connection)
-          ? params.connection
-          : null,
       model: params.model ?? null,
       permissionMode: params.permissionMode,
       status: params.queue ? 'queued' : 'running',
@@ -416,13 +414,26 @@ export class AgentRuns {
     });
   }
 
-  /** Refuses a connection of another harness, or one that was removed. */
-  #checkConnection({ harness = 'claude', connection }: StartRun): void {
-    if (connection === undefined) return;
-    if (connectionHarness(connection) !== harness)
-      throw new RunError('That connection is not for this agent');
-    if (this.#envOf(connection) === undefined)
-      throw new RunError('That connection was removed. Pick another one.');
+  /**
+   * Records who a run works as when it first starts (a queued one when its
+   * turn comes, not when it was queued): its project's identity, and that
+   * identity's connection for the run's agent. A run that has started
+   * keeps both, since its session lives in that connection's folder.
+   */
+  #assignIdentity(id: string): void {
+    const row = this.#records.require(id);
+    if (row.identityId !== null || row.sessionId !== null) return;
+    const project =
+      row.projectId === null
+        ? undefined
+        : this.#projects.list().find((p) => p.id === row.projectId);
+    const identity = this.#identities.resolve(project?.identityId ?? null);
+    const connection = identityConnection(identity, row.harness);
+    this.#records.update(id, {
+      identityId: identity.id,
+      identityName: identity.name,
+      connection: isAddedConnection(connection) ? connection : null,
+    });
   }
 
   /** What a run on `connection` sets over its agent's environment. */

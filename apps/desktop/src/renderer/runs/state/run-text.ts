@@ -51,6 +51,32 @@ export function agentLabel(
   return run.model ? `${name} (${run.model})` : name;
 }
 
+/**
+ * Who a run works as, with the account it signs in to where the last
+ * connection check said: `Works as Work · Claude Code · ada@work.example`.
+ * Undefined for a run that has not started yet.
+ */
+export function identityLine(
+  run: Pick<AgentRun, 'identity' | 'connection'>,
+  account: string | null | undefined,
+): string | undefined {
+  if (!run.identity) return undefined;
+  return [
+    `Works as ${run.identity.name}`,
+    nameOf(run.connection),
+    ...(account ? [account] : []),
+  ].join(' · ');
+}
+
+/**
+ * Whether a failed run stopped because its tool is signed out (or signed
+ * in the wrong way), which signing in fixes. Every harness says so in
+ * words that name signing in.
+ */
+export function needsSignIn(run: Pick<AgentRun, 'status' | 'error'>): boolean {
+  return run.status === 'failed' && /\bsign(ed)? ?in\b/i.test(run.error ?? '');
+}
+
 /** What each permission mode lets the agent do without asking. */
 export const PERMISSION_MODE_LABEL: Record<RunPermissionMode, string> = {
   ask: 'Ask before any change',

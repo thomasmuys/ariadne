@@ -15,8 +15,13 @@ import type { PickerChoice } from './picker/choices.ts';
 
 /** What the assistant follows: the chosen project and its model. */
 export interface ProjectAi {
-  /** Changes when the user picks another project or changes its model. */
+  /**
+   * Changes when the user picks another project or changes its model or
+   * identity.
+   */
   key: string;
+  /** The chosen project; undefined for none. */
+  project: Project | undefined;
   /** The project's model; null when it has none or no project is chosen. */
   choice: AiChoice | null;
 }
@@ -53,9 +58,11 @@ export function projectAi(
   projects: readonly Project[],
   selected: string | undefined,
 ): ProjectAi {
-  const choice = projects.find((p) => p.id === selected)?.ai ?? null;
+  const project = projects.find((p) => p.id === selected);
+  const choice = project?.ai ?? null;
   return {
-    key: `${selected ?? ''}|${choice ? choiceValue(choice) : ''}`,
+    key: `${selected ?? ''}|${choice ? choiceValue(choice) : ''}|${project?.identityId ?? ''}`,
+    project,
     choice,
   };
 }

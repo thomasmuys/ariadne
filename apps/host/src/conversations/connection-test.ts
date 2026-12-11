@@ -10,6 +10,7 @@ import {
   MAX_CONNECTION_TEXT_CHARS,
 } from '@ariadne/contracts';
 import { forSettings } from '../ai/connection-status.ts';
+import type { ToolHook } from '../mcp-hook.ts';
 import type { Reply } from './reply.ts';
 
 /**
@@ -19,6 +20,16 @@ import type { Reply } from './reply.ts';
  * model, the others their own default. Antigravity CLI, which the
  * assistant doesn't use yet, only starts and opens a session.
  */
+
+/** What a connection's live test asks: one word back, as little use as can be. */
+export const TEST_PROMPT =
+  'This is a connection check. Reply with the single word "Ready" and nothing else. Do not use any tools.';
+/** A tool hook that refuses every call: a connection test changes nothing. */
+export const refuseTools: ToolHook = () => {
+  throw new Error('Tools are off during a connection test.');
+};
+/** Longest a live test may take; a first start of a tool can be slow. */
+export const TEST_TIMEOUT_MS = 90_000;
 
 /** Most of the answer shown; it should be one word. */
 const MAX_ANSWER_CHARS = 200;

@@ -1,7 +1,14 @@
 import { isRunLive, type AgentRun } from '@ariadne/contracts';
-import { agentLabel, runBadge } from '../state/run-text.ts';
+import {
+  agentLabel,
+  identityLine,
+  needsSignIn,
+  runBadge,
+} from '../state/run-text.ts';
 import type { RunsContext } from './context.ts';
-import { el } from '../../dom.ts';
+import { connectionSettings, statusOf } from '../../connection-checks.ts';
+import { button, el } from '../../dom.ts';
+import { hasIdentities } from '../../identities/identity-setup.ts';
 
 export interface RunHeader {
   readonly element: HTMLElement;
@@ -19,6 +26,8 @@ interface RunHeaderOptions {
   /** A task's key and title, if the window knows the task. */
   taskOf?:
     ((id: string) => { key: string; title: string } | undefined) | undefined;
+  /** Opens Settings at `target`, such as a connection's row. */
+  openSettings?: ((target: string) => void) | undefined;
   /** The run the host sent back once stopped. */
   runChanged(run: AgentRun): void;
 }
@@ -28,6 +37,7 @@ export function createRunHeader({
   context,
   openTask,
   taskOf,
+  openSettings,
   runChanged,
 }: RunHeaderOptions): RunHeader {
   const title = el('h2', { className: 'run-title' });
@@ -35,6 +45,15 @@ export function createRunHeader({
   const status = el('span', { className: 'run-status' });
   status.setAttribute('role', 'status');
   const folder = el('p', { className: 'run-folder' });
+  // Who the run works as, once the user has more than one identity.
+  const identity = el('p', { className: 'run-folder run-identity' });
+  identity.hidden = true;
+  // A run that stopped because its tool is signed out: where to sign in.
+  let signInTarget = '';
+  const signIn = button('Sign in…', () => openSettings?.(signInTarget), {
+    className: 'small',
+  });
+  signIn.hidden = true;
   // The task the run is for, opening it in the task view.
   const task = el('button', { type: 'button', className: 'run-task' });
   task.hidden = true;
@@ -60,7 +79,15 @@ export function createRunHeader({
   const element = el(
     'header',
     { className: 'run-head' },
-    el('div', { className: 'run-head-text' }, title, folder, task),
+    el(
+      'div',
+      { className: 'run-head-text' },
+      title,
+      folder,
+      identity,
+      task,
+      signIn,
+    ),
     status,
     stop,
   );
@@ -74,6 +101,15 @@ export function createRunHeader({
         run.folder,
         ...(run.branch ? [`branch ${run.branch}`] : []),
       ].join(' · ');
+      const who = identityLine(run, statusOf(run.connection)?.account);
+      identity.hidden = !who || !hasIdentities();
+      identity.textContent = who ?? '';
+      signInTarget = connectionSettings(run.connection);
+      signIn.hidden = !openSettings || !needsSignIn(run);
+      signIn.setAttribute(
+        'aria-label',
+        `Sign in to ${agentLabel({ connection: run.connection, model: null })}${run.identity ? ` for ${run.identity.name}` : ''}`,
+      );
       task.hidden = !run.taskId || !openTask;
       if (run.taskId) {
         const known = taskOf?.(run.taskId);

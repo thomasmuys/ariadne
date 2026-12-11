@@ -1,6 +1,7 @@
 import type { HostEvent, RpcMethodName } from '@ariadne/contracts';
 import { AddedConnections } from '../ai/added-connections.ts';
 import { AiService } from '../ai/ai.ts';
+import { IdentityStore } from '../identities/store.ts';
 import { claudeAccess } from '../claude-code/claude-complete.ts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
 import { MailStore } from '../mail/store.ts';
@@ -35,6 +36,8 @@ export function conversationFeature({
     files,
   } = workspace;
   const mail = new MailStore(db);
+  const connections = new AddedConnections({ db, dataFolder });
+  const identities = new IdentityStore({ db, connections });
   /** Stops connection tests that run outside `Conversations`. */
   const closing = new AbortController();
   const ai = new AiService({
@@ -64,7 +67,14 @@ export function conversationFeature({
       }),
     ai,
     tracker,
-    connections: new AddedConnections({ db, dataFolder }),
+    connections,
+    identityOf: (projectId) => {
+      const project =
+        projectId === null
+          ? undefined
+          : projects.list().find((p) => p.id === projectId);
+      return identities.resolve(project?.identityId ?? null);
+    },
     ...claude,
   });
   conversations.onChange((change) =>
@@ -101,10 +111,11 @@ function conversationHandlers<C>(
   return {
     'conversations.list': () => conversations.list(),
     'conversations.get': ({ id }) => conversations.get(id),
-    'conversations.send': ({ id, text, ai, page }) =>
+    'conversations.send': ({ id, text, ai, page, projectId }) =>
       conversations.send(id, text, {
         ...(ai ? { ai } : {}),
         ...(page ? { page } : {}),
+        ...(projectId ? { projectId } : {}),
       }),
     'conversations.stop': ({ id }) => conversations.stop(id),
     'conversations.rename': ({ id, title }) => conversations.rename(id, title),

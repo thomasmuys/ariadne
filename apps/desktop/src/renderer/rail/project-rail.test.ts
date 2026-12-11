@@ -12,6 +12,7 @@ const project = (name: string, position: number, pinned = false): Project => ({
   position,
   folders: [],
   ai: null,
+  identityId: null,
   createdAt: '2026-12-10T00:00:00.000Z',
   updatedAt: '2026-12-10T00:00:00.000Z',
 });

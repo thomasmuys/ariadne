@@ -45,7 +45,24 @@ async function within(promise: Promise<unknown>, ms: number): Promise<void> {
 }
 
 const REMOVED_CONNECTION_TEXT =
-  'The connection this run used was removed in Settings › AI. Start a new run to go on.';
+  'The connection this run signs in with was removed in Settings › AI. Pick another one for its identity in Settings › Identities, then start a new run.';
+
+/**
+ * A signed-out tool on an added connection, in words that name who the run
+ * works as. That connection signs in from its own folder, so the tool's own
+ * command would sign in the wrong account: Settings shows the right one. On
+ * a tool's own sign-in the tool's words stay, so nothing changes for a user
+ * who added no identity.
+ */
+function signedOutText(
+  error: string,
+  row: { identityName: string | null; connection: string | null },
+  tool: string,
+): string {
+  if (!row.identityName || row.connection === null) return error;
+  if (!/\bnot signed in\b/i.test(error)) return error;
+  return `${row.identityName} is not signed in to ${tool} on this connection. Choose Sign in… to sign it in from Settings, then reply to try again.`;
+}
 
 /** A run that cannot start: it fails with `text` and has nothing to stop. */
 function refused(sink: HarnessSink, text: string): HarnessProcess {
@@ -289,7 +306,7 @@ export class Sessions {
     const review = row.worktree !== null ? 'pending' : row.review;
     this.#records.update(live.id, {
       status,
-      error,
+      error: error && signedOutText(error, row, live.harness.name),
       endedAt: this.#now().toISOString(),
       review,
     });

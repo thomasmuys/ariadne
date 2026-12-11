@@ -17,6 +17,7 @@ function project(ai: AiChoice | null): Project {
     position: 0,
     folders: [],
     ai,
+    identityId: null,
     createdAt: '2026-12-10T00:00:00.000Z',
     updatedAt: '2026-12-10T00:00:00.000Z',
   };

@@ -50,19 +50,6 @@ export function agentChoices(): PickerChoice[] {
   }));
 }
 
-/**
- * Every connection an agent run can use, each by its name: each harness's
- * own, followed by the ones the user added for it. Valued by connection id.
- */
-export function runConnectionChoices(): PickerChoice[] {
-  return RunHarness.options.flatMap((harness) => [
-    { value: harness, text: nameOf(harness) },
-    ...setup.added
-      .filter((connection) => connection.harness === harness)
-      .map((connection) => ({ value: connection.id, text: connection.name })),
-  ]);
-}
-
 /** Calls `listener` after each change of names; returns how to stop. */
 export function onConnectionNames(listener: () => void): () => void {
   listeners.add(listener);

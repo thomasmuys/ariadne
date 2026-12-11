@@ -24,6 +24,10 @@ Choose **Link folder…** under a project and pick a folder, such as your game's
 
 Under each project, **AI model** picks the model the assistant and Mail start with while that project is chosen. Models are listed under the connection they run through, such as **Claude Code**. Projects without one use the default in [Settings › AI](/settings/ai).
 
+## Choose who a project works as
+
+If you added [identities](/settings/ai#identities), such as a Work one with your work accounts, **Identity** under a project picks the one it works as. Its agent runs and assistant replies then sign in with that identity's connections. **Default** follows the default identity. Project home shows **Works as** with the identity's name under the project's name; click it to change it.
+
 ## Switch projects
 
 Click a project's tile in the rail; hover it to see its name. With a project chosen, its name shows at the top of the sidebar, the sidebar shows only its pages, Tasks only its tasks, and new pages and tasks join it. **All projects** (the grid at the top of the rail) shows everything. Ariadne reopens on the project you used last.

@@ -29,6 +29,7 @@ function project(n: number, folders: string[] = []): Project {
     position: n,
     folders: folders.map((path) => ({ path, missing: false })),
     ai: null,
+    identityId: null,
     createdAt: '2026-12-01T00:00:00.000Z',
     updatedAt: '2026-12-01T00:00:00.000Z',
   };

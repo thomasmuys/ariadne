@@ -277,6 +277,22 @@ export class ConversationStore {
   }
 
   /** Stores a message and marks its conversation active now. */
+  /**
+   * Says so in conversation `id` when a reply failed before it could;
+   * undefined once the conversation is gone.
+   */
+  appendFailure(id: string): ConversationMessage | undefined {
+    if (!this.find(id)) return undefined;
+    return this.append(id, {
+      role: 'assistant',
+      text: '',
+      reads: [],
+      changes: [],
+      memory: [],
+      error: 'Something went wrong while answering. Ask again.',
+    });
+  }
+
   append(id: string, message: NewMessage): ConversationMessage {
     const at = this.#now().toISOString();
     return this.#db.transaction((tx) => {

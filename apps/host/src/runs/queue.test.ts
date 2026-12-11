@@ -9,11 +9,13 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { IdentityStore } from '../identities/store.ts';
 import { RunError } from './run-error.ts';
 import { lastTestRun } from './review/review.ts';
 import {
   assistant,
   create,
+  database,
   dir,
   fakeClaude,
   folder,
@@ -170,6 +172,38 @@ describe('AgentRuns queue', () => {
     });
     return Object.assign(claude, { state });
   }
+
+  it('takes a queued run’s identity when its turn comes, not when it was queued', async () => {
+    const claude = writer();
+    claude.state.hold = true;
+    const runs = create(claude, { worktrees });
+    runs.setQueueLimit(1);
+    const start = (prompt: string) =>
+      runs.start({
+        projectId,
+        prompt,
+        permissionMode: 'acceptEdits',
+        queue: true,
+      });
+    const first = await start('Alpha task');
+    const second = await start('Beta task');
+    await until(runs, () => runs.get(first.id).status === 'running');
+    expect(runs.get(second.id).identity).toBeNull();
+
+    const identities = new IdentityStore({
+      db: database.db,
+      connections: { find: () => undefined },
+    });
+    const work = identities
+      .add('Work')
+      .identities.find((identity) => identity.name === 'Work')!;
+    projects.update(projectId, { identityId: work.id });
+    claude.state.release();
+    await until(runs, () => runs.list().every((run) => run.status === 'done'));
+
+    expect(runs.get(first.id).identity?.name).toBe('Personal');
+    expect(runs.get(second.id).identity).toEqual({ id: work.id, name: 'Work' });
+  });
 
   it('runs queued tasks a set number at a time, each on its own branch', async () => {
     const claude = writer();

@@ -14,6 +14,7 @@ function run(fields: Partial<AgentRun>): AgentRun {
     model: null,
     harness: 'claude',
     connection: 'claude',
+    identity: null,
     permissionMode: 'acceptEdits',
     status: 'done',
     sessionId: null,

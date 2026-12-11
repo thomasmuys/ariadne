@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { AiChoice } from './models.ts';
 import { LabelColor } from './colors.ts';
+import { IdentityId } from './identities.ts';
 
 export const ProjectId = z.uuid();
 export type ProjectId = z.infer<typeof ProjectId>;
@@ -55,6 +56,11 @@ export const Project = z.object({
    * project. Null for the user's own last choice.
    */
   ai: AiChoice.nullable(),
+  /**
+   * Who Ariadne works as here: its runs and assistant replies sign in with
+   * this identity's connections. Null for the default identity.
+   */
+  identityId: IdentityId.nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -79,9 +85,10 @@ export const ProjectMethods = {
     result: Project,
   },
   /**
-   * Renames a project, changes its icon, colour, pin or AI model. Fields
-   * left out stay as they are; `ai: null` clears the model and `color:
-   * null` goes back to the colour picked from its name.
+   * Renames a project, changes its icon, colour, pin, AI model or identity.
+   * Fields left out stay as they are; `ai: null` clears the model,
+   * `identityId: null` goes back to the default identity and `color: null`
+   * to the colour picked from its name.
    */
   'projects.update': {
     params: z.object({
@@ -91,6 +98,7 @@ export const ProjectMethods = {
       color: LabelColor.nullable().optional(),
       pinned: z.boolean().optional(),
       ai: AiChoice.nullable().optional(),
+      identityId: IdentityId.nullable().optional(),
     }),
     result: Project,
   },

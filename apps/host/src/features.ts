@@ -13,6 +13,7 @@ import { dailyFeature } from './daily.ts';
 import { diagnosticsFeature } from './diagnostics/rpc.ts';
 import { fileFeature } from './files/rpc.ts';
 import type { HostContext } from './host-feature.ts';
+import { identityFeature } from './identities/rpc.ts';
 import { improveFeature } from './improve/rpc.ts';
 import { inboxFeature } from './inbox.ts';
 import { linkFeature } from './links.ts';
@@ -53,6 +54,7 @@ export function startFeatures(context: HostContext) {
     clipFeature(context),
     aiFeature(context),
     connectionFeature(context),
+    identityFeature(context),
     toolInstallFeature(context),
     commentFeature(context),
     // Before runs, so it stops starting runs before they close.

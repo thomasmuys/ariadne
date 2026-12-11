@@ -9,10 +9,16 @@ import type {
 import { LATEST_RUN_EVENTS } from '@ariadne/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useConnectionNames } from '../connection-names.ts';
+import {
+  resetIdentities,
+  useIdentitySetup,
+} from '../identities/identity-setup.ts';
 import type { Picker } from '../picker/picker.ts';
 import { createRunsView, RUN_KEY } from './runs-view.ts';
 
 const PROJECT = '00000000-0000-4000-8000-000000000001';
+const PERSONAL_ID = '00000000-0000-4000-8000-0000000000a1';
+const WORK_ID = '00000000-0000-4000-8000-0000000000a2';
 const RUN = '00000000-0000-4000-8000-0000000000a1';
 const NEW_RUN = '00000000-0000-4000-8000-0000000000a2';
 const REQUEST = '00000000-0000-4000-8000-0000000000b1';
@@ -56,6 +62,7 @@ function makeRun(fields: Partial<AgentRun> = {}): AgentRun {
     model: null,
     harness: 'claude',
     connection: fields.harness ?? 'claude',
+    identity: null,
     permissionMode: 'acceptEdits',
     status: 'running',
     sessionId: 's1',
@@ -189,7 +196,7 @@ function setup({
   };
   const errors: unknown[] = [];
   const openTask = vi.fn();
-  const openQueueSettings = vi.fn();
+  const openSettings = vi.fn();
   const shown: string[] = [];
   const view = createRunsView({
     root,
@@ -197,7 +204,7 @@ function setup({
     projects: () => [project],
     selectedProject: () => PROJECT,
     editProjects: vi.fn(),
-    openQueueSettings,
+    openSettings,
     openTask,
     taskOf: (id: string) =>
       id === TASK ? { key: 'T-7', title: 'Jump higher' } : undefined,
@@ -221,7 +228,7 @@ function setup({
     errors,
     q,
     openTask,
-    openQueueSettings,
+    openSettings,
     shown,
   };
 }
@@ -539,6 +546,7 @@ describe('runs view', () => {
     expect(harness.value).toBe('codex');
     useConnectionNames({});
     harness.value = 'claude';
+    harness.dispatchEvent(new Event('change'));
     expect(t.q('.new-run-agent-hint').textContent).toContain(
       'claude auth login',
     );
@@ -613,70 +621,86 @@ describe('runs view', () => {
     expect(t.q('.run-folder').textContent).toBe('Gemini CLI · /work/game');
   });
 
-  it('starts a run on a connection the user added, by its name', async () => {
+  it('names each agent by the project identity’s connection, and shows who a run works as', async () => {
     useConnectionNames({}, [
       {
         id: 'claude-0a1b2c3d',
         harness: 'claude',
-        name: 'Work',
+        name: 'Claude at work',
         folder: '/w',
         own: true,
       },
     ]);
+    // The project picks no identity, so the default one, Work, applies.
+    useIdentitySetup({
+      defaultId: WORK_ID,
+      identities: [
+        {
+          id: PERSONAL_ID,
+          name: 'Personal',
+          connections: { claude: 'claude', codex: 'codex', gemini: 'gemini' },
+        },
+        {
+          id: WORK_ID,
+          name: 'Work',
+          connections: {
+            claude: 'claude-0a1b2c3d',
+            codex: 'codex',
+            gemini: 'gemini',
+          },
+        },
+      ],
+    });
     const t = setup({ remembered: '' });
     await t.view.show();
     await flush();
     const harness = t.q<Picker>('.new-run-harness');
     expect([...harness.choices].map((o) => o.text).slice(0, 2)).toEqual([
-      'Claude Code',
-      'Work',
+      'Claude at work',
+      'Codex',
     ]);
-    harness.value = 'claude-0a1b2c3d';
-    harness.dispatchEvent(new Event('change'));
-    await flush();
     expect(t.q('.new-run-agent-hint').textContent).toContain(
       'signs in from a folder of its own',
     );
-    t.state.run = makeRun({ id: NEW_RUN, connection: 'claude-0a1b2c3d' });
+    t.state.run = makeRun({
+      id: NEW_RUN,
+      connection: 'claude-0a1b2c3d',
+      identity: { id: WORK_ID, name: 'Work' },
+      status: 'failed',
+      error:
+        'Claude Code is not signed in. Run `claude auth login` in a terminal, then reply to try again.',
+    });
     t.q<HTMLTextAreaElement>('.new-run-prompt').value = 'Add a jump sound';
     t.q<HTMLFormElement>('.new-run').requestSubmit();
     await flush();
     await flush();
+    // The identity picks the connection, on the host, when the run starts.
     expect(t.calls.find((c) => c.method === 'runs.start')?.params).toEqual({
       projectId: PROJECT,
       prompt: 'Add a jump sound',
       harness: 'claude',
-      connection: 'claude-0a1b2c3d',
       permissionMode: 'acceptEdits',
     });
+    // The host says who it works as, and that it stopped signed out.
+    t.emit({
+      type: 'event',
+      event: 'runs.changed',
+      data: { run: { ...t.state.run, updatedAt: '2026-12-09T23:00:00.000Z' } },
+    });
     await flush();
-    expect(t.q('.run-folder').textContent).toBe('Work · /work/game');
+    expect(t.q('.run-identity').textContent).toBe(
+      'Works as Work · Claude at work',
+    );
+    const signIn = [...t.root.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Sign in…',
+    )!;
+    expect(signIn.hidden).toBe(false);
+    signIn.click();
+    expect(t.openSettings).toHaveBeenCalledWith(
+      'assistant#connection-claude-0a1b2c3d',
+    );
+    resetIdentities();
     useConnectionNames({});
-  });
-
-  it('treats a picked connection that is removed as a new pick', async () => {
-    useConnectionNames({}, [
-      {
-        id: 'codex-0a1b2c3d',
-        harness: 'codex',
-        name: 'Work',
-        folder: '/w',
-        own: true,
-      },
-    ]);
-    const t = setup({ remembered: '' });
-    await t.view.show();
-    await flush();
-    const harness = t.q<Picker>('.new-run-harness');
-    harness.value = 'codex-0a1b2c3d';
-    harness.dispatchEvent(new Event('change'));
-    await flush();
-    expect(t.q('.new-run-agent-hint').textContent).toContain('Codex');
-    useConnectionNames({});
-    await flush();
-    expect(harness.value).not.toBe('codex-0a1b2c3d');
-    expect(t.q('.new-run-agent-hint').textContent).toContain('Claude Code');
-    expect(t.q<Picker>('.new-run-model').value).toBe('');
   });
 
   it('holds a model list that arrives while the user is in the model choice', async () => {
@@ -852,7 +876,7 @@ describe('runs view', () => {
 
     // How many run at a time is set in Settings > Agents.
     t.q('.new-run-queue-hint .new-run-link').click();
-    expect(t.openQueueSettings).toHaveBeenCalled();
+    expect(t.openSettings).toHaveBeenCalledWith('agents');
     expect(t.calls.some((c) => c.method === 'runs.queueLimit')).toBe(false);
     expect(t.errors).toEqual([]);
   });

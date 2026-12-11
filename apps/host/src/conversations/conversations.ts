@@ -1,7 +1,10 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
   connectionHarness,
+  onIdentity,
+  OWN_CONNECTIONS,
   type AssistantChoice,
+  type Identity,
   type Conversation,
   type ConversationMessage,
   type ConversationPage,
@@ -51,6 +54,11 @@ import {
   type ConversationRow,
 } from './store.ts';
 import { refOf, type ToolCall } from './tools.ts';
+import {
+  refuseTools,
+  TEST_PROMPT,
+  TEST_TIMEOUT_MS,
+} from './connection-test.ts';
 import { undoChange } from './undo.ts';
 
 /** Something about conversations changed, for the server to tell clients. */
@@ -66,17 +74,8 @@ const MAX_ANSWERING = 4;
 const STOPPED_TEXT = 'Stopped.';
 const REMOVED_CONNECTION_TEXT =
   'The connection picked for this conversation was removed in Settings › AI. Pick another one below.';
-/** What a connection's live test asks: one word back, as little use as can be. */
-export const TEST_PROMPT =
-  'This is a connection check. Reply with the single word "Ready" and nothing else. Do not use any tools.';
-/** A tool hook that refuses every call: a connection test changes nothing. */
-const refuseTools: ToolHook = () => {
-  throw new Error('Tools are off during a connection test.');
-};
 /** How a reply was ended, as it is now. */
 const endingOf = (live: Live): Live['ending'] => live.ending;
-/** Longest a live test may take; a first start of a tool can be slow. */
-const TEST_TIMEOUT_MS = 90_000;
 const SHUTDOWN_TEXT =
   'Ariadne closed while this reply was on its way. Ask again.';
 
@@ -114,6 +113,7 @@ export class Conversations {
     codex: CodexAccess;
     acp: Record<AcpHarnessId, AcpAccess>;
     connections: ConnectionFinder;
+    identityOf: (projectId: string | null) => Pick<Identity, 'connections'>;
     cwd: string;
     tracker: Runs | undefined;
     now: () => Date;
@@ -136,6 +136,7 @@ export class Conversations {
     codex = codexAccess(),
     acp = {},
     connections = { find: () => undefined },
+    identityOf = () => ({ connections: OWN_CONNECTIONS }),
     cwd = tmpdir(),
     tracker,
     now = () => new Date(),
@@ -163,6 +164,11 @@ export class Conversations {
     acp?: AcpStart;
     /** The connections the user added, each with its own sign-in folder. */
     connections?: ConnectionFinder;
+    /**
+     * Who Ariadne works as in a project (null: outside one), whose
+     * connections replies sign in with.
+     */
+    identityOf?: (projectId: string | null) => Pick<Identity, 'connections'>;
     cwd?: string;
     /** Counts replies as agent work, so an update waits for them. */
     tracker?: Runs | undefined;
@@ -191,6 +197,7 @@ export class Conversations {
         copilot: acpAccess(COPILOT_CLI, acp),
       },
       connections,
+      identityOf,
       cwd,
       tracker,
       now,
@@ -225,7 +232,8 @@ export class Conversations {
    * Stores a question, starting the conversation if it is new, and answers
    * it with `ai`, or Claude Code's own default when left out. The
    * conversation remembers who answered. A question asked beside a `page`
-   * sends that page along and lists it on the question.
+   * sends that page along and lists it on the question. The reply signs in
+   * as the identity of `projectId`, or the default one outside a project.
    */
   send(
     id: string,
@@ -233,7 +241,12 @@ export class Conversations {
     {
       ai = { provider: 'claude' },
       page,
-    }: { ai?: AssistantChoice; page?: ConversationPage } = {},
+      projectId = null,
+    }: {
+      ai?: AssistantChoice;
+      page?: ConversationPage;
+      projectId?: string | null;
+    } = {},
   ): Conversation {
     if (this.#closed) throw new RpcError('bad_request', 'Ariadne is closing');
     if (this.#live.has(id))
@@ -265,7 +278,8 @@ export class Conversations {
     const conversation = this.#announce(id);
     const endWork = this.#deps.tracker?.begin();
     const prompt = promptFor(history, text, asked);
-    live.done = this.#answer(row, live, prompt, ai)
+    const signedIn = onIdentity(ai, this.#deps.identityOf(projectId));
+    live.done = this.#answer(row, live, prompt, signedIn)
       .catch((error: unknown) => {
         console.error('[host] a reply failed', error);
         this.#storeFailure(id);
@@ -553,16 +567,8 @@ export class Conversations {
   /** Says so in the conversation when a reply failed before it could. */
   #storeFailure(id: string): void {
     try {
-      if (!this.#store.find(id)) return;
-      const message = this.#store.append(id, {
-        role: 'assistant',
-        text: '',
-        reads: [],
-        changes: [],
-        memory: [],
-        error: 'Something went wrong while answering. Ask again.',
-      });
-      this.#emit({ kind: 'message', conversationId: id, message });
+      const message = this.#store.appendFailure(id);
+      if (message) this.#emit({ kind: 'message', conversationId: id, message });
     } catch (error) {
       console.error('[host] could not store a failed reply', error);
     }

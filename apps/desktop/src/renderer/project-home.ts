@@ -7,6 +7,11 @@ import {
 } from './project-files/file-browser.ts';
 import { createRunLinks, type RunLinks } from './runs/run-links.ts';
 import { createViewHead } from './view-head.ts';
+import {
+  hasIdentities,
+  identityOf,
+  onIdentities,
+} from './identities/identity-setup.ts';
 import { button, el } from './dom.ts';
 
 /** Agent runs on the home: the latest few, and ways to start more. */
@@ -42,8 +47,11 @@ export interface ProjectHomeOptions {
   openTask: (id: string) => void;
   /** Reads the linked folders and opens their files, for the Files section. */
   files: FileBrowserOptions['api'];
-  /** Opens the projects list, to rename the project or link folders. */
-  editProjects: () => void;
+  /**
+   * Opens the projects list, to rename the project or link folders; on its
+   * identity field with `identity`.
+   */
+  editProjects: (field?: 'identity') => void;
   /** Lists the project's runs and starts new ones. Left out, no runs show. */
   runs?: ProjectHomeRuns;
   /** Left out, the home offers no Improve Ariadne. */
@@ -254,9 +262,13 @@ export function createProjectHome({
     return s;
   }
 
-  const edit = homeButton('Edit project', 'edit', editProjects);
+  const edit = homeButton('Edit project', 'edit', () => editProjects());
   edit.className = 'quiet small';
-  const head = createViewHead(edit);
+  // Who the project works as, with a link to its setting; shown once the
+  // user has more than one identity.
+  const identity = homeButton('', 'identity', () => editProjects('identity'));
+  identity.className = 'quiet small identity-chip';
+  const head = createViewHead(identity, edit);
   const heading = head.title;
   const body = el('div');
   body.className = 'home-body';
@@ -271,6 +283,7 @@ export function createProjectHome({
     onError,
   });
   root.replaceChildren(head.element, body, fileBrowser.element);
+  onIdentities(() => render());
 
   function render(): void {
     if (root.hidden) return;
@@ -289,6 +302,10 @@ export function createProjectHome({
     const active = document.activeElement as HTMLElement | null;
     const focus = body.contains(active) ? active?.dataset.focusKey : undefined;
     heading.textContent = p.icon ? `${p.icon} ${p.name}` : p.name;
+    const who = identityOf(p);
+    identity.hidden = !who || !hasIdentities();
+    identity.textContent = who ? `Works as ${who.name}` : '';
+    identity.title = 'Change it in the project’s settings';
     body.replaceChildren(
       pagesSection(p.id),
       tasksSection(p.id),

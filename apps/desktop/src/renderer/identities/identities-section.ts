@@ -1,0 +1,295 @@
+import {
+  FolderHarness,
+  IdentityConnections,
+  IdentityName,
+  MAX_IDENTITIES,
+  MAX_IDENTITY_NAME_CHARS,
+  type Identity,
+  type IdentitySetup,
+  type Project,
+} from '@ariadne/contracts';
+import { deleteButton } from '../armed-button.ts';
+import {
+  addedConnections,
+  nameOf,
+  onConnectionNames,
+} from '../connection-names.ts';
+import { button, el } from '../dom.ts';
+import { createPicker } from '../picker/picker.ts';
+import type {
+  SettingsContext,
+  SettingsSection,
+} from '../settings/settings-section.ts';
+import {
+  changeIdentities,
+  identitySetup,
+  onIdentities,
+} from './identity-setup.ts';
+
+/**
+ * The connections an identity can pick for `harness`: the tool's own,
+ * then the ones the user added for it, each by its name.
+ */
+export function connectionChoices(
+  harness: FolderHarness,
+): { value: string; text: string }[] {
+  return [
+    { value: harness, text: nameOf(harness) },
+    ...addedConnections()
+      .filter((connection) => connection.harness === harness)
+      .map((connection) => ({ value: connection.id, text: connection.name })),
+  ];
+}
+
+/**
+ * What the second press of Delete says: which projects move to the default
+ * identity, so nothing moves without the user seeing it.
+ */
+export function deleteWords(
+  identity: Identity,
+  setup: IdentitySetup,
+  projects: readonly Pick<Project, 'name' | 'identityId'>[],
+): string {
+  const fallback = setup.identities.find((one) => one.id === setup.defaultId);
+  const moving = projects
+    .filter((project) => project.identityId === identity.id)
+    .map((project) => project.name);
+  if (moving.length === 0 || !fallback) return 'Confirm delete';
+  return `Delete? ${moving.join(', ')} ${moving.length === 1 ? 'moves' : 'move'} to ${fallback.name}`;
+}
+
+/** Settings › Identities: who Ariadne works as, per project. */
+export const identitiesSection: SettingsSection = {
+  id: 'identities',
+  label: 'Identities',
+  group: 'AI',
+  description:
+    'Who Ariadne works as in a project: each identity signs in with its own connection of each tool. Projects pick one in their settings; the default covers the rest, Mail included.',
+  keywords: ['accounts', 'work', 'personal', 'connections', 'profiles'],
+  mount: (root, context) => mountIdentities(root, context),
+};
+
+function mountIdentities(root: HTMLElement, context: SettingsContext) {
+  const list = el('div', { className: 'identity-list' });
+  const status = el('p', { className: 'settings-intro identity-status' });
+  status.setAttribute('role', 'status');
+  const nameInput = el('input', {
+    type: 'text',
+    className: 'field',
+    id: 'identity-new-name',
+    maxLength: MAX_IDENTITY_NAME_CHARS,
+    placeholder: 'Work',
+  });
+  const add = button('Add identity', () => void addIdentity());
+  nameInput.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    void addIdentity();
+  });
+  /** The projects, for what Delete says will move. */
+  let projects: readonly Project[] = [];
+  /** A redraw held back while the user types a name. */
+  let redrawLater = false;
+
+  const fail = (error: unknown) => {
+    status.textContent =
+      error instanceof Error ? error.message : 'That did not work; try again.';
+  };
+  const send = (call: () => Promise<IdentitySetup>) =>
+    changeIdentities(call).then(() => (status.textContent = ''), fail);
+
+  async function addIdentity(): Promise<void> {
+    const parsed = IdentityName.safeParse(nameInput.value);
+    if (!parsed.success) {
+      status.textContent = 'Give it a name, such as Work.';
+      nameInput.focus();
+      return;
+    }
+    await send(() => context.api.call('identities.add', { name: parsed.data }));
+    if (!status.textContent) nameInput.value = '';
+  }
+  const rows: RowContext = {
+    api: context.api,
+    send,
+    projects: () => projects,
+  };
+
+  function render(): void {
+    if (root.hidden) return;
+    const active = document.activeElement;
+    if (active instanceof HTMLInputElement && list.contains(active)) {
+      redrawLater = true;
+      return;
+    }
+    redrawLater = false;
+    const setup = identitySetup();
+    const focus =
+      active instanceof HTMLElement && list.contains(active)
+        ? active.dataset.focusKey
+        : undefined;
+    list.replaceChildren(
+      ...(setup?.identities ?? []).map((identity) =>
+        row(identity, setup!, rows),
+      ),
+    );
+    add.disabled = (setup?.identities.length ?? 0) >= MAX_IDENTITIES;
+    if (focus)
+      list
+        .querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(focus)}"]`)
+        ?.focus();
+    // The row whose button had focus is gone: keep the keyboard here.
+    else if (active === document.body && root.contains(add)) add.focus();
+  }
+
+  list.addEventListener('focusout', () => {
+    if (redrawLater) setTimeout(render);
+  });
+  // Settings draws each section once, for the window's whole life.
+  onIdentities(render);
+  onConnectionNames(render);
+
+  root.append(
+    list,
+    el(
+      'div',
+      { className: 'settings-field' },
+      el('label', { htmlFor: nameInput.id, textContent: 'New identity' }),
+      nameInput,
+      add,
+    ),
+    status,
+  );
+  return {
+    show() {
+      render();
+      context.api.call('projects.list').then((answer) => {
+        projects = answer;
+      }, context.onError);
+    },
+    hide() {
+      status.textContent = '';
+    },
+    setConnected(connected: boolean) {
+      add.disabled = !connected;
+    },
+  };
+}
+
+/** What identity `id` picks for `harness` now, as the host last said. */
+function currentPick(id: string, harness: FolderHarness): string {
+  const identity = identitySetup()?.identities.find((one) => one.id === id);
+  return identity?.connections[harness] ?? harness;
+}
+
+/** What a row needs from its section. */
+interface RowContext {
+  api: SettingsContext['api'];
+  send: (call: () => Promise<IdentitySetup>) => Promise<unknown>;
+  projects: () => readonly Project[];
+}
+
+function row(
+  identity: Identity,
+  setup: IdentitySetup,
+  { api, send, projects }: RowContext,
+): HTMLElement {
+  const isDefault = identity.id === setup.defaultId;
+  const name = el('input', {
+    type: 'text',
+    className: 'field identity-name',
+    id: `identity-name-${identity.id}`,
+    maxLength: MAX_IDENTITY_NAME_CHARS,
+    value: identity.name,
+  });
+  name.dataset.focusKey = `${identity.id}:name`;
+  const saveName = () => {
+    const parsed = IdentityName.safeParse(name.value);
+    if (!parsed.success || parsed.data === identity.name) {
+      name.value = identity.name;
+      return;
+    }
+    void send(() =>
+      api.call('identities.update', {
+        id: identity.id,
+        name: parsed.data,
+      }),
+    );
+  };
+  name.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      saveName();
+    } else if (event.key === 'Escape') name.value = identity.name;
+  });
+  name.addEventListener('blur', saveName);
+  const pickers = FolderHarness.options.map((harness) =>
+    connectionField(identity, harness, { api, send, projects }),
+  );
+  const head = el(
+    'div',
+    { className: 'identity-head' },
+    el('label', {
+      htmlFor: name.id,
+      className: 'visually-hidden',
+      textContent: 'Name',
+    }),
+    name,
+  );
+  if (isDefault)
+    head.append(el('span', { className: 'badge', textContent: 'Default' }));
+  else {
+    const makeDefault = button('Make default', () => {
+      void send(() => api.call('identities.setDefault', { id: identity.id }));
+    });
+    makeDefault.className = 'quiet small';
+    makeDefault.setAttribute('aria-label', `Make ${identity.name} the default`);
+    makeDefault.dataset.focusKey = `${identity.id}:default`;
+    const remove = deleteButton(identity.name, () => {
+      void send(() => api.call('identities.remove', { id: identity.id }));
+    });
+    remove.dataset.focusKey = `${identity.id}:delete`;
+    // The armed text names the projects that move.
+    remove.addEventListener('click', () => {
+      if (remove.dataset.armed !== 'true') return;
+      const words = deleteWords(identity, setup, projects());
+      remove.textContent = words;
+      remove.setAttribute('aria-label', `${words}: ${identity.name}`);
+    });
+    head.append(makeDefault, remove);
+  }
+  return el(
+    'section',
+    { className: 'identity' },
+    head,
+    el('div', { className: 'identity-connections' }, ...pickers),
+  );
+}
+
+function connectionField(
+  identity: Identity,
+  harness: FolderHarness,
+  { api, send }: RowContext,
+): HTMLElement {
+  const picker = createPicker({
+    className: 'field',
+    choices: connectionChoices(harness),
+  });
+  picker.id = `identity-${identity.id}-${harness}`;
+  picker.dataset.focusKey = `${identity.id}:${harness}`;
+  picker.value = identity.connections[harness];
+  picker.addEventListener('change', () => {
+    const connections = IdentityConnections.parse({
+      ...identity.connections,
+      [harness]: picker.value,
+    });
+    void send(() =>
+      api.call('identities.update', { id: identity.id, connections }),
+    ).then(() => (picker.value = currentPick(identity.id, harness)));
+  });
+  return el(
+    'div',
+    { className: 'ai-field' },
+    el('label', { htmlFor: picker.id, textContent: nameOf(harness) }),
+    picker,
+  );
+}

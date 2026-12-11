@@ -10,6 +10,7 @@ import {
 import type { WorkspaceDb } from '../db/index.ts';
 import { workspaceMeta } from '../db/schema.ts';
 import { RpcError, type RpcHandlers } from '../rpc.ts';
+import type { Env } from './sign-in-folder.ts';
 import {
   LOCAL_LABEL,
   LocalModels,
@@ -61,6 +62,10 @@ export interface ToolReply {
 /** Most text one answer keeps, whatever the model sends. */
 const MAX_COMPLETION_CHARS = 50_000;
 
+/** Why a Claude answer can't start, when its connection is gone. */
+const REMOVED_CONNECTION_TEXT =
+  'The Claude Code connection of your default identity was removed. Pick another one in Settings › Identities.';
+
 /** Set by migration 0038 when it removed saved API keys. */
 const REMOVED_KEYS = 'ai.removedKeys';
 
@@ -75,6 +80,7 @@ export class AiService {
   #model: ModelFactory;
   #timeouts: ChatTimeouts;
   #claude: ClaudeAccess;
+  #signIn: () => Env | undefined;
   readonly local: LocalModels;
 
   constructor({
@@ -83,6 +89,7 @@ export class AiService {
     timeouts = DEFAULT_TIMEOUTS,
     claude = claudeAccess(),
     local = new LocalModels({ db }),
+    signIn = () => ({}),
   }: {
     db: WorkspaceDb;
     model?: ModelFactory;
@@ -91,7 +98,13 @@ export class AiService {
     claude?: ClaudeAccess;
     /** The model server on this computer. */
     local?: LocalModels;
+    /**
+     * What the default identity's Claude Code connection sets over Claude
+     * Code's environment; undefined once that connection is removed.
+     */
+    signIn?: () => Env | undefined;
   }) {
+    this.#signIn = signIn;
     this.#db = db;
     this.#model = model;
     this.#timeouts = timeouts;
@@ -118,8 +131,15 @@ export class AiService {
    */
   async complete(choice: AiChoice, completion: Completion): Promise<string> {
     if (choice.provider === 'claude') {
+      const overlay = this.#signIn();
+      if (overlay === undefined)
+        throw new RpcError('bad_request', REMOVED_CONNECTION_TEXT);
       try {
-        return await claudeComplete(this.#claude, {
+        const claude = {
+          ...this.#claude,
+          env: { ...this.#claude.env, ...overlay },
+        };
+        return await claudeComplete(claude, {
           model: choice.model,
           instructions: completion.instructions,
           prompt: completion.prompt,
