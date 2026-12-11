@@ -104,6 +104,16 @@ describe('createTabStrip', () => {
     expect(button.hasAttribute('aria-label')).toBe(false);
   });
 
+  it('keeps the keyboard on a tab that moves', () => {
+    const t = setUp();
+    t.render([tab('a'), tab('b')]);
+    const button = t.item('b').querySelector<HTMLElement>('[role=tab]')!;
+    button.focus();
+    t.render([tab('b'), tab('a')]);
+    expect(t.root.firstElementChild).toBe(t.item('b'));
+    expect(document.activeElement).toBe(button);
+  });
+
   it('opens the menu by right-click at the pointer, by key under the tab', () => {
     const t = setUp();
     t.render([tab('a')]);
@@ -140,7 +150,7 @@ describe('createTabStrip', () => {
     expect(drag('dragover', 'c', 1).defaultPrevented).toBe(true);
     expect(t.item('c').dataset.drop).toBe('after');
     drag('drop', 'c', 1);
-    expect(t.options.move).toHaveBeenCalledWith('a', 2);
+    expect(t.options.move).toHaveBeenCalledWith('a', 'c', true);
     // The held redraw runs once the drag ends.
     expect(t.item('c')).toBeNull();
     expect(t.root.querySelector('[data-drop]')).toBeNull();

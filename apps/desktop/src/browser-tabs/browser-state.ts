@@ -69,8 +69,11 @@ export type BrowserAction =
   /** Ends a find; `focusPage` hands the keyboard back to the page. */
   | { type: 'stop-find'; id: string; focusPage: boolean }
   | { type: 'zoom'; id: string; change: ZoomChange }
-  /** Moves a tab to place `to` in the row, from 0, within its pinned or other tabs. */
-  | { type: 'move'; id: string; to: number }
+  /**
+   * Moves a dropped tab before or `after` tab `over`, if both are pinned or
+   * both not. Named by id, so tabs that opened or closed meanwhile don't matter.
+   */
+  | { type: 'move'; id: string; over: string; after: boolean }
   /**
    * Opens the tab's right-click menu: at the pointer, or at `at` (window
    * coordinates) when a key opened it.
@@ -214,11 +217,11 @@ function parsePageAction(
 function parseTabPlace(
   type: string,
   id: string,
-  { to, at }: Record<string, unknown>,
+  { over, after, at }: Record<string, unknown>,
 ): BrowserAction | undefined {
   if (type === 'move') {
-    return typeof to === 'number' && Number.isInteger(to) && to >= 0
-      ? { type, id, to }
+    return isId(over) && typeof after === 'boolean'
+      ? { type, id, over, after }
       : undefined;
   }
   if (type !== 'tab-menu') return undefined;

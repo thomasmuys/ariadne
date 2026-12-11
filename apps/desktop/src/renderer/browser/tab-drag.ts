@@ -5,8 +5,8 @@ export interface DragTab {
 }
 
 /**
- * Where a dragged tab goes, from 0 in the row without it, as main's `move`
- * reads it: before or `after` the tab it was dropped on. Undefined when it would not move, or the two are not both
+ * Where a dragged tab goes, from 0 in the row without it: before or `after`
+ * the tab it was dropped on (main's `TabList.moveBeside` does the same). Undefined when it would not move, or the two are not both
  * pinned or both not (a tab is pinned from its menu, not by a drag).
  */
 export function dropPlace(
@@ -29,7 +29,8 @@ export interface TabDragOptions {
   root: HTMLElement;
   /** The tabs as last drawn, in order. */
   tabs(): readonly DragTab[];
-  move(id: string, to: number): void;
+  /** Moves tab `id` before or `after` tab `over`. */
+  move(id: string, over: string, after: boolean): void;
   /** A drag ended, dropped or not: a redraw held back can run. */
   ended(): void;
 }
@@ -72,7 +73,7 @@ export function attachTabDrag(options: TabDragOptions): {
     const box = item.getBoundingClientRect();
     const after = event.clientX > box.left + box.width / 2;
     const to = dropPlace(options.tabs(), dragging, over, after);
-    return to === undefined ? undefined : { item, after, to };
+    return to === undefined ? undefined : { item, over, after };
   }
 
   root.addEventListener('dragstart', (event) => {
@@ -96,7 +97,8 @@ export function attachTabDrag(options: TabDragOptions): {
     end();
     if (!found || !id) return;
     event.preventDefault();
-    options.move(id, found.to);
+    // Named by id: main's row may have changed while redraws waited.
+    options.move(id, found.over, found.after);
   });
   // A drag that ends anywhere, or loses its own events, must not hold the
   // row's redraws forever (docs/lessons.md, PR #361).

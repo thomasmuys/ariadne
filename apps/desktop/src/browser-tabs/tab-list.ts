@@ -138,6 +138,19 @@ export class TabList {
     return true;
   }
 
+  /**
+   * Moves a tab before or `after` tab `over`, when both are pinned or both
+   * not; false when nothing moved.
+   */
+  moveBeside(id: string, over: string, after: boolean): boolean {
+    const from = this.indexOf(id);
+    const target = this.indexOf(over);
+    if (from < 0 || target < 0 || from === target) return false;
+    if (this.#tabs[from]!.pinned !== this.#tabs[target]!.pinned) return false;
+    // Taken out first, the tabs after it move one place left.
+    return this.move(id, target + (after ? 1 : 0) - (from < target ? 1 : 0));
+  }
+
   /** Moves a tab one place left or right, within its group. */
   step(id: string, step: 1 | -1): boolean {
     return this.move(id, Math.max(0, this.indexOf(id) + step));

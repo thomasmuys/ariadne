@@ -111,17 +111,10 @@ describe('parseBrowserAction', () => {
   });
 
   it('reads a tab move and its menu', () => {
-    expect(parseBrowserAction({ type: 'move', id: 'tab-1', to: 2 })).toEqual({
-      type: 'move',
-      id: 'tab-1',
-      to: 2,
-    });
-    expect(parseBrowserAction({ type: 'move', id: 'tab-1', to: -1 })).toBe(
-      undefined,
-    );
-    expect(parseBrowserAction({ type: 'move', id: 'tab-1', to: 1.5 })).toBe(
-      undefined,
-    );
+    const move = { type: 'move', id: 'tab-1', over: 'tab-2', after: true };
+    expect(parseBrowserAction(move)).toEqual(move);
+    expect(parseBrowserAction({ ...move, over: '' })).toBe(undefined);
+    expect(parseBrowserAction({ ...move, after: 'yes' })).toBe(undefined);
     expect(parseBrowserAction({ type: 'tab-menu', id: 'tab-1' })).toEqual({
       type: 'tab-menu',
       id: 'tab-1',

@@ -362,7 +362,7 @@ describe('WindowTabs', () => {
     expect(t.state().tabs.map((tab) => tab.id)).toEqual([b, a]);
     t.key(t.windowContents, 'PageDown', shift);
     expect(t.state().tabs.map((tab) => tab.id)).toEqual([a, b]);
-    t.tabs.act({ type: 'move', id: b!, to: 0 });
+    t.tabs.act({ type: 'move', id: b!, over: a!, after: false });
     expect(t.state().tabs.map((tab) => tab.id)).toEqual([b, a]);
   });
 
@@ -388,7 +388,7 @@ describe('WindowTabs', () => {
       [a, false],
     ]);
     // Neither a drag nor Ctrl+W takes it out of its place or closes it.
-    t.tabs.act({ type: 'move', id: a!, to: 0 });
+    t.tabs.act({ type: 'move', id: a!, over: b!, after: false });
     expect(t.state().tabs.map((tab) => tab.id)).toEqual([b, a]);
     t.tabs.act({ type: 'select', id: b! });
     expect(t.key(t.windowContents, 'w', t.command)).toBe(true);

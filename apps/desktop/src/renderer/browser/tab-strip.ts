@@ -12,8 +12,8 @@ export interface TabStripOptions {
   panelId: string;
   select(id: string): void;
   close(id: string): void;
-  /** Moves a tab to place `to`, from 0, in the row without it. */
-  move(id: string, to: number): void;
+  /** Moves a dropped tab before or `after` tab `over`. */
+  move(id: string, over: string, after: boolean): void;
   /**
    * Opens a tab's right-click menu: at the pointer, or at `at` (window
    * coordinates) when a key opened it.
@@ -57,7 +57,7 @@ export function createTabStrip(options: TabStripOptions): {
     root,
     tabs: () =>
       order.map((id) => ({ id, pinned: items.get(id)?.pinned ?? false })),
-    move: (id, to) => options.move(id, to),
+    move: (id, over, after) => options.move(id, over, after),
     ended: () => {
       if (held) render(...held);
     },
@@ -115,8 +115,15 @@ export function createTabStrip(options: TabStripOptions): {
     }
     // Moving a node ends a press on it: only reorder when the order changed.
     if (ids.join() !== order.join()) {
+      // Taking a node out drops its focus: give it back to the moved tab.
+      const focused = [...items.values()].find(
+        (entry) => entry.tab === document.activeElement,
+      );
       root.append(...ids.map((id) => items.get(id)!.item));
       order = ids;
+      if (focused && document.activeElement !== focused.tab) {
+        focused.tab.focus();
+      }
     }
   }
 

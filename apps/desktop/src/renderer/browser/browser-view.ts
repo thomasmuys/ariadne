@@ -107,7 +107,7 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
     panelId: dom.page.id,
     select: (id) => act({ type: 'select', id }),
     close: (id) => act({ type: 'close', id }),
-    move: (id, to) => act({ type: 'move', id, to }),
+    move: (id, over, after) => act({ type: 'move', id, over, after }),
     menu: (id, at) =>
       act(at ? { type: 'tab-menu', id, at } : { type: 'tab-menu', id }),
   });

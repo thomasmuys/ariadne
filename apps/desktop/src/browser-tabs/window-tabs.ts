@@ -162,8 +162,9 @@ export class WindowTabs {
       this.#stopFind(action.id, action.focusPage);
     } else if (action.type === 'zoom') {
       this.#zoom.step(action.id, action.change);
-    } else if (action.type === 'move') this.#list.move(action.id, action.to);
-    else if (action.type === 'tab-menu') this.#tabMenu(action.id, action.at);
+    } else if (action.type === 'move') {
+      this.#list.moveBeside(action.id, action.over, action.after);
+    } else if (action.type === 'tab-menu') this.#tabMenu(action.id, action.at);
     else if (action.type === 'permission') {
       const { id, prompt, answer, source } = action;
       this.#prompts.answer(id, prompt, answer, source);

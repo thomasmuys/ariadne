@@ -56,6 +56,20 @@ describe('TabList', () => {
     expect(list.get(b.id)?.pinned).toBe(false);
   });
 
+  it('moves a dropped tab beside another, by id, only within its group', () => {
+    const list = new TabList();
+    const [a, b, c] = [list.open()!, list.open()!, list.open()!];
+    expect(list.moveBeside(a.id, c.id, true)).toBe(true);
+    expect(ids(list)).toEqual([b.id, c.id, a.id]);
+    expect(list.moveBeside(a.id, b.id, false)).toBe(true);
+    expect(ids(list)).toEqual([a.id, b.id, c.id]);
+    expect(list.moveBeside(a.id, b.id, false)).toBe(false);
+    expect(list.moveBeside(a.id, 'gone', true)).toBe(false);
+    list.pin(c.id, true);
+    expect(list.moveBeside(a.id, c.id, false)).toBe(false);
+    expect(ids(list)).toEqual([c.id, a.id, b.id]);
+  });
+
   it('opens other tabs after the pinned ones, and pinned ones among them', () => {
     const list = new TabList();
     const a = list.open()!;
