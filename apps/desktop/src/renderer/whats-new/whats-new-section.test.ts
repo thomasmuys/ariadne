@@ -2,7 +2,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UpdateState } from '../../update-state.ts';
 import type { BuildEntry } from './changelog.ts';
-import { createWhatsNew, newSince, SEEN_KEY } from './whats-new-section.ts';
+import {
+  createWhatsNew,
+  GROUPING_KEY,
+  newSince,
+  SEEN_KEY,
+} from './whats-new-section.ts';
 
 const entry = (build: number, upkeep = 0): BuildEntry => ({
   build,
@@ -41,7 +46,7 @@ describe("What's new", () => {
       (h) => h.firstChild?.textContent,
     );
     expect(headings).toEqual(['Build 8', 'Build 7', 'Build 6']);
-    expect(root.querySelector('ul')?.textContent).toContain(
+    expect(root.querySelector('.whats-new-upkeep')?.textContent).toBe(
       'Plus 2 behind-the-scenes improvements.',
     );
   });
@@ -108,5 +113,51 @@ describe("What's new", () => {
       'New since build 7, the one you had before: 1 build.',
     );
     expect(newSince(changelog, 8, 8).summary).toBeUndefined();
+  });
+
+  it('groups each build’s changes under New, Improved and Fixed', async () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const root = document.querySelector<HTMLElement>('#root')!;
+    const api = { getUpdateState: vi.fn(async () => undefined) };
+    createWhatsNew(root, api, vi.fn(), {
+      builds: [
+        {
+          ...entry(9),
+          changes: [
+            { pr: 1, text: 'Works again.', kind: 'fixed' },
+            { pr: 2, text: 'A calendar.', kind: 'new' },
+          ],
+        },
+      ],
+    });
+    await tick();
+    const kinds = [...root.querySelectorAll('h4')].map((h) => h.textContent);
+    expect(kinds).toEqual(['New', 'Fixed']);
+    expect(root.querySelector('h4 + ul')?.textContent).toBe('A calendar.');
+  });
+
+  it('switches to one list per day, remembers it and keeps New marks', async () => {
+    localStorage.setItem(SEEN_KEY, '6');
+    const { root } = setup('0.1.8');
+    await tick();
+    const byDay = [...root.querySelectorAll('button')].find(
+      (b) => b.textContent === 'By day',
+    )!;
+    byDay.click();
+    expect(byDay.getAttribute('aria-pressed')).toBe('true');
+    expect(localStorage.getItem(GROUPING_KEY)).toBe('day');
+    const days = root.querySelectorAll('.whats-new-entry');
+    expect(days).toHaveLength(1);
+    expect(days[0]?.textContent).toContain('Builds 6 to 8');
+    expect(days[0]?.querySelectorAll('li')).toHaveLength(3);
+    expect(days[0]?.querySelector('.nav-badge')).not.toBeNull();
+    expect(root.querySelector('.whats-new-upkeep')?.textContent).toBe(
+      'Plus 2 behind-the-scenes improvements.',
+    );
+
+    // A new window opens on the grouping used last.
+    const again = setup(undefined);
+    await tick();
+    expect(again.root.querySelectorAll('.whats-new-entry')).toHaveLength(1);
   });
 });

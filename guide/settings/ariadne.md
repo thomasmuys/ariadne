@@ -24,7 +24,7 @@ Ariadne shows a tip only after you do something it could make quicker. For examp
 
 ## What's new
 
-Every build of Ariadne since the v2 start, newest first, each with what it changed. Changes that only affect how Ariadne is built are counted on one line per build. After an update, the **Settings** button shows a dot and the builds that are new since the one you had carry a **New** label; opening the section clears the dot. The same list is in this guide under [What's new](/reference/whats-new).
+Every build of Ariadne since the v2 start, newest first, each with what it changed, grouped under **New** (something to try), **Improved** (something that works better) and **Fixed** (something that was wrong). Changes that only affect how Ariadne is built are counted on one line. **By build** at the top lists every build on its own; **By day** puts together everything that changed on one day, so you can see a busy day at a glance. Ariadne remembers the one you used last. After an update, the **Settings** button shows a dot and the builds (or days) that are new since the one you had carry a **New** label; opening the section clears the dot. The same list is in this guide under [What's new](/reference/whats-new).
 
 ## Diagnostics
 

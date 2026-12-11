@@ -1,13 +1,2012 @@
 {
   "builds": [
     {
+      "build": 380,
+      "date": "2026-12-11",
+      "through": 881,
+      "changes": [
+        {
+          "pr": 881,
+          "text": "Ariadne opens faster: the sidebar and Home show first, and mail, runs, chats and the rest fill in right after.",
+          "kind": "improved"
+        },
+        {
+          "pr": 881,
+          "text": "Opening Ariadne again after the first time is quicker: the background service keeps its compiled code between starts.",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 379,
+      "date": "2026-12-11",
+      "through": 878,
+      "changes": [
+        {
+          "pr": 878,
+          "text": "You can comment on a task: write in the box at the top of its Activity, with formatting, [[ links and task mentions, and press Ctrl+Enter to send.",
+          "kind": "new"
+        },
+        {
+          "pr": 878,
+          "text": "Edit or delete your own comments; a deleted comment says so in the feed, and Undo brings it back.",
+          "kind": "new"
+        },
+        {
+          "pr": 878,
+          "text": "Agents and the assistant can comment on tasks too, and their comments show their name.",
+          "kind": "new"
+        },
+        {
+          "pr": 878,
+          "text": "Search finds words in a task's comments.",
+          "kind": "new"
+        },
+        {
+          "pr": 878,
+          "text": "Ctrl+Alt+M, or Comment on the task in Ctrl+K, jumps to the comment box.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 378,
+      "date": "2026-12-11",
+      "through": 880,
+      "changes": [
+        {
+          "pr": 880,
+          "text": "Tips show only where they apply, such as the page tip on a page, and go away unread when you leave.",
+          "kind": "improved"
+        },
+        {
+          "pr": 880,
+          "text": "Tips sit at the bottom of the sidebar, so they no longer cover the board, the message box or scrollbars.",
+          "kind": "fixed"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 377,
+      "date": "2026-12-11",
+      "through": 879,
+      "changes": [
+        {
+          "pr": 879,
+          "text": "Each message in Mail has Reply all and Forward next to Reply; a forward takes the message's files along.",
+          "kind": "new"
+        },
+        {
+          "pr": 879,
+          "text": "Replies and new mail have Cc and Bcc fields that suggest people as you type.",
+          "kind": "new"
+        },
+        {
+          "pr": 879,
+          "text": "Press R, A or F in Mail to reply, reply all or forward.",
+          "kind": "new"
+        },
+        {
+          "pr": 879,
+          "text": "A reply or forward you are writing keeps who it goes to when you come back to it, even after closing Ariadne.",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 376,
+      "date": "2026-12-11",
+      "through": 875,
+      "changes": [
+        {
+          "pr": 875,
+          "text": "Select text and choose Ask AI on the toolbar (or press Ctrl+Shift+J) to improve, shorten, lengthen, simplify, fix, change the tone of or translate it, or ask in your own words.",
+          "kind": "new"
+        },
+        {
+          "pr": 875,
+          "text": "The suggestion streams in under your text; Replace, Insert below, Try again or Discard it, or tell the AI what to change.",
+          "kind": "new"
+        },
+        {
+          "pr": 875,
+          "text": "Replace is one Ctrl+Z, and History shows it as the assistant's change.",
+          "kind": "new"
+        },
+        {
+          "pr": 875,
+          "text": "Ask AI works in task descriptions too.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 375,
+      "date": "2026-12-11",
+      "through": 876,
+      "changes": [
+        {
+          "pr": 876,
+          "text": "A run's changes show line numbers, and you can comment on a line or a range of lines: press a line number, drag, select code, or use ↑ ↓ and Enter.",
+          "kind": "new"
+        },
+        {
+          "pr": 876,
+          "text": "Send review sends all your comments, with the code they are on, back to the agent as one message; sent comments fold under Sent earlier.",
+          "kind": "new"
+        },
+        {
+          "pr": 876,
+          "text": "In a run's changes, N and P move to the next or previous file.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 374,
+      "date": "2026-12-11",
+      "through": 877,
+      "changes": [
+        {
+          "pr": 877,
+          "text": "Mail shows each conversation once in the inbox, with who took part and how many messages it holds.",
+          "kind": "improved"
+        },
+        {
+          "pr": 877,
+          "text": "Opening a conversation shows every message in it, your own replies from other mail apps included; older read messages fold to one line and open with a click.",
+          "kind": "improved"
+        },
+        {
+          "pr": 877,
+          "text": "Archive, Delete and Mark unread act on the whole conversation, and Undo brings it all back.",
+          "kind": "improved"
+        },
+        {
+          "pr": 877,
+          "text": "Mail search shows each conversation once.",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 373,
+      "date": "2026-12-11",
+      "through": 868,
+      "changes": [
+        {
+          "pr": 868,
+          "text": "An open task shows its Activity: every change to it, who made it (you, the assistant or an agent run) and when.",
+          "kind": "new"
+        },
+        {
+          "pr": 868,
+          "text": "Click an agent's name in a task's activity to open its run.",
+          "kind": "new"
+        },
+        {
+          "pr": 868,
+          "text": "Agents and the assistant can read a task's activity.",
+          "kind": "new"
+        },
+        {
+          "pr": 868,
+          "text": "Every agent run can use Ariadne's tools, even if you never connected Ariadne to that agent yourself.",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 372,
+      "date": "2026-12-11",
+      "through": 867,
+      "changes": [
+        {
+          "pr": 867,
+          "text": "Narrow Ctrl+K to pages, tasks, mail, chats, files or the web with a chip under the box, or by typing page:, task: and the like.",
+          "kind": "new"
+        },
+        {
+          "pr": 867,
+          "text": "Type # and a project's name in Ctrl+K to search only that project; Tab takes the project offered.",
+          "kind": "new"
+        },
+        {
+          "pr": 867,
+          "text": "Type after:monday or before:1 dec in Ctrl+K to keep to a span of days.",
+          "kind": "new"
+        },
+        {
+          "pr": 867,
+          "text": "Narrowed searches list up to 50 results, and a filter alone, such as task:, lists the latest.",
+          "kind": "new"
+        },
+        {
+          "pr": 867,
+          "text": "Backspace at the start of the search box takes off the last filter, and Ctrl+Z puts it back.",
+          "kind": "new"
+        },
+        {
+          "pr": 867,
+          "text": "Ctrl+K finds chat conversations by what was said in them, and opens them in the Assistant.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 371,
+      "date": "2026-12-11",
+      "through": 873,
+      "changes": [
+        {
+          "pr": 873,
+          "text": "A new Calendar view in the sidebar shows your meetings and the tasks due by day, week or month.",
+          "kind": "new"
+        },
+        {
+          "pr": 873,
+          "text": "Day and week show the hours of the day, with meetings side by side when they overlap, all-day events on top and a line at the time now.",
+          "kind": "new"
+        },
+        {
+          "pr": 873,
+          "text": "Drag a task to another day in the calendar, or press Alt and an arrow key, to change its due date; Undo puts it back.",
+          "kind": "new"
+        },
+        {
+          "pr": 873,
+          "text": "Press ← and → to turn the calendar, T for today, and D, W or M for a day, a week or a month; the calendar opens on the one you used last.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 1
+    },
+    {
+      "build": 370,
+      "date": "2026-12-11",
+      "through": 815,
+      "changes": [],
+      "upkeep": 1
+    },
+    {
+      "build": 369,
+      "date": "2026-12-11",
+      "through": 814,
+      "changes": [
+        {
+          "pr": 814,
+          "text": "Settings › Browser can sign agents' own profile out of every site with Clear agents’ sign-ins.",
+          "kind": "new"
+        },
+        {
+          "pr": 814,
+          "text": "Delete and other confirm-on-second-press buttons turn red when they wait for the second press.",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 368,
+      "date": "2026-12-11",
+      "through": 813,
+      "changes": [
+        {
+          "pr": 813,
+          "text": "The browser blocks ads and trackers on every site, in agents' tabs too.",
+          "kind": "new"
+        },
+        {
+          "pr": 813,
+          "text": "The Site menu, before the address, has a Block ads and trackers switch, which turns blocking off or back on for that site and reloads the tab.",
+          "kind": "new"
+        },
+        {
+          "pr": 813,
+          "text": "Settings › Browser › Ads and trackers turns blocking off everywhere, says when the filter lists were last updated, and lists the sites where you turned blocking off, each with Block again.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 367,
+      "date": "2026-12-11",
+      "through": 812,
+      "changes": [],
+      "upkeep": 1
+    },
+    {
+      "build": 366,
+      "date": "2026-12-11",
+      "through": 811,
+      "changes": [
+        {
+          "pr": 811,
+          "text": "Settings › Browser can import your bookmarks from Chrome, Edge or a bookmarks file, without adding any twice.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 365,
+      "date": "2026-12-11",
+      "through": 809,
+      "changes": [
+        {
+          "pr": 809,
+          "text": "Browser tabs you haven't used for 30 minutes go to sleep to save memory, and load again when you show them. Pinned tabs, tabs playing sound and calls keep running.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 364,
+      "date": "2026-12-11",
+      "through": 808,
+      "changes": [
+        {
+          "pr": 808,
+          "text": "Install Chrome extensions, such as Bitwarden, straight from the Chrome Web Store with Add to Chrome; they update by themselves, and Settings › Browser › Extensions turns them off or removes them.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 363,
+      "date": "2026-12-11",
+      "through": 807,
+      "changes": [
+        {
+          "pr": 807,
+          "text": "The task table scrolls smoothly, even with many custom fields across projects.",
+          "kind": "improved"
+        },
+        {
+          "pr": 807,
+          "text": "Typing in a page no longer stutters while an agent moves many tasks.",
+          "kind": "fixed"
+        },
+        {
+          "pr": 807,
+          "text": "In the task table, custom field values show as text until you click or Tab to them.",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 362,
+      "date": "2026-12-11",
+      "through": 806,
+      "changes": [],
+      "upkeep": 1
+    },
+    {
+      "build": 361,
+      "date": "2026-12-11",
+      "through": 805,
+      "changes": [
+        {
+          "pr": 805,
+          "text": "Each browser profile can run its own Chrome extensions, such as Bitwarden: add one in Settings › Browser › Extensions, and its button shows at the right of the address bar with its popup.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 360,
+      "date": "2026-12-11",
+      "through": 803,
+      "changes": [
+        {
+          "pr": 803,
+          "text": "Codex runs can work in the cloud: pick Codex and The cloud in New run, and the run keeps going with your computer off.",
+          "kind": "new"
+        },
+        {
+          "pr": 803,
+          "text": "A Codex cloud run's work comes back for review like a Claude Code cloud run's.",
+          "kind": "new"
+        },
+        {
+          "pr": 803,
+          "text": "Continue here shows the codex resume --cloud command for a Codex cloud run.",
+          "kind": "new"
+        },
+        {
+          "pr": 803,
+          "text": "Settings › Agents › Cloud runs has a tick for Claude Code and one for Codex in each project, and Ariadne asks before a project's first Codex cloud run even if Claude Code was already allowed.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 1
+    },
+    {
+      "build": 359,
+      "date": "2026-12-11",
+      "through": 801,
+      "changes": [
+        {
+          "pr": 801,
+          "text": "A cloud run's work comes back for review when its session pushes, even if your computer was off: it shows under To review with its changes.",
+          "kind": "new"
+        },
+        {
+          "pr": 801,
+          "text": "Keep, open a pull request for or discard a cloud run's work like a queued run's; Discard leaves the branch on GitHub.",
+          "kind": "new"
+        },
+        {
+          "pr": 801,
+          "text": "A reply to a cloud run that is back for review sends it back to the same session.",
+          "kind": "new"
+        },
+        {
+          "pr": 801,
+          "text": "Continue here shows the command to go on with a cloud session in a terminal on this computer, with Copy.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 358,
+      "date": "2026-12-11",
+      "through": 800,
+      "changes": [
+        {
+          "pr": 800,
+          "text": "Send a site to a profile in Settings › Browser › Links from other apps, so links you click in Outlook or Teams open there, signed in where you are (for example *.contoso.com to Work).",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 357,
+      "date": "2026-12-11",
+      "through": 798,
+      "changes": [
+        {
+          "pr": 798,
+          "text": "Ariadne starts faster and shows your pages before your tasks finish loading.",
+          "kind": "improved"
+        },
+        {
+          "pr": 798,
+          "text": "Searching tasks stays quick right after a large import.",
+          "kind": "improved"
+        },
+        {
+          "pr": 798,
+          "text": "Word results in the search palette show up sooner as you type.",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 356,
+      "date": "2026-12-11",
+      "through": 797,
+      "changes": [
+        {
+          "pr": 797,
+          "text": "A Claude Code run can work in the cloud on claude.ai, so it keeps going with your computer off. Pick Where: The cloud in a new run.",
+          "kind": "new"
+        },
+        {
+          "pr": 797,
+          "text": "Ariadne asks once per project before sending its runs to the cloud, and says what leaves your computer.",
+          "kind": "new"
+        },
+        {
+          "pr": 797,
+          "text": "The new run form warns when your branch or commits are not on GitHub yet, with a Push first button.",
+          "kind": "new"
+        },
+        {
+          "pr": 797,
+          "text": "A cloud run shows Working in the cloud and an Open in Claude button.",
+          "kind": "new"
+        },
+        {
+          "pr": 797,
+          "text": "Settings › Agents › Cloud runs lists which projects may send runs to the cloud.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 353,
+      "date": "2026-12-11",
+      "through": 796,
+      "changes": [
+        {
+          "pr": 796,
+          "text": "Ariadne can be your default browser: press Make default in Settings › Browser, and links you click in Outlook, Teams or other apps open in a new Ariadne tab.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 351,
+      "date": "2026-12-11",
+      "through": 795,
+      "changes": [
+        {
+          "pr": 795,
+          "text": "The task board, the calendar's No date list, Mail's inbox, the run list and the conversations list open at once and scroll smoothly with thousands of items.",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 349,
+      "date": "2026-12-11",
+      "through": 794,
+      "changes": [
+        {
+          "pr": 794,
+          "text": "Ariadne opens as quickly with a large linked folder as without one: the first read of its files waits a few seconds, then runs in the background at a low priority.",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 347,
+      "date": "2026-12-11",
+      "through": 791,
+      "changes": [
+        {
+          "pr": 791,
+          "text": "Right-click a folder in a project's Files and choose Leave out of search to keep its files out of name search and search inside files; Search it again brings it back.",
+          "kind": "new"
+        },
+        {
+          "pr": 791,
+          "text": "Settings › Data › Folder search lists what each linked folder leaves out: generated folders such as Unity's Library, which you can tick to search after all, and your own folders and patterns like Ass…",
+          "kind": "new"
+        },
+        {
+          "pr": 791,
+          "text": "Folders search leaves out are marked Left out of search in the Files tree.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 346,
+      "date": "2026-12-11",
+      "through": 792,
+      "changes": [
+        {
+          "pr": 792,
+          "text": "When you link a folder whose repository is on GitHub under an account an identity has worked with, the project offers to work as that identity.",
+          "kind": "new"
+        },
+        {
+          "pr": 792,
+          "text": "Each identity can pick the browser profile its agents browse in, under Settings › Identities.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 345,
+      "date": "2026-12-11",
+      "through": 793,
+      "changes": [
+        {
+          "pr": 793,
+          "text": "Moving a page in the sidebar of a large workspace is quicker: only the moved page is saved and sent to other windows.",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 344,
+      "date": "2026-12-11",
+      "through": 789,
+      "changes": [],
+      "upkeep": 1
+    },
+    {
+      "build": 343,
+      "date": "2026-12-11",
+      "through": 787,
+      "changes": [
+        {
+          "pr": 787,
+          "text": "The assistant's Model menu lists Copilot CLI's models, such as Auto or GPT-5.4, under Copilot CLI.",
+          "kind": "new"
+        },
+        {
+          "pr": 787,
+          "text": "A new run with Copilot CLI can pick one of its models, and the run's first line names the model it uses.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 342,
+      "date": "2026-12-11",
+      "through": 782,
+      "changes": [
+        {
+          "pr": 782,
+          "text": "The page tree, task lists and Home show an agent's changes much sooner in a big workspace, without reloading everything after each one.",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 341,
+      "date": "2026-12-11",
+      "through": 785,
+      "changes": [
+        {
+          "pr": 786,
+          "text": "Ctrl+K shows lines inside the chosen project's linked files, marked In files, and Enter opens the file.",
+          "kind": "new"
+        },
+        {
+          "pr": 785,
+          "text": "A line found inside a project's files has Link in page…, which adds a chip to the file that keeps the line, such as Director.cs:42.",
+          "kind": "new"
+        },
+        {
+          "pr": 785,
+          "text": "A line found inside a project's files has Ask an agent…, which opens a new agent run with the file and line already in the prompt.",
+          "kind": "new"
+        },
+        {
+          "pr": 785,
+          "text": "Agents and the assistant can search inside a project's files, with the same results as the Files search.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 339,
+      "date": "2026-12-11",
+      "through": 784,
+      "changes": [
+        {
+          "pr": 784,
+          "text": "A site with a certificate that can't be trusted shows a page that explains what is wrong, with Back, instead of an error line.",
+          "kind": "improved"
+        },
+        {
+          "pr": 784,
+          "text": "Sites that ask for a user name and password themselves (an intranet, a router) show a sign-in bar under the address bar.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 338,
+      "date": "2026-12-11",
+      "through": 783,
+      "changes": [
+        {
+          "pr": 783,
+          "text": "Settings › Identities: each identity can set the Git name and email its agent runs commit as, the GitHub account they push and open pull requests as, and an SSH key file.",
+          "kind": "new"
+        },
+        {
+          "pr": 783,
+          "text": "Sign in to GitHub from an identity: Ariadne shows GitHub's one-time code and keeps each identity's GitHub sign-in apart, so Work and Personal runs can push at the same time.",
+          "kind": "new"
+        },
+        {
+          "pr": 783,
+          "text": "Before pushing, Ariadne checks GitHub is signed in as the identity's account, and stops with who is signed in if not.",
+          "kind": "new"
+        },
+        {
+          "pr": 783,
+          "text": "A run's header shows the Git author and GitHub account it works as, and its note says which account opened its pull request.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 337,
+      "date": "2026-12-11",
+      "through": 781,
+      "changes": [
+        {
+          "pr": 781,
+          "text": "Settings › Data › Folder search lists your linked folders, with a switch to stop searching inside any of them and a Read again button.",
+          "kind": "new"
+        },
+        {
+          "pr": 781,
+          "text": "A switch, Search inside new linked folders, decides whether folders you link from now on are read.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 336,
+      "date": "2026-12-11",
+      "through": 779,
+      "changes": [],
+      "upkeep": 1
+    },
+    {
+      "build": 335,
+      "date": "2026-12-11",
+      "through": 775,
+      "changes": [
+        {
+          "pr": 775,
+          "text": "The Files search on a project's home finds words inside your linked folders' files, showing each matching line with its number, under the file names it found.",
+          "kind": "new"
+        },
+        {
+          "pr": 775,
+          "text": "While Ariadne reads a linked folder the first time, the Files search shows how far it is and what it has found so far.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 334,
+      "date": "2026-12-11",
+      "through": 778,
+      "changes": [
+        {
+          "pr": 778,
+          "text": "Press Ctrl+P on a web page, or choose Print… in its right-click menu, to print it.",
+          "kind": "new"
+        },
+        {
+          "pr": 778,
+          "text": "Save as PDF in a web page's right-click menu saves the page as a PDF in your downloads folder.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 333,
+      "date": "2026-12-11",
+      "through": 776,
+      "changes": [
+        {
+          "pr": 776,
+          "text": "Settings › Identities lets you group your accounts, such as Personal and Work, with one Claude Code, Codex and Gemini CLI connection each.",
+          "kind": "new"
+        },
+        {
+          "pr": 776,
+          "text": "A project can pick the identity it works as; its agent runs and assistant replies then sign in with that identity's accounts.",
+          "kind": "new"
+        },
+        {
+          "pr": 776,
+          "text": "Project home shows who a project works as, and each run shows the identity and account it works as.",
+          "kind": "new"
+        },
+        {
+          "pr": 776,
+          "text": "A run whose account is signed out stops, names the identity and offers Sign in… instead of switching to another account.",
+          "kind": "new"
+        },
+        {
+          "pr": 776,
+          "text": "A connection you added now answers in a project once you pick it in an identity; conversations that had picked it directly use the project's identity instead.",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 332,
+      "date": "2026-12-11",
+      "through": 773,
+      "changes": [],
+      "upkeep": 1
+    },
+    {
+      "build": 331,
+      "date": "2026-12-11",
+      "through": 774,
+      "changes": [
+        {
+          "pr": 774,
+          "text": "Drag a browser tab to move it, or press Ctrl+Shift+Page Up or Page Down.",
+          "kind": "new"
+        },
+        {
+          "pr": 774,
+          "text": "Pin a browser tab from its right-click menu: it stays first and small, Ctrl+W leaves it open, and it comes back when you restart Ariadne.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 330,
+      "date": "2026-12-11",
+      "through": 772,
+      "changes": [
+        {
+          "pr": 772,
+          "text": "Claude Code and Codex sign in and out from Settings › AI › Connections, with no terminal.",
+          "kind": "new"
+        },
+        {
+          "pr": 772,
+          "text": "Claude Code's row warns a few days before its sign-in ends.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 329,
+      "date": "2026-12-11",
+      "through": 771,
+      "changes": [
+        {
+          "pr": 771,
+          "text": "Moving a task on a big board is quicker: only that task is saved and sent.",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 328,
+      "date": "2026-12-11",
+      "through": 763,
+      "changes": [
+        {
+          "pr": 763,
+          "text": "Finding a file by name in a project skips folders that tools fill with generated files, such as a Unity project's Library or node_modules, wherever the project sits in the linked folder.",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 327,
+      "date": "2026-12-11",
+      "through": 769,
+      "changes": [],
+      "upkeep": 1
+    },
+    {
+      "build": 326,
+      "date": "2026-12-11",
+      "through": 770,
+      "changes": [
+        {
+          "pr": 770,
+          "text": "Ctrl+Shift+T reopens the browser tab you closed last, with its back and forward pages.",
+          "kind": "new"
+        },
+        {
+          "pr": 770,
+          "text": "Ctrl+Tab and Ctrl+Shift+Tab move between browser tabs, and Ctrl+1 to Ctrl+9 jump to a tab.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 325,
+      "date": "2026-12-11",
+      "through": 768,
+      "changes": [
+        {
+          "pr": 768,
+          "text": "GitHub Copilot CLI is a new connection in Settings › AI, on your Copilot subscription.",
+          "kind": "new"
+        },
+        {
+          "pr": 768,
+          "text": "Agent runs can use Copilot CLI.",
+          "kind": "new"
+        },
+        {
+          "pr": 768,
+          "text": "The assistant's model menu has a Copilot CLI group.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 324,
+      "date": "2026-12-10",
+      "through": 760,
+      "changes": [
+        {
+          "pr": 760,
+          "text": "Settings › Updates shows what an update brings again, instead of \"Can't load what changed right now\".",
+          "kind": "fixed"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 323,
+      "date": "2026-12-10",
+      "through": 759,
+      "changes": [
+        {
+          "pr": 759,
+          "text": "Video calls in the browser can share a screen or window: pressing the call's present button shows your screens and windows under the address bar to pick from.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 322,
+      "date": "2026-12-10",
+      "through": 750,
+      "changes": [],
+      "upkeep": 1
+    },
+    {
+      "build": 321,
+      "date": "2026-12-10",
+      "through": 749,
+      "changes": [
+        {
+          "pr": 749,
+          "text": "Sites can ask to use your camera, microphone, location, clipboard or notifications; a bar under the address bar lets you Allow or Block.",
+          "kind": "new"
+        },
+        {
+          "pr": 749,
+          "text": "Your answer is remembered for each site and profile; the new Site button in the address bar and Settings › Browser list and reset them.",
+          "kind": "new"
+        },
+        {
+          "pr": 749,
+          "text": "Web notifications show on your desktop, and clicking one opens its tab.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 320,
+      "date": "2026-12-10",
+      "through": 745,
+      "changes": [
+        {
+          "pr": 745,
+          "text": "Settings › AI › Connections can install Claude Code, Codex and Gemini CLI for you. It shows what will run first, then the progress and the result.",
+          "kind": "new"
+        },
+        {
+          "pr": 745,
+          "text": "A connection whose tool has a newer version shows Update to that version, and updates it in place.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 319,
+      "date": "2026-12-10",
+      "through": 748,
+      "changes": [
+        {
+          "pr": 748,
+          "text": "The search palette finds tasks by words in their description too, after those whose title matches.",
+          "kind": "improved"
+        },
+        {
+          "pr": 748,
+          "text": "Agents find the same tasks as the search palette, faster in large workspaces.",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 318,
+      "date": "2026-12-10",
+      "through": 747,
+      "changes": [
+        {
+          "pr": 747,
+          "text": "Web links you click in pages, tasks, mail, the assistant and Help open in a new tab of Ariadne's browser.",
+          "kind": "improved"
+        },
+        {
+          "pr": 747,
+          "text": "Settings › Browser has Open web links in, to send them to your default browser instead.",
+          "kind": "new"
+        },
+        {
+          "pr": 747,
+          "text": "Ctrl+click opens a web link in a task's description.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 317,
+      "date": "2026-12-10",
+      "through": 744,
+      "changes": [
+        {
+          "pr": 744,
+          "text": "Typing tomorrow, fri, 14 dec, 14:00, #Project or !high in a new task sets its due date, reminder, project or priority, shown as chips you can take off.",
+          "kind": "new"
+        },
+        {
+          "pr": 744,
+          "text": "Quick capture's hint says when Tab would make a note a task with its date, project or priority.",
+          "kind": "new"
+        },
+        {
+          "pr": 744,
+          "text": "The guide now says Escape clears quick capture (it already did).",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 316,
+      "date": "2026-12-10",
+      "through": 746,
+      "changes": [
+        {
+          "pr": 746,
+          "text": "A large message lists every attached file with its real size.",
+          "kind": "fixed"
+        },
+        {
+          "pr": 746,
+          "text": "Opening, saving or adding a mail attachment downloads only that file, so a big file never holds up a small one next to it.",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 315,
+      "date": "2026-12-10",
+      "through": 735,
+      "changes": [
+        {
+          "pr": 735,
+          "text": "Search finds tasks quickly even in a project with thousands of them.",
+          "kind": "improved"
+        },
+        {
+          "pr": 735,
+          "text": "Search now finds tasks by the start of each word, like pages: plan finds Planning and cafe finds Café, but a fragment from the middle of a word no longer does.",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 314,
+      "date": "2026-12-10",
+      "through": 743,
+      "changes": [
+        {
+          "pr": 743,
+          "text": "Right-click a web page for a menu: open a link in a new or background tab, copy a link, copy or save an image, copy or search selected text, cut, copy and paste in fields with spelling suggestions, b…",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 313,
+      "date": "2026-12-10",
+      "through": 736,
+      "changes": [
+        {
+          "pr": 736,
+          "text": "Agents now browse in a profile of their own, signed out of every site, instead of your Personal profile.",
+          "kind": "improved"
+        },
+        {
+          "pr": 736,
+          "text": "Settings › Browser › Agents browse in lets agents use one of your profiles, with its sign-ins, instead.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 312,
+      "date": "2026-12-10",
+      "through": 739,
+      "changes": [
+        {
+          "pr": 739,
+          "text": "Mail you read or mark unread in another mail app, such as Outlook or your phone, shows as read or unread in Ariadne at the next check, and the count on Mail follows.",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 311,
+      "date": "2026-12-10",
+      "through": 742,
+      "changes": [
+        {
+          "pr": 742,
+          "text": "Outline in a page's header lists its headings beside the page; click one to jump to it, and the part you are reading is marked.",
+          "kind": "new"
+        },
+        {
+          "pr": 742,
+          "text": "In a narrow window, Outline opens the list over the page instead.",
+          "kind": "new"
+        },
+        {
+          "pr": 742,
+          "text": "Typing  on the last line of a code block and pressing Enter ends the block.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 310,
+      "date": "2026-12-10",
+      "through": 740,
+      "changes": [
+        {
+          "pr": 740,
+          "text": "Settings › AI can add a second connection of Claude Code, Codex or Gemini CLI, for another account such as a work one, each with its own sign-in.",
+          "kind": "new"
+        },
+        {
+          "pr": 740,
+          "text": "The new run form's Agent menu and the assistant's Model menu offer your added connections by name; a run and its replies stay on the connection it started on.",
+          "kind": "new"
+        },
+        {
+          "pr": 740,
+          "text": "Removing an added connection signs it out and deletes the folder Ariadne made for it.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 1
+    },
+    {
+      "build": 308,
+      "date": "2026-12-10",
+      "through": 734,
+      "changes": [
+        {
+          "pr": 734,
+          "text": "Long agent runs open at once at their latest messages; older ones load as you scroll up.",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 307,
+      "date": "2026-12-10",
+      "through": 737,
+      "changes": [
+        {
+          "pr": 737,
+          "text": "Settings › Diagnostics can show only what was slow: views that took long to open, pauses while typing or scrolling, and slow requests to the background service.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 306,
+      "date": "2026-12-10",
+      "through": 732,
+      "changes": [
+        {
+          "pr": 732,
+          "text": "Deleted tasks go to the Trash with their subtasks, and stay there for 30 days.",
+          "kind": "new"
+        },
+        {
+          "pr": 732,
+          "text": "Right after you delete a task, the notice at the bottom of the sidebar offers Undo; Ctrl+Z in the task view does the same.",
+          "kind": "new"
+        },
+        {
+          "pr": 732,
+          "text": "The Trash lists deleted tasks next to deleted pages, with Restore and Delete forever.",
+          "kind": "new"
+        },
+        {
+          "pr": 732,
+          "text": "Deleting selected tasks from the bar moves them to the Trash too.",
+          "kind": "new"
+        },
+        {
+          "pr": 732,
+          "text": "Agents can move tasks to the Trash, but only you can empty it.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 305,
+      "date": "2026-12-10",
+      "through": 730,
+      "changes": [
+        {
+          "pr": 730,
+          "text": "Ariadne starts faster with a large workspace: search by meaning no longer reads every page and task again after each start, only the ones that changed.",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 304,
+      "date": "2026-12-10",
+      "through": 728,
+      "changes": [
+        {
+          "pr": 731,
+          "text": "Press Ctrl+F in a page or a task's description to find text, with a match count and next/previous.",
+          "kind": "new"
+        },
+        {
+          "pr": 731,
+          "text": "Ctrl+H (⌘⌥F on macOS) replaces one match or all of them, and Ctrl+Z takes back a whole Replace all.",
+          "kind": "new"
+        },
+        {
+          "pr": 728,
+          "text": "Mail attachments can be opened, saved, or added to a page as a file.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 302,
+      "date": "2026-12-10",
+      "through": 729,
+      "changes": [
+        {
+          "pr": 729,
+          "text": "The Get started checklist on Home now asks you to connect any AI tool (Claude Code, Codex, Gemini CLI or a local model server), and tells you what is wrong with it and how to fix it.",
+          "kind": "improved"
+        },
+        {
+          "pr": 729,
+          "text": "The assistant's Model menu marks AI tools that aren't installed or need attention, and a line under it says why, with Fix in Settings.",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 301,
+      "date": "2026-12-10",
+      "through": 726,
+      "changes": [
+        {
+          "pr": 726,
+          "text": "Ctrl+K finds mail by subject, sender or text Ariadne has read, marked Mail, and Enter opens it.",
+          "kind": "new"
+        },
+        {
+          "pr": 726,
+          "text": "Mail in the sidebar shows how many messages are unread.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 300,
+      "date": "2026-12-10",
+      "through": 697,
+      "changes": [
+        {
+          "pr": 697,
+          "text": "Pick a second agent in New run's Also run with to run the same task on both, each on its own branch.",
+          "kind": "new"
+        },
+        {
+          "pr": 697,
+          "text": "A paired run's Compare tab shows both agents' summaries, tests and changes side by side, and Keep this one keeps its branch and discards the other.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 299,
+      "date": "2026-12-10",
+      "through": 682,
+      "changes": [
+        {
+          "pr": 682,
+          "text": "Selecting text in a page or a task description shows a toolbar for bold, italic, strikethrough, inline code, highlight, links and Turn into (text, headings, lists, quote).",
+          "kind": "new"
+        },
+        {
+          "pr": 682,
+          "text": "Link opens an address field: type example.com and press Enter to link the selected text.",
+          "kind": "new"
+        },
+        {
+          "pr": 682,
+          "text": "Ctrl+Shift+H highlights the selected text and Ctrl+Shift+K links it; Alt+F10 moves to the toolbar from the keyboard.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 298,
+      "date": "2026-12-10",
+      "through": 694,
+      "changes": [
+        {
+          "pr": 694,
+          "text": "The back and forward buttons on your mouse, and Alt+← and Alt+→ (⌘[ and ⌘] on macOS), now take you back and forward between the places you visited anywhere in Ariadne: pages, tasks, Home, the assista…",
+          "kind": "improved"
+        },
+        {
+          "pr": 694,
+          "text": "Go back and Go forward are in the Ctrl+K search.",
+          "kind": "new"
+        },
+        {
+          "pr": 694,
+          "text": "In the Browser, back at a tab's first page now takes you to where you were before the Browser.",
+          "kind": "improved"
+        },
+        {
+          "pr": 694,
+          "text": "Open Tasks while a task is open now shows the task list.",
+          "kind": "fixed"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 297,
+      "date": "2026-12-10",
+      "through": 690,
+      "changes": [
+        {
+          "pr": 692,
+          "text": "Settings › AI › Connections shows, for each AI tool, whether it is installed, its version, and whether and as whom it is signed in.",
+          "kind": "new"
+        },
+        {
+          "pr": 692,
+          "text": "Each problem in Connections comes with a fix: an install page, or the command to run with a Copy button.",
+          "kind": "new"
+        },
+        {
+          "pr": 692,
+          "text": "Test, under each connection, checks that the tool really answers, and says how long it took or why it failed.",
+          "kind": "new"
+        },
+        {
+          "pr": 691,
+          "text": "Backups can be encrypted with a passphrase in Settings › Data › Backups, so nobody who can open the backup folder can read them.",
+          "kind": "new"
+        },
+        {
+          "pr": 691,
+          "text": "Restoring an encrypted backup asks for its passphrase when this computer doesn't have it, and refuses a wrong one with a clear message.",
+          "kind": "new"
+        },
+        {
+          "pr": 690,
+          "text": "Mail has a New mail button (and a New mail command in Ctrl+K) for writing a new message, not only replies.",
+          "kind": "new"
+        },
+        {
+          "pr": 690,
+          "text": "When you type two letters in To, Ariadne suggests people you've had mail from.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 294,
+      "date": "2026-12-10",
+      "through": 689,
+      "changes": [
+        {
+          "pr": 689,
+          "text": "Select several tasks with Ctrl-click or Shift-click (or Ctrl+A) in the list, table or board, and set their status, priority, due date, project or labels all at once from the bar at the bottom.",
+          "kind": "new"
+        },
+        {
+          "pr": 689,
+          "text": "Undo, or Ctrl+Z, takes back the last change to the selected tasks.",
+          "kind": "new"
+        },
+        {
+          "pr": 689,
+          "text": "The bar's Delete removes the selected tasks for good after a second press.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 293,
+      "date": "2026-12-10",
+      "through": 688,
+      "changes": [
+        {
+          "pr": 688,
+          "text": "Home's Get started guide offers Explore with sample content: a small demo project with linked pages, tasks on a board, a sprint and a daily note.",
+          "kind": "new"
+        },
+        {
+          "pr": 688,
+          "text": "Remove sample content, in the guide or in Settings › Sample content, deletes everything the sample added in one step and leaves your own work.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 292,
+      "date": "2026-12-10",
+      "through": 685,
+      "changes": [
+        {
+          "pr": 685,
+          "text": "A code block's language menu and a web page's height menu look and work like the app's other menus: arrow keys, typing a name's first letters, and the dark theme.",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 291,
+      "date": "2026-12-10",
+      "through": 683,
+      "changes": [
+        {
+          "pr": 683,
+          "text": "Settings › Diagnostics lists what went wrong over the last week (failed agent runs, backups, mail and calendar checks, updates and window errors), with filters, search, details, Copy and Export.",
+          "kind": "new"
+        },
+        {
+          "pr": 683,
+          "text": "Agents connected over MCP can read the same log with recent_diagnostics.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 290,
+      "date": "2026-12-10",
+      "through": 681,
+      "changes": [
+        {
+          "pr": 681,
+          "text": "Save a run's prompt under a name with Save as prompt, and pick it again from Prompts in New run, a task's run or a new schedule.",
+          "kind": "new"
+        },
+        {
+          "pr": 681,
+          "text": "Rename and delete saved prompts from Edit prompts… in the Prompts menu.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 289,
+      "date": "2026-12-10",
+      "through": 679,
+      "changes": [
+        {
+          "pr": 679,
+          "text": "Files you take out of every page now wait in a File archive, under the Trash in the sidebar.",
+          "kind": "new"
+        },
+        {
+          "pr": 679,
+          "text": "Type /archived in a page to put an archived file back.",
+          "kind": "new"
+        },
+        {
+          "pr": 679,
+          "text": "Delete forever in the File archive erases a file from your workspace and makes it smaller.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 288,
+      "date": "2026-12-10",
+      "through": 678,
+      "changes": [
+        {
+          "pr": 678,
+          "text": "Archive, Delete and Mark unread in Mail, with the keys E, Delete and U, and Undo after archiving or deleting.",
+          "kind": "new"
+        },
+        {
+          "pr": 678,
+          "text": "Delete moves mail to your account's Trash; Ariadne never erases it.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 287,
+      "date": "2026-12-10",
+      "through": 675,
+      "changes": [
+        {
+          "pr": 659,
+          "text": "A page's project menu, a label's colour, a calendar's colour, the custom fields dialog, the sprint close step, the Improve Ariadne agent and a page's task list filters now use Ariadne's own menus, li…",
+          "kind": "new"
+        },
+        {
+          "pr": 659,
+          "text": "The guide's keyboard shortcuts page lists the keys every menu of choices takes.",
+          "kind": "improved"
+        },
+        {
+          "pr": 675,
+          "text": "Pressing Home while Home shows keeps you on Home instead of going back to the last page.",
+          "kind": "fixed"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 285,
+      "date": "2026-12-10",
+      "through": 677,
+      "changes": [
+        {
+          "pr": 677,
+          "text": "Ariadne keeps the copies from your last three restores and deletes older ones, so restores no longer fill the disk.",
+          "kind": "fixed"
+        },
+        {
+          "pr": 677,
+          "text": "Settings › Data › Backups shows how many copies from before a restore are kept and their size, with Show copies to open their folder.",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 1
+    },
+    {
+      "build": 284,
+      "date": "2026-12-10",
+      "through": 657,
+      "changes": [
+        {
+          "pr": 657,
+          "text": "The assistant can answer through Gemini CLI on your Google account: pick it under Model.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 283,
+      "date": "2026-12-10",
+      "through": 643,
+      "changes": [
+        {
+          "pr": 644,
+          "text": "The guide's \"Where your data lives\" page now explains everything Ariadne keeps, what backups leave out, what leaves your computer and how to remove Ariadne completely.",
+          "kind": "improved"
+        },
+        {
+          "pr": 643,
+          "text": "Open a task and pick a time under Remind me (in 1 hour, this evening, tomorrow, next Monday, or any date and time) to get a desktop notification then; clicking it opens the task.",
+          "kind": "new"
+        },
+        {
+          "pr": 643,
+          "text": "A reminder that comes due while Ariadne is closed shows once when you open it again.",
+          "kind": "new"
+        },
+        {
+          "pr": 643,
+          "text": "The notifications switch in Settings › General › Notifications now covers task reminders too.",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 282,
+      "date": "2026-12-10",
+      "through": 641,
+      "changes": [
+        {
+          "pr": 641,
+          "text": "Projects now sit in a rail of tiles on the left of the window, with Home at the top and Settings at the bottom.",
+          "kind": "new"
+        },
+        {
+          "pr": 641,
+          "text": "Right-click a project tile to pin it to the top, move it up or down, or edit it. Drag tiles to reorder them.",
+          "kind": "new"
+        },
+        {
+          "pr": 641,
+          "text": "Pick a project's emoji and tile colour in Projects. Without them, a tile shows the project's first letter on a colour from its name.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 281,
+      "date": "2026-12-10",
+      "through": 646,
+      "changes": [
+        {
+          "pr": 646,
+          "text": "When an update is available, Settings › Updates lists what each build since yours changed.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 280,
+      "date": "2026-12-10",
+      "through": 639,
+      "changes": [
+        {
+          "pr": 639,
+          "text": "A project's home lists the files in its linked folders as a tree, without `.git` and folders Git ignores.",
+          "kind": "new"
+        },
+        {
+          "pr": 639,
+          "text": "Find a file by name across a project's folders from its home.",
+          "kind": "new"
+        },
+        {
+          "pr": 639,
+          "text": "Open a project's file in its own app, or show it in its folder, from the project home.",
+          "kind": "new"
+        },
+        {
+          "pr": 639,
+          "text": "Link a file from a project's folder into a page; the chip opens the file.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 279,
+      "date": "2026-12-10",
+      "through": 635,
+      "changes": [
+        {
+          "pr": 635,
+          "text": "The browser keeps your history, per profile, for 90 days. **History** in the address bar lists it to search, open and clear.",
+          "kind": "new"
+        },
+        {
+          "pr": 635,
+          "text": "Star a page with ☆ in the address bar to bookmark it; **Bookmarks** lists them.",
+          "kind": "new"
+        },
+        {
+          "pr": 635,
+          "text": "Typing in the address bar suggests bookmarks and pages you visited.",
+          "kind": "new"
+        },
+        {
+          "pr": 635,
+          "text": "Ctrl+K finds bookmarks and pages you visited too.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 278,
+      "date": "2026-12-10",
+      "through": 640,
+      "changes": [
+        {
+          "pr": 640,
+          "text": "The assistant can answer through Codex on your ChatGPT plan: pick a model under Codex in the Model menu.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 277,
+      "date": "2026-12-10",
+      "through": 638,
+      "changes": [
+        {
+          "pr": 631,
+          "text": "Tasks can repeat daily, every weekday, weekly on chosen days, monthly or every few days, counted from the due date or from when they're done.",
+          "kind": "new"
+        },
+        {
+          "pr": 631,
+          "text": "Finishing a repeating task adds its next copy to To do with the next due date.",
+          "kind": "new"
+        },
+        {
+          "pr": 631,
+          "text": "A small repeat icon marks repeating tasks in the list, on the board and in the table.",
+          "kind": "new"
+        },
+        {
+          "pr": 631,
+          "text": "Agents and the assistant can set and stop a task's repeat.",
+          "kind": "new"
+        },
+        {
+          "pr": 638,
+          "text": "Links in a PDF in a page open: web links in a browser tab, email addresses in your mail app, and links to another place in the PDF jump there.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 275,
+      "date": "2026-12-10",
+      "through": 634,
+      "changes": [
+        {
+          "pr": 637,
+          "text": "Tips now show only when they help: a small card in the corner, once each, at most one a day, with a link to Help.",
+          "kind": "improved"
+        },
+        {
+          "pr": 637,
+          "text": "A tip you already act on (you use its shortcut) never shows.",
+          "kind": "improved"
+        },
+        {
+          "pr": 637,
+          "text": "Settings › Tips lists every tip, shows which ones you already use, and sets how often tips show (Normal, Less or Off).",
+          "kind": "new"
+        },
+        {
+          "pr": 634,
+          "text": "Model menus list each model under the connection it runs through, such as **Claude Code** or **Local model server**, so the same model through two routes is told apart.",
+          "kind": "improved"
+        },
+        {
+          "pr": 634,
+          "text": "The chosen model shows its route, such as **Claude Opus 5.5 · Claude Code**, in the assistant and in a project's **AI model**.",
+          "kind": "improved"
+        },
+        {
+          "pr": 634,
+          "text": "Settings › AI › **Connections** (was Subscriptions) lets you name each connection, such as \"Work Claude\". The name shows in every model menu and in agent runs.",
+          "kind": "improved"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 273,
+      "date": "2026-12-10",
+      "through": 636,
+      "changes": [
+        {
+          "pr": 636,
+          "text": "The assistant and agents can place a file that is already in one of your pages in another page or a task, with the same viewer or player.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 272,
+      "date": "2026-12-10",
+      "through": 627,
+      "changes": [
+        {
+          "pr": 627,
+          "text": "Help: the user guide is now built into the app, in Settings › Help. It works offline, has its own search, and F1 opens it.",
+          "kind": "new"
+        },
+        {
+          "pr": 627,
+          "text": "Ctrl+K lists every page of the guide, such as Help: Tasks and boards.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 271,
+      "date": "2026-12-10",
+      "through": 630,
+      "changes": [
+        {
+          "pr": 630,
+          "text": "Paste or drop any file into a page, or pick one with `/file`, up to 25 MB.",
+          "kind": "new"
+        },
+        {
+          "pr": 630,
+          "text": "A PDF shows its pages to scroll, zoom and search. Sound and video (MP3, M4A, WAV, OGG, FLAC, MP4, WebM) get a player that can seek. Anything else shows as a card with its name, type and size.",
+          "kind": "new"
+        },
+        {
+          "pr": 630,
+          "text": "**Open** opens the file in its usual app. Programs and scripts are only shown in their folder.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 270,
+      "date": "2026-12-10",
+      "through": 629,
+      "changes": [
+        {
+          "pr": 629,
+          "text": "The browser downloads files: they save to your Downloads folder, or one you pick in Settings › Browser.",
+          "kind": "new"
+        },
+        {
+          "pr": 629,
+          "text": "While a file downloads, the address bar shows its progress; Downloads lists them to open, show in their folder or cancel.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 269,
+      "date": "2026-12-10",
+      "through": 628,
+      "changes": [
+        {
+          "pr": 628,
+          "text": "Home and today's note show today's events from your calendars, with the one under way marked Now.",
+          "kind": "new"
+        },
+        {
+          "pr": 628,
+          "text": "Meeting note on an event makes a page with its date, time and attendees, and opens the same page next time.",
+          "kind": "new"
+        },
+        {
+          "pr": 628,
+          "text": "Home shows how many mails are unread and the newest three, once mail is connected.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 268,
+      "date": "2026-12-10",
+      "through": 626,
+      "changes": [
+        {
+          "pr": 626,
+          "text": "Agent runs can start on their own: press Schedules in Agent runs to have a run start every day, on weekdays or once a week at a time you pick.",
+          "kind": "new"
+        },
+        {
+          "pr": 626,
+          "text": "Pause, edit or delete a schedule; a time missed while the computer was off runs once when Ariadne starts again.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 267,
+      "date": "2026-12-10",
+      "through": 607,
+      "changes": [
+        {
+          "pr": 607,
+          "text": "Mark tasks as blocking other tasks.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 266,
+      "date": "2026-12-10",
+      "through": 625,
+      "changes": [
+        {
+          "pr": 623,
+          "text": "Find in page and zoom in the browser.",
+          "kind": "new"
+        },
+        {
+          "pr": 625,
+          "text": "See what changed in every build in Settings › What's new, with the builds since your last update marked New.",
+          "kind": "new"
+        },
+        {
+          "pr": 625,
+          "text": "About and updates is now called Updates.",
+          "kind": "improved"
+        },
+        {
+          "pr": 625,
+          "text": "The user guide has a What's new page.",
+          "kind": "new"
+        }
+      ],
+      "upkeep": 0
+    },
+    {
       "build": 264,
       "date": "2026-12-10",
       "through": 624,
       "changes": [
         {
           "pr": 624,
-          "text": "Antigravity CLI runs start when the Antigravity app is signed in, as the real agy allows."
+          "text": "Antigravity CLI runs start when the Antigravity app is signed in, as the real agy allows.",
+          "kind": "fixed"
         }
       ],
       "upkeep": 0
@@ -19,7 +2018,8 @@
       "changes": [
         {
           "pr": 620,
-          "text": "Calendar links stay out of workspace backups."
+          "text": "Calendar links stay out of workspace backups.",
+          "kind": "improved"
         }
       ],
       "upkeep": 0
@@ -31,7 +2031,8 @@
       "changes": [
         {
           "pr": 619,
-          "text": "See how large an update is, and whether your drive has room, before it downloads."
+          "text": "See how large an update is, and whether your drive has room, before it downloads.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -43,7 +2044,8 @@
       "changes": [
         {
           "pr": 606,
-          "text": "The window reopens where and how you left it."
+          "text": "The window reopens where and how you left it.",
+          "kind": "fixed"
         }
       ],
       "upkeep": 0
@@ -55,7 +2057,8 @@
       "changes": [
         {
           "pr": 602,
-          "text": "AI runs on your subscriptions only: no API keys."
+          "text": "AI runs on your subscriptions only: no API keys.",
+          "kind": "improved"
         }
       ],
       "upkeep": 0
@@ -74,7 +2077,8 @@
       "changes": [
         {
           "pr": 604,
-          "text": "An edited saved view's tab shows the name you see."
+          "text": "An edited saved view's tab shows the name you see.",
+          "kind": "fixed"
         }
       ],
       "upkeep": 0
@@ -86,7 +2090,8 @@
       "changes": [
         {
           "pr": 592,
-          "text": "Task filters fold into one Filter button."
+          "text": "Task filters fold into one Filter button.",
+          "kind": "improved"
         }
       ],
       "upkeep": 0
@@ -98,7 +2103,8 @@
       "changes": [
         {
           "pr": 590,
-          "text": "A user guide, published online."
+          "text": "A user guide, published online.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -110,7 +2116,8 @@
       "changes": [
         {
           "pr": 583,
-          "text": "See the download speed while an update downloads."
+          "text": "See the download speed while an update downloads.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -122,7 +2129,8 @@
       "changes": [
         {
           "pr": 580,
-          "text": "Link a mail message from a page."
+          "text": "Link a mail message from a page.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -134,7 +2142,8 @@
       "changes": [
         {
           "pr": 579,
-          "text": "Electron 45.7.0, with security fixes."
+          "text": "Electron 45.7.0, with security fixes.",
+          "kind": "fixed"
         }
       ],
       "upkeep": 0
@@ -146,7 +2155,8 @@
       "changes": [
         {
           "pr": 582,
-          "text": "AI provider keys stay out of workspace backups."
+          "text": "AI provider keys stay out of workspace backups.",
+          "kind": "fixed"
         }
       ],
       "upkeep": 0
@@ -158,7 +2168,8 @@
       "changes": [
         {
           "pr": 573,
-          "text": "Dropdowns use the app's own menus."
+          "text": "Dropdowns use the app's own menus.",
+          "kind": "improved"
         }
       ],
       "upkeep": 0
@@ -170,7 +2181,8 @@
       "changes": [
         {
           "pr": 575,
-          "text": "Settings is a full page with grouped sections."
+          "text": "Settings is a full page with grouped sections.",
+          "kind": "improved"
         }
       ],
       "upkeep": 0
@@ -182,7 +2194,8 @@
       "changes": [
         {
           "pr": 574,
-          "text": "The assistant can comment on pages, with undo."
+          "text": "The assistant can comment on pages, with undo.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -194,7 +2207,8 @@
       "changes": [
         {
           "pr": 564,
-          "text": "Page icons, and a project switcher at the top of the sidebar."
+          "text": "Page icons, and a project switcher at the top of the sidebar.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -206,7 +2220,8 @@
       "changes": [
         {
           "pr": 567,
-          "text": "The assistant has the same tools whichever provider runs it."
+          "text": "The assistant has the same tools whichever provider runs it.",
+          "kind": "improved"
         }
       ],
       "upkeep": 1
@@ -218,7 +2233,8 @@
       "changes": [
         {
           "pr": 555,
-          "text": "Notifications when an agent run needs you or finishes."
+          "text": "Notifications when an agent run needs you or finishes.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -230,7 +2246,8 @@
       "changes": [
         {
           "pr": 568,
-          "text": "Sign in with Microsoft for Outlook.com and Microsoft 365."
+          "text": "Sign in with Microsoft for Outlook.com and Microsoft 365.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -242,7 +2259,8 @@
       "changes": [
         {
           "pr": 566,
-          "text": "Home loads faster by asking only for the runs it shows."
+          "text": "Home loads faster by asking only for the runs it shows.",
+          "kind": "improved"
         }
       ],
       "upkeep": 0
@@ -254,7 +2272,8 @@
       "changes": [
         {
           "pr": 565,
-          "text": "A get-started checklist on Home for the first start."
+          "text": "A get-started checklist on Home for the first start.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -266,7 +2285,8 @@
       "changes": [
         {
           "pr": 561,
-          "text": "Chat and Ask AI are one assistant."
+          "text": "Chat and Ask AI are one assistant.",
+          "kind": "improved"
         }
       ],
       "upkeep": 0
@@ -278,7 +2298,8 @@
       "changes": [
         {
           "pr": 562,
-          "text": "See every shortcut on a sheet with Ctrl+/."
+          "text": "See every shortcut on a sheet with Ctrl+/.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -290,7 +2311,8 @@
       "changes": [
         {
           "pr": 557,
-          "text": "Ariadne opens on a Home view that starts the day."
+          "text": "Ariadne opens on a Home view that starts the day.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -302,7 +2324,8 @@
       "changes": [
         {
           "pr": 560,
-          "text": "Connect an Outlook.com or Microsoft 365 account to Mail."
+          "text": "Connect an Outlook.com or Microsoft 365 account to Mail.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -314,7 +2337,8 @@
       "changes": [
         {
           "pr": 558,
-          "text": "Run commands from the Ctrl+K palette."
+          "text": "Run commands from the Ctrl+K palette.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -326,7 +2350,8 @@
       "changes": [
         {
           "pr": 556,
-          "text": "The calendars dialog no longer redraws itself in a loop."
+          "text": "The calendars dialog no longer redraws itself in a loop.",
+          "kind": "fixed"
         }
       ],
       "upkeep": 0
@@ -338,7 +2363,8 @@
       "changes": [
         {
           "pr": 554,
-          "text": "Icon buttons in the browser bar."
+          "text": "Icon buttons in the browser bar.",
+          "kind": "improved"
         }
       ],
       "upkeep": 0
@@ -350,7 +2376,8 @@
       "changes": [
         {
           "pr": 553,
-          "text": "Triage mail and draft replies with AI."
+          "text": "Triage mail and draft replies with AI.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -362,7 +2389,8 @@
       "changes": [
         {
           "pr": 551,
-          "text": "Browse, insert and delete artifacts."
+          "text": "Browse, insert and delete artifacts.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -374,7 +2402,8 @@
       "changes": [
         {
           "pr": 549,
-          "text": "Agents can name a task list's label."
+          "text": "Agents can name a task list's label.",
+          "kind": "new"
         }
       ],
       "upkeep": 1
@@ -386,7 +2415,8 @@
       "changes": [
         {
           "pr": 550,
-          "text": "Long page trees and task lists stay fast."
+          "text": "Long page trees and task lists stay fast.",
+          "kind": "improved"
         }
       ],
       "upkeep": 1
@@ -398,7 +2428,8 @@
       "changes": [
         {
           "pr": 535,
-          "text": "Fields in dialogs use the app's font and style."
+          "text": "Fields in dialogs use the app's font and style.",
+          "kind": "improved"
         }
       ],
       "upkeep": 0
@@ -410,7 +2441,8 @@
       "changes": [
         {
           "pr": 533,
-          "text": "Show a live web page inside a page with /web."
+          "text": "Show a live web page inside a page with /web.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -422,7 +2454,8 @@
       "changes": [
         {
           "pr": 530,
-          "text": "Read mail from one account in a Mail view."
+          "text": "Read mail from one account in a Mail view.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -434,11 +2467,13 @@
       "changes": [
         {
           "pr": 529,
-          "text": "Updates no longer need a GitHub token."
+          "text": "Updates no longer need a GitHub token.",
+          "kind": "improved"
         },
         {
           "pr": 528,
-          "text": "Board cards and the open task use the shared control style."
+          "text": "Board cards and the open task use the shared control style.",
+          "kind": "improved"
         }
       ],
       "upkeep": 1
@@ -450,7 +2485,8 @@
       "changes": [
         {
           "pr": 514,
-          "text": "Events from calendar subscriptions in the calendar view."
+          "text": "Events from calendar subscriptions in the calendar view.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -462,7 +2498,8 @@
       "changes": [
         {
           "pr": 511,
-          "text": "A live task list inside a page."
+          "text": "A live task list inside a page.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -474,7 +2511,8 @@
       "changes": [
         {
           "pr": 518,
-          "text": "Run Antigravity CLI as an agent."
+          "text": "Run Antigravity CLI as an agent.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -486,7 +2524,8 @@
       "changes": [
         {
           "pr": 509,
-          "text": "Artifacts can't reach the network through WebRTC either."
+          "text": "Artifacts can't reach the network through WebRTC either.",
+          "kind": "fixed"
         }
       ],
       "upkeep": 0
@@ -498,7 +2537,8 @@
       "changes": [
         {
           "pr": 520,
-          "text": "Backup status shows once the app is connected."
+          "text": "Backup status shows once the app is connected.",
+          "kind": "fixed"
         }
       ],
       "upkeep": 0
@@ -510,7 +2550,8 @@
       "changes": [
         {
           "pr": 503,
-          "text": "The app has its own icon."
+          "text": "The app has its own icon.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -522,7 +2563,8 @@
       "changes": [
         {
           "pr": 502,
-          "text": "Use models from a local model server."
+          "text": "Use models from a local model server.",
+          "kind": "new"
         }
       ],
       "upkeep": 1
@@ -534,7 +2576,8 @@
       "changes": [
         {
           "pr": 500,
-          "text": "Agents can suggest improvements to Ariadne from inside it."
+          "text": "Agents can suggest improvements to Ariadne from inside it.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -546,7 +2589,8 @@
       "changes": [
         {
           "pr": 497,
-          "text": "Live HTML artifacts that run sandboxed in pages and the chat."
+          "text": "Live HTML artifacts that run sandboxed in pages and the chat.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -558,7 +2602,8 @@
       "changes": [
         {
           "pr": 494,
-          "text": "Save task views with their filters and layout."
+          "text": "Save task views with their filters and layout.",
+          "kind": "new"
         }
       ],
       "upkeep": 1
@@ -570,7 +2615,8 @@
       "changes": [
         {
           "pr": 498,
-          "text": "Uninstalling removes the background service and update folders."
+          "text": "Uninstalling removes the background service and update folders.",
+          "kind": "improved"
         }
       ],
       "upkeep": 0
@@ -582,7 +2628,8 @@
       "changes": [
         {
           "pr": 492,
-          "text": "Each project chooses the AI model the assistant starts with."
+          "text": "Each project chooses the AI model the assistant starts with.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -594,7 +2641,8 @@
       "changes": [
         {
           "pr": 493,
-          "text": "Back up the workspace to a folder and restore a backup."
+          "text": "Back up the workspace to a folder and restore a backup.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -606,7 +2654,8 @@
       "changes": [
         {
           "pr": 491,
-          "text": "Browser profiles keep work and personal browsing apart."
+          "text": "Browser profiles keep work and personal browsing apart.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -618,7 +2667,8 @@
       "changes": [
         {
           "pr": 483,
-          "text": "Custom fields on tasks."
+          "text": "Custom fields on tasks.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -630,7 +2680,8 @@
       "changes": [
         {
           "pr": 482,
-          "text": "Run Gemini CLI and other ACP agents from the Runs view."
+          "text": "Run Gemini CLI and other ACP agents from the Runs view.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -649,7 +2700,8 @@
       "changes": [
         {
           "pr": 479,
-          "text": "The AI remembers your preferences on a Memory page."
+          "text": "The AI remembers your preferences on a Memory page.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -661,7 +2713,8 @@
       "changes": [
         {
           "pr": 480,
-          "text": "Agents can list, open and read browser tabs."
+          "text": "Agents can list, open and read browser tabs.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -673,7 +2726,8 @@
       "changes": [
         {
           "pr": 478,
-          "text": "Plan work in sprints."
+          "text": "Plan work in sprints.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -685,7 +2739,8 @@
       "changes": [
         {
           "pr": 468,
-          "text": "Run Codex as well as Claude Code from the Runs view."
+          "text": "Run Codex as well as Claude Code from the Runs view.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -697,7 +2752,8 @@
       "changes": [
         {
           "pr": 475,
-          "text": "Ariadne's shortcuts and notices work while a web page has focus."
+          "text": "Ariadne's shortcuts and notices work while a web page has focus.",
+          "kind": "fixed"
         }
       ],
       "upkeep": 1
@@ -709,7 +2765,8 @@
       "changes": [
         {
           "pr": 467,
-          "text": "Long task titles wrap in the list and table."
+          "text": "Long task titles wrap in the list and table.",
+          "kind": "improved"
         }
       ],
       "upkeep": 0
@@ -721,7 +2778,8 @@
       "changes": [
         {
           "pr": 466,
-          "text": "Conversations show in Recent, Favourites and page links."
+          "text": "Conversations show in Recent, Favourites and page links.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -733,7 +2791,8 @@
       "changes": [
         {
           "pr": 465,
-          "text": "Clip web pages into a page as a link card or as text."
+          "text": "Clip web pages into a page as a link card or as text.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -745,7 +2804,8 @@
       "changes": [
         {
           "pr": 464,
-          "text": "The window stays usable at narrow widths."
+          "text": "The window stays usable at narrow widths.",
+          "kind": "improved"
         }
       ],
       "upkeep": 0
@@ -764,11 +2824,13 @@
       "changes": [
         {
           "pr": 449,
-          "text": "Track time on tasks."
+          "text": "Track time on tasks.",
+          "kind": "new"
         },
         {
           "pr": 461,
-          "text": "Undo what the chat changed."
+          "text": "Undo what the chat changed.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -787,7 +2849,8 @@
       "changes": [
         {
           "pr": 458,
-          "text": "Empty views tell you how to get started."
+          "text": "Empty views tell you how to get started.",
+          "kind": "improved"
         }
       ],
       "upkeep": 0
@@ -799,7 +2862,8 @@
       "changes": [
         {
           "pr": 457,
-          "text": "Browser tabs with back, forward, reload and an address bar."
+          "text": "Browser tabs with back, forward, reload and an address bar.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -811,7 +2875,8 @@
       "changes": [
         {
           "pr": 456,
-          "text": "Chat with the AI about your whole workspace."
+          "text": "Chat with the AI about your whole workspace.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -823,7 +2888,8 @@
       "changes": [
         {
           "pr": 455,
-          "text": "Side panels and dialogs look and behave the same."
+          "text": "Side panels and dialogs look and behave the same.",
+          "kind": "improved"
         }
       ],
       "upkeep": 0
@@ -835,7 +2901,8 @@
       "changes": [
         {
           "pr": 454,
-          "text": "Every view has the same header and widths."
+          "text": "Every view has the same header and widths.",
+          "kind": "improved"
         }
       ],
       "upkeep": 0
@@ -854,7 +2921,8 @@
       "changes": [
         {
           "pr": 444,
-          "text": "A tidier sidebar, with Settings in its own menu."
+          "text": "A tidier sidebar, with Settings in its own menu.",
+          "kind": "improved"
         }
       ],
       "upkeep": 0
@@ -866,7 +2934,8 @@
       "changes": [
         {
           "pr": 445,
-          "text": "A calendar layout for tasks."
+          "text": "A calendar layout for tasks.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -878,7 +2947,8 @@
       "changes": [
         {
           "pr": 430,
-          "text": "Updates clean up what they leave behind."
+          "text": "Updates clean up what they leave behind.",
+          "kind": "improved"
         }
       ],
       "upkeep": 0
@@ -897,7 +2967,8 @@
       "changes": [
         {
           "pr": 442,
-          "text": "Buttons, fields and menus share one style."
+          "text": "Buttons, fields and menus share one style.",
+          "kind": "improved"
         }
       ],
       "upkeep": 0
@@ -909,7 +2980,8 @@
       "changes": [
         {
           "pr": 435,
-          "text": "A consistent look across the app."
+          "text": "A consistent look across the app.",
+          "kind": "improved"
         }
       ],
       "upkeep": 0
@@ -928,7 +3000,8 @@
       "changes": [
         {
           "pr": 432,
-          "text": "Link commits and pull requests to tasks."
+          "text": "Link commits and pull requests to tasks.",
+          "kind": "new"
         }
       ],
       "upkeep": 1
@@ -940,7 +3013,8 @@
       "changes": [
         {
           "pr": 428,
-          "text": "The dark theme uses neutral greys."
+          "text": "The dark theme uses neutral greys.",
+          "kind": "improved"
         }
       ],
       "upkeep": 0
@@ -959,7 +3033,8 @@
       "changes": [
         {
           "pr": 427,
-          "text": "Deleted pages go to a trash instead of being erased."
+          "text": "Deleted pages go to a trash instead of being erased.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -978,7 +3053,8 @@
       "changes": [
         {
           "pr": 417,
-          "text": "Editors and label buttons have names for screen readers."
+          "text": "Editors and label buttons have names for screen readers.",
+          "kind": "improved"
         }
       ],
       "upkeep": 0
@@ -990,7 +3066,8 @@
       "changes": [
         {
           "pr": 416,
-          "text": "Queue Claude Code runs and review them later."
+          "text": "Queue Claude Code runs and review them later.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1002,7 +3079,8 @@
       "changes": [
         {
           "pr": 415,
-          "text": "Start a Claude Code run from a task or the project home."
+          "text": "Start a Claude Code run from a task or the project home.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1014,7 +3092,8 @@
       "changes": [
         {
           "pr": 414,
-          "text": "Follow and answer Claude Code runs in a Runs view."
+          "text": "Follow and answer Claude Code runs in a Runs view.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1026,7 +3105,8 @@
       "changes": [
         {
           "pr": 413,
-          "text": "The app says when agent access could not start."
+          "text": "The app says when agent access could not start.",
+          "kind": "fixed"
         }
       ],
       "upkeep": 0
@@ -1038,7 +3118,8 @@
       "changes": [
         {
           "pr": 412,
-          "text": "Full task titles in the task list."
+          "text": "Full task titles in the task list.",
+          "kind": "fixed"
         }
       ],
       "upkeep": 0
@@ -1050,7 +3131,8 @@
       "changes": [
         {
           "pr": 411,
-          "text": "The app keeps checking for newer builds while it is open."
+          "text": "The app keeps checking for newer builds while it is open.",
+          "kind": "improved"
         }
       ],
       "upkeep": 0
@@ -1062,7 +3144,8 @@
       "changes": [
         {
           "pr": 407,
-          "text": "Run Claude Code in a project folder."
+          "text": "Run Claude Code in a project folder.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1081,7 +3164,8 @@
       "changes": [
         {
           "pr": 402,
-          "text": "Light and dark themes."
+          "text": "Light and dark themes.",
+          "kind": "new"
         }
       ],
       "upkeep": 2
@@ -1100,7 +3184,8 @@
       "changes": [
         {
           "pr": 401,
-          "text": "Agent tools can be limited to one project."
+          "text": "Agent tools can be limited to one project.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1112,7 +3197,8 @@
       "changes": [
         {
           "pr": 395,
-          "text": "A home page for each project."
+          "text": "A home page for each project.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1124,7 +3210,8 @@
       "changes": [
         {
           "pr": 399,
-          "text": "Pick the quick capture shortcut in Settings instead of a dialog at start."
+          "text": "Pick the quick capture shortcut in Settings instead of a dialog at start.",
+          "kind": "fixed"
         }
       ],
       "upkeep": 0
@@ -1136,7 +3223,8 @@
       "changes": [
         {
           "pr": 392,
-          "text": "A build that fails to start rolls back to the one you had."
+          "text": "A build that fails to start rolls back to the one you had.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1148,7 +3236,8 @@
       "changes": [
         {
           "pr": 393,
-          "text": "Comment on passages in pages."
+          "text": "Comment on passages in pages.",
+          "kind": "new"
         }
       ],
       "upkeep": 1
@@ -1174,7 +3263,8 @@
       "changes": [
         {
           "pr": 390,
-          "text": "Projects that group pages and tasks, with linked folders."
+          "text": "Projects that group pages and tasks, with linked folders.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1186,7 +3276,8 @@
       "changes": [
         {
           "pr": 391,
-          "text": "A daily note."
+          "text": "A daily note.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1198,7 +3289,8 @@
       "changes": [
         {
           "pr": 381,
-          "text": "Agent runs keep going while the app updates."
+          "text": "Agent runs keep going while the app updates.",
+          "kind": "improved"
         }
       ],
       "upkeep": 0
@@ -1217,7 +3309,8 @@
       "changes": [
         {
           "pr": 375,
-          "text": "Search pages and tasks by meaning, not just words."
+          "text": "Search pages and tasks by meaning, not just words.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1236,7 +3329,8 @@
       "changes": [
         {
           "pr": 376,
-          "text": "A table view of tasks."
+          "text": "A table view of tasks.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1248,7 +3342,8 @@
       "changes": [
         {
           "pr": 374,
-          "text": "Update the app with one click."
+          "text": "Update the app with one click.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1260,7 +3355,8 @@
       "changes": [
         {
           "pr": 370,
-          "text": "Epics and subtasks."
+          "text": "Epics and subtasks.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1272,7 +3368,8 @@
       "changes": [
         {
           "pr": 369,
-          "text": "Tables, callouts, toggles and highlighted code blocks in pages."
+          "text": "Tables, callouts, toggles and highlighted code blocks in pages.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1284,7 +3381,8 @@
       "changes": [
         {
           "pr": 368,
-          "text": "Priority, due dates and labels on tasks."
+          "text": "Priority, due dates and labels on tasks.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1296,7 +3394,8 @@
       "changes": [
         {
           "pr": 367,
-          "text": "A slash menu and drag handles for blocks."
+          "text": "A slash menu and drag handles for blocks.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1308,7 +3407,8 @@
       "changes": [
         {
           "pr": 365,
-          "text": "Page history, with restore."
+          "text": "Page history, with restore.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1320,7 +3420,8 @@
       "changes": [
         {
           "pr": 366,
-          "text": "Start pages from templates."
+          "text": "Start pages from templates.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1332,7 +3433,8 @@
       "changes": [
         {
           "pr": 364,
-          "text": "Link tasks and pages."
+          "text": "Link tasks and pages.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1344,7 +3446,8 @@
       "changes": [
         {
           "pr": 363,
-          "text": "Favourites and recent pages in the sidebar."
+          "text": "Favourites and recent pages in the sidebar.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1356,7 +3459,8 @@
       "changes": [
         {
           "pr": 362,
-          "text": "Quick capture from anywhere, with a global shortcut."
+          "text": "Quick capture from anywhere, with a global shortcut.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1368,7 +3472,8 @@
       "changes": [
         {
           "pr": 360,
-          "text": "Link pages to each other and see backlinks."
+          "text": "Link pages to each other and see backlinks.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1380,7 +3485,8 @@
       "changes": [
         {
           "pr": 361,
-          "text": "A board view for tasks."
+          "text": "A board view for tasks.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1392,7 +3498,8 @@
       "changes": [
         {
           "pr": 358,
-          "text": "Agents and the AI panel can work with tasks."
+          "text": "Agents and the AI panel can work with tasks.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1404,7 +3511,8 @@
       "changes": [
         {
           "pr": 359,
-          "text": "Task descriptions, and find tasks with Ctrl+K."
+          "text": "Task descriptions, and find tasks with Ctrl+K.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1423,7 +3531,8 @@
       "changes": [
         {
           "pr": 356,
-          "text": "A task list."
+          "text": "A task list.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1442,7 +3551,8 @@
       "changes": [
         {
           "pr": 324,
-          "text": "Tasks are stored in your workspace."
+          "text": "Tasks are stored in your workspace.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1454,7 +3564,8 @@
       "changes": [
         {
           "pr": 318,
-          "text": "The background service restarts by itself when it stops answering."
+          "text": "The background service restarts by itself when it stops answering.",
+          "kind": "improved"
         }
       ],
       "upkeep": 0
@@ -1466,7 +3577,8 @@
       "changes": [
         {
           "pr": 317,
-          "text": "Agents can reach your workspace over MCP."
+          "text": "Agents can reach your workspace over MCP.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1478,7 +3590,8 @@
       "changes": [
         {
           "pr": 316,
-          "text": "The AI can read and edit the open page."
+          "text": "The AI can read and edit the open page.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1490,7 +3603,8 @@
       "changes": [
         {
           "pr": 315,
-          "text": "An AI side panel with a choice of provider and model."
+          "text": "An AI side panel with a choice of provider and model.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1502,7 +3616,8 @@
       "changes": [
         {
           "pr": 314,
-          "text": "AI chat replies stream in as they are written."
+          "text": "AI chat replies stream in as they are written.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1514,7 +3629,8 @@
       "changes": [
         {
           "pr": 313,
-          "text": "Changes from other windows and agents show up live."
+          "text": "Changes from other windows and agents show up live.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1526,7 +3642,8 @@
       "changes": [
         {
           "pr": 311,
-          "text": "Pasted links turn into cards with a title and an image."
+          "text": "Pasted links turn into cards with a title and an image.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1538,7 +3655,8 @@
       "changes": [
         {
           "pr": 310,
-          "text": "Pasted YouTube and Vimeo links play inside the page."
+          "text": "Pasted YouTube and Vimeo links play inside the page.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1550,7 +3668,8 @@
       "changes": [
         {
           "pr": 309,
-          "text": "Paste or drop images into pages."
+          "text": "Paste or drop images into pages.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1562,7 +3681,8 @@
       "changes": [
         {
           "pr": 308,
-          "text": "Search pages by title and text with Ctrl+K."
+          "text": "Search pages by title and text with Ctrl+K.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1574,7 +3694,8 @@
       "changes": [
         {
           "pr": 307,
-          "text": "Pages in a page tree, saved as you type."
+          "text": "Pages in a page tree, saved as you type.",
+          "kind": "new"
         }
       ],
       "upkeep": 0
@@ -1586,19 +3707,23 @@
       "changes": [
         {
           "pr": 300,
-          "text": "The background service that keeps your workspace, started by the app."
+          "text": "The background service that keeps your workspace, started by the app.",
+          "kind": "new"
         },
         {
           "pr": 302,
-          "text": "Only Ariadne itself can talk to its background service."
+          "text": "Only Ariadne itself can talk to its background service.",
+          "kind": "new"
         },
         {
           "pr": 303,
-          "text": "The desktop app starts the background service when needed and reconnects if it goes away."
+          "text": "The desktop app starts the background service when needed and reconnects if it goes away.",
+          "kind": "new"
         },
         {
           "pr": 305,
-          "text": "Ariadne comes as a Windows installer for every build."
+          "text": "Ariadne comes as a Windows installer for every build.",
+          "kind": "new"
         }
       ],
       "upkeep": 2

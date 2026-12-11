@@ -6,10 +6,32 @@
  * code: the build script runs it too.
  */
 
+/**
+ * What kind of change a line is, in the order a build lists them: something
+ * to try, something that works better, something that works again. Like
+ * Keep a Changelog's Added, Changed and Fixed, in a user's words.
+ */
+export type ChangeKind = 'new' | 'improved' | 'fixed';
+
+/** The kinds in the order lists show them, with their headings. */
+export const CHANGE_KINDS: readonly { kind: ChangeKind; label: string }[] = [
+  { kind: 'new', label: 'New' },
+  { kind: 'improved', label: 'Improved' },
+  { kind: 'fixed', label: 'Fixed' },
+];
+
 /** One change a user would notice, from the pull request that made it. */
 export interface Change {
   pr: number;
   text: string;
+  /** Missing in builds made before changes had kinds: `kindOf` guesses. */
+  kind?: ChangeKind;
+}
+
+/** A `## What's new` line: its words, and its kind when it names one. */
+export interface WhatsNewLine {
+  text: string;
+  kind: ChangeKind | undefined;
 }
 
 /** One build: what it shipped since the build before it. */
@@ -57,6 +79,66 @@ function asLine(text: string): string {
   return /[.!?…]$/.test(capped) ? capped : `${capped}.`;
 }
 
+/**
+ * The words a pull request may start a line with to name its kind, as in
+ * `- Fixed: Tasks keep their order.` Keep a Changelog's own words count too.
+ */
+const KIND_WORDS: Record<string, ChangeKind> = {
+  new: 'new',
+  added: 'new',
+  improved: 'improved',
+  changed: 'improved',
+  fixed: 'fixed',
+  fix: 'fixed',
+};
+
+/** A line's kind prefix (`Fixed: `) split from its words, if it has one. */
+export function splitKind(line: string): WhatsNewLine {
+  const match = /^\(?([a-z]{3,8})\)?\s*[:\u2013\u2014-]\s+/i.exec(line);
+  const kind = match ? KIND_WORDS[match[1]!.toLowerCase()] : undefined;
+  return kind && match
+    ? { kind, text: line.slice(match[0].length) }
+    : { kind: undefined, text: line };
+}
+
+/**
+ * A kind for a line that names none (a title, or a build from before kinds):
+ * fixes say what works again or no longer goes wrong; anything else counts as
+ * an improvement, since a new feature's line reads like one.
+ */
+export function guessKind(text: string): ChangeKind {
+  if (
+    /^(fix(es|ed)?|repair(s|ed)?)\b/i.test(text) ||
+    /\b(no longer|any more|anymore|bug|crash(es|ed)?|broken|works? again|instead of (failing|crashing|freezing|hanging))\b/i.test(
+      text,
+    ) ||
+    /\bagain\.?$/i.test(text)
+  ) {
+    return 'fixed';
+  }
+  if (/^(new|add(s|ed)?)\b/i.test(text)) return 'new';
+  return 'improved';
+}
+
+/** A change's kind: the one it was given, else a guess from its words. */
+export function kindOf(change: Change): ChangeKind {
+  return change.kind ?? guessKind(change.text);
+}
+
+/**
+ * A build's changes grouped by kind, New first, keeping their order inside a
+ * group; kinds without changes are left out.
+ */
+export function groupChanges<T extends Change>(
+  changes: readonly T[],
+): { kind: ChangeKind; label: string; changes: T[] }[] {
+  return CHANGE_KINDS.map(({ kind, label }) => ({
+    kind,
+    label,
+    changes: changes.filter((change) => kindOf(change) === kind),
+  })).filter((group) => group.changes.length > 0);
+}
+
 /** The build number in a version like `0.1.260`, if it is a release. */
 export function buildOf(version: string): number | undefined {
   const match = /^0\.1\.(\d+)$/.exec(version);
@@ -85,7 +167,14 @@ export function parseChangelog(data: unknown): Changelog {
           c && Number.isInteger(c.pr) && typeof c.text === 'string',
       );
     if (!ok) throw new Error(`Changelog entry ${index} is not valid.`);
-    return e as BuildEntry;
+    // A kind this build doesn't know (a newer build's) falls back to a guess.
+    const changes = (e.changes as Change[]).map(
+      ({ pr, text, kind }): Change => {
+        const known = CHANGE_KINDS.find((k) => k.kind === kind)?.kind;
+        return known ? { pr, text, kind: known } : { pr, text };
+      },
+    );
+    return { ...(e as BuildEntry), changes };
   });
   return { builds: out.sort((a, b) => b.build - a.build) };
 }
@@ -103,17 +192,17 @@ export function mergeChangelogs(base: Changelog, newer: Changelog): Changelog {
 
 /**
  * The lines of a pull request's `## What's new` section, one per change a
- * user notices. An empty array means the section says it changes nothing
+ * user notices, each with the kind its prefix names. An empty array means the section says it changes nothing
  * a user sees (or lists nothing); `undefined` means it has no such section.
  */
-export function whatsNewLines(body: string): string[] | undefined {
+export function whatsNewLines(body: string): WhatsNewLine[] | undefined {
   const text = body.slice(0, MAX_BODY).replace(/\r\n?/g, '\n');
   const lines = text.split('\n');
   const start = lines.findIndex((line) =>
     /^##\s+what['’]s new\s*$/i.test(line.trim()),
   );
   if (start < 0) return undefined;
-  const out: string[] = [];
+  const out: WhatsNewLine[] = [];
   let fenced = false;
   for (const raw of lines.slice(start + 1)) {
     const trimmed = raw.trim();
@@ -135,7 +224,8 @@ export function whatsNewLines(body: string): string[] | undefined {
     ) {
       return [];
     }
-    out.push(asLine(line));
+    const { kind, text } = splitKind(line);
+    out.push({ kind, text: asLine(text) });
     if (out.length >= MAX_LINES) break;
   }
   return out;
@@ -143,9 +233,9 @@ export function whatsNewLines(body: string): string[] | undefined {
 
 /**
  * A new build's entry from the pull requests merged since the build before,
- * oldest first. A pull request's `## What's new` lines are its changes; one
- * without that section counts as its title, and one that says "Nothing" is
- * upkeep.
+ * oldest first. A pull request's `## What's new` lines are its changes, with
+ * the kinds they name; one without that section counts as its title, and one
+ * that says "Nothing" is upkeep. A change without a kind gets a guessed one.
  */
 export function entryFor(options: {
   build: number;
@@ -161,11 +251,14 @@ export function entryFor(options: {
     const lines =
       pull.body === undefined ? undefined : whatsNewLines(pull.body);
     if (lines === undefined) {
-      changes.push({ pr: pull.number, text: asLine(pull.title) });
+      const text = asLine(pull.title);
+      changes.push({ pr: pull.number, text, kind: guessKind(text) });
     } else if (lines.length === 0) {
       upkeep += 1;
     } else {
-      for (const text of lines) changes.push({ pr: pull.number, text });
+      for (const { text, kind } of lines) {
+        changes.push({ pr: pull.number, text, kind: kind ?? guessKind(text) });
+      }
     }
   }
   return {
@@ -218,8 +311,37 @@ export function buildsSince(
   );
 }
 
-/** The line that stands for a build's internal changes, if it has any. */
-export function upkeepLine(entry: BuildEntry): string | undefined {
+/** The builds of one day, as the By day list shows them. */
+export interface DayEntry {
+  /** `YYYY-MM-DD` (UTC), as the builds carry it. */
+  date: string;
+  /** Its builds, newest first. */
+  builds: BuildEntry[];
+  /** Every change of those builds, newest build first. */
+  changes: Change[];
+  upkeep: number;
+}
+
+/** Builds (newest first) gathered by the day they were built, newest first. */
+export function daysOf(builds: readonly BuildEntry[]): DayEntry[] {
+  const days: DayEntry[] = [];
+  for (const entry of builds) {
+    let day = days.at(-1);
+    if (day?.date !== entry.date) {
+      day = { date: entry.date, builds: [], changes: [], upkeep: 0 };
+      days.push(day);
+    }
+    day.builds.push(entry);
+    day.changes.push(...entry.changes);
+    day.upkeep += entry.upkeep;
+  }
+  return days;
+}
+
+/** The line that stands for a build's or a day's internal changes, if any. */
+export function upkeepLine(
+  entry: Pick<BuildEntry, 'changes' | 'upkeep'>,
+): string | undefined {
   if (entry.upkeep === 0) {
     return entry.changes.length === 0 ? 'No changes listed.' : undefined;
   }

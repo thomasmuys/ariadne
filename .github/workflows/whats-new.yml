@@ -1,0 +1,33 @@
+name: What's new
+# Checks that a pull request's "## What's new" section names the kind of each
+# change (New, Improved or Fixed), which the changelog groups them by. Runs
+# again when the description is edited, without the full check.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+permissions:
+  contents: read
+concurrency:
+  group: whats-new-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  whats-new:
+    name: What's new names each change's kind
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts
+            apps/desktop/src/renderer/whats-new
+            .node-version
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: node .github/scripts/whats-new-check.mjs
+        env:
+          # Passed through the environment, never into the shell's own text.
+          PR_BODY: ${{ github.event.pull_request.body }}
