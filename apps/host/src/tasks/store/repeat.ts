@@ -77,6 +77,8 @@ function copyOf(tx: Tx, row: TaskRow, today: string): TaskRow | undefined {
     repeat,
     // A reminder was about this one; the copy is due another day.
     remindAt: null,
+    todayOn: null,
+    todayPosition: null,
     createdAt: at,
     updatedAt: at,
   };

@@ -61,10 +61,10 @@ export interface TaskChips {
   /** Takes a newer list of tasks (from the task view) over any on its way. */
   takeTasks(list: readonly Task[]): void;
   /**
-   * Takes one task this window saved (the calendar moved it), loading the
-   * list again when a load was on its way.
+   * Takes tasks this window changed (the calendar moved one, Home reordered
+   * Today), loading the list again when a load was on its way.
    */
-  takeTask(task: Task): void;
+  takeChanged(changed: readonly Task[]): void;
   /** Takes a `tasks.changed` event: what another change did to the tasks. */
   tasksChanged(change: ListChange<Task>): void;
   /**
@@ -383,8 +383,14 @@ export function createTaskChips(
     pageOptions: { taskMenu, tasksBlocks: blocks.editor, createPicker },
     loadTasks,
     takeTasks,
-    takeTask: (task) =>
-      takeTick(shell.taskList.map((t) => (t.id === task.id ? task : t))),
+    takeChanged: (changed) =>
+      takeTick(
+        withRows(
+          shell.taskList,
+          { changed: [...changed], removed: [] },
+          boardOrder,
+        ),
+      ),
     tasksChanged: (change) => taskChanges.add(change),
     mountDescription(element, doc, label, { comment, ...options }) {
       const editor = createPageEditor({

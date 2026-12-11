@@ -124,6 +124,9 @@ These work in a page and in a task's description. See [Find and replace](/use/pa
 | Ctrl+A         | Select every task shown                                               |
 | Esc            | Clear the selection                                                   |
 | Ctrl+Z         | Undo the last change to the selected tasks, or a delete just made     |
+| Ctrl+T         | Add the task to Today, or remove it                                   |
+| Alt+↑ ↓        | In Today on Home or the daily note: move the task up or down          |
+| Delete         | In Today on Home or the daily note: take the task out of Today        |
 | Ctrl+Alt+M     | Comment on the open task                                              |
 | Ctrl+Enter     | Send the comment, or save the one you are editing                     |
 | Esc            | Stop editing a comment, leaving it as it was                          |

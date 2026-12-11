@@ -318,6 +318,9 @@ const WATCHERS: Record<string, Watcher | undefined> = {
       };
     };
   },
+  plan_today: (stores, args) => todayChange(stores, args, 'Put in Today'),
+  remove_from_today: (stores, args) =>
+    todayChange(stores, args, 'Took out of Today'),
   update_task: ({ tasks }, args) => {
     const before = tasks.list();
     const target = findTask(tasks, field(args, 'task'));
@@ -345,6 +348,38 @@ const WATCHERS: Record<string, Watcher | undefined> = {
     };
   },
 };
+
+/**
+ * A change to Today, named after the first task it names (`and 2 more`
+ * when it names several), which undo puts back where it was.
+ */
+function todayChange(
+  { tasks }: Stores,
+  args: unknown,
+  summary: string,
+): () => NewChange | undefined {
+  const before = tasks.list();
+  const refs = (args as { tasks?: unknown } | null)?.tasks;
+  const named = (Array.isArray(refs) ? refs : [])
+    .map((ref) => findTask(tasks, typeof ref === 'string' ? ref : undefined))
+    .filter((task) => task !== undefined);
+  return () => {
+    const first = named[0];
+    if (!first) return undefined;
+    const changed = taskDiffs(
+      before,
+      tasks.list(),
+      new Set(named.map((t) => t.id)),
+    );
+    if (changed.length === 0) return undefined;
+    const more = named.length > 1 ? ` (and ${named.length - 1} more)` : '';
+    return {
+      ref: taskRef(tasks.get(first.id)),
+      summary: `${summary}${more}`,
+      undo: { kind: 'task-updated', tasks: changed },
+    };
+  };
+}
 
 /** A model-written value cut short, so rows of one reply tell apart. */
 const excerpt = (value = ''): string => {

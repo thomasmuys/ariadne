@@ -32,6 +32,7 @@ import { followTasks, sendFields, type TasksContext } from './tasks-context.ts';
 import { createTasksEmpty } from './tasks-empty.ts';
 import { createTasksList } from './tasks-list.ts';
 import { createTaskSelection } from './task-selection/task-selection.ts';
+import { followTodayKey, type TodayKey } from './today/today-toggle.ts';
 import { createNewTaskBox } from './new-task.ts';
 import { createViewHead, createViewToolbar } from './view-head.ts';
 import { el, isTextField } from './dom.ts';
@@ -50,6 +51,8 @@ export interface TasksView {
   show(taskId?: string, focus?: TaskFocus): Promise<void>;
   /** The task open in the view, if any. */
   readonly openId: string | undefined;
+  /** Ctrl+T: the selected, focused or open tasks go into Today, or out. */
+  readonly today: TodayKey;
   /** Hides the view and closes the open task, saving its description. */
   hide(): void;
   readonly visible: boolean;
@@ -195,6 +198,14 @@ export function createTasksView({
   const empty = createTasksEmpty(context, [...layouts, board.hint], add);
   const listPane = el('div', { className: 'task-list' });
   const selection = createTaskSelection(context, listPane);
+  // The selection's changes go through its bar, so one Undo takes them back.
+  const toggle = followTodayKey(context, {
+    changeSelected(change) {
+      if (context.selected.size === 0) return false;
+      selection.change(change);
+      return true;
+    },
+  });
   listPane.append(
     head.element,
     viewTabs.element,
@@ -538,6 +549,10 @@ export function createTasksView({
     },
     get openId() {
       return root.hidden ? undefined : context.openId;
+    },
+    today: {
+      toggle,
+      ready: () => context.selected.size > 0 || context.openId !== undefined,
     },
     async refresh() {
       await Promise.all([refresh(), loadViews()]);

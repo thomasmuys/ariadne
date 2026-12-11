@@ -1,4 +1,5 @@
 import type { Task } from '@ariadne/contracts';
+import { carryTask } from './today/today-row.ts';
 
 /** The task being dragged in a layout (board cards, calendar days). */
 export interface TaskDrag {
@@ -47,10 +48,8 @@ export function createTaskDrag(
       item.addEventListener('dragstart', (event) => {
         id = task.id;
         item.classList.add('dragging');
-        if (event.dataTransfer) {
-          event.dataTransfer.effectAllowed = 'move';
-          event.dataTransfer.setData('text/plain', `${task.key} ${task.title}`);
-        }
+        if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+        carryTask(event, task);
       });
       item.addEventListener('dragend', endStray);
     },

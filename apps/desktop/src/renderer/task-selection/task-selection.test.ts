@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { localDay } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Picker } from '../picker/picker.ts';
 import { LAYOUT_KEY } from '../tasks-context.ts';
@@ -327,5 +328,43 @@ describe('selecting several tasks', () => {
     expect(document.activeElement).toBe(
       t.rowOf('C').querySelector('.task-key'),
     );
+  });
+});
+
+describe('Ctrl+T, Today', () => {
+  it('adds the task whose row has focus, then takes it out again', async () => {
+    const t = setup([task('A', 'todo', 0), task('B', 'todo', 1)]);
+    await t.view.show();
+    const keyButton = t.rowOf('B').querySelector<HTMLElement>('.task-key')!;
+    keyButton.focus();
+    key(keyButton, { key: 't', ctrlKey: true });
+    await t.settle();
+    expect(bulkCalls(t).at(-1)).toEqual({
+      method: 'tasks.changeMany',
+      params: {
+        ids: [t.rowOf('B').dataset.id],
+        change: { field: 'today', on: true, day: localDay() },
+      },
+    });
+    t.rowOf('B').querySelector<HTMLElement>('.task-key')!.focus();
+    key(document.activeElement!, { key: 't', ctrlKey: true });
+    await t.settle();
+    expect(bulkCalls(t).at(-1)?.params).toMatchObject({
+      change: { field: 'today', on: false },
+    });
+  });
+
+  it('adds every selected task through the bar, which can undo it', async () => {
+    const t = setup([task('A', 'todo', 0), task('B', 'todo', 1)]);
+    await t.view.show();
+    click(t.rowOf('A'), { ctrlKey: true });
+    click(t.rowOf('B'), { ctrlKey: true });
+    key(t.rowOf('A').querySelector('.task-key')!, { key: 't', ctrlKey: true });
+    await t.settle();
+    expect(bulkCalls(t).at(-1)?.params).toMatchObject({
+      ids: [t.rowOf('A').dataset.id, t.rowOf('B').dataset.id],
+      change: { field: 'today', on: true },
+    });
+    expect(bar(t).textContent).toContain('Undo');
   });
 });

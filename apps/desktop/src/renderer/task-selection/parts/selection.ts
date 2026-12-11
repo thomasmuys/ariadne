@@ -82,7 +82,7 @@ export function bulkChoices({
   labels: readonly TaskLabel[];
   projects: readonly Project[];
 }): Record<
-  'status' | 'priority' | 'due' | 'project' | 'label',
+  'status' | 'priority' | 'due' | 'today' | 'project' | 'label',
   PickerChoice[]
 > {
   return {
@@ -107,6 +107,11 @@ export function bulkChoices({
       { value: 'due:monday', text: 'Next Monday' },
       { value: 'due:week', text: 'In a week' },
       { value: 'due:none', text: 'No due date' },
+    ],
+    today: [
+      heading('Today'),
+      { value: 'today:on', text: 'Add to Today' },
+      { value: 'today:off', text: 'Remove from Today' },
     ],
     project: [
       heading('Project'),
@@ -170,6 +175,8 @@ export function changeOf(
     }
     case 'project':
       return { field: 'project', projectId: rest || null };
+    case 'today':
+      return { field: 'today', on: rest === 'on', day: today };
     case 'label+':
     case 'label-':
       return { field: 'label', labelId: rest, on: kind === 'label+' };
@@ -200,5 +207,9 @@ export function changeWords(
       return change.on
         ? `Label ${names.label(change.labelId)} added ${on}.`
         : `Label ${names.label(change.labelId)} taken off ${tasksWord(count)}.`;
+    case 'today':
+      return change.on
+        ? `${tasksWord(count)} added to Today.`
+        : `${tasksWord(count)} removed from Today.`;
   }
 }

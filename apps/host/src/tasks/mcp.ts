@@ -48,6 +48,7 @@ import {
   type ActivityArgs,
 } from './mcp/activity.ts';
 import { registerCommentTools } from './mcp/comments.ts';
+import { registerTodayTools } from './mcp/today.ts';
 
 /** Largest description one call may write. */
 const MAX_MARKDOWN = 200_000;
@@ -225,6 +226,7 @@ export function registerTaskTools(server: McpServer, tools: TaskTools): void {
   );
 
   registerCommentTools(server, { ...tools, guard });
+  registerTodayTools(server, { tasks, origin: tools.origin, guard });
 
   // Emptying the trash stays with the user: it cannot be undone.
   server.registerTool(

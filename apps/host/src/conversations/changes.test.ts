@@ -297,6 +297,24 @@ describe('recordChanges and undoChange', () => {
     expect(tasks.list().map((t) => t.blockedBy)).toEqual([[], [], []]);
   });
 
+  it('takes back what the chat put in or took out of Today', async () => {
+    const a = tasks.add('A');
+    const b = tasks.add('B');
+    tasks.today.plan([b.id], { day: '2026-12-10' });
+    await call('plan_today', { tasks: [a.key, b.key] });
+    expect(recorded.at(-1)).toMatchObject({
+      ref: { kind: 'task', id: a.id },
+      summary: 'Put in Today (and 1 more)',
+    });
+    undoLast();
+    expect(tasks.get(a.id).today).toBeNull();
+    expect(tasks.get(b.id).today).toEqual({ day: '2026-12-10', position: 0 });
+    await call('remove_from_today', { tasks: [b.key] });
+    expect(recorded.at(-1)?.summary).toBe('Took out of Today');
+    undoLast();
+    expect(tasks.get(b.id).today).toEqual({ day: '2026-12-10', position: 0 });
+  });
+
   it('takes back a link the chat turned round', async () => {
     const a = tasks.add('A');
     const b = tasks.add('B');

@@ -24,6 +24,7 @@ const task = (n: number, fields: Partial<Task> = {}): Task => ({
   blockedBy: [],
   repeat: null,
   remindAt: null,
+  today: null,
   createdAt: '2026-12-01T00:00:00.000Z',
   updatedAt: '2026-12-01T00:00:00.000Z',
   ...fields,
@@ -45,6 +46,10 @@ describe('daily panel', () => {
     const goTo = vi.fn();
     const openToday = vi.fn();
     const openTasks = vi.fn();
+    const today = {
+      element: document.createElement('section'),
+      render: vi.fn(),
+    };
     const panel = createDailyPanel({
       root,
       api: {
@@ -57,6 +62,7 @@ describe('daily panel', () => {
       goTo,
       openToday,
       openTasks,
+      today,
       onError: (error) => {
         throw error;
       },

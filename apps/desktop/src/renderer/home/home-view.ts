@@ -11,6 +11,7 @@ import type { MainAreaView, MainViewSpec } from '../main-view.ts';
 import { everyMidnight } from '../midnight.ts';
 import { holdWhilePressed } from '../press-guard.ts';
 import { createRunLinks } from '../runs/run-links.ts';
+import { createTodaySection } from '../today/today-section.ts';
 import { createViewHead } from '../view-head.ts';
 import { createHomeCapture } from './home-capture.ts';
 import { createHomeMail } from './home-mail.ts';
@@ -72,6 +73,8 @@ export interface HomeOptions {
   tasksReady(): boolean;
   /** Loads the tasks again, after one was made here. */
   loadTasks(): Promise<void>;
+  /** Takes tasks changed here: the host tells only other windows. */
+  takeTasks(changed: readonly Task[]): void;
   /** Opens a page, task or conversation. */
   open(target: ShortcutTarget): void;
   openTasks(): void;
@@ -139,7 +142,10 @@ function createHomeTop(
   };
 }
 
-/** Today's events and unread mail, which Home loads and follows itself. */
+/**
+ * Today's events, unread mail and the tasks chosen for today, which Home
+ * loads and follows itself.
+ */
 function createHomeFeeds(options: HomeOptions, now: () => Date) {
   const { api, onError } = options;
   return {
@@ -154,6 +160,18 @@ function createHomeFeeds(options: HomeOptions, now: () => Date) {
     mail: createHomeMail({
       api,
       openMail: (id) => options.openMail(id),
+      onError,
+    }),
+    today: createTodaySection({
+      className: 'home-section',
+      api,
+      tasks: () => options.tasks(),
+      ready: () => options.tasksReady(),
+      today: () => localDay(now()),
+      take: (changed) => options.takeTasks(changed),
+      reload: () => options.loadTasks(),
+      openTask: (id) => options.open({ kind: 'task', id }),
+      openTasks: () => options.openTasks(),
       onError,
     }),
   };
@@ -187,13 +205,14 @@ export function createHomeView(options: HomeOptions): HomeView {
   const allRuns = button('All runs', () => options.showRuns(), {
     className: 'quiet small home-runs-all',
   });
-  const { agenda, mail } = createHomeFeeds(options, now);
+  const { agenda, mail, today } = createHomeFeeds(options, now);
   const tasksArea = el('div');
   const recentArea = el('div');
   const body = el(
     'div',
     { className: 'home-body' },
     agenda.element,
+    today.element,
     tasksArea,
     mail.element,
     homeSection('Agent runs', runLinks.element, allRuns),
@@ -203,7 +222,9 @@ export function createHomeView(options: HomeOptions): HomeView {
   const guard = holdWhilePressed(body, render);
 
   function render(): void {
-    if (!visible || guard.held()) return;
+    if (!visible) return;
+    today.render();
+    if (guard.held()) return;
     const day = localDay(now());
     const ready = options.tasksReady();
     const { overdue, due } = dayTasks(options.tasks(), day, day);

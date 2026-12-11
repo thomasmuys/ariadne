@@ -52,6 +52,8 @@ const TaskRowShape = z.object({
   sprintId: z.string().nullable(),
   repeat: TaskRepeat.nullable(),
   remindAt: z.string().nullable(),
+  todayOn: z.string().nullable().default(null),
+  todayPosition: z.number().int().nullable().default(null),
   createdAt: z.string(),
   updatedAt: z.string(),
 }) satisfies z.ZodType<TaskRow>;

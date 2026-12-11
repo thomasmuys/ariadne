@@ -42,6 +42,7 @@ import { SprintMethods } from './sprints.ts';
 import { TaskActivityMethods } from './task-activity.ts';
 import { TaskBulkMethods } from './task-bulk.ts';
 import { TaskCommentMethods } from './task-comments.ts';
+import { TaskTodayMethods } from './task-today.ts';
 import { TaskTrashMethods } from './task-trash.ts';
 import { TaskEvents, TaskMethods } from './tasks.ts';
 import { TimeEvents, TimeMethods } from './time.ts';
@@ -105,6 +106,7 @@ export * from './task-activity-text.ts';
 export * from './task-blocks.ts';
 export * from './task-bulk.ts';
 export * from './task-comments.ts';
+export * from './task-today.ts';
 export * from './task-trash.ts';
 export * from './positions.ts';
 export * from './task-repeat.ts';
@@ -306,6 +308,7 @@ export const RpcMethods = {
   ...SearchMethods,
   ...TaskMethods,
   ...TaskBulkMethods,
+  ...TaskTodayMethods,
   ...TaskActivityMethods,
   ...TaskCommentMethods,
   ...TaskTrashMethods,

@@ -113,6 +113,16 @@ export const TaskKey = z.string().regex(/^T-\d+$/);
  */
 export const TASK_LINK_PREFIX = 'ariadne:task/';
 
+/**
+ * A task chosen for Today: the day it was chosen for, and its place among
+ * the others chosen (see `task-today.ts`).
+ */
+export const TaskToday = z.object({
+  day: TaskDueDate,
+  position: z.number().int(),
+});
+export type TaskToday = z.infer<typeof TaskToday>;
+
 /** One task. Its description lives in a separate Yjs document, like a page's content. */
 export const Task = z.object({
   id: TaskId,
@@ -147,6 +157,8 @@ export const Task = z.object({
   repeat: TaskRepeat.nullable(),
   /** When to remind the user about it, or null. Cleared once it fires. */
   remindAt: TaskRemindAt.nullable(),
+  /** Its place in Today, or null when it was not chosen for it. */
+  today: TaskToday.nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
