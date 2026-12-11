@@ -26,6 +26,8 @@ export interface CaptureBoxOptions {
   onError(message: string): void;
   /** The note's place, pictures or web page changed. */
   onChange?(): void;
+  /** Projects, to name the project of a page `>` lists. */
+  projects(): readonly { id: string; name: string }[];
 }
 
 /** How a save went: nothing to save, refused before asking, or saved. */
@@ -75,6 +77,7 @@ export function createCaptureBox(options: CaptureBoxOptions): CaptureBox {
   const picker = createPagePicker({
     input,
     loadPages: () => api.call('pages.list'),
+    projectName: (id) => options.projects().find((p) => p.id === id)?.name,
     preferred: () => [extras.target?.kind === 'page' ? extras.target.id : ''],
     enabled: () => kind() === 'note',
     onPick: ({ id, title }) => {

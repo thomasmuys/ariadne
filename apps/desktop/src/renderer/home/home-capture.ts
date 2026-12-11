@@ -104,8 +104,14 @@ export function createHomeCapture({
     kind: () => kind,
     toNote: () => setKind('note'),
     onError: (message) => said.say(message),
+    projects,
   });
   box.extras.target = rememberedTarget(storage);
+  // Quick capture may have sent a note elsewhere meanwhile.
+  input.addEventListener('focus', () => {
+    if (!input.value && !box.extras.filled)
+      box.extras.target = rememberedTarget(storage);
+  });
   const element = el(
     'div',
     {},
@@ -129,6 +135,8 @@ export function createHomeCapture({
     if (saving) return;
     saving = true;
     input.readOnly = true;
+    form.setAttribute('aria-busy', 'true');
+    add.textContent = 'Adding…';
     try {
       const outcome = await box.save();
       if (outcome.outcome === 'refused') said.say(outcome.message);
@@ -144,6 +152,8 @@ export function createHomeCapture({
     } finally {
       saving = false;
       input.readOnly = false;
+      form.removeAttribute('aria-busy');
+      add.textContent = 'Add';
     }
   }
 

@@ -316,6 +316,33 @@ describe('quick capture focus', () => {
   });
 });
 
+describe('quick capture pictures that fail', () => {
+  it('keeps the note when a picture could not be stored', async () => {
+    const t = setup();
+    t.api.call.mockImplementation(async (method: string) => {
+      if (method === 'files.upload') throw new Error('Disk full');
+      if (method === 'projects.list' || method === 'pages.list')
+        return [] as never;
+      t.calls.push({ method, params: undefined });
+      return {} as never;
+    });
+    const file = new File([new Uint8Array([1])], 'a.png', {
+      type: 'image/png',
+    });
+    const paste = new Event('paste', { cancelable: true }) as ClipboardEvent;
+    Object.defineProperty(paste, 'clipboardData', {
+      value: { files: [file], getData: () => '' },
+    });
+    t.type('Whiteboard');
+    t.input.dispatchEvent(paste);
+    await t.submit();
+    expect(t.calls).toEqual([]);
+    expect(t.error.textContent).toContain('A picture was not added');
+    expect(t.input.value).toBe('Whiteboard');
+    expect(t.api.closeCapture).not.toHaveBeenCalled();
+  });
+});
+
 describe('quick capture targets', () => {
   async function shown(webPage: CapturedWebPage | null = null) {
     const t = setup(undefined, webPage);

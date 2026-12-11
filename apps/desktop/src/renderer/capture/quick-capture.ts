@@ -84,6 +84,15 @@ function createCaptureWords({
   return {
     chips,
     update,
+    get projects() {
+      return projects;
+    },
+    /** Says a save is under way in the hint, or goes back to the usual one. */
+    busy(saving: boolean) {
+      shownHint = undefined;
+      if (saving) hint.replaceChildren('Saving…');
+      else showHint();
+    },
     async loadProjects() {
       const asked = projectLists.ask();
       try {
@@ -192,6 +201,7 @@ export function createCapture(
     toNote: () => setKind('note'),
     onError: showError,
     onChange: () => words.update(),
+    projects: () => words.projects,
   });
   form.after(box.picker.element, box.extras.element);
 
@@ -214,6 +224,8 @@ export function createCapture(
     if (saving) return;
     saving = true;
     input.readOnly = true;
+    form.setAttribute('aria-busy', 'true');
+    words.busy(true);
     showError(null);
     try {
       const saved = await box.save();
@@ -227,6 +239,8 @@ export function createCapture(
     } finally {
       saving = false;
       input.readOnly = false;
+      form.removeAttribute('aria-busy');
+      words.busy(false);
     }
   };
 

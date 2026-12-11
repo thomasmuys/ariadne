@@ -95,9 +95,16 @@ export function createPictures(options: PicturesOptions) {
       pictures = pictures.filter((each) => each !== picture);
       options.onChange();
     },
-    /** The stored pictures' ids, once every upload has ended. */
+    /**
+     * The stored pictures' ids, once every upload has ended. Throws when
+     * one could not be stored, so the note never goes without it unseen.
+     */
     async read(): Promise<string[]> {
       const stored = await Promise.all(pictures.map((each) => each.stored));
+      if (stored.includes(undefined))
+        throw new Error(
+          'A picture was not added. Paste it again or remove it.',
+        );
       return stored.filter((id): id is string => id !== undefined);
     },
     clear(): void {

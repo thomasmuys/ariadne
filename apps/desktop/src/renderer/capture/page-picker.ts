@@ -13,14 +13,14 @@ export interface PagePickerOptions {
   input: HTMLInputElement;
   /** The pages to pick from, asked again after each `reset`. */
   loadPages(): Promise<readonly Page[]>;
+  /** A project's name, shown beside its top-level pages. */
+  projectName?(id: string): string | undefined;
   /** Pages offered first, such as where the last note went. */
   preferred(): readonly (string | undefined)[];
   /** Whether `>` picks a page now: only notes go to a page. */
   enabled(): boolean;
   /** A page was picked; its `>` words are gone from the box. */
   onPick(choice: PageChoice): void;
-  /** The list opened or closed, or its rows changed. */
-  onResize?(): void;
 }
 
 export interface PagePicker {
@@ -50,6 +50,13 @@ function row(
     className: 'capture-picker-row',
     textContent: choice.title,
   });
+  if (choice.where)
+    item.append(
+      el('span', {
+        className: 'capture-picker-where',
+        textContent: choice.where,
+      }),
+    );
   item.setAttribute('role', 'option');
   item.setAttribute('aria-selected', String(selected));
   item.addEventListener('mousedown', (event) => event.preventDefault());
@@ -165,13 +172,17 @@ export function createPagePicker(options: PagePickerOptions): PagePicker {
     const loaded = pages.pages;
     const before = choices.map((choice) => choice.id).join();
     choices = Array.isArray(loaded)
-      ? pageChoices(loaded, found.query, options.preferred())
+      ? pageChoices(
+          loaded,
+          found.query,
+          options.preferred(),
+          options.projectName,
+        )
       : [];
     if (choices.map((choice) => choice.id).join() !== before) active = 0;
     draw(found.query);
     element.hidden = false;
     input.setAttribute('aria-expanded', 'true');
-    options.onResize?.();
   }
 
   function close(): void {
@@ -181,7 +192,8 @@ export function createPagePicker(options: PagePickerOptions): PagePicker {
     choices = [];
     input.setAttribute('aria-expanded', 'false');
     input.removeAttribute('aria-activedescendant');
-    options.onResize?.();
+    // The next `>` asks again: pages may have been added or renamed.
+    pages.reset();
   }
 
   /** Takes the `>` words out of the box and hands the page on. */
@@ -203,7 +215,7 @@ export function createPagePicker(options: PagePickerOptions): PagePicker {
   }
 
   function key(event: KeyboardEvent): boolean {
-    if (element.hidden) return false;
+    if (element.hidden || event.isComposing) return false;
     const choice = choices[active];
     switch (event.key) {
       case 'ArrowDown':

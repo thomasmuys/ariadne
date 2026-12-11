@@ -8,11 +8,12 @@ const isImageType = (type: string) =>
 /** Quick capture and Home's capture box: notes to any page or project. */
 export function captureFeature({
   db,
-  workspace: { pages, files, linkPreviewer },
+  workspace: { pages, projects, files, linkPreviewer },
 }: HostContext): HostFeature<'capture.note'> {
   const notes = new NoteCapture({
     db,
     pages,
+    hasProject: (id) => projects.list().some((project) => project.id === id),
     isPicture: (id) => {
       const file = files.info(id);
       return file !== undefined && isImageType(file.type);

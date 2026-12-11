@@ -61,10 +61,11 @@ export function targetText(target: ChosenTarget | undefined): string {
     : `${target.name}’s Inbox`;
 }
 
-/** A page `>` can pick. */
+/** A page `>` can pick, and where it sits, to tell pages of one title apart. */
 export interface PageChoice {
   id: string;
   title: string;
+  where?: string;
 }
 
 /**
@@ -75,10 +76,22 @@ export function pageChoices(
   pages: readonly Page[],
   query: string,
   preferred: readonly (string | undefined)[],
+  projectName: (id: string) => string | undefined = () => undefined,
 ): PageChoice[] {
-  return clipTargets(pages, query, preferred).flatMap((target) =>
-    target.kind === 'page' ? [{ id: target.id, title: target.title }] : [],
-  );
+  const byId = new Map(pages.map((page) => [page.id, page]));
+  return clipTargets(pages, query, preferred).flatMap((target) => {
+    if (target.kind !== 'page') return [];
+    const page = byId.get(target.id);
+    const parent = page?.parentId ? byId.get(page.parentId) : undefined;
+    const where = parent
+      ? pageName(parent.title)
+      : page?.projectId
+        ? projectName(page.projectId)
+        : undefined;
+    return [
+      { id: target.id, title: target.title, ...(where ? { where } : {}) },
+    ];
+  });
 }
 
 /**
@@ -91,6 +104,7 @@ export function pickWords(
   text: string,
   caret: number,
 ): { start: number; query: string } | undefined {
+  if (caret <= 0) return undefined;
   const start = text.lastIndexOf('>', caret - 1);
   if (start === -1) return undefined;
   if (start > 0 && !/\s/.test(text[start - 1]!)) return undefined;

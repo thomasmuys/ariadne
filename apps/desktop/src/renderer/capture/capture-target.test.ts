@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { Page } from '@ariadne/contracts';
 import {
   captureTarget,
+  pageChoices,
   pickWords,
   rememberedTarget,
   rememberTarget,
@@ -33,6 +35,10 @@ describe('pickWords', () => {
     expect(pickWords('a->b', 4)).toBeUndefined();
     expect(pickWords('>Plan. Then more', 16)).toBeUndefined();
     expect(pickWords(`>${'x'.repeat(101)}`, 102)).toBeUndefined();
+  });
+
+  it('reads nothing with the caret before a leading >', () => {
+    expect(pickWords('>Plan', 0)).toBeUndefined();
   });
 
   it('only reads up to the caret', () => {
@@ -74,5 +80,33 @@ describe('targets in words and for the host', () => {
       kind: 'project',
       projectId: 'g',
     });
+  });
+});
+
+describe('pageChoices', () => {
+  const page = (id: string, title: string, more: Partial<Page> = {}) =>
+    ({
+      id,
+      title,
+      parentId: null,
+      projectId: null,
+      isTemplate: false,
+      updatedAt: '2026-12-01T00:00:00Z',
+      ...more,
+    }) as Page;
+
+  it('says where pages of one title sit', () => {
+    const pages = [
+      page('reading', 'Reading'),
+      page('n1', 'Notes', { parentId: 'reading' }),
+      page('n2', 'Notes', { projectId: 'g' }),
+      page('n3', 'Notes'),
+    ];
+    const name = (id: string) => (id === 'g' ? 'Game' : undefined);
+    expect(pageChoices(pages, 'notes', [], name)).toEqual([
+      { id: 'n1', title: 'Notes', where: 'Reading' },
+      { id: 'n2', title: 'Notes', where: 'Game' },
+      { id: 'n3', title: 'Notes' },
+    ]);
   });
 });

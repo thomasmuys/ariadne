@@ -30,6 +30,7 @@ beforeEach(() => {
   capture = new NoteCapture({
     db: database.db,
     pages,
+    hasProject: (id) => projects.list().some((project) => project.id === id),
     isPicture: (id) => id === PICTURE,
     preview: (url) => {
       fetched.push(url);
@@ -116,6 +117,19 @@ describe('NoteCapture', () => {
     });
     expect(second).toMatchObject({ pageId: first.pageId, created: false });
     expect(blocks(first.pageId)).toEqual(['Level idea', 'Boss idea']);
+  });
+
+  it('refuses a project that is gone, before fetching anything', async () => {
+    await expect(
+      add({
+        text: 'https://example.com',
+        target: {
+          kind: 'project',
+          projectId: '0f8e6a3c-55b1-4b8e-9d55-8f4b8cf1a0ff',
+        },
+      }),
+    ).rejects.toThrow('That project is no longer there');
+    expect(fetched).toEqual([]);
   });
 
   it('adds to the end of a page picked as the target', async () => {

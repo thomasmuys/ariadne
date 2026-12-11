@@ -129,6 +129,13 @@ button.capture-chip[aria-busy='true'] {
   background: var(--selected);
 }
 
-.capture-picker-note {
+.capture-picker-note,
+.capture-picker-where {
   color: var(--text-2);
+}
+
+/* Where a page sits, to tell pages of one title apart. */
+.capture-picker-where {
+  margin-left: var(--space-2);
+  font-size: var(--text-sm);
 }

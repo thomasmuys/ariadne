@@ -24,6 +24,8 @@ type Captured = RpcResult<'capture.note'>;
 export interface NoteCaptureOptions {
   db: WorkspaceDb;
   pages: PageStore;
+  /** Whether a project with `id` exists. */
+  hasProject(id: string): boolean;
   /** Whether `id` is a stored picture a page can show. */
   isPicture(id: string): boolean;
   /** Fetches what a link card shows; never fails for an unreachable page. */
@@ -69,6 +71,15 @@ export class NoteCapture {
     }
     // Fail before fetching anything when the target is gone.
     if (note.target.kind === 'page') this.#page(note.target.pageId);
+    if (
+      note.target.kind === 'project' &&
+      !this.#options.hasProject(note.target.projectId)
+    ) {
+      throw new RpcError(
+        'bad_request',
+        'That project is no longer there. Pick another place with # or >.',
+      );
+    }
     const lines = readLines(note.text);
     const previews = await Promise.all(
       [
