@@ -25,6 +25,8 @@ export interface ProjectFilesOptions {
   pages: PageStore;
   /** The text inside the linked folders. */
   index: Pick<FolderIndex, 'search'>;
+  /** Whether search inside files reads a linked folder; all are read when left out. */
+  searched?: (folder: string) => boolean;
   now?: () => number;
 }
 
@@ -37,6 +39,7 @@ export class ProjectFiles {
   readonly #projects: ProjectFilesOptions['projects'];
   readonly #pages: PageStore;
   readonly #index: ProjectFilesOptions['index'];
+  readonly #searched: (folder: string) => boolean;
   readonly #now: () => number;
   /** Each linked folder's files (by its real path), and when they were read. */
   readonly #files = new Map<
@@ -48,6 +51,7 @@ export class ProjectFiles {
     this.#projects = options.projects;
     this.#pages = options.pages;
     this.#index = options.index;
+    this.#searched = options.searched ?? (() => true);
     this.#now = options.now ?? Date.now;
   }
 
@@ -84,9 +88,27 @@ export class ProjectFiles {
     return { files, truncated: more || listed.some((each) => each.cut) };
   }
 
-  /** Lines inside the files of the project's linked folders that hold `query`. */
-  searchText(projectId: string, query: string): Promise<TextSearchResult> {
-    return this.#index.search(this.#foldersOf(projectId), query);
+  /**
+   * Lines inside the files of the project's linked folders that hold
+   * `query`. Folders switched off in Settings are not searched and say so.
+   */
+  async searchText(
+    projectId: string,
+    query: string,
+  ): Promise<TextSearchResult> {
+    const folders = this.#foldersOf(projectId);
+    const searched = folders.filter((folder) => this.#searched(folder));
+    const found =
+      searched.length > 0
+        ? await this.#index.search(searched, query)
+        : { hits: [], truncated: false, folders: [] };
+    const states = new Map(found.folders.map((each) => [each.folder, each]));
+    return {
+      ...found,
+      folders: folders.map(
+        (folder) => states.get(folder) ?? { folder, state: 'off' },
+      ),
+    };
   }
 
   /** A folder's files, read again once they are `FILES_FRESH_MS` old. */

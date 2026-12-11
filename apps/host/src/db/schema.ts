@@ -46,6 +46,13 @@ export const projectFolders = sqliteTable(
       .references(() => projects.id, { onDelete: 'cascade' }),
     path: text('path').notNull(),
     position: integer('position').notNull(),
+    /**
+     * Whether search inside files reads this folder. A path linked to
+     * several projects has the same choice in each.
+     */
+    searchInside: integer('search_inside', { mode: 'boolean' })
+      .notNull()
+      .default(true),
   },
   (table) => [primaryKey({ columns: [table.projectId, table.path] })],
 );

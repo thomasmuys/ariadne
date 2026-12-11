@@ -80,7 +80,8 @@ export type LeftOutFiles = z.infer<typeof LeftOutFiles>;
 
 /**
  * How far the index of a linked folder is: being read (`read` of `total`
- * files looked at so far), ready, or failed (the folder is not there).
+ * files looked at so far), ready, failed (the folder is not there), or off
+ * (search inside files is switched off for it in Settings).
  */
 export const FolderIndexState = z.discriminatedUnion('state', [
   z.object({
@@ -102,8 +103,33 @@ export const FolderIndexState = z.discriminatedUnion('state', [
     state: z.literal('failed'),
     message: z.string(),
   }),
+  z.object({
+    folder: FolderPath,
+    state: z.literal('off'),
+  }),
 ]);
 export type FolderIndexState = z.infer<typeof FolderIndexState>;
+
+/** A linked folder in Settings › Data › Folder search. */
+export const FolderSearchFolder = z.object({
+  folder: FolderPath,
+  /** The names of the projects that link it. */
+  projects: z.array(z.string()),
+  /** Whether search inside files reads it. */
+  on: z.boolean(),
+  index: FolderIndexState,
+  /** The space its index takes on disk, in bytes. */
+  bytes: z.number().int().nonnegative(),
+});
+export type FolderSearchFolder = z.infer<typeof FolderSearchFolder>;
+
+/** Settings › Data › Folder search: the choice for new folders, and each linked folder. */
+export const FolderSearchSettings = z.object({
+  /** Whether folders linked from now on are read. */
+  newFolders: z.boolean(),
+  folders: z.array(FolderSearchFolder),
+});
+export type FolderSearchSettings = z.infer<typeof FolderSearchSettings>;
 
 /** The name a chip shows for a file: the last part of its path. */
 export function fileNameOf(path: string): string {
@@ -154,6 +180,29 @@ export const ProjectFileMethods = {
       truncated: z.boolean(),
       folders: z.array(FolderIndexState),
     }),
+  },
+  /** Which linked folders search inside files reads, and how far each is. */
+  'projectFiles.searchSettings': {
+    params: z.object({}).default({}),
+    result: FolderSearchSettings,
+  },
+  /** Whether folders linked from now on are read; folders already linked keep their choice. */
+  'projectFiles.setSearchNewFolders': {
+    params: z.object({ on: z.boolean() }),
+    result: FolderSearchSettings,
+  },
+  /**
+   * Switches reading a linked folder on or off, in every project that links
+   * it. Off deletes its index, so its lines stop showing in searches.
+   */
+  'projectFiles.setFolderSearch': {
+    params: z.object({ folder: FolderPath, on: z.boolean() }),
+    result: FolderSearchSettings,
+  },
+  /** Deletes a linked folder's index and reads the folder from the start. */
+  'projectFiles.readAgain': {
+    params: z.object({ folder: FolderPath }),
+    result: FolderSearchSettings,
   },
   /** Adds a chip that opens a file of the project's to the end of a page. */
   'projectFiles.linkInPage': {

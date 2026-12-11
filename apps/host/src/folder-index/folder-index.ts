@@ -2,13 +2,14 @@ import { existsSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import { RpcError } from '../rpc.ts';
 import type {
+  FolderIndexStatus,
   FromWorker,
   TextSearchResult,
   ToWorker,
   WorkerSettings,
 } from './worker/protocol.ts';
 
-export type { TextSearchResult } from './worker/protocol.ts';
+export type { FolderIndexStatus, TextSearchResult } from './worker/protocol.ts';
 
 /** How long a folder's last check serves searches before another runs. */
 export const FOLDER_FRESH_MS = 30_000;
@@ -115,6 +116,20 @@ export class FolderIndex {
     if (answer.type !== 'found')
       throw new RpcError('internal_error', 'Searching inside files failed.');
     return answer.result;
+  }
+
+  /** How far each folder's index is, and the space it takes on disk. */
+  async status(folders: readonly string[]): Promise<FolderIndexStatus[]> {
+    if (folders.length === 0) return [];
+    const answer = await this.#ask({ type: 'status', folders: [...folders] });
+    if (answer.type !== 'status')
+      throw new RpcError('internal_error', 'The folder index did not answer.');
+    return answer.folders;
+  }
+
+  /** Deletes a tracked folder's index and reads the folder from the start. */
+  async readAgain(folder: string): Promise<void> {
+    await this.#ask({ type: 'readAgain', folder });
   }
 
   /** Resolves once no folder is being read. */

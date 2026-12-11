@@ -1,0 +1,50 @@
+/* Settings › Data › Folder search: one row per linked folder. */
+.folder-search-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.folder-search-folder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+#settings .folder-search-name {
+  font-weight: 600;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
+.folder-search-folder p {
+  margin: 0;
+}
+
+.folder-search-where {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.folder-search-state {
+  font-size: var(--text-sm);
+}
+
+.folder-search-state[data-state='failed'] {
+  color: var(--danger);
+}
+
+.folder-search-state[data-state='off'] {
+  color: var(--text-2);
+}
+
+.folder-search-folder .settings-actions {
+  margin-top: var(--space-1);
+}

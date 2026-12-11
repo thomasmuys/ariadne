@@ -1,7 +1,13 @@
-import type { RpcResult } from '@ariadne/contracts';
+import type { FolderIndexState, RpcResult } from '@ariadne/contracts';
 
 /** What a search inside files answers. */
 export type TextSearchResult = RpcResult<'projectFiles.searchText'>;
+
+/** How far a folder's index is, and the space it takes on disk. */
+export interface FolderIndexStatus {
+  state: FolderIndexState;
+  bytes: number;
+}
 
 /** What the worker is started with. */
 export interface WorkerSettings {
@@ -22,6 +28,10 @@ export type ToWorker =
   /** Every linked folder: new ones are read, the others' indexes deleted. */
   | { type: 'folders'; folders: string[] }
   | { type: 'search'; id: number; folders: string[]; query: string }
+  /** Answers each folder's state and disk use. */
+  | { type: 'status'; id: number; folders: string[] }
+  /** Deletes a folder's index and reads the folder from the start. */
+  | { type: 'readAgain'; id: number; folder: string }
   /** Answers once no folder is being read. */
   | { type: 'settled'; id: number }
   /** Stops reading and closes every index, then answers. */
@@ -30,5 +40,6 @@ export type ToWorker =
 /** Messages from the worker, each answering one with the same `id`. */
 export type FromWorker =
   | { type: 'found'; id: number; result: TextSearchResult }
+  | { type: 'status'; id: number; folders: FolderIndexStatus[] }
   | { type: 'done'; id: number }
   | { type: 'failed'; id: number; message: string };

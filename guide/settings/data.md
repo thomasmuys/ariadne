@@ -12,6 +12,15 @@ Daily copies of your workspace in a folder you choose, and restoring one of them
 
 See [Backups and restore](/use/backups) for the details, and [Where your data lives](/reference/data) for what is stored where.
 
+## Folder search
+
+Ariadne reads the text files in your projects' linked folders, so a project's search finds words inside them, not only file names. What it keeps (the index) stays on this computer, outside your backups, and can always be made again.
+
+- **Search inside new linked folders** is on at first. Switch it off and folders you link from then on are not read until you switch them on below. Folders already linked keep their own switch.
+- **Linked folders** lists each folder once, with where it is and the projects that link it. Its switch turns searching inside it on or off; off deletes its index straight away, so its lines stop showing in searches. A folder linked to two projects has one switch for both.
+- Under each folder: how many files were read and the space the index takes, or "Reading files: 400 of 1,000" while it is still being read the first time. **Left out** counts files that are not searched inside: over 1 MB, binary (images, builds, archives) or not UTF-8.
+- **Read again** deletes the folder's index and reads the whole folder from the start. Use it if a search misses something you know is there.
+
 ## Sample content
 
 A small demo project to explore Ariadne with; see [Explore with sample content](/start/first-start#explore-with-sample-content).

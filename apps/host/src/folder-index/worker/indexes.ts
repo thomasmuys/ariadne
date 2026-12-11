@@ -11,7 +11,11 @@ import { readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { IndexedFolder, rmQuietly } from './indexed-folder.ts';
 import { findLines } from './lines.ts';
-import type { TextSearchResult, WorkerSettings } from './protocol.ts';
+import type {
+  FolderIndexStatus,
+  TextSearchResult,
+  WorkerSettings,
+} from './protocol.ts';
 import { readText } from './read-text.ts';
 import { watchNatively, type WatchFolder } from './watcher.ts';
 
@@ -75,28 +79,65 @@ export class FolderIndexes {
     if (this.#settings.folder && wanted.size > 0)
       mkdirSync(this.#settings.folder, { recursive: true });
     for (const folder of wanted) {
-      if (this.#folders.has(folder)) continue;
-      const indexed = new IndexedFolder({
-        folder,
-        file: this.#settings.folder
-          ? join(this.#settings.folder, indexFileName(folder))
-          : ':memory:',
-        pauseMs: this.#settings.pauseMs,
-        now: this.#now,
-        watch: this.#watch,
-        quietMs: this.#settings.quietMs,
-        freshMs: this.#settings.freshMs,
-        requestCheck: () => {
-          this.#check(indexed);
-        },
-      });
-      this.#folders.set(folder, indexed);
-      this.#check(indexed);
+      if (!this.#folders.has(folder)) this.#add(folder);
     }
     await Promise.all(
       dropped.map((indexed) => indexed.close({ deleteFile: true })),
     );
     await this.#deleteLeftovers();
+  }
+
+  /** Starts keeping the index of `folder`, read in its turn. */
+  #add(folder: string): void {
+    const indexed = new IndexedFolder({
+      folder,
+      file: this.#settings.folder
+        ? join(this.#settings.folder, indexFileName(folder))
+        : ':memory:',
+      pauseMs: this.#settings.pauseMs,
+      now: this.#now,
+      watch: this.#watch,
+      quietMs: this.#settings.quietMs,
+      freshMs: this.#settings.freshMs,
+      requestCheck: () => {
+        this.#check(indexed);
+      },
+    });
+    this.#folders.set(folder, indexed);
+    this.#check(indexed);
+  }
+
+  /**
+   * Deletes the index of a tracked folder and reads the folder again from
+   * the start; a folder not tracked is left alone.
+   */
+  readAgain(folder: string): Promise<void> {
+    const again = this.#tracking.then(async () => {
+      const indexed = this.#folders.get(folder);
+      if (!indexed || this.#closed) return;
+      this.#folders.delete(folder);
+      await indexed.close({ deleteFile: true });
+      if (!this.#isClosed()) this.#add(folder);
+    });
+    // A failure must not hold back the changes queued after it.
+    this.#tracking = again.catch(() => {});
+    return again;
+  }
+
+  /** Read through a call: it changes while a request awaits the disk. */
+  #isClosed(): boolean {
+    return this.#closed;
+  }
+
+  /** Each folder's state and the space its index takes, in order. */
+  async status(folders: readonly string[]): Promise<FolderIndexStatus[]> {
+    await this.#tracking;
+    return Promise.all(
+      folders.map(async (folder) => ({
+        state: this.#stateOf(folder),
+        bytes: (await this.#folders.get(folder)?.diskBytes()) ?? 0,
+      })),
+    );
   }
 
   /** Index files of folders no project links any more, from an earlier run. */

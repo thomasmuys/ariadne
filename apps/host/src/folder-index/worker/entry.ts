@@ -30,6 +30,17 @@ async function handle(message: ToWorker): Promise<void> {
         result: await indexes.search(message.folders, message.query),
       });
       return;
+    case 'status':
+      send({
+        type: 'status',
+        id: message.id,
+        folders: await indexes.status(message.folders),
+      });
+      return;
+    case 'readAgain':
+      await indexes.readAgain(message.folder);
+      send({ type: 'done', id: message.id });
+      return;
     case 'settled':
       await indexes.settled();
       send({ type: 'done', id: message.id });
