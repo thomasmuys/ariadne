@@ -15,6 +15,7 @@ import {
   type AskClaudeModels,
 } from '../../claude-code/claude-models.ts';
 import { InputQueue } from '../../claude-code/input-queue.ts';
+import { ClaudeTurnUsage } from '../../usage/claude-turn.ts';
 import { claudeUsage } from '../../usage/reports.ts';
 import {
   assistantEvents,
@@ -85,6 +86,8 @@ class ClaudeProcess implements HarnessProcess {
   readonly #abort = new AbortController();
   /** User messages sent that no turn has answered yet. */
   readonly #unanswered = new Set<string>();
+  /** What the working turn spent so far, until its result counts it. */
+  readonly #spent = new ClaudeTurnUsage();
 
   constructor(harness: ClaudeOptions, params: HarnessStart, sink: HarnessSink) {
     this.#sink = sink;
@@ -162,6 +165,9 @@ class ClaudeProcess implements HarnessProcess {
       throw error;
     } finally {
       this.#input.end();
+      // A turn stopped or broken off before its result still spent this.
+      if (this.#spent.spent) this.#sink.usage(this.#spent.unfinished());
+      this.#spent.clear();
     }
   }
 
@@ -181,6 +187,8 @@ class ClaudeProcess implements HarnessProcess {
       const problem = signInProblem(message.apiKeySource);
       if (problem) this.#sink.fail(problem);
     } else if (message.type === 'assistant') {
+      if (this.#spent.add(message.message))
+        this.#sink.spending(this.#spent.reports());
       const { events, files, error } = assistantEvents(message, this.#cwd);
       if (error) this.#sink.error(error);
       this.#sink.append(events, files);
@@ -193,6 +201,7 @@ class ClaudeProcess implements HarnessProcess {
 
   #onResult(message: ResultMessage): void {
     const { isError, text, turns } = resultEvent(message);
+    this.#spent.clear();
     this.#sink.usage(claudeUsage(message.modelUsage));
     this.#sink.turnEnded({
       isError,

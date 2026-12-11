@@ -41,7 +41,7 @@ Each row has its cost at API prices, its share of the whole and its tokens, with
 
 **Copy as CSV** copies the rows shown, with every type of token, to paste into a spreadsheet. **Ctrl+K** › **Copy usage breakdown as CSV** does the same.
 
-Usage counts every agent run and every answer from the assistant made in Ariadne, and Claude Code and Codex work done outside it (see [Settings › Usage](/settings/ai#use-outside-ariadne)). A tool that didn't say how many tokens a turn took counts the turn but no tokens.
+Usage counts every agent run and every answer from the assistant made in Ariadne, the answers Ariadne asks for itself (**Ask AI** rewrites on a page, and Mail's triage, summaries and reply drafts), and Claude Code and Codex work done outside it (see [Settings › Usage](/settings/ai#use-outside-ariadne)). Ask AI and Mail count under their tool, model, project and account, but in no session, so they don't show in **Top runs**. A turn you stopped, or one that failed, still counts what it spent. A tool that didn't say how many tokens a turn took counts the turn but no tokens, with its cost when the tool told one.
 
 ## Prices
 

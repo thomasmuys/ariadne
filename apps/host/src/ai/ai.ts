@@ -16,6 +16,7 @@ import {
   type UsageBatch,
   type UsageReport,
 } from '../usage/reports.ts';
+import type { UsageStore } from '../usage/store.ts';
 import {
   LOCAL_LABEL,
   LocalModels,
@@ -68,6 +69,19 @@ export interface ToolReply {
   onNoTools: () => void;
 }
 
+/** Where the tokens of the answers the host asks for itself are kept. */
+export interface CompletionSpending {
+  store: Pick<UsageStore, 'record'>;
+  /**
+   * Who an answer for the project (none: outside every project) spends
+   * as: its identity, and the Claude Code connection it signs in with.
+   */
+  spender: (projectId: string | null) => {
+    identityId: string | null;
+    connection: string | null;
+  };
+}
+
 /** Most text one answer keeps, whatever the model sends. */
 const MAX_COMPLETION_CHARS = 50_000;
 
@@ -90,6 +104,7 @@ export class AiService {
   #timeouts: ChatTimeouts;
   #claude: ClaudeAccess;
   #signIn: (projectId: string | null) => Env | undefined;
+  #usage: CompletionSpending | undefined;
   readonly local: LocalModels;
 
   constructor({
@@ -99,6 +114,7 @@ export class AiService {
     claude = claudeAccess(),
     local = new LocalModels({ db }),
     signIn = () => ({}),
+    usage,
   }: {
     db: WorkspaceDb;
     model?: ModelFactory;
@@ -113,8 +129,11 @@ export class AiService {
      * undefined once that connection is removed.
      */
     signIn?: (projectId: string | null) => Env | undefined;
+    /** Keeps what `complete` spends; nothing is kept without it. */
+    usage?: CompletionSpending | undefined;
   }) {
     this.#signIn = signIn;
+    this.#usage = usage;
     this.#db = db;
     this.#model = model;
     this.#timeouts = timeouts;
@@ -137,11 +156,14 @@ export class AiService {
 
   /**
    * One answer, without tools, for work the host does itself (mail triage
-   * and reply drafts). Throws an `RpcError` in words for the user.
+   * and reply drafts, Ask AI). Throws an `RpcError` in words for the user.
+   * What it spent is kept, failed and stopped answers included.
    */
   async complete(choice: AiChoice, completion: Completion): Promise<string> {
+    const projectId = completion.projectId ?? null;
+    const spent = (usage: UsageBatch) =>
+      this.#recordUsage(choice, projectId, usage);
     if (choice.provider === 'claude') {
-      const projectId = completion.projectId ?? null;
       const overlay = this.#signIn(projectId);
       if (overlay === undefined)
         throw new RpcError('bad_request', removedConnectionText(projectId));
@@ -157,6 +179,7 @@ export class AiService {
           maxChars: MAX_COMPLETION_CHARS,
           signal: completion.signal,
           onText: completion.onText,
+          onUsage: spent,
         });
       } catch (error) {
         if (error instanceof ClaudeCompletionError)
@@ -164,7 +187,40 @@ export class AiService {
         throw error;
       }
     }
-    return this.#completeLocally(choice.model, completion);
+    return this.#completeLocally(choice.model, completion, spent);
+  }
+
+  /** Keeps what an answer spent, on no run or conversation. */
+  #recordUsage(
+    choice: AiChoice,
+    projectId: string | null,
+    batch: UsageBatch,
+  ): void {
+    if (!this.#usage || batch.reports.length === 0) return;
+    try {
+      const { identityId, connection } = this.#usage.spender(projectId);
+      this.#usage.store.record({
+        ...batch,
+        // The model asked for names the tokens when the tool did not.
+        reports: batch.reports.map((report) => ({
+          ...report,
+          model: report.model ?? choice.model,
+        })),
+        owner: {
+          tool: choice.provider,
+          connection:
+            choice.provider === 'claude'
+              ? (connection ?? choice.provider)
+              : choice.provider,
+          identityId,
+          projectId,
+        },
+        // An answer keeps no session: it counts in no run, chat or session.
+        sessionId: null,
+      });
+    } catch (error) {
+      console.error("[host] could not record an answer's usage", error);
+    }
   }
 
   /**
@@ -221,11 +277,13 @@ export class AiService {
   async #completeLocally(
     modelName: string,
     { instructions, prompt, maxOutputTokens, signal, onText }: Completion,
+    spent: (usage: UsageBatch) => void,
   ): Promise<string> {
     const url = this.local.url();
     const model = this.#model(modelName, url);
     let text = '';
     let error: unknown;
+    const steps: UsageReport[] = [];
     try {
       const result = streamText({
         model,
@@ -237,6 +295,9 @@ export class AiService {
         timeout: this.#timeouts,
         // The default logs the whole error, prompt included.
         onError: () => {},
+        onStepEnd: (step) => {
+          steps.push(...modelServerUsage(step.usage, modelName).reports);
+        },
       });
       for await (const part of result.stream) {
         if (part.type === 'text-delta') {
@@ -254,6 +315,9 @@ export class AiService {
     } catch (caught) {
       if (caught instanceof RpcError) throw caught;
       error = caught;
+    } finally {
+      // Each model call that ended counted its tokens, stopped or not.
+      spent({ cumulative: false, reports: steps });
     }
     if (signal?.aborted) throw new RpcError('bad_request', 'Stopped.');
     if (error !== undefined)

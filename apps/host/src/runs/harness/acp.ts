@@ -299,6 +299,9 @@ class AcpProcess implements HarnessProcess {
             this.#turnEnded(record(answer)['stopReason']);
         },
         (error: unknown) => {
+          // A failed or stopped turn still spent tokens: it leaves a turn
+          // the agent did not count, with the session's last cost.
+          this.#sink.usage(acpUsage(undefined, this.#model, this.#cost));
           if (this.#turn !== turn) return;
           this.#flush();
           this.#endTurn({

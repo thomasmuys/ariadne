@@ -28,6 +28,13 @@ export interface UsageReport {
  */
 export interface UsageBatch {
   cumulative: false | 'model' | 'session';
+  /**
+   * A turn that ended before the tool counted it (stopped, or the program
+   * broke down): its reports are what that turn alone spent, kept as they
+   * are and added to the session's count, which a later count of the same
+   * session may already include.
+   */
+  unfinished?: boolean;
   reports: UsageReport[];
 }
 

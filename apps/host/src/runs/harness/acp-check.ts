@@ -152,6 +152,7 @@ export async function checkAcpAgent(check: AcpCheck): Promise<AcpReport> {
             Promise.resolve({ allow: false, message: 'Only a check.' }),
           turnEnded: () => {},
           usage: () => {},
+          spending: () => {},
           error: (text) => report.notes.push(text),
           fail: (text) => report.notes.push(text),
           handedOff: () => {},

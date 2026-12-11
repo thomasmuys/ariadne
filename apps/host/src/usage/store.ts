@@ -100,6 +100,14 @@ export class UsageStore {
    * session's rows stand in for it.
    */
   readonly #lastCounts = new Map<string, UsageReport>();
+  /**
+   * What each run's working turn has spent so far, by its tool's word
+   * before the turn ends (`working`): shown in the run's totals, not kept.
+   */
+  readonly #working = new Map<
+    string,
+    { tool: UsageTool; reports: UsageReport[] }
+  >();
 
   constructor(
     db: WorkspaceDb,
@@ -160,7 +168,8 @@ export class UsageStore {
    * Keeps one turn's reports. A cumulative report keeps only what is new
    * since the session's last; one that went down (the tool started its
    * count again) is kept whole. A reported turn that spent nothing new
-   * leaves no row.
+   * leaves no row. An unfinished turn's reports are kept as they are.
+   * The run's working turn, if it showed one, is counted by these now.
    */
   record(usage: UsageRecord): void {
     const owner = this.#linked(usage.owner);
@@ -175,6 +184,7 @@ export class UsageStore {
             allModels: usage.cumulative === 'session',
           }
         : undefined;
+    const counts: [SessionModel, UsageReport][] = [];
     const added = this.#db.transaction(() => {
       // The tool's log of this session may have been read already: the
       // run or answer counts it here, so it is not counted twice.
@@ -182,7 +192,12 @@ export class UsageStore {
       let rows = 0;
       for (const report of usage.reports) {
         const key = counted(report);
-        const spent = key ? this.#sinceLast(key, report) : report;
+        let spent = report;
+        if (key) {
+          const count = this.#sinceLast(key, report, usage.unfinished);
+          spent = count.spent;
+          counts.push([key, count.last]);
+        }
         if (spent.reported && isNothing(spent)) continue;
         this.#db
           .insert(usageEntries)
@@ -207,13 +222,24 @@ export class UsageStore {
       return rows;
     });
     // Only once stored: a failed write leaves the last counts as they were.
-    for (const report of usage.reports) {
-      const key = counted(report);
-      if (key) this.#remember(key, report);
-    }
-    if (added === 0) return;
+    for (const [key, last] of counts) this.#remember(key, last);
+    const { runId } = usage.owner;
+    const wasWorking = runId ? this.#working.delete(runId) : false;
+    if (added === 0 && !wasWorking) return;
     this.#announce(owner);
-    this.announceSpent(at);
+    if (added > 0) this.announceSpent(at);
+  }
+
+  /**
+   * What run `runId`'s turn has spent so far, as `tool` tells while it
+   * works: shown in the run's totals until `record` keeps the turn.
+   */
+  working(runId: string, tool: UsageTool, reports: UsageReport[]): void {
+    this.#working.delete(runId);
+    this.#working.set(runId, { tool, reports });
+    if (this.#working.size > MAX_SESSIONS_KEPT)
+      this.#working.delete(this.#working.keys().next().value!);
+    this.#announce({ runId });
   }
 
   /**
@@ -302,19 +328,39 @@ export class UsageStore {
       .run();
   }
 
-  /** What a run or a conversation has spent so far. */
+  /**
+   * What a run or a conversation has spent so far, a run's working turn
+   * included.
+   */
   totals(subject: UsageSubject): UsageTotals {
     const where =
       subject.kind === 'run'
         ? eq(usageEntries.runId, subject.id)
         : eq(usageEntries.conversationId, subject.id);
+    const working =
+      subject.kind === 'run' ? this.#working.get(subject.id) : undefined;
     const totals = this.#sum(where);
-    if (!totals || totals.turns === 0) return NO_USAGE;
-    return { ...totals, cost: this.#cost(where) };
+    const turns = (totals?.turns ?? 0) + (working?.reports.length ?? 0);
+    if (!totals || turns === 0) return NO_USAGE;
+    const tokens = { ...totals.tokens };
+    for (const report of working?.reports ?? [])
+      for (const type of TOKEN_KEYS) tokens[type] += report.tokens[type];
+    return {
+      ...totals,
+      tokens,
+      turns,
+      cost: this.#cost(where, working),
+    };
   }
 
-  /** What the rows `where` picks would have cost, each model at its price. */
-  #cost(where: SQL): UsageTotals['cost'] {
+  /**
+   * What the rows `where` picks, and a working turn's reports, would have
+   * cost, each model at its price.
+   */
+  #cost(
+    where: SQL,
+    working?: { tool: UsageTool; reports: UsageReport[] },
+  ): UsageTotals['cost'] {
     const models = this.#db
       .select({
         tool: usageEntries.tool,
@@ -332,16 +378,21 @@ export class UsageStore {
       .where(where)
       .groupBy(usageEntries.tool, usageEntries.model)
       .all();
-    return priceTotals(
-      this.prices.list(),
-      models.map(({ tool, model, costUsd, withCost, rows, ...tokens }) => ({
+    return priceTotals(this.prices.list(), [
+      ...models.map(({ tool, model, costUsd, withCost, rows, ...tokens }) => ({
         tool,
         model,
         tokens,
         // Only when the tool said what every turn cost: a part is no price.
         costUsd: withCost === rows ? costUsd : null,
       })),
-    );
+      ...(working?.reports ?? []).map(({ model, tokens }) => ({
+        tool: working!.tool,
+        model,
+        tokens,
+        costUsd: null,
+      })),
+    ]);
   }
 
   #sum(where: SQL): Omit<UsageTotals, 'cost'> | undefined {
@@ -364,24 +415,33 @@ export class UsageStore {
     return { tokens, costUsd, turns, unreported };
   }
 
-  /** `report` less what the session reported last for that model. */
-  #sinceLast(key: SessionModel, report: UsageReport): UsageReport {
+  /**
+   * What `report` spent beyond what the session reported last for that
+   * model, and the session's count to remember after it. An unfinished
+   * turn's report adds to that count; one without tokens (`reported`
+   * false) only moves its cost.
+   */
+  #sinceLast(
+    key: SessionModel,
+    report: UsageReport,
+    unfinished = false,
+  ): { spent: UsageReport; last: UsageReport } {
     const before = this.#lastCounts.get(keyOf(key)) ?? this.#spent(key);
-    if (!before) return report;
+    if (!before) return { spent: report, last: report };
+    if (unfinished) return { spent: report, last: added(before, report) };
+    const costUsd = costSince(report.costUsd, before.costUsd);
+    if (!report.reported)
+      return {
+        spent: { ...report, costUsd },
+        last: { ...before, costUsd: report.costUsd ?? before.costUsd },
+      };
     const restarted = TOKEN_KEYS.some(
       (type) => report.tokens[type] < before.tokens[type],
     );
-    if (restarted) return report;
+    if (restarted) return { spent: report, last: report };
     const tokens = { ...report.tokens };
     for (const type of TOKEN_KEYS) tokens[type] -= before.tokens[type];
-    const costBefore = before.costUsd ?? 0;
-    const costUsd =
-      report.costUsd === null
-        ? null
-        : report.costUsd >= costBefore
-          ? report.costUsd - costBefore
-          : report.costUsd;
-    return { ...report, tokens, costUsd };
+    return { spent: { ...report, tokens, costUsd }, last: report };
   }
 
   /** Remembers a session's last count, once it is stored. */
@@ -447,7 +507,7 @@ export class UsageStore {
     };
   }
 
-  #announce(owner: UsageOwner): void {
+  #announce(owner: Pick<UsageOwner, 'runId' | 'conversationId'>): void {
     const subjects: UsageSubject[] = [];
     if (owner.runId) subjects.push({ kind: 'run', id: owner.runId });
     if (owner.conversationId)
@@ -463,6 +523,24 @@ export class UsageStore {
       }
     }
   }
+}
+
+/** A session's cost so far less its cost before; all of it if it went down. */
+function costSince(cost: number | null, before: number | null): number | null {
+  if (cost === null) return null;
+  const costBefore = before ?? 0;
+  return cost >= costBefore ? cost - costBefore : cost;
+}
+
+/** A session's count with an unfinished turn's report added. */
+function added(before: UsageReport, report: UsageReport): UsageReport {
+  const tokens = { ...before.tokens };
+  for (const type of TOKEN_KEYS) tokens[type] += report.tokens[type];
+  const costUsd =
+    before.costUsd === null && report.costUsd === null
+      ? null
+      : (before.costUsd ?? 0) + (report.costUsd ?? 0);
+  return { ...before, tokens, costUsd };
 }
 
 function isNothing({ tokens, costUsd }: UsageReport): boolean {

@@ -165,6 +165,8 @@ class AcpTurn {
   /** The session's cost from the agent's last `usage_update`, if any. */
   #cost: unknown;
   #usage: ReplyUsage | undefined;
+  /** The session asked in, once the question went to the agent. */
+  #prompted: string | undefined;
   /** Set once the turn ended: the agent exiting after that is no failure. */
   #over = false;
   /** Cancels the turn and stops the agent. */
@@ -244,6 +246,8 @@ class AcpTurn {
     const opened = await this.#openInTime(rpc, work);
     if (!opened) return;
     const { system, prompt } = this.#request;
+    // Asked: a reply that fails or is stopped from here still spent tokens.
+    this.#prompted = opened;
     const answer = record(
       await rpc.request('session/prompt', {
         sessionId: opened,
@@ -509,7 +513,15 @@ class AcpTurn {
     return {
       text,
       reads: this.#tools.reads(),
-      usage: this.#usage,
+      usage:
+        this.#usage ??
+        (this.#prompted === undefined
+          ? undefined
+          : // A turn the agent did not count, with the session's last cost.
+            {
+              ...acpUsage(undefined, this.#model, this.#cost),
+              sessionId: this.#prompted,
+            }),
       error: aborted
         ? undefined
         : (this.#error ??
