@@ -98,11 +98,16 @@ export function folderLoads({
 
   async function loadFolders(): Promise<void> {
     const asked = answers.folders.ask();
-    // A list that fails still lets a waiting conversation show.
-    const next = await api.call('mail.folders').finally(loaded);
-    if (asked.stale()) return;
-    state.folders = next;
-    render();
+    try {
+      const next = await api.call('mail.folders');
+      if (asked.stale()) return;
+      state.folders = next;
+      render();
+    } finally {
+      // Once the list is in place; one that fails still lets a waiting
+      // conversation show.
+      loaded();
+    }
   }
 
   /** The id of the shown folder on the server, if it is a browsed one. */

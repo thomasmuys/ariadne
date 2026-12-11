@@ -79,7 +79,7 @@ button.mail-folder[aria-current='true'] {
 }
 
 /* The folder list's picker, for windows too narrow for the column. */
-.mail-folder-picker {
+button.picker.mail-folder-picker {
   display: none;
   width: 100%;
 }
@@ -151,7 +151,7 @@ button.mail-folder[aria-current='true'] {
     display: none;
   }
 
-  .mail-folder-picker {
-    display: inline-flex;
+  button.picker.mail-folder-picker {
+    display: flex;
   }
 }
