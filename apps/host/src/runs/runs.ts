@@ -2,12 +2,14 @@ import {
   identityConnection,
   isAddedConnection,
   type AgentRun,
+  type CloudReadiness,
   type RunEvent,
   type RunFile,
   type RunHarness,
   type RunModel,
   type RunPermissionMode,
   type RunReviewDetails,
+  type RunWhere,
 } from '@ariadne/contracts';
 import { randomUUID } from 'node:crypto';
 import type { WorkspaceDb } from '../db/index.ts';
@@ -30,6 +32,15 @@ import { ANTIGRAVITY_CLI, COPILOT_CLI, GEMINI_CLI } from '../acp/acp-agents.ts';
 import { acpAccess, type AcpStart } from '../acp/acp-access.ts';
 import { AcpHarness } from './harness/acp.ts';
 import { ClaudeHarness } from './harness/claude.ts';
+import { CloudHarness } from './harness/cloud.ts';
+import type { OpenTerminal } from './harness/terminal.ts';
+import type { RunStatus as AuthStatusRun } from '../claude-code/claude-sign-in.ts';
+import {
+  checkCloudStart,
+  CLOUD_NOT_ALLOWED,
+  cloudReadiness,
+  pushForCloud,
+} from './cloud/readiness.ts';
 import { CodexHarness } from './harness/codex.ts';
 import type { Harness } from './harness/harness.ts';
 import { checkFolder, folderFor } from './folders/folders.ts';
@@ -41,7 +52,9 @@ import {
   gitAsEnv,
   gitAsOf,
   gitHubFolder,
+  pushAs,
   readGitAs,
+  type GitAs,
 } from '../identities/git-as.ts';
 import {
   connectionEnv,
@@ -66,6 +79,8 @@ export interface StartRun {
   queue?: boolean | undefined;
   /** Queue the same prompt for a second agent too, as a pair to compare. */
   alsoRun?: { harness: RunHarness; model?: string | undefined } | undefined;
+  /** Works in a cloud session instead of on this computer. */
+  where?: RunWhere | undefined;
 }
 
 /**
@@ -85,6 +100,7 @@ export class AgentRuns {
   readonly #review: RunReview;
   readonly #harnesses: Record<RunHarness, Harness>;
   readonly #claude: ClaudeHarness;
+  readonly #cloud: CloudHarness;
   readonly #connections: ConnectionFinder;
   readonly #identities: IdentityStore;
   readonly #dataFolder: string | undefined;
@@ -110,6 +126,7 @@ export class AgentRuns {
     identities = new IdentityStore({ db, connections }),
     dataFolder,
     agentKeys,
+    cloud = {},
   }: {
     db: WorkspaceDb;
     projects: ProjectStore;
@@ -137,6 +154,8 @@ export class AgentRuns {
     dataFolder?: string | undefined;
     /** Keys to the MCP server for runs whose identity has its own browser. */
     agentKeys?: AgentKeys | undefined;
+    /** How cloud runs start Claude Code and ask how it is signed in: stand-ins in tests. */
+    cloud?: { terminal?: OpenTerminal; authStatus?: AuthStatusRun };
   }) {
     this.#dataFolder = dataFolder;
     this.#agentKeys = agentKeys;
@@ -156,6 +175,12 @@ export class AgentRuns {
       path: claudePath ? () => Promise.resolve(claudePath) : findClaudePath,
       env,
     });
+    this.#cloud = new CloudHarness({
+      path: claudePath ? () => Promise.resolve(claudePath) : findClaudePath,
+      env,
+      terminal: cloud.terminal,
+      authStatus: cloud.authStatus,
+    });
     this.#harnesses = {
       claude: this.#claude,
       codex: new CodexHarness(codexAccess(codex)),
@@ -166,7 +191,8 @@ export class AgentRuns {
     this.#sessions = new Sessions({
       records: this.#records,
       tracker,
-      harnesses: this.#harnesses,
+      harnessOf: (row) =>
+        row.where === 'cloud' ? this.#cloud : this.#harnesses[row.harness],
       now,
       closed: () => this.#closed,
       onEnd: () => this.#queue.pump(),
@@ -186,7 +212,7 @@ export class AgentRuns {
     });
     this.#review = new RunReview({
       records: this.#records,
-      gitEnvOf: (row) => this.#gitEnvOf(row.gitAs),
+      gitEnvOf: (row) => this.#gitEnvOf(readGitAs(row.gitAs)),
       working: (id) => this.#sessions.isLive(id) || this.#queue.isStarting(id),
     });
     this.#sessions.interruptStale();
@@ -273,6 +299,14 @@ export class AgentRuns {
     }
     if (params.alsoRun && !params.queue)
       throw new RunError('Only queued runs can run on two agents');
+    if (params.where === 'cloud') {
+      await checkCloudStart(
+        params,
+        this.#projects.get(params.projectId),
+        folder,
+      );
+      this.#refuseIfClosed();
+    }
     if (params.queue) {
       await this.#queue.checkFolder(folder);
       this.#refuseIfClosed();
@@ -304,6 +338,30 @@ export class AgentRuns {
     this.#assignIdentity(id);
     this.#sessions.launch(this.#records.require(id), params.prompt);
     return this.#records.announce(id);
+  }
+
+  /** Whether a run in the project's folder can go to the cloud. */
+  async cloudReadiness(
+    projectId: string,
+    folder?: string,
+  ): Promise<CloudReadiness> {
+    return cloudReadiness(await folderFor(this.#projects, projectId, folder));
+  }
+
+  /** Pushes the folder's branch as the project's identity, for a cloud run. */
+  async pushForCloud(
+    projectId: string,
+    folder?: string,
+  ): Promise<CloudReadiness> {
+    const path = await folderFor(this.#projects, projectId, folder);
+    const identity = this.#identities.resolve(
+      this.#projects.get(projectId).identityId,
+    );
+    const as = gitAsOf(
+      identity,
+      identity.id === this.#identities.setup().defaultId,
+    );
+    return pushForCloud(path, pushAs(as, this.#gitEnvOf(as)));
   }
 
   /** How many queued runs work at the same time. */
@@ -355,6 +413,12 @@ export class AgentRuns {
       );
     if (this.#review.isSettling(id))
       throw new RunError('This run’s work is being accepted or discarded');
+    if (
+      asked.where === 'cloud' &&
+      (asked.projectId === null ||
+        !this.#projects.get(asked.projectId).cloudRuns)
+    )
+      throw new RunError(CLOUD_NOT_ALLOWED);
     if (await this.#sessions.send(id, text)) return this.get(id);
     this.#refuseIfClosed();
     // A queued run goes back through the queue: sent back for changes.
@@ -418,7 +482,9 @@ export class AgentRuns {
       folder,
       title,
       harness: params.harness ?? 'claude',
-      model: params.model ?? null,
+      // A cloud session picks its own model on claude.ai.
+      model: params.where === 'cloud' ? null : (params.model ?? null),
+      where: params.where ?? 'computer',
       permissionMode: params.permissionMode,
       status: params.queue ? 'queued' : 'running',
       pairedWith,
@@ -468,7 +534,9 @@ export class AgentRuns {
     gitAs: string | null;
   }): Env | undefined {
     const connection = connectionEnv(this.#connections, row.connection);
-    return connection && { ...this.#gitEnvOf(row.gitAs), ...connection };
+    return (
+      connection && { ...this.#gitEnvOf(readGitAs(row.gitAs)), ...connection }
+    );
   }
 
   /**
@@ -486,8 +554,7 @@ export class AgentRuns {
   }
 
   /** What a run's identity sets over Git and `gh`'s environment. */
-  #gitEnvOf(json: string | null): Env {
-    const as = readGitAs(json);
+  #gitEnvOf(as: GitAs | undefined): Env {
     if (!as) return {};
     return gitAsEnv(as, {
       inherited: process.env,

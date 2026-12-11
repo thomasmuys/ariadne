@@ -14,6 +14,7 @@ const project = (id: string, name: string, icon = '') =>
     folders: [],
     ai: null,
     identityId: null,
+    cloudRuns: false,
     createdAt: '2026-12-10T00:00:00.000Z',
     updatedAt: '2026-12-10T00:00:00.000Z',
   }) as Project;

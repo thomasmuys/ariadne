@@ -66,6 +66,8 @@ function makeRun(fields: Partial<AgentRun> = {}): AgentRun {
     identity: null,
     git: null,
     permissionMode: 'acceptEdits',
+    where: 'computer',
+    cloudUrl: null,
     status: 'running',
     sessionId: 's1',
     error: null,

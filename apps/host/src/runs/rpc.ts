@@ -93,6 +93,10 @@ function runHandlers<C>(
       models: await agentRuns.models(harness),
     }),
     'runs.start': (params) => agentRuns.start(params),
+    'runs.cloudReadiness': ({ projectId, folder }) =>
+      agentRuns.cloudReadiness(projectId, folder),
+    'runs.pushForCloud': ({ projectId, folder }) =>
+      agentRuns.pushForCloud(projectId, folder),
     'runs.reply': ({ id, text }) => agentRuns.reply(id, text),
     'runs.stop': ({ id }) => agentRuns.stop(id),
     'runs.review': ({ id }) => agentRuns.review(id),

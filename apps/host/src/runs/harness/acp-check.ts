@@ -153,6 +153,7 @@ export async function checkAcpAgent(check: AcpCheck): Promise<AcpReport> {
           turnEnded: () => {},
           error: (text) => report.notes.push(text),
           fail: (text) => report.notes.push(text),
+          handedOff: () => {},
         },
         version: 'check',
         replaying: () => {},

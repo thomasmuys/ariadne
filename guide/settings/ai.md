@@ -107,3 +107,5 @@ Under **Browser**, **Agents browse in** picks the [browser profile](/use/browser
 **Queued runs at a time** sets how many [queued agent runs](/use/agent-runs#queue-and-review) work at once, from 1 to 5 (2 by default). A queued run waits its turn, then works on a new Git branch in its own copy of the folder.
 
 **Improve Ariadne…** opens [Improve Ariadne](/use/agent-runs#improve-ariadne).
+
+**Cloud runs** lists your projects. A ticked project may send Claude Code runs to a [cloud session](/use/agent-runs#run-in-the-cloud): their prompt, the project's GitHub repository and the run's conversation go to Anthropic and are kept there. A project asks the first time you start a cloud run; untick it to stop, or tick it to skip that question.

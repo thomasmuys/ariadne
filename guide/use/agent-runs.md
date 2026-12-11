@@ -33,6 +33,22 @@ A run opens at its latest messages, however long it is. Scroll up to read what c
 
 You can also start a run from a task (**Start run…** under **Agent runs** in the open task, with the task as the prompt), from a project's home, or from a line found inside a file (**Ask an agent…** next to the line under [Files](/start/projects#files), with the file and line as the prompt). Agents can search inside a project's files themselves too, with the same search as **Files**.
 
+## Run in the cloud
+
+A Claude Code run can work in a cloud session on claude.ai instead of on this computer, so it keeps going when you close the laptop. It uses your Claude subscription, like any run, and needs a Pro, Max, Ultra or Team plan.
+
+1. In **New run**, pick **Claude Code**, then **The cloud** under **Where**. **Where** shows only when the folder's Git repository is on GitHub; otherwise a line says why.
+2. Type what to do and press **Start in the cloud**. The session picks its model and permission mode on claude.ai, so those fields step aside.
+3. The first time in a project, Ariadne asks once: the prompt, the project's GitHub repository and the run's conversation go to Anthropic and are kept there. Your pages, tasks, mail and the rest of the workspace stay on this computer. Choose **Send to the cloud** to go on, or **Not now**. Change it later in [Settings › AI › Agents](/settings/ai#agents).
+
+![New run with Where set to The cloud](/shots/run-cloud.png)
+
+The cloud starts from GitHub's copy of the branch you are on, not your folder. If your branch has commits GitHub doesn't have yet, the form says so: press **Push first** to push them as the project's identity.
+
+The run then shows **Working in the cloud** and **Open in Claude**, which opens the session on claude.ai to watch or steer it from any device. Its timeline shows what Ariadne sent and the session's link, not every step the session takes. A reply you send here goes to the cloud session.
+
+If Claude Code is not signed in to your Claude account, or would use an API key, the run stops at once and says how to fix it. If Claude Code has not been opened in the folder before, it asks whether you trust the folder: open a terminal there, run `claude` once and trust it, then reply to the run.
+
 ## Saved prompts
 
 For work you ask for again and again ("fix the failing tests", "write the changelog"), keep the words as a prompt:

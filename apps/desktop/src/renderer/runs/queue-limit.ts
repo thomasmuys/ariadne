@@ -3,6 +3,7 @@ import type { AriadneBridge } from '../../ipc.ts';
 import { button, el } from '../dom.ts';
 import { createPicker, type Picker } from '../picker/picker.ts';
 import type { SettingsSection } from '../settings/settings-section.ts';
+import { createCloudRunsSetting } from './cloud-setting.ts';
 
 interface QueueLimitContext {
   api: Pick<AriadneBridge, 'call'>;
@@ -77,16 +78,17 @@ export function createQueueLimit(context: QueueLimitContext): QueueLimit {
   };
 }
 
-/** Settings > Agents: how many queued runs work at a time. */
+/** Settings > Agents: how many queued runs work at a time, and cloud runs. */
 export const agentsSection: SettingsSection = {
   id: 'agents',
   label: 'Agents',
   group: 'AI',
   description:
     'A queued run waits its turn, then works on a new Git branch in its own copy of the folder.',
-  keywords: ['queue', 'runs', 'claude code', 'parallel'],
+  keywords: ['queue', 'runs', 'claude code', 'parallel', 'cloud'],
   mount(root, context) {
     const limit = createQueueLimit(context);
+    const cloud = createCloudRunsSetting(context);
     const improve = button('Improve Ariadne…', () =>
       context.commands.run('improve.open'),
     );
@@ -106,11 +108,17 @@ export const agentsSection: SettingsSection = {
           'Improve Ariadne runs an agent on your copy of Ariadne’s source. It asks for that folder the first time and keeps it.',
       }),
       el('div', { className: 'settings-actions' }, improve),
+      cloud.element,
     );
     return {
-      show: () => limit.load(),
+      show: () => {
+        limit.load();
+        cloud.show();
+      },
+      hide: () => cloud.hide(),
       setConnected: (connected) => {
         if (!connected) limit.disable();
+        cloud.setConnected(connected);
       },
     };
   },

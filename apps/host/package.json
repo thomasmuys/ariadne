@@ -28,6 +28,7 @@
     "imapflow": "2.12.2",
     "lib0": "0.2.120",
     "mailparser": "3.15.4",
+    "node-pty": "1.1.0",
     "nodemailer": "10.6.6",
     "sanitize-html": "2.18.2",
     "sqlite-vec": "0.1.9",

@@ -40,6 +40,8 @@ export interface ProjectFields {
   ai?: AiChoice | null | undefined;
   /** An identity's id; null for the default one. */
   identityId?: string | null | undefined;
+  /** Whether its runs may go to the cloud. */
+  cloudRuns?: boolean | undefined;
 }
 
 const now = () => new Date().toISOString();
@@ -208,6 +210,7 @@ export class ProjectStore {
         aiProvider: null,
         aiModel: null,
         identityId: null,
+        cloudRuns: false,
         createdAt: now(),
         updatedAt: now(),
       };
@@ -231,7 +234,8 @@ export class ProjectStore {
   }
 
   /**
-   * Renames a project, changes its icon, colour, pin or AI model; fields
+   * Renames a project, changes its icon, colour, pin, AI model, identity
+   * or leave to send runs to the cloud; fields
    * left out stay, `ai: null` clears the model and `color: null` goes back
    * to the colour from its name.
    */
@@ -441,6 +445,7 @@ export class ProjectStore {
       folders: paths.map((path) => ({ path, missing: this.#missing(path) })),
       ai: aiChoiceOf(row),
       identityId: row.identityId,
+      cloudRuns: row.cloudRuns,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     };
@@ -514,6 +519,8 @@ function changedFields(
     set.color = fields.color;
   if (fields.pinned !== undefined && fields.pinned !== before.pinned)
     set.pinned = fields.pinned;
+  if (fields.cloudRuns !== undefined && fields.cloudRuns !== before.cloudRuns)
+    set.cloudRuns = fields.cloudRuns;
   if (
     fields.identityId !== undefined &&
     fields.identityId !== before.identityId

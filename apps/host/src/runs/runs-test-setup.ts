@@ -143,6 +143,7 @@ export function create(
     >;
     dataFolder?: string;
     agentKeys?: AgentKeys;
+    cloud?: NonNullable<ConstructorParameters<typeof AgentRuns>[0]['cloud']>;
   } = {},
 ) {
   service = new AgentRuns({

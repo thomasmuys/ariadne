@@ -1,0 +1,140 @@
+import type { Project } from '@ariadne/contracts';
+import type { AriadneBridge } from '../../ipc.ts';
+import { el, keepingFocus } from '../dom.ts';
+import { drawnState, holdRedraws } from '../hold-redraws.ts';
+
+interface CloudRunsContext {
+  api: Pick<AriadneBridge, 'call'>;
+  connected(): boolean;
+  onError(error: unknown): void;
+}
+
+export interface CloudRunsSetting {
+  readonly element: HTMLElement;
+  /** Loads the projects. */
+  show(): void;
+  /** Drops answers on their way. */
+  hide(): void;
+  setConnected(connected: boolean): void;
+}
+
+/** The projects with the switches sent and not answered yet drawn over them. */
+export function withCloudPending(
+  projects: readonly Project[],
+  pending: ReadonlyMap<string, boolean>,
+): { id: string; name: string; on: boolean }[] {
+  return projects.map(({ id, name, cloudRuns }) => ({
+    id,
+    name,
+    on: pending.get(id) ?? cloudRuns,
+  }));
+}
+
+/**
+ * Settings › Agents › Cloud runs: which projects may send a Claude Code run
+ * to a cloud session. A project asks the first time; here the user can
+ * change that answer either way.
+ */
+export function createCloudRunsSetting(
+  context: CloudRunsContext,
+): CloudRunsSetting {
+  const list = el('ul', { className: 'cloud-runs-list' });
+  const empty = el('p', {
+    className: 'settings-intro',
+    textContent: 'No projects yet.',
+    hidden: true,
+  });
+  const element = el(
+    'div',
+    { className: 'settings-fields' },
+    el('h3', { className: 'settings-subhead', textContent: 'Cloud runs' }),
+    el('p', {
+      className: 'settings-intro',
+      textContent:
+        'Ticked projects may send Claude Code runs to a session on claude.ai, which keeps going with this computer off. A cloud run’s prompt, the project’s GitHub repository and the run’s conversation go to Anthropic and are kept there; pages, tasks and mail stay here.',
+    }),
+    empty,
+    list,
+  );
+  /** Bumped by every load and change, so an older answer never lands last. */
+  let sequence = 0;
+  let last: readonly Project[] = [];
+  const pending = new Map<string, boolean>();
+  let drawn = drawnState();
+  /** Whether the host is connected, as last heard. */
+  let live = context.connected();
+  const held = holdRedraws(list, () => draw());
+
+  function load(): void {
+    const mine = ++sequence;
+    if (!context.connected()) return;
+    context.api.call('projects.list').then(
+      (projects) => {
+        if (mine !== sequence) return;
+        last = projects;
+        draw();
+      },
+      (error: unknown) => {
+        if (mine === sequence) context.onError(error);
+      },
+    );
+  }
+
+  function draw(): void {
+    const rows = withCloudPending(last, pending);
+    empty.hidden = rows.length > 0;
+    if (held() || !drawn.changed({ rows, live })) return;
+    keepingFocus(list, () => list.replaceChildren(...rows.map(row)));
+  }
+
+  function row(project: { id: string; name: string; on: boolean }) {
+    const box = el('input', {
+      type: 'checkbox',
+      checked: project.on,
+      disabled: !live,
+    });
+    box.dataset['focusKey'] = `cloud:${project.id}`;
+    box.addEventListener('change', () => {
+      const on = box.checked;
+      pending.set(project.id, on);
+      const mine = ++sequence;
+      context.api
+        .call('projects.update', { id: project.id, cloudRuns: on })
+        .then(
+          (saved) => {
+            if (pending.get(project.id) === on) pending.delete(project.id);
+            last = last.map((p) => (p.id === saved.id ? saved : p));
+            if (mine === sequence) draw();
+          },
+          (error: unknown) => {
+            if (pending.get(project.id) === on) pending.delete(project.id);
+            context.onError(error);
+            load();
+          },
+        );
+    });
+    return el(
+      'li',
+      {},
+      el('label', { className: 'setting-check' }, box, project.name),
+    );
+  }
+
+  return {
+    element,
+    show() {
+      live = context.connected();
+      load();
+    },
+    hide() {
+      sequence += 1;
+    },
+    setConnected(connected) {
+      live = connected;
+      drawn = drawnState();
+      draw();
+      if (connected) load();
+      else sequence += 1;
+    },
+  };
+}

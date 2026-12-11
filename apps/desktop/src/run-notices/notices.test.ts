@@ -20,6 +20,8 @@ function makeRun(second: number, fields: Partial<AgentRun> = {}): AgentRun {
     identity: null,
     git: null,
     permissionMode: 'ask',
+    where: 'computer',
+    cloudUrl: null,
     status: 'running',
     sessionId: null,
     error: null,

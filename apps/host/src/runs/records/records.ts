@@ -353,6 +353,8 @@ export class RunRecords {
       git: shownGit(readGitAs(row.gitAs)),
       model: row.model,
       permissionMode: row.permissionMode,
+      where: row.where,
+      cloudUrl: row.cloudUrl,
       status: row.status,
       sessionId: row.sessionId,
       error: row.error,

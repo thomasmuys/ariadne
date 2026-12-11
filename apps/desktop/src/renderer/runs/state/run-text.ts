@@ -16,6 +16,7 @@ export const RUN_STATUS_LABEL: Record<RunStatus, string> = {
   failed: 'Failed',
   stopped: 'Stopped',
   interrupted: 'Interrupted',
+  cloud: 'Working in the cloud',
 };
 
 /**
@@ -36,6 +37,18 @@ export function runBadge(run: AgentRun): { text: string; className: string } {
     text: RUN_STATUS_LABEL[run.status],
     className: `run-badge status-${run.status}`,
   };
+}
+
+/** The agent, folder, branch and cloud a run works with, as its header shows them. */
+export function whereLine(
+  run: Pick<AgentRun, 'connection' | 'model' | 'folder' | 'branch' | 'where'>,
+): string {
+  return [
+    agentLabel(run),
+    run.folder,
+    ...(run.branch ? [`branch ${run.branch}`] : []),
+    ...(run.where === 'cloud' ? ['in the cloud'] : []),
+  ].join(' · ');
 }
 
 /** Who speaks for a run in its timeline and requests: Claude, Codex. */

@@ -1,8 +1,4 @@
-import type {
-  RunHarness,
-  RunPermissionRequest,
-  RunStatus,
-} from '@ariadne/contracts';
+import type { RunPermissionRequest, RunStatus } from '@ariadne/contracts';
 import { randomUUID } from 'node:crypto';
 import type { AgentEndpoint } from '../../agent-keys.ts';
 import type { Env } from '../../ai/sign-in-folder.ts';
@@ -99,6 +95,8 @@ interface Live {
   lastResult: { isError: boolean; text: string } | undefined;
   /** An error the agent reported, in words for the user. */
   error: string | undefined;
+  /** Set once the run went to a cloud session. */
+  handedOff: boolean;
   done: Promise<void>;
 }
 
@@ -110,7 +108,7 @@ interface Live {
 export class Sessions {
   readonly #records: RunRecords;
   readonly #tracker: Runs | undefined;
-  readonly #harnesses: Record<RunHarness, Harness>;
+  readonly #harnessOf: (row: RunRow) => Harness;
   readonly #now: () => Date;
   readonly #onEnd: () => void;
   readonly #live = new Map<string, Live>();
@@ -122,7 +120,8 @@ export class Sessions {
   constructor(options: {
     records: RunRecords;
     tracker: Runs | undefined;
-    harnesses: Record<RunHarness, Harness>;
+    /** The harness a run works with: its agent's, or the cloud's. */
+    harnessOf: (row: RunRow) => Harness;
     now: () => Date;
     /** True once the host is shutting down. */
     closed: () => boolean;
@@ -143,7 +142,7 @@ export class Sessions {
   }) {
     this.#records = options.records;
     this.#tracker = options.tracker;
-    this.#harnesses = options.harnesses;
+    this.#harnessOf = options.harnessOf;
     this.#now = options.now;
     this.#onEnd = options.onEnd;
     this.#closed = options.closed;
@@ -169,13 +168,14 @@ export class Sessions {
   launch(row: RunRow, text: string, sessionId?: string): void {
     const live: Live = {
       id: row.id,
-      harness: this.#harnesses[row.harness],
+      harness: this.#harnessOf(row),
       process: undefined,
       pending: new Map(),
       ending: undefined,
       costBefore: row.costUsd ?? 0,
       lastResult: undefined,
       error: undefined,
+      handedOff: false,
       done: Promise.resolve(),
     };
     this.#live.set(row.id, live);
@@ -366,6 +366,7 @@ export class Sessions {
         status: 'failed',
         error: cap(`${name} stopped: ${thrownText(thrown)}`, MAX_ERROR_CHARS),
       };
+    if (live.handedOff) return { status: 'cloud', error: null };
     if (!live.lastResult)
       return { status: 'failed', error: `${name} ended without finishing.` };
     if (live.lastResult.isError)
@@ -406,6 +407,11 @@ export class Sessions {
       fail: (text) => {
         live.error = cap(text, MAX_ERROR_CHARS);
         this.#fail(live);
+      },
+      handedOff: (url) => {
+        if (gone()) return;
+        live.handedOff = true;
+        this.#records.update(id, { cloudUrl: url });
       },
     };
   }

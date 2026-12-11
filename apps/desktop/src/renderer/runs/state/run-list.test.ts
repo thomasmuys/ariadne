@@ -20,6 +20,8 @@ function makeRun(
     identity: null,
     git: null,
     permissionMode: 'acceptEdits',
+    where: 'computer',
+    cloudUrl: null,
     status,
     sessionId: null,
     error: null,

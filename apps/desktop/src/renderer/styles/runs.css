@@ -90,7 +90,8 @@ button.runs-item[aria-current='true'] {
   white-space: nowrap;
 }
 
-.run-badge.status-running {
+.run-badge.status-running,
+.run-badge.status-cloud {
   color: var(--accent);
   border-color: var(--accent);
 }

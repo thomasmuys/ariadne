@@ -1,7 +1,8 @@
 // Bundles the Electron main process, preload and renderer into out/.
 // With --package, also bundles the host into out/host/ with its migrations and
-// the native parts for this platform (better-sqlite3, sqlite-vec and the
-// onnxruntime that runs the search model), ready for electron-builder.
+// the native parts for this platform (better-sqlite3, sqlite-vec, the
+// onnxruntime that runs the search model and node-pty), ready for
+// electron-builder.
 import { build } from 'esbuild';
 import {
   copyFileSync,
@@ -139,6 +140,8 @@ if (packaging) {
       // Native modules: shipped next to the bundle instead.
       external: [
         'better-sqlite3',
+        // Loads its binary and, on Windows, a worker file from its own folder.
+        'node-pty',
         'onnxruntime-node',
         // One copy, shared with onnxruntime-node, so their tensors match.
         'onnxruntime-common',
@@ -176,6 +179,22 @@ if (packaging) {
     join(sqliteRoot, 'prebuilds', binary),
     join(target, 'prebuilds', binary),
   );
+
+  // node-pty (the terminal cloud runs start Claude Code in) uses Node-API
+  // too: its scripts, and this platform's binary, prebuilt (Windows, macOS)
+  // or built at install (Linux).
+  const ptyRoot = packageRoot(hostRequire, 'node-pty');
+  const ptyTarget = `${out}/host/node_modules/node-pty`;
+  for (const part of [
+    'lib',
+    'build/Release',
+    `prebuilds/${process.platform}-${process.arch}`,
+  ]) {
+    if (existsSync(join(ptyRoot, part)))
+      cpSync(join(ptyRoot, part), join(ptyTarget, part), { recursive: true });
+  }
+  copyFileSync(join(ptyRoot, 'package.json'), join(ptyTarget, 'package.json'));
+  copyFileSync(join(ptyRoot, 'LICENSE'), join(ptyTarget, 'LICENSE'));
 
   // sqlite-vec finds its extension in the package for this platform. It
   // ships none for some (Windows on Arm); the host then has no search by

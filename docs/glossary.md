@@ -221,8 +221,9 @@ _Avoid_: Self project, dev project
 CLI) working in a project's linked folder, started from Ariadne, maybe for a
 task (`AgentRun` in code). A **queued run** waits its turn, works on its own
 branch, and ends in a review where the user accepts, sends back or discards
-its changes.
-_Avoid_: Job, session (that is the agent's own)
+its changes. A **cloud run** works in a Claude Code session on claude.ai
+instead of on this computer (`where: 'cloud'`).
+_Avoid_: Job, session (that is the agent's own), remote run
 
 **Schedule**: A run the host starts on its own at a set time: every day,
 weekdays or once a week, on the computer's own clock (`RunSchedule` in
