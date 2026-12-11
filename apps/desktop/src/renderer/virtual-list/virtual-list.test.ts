@@ -174,4 +174,42 @@ describe('virtual list', () => {
     t.scrollTo(10_000);
     expect(t.drawn()[0]).toBe('row 0');
   });
+
+  it('measures the rows a draw adds, not those it keeps', () => {
+    const tall = new Set<string>();
+    const heightOf = (row: HTMLElement) =>
+      tall.has(row.dataset.key ?? '') ? 3 * ROW : ROW;
+    const offset = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'offsetHeight',
+    );
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return heightOf(this);
+      },
+    });
+    try {
+      const t = setup(1000);
+      // Row 20 grows while it stays drawn: no resize told the list yet,
+      // and a scroll does not measure it again.
+      tall.add('row 20');
+      t.scrollTo(600);
+      expect(t.gaps()[0]).toBe('200px');
+      // A row drawn now is measured at once.
+      tall.add('row 80');
+      t.scrollTo(1200);
+      expect(t.drawn()).toContain('row 80');
+      t.scrollTo(2400);
+      // Row 80, measured when drawn, is 40 px taller; row 20 as first seen.
+      const drawnHeight = t
+        .drawn()
+        .reduce((sum, key) => sum + (key === 'row 80' ? 3 * ROW : ROW), 0);
+      const gapHeight = t.gaps().reduce((sum, gap) => sum + parseFloat(gap), 0);
+      expect(drawnHeight + gapHeight).toBe(1000 * ROW + 2 * ROW);
+    } finally {
+      if (offset)
+        Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offset);
+    }
+  });
 });

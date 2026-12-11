@@ -178,12 +178,20 @@ export function catchUpInBackground(
   const isStopped = () => stopped;
   const running = (async () => {
     await wait(afterMs);
+    let failing = false;
     while (!isStopped()) {
       try {
         await search.catchUp(isStopped);
+        failing = false;
       } catch (error) {
-        // The next round tries again; searches still read their own.
-        console.error('[tasks] reading descriptions for search failed', error);
+        // The next round tries again; searches still read their own. Said
+        // once until a round works, not every round.
+        if (!failing)
+          console.error(
+            '[tasks] reading descriptions for search failed',
+            error,
+          );
+        failing = true;
       }
       if (!isStopped()) await wait(everyMs);
     }

@@ -24,6 +24,9 @@ describe('placementProblem', () => {
     expect(placementProblem(tree, '3', { kind: 'epic', parentId: '9' })).toBe(
       'Parent task not found',
     );
+    expect(placementProblem(tree, '2', { kind: 'epic', parentId: '2' })).toBe(
+      'An epic cannot sit inside another task.',
+    );
   });
 
   it('keeps the chain at epic, task, subtask', () => {
