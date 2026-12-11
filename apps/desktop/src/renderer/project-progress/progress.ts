@@ -13,7 +13,7 @@ export interface EpicProgress extends Tally {
 
 /** How a project is going, as its home shows it. */
 export interface ProjectProgress extends Tally {
-  /** Open epics in board order, then finished ones. */
+  /** Epics in progress, to do, then done, each in board order. */
   epics: EpicProgress[];
   /**
    * Open tasks due by the end of this week (Monday to Sunday), overdue
@@ -21,6 +21,13 @@ export interface ProjectProgress extends Tally {
    */
   due: Task[];
 }
+
+/** Epics in progress first, then to do, then done; each in board order. */
+const STATUS_RANK: Record<Task['status'], number> = {
+  doing: 0,
+  todo: 1,
+  done: 2,
+};
 
 function tally(tasks: readonly Task[]): Tally {
   return {
@@ -45,7 +52,7 @@ export function projectProgress(
     .map((epic) => ({ epic, ...tally(descendantsOf(own, epic.id)) }))
     .sort(
       (a, b) =>
-        Number(a.epic.status === 'done') - Number(b.epic.status === 'done') ||
+        STATUS_RANK[a.epic.status] - STATUS_RANK[b.epic.status] ||
         a.epic.position - b.epic.position,
     );
   const { end } = weekOf(today);

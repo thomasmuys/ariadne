@@ -59,8 +59,27 @@ export function touchesFeed(event: HostEvent, projectId: string): boolean {
         event.data.run.projectId === projectId &&
         event.data.run.endedAt !== null
       );
-    case 'tasks.changed':
-      return true;
+    case 'tasks.changed': {
+      // Only a task of the project that is done now, or one gone, can
+      // change the feed; a change too big to list may be anything.
+      const rows = event.data.rows;
+      return (
+        !rows ||
+        rows.removed.length > 0 ||
+        rows.changed.some(
+          (task) => task.projectId === projectId && task.status === 'done',
+        )
+      );
+    }
+    case 'pages.changed': {
+      // A page of the project renamed, moved or trashed changes its entries.
+      const rows = event.data.rows;
+      return (
+        !rows ||
+        rows.removed.length > 0 ||
+        rows.changed.some((page) => page.projectId === projectId)
+      );
+    }
     default:
       return false;
   }
@@ -169,7 +188,10 @@ export function createActivityFeed({
   const status = el('p', { className: 'hint' });
   const retry = button('Try again', () => void load('head'));
   retry.dataset.focusKey = 'activity-retry';
-  const older = button('Show older', () => void load('older'));
+  const older = button('Show older', () => {
+    // Busy, it keeps the keyboard (a disabled button would drop it).
+    if (!busy) void load('older');
+  });
   older.className = 'quiet small home-activity-older';
   older.dataset.focusKey = 'activity-older';
   element.append(heading, status, retry, list, older);
@@ -180,6 +202,10 @@ export function createActivityFeed({
   let state: Load = 'loading';
   /** The load on its way, which Show older waits out. */
   let busy = false;
+  /** The last Show older failed: said until a load works. */
+  let olderFailed = false;
+  /** Where the keyboard goes at the next redraw: the first older entry. */
+  let focusNext: string | undefined;
   let settle: ReturnType<typeof setTimeout> | undefined;
   const loads = latestAnswer(() => projectId !== undefined);
   const guard = holdWhilePressed(element, render);
@@ -187,31 +213,36 @@ export function createActivityFeed({
 
   function render(): void {
     if (guard.held()) return;
-    const focused = element.contains(document.activeElement)
+    const inside = element.contains(document.activeElement)
       ? (document.activeElement as HTMLElement).dataset.focusKey
       : undefined;
+    const focused = inside && (focusNext ?? inside);
+    focusNext = undefined;
     const failed = state === 'failed';
     retry.hidden = !failed;
-    status.hidden = state === 'loaded' && entries.length > 0;
+    status.hidden = state === 'loaded' && entries.length > 0 && !olderFailed;
     status.textContent =
       state === 'loading'
         ? 'Loading…'
         : failed
           ? 'Couldn’t load the activity. Check that Ariadne is connected.'
-          : `Nothing happened in the last ${RECENT_ACTIVITY_DAYS} days.`;
+          : olderFailed
+            ? 'Couldn’t load older entries. Try Show older again.'
+            : `Nothing happened in the last ${RECENT_ACTIVITY_DAYS} days.`;
     list.hidden = entries.length === 0;
     list.replaceChildren(
       ...entries.map((entry) => entryRow(entry, openers, now())),
     );
     older.hidden = !more || state !== 'loaded';
-    older.disabled = busy;
+    older.setAttribute('aria-disabled', String(busy));
     older.textContent = busy ? 'Loading…' : 'Show older';
     if (focused) {
       const again = element.querySelector<HTMLElement>(
         `[data-focus-key="${CSS.escape(focused)}"]`,
       );
-      // An entry that went away leaves the keyboard on the heading.
-      (again ?? heading).focus();
+      // What went away or hid (an entry, Show older on the last page, Try
+      // again) leaves the keyboard on the heading.
+      (again && !again.hidden ? again : heading).focus();
     }
   }
 
@@ -229,14 +260,18 @@ export function createActivityFeed({
         feedQuery({ projectId: id, kind, shown: entries, now: now() }),
       );
       if (mine.stale()) return;
+      const first = answer.entries[0];
+      if (kind === 'older' && first) focusNext = `activity:${first.id}`;
       entries =
         kind === 'older' ? [...entries, ...answer.entries] : answer.entries;
       more = answer.more;
       state = 'loaded';
+      olderFailed = false;
     } catch {
       // Said in the section, with Try again; a reconnect loads again too.
       if (mine.stale()) return;
       if (state !== 'loaded') state = 'failed';
+      else if (kind === 'older') olderFailed = true;
     }
     busy = false;
     render();
@@ -263,6 +298,7 @@ export function createActivityFeed({
       entries = [];
       more = false;
       busy = false;
+      olderFailed = false;
       state = 'loading';
       render();
       if (next !== undefined) void load('head');

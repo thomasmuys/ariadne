@@ -146,15 +146,34 @@ describe('activity feed', () => {
     expect(asked[1]?.before).toBeUndefined();
     expect(rows()).toEqual(['You changed Design']);
 
-    answers.push(async () => ({
-      entries: [pageEntry('2026-11-01T08:00:00.000Z')],
-      more: false,
-    }));
+    const last = pageEntry('2026-11-01T08:00:00.000Z');
+    answers.push(async () => ({ entries: [last], more: false }));
+    older().focus();
     older().click();
     await settle();
     expect(asked[2]?.before).toEqual(first);
     expect(rows()).toHaveLength(2);
     expect(older().hidden).toBe(true);
+    // The keyboard lands on the first entry it brought.
+    expect(document.activeElement?.getAttribute('data-focus-key')).toBe(
+      `activity:${last.id}`,
+    );
+  });
+
+  it('says when older entries could not load, and keeps what it has', async () => {
+    const { feed, rows, hint, older } = setup();
+    answers.push(async () => ({ entries: [taskEntry], more: true }));
+    feed.show(P1);
+    await settle();
+    older().focus();
+    older().click();
+    await settle();
+    expect(rows()).toHaveLength(1);
+    expect(hint().hidden).toBe(false);
+    expect(hint().textContent).toBe(
+      'Couldn’t load older entries. Try Show older again.',
+    );
+    expect(document.activeElement).toBe(older());
   });
 
   it('loads again when something happens in the project, keeping older entries', async () => {
@@ -244,5 +263,21 @@ describe('touchesFeed', () => {
     expect(
       touchesFeed({ type: 'event', event: 'projects.changed', data: {} }, P1),
     ).toBe(false);
+    const tasks = (changed: object[], removed: string[] = []) =>
+      ({
+        type: 'event',
+        event: 'tasks.changed',
+        data: { version: 1, trash: false, rows: { changed, removed } },
+      }) as unknown as HostEvent;
+    expect(touchesFeed(tasks([{ projectId: P1, status: 'done' }]), P1)).toBe(
+      true,
+    );
+    expect(touchesFeed(tasks([{ projectId: P1, status: 'todo' }]), P1)).toBe(
+      false,
+    );
+    expect(touchesFeed(tasks([{ projectId: P2, status: 'done' }]), P1)).toBe(
+      false,
+    );
+    expect(touchesFeed(tasks([], [TASK]), P1)).toBe(true);
   });
 });

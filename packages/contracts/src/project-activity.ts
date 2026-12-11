@@ -104,7 +104,8 @@ export const ProjectActivityMethods = {
    * A project's activity, newest first: the latest `limit` entries, those
    * from `since` on, or those after `before` to load older ones. Page
    * changes are grouped by the day in `utcOffsetMinutes` (the user's time
-   * zone, east of UTC positive).
+   * zone now, east of UTC positive; one offset for the whole call, so
+   * days before a daylight saving change are an hour off).
    */
   'projects.activity': {
     params: z.object({

@@ -76,7 +76,11 @@ export function registerActivityTools(
         limit,
       });
       const span = `the last ${days} ${days === 1 ? 'day' : 'days'}`;
-      const older = more ? '\nThere is older activity: ask for more days.' : '';
+      const older = !more
+        ? ''
+        : entries.length === limit
+          ? '\nThere is more: ask with a larger limit.'
+          : '\nThere is older activity: ask for more days.';
       if (entries.length === 0)
         return text(
           `Nothing happened in ${projectName(project)} in ${span}.${older}`,

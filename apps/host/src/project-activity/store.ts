@@ -20,11 +20,14 @@ export interface ActivityQuery {
   utcOffsetMinutes?: number | undefined;
 }
 
-/** Keeps a source to the window; `at` and `id` are its expressions. */
+/**
+ * Keeps a source to the window; `at` and `id` are its expressions. Written
+ * as plain bounds on `at` (an empty `since` and a `~` cursor mean none) so
+ * SQLite reads only that range of its index.
+ */
 const inWindow = (at: string, id: string) => `
-  (@since IS NULL OR ${at} >= @since)
-  AND (@beforeAt IS NULL OR ${at} < @beforeAt
-    OR (${at} = @beforeAt AND ${id} < @beforeId))`;
+  ${at} >= @since AND ${at} <= @beforeAt
+  AND (${at} < @beforeAt OR ${id} < @beforeId)`;
 
 /**
  * Tasks finished: entries of a task's activity that set its status to
@@ -56,6 +59,32 @@ const RUNS_SQL = `
     AND r.status IN ('done', 'failed', 'stopped', 'interrupted')
     AND ${inWindow('r.ended_at', RUN_ID)}
   ORDER BY r.ended_at DESC, ${RUN_ID} DESC LIMIT @limit`;
+
+/**
+ * Whether a project has an entry older than `@at`, starting from its own
+ * pages, tasks and runs. A page version counts at its own time, which can
+ * only say yes where its day's entry is older too or straddles `@at`.
+ */
+const OLDER_SQL = `
+  SELECT 1 WHERE EXISTS (
+    SELECT 1 FROM live_pages p
+    JOIN page_versions v INDEXED BY page_versions_page ON v.page_id = p.id
+    WHERE p.project_id = @projectId AND v.created_at < @at
+  ) OR EXISTS (
+    SELECT 1 FROM tasks t
+    JOIN task_activity a INDEXED BY task_activity_task ON a.task_id = t.id
+    WHERE t.project_id = @projectId AND a.at < @at
+      AND a.kind IN ('created', 'changed')
+      AND EXISTS (
+        SELECT 1 FROM json_each(a.changes) c
+        WHERE json_extract(c.value, '$.field') = 'status'
+          AND json_extract(c.value, '$.to') = 'done'
+      )
+  ) OR EXISTS (
+    SELECT 1 FROM agent_runs r
+    WHERE r.project_id = @projectId AND r.ended_at < @at
+      AND r.status IN ('done', 'failed', 'stopped', 'interrupted')
+  )`;
 
 interface TaskRow {
   id: string;
@@ -105,7 +134,10 @@ function runEntry(row: RunRow): ProjectActivityEntry {
     at: row.at,
     actor: {
       kind: 'agent',
-      name: RUN_HARNESSES[row.harness].name,
+      // A harness this build doesn't know (a newer build's row) has no name.
+      name:
+        (RUN_HARNESSES as Partial<typeof RUN_HARNESSES>)[row.harness]?.name ??
+        null,
       runId: row.runId,
     },
     item: {
@@ -131,9 +163,10 @@ function sqlSource<Row>(
     (
       statement.all({
         projectId: w.projectId,
-        since: w.since,
-        beforeAt: w.before?.at ?? null,
-        beforeId: w.before?.id ?? null,
+        since: w.since ?? '',
+        // `~` sorts after every time and id.
+        beforeAt: w.before?.at ?? '~',
+        beforeId: w.before?.id ?? '~',
         limit: w.limit,
       }) as Row[]
     ).map(entry);
@@ -147,6 +180,7 @@ function sqlSource<Row>(
 export class ProjectActivity {
   readonly #sources: readonly ((w: Window) => ProjectActivityEntry[])[];
   readonly #pageProject: Statement<[string]>;
+  readonly #older: Statement<[Record<string, unknown>]>;
 
   constructor(db: WorkspaceDb) {
     const sqlite = db.$client;
@@ -156,6 +190,7 @@ export class ProjectActivity {
       sqlSource(sqlite.prepare(TASKS_SQL), taskEntry),
       sqlSource(sqlite.prepare(RUNS_SQL), runEntry),
     ];
+    this.#older = sqlite.prepare(OLDER_SQL);
     this.#pageProject = sqlite
       .prepare('SELECT project_id FROM live_pages WHERE id = ?')
       .pluck();
@@ -165,6 +200,15 @@ export class ProjectActivity {
   projectOfPage(id: string): string | undefined {
     const found = this.#pageProject.get(id) as string | null | undefined;
     return found ?? undefined;
+  }
+
+  /**
+   * Whether the project has anything from before `at`. Asked through the
+   * project's own pages, tasks and runs, so a quiet project in a busy
+   * workspace doesn't walk everyone's history.
+   */
+  #olderThan(projectId: string, at: string): boolean {
+    return this.#older.get({ projectId, at }) !== undefined;
   }
 
   /** The newest `w.limit` entries of every source in the window. */
@@ -184,6 +228,10 @@ export class ProjectActivity {
     utcOffsetMinutes = 0,
   }: ActivityQuery): { entries: ProjectActivityEntry[]; more: boolean } {
     const offset = offsetModifier(utcOffsetMinutes);
+    // Stored times are all `toISOString`; text compares only match those.
+    const canon = (at: string) => new Date(at).toISOString();
+    since = since === undefined ? undefined : canon(since);
+    before = before && { at: canon(before.at), id: before.id };
     // One more than asked says whether more are left inside the window.
     const read = this.#read({
       projectId,
@@ -198,9 +246,6 @@ export class ProjectActivity {
     // The window stopped at `since`: is anything older than it left?
     const floor = { at: since, id: '' };
     const older = before && newerThan(floor, before) ? before : floor;
-    const more =
-      this.#read({ projectId, since: null, before: older, offset, limit: 1 })
-        .length > 0;
-    return { entries, more };
+    return { entries, more: this.#olderThan(projectId, older.at) };
   }
 }

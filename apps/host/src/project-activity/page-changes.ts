@@ -16,8 +16,7 @@ export interface Window {
   limit: number;
 }
 
-const HOUR_MS = 60 * 60 * 1000;
-const DAY_MS = 24 * HOUR_MS;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The project's page versions, newest first, each with its day in the
@@ -73,10 +72,10 @@ export class PageChanges {
 
   read(w: Window): ProjectActivityEntry[] {
     // A day's entries are whole: start past the end of the cursor's day
-    // (at most a day and a daylight saving hour later), so an entry whose
-    // day ends after the cursor still counts its later versions.
+    // (a call groups by one fixed offset, so days are 24 hours), so an
+    // entry whose day ends after the cursor still counts its later versions.
     const upper = w.before
-      ? new Date(Date.parse(w.before.at) + DAY_MS + HOUR_MS).toISOString()
+      ? new Date(Date.parse(w.before.at) + DAY_MS).toISOString()
       : null;
     const found: ProjectActivityEntry[] = [];
     let day: string | undefined;

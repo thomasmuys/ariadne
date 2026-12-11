@@ -250,6 +250,10 @@ describe('project activity', () => {
       { title: 'Fresh' },
     ]);
     expect(more).toBe(true);
+    // A time written without milliseconds reads the same.
+    expect(
+      activity.list({ projectId, since: '2026-12-05T10:00:00Z' }).entries,
+    ).toHaveLength(1);
   });
 
   it('names the project a page is in, for live updates', () => {
