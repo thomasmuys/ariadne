@@ -34,6 +34,8 @@ export interface SignInPart {
    * step for a terminal, offered if it fails.
    */
   start(command: string): void;
+  /** Says the connection was signed out. */
+  signedOut(): void;
   /** Stops following sign-in events. */
   dispose(): void;
 }
@@ -53,6 +55,7 @@ export function createSignIn(
   return {
     element: view.element,
     start: (command) => view.start(command),
+    signedOut: () => view.signedOut(),
     dispose: () => view.dispose(),
   };
 }
@@ -237,6 +240,19 @@ class SignInView {
     if (signIn.state === 'done') this.#options.onDone();
   }
 
+  /** Says the connection was signed out, which the row's redraw can't. */
+  signedOut(): void {
+    this.#seen += 1;
+    this.#setWaiting(false);
+    this.element.hidden = false;
+    this.#code.show(false);
+    this.#instead.hidden = true;
+    this.#details.hidden = true;
+    this.#said.textContent = `Signed out of ${this.#name}.`;
+    this.#said.dataset['state'] = 'ok';
+    this.#actions.replaceChildren(this.#close);
+  }
+
   /** Says why the sign-in can't go on, with Close. */
   #fail(text: string): void {
     const had = this.#hasFocus();
@@ -253,10 +269,12 @@ class SignInView {
   #hide(): void {
     const had = this.#hasFocus();
     this.element.hidden = true;
+    const row = this.element.parentElement;
     if (had)
-      this.element.parentElement
-        ?.querySelector<HTMLElement>('[data-sign-in], .ai-sub-name')
-        ?.focus();
+      (
+        row?.querySelector<HTMLElement>('[data-sign-in]') ??
+        row?.querySelector<HTMLElement>('.ai-sub-name')
+      )?.focus();
   }
 
   #copy(): void {
@@ -386,7 +404,8 @@ export function signInButton(
       said.textContent = 'Signing out…';
       api.call('connections.signOut', { id }).then(
         () => {
-          said.textContent = 'Signed out.';
+          said.textContent = '';
+          part.signedOut();
           onSignedOut();
         },
         (error: unknown) => (said.textContent = errorText(error)),

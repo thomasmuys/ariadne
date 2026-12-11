@@ -32,7 +32,7 @@ Claude Code and Codex sign in from their row, with no terminal:
 
 **Stop** ends a sign-in you don't want to finish; one that waits 10 minutes stops by itself. If a sign-in fails, the row shows what the tool printed and the same step as a command to **Copy** into a terminal.
 
-A signed-in row has **Sign out** (press it twice), which runs the tool's own sign-out. It waits while a run is working on that connection.
+A signed-in row has **Sign out** (press it twice), which runs the tool's own sign-out. Ariadne won't sign out while a run is working on that connection.
 
 Claude Code says when its sign-in ends. From 10 days before, its row warns how many days are left, with **Sign in** to renew it. Gemini CLI, Antigravity CLI and Copilot CLI sign in only in their own terminal screen, so their rows keep the command to **Copy**.
 

@@ -47,6 +47,8 @@ export const SIGN_IN_TIMEOUT_MS = 10 * 60 * 1000;
  * slow one answers with why instead of timing out in the window.
  */
 export const SIGN_OUT_TIMEOUT_MS = 8_000;
+/** How long a stopped tool has to end before it is killed. */
+const KILL_GRACE_MS = 3_000;
 /** How long after the tool exits its output may stay open. */
 const EXIT_GRACE_MS = 2_000;
 /** How much of the start of the output is searched for the page address. */
@@ -145,18 +147,15 @@ export class SignIns {
       ended = true;
       clearTimeout(timer);
       if (this.#running.get(id) === session) this.#running.delete(id);
+      // A stopped sign-in already said so; a new one may run by now.
+      if (session.stopped !== undefined) return;
       const { signIn } = session;
-      const state =
-        session.stopped !== undefined
-          ? 'stopped'
-          : code === 0
-            ? 'done'
-            : 'failed';
-      const why = session.stopped ?? failure;
       this.#options.emit({
         ...signIn,
-        state,
-        text: why ? lastChars(`${signIn.text}\n${why}`.trim()) : signIn.text,
+        state: code === 0 ? 'done' : 'failed',
+        text: failure
+          ? lastChars(`${signIn.text}\n${failure}`.trim())
+          : signIn.text,
       });
     };
     child.on('error', (error) =>
@@ -211,12 +210,28 @@ export class SignIns {
       this.#stop(session, 'Ariadne stopped the sign-in as it closed.');
   }
 
-  /** Stops a sign-in; a new one for the same connection may start at once. */
+  /**
+   * Stops a sign-in and says so at once, so a new one for the same
+   * connection may start right away without a late word from this one. A
+   * tool that ignores the request is killed after a moment: it may hold
+   * the loopback port the next sign-in needs.
+   */
   #stop(session: Session, why: string): void {
-    session.stopped ??= why;
-    if (this.#running.get(session.signIn.id) === session)
-      this.#running.delete(session.signIn.id);
-    session.child.kill();
+    if (session.stopped !== undefined) return;
+    session.stopped = why;
+    const { signIn, child } = session;
+    if (this.#running.get(signIn.id) === session)
+      this.#running.delete(signIn.id);
+    this.#options.emit({
+      ...signIn,
+      state: 'stopped',
+      text: lastChars(`${signIn.text}\n${why}`.trim()),
+    });
+    child.kill();
+    setTimeout(() => {
+      if (child.exitCode === null && child.signalCode === null)
+        child.kill('SIGKILL');
+    }, KILL_GRACE_MS).unref();
   }
 
   #output(session: Session, chunk: Buffer): void {

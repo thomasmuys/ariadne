@@ -308,7 +308,14 @@ export const ConnectionMethods = {
   'connections.signInCode': {
     params: z.object({
       id: ConnectionId,
-      code: z.string().trim().min(1).max(MAX_SIGN_IN_CODE_CHARS),
+      // One line: it goes to the tool's input as it is.
+      code: z
+        .string()
+        .trim()
+        .min(1)
+        .max(MAX_SIGN_IN_CODE_CHARS)
+        // eslint-disable-next-line no-control-regex -- refuses control characters
+        .regex(/^[^\x00-\x1f\x7f]+$/, 'Paste the code on one line.'),
     }),
     result: z.null(),
   },

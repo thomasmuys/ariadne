@@ -1,4 +1,8 @@
-import type { AddedConnection, SignIn } from '@ariadne/contracts';
+import {
+  ConnectionMethods,
+  type AddedConnection,
+  type SignIn,
+} from '@ariadne/contracts';
 import {
   chmodSync,
   mkdirSync,
@@ -35,6 +39,18 @@ describe('signInPage', () => {
       'https://ok.example/x',
     );
     expect(signInPage('nothing here')).toBeNull();
+  });
+});
+
+describe('connections.signInCode', () => {
+  it('takes a code on one line only', () => {
+    const params = ConnectionMethods['connections.signInCode'].params;
+    expect(params.parse({ id: 'claude', code: ' abc#def ' }).code).toBe(
+      'abc#def',
+    );
+    expect(params.safeParse({ id: 'claude', code: 'a\nb' }).success).toBe(
+      false,
+    );
   });
 });
 
@@ -181,6 +197,23 @@ exec sleep 30`,
     await closing.until('waiting');
     signIns!.close();
     expect((await closing.until('stopped')).text).toContain('as it closed');
+  });
+
+  it('says stopped once, so a sign-in started right after is not overwritten', async () => {
+    const { events, until } = start();
+    await signIns!.start('codex');
+    await until('waiting');
+    signIns!.stop('codex');
+    expect(events.at(-1)?.state).toBe('stopped');
+    const again = await signIns!.start('codex');
+    expect(again.state).toBe('waiting');
+    // Give the stopped tool time to end: it must not speak again.
+    await new Promise((r) => setTimeout(r, 300));
+    const after = events.slice(
+      events.lastIndexOf(events.find((e) => e.state === 'stopped')!) + 1,
+    );
+    expect(after.every((e) => e.state === 'waiting')).toBe(true);
+    expect(events.filter((e) => e.state === 'stopped')).toHaveLength(1);
   });
 
   it('refuses tools it cannot sign in, removed connections and missing tools', async () => {

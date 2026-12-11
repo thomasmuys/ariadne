@@ -178,7 +178,7 @@ describe('signing in from a row', () => {
   });
 
   it('signs out on a second press', async () => {
-    const { signOut, calls, flush, signedOut } = setUp();
+    const { signOut, calls, flush, signedOut, q } = setUp();
     const button = signOut.querySelector('button')!;
     button.click();
     expect(calls).toEqual([]);
@@ -191,5 +191,8 @@ describe('signing in from a row', () => {
       { method: 'connections.signOut', params: { id: 'claude' } },
     ]);
     expect(signedOut()).toBe(1);
+    expect(q('.ai-sign-in-said').textContent).toBe(
+      'Signed out of Claude Code.',
+    );
   });
 });
