@@ -5,10 +5,11 @@ import {
   dropZone,
   keyboardMove,
   moveTarget,
+  nextFocus,
   pagesOf,
   rowShowing,
   treeRows,
-} from './page-tree.ts';
+} from './tree.ts';
 
 let n = 0;
 function page(id: string, parentId: string | null, position: number): Page {
@@ -197,5 +198,18 @@ describe('page tree', () => {
         projectId: 'game',
       });
     });
+  });
+});
+
+describe('nextFocus', () => {
+  const rows = treeRows(buildTree(pages));
+
+  it('moves to the next row left once a page and its subpages are gone', () => {
+    expect(nextFocus(rows, 'A', ['A', 'A1', 'A2'])).toBe('B');
+  });
+
+  it('moves to the nearest row above when nothing is left below', () => {
+    expect(nextFocus(rows, 'C', ['C'])).toBe('B');
+    expect(nextFocus(rows, 'A', ['A', 'A1', 'A2', 'B', 'C'])).toBeUndefined();
   });
 });

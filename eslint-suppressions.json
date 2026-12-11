@@ -17,11 +17,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/comments-panel.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/history-view.ts": {
     "max-lines-per-function": {
       "count": 1
@@ -38,11 +33,6 @@
     }
   },
   "apps/desktop/src/renderer/page-sessions.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/page-sidebar.ts": {
     "max-lines-per-function": {
       "count": 1
     }

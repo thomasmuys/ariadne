@@ -7,7 +7,7 @@ import {
 } from '@ariadne/contracts';
 import { projectLabel } from './archived-projects.ts';
 import type { AriadneBridge } from '../ipc.ts';
-import { buildTree, type TreeNode } from './page-tree.ts';
+import { buildTree, type TreeNode } from './page-tree/tree.ts';
 import {
   createFileBrowser,
   type FileBrowserOptions,

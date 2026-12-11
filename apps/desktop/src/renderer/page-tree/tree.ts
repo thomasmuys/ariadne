@@ -1,5 +1,5 @@
 import type { Page, Project } from '@ariadne/contracts';
-import { outsideArchived } from './archived-projects.ts';
+import { outsideArchived } from '../archived-projects.ts';
 
 export interface TreeNode {
   page: Page;
@@ -20,7 +20,7 @@ export function areSiblings(a: Page, b: Page): boolean {
 }
 
 /**
- * The pages a sidebar showing `project` lists: every page but those of
+ * The pages a sidebar listing `project` lists: every page but those of
  * `archived` projects when it is undefined (all projects), otherwise that
  * project's pages.
  */
@@ -223,4 +223,21 @@ export function keyboardMove(
       );
     }
   }
+}
+
+/**
+ * The row that takes focus once `id` and the pages `deleted` with it are
+ * gone: the next one left below, else the nearest above.
+ */
+export function nextFocus(
+  rows: readonly TreeRow[],
+  id: string,
+  deleted: readonly string[],
+): string | undefined {
+  const ids = rows.map((row) => row.page.id);
+  const at = ids.indexOf(id);
+  return ids
+    .slice(at + 1)
+    .concat(ids.slice(0, Math.max(at, 0)).reverse())
+    .find((other) => !deleted.includes(other));
 }

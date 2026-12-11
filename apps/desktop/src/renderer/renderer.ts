@@ -5,7 +5,7 @@ import * as Y from 'yjs';
 import type { HostConnectionState } from '../host-client.ts';
 import type { AriadneBridge } from '../ipc.ts';
 import { openPageContext } from './ai-page-context.ts';
-import { createCommentsPanel } from './comments-panel.ts';
+import { createCommentsPanel } from './comments/comments-panel.ts';
 import { followConnectionNames } from './connection-names.ts';
 import { followIdentities } from './identities/identity-setup.ts';
 import {
@@ -19,7 +19,7 @@ import { createCalendarSwitch } from './calendar-view/calendar-switch.ts';
 import { createMailSwitch, isMailTarget } from './mail/mail-switch.ts';
 import { createPageLinks } from './page-links.ts';
 import { createPageSessions } from './page-sessions.ts';
-import { createPageSidebar } from './page-sidebar.ts';
+import { createPageSidebar } from './page-tree/page-sidebar.ts';
 import { createNotice } from './notice.ts';
 import { createCommandRegistry } from './commands/registry.ts';
 import { createMainViews } from './main-view.ts';
