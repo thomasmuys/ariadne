@@ -20,6 +20,7 @@ function makeRun(fields: Partial<AgentRun> = {}): AgentRun {
     harness: 'claude',
     connection: 'claude',
     identity: null,
+    git: null,
     permissionMode: 'acceptEdits',
     status: 'running',
     sessionId: null,

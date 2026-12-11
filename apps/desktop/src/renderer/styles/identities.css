@@ -35,6 +35,29 @@
   gap: var(--space-2);
 }
 
+/* "Git and GitHub" over an identity's Git fields, as a section label. */
+.identity-group {
+  margin: var(--space-1) 0 0;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.identity-git {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.identity-git-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .identity-status:empty {
   display: none;
 }

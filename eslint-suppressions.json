@@ -156,11 +156,6 @@
       "count": 2
     }
   },
-  "apps/host/src/git.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
   "apps/host/src/links.ts": {
     "complexity": {
       "count": 1

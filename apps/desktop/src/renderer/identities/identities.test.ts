@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import type { IdentitySetup, Project } from '@ariadne/contracts';
+import type { HostEvent, IdentitySetup, Project } from '@ariadne/contracts';
+import { NO_GIT } from '@ariadne/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   resetConnectionNames,
@@ -30,11 +31,12 @@ const OWN = { claude: 'claude', codex: 'codex', gemini: 'gemini' } as const;
 const SETUP: IdentitySetup = {
   defaultId: PERSONAL,
   identities: [
-    { id: PERSONAL, name: 'Personal', connections: OWN },
+    { id: PERSONAL, name: 'Personal', connections: OWN, git: NO_GIT },
     {
       id: WORK,
       name: 'Work',
       connections: { ...OWN, claude: 'claude-0a1b2c3d' },
+      git: NO_GIT,
     },
   ],
 };
@@ -160,13 +162,28 @@ describe('Settings › Identities', () => {
     const calls: { method: string; params: unknown }[] = [];
     const root = document.createElement('div');
     document.body.append(root);
+    const hostEvents = new Set<(event: HostEvent) => void>();
     const context = {
       api: {
         call: (method: string, params?: unknown) => {
           calls.push({ method, params });
           if (method === 'projects.list') return Promise.resolve(projects);
+          if (method === 'identities.gitHubSignIn')
+            return Promise.resolve({
+              id: WORK,
+              state: 'waiting',
+              url: null,
+              text: '',
+              takesCode: false,
+            });
           return Promise.resolve(answer(method, params));
         },
+        onHostEvent: (listener: (event: HostEvent) => void) => {
+          hostEvents.add(listener);
+          return () => hostEvents.delete(listener);
+        },
+        onHostState: () => () => {},
+        openExternal: () => Promise.resolve(),
       },
       onError: () => {},
       connected: () => true,
@@ -174,7 +191,10 @@ describe('Settings › Identities', () => {
     const part = identitiesSection.mount(root, context);
     part?.setConnected?.(true);
     part?.show?.();
-    return { root, calls };
+    const emit = (event: HostEvent) => {
+      for (const listener of hostEvents) listener(event);
+    };
+    return { root, calls, emit };
   }
 
   it('lists each identity with its connections, and marks the default', () => {
@@ -219,6 +239,63 @@ describe('Settings › Identities', () => {
       method: 'identities.update',
       params: { id: PERSONAL, connections: OWN },
     });
+  });
+
+  it('saves an identity’s Git fields, and says what is wrong with one', () => {
+    const { root, calls } = mount();
+    const email = root.querySelector<HTMLInputElement>(
+      `#identity-${WORK}-git-email`,
+    )!;
+    email.value = 'ada@work.example';
+    email.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(calls.at(-1)).toEqual({
+      method: 'identities.update',
+      params: { id: WORK, git: { email: 'ada@work.example' } },
+    });
+    const key = root.querySelector<HTMLInputElement>(
+      `#identity-${WORK}-git-sshKey`,
+    )!;
+    key.value = 'id_work';
+    key.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(calls.at(-1)?.params).toEqual({
+      id: WORK,
+      git: { email: 'ada@work.example' },
+    });
+    expect(root.querySelector('.identity-status')?.textContent).toBe(
+      'Give the key file’s full path',
+    );
+  });
+
+  it('signs an identity in to GitHub and shows the one-time code', async () => {
+    const { root, calls, emit } = mount();
+    const row = root.querySelectorAll('.identity')[1]!;
+    row.querySelector<HTMLButtonElement>('[data-sign-in]')!.click();
+    expect(calls.at(-1)).toEqual({
+      method: 'identities.gitHubSignIn',
+      params: { id: WORK },
+    });
+    await Promise.resolve();
+    emit({
+      type: 'event',
+      event: 'identities.gitHubSignIn',
+      data: {
+        id: WORK,
+        state: 'waiting',
+        url: 'https://github.com/login/device',
+        text: '! First copy your one-time code: ABCD-1234\n',
+        takesCode: false,
+      },
+    });
+    expect(row.querySelector('.ai-sign-in-said')?.textContent).toContain(
+      'enter the code ABCD-1234',
+    );
+    // Another identity's sign-in changes nothing here.
+    expect(
+      root
+        .querySelectorAll('.identity')[0]!
+        .querySelector('.ai-sign-in')
+        ?.hasAttribute('hidden'),
+    ).toBe(true);
   });
 
   it('keeps a first pick when a second one follows before the redraw', async () => {

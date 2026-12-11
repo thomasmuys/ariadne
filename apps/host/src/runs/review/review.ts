@@ -9,11 +9,13 @@ import {
   deleteBranch,
   diffSince,
   mainRoot,
-  openPullRequest,
   removeWorktree,
   repositoryOf,
 } from '../../git.ts';
+import { openPullRequest } from '../../github.ts';
 import { gitWork, repositoryFor } from '../git/git-work.ts';
+import type { Env } from '../../ai/sign-in-folder.ts';
+import { pushAs, readGitAs } from '../../identities/git-as.ts';
 import type { RunRecords, RunRow } from '../records/records.ts';
 import { RunError } from '../run-error.ts';
 
@@ -70,6 +72,7 @@ function commandOf(input: string): string {
 export class RunReview {
   readonly #records: RunRecords;
   readonly #working: (id: string) => boolean;
+  readonly #gitEnvOf: (row: RunRow) => Env;
   /** Runs being accepted or discarded, so a second click waits its turn. */
   readonly #settling = new Set<string>();
 
@@ -77,9 +80,12 @@ export class RunReview {
     records: RunRecords;
     /** Whether the run is working or about to: its work is not ready yet. */
     working: (id: string) => boolean;
+    /** What the run's identity sets over Git and `gh`'s environment. */
+    gitEnvOf?: (row: RunRow) => Env;
   }) {
     this.#records = options.records;
     this.#working = options.working;
+    this.#gitEnvOf = options.gitEnvOf ?? (() => ({}));
   }
 
   /** Whether the run's work is being accepted or discarded now. */
@@ -132,16 +138,24 @@ export class RunReview {
    */
   async accept(id: string, pullRequest: boolean): Promise<AgentRun> {
     return this.#conclude(id, async (row, root) => {
-      await commitAll(row.worktree!, row.title);
+      const overlay = this.#gitEnvOf(row);
+      const as = readGitAs(row.gitAs);
+      const push = pushAs(as, overlay);
+      // Refused before anything changes, so the work waits as it was.
+      if (pullRequest && push.refusal) throw new RunError(push.refusal);
+      await commitAll(row.worktree!, row.title, overlay);
       let url: string | null = null;
       if (pullRequest) {
         const summary = (await this.review(id)).summary ?? row.title;
         url = await openPullRequest(
           root,
-          row.baseBranch,
-          row.branch!,
-          row.title,
-          summary.slice(0, MAX_PR_BODY_CHARS),
+          {
+            base: row.baseBranch,
+            branch: row.branch!,
+            title: row.title,
+            body: summary.slice(0, MAX_PR_BODY_CHARS),
+          },
+          push,
         );
       }
       await removeWorktree(root, row.worktree!);
@@ -154,7 +168,7 @@ export class RunReview {
       this.#records.note(
         id,
         url
-          ? `Accepted: opened a pull request for ${row.branch}.`
+          ? `Accepted: opened a pull request for ${row.branch}${as?.github ? ` as ${as.github}` : ''}.`
           : `Accepted: kept the branch ${row.branch}.`,
       );
     });

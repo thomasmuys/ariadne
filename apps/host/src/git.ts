@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { constants } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
 import { delimiter, dirname, join } from 'node:path';
-import { z } from 'zod';
+import type { Env } from './ai/sign-in-folder.ts';
 
 /**
  * Git and the GitHub CLI for queued runs: each works on its own branch in
@@ -15,7 +15,7 @@ import { z } from 'zod';
 export class GitError extends Error {}
 
 /** Longest a Git command may take. Pushing can be slow; status is not. */
-const GIT_TIMEOUT_MS = 120_000;
+export const GIT_TIMEOUT_MS = 120_000;
 /** Most a command may print; diffs are cut long before this. */
 const MAX_OUTPUT_BYTES = 32 * 1024 * 1024;
 /** Longest error text kept from a failed command. */
@@ -35,13 +35,20 @@ const DROPPED_ENV = new Set([
   'ELECTRON_RUN_AS_NODE',
 ]);
 
-/** The environment Git and `gh` run in: no repository overrides, no prompts. */
-export function gitEnv(): NodeJS.ProcessEnv {
+/**
+ * The environment Git and `gh` run in: no repository overrides, no
+ * prompts, and `overlay` (an identity's Git and GitHub) on top.
+ */
+export function gitEnv(overlay: Env = {}): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (DROPPED_ENV.has(key.toUpperCase())) continue;
     if (key.toUpperCase().startsWith('ARIADNE_')) continue;
     env[key] = value;
+  }
+  for (const [key, value] of Object.entries(overlay)) {
+    if (value === undefined) delete env[key];
+    else env[key] = value;
   }
   env['GIT_TERMINAL_PROMPT'] = '0';
   env['GH_PROMPT_DISABLED'] = '1';
@@ -96,6 +103,16 @@ export function programCandidates(
 
 const found = new Map<string, Promise<string | undefined>>();
 
+/**
+ * Where `name` was found, if a search already finished: for an environment
+ * built where nothing can wait.
+ */
+export function knownProgram(name: 'git' | 'gh'): string | undefined {
+  return known.get(name);
+}
+
+const known = new Map<string, string>();
+
 /** The program to run, looked for once per host. */
 export function findProgram(name: 'git' | 'gh'): Promise<string | undefined> {
   let search = found.get(name);
@@ -108,33 +125,51 @@ export function findProgram(name: 'git' | 'gh'): Promise<string | undefined> {
     found.set(name, search);
     // Installing it later should work without restarting Ariadne.
     void search.then((path) => {
-      if (!path) found.delete(name);
+      if (path) known.set(name, path);
+      else found.delete(name);
     });
   }
   return search;
 }
 
-const MISSING: Record<'git' | 'gh', string> = {
+export const MISSING: Record<'git' | 'gh', string> = {
   git: 'Git is not installed on this computer.',
   gh: 'Opening a pull request needs the GitHub CLI (`gh`). Install it and sign in with `gh auth login`, or keep the branch instead.',
 };
 
+/** How long a command may take, and what is set over its environment. */
+export interface RunOptions {
+  timeout?: number | undefined;
+  /** An identity's Git and GitHub, over `gitEnv`. */
+  overlay?: Env | undefined;
+}
+
 /** Runs a program and returns what it printed. Throws `GitError` on failure. */
-async function run(
+export async function run(
   name: 'git' | 'gh',
   args: readonly string[],
   cwd: string,
-  timeout = GIT_TIMEOUT_MS,
+  options: RunOptions = {},
 ): Promise<string> {
   const program = await findProgram(name);
   if (!program) throw new GitError(MISSING[name]);
+  return runProgram(program, args, cwd, options);
+}
+
+/** Runs the program at `program`, as `run` does. */
+export function runProgram(
+  program: string,
+  args: readonly string[],
+  cwd: string,
+  { timeout = GIT_TIMEOUT_MS, overlay = {} }: RunOptions = {},
+): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(
       program,
       args,
       {
         cwd,
-        env: gitEnv(),
+        env: gitEnv(overlay),
         timeout,
         maxBuffer: MAX_OUTPUT_BYTES,
         windowsHide: true,
@@ -159,6 +194,10 @@ async function run(
 }
 
 const git = (cwd: string, ...args: string[]) => run('git', args, cwd);
+
+/** Git in `cwd` with an identity's Git and GitHub over its environment. */
+export const gitAs = (overlay: Env, cwd: string, ...args: string[]) =>
+  run('git', args, cwd, { overlay });
 
 /**
  * Where `folder` sits in its repository: the repository's top folder and
@@ -349,73 +388,34 @@ export async function diffSince(
 }
 
 /**
- * Commits whatever the worktree holds that is not committed yet. Uses the
- * user's Git identity, and Ariadne's only when they have none set.
+ * Commits whatever the worktree holds that is not committed yet, as the
+ * run's identity (`overlay`, which may set the author). Uses the user's Git
+ * identity when that sets none, and Ariadne's only when they have none.
  */
 export async function commitAll(
   worktree: string,
   message: string,
+  overlay: Env = {},
 ): Promise<void> {
   await stageAll(worktree);
   const status = await git(worktree, 'status', '--porcelain');
   if (!status.trim()) return;
   const identity: string[] = [];
-  const name = await git(worktree, 'config', 'user.name').catch(() => '');
-  const email = await git(worktree, 'config', 'user.email').catch(() => '');
+  const said = (key: string) =>
+    gitAs(overlay, worktree, 'config', key).catch(() => '');
+  const name = await said('user.name');
+  const email = await said('user.email');
   if (!name.trim()) identity.push('-c', 'user.name=Ariadne');
   if (!email.trim()) identity.push('-c', 'user.email=ariadne@localhost');
-  await git(worktree, ...identity, 'commit', '--no-verify', '-m', message);
-}
-
-/**
- * Pushes `branch` to `origin` and opens a pull request for it with `gh`,
- * into `base` when given (the branch the run started from). Returns the
- * pull request's address.
- */
-export async function openPullRequest(
-  root: string,
-  base: string | null,
-  branch: string,
-  title: string,
-  body: string,
-): Promise<string> {
-  // Looked for first, so a missing `gh` does not leave a pushed branch.
-  if (!(await findProgram('gh'))) throw new GitError(MISSING.gh);
-  await git(root, 'push', '--set-upstream', 'origin', `${branch}:${branch}`);
-  let out: string;
-  try {
-    out = await run(
-      'gh',
-      [
-        'pr',
-        'create',
-        '--head',
-        branch,
-        ...(base ? ['--base', base] : []),
-        '--title',
-        title,
-        '--body',
-        body,
-      ],
-      root,
-    );
-  } catch (error) {
-    // Opened by an earlier try that failed after it: find that one.
-    if (!(error instanceof GitError) || !/already exists/i.test(error.message))
-      throw error;
-    out = await run(
-      'gh',
-      ['pr', 'view', branch, '--json', 'url', '--jq', '.url'],
-      root,
-    );
-  }
-  const url = out
-    .split('\n')
-    .map((line) => line.trim())
-    .reverse()
-    .find((line) => /^https:\/\/\S+$/.test(line));
-  if (!url) throw new GitError('gh did not say where the pull request is.');
-  return url;
+  await gitAs(
+    overlay,
+    worktree,
+    ...identity,
+    'commit',
+    '--no-verify',
+    '-m',
+    message,
+  );
 }
 
 /** A commit whose message mentions something, as `git log` tells it. */
@@ -428,12 +428,12 @@ export interface LoggedCommit {
 }
 
 /** Longest commit subject or pull request title kept. */
-const MAX_TITLE_CHARS = 300;
+export const MAX_TITLE_CHARS = 300;
 /**
  * A history search or a pull request search runs each time a task opens:
  * give up on it long before a push would.
  */
-const SEARCH_TIMEOUT_MS = 20_000;
+export const SEARCH_TIMEOUT_MS = 20_000;
 
 /**
  * The newest commits on any branch of the repository at `root` whose message
@@ -458,7 +458,7 @@ export async function commitsMatching(
       '--format=%H%x1f%an%x1f%aI%x1f%s',
     ],
     root,
-    SEARCH_TIMEOUT_MS,
+    { timeout: SEARCH_TIMEOUT_MS },
   );
   const commits: LoggedCommit[] = [];
   for (const record of out.split('\0')) {
@@ -480,71 +480,4 @@ export async function commitsMatching(
 export async function originUrl(root: string): Promise<string | undefined> {
   const url = await git(root, 'remote', 'get-url', 'origin').catch(() => '');
   return url.trim() || undefined;
-}
-
-/** A pull request as `gh` tells it. */
-export interface FoundPullRequest {
-  number: number;
-  title: string;
-  url: string;
-  state: 'open' | 'closed' | 'merged';
-}
-
-/** What `gh pr list --json number,title,url,state` prints. */
-const GhPullRequests = z.array(
-  z.object({
-    number: z.number().int().positive(),
-    title: z.string(),
-    url: z.url({ protocol: /^https$/ }),
-    state: z.string(),
-  }),
-);
-
-/**
- * Pull requests of the GitHub repository `repository` (`owner/name`, the
- * one at `root`) whose title has `words`, through the GitHub CLI and the
- * account it is signed in with (or `GH_TOKEN`). Throws `GitError` when `gh`
- * is missing, signed out or offline.
- */
-export async function pullRequestsTitled(
-  root: string,
-  repository: string,
-  words: string,
-  limit: number,
-): Promise<FoundPullRequest[]> {
-  const out = await run(
-    'gh',
-    [
-      'pr',
-      'list',
-      // Named, since a clone with several GitHub remotes makes `gh` ask.
-      '--repo',
-      repository,
-      '--state',
-      'all',
-      '--search',
-      `"${words.replace(/"/g, '')}" in:title`,
-      '--limit',
-      String(limit),
-      '--json',
-      'number,title,url,state',
-    ],
-    root,
-    SEARCH_TIMEOUT_MS,
-  );
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(out);
-  } catch {
-    throw new GitError('gh did not answer with a list of pull requests.');
-  }
-  const list = GhPullRequests.safeParse(parsed);
-  if (!list.success)
-    throw new GitError('gh did not answer with a list of pull requests.');
-  return list.data.slice(0, limit).map(({ number, title, url, state }) => ({
-    number,
-    title: title.slice(0, MAX_TITLE_CHARS),
-    url,
-    state: state === 'MERGED' ? 'merged' : state === 'OPEN' ? 'open' : 'closed',
-  }));
 }

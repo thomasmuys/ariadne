@@ -14,12 +14,8 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import {
-  runSignOut,
-  signInPage,
-  SignIns,
-  type SignInPrograms,
-} from './sign-ins.ts';
+import { runSignOut, SignIns, type SignInPrograms } from './sign-ins.ts';
+import { signInPage } from './sign-in-runner.ts';
 
 describe('signInPage', () => {
   it('finds the first https address the tool printed', () => {

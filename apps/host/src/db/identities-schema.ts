@@ -16,5 +16,15 @@ export const identities = sqliteTable('identities', {
   claude: text('claude').notNull(),
   codex: text('codex').notNull(),
   gemini: text('gemini').notNull(),
+  /**
+   * Its Git author and GitHub account (`IdentityGit`), each null to keep
+   * the computer's own. The GitHub sign-in itself stays where `gh` keeps
+   * it, in a folder of the identity's own (`github/<id>`).
+   */
+  gitName: text('git_name'),
+  gitEmail: text('git_email'),
+  github: text('github'),
+  /** The path of an SSH key file, never the key. */
+  sshKey: text('ssh_key'),
   createdAt: text('created_at').notNull(),
 });

@@ -1,6 +1,7 @@
 import { isRunLive, type AgentRun } from '@ariadne/contracts';
 import {
   agentLabel,
+  gitLine,
   identityLine,
   needsSignIn,
   runBadge,
@@ -48,6 +49,9 @@ export function createRunHeader({
   // Who the run works as, once the user has more than one identity.
   const identity = el('p', { className: 'run-folder run-identity' });
   identity.hidden = true;
+  // The Git author and GitHub account, where its identity sets them.
+  const git = el('p', { className: 'run-folder run-git' });
+  git.hidden = true;
   // A run that stopped because its tool is signed out: where to sign in.
   let signInTarget = '';
   const signIn = button('Sign in…', () => openSettings?.(signInTarget), {
@@ -85,6 +89,7 @@ export function createRunHeader({
       title,
       folder,
       identity,
+      git,
       task,
       signIn,
     ),
@@ -104,6 +109,9 @@ export function createRunHeader({
       const who = identityLine(run, statusOf(run.connection)?.account);
       identity.hidden = !who || !hasIdentities();
       identity.textContent = who ?? '';
+      const gitWho = gitLine(run);
+      git.hidden = !gitWho;
+      git.textContent = gitWho ?? '';
       signInTarget = connectionSettings(run.connection);
       signIn.hidden = !openSettings || !needsSignIn(run);
       signIn.setAttribute(

@@ -30,6 +30,7 @@ export function runFeature({
       ? {}
       : { worktrees: join(dataFolder, 'worktrees') }),
     connections: new AddedConnections({ db, dataFolder }),
+    dataFolder,
     ...claude,
   });
   // Run changes go to every client, the one that asked too, since runs

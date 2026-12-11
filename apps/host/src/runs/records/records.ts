@@ -23,6 +23,7 @@ import {
 } from 'drizzle-orm';
 import type { WorkspaceDb } from '../../db/index.ts';
 import { agentRunEvents, agentRunFiles, agentRuns } from '../../db/schema.ts';
+import { readGitAs, shownGit } from '../../identities/git-as.ts';
 import { RunError } from '../run-error.ts';
 
 export type RunRow = typeof agentRuns.$inferSelect;
@@ -349,6 +350,7 @@ export class RunRecords {
         row.identityId === null
           ? null
           : { id: row.identityId, name: row.identityName ?? '' },
+      git: shownGit(readGitAs(row.gitAs)),
       model: row.model,
       permissionMode: row.permissionMode,
       status: row.status,

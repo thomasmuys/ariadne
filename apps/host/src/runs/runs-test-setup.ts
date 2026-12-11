@@ -140,6 +140,7 @@ export function create(
     connections?: NonNullable<
       ConstructorParameters<typeof AgentRuns>[0]['connections']
     >;
+    dataFolder?: string;
   } = {},
 ) {
   service = new AgentRuns({

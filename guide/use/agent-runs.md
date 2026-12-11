@@ -4,7 +4,7 @@
 
 ## Agents you can use
 
-Pick one under **Agent** in the new run form. Each uses your own subscription through its sign-in, and shows under the name you gave its connection in [Settings › AI](/settings/ai#assistant-and-subscriptions), if any. Which account each agent signs in with comes from the project's [identity](/settings/ai#identities), and the menu names each agent by that connection, such as **Work Claude**. A run takes its identity when it starts (a queued run when its turn comes), shows **Works as** with the identity and the account it is signed in as in its header, and keeps it for its replies; changing the identity later applies to the next run.
+Pick one under **Agent** in the new run form. Each uses your own subscription through its sign-in, and shows under the name you gave its connection in [Settings › AI](/settings/ai#assistant-and-subscriptions), if any. Which account each agent signs in with comes from the project's [identity](/settings/ai#identities), and the menu names each agent by that connection, such as **Work Claude**. A run takes its identity when it starts (a queued run when its turn comes), shows **Works as** with the identity and the account it is signed in as in its header, and keeps it for its replies; changing the identity later applies to the next run. If the identity names a Git author or a GitHub account, the header shows them too (**Commits as … · GitHub …**): the run's own commits use that author, and its branch is pushed and its pull request opened as that account. See [Git and GitHub](/settings/ai#git-and-github).
 
 The agents:
 
@@ -53,7 +53,7 @@ To rename or delete prompts, choose **Edit prompts…** at the end of the **Prom
 Finished runs move to **To review**. The **Changes** tab shows the agent's summary, the last test command with its output, and the diff. Then:
 
 - **Keep branch** commits the work on its branch in your repository;
-- **Open pull request** pushes the branch and opens a pull request (needs the [GitHub CLI](https://cli.github.com/) signed in with `gh auth login`);
+- **Open pull request** pushes the branch and opens a pull request (needs the [GitHub CLI](https://cli.github.com/) signed in with `gh auth login`, or, for an identity with a GitHub account, signed in from [Settings › Identities](/settings/ai#git-and-github)). The run notes which account opened it;
 - type what to change and **Send** it back through the queue;
 - **Discard**, pressed twice, removes the branch.
 

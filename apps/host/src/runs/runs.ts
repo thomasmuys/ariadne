@@ -37,6 +37,12 @@ import { Sessions } from './session/session.ts';
 import type { Runs } from './tracker.ts';
 import { IdentityStore } from '../identities/store.ts';
 import {
+  gitAsEnv,
+  gitAsOf,
+  gitHubFolder,
+  readGitAs,
+} from '../identities/git-as.ts';
+import {
   connectionEnv,
   type ConnectionFinder,
   type Env,
@@ -80,6 +86,7 @@ export class AgentRuns {
   readonly #claude: ClaudeHarness;
   readonly #connections: ConnectionFinder;
   readonly #identities: IdentityStore;
+  readonly #dataFolder: string | undefined;
   /** Each harness's models: a list on its way, or kept once it came. */
   readonly #models = new Map<RunHarness, Promise<RunModel[]>>();
   #closed = false;
@@ -99,6 +106,7 @@ export class AgentRuns {
     worktrees,
     connections = { find: () => undefined },
     identities = new IdentityStore({ db, connections }),
+    dataFolder,
   }: {
     db: WorkspaceDb;
     projects: ProjectStore;
@@ -122,7 +130,10 @@ export class AgentRuns {
     connections?: ConnectionFinder;
     /** Who each project works as, which picks a run's connection. */
     identities?: IdentityStore;
+    /** Ariadne's data folder, where each identity's `gh` folder is. */
+    dataFolder?: string | undefined;
   }) {
+    this.#dataFolder = dataFolder;
     this.#connections = connections;
     this.#identities = identities;
     this.#projects = projects;
@@ -153,7 +164,7 @@ export class AgentRuns {
       now,
       closed: () => this.#closed,
       onEnd: () => this.#queue.pump(),
-      envOf: (row) => this.#envOf(row.connection),
+      envOf: (row) => this.#envOf(row),
       namesIdentities: () => this.#identities.setup().identities.length > 1,
     });
     this.#queue = new RunQueue({
@@ -168,6 +179,7 @@ export class AgentRuns {
     });
     this.#review = new RunReview({
       records: this.#records,
+      gitEnvOf: (row) => this.#gitEnvOf(row.gitAs),
       working: (id) => this.#sessions.isLive(id) || this.#queue.isStarting(id),
     });
     this.#sessions.interruptStale();
@@ -429,17 +441,40 @@ export class AgentRuns {
         ? undefined
         : this.#projects.list().find((p) => p.id === row.projectId);
     const identity = this.#identities.resolve(project?.identityId ?? null);
+    const isDefault = identity.id === this.#identities.setup().defaultId;
     const connection = identityConnection(identity, row.harness);
     this.#records.update(id, {
       identityId: identity.id,
       identityName: identity.name,
+      gitAs: JSON.stringify(gitAsOf(identity, isDefault)),
       connection: isAddedConnection(connection) ? connection : null,
     });
   }
 
-  /** What a run on `connection` sets over its agent's environment. */
-  #envOf(connection: string | null): Env | undefined {
-    return connectionEnv(this.#connections, connection);
+  /**
+   * What a run sets over its agent's environment: its connection's sign-in
+   * folder and its identity's Git and GitHub. Undefined once its connection
+   * is removed.
+   */
+  #envOf(row: {
+    connection: string | null;
+    gitAs: string | null;
+  }): Env | undefined {
+    const connection = connectionEnv(this.#connections, row.connection);
+    return connection && { ...this.#gitEnvOf(row.gitAs), ...connection };
+  }
+
+  /** What a run's identity sets over Git and `gh`'s environment. */
+  #gitEnvOf(json: string | null): Env {
+    const as = readGitAs(json);
+    if (!as) return {};
+    return gitAsEnv(as, {
+      inherited: process.env,
+      gitHubFolder:
+        this.#dataFolder === undefined
+          ? undefined
+          : gitHubFolder(this.#dataFolder, as.identityId),
+    });
   }
 
   #refuseIfClosed(): void {

@@ -3,7 +3,8 @@ import {
   connectionHarness,
   type ConnectionFix,
   type ConnectionId,
-  type SignIn,
+  type HostEvent,
+  type SignInProgress,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import { armOnce } from './armed-button.ts';
@@ -45,13 +46,51 @@ export interface SignInOptions {
   onDone: () => void;
 }
 
+/** What a sign-in part signs in, and how it reaches the host. */
+export interface SignInTarget {
+  /** A key for the code field's id. */
+  key: string;
+  /** The tool's name, for what the part says. */
+  name: string;
+  start(): Promise<SignInProgress>;
+  stop(): Promise<unknown>;
+  code(code: string): Promise<unknown>;
+  /** The sign-in a host event carries for this target, if it does. */
+  pick(event: HostEvent): SignInProgress | undefined;
+  /** What the part says while the tool waits on the browser with a page. */
+  waiting?: (signIn: SignInProgress) => string;
+}
+
 /** The part for connection `id`'s row. */
 export function createSignIn(
   api: SignInApi,
   id: ConnectionId,
   options: SignInOptions,
 ): SignInPart {
-  const view = new SignInView(api, id, options);
+  return createSignInFor(
+    api,
+    {
+      key: `connection-${id}`,
+      name: CONNECTION_DEFAULT_NAMES[connectionHarness(id)],
+      start: () => api.call('connections.signIn', { id }),
+      stop: () => api.call('connections.signInStop', { id }),
+      code: (code) => api.call('connections.signInCode', { id, code }),
+      pick: (event) =>
+        event.event === 'connections.signIn' && event.data.id === id
+          ? event.data
+          : undefined,
+    },
+    options,
+  );
+}
+
+/** The part for any sign-in Ariadne runs for the user. */
+export function createSignInFor(
+  api: SignInApi,
+  target: SignInTarget,
+  options: SignInOptions,
+): SignInPart {
+  const view = new SignInView(api, target, options);
   return {
     element: view.element,
     start: (command) => view.start(command),
@@ -62,7 +101,7 @@ export function createSignIn(
 
 class SignInView {
   readonly #api: SignInApi;
-  readonly #id: ConnectionId;
+  readonly #target: SignInTarget;
   readonly #options: SignInOptions;
   readonly #name: string;
   // Focus waits here when the button it was on goes away.
@@ -99,11 +138,11 @@ class SignInView {
   #seen = 0;
   #waiting = false;
 
-  constructor(api: SignInApi, id: ConnectionId, options: SignInOptions) {
+  constructor(api: SignInApi, target: SignInTarget, options: SignInOptions) {
     this.#api = api;
-    this.#id = id;
+    this.#target = target;
     this.#options = options;
-    this.#name = CONNECTION_DEFAULT_NAMES[connectionHarness(id)];
+    this.#name = target.name;
     this.#said.setAttribute('role', 'status');
     this.#copied.setAttribute('role', 'status');
     const copy = el('button', {
@@ -130,7 +169,7 @@ class SignInView {
       'div',
       { className: 'ai-install ai-sign-in', hidden: true },
       this.#said,
-      this.#code.element(id),
+      this.#code.element(target.key),
       this.#actions,
       this.#instead,
       this.#details,
@@ -140,14 +179,12 @@ class SignInView {
       if (this.#url) void api.openExternal(this.#url);
     });
     this.#stop.addEventListener('click', () => {
-      api
-        .call('connections.signInStop', { id })
+      target
+        .stop()
         .catch((error: unknown) => (this.#said.textContent = errorText(error)));
     });
     this.#close.addEventListener('click', () => this.#hide());
-    this.#code.onSend((code) =>
-      api.call('connections.signInCode', { id, code }),
-    );
+    this.#code.onSend((code) => target.code(code));
     this.#stopFollowing = this.#follow();
   }
 
@@ -162,7 +199,7 @@ class SignInView {
     delete this.#said.dataset['state'];
     this.#actions.replaceChildren();
     this.#details.hidden = true;
-    this.#api.call('connections.signIn', { id: this.#id }).then(
+    this.#target.start().then(
       (signIn) => {
         // An event about it may have come first, and is newer.
         if (mine === this.#seen) this.#show(signIn);
@@ -178,13 +215,13 @@ class SignInView {
     this.#setWaiting(false);
   }
 
-  /** Follows this connection's sign-ins, wherever they were started. */
+  /** Follows this target's sign-ins, wherever they were started. */
   #follow(): () => void {
     return this.#api.onHostEvent((event) => {
-      if (event.event !== 'connections.signIn' || event.data.id !== this.#id)
-        return;
+      const signIn = this.#target.pick(event);
+      if (!signIn) return;
       this.#seen += 1;
-      this.#show(event.data);
+      this.#show(signIn);
     });
   }
 
@@ -208,7 +245,7 @@ class SignInView {
     });
   }
 
-  #show(signIn: SignIn): void {
+  #show(signIn: SignInProgress): void {
     const had = this.#hasFocus();
     this.element.hidden = false;
     this.#url = signIn.url;
@@ -220,7 +257,8 @@ class SignInView {
       signIn.state !== 'failed' || !this.#terminal.textContent;
     if (signIn.state === 'waiting') {
       this.#said.textContent = signIn.url
-        ? `Finish signing in to ${this.#name} in your browser. If it did not open, open the page here.`
+        ? (this.#target.waiting?.(signIn) ??
+          `Finish signing in to ${this.#name} in your browser. If it did not open, open the page here.`)
         : `Starting ${this.#name}'s sign-in…`;
       // Kept, not redrawn, so a code being typed stays.
       this.#code.show(signIn.takesCode && Boolean(signIn.url));
@@ -296,7 +334,7 @@ class SignInView {
 
 /** What the part says once a sign-in ended. */
 const ENDED: Record<
-  Exclude<SignIn['state'], 'waiting'>,
+  Exclude<SignInProgress['state'], 'waiting'>,
   (name: string) => string
 > = {
   done: (name) => `Signed in to ${name}.`,
@@ -316,8 +354,8 @@ class CodeForm {
   readonly #said = el('span', { className: 'ai-sub-copied' });
   #form: HTMLFormElement | undefined;
 
-  element(id: ConnectionId): HTMLFormElement {
-    this.#field.id = `connection-${id}-code`;
+  element(key: string): HTMLFormElement {
+    this.#field.id = `${key}-code`;
     this.#said.setAttribute('role', 'status');
     const send = el('button', {
       type: 'submit',

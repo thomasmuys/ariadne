@@ -1,12 +1,11 @@
 import type { CodeLink, CodeLinkSource } from '@ariadne/contracts';
 import {
   commitsMatching,
-  type FoundPullRequest,
   type LoggedCommit,
   originUrl,
-  pullRequestsTitled,
   repositoryOf,
 } from './git.ts';
+import { type FoundPullRequest, pullRequestsTitled } from './github.ts';
 import type { ProjectStore } from './projects.ts';
 import type { TaskStore } from './tasks/store.ts';
 

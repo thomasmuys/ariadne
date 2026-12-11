@@ -9,6 +9,7 @@ import {
   isAddedConnection,
 } from './connection-ids.ts';
 import { FolderPath } from './projects.ts';
+import { MAX_SIGN_IN_CODE_CHARS, SignInProgress } from './sign-in.ts';
 import { RUN_HARNESSES } from './runs.ts';
 import { InstallAction, InstallTool } from './tool-install.ts';
 
@@ -210,34 +211,8 @@ export function signsInHere(id: ConnectionId): boolean {
   return SIGN_IN_HERE.includes(connectionHarness(id));
 }
 
-/** Longest sign-in page address and output a sign-in reports. */
-export const MAX_SIGN_IN_URL_CHARS = 4000;
-export const MAX_SIGN_IN_TEXT_CHARS = 4000;
-/** Longest code the user can paste from the sign-in page. */
-export const MAX_SIGN_IN_CODE_CHARS = 2000;
-
-/**
- * A sign-in Ariadne runs for a connection, with the tool's own command:
- * - `state`: `waiting` while the tool waits for the user to finish in the
- *   browser; `done` once it signed in; `failed` when it ended otherwise;
- *   `stopped` when the user or Ariadne stopped it.
- * - `url`: the sign-in page the tool printed, for when the browser did not
- *   open by itself; null until it prints one.
- * - `text`: the end of what the tool printed, without terminal codes, so
- *   a one-time code or why it failed shows.
- * - `takesCode`: whether the tool takes a code the sign-in page shows
- *   (Claude Code does, when its page can't reach it by itself).
- */
-export const SignIn = z.object({
-  id: ConnectionId,
-  state: z.enum(['waiting', 'done', 'failed', 'stopped']),
-  url: z
-    .url({ protocol: /^https$/ })
-    .max(MAX_SIGN_IN_URL_CHARS)
-    .nullable(),
-  text: z.string().max(MAX_SIGN_IN_TEXT_CHARS),
-  takesCode: z.boolean(),
-});
+/** A sign-in Ariadne runs for a connection (see `SignInProgress`). */
+export const SignIn = SignInProgress.extend({ id: ConnectionId });
 export type SignIn = z.infer<typeof SignIn>;
 
 export const ConnectionMethods = {

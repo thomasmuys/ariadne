@@ -2,12 +2,10 @@ import {
   CONNECTION_DEFAULT_NAMES,
   connectionHarness,
   isAddedConnection,
-  MAX_SIGN_IN_TEXT_CHARS,
-  MAX_SIGN_IN_URL_CHARS,
-  SignIn,
   type ConnectionId,
+  type SignIn,
 } from '@ariadne/contracts';
-import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { RpcError } from '../rpc.ts';
 import { cleanOutput } from '../tool-install/install-run.ts';
 import {
@@ -15,6 +13,7 @@ import {
   type ConnectionFinder,
   type Env,
 } from './sign-in-folder.ts';
+import { SignInRunner } from './sign-in-runner.ts';
 
 /**
  * Signing a connection in and out from Settings, with the tool's own,
@@ -40,19 +39,11 @@ export const SIGN_OUT_ARGS: Record<SignInTool, string[]> = {
   codex: ['logout'],
 };
 
-/** Longest a sign-in may wait for the browser before Ariadne stops it. */
-export const SIGN_IN_TIMEOUT_MS = 10 * 60 * 1000;
 /**
  * Longest a sign-out may take. Under the app's 10 seconds per call, so a
  * slow one answers with why instead of timing out in the window.
  */
 export const SIGN_OUT_TIMEOUT_MS = 8_000;
-/** How long a stopped tool has to end before it is killed. */
-const KILL_GRACE_MS = 3_000;
-/** How long after the tool exits its output may stay open. */
-const EXIT_GRACE_MS = 2_000;
-/** How much of the start of the output is searched for the page address. */
-const MAX_SEARCHED_CHARS = 16_000;
 
 /** How the host finds each tool: the real ones, or stand-ins in tests. */
 export type SignInPrograms = Record<
@@ -79,114 +70,41 @@ interface Started {
   env: Env;
 }
 
-interface Session {
-  child: ChildProcess;
-  signIn: SignIn;
-  /** The start of the output, where the page address is looked for. */
-  searched: string;
-  /** Set once the user or Ariadne stopped it. */
-  stopped: string | undefined;
-}
-
 /** Each connection's running sign-in, at most one per connection. */
 export class SignIns {
   readonly #options: SignInsOptions;
-  readonly #running = new Map<ConnectionId, Session>();
+  readonly #runner: SignInRunner<ConnectionId>;
 
   constructor(options: SignInsOptions) {
     this.#options = options;
+    this.#runner = new SignInRunner({
+      emit: options.emit,
+      timeoutMs: options.timeoutMs,
+    });
   }
 
-  /**
-   * Starts `id`'s sign-in, or answers with the one already running. The
-   * tool's input stays open: Claude Code ends at once when it closes, and
-   * reads a pasted code from it.
-   */
+  /** Starts `id`'s sign-in, or answers with the one already running. */
   async start(id: ConnectionId): Promise<SignIn> {
-    const running = this.#running.get(id);
-    if (running) return running.signIn;
+    const running = this.#runner.current(id);
+    if (running) return running;
     const { tool, path, env } = await this.#program(id);
-    // Another call may have started it while the program was looked for.
-    const raced = this.#running.get(id);
-    if (raced) return raced.signIn;
-    const child = spawn(path, SIGN_IN_ARGS[tool], {
+    return this.#runner.start(id, {
+      name: CONNECTION_DEFAULT_NAMES[tool],
+      path,
+      args: SIGN_IN_ARGS[tool],
       env,
-      stdio: ['pipe', 'pipe', 'pipe'],
-      windowsHide: true,
+      takesCode: tool === 'claude',
     });
-    const session: Session = {
-      child,
-      signIn: {
-        id,
-        state: 'waiting',
-        url: null,
-        text: '',
-        takesCode: tool === 'claude',
-      },
-      searched: '',
-      stopped: undefined,
-    };
-    this.#running.set(id, session);
-    const timer = setTimeout(
-      () =>
-        this.#stop(
-          session,
-          'The sign-in waited more than 10 minutes, so Ariadne stopped it. Sign in again when you are ready.',
-        ),
-      this.#options.timeoutMs ?? SIGN_IN_TIMEOUT_MS,
-    );
-    timer.unref();
-    const take = (chunk: Buffer) => this.#output(session, chunk);
-    child.stdout.on('data', take);
-    child.stderr.on('data', take);
-    // Writing a code to a tool that just ended fails here, not in `code`.
-    child.stdin.on('error', () => undefined);
-    let ended = false;
-    const end = (code: number | null, failure?: string) => {
-      if (ended) return;
-      ended = true;
-      clearTimeout(timer);
-      if (this.#running.get(id) === session) this.#running.delete(id);
-      // A stopped sign-in already said so; a new one may run by now.
-      if (session.stopped !== undefined) return;
-      const { signIn } = session;
-      this.#options.emit({
-        ...signIn,
-        state: code === 0 ? 'done' : 'failed',
-        text: failure
-          ? lastChars(`${signIn.text}\n${failure}`.trim())
-          : signIn.text,
-      });
-    };
-    child.on('error', (error) =>
-      end(
-        null,
-        `${CONNECTION_DEFAULT_NAMES[tool]} could not start: ${error.message}`,
-      ),
-    );
-    child.on('close', (code) => end(code));
-    // Something the tool started can keep its output open after it exits.
-    child.on('exit', (code) => {
-      setTimeout(() => end(code), EXIT_GRACE_MS).unref();
-    });
-    return session.signIn;
   }
 
   /** Passes a code from the sign-in page on to `id`'s running sign-in. */
   code(id: ConnectionId, code: string): void {
-    const session = this.#running.get(id);
-    if (!session?.signIn.takesCode)
-      throw new RpcError(
-        'bad_request',
-        'That sign-in has ended. Sign in again to get a new code.',
-      );
-    session.child.stdin?.write(`${code}\n`);
+    this.#runner.code(id, code);
   }
 
   /** Stops `id`'s running sign-in, if one runs. */
   stop(id: ConnectionId): void {
-    const session = this.#running.get(id);
-    if (session) this.#stop(session, 'Sign-in stopped.');
+    this.#runner.stop(id);
   }
 
   /**
@@ -206,44 +124,7 @@ export class SignIns {
 
   /** Stops every running sign-in: the host is closing. */
   close(): void {
-    for (const session of this.#running.values())
-      this.#stop(session, 'Ariadne stopped the sign-in as it closed.');
-  }
-
-  /**
-   * Stops a sign-in and says so at once, so a new one for the same
-   * connection may start right away without a late word from this one. A
-   * tool that ignores the request is killed after a moment: it may hold
-   * the loopback port the next sign-in needs.
-   */
-  #stop(session: Session, why: string): void {
-    if (session.stopped !== undefined) return;
-    session.stopped = why;
-    const { signIn, child } = session;
-    if (this.#running.get(signIn.id) === session)
-      this.#running.delete(signIn.id);
-    this.#options.emit({
-      ...signIn,
-      state: 'stopped',
-      text: lastChars(`${signIn.text}\n${why}`.trim()),
-    });
-    child.kill();
-    setTimeout(() => {
-      if (child.exitCode === null && child.signalCode === null)
-        child.kill('SIGKILL');
-    }, KILL_GRACE_MS).unref();
-  }
-
-  #output(session: Session, chunk: Buffer): void {
-    const text = cleanOutput(chunk.toString('utf8'));
-    if (!text || session.stopped !== undefined) return;
-    const { signIn } = session;
-    if (signIn.url === null && session.searched.length < MAX_SEARCHED_CHARS) {
-      session.searched = (session.searched + text).slice(0, MAX_SEARCHED_CHARS);
-      signIn.url = signInPage(session.searched);
-    }
-    signIn.text = lastChars(signIn.text + text);
-    this.#options.emit({ ...signIn });
+    this.#runner.close();
   }
 
   /** The tool for `id`, found, with the connection's sign-in folder set. */
@@ -270,25 +151,6 @@ export class SignIns {
       );
     return { tool: harness, path, env: { ...program.env, ...overlay } };
   }
-}
-
-/** The end of `text`, as much as a sign-in reports. */
-function lastChars(text: string): string {
-  return text.slice(-MAX_SIGN_IN_TEXT_CHARS);
-}
-
-/**
- * The first https address in what a tool printed, if it reads as one: the
- * page to open when the browser did not open by itself. Linear: the
- * pattern can't backtrack, and the text searched is capped.
- */
-export function signInPage(text: string): string | null {
-  for (const [found] of text.matchAll(/https:\/\/[^\s"'<>]+/g)) {
-    if (found.length > MAX_SIGN_IN_URL_CHARS) continue;
-    const parsed = SignIn.shape.url.safeParse(found);
-    if (parsed.success && parsed.data !== null) return parsed.data;
-  }
-  return null;
 }
 
 /**

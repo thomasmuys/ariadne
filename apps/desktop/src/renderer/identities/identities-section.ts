@@ -20,6 +20,8 @@ import type {
   SettingsContext,
   SettingsSection,
 } from '../settings/settings-section.ts';
+import type { SignInPart } from '../ai-sign-in.ts';
+import { createGitHubSignIn, gitFields } from './identity-git.ts';
 import {
   changeIdentities,
   identitySetup,
@@ -64,8 +66,18 @@ export const identitiesSection: SettingsSection = {
   label: 'Identities',
   group: 'AI',
   description:
-    'Who Ariadne works as in a project: each identity signs in with its own connection of each tool. Projects pick one in their settings; the default covers the rest, Mail included.',
-  keywords: ['accounts', 'work', 'personal', 'connections', 'profiles'],
+    'Who Ariadne works as in a project: each identity signs in with its own connection of each tool, and its runs commit, push and open pull requests as its Git author and GitHub account. Projects pick one in their settings; the default covers the rest, Mail included.',
+  keywords: [
+    'accounts',
+    'work',
+    'personal',
+    'connections',
+    'profiles',
+    'git',
+    'github',
+    'email',
+    'ssh',
+  ],
   mount: (root, context) => mountIdentities(root, context),
 };
 
@@ -106,11 +118,26 @@ function mountIdentities(root: HTMLElement, context: SettingsContext) {
     await send(() => context.api.call('identities.add', { name: parsed.data }));
     if (!status.textContent) nameInput.value = '';
   }
+  /** Each identity's GitHub sign-in, kept across redraws. */
+  const signIns = new Map<string, SignInPart>();
   const rows: RowContext = {
     api: context.api,
     send,
     fail,
     projects: () => context.api.call('projects.list'),
+    gitHubSignIn: (id) => {
+      let part = signIns.get(id);
+      if (!part) signIns.set(id, (part = createGitHubSignIn(context.api, id)));
+      return part;
+    },
+  };
+  /** Lets go of the sign-ins of identities that were deleted. */
+  const dropSignIns = (setup: IdentitySetup | undefined) => {
+    for (const [id, part] of signIns)
+      if (!setup?.identities.some((identity) => identity.id === id)) {
+        part.dispose();
+        signIns.delete(id);
+      }
   };
   /** Whether the host is there to add to. */
   let connected = true;
@@ -133,6 +160,7 @@ function mountIdentities(root: HTMLElement, context: SettingsContext) {
         row(identity, setup!, rows),
       ),
     );
+    dropSignIns(setup);
     add.disabled =
       !connected || (setup?.identities.length ?? 0) >= MAX_IDENTITIES;
     if (focus)
@@ -196,6 +224,8 @@ interface RowContext {
   fail: (error: unknown) => void;
   /** The projects as they are now, for what Delete says will move. */
   projects: () => Promise<readonly Project[]>;
+  /** Identity `id`'s GitHub sign-in part. */
+  gitHubSignIn: (id: string) => SignInPart;
 }
 
 function row(
@@ -277,6 +307,8 @@ function row(
     { className: 'identity' },
     head,
     el('div', { className: 'identity-connections' }, ...pickers),
+    el('p', { className: 'identity-group', textContent: 'Git and GitHub' }),
+    gitFields(identity, rows, rows.gitHubSignIn(identity.id)),
   );
 }
 
