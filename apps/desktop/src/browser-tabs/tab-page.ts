@@ -7,13 +7,7 @@ import type {
 } from 'electron';
 import { MAX_CLIP_MARKDOWN } from '@ariadne/contracts';
 import { webUrl } from './address.ts';
-import type {
-  BrowserAction,
-  BrowserTab,
-  ClipMode,
-  PageClip,
-} from './browser-state.ts';
-import type { PermissionPrompts } from './permission-prompts.ts';
+import type { BrowserTab, ClipMode, PageClip } from './browser-state.ts';
 import { certificateError } from './certificate-error.ts';
 import { clipScript, parseClipText } from './clip-reader.ts';
 import { printPage } from './tab-print.ts';
@@ -345,6 +339,7 @@ export class TabPage {
       this.#signIns.drop();
       events.update({
         loading: false,
+        audible: false,
         error: `The page stopped (${details.reason})`,
         certificate: undefined,
       });
@@ -398,18 +393,4 @@ export async function clipTab(
   if (!tab || !page) throw new Error('This tab shows no page to clip.');
   const text = await page.clip(mode);
   return { url: tab.url, title: tab.title, ...text };
-}
-
-/** The user's answer on a tab's bar: a permission, or a sign-in. */
-export function answerBar(
-  action: Extract<BrowserAction, { type: 'permission' | 'sign-in' }>,
-  page: TabPage | undefined,
-  prompts: Pick<PermissionPrompts, 'answer'>,
-): void {
-  if (action.type === 'sign-in') {
-    page?.signIn(action.prompt, action.credentials);
-    return;
-  }
-  const { id, prompt, answer, source } = action;
-  prompts.answer(id, prompt, answer, source);
 }

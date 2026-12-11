@@ -76,7 +76,7 @@ main[data-view='browser'] > #empty {
    its letter, which keeps its square. */
 button.browser-tab-sound {
   flex: none;
-  padding: 2px 4px;
+  padding: 2px var(--space-1);
   color: var(--text-2);
 }
 

@@ -153,6 +153,11 @@ export function registerBrowserTools(
     },
   );
 
+  registerMuteTool(server, browser);
+}
+
+/** Lets agents turn a tab's sound off or on, the user's tabs too. */
+function registerMuteTool(server: McpServer, browser: BrowserTabs): void {
   server.registerTool(
     'mute_tab',
     {
@@ -176,9 +181,11 @@ export function registerBrowserTools(
     }) => {
       const answer = await browser.request({ kind: 'mute', id, muted });
       if (answer.kind !== 'tab') return failure(answer);
-      const name = answer.tab.title.trim() || answer.tab.url || 'New tab';
+      // The id is enough: the page's title is the page's own words.
       return text(
-        `${muted ? 'Muted' : 'Turned on the sound of'} “${name}” (id: ${id}).`,
+        muted
+          ? `Muted the tab (id: ${id}).`
+          : `Turned the tab's sound on (id: ${id}).`,
       );
     },
   );

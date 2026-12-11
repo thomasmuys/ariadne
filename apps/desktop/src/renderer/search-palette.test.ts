@@ -240,6 +240,28 @@ describe('search palette', () => {
     expect(t.showView).toHaveBeenCalledWith('browser');
   });
 
+  it('still lists open tabs when the host can’t search, and says a closed one is gone', async () => {
+    const t = setUp();
+    t.call.mockImplementation(async () => {
+      throw new Error('The host is away.');
+    });
+    t.browser.push({
+      version: 2,
+      activeId: 'a',
+      tabs: [openTab('a', { url: 'https://radio.example/', title: 'Radio' })],
+    });
+    await t.type('radio');
+    expect(t.rows()).toEqual(['RadioTabradio.example']);
+    expect(t.shell.showError).toHaveBeenCalled();
+    t.browser.push({ version: 3, activeId: undefined, tabs: [] });
+    t.enter();
+    await vi.runAllTimersAsync();
+    expect(t.browserAction).not.toHaveBeenCalled();
+    expect(t.shell.showError).toHaveBeenLastCalledWith(
+      new Error('That tab was closed.'),
+    );
+  });
+
   it('lists every open tab for tab:, and says when none is open', async () => {
     const t = setUp();
     await t.type('tab:');

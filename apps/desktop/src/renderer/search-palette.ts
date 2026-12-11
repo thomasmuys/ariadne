@@ -102,9 +102,11 @@ export function createSearchPalette(
     search: async (query) => {
       const only = commandQuery(query.words);
       if (only !== undefined) return commandHits(only, commands.list(), mac);
-      const found = withTabHits(
-        await searchHost(api, query, shell.showError),
+      const found = await searchWithTabs(
+        api,
+        query,
         tabHits(openTabs(), query),
+        shell.showError,
       );
       if (hasFilters(query.filters)) return found;
       return withCommandHits(query.words, commands.list(), found, mac);
@@ -136,7 +138,7 @@ export function createSearchPalette(
     most: ({ filters }) => (hasFilters(filters) ? MAX_NARROWED_HITS : MAX_HITS),
     start: () => startHits(shell, options, mac),
     pageIcon: (id) => shell.pagesById.get(id)?.icon ?? '',
-    open: (hit) => openHit(shell, options, hit),
+    open: (hit) => openHit(shell, options, hit, openTabs()),
     onError: shell.showError,
   });
 
@@ -258,7 +260,16 @@ function tabsEmptyText(
  * Shows open tab `id` in the Browser, with the keyboard in its page. The
  * Browser shows first, so main knows where the page goes when it focuses it.
  */
-function showTab(shell: Shell, id: string): void {
+function showTab(
+  shell: Shell,
+  id: string,
+  tabs: BrowserState | undefined,
+): void {
+  // Rows stay as listed while search is open; the tab may have closed since.
+  if (!tabs?.tabs.some((tab) => tab.id === id)) {
+    shell.showError(new Error('That tab was closed.'));
+    return;
+  }
   shell.showView('browser');
   shell.api.browserAction({ type: 'show', id }).catch(shell.showError);
 }
@@ -268,6 +279,7 @@ function openHit(
   shell: Shell,
   options: SearchPaletteOptions,
   hit: PaletteHit,
+  tabs: BrowserState | undefined,
 ): void {
   const { api, commands } = shell;
   const { openMail, openConversation, openRun } = options;
@@ -282,7 +294,7 @@ function openHit(
       openSite(shell, hit);
       return;
     case 'tab':
-      showTab(shell, hit.id);
+      showTab(shell, hit.id, tabs);
       return;
     case 'file':
       if (hit.path)
@@ -307,5 +319,25 @@ function openHit(
           .openPage(hit.id)
           .then(() => shell.current?.editor.commands.focus('end')),
       );
+  }
+}
+
+/**
+ * What the host finds, with the window's open tabs among it. Tabs need no
+ * host: when every host search fails they still show, and the failure is
+ * reported; it fails only when there are no tabs to show either.
+ */
+async function searchWithTabs(
+  api: Shell['api'],
+  query: FilteredQuery,
+  tabs: PaletteHit[],
+  onError: (error: unknown) => void,
+): Promise<PaletteHit[]> {
+  try {
+    return withTabHits(await searchHost(api, query, onError), tabs);
+  } catch (error) {
+    if (tabs.length === 0) throw error;
+    onError(error);
+    return tabs;
   }
 }

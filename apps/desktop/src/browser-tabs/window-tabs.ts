@@ -26,7 +26,8 @@ import { MAX_TABS, TabList } from './tab-list.ts';
 import { LoadWaiters } from './load-waiters.ts';
 import { PageOpens } from './page-opens.ts';
 import { runShortcut, type ShortcutTabs } from './tab-keys.ts';
-import { answerBar, clipTab, TabPage, type TabPageEvents } from './tab-page.ts';
+import { answerBar } from './tab-bars.ts';
+import { clipTab, TabPage, type TabPageEvents } from './tab-page.ts';
 import { TabMenus } from './tab-menus.ts';
 import { TabReturns } from './tab-returns.ts';
 import { sessionOf, TabSession, type SessionStore } from './tab-session.ts';
@@ -36,7 +37,8 @@ import type { SiteZoom } from './zoom.ts';
 
 type TabStep = 'back' | 'forward' | 'reload' | 'stop';
 type TabMute = 'mute' | 'unmute';
-type TabShow = 'select' | 'show' | 'print';
+/** Shows a tab (and focuses its page for `show`), or prints its page. */
+type TabOther = 'select' | 'show' | 'print';
 
 export interface WindowTabsOptions {
   window: BrowserWindow;
@@ -410,7 +412,7 @@ export class WindowTabs {
     if (focus && id === this.#list.activeId) this.#focusOnShow = id;
   }
 
-  #onTab(type: TabStep | TabMute | TabShow, id: string): void {
+  #onTab(type: TabStep | TabMute | TabOther, id: string): void {
     if (type === 'select' || type === 'show') {
       if (this.#list.select(id) && type === 'show') this.#focusShown();
     } else if (type === 'mute' || type === 'unmute') {

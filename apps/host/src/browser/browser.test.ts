@@ -143,11 +143,11 @@ describe('browser tools for agents', () => {
     );
     const muted = await callTool('mute_tab', { id: '1.tab-2' });
     expect(muted).toEqual({
-      text: 'Muted “Radio” (id: 1.tab-2).',
+      text: 'Muted the tab (id: 1.tab-2).',
       isError: false,
     });
     const unmuted = await callTool('mute_tab', { id: '1.tab-3', muted: false });
-    expect(unmuted.text).toBe('Turned on the sound of “Radio” (id: 1.tab-3).');
+    expect(unmuted.text).toBe("Turned the tab's sound on (id: 1.tab-3).");
     expect(requests.slice(1)).toEqual([
       { kind: 'mute', id: '1.tab-2', muted: true },
       { kind: 'mute', id: '1.tab-3', muted: false },
