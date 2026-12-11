@@ -135,11 +135,14 @@ describe.skipIf(process.platform === 'win32')('Codex cloud runs', () => {
     const codex = codexStandIn({ holdTurn: true });
     const { runs } = codexRuns(codex.path);
     const { id } = await runs.start(start());
-    // The stand-in's log is a file: no run event says it changed.
-    await vi.waitFor(() => expect(codex.calls()).toHaveLength(1));
+    // The stand-in's log is a file: no run event says it changed. Each call
+    // starts a Node process, which takes over Vitest's default second on a
+    // busy CI machine.
+    const started = { timeout: 10_000 };
+    await vi.waitFor(() => expect(codex.calls()).toHaveLength(1), started);
 
     await runs.stop(id);
-    await vi.waitFor(() => expect(codex.calls()).toHaveLength(2));
+    await vi.waitFor(() => expect(codex.calls()).toHaveLength(2), started);
     expect(codex.calls()[1]).toMatchObject({ interrupted: true });
     expect(runs.get(id)).toMatchObject({ status: 'stopped', cloudUrl: null });
   });
