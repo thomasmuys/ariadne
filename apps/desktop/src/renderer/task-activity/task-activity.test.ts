@@ -4,9 +4,13 @@ import type {
   TaskActivityEntry,
   TaskActor,
 } from '@ariadne/contracts';
+import { PAGE_CONTENT_FIELD } from '@ariadne/contracts';
+import { fromBase64, toBase64 } from '@ariadne/editor';
 import { describe, expect, it, vi } from 'vitest';
+import * as Y from 'yjs';
+import type { MountEditor } from '../task-descriptions.ts';
 import { activityTime, entryText } from './activity-text.ts';
-import { touches, withLatest } from './entries.ts';
+import { touches, withEntry, withLatest } from './entries.ts';
 import { createTaskActivity } from './task-activity.ts';
 
 const TASK = '00000000-0000-4000-8000-0000000000a1';
@@ -157,6 +161,85 @@ describe('touches', () => {
   });
 });
 
+/** A comment's words, as the editor would send them. */
+function words(text: string): string {
+  const doc = new Y.Doc();
+  const paragraph = new Y.XmlElement('paragraph');
+  paragraph.insert(0, [new Y.XmlText(text)]);
+  doc.getXmlFragment(PAGE_CONTENT_FIELD).insert(0, [paragraph]);
+  return toBase64(Y.encodeStateAsUpdate(doc));
+}
+
+/** What a comment's editor holds, as plain text. */
+const textOf = (doc: Y.Doc) =>
+  doc
+    .getXmlFragment(PAGE_CONTENT_FIELD)
+    .toArray()
+    .map((block) => (block as Y.XmlElement).toArray().join(''))
+    .join('\n');
+
+/** What a comment's words say, as plain text. */
+function said(state: string): string {
+  const doc = new Y.Doc();
+  Y.applyUpdate(doc, fromBase64(state));
+  return textOf(doc);
+}
+
+/** The words of the last call to `method`, as plain text. */
+function sent(call: ReturnType<typeof vi.fn>, method: string): string {
+  const last = call.mock.calls.filter(([name]) => name === method).at(-1) as
+    [string, { state: string }] | undefined;
+  return last ? said(last[1].state) : '';
+}
+
+let comments = 0;
+/** A comment entry, written by `actor`. */
+function commented(text: string, actor: TaskActor = YOU): TaskActivityEntry {
+  comments += 1;
+  return entry({
+    kind: 'commented',
+    actor,
+    changes: [],
+    comment: {
+      id: `00000000-0000-4000-8000-${String(comments).padStart(12, '0')}`,
+      state: words(text),
+      editedAt: null,
+      deletedAt: null,
+    },
+  });
+}
+
+/** Comment writes as the host answers them, made to `log`. */
+function commentWrite(
+  log: TaskActivityEntry[],
+  method: string,
+  params: { taskId?: string; id?: string; state?: string },
+): TaskActivityEntry {
+  if (method === 'tasks.comments.add') {
+    const made = commented('');
+    const added = {
+      ...made,
+      taskId: params.taskId ?? TASK,
+      comment: { ...made.comment!, state: params.state ?? '' },
+    };
+    log.push(added);
+    return added;
+  }
+  const at = log.findIndex((e) => e.comment?.id === params.id);
+  const was = log[at]!;
+  const comment = was.comment!;
+  const changed: Record<string, Partial<typeof comment>> = {
+    'tasks.comments.edit': {
+      state: params.state ?? '',
+      editedAt: NOW.toISOString(),
+    },
+    'tasks.comments.delete': { state: '', deletedAt: NOW.toISOString() },
+    'tasks.comments.restore': { state: params.state ?? '', deletedAt: null },
+  };
+  log[at] = { ...was, comment: { ...comment, ...changed[method] } };
+  return log[at];
+}
+
 /** A host that serves `log` newest first, 2 at a time, and tells listeners. */
 function fakeHost(log: TaskActivityEntry[]) {
   const listeners = new Set<(event: HostEvent) => void>();
@@ -164,10 +247,18 @@ function fakeHost(log: TaskActivityEntry[]) {
   const api = {
     call: vi.fn(
       (
-        _method: string,
-        { taskId, before }: { taskId: string; before?: number },
+        method: string,
+        {
+          taskId,
+          before,
+          ...rest
+        }: { taskId: string; before?: number; id?: string; state?: string },
       ) => {
         if (failing) return Promise.reject(new Error('Host gone'));
+        if (method.startsWith('tasks.comments.'))
+          return Promise.resolve(
+            commentWrite(log, method, { taskId, ...rest }),
+          );
         const older = log
           .filter(
             (e) =>
@@ -202,12 +293,68 @@ function fakeHost(log: TaskActivityEntry[]) {
   };
 }
 
+/**
+ * Editors that show their text, and take typing through their documents;
+ * each one mounted is kept, the newest last.
+ */
+function fakeEditors() {
+  const mounted: { doc: Y.Doc; label: string; editable: boolean }[] = [];
+  const mountEditor: MountEditor = (element, doc, label, role) => {
+    const box = document.createElement('div');
+    box.className = 'fake-editor';
+    box.tabIndex = 0;
+    box.setAttribute('aria-label', label);
+    const editable = role?.comment?.editable ?? true;
+    box.contentEditable = String(editable);
+    const draw = () => (box.textContent = textOf(doc));
+    draw();
+    doc.on('update', draw);
+    element.replaceChildren(box);
+    const record = { doc, label, editable };
+    mounted.push(record);
+    return {
+      destroy: () => {
+        doc.off('update', draw);
+        box.remove();
+        mounted.splice(mounted.indexOf(record), 1);
+      },
+      focus: () => box.focus(),
+      applyAiUpdate: () => {},
+    };
+  };
+  /** Types `text` into editor `label`, in place of what it held. */
+  const type = (label: string, text: string) => {
+    const { doc } = mounted.find((m) => m.label === label)!;
+    const fragment = doc.getXmlFragment(PAGE_CONTENT_FIELD);
+    doc.transact(() => {
+      fragment.delete(0, fragment.length);
+      Y.applyUpdate(doc, fromBase64(words(text)));
+    });
+  };
+  const held = (label: string) =>
+    textOf(mounted.find((m) => m.label === label)!.doc);
+  return { mountEditor, mounted, type, held };
+}
+
 function setup(log: TaskActivityEntry[]) {
   const host = fakeHost(log);
   const opened: string[] = [];
+  const editors = fakeEditors();
+  const notify = vi.fn();
+  const onError = vi.fn();
+  const stored = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => void stored.set(key, value),
+    removeItem: (key: string) => void stored.delete(key),
+  };
   const activity = createTaskActivity({
     api: host.api as never,
+    mountEditor: editors.mountEditor,
     openRun: (id) => opened.push(id),
+    notify,
+    onError,
+    storage,
     now: () => NOW,
   });
   document.body.replaceChildren(activity.element);
@@ -229,7 +376,24 @@ function setup(log: TaskActivityEntry[]) {
     for (let i = 0; i < 3; i += 1)
       await new Promise((resolve) => setTimeout(resolve, 0));
   };
-  return { activity, host, opened, lines, button, status, flush };
+  const bodies = () =>
+    [...activity.element.querySelectorAll('.task-comment-body')]
+      .filter((body) => !(body as HTMLElement).hidden)
+      .map((body) => body.textContent);
+  return {
+    activity,
+    host,
+    opened,
+    lines,
+    button,
+    status,
+    flush,
+    editors,
+    notify,
+    onError,
+    stored,
+    bodies,
+  };
 }
 
 describe('createTaskActivity', () => {
@@ -318,5 +482,191 @@ describe('createTaskActivity', () => {
     ).toBe('Activity of T-2');
     await activity.show(undefined);
     expect(activity.element.hidden).toBe(true);
+  });
+});
+
+describe('withEntry', () => {
+  it('puts a new entry first and an answered one in its place', () => {
+    const [a, b] = [entry(), entry()];
+    const c = entry();
+    expect(withEntry([b, a], c)).toEqual([c, b, a]);
+    const b2 = { ...b, changes: [] };
+    expect(withEntry([b, a], b2)).toEqual([b2, a]);
+  });
+});
+
+describe('comments', () => {
+  const BOX = 'Comment on T-1';
+
+  it('writes a comment, which shows first, and empties the box', async () => {
+    const t = setup([entry()]);
+    await t.activity.show(TASK, 'T-1');
+    const send = t.button('Comment')!;
+    expect(send.disabled).toBe(true);
+    t.editors.type(BOX, 'Looks good to me');
+    expect(send.disabled).toBe(false);
+    send.click();
+    await t.flush();
+    expect(sent(t.host.api.call, 'tasks.comments.add')).toBe(
+      'Looks good to me',
+    );
+    expect(t.lines()[0]).toBe('You commented');
+    expect(t.bodies()).toEqual(['Looks good to me']);
+    expect(t.editors.held(BOX)).toBe('');
+    expect(t.stored.size).toBe(0);
+  });
+
+  it('sends on Ctrl+Enter, and keeps the words when the host is away', async () => {
+    const t = setup([]);
+    await t.activity.show(TASK, 'T-1');
+    t.editors.type(BOX, 'Ship it');
+    t.host.fail(true);
+    const box = t.activity.element.querySelector('.task-comment-editor')!;
+    box.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        ctrlKey: true,
+        metaKey: true,
+        bubbles: true,
+      }),
+    );
+    await t.flush();
+    expect(t.onError).toHaveBeenCalled();
+    expect(t.editors.held(BOX)).toBe('Ship it');
+    expect(t.button('Comment')?.disabled).toBe(false);
+  });
+
+  it('keeps an unsent comment per task, across switching tasks', async () => {
+    const t = setup([]);
+    await t.activity.show(TASK, 'T-1');
+    t.editors.type(BOX, 'Half a thought');
+    await t.activity.show(OTHER, 'T-2');
+    expect(t.editors.held('Comment on T-2')).toBe('');
+    await t.activity.show(TASK, 'T-1');
+    expect(t.editors.held(BOX)).toBe('Half a thought');
+  });
+
+  it('shows comments read-only, with Edit and Delete on the user’s own only', async () => {
+    const t = setup([
+      commented('From an agent', { kind: 'agent', name: 'Codex', runId: RUN }),
+      commented('Mine'),
+    ]);
+    await t.activity.show(TASK, 'T-1');
+    expect(t.lines()).toEqual(['You commented', 'Codex commented']);
+    expect(t.bodies()).toEqual(['Mine', 'From an agent']);
+    const readOnly = t.editors.mounted.filter((m) => !m.editable);
+    expect(readOnly.map((m) => m.label)).toEqual([
+      'Comment by You',
+      'Comment by Codex',
+    ]);
+    const visible = (name: string) =>
+      [...t.activity.element.querySelectorAll('button')].filter(
+        (b) => b.textContent === name && !b.hidden,
+      ).length;
+    expect(visible('Edit')).toBe(1);
+    expect(visible('Delete')).toBe(1);
+  });
+
+  it('edits a comment in place, and Esc puts it back as it was', async () => {
+    const t = setup([commented('Frist')]);
+    await t.activity.show(TASK, 'T-1');
+    t.button('Edit')!.click();
+    expect(t.bodies()).toEqual([]);
+    t.editors.type('Edit your comment', 'Oops');
+    t.activity.element
+      .querySelector('.task-comment .task-comment-form')!
+      .dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      );
+    expect(t.bodies()).toEqual(['Frist']);
+    expect(document.activeElement?.textContent).not.toBe('Save');
+
+    t.button('Edit')!.click();
+    t.editors.type('Edit your comment', 'First');
+    t.button('Save')!.click();
+    await t.flush();
+    expect(sent(t.host.api.call, 'tasks.comments.edit')).toBe('First');
+    expect(t.bodies()).toEqual(['First']);
+    expect(t.lines()[0]).toBe('You commented · edited');
+  });
+
+  it('keeps Esc in the comment: a menu closes, then the edit, never the task', async () => {
+    const t = setup([commented('Frist')]);
+    await t.activity.show(TASK, 'T-1');
+    const outside = vi.fn();
+    t.activity.element.addEventListener('keydown', outside);
+    t.button('Edit')!.click();
+    const editing = t.activity.element.querySelector<HTMLElement>(
+      '.task-comment .task-comment-form .fake-editor',
+    )!;
+    const menu = document.body.appendChild(document.createElement('div'));
+    menu.className = 'suggest-menu';
+    const esc = () => {
+      const event = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      });
+      // The editor's own keymap marks every Esc as handled.
+      event.preventDefault();
+      editing.dispatchEvent(event);
+    };
+    esc();
+    expect(t.bodies()).toEqual([]);
+    menu.remove();
+    esc();
+    expect(t.bodies()).toEqual(['Frist']);
+    expect(outside).not.toHaveBeenCalled();
+  });
+
+  it('keeps an edit under way while other changes arrive', async () => {
+    const log = [commented('Draft')];
+    const t = setup(log);
+    await t.activity.show(TASK, 'T-1');
+    t.button('Edit')!.click();
+    const form = t.activity.element.querySelector('.task-comment-form')!;
+    const editing = form.querySelector<HTMLElement>('.fake-editor')!;
+    editing.focus();
+    t.editors.type('Edit your comment', 'Draft, better');
+    log.push(entry({ changes: [{ field: 'kind', from: 'task', to: 'epic' }] }));
+    t.host.changed();
+    await t.flush();
+    expect(t.lines()[0]).toBe('You made it an epic');
+    expect(form.isConnected).toBe(true);
+    expect(document.activeElement).toBe(editing);
+    expect(t.editors.held('Edit your comment')).toBe('Draft, better');
+  });
+
+  it('saves an edit left open when the task closes', async () => {
+    const t = setup([commented('Before')]);
+    await t.activity.show(TASK, 'T-1');
+    t.button('Edit')!.click();
+    t.editors.type('Edit your comment', 'After');
+    await t.activity.show(undefined);
+    expect(sent(t.host.api.call, 'tasks.comments.edit')).toBe('After');
+  });
+
+  it('deletes a comment, says so in the feed, and undoes it', async () => {
+    const t = setup([commented('Wrong task')]);
+    await t.activity.show(TASK, 'T-1');
+    t.button('Delete')!.focus();
+    t.button('Delete')!.click();
+    await t.flush();
+    expect(t.lines()[0]).toBe('You wrote a comment, since deleted');
+    expect(t.bodies()).toEqual([]);
+    expect(t.button('Edit')).toBeUndefined();
+    // Focus never falls to the page.
+    expect(document.activeElement).toBe(t.activity.element.querySelector('ol'));
+    expect(t.notify).toHaveBeenCalledWith('Comment deleted.', {
+      label: 'Undo',
+      name: 'Undo: comment deleted',
+      run: expect.any(Function),
+    });
+    const [[, undo]] = t.notify.mock.calls as [[string, { run(): void }]];
+    undo.run();
+    await t.flush();
+    expect(sent(t.host.api.call, 'tasks.comments.restore')).toBe('Wrong task');
+    expect(t.lines()[0]).toBe('You commented');
+    expect(t.bodies()).toEqual(['Wrong task']);
   });
 });

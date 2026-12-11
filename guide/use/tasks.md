@@ -104,6 +104,16 @@ One action makes one entry, however many fields it changed: a change to several 
 
 Agents and the assistant can read a task's activity too, with the `read_task_activity` tool. Tasks keep their activity from this version on; older changes aren't listed.
 
+### Comments
+
+![A comment being written under Activity, above your earlier comment and an agent's](/shots/task-comments.png)
+
+To discuss a task, write in the box under **Activity** and press **Comment**, or Ctrl+Enter. A comment takes the same formatting as a page: bold, lists, links, `[[` to link a page and `/task` or a key like `T-12` to mention a task. Press Ctrl+Alt+M anywhere in an open task to jump to the box, or run **Comment on the task** from Ctrl+K. Shift+Enter starts a new line. What you leave in the box stays there, even if you open another task or quit, until you send it.
+
+Comments show in the activity with everything else, newest first. Your own have **Edit** and **Delete**: **Edit** opens the comment in place, **Save** (or Ctrl+Enter) keeps the change and Esc leaves it as it was; an edited comment says **edited**. **Delete** takes its words away and leaves a line saying you wrote a comment that was deleted; **Undo** in the notice brings it back.
+
+Agents and the assistant can comment too, with the `add_task_comment` tool; their comments show their name, and they can change or delete only their own. The assistant's comment shows under its reply with an **Undo**. Search, in Ctrl+K and for agents, finds a task by the words in its comments.
+
 ## Agent runs on a task
 
 Under **Agent runs** in an open task, **Start run…** starts an agent with the task's title and description as its prompt. See [Agent runs](/use/agent-runs).

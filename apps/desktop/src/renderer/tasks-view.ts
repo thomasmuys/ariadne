@@ -6,7 +6,6 @@ import {
   type Task,
   type TaskStatus,
 } from '@ariadne/contracts';
-import type * as Y from 'yjs';
 import type { AriadneBridge } from '../ipc.ts';
 import { createLabelPicker } from './label-picker.ts';
 import type { StarButton } from './shortcuts.ts';
@@ -14,8 +13,8 @@ import { createFieldsDialog } from './custom-fields/fields-dialog.ts';
 import { createSprintsDialog } from './sprints/sprints-dialog.ts';
 import { createSubtasksConfirm } from './subtasks-confirm.ts';
 import { createTaskControls } from './task-controls.ts';
-import type { MountedEditor } from './task-descriptions.ts';
-import { createTaskDetail } from './task-detail.ts';
+import type { MountEditor } from './task-descriptions.ts';
+import { createTaskDetail, type TaskFocus } from './task-detail.ts';
 import { createSavedViews } from './saved-views/saved-views.ts';
 import { createViewTabs } from './saved-views/view-tabs.ts';
 import { storedFilters } from './task-fields.ts';
@@ -48,8 +47,8 @@ export interface TasksViewOptions {
   root: HTMLElement;
   api: Pick<AriadneBridge, 'call' | 'onHostEvent' | 'openWebLink'>;
   onError: (error: unknown) => void;
-  /** Shows a task's description in an editor inside `element`. */
-  mountEditor(element: HTMLElement, doc: Y.Doc, label: string): MountedEditor;
+  /** Shows a task's description, or a comment on it, in an editor. */
+  mountEditor: MountEditor;
   /**
    * Remembers the layout, the filters, the table's columns and the saved view
    * each project shows. Defaults to `localStorage`.
@@ -80,9 +79,11 @@ export interface TasksViewOptions {
 export interface TasksView {
   /**
    * Loads the tasks and shows task `taskId` if given (its title focused for
-   * `focus: 'title'`, as for a new task), else the list.
+   * `title`, as for a new task, its comment box for `comment`), else the list.
    */
-  show(taskId?: string, focus?: 'title'): Promise<void>;
+  show(taskId?: string, focus?: TaskFocus): Promise<void>;
+  /** The task open in the view, if any. */
+  readonly openId: string | undefined;
   /** Hides the view and closes the open task, saving its description. */
   hide(): void;
   readonly visible: boolean;
@@ -242,6 +243,7 @@ export function createTasksView({
     controls,
     picker,
     mountEditor,
+    notify: trash?.notify,
     starButton,
     onTaskShown,
     openPage,
@@ -565,6 +567,9 @@ export function createTasksView({
     },
     get visible() {
       return !root.hidden;
+    },
+    get openId() {
+      return root.hidden ? undefined : context.openId;
     },
     async refresh() {
       await Promise.all([refresh(), loadViews()]);

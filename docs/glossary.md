@@ -45,7 +45,9 @@ records who made its changes: the user, the AI or an agent.
 _Avoid_: Snapshot, revision
 
 **Comment**: A note on a passage of a page. A **comment thread** is the first
-comment and its replies; resolving a thread hides it from the page.
+comment and its replies; resolving a thread hides it from the page. A
+**task comment** is a note on a whole task, shown in its **Activity** with
+everything that happened to it; only its author may edit or delete it.
 _Avoid_: Annotation, remark
 
 **Trash**: Where a deleted page goes, with the pages inside it, for 30 days.

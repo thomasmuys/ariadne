@@ -3,13 +3,24 @@ import type { AriadneBridge } from '../../ipc.ts';
 import { button, el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
 import { latestAnswer } from '../latest-answer.ts';
-import { activityTime, entryText } from './activity-text.ts';
-import { touches, withLatest } from './entries.ts';
+import type { ShowNotice } from '../notice.ts';
+import type { MountEditor } from '../task-descriptions.ts';
+import { entryText } from './activity-text.ts';
+import { activityLine } from './activity-line.ts';
+import { createTaskComments, type TaskComments } from './comments.ts';
+import { touches, withEntry, withLatest } from './entries.ts';
 
 export interface TaskActivityOptions {
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
+  /** Shows a comment, or the box to write one, in an editor. */
+  mountEditor: MountEditor;
   /** Opens the run an agent's change came from. */
   openRun(id: string): void;
+  /** Says a comment was deleted, with its Undo. */
+  notify?: ShowNotice | undefined;
+  onError(error: unknown): void;
+  /** Keeps unsent comments; `localStorage` by default. */
+  storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
   /** The tasks linked to task `id` by blocking links, as the view knows them. */
   related?: (id: string) => string[];
   now?: () => Date;
@@ -24,36 +35,19 @@ export interface TaskActivity {
   show(taskId: string | undefined, key?: string): Promise<void>;
   /** Loads the latest entries again, after a reconnect. */
   refresh(): Promise<void>;
+  /** Puts the cursor in the box to comment on the task. */
+  startComment(): void;
 }
 
 /** One entry: who, what, when, and the changes as a list when there are many. */
 function entryItem(
   entry: TaskActivityEntry,
-  { openRun, now }: { openRun(id: string): void; now: Date },
+  context: { openRun(id: string): void; now: Date },
 ): HTMLLIElement {
-  const text = entryText(entry, now);
+  const text = entryText(entry, context.now);
   const item = el('li', { className: 'task-activity-entry' });
   item.dataset.kind = entry.kind;
-  const line = el('p', { className: 'task-activity-line' });
-  const actor = text.runId
-    ? button(text.actor, () => openRun(text.runId ?? ''), {
-        className: 'task-activity-actor link-button',
-        title: 'Open the run',
-      })
-    : el('strong', {
-        className: 'task-activity-actor',
-        textContent: text.actor,
-      });
-  if (text.runId) actor.dataset.focusKey = `activity:run:${entry.id}`;
-  const at = new Date(entry.at);
-  const time = el('time', {
-    className: 'task-activity-time',
-    dateTime: entry.at,
-    textContent: activityTime(entry.at, now),
-    title: at.toLocaleString(),
-  });
-  line.append(actor, ` ${text.summary}`, time);
-  item.append(line);
+  item.append(activityLine(entry, text, context));
   if (text.details.length > 0)
     item.append(
       el(
@@ -65,8 +59,24 @@ function entryItem(
   return item;
 }
 
+/**
+ * Puts `items` in `list` in order, moving none that are already in place,
+ * so a comment being edited keeps its focus and selection as others come.
+ */
+function placeItems(list: HTMLElement, items: readonly HTMLElement[]): void {
+  const keep = new Set<Element>(items);
+  for (const child of [...list.children]) if (!keep.has(child)) child.remove();
+  items.forEach((item, at) => {
+    const there = list.children[at];
+    if (there !== item) list.insertBefore(item, there ?? null);
+  });
+}
+
 /** The section's elements, empty and hidden until a task shows. */
-function sectionParts(press: { retry(): void; older(): void }) {
+function sectionParts(
+  composer: HTMLElement,
+  press: { retry(): void; older(): void },
+) {
   const element = el('section', { className: 'task-activity' });
   element.hidden = true;
   const heading = el('h2', { textContent: 'Activity' });
@@ -81,15 +91,15 @@ function sectionParts(press: { retry(): void; older(): void }) {
   });
   older.dataset.focusKey = 'activity:older';
   older.hidden = true;
-  element.append(heading, list, status, retry, older);
+  element.append(heading, composer, list, status, retry, older);
   return { element, list, status, retry, older };
 }
 
 type Parts = ReturnType<typeof sectionParts>;
 
-/** What the section shows. */
-interface ActivityState {
-  entries: readonly TaskActivityEntry[];
+/** What the section shows of the open task. */
+interface Shown {
+  entries: TaskActivityEntry[];
   /** Whether older entries remain to load. */
   more: boolean;
   /** The latest entries could not be loaded. */
@@ -98,8 +108,30 @@ interface ActivityState {
   olderFailed: boolean;
   loaded: boolean;
   loadingOlder: boolean;
+}
+
+const nothingShown = (): Shown => ({
+  entries: [],
+  more: false,
+  failed: false,
+  olderFailed: false,
+  loaded: false,
+  loadingOlder: false,
+});
+
+/** What the section draws. */
+interface ActivityState extends Shown {
   openRun(id: string): void;
+  comments: TaskComments;
   now: Date;
+}
+
+/** Calls `seen` whenever `element` scrolls into view. */
+function whenSeen(element: HTMLElement, seen: () => void): void {
+  if (typeof IntersectionObserver === 'undefined') return;
+  new IntersectionObserver((changes) => {
+    if (changes.some((change) => change.isIntersecting)) seen();
+  }).observe(element);
 }
 
 /** Draws the entries and the line under them, keeping focus where it was. */
@@ -111,7 +143,15 @@ function drawActivity(
   const active = document.activeElement as HTMLElement | null;
   const focused = active?.dataset.focusKey;
   const { entries, failed } = state;
-  list.replaceChildren(...entries.map((entry) => entryItem(entry, state)));
+  placeItems(
+    list,
+    entries.map((entry) =>
+      entry.comment
+        ? state.comments.item(entry, state.now)
+        : entryItem(entry, state),
+    ),
+  );
+  state.comments.keep(entries);
   list.hidden = entries.length === 0;
   retry.hidden = !failed;
   older.hidden = !state.more || failed;
@@ -146,63 +186,57 @@ function statusText(state: {
 
 /**
  * A task's activity, newest first: what changed, who changed it (the user,
- * the assistant or an agent run, which links to the run) and when. Loads
- * the latest entries, then older ones as the list scrolls into view or on
- * Show older, and follows the task's changes from every window and agent.
+ * the assistant or an agent run, which links to the run) and when, and the
+ * comments on it, with a box to write one. Loads the latest entries, then
+ * older ones as the list scrolls into view or on Show older, and follows
+ * the task's changes from every window and agent.
  */
 export function createTaskActivity({
   api,
   openRun,
   related = () => [],
   now = () => new Date(),
+  ...options
 }: TaskActivityOptions): TaskActivity {
-  const parts = sectionParts({
+  const comments = createTaskComments({
+    ...options,
+    api,
+    openRun,
+    apply: (entry) => {
+      if (entry.taskId !== taskId) return;
+      shown.entries = withEntry(shown.entries, entry);
+      draw();
+      // Loads on their way may have left before the change.
+      void load('latest');
+    },
+  });
+  const parts = sectionParts(comments.composer, {
     retry: () => void load('latest'),
     older: () => void load('older'),
   });
   const { element, list, older } = parts;
 
   let taskId: string | undefined;
-  let entries: TaskActivityEntry[] = [];
-  let more = false;
-  let failed = false;
-  let olderFailed = false;
-  let loaded = false;
+  let shown = nothingShown();
   /** Loads of the latest entries; a change of task drops them. */
   const latest = latestAnswer();
   /** Loads of older entries; a change of task drops them. */
   const olderLoads = latestAnswer();
-  let loadingOlder = false;
 
   // Loads older entries as Show older scrolls into view.
-  const observer =
-    typeof IntersectionObserver === 'undefined'
-      ? undefined
-      : new IntersectionObserver((seen) => {
-          if (seen.some((entry) => entry.isIntersecting)) void load('older');
-        });
-  observer?.observe(older);
+  whenSeen(older, () => void load('older'));
 
   const draw = () =>
-    drawActivity(parts, {
-      entries,
-      more,
-      failed,
-      olderFailed,
-      loaded,
-      loadingOlder,
-      openRun,
-      now: now(),
-    });
+    drawActivity(parts, { ...shown, openRun, comments, now: now() });
 
   async function load(which: 'latest' | 'older'): Promise<void> {
     const id = taskId;
     if (!id) return;
     if (which === 'older') {
-      const last = entries.at(-1);
-      if (!more || !last || loadingOlder) return;
+      const last = shown.entries.at(-1);
+      if (!shown.more || !last || shown.loadingOlder) return;
       const asked = olderLoads.ask();
-      loadingOlder = true;
+      shown.loadingOlder = true;
       older.setAttribute('aria-busy', 'true');
       draw();
       try {
@@ -211,19 +245,19 @@ export function createTaskActivity({
           before: last.id,
         });
         if (asked.stale()) return;
-        entries = [...entries, ...page.entries];
-        more = page.more;
-        olderFailed = false;
+        shown.entries = [...shown.entries, ...page.entries];
+        shown.more = page.more;
+        shown.olderFailed = false;
       } catch (error) {
         if (asked.stale()) return;
-        olderFailed = true;
+        shown.olderFailed = true;
         console.warn(
           '[activity] could not load older entries',
           errorText(error),
         );
       } finally {
         if (!asked.stale()) {
-          loadingOlder = false;
+          shown.loadingOlder = false;
           older.removeAttribute('aria-busy');
           draw();
         }
@@ -235,14 +269,11 @@ export function createTaskActivity({
       const page = await api.call('tasks.activity', { taskId: id });
       if (asked.stale()) return;
       // Older entries already shown stay; the latest ones replace theirs.
-      const merged = withLatest({ entries, more }, page);
-      entries = merged.entries;
-      more = merged.more;
-      failed = false;
-      loaded = true;
+      const merged = withLatest(shown, page);
+      shown = { ...shown, ...merged, failed: false, loaded: true };
     } catch (error) {
       if (asked.stale()) return;
-      failed = true;
+      shown.failed = true;
       console.warn('[activity] could not load', errorText(error));
     }
     draw();
@@ -265,18 +296,15 @@ export function createTaskActivity({
       latest.drop();
       olderLoads.drop();
       taskId = id;
-      entries = [];
-      more = false;
-      failed = false;
-      olderFailed = false;
-      loaded = false;
-      loadingOlder = false;
+      shown = nothingShown();
       older.removeAttribute('aria-busy');
       element.hidden = id === undefined;
       list.setAttribute('aria-label', key ? `Activity of ${key}` : 'Activity');
+      comments.show(id, key);
       draw();
       if (id) await load('latest');
     },
     refresh: () => load('latest'),
+    startComment: () => comments.start(),
   };
 }

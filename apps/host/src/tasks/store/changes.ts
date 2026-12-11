@@ -12,13 +12,15 @@ import {
   taskLabels,
   tasks,
 } from '../../db/schema.ts';
+import { taskComments } from '../../db/task-activity-schema.ts';
 import { taskTrash } from '../../db/task-trash-schema.ts';
 import { ListChanges } from '../../list-changes.ts';
 import { loadTasks } from './load.ts';
 
 /**
  * Notes which tasks each change touched: a task's row, labels, custom field
- * values and blockers are all part of the `Task` clients hold. Labels,
+ * values and blockers are all part of the `Task` clients hold, and its
+ * comments tell views showing its activity to load it again. Labels,
  * sprints and custom fields are lists of their own, so a change to them
  * sends no rows and clients load everything again.
  */
@@ -36,6 +38,11 @@ export function taskListChanges(db: WorkspaceDb): ListChanges<Task> {
         column: taskFieldValues.taskId.name,
       },
       { table: getTableName(taskBlocks), column: taskBlocks.blockedId.name },
+      // A comment changes no field, but its task's activity shows it.
+      {
+        table: getTableName(taskComments),
+        column: taskComments.taskId.name,
+      },
     ],
     marks: [
       { table: getTableName(taskLabels), mark: 'whole' },

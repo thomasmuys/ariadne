@@ -22,12 +22,13 @@ import { createFormatBar } from './format-bar/format-bar.ts';
 import { lastAiChoice } from './project-ai.ts';
 import { createPageFind } from './page-find/page-find.ts';
 import { $, commandKey, isMac, type Shell } from './shell.ts';
-import type { MountedEditor } from './task-descriptions.ts';
+import type { EditorRole, MountedEditor } from './task-descriptions.ts';
 import { createTaskMenu, type TaskChoice } from './task-menu.ts';
 import { createTasksBlocks } from './tasks-block/tasks-blocks.ts';
 import { followList, withRows } from './list-changes.ts';
 import { boardOrder } from './task-moves.ts';
 import { createPicker } from './picker/picker.ts';
+import { isCommentKey } from './comment-key.ts';
 import { latestAnswer, type Asked } from './latest-answer.ts';
 
 export interface TaskChipsOptions {
@@ -75,7 +76,8 @@ export interface TaskChips {
     element: HTMLElement,
     doc: Y.Doc,
     label: string,
-    options: Omit<PageEditorOptions, 'element' | 'doc' | 'label'>,
+    options: Omit<PageEditorOptions, 'element' | 'doc' | 'label'> &
+      Pick<EditorRole, 'comment'>,
   ): MountedEditor;
   readonly descriptionEditor: Editor | undefined;
   /**
@@ -128,6 +130,8 @@ export function createTaskChips(
   let tasksByKey = new Map<string, Task>();
   /** The open task description's editor, whose chips also need redrawing. */
   let descriptionEditor: Editor | undefined;
+  /** The editors of the open task's comments, whose chips do too. */
+  const commentEditors = new Set<Editor>();
   /** Only the newest list is shown; one taken from elsewhere drops it. */
   const taskLists = latestAnswer();
   /** A task being made from a selection or `/task`; one at a time. */
@@ -163,6 +167,7 @@ export function createTaskChips(
     }
     if (shell.current) refreshTaskMentions(shell.current.editor);
     if (descriptionEditor) refreshTaskMentions(descriptionEditor);
+    for (const editor of commentEditors) refreshTaskMentions(editor);
     blocks.refresh();
     shell.renderDaily();
     shell.renderHome();
@@ -362,18 +367,7 @@ export function createTaskChips(
         event.preventDefault();
         event.stopPropagation();
         run(makeTaskFromSelection());
-      } else if (
-        mod &&
-        event.altKey &&
-        !event.shiftKey &&
-        // AltGr is Ctrl+Alt on Windows: leave it to type with.
-        !event.getModifierState('AltGraph') &&
-        (event.key.toLowerCase() === 'm' ||
-          // Option changes the key on a Mac.
-          (isMac() && event.code === 'KeyM')) &&
-        current &&
-        shell.connected
-      ) {
+      } else if (isCommentKey(event) && current && shell.connected) {
         event.preventDefault();
         event.stopPropagation();
         hideFormatBar();
@@ -392,7 +386,7 @@ export function createTaskChips(
     takeTask: (task) =>
       takeTick(shell.taskList.map((t) => (t.id === task.id ? task : t))),
     tasksChanged: (change) => taskChanges.add(change),
-    mountDescription(element, doc, label, options) {
+    mountDescription(element, doc, label, { comment, ...options }) {
       const editor = createPageEditor({
         element,
         doc,
@@ -401,12 +395,18 @@ export function createTaskChips(
         createPicker,
         label: () => label,
       });
-      formatBar.watch(editor);
-      pageFind.watch(editor);
-      descriptionEditor = editor;
+      if (comment) {
+        editor.setEditable(comment.editable);
+        commentEditors.add(editor);
+      } else {
+        pageFind.watch(editor);
+        descriptionEditor = editor;
+      }
+      if (editor.isEditable) formatBar.watch(editor);
       return {
         destroy: () => {
           if (descriptionEditor === editor) descriptionEditor = undefined;
+          commentEditors.delete(editor);
           editor.destroy();
           element.replaceChildren();
         },

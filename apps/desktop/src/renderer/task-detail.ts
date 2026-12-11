@@ -6,7 +6,6 @@ import {
   type Task,
   type TaskStatus,
 } from '@ariadne/contracts';
-import type * as Y from 'yjs';
 import type { LabelPicker } from './label-picker.ts';
 import { openLinksOnClick } from './link-clicks.ts';
 import { createRunLinks } from './runs/run-links.ts';
@@ -17,7 +16,7 @@ import { createTaskCodeLinks } from './task-code-links.ts';
 import type { StarButton } from './shortcuts.ts';
 import {
   createTaskDescriptions,
-  type MountedEditor,
+  type MountEditor,
   type TaskDescriptions,
 } from './task-descriptions.ts';
 import { statusPicker, type TaskControls } from './task-controls.ts';
@@ -30,14 +29,17 @@ import { createTaskTime } from './time/task-time.ts';
 import { createTaskActivity } from './task-activity/task-activity.ts';
 import { el } from './dom.ts';
 import { latestAnswer } from './latest-answer.ts';
+import type { ShowNotice } from './notice.ts';
+import { isCommentKey } from './comment-key.ts';
 
 export interface TaskDetailOptions {
   context: TasksContext;
   controls: TaskControls;
   picker: LabelPicker;
-  /** Shows a task's description in an editor inside `element`. */
-  /** Shows a description in `element`, named `label` for screen readers. */
-  mountEditor(element: HTMLElement, doc: Y.Doc, label: string): MountedEditor;
+  /** Shows a description, or a comment in its activity, in an editor. */
+  mountEditor: MountEditor;
+  /** Says a comment was deleted, with its Undo. */
+  notify?: ShowNotice | undefined;
   /** Stars the open task; shown next to its title. */
   starButton?: StarButton | undefined;
   /** Called with the task shown, or undefined when it closes. */
@@ -54,14 +56,18 @@ export interface TaskDetailOptions {
   focusList(was: string | undefined): void;
 }
 
+/** Where focus goes in a task that opens, other than its description. */
+export type TaskFocus = 'title' | 'comment';
+
 export interface TaskDetail {
   readonly element: HTMLElement;
   readonly descriptions: TaskDescriptions;
   /**
    * Shows a task's title, status and description in place of the list, with
-   * the description focused, or the title for `title` (a new task).
+   * the description focused, the title for `title` (a new task) or the box
+   * to comment for `comment`.
    */
-  open(id: string, focus?: 'title'): Promise<void>;
+  open(id: string, focus?: TaskFocus): Promise<void>;
   /** Back to the list. The description is saved on its way out. */
   close(): void;
   /** Draws the open task's key, title and status. */
@@ -139,6 +145,7 @@ export function createTaskDetail({
   controls,
   picker,
   mountEditor,
+  notify,
   starButton,
   onTaskShown,
   openPage,
@@ -251,6 +258,9 @@ export function createTaskDetail({
   });
   const activity = createTaskActivity({
     api,
+    mountEditor,
+    notify,
+    onError,
     openRun,
     // Tasks whose blocking links point at this one: their changes show here too.
     related: (id) => [
@@ -351,7 +361,7 @@ export function createTaskDetail({
     );
   }
 
-  async function openTask(id: string, focus?: 'title'): Promise<void> {
+  async function openTask(id: string, focus?: TaskFocus): Promise<void> {
     context.openId = id;
     showList(false);
     detail.hidden = false;
@@ -376,6 +386,7 @@ export function createTaskDetail({
     }
     if (context.openId !== id || descriptions.openId !== id) return;
     if (focus === 'title') detailTitle.focus();
+    else if (focus === 'comment') activity.startComment();
     else descriptions.focus();
   }
 
@@ -408,6 +419,9 @@ export function createTaskDetail({
     if (event.key === 'Escape' && !editorHost.contains(event.target as Node)) {
       event.preventDefault();
       closeTask();
+    } else if (isCommentKey(event)) {
+      event.preventDefault();
+      activity.startComment();
     }
   });
   detailTitle.addEventListener('input', () => {

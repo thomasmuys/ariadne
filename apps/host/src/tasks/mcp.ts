@@ -47,6 +47,7 @@ import {
   readActivity,
   type ActivityArgs,
 } from './mcp/activity.ts';
+import { registerCommentTools } from './mcp/comments.ts';
 
 /** Largest description one call may write. */
 const MAX_MARKDOWN = 200_000;
@@ -156,7 +157,7 @@ export function registerTaskTools(server: McpServer, tools: TaskTools): void {
     {
       title: 'Search tasks',
       description:
-        'Find tasks by key (T-12) or by words in their title or description: every word must match a word or the start of one. Open tasks come first, then those whose title matches. Give a project to search only its tasks, and after or before to keep to tasks last changed in those days.',
+        'Find tasks by key (T-12) or by words in their title, description or comments: every word must match a word or the start of one. Open tasks come first, then those whose title matches. Give a project to search only its tasks, and after or before to keep to tasks last changed in those days.',
       inputSchema: SearchInput,
       annotations: { readOnlyHint: true },
     },
@@ -202,7 +203,7 @@ export function registerTaskTools(server: McpServer, tools: TaskTools): void {
     {
       title: 'Read task activity',
       description:
-        'Read what happened to a task, newest first: who (the user, the assistant or an agent, with its run) changed its title, status, priority, due date, project, sprint, labels, parent, blocking links, repeat or custom fields, and when; when it was created, trashed or restored.',
+        'Read what happened to a task, newest first: who (the user, the assistant or an agent, with its run) changed its title, status, priority, due date, project, sprint, labels, parent, blocking links, repeat or custom fields, and when; when it was created, trashed or restored; and the comments on it, in Markdown, with their ids.',
       inputSchema: ActivityInput,
       annotations: { readOnlyHint: true },
     },
@@ -222,6 +223,8 @@ export function registerTaskTools(server: McpServer, tools: TaskTools): void {
       listFields(tasks, tools.scope(project), tools.scope),
     ),
   );
+
+  registerCommentTools(server, { ...tools, guard });
 
   // Emptying the trash stays with the user: it cannot be undone.
   server.registerTool(

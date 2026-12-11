@@ -5,11 +5,13 @@ import {
   TaskActor,
   type TaskActivityEntry,
   type TaskActivityKind,
+  type TaskComment,
 } from '@ariadne/contracts';
 import { and, desc, eq, inArray, lt } from 'drizzle-orm';
 import { z } from 'zod';
 import type { WorkspaceDb } from '../../db/index.ts';
 import { taskActivity } from '../../db/task-activity-schema.ts';
+import { commentsOf } from './comment-rows.ts';
 import { actorOf } from '../../origins.ts';
 import { now, type Tx } from '../store/rows.ts';
 import { diffSnapshots, mergeChanges } from './diff.ts';
@@ -41,6 +43,31 @@ function readChanges(stored: unknown): TaskActivityChange[] {
     const read = TaskActivityChange.safeParse(change);
     return read.success ? [read.data] : [];
   });
+}
+
+type Row = typeof taskActivity.$inferSelect;
+
+/** An entry as stored, or nothing when this version cannot read it. */
+function readEntry(
+  row: Row,
+  comments: ReadonlyMap<number, TaskComment>,
+): TaskActivityEntry[] {
+  const stored = Stored.safeParse(row);
+  if (!stored.success) {
+    console.warn(`[host] task activity ${row.id} cannot be read`);
+    return [];
+  }
+  const comment = comments.get(row.id);
+  // A comment's entry means nothing without it.
+  if (row.kind === 'commented' && !comment) return [];
+  return [
+    {
+      ...row,
+      ...stored.data,
+      changes: readChanges(row.changes),
+      ...(comment ? { comment } : {}),
+    },
+  ];
 }
 
 /** Tasks as they were before a change, for `TaskActivityLog.record`. */
@@ -170,9 +197,14 @@ export class TaskActivityLog {
 
   /**
    * Adds an entry, or joins the one the action under way wrote for the
-   * task, by the same actor.
+   * task, by the same actor. Returns the new entry's id, if it added one.
    */
-  write(tx: Tx, taskId: string, entry: NewEntry, origin: unknown): void {
+  write(
+    tx: Tx,
+    taskId: string,
+    entry: NewEntry,
+    origin: unknown,
+  ): number | undefined {
     const actor = actorOf(origin);
     const key = JSON.stringify(actor);
     const earlier = this.#action?.get(taskId);
@@ -182,7 +214,7 @@ export class TaskActivityLog {
       (earlier.kind === 'changed' || earlier.kind === 'created') &&
       this.#join(tx, taskId, earlier, entry.changes)
     )
-      return;
+      return undefined;
     const [row] = tx
       .insert(taskActivity)
       .values({
@@ -197,6 +229,7 @@ export class TaskActivityLog {
       .all();
     if (row)
       this.#action?.set(taskId, { id: row.id, actor: key, kind: entry.kind });
+    return row?.id;
   }
 
   /**
@@ -251,15 +284,20 @@ export class TaskActivityLog {
       .orderBy(desc(taskActivity.id))
       .limit(limit + 1)
       .all();
-    const entries = rows.slice(0, limit).flatMap((row) => {
-      const stored = Stored.safeParse(row);
-      if (!stored.success) {
-        console.warn(`[host] task activity ${row.id} cannot be read`);
-        return [];
-      }
-      return [{ ...row, ...stored.data, changes: readChanges(row.changes) }];
-    });
+    const shown = rows.slice(0, limit);
+    const comments = commentsOf(this.#db, shown);
+    const entries = shown.flatMap((row) => readEntry(row, comments));
     return { entries, more: rows.length > limit };
+  }
+
+  /** Entry `id`, if it is there and can be read. */
+  entry(tx: Tx, id: number): TaskActivityEntry | undefined {
+    const row = tx
+      .select()
+      .from(taskActivity)
+      .where(eq(taskActivity.id, id))
+      .get();
+    return row && readEntry(row, commentsOf(tx, [row]))[0];
   }
 
   /** Deletes the entries of tasks deleted for good. */

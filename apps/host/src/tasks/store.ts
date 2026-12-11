@@ -39,6 +39,7 @@ import { SprintStore } from './sprints.ts';
 import { CustomFieldStore } from './custom-fields.ts';
 import { TaskTrash } from './trash.ts';
 import { TaskActivityLog } from './activity/log.ts';
+import { TaskComments } from './comments.ts';
 import { insideOf, labelled, reachOfFields } from './activity/reach.ts';
 import { TaskSearch, type TaskSearchScope } from './search.ts';
 import { writeValues } from './store/field-values.ts';
@@ -131,6 +132,8 @@ export class TaskStore {
   readonly trash: TaskTrash;
   /** What happened to each task, and who did it. */
   readonly activity: TaskActivityLog;
+  /** Comments on tasks, which their activity shows. */
+  readonly comments: TaskComments;
   #search: TaskSearch;
   /** Which tasks each list change touched, for `tasks.changed`. */
   readonly changes: ListChanges<Task>;
@@ -143,6 +146,7 @@ export class TaskStore {
     this.sprints = new SprintStore(db, changed, this.activity);
     this.fields = new CustomFieldStore(db, changed, this.activity);
     this.trash = new TaskTrash(db, changed, this.activity);
+    this.comments = new TaskComments(db, changed, this.activity);
     this.#search = new TaskSearch(db);
   }
 

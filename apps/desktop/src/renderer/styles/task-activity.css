@@ -91,3 +91,99 @@ button.task-activity-actor:hover {
 .task-activity-older {
   margin-top: var(--space-2);
 }
+
+/* Comments: a box to write one under the heading, and each comment in the
+   feed with its words in the page editor's look, a size down. */
+.task-comment-new {
+  margin-bottom: var(--space-3);
+}
+
+.task-comment-editor {
+  position: relative;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: text;
+}
+
+.task-comment-editor:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.task-comment-editor .page-editor:focus-visible {
+  outline: none;
+}
+
+.task-comment-editor[data-empty='true']::before {
+  position: absolute;
+  top: var(--space-1);
+  left: var(--space-2);
+  color: var(--text-2);
+  content: attr(data-placeholder);
+  pointer-events: none;
+}
+
+.task-comment-editor .page-editor,
+.task-comment-body .page-editor {
+  min-height: 0;
+  margin: 0;
+  font-size: var(--text-base);
+  line-height: 1.6;
+}
+
+.task-comment-editor .page-editor {
+  min-height: 3.2em;
+}
+
+.task-comment-editor .page-editor p:last-child,
+.task-comment-body .page-editor p:last-child {
+  margin-bottom: 0;
+}
+
+.task-comment-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.task-comment-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.task-comment-line {
+  flex: 1 1 12em;
+  min-width: 0;
+}
+
+.task-comment-edited {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.task-comment-buttons {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.task-comment-body {
+  margin-top: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.task-comment .task-comment-form {
+  margin-top: var(--space-1);
+}
+
+.task-activity-entry[data-kind='commented']::before {
+  background: var(--accent);
+}

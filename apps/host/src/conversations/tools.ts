@@ -25,6 +25,7 @@ export const TOOLS = {
     'list_tasks',
     'search_tasks',
     'read_task',
+    'read_task_activity',
     'list_comments',
     'list_projects',
     'find_project',
@@ -45,6 +46,7 @@ export const TOOLS = {
     update_artifact: 'artifact',
     add_comment: 'comment',
     reply_to_comment: 'comment',
+    add_task_comment: 'comment',
   } as Record<string, WriteKind | undefined>,
   /**
    * Most writes per reply. Page edits also go through the open editor's
@@ -57,12 +59,18 @@ export const TOOLS = {
   /** Most model turns in one reply, counting each round of tool use. */
   maxTurns: 16,
   /** Kept out of the model's sight altogether: no undo for these yet. */
-  hidden: ['delete_page', 'delete_task', 'resolve_comment'],
+  hidden: [
+    'delete_page',
+    'delete_task',
+    'resolve_comment',
+    'edit_task_comment',
+    'delete_task_comment',
+  ],
 };
 
 /** Said to the model for any tool outside the assistant's own. */
 export const NOT_ALLOWED =
-  'The chat may only read the workspace, create and change pages, tasks and artifacts, and comment on pages.';
+  'The chat may only read the workspace, create and change pages, tasks and artifacts, and comment on pages and tasks.';
 
 /**
  * What one reply may still do: read freely, suggest facts, and change
@@ -135,6 +143,8 @@ const STEPS: Record<string, string | undefined> = {
   page_links: 'Reading a page',
   list_comments: 'Reading a page',
   read_task: 'Reading a task',
+  read_task_activity: 'Reading a task',
+  add_task_comment: 'Commenting on a task',
   list_projects: 'Looking at projects',
   find_project: 'Looking at projects',
   list_artifacts: 'Listing artifacts',

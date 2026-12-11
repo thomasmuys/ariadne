@@ -53,8 +53,7 @@ declare global {
   }
 }
 
-// The main window. Each part lives in its own module; this file makes them,
-// shares `shell` between them, and switches between the views.
+// The main window: makes its parts (each in its own module), shares `shell`, switches views.
 
 const api = window.ariadne;
 watchWindow(api);
@@ -362,8 +361,9 @@ const tasksView = createTasksView({
   openPage: (id) => leaveForPage(id),
   // The view's copy is newer than any list still on its way.
   onTasks: (list) => chips.takeTasks(list),
-  mountEditor: (element, doc, label) =>
+  mountEditor: (element, doc, label, role) =>
     chips.mountDescription(element, doc, label, {
+      ...role,
       ...fileOptions,
       previewLink: links.previewLink,
       ...chat.editorOptions,
@@ -394,9 +394,9 @@ function openItem(target: ShortcutTarget | { kind: 'web'; url: string }) {
 
 /**
  * Shows the task list in place of the page, or one task when `taskId` is
- * given (with its title focused for `title`); the page stays open behind it.
+ * given (its title or comment box focused for `focus`); the page stays open.
  */
-function showTasks(taskId?: string, focus?: 'title'): void {
+function showTasks(taskId?: string, focus?: 'title' | 'comment'): void {
   historyView.hide();
   views.hideAll();
   projects.hideProjects();
@@ -484,7 +484,6 @@ const appHistory = createAppHistory({ shell, main: mainArea, projects });
 
 // ── Views in the page's place ──────────────────────────────────────────────
 
-/** Runs, chat, the browser and other views that take the page's place. */
 const views = createMainViews({
   main: mainArea,
   nav: $('.sidebar-nav'),
@@ -552,6 +551,7 @@ addWindowCommands(shell, {
   toggleAssistant: () => chat.toggle(),
   showTasks,
   showRuns,
+  openTask: () => tasksView.openId,
 });
 openRemindedTasks(api, (id) => showTasks(id));
 

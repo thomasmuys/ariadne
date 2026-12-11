@@ -73,9 +73,6 @@
     }
   },
   "apps/desktop/src/renderer/task-chips.ts": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }

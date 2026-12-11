@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { YjsState } from './pages.ts';
 import { RunId } from './runs.ts';
 import { TaskRepeat } from './task-repeat.ts';
 import {
@@ -79,16 +80,35 @@ export type ActivityField = TaskActivityChange['field'];
 
 /**
  * What happened: the task was made (by someone, or as the next copy of a
- * repeating task), changed, moved to the trash or brought back.
+ * repeating task), changed, moved to the trash or brought back, or someone
+ * commented on it.
  */
 export const TASK_ACTIVITY_KINDS = [
   'created',
   'changed',
   'trashed',
   'restored',
+  'commented',
 ] as const;
 export const TaskActivityKind = z.enum(TASK_ACTIVITY_KINDS);
 export type TaskActivityKind = z.infer<typeof TaskActivityKind>;
+
+export const TaskCommentId = z.uuid();
+export type TaskCommentId = z.infer<typeof TaskCommentId>;
+
+/**
+ * A comment on a task. Its author and when it was written are its entry's;
+ * only its author may edit or delete it. A deleted comment keeps its place
+ * in the activity, without its words.
+ */
+export const TaskComment = z.object({
+  id: TaskCommentId,
+  /** Its words as a Yjs state, the way a page holds them; empty once deleted. */
+  state: YjsState,
+  editedAt: z.iso.datetime().nullable(),
+  deletedAt: z.iso.datetime().nullable(),
+});
+export type TaskComment = z.infer<typeof TaskComment>;
 
 /**
  * One entry in a task's activity. One action writes one entry per task it
@@ -105,6 +125,8 @@ export const TaskActivityEntry = z.object({
   changes: z.array(TaskActivityChange),
   /** For a copy a repeating task made: the task it repeats. */
   repeatOf: ActivityTaskRef.nullable(),
+  /** For a `commented` entry: the comment. */
+  comment: TaskComment.optional(),
 });
 export type TaskActivityEntry = z.infer<typeof TaskActivityEntry>;
 

@@ -134,6 +134,8 @@ export const ReplyChangeKind = z.enum([
   'comment-added',
   /** Undo deletes the reply, and closes the thread again if it reopened it. */
   'comment-replied',
+  /** Undo deletes the comment from the task's activity. */
+  'task-comment-added',
 ]);
 export type ReplyChangeKind = z.infer<typeof ReplyChangeKind>;
 
