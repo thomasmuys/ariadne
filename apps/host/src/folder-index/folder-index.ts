@@ -1,5 +1,6 @@
+import { fork, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { Worker } from 'node:worker_threads';
+import { fileURLToPath } from 'node:url';
 import type { SearchRules } from '../project-files/left-out.ts';
 import { RpcError } from '../rpc.ts';
 import type {
@@ -29,14 +30,24 @@ const PAUSE_MS = 20;
 const ANSWER_TIMEOUT_MS = 30_000;
 /** Times a worker that died is started again before giving up. */
 const MAX_RESTARTS = 3;
+/**
+ * How long after the host starts the first read begins: the app opens
+ * meanwhile, and a host started with the app running checks every file of
+ * every folder again, which must not slow that start.
+ */
+export const FIRST_READ_DELAY_MS = 10_000;
+/** Longest wait for the worker to end after it was asked to close. */
+const EXIT_TIMEOUT_MS = 5_000;
 
 /**
  * The worker's code: next to this module in the repository, and next to the
  * host's bundle (`main.mjs`) in the packaged app, which bundles it apart.
  */
-const WORKER_URL = import.meta.url.endsWith('.ts')
-  ? new URL('./worker/entry.ts', import.meta.url)
-  : new URL('./folder-index-worker.mjs', import.meta.url);
+const WORKER_ENTRY = fileURLToPath(
+  import.meta.url.endsWith('.ts')
+    ? new URL('./worker/entry.ts', import.meta.url)
+    : new URL('./folder-index-worker.mjs', import.meta.url),
+);
 
 type Ask = ToWorker extends infer M
   ? M extends { id: number }
@@ -58,16 +69,25 @@ export interface FolderIndexOptions {
   /** Watch folders for changes; on by default where Node does it natively. */
   watch?: boolean;
   quietMs?: number;
+  /** How long after this starts the first read may begin; `FIRST_READ_DELAY_MS` by default. */
+  delayMs?: number | undefined;
 }
 
 /**
  * The index of the text inside every linked folder. Reading and indexing
- * run in a worker thread with its own SQLite file per folder, so RPC calls
- * never wait on them; this side only passes messages.
+ * run in a worker process of their own, at a lower priority than the rest
+ * of Ariadne, with a SQLite file per folder: RPC calls never wait on them,
+ * and on a busy machine typing and scrolling come first. This side only
+ * passes messages. The worker starts `delayMs` after this does, unless a
+ * call needs it sooner; it then still waits that long to read.
  */
 export class FolderIndex {
-  readonly #settings: WorkerSettings;
-  #worker: Worker | undefined;
+  readonly #settings: Omit<WorkerSettings, 'holdMs'>;
+  /** When the first read may begin. */
+  readonly #readFrom: number;
+  /** Starts the worker once the first read may begin. */
+  #startLater: NodeJS.Timeout | undefined;
+  #worker: ChildProcess | undefined;
   readonly #waiting = new Map<number, Waiting>();
   #nextId = 1;
   #folders: string[] = [];
@@ -83,6 +103,7 @@ export class FolderIndex {
       watch: options.watch ?? WATCHES_NATIVELY,
       quietMs: options.quietMs ?? QUIET_MS,
     };
+    this.#readFrom = Date.now() + (options.delayMs ?? FIRST_READ_DELAY_MS);
   }
 
   /**
@@ -105,11 +126,29 @@ export class FolderIndex {
     const { folder } = this.#settings;
     // With nothing linked and nothing indexed before, no thread is needed.
     const leftovers = folder !== undefined && existsSync(folder);
-    if (this.#folders.length === 0 && !this.#worker && !leftovers) return;
+    if (this.#folders.length === 0 && !this.#worker && !leftovers) {
+      // Nothing left to read: no worker for a start that waits.
+      clearTimeout(this.#startLater);
+      this.#startLater = undefined;
+      return;
+    }
+    if (this.#worker) {
+      this.#send(this.#worker, this.#foldersMessage());
+      return;
+    }
+    // A worker starting is sent the folders as it starts.
+    const wait = this.#readFrom - Date.now();
+    if (wait <= 0) this.#startQuietly();
+    else
+      this.#startLater ??= setTimeout(() => {
+        this.#startLater = undefined;
+        this.#startQuietly();
+      }, wait).unref();
+  }
+
+  #startQuietly(): void {
     try {
-      // A worker starting now is sent the folders as it starts.
-      if (this.#worker) this.#post(this.#foldersMessage());
-      else this.#start();
+      this.#start();
     } catch (error) {
       console.error('[host] the folder index could not start', error);
     }
@@ -153,17 +192,37 @@ export class FolderIndex {
   async close(): Promise<void> {
     if (this.#closed) return;
     this.#closed = true;
+    clearTimeout(this.#startLater);
+    this.#startLater = undefined;
     const worker = this.#worker;
     if (!worker) return;
+    // 'close' comes once its last messages are read; a process that never
+    // started may only say 'error'.
+    const exited = new Promise<void>((resolve) => {
+      if (hasEnded(worker)) resolve();
+      worker.once('close', () => resolve());
+      worker.once('error', () => resolve());
+    });
     try {
       await this.#ask({ type: 'close' });
     } catch (error) {
       console.error('[host] the folder index did not close cleanly', error);
     }
-    await worker.terminate();
+    // It ends by itself once closed; one that hangs is stopped, and close
+    // never waits on it for long.
+    const late = setTimeout(() => worker.kill('SIGKILL'), EXIT_TIMEOUT_MS);
+    let giveUp: NodeJS.Timeout | undefined;
+    await Promise.race([
+      exited,
+      new Promise<void>((resolve) => {
+        giveUp = setTimeout(resolve, 2 * EXIT_TIMEOUT_MS);
+      }),
+    ]);
+    clearTimeout(late);
+    clearTimeout(giveUp);
   }
 
-  #start(): Worker {
+  #start(): ChildProcess {
     if (this.#worker) return this.#worker;
     if (this.#closed) throw new RpcError('bad_request', 'Ariadne is closing.');
     if (this.#restarts > MAX_RESTARTS)
@@ -171,7 +230,23 @@ export class FolderIndex {
         'internal_error',
         'Search inside files stopped working. Restart Ariadne to try again.',
       );
-    const worker = new Worker(WORKER_URL, { workerData: this.#settings });
+    clearTimeout(this.#startLater);
+    this.#startLater = undefined;
+    const settings: WorkerSettings = {
+      ...this.#settings,
+      holdMs: Math.max(0, this.#readFrom - Date.now()),
+    };
+    const worker = fork(WORKER_ENTRY, [JSON.stringify(settings)], {
+      // The host's own Node flags (Vitest's among them) are not for it.
+      execArgv: [],
+      // Inside the packaged app the host's runtime is Electron, run as Node.
+      env: process.versions.electron
+        ? { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
+        : process.env,
+      serialization: 'advanced',
+      stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
+      windowsHide: true,
+    });
     worker.on('message', (answer: FromWorker) => {
       this.#answer(answer);
     });
@@ -179,14 +254,16 @@ export class FolderIndex {
       console.error('[host] the folder index stopped', error);
       this.#lost(worker);
     });
-    worker.on('exit', () => {
+    // 'close', not 'exit': answers sent just before the end are read first.
+    worker.on('close', () => {
       this.#lost(worker);
     });
-    // The host's own work keeps the process alive, never this thread.
+    // The host's own work keeps the process alive, never this worker.
     worker.unref();
+    worker.channel?.unref();
     this.#worker = worker;
     // Sent even when empty, so index files of unlinked folders go.
-    worker.postMessage(this.#foldersMessage());
+    this.#send(worker, this.#foldersMessage());
     return worker;
   }
 
@@ -194,8 +271,24 @@ export class FolderIndex {
     return { type: 'folders', folders: this.#folders, rules: this.#rules };
   }
 
+  /** Sends a message; a worker that can't take it any more is lost. */
+  #send(worker: ChildProcess, message: ToWorker): void {
+    if (!worker.connected) {
+      // Never two workers on the same index files.
+      this.#lost(worker);
+      worker.kill();
+      return;
+    }
+    worker.send(message, (error) => {
+      if (!error) return;
+      console.error('[host] the folder index stopped', error);
+      this.#lost(worker);
+      worker.kill();
+    });
+  }
+
   /** A worker that died: whoever waits hears so, and the next call starts another. */
-  #lost(worker: Worker): void {
+  #lost(worker: ChildProcess): void {
     if (this.#worker !== worker) return;
     this.#worker = undefined;
     if (!this.#closed) this.#restarts++;
@@ -218,10 +311,6 @@ export class FolderIndex {
     else waiting.resolve(answer);
   }
 
-  #post(message: ToWorker): void {
-    this.#start().postMessage(message);
-  }
-
   #ask(message: Ask): Promise<FromWorker> {
     return new Promise((resolve, reject) => {
       const worker = this.#start();
@@ -233,7 +322,12 @@ export class FolderIndex {
         );
       }, ANSWER_TIMEOUT_MS);
       this.#waiting.set(id, { resolve, reject, timer });
-      worker.postMessage({ ...message, id } satisfies ToWorker);
+      this.#send(worker, { ...message, id });
     });
   }
+}
+
+/** Whether a worker process has ended. */
+function hasEnded(worker: ChildProcess): boolean {
+  return worker.exitCode !== null || worker.signalCode !== null;
 }

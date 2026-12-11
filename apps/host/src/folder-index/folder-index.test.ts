@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -69,6 +70,7 @@ beforeEach(() => {
     freshMs: 0,
     pauseMs: 0,
     watch: false,
+    delayMs: 0,
   });
 });
 
@@ -184,6 +186,7 @@ describe('FolderIndex', () => {
       freshMs: 0,
       pauseMs: 0,
       watch: false,
+      delayMs: 0,
     });
     index.track([linked]);
     await index.settled();
@@ -207,6 +210,7 @@ describe('FolderIndex', () => {
       pauseMs: 0,
       watch: true,
       quietMs: 50,
+      delayMs: 0,
     });
     index.track([linked]);
     await index.settled();
@@ -242,4 +246,55 @@ describe('FolderIndex', () => {
     await index.settled();
     expect(await found('hunter2')).toEqual([]);
   });
+
+  it('waits before the first read, and answers meanwhile', async () => {
+    await index.close();
+    index = new FolderIndex({
+      folder: indexFolder,
+      freshMs: 0,
+      pauseMs: 0,
+      watch: false,
+      delayMs: 400,
+    });
+    const started = Date.now();
+    index.track([linked]);
+    // A search starts the worker early; reading still waits.
+    const early = await index.search([linked], 'SpawnWave');
+    expect(early.hits).toEqual([]);
+    expect(early.folders[0]).toMatchObject({ state: 'reading', read: 0 });
+    await index.settled();
+    expect(Date.now() - started).toBeGreaterThanOrEqual(350);
+    expect(await found('SpawnWave')).toContain('Tools/Waves.cs:1');
+  });
+
+  it.runIf(process.platform === 'linux')(
+    'reads in a process of its own at a lower priority, which ends on close',
+    async () => {
+      index.track([linked]);
+      await index.settled();
+      const [worker] = childrenOf(process.pid).filter((pid) =>
+        readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes('entry.ts'),
+      );
+      if (worker === undefined) throw new Error('No worker process');
+      // Field 19 of `stat` is the nice value; every thread has it.
+      const nice = (task: string) => {
+        const stat = readFileSync(`/proc/${worker}/task/${task}/stat`, 'utf8');
+        return Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[16]);
+      };
+      const tasks = readdirSync(`/proc/${worker}/task`);
+      expect(tasks.map(nice)).toEqual(tasks.map(() => 10));
+      await index.close();
+      expect(existsSync(`/proc/${worker}`)).toBe(false);
+    },
+  );
 });
+
+/** The processes `pid` started, from any of its threads. */
+function childrenOf(pid: number): number[] {
+  return readdirSync(`/proc/${pid}/task`).flatMap((task) =>
+    readFileSync(`/proc/${pid}/task/${task}/children`, 'utf8')
+      .split(' ')
+      .filter(Boolean)
+      .map(Number),
+  );
+}

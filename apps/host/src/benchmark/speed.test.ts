@@ -275,6 +275,8 @@ beforeAll(async () => {
     port: 0,
     embedder: new HashEmbedder(),
     semanticStartMs: 0,
+    // Read at once, so every check below runs during the first read.
+    folderReadDelayMs: 0,
   });
   app = await connect();
   other = await connect();

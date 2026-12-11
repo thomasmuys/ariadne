@@ -109,6 +109,34 @@ export class IndexFile {
     );
   }
 
+  /**
+   * Holds the writes that follow in one transaction until `commit`. Writes
+   * inside it still run as their own savepoints.
+   */
+  begin(): void {
+    if (!this.#db.inTransaction) this.#db.exec('BEGIN');
+  }
+
+  /**
+   * Writes what `begin` held; nothing when no transaction is open. A commit
+   * that fails (another process holds the file) gives up those writes
+   * rather than leave the transaction open for the next `begin` to join.
+   */
+  commit(): void {
+    if (!this.#db.inTransaction) return;
+    try {
+      this.#db.exec('COMMIT');
+    } catch (error) {
+      this.rollback();
+      throw error;
+    }
+  }
+
+  /** Gives up what `begin` held, if anything. */
+  rollback(): void {
+    if (this.#db.inTransaction) this.#db.exec('ROLLBACK');
+  }
+
   /** Keeps a file's text (or why it has none) in place of what was there. */
   put(path: string, file: FileText): void {
     const leftOut: LeftOutReason | null =

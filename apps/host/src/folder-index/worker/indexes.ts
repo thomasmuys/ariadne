@@ -10,6 +10,7 @@ import { NO_RULES, type SearchRules } from '../../project-files/left-out.ts';
 import { mkdirSync } from 'node:fs';
 import { readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { IndexedFolder, rmQuietly } from './indexed-folder.ts';
 import { findLines } from './lines.ts';
 import type {
@@ -46,8 +47,8 @@ export class FolderIndexes {
   readonly #now: () => number;
   readonly #watch: WatchFolder | undefined;
   readonly #folders = new Map<string, IndexedFolder>();
-  /** Checks wait for each other here. */
-  #turn: Promise<void> = Promise.resolve();
+  /** Checks wait for each other here, the first ones for `holdMs` too. */
+  #turn: Promise<void>;
   /** The last change to the set of folders, which `settled` waits for. */
   #tracking: Promise<void> = Promise.resolve();
   /** Folders waiting for their turn. */
@@ -60,6 +61,10 @@ export class FolderIndexes {
   ) {
     this.#settings = settings;
     this.#now = options.now ?? Date.now;
+    this.#turn =
+      settings.holdMs > 0
+        ? sleep(settings.holdMs, undefined, { ref: false })
+        : Promise.resolve();
     this.#watch = settings.watch ? (options.watch ?? watchNatively) : undefined;
   }
 

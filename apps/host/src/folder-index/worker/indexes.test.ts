@@ -73,7 +73,14 @@ async function quietDown(): Promise<void> {
 async function watchWithoutWaiting(): Promise<void> {
   await indexes.close();
   indexes = new FolderIndexes(
-    { folder: undefined, freshMs: 0, pauseMs: 0, watch: true, quietMs: 20 },
+    {
+      folder: undefined,
+      freshMs: 0,
+      pauseMs: 0,
+      watch: true,
+      quietMs: 20,
+      holdMs: 0,
+    },
     { watch: system.watch },
   );
   await indexes.track([linked]);
@@ -97,6 +104,7 @@ beforeEach(() => {
       pauseMs: 0,
       watch: true,
       quietMs: 20,
+      holdMs: 0,
     },
     { watch: system.watch },
   );
