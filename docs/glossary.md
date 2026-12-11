@@ -31,6 +31,16 @@ _Avoid_: Record, entry, item
 or Due (a date). A project's custom fields are its tasks' properties.
 _Avoid_: Attribute, column (a column is how the table shows one)
 
+**Option**: One of the values a select, multi-select or status property
+offers, with a colour; a status's options sit in a **group** (To do, In
+progress, Complete). Made while picking with **Create**.
+_Avoid_: Choice (the word tasks' custom fields still use), tag
+
+**Property block**: A row page's properties and their values under its
+title, edited in place; empty ones fold away behind **Show empty
+properties**.
+_Avoid_: Property panel, metadata
+
 **View**: A saved layout of a database or of tasks, with its filters, sort
 and shown properties (once "saved view").
 _Avoid_: Saved search, filter

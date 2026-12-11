@@ -1,6 +1,7 @@
 import type { Page } from '@ariadne/contracts';
 import { createPageFlag } from '../page-flags.ts';
 import { $, type Shell } from '../shell.ts';
+import { createPropertyBlock } from './property-block.ts';
 import { createRowList, rowCount, rowsOf } from './row-list.ts';
 
 export interface DatabasePage {
@@ -17,10 +18,21 @@ export function turnedText(page: Page, rows: number): string {
     : `“${title}” is a page again; its rows are subpages.`;
 }
 
+/** The database page `page` is a row of, if its parent is one. */
+export function databaseOf(
+  page: Page | undefined,
+  pages: readonly Page[],
+): Page | undefined {
+  if (!page?.parentId) return undefined;
+  const parent = pages.find((p) => p.id === page.parentId);
+  return parent?.isDatabase ? parent : undefined;
+}
+
 /**
  * Databases on the page (epic #882): Turn into database and Turn into page
- * from the header's Database button and Ctrl+K, each with Undo, and the
- * rows listed under a database's title with New row.
+ * from the header's Database button and Ctrl+K, each with Undo, the rows
+ * listed under a database's title with New row, and a row's properties
+ * under its title (#933).
  */
 export function createDatabasePage(shell: Shell): DatabasePage {
   const { api, run } = shell;
@@ -77,6 +89,13 @@ export function createDatabasePage(shell: Shell): DatabasePage {
     onLeave: () => titleInput.focus(),
   });
 
+  const properties = createPropertyBlock({
+    root: $('#row-properties'),
+    api,
+    showError: (error) => shell.showError(error),
+    onLeave: () => shell.current?.editor.commands.focus(),
+  });
+
   const can = (isDatabase: boolean) => () =>
     shell.connected && openPage()?.isDatabase === isDatabase;
   shell.commands.add(
@@ -95,6 +114,20 @@ export function createDatabasePage(shell: Shell): DatabasePage {
       run: () => turn(false),
     },
     {
+      id: 'database.addProperty',
+      title: 'Add a property',
+      keywords: ['database', 'property', 'field', 'column', 'row'],
+      enabled: () => shell.connected && properties.showing,
+      run: () => properties.add(),
+    },
+    {
+      id: 'database.toggleEmptyProperties',
+      title: 'Show or hide empty properties',
+      keywords: ['database', 'property', 'empty', 'fold'],
+      enabled: () => properties.showing,
+      run: () => properties.toggleEmpty(),
+    },
+    {
       id: 'database.newRow',
       title: 'New row',
       keywords: ['database', 'add', 'create', 'page'],
@@ -108,10 +141,15 @@ export function createDatabasePage(shell: Shell): DatabasePage {
       toggle.render();
       const page = openPage();
       rows.show(page?.isDatabase ? page : undefined, shell.pages);
+      const database = databaseOf(page, shell.pages);
+      properties.show(
+        page && database ? { id: page.id, databaseId: database.id } : undefined,
+      );
     },
     setConnected(connected) {
       toggle.setConnected(connected);
       rows.setConnected(connected);
+      properties.setConnected(connected);
     },
   };
 }

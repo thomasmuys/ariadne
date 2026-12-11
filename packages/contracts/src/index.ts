@@ -20,6 +20,7 @@ import { ConversationEvents, ConversationMethods } from './conversations.ts';
 import { IdentityEvents, IdentityMethods } from './identities.ts';
 import { CustomFieldMethods } from './custom-fields.ts';
 import { DailyMethods } from './daily.ts';
+import { DatabaseEvents, DatabaseMethods } from './databases.ts';
 import { DiagnosticMethods } from './diagnostics.ts';
 import { FileMethods } from './files.ts';
 import { ImproveMethods } from './improve.ts';
@@ -74,6 +75,7 @@ export * from './conversation-attachments.ts';
 export * from './conversation-answers.ts';
 export * from './custom-fields.ts';
 export * from './databases.ts';
+export * from './property-values.ts';
 export * from './daily.ts';
 export * from './diagnostics.ts';
 export * from './diagnostic-redact.ts';
@@ -285,6 +287,7 @@ export const HostEvent = z.discriminatedUnion('event', [
     data: z.object({ id: PageId }),
   }),
   ...TaskEvents,
+  ...DatabaseEvents,
   ...TimeEvents,
   ...SavedViewEvents,
   ...ProjectEvents,
@@ -328,6 +331,7 @@ export const RpcMethods = {
   ...TaskTrashMethods,
   ...SprintMethods,
   ...CustomFieldMethods,
+  ...DatabaseMethods,
   ...SavedViewMethods,
   ...TimeMethods,
   ...DailyMethods,
