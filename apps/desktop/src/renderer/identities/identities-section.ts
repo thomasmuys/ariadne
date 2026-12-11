@@ -138,22 +138,13 @@ function mountIdentities(root: HTMLElement, context: SettingsContext) {
       return part;
     },
   };
-  /** Lets go of the sign-ins of identities that were deleted. */
-  const dropSignIns = (setup: IdentitySetup | undefined) => {
-    if (!setup) return;
-    for (const [id, part] of signIns)
-      if (!setup.identities.some((identity) => identity.id === id)) {
-        part.dispose();
-        signIns.delete(id);
-      }
-  };
   /** Whether the host is there to add to. */
   let connected = true;
 
   function render(): void {
     if (root.hidden) return;
     const active = document.activeElement;
-    if (active instanceof HTMLInputElement && list.contains(active)) {
+    if (holdsRedraw(list, active)) {
       redrawLater = true;
       return;
     }
@@ -168,7 +159,7 @@ function mountIdentities(root: HTMLElement, context: SettingsContext) {
         row(identity, setup!, rows),
       ),
     );
-    dropSignIns(setup);
+    dropSignIns(signIns, setup);
     add.disabled =
       !connected || (setup?.identities.length ?? 0) >= MAX_IDENTITIES;
     if (focus)
@@ -215,6 +206,30 @@ function mountIdentities(root: HTMLElement, context: SettingsContext) {
       render();
     },
   };
+}
+
+/** Lets go of the sign-ins of identities that were deleted. */
+function dropSignIns(
+  signIns: Map<string, SignInPart>,
+  setup: IdentitySetup | undefined,
+): void {
+  if (!setup) return;
+  for (const [id, part] of signIns)
+    if (!setup.identities.some((identity) => identity.id === id)) {
+      part.dispose();
+      signIns.delete(id);
+    }
+}
+
+/**
+ * Whether a redraw must wait: someone is typing in a field of the list or
+ * has a picker's menu open there. It runs once they leave.
+ */
+function holdsRedraw(list: HTMLElement, active: Element | null): boolean {
+  const busy =
+    active instanceof HTMLInputElement ||
+    active?.getAttribute('aria-expanded') === 'true';
+  return busy && list.contains(active);
 }
 
 /** What identity `id` picks for `harness` now, as the host last said. */

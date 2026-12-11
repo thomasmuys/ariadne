@@ -40,7 +40,12 @@ export class AgentKeys {
    */
   issue(caller: AgentCaller): AgentEndpoint | undefined {
     const url = this.#url;
-    if (url === undefined || this.#keys.size >= MAX_KEYS) return undefined;
+    if (url === undefined) return undefined;
+    if (this.#keys.size >= MAX_KEYS) {
+      // Far past any real use: a leak. The run browses as Settings says.
+      console.warn('[mcp] too many run keys; this run gets none');
+      return undefined;
+    }
     const token = createHostToken();
     this.#keys.set(token, caller);
     return { url, token, revoke: () => this.#keys.delete(token) };

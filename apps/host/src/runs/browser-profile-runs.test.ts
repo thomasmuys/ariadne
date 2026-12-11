@@ -86,7 +86,16 @@ describe('runs’ agents browse in their identity’s profile', () => {
   });
 
   it('lays the server over a Codex run’s own config', async () => {
-    const codex = fakeCodex((_text, tools) => said(tools, 'msg-1', 'Ok.'));
+    let caller: unknown;
+    const codex = fakeCodex((_text, tools) => {
+      const started = codex.sent('thread/start')[0]?.params['config'] as {
+        mcp_servers: Record<string, { http_headers: Record<string, string> }>;
+      };
+      caller = keys.find(
+        bearer(started.mcp_servers['ariadne']!.http_headers['Authorization']),
+      );
+      said(tools, 'msg-1', 'Ok.');
+    });
     const runs = create(
       fakeClaude(() => []),
       {
@@ -110,10 +119,13 @@ describe('runs’ agents browse in their identity’s profile', () => {
         { url: string; http_headers: Record<string, string> }
       >;
     };
-    expect(config.mcp_servers['ariadne']).toMatchObject({
-      url: MCP_URL,
-      enabled: true,
-    });
+    const server = config.mcp_servers['ariadne']!;
+    expect(server).toMatchObject({ url: MCP_URL, enabled: true });
+    expect(
+      keys.find(bearer(server.http_headers['Authorization'])),
+    ).toBeUndefined();
+    // Live while the agent worked, gone once it exited.
+    expect(caller).toEqual({ browserProfile: 'p-work' });
   });
 
   it('hands an ACP agent the server in its new session', async () => {

@@ -223,7 +223,9 @@ class CodexProcess implements HarnessProcess {
       env: {
         ...this.#options.env,
         ...this.#params.env,
-        // What `docs/mcp.md`'s setup reads its token from.
+        // What `docs/mcp.md`'s setup reads its token from: left as the
+        // user's, Codex would send their main token and the run's key would
+        // never be used, so its tabs would miss the identity's profile.
         ...(this.#params.mcp
           ? { ARIADNE_MCP_TOKEN: this.#params.mcp.token }
           : {}),

@@ -184,23 +184,38 @@ export class Sessions {
     live.process =
       env === undefined
         ? refused(this.#sink(live), REMOVED_CONNECTION_TEXT)
-        : live.harness.start(
-            {
-              cwd: row.workdir ?? row.folder,
-              model: row.model,
-              permissionMode: row.permissionMode,
-              text,
-              resume: sessionId,
-              env,
-              ...(mcp ? { mcp: { url: mcp.url, token: mcp.token } } : {}),
-            },
-            this.#sink(live),
+        : this.#start(mcp, () =>
+            live.harness.start(
+              {
+                cwd: row.workdir ?? row.folder,
+                model: row.model,
+                permissionMode: row.permissionMode,
+                text,
+                resume: sessionId,
+                env,
+                ...(mcp ? { mcp: { url: mcp.url, token: mcp.token } } : {}),
+              },
+              this.#sink(live),
+            ),
           );
     const endWork = this.#tracker?.begin();
     live.done = this.#follow(live, live.process).finally(() => {
       mcp?.revoke();
       endWork?.();
     });
+  }
+
+  /** Starts the agent; a start that throws lets go of the run's key. */
+  #start(
+    mcp: AgentEndpoint | undefined,
+    start: () => HarnessProcess,
+  ): HarnessProcess {
+    try {
+      return start();
+    } catch (error) {
+      mcp?.revoke();
+      throw error;
+    }
   }
 
   /**

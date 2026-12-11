@@ -28,7 +28,7 @@ Under each project, **AI model** picks the model the assistant and Mail start wi
 
 If you added [identities](/settings/ai#identities), such as a Work one with your work accounts, **Identity** under a project picks the one it works as. Its agent runs and assistant replies then sign in with that identity's connections. **Default** follows the default identity. Project home shows **Works as** with the identity's name beside **Edit project**; click it to change it.
 
-When you link a folder whose repository is on GitHub under an account or organisation an identity has worked with before (its own GitHub account, or where its runs opened pull requests), the project offers that identity: **Use Work** switches the project to it, **Not now** keeps the one it has. Ariadne never switches on its own.
+When you link a folder whose repository is on GitHub under an account or organisation that one identity alone knows (its own **GitHub account**, or an owner where its agent runs opened pull requests from Ariadne), the project offers that identity: **Use Work** switches the project to it, **Not now** keeps the one it has. Ariadne never switches on its own.
 
 ## Switch projects
 

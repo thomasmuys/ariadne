@@ -4,7 +4,7 @@ import {
   type IdentitySetup,
   type IdentitySuggestion,
 } from '@ariadne/contracts';
-import { and, eq, isNotNull } from 'drizzle-orm';
+import { and, desc, eq, isNotNull } from 'drizzle-orm';
 import { githubRepositoryOf } from '../code-links.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { agentRuns } from '../db/schema.ts';
@@ -111,6 +111,8 @@ function pullRequestOwners(db: WorkspaceDb, identityId: string): string[] {
         isNotNull(agentRuns.pullRequestUrl),
       ),
     )
+    // The newest, where an identity works now.
+    .orderBy(desc(agentRuns.createdAt))
     .limit(MAX_PULL_REQUESTS)
     .all();
   const owners = rows.flatMap(({ url }) => {
