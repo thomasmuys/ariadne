@@ -6,13 +6,12 @@ import type {
   MailReplyKind,
 } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
-import { didAction } from '../tips/actions.ts';
 import {
   createMessageCard,
   type CardActions,
   type MessageCard,
 } from './message-card.ts';
-import type { MailAct } from './message-moves.ts';
+import { createMoveButtons, type MoveActions } from './move-menu.ts';
 import {
   createReplyBox,
   type ReplyActions,
@@ -21,9 +20,7 @@ import {
 import { subjectLine } from './sender.ts';
 
 export interface ReaderActions
-  extends ReplyActions, Omit<CardActions, 'answer'> {
-  /** Archives, deletes or marks unread the conversation. */
-  act(act: MailAct, id: number): void;
+  extends ReplyActions, MoveActions, Omit<CardActions, 'answer'> {
   /** Opens the conversation again, with the messages that came in. */
   reopen(id: number): void;
   /** The account's address, which the reader names as "me". */
@@ -54,6 +51,8 @@ export interface Reader {
    * fetched yet opens first.
    */
   answer(kind: MailReplyKind, id?: number): void;
+  /** Opens Move to… for the open conversation. */
+  move(): void;
 }
 
 /** Folded messages in a row that show as one "N older messages" line. */
@@ -88,36 +87,6 @@ export function hiddenAtFirst(
     : new Set();
 }
 
-/** Archive, Delete and Mark unread, each with its key in the tooltip. */
-function moveButtons(id: number, actions: ReaderActions): HTMLButtonElement[] {
-  const make = (text: string, act: MailAct, title: string) =>
-    button(
-      text,
-      () => {
-        didAction('mail-button-used');
-        actions.act(act, id);
-      },
-      { className: 'quiet small', title },
-    );
-  return [
-    make(
-      'Archive',
-      'archive',
-      'Move the conversation to the account’s archive (E)',
-    ),
-    make(
-      'Delete',
-      'trash',
-      'Move the conversation to the account’s Trash (Delete)',
-    ),
-    make(
-      'Mark unread',
-      'unread',
-      'Mark the conversation unread here and on the server (U)',
-    ),
-  ];
-}
-
 function placeholder(text: string, role?: string): HTMLElement {
   const p = el('p', { className: 'mail-placeholder', textContent: text });
   if (role) p.setAttribute('role', role);
@@ -144,6 +113,8 @@ interface Shown {
   pending: { id: number; kind: MailReplyKind; draft: boolean } | undefined;
   /** Where the keyboard goes back to when the form closes. */
   returnTo: HTMLElement | undefined;
+  /** Opens Move to…. */
+  move(): void;
 }
 
 /**
@@ -334,6 +305,7 @@ function drawConversation(
     box: undefined,
     pending: undefined,
     returnTo: undefined,
+    move: () => undefined,
   };
   const onLoaded = (loaded: MailMessage) => {
     shown.loaded.set(loaded.id, loaded);
@@ -363,11 +335,17 @@ function drawConversation(
     shown.cards.set(message.id, card);
     return card;
   });
+  const moves = createMoveButtons(
+    conversation.id,
+    conversation.folder,
+    actions,
+  );
+  shown.move = moves.open;
   const tools = el(
     'div',
     { className: 'mail-tools' },
     draftButton(() => shown, actions),
-    ...moveButtons(conversation.id, actions),
+    ...moves.buttons,
   );
   const area = el(
     'section',
@@ -417,6 +395,7 @@ export function createReader(actions: ReaderActions): Reader {
   return {
     element,
     flush: () => shown?.box?.flush(),
+    move: () => shown?.move(),
     answer(kind, id) {
       if (!shown) return;
       answerWhenLoaded(

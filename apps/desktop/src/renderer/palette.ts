@@ -71,14 +71,26 @@ export const siteHit = (site: SiteSuggestion): PaletteHit => ({
 /** Most messages the palette lists for one search. */
 export const MAX_MAIL_HITS = 5;
 
-/** A message in the inbox as a palette row: its subject, sender and match. */
-export const mailHit = (hit: MailSearchHit): PaletteHit => ({
-  kind: 'mail',
-  id: String(hit.id),
-  title: hit.subject || '(no subject)',
-  snippet: hit.snippet,
-  tag: 'Mail',
-});
+/** Longest folder name a mail row's tag shows. */
+const MAX_TAG_FOLDER = 30;
+
+/**
+ * A message as a palette row: its subject, sender and match, tagged with
+ * its folder when it is not in the inbox.
+ */
+export const mailHit = (hit: MailSearchHit): PaletteHit => {
+  const place =
+    hit.place && hit.place.length > MAX_TAG_FOLDER
+      ? `${hit.place.slice(0, MAX_TAG_FOLDER - 1)}…`
+      : hit.place;
+  return {
+    kind: 'mail',
+    id: String(hit.id),
+    title: hit.subject || '(no subject)',
+    snippet: hit.snippet,
+    tag: place ? `Mail · ${place}` : 'Mail',
+  };
+};
 
 export const pageHit = (hit: PageSearchHit): PaletteHit => ({
   kind: 'page',

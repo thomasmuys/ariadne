@@ -3,6 +3,9 @@ import type {
   Page,
   MailConversationSummary,
   MailDraft,
+  MailFolder,
+  MailFolderInfo,
+  MailFolderRole,
   MailReplyKind,
   MailStatus,
   MailTriageResult,
@@ -11,14 +14,14 @@ import type { AriadneBridge } from '../../ipc.ts';
 import { errorText } from '../error-text.ts';
 import { pastAddresses } from './address-book.ts';
 import { recipientsPhrase } from './recipient-fields.ts';
-import { clipTargets } from '../browser/clip-targets.ts';
-import type { AttachmentActions } from './attachments.ts';
 import type { MainAreaView } from '../main-view.ts';
 import {
   createMailLayout,
   type MailActions,
   type MailLayout,
 } from './layout.ts';
+import { drawFolders, folderLoads } from './folder-loads.ts';
+import { accountActions, attachmentActions } from './view-actions.ts';
 import {
   createMessageActs,
   listenForMailKeys,
@@ -27,8 +30,12 @@ import {
 import { listenForReplyKeys } from './reply-keys.ts';
 import { mailScreen, statusProblem, statusWord } from './status-line.ts';
 import { ReadMarks } from './read-marks.ts';
-import { latestAnswer, type LatestAnswer } from '../latest-answer.ts';
-import { draftActions, drawDrafts } from './view-drafts.ts';
+import {
+  latestAnswer,
+  latestAnswerPer,
+  type LatestAnswer,
+} from '../latest-answer.ts';
+import { draftActions } from './view-drafts.ts';
 import { inboxLoads } from './inbox-loads.ts';
 
 export interface MailViewOptions {
@@ -78,8 +85,17 @@ export function triageOutcome({
 export interface MailState {
   visible: boolean;
   status: MailStatus | undefined;
-  /** The inbox's conversations. */
+  /** The shown folder's conversations. */
   messages: MailConversationSummary[];
+  folders: MailFolderInfo[];
+  /** The folder the list shows: the inbox, or a browsed one. */
+  folder: MailFolder;
+  /** Why the shown folder could not be read from the server. */
+  folderProblem: string | undefined;
+  /** Older messages of the shown folder are being fetched. */
+  paging: boolean;
+  /** Open Move to… once the conversation being opened shows (V on a row). */
+  moveWhenOpen: boolean;
   /** New mail kept as drafts, newest first. */
   drafts: MailDraft[];
   /** The open conversation. */
@@ -100,6 +116,11 @@ function hiddenState(): MailState {
     visible: false,
     status: undefined,
     messages: [],
+    folders: [],
+    folder: 'inbox',
+    folderProblem: undefined,
+    paging: false,
+    moveWhenOpen: false,
     drafts: [],
     openId: undefined,
     composing: false,
@@ -124,10 +145,9 @@ function draw(layout: MailLayout, state: MailState): void {
   for (const action of layout.accountButtons) action.hidden = !status?.account;
   if (screen === 'connect') layout.form.show(status?.account ?? null);
   layout.list.render(messages, state.openId);
-  drawDrafts(layout, state, screen === 'inbox');
+  drawFolders(layout, state, screen === 'inbox');
   const open = messages.find((message) => message.id === state.openId);
   if (open) layout.reader.grew(open.id, open.count);
-  layout.empty.show(screen === 'inbox' && messages.length === 0);
   layout.reader.element.hidden = state.composing;
   layout.compose.element.hidden = !state.composing;
   // Without an account New mail shows the connect form; connecting then
@@ -174,102 +194,6 @@ function messageActions(
 }
 
 /**
- * Opening, saving and adding attachments to a page. Pages made here wait
- * in `made` until the sidebar's list has them.
- */
-function attachmentActions(
-  api: MailViewOptions['api'],
-  options: Pick<
-    MailViewOptions,
-    'pages' | 'project' | 'onPageCreated' | 'openPage'
-  >,
-): AttachmentActions {
-  let made: Page[] = [];
-  return {
-    openAttachment: (attachment) => api.openMailAttachment(attachment),
-    saveAttachment: (attachment) => api.saveMailAttachment(attachment),
-    pageTargets(query) {
-      const pages = options.pages();
-      made = made.filter((page) => !pages.some((each) => each.id === page.id));
-      return clipTargets([...pages, ...made], query, []);
-    },
-    async attachToPage({ id, index }, target) {
-      let pageId: string;
-      if (target.kind === 'page') pageId = target.id;
-      else {
-        const page = await api.call('pages.create', {
-          title: target.title,
-          projectId: options.project() ?? null,
-        });
-        made.push(page);
-        options.onPageCreated();
-        pageId = page.id;
-      }
-      try {
-        await api.call('mail.attachToPage', { id, index, pageId });
-      } catch (error) {
-        // The page stays: say so, so it isn't a surprise in the sidebar.
-        if (target.kind === 'page') throw error;
-        throw new Error(
-          `Made “${target.title}”, but the file could not be added: ${errorText(error)}`,
-          { cause: error },
-        );
-      }
-      return pageId;
-    },
-    openPage: (id) => options.openPage(id),
-  };
-}
-
-/**
- * Connecting and forgetting the account, which main does for the view, and
- * showing the connect form again over a failing account.
- */
-function accountActions(
-  api: MailViewOptions['api'],
-  {
-    state,
-    apply,
-    render,
-    form,
-    onError,
-  }: {
-    state: MailState;
-    apply(next: MailStatus): void;
-    render(): void;
-    form(): MailLayout['form'];
-    onError(error: unknown): void;
-  },
-): Pick<
-  MailActions,
-  | 'connect'
-  | 'signInWithMicrosoft'
-  | 'cancelMicrosoft'
-  | 'disconnect'
-  | 'reconnect'
-> {
-  const connected = (next: MailStatus) => {
-    state.reconnecting = false;
-    apply(next);
-  };
-  return {
-    connect: async (login) => connected(await api.connectMail(login)),
-    signInWithMicrosoft: async () => connected(await api.signInWithMicrosoft()),
-    cancelMicrosoft: () => api.cancelMicrosoftSignIn(),
-    disconnect: () =>
-      void api.disconnectMail().then((next) => {
-        state.messages = [];
-        apply(next);
-      }, onError),
-    reconnect: (shown) => {
-      if (!shown) form().cancel();
-      state.reconnecting = shown;
-      render();
-    },
-  };
-}
-
-/**
  * Opens the conversation message `id` is in, and marks it read in the
  * list, unless another was opened or the view hid meanwhile.
  */
@@ -281,12 +205,18 @@ function openConversation(
     answers,
     layout,
     render,
+    showFolder,
+    foldersKnown,
   }: {
     api: Pick<AriadneBridge, 'call'>;
     state: MailState;
     answers: { message: LatestAnswer; list: LatestAnswer };
     layout: MailLayout;
     render(): void;
+    /** Shows the folder the conversation is listed in, keeping it open. */
+    showFolder(folder: MailFolder): void;
+    /** Settles once the folders are known, which the reader's buttons need. */
+    foldersKnown(): Promise<void>;
   },
 ): void {
   const asked = answers.message.ask();
@@ -295,7 +225,16 @@ function openConversation(
   state.composing = false;
   layout.reader.show({ kind: 'loading' });
   render();
-  api.call('mail.conversation', { id }).then(
+  const answer = api.call('mail.conversation', { id });
+  // A folder's actions depend on what it is: Archive hides in the archive.
+  const shown =
+    state.folders.length > 0
+      ? answer
+      : answer.then(async (found) => {
+          await foldersKnown();
+          return found;
+        });
+  shown.then(
     (conversation) => {
       if (asked.stale()) return;
       // Opened by one of its messages (a link, a search hit): the list
@@ -308,10 +247,15 @@ function openConversation(
         m.id === key ? { ...m, seen: true, unread: 0 } : m,
       );
       layout.reader.show({ kind: 'conversation', conversation });
+      // Opened from search or a link: the list goes to its folder.
+      if (conversation.folder !== state.folder) showFolder(conversation.folder);
       render();
+      if (state.moveWhenOpen) layout.reader.move();
+      state.moveWhenOpen = false;
     },
     (error: unknown) => {
       if (asked.stale()) return;
+      state.moveWhenOpen = false;
       layout.reader.show({ kind: 'error', text: errorText(error) });
     },
   );
@@ -383,6 +327,8 @@ function mailAnswers(state: MailState) {
     list: latestAnswer(visible),
     message: latestAnswer(visible),
     drafts: latestAnswer(visible),
+    folders: latestAnswer(visible),
+    read: latestAnswerPer<MailFolder>(visible),
   };
 }
 
@@ -403,6 +349,66 @@ function listenForKeys(
   );
 }
 
+/**
+ * Loads what Ariadne keeps as the view shows, then checks the server.
+ * Settles once the kept mail shows: diagnostics times the view until
+ * then, not the check.
+ */
+function loadOnShow({
+  state,
+  layout,
+  loadStatus,
+  loadList,
+  sync,
+  folders,
+  drafts,
+  onError,
+}: {
+  state: MailState;
+  layout: MailLayout;
+  loadStatus(): Promise<void>;
+  loadList(): Promise<void>;
+  sync(): Promise<void>;
+  folders: Pick<ReturnType<typeof folderLoads>, 'loadFolders' | 'read'>;
+  drafts: Pick<ReturnType<typeof draftActions>, 'loadDrafts'>;
+  onError(error: unknown): void;
+}): Promise<void> {
+  const loaded = Promise.all([loadStatus(), loadList(), folders.loadFolders()]);
+  void drafts.loadDrafts().catch(onError);
+  void loaded
+    .then(() => {
+      const now = state.status?.state;
+      if (now === 'ready' || now === 'error')
+        return Promise.all([sync(), folders.read()]);
+      if (now === 'none') layout.form.focus();
+      return undefined;
+    })
+    .catch(onError);
+  return loaded.then(() => undefined).catch(() => undefined);
+}
+
+/** Saves what is typed and drops every answer on its way as the view hides. */
+function hideView({
+  root,
+  layout,
+  state,
+  answers,
+}: {
+  root: HTMLElement;
+  layout: MailLayout;
+  state: MailState;
+  answers: ReturnType<typeof mailAnswers>;
+}): void {
+  layout.reader.flush();
+  layout.compose.flush();
+  layout.form.cancel();
+  layout.undo.hide();
+  state.visible = false;
+  root.hidden = true;
+  // Drop answers to requests made while the view showed.
+  for (const answer of Object.values(answers)) answer.drop();
+}
+
 /** The Mail view, and what the palette's mail commands do in it. */
 export interface MailView extends MainAreaView<number> {
   /** Whether a conversation is open to act on. */
@@ -415,6 +421,10 @@ export interface MailView extends MainAreaView<number> {
   compose(): void;
   /** Opens kept draft `id` in the new mail box; call once the view shows. */
   openDraft(id: string): void;
+  /** Whether the account has a folder for `role`, as of the last check. */
+  hasFolder(role: MailFolderRole): boolean;
+  /** Shows the account's folder for `role`. */
+  goTo(role: MailFolderRole): void;
 }
 
 /**
@@ -436,28 +446,38 @@ export function createMailView(options: MailViewOptions): MailView {
     answers,
     layout: () => layout,
     render,
-    // New mail kept as drafts changes with the inbox.
-    changed: () => void drafts.loadDrafts().catch(onError),
+    // New mail kept as drafts and the folders' counts change with it.
+    changed: () => {
+      void drafts.loadDrafts().catch(onError);
+      void folders.loadFolders().catch(onError);
+    },
     onError,
   });
 
-  const open = (id: number) =>
-    openConversation(id, { api, state, answers, layout, render });
-
-  const { compose, composed } = composeActions({
-    state,
-    answers,
-    render,
-    layout: () => layout,
-  });
-
-  const drafts = draftActions({
+  const folders = folderLoads({
     api,
     state,
     answers,
-    render,
     layout: () => layout,
+    render,
+    loadList,
   });
+
+  const open = (id: number) =>
+    openConversation(id, {
+      api,
+      state,
+      answers,
+      layout,
+      render,
+      showFolder: (folder) =>
+        void folders.open(folder, { keepOpen: true }).catch(onError),
+      foldersKnown: () => folders.known(),
+    });
+
+  const parts = { state, answers, render, layout: () => layout };
+  const { compose, composed } = composeActions(parts);
+  const drafts = draftActions({ api, ...parts });
 
   const act = createMessageActs({
     api,
@@ -471,7 +491,8 @@ export function createMailView(options: MailViewOptions): MailView {
   });
 
   const layout = createMailLayout(root, {
-    check: () => void sync().catch(onError),
+    check: () => void Promise.all([sync(), folders.read()]).catch(onError),
+    ...folders.actions(onError),
     ...accountActions(api, {
       state,
       apply,
@@ -493,9 +514,9 @@ export function createMailView(options: MailViewOptions): MailView {
 
   listenForKeys(layout, act, () => state.openId);
 
-  api.onHostEvent((event) => {
-    if (event.event === 'mail.changed') apply(event.data.status);
-  });
+  api.onHostEvent(
+    (event) => event.event === 'mail.changed' && apply(event.data.status),
+  );
 
   render();
   return {
@@ -509,38 +530,30 @@ export function createMailView(options: MailViewOptions): MailView {
     },
     answer: (kind) => layout.reader.answer(kind),
     openDraft: (id) => void drafts.openDraftById(id).catch(onError),
+    hasFolder: folders.has,
+    goTo: (role) => folders.goTo(role, onError),
     show(id) {
       state.visible = true;
       root.hidden = false;
       render();
       layout.title.focus();
       if (id !== undefined) open(id);
-      const loaded = Promise.all([loadStatus(), loadList()]);
-      void drafts.loadDrafts().catch(onError);
-      void loaded
-        .then(() => {
-          const now = state.status?.state;
-          if (now === 'ready' || now === 'error') return sync();
-          if (now === 'none') layout.form.focus();
-          return undefined;
-        })
-        .catch(onError);
-      // Diagnostics times the view until the stored mail shows, not the sync.
-      return loaded.then(() => undefined).catch(() => undefined);
+      return loadOnShow({
+        state,
+        layout,
+        loadStatus,
+        loadList,
+        sync,
+        folders,
+        drafts,
+        onError,
+      });
     },
-    hide() {
-      layout.reader.flush();
-      layout.compose.flush();
-      layout.form.cancel();
-      layout.undo.hide();
-      state.visible = false;
-      root.hidden = true;
-      // Drop answers to requests made while the view showed.
-      for (const answer of Object.values(answers)) answer.drop();
-    },
+    hide: () => hideView({ root, layout, state, answers }),
     async catchUp() {
-      if (state.visible)
-        await Promise.all([loadStatus(), loadList(), drafts.loadDrafts()]);
+      if (!state.visible) return;
+      await Promise.all([loadStatus(), loadList(), drafts.loadDrafts()]);
+      await folders.loadFolders();
     },
   };
 }

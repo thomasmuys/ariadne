@@ -198,19 +198,22 @@ function registerReadTools(server: McpServer, mail: MailAgent): void {
       },
       annotations: { readOnlyHint: true },
     },
-    guard(mail, async ({ folder, unread, needs_reply, limit = 20 }: ListArgs) => {
-      const listed = folder ? await mail.listIn(folder) : mail.list();
-      const all = listed
-        .filter((c) => !unread || c.unread > 0)
-        .filter((c) => !needs_reply || c.triage === 'needs_reply');
-      if (all.length === 0) return 'No conversations match.';
-      const shown = all.slice(0, limit).map(row);
-      const more = all.length - shown.length;
-      return [
-        ...shown,
-        ...(more > 0 ? [`${more} more; ask for a higher limit.`] : []),
-      ].join('\n');
-    }),
+    guard(
+      mail,
+      async ({ folder, unread, needs_reply, limit = 20 }: ListArgs) => {
+        const listed = folder ? await mail.listIn(folder) : mail.list();
+        const all = listed
+          .filter((c) => !unread || c.unread > 0)
+          .filter((c) => !needs_reply || c.triage === 'needs_reply');
+        if (all.length === 0) return 'No conversations match.';
+        const shown = all.slice(0, limit).map(row);
+        const more = all.length - shown.length;
+        return [
+          ...shown,
+          ...(more > 0 ? [`${more} more; ask for a higher limit.`] : []),
+        ].join('\n');
+      },
+    ),
   );
 
   server.registerTool(
@@ -231,7 +234,8 @@ function registerReadTools(server: McpServer, mail: MailAgent): void {
           const counts = folder.selectable
             ? ` · ${folder.unread} unread of ${folder.total}`
             : ' · holds other folders only';
-          const path = folder.path === folder.name ? '' : ` (path: ${folder.path})`;
+          const path =
+            folder.path === folder.name ? '' : ` (path: ${folder.path})`;
           return `${'  '.repeat(folder.depth)}- ${folder.name}${path}${counts}`;
         })
         .join('\n');

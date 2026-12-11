@@ -251,6 +251,8 @@ export const RENDERER_METHODS = [
   'mail.drafts',
   'mail.saveNewDraft',
   'mail.deleteDraft',
+  'mail.folders',
+  'mail.openFolder',
   'diagnostics.list',
   // A window reports its own errors; the host redacts them.
   'diagnostics.record',

@@ -292,7 +292,9 @@ const MAIL: readonly ShortcutEntry[] = [
   press('Forward the message', 'f'),
   press('Archive the conversation', 'e'),
   press('Delete the conversation (moves it to Trash)', 'Delete'),
+  press('Move the conversation to another folder', 'v'),
   press('Mark the conversation unread', 'u'),
+  press('Next or previous folder, in the folder list', 'ArrowUp', 'ArrowDown'),
 ];
 
 const SETTINGS: readonly ShortcutEntry[] = [

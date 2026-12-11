@@ -73,7 +73,7 @@ interface Folder {
   messages: Stored[];
 }
 
-const DEFAULT_FOLDERS = [
+const DEFAULT_FOLDERS: NonNullable<ImapStandInOptions['folders']> = [
   { name: 'Archive', use: '\\Archive' },
   { name: 'Trash', use: '\\Trash' },
   { name: 'Sent', use: '\\Sent' },

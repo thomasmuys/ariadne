@@ -1,7 +1,4 @@
-import {
-  MAIL_FOLDER_PAGE,
-  MAX_MAIL_FOLDER_MESSAGES,
-} from '@ariadne/contracts';
+import { MAIL_FOLDER_PAGE, MAX_MAIL_FOLDER_MESSAGES } from '@ariadne/contracts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { RpcError } from '../rpc.ts';
 import { MailFolderStore, type StoredFolder } from './folder-store.ts';
@@ -76,7 +73,8 @@ export class MailFolderBrowser {
               console.warn('[mail] could not read the read flags', error);
               return new Map<number, boolean>();
             });
-          if (!current()) throw new RpcError('bad_request', 'The mail account changed.');
+          if (!current())
+            throw new RpcError('bad_request', 'The mail account changed.');
           this.#folders.setKeep(id, keep);
           this.#folders.applySync({
             id,

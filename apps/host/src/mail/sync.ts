@@ -130,10 +130,12 @@ export async function syncInbox({
     keptValidity: store.account()?.uidValidity ?? null,
   });
   // New mail still comes in when a server can't say what is read.
-  const seen = await session.seen(INBOX, inbox.stillThere).catch((error: unknown) => {
-    console.warn('[mail] could not read the read flags', error);
-    return new Map<number, boolean>();
-  });
+  const seen = await session
+    .seen(INBOX, inbox.stillThere)
+    .catch((error: unknown) => {
+      console.warn('[mail] could not read the read flags', error);
+      return new Map<number, boolean>();
+    });
   if (!current()) return;
   store.applySync({
     uidValidity: inbox.uidValidity,

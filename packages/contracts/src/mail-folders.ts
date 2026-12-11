@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MailFolder } from './mail.ts';
+import { MailFolder } from './mail-folder-key.ts';
 import { NoParams } from './no-params.ts';
 
 /**

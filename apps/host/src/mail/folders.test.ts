@@ -19,7 +19,8 @@ const raw = (subject: string, day = 1, from = 'Ann Lee <ann@example.com>') =>
   `From: ${from}\nTo: ${USER}\nSubject: ${subject}\nDate: ${String(day).padStart(2, '0')} Nov 2026 09:00:00 +0000\nMessage-ID: <${subject.replaceAll(' ', '-')}@example.com>\n\nAbout ${subject}\n`;
 
 let database: OpenedDatabase;
-let server: ImapStandIn | undefined;
+let server: ImapStandIn;
+let started = false;
 let mail: Mail;
 let browser: MailFolderBrowser;
 let moves: MailMoves;
@@ -41,6 +42,7 @@ async function setUp(fill: (server: ImapStandIn) => void = () => undefined) {
       { name: 'Shared', noselect: true },
     ],
   });
+  started = true;
   fill(server);
   statuses = [];
   mail = new Mail({
@@ -65,7 +67,8 @@ async function setUp(fill: (server: ImapStandIn) => void = () => undefined) {
 
 afterEach(async () => {
   // keepAfter's tests start no server.
-  if (!server) return;
+  if (!started) return;
+  started = false;
   await mail.close();
   await server.close();
   database.close();
@@ -242,4 +245,3 @@ describe('MailFolderBrowser', () => {
     await expect(browser.open(123_456)).rejects.toThrow('no longer on');
   });
 });
-

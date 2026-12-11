@@ -4,11 +4,7 @@ import { RpcError } from '../rpc.ts';
 import { MailFolderStore } from './folder-store.ts';
 import type { MailSession, MovedMessage } from './imap.ts';
 import type { Mail } from './mail.ts';
-import {
-  MailStore,
-  type MessageRow,
-  type StoredMessage,
-} from './store.ts';
+import { MailStore, type MessageRow, type StoredMessage } from './store.ts';
 
 /** How long a move can be undone. The app offers it for a few seconds. */
 export const UNDO_FOR_MS = 10 * 60_000;
@@ -28,7 +24,8 @@ interface Undoable {
   at: number;
 }
 
-const GONE = 'That message is no longer there. Press Check now to see what the folder holds.';
+const GONE =
+  'That message is no longer there. Press Check now to see what the folder holds.';
 
 /** The moved message is not in the folder any more: undo can't bring it back. */
 class MovedAway extends RpcError {}
@@ -194,8 +191,7 @@ export class MailMoves {
   #home(id: number): StoredMessage[] {
     const found = this.#store.conversation(id);
     const rows =
-      found?.messages.filter((message) => message.folder === found.home) ??
-      [];
+      found?.messages.filter((message) => message.folder === found.home) ?? [];
     if (rows.length === 0) throw new RpcError('bad_request', GONE);
     return rows;
   }

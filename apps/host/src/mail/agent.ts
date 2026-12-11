@@ -161,7 +161,9 @@ export class MailAgent {
    */
   async read(id: number): Promise<ReadConversation> {
     const found = this.#store.conversation(id);
-    const replyTo = found?.messages.filter((m) => m.folder === found.home).at(-1);
+    const replyTo = found?.messages
+      .filter((m) => m.folder === found.home)
+      .at(-1);
     if (!found || !replyTo) throw new RpcError('bad_request', GONE);
     const shown = found.messages.slice(-MAX_READ_MESSAGES);
     const messages: ReadMessage[] = [];

@@ -11,7 +11,10 @@ import type { ListedFolder } from './imap.ts';
 import { replaceRows, updateSeen, type NewMessage } from './store-writes.ts';
 
 /** A stored folder: what the list shows, and what its checks remember. */
-export interface StoredFolder extends Omit<MailFolderInfo, 'unread' | 'listed'> {
+export interface StoredFolder extends Omit<
+  MailFolderInfo,
+  'unread' | 'listed'
+> {
   unseen: number;
   uidValidity: string | null;
   keep: number;
@@ -68,12 +71,19 @@ export class MailFolderStore {
       .map((row, at) => ({ row, at }))
       .sort((a, b) => rank(a.row) - rank(b.row) || a.at - b.at)
       .map(({ row }) => {
-        const { uidValidity: _validity, keep: _keep, unseen, ...shown } = row;
         const mine = kept.get(row.key);
         // Read or marked unread in Ariadne since the server counted.
-        const unread = unseen - (mine?.readHere ?? 0) + (mine?.unreadHere ?? 0);
+        const unread =
+          row.unseen - (mine?.readHere ?? 0) + (mine?.unreadHere ?? 0);
         return {
-          ...shown,
+          id: row.id,
+          key: row.key,
+          path: row.path,
+          name: row.name,
+          role: row.role,
+          depth: row.depth,
+          selectable: row.selectable,
+          total: row.total,
           unread: Math.max(0, Math.min(unread, row.total)),
           listed: mine?.listed ?? 0,
         };
@@ -203,7 +213,8 @@ export class MailFolderStore {
       // Gone from the server meanwhile: its messages went with it.
       if (!folder) return;
       const same = folder.uidValidity === uidValidity;
-      if (!same) tx.delete(mailMessages).where(eq(mailMessages.folder, key)).run();
+      if (!same)
+        tx.delete(mailMessages).where(eq(mailMessages.folder, key)).run();
       replaceRows(tx, key, remove, add);
       if (same && seen.size > 0) updateSeen(tx, key, seen, touched);
       // With every message kept, the flags just read are the count.

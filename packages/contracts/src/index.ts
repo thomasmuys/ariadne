@@ -77,6 +77,7 @@ export * from './mail.ts';
 export * from './mail-attachments.ts';
 export * from './mail-drafts.ts';
 export * from './mail-folders.ts';
+export * from './mail-folder-key.ts';
 export * from './mail-urls.ts';
 export * from './memory.ts';
 export * from './models.ts';

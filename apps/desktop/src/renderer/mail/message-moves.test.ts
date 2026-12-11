@@ -6,7 +6,12 @@ import type {
 } from '@ariadne/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMailView, type MailViewOptions } from './mail-view.ts';
-import { mailItem, mailMessage, mailRow } from './mail-test-setup.ts';
+import {
+  mailFolders,
+  mailItem,
+  mailMessage,
+  mailRow,
+} from './mail-test-setup.ts';
 import { mailKeyAct, movedText, nextAfter } from './message-moves.ts';
 
 const READY: MailStatus = {
@@ -43,6 +48,7 @@ function setUp(moveAnswer: () => Promise<unknown>) {
         const id = params?.id ?? 0;
         return Promise.resolve({
           id,
+          folder: 'inbox',
           subject: `Subject ${id}`,
           messages: [mailItem(id)],
           replyTo: id,
@@ -54,6 +60,10 @@ function setUp(moveAnswer: () => Promise<unknown>) {
         return moveAnswer();
       case 'mail.undoMove':
         return Promise.resolve({ id: params?.id ?? null });
+      case 'mail.folders':
+        return Promise.resolve(mailFolders());
+      case 'mail.openFolder':
+        return Promise.resolve({ listed: 0, total: 0 });
       case 'mail.markUnread':
         return Promise.resolve(null);
       default:
@@ -138,7 +148,7 @@ describe('message moves', () => {
     expect(
       movedText('archive', { folder: 'Archive', moved: 2, left: 1 }, 'Hi'),
     ).toBe(
-      'Archived “Hi” (2 of 3 messages). The mail server kept the rest in the inbox.',
+      'Archived “Hi” (2 of 3 messages). The mail server kept the rest where they were.',
     );
   });
 

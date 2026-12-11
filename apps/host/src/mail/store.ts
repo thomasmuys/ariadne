@@ -11,20 +11,12 @@ import {
 } from '@ariadne/contracts';
 import { and, desc, eq, inArray, isNull, like, ne, or } from 'drizzle-orm';
 import type { WorkspaceDb } from '../db/index.ts';
-import {
-  mailAccounts,
-  mailFolders,
-  mailMessages,
-} from '../db/mail-schema.ts';
+import { mailAccounts, mailFolders, mailMessages } from '../db/mail-schema.ts';
 import { conversationKeys } from './conversations.ts';
 import type { MessagePlace } from './imap.ts';
 import { summarize } from './conversation-list.ts';
 import { folderOf, onceEach, toSummary, type MessageRow } from './rows.ts';
-import {
-  replaceRows,
-  updateSeen,
-  type NewMessage,
-} from './store-writes.ts';
+import { replaceRows, updateSeen, type NewMessage } from './store-writes.ts';
 
 export { mergeSeen, type NewMessage, type SeenState } from './store-writes.ts';
 
@@ -187,15 +179,14 @@ export class MailStore {
    * the message is gone. A message kept twice (sent to oneself, in the
    * inbox and in Sent) shows once, from the inbox.
    */
-  conversation(id: number):
-    | { key: number; home: MailFolder; messages: StoredMessage[] }
-    | undefined {
+  conversation(
+    id: number,
+  ): { key: number; home: MailFolder; messages: StoredMessage[] } | undefined {
     const row = this.find(id);
     if (!row) return undefined;
     // A browsed folder's conversations hold its own messages only.
     const home = row.folder === 'sent' ? 'inbox' : row.folder;
-    const groups =
-      home === 'inbox' ? this.#grouped() : this.#groupedIn(home);
+    const groups = home === 'inbox' ? this.#grouped() : this.#groupedIn(home);
     for (const [key, group] of groups)
       if (group.some((each) => each.id === id))
         return { key, home, messages: onceEach(group).map(toStored) };
@@ -206,7 +197,8 @@ export class MailStore {
   conversationKeys(): Map<number, number> {
     const keys = new Map<number, number>();
     const all = [...this.#grouped(), ...this.#groupedIn()];
-    for (const [key, group] of all) for (const row of group) keys.set(row.id, key);
+    for (const [key, group] of all)
+      for (const row of group) keys.set(row.id, key);
     return keys;
   }
 
@@ -255,9 +247,10 @@ export class MailStore {
       if (kept) kept.push(row);
       else byFolder.set(row.folder, [row]);
     }
-    return new Map([...byFolder.values()].flatMap((each) => [...groupRows(each)]));
+    return new Map(
+      [...byFolder.values()].flatMap((each) => [...groupRows(each)]),
+    );
   }
-
 
   /** Unread messages triage has not labelled yet, newest first. */
   untriaged(limit: number): number[] {
