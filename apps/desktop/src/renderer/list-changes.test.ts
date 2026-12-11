@@ -1,6 +1,11 @@
 import type { ListChange } from '@ariadne/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addsRows, followList, ListChanges, withRows } from './list-changes.ts';
+import {
+  addsRows,
+  followList,
+  ChangeBuffer,
+  withRows,
+} from './list-changes.ts';
 
 interface Row {
   id: string;
@@ -16,9 +21,9 @@ const change = (
   trash = false,
 ): ListChange<Row> => ({ version, rows: { changed, removed }, trash });
 
-describe('ListChanges', () => {
+describe('ChangeBuffer', () => {
   it('merges the changes heard since the last take, the latest row winning', () => {
-    const changes = new ListChanges<Row>();
+    const changes = new ChangeBuffer<Row>();
     expect(changes.take()).toBeUndefined();
     changes.add(change(4, [row('a', 'A1'), row('b')]));
     changes.add(change(5, [row('a', 'A2')], ['b']));
@@ -32,7 +37,7 @@ describe('ListChanges', () => {
   });
 
   it('brings back a row removed earlier in the same burst', () => {
-    const changes = new ListChanges<Row>();
+    const changes = new ChangeBuffer<Row>();
     changes.add(change(1, [], ['a']));
     changes.add(change(2, [row('a')]));
     expect(changes.take()).toMatchObject({
@@ -41,7 +46,7 @@ describe('ListChanges', () => {
   });
 
   it('asks for the whole list after a change without rows', () => {
-    const changes = new ListChanges<Row>();
+    const changes = new ChangeBuffer<Row>();
     changes.add(change(1, [row('a')]));
     changes.add({ version: 2, trash: false });
     expect(changes.take()).toEqual({ reload: true, trash: true });
@@ -51,7 +56,7 @@ describe('ListChanges', () => {
   });
 
   it('asks for the whole list after a missed version, or a host restart', () => {
-    const changes = new ListChanges<Row>();
+    const changes = new ChangeBuffer<Row>();
     changes.add(change(1, [row('a')]));
     changes.add(change(3, [row('b')]));
     expect(changes.take()).toMatchObject({ reload: true });
@@ -90,10 +95,10 @@ describe('followList', () => {
 
   it('applies a burst once, timed from its first change', () => {
     const applied: unknown[] = [];
-    const follow = followList<Row>((taken) => applied.push(taken), 100);
-    follow(change(1, [row('a')]));
+    const follow = followList<Row>((taken) => applied.push(taken));
+    follow.add(change(1, [row('a')]));
     vi.advanceTimersByTime(60);
-    follow(change(2, [row('b')]));
+    follow.add(change(2, [row('b')]));
     vi.advanceTimersByTime(40);
     // A steady stream still shows as it goes.
     expect(applied).toEqual([
@@ -103,8 +108,40 @@ describe('followList', () => {
         trash: false,
       },
     ]);
-    follow(change(3, [row('c')]));
+    follow.add(change(3, [row('c')]));
     vi.advanceTimersByTime(100);
     expect(applied).toHaveLength(2);
+  });
+
+  it("waits while the view's own change is on its way", () => {
+    const applied: unknown[] = [];
+    let busy = true;
+    const follow = followList<Row>((taken) => applied.push(taken), {
+      busy: () => busy,
+    });
+    follow.add(change(1, [row('a')]));
+    vi.advanceTimersByTime(300);
+    expect(applied).toEqual([]);
+    busy = false;
+    vi.advanceTimersByTime(100);
+    expect(applied).toHaveLength(1);
+  });
+
+  it('puts rows heard during a whole load on top of its answer', async () => {
+    const follow = followList<Row>(() => undefined, {
+      order: (a, b) => a.id.localeCompare(b.id),
+    });
+    let answer: (rows: Row[]) => void = () => undefined;
+    const loaded = follow.load(
+      () => new Promise<Row[]>((resolve) => (answer = resolve)),
+    );
+    // Sent after the answer was made, heard before it arrived.
+    follow.add(change(7, [row('a', 'A2'), row('c')], ['b']));
+    answer([row('a', 'A1'), row('b'), row('d')]);
+    expect(await loaded).toEqual([row('a', 'A2'), row('c'), row('d')]);
+    // A later load starts clean.
+    expect(await follow.load(() => Promise.resolve([row('x')]))).toEqual([
+      row('x'),
+    ]);
   });
 });

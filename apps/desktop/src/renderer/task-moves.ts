@@ -13,6 +13,14 @@ export const STATUS_LABELS: Record<TaskStatus, string> = {
   done: 'Done',
 };
 
+/** Board order, as the host lists tasks: by status, then position. */
+export function boardOrder(a: Task, b: Task): number {
+  return (
+    TASK_STATUSES.indexOf(a.status) - TASK_STATUSES.indexOf(b.status) ||
+    a.position - b.position
+  );
+}
+
 /** Tasks per status, each in position order. */
 export function groupByStatus(
   tasks: readonly Task[],

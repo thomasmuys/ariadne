@@ -45,6 +45,12 @@ describe('task list changes', () => {
     expect(tasks.changes.next().rows?.changed).toEqual([tasks.get(a.id)]);
     tasks.setBlock({ blockedId: b.id, blockerId: a.id }, true);
     expect(ids(tasks.changes.next().rows?.changed)).toEqual([b.id]);
+    // Deleting the blocker takes its link along: the task it blocked changed.
+    tasks.delete(a.id);
+    expect(tasks.changes.next().rows).toEqual({
+      changed: [tasks.get(b.id)],
+      removed: [a.id],
+    });
   });
 
   it('names a task that went to the trash as removed, and says the trash changed', () => {

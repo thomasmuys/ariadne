@@ -23,7 +23,8 @@ import {
   sortTasks,
   type TaskFilters,
 } from './task-fields.ts';
-import { groupByStatus, STATUS_LABELS } from './task-moves.ts';
+import { followList, withRows, type ListFollower } from './list-changes.ts';
+import { boardOrder, groupByStatus, STATUS_LABELS } from './task-moves.ts';
 import type { TableSettings } from './task-table.ts';
 import { didAction } from './tips/actions.ts';
 
@@ -278,5 +279,28 @@ export function sendFields(
       context.onError(error);
       context.run(context.refresh());
     },
+  );
+}
+
+/**
+ * Follows `tasks.changed` for the view: applies the tasks each burst of
+ * changes touched, in board order, or lists everything again after labels,
+ * sprints or fields changed or a change was missed. Waits while `busy`.
+ */
+export function followTasks(
+  context: TasksContext,
+  busy: () => boolean,
+): ListFollower<Task> {
+  return followList<Task>(
+    (taken) => {
+      if (taken.reload) context.run(context.refresh());
+      // Until the first list lands, it holds these changes.
+      else if (context.tasksLoaded) {
+        context.tasks = withRows(context.tasks, taken.rows, boardOrder);
+        for (const id of taken.rows.removed) context.typing.delete(id);
+        context.render();
+      }
+    },
+    { busy, order: boardOrder },
   );
 }

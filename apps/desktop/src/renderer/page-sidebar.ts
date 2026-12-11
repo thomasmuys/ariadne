@@ -93,7 +93,7 @@ export function createPageSidebar(
     let before: number;
     do {
       before = shell.renameCount;
-      listed = await api.call('pages.list');
+      listed = await pageChanges.load(() => api.call('pages.list'));
       // A rename landed while the list was on its way: it may be stale.
     } while (before !== shell.renameCount);
     pagesListed = true;
@@ -104,7 +104,7 @@ export function createPageSidebar(
    * Applies what changes to the tree did (`pages.changed`), a burst at a
    * time: the pages they touched, or the whole list after a missed change.
    */
-  const pagesChanged = followList<Page>((taken) => {
+  const pageChanges = followList<Page>((taken) => {
     if (!shell.connected) return;
     if (taken.reload) {
       run(refresh());
@@ -577,7 +577,7 @@ export function createPageSidebar(
 
   return {
     refresh,
-    pagesChanged,
+    pagesChanged: (change) => pageChanges.add(change),
     renderTree,
     showEmpty,
     openFirstShown,

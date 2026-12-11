@@ -23,6 +23,7 @@ import type { MountedEditor } from './task-descriptions.ts';
 import { createTaskMenu, type TaskChoice } from './task-menu.ts';
 import { createTasksBlocks } from './tasks-block/tasks-blocks.ts';
 import { followList, withRows } from './list-changes.ts';
+import { boardOrder } from './task-moves.ts';
 import { createPicker } from './picker/picker.ts';
 
 export interface TaskChipsOptions {
@@ -125,29 +126,35 @@ export function createTaskChips(
     setTasks(list);
   }
 
+  /**
+   * Applies the tasks changes touched (`tasks.changed`), a burst at a time,
+   * or loads them all again after a change without rows or a missed one.
+   */
+  const taskChanges = followList<Task>(
+    (taken) => {
+      if (!shell.connected) return;
+      if (taken.reload) run(loadTasks());
+      else if (shell.tasksReady)
+        setTasks(withRows(shell.taskList, taken.rows, boardOrder));
+    },
+    { order: boardOrder },
+  );
+
   /** The latest load still on its way, if any. */
   let loading = 0;
 
   async function loadTasks(): Promise<void> {
     const sequence = ++tasksSequence;
     loading = sequence;
-    const list = await api.call('tasks.list').finally(() => {
-      if (loading === sequence) loading = 0;
-    });
+    const list = await taskChanges
+      .load(() => api.call('tasks.list'))
+      .finally(() => {
+        if (loading === sequence) loading = 0;
+      });
     if (sequence !== tasksSequence) return;
     setTasks(list);
     blocks.reloadLabels();
   }
-
-  /**
-   * Applies the tasks other changes touched (`tasks.changed`), a burst at a
-   * time. A load on its way already holds the changes heard before it.
-   */
-  const tasksChanged = followList<Task>((taken) => {
-    if (!shell.connected) return;
-    if (taken.reload) run(loadTasks());
-    else if (shell.tasksReady) setTasks(withRows(shell.taskList, taken.rows));
-  });
 
   /**
    * Takes what a tick in a tasks block changed. A load on its way may hold
@@ -334,7 +341,7 @@ export function createTaskChips(
     pageOptions: { taskMenu, tasksBlocks: blocks.editor, createPicker },
     loadTasks,
     takeTasks,
-    tasksChanged,
+    tasksChanged: (change) => taskChanges.add(change),
     mountDescription(element, doc, label, options) {
       const editor = createPageEditor({
         element,
