@@ -3,6 +3,7 @@ import type {
   MailConversation,
   MailConversationMessage,
   MailMessage,
+  MailReplyKind,
 } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { frameHeight } from './message-card.ts';
@@ -44,8 +45,16 @@ function setUp() {
     openTask: vi.fn(),
     onError: vi.fn(),
     writeDraft: vi.fn(),
-    saveDraft: vi.fn(),
-    send: vi.fn(),
+    reply: vi.fn((id: number, kind: MailReplyKind) =>
+      Promise.resolve({
+        ...mailMessage(id).reply,
+        kind,
+        to: kind === 'forward' ? '' : 'Ann Lee <ann@example.com>',
+      }),
+    ),
+    saveDraft: vi.fn(() => Promise.resolve(null)),
+    send: vi.fn(() => Promise.resolve(mailMessage(1).reply)),
+    addresses: () => [],
   } as unknown as ReaderActions;
   const reader = createReader(actions);
   document.body.append(reader.element);
@@ -131,17 +140,123 @@ describe('the conversation reader', () => {
     expect(t.actions.load).toHaveBeenCalledTimes(2);
   });
 
-  it('offers Reply once the message it answers is fetched', async () => {
+  it('offers Reply, Reply all and Forward on each fetched message', async () => {
     const t = setUp();
     t.reader.show({
       kind: 'conversation',
       conversation: conversation([item(1), item(2, { folder: 'sent' })], 1),
     });
     expect(buttonNamed(t.reader.element, 'Reply')).toBeUndefined();
+    expect(buttonNamed(t.reader.element, 'Draft reply')).toBeDefined();
+    t.loads.get(1)?.resolve(mailMessage(1));
+    t.loads.get(2)?.resolve(mailMessage(2, { folder: 'sent' }));
+    await t.flush();
+    for (const card of t.cards())
+      expect(
+        [...card.querySelectorAll('.mail-tools button')]
+          .slice(0, 3)
+          .map((b) => b.textContent),
+      ).toEqual(['Reply', 'Reply all', 'Forward']);
+  });
+
+  it('answers one message at a time, keeping the other draft', async () => {
+    const t = setUp();
+    t.reader.show({
+      kind: 'conversation',
+      conversation: conversation([item(1, { seen: false }), item(2)], 2),
+    });
+    t.loads.get(1)?.resolve(mailMessage(1));
+    t.loads.get(2)?.resolve(mailMessage(2));
+    await t.flush();
+    const [first, second] = t.cards();
+    if (!first || !second) throw new Error('no cards');
+    buttonNamed(first, 'Reply all')?.click();
+    await t.flush();
+    const form = () =>
+      t.reader.element.querySelector<HTMLElement>('.mail-reply');
+    expect(form()?.textContent).toContain('Reply all to Ann Lee’s message');
+    const text =
+      t.reader.element.querySelector<HTMLTextAreaElement>('#mail-reply-text');
+    if (!text) throw new Error('no text');
+    text.value = 'For the first';
+    buttonNamed(second, 'Forward')?.click();
+    // The first draft was saved before the forward took the form's place.
+    expect(t.actions.saveDraft).toHaveBeenCalledWith(
+      1,
+      'For the first',
+      expect.objectContaining({ kind: 'replyAll' }),
+    );
+    expect(t.reader.element.querySelectorAll('.mail-reply')).toHaveLength(1);
+    expect(form()?.textContent).toContain('Forward Ann Lee’s message');
+    await t.flush();
+    expect(document.activeElement?.id).toBe('mail-reply-to');
+  });
+
+  it('starts a reply by key on a message not fetched yet, once it lands', async () => {
+    const t = setUp();
+    t.reader.show({
+      kind: 'conversation',
+      conversation: conversation([item(1), item(2), item(3)], 3),
+    });
+    t.reader.answer('reply', 1);
+    expect(t.opened()).toContain(1);
+    expect(t.reader.element.querySelector('.mail-reply')).toBeNull();
     t.loads.get(1)?.resolve(mailMessage(1));
     await t.flush();
-    expect(buttonNamed(t.reader.element, 'Reply')).toBeDefined();
-    expect(buttonNamed(t.reader.element, 'Draft reply')).toBeDefined();
+    expect(document.activeElement?.id).toBe('mail-reply-text');
+    expect(
+      t.reader.element.querySelector('.mail-reply')?.textContent,
+    ).toContain('Reply to Ann Lee');
+  });
+
+  it('brings back a saved draft without taking the keyboard', async () => {
+    const t = setUp();
+    const drafted = item(1, { drafted: true });
+    t.reader.show({
+      kind: 'conversation',
+      conversation: conversation([drafted, item(2)], 2),
+    });
+    // A message with a draft opens at first, to show it.
+    expect(t.opened()).toEqual([1, 2]);
+    const saved = mailMessage(1);
+    t.loads.get(1)?.resolve({
+      ...saved,
+      reply: {
+        ...saved.reply,
+        kind: 'forward',
+        to: 'zed@example.com',
+        draft: 'FYI',
+      },
+    });
+    await t.flush();
+    const form = t.reader.element.querySelector<HTMLElement>('.mail-reply');
+    expect(form?.hidden).toBe(false);
+    expect(form?.textContent).toContain('Forward');
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('closes the form once sent and gives the keyboard back', async () => {
+    const t = setUp();
+    t.reader.show({
+      kind: 'conversation',
+      conversation: conversation([item(1)]),
+    });
+    t.loads.get(1)?.resolve(mailMessage(1));
+    await t.flush();
+    const reply = buttonNamed(t.reader.element, 'Reply');
+    reply?.focus();
+    reply?.click();
+    const text =
+      t.reader.element.querySelector<HTMLTextAreaElement>('#mail-reply-text');
+    if (text) text.value = 'Thanks!';
+    buttonNamed(t.reader.element, 'Send')?.click();
+    buttonNamed(t.reader.element, 'Send now?')?.click();
+    await t.flush();
+    expect(t.reader.element.querySelector('.mail-reply')).toBeNull();
+    expect(
+      t.reader.element.querySelector('.mail-reply-status')?.textContent,
+    ).toBe('Reply sent to ann@example.com.');
+    expect(document.activeElement).toBe(reply);
   });
 
   it('says why a message could not be fetched, and tries again', async () => {

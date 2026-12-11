@@ -1,4 +1,5 @@
 import type {
+  MailMessage,
   MailReply,
   MailStatus,
   MailSummary,
@@ -100,18 +101,29 @@ it('triages the inbox, drafts a reply and sends it only when asked', async () =>
     summary: 'Ann asks about lunch at noon.',
     seen: false,
   });
-  const draft = result<MailReply>(
+  const draft = result<{ draft: string }>(
     await client.call('mail.writeDraft', { id: lunch?.id, ai }),
   );
-  expect(draft).toMatchObject({
-    to: { address: 'ann@example.com' },
+  expect(draft).toEqual({ draft: 'Noon is good for me.' });
+  expect(
+    result<MailMessage>(await client.call('mail.get', { id: lunch?.id })).reply,
+  ).toMatchObject({
+    kind: 'reply',
+    to: 'Ann <ann@example.com>',
     subject: 'Re: Lunch?',
     draft: 'Noon is good for me.',
   });
   expect(smtp.received).toEqual([]);
   const sent = result<MailReply>(
-    await client.call('mail.send', { id: lunch?.id, text: 'Noon it is.' }),
+    await client.call('mail.send', {
+      id: lunch?.id,
+      kind: 'reply',
+      to: ['ann@example.com'],
+      cc: [],
+      bcc: [],
+      text: 'Noon it is.',
+    }),
   );
-  expect(sent.sentAt).not.toBeNull();
+  expect(sent.repliedAt).not.toBeNull();
   expect(smtp.received.map((mail) => mail.to)).toEqual([['ann@example.com']]);
 });

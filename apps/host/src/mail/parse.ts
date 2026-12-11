@@ -1,6 +1,8 @@
 import {
+  isMailAddress,
   MAIL_URL_SCHEME,
   MAX_MAIL_FIELD_CHARS,
+  MAX_MAIL_RECIPIENTS,
   mailLinkUrl,
   MessageIdHeader,
   type MailAddress,
@@ -63,14 +65,20 @@ function firstAddress(from: AddressObject | undefined): MailAddress {
   };
 }
 
-/** Addresses on one line, as `Ann <ann@example.com>, bob@example.com`. */
-function addressList(to: AddressObject | AddressObject[] | undefined): string {
-  if (!to) return '';
-  const objects = Array.isArray(to) ? to : [to];
-  const each = objects
+type AddressHeader = AddressObject | AddressObject[] | undefined;
+
+/** Each address in a header, groups (`Team: a, b;`) opened to their members. */
+function eachAddress(header: AddressHeader) {
+  if (!header) return [];
+  const objects = Array.isArray(header) ? header : [header];
+  return objects
     .flatMap((object) => object.value)
-    // Groups (`Team: a, b;`) hold their members.
-    .flatMap((address) => address.group ?? [address])
+    .flatMap((address) => address.group ?? [address]);
+}
+
+/** Addresses on one line, as `Ann <ann@example.com>, bob@example.com`. */
+function addressList(to: AddressHeader): string {
+  const each = eachAddress(to)
     .map(({ name, address }) =>
       name && address ? `${name} <${address}>` : name || address || '',
     )
@@ -119,10 +127,28 @@ function inReplyTo(parsed: ParsedMail): string | undefined {
   return first === undefined ? undefined : messageIdOf(first);
 }
 
+/**
+ * The mail addresses in a header, each with its name on one line, at most
+ * as many as a mail can go to. Entries that are not one address (an empty
+ * group, a typo) are left out, so a reply never goes to them.
+ */
+export function mailAddresses(header: AddressHeader): MailAddress[] {
+  const found: MailAddress[] = [];
+  for (const { name, address } of eachAddress(header)) {
+    if (found.length >= MAX_MAIL_RECIPIENTS) break;
+    const bare = (address ?? '').trim();
+    if (isMailAddress(bare)) found.push({ name: oneLine(name), address: bare });
+  }
+  return found;
+}
+
 /** What a reply needs from the message it answers. */
 export interface MailThread {
   /** The Reply-To address, if the message names one. */
   replyTo: MailAddress | undefined;
+  /** Who it went to, To and Cc apart, for Reply all. */
+  to: MailAddress[];
+  cc: MailAddress[];
   messageId: string | undefined;
   /** The message's own References, oldest first, capped. */
   references: string[];
@@ -130,7 +156,9 @@ export interface MailThread {
 
 /** A message's body as the reader shows it. */
 export interface MailBody {
+  /** To and Cc on one line each, as the reader shows them. */
   to: string;
+  cc: string;
   text: string;
   html: string | null;
   remoteImages: boolean;
@@ -161,6 +189,8 @@ function thread(parsed: ParsedMail): MailThread {
   const replyTo = parsed.replyTo ? firstAddress(parsed.replyTo) : undefined;
   return {
     replyTo: replyTo?.address ? replyTo : undefined,
+    to: mailAddresses(parsed.to),
+    cc: mailAddresses(parsed.cc),
     messageId: messageIdOf(parsed.messageId),
     references: referencesOf(parsed),
   };
@@ -176,6 +206,7 @@ export async function parseBody(source: Buffer): Promise<MailBody> {
   const safe = parsed.html ? safeHtml(parsed.html) : undefined;
   return {
     to: addressList(parsed.to),
+    cc: addressList(parsed.cc),
     text: (parsed.text ?? '').slice(0, MAX_MAIL_TEXT_CHARS),
     html: safe && safe.html.length <= MAX_MAIL_HTML_CHARS ? safe.html : null,
     remoteImages: safe?.remoteImages ?? false,

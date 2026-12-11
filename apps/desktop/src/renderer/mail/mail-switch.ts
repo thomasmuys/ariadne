@@ -88,6 +88,23 @@ export function createMailSwitch({
       enabled: () => view.canAct(),
       run: () => view.act(act),
     })),
+    ...(
+      [
+        ['reply', 'Reply', ['mail', 'message', 'answer', 'respond']],
+        [
+          'replyAll',
+          'Reply all',
+          ['mail', 'message', 'answer', 'everyone', 'cc'],
+        ],
+        ['forward', 'Forward', ['mail', 'message', 'send', 'share', 'fwd']],
+      ] as const
+    ).map(([kind, title, keywords]) => ({
+      id: `mail.${kind}`,
+      title,
+      keywords,
+      enabled: () => view.canAct(),
+      run: () => view.answer(kind),
+    })),
     {
       id: 'mail.new',
       title: 'New mail',

@@ -181,6 +181,9 @@ These work in a page and in a task's description. See [Find and replace](/use/pa
 | Keys   | What it does                                |
 | ------ | ------------------------------------------- |
 | ↑ ↓    | Next or previous conversation               |
+| R      | Reply to the message                        |
+| A      | Reply to everyone on the message            |
+| F      | Forward the message                         |
 | E      | Archive the conversation                    |
 | Delete | Delete the conversation (moves it to Trash) |
 | U      | Mark the conversation unread                |

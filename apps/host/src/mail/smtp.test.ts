@@ -11,6 +11,9 @@ afterEach(() => smtp.close());
 const mail: OutgoingMail = {
   from: 'me@example.com',
   to: [{ name: 'Ann', address: 'ann@example.com' }],
+  cc: [],
+  bcc: [],
+  files: [],
   subject: 'Re: Lunch?',
   text: 'Friday works.\nBcc: evil@example.com',
   inReplyTo: undefined,

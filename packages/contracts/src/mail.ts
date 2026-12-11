@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { outsideLink } from './links.ts';
 import { AiChoice } from './models.ts';
 import { NoParams } from './no-params.ts';
 import { MAX_NARROWED_HITS, SearchSpan } from './search-scope.ts';
@@ -201,6 +200,8 @@ export type MailConversationSummary = z.infer<typeof MailConversationSummary>;
 export const MailConversationMessage = MailSummary.extend({
   /** To and Cc on one line, as the headers have them. */
   recipients: z.string(),
+  /** A reply or forward to it is being written: the reader opens it. */
+  drafted: z.boolean(),
 });
 export type MailConversationMessage = z.infer<typeof MailConversationMessage>;
 
@@ -222,17 +223,42 @@ export const MAX_MAIL_REPLY_CHARS = 20_000;
 
 export const MailReplyText = z.string().max(MAX_MAIL_REPLY_CHARS);
 
+/** What answering a message does: reply to the sender, to everyone, or forward it. */
+export const MailReplyKind = z.enum(['reply', 'replyAll', 'forward']);
+export type MailReplyKind = z.infer<typeof MailReplyKind>;
+
+/** Longest To, Cc or Bcc field a draft keeps, in characters. */
+export const MAX_MAIL_RECIPIENT_FIELD_CHARS = 20_000;
+
+const RecipientField = z.string().max(MAX_MAIL_RECIPIENT_FIELD_CHARS);
+
 /**
- * A reply to a message: who it goes to (taken from the message's headers,
- * never from the model), its subject, and the saved draft.
+ * What a reply or forward is and who it goes to, as the fields hold it:
+ * addresses cut by commas, `Ann Lee <ann@example.com>` or the bare address.
  */
-export const MailReply = z.object({
-  to: MailAddress,
+export const MailReplyHead = z.object({
+  kind: MailReplyKind,
+  to: RecipientField,
+  cc: RecipientField,
+  bcc: RecipientField,
+});
+export type MailReplyHead = z.infer<typeof MailReplyHead>;
+
+/**
+ * A reply to a message, or a forward of it: who it goes to (the saved
+ * draft's fields, else taken from the message's headers, never from the
+ * model), its subject, and the saved draft.
+ */
+export const MailReply = MailReplyHead.extend({
   subject: z.string(),
   /** Null when there is no draft. */
   draft: MailReplyText.nullable(),
+  /** The address the message asks replies to go to, when not its sender's. */
+  replyTo: MailAddress.nullable(),
   /** When a reply was sent from Ariadne. */
-  sentAt: z.iso.datetime().nullable(),
+  repliedAt: z.iso.datetime().nullable(),
+  /** When it was forwarded from Ariadne. */
+  forwardedAt: z.iso.datetime().nullable(),
 });
 export type MailReply = z.infer<typeof MailReply>;
 
@@ -251,23 +277,79 @@ export function isMailAddress(text: string): boolean {
   return text.length <= 320 && MAIL_ADDRESS_PATTERN.test(text);
 }
 
-/** A new mail the user wrote: not a reply to anything in the inbox. */
-export const MailNew = z.object({
-  to: z
-    .array(
-      z
-        .string()
-        .refine(isMailAddress, 'Give each address like name@example.com'),
-    )
-    .min(1, 'Add an address to send to')
-    .max(MAX_MAIL_RECIPIENTS),
-  subject: z.string().max(MAX_MAIL_FIELD_CHARS),
-  text: MailReplyText.refine(
-    (text) => text.trim().length > 0,
-    'Write something to send first',
-  ),
+const Addresses = z
+  .array(
+    z.string().refine(isMailAddress, 'Give each address like name@example.com'),
+  )
+  .max(MAX_MAIL_RECIPIENTS);
+
+/** Who a mail goes to: To, Cc, and Bcc, whom the others don't see. */
+export const MailRecipients = z.object({
+  to: Addresses,
+  cc: Addresses,
+  bcc: Addresses,
 });
+export type MailRecipients = z.infer<typeof MailRecipients>;
+
+/** Every address a mail goes to, To, Cc and Bcc together. */
+export function allRecipients({
+  to,
+  cc,
+  bcc,
+}: Pick<MailRecipients, 'to' | 'cc' | 'bcc'>): string[] {
+  return [...to, ...cc, ...bcc];
+}
+
+/** Says when a mail goes to nobody, or to more than a mail can. */
+function checkRecipients(
+  recipients: MailRecipients,
+  context: z.RefinementCtx,
+): void {
+  const count = allRecipients(recipients).length;
+  if (count === 0)
+    context.addIssue({
+      code: 'custom',
+      path: ['to'],
+      message: 'Add an address to send to',
+    });
+  if (count > MAX_MAIL_RECIPIENTS)
+    context.addIssue({
+      code: 'custom',
+      path: ['to'],
+      message: `A mail can go to at most ${MAX_MAIL_RECIPIENTS} addresses`,
+    });
+}
+
+const SomeText = MailReplyText.refine(
+  (text) => text.trim().length > 0,
+  'Write something to send first',
+);
+
+/** A new mail the user wrote: not a reply to anything in the inbox. */
+export const MailNew = MailRecipients.extend({
+  subject: z.string().max(MAX_MAIL_FIELD_CHARS),
+  text: SomeText,
+}).superRefine(checkRecipients);
 export type MailNew = z.infer<typeof MailNew>;
+
+/**
+ * A reply or forward going out: the message it answers, its kind, who it
+ * goes to and the user's text. A forward may go without words of its own.
+ */
+export const MailReplySend = MailRecipients.extend({
+  id: MailMessageId,
+  kind: MailReplyKind,
+  text: MailReplyText,
+}).superRefine((send, context) => {
+  checkRecipients(send, context);
+  if (send.kind !== 'forward' && !send.text.trim())
+    context.addIssue({
+      code: 'custom',
+      path: ['text'],
+      message: 'Write a reply first',
+    });
+});
+export type MailReplySend = z.infer<typeof MailReplySend>;
 
 /** Most messages one mail search returns. */
 export const MAX_MAIL_SEARCH_HITS = MAX_NARROWED_HITS;
@@ -290,7 +372,9 @@ export const MAX_MAIL_SOURCE_BYTES = 5_000_000;
 
 /** A message opened: its text, and its HTML made safe to show in a sandbox. */
 export const MailMessage = MailSummary.extend({
+  /** To and Cc, each on one line as the headers have them. */
   to: z.string(),
+  cc: z.string(),
   /** The plain text, from the message's text part or its HTML. */
   text: z.string(),
   /** Sanitised HTML with remote images taken out; null for text-only mail. */
@@ -334,53 +418,6 @@ export const MailMoved = z.object({
   left: z.number().int().nonnegative(),
 });
 export type MailMoved = z.infer<typeof MailMoved>;
-
-/** URL scheme the desktop app shows a message's HTML from, in a sandbox. */
-export const MAIL_URL_SCHEME = 'ariadne-mail';
-
-/** The address a frame shows a message's HTML from. */
-export function mailUrl(id: MailMessageId, images: boolean): string {
-  return `${MAIL_URL_SCHEME}://message/${id}${images ? '?images=1' : ''}`;
-}
-
-/** The message and image choice in a URL made by `mailUrl`. */
-export function mailFromUrl(
-  url: string,
-): { id: MailMessageId; images: boolean } | undefined {
-  const prefix = `${MAIL_URL_SCHEME}://message/`;
-  if (!url.startsWith(prefix)) return undefined;
-  const [path = '', query] = url.slice(prefix.length).split('?', 2);
-  if (!/^\d{1,15}$/.test(path)) return undefined;
-  const id = MailMessageId.safeParse(Number(path));
-  if (!id.success) return undefined;
-  return { id: id.data, images: query === 'images=1' };
-}
-
-const LINK_PREFIX = `${MAIL_URL_SCHEME}://link/?to=`;
-/** Longest link URL read: every character of a 2,048 long link escaped. */
-const MAX_LINK_URL_CHARS = 8_192 + LINK_PREFIX.length;
-
-/**
- * A link inside a message, sent through the scheme so the app sees the
- * click and opens `target` outside the message.
- */
-export function mailLinkUrl(target: string): string {
-  return `${LINK_PREFIX}${encodeURIComponent(target)}`;
-}
-
-/** The web or mailto address in a URL made by `mailLinkUrl`, as `outsideLink` keeps it, or undefined. */
-export function mailLinkTarget(url: string): string | undefined {
-  // Capped before decoding: the URL comes from a message.
-  if (!url.startsWith(LINK_PREFIX) || url.length > MAX_LINK_URL_CHARS)
-    return undefined;
-  let target: string;
-  try {
-    target = decodeURIComponent(url.slice(LINK_PREFIX.length));
-  } catch {
-    return undefined;
-  }
-  return outsideLink(target)?.url;
-}
 
 export const MailMethods = {
   'mail.status': { params: NoParams, result: MailStatus },
@@ -426,33 +463,45 @@ export const MailMethods = {
     params: z.object({ ai: AiChoice }),
     result: MailTriageResult,
   },
-  /** Has the model write a reply draft, saves it and returns it. */
+  /** Has the model write a reply draft, saves it and returns its text. */
   'mail.writeDraft': {
     params: z.object({ id: MailMessageId, ai: AiChoice }),
-    result: MailReply,
+    result: z.object({ draft: MailReplyText }),
   },
-  /** Saves the user's edits to a draft; null drops the draft. */
-  'mail.saveDraft': {
-    params: z.object({ id: MailMessageId, draft: MailReplyText.nullable() }),
+  /**
+   * A reply of `kind` to a message: who it goes to by the message's
+   * headers, its subject, and the saved draft's text, if any.
+   */
+  'mail.reply': {
+    params: z.object({ id: MailMessageId, kind: MailReplyKind }),
     result: MailReply,
   },
   /**
-   * Sends `text` as the reply through the account's SMTP server. Only the
-   * user's press of Send calls it; nothing in the host sends by itself.
+   * Saves the user's reply or forward as it stands: its kind, who it goes
+   * to and its text. A null draft drops it.
    */
-  'mail.send': {
+  'mail.saveDraft': {
     params: z.object({
       id: MailMessageId,
-      text: MailReplyText.refine(
-        (text) => text.trim().length > 0,
-        'Write a reply first',
-      ),
+      draft: MailReplyText.nullable(),
+      head: MailReplyHead,
     }),
+    result: z.null(),
+  },
+  /**
+   * Sends the reply or forward through the account's SMTP server, to the
+   * given addresses only; a forward carries the message's files along.
+   * Only the user's press of Send calls it; nothing in the host sends by
+   * itself.
+   */
+  'mail.send': {
+    params: MailReplySend,
     result: MailReply,
   },
   /**
    * Sends a new mail through the account's SMTP server to the given
-   * addresses only. Only the user's press of Send calls it.
+   * addresses only, Bcc kept out of its headers. Only the user's press of
+   * Send calls it.
    */
   'mail.sendNew': {
     params: MailNew,

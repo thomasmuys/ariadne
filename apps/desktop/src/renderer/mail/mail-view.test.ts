@@ -50,7 +50,7 @@ const conversation = (
   return {
     id,
     subject: row.subject,
-    messages: [{ ...row, recipients: 'me@example.com' }],
+    messages: [{ ...row, recipients: 'me@example.com', drafted: false }],
     replyTo: id,
   };
 };
@@ -62,16 +62,22 @@ const message = (
   ...summary(id, `Subject ${id}`, true),
   folder: 'inbox',
   to: 'me@example.com',
+  cc: '',
   text: '<b>not html</b>',
   html: null,
   remoteImages: false,
   truncated: false,
   attachments: [],
   reply: {
-    to: { name: 'Ann Lee', address: 'ann@example.com' },
+    kind: 'reply',
+    to: 'Ann Lee <ann@example.com>',
+    cc: '',
+    bcc: '',
     subject: `Re: Subject ${id}`,
     draft: null,
-    sentAt: null,
+    replyTo: null,
+    repliedAt: null,
+    forwardedAt: null,
   },
   ...overrides,
 });
@@ -501,6 +507,7 @@ describe('New mail', () => {
       {
         ...summary(1, 'Plans'),
         from: { name: 'Bo Park', address: 'bo@example.com' },
+        people: [{ name: 'Bo Park', address: 'bo@example.com' }],
       },
     ]);
     void app.view.show();
@@ -519,7 +526,7 @@ describe('New mail', () => {
     type(to, 'a');
     await suggestionsShown();
     const list = app.root.querySelector<HTMLElement>(
-      '#mail-compose-suggestions',
+      '#mail-compose-to-suggestions',
     );
     expect(list?.hidden).toBe(true);
     type(to, 'an');
@@ -540,18 +547,40 @@ describe('New mail', () => {
     expect(app.root.textContent).toContain('Write something to send first.');
 
     field(app.root, 'mail-compose-text').value = 'Lunch on Friday?';
+    // Cc shows when asked for, and suggests the others.
+    const cc = field(app.root, 'mail-compose-cc');
+    expect(cc.closest<HTMLElement>('.mail-compose-row')?.hidden).toBe(true);
+    press(app.root, 'Cc');
+    expect(document.activeElement).toBe(cc);
+    // Ann is in To already.
+    type(cc, 'an');
+    await suggestionsShown();
+    expect(
+      app.root.querySelector<HTMLElement>('#mail-compose-cc-suggestions')
+        ?.hidden,
+    ).toBe(true);
+    type(cc, 'bo');
+    await suggestionsShown();
+    key(cc, 'ArrowDown');
+    key(cc, 'Enter');
+    expect(cc.value).toBe('bo@example.com, ');
     press(app.root, 'Send');
     press(app.root, 'Send now?');
     expect(app.call).toHaveBeenCalledWith('mail.sendNew', {
       to: ['ann@example.com'],
+      cc: ['bo@example.com'],
+      bcc: [],
       subject: 'Friday',
       text: 'Lunch on Friday?',
     });
     await flush();
     expect(compose?.hidden).toBe(true);
-    expect(app.root.textContent).toContain('Mail sent to ann@example.com.');
+    expect(app.root.textContent).toContain(
+      'Mail sent to ann@example.com and 1 more.',
+    );
     press(app.root, 'New mail');
     expect(to.value).toBe('');
+    expect(cc.closest<HTMLElement>('.mail-compose-row')?.hidden).toBe(true);
   });
 
   it('refuses what is not an address, and keeps the text when sending fails', async () => {
@@ -570,6 +599,8 @@ describe('New mail', () => {
     press(app.root, 'Send now?');
     expect(app.call).toHaveBeenCalledWith('mail.sendNew', {
       to: ['ann@example.com', 'bo@example.com'],
+      cc: [],
+      bcc: [],
       subject: '',
       text: 'Hello',
     });

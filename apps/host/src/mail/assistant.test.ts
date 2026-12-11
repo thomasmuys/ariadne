@@ -59,7 +59,7 @@ const byId = (subject: string): MailSummary => {
 };
 
 /** Mail that opens stored rows with a made-up body, and counts opens. */
-function fakeMail(): Pick<Mail, 'open' | 'reply' | 'status'> {
+function fakeMail(): Pick<Mail, 'open' | 'status'> {
   return {
     open: (id) => {
       opened.push(id);
@@ -69,22 +69,23 @@ function fakeMail(): Pick<Mail, 'open' | 'reply' | 'status'> {
         row,
         body: {
           to: 'me@example.com',
+          cc: '',
           text: `Body of ${row.subject}`,
           html: null,
           remoteImages: false,
           truncated: false,
           attachments: [],
         },
-        thread: { replyTo: undefined, messageId: undefined, references: [] },
+        thread: {
+          replyTo: undefined,
+          to: [],
+          cc: [],
+          messageId: undefined,
+          references: [],
+        },
       };
       return Promise.resolve(result);
     },
-    reply: (id) => ({
-      to: { name: 'Ann', address: 'ann@example.com' },
-      subject: 'Re: x',
-      draft: store.find(id)?.draft ?? null,
-      sentAt: null,
-    }),
     status: () => ({
       account: {
         host: 'imap.example.com',

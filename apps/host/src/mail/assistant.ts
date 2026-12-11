@@ -1,7 +1,6 @@
 import {
   MAX_MAIL_TRIAGE,
   type AiChoice,
-  type MailReply,
   type MailTriageResult,
 } from '@ariadne/contracts';
 import type { AiService } from '../ai/ai.ts';
@@ -24,7 +23,7 @@ const DRAFT_NOTES = 3;
 
 export interface MailAssistantOptions {
   db: WorkspaceDb;
-  mail: Pick<Mail, 'open' | 'reply' | 'status'>;
+  mail: Pick<Mail, 'open' | 'status'>;
   ai: Pick<AiService, 'complete'>;
   semantic?: Pick<MeaningSearch, 'search'> | undefined;
   memory?: Pick<Memory, 'prompt'> | undefined;
@@ -61,7 +60,7 @@ export class MailAssistant {
   }
 
   /** Has the model write a reply to message `id`, and keeps it as the draft. */
-  async writeDraft(id: number, ai: AiChoice): Promise<MailReply> {
+  async writeDraft(id: number, ai: AiChoice): Promise<{ draft: string }> {
     if (this.#drafting.has(id))
       throw new RpcError('bad_request', 'A draft is already being written.');
     this.#drafting.add(id);
@@ -86,7 +85,7 @@ export class MailAssistant {
         );
       // A reply sent meanwhile (another window) wins over the new draft.
       if (!this.#store.find(id)?.repliedAt) this.#store.setDraft(id, draft);
-      return { ...this.#options.mail.reply(id), draft };
+      return { draft };
     } finally {
       this.#drafting.delete(id);
     }

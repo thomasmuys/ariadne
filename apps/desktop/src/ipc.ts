@@ -234,6 +234,7 @@ export const RENDERER_METHODS = [
   'mail.makeTask',
   'mail.triage',
   'mail.writeDraft',
+  'mail.reply',
   'mail.saveDraft',
   'mail.move',
   'mail.undoMove',

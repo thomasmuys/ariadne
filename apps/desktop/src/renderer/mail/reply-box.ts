@@ -1,117 +1,196 @@
-import type { MailMessage, MailReply } from '@ariadne/contracts';
+import {
+  allRecipients,
+  MAX_MAIL_REPLY_CHARS,
+  type MailAddress,
+  type MailMessage,
+  type MailReply,
+  type MailReplyHead,
+  type MailReplyKind,
+  type MailReplySend,
+} from '@ariadne/contracts';
 import { armOnce } from '../armed-button.ts';
 import { button, el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
+import { latestAnswer } from '../latest-answer.ts';
 import { isBusy, setBusy } from './busy.ts';
-import { senderLine } from './sender.ts';
+import {
+  createRecipientFields,
+  markInvalid,
+  readFields,
+  recipientsPhrase,
+  type RecipientFields,
+} from './recipient-fields.ts';
+import { senderLine, senderName } from './sender.ts';
 
-/** What the reply box asks the host to do for the open message. */
+/** What the reply box asks the host to do for its message. */
 export interface ReplyActions {
-  writeDraft(id: number): Promise<MailReply>;
-  saveDraft(id: number, draft: string | null): Promise<MailReply>;
-  send(id: number, text: string): Promise<MailReply>;
+  writeDraft(id: number): Promise<{ draft: string }>;
+  /** A reply of `kind`: its fields by the message's headers. */
+  reply(id: number, kind: MailReplyKind): Promise<MailReply>;
+  saveDraft(
+    id: number,
+    draft: string | null,
+    head: MailReplyHead,
+  ): Promise<unknown>;
+  send(asked: MailReplySend): Promise<MailReply>;
+  /** The addresses To, Cc and Bcc can suggest, newest first. */
+  addresses(): readonly MailAddress[];
 }
 
 export interface ReplyBox {
   readonly element: HTMLElement;
-  /** The buttons that start a reply, for the message's toolbar. */
-  readonly starters: HTMLButtonElement[];
+  /** The message it answers or forwards. */
+  readonly messageId: number;
+  /**
+   * Shows the form as `kind`. Another kind than the one shown takes the
+   * addresses the message's headers give for it and keeps the text.
+   * `focus` puts the keyboard in it.
+   */
+  start(kind: MailReplyKind, focus: boolean): void;
+  /** Has the AI write the reply, as the form's Draft reply does. */
+  writeDraft(): void;
   /** Saves what is typed now rather than after the pause. */
   flush(): void;
   /** Saves what is typed; the box is about to go. */
   dispose(): void;
 }
 
-/** How long typing pauses before a draft is saved. */
-const SAVE_AFTER_MS = 800;
-
-/** When a reply went out, for the note under the message. */
-function sentNote(reply: MailReply): string {
-  if (!reply.sentAt) return '';
-  const at = new Date(reply.sentAt).toLocaleString(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
-  return `You replied from Ariadne on ${at}.`;
+export interface ReplyBoxOptions {
+  actions: ReplyActions;
+  /** Says what happened, in a status line that outlives the box. */
+  say(words: string): void;
+  /** The box is done: its mail went out, or it was discarded. */
+  closed(): void;
 }
 
-/** The parts of one message's reply, shared by its buttons. */
+/** How long typing pauses before a draft is saved. */
+const SAVE_AFTER_MS = 800;
+/** How long Draft reply waits for the press that replaces typed text. */
+const CONFIRM_MS = 3000;
+
+/** The form's parts and where it stands. */
 interface Parts {
-  id: number;
-  actions: ReplyActions;
+  message: MailMessage;
+  options: ReplyBoxOptions;
+  kind: MailReplyKind;
+  recipients: RecipientFields;
   text: HTMLTextAreaElement;
+  title: HTMLElement;
+  subject: HTMLElement;
+  /** Says the message asks replies to go elsewhere. */
+  asked: HTMLElement;
+  /** What goes out below the user's words. */
+  below: HTMLElement;
+  write: HTMLButtonElement;
   box: HTMLElement;
-  sent: HTMLElement;
-  /** The Reply button, where focus goes when the box closes. */
-  start: HTMLButtonElement;
-  /** The text the host holds as the draft. */
+  /** The subject and Reply-To the host last gave, kept while a kind loads. */
+  shown: Pick<MailReply, 'subject' | 'replyTo'>;
+  /** What the host holds, as `signature` writes it. */
   saved: string;
   /** The message is no longer shown: late answers change nothing. */
   gone: boolean;
   timer: ReturnType<typeof setTimeout> | undefined;
-  say(words: string): void;
 }
 
-/** Saves the typed text when it differs from what the host holds. */
+const TITLES: Record<MailReplyKind, (from: string) => string> = {
+  reply: (from) => `Reply to ${from}`,
+  replyAll: (from) => `Reply all to ${from}’s message`,
+  forward: (from) => `Forward ${from}’s message`,
+};
+
+/** The draft as it would be saved: null when there is nothing worth keeping. */
+function draftOf(parts: Parts): { draft: string | null; head: MailReplyHead } {
+  const head = { kind: parts.kind, ...parts.recipients.texts() };
+  const text = parts.text.value;
+  const addressed = [head.to, head.cc, head.bcc].some((field) => field.trim());
+  const keep = text.trim() !== '' || (parts.kind === 'forward' && addressed);
+  return { draft: keep ? text : null, head };
+}
+
+const signature = (draft: ReturnType<typeof draftOf>) => JSON.stringify(draft);
+
+/** Saves the form when it differs from what the host holds. */
 function save(parts: Parts): void {
   clearTimeout(parts.timer);
   parts.timer = undefined;
-  const value = parts.text.value;
-  if (value === parts.saved) return;
-  parts.saved = value;
-  parts.actions.saveDraft(parts.id, value.trim() ? value : null).then(
-    () => parts.say('Draft saved.'),
-    (error: unknown) => parts.say(errorText(error)),
+  const now = draftOf(parts);
+  const said = signature(now);
+  if (said === parts.saved) return;
+  parts.saved = said;
+  parts.options.actions.saveDraft(parts.message.id, now.draft, now.head).then(
+    () => {
+      if (!parts.gone && now.draft !== null) parts.options.say('Draft saved.');
+    },
+    (error: unknown) => parts.options.say(errorText(error)),
   );
 }
 
-function open(parts: Parts, value?: string): void {
-  if (value !== undefined) parts.text.value = value;
-  parts.box.hidden = false;
-  parts.text.focus();
-}
+const saveSoon = (parts: Parts) => {
+  clearTimeout(parts.timer);
+  parts.timer = setTimeout(() => save(parts), SAVE_AFTER_MS);
+};
 
-/** How long Draft reply waits for the press that replaces typed text. */
-const CONFIRM_MS = 3000;
+/** The words that change with the kind: title, subject and what goes below. */
+function label(parts: Parts, reply: Pick<MailReply, 'subject' | 'replyTo'>) {
+  const { message, kind } = parts;
+  parts.shown = reply;
+  parts.title.textContent = TITLES[kind](senderName(message));
+  parts.subject.textContent = `Subject: ${reply.subject}`;
+  const asked = kind !== 'forward' ? reply.replyTo : null;
+  parts.asked.hidden = asked === null;
+  parts.asked.textContent = asked
+    ? `This message asks for replies to ${senderLine(asked)}, not to ${message.from.address || 'the sender'}.`
+    : '';
+  const files = message.attachments.map((file) => file.name);
+  parts.below.textContent =
+    kind !== 'forward'
+      ? 'The message you answer goes out quoted below your reply.'
+      : files.length > 0
+        ? `The message goes out below your words, with its files: ${files.join(', ')}.`
+        : 'The message goes out below your words.';
+  parts.write.hidden = kind === 'forward';
+}
 
 /**
  * Has the AI write the draft; the field is read-only until it lands. Over
  * text the user wrote it asks for a second press, since the draft replaces it.
  */
-function writeButton(parts: Parts): HTMLButtonElement {
-  const { text } = parts;
+function writeButton(current: () => Parts): HTMLButtonElement {
   let confirmUntil = 0;
   const write = button(
     'Draft reply',
     () => {
+      const now = current();
+      const { text, options } = now;
       if (isBusy(write)) return;
       if (text.value.trim() && Date.now() > confirmUntil) {
         confirmUntil = Date.now() + CONFIRM_MS;
         write.textContent = 'Replace draft?';
-        parts.say('Press again to replace your reply with a new draft.');
+        options.say('Press again to replace your reply with a new draft.');
         setTimeout(() => (write.textContent = 'Draft reply'), CONFIRM_MS);
         return;
       }
       confirmUntil = 0;
       write.textContent = 'Draft reply';
-      save(parts);
+      save(now);
       setBusy(write, true);
       text.readOnly = true;
       text.setAttribute('aria-busy', 'true');
-      parts.box.hidden = false;
-      parts.say('Writing a draft…');
-      parts.actions
-        .writeDraft(parts.id)
-        .then((next) => {
-          if (parts.gone) return;
-          parts.saved = next.draft ?? '';
-          text.readOnly = false;
-          open(parts, parts.saved);
-          parts.say(
+      options.say('Writing a draft…');
+      options.actions
+        .writeDraft(now.message.id)
+        .then(({ draft }) => {
+          if (now.gone) return;
+          text.value = draft;
+          // The host kept the text; the kind and fields go with it now.
+          now.saved = '';
+          save(now);
+          text.focus();
+          options.say(
             'Draft written. Read it and change what you like before sending.',
           );
         })
-        .catch((error: unknown) => parts.say(errorText(error)))
+        .catch((error: unknown) => options.say(errorText(error)))
         .finally(() => {
           setBusy(write, false);
           text.readOnly = false;
@@ -126,45 +205,74 @@ function writeButton(parts: Parts): HTMLButtonElement {
   return write;
 }
 
-/** Sends on a second press, with the text as it is then. */
-function sendButton(
+/** Locks the fields while the mail goes out, so nothing typed is lost. */
+function lock(parts: Parts, on: boolean): void {
+  parts.recipients.lock(on);
+  parts.text.readOnly = on;
+  if (on) parts.text.setAttribute('aria-busy', 'true');
+  else parts.text.removeAttribute('aria-busy');
+}
+
+/** The mail as it goes out, or what is wrong and where. */
+function outgoing(
   parts: Parts,
-  to: string,
-  write: HTMLButtonElement,
-): HTMLButtonElement {
+): { send: MailReplySend } | { problem: string; field: HTMLElement } {
+  const read = readFields(parts.recipients.texts());
+  if ('problem' in read)
+    return {
+      problem: read.problem,
+      field: parts.recipients.inputs[read.field],
+    };
+  const text = parts.text.value;
+  if (parts.kind !== 'forward' && !text.trim())
+    return { problem: 'Write something to send first.', field: parts.text };
+  return {
+    send: { id: parts.message.id, kind: parts.kind, ...read.recipients, text },
+  };
+}
+
+/** Sends on a second press, with what the form holds then. */
+function sendButton(parts: Parts): HTMLButtonElement {
+  const { options } = parts;
   const send = button('Send', () => undefined, { className: 'primary small' });
   armOnce(send, {
     armedText: 'Send now?',
-    armedLabel: `Send now, press again to send this reply to ${to}`,
+    armedLabel: 'Send now, press again to send this mail',
     onConfirm: () => {
-      const value = parts.text.value;
-      if (isBusy(send) || isBusy(write)) return;
-      if (!value.trim()) {
-        parts.say('Write something to send first.');
-        parts.text.focus();
+      if (isBusy(send) || isBusy(parts.write)) return;
+      const checked = outgoing(parts);
+      if ('problem' in checked) {
+        options.say(checked.problem);
+        markInvalid(checked.field);
+        checked.field.focus();
         return;
       }
+      const asked = checked.send;
       clearTimeout(parts.timer);
       setBusy(send, true);
-      parts.say('Sending…');
-      parts.actions
-        .send(parts.id, value)
-        .then((next) => {
+      lock(parts, true);
+      const forward = asked.kind === 'forward';
+      options.say(forward ? 'Forwarding…' : 'Sending…');
+      options.actions
+        .send(asked)
+        .then(() => {
           if (parts.gone) return;
-          parts.saved = '';
-          parts.text.value = '';
-          parts.box.hidden = true;
-          parts.sent.textContent = sentNote(next);
-          parts.sent.hidden = false;
-          parts.start.focus();
-          parts.say('Reply sent.');
+          const who = recipientsPhrase(allRecipients(asked));
+          parts.gone = true;
+          options.say(
+            forward ? `Forwarded to ${who}.` : `Reply sent to ${who}.`,
+          );
+          options.closed();
         })
         .catch((error: unknown) => {
-          // The host kept the text as the draft, so nothing typed is lost.
-          parts.saved = value;
-          parts.say(errorText(error));
+          // The host kept the form as the draft, so nothing typed is lost.
+          parts.saved = signature(draftOf(parts));
+          options.say(errorText(error));
         })
-        .finally(() => setBusy(send, false));
+        .finally(() => {
+          setBusy(send, false);
+          lock(parts, false);
+        });
     },
   });
   return send;
@@ -179,102 +287,145 @@ function discardButton(parts: Parts): HTMLButtonElement {
     armedLabel: 'Discard, press again to delete this draft',
     onConfirm: () => {
       parts.text.value = '';
+      parts.recipients.set({ to: '', cc: '', bcc: '' });
       save(parts);
-      parts.box.hidden = true;
-      parts.start.focus();
+      parts.gone = true;
+      parts.options.say('Draft discarded.');
+      parts.options.closed();
     },
   });
   return discard;
 }
 
+/** Takes the fields the message's headers give a reply of `kind`, keeping the text. */
+function switchKind(
+  parts: Parts,
+  kind: MailReplyKind,
+  answers: ReturnType<typeof latestAnswer>,
+): void {
+  const { to } = parts.recipients.inputs;
+  parts.kind = kind;
+  label(parts, parts.shown);
+  const asked = answers.ask();
+  parts.recipients.lock(true);
+  parts.options.actions.reply(parts.message.id, kind).then(
+    (reply) => {
+      if (asked.stale()) return;
+      parts.recipients.lock(false);
+      parts.recipients.set(reply);
+      label(parts, reply);
+      save(parts);
+      // A forward starts with nobody: the keyboard goes to To, unless the
+      // user already began typing.
+      if (
+        document.activeElement === parts.text &&
+        !parts.text.value &&
+        !to.value.trim()
+      )
+        to.focus();
+    },
+    (error: unknown) => {
+      if (asked.stale()) return;
+      parts.recipients.lock(false);
+      parts.options.say(errorText(error));
+    },
+  );
+}
+
 /**
- * The reply to the open message: a plain text field the AI can fill and
- * the user edits, saved as a draft while they type. Nothing goes out until
- * the user presses Send twice; the address comes from the message.
+ * The reply to, reply to all or forward of one message: To, Cc and Bcc
+ * that suggest past senders, and a plain text field the AI can fill and
+ * the user edits, all saved as a draft while they type. Nothing goes out
+ * until the user presses Send twice, and only to the addresses the fields
+ * hold; they start as the message's headers give them.
  */
 export function createReplyBox(
   message: MailMessage,
-  actions: ReplyActions,
+  options: ReplyBoxOptions,
 ): ReplyBox {
   const { reply } = message;
-  const status = el('p', { className: 'mail-reply-status' });
-  status.setAttribute('role', 'status');
   const text = el('textarea', {
     id: 'mail-reply-text',
     className: 'mail-reply-text',
     rows: 8,
     spellcheck: true,
+    maxLength: MAX_MAIL_REPLY_CHARS,
     value: reply.draft ?? '',
   });
+  const recipients = createRecipientFields({
+    idPrefix: 'mail-reply',
+    addresses: () => options.actions.addresses(),
+  });
+  recipients.set(reply);
+  const meta = (hidden = false) => el('p', { className: 'mail-meta', hidden });
+  const title = el('p', {
+    id: 'mail-reply-title',
+    className: 'mail-reply-title',
+  });
   const parts: Parts = {
-    id: message.id,
-    actions,
+    message,
+    options,
+    kind: reply.kind,
+    recipients,
     text,
-    box: el('div', { className: 'mail-reply', hidden: !reply.draft }),
-    sent: el('p', {
-      className: 'mail-meta',
-      textContent: sentNote(reply),
-      hidden: !reply.sentAt,
+    title,
+    subject: meta(),
+    asked: meta(true),
+    below: meta(),
+    write: writeButton(() => parts),
+    box: el('section', { className: 'mail-reply', hidden: true }),
+    shown: reply,
+    saved: signature({
+      draft: reply.draft,
+      head: { kind: reply.kind, to: reply.to, cc: reply.cc, bcc: reply.bcc },
     }),
-    start: button('Reply', () => open(parts), { className: 'quiet small' }),
-    saved: reply.draft ?? '',
     gone: false,
     timer: undefined,
-    say: (words) => {
-      if (!parts.gone) status.textContent = words;
-    },
   };
-  const write = writeButton(parts);
+  parts.box.setAttribute('aria-labelledby', title.id);
+  label(parts, reply);
   parts.box.append(
-    el('label', {
-      htmlFor: text.id,
-      textContent: `Reply to ${senderLine(reply.to)}`,
-    }),
-    text,
-    ...(reply.to.address === message.from.address
-      ? []
-      : [
-          el('p', {
-            className: 'mail-meta',
-            textContent: `This message asks for replies to ${reply.to.address}, not to ${message.from.address || 'the sender'}.`,
-          }),
-        ]),
-    el('p', {
-      className: 'mail-meta',
-      textContent: `Subject: ${reply.subject}`,
-    }),
-    el('p', {
-      className: 'mail-meta',
-      textContent: 'The message you answer goes out quoted below your reply.',
-    }),
+    title,
+    ...recipients.rows,
+    parts.asked,
+    parts.subject,
+    el(
+      'div',
+      { className: 'mail-compose-row' },
+      el('label', { htmlFor: text.id, textContent: 'Message' }),
+      text,
+    ),
+    parts.below,
     el(
       'div',
       { className: 'mail-reply-actions' },
+      parts.write,
       discardButton(parts),
-      sendButton(parts, reply.to.address, write),
+      sendButton(parts),
     ),
   );
-  text.addEventListener('input', () => {
-    clearTimeout(parts.timer);
-    parts.timer = setTimeout(() => save(parts), SAVE_AFTER_MS);
-  });
-  text.addEventListener('blur', () => save(parts));
-  const element = el(
-    'section',
-    { className: 'mail-reply-area' },
-    parts.sent,
-    parts.box,
-    status,
-  );
-  element.setAttribute('aria-label', 'Reply');
+  for (const field of [...Object.values(recipients.inputs), text]) {
+    field.addEventListener('input', () => saveSoon(parts));
+    field.addEventListener('blur', () => save(parts));
+  }
+  const kinds = latestAnswer(() => !parts.gone);
   return {
-    element,
-    starters: [parts.start, write],
+    element: parts.box,
+    messageId: message.id,
+    start(kind, focus) {
+      if (kind !== parts.kind) switchKind(parts, kind, kinds);
+      parts.box.hidden = false;
+      if (!focus) return;
+      const { to } = recipients.inputs;
+      (to.value.trim() ? text : to).focus();
+    },
+    writeDraft: () => parts.write.click(),
     flush: () => save(parts),
     dispose() {
       if (parts.gone) return;
       save(parts);
       parts.gone = true;
+      kinds.drop();
     },
   };
 }

@@ -455,6 +455,12 @@ button.mail-card-head:hover {
   gap: var(--space-2);
 }
 
+.mail-reply-title {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+
 .mail-reply label {
   color: var(--text-2);
   font-size: var(--text-sm);
@@ -521,6 +527,20 @@ button.mail-card-head:hover {
 .mail-compose-row label {
   color: var(--text-2);
   font-size: var(--text-sm);
+}
+
+.mail-compose-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+/* Cc and Bcc wait as buttons beside To's label until wanted. */
+.mail-compose-more {
+  display: flex;
+  gap: var(--space-1);
 }
 
 .mail-compose-to {

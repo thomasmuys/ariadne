@@ -71,6 +71,7 @@ export * from './links.ts';
 export * from './list-changes.ts';
 export * from './mail.ts';
 export * from './mail-attachments.ts';
+export * from './mail-urls.ts';
 export * from './memory.ts';
 export * from './models.ts';
 export * from './pages.ts';

@@ -156,10 +156,20 @@ describe('parseBody', () => {
     );
     expect(body).toEqual({
       to: 'Me <me@example.com>, You <you@example.com>',
+      cc: '',
       text: 'Plain hello',
       html: '<p>Hello</p>',
       remoteImages: false,
-      thread: { replyTo: undefined, messageId: undefined, references: [] },
+      thread: {
+        replyTo: undefined,
+        to: [
+          { name: 'Me', address: 'me@example.com' },
+          { name: 'You', address: 'you@example.com' },
+        ],
+        cc: [],
+        messageId: undefined,
+        references: [],
+      },
     });
   });
 
@@ -176,9 +186,32 @@ describe('parseBody', () => {
     );
     expect(body.thread).toEqual({
       replyTo: { name: 'Desk', address: 'desk@example.com' },
+      to: [],
+      cc: [],
       messageId: '<m2@example.com>',
       references: ['<m0@example.com>', '<m1@example.com>'],
     });
+  });
+
+  it('keeps To and Cc for Reply all: group members, mail addresses only, capped', async () => {
+    const many = Array.from({ length: 70 }, (_, at) => `p${at}@example.com`);
+    const body = await parseBody(
+      message(
+        [
+          'To: Team: Ann <ann@example.com>, bo@example.com;, not-an-address',
+          `Cc: "Cy\\r\\nBcc: x" <cy@example.com>, ${many.join(', ')}`,
+        ].join('\n'),
+        'Hi',
+      ),
+    );
+    expect(body.thread.to).toEqual([
+      { name: 'Ann', address: 'ann@example.com' },
+      { name: '', address: 'bo@example.com' },
+    ]);
+    expect(body.thread.cc).toHaveLength(50);
+    expect(body.thread.cc[0]?.address).toBe('cy@example.com');
+    expect(body.thread.cc[0]?.name).not.toMatch(/[\r\n]/);
+    expect(body.cc).toContain('cy@example.com');
   });
 
   it('turns HTML-only mail into text too', async () => {

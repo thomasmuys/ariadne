@@ -6,8 +6,6 @@ import {
   type MailConversationSummary,
   type MailLogin,
   type MailMessage,
-  type MailNew,
-  type MailReply,
   type MailSearchHit,
   type MailStatus,
   type MailSummary,
@@ -17,7 +15,6 @@ import { paragraph } from '../page-edit.ts';
 import { RpcError } from '../rpc.ts';
 import type { TaskStore } from '../tasks/store.ts';
 import { MailRefused, type MailSession, type OpenMailSession } from './imap.ts';
-import { replySubject, replyText } from './assist.ts';
 import { parseBody, type MailThread } from './parse.ts';
 import { attachmentList } from './parts.ts';
 import { searchMail, type MailQuery } from './search.ts';
@@ -25,17 +22,6 @@ import type { SendMail } from './smtp.ts';
 import { summaryOf } from './rows.ts';
 import { MailStore, type StoredMessage } from './store.ts';
 import { syncInbox } from './sync.ts';
-
-/** Each address once, as first spelled: case doesn't make another one. */
-function onceEach(addresses: readonly string[]): string[] {
-  const seen = new Set<string>();
-  return addresses.filter((address) => {
-    const key = address.toLowerCase();
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
 
 /** How often the inbox is checked while the account is unlocked. */
 export const SYNC_EVERY_MS = 5 * 60_000;
@@ -61,7 +47,6 @@ export interface MailOptions {
   db: WorkspaceDb;
   tasks: TaskStore;
   open: OpenMailSession;
-  send: SendMail;
   /** Hears every change to the status or the inbox. */
   changed: (status: MailStatus) => void;
   syncEveryMs?: number;
@@ -78,7 +63,6 @@ export class Mail {
   readonly #store: MailStore;
   readonly #tasks: TaskStore;
   readonly #open: OpenMailSession;
-  readonly #send: SendMail;
   readonly #changed: (status: MailStatus) => void;
   readonly #syncEveryMs: number;
   #secret: string | undefined;
@@ -92,10 +76,6 @@ export class Mail {
   #generation = 0;
   #closed = false;
   readonly #bodies = new Map<number, Omit<OpenedMessage, 'row'>>();
-  /** Messages whose reply is going out, so a second press sends nothing. */
-  readonly #sending = new Set<number>();
-  /** A new mail is going out, so a second press sends nothing. */
-  #sendingNew = false;
   /**
    * UIDs opened while a check runs; undefined between checks. Marking
    * unread waits for the check, so only opening needs this.
@@ -106,7 +86,6 @@ export class Mail {
     this.#store = new MailStore(options.db);
     this.#tasks = options.tasks;
     this.#open = options.open;
-    this.#send = options.send;
     this.#changed = options.changed;
     this.#syncEveryMs = options.syncEveryMs ?? SYNC_EVERY_MS;
   }
@@ -213,11 +192,11 @@ export class Mail {
   }
 
   /** Fetches a message's body (or takes the one kept) and marks it seen. */
-  async get(id: number): Promise<MailMessage> {
+  async get(id: number): Promise<Omit<MailMessage, 'reply'>> {
     const { row, body } = await this.open(id);
     this.#markRead([row]);
     if (!row.seen) this.#changed(this.status());
-    return { ...summaryOf(row), ...body, seen: true, reply: this.reply(id) };
+    return { ...summaryOf(row), ...body, seen: true };
   }
 
   /**
@@ -253,6 +232,7 @@ export class Mail {
       messages: messages.map((message) => ({
         ...summaryOf(message),
         recipients: message.recipients,
+        drafted: message.draft !== null,
       })),
       replyTo: newest.id,
     };
@@ -285,96 +265,8 @@ export class Mail {
     return { row: this.#found(id), ...opened };
   }
 
-  /** The reply to a message as it stands: who it goes to and its draft. */
-  reply(id: number): MailReply {
-    const row = this.#found(id);
-    const thread = this.#bodies.get(id)?.thread;
-    return {
-      to: thread?.replyTo ?? row.from,
-      subject: replySubject(row.subject),
-      draft: row.draft,
-      sentAt: row.repliedAt,
-    };
-  }
-
-  /** Keeps the user's draft, or drops it for null. */
-  saveDraft(id: number, draft: string | null): MailReply {
-    this.#found(id);
-    this.#store.setDraft(id, draft?.trim() ? draft : null);
-    return this.reply(id);
-  }
-
-  /**
-   * Sends `text` as the reply, through the account's SMTP server, to the
-   * address the message's headers name. Only the user's press calls this.
-   */
-  async send(id: number, text: string): Promise<MailReply> {
-    if (this.#sending.has(id))
-      throw new RpcError('bad_request', 'That reply is already being sent.');
-    this.#sending.add(id);
-    try {
-      return await this.#sendNow(id, text);
-    } finally {
-      this.#sending.delete(id);
-    }
-  }
-
-  async #sendNow(id: number, text: string): Promise<MailReply> {
-    const account = this.#sender();
-    // Keep what the user wrote even if sending fails.
-    this.#store.setDraft(id, text);
-    const { row, body, thread } = await this.open(id);
-    const reply = this.reply(id);
-    await this.#send({
-      ...account,
-      mail: {
-        from: account.user,
-        to: [reply.to],
-        subject: reply.subject,
-        text: replyText(text, { ...row, text: body.text }),
-        inReplyTo: thread.messageId,
-        references: [
-          ...thread.references,
-          ...(thread.messageId ? [thread.messageId] : []),
-        ],
-      },
-    });
-    this.#store.markReplied(id, new Date().toISOString());
-    this.#changed(this.status());
-    return this.reply(id);
-  }
-
-  /**
-   * Sends a new mail to the given addresses and nobody else, through the
-   * account's SMTP server. Only the user's press calls this, and a second
-   * press while one is on its way sends nothing.
-   */
-  async sendNew({ to, subject, text }: MailNew): Promise<{ sentAt: string }> {
-    const account = this.#sender();
-    if (this.#sendingNew)
-      throw new RpcError('bad_request', 'That mail is already being sent.');
-    this.#sendingNew = true;
-    try {
-      await this.#send({
-        ...account,
-        mail: {
-          from: account.user,
-          to: onceEach(to).map((address) => ({ name: '', address })),
-          // One line: a header can't hold a line break.
-          subject: subject.replace(/[\r\n]+/g, ' ').trim(),
-          text,
-          inReplyTo: undefined,
-          references: [],
-        },
-      });
-    } finally {
-      this.#sendingNew = false;
-    }
-    return { sentAt: new Date().toISOString() };
-  }
-
   /** The account's SMTP server and sign-in, or why mail can't go out. */
-  #sender(): Pick<
+  sender(): Pick<
     Parameters<SendMail>[0],
     'server' | 'user' | 'secret' | 'signIn'
   > {

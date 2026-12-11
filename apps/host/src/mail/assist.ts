@@ -155,6 +155,36 @@ export function replySubject(subject: string): string {
   return /^re:/i.test(subject) ? subject : `Re: ${subject}`.trim();
 }
 
+/** The subject of a forward: `Fwd:` once, in front of the original. */
+export function forwardSubject(subject: string): string {
+  return /^(fwd?|fw):/i.test(subject) ? subject : `Fwd: ${subject}`.trim();
+}
+
+/** What a forward says of the message it carries, besides its text. */
+export interface ForwardedMessage extends MailForModel {
+  /** To and Cc on one line each; '' for none. */
+  to: string;
+  cc: string;
+}
+
+/**
+ * The text a forward goes out with: the user's words, then the message
+ * with its headers, as mail apps forward inline. The message's own text
+ * goes along in full, as far as the reader has it.
+ */
+export function forwardText(text: string, message: ForwardedMessage): string {
+  const head = [
+    '---------- Forwarded message ---------',
+    `From: ${sender(message.from)}`,
+    `Date: ${new Date(message.date).toUTCString()}`,
+    `Subject: ${message.subject}`,
+    ...(message.to ? [`To: ${message.to}`] : []),
+    ...(message.cc ? [`Cc: ${message.cc}`] : []),
+  ].join('\n');
+  const mine = text.trimEnd();
+  return `${mine ? `${mine}\n\n` : ''}${head}\n\n${message.text.trimEnd()}\n`;
+}
+
 /** Most of the original a reply quotes. */
 const QUOTE_CHARS = 4_000;
 

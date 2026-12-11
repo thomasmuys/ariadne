@@ -2,10 +2,12 @@ import {
   mailUrl,
   type MailConversationMessage,
   type MailMessage,
+  type MailReplyKind,
 } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
 import { runTime } from '../runs/run-time.ts';
+import { didAction } from '../tips/actions.ts';
 import { createAttachmentList, type AttachmentActions } from './attachments.ts';
 import { senderLine, senderName, subjectLine } from './sender.ts';
 
@@ -14,6 +16,8 @@ export interface CardActions extends AttachmentActions {
   /** Fetches the message's body (`mail.get`). */
   load(id: number): Promise<MailMessage>;
   makeTask(message: MailMessage): Promise<{ taskId: string; key: string }>;
+  /** Starts a reply, a reply to all or a forward of the message. */
+  answer(message: MailMessage, kind: MailReplyKind): void;
   openTask(taskId: string): void;
   onError(error: unknown): void;
 }
@@ -100,6 +104,47 @@ function taskButton(
     { className: 'quiet small', title: 'Make a task from this message' },
   );
   return task;
+}
+
+/** Reply, Reply all and Forward, each with its key in the tooltip. */
+function answerButtons(
+  message: MailMessage,
+  actions: CardActions,
+): HTMLButtonElement[] {
+  const make = (text: string, kind: MailReplyKind, title: string) =>
+    button(
+      text,
+      () => {
+        didAction('mail-reply-button-used');
+        actions.answer(message, kind);
+      },
+      {
+        className: 'quiet small',
+        title,
+      },
+    );
+  return [
+    make('Reply', 'reply', 'Reply to the sender (R)'),
+    make(
+      'Reply all',
+      'replyAll',
+      'Reply to the sender and everyone in To and Cc (A)',
+    ),
+    make('Forward', 'forward', 'Forward the message with its files (F)'),
+  ];
+}
+
+/** When the user answered the message from Ariadne, as notes under it. */
+function sentNotes({ reply }: MailMessage): string[] {
+  const at = (iso: string) => fullDate(iso);
+  return [
+    ...(reply.repliedAt
+      ? [`You replied from Ariadne on ${at(reply.repliedAt)}.`]
+      : []),
+    ...(reply.forwardedAt
+      ? [`You forwarded this from Ariadne on ${at(reply.forwardedAt)}.`]
+      : []),
+  ];
 }
 
 /** What the card shows of an opened message, and how to show it again. */
@@ -198,10 +243,13 @@ function openedParts(
   details.append(
     meta(`From ${senderLine(message.from)}`),
     ...(message.to ? [meta(`To ${message.to}`)] : []),
+    ...(message.cc ? [meta(`Cc ${message.cc}`)] : []),
     meta(fullDate(message.date)),
+    ...sentNotes(message).map(meta),
     el(
       'div',
       { className: 'mail-tools' },
+      ...answerButtons(message, actions),
       taskButton(message, actions, made),
       ...(message.html === null ? [] : formatButtons(shown)),
     ),
