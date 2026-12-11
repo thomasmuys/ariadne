@@ -1,5 +1,5 @@
 import type { HostEvent, RpcInput, RpcResult } from '@ariadne/contracts';
-import { listen, type RendererIpc } from './bridge-ipc.ts';
+import { sharedListener, type RendererIpc } from './bridge-ipc.ts';
 import type { HostConnectionState } from './host-client.ts';
 import type { RendererMethod } from './ipc.ts';
 
@@ -41,23 +41,20 @@ export interface HostApi {
 }
 
 export function hostApi(ipc: RendererIpc): HostApi {
-  // Every view follows host events: one IPC listener hands each event to all
-  // of them, so the channel never passes Node's limit of ten listeners.
-  const hostEventListeners = new Set<(event: HostEvent) => void>();
-  listen<HostEvent>(ipc, HOST_EVENT_CHANNEL, (event) => {
-    for (const listener of hostEventListeners) listener(event);
-  });
+  // Most views follow both, so each channel has one IPC listener for all.
+  const onHostEvent = sharedListener<HostEvent>(ipc, HOST_EVENT_CHANNEL);
+  const onHostState = sharedListener<HostConnectionState>(
+    ipc,
+    HOST_STATE_CHANNEL,
+  );
   return {
     getHostState: () =>
       ipc.invoke(GET_HOST_STATE_CHANNEL) as Promise<HostConnectionState>,
-    onHostState: (listener) => listen(ipc, HOST_STATE_CHANNEL, listener),
+    onHostState,
     call: (method, params) => ipc.invoke(RPC_CHANNEL, method, params) as never,
     watchPages: (ids) => ipc.send(WATCH_PAGES_CHANNEL, [...ids]),
     watchRuns: (ids) => ipc.send(WATCH_RUNS_CHANNEL, [...ids]),
-    onHostEvent(listener) {
-      hostEventListeners.add(listener);
-      return () => hostEventListeners.delete(listener);
-    },
+    onHostEvent,
     onFlushRequest(flush) {
       ipc.on(FLUSH_CHANNEL, () => {
         void flush()

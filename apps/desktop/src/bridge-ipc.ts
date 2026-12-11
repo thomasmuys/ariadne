@@ -29,3 +29,38 @@ export function listen<T>(
   ipc.on(channel, handler);
   return () => ipc.off(channel, handler);
 }
+
+/**
+ * Like `listen`, for a channel many views follow: one IPC listener hands each
+ * value to all of them. `ipcRenderer` is an event emitter, so a listener per
+ * view passes Node's limit of ten and prints a leak warning (PR for #349).
+ * Each call of the returned function adds one subscriber and returns its own
+ * unsubscribe function. A subscriber that throws does not keep the value from
+ * the others; its error is thrown again on its own.
+ */
+export function sharedListener<T>(
+  ipc: RendererIpc,
+  channel: string,
+): (listener: (value: T) => void) => () => void {
+  const subscribers = new Set<(value: T) => void>();
+  listen<T>(ipc, channel, (value) => {
+    // A copy, so a subscriber added meanwhile waits for the next value, and
+    // a check, so one removed meanwhile hears nothing more.
+    for (const subscriber of [...subscribers]) {
+      if (!subscribers.has(subscriber)) continue;
+      try {
+        subscriber(value);
+      } catch (error) {
+        queueMicrotask(() => {
+          throw error;
+        });
+      }
+    }
+  });
+  return (listener) => {
+    // A wrapper, so the same function subscribed twice unsubscribes once each.
+    const subscriber = (value: T) => listener(value);
+    subscribers.add(subscriber);
+    return () => subscribers.delete(subscriber);
+  };
+}
