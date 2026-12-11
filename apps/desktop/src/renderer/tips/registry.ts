@@ -107,6 +107,7 @@ export const TIPS: readonly Tip[] = [
     learnedBy: 'mail-reply-key-used',
     text: 'In Mail, press R to reply, A to reply all and F to forward.',
     guide: { page: 'use/mail', anchor: 'reply-reply-all-and-forward' },
+    where: ['mail'],
   },
   {
     id: 'change-many-tasks',
