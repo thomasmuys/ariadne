@@ -16,7 +16,7 @@ import type { ThemeColours } from './theme-colours.ts';
 
 type AppearanceApi = Pick<AriadneBridge, 'getAppearance' | 'setAppearance'>;
 
-const ACCENT_LABELS: Record<Accent, string> = {
+export const ACCENT_LABELS: Record<Accent, string> = {
   monochrome: 'Monochrome',
   indigo: 'Indigo',
   blue: 'Blue',
@@ -25,7 +25,7 @@ const ACCENT_LABELS: Record<Accent, string> = {
   rose: 'Rose',
 };
 
-const CONTRAST_LABELS: Record<Contrast, string> = {
+export const CONTRAST_LABELS: Record<Contrast, string> = {
   standard: 'Standard',
   high: 'High',
 };

@@ -54,6 +54,11 @@ export interface MainViewSpec {
   needsHost: boolean;
   /** More words the palette finds its Open command by. */
   keywords?: readonly string[];
+  /**
+   * Opens only from its Open command in the palette, with no sidebar row:
+   * the developers' component gallery.
+   */
+  rowless?: boolean;
 }
 
 /** A main-area view that needs nothing but the shell (see `views.ts`). */
@@ -215,6 +220,8 @@ export function createMainViews(options: MainViewsOptions): MainViews {
     });
     if (spec.icon) fillNavRow(row, spec.icon, spec.label, spec.shortcut);
     else row.textContent = spec.label;
+    // Kept out of the window: the view still sets its pressed state.
+    if (spec.rowless) return row;
     const before = spec.before && nav.querySelector(`#${spec.before}`);
     const after = spec.after && nav.querySelector(`#${spec.after}`);
     if (before) before.before(row);

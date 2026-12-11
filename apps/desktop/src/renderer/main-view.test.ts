@@ -323,4 +323,26 @@ describe('createMainViews', () => {
       }),
     );
   });
+
+  it('opens a rowless view from its command only, with no sidebar row', () => {
+    const t = setUp();
+    const view = fakeView();
+    const gallery = t.views.add(
+      {
+        ...RUNS,
+        name: 'gallery',
+        label: 'gallery',
+        rowless: true,
+        needsHost: false,
+      },
+      () => view,
+    );
+    expect(t.nav.querySelector('#open-gallery')).toBeNull();
+    expect(document.querySelector('#open-gallery')).toBeNull();
+    expect(t.commands.run('view.gallery')).toBe(true);
+    expect(view.visible).toBe(true);
+    expect(t.main.dataset.view).toBe('gallery');
+    gallery.hide();
+    expect(t.main.dataset.view).toBeUndefined();
+  });
 });
