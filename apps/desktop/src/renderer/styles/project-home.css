@@ -14,10 +14,8 @@ main[data-view='project-home'] > #empty {
 
 .home-section h2 {
   margin: 0 0 8px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--text-2);
 }
 
@@ -73,8 +71,8 @@ button.home-item:hover {
 }
 
 .home-tasks .status-doing {
-  color: var(--accent);
-  border-color: var(--accent);
+  color: var(--status-doing);
+  border-color: var(--status-doing);
 }
 
 .home-due {

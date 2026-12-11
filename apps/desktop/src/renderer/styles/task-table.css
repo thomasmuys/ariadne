@@ -37,8 +37,6 @@ button.task-table-sort {
   color: var(--text-2);
   font-size: var(--text-sm);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 button.task-table-sort:hover,

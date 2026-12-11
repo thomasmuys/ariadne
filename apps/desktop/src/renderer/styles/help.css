@@ -40,10 +40,8 @@
   margin: 0 0 var(--space-1);
   padding: 0 var(--space-2);
   color: var(--text-2);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .help-contents ul,

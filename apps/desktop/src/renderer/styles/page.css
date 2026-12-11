@@ -43,11 +43,11 @@ main {
 
 /* Headings stay smaller than the page's own title (--text-display). */
 .page-editor h1 {
-  font-size: var(--text-xl);
+  font-size: var(--writing-h1);
 }
 
 .page-editor h2 {
-  font-size: var(--text-lg);
+  font-size: var(--writing-h2);
 }
 
 .page-editor h3 {
@@ -216,7 +216,7 @@ main {
   padding: 10px 12px;
   border-radius: var(--radius);
   background: var(--selected);
-  font: var(--text-base)/1.5 var(--font-mono);
+  font: var(--writing-code)/1.5 var(--font-mono);
 }
 
 /* Code blocks: a language picker over highlighted code. */
