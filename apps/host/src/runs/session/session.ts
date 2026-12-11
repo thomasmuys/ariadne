@@ -4,6 +4,7 @@ import type {
   RunStatus,
 } from '@ariadne/contracts';
 import { randomUUID } from 'node:crypto';
+import type { AgentEndpoint } from '../../agent-keys.ts';
 import type { Env } from '../../ai/sign-in-folder.ts';
 import type {
   Harness,
@@ -116,6 +117,7 @@ export class Sessions {
   readonly #closed: () => boolean;
   readonly #envOf: (row: RunRow) => Env | undefined;
   readonly #namesIdentities: () => boolean;
+  readonly #mcpOf: (row: RunRow) => AgentEndpoint | undefined;
 
   constructor(options: {
     records: RunRecords;
@@ -133,6 +135,11 @@ export class Sessions {
     envOf: (row: RunRow) => Env | undefined;
     /** Whether the user has more than one identity, to name it on errors. */
     namesIdentities?: () => boolean;
+    /**
+     * Ariadne's MCP server as the run reaches it as itself, when its
+     * identity needs that; revoked once the agent exits.
+     */
+    mcpOf?: (row: RunRow) => AgentEndpoint | undefined;
   }) {
     this.#records = options.records;
     this.#tracker = options.tracker;
@@ -142,6 +149,7 @@ export class Sessions {
     this.#closed = options.closed;
     this.#envOf = options.envOf;
     this.#namesIdentities = options.namesIdentities ?? (() => false);
+    this.#mcpOf = options.mcpOf ?? (() => undefined);
   }
 
   /** Whether the run's agent is working now. */
@@ -172,6 +180,7 @@ export class Sessions {
     };
     this.#live.set(row.id, live);
     const env = this.#envOf(row);
+    const mcp = env === undefined ? undefined : this.#mcpOf(row);
     live.process =
       env === undefined
         ? refused(this.#sink(live), REMOVED_CONNECTION_TEXT)
@@ -183,11 +192,15 @@ export class Sessions {
               text,
               resume: sessionId,
               env,
+              ...(mcp ? { mcp: { url: mcp.url, token: mcp.token } } : {}),
             },
             this.#sink(live),
           );
     const endWork = this.#tracker?.begin();
-    live.done = this.#follow(live, live.process).finally(() => endWork?.());
+    live.done = this.#follow(live, live.process).finally(() => {
+      mcp?.revoke();
+      endWork?.();
+    });
   }
 
   /**

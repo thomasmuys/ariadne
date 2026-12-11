@@ -3,6 +3,7 @@ import { AddedConnections } from '../ai/added-connections.ts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
 import { GitHubSignIns } from './github-sign-in.ts';
 import { IdentityStore } from './store.ts';
+import { suggestIdentity } from './suggest.ts';
 
 type IdentityMethod = Extract<RpcMethodName, `identities.${string}`>;
 
@@ -62,6 +63,18 @@ export function identityFeature({
         });
         return setup;
       },
+      'identities.suggest': ({ projectId }) =>
+        suggestIdentity(
+          {
+            db,
+            identities: () => store.setup(),
+            project: (id) => {
+              const { identityId, folders } = projects.get(id);
+              return { identityId, folders: folders.map(({ path }) => path) };
+            },
+          },
+          projectId,
+        ),
       'identities.gitHubSignIn': ({ id }) => gitHub.start(id),
       'identities.gitHubSignInStop': ({ id }) => {
         gitHub.stop(id);

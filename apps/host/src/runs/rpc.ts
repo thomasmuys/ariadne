@@ -17,6 +17,7 @@ export function runFeature({
   workspace,
   clients,
   tracker,
+  agentKeys,
   claude,
   dataFolder,
 }: HostContext): HostFeature<RunMethod> & { agentRuns: AgentRuns } {
@@ -35,6 +36,7 @@ export function runFeature({
       : { worktrees: join(dataFolder, 'worktrees') }),
     connections: new AddedConnections({ db, dataFolder }),
     dataFolder,
+    agentKeys,
     ...claude,
   });
   // Run changes go to every client, the one that asked too, since runs

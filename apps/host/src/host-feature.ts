@@ -1,5 +1,6 @@
 import type { HostEvent, RpcMethodName } from '@ariadne/contracts';
 import type { WebSocket } from 'ws';
+import type { AgentKeys } from './agent-keys.ts';
 import type { ModelFactory } from './ai/ai.ts';
 import type { WorkspaceDb } from './db/index.ts';
 import type { DiagnosticsLog } from './diagnostics/log.ts';
@@ -43,6 +44,8 @@ export interface HostContext {
   clients: Clients;
   /** Tracks agent work in progress; an update waits until it is idle. */
   tracker: Runs;
+  /** Runs' own keys to the MCP server, for their identity's browser profile. */
+  agentKeys: AgentKeys;
   /** Builds AI models; the real providers when left out. */
   aiModel: ModelFactory | undefined;
   claude: ClaudeStandIn;

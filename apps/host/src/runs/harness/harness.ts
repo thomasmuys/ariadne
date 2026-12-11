@@ -85,7 +85,23 @@ export interface HarnessStart {
    * added connection's sign-in folder; nothing for the harness's own.
    */
   env?: Env | undefined;
+  /**
+   * Ariadne's MCP server with a key of the run's own, given to the agent as
+   * its `ariadne` server, in place of one the user set up. Left out, the
+   * agent reaches Ariadne as the user's own agents do, if it was set up to.
+   */
+  mcp?: RunMcp | undefined;
 }
+
+/** Ariadne's MCP server as one run reaches it. */
+export interface RunMcp {
+  url: string;
+  /** Sent as a bearer token. */
+  token: string;
+}
+
+/** The name agents know Ariadne's MCP server by, as `docs/mcp.md` sets it up. */
+export const MCP_SERVER_NAME = 'ariadne';
 
 export interface Harness {
   /** Its name in errors, such as `Claude Code`. */

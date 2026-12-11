@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach } from 'vitest';
+import type { AgentKeys } from '../agent-keys.ts';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { PageStore } from '../pages.ts';
 import { ProjectStore } from '../projects.ts';
@@ -141,6 +142,7 @@ export function create(
       ConstructorParameters<typeof AgentRuns>[0]['connections']
     >;
     dataFolder?: string;
+    agentKeys?: AgentKeys;
   } = {},
 ) {
   service = new AgentRuns({

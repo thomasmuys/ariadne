@@ -105,12 +105,15 @@ export class IdentityStore {
       name,
       connections,
       git,
+      browserProfile,
     }: {
       name?: string | undefined;
       connections?: IdentityConnections | undefined;
       /** Git and GitHub fields to change; those left out stay. */
       git?:
         { [K in keyof IdentityGit]?: IdentityGit[K] | undefined } | undefined;
+      /** Where its agents browse; null follows Settings › Browser. */
+      browserProfile?: string | null | undefined;
     },
   ): IdentitySetup {
     this.#require(id);
@@ -123,6 +126,7 @@ export class IdentityStore {
       ...(git?.email === undefined ? {} : { gitEmail: git.email }),
       ...(git?.github === undefined ? {} : { github: git.github }),
       ...(git?.sshKey === undefined ? {} : { sshKey: git.sshKey }),
+      ...(browserProfile === undefined ? {} : { browserProfile }),
     };
     if (Object.keys(fields).length > 0)
       this.#db
@@ -209,6 +213,7 @@ export class IdentityStore {
       gitEmail: null,
       github: null,
       sshKey: null,
+      browserProfile: null,
       createdAt: this.#now().toISOString(),
     };
     this.#db.insert(identities).values(row).run();
@@ -262,5 +267,6 @@ function toIdentity(row: Row): Identity {
       github: row.github,
       sshKey: row.sshKey,
     },
+    browserProfile: row.browserProfile,
   } as Identity;
 }

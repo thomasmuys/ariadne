@@ -2,6 +2,7 @@ import { MATCH_END, MATCH_START, PageId } from '@ariadne/contracts';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as Y from 'yjs';
 import { z } from 'zod';
+import type { AgentKeys } from './agent-keys.ts';
 import { AGENT_ORIGIN } from './origins.ts';
 import { fromMarkdown, MarkdownError } from './markdown/parse.ts';
 import { registerArtifactTools } from './artifacts/mcp.ts';
@@ -62,6 +63,8 @@ export interface McpOptions {
   port?: number;
   /** Counts agents' calls as work in progress, so updates wait for them. */
   runs?: Runs;
+  /** Runs' own keys, so their agents' tabs use their identity's profile. */
+  keys?: AgentKeys;
   /** The app's web tabs; agents get browser tools when given. */
   browser?: BrowserTabs;
   /** Artifacts; agents get tools to make and embed them when given. */
@@ -85,6 +88,7 @@ export function startMcp({
   token,
   port = DEFAULT_MCP_PORT,
   runs,
+  keys,
   ...tools
 }: McpOptions): Promise<RunningMcp> {
   return startMcpHttp({
@@ -92,7 +96,12 @@ export function startMcp({
     token,
     // An agent is at work from its first call until a while after its last.
     ...(runs ? { begin: () => runs.begin() } : {}),
-    server: () => workspaceServer(tools),
+    ...(keys ? { keys } : {}),
+    server: (caller) =>
+      workspaceServer({
+        ...tools,
+        ...(caller ? { browserProfile: caller.browserProfile } : {}),
+      }),
   });
 }
 
@@ -117,6 +126,8 @@ export interface WorkspaceTools {
   mailSubject?: TitleLookup | undefined;
   /** The app's web tabs. Only agents get them: the chat has no use for them yet. */
   browser?: BrowserTabs | undefined;
+  /** The profile the caller's tabs open in, from its run's identity. */
+  browserProfile?: string | undefined;
   /** Artifacts, which agents and the chat make and embed in pages. */
   artifacts?: ArtifactStore | undefined;
   /** Stored files, so a link to one alone in its paragraph places it. */
@@ -138,6 +149,7 @@ export function workspaceServer({
   conversationTitle,
   mailSubject,
   browser,
+  browserProfile,
   artifacts,
   files,
   diagnostics,
@@ -488,7 +500,7 @@ export function workspaceServer({
   if (comments) registerCommentTools(server, comments, pages);
   if (projects) registerProjectTools(server, projects, pages, tasks);
   if (projectFiles) registerProjectFileTools(server, projects, projectFiles);
-  if (browser) registerBrowserTools(server, browser);
+  if (browser) registerBrowserTools(server, browser, browserProfile);
   if (artifacts) registerArtifactTools(server, artifacts);
   if (diagnostics) registerDiagnosticsTools(server, diagnostics);
   return server;

@@ -400,6 +400,13 @@
       "when": 1796953992689,
       "tag": "0056_identity_git",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "6",
+      "when": 1796955683000,
+      "tag": "0057_identity_browser_profile",
+      "breakpoints": true
     }
   ]
 }

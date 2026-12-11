@@ -36,8 +36,13 @@ function fakeTabs(state: BrowserState): AgentWindowTabs & { closed: string[] } {
   return {
     closed,
     state: () => state,
-    openForAgent: (url) => {
-      const opened = tab('tab-9', { url, title: 'Opened', byAgent: true });
+    openForAgent: (url, _wait, profile) => {
+      const opened = tab('tab-9', {
+        url,
+        title: 'Opened',
+        byAgent: true,
+        ...(profile ? { profile } : {}),
+      });
       state.tabs.push(opened);
       return Promise.resolve(opened);
     },
@@ -129,6 +134,18 @@ describe('answerAgent', () => {
       kind: 'tab',
       tab: { id: '3.tab-9', url: 'https://docs.example/', byAgent: true },
     });
+  });
+
+  it('opens it in the profile the run’s identity names', async () => {
+    const target = {
+      id: 3,
+      tabs: fakeTabs({ version: 1, tabs: [], activeId: undefined }),
+    };
+    await answerAgent(
+      { kind: 'open', url: 'https://docs.example/', profile: 'p-work' },
+      { list: () => [target], target: () => target },
+    );
+    expect(target.tabs.state().tabs[0]?.profile).toBe('p-work');
   });
 
   it('says when no window is open to open a tab in', async () => {

@@ -28,6 +28,7 @@ import {
   type Clients,
   type Connection,
 } from './host-feature.ts';
+import { AgentKeys } from './agent-keys.ts';
 import { DEFAULT_MCP_PORT, startMcp, type RunningMcp } from './mcp.ts';
 import { handleRpcMessage, type RpcHandlers } from './rpc.ts';
 import type { RunQuery } from './runs/runs.ts';
@@ -139,6 +140,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     (resolve) => (accessKnown = resolve),
   );
   const runs = options.runs ?? new Runs();
+  const agentKeys = new AgentKeys();
   const token = HostToken.parse(options.token);
   const allowedOrigins = new Set(options.allowedOrigins ?? []);
   let closing: Promise<void> | undefined;
@@ -177,6 +179,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     workspace,
     clients,
     tracker: runs,
+    agentKeys,
     aiModel: options.aiModel,
     // A stand-in Claude Code needs no installed program.
     claude: options.runQuery
@@ -253,9 +256,11 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
         semantic,
         files: (id) => files.info(id),
         runs,
+        keys: agentKeys,
         ...collectAgentTools(features),
         ...options.mcp,
       });
+      agentKeys.serving(mcp.url);
       access = { status: 'on', url: mcp.url };
     } catch (error) {
       // Agents lose access, but the app itself keeps working. The app says
@@ -284,6 +289,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     close() {
       closing ??= (async () => {
         stopPurging();
+        agentKeys.serving(undefined);
         await mcp?.close();
         for (const feature of features) await feature.close?.();
         await closeConnections(wss);

@@ -21,6 +21,9 @@ import type {
   SettingsSection,
 } from '../settings/settings-section.ts';
 import type { SignInPart } from '../ai-sign-in.ts';
+import { newerState } from '../browser/tab-display.ts';
+import type { BrowserProfiles } from '../../browser-tabs/profiles.ts';
+import { browserField } from './identity-browser.ts';
 import { createGitHubSignIn, gitFields } from './identity-git.ts';
 import {
   changeIdentities,
@@ -66,7 +69,7 @@ export const identitiesSection: SettingsSection = {
   label: 'Identities',
   group: 'AI',
   description:
-    'Who Ariadne works as in a project: each identity signs in with its own connection of each tool, and its runs commit, push and open pull requests as its Git author and GitHub account. Projects pick one in their settings; the default covers the rest, Mail included.',
+    'Who Ariadne works as in a project: each identity signs in with its own connection of each tool, and its runs commit, push and open pull requests as its Git author and GitHub account, and their agents browse in its browser profile. Projects pick one in their settings; the default covers the rest, Mail included.',
   keywords: [
     'accounts',
     'work',
@@ -77,6 +80,7 @@ export const identitiesSection: SettingsSection = {
     'github',
     'email',
     'ssh',
+    'browser',
   ],
   mount: (root, context) => mountIdentities(root, context),
 };
@@ -120,10 +124,13 @@ function mountIdentities(root: HTMLElement, context: SettingsContext) {
   }
   /** Each identity's GitHub sign-in, kept across redraws. */
   const signIns = new Map<string, SignInPart>();
+  /** The browser profiles, for where each identity's agents browse. */
+  let profiles: BrowserProfiles | undefined;
   const rows: RowContext = {
     api: context.api,
     send,
     fail,
+    profiles: () => profiles,
     projects: () => context.api.call('projects.list'),
     gitHubSignIn: (id) => {
       let part = signIns.get(id);
@@ -178,6 +185,11 @@ function mountIdentities(root: HTMLElement, context: SettingsContext) {
   // Settings draws each section once, for the window's whole life.
   onIdentities(render);
   onConnectionNames(render);
+  const takeProfiles = (next: BrowserProfiles) => {
+    profiles = newerState(profiles, next);
+    render();
+  };
+  context.api.onBrowserProfiles(takeProfiles);
 
   root.append(
     list,
@@ -193,6 +205,7 @@ function mountIdentities(root: HTMLElement, context: SettingsContext) {
   return {
     show() {
       render();
+      context.api.getBrowserProfiles().then(takeProfiles, fail);
     },
     hide() {
       status.textContent = '';
@@ -227,6 +240,8 @@ interface RowContext {
   projects: () => Promise<readonly Project[]>;
   /** Identity `id`'s GitHub sign-in part. */
   gitHubSignIn: (id: string) => SignInPart;
+  /** The browser profiles as main last said, once they came. */
+  profiles: () => BrowserProfiles | undefined;
 }
 
 function row(
@@ -310,6 +325,12 @@ function row(
     el('div', { className: 'identity-connections' }, ...pickers),
     el('p', { className: 'identity-group', textContent: 'Git and GitHub' }),
     gitFields(identity, rows, rows.gitHubSignIn(identity.id)),
+    el('p', { className: 'identity-group', textContent: 'Browser' }),
+    el(
+      'div',
+      { className: 'identity-connections' },
+      browserField(identity, rows),
+    ),
   );
 }
 

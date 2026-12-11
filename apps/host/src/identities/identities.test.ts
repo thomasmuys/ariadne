@@ -56,6 +56,7 @@ describe('identities', () => {
         name: 'Personal',
         connections: { claude: 'claude', codex: 'codex', gemini: 'gemini' },
         git: NO_GIT,
+        browserProfile: null,
       },
     ]);
     // Asked again, it is the same one: made once.
@@ -87,12 +88,32 @@ describe('identities', () => {
       name: 'Office',
       connections: { claude: workClaude, codex: 'codex', gemini: 'gemini' },
       git: NO_GIT,
+      browserProfile: null,
     });
     expect(other.events.at(-1)).toEqual({
       type: 'event',
       event: 'identities.changed',
       data: setup,
     });
+  });
+
+  it('keeps the browser profile its agents use, and lets it follow Settings again', async () => {
+    const { app } = await start();
+    let setup = result<IdentitySetup>(
+      await app.call('identities.add', { name: 'Work' }),
+    );
+    const id = setup.identities.find((one) => one.name === 'Work')!.id;
+    const pick = (browserProfile: string | null) =>
+      app.call('identities.update', { id, browserProfile });
+    setup = result<IdentitySetup>(await pick('p-work1'));
+    expect(setup.identities.find((one) => one.id === id)!.browserProfile).toBe(
+      'p-work1',
+    );
+    expect(errorOf(await pick('Not a profile'))).toBeDefined();
+    setup = result<IdentitySetup>(await pick(null));
+    expect(
+      setup.identities.find((one) => one.id === id)!.browserProfile,
+    ).toBeNull();
   });
 
   it('keeps an identity’s Git author, GitHub account and SSH key path', async () => {
@@ -271,6 +292,8 @@ describe('identities', () => {
         .prepare(`SELECT name FROM pragma_table_info('identities')`)
         .all() as { name: string }[];
       expect(columns.map((column) => column.name).sort()).toEqual([
+        // A browser profile's id, never its cookies.
+        'browser_profile',
         'claude',
         'codex',
         'created_at',

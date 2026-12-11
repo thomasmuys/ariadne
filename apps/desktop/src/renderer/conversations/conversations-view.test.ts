@@ -306,6 +306,7 @@ describe('the Assistant view', () => {
           name: 'Personal',
           connections: { claude: 'claude', codex: 'codex', gemini: 'gemini' },
           git: NO_GIT,
+          browserProfile: null,
         },
         {
           id: WORK,
@@ -316,6 +317,7 @@ describe('the Assistant view', () => {
             gemini: 'gemini',
           },
           git: NO_GIT,
+          browserProfile: null,
         },
       ],
     });

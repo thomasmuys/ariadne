@@ -642,6 +642,7 @@ describe('runs view', () => {
           name: 'Personal',
           connections: { claude: 'claude', codex: 'codex', gemini: 'gemini' },
           git: NO_GIT,
+          browserProfile: null,
         },
         {
           id: WORK_ID,
@@ -652,6 +653,7 @@ describe('runs view', () => {
             gemini: 'gemini',
           },
           git: NO_GIT,
+          browserProfile: null,
         },
       ],
     });

@@ -106,6 +106,16 @@ describe('ProfileService', () => {
     ).rejects.toThrow('no longer exists');
   });
 
+  it('opens a run’s tabs in its identity’s profile while that profile exists', async () => {
+    const { service } = setUp();
+    await service.act({ type: 'create', name: 'Work' });
+    expect(service.agentProfile('p-1')).toBe('p-1');
+    expect(service.agentProfile(AGENT_PROFILE_ID)).toBe(AGENT_PROFILE_ID);
+    await service.act({ type: 'agent-profile', id: DEFAULT_PROFILE.id });
+    // Deleted, or never there: Settings › Browser's choice.
+    expect(service.agentProfile('p-9')).toBe(DEFAULT_PROFILE.id);
+  });
+
   it('keeps where agents browse when saving it fails', async () => {
     const { service, options } = setUp({
       saved: {
