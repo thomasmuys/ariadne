@@ -20,7 +20,7 @@ export function areSiblings(a: Page, b: Page): boolean {
 }
 
 /**
- * The pages a sidebar showing `project` lists: every page but those of
+ * The pages a sidebar listing `project` lists: every page but those of
  * `archived` projects when it is undefined (all projects), otherwise that
  * project's pages.
  */

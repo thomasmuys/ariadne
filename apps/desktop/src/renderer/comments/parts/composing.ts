@@ -5,7 +5,7 @@ import {
   removeComment,
 } from '@ariadne/editor';
 import type { CommentsContext } from './state.ts';
-import type { CommentWrites } from './writes.ts';
+import type { CommentSync } from './sync.ts';
 
 /** Writing a new comment on the selected passage. */
 export interface Composing {
@@ -22,7 +22,7 @@ export interface Composing {
 
 export function createComposing(
   ctx: CommentsContext,
-  writes: Pick<CommentWrites, 'write'>,
+  sync: Pick<CommentSync, 'write'>,
   newId: () => string,
 ): Composing {
   function start(): boolean {
@@ -62,7 +62,7 @@ export function createComposing(
     }
     state.sending = true;
     ctx.redraw(true);
-    const sent = await writes.write(
+    const sent = await sync.write(
       state.id,
       () =>
         ctx.api.call('comments.create', {

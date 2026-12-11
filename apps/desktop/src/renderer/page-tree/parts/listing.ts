@@ -17,7 +17,7 @@ interface PagesShown {
 }
 
 /** Listing the pages and following changes to them. */
-export interface PageShowing {
+export interface PageListing {
   refresh(): Promise<void>;
   /** Takes a `pages.changed` event: what a change did to the tree. */
   pagesChanged(change: ListChange<Page>): void;
@@ -27,7 +27,7 @@ export interface PageShowing {
   openFirstShown(): Promise<void>;
 }
 
-export interface ShowingDeps {
+export interface ListingDeps {
   /** Titles and icons still being changed here, kept over listed ones. */
   withPending(pages: Page[]): Page[];
   renderTree(): void;
@@ -36,10 +36,10 @@ export interface ShowingDeps {
   onPagesChanged(): void;
 }
 
-export function createPageShowing(
+export function createPageListing(
   ctx: TreeContext,
-  deps: ShowingDeps,
-): PageShowing {
+  deps: ListingDeps,
+): PageListing {
   const { shell } = ctx;
   /** Daily note lists asked for; an older one never replaces a newer one. */
   const dailyLists = latestAnswer();

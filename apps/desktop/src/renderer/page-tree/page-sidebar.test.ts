@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { ListChange, Page, Project } from '@ariadne/contracts';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createCommandRegistry } from '../commands/registry.ts';
 import { latestAnswer } from '../latest-answer.ts';
 import { createPageSidebar } from './page-sidebar.ts';
@@ -13,6 +13,7 @@ const NOTES = '00000000-0000-4000-8000-000000000004';
 const RECIPES = '00000000-0000-4000-8000-000000000005';
 const SOUP = '00000000-0000-4000-8000-000000000006';
 const NEW = '00000000-0000-4000-8000-000000000007';
+const GONE = '00000000-0000-4000-8000-000000000008';
 const LOOM = '00000000-0000-4000-8000-0000000000aa';
 
 const page = (id: string, title: string, more: Partial<Page> = {}): Page => ({
@@ -59,7 +60,17 @@ function setup() {
     page(RECIPES, 'Recipes', { position: 2, isDatabase: true }),
     page(SOUP, 'Soup', { parentId: RECIPES, position: 0 }),
   ];
+  let trashed = [
+    {
+      id: GONE,
+      title: 'Old level',
+      projectId: LOOM,
+      trashedAt: '2026-12-11T09:00:00.000Z',
+      subpages: 0,
+    },
+  ];
   const calls: { method: string; params: unknown }[] = [];
+  const hostEvents: ((event: unknown) => void)[] = [];
   const notices: string[] = [];
   const opened: string[] = [];
   const errors: unknown[] = [];
@@ -69,9 +80,16 @@ function setup() {
       case 'pages.list':
         return Promise.resolve(structuredClone(stored));
       case 'daily.list':
-      case 'pages.listTrash':
       case 'tasks.listTrash':
         return Promise.resolve([]);
+      case 'pages.listTrash':
+        return Promise.resolve(structuredClone(trashed));
+      case 'pages.untrash': {
+        const back = page(GONE, 'Old level', { projectId: LOOM, position: 5 });
+        trashed = [];
+        stored = [...stored, back];
+        return Promise.resolve({ restored: [back] });
+      }
       case 'pages.create': {
         const made = page(NEW, '', {
           parentId: params.parentId as string | null,
@@ -109,7 +127,13 @@ function setup() {
   };
   const loom = { id: LOOM, name: 'Loom', icon: '🧵' } as Project;
   const shell = {
-    api: { call, onHostEvent: () => () => {} },
+    api: {
+      call,
+      onHostEvent: (listener: (event: unknown) => void) => {
+        hostEvents.push(listener);
+        return () => {};
+      },
+    },
     commands: createCommandRegistry(() => {}),
     connected: true,
     run: (work: Promise<unknown>) =>
@@ -133,6 +157,8 @@ function setup() {
     shown: [] as (string | undefined)[],
     openPage(id: string) {
       opened.push(id);
+      document.querySelector<HTMLTextAreaElement>('#page-title')!.value =
+        stored.find((p) => p.id === id)?.title ?? '';
       // Enough of an editor for the link chips and label to be redrawn.
       shell.current = { id, editor: { storage: {}, isDestroyed: true } };
       return Promise.resolve();
@@ -179,9 +205,15 @@ function setup() {
     key,
     settle,
     pagesChanged: () => pagesChanged,
+    hostEvent: (event: unknown) => hostEvents.forEach((h) => h(event)),
     titleInput: document.querySelector<HTMLTextAreaElement>('#page-title')!,
   };
 }
+
+afterEach(() => {
+  localStorage.clear();
+  vi.useRealTimers();
+});
 
 describe('page sidebar', () => {
   it('lists the pages as a tree and opens the last page used', async () => {
@@ -224,7 +256,6 @@ describe('page sidebar', () => {
     expect(t.opened.at(-1)).toBe(BOSSES);
     expect(t.shell.shown.at(-1)).toBe(BOSSES);
     expect(t.shell.focusedId).toBe(BOSSES);
-    localStorage.clear();
   });
 
   it('shows only the chosen project and says when it has no pages', async () => {
@@ -372,6 +403,10 @@ describe('page sidebar', () => {
     });
     expect(t.opened.at(-1)).toBe(NEW);
     expect(document.activeElement).toBe(t.titleInput);
+    expect([t.titleInput.selectionStart, t.titleInput.selectionEnd]).toEqual([
+      0,
+      'Notes'.length,
+    ]);
   });
 
   it('moves a page to the trash and focuses the next row', async () => {
@@ -428,7 +463,6 @@ describe('page sidebar', () => {
     expect(t.calls.filter((c) => c.method === 'pages.list')).toHaveLength(
       listed + 1,
     );
-    vi.useRealTimers();
   });
 
   it('turns the page buttons off while the host is away', async () => {
@@ -446,5 +480,37 @@ describe('page sidebar', () => {
       document.querySelector<HTMLButtonElement>('#new-page')!.disabled,
     ).toBe(false);
     expect(t.errors).toEqual([]);
+  });
+
+  it('says where a restored page went, and lists the trash when tasks change', async () => {
+    const t = setup();
+    t.shell.selectedProject = 'other';
+    await t.sidebar.refresh();
+    await t.settle();
+    document
+      .querySelector<HTMLButtonElement>(
+        '#trash button[aria-label="Restore, Old level"]',
+      )!
+      .click();
+    await t.settle();
+    await t.settle();
+    expect(t.calls).toContainEqual({
+      method: 'pages.untrash',
+      params: { id: GONE },
+    });
+    expect(t.notices.at(-1)).toBe(
+      'Restored “Old level” to another project. Choose All projects to see it.',
+    );
+    const listed = () =>
+      t.calls.filter((c) => c.method === 'pages.listTrash').length;
+    const before = listed();
+    t.hostEvent({ event: 'tasks.changed', data: { trash: true } });
+    expect(listed()).toBe(before + 1);
+    // Tasks changed without the trash: no need to list it.
+    t.hostEvent({
+      event: 'tasks.changed',
+      data: { trash: false, rows: { changed: [], removed: [] } },
+    });
+    expect(listed()).toBe(before + 1);
   });
 });

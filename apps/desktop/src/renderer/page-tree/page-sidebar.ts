@@ -12,10 +12,10 @@ import { buildTree, rowShowing, treeRows, type MoveTarget } from './tree.ts';
 import type { TreeContext } from './parts/context.ts';
 import { createPageActions } from './parts/page-actions.ts';
 import {
-  createPageShowing,
+  createPageListing,
   projectOrder,
   shownPages,
-} from './parts/showing.ts';
+} from './parts/listing.ts';
 import { createSidebarTrash } from './parts/sidebar-trash.ts';
 import { createTreeList } from './parts/tree-list.ts';
 
@@ -69,7 +69,7 @@ export function createPageSidebar(
     roving: undefined,
     dragged: undefined,
   };
-  const showing = createPageShowing(ctx, {
+  const listing = createPageListing(ctx, {
     withPending: (pages) => pageIcon.withPending(pages),
     renderTree,
     refreshTrash: () => trash.refresh(),
@@ -77,11 +77,11 @@ export function createPageSidebar(
   });
   const actions = createPageActions(ctx, {
     renderTree,
-    refresh: showing.refresh,
+    refresh: listing.refresh,
   });
   const treeList = createTreeList(ctx, actions);
   const trash = createSidebarTrash(shell, {
-    refresh: showing.refresh,
+    refresh: listing.refresh,
     onPagesChanged,
     onTasksRestored,
   });
@@ -126,11 +126,11 @@ export function createPageSidebar(
   });
 
   return {
-    refresh: showing.refresh,
-    pagesChanged: showing.pagesChanged,
+    refresh: listing.refresh,
+    pagesChanged: listing.pagesChanged,
     renderTree,
-    showEmpty: showing.showEmpty,
-    openFirstShown: showing.openFirstShown,
+    showEmpty: listing.showEmpty,
+    openFirstShown: listing.openFirstShown,
     movePage: actions.movePage,
     refreshTrash: () => trash.refresh(),
     setConnected(connected) {

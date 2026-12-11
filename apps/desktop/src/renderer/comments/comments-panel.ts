@@ -8,7 +8,9 @@ import { passagesKey } from './parts/passage.ts';
 import { createRedrawGate } from './parts/redraw-gate.ts';
 import { highlightThreads, selectThread } from './parts/selection.ts';
 import type { CommentsContext, CommentsPanelOptions } from './parts/state.ts';
-import { createCommentWrites } from './parts/writes.ts';
+
+export type { CommentsPanelOptions } from './parts/state.ts';
+import { createCommentSync } from './parts/sync.ts';
 
 /**
  * The comments side panel of the open page: a new comment on the selected
@@ -46,16 +48,16 @@ export function createCommentsPanel(options: CommentsPanelOptions) {
       renderBody(ctx, body, {
         send: () => void composing.send(),
         cancel: () => composing.cancel(),
-        reply: (threadId) => void writes.reply(threadId),
-        toggleResolved: (thread) => writes.toggleResolved(thread),
+        reply: (threadId) => void sync.reply(threadId),
+        toggleResolved: (thread) => sync.toggleResolved(thread),
       }),
     ),
     highlight: () => highlightThreads(ctx),
     notify: () => onChange({ visible: ctx.visible(), open: openCount() }),
     select: (threadId, reveal = false) => selectThread(ctx, threadId, reveal),
   };
-  const writes = createCommentWrites(ctx, live);
-  const composing = createComposing(ctx, writes, newId);
+  const sync = createCommentSync(ctx, live);
+  const composing = createComposing(ctx, sync, newId);
   const openCount = () => openThreads(ctx.threads).length;
 
   function show(): void {
@@ -105,16 +107,16 @@ export function createCommentsPanel(options: CommentsPanelOptions) {
       ctx.active = null;
       // Reply drafts stay: thread ids are unique, so they wait for their page.
       ctx.busy.clear();
-      writes.forgetSeen();
+      sync.forgetSeen();
       ctx.showResolved = false;
       ctx.answers.drop();
       ctx.notify();
       ctx.redraw(true);
-      if (id) void writes.load().catch(onError);
+      if (id) void sync.load().catch(onError);
     },
     /** Loads the threads again, after a change elsewhere. */
     refresh(id: string): void {
-      if (id === ctx.pageId) void writes.load().catch(onError);
+      if (id === ctx.pageId) void sync.load().catch(onError);
     },
     /**
      * Starts a comment on the selected text. False when nothing is

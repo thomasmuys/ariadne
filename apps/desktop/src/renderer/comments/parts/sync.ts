@@ -3,7 +3,7 @@ import { newestFromOthers, withThread } from './arrange.ts';
 import { AUTHORS, type CommentsContext } from './state.ts';
 
 /** Loading the open page's threads and sending changes to them. */
-export interface CommentWrites {
+export interface CommentSync {
   load(): Promise<void>;
   /**
    * Sends a change to one thread and shows its answer; true once stored.
@@ -21,10 +21,10 @@ export interface CommentWrites {
 }
 
 /** `live` tells screen readers about comments that arrive from elsewhere. */
-export function createCommentWrites(
+export function createCommentSync(
   ctx: CommentsContext,
   live: HTMLElement,
-): CommentWrites {
+): CommentSync {
   /** Comment ids already shown for this page; undefined before its first load. */
   let seen: Set<string> | undefined;
   const announce = () => {
