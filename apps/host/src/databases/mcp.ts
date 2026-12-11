@@ -456,12 +456,10 @@ function addProperty(
               ...(number_format ? { numberFormat: number_format } : {}),
               ...(currency ? { currency } : {}),
             },
+            choices: options,
           },
           AGENT_ORIGIN,
         );
-        for (const option of options ?? []) {
-          databases.rows.addChoice(property.id, option, AGENT_ORIGIN);
-        }
         return text(
           `Added ${property.name} to ${titleOf(database_id)} (id: ${property.id}).`,
         );

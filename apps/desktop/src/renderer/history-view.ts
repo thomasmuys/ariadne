@@ -276,6 +276,8 @@ export function createHistoryView({
     const id = pageId;
     if (!id) return;
     const mine = choices.ask();
+    // A change to the row's values while this loads asks again.
+    const values = rowValues.ask();
     forget();
     selected = version;
     renderList();
@@ -298,7 +300,7 @@ export function createHistoryView({
     const doc = new Y.Doc();
     Y.applyUpdate(doc, fromBase64(state));
     selectedDoc = doc;
-    selectedRow = row;
+    if (!values.stale()) selectedRow = row;
     renderBody();
   }
 
@@ -306,7 +308,7 @@ export function createHistoryView({
   async function reloadValues(): Promise<void> {
     const id = pageId;
     const version = selected;
-    if (!id || !version || !selectedRow) return;
+    if (!id || !version) return;
     const mine = rowValues.ask();
     const row = await api.call('databases.rowVersion', {
       id,
@@ -314,7 +316,8 @@ export function createHistoryView({
     });
     if (mine.stale() || pageId !== id || selected !== version) return;
     selectedRow = row;
-    if (mode === 'compare') renderBody();
+    // While the version still loads, its choose() draws these values.
+    if (mode === 'compare' && selectedDoc) renderBody();
   }
 
   async function load(): Promise<void> {

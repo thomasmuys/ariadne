@@ -135,6 +135,32 @@ function namedProperty(databases: Databases, args: unknown) {
 const plural = (count: number, word: string) =>
   `${count} ${word}${count === 1 ? '' : 's'}`;
 
+/**
+ * Watches rows `ids` for value changes: by update_rows, or by front matter
+ * that append_to_page sets on a row (#935).
+ */
+export function watchRows(
+  { pages, databases }: Stores,
+  ids: readonly string[],
+): () => NewChange | undefined {
+  if (!databases) return () => undefined;
+  const before = rowsNow({ pages, databases }, ids);
+  return () => {
+    const after = rowsNow({ pages, databases }, ids);
+    const rows = [...before].flatMap(([id, was]) => {
+      const now = after.get(id);
+      return now ? diff(id, was, now) : [];
+    });
+    const databaseId = [...before.values()][0]?.databaseId;
+    if (rows.length === 0 || !databaseId) return undefined;
+    return {
+      ref: ref(pages, databaseId),
+      summary: `Changed ${plural(rows.length, 'row')} of`,
+      undo: { kind: 'rows-updated', rows },
+    };
+  };
+}
+
 export const DATABASE_WATCHERS: Record<string, Watcher | undefined> = {
   add_rows: ({ pages }, args) => {
     const databaseId = field(args, 'database_id') ?? '';
@@ -153,25 +179,7 @@ export const DATABASE_WATCHERS: Record<string, Watcher | undefined> = {
       };
     };
   },
-  update_rows: ({ pages, databases }, args) => {
-    if (!databases) return () => undefined;
-    const ids = rowIds(args);
-    const before = rowsNow({ pages, databases }, ids);
-    return () => {
-      const after = rowsNow({ pages, databases }, ids);
-      const rows = [...before].flatMap(([id, was]) => {
-        const now = after.get(id);
-        return now ? diff(id, was, now) : [];
-      });
-      const databaseId = [...before.values()][0]?.databaseId;
-      if (rows.length === 0 || !databaseId) return undefined;
-      return {
-        ref: ref(pages, databaseId),
-        summary: `Changed ${plural(rows.length, 'row')} of`,
-        undo: { kind: 'rows-updated', rows },
-      };
-    };
-  },
+  update_rows: (stores, args) => watchRows(stores, rowIds(args)),
   add_property: ({ pages, databases }, args) => {
     const databaseId = field(args, 'database_id') ?? '';
     const ids = () => {

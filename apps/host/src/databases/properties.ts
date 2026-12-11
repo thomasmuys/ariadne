@@ -179,17 +179,22 @@ export class RowPropertyStore {
     return rows;
   }
 
-  /** Adds a property at the end of database `databaseId`'s properties. */
+  /**
+   * Adds a property at the end of database `databaseId`'s properties, with
+   * `choices` as its first options: all of it, or nothing if one is refused.
+   */
   addProperty(
     databaseId: string,
     {
       name,
       type,
       options,
+      choices = [],
     }: {
       name: string;
       type: PropertyType;
       options?: NumberOptions | undefined;
+      choices?: readonly string[] | undefined;
     },
     origin?: unknown,
   ): Property {
@@ -217,7 +222,10 @@ export class RowPropertyStore {
       };
       tx.insert(properties).values(row).run();
       if (type === 'id') giveIds(tx, databaseId);
-      return toProperty(row);
+      for (const choice of choices) {
+        addChoiceIn(tx, requireProperty(tx, row.id), choice);
+      }
+      return requireProperty(tx, row.id);
     });
     this.#changed({ databaseId, rows: null, origin });
     return added;

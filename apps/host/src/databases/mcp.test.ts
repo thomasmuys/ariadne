@@ -328,5 +328,16 @@ describe('database tools', () => {
         })
       ).text,
     ).toBe('A Text property has no options.');
+    const refused = await call('add_property', {
+      database_id: recipes,
+      name: 'Course',
+      type: 'select',
+      options: ['Starter', ''],
+    });
+    expect(refused.isError).toBe(true);
+    // All or nothing: the property is not left behind without its options.
+    expect((await call('get_database', { id: recipes })).text).not.toContain(
+      'Course',
+    );
   });
 });

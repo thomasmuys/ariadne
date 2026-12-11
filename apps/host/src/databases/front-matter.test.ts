@@ -94,6 +94,24 @@ describe('front matter', () => {
     });
   });
 
+  it('quotes words YAML would read as nothing or as yes or no', () => {
+    const words = {
+      ...row({ [note.id]: 'null', [stage.id]: 'todo', [tags.id]: ['a'] }),
+      properties: [
+        { ...stage, options: { choices: [{ id: 'todo', name: '~' }] } },
+        { ...tags, options: { choices: [{ id: 'a', name: 'false' }] } },
+        note,
+      ],
+    };
+    const written = writeFrontMatter(words);
+    expect(written).toContain('Note: "null"');
+    expect(Object.fromEntries(readFrontMatter(written)?.fields ?? [])).toEqual({
+      Stage: '~',
+      Tags: ['false'],
+      Note: 'null',
+    });
+  });
+
   it('writes nothing for a database without properties', () => {
     expect(writeFrontMatter({ ...row({}), properties: [] })).toBe('');
   });

@@ -169,4 +169,23 @@ describe('the assistant’s database changes', () => {
     undoLast();
     expect(valueOf(soup)).toBe(45);
   });
+
+  it('takes back values that front matter set, beside the text', async () => {
+    await call('add_rows', {
+      database_id: recipes,
+      rows: [{ title: 'Soup', properties: { Minutes: 45 } }],
+    });
+    const soup = idOf('Soup');
+    await call('append_to_page', {
+      id: soup,
+      markdown: '---\nMinutes: 50\n---\nServe hot.',
+    });
+    expect(recorded.slice(-2).map((c) => c.summary)).toEqual([
+      'Added to',
+      'Changed 1 row of',
+    ]);
+    expect(valueOf(soup)).toBe(50);
+    undoLast();
+    expect(valueOf(soup)).toBe(45);
+  });
 });

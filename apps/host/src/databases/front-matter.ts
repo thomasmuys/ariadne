@@ -28,11 +28,14 @@ const MAX_LINES = 400;
 /** Words YAML would read as something other than these words. */
 const PLAIN = /^[^\s"'[\]{}#&*!|>%@`,?:-][^\n]*$/u;
 const PLAIN_ITEM = /^[^\s"'[\]{}#&*!|>%@`,?:-][^\n,[\]]*$/u;
+/** Words YAML reads as nothing or as a yes or no, so they are quoted. */
+const RESERVED = /^(?:~|null|Null|NULL|true|True|TRUE|false|False|FALSE)$/u;
 
 /** `text` as front matter writes it: bare when it reads back the same. */
 function scalar(text: string, pattern = PLAIN): string {
   const bare =
     pattern.test(text) &&
+    !RESERVED.test(text) &&
     text.trimEnd() === text &&
     !text.includes(': ') &&
     !text.includes(' #') &&
