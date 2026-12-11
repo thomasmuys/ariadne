@@ -200,6 +200,8 @@ export const RENDERER_METHODS = [
   'conversations.delete',
   'conversations.undo',
   'conversations.answerMemory',
+  'rewrite.start',
+  'rewrite.stop',
   'memory.open',
   // `backups.restore` stays in main: it restarts the host and reloads every
   // window (see backups.ts). So does `backups.setPassphrase`: main keeps the

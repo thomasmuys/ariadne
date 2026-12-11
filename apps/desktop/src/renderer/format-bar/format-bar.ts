@@ -1,11 +1,13 @@
 import type { Editor } from '@ariadne/editor';
 import { el } from '../dom.ts';
 import { didAction } from '../tips/actions.ts';
+import { barAskAi, hasText, type FormatBarAskAi } from './ask-ai.ts';
 import { createControls, type SelectionAction } from './controls.ts';
 import { editorKeyAction, listenToolbarKeys, rowControls } from './keys.ts';
-import { placeOver } from './placing.ts';
+import { followOnScreen, placeOver } from './placing.ts';
 
 export type { SelectionAction } from './controls.ts';
+export type { FormatBarAskAi } from './ask-ai.ts';
 
 export interface FormatBar {
   /**
@@ -20,12 +22,6 @@ export interface FormatBar {
 
 /** Room between the selection and the bar, and the window's edge. */
 const GAP = 6;
-
-/** Whether `editor` has text selected, not only a cursor or a block. */
-function hasText(editor: Editor): boolean {
-  const { from, to } = editor.state.selection;
-  return editor.state.doc.textBetween(from, to, ' ', ' ').trim() !== '';
-}
 
 /** Whether the focus is in the editor or the bar. */
 function focusInside(bar: HTMLElement, editor: Editor): boolean {
@@ -95,23 +91,27 @@ function createDismissal() {
  * moves into it from the editor, the arrow keys move along it, and Escape goes
  * back to the text with the selection kept.
  */
-export function createFormatBar(mac: boolean): FormatBar {
+export function createFormatBar(
+  mac: boolean,
+  askAi?: FormatBarAskAi,
+): FormatBar {
   let editor: Editor | undefined;
   /** The actions of each editor watched, for when it shows the bar. */
   const actionsOf = new WeakMap<Editor, readonly SelectionAction[]>();
   let mode: 'buttons' | 'link' = 'buttons';
   const dismissed = createDismissal();
+  const ask = barAskAi(askAi, { showingFor: () => editor, dismiss });
 
   const controls = createControls({
     editor: () => editor,
     openLink,
     backToEditor,
     mac,
+    askAi: ask.control,
   });
   const bar = barElement(controls.row, controls.linkForm);
 
-  // Layout moves without an edit too: an image loads, a toggle folds.
-  const resized = new ResizeObserver(place);
+  const resized = followOnScreen(place);
 
   function hide(): void {
     if (bar.hidden) return;
@@ -129,13 +129,10 @@ export function createFormatBar(mac: boolean): FormatBar {
 
   /** Shows, moves or hides the bar for `current`'s selection and focus. */
   function update(current: Editor): void {
-    if (current.isDestroyed || !current.isEditable) {
-      if (editor === current) hide();
-      return;
-    }
+    const gone = current.isDestroyed || !current.isEditable;
     // A link being typed keeps the bar however the editor changes.
-    if (mode === 'link' && editor === current) return place();
-    if (!hasText(current)) {
+    if (!gone && mode === 'link' && editor === current) return place();
+    if (gone || !hasText(current)) {
       if (editor === current) hide();
       return;
     }
@@ -188,8 +185,7 @@ export function createFormatBar(mac: boolean): FormatBar {
     const current = editor;
     if (!document.hasFocus() || !current) return;
     if (!focusInside(bar, current)) return hide();
-    const active = document.activeElement;
-    if (mode === 'link' && !(active && bar.contains(active))) {
+    if (mode === 'link' && !bar.contains(document.activeElement)) {
       mode = 'buttons';
       controls.showRow();
       update(current);
@@ -202,13 +198,14 @@ export function createFormatBar(mac: boolean): FormatBar {
     leave: backToEditor,
   });
 
-  /** Keys the editor passes to the bar: Alt+F10 and the link key. */
+  /** Keys the editor passes to the bar: Alt+F10, the link and Ask AI keys. */
   function editorKey(current: Editor, event: KeyboardEvent): void {
     const action = editorKeyAction(event, mac);
     // Esc puts the bar away, as it closes any popover; menus in the text
     // see the key too.
     if (event.key === 'Escape' && !bar.hidden && editor === current) dismiss();
     if (action === 'format') didAction('format-key-used');
+    if (action === 'ask') return ask.key(current, event);
     if (action === 'toolbar' && !bar.hidden && editor === current) {
       event.preventDefault();
       rowControls(controls.row)[0]?.focus();
@@ -221,10 +218,6 @@ export function createFormatBar(mac: boolean): FormatBar {
     editor = current;
     openLink();
   }
-
-  // The selection moves on screen when anything around it scrolls.
-  window.addEventListener('scroll', place, { capture: true, passive: true });
-  window.addEventListener('resize', place);
 
   return {
     watch(current, actions = []) {

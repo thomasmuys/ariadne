@@ -1,6 +1,6 @@
 import type { HostEvent, RpcMethodName } from '@ariadne/contracts';
 import type { Clients, HostContext, HostFeature } from './host-feature.ts';
-import { isAutomated } from './origins.ts';
+import { AI_ORIGIN, isAutomated } from './origins.ts';
 import type { PageStore } from './pages.ts';
 import type { RpcHandlers } from './rpc.ts';
 import type { TemplateService } from './templates.ts';
@@ -102,11 +102,12 @@ function pageHandlers<C extends { watching: Set<string> }>(
     'pages.load': ({ id }) => ({
       state: Buffer.from(pages.load(id)).toString('base64'),
     }),
-    'pages.update': ({ id, update }, connection) => ({
+    'pages.update': ({ id, update, by }, connection) => ({
       updatedAt: pages.applyUpdate(
         id,
         Buffer.from(update, 'base64'),
-        connection,
+        // A suggestion the user took is the assistant's change in History.
+        by === 'ai' ? AI_ORIGIN : connection,
       ),
     }),
     'pages.watch': ({ ids }, connection) => {

@@ -149,6 +149,7 @@ const WRITING: readonly ShortcutEntry[] = [
   ),
   press('Undo', 'Mod-z'),
   press('Redo', 'Mod-Shift-z', 'Mod-y'),
+  press('Ask AI to rewrite the selected text', 'Mod-Shift-j'),
   press('Make a task from the selected text', 'Mod-Shift-Enter'),
   press('Comment on the selected text', 'Mod-Alt-m'),
   press('Open a link', 'Mod-Click'),

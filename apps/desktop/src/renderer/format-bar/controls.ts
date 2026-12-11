@@ -15,6 +15,7 @@ import { button, el } from '../dom.ts';
 import { setIcon, type IconName } from '../icons.ts';
 import { createPicker, type Picker } from '../picker/picker.ts';
 import { didAction } from '../tips/actions.ts';
+import { ASK_AI_KEY } from './keys.ts';
 import { createLinkField } from './link-field.ts';
 
 /** A button after the formatting, such as Make task, for one editor. */
@@ -68,6 +69,8 @@ function keyedButton(
 export interface ControlsOptions {
   /** The editor the bar is showing for. */
   editor(): Editor | undefined;
+  /** Ask AI, first in the row, when the bar offers it. */
+  askAi?: { open(): void; available(): boolean } | undefined;
   /** Opens the link field over the selection. */
   openLink(): void;
   /** Puts the focus back in the editor, its selection kept. */
@@ -105,6 +108,7 @@ export function createControls(options: ControlsOptions): Controls {
   linkButton.setAttribute('aria-pressed', 'false');
 
   const turnPicker = createTurnInto(editor);
+  const ask = createAskButton(options);
 
   const actionsGroup = el('span', { className: 'format-actions' });
   let actions: readonly {
@@ -115,6 +119,7 @@ export function createControls(options: ControlsOptions): Controls {
   const row = el(
     'div',
     { className: 'format-row' },
+    ...ask,
     ...markButtons.map(({ element }) => element),
     linkButton,
     el('span', { className: 'format-divider' }),
@@ -152,6 +157,7 @@ export function createControls(options: ControlsOptions): Controls {
       }
       linkButton.setAttribute('aria-pressed', String(current.isActive('link')));
       linkButton.disabled = !current.can().setMark('link');
+      for (const part of ask) part.hidden = !options.askAi?.available();
       refreshTurnInto(turnPicker, current);
       let shown = 0;
       for (const { action, element } of actions) {
@@ -227,4 +233,17 @@ function refreshTurnInto(picker: Picker, editor: Editor): void {
     ),
   );
   picker.value = blockKind(editor) ?? '';
+}
+
+/** Ask AI and the divider after it; none when the bar offers no Ask AI. */
+function createAskButton({ askAi, mac }: ControlsOptions): HTMLElement[] {
+  if (!askAi) return [];
+  const element = button('Ask AI', () => askAi.open(), {
+    className: 'quiet format-action format-ask',
+    title: `Ask AI to rewrite the selected text (${keyLabel(ASK_AI_KEY)})`,
+  });
+  element.setAttribute('aria-keyshortcuts', ariaKeys(ASK_AI_KEY, mac));
+  // The selection stays in the editor while the mouse presses.
+  element.addEventListener('mousedown', (event) => event.preventDefault());
+  return [element, el('span', { className: 'format-divider' })];
 }

@@ -376,6 +376,7 @@ const tasksView = createTasksView({
   trash: { notify: showNotice, changed: () => run(sidebar.refreshTrash()) },
   onTaskShown: (id) => {
     appHistory.taskShown(id);
+    chips.taskShown(id);
     shortcuts.setCurrent(id ? { kind: 'task', id } : undefined);
     if (id) shortcuts.opened({ kind: 'task', id });
   },

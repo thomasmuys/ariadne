@@ -78,6 +78,7 @@ Every menu that picks one value, such as a task's status, a label's colour or a 
 | Shift+Enter or Ctrl+Enter      | Line break within a block                    |
 | Alt+Shift+↑ ↓                  | Move the block up or down                    |
 | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | Undo, redo                                   |
+| Ctrl+Shift+J                   | Ask AI to rewrite the selected text          |
 | Ctrl+Shift+Enter               | Make a task from the selected text           |
 | Ctrl+Alt+M                     | Comment on the selected text                 |
 | Ctrl+click                     | Open a link                                  |

@@ -244,7 +244,15 @@ export const PageMethods = {
   },
   /** Applies a Yjs update from the editor and stores the result. */
   'pages.update': {
-    params: z.object({ id: PageId, update: YjsUpdate }),
+    params: z.object({
+      id: PageId,
+      update: YjsUpdate,
+      /**
+       * Set when the user took the assistant's suggestion (Ask AI), so
+       * History names the assistant and other windows can undo it.
+       */
+      by: z.literal('ai').optional(),
+    }),
     result: z.object({ updatedAt: z.iso.datetime() }),
   },
   /**

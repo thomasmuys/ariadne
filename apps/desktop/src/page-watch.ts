@@ -76,8 +76,14 @@ export class PageWatch<Window> {
         return { type: 'event', event: 'page.updated', data: { id, update } };
       }
       case 'pages.update': {
-        const { id, update } = params as { id: string; update: string };
-        return { type: 'event', event: 'page.updated', data: { id, update } };
+        const { id, update, by } = params as {
+          id: string;
+          update: string;
+          by?: 'ai';
+        };
+        // A suggestion taken with Ask AI is the assistant's to undo there too.
+        const data = by === 'ai' ? { id, update, by } : { id, update };
+        return { type: 'event', event: 'page.updated', data };
       }
       case 'tasks.update': {
         const { id, update } = params as { id: string; update: string };

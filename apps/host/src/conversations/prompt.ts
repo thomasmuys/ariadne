@@ -81,7 +81,7 @@ const pageLink = ({ title, id }: Pick<ConversationRef, 'title' | 'id'>) =>
  * `text` with every closing `tag` broken, so page text cannot end the
  * block it sits in and go on as if it were the prompt.
  */
-const inside = (tag: 'page' | 'selection', text: string) =>
+export const inside = (tag: string, text: string) =>
   text.replace(new RegExp(`</(${tag})`, 'gi'), '<\\/$1');
 
 /**

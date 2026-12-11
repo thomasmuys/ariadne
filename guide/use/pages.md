@@ -28,6 +28,7 @@ Type **/** for the block menu: headings, to-do lists, quotes, dividers, tables (
 
 Select some text and a toolbar appears above it. It works the same in a task's description.
 
+- **Ask AI** comes first: see [Rewrite with Ask AI](#rewrite-with-ask-ai).
 - **B**, **I** and **S** make the text bold, italic or struck through. The next buttons make it inline code or highlight it, and a pressed button means the text already has it.
 - **Link** opens an address field: paste or type an address, such as `example.com` or a mail address, and press Enter or **Apply**. With the cursor in a link, **Link** changes its address, and **Remove link** takes it off.
 - **Turn into** makes the line text, a heading, a bulleted, numbered or to-do list, or a quote.
@@ -36,6 +37,28 @@ Select some text and a toolbar appears above it. It works the same in a task's d
 Point at a button to see its key, such as **Ctrl+B** for bold or **Ctrl+Shift+K** for a link. To reach the toolbar from the keyboard, press **Alt+F10**, move along it with the arrow keys, and press **Esc** to go back to your text.
 
 See [Keyboard shortcuts](/reference/shortcuts#writing-in-a-page) for every formatting key.
+
+## Rewrite with Ask AI
+
+Select some text in a page or a task's description and choose **Ask AI** on the toolbar, or press **Ctrl+Shift+J** (⌘⇧J on macOS). A menu opens under the text:
+
+- **Improve writing**, **Fix spelling and grammar**, **Make shorter**, **Make longer** and **Simplify language**.
+- **Change tone…** to make it **Professional**, **Casual**, **Friendly** or **Confident**.
+- **Translate to…** and a language. Type to find one, or type any other language and press Enter. The language you used last comes first.
+- Or type what you want in your own words, such as `turn this into a bulleted list`, and press Enter.
+
+Use the arrow keys and Enter, or click. The text you selected stays marked while you work.
+
+The suggestion streams in under your text, formatted as the page will show it. Nothing in the page changes until you choose:
+
+- **Replace** puts the suggestion in place of your text. **Ctrl+Z** takes it back in one step, and the page's [History](#history) shows it as the assistant's change.
+- **Insert below** keeps your text and adds the suggestion after it.
+- **Try again** asks for another suggestion.
+- **Discard**, or **Esc**, closes it and leaves your text as it was.
+
+To change the suggestion, type what to change in **Tell the AI what to change…**, such as `warmer` or `one sentence`, and press Enter. **Stop** ends a suggestion early and keeps what was written so far.
+
+Ask AI uses the [AI model](/start/projects#choose-a-project-s-ai-model) of the page's or task's project and signs in as that project's [identity](/settings/ai#identities). Outside a project, or when the project has no model, it uses the default in [Settings › AI](/settings/ai). When the model can't answer (Claude Code isn't signed in, or the local model server isn't running), the suggestion says why. Leaving the page or task stops it.
 
 ## Find and replace
 

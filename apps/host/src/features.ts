@@ -24,6 +24,7 @@ import { projectFileFeature } from './project-files/rpc.ts';
 import { projectFeature } from './project-rpc.ts';
 import { promptFeature } from './runs/prompt-rpc.ts';
 import { runCommentFeature } from './runs/comment-rpc.ts';
+import { rewriteFeature } from './rewrite/rpc.ts';
 import { runFeature } from './runs/rpc.ts';
 import { sampleFeature } from './sample/rpc.ts';
 import { scheduleFeature } from './runs/schedule-rpc.ts';
@@ -66,6 +67,7 @@ export function startFeatures(context: HostContext) {
     runCommentFeature(context, runs.agentRuns),
     improveFeature(context, runs.agentRuns),
     conversationFeature(context, projectFiles.agentTools.projectFiles),
+    rewriteFeature(context),
     memoryFeature(context),
     browserFeature(),
     browserHistoryFeature(context),

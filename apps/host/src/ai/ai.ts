@@ -44,6 +44,10 @@ export interface Completion {
   prompt: string;
   maxOutputTokens: number;
   signal?: AbortSignal | undefined;
+  /** Takes each piece of text as it streams in, for an answer shown live. */
+  onText?: ((text: string) => void) | undefined;
+  /** The project asked in: Claude signs in as its identity. */
+  projectId?: string | null | undefined;
 }
 
 /** A reply with tools from a local model, which the assistant asks for. */
@@ -63,8 +67,8 @@ export interface ToolReply {
 const MAX_COMPLETION_CHARS = 50_000;
 
 /** Why a Claude answer can't start, when its connection is gone. */
-const REMOVED_CONNECTION_TEXT =
-  'The Claude Code connection of your default identity was removed. Pick another one in Settings › Identities.';
+const removedConnectionText = (projectId: string | null) =>
+  `The Claude Code connection of ${projectId === null ? 'your default identity' : "this project's identity"} was removed. Pick another one in Settings › Identities.`;
 
 /** Set by migration 0038 when it removed saved API keys. */
 const REMOVED_KEYS = 'ai.removedKeys';
@@ -80,7 +84,7 @@ export class AiService {
   #model: ModelFactory;
   #timeouts: ChatTimeouts;
   #claude: ClaudeAccess;
-  #signIn: () => Env | undefined;
+  #signIn: (projectId: string | null) => Env | undefined;
   readonly local: LocalModels;
 
   constructor({
@@ -99,10 +103,11 @@ export class AiService {
     /** The model server on this computer. */
     local?: LocalModels;
     /**
-     * What the default identity's Claude Code connection sets over Claude
-     * Code's environment; undefined once that connection is removed.
+     * What the Claude Code connection of the project's identity (the
+     * default identity's for none) sets over Claude Code's environment;
+     * undefined once that connection is removed.
      */
-    signIn?: () => Env | undefined;
+    signIn?: (projectId: string | null) => Env | undefined;
   }) {
     this.#signIn = signIn;
     this.#db = db;
@@ -131,9 +136,10 @@ export class AiService {
    */
   async complete(choice: AiChoice, completion: Completion): Promise<string> {
     if (choice.provider === 'claude') {
-      const overlay = this.#signIn();
+      const projectId = completion.projectId ?? null;
+      const overlay = this.#signIn(projectId);
       if (overlay === undefined)
-        throw new RpcError('bad_request', REMOVED_CONNECTION_TEXT);
+        throw new RpcError('bad_request', removedConnectionText(projectId));
       try {
         const claude = {
           ...this.#claude,
@@ -145,6 +151,7 @@ export class AiService {
           prompt: completion.prompt,
           maxChars: MAX_COMPLETION_CHARS,
           signal: completion.signal,
+          onText: completion.onText,
         });
       } catch (error) {
         if (error instanceof ClaudeCompletionError)
@@ -200,7 +207,7 @@ export class AiService {
 
   async #completeLocally(
     modelName: string,
-    { instructions, prompt, maxOutputTokens, signal }: Completion,
+    { instructions, prompt, maxOutputTokens, signal, onText }: Completion,
   ): Promise<string> {
     const url = this.local.url();
     const model = this.#model(modelName, url);
@@ -221,6 +228,7 @@ export class AiService {
       for await (const part of result.stream) {
         if (part.type === 'text-delta') {
           text += part.text;
+          onText?.(part.text);
           // A local server may ignore `maxOutputTokens`: stop reading.
           if (text.length >= MAX_COMPLETION_CHARS) break;
         } else if (part.type === 'error') error = part.error;

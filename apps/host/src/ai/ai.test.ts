@@ -141,6 +141,72 @@ describe('complete', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('streams each piece of text as it comes, from either provider', async () => {
+    const local: string[] = [];
+    await new AiService({
+      db: database.db,
+      model: replying(['Hel', 'lo']),
+    }).complete(
+      { provider: 'local', model: 'qwen3:8b' },
+      { ...completion, onText: (text) => local.push(text) },
+    );
+    expect(local).toEqual(['Hel', 'lo']);
+
+    const calls: Record<string, unknown>[] = [];
+    const claude = claudeSaying('Hello', { calls });
+    const pieces: string[] = [];
+    const streamed: ClaudeAccess = {
+      ...claude,
+      query: (input) => {
+        const rest = claude.query(input);
+        async function* run() {
+          for (const text of ['Hel', 'lo'])
+            yield {
+              type: 'stream_event',
+              event: {
+                type: 'content_block_delta',
+                index: 0,
+                delta: { type: 'text_delta', text },
+              },
+            } as never;
+          yield* rest;
+        }
+        return run() as never;
+      },
+    };
+    const text = await new AiService({
+      db: database.db,
+      claude: streamed,
+    }).complete(
+      { provider: 'claude', model: 'claude-haiku-5-5' },
+      { ...completion, onText: (piece) => pieces.push(piece) },
+    );
+    expect(pieces).toEqual(['Hel', 'lo']);
+    expect(text).toBe('Hello');
+    expect(calls[0]).toMatchObject({ includePartialMessages: true });
+  });
+
+  it("signs Claude Code in as the project's identity", async () => {
+    const asked: (string | null)[] = [];
+    const ai = new AiService({
+      db: database.db,
+      claude: claudeSaying('Sure.'),
+      signIn: (projectId) => {
+        asked.push(projectId);
+        return projectId === 'p1' ? undefined : {};
+      },
+    });
+    const choice = { provider: 'claude', model: 'claude-haiku-5-5' } as const;
+    await ai.complete(choice, { ...completion, projectId: 'p2' });
+    await ai.complete(choice, completion);
+    await expect(
+      ai.complete(choice, { ...completion, projectId: 'p1' }),
+    ).rejects.toThrow(
+      "The Claude Code connection of this project's identity was removed",
+    );
+    expect(asked).toEqual(['p2', null, 'p1']);
+  });
+
   it('refuses a Claude Code that would use an API key', async () => {
     const ai = new AiService({
       db: database.db,

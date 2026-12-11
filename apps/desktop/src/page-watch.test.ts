@@ -46,6 +46,18 @@ describe('PageWatch', () => {
     expect(
       PageWatch.fromWindow('pages.update', { id: 'p1', update: 'AA==' }),
     ).toEqual(updated('p1'));
+    // A suggestion taken with Ask AI is the assistant's in every window.
+    expect(
+      PageWatch.fromWindow('pages.update', {
+        id: 'p1',
+        update: 'AA==',
+        by: 'ai',
+      }),
+    ).toEqual({
+      type: 'event',
+      event: 'page.updated',
+      data: { id: 'p1', update: 'AA==', by: 'ai' },
+    });
     // The host tells every client of tree and task changes itself.
     expect(PageWatch.fromWindow('pages.rename', { id: 'p1' })).toBeUndefined();
     expect(PageWatch.fromWindow('pages.load', { id: 'p1' })).toBeUndefined();
