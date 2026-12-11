@@ -239,3 +239,100 @@ describe('palette with commands', () => {
     );
   });
 });
+
+describe('palette with lines inside files', () => {
+  const file = (id: string): PaletteHit => ({
+    kind: 'file',
+    id,
+    title: id,
+    snippet: '',
+    path: id,
+    tag: 'In files',
+  });
+
+  it('adds file lines after word matches and before related ones, whichever comes first', async () => {
+    let releaseFiles: (hits: PaletteHit[]) => void = () => undefined;
+    let releaseMeaning: (result: MeaningResult) => void = () => undefined;
+    document.body.innerHTML = `
+      <div id="palette" hidden><div><input id="q" /><ul id="list"></ul></div></div>`;
+    const opened: string[] = [];
+    const palette = createPalette({
+      root: document.querySelector<HTMLElement>('#palette')!,
+      input: document.querySelector<HTMLInputElement>('#q')!,
+      list: document.querySelector<HTMLUListElement>('#list')!,
+      search: async (q) => [hit(q)],
+      related: () => new Promise((resolve) => (releaseMeaning = resolve)),
+      files: () => new Promise((resolve) => (releaseFiles = resolve)),
+      recent: () => [],
+      pageIcon: () => '',
+      open: (found) => opened.push(found.id),
+      onError: () => undefined,
+    });
+    const input = document.querySelector<HTMLInputElement>('#q')!;
+    const press = (key: string) =>
+      input.dispatchEvent(new KeyboardEvent('keydown', { key }));
+    palette.show();
+    input.value = 'spawn';
+    input.dispatchEvent(new Event('input'));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(titles()).toEqual(['spawn']);
+
+    releaseMeaning({
+      hits: [
+        { kind: 'page', id: 'waves', title: 'waves', snippet: '', score: 1 },
+      ],
+      state: 'ready',
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    // The user moves to the related row before the file lines arrive.
+    press('ArrowDown');
+    releaseFiles([file('Director.cs:42')]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(titles()).toEqual([
+      'spawn',
+      'Director.cs:42In files',
+      'wavesRelated',
+    ]);
+    press('Enter');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(opened).toEqual(['waves']);
+  });
+
+  it('drops file lines for an older query, and never asks when there is nowhere to look', async () => {
+    const releases: ((hits: PaletteHit[]) => void)[] = [];
+    const files = vi.fn((query: string) =>
+      query === 'ab'
+        ? undefined
+        : new Promise<PaletteHit[]>((resolve) => releases.push(resolve)),
+    );
+    document.body.innerHTML = `
+      <div id="palette" hidden><div><input id="q" /><ul id="list"></ul></div></div>`;
+    const palette = createPalette({
+      root: document.querySelector<HTMLElement>('#palette')!,
+      input: document.querySelector<HTMLInputElement>('#q')!,
+      list: document.querySelector<HTMLUListElement>('#list')!,
+      search: async (q) => [hit(q)],
+      files,
+      recent: () => [],
+      pageIcon: () => '',
+      open: () => undefined,
+      onError: () => undefined,
+    });
+    const input = document.querySelector<HTMLInputElement>('#q')!;
+    const type = async (text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      await vi.advanceTimersByTimeAsync(100);
+    };
+    palette.show();
+    await type('ab');
+    await type('waves');
+    await type('bread');
+    releases[0]!([file('old.cs:1')]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(titles()).toEqual(['bread']);
+    releases[1]!([file('new.cs:1')]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(titles()).toEqual(['bread', 'new.cs:1In files']);
+  });
+});

@@ -101,11 +101,12 @@ kbd {
   gap: var(--space-2);
 }
 
-/* Found by meaning (the typed words may not be in it), a site or a message:
-   a tag on the right says so. */
+/* Found by meaning (the typed words may not be in it), a site, a message or
+   a line inside a file: a tag on the right says so. */
 #palette-results li[data-related='true'],
 #palette-results li[data-kind='site'],
-#palette-results li[data-kind='mail'] {
+#palette-results li[data-kind='mail'],
+#palette-results li[data-kind='file'] {
   position: relative;
   padding-right: 72px;
 }
@@ -116,6 +117,12 @@ kbd {
   right: 10px;
   color: var(--text-2);
   font-size: var(--text-xs);
+}
+
+/* A line inside a file reads as code. */
+#palette-results li[data-kind='file'] .hit-snippet {
+  font-family: var(--font-mono);
+  white-space: pre;
 }
 
 .hit-key {

@@ -1,4 +1,5 @@
 import { didAction } from './tips/actions.ts';
+import { createFileSearch, wantsFiles } from './palette-files.ts';
 import { withLocalTitle } from './page-sidebar.ts';
 import {
   commandHits,
@@ -19,7 +20,8 @@ import { $, isMac, onCommandKey, type Shell } from './shell.ts';
 
 /**
  * The search palette (Ctrl K): pages by words and meaning, tasks, mail,
- * sites, and the window's commands (only those after `>`). Opens from the
+ * sites, lines inside the chosen project's linked files, and the window's
+ * commands (only those after `>`). Opens from the
  * sidebar's Search row or the shortcut; `openMail` shows a message in Mail.
  */
 export function createSearchPalette(
@@ -29,6 +31,9 @@ export function createSearchPalette(
 ): ReturnType<typeof createPalette> {
   const { api, commands } = shell;
   const mac = isMac();
+  const searchFiles = createFileSearch(({ projectId, query }) =>
+    api.call('projectFiles.searchText', { projectId, query }),
+  );
   const palette = createPalette({
     root: $('#palette'),
     input: $<HTMLInputElement>('#palette-input'),
@@ -65,6 +70,14 @@ export function createSearchPalette(
       );
     },
     related: (query) => api.call('search.meaning', { query }),
+    files: (query) => {
+      // Only the chosen project's folders; All projects looks in none.
+      const project = shell.projects.find(
+        (p) => p.id === shell.selectedProject,
+      );
+      if (!project?.folders.length || !wantsFiles(query)) return undefined;
+      return searchFiles({ projectId: project.id, query });
+    },
     recent: () => recentPages(shell.pages.map((p) => withLocalTitle(shell, p))),
     pageIcon: (id) => shell.pagesById.get(id)?.icon ?? '',
     open: (hit) => {
@@ -78,6 +91,13 @@ export function createSearchPalette(
       }
       if (hit.kind === 'site') {
         openSite(shell, hit);
+        return;
+      }
+      if (hit.kind === 'file') {
+        if (hit.path)
+          void api
+            .openProjectFile({ path: hit.path, show: false })
+            .catch(shell.showError);
         return;
       }
       if (hit.kind === 'mail') {

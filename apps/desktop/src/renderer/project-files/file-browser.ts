@@ -6,6 +6,9 @@ import type { FileActions } from './parts/rows.ts';
 import { createFileSearch } from './parts/search.ts';
 import { createFileTree } from './parts/tree.ts';
 
+/** A found line in plain and matched pieces, for other lists of hits. */
+export { lineParts } from './parts/text-hits.ts';
+
 export interface FileBrowserOptions {
   api: Pick<AriadneBridge, 'call' | 'openFolder' | 'openProjectFile'>;
   /** The pages of the project shown, for linking a file into one. */

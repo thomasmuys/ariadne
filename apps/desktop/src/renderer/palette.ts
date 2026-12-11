@@ -17,10 +17,11 @@ import { prependIcon } from './page-icons/icon-label.ts';
 
 /**
  * One row in the palette: a page, a task with its key, a command, a site
- * from the browser's bookmarks or history, or a message in the inbox.
+ * from the browser's bookmarks or history, a message in the inbox, or a
+ * line inside a file of the chosen project's linked folders.
  */
 export interface PaletteHit {
-  kind: 'page' | 'task' | 'command' | 'site' | 'mail';
+  kind: 'page' | 'task' | 'command' | 'site' | 'mail' | 'file';
   id: string;
   title: string;
   /** Matched text with markers from the host, for pages. */
@@ -34,7 +35,12 @@ export interface PaletteHit {
   /** A site's address, and the profile it was last visited in. */
   url?: string;
   profile?: string;
-  /** Said after the title: Bookmark or Visited for a site, Mail for a message. */
+  /** A file's path, for a line found inside it. */
+  path?: string;
+  /**
+   * Said after the title: Bookmark or Visited for a site, Mail for a
+   * message, In files for a line inside a file.
+   */
   tag?: string;
 }
 
@@ -111,6 +117,20 @@ export function withMeaningHits(
       related: true,
     }));
   return [...hits, ...related].slice(0, Math.max(MAX_HITS, hits.length));
+}
+
+/**
+ * Puts lines found inside files after what search found by words and
+ * before anything found by meaning, so the order is the same whichever
+ * arrives first. Says where they went.
+ */
+export function withFileHits(
+  hits: readonly PaletteHit[],
+  files: readonly PaletteHit[],
+): { hits: PaletteHit[]; at: number } {
+  const related = hits.findIndex((hit) => hit.related);
+  const at = related === -1 ? hits.length : related;
+  return { hits: [...hits.slice(0, at), ...files, ...hits.slice(at)], at };
 }
 
 /** Whether a query is worth a search by meaning: not a key or a fragment. */
@@ -230,6 +250,75 @@ function emptyText(query: string): string {
   return query.trim() ? 'Nothing found' : 'No pages yet';
 }
 
+/** One result row, the `index`th; pressing it chooses that hit. */
+function hitItem(
+  hit: PaletteHit,
+  { index, active }: { index: number; active: boolean },
+  pageIcon: (id: string) => string,
+  choose: (index: number) => void,
+): HTMLLIElement {
+  const item = document.createElement('li');
+  item.id = `palette-hit-${index}`;
+  item.setAttribute('role', 'option');
+  item.setAttribute('aria-selected', String(active));
+  item.dataset.kind = hit.kind;
+  if (hit.related) item.dataset.related = 'true';
+  // Read out too: a command and a page can have the same words.
+  if (hit.kind === 'command') item.setAttribute('aria-description', 'Command');
+  if (hit.tag) item.setAttribute('aria-description', hit.tag);
+  if (hit.key) {
+    const key = document.createElement('span');
+    key.className = 'hit-key';
+    key.textContent = hit.key;
+    item.append(key);
+  }
+  const title = document.createElement('span');
+  title.className = 'hit-title';
+  title.textContent = hit.title || 'Untitled';
+  if (hit.kind === 'page') prependIcon(title, pageIcon(hit.id));
+  item.append(title);
+  if (hit.shortcut) {
+    const shortcut = document.createElement('kbd');
+    shortcut.className = 'hit-shortcut';
+    shortcut.textContent = hit.shortcut;
+    item.append(shortcut);
+  }
+  if (hit.tag) {
+    const tag = document.createElement('span');
+    tag.className = 'hit-related';
+    tag.textContent = hit.tag;
+    tag.setAttribute('aria-hidden', 'true');
+    item.append(tag);
+  }
+  if (hit.related) {
+    // Found by meaning: the typed words may not appear. Read out too.
+    const tag = document.createElement('span');
+    tag.className = 'hit-related';
+    tag.textContent = 'Related';
+    item.append(tag);
+  }
+  if (hit.snippet) {
+    const snippet = document.createElement('span');
+    snippet.className = 'hit-snippet';
+    for (const part of snippetParts(hit.snippet)) {
+      if (part.match) {
+        const mark = document.createElement('mark');
+        mark.textContent = part.text;
+        snippet.append(mark);
+      } else {
+        snippet.append(part.text);
+      }
+    }
+    item.append(snippet);
+  }
+  // mousedown, so the input keeps focus until the page opens.
+  item.addEventListener('mousedown', (event) => {
+    event.preventDefault();
+    choose(index);
+  });
+  return item;
+}
+
 export interface PaletteOptions {
   root: HTMLElement;
   input: HTMLInputElement;
@@ -237,6 +326,11 @@ export interface PaletteOptions {
   search(query: string): Promise<PaletteHit[]>;
   /** Matches by meaning, added below once they arrive. */
   related?(query: string): Promise<MeaningResult>;
+  /**
+   * Lines inside files, added after the word matches once they arrive;
+   * undefined when there is nowhere to look.
+   */
+  files?(query: string): Promise<PaletteHit[]> | undefined;
   recent(): PaletteHit[];
   /** A page's icon, shown before its title; empty for none. */
   pageIcon(id: string): string;
@@ -260,69 +354,14 @@ export function createPalette(options: PaletteOptions): {
 
   const render = () => {
     list.replaceChildren(
-      ...hits.map((hit, index) => {
-        const item = document.createElement('li');
-        item.id = `palette-hit-${index}`;
-        item.setAttribute('role', 'option');
-        item.setAttribute('aria-selected', String(index === active));
-        item.dataset.kind = hit.kind;
-        if (hit.related) item.dataset.related = 'true';
-        // Read out too: a command and a page can have the same words.
-        if (hit.kind === 'command')
-          item.setAttribute('aria-description', 'Command');
-        if (hit.tag) item.setAttribute('aria-description', hit.tag);
-        if (hit.key) {
-          const key = document.createElement('span');
-          key.className = 'hit-key';
-          key.textContent = hit.key;
-          item.append(key);
-        }
-        const title = document.createElement('span');
-        title.className = 'hit-title';
-        title.textContent = hit.title || 'Untitled';
-        if (hit.kind === 'page') prependIcon(title, options.pageIcon(hit.id));
-        item.append(title);
-        if (hit.shortcut) {
-          const shortcut = document.createElement('kbd');
-          shortcut.className = 'hit-shortcut';
-          shortcut.textContent = hit.shortcut;
-          item.append(shortcut);
-        }
-        if (hit.tag) {
-          const tag = document.createElement('span');
-          tag.className = 'hit-related';
-          tag.textContent = hit.tag;
-          tag.setAttribute('aria-hidden', 'true');
-          item.append(tag);
-        }
-        if (hit.related) {
-          // Found by meaning: the typed words may not appear. Read out too.
-          const tag = document.createElement('span');
-          tag.className = 'hit-related';
-          tag.textContent = 'Related';
-          item.append(tag);
-        }
-        if (hit.snippet) {
-          const snippet = document.createElement('span');
-          snippet.className = 'hit-snippet';
-          for (const part of snippetParts(hit.snippet)) {
-            if (part.match) {
-              const mark = document.createElement('mark');
-              mark.textContent = part.text;
-              snippet.append(mark);
-            } else {
-              snippet.append(part.text);
-            }
-          }
-          item.append(snippet);
-        }
-        // mousedown, so the input keeps focus until the page opens.
-        item.addEventListener('mousedown', (event) => {
-          event.preventDefault();
-          choose(index);
-        });
-        return item;
-      }),
+      ...hits.map((hit, index) =>
+        hitItem(
+          hit,
+          { index, active: index === active },
+          options.pageIcon,
+          choose,
+        ),
+      ),
     );
     const empty = document.createElement('li');
     empty.className = 'palette-empty';
@@ -360,6 +399,7 @@ export function createPalette(options: PaletteOptions): {
         active = 0;
         note = '';
         render();
+        addFiles(query, mine);
         addRelated(query, mine);
         return true;
       },
@@ -384,6 +424,25 @@ export function createPalette(options: PaletteOptions): {
         render();
       },
       // Word matches are already shown; related ones are a bonus.
+      () => {},
+    );
+  };
+
+  /**
+   * Adds lines found inside files once they arrive, after the word
+   * matches. Like related matches, nothing waits for them.
+   */
+  const addFiles = (query: string, mine: number) => {
+    options.files?.(query)?.then(
+      (files) => {
+        if (mine !== sequence || root.hidden || files.length === 0) return;
+        const placed = withFileHits(hits, files);
+        hits = placed.hits;
+        // Keep the same row active when it moved down.
+        if (active >= placed.at) active += files.length;
+        render();
+      },
+      // The other results are already shown; file lines are a bonus.
       () => {},
     );
   };
