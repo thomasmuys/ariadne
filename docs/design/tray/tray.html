@@ -1,0 +1,197 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Tray mockups</title><style>
+/* Mockups for the tray epic. Made-up data. Query: ?scene=tray|toast|settings|quit  &dark=1  &narrow=1 */
+:root{--font:'Inter',system-ui,sans-serif;--writing:Georgia,serif;--canvas:#f4f4f3;--surface:#fff;--raised:#fff;--text:#1c1d1f;--text-2:#5f6368;--text-3:#8d9196;--border:#e6e6e4;--hair:#eeeeec;--selected:#ebebea;--hover:#f1f1f0;--track:rgb(0 0 0/5%);--accent:#2b2f33;--on-accent:#fff;--danger:#c0392b;--warn:#b26b00;--live:#d9473a;
+--p1:#d9734f;--p2:#4f7cf0;--p3:#9b7bf0;--p4:#c06bb8;
+--panel-shadow:0 0 0 1px rgb(0 0 0/5%),0 1px 2px rgb(0 0 0/4%),0 4px 16px rgb(0 0 0/4%);--menu-shadow:0 0 0 1px rgb(0 0 0/7%),0 8px 28px rgb(0 0 0/14%)}
+.dark{--canvas:#0e0e0f;--surface:#161617;--raised:#1d1d1f;--text:#ebeced;--text-2:#a3a6aa;--text-3:#74777c;--border:#2c2d2f;--hair:#212224;--selected:#242526;--hover:#1f2021;--track:rgb(255 255 255/6%);--accent:#e6e7e8;--on-accent:#141415;--danger:#ef7b6c;--warn:#e3a23b;--live:#f07a6c;
+--panel-shadow:0 0 0 1px rgb(255 255 255/5%),0 1px 0 rgb(255 255 255/4%) inset,0 8px 30px rgb(0 0 0/45%);--menu-shadow:0 0 0 1px rgb(255 255 255/8%),0 12px 36px rgb(0 0 0/60%)}
+*{box-sizing:border-box}body{margin:0;font:13px/1.45 var(--font);background:var(--canvas);color:var(--text);-webkit-font-smoothing:antialiased}
+svg.i{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.titlebar{height:36px;display:flex;align-items:center;gap:6px;padding:0 10px;color:var(--text-2)}
+.search{margin:0 auto;width:320px;height:24px;border-radius:7px;background:var(--track);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--text-3);font-size:12px}
+.search kbd{margin-left:auto;font:11px var(--font);color:var(--text-3)}
+.win{display:flex;gap:18px;color:var(--text-3)}
+.shell{display:flex;height:calc(100vh - 36px)}
+.rail{width:44px;display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:8px;color:var(--text-2)}
+.rb{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center}
+.rb.on{background:var(--selected);color:var(--text)}
+.sep{width:20px;height:1px;background:var(--border)}
+.tile{width:26px;height:26px;border-radius:8px;color:#fff;font-weight:600;font-size:12px;display:flex;align-items:center;justify-content:center}
+.side{width:212px;padding:8px;color:var(--text-2);flex:none}
+.side .pname{font-weight:600;color:var(--text);padding:4px 8px 10px}
+.row{display:flex;align-items:center;gap:9px;height:28px;padding:0 8px;border-radius:6px;font-weight:500}
+.row.on{background:var(--selected);color:var(--text)}
+.sh{font-size:12px;color:var(--text-3);padding:12px 8px 4px;font-weight:500}
+main{flex:1;min-width:0;margin:0 8px 8px 0;border-radius:12px;background:var(--surface);box-shadow:var(--panel-shadow);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.head{padding:18px 24px 12px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--hair)}
+h1{font:600 18px/1.25 var(--font);letter-spacing:-.01em;margin:0}
+.sp{flex:1}
+.btn{height:28px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;border-radius:6px;border:1px solid var(--border);background:var(--surface);font-weight:500;font-size:13px;color:var(--text);white-space:nowrap}
+.btn.p{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.btn.qb{border-color:transparent;color:var(--text-2)}
+.btn kbd,.tip kbd{font:11px var(--font);color:inherit;opacity:.7}
+/* chat */
+.chat{flex:1;overflow:hidden;display:flex;flex-direction:column}
+.msgs{flex:1;padding:24px 0;overflow:hidden}
+.col{max-width:700px;margin:0 auto;padding:0 24px}
+.you{margin-left:auto;max-width:78%;background:var(--track);border-radius:12px;padding:9px 13px;margin-bottom:18px;width:fit-content}
+.ans{font-size:14px;line-height:1.6;margin-bottom:18px}
+.ans p{margin:0 0 8px}
+.composer{margin:0 auto 18px;max-width:700px;width:calc(100% - 48px);border:1px solid var(--border);border-radius:12px;background:var(--surface);padding:12px 12px 8px;position:relative}
+.composer.live{border-color:var(--text-2)}
+.ctext{font-size:14px;line-height:1.55;min-height:44px}
+.ctext .interim{color:var(--text-3)}
+.caret{display:inline-block;width:1.5px;height:17px;background:var(--text);vertical-align:-3px;margin-left:1px}
+.cbar{display:flex;align-items:center;gap:6px;margin-top:8px;color:var(--text-2)}
+.ib{width:28px;height:28px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;color:var(--text-2)}
+.ib.rec{background:var(--live);color:#fff}
+.ib.send{background:var(--accent);color:var(--on-accent)}
+.model{font-size:12px;color:var(--text-2);display:inline-flex;align-items:center;gap:4px;padding:0 6px}
+.meter{display:inline-flex;align-items:center;gap:2px;height:16px}
+.meter i{display:block;width:3px;border-radius:2px;background:var(--live)}
+.status{font-size:12px;color:var(--text-2);display:inline-flex;align-items:center;gap:8px}
+.status b{color:var(--text);font-weight:500}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--live)}
+.tip{position:absolute;background:var(--accent);color:var(--on-accent);font-size:12px;border-radius:6px;padding:4px 8px;white-space:nowrap}
+/* popover */
+.pop{position:absolute;width:330px;background:var(--raised);border-radius:10px;box-shadow:var(--menu-shadow);padding:14px 16px;z-index:5}
+.pop h3{font-size:13px;margin:0 0 6px}
+.pop p{margin:0 0 10px;color:var(--text-2);font-size:12.5px}
+.progress{height:4px;border-radius:2px;background:var(--track);overflow:hidden;margin:6px 0 4px}.progress i{display:block;height:100%;background:var(--text-2)}
+.small{font-size:12px;color:var(--text-3)}
+/* page */
+.page{flex:1;overflow:hidden;padding:44px 0}
+.pcol{max-width:680px;margin:0 auto;padding:0 24px}
+.pmeta{color:var(--text-2);font-size:12px;margin-bottom:10px}
+.ptitle{font:600 30px/1.2 var(--writing);margin:0 0 12px}
+.pbody{font:16px/1.7 var(--writing)}
+.pbody h2{font:600 19px/1.3 var(--writing);margin:22px 0 6px}
+.pbody ul{margin:0;padding-left:22px}
+.pbody .interim{color:var(--text-3)}
+.pill{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:var(--raised);box-shadow:var(--menu-shadow);border-radius:999px;padding:6px 8px 6px 14px;display:flex;align-items:center;gap:12px;font-size:12.5px}
+.pill .t{font-variant-numeric:tabular-nums;color:var(--text-2)}
+/* settings */
+.set{flex:1;overflow:hidden;padding:26px 0}
+.scol{max-width:640px;margin:0 auto;padding:0 24px}
+.sdesc{color:var(--text-2);margin:4px 0 18px}
+.grp{border:1px solid var(--border);border-radius:10px;margin-bottom:18px}
+.srow{display:flex;align-items:center;gap:16px;padding:12px 16px;border-top:1px solid var(--hair)}
+.srow:first-child{border-top:0}
+.srow .l{flex:1;min-width:0}.srow .l b{font-weight:500;display:block}.srow .l span{color:var(--text-2);font-size:12px}
+.sel{height:28px;display:inline-flex;align-items:center;gap:8px;padding:0 10px;border-radius:6px;border:1px solid var(--border);font-size:12.5px;white-space:nowrap}
+.key{display:inline-flex;gap:3px}.key kbd{font:500 11.5px var(--font);border:1px solid var(--border);border-bottom-width:2px;border-radius:5px;padding:1px 6px;background:var(--surface)}
+.sw{width:30px;height:18px;border-radius:9px;background:var(--accent);position:relative;flex:none}.sw:after{content:'';position:absolute;right:2px;top:2px;width:14px;height:14px;border-radius:50%;background:var(--on-accent)}
+.gh{font-size:12px;color:var(--text-3);font-weight:600;margin:0 0 6px 2px}
+.ok{color:var(--text-2);font-size:12px;display:inline-flex;align-items:center;gap:5px}
+/* narrow */
+.narrow .side{display:none}
+.narrow .head{padding:14px 16px 10px}
+</style></head><body>
+<style>
+/* Windows desktop corner */
+.desk{position:fixed;inset:0;background:linear-gradient(135deg,#bcd0e6,#e9d9cf);font-family:'Segoe UI',var(--font)}
+.dark .desk{background:linear-gradient(135deg,#1d2633,#2b2230)}
+.taskbar{position:absolute;left:0;right:0;bottom:0;height:48px;background:rgb(243 243 243/92%);border-top:1px solid rgb(0 0 0/8%);display:flex;align-items:center;justify-content:flex-end;gap:4px;padding:0 10px;color:#1c1c1c;font-size:12px}
+.dark .taskbar{background:rgb(32 32 32/94%);border-top-color:rgb(255 255 255/8%);color:#f2f2f2}
+.tb{width:32px;height:38px;border-radius:5px;display:flex;align-items:center;justify-content:center}
+.tb.hov{background:rgb(0 0 0/6%)}.dark .tb.hov{background:rgb(255 255 255/8%)}
+.clock{text-align:right;line-height:1.3;padding:0 8px}
+.aicon{width:18px;height:18px;border-radius:5px;background:#2b2f33;color:#fff;font:700 11px/18px var(--font);text-align:center;position:relative}
+.dark .aicon{background:#e6e7e8;color:#141415}
+.aicon .badge{position:absolute;right:-3px;top:-3px;width:8px;height:8px;border-radius:50%;background:#d9473a;box-shadow:0 0 0 2px rgb(243 243 243)}
+.dark .aicon .badge{box-shadow:0 0 0 2px rgb(32 32 32)}
+.wmenu{position:absolute;bottom:56px;width:300px;background:rgb(249 249 249/98%);border-radius:8px;box-shadow:0 0 0 1px rgb(0 0 0/8%),0 8px 32px rgb(0 0 0/20%);padding:4px;color:#1c1c1c;font-size:13px}
+.dark .wmenu{background:rgb(44 44 44/98%);color:#f2f2f2;box-shadow:0 0 0 1px rgb(255 255 255/8%),0 8px 32px rgb(0 0 0/55%)}
+.mi{height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:4px}
+.mi.hov{background:rgb(0 0 0/5%)}.dark .mi.hov{background:rgb(255 255 255/7%)}
+.mi b{font-weight:600}.mi .k{margin-left:auto;color:#6b6b6b;font-size:12px}.dark .mi .k{color:#a0a0a0}
+.mi .sub{margin-left:auto;color:#6b6b6b}.dark .mi .sub{color:#a0a0a0}
+.mi.info{color:#6b6b6b;height:auto;padding:6px 10px;font-size:12px}.dark .mi.info{color:#a0a0a0}
+.mi .d{width:7px;height:7px;border-radius:50%;background:#d9473a;flex:none}
+.mi .g{width:7px;height:7px;border-radius:50%;background:#2f9e6b;flex:none}
+.msep{height:1px;background:rgb(0 0 0/8%);margin:4px 6px}.dark .msep{background:rgb(255 255 255/9%)}
+.ttip{position:absolute;bottom:56px;background:rgb(249 249 249);border-radius:6px;box-shadow:0 0 0 1px rgb(0 0 0/8%),0 4px 14px rgb(0 0 0/15%);padding:6px 10px;font-size:12px;color:#1c1c1c;line-height:1.4}
+.dark .ttip{background:#2c2c2c;color:#f2f2f2}
+.toast{position:absolute;right:12px;bottom:60px;width:364px;background:rgb(249 249 249/98%);border-radius:8px;box-shadow:0 0 0 1px rgb(0 0 0/8%),0 8px 32px rgb(0 0 0/22%);padding:12px 14px 14px;color:#1c1c1c;font-size:13px}
+.dark .toast{background:rgb(44 44 44/98%);color:#f2f2f2}
+.toast .app{display:flex;align-items:center;gap:8px;font-size:12px;color:#6b6b6b;margin-bottom:10px}.dark .toast .app{color:#a0a0a0}
+.toast h4{margin:0 0 3px;font-size:14px;font-weight:600}.toast p{margin:0;color:#444}.dark .toast p{color:#cfcfcf}
+.tbtns{display:flex;gap:8px;margin-top:12px}.tbtns span{flex:1;height:32px;border-radius:5px;background:rgb(0 0 0/5%);display:flex;align-items:center;justify-content:center}
+.dark .tbtns span{background:rgb(255 255 255/8%)}
+/* settings extras */
+.note{display:flex;gap:10px;align-items:flex-start;background:var(--track);border-radius:8px;padding:10px 12px;color:var(--text-2);font-size:12.5px;margin:0 0 18px}
+.sw.off{background:var(--track)}.sw.off:after{right:auto;left:2px;background:var(--surface);box-shadow:0 0 0 1px var(--border)}
+.srow.sub{padding-left:36px}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:7px;padding:2px;gap:2px}.seg span{height:24px;padding:0 10px;border-radius:5px;display:inline-flex;align-items:center;font-size:12.5px;color:var(--text-2)}.seg span.on{background:var(--selected);color:var(--text);font-weight:500}
+/* dialog */
+.scrim{position:absolute;inset:0;background:rgb(0 0 0/18%);display:flex;align-items:center;justify-content:center}
+.dlg{width:420px;background:var(--raised);border-radius:12px;box-shadow:var(--menu-shadow);padding:20px 22px 18px}
+.dlg h3{margin:0 0 6px;font-size:15px}.dlg p{margin:0 0 6px;color:var(--text-2)}
+.dlg ul{margin:6px 0 14px;padding-left:18px;color:var(--text)}
+.narrow .scol{padding:0 16px}
+</style></head><body>
+<div id="root"></div>
+<script>
+const P=new URLSearchParams(location.search);
+if(P.get('dark'))document.documentElement.classList.add('dark');
+if(P.get('narrow'))document.body.classList.add('narrow');
+const S=P.get('scene')||'tray';
+const ic={home:'<path d="M3 10.5 12 3l9 7.5V21H3z"/>',grid:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
+plus:'<path d="M12 5v14M5 12h14"/>',search:'<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',down:'<path d="m6 9 6 6 6-6"/>',
+up:'<path d="m18 15-6-6-6 6"/>',wifi:'<path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01"/>',vol:'<path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7"/>',
+bat:'<rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 11v2"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+pal:'<circle cx="12" cy="12" r="9"/><circle cx="8" cy="10" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16" cy="10" r="1"/>',bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4"/>',
+zap:'<path d="M13 2 3 14h9l-1 8 10-12h-9z"/>',key:'<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.3-9.3M17 6l3 3"/>',moon:'<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
+spark:'<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>',bot:'<rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M9 14h.01M15 14h.01"/>',
+globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+db:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/>',back:'<path d="m15 18-6-6 6-6"/>'};
+const I=(n,s='')=>`<svg class="i" viewBox="0 0 24 24" ${s}>${ic[n]}</svg>`;
+const A=(badge)=>`<div class="aicon">A${badge?'<span class="badge"></span>':''}</div>`;
+const taskbar=(badge,hov)=>`<div class="taskbar"><div class="tb">${I('up')}</div><div class="tb ${hov?'hov':''}">${A(badge)}</div><div class="tb">${I('wifi')}</div><div class="tb">${I('vol')}</div><div class="tb">${I('bat')}</div><div class="clock">21:42<br>11/12/2026</div><div class="tb">${I('bell')}</div></div>`;
+function tray(){return `<div class="desk">
+<div class="wmenu" style="right:150px">
+<div class="mi hov"><b>Open Ariadne</b></div>
+<div class="mi">Quick capture<span class="k">Alt+Shift+Space</span></div>
+<div class="msep"></div>
+<div class="mi"><span class="d"></span>Fix the backup test needs you</div>
+<div class="mi info"><span class="g" style="display:inline-block;margin-right:10px"></span>2 agent runs working · next reminder 07:30</div>
+<div class="msep"></div>
+<div class="mi"><span class="d"></span>Restart to update to 0.9.214</div>
+<div class="mi">Pause notifications<span class="sub">›</span></div>
+<div class="mi">Settings</div>
+<div class="msep"></div>
+<div class="mi">Quit Ariadne</div>
+</div>${taskbar(true,true)}</div>`}
+function tip(){return `<div class="desk"><div class="ttip" style="right:180px">Ariadne<br><span style="opacity:.75">1 agent run needs you · 2 working</span></div>${taskbar(true,true)}</div>`}
+function toast(){return `<div class="desk"><div class="toast"><div class="app">${A(false)}Ariadne<span style="margin-left:auto">✕</span></div>
+<h4>Ariadne is still running</h4><p>Reminders, scheduled runs and mail keep going while the window is closed. Find Ariadne in the notification area, or quit it from there.</p>
+<div class="tbtns"><span>Got it</span><span>Change in Settings</span></div></div>${taskbar(false,false)}</div>`}
+const rail=`<div class="rail"><div class="rb">${I('home')}</div><div class="rb">${I('grid')}</div><div class="sep"></div>
+<div class="tile" style="background:var(--p1)">A</div><div class="tile" style="background:var(--p2)">L</div><div class="tile" style="background:var(--p3)">W</div><div class="rb">${I('plus')}</div></div>`;
+const side=`<div class="side"><div class="pname" style="display:flex;gap:6px;align-items:center">${I('back','style="width:13px"')}Settings</div>
+<div class="sh">General</div><div class="row">${I('pal')}Appearance</div><div class="row on">${I('moon')}Background</div><div class="row">${I('bell')}Notifications</div><div class="row">${I('zap')}Quick capture</div><div class="row">${I('key')}Keyboard shortcuts</div>
+<div class="sh">AI</div><div class="row">${I('spark')}Assistant</div><div class="row">${I('bot')}Agents</div>
+<div class="sh">Apps</div><div class="row">${I('globe')}Browser</div><div class="row">${I('mail')}Mail</div>
+<div class="sh">Data</div><div class="row">${I('db')}Backups</div></div>`;
+function settings(){const tm=P.get('off');return `<div class="head"><h1>Background</h1></div>
+<div class="set"><div class="scol"><div class="sdesc">Keep Ariadne running when its window is closed, so reminders, scheduled agent runs, mail and send later keep working. Ariadne waits in the notification area, next to the clock.</div>
+<div class="grp">
+<div class="srow"><div class="l"><b>When I close the window</b><span>Quit from the tray icon, the File menu or Ctrl+Q</span></div><span class="seg"><span class="on">Keep running in the tray</span><span>Quit Ariadne</span></span></div>
+<div class="srow"><div class="l"><b>Start Ariadne when I sign in to Windows</b><span>${tm?'Windows has turned this off in Startup apps':'Starts with your computer, ready in the tray'}</span></div><span class="sw ${tm?'off':''}"></span></div>
+<div class="srow sub"><div class="l"><b>Start in the tray, without a window</b><span>Click the tray icon or press Alt+Shift+Space when you need it</span></div><span class="sw ${tm?'off':''}"></span></div>
+</div>
+${tm?`<div class="note">${I('info')}<div>Windows has turned off Ariadne in <b>Settings › Apps › Startup</b>, so it won't start when you sign in. <span style="text-decoration:underline;color:var(--text)">Open Startup apps</span></div></div>`:''}
+<div class="gh">Right now</div><div class="grp">
+<div class="srow"><div class="l"><b>Running in the background since 08:12</b><span>2 agent runs working · next reminder at 07:30 · about 240 MB of memory</span></div><span class="btn">Quit Ariadne</span></div>
+</div></div></div>`}
+function quit(){return `<div class="head"><h1>Agent runs</h1></div><div class="set"></div>
+<div class="scrim"><div class="dlg"><h3>Quit Ariadne?</h3><p>2 agent runs are still working. Quitting stops them; you can resume them later from Agent runs.</p>
+<ul><li>Fix the backup test</li><li>Summarise this week's mail</li></ul>
+<p style="font-size:12px">Scheduled runs and reminders also wait until Ariadne is running again.</p>
+<div style="display:flex;gap:8px;margin-top:14px"><span class="sp"></span><span class="btn">Quit anyway</span><span class="btn p">Keep running in the tray</span></div></div></div>`}
+const root=document.getElementById('root');
+if(S==='tray'||S==='toast'||S==='tip'){root.innerHTML={tray,toast,tip}[S]();}
+else{root.innerHTML=`<div class="titlebar"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+<div class="search"><svg class="i" viewBox="0 0 24 24" style="width:13px"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Search or run a command<kbd>Ctrl K</kbd></div>
+<div class="win"><span>—</span><span>☐</span><span>✕</span></div></div><div class="shell">${rail}${S==='settings'?side:''}<main>${S==='settings'?settings():quit()}</main></div>`;}
+</script></body></html>
