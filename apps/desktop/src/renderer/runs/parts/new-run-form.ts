@@ -105,18 +105,17 @@ export function createNewRunForm({
   async function start(asked: boolean): Promise<void> {
     const prompt = promptInput.value.trim();
     const { projectId } = choice;
-    const forTask = task.value;
-    const where = cloud.where;
+    const [forTask, where] = [task.value, cloud.where];
     // Ctrl+Enter with a second agent queues both: they never start at once.
     const queue = where === 'computer' && (asked || also.agent !== undefined);
     if (!prompt || !projectId || starting || !context.connected) return;
-    if (where === 'cloud' && !(await cloud.allowed(projectId))) return;
-    // A description arriving now must not refill the form being sent.
-    sequence += 1;
     starting = true;
     startButton.disabled = true;
     queueButton.disabled = true;
     try {
+      if (where === 'cloud' && !(await cloud.allowed(projectId))) return;
+      // A description arriving now must not refill the form being sent.
+      sequence += 1;
       const run = await context.api.call(
         'runs.start',
         startParams(parts, { projectId, prompt, queue, where }),
@@ -182,6 +181,7 @@ export function createNewRunForm({
     load() {
       agent.load();
       also.load();
+      parts.askCloud();
     },
     setConnected() {
       renderButtons();

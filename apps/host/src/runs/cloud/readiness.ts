@@ -106,6 +106,10 @@ export async function pushForCloud(
  */
 export const MAX_CLOUD_PROMPT_CHARS = 20_000;
 
+/** Why a project's run may not go to, or reply to, the cloud. */
+export const CLOUD_NOT_ALLOWED =
+  'This project does not send runs to the cloud. Allow it when you start a cloud run, or in Settings › Agents.';
+
 /**
  * Refuses a cloud run that can't start: another agent than Claude Code, the
  * queue, a project that has not allowed cloud runs, a prompt too long or a
@@ -127,10 +131,7 @@ export async function checkCloudStart(
     throw new RunError(
       'A cloud run starts at once: it does not go through the queue.',
     );
-  if (!project.cloudRuns)
-    throw new RunError(
-      'This project does not send runs to the cloud yet. Allow it when you start a cloud run, or in Settings › Agents.',
-    );
+  if (!project.cloudRuns) throw new RunError(CLOUD_NOT_ALLOWED);
   if (params.prompt.length > MAX_CLOUD_PROMPT_CHARS)
     throw new RunError(
       `A cloud run’s prompt can be at most ${MAX_CLOUD_PROMPT_CHARS.toLocaleString('en')} characters.`,

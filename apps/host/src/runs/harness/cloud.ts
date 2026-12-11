@@ -98,7 +98,7 @@ export class CloudHarness implements Harness {
       return;
     }
     if (params.resume) {
-      await sendTo(path, params, env, sink);
+      await sendTo({ path, env }, params, sink, signal);
       return;
     }
     await startSession(
@@ -127,6 +127,9 @@ async function startSession(
   signal: AbortSignal,
 ): Promise<void> {
   // `=` keeps a prompt that starts with `-` from reading as an option.
+  // The prompt goes on the command line, so other local users can see it in
+  // the process list: `claude --cloud` takes a new session's prompt no other
+  // way (it refuses `-p` and does not read its input).
   const child = await terminal(start.path, [`--cloud=${start.text}`], {
     cwd: start.cwd,
     env: start.env,
@@ -144,6 +147,11 @@ async function startSession(
     const timer = setTimeout(finish, START_TIMEOUT_MS);
     signal.addEventListener('abort', finish, { once: true });
     child.onExit(finish);
+    // A Stop while the terminal opened: no session is started.
+    if (signal.aborted) {
+      finish();
+      return;
+    }
     child.onData((data) => {
       if (problem) return;
       // Kept to its end: what matters is the latest the terminal shows.
@@ -156,7 +164,9 @@ async function startSession(
       else if (found) setTimeout(finish, AFTER_LINK_MS);
     });
   });
-  if (signal.aborted) return;
+  // Once the link showed, the cloud session exists and works on even after
+  // a Stop, so it is still recorded.
+  if (signal.aborted && !found) return;
   const text = plainText(output);
   if (!found) {
     sink.fail(
@@ -174,16 +184,22 @@ async function startSession(
 
 /** Sends the user's reply to the run's cloud session. */
 async function sendTo(
-  path: string,
+  { path, env }: { path: string; env: Record<string, string | undefined> },
   params: HarnessStart,
-  env: Record<string, string | undefined>,
   sink: HarnessSink,
+  signal: AbortSignal,
 ): Promise<void> {
   const output = await new Promise<string>((resolve, reject) => {
     const child = spawn(
       path,
       ['-p', '--cloud', params.resume ?? '', '--output-format', 'json'],
-      { cwd: params.cwd, env, windowsHide: true, timeout: SEND_TIMEOUT_MS },
+      {
+        cwd: params.cwd,
+        env,
+        windowsHide: true,
+        timeout: SEND_TIMEOUT_MS,
+        signal,
+      },
     );
     let stdout = '';
     child.stdout.on('data', (chunk: Buffer) => {
@@ -193,11 +209,16 @@ async function sendTo(
     child.stdin.on('error', () => {
       // It exited before reading the message; its output says why.
     });
-    child.on('error', reject);
+    // A Stop ends it with an abort error: nothing more to report.
+    child.on('error', (error) => {
+      if (signal.aborted) resolve('');
+      else reject(error);
+    });
     child.on('close', () => resolve(stdout));
     // On its input, so a long reply never meets a command line's limit.
     child.stdin.end(params.text);
   });
+  if (signal.aborted) return;
   const answer = sentAnswer(output);
   if ('error' in answer) {
     sink.fail(answer.error);

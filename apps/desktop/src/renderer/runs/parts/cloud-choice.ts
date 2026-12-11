@@ -81,9 +81,13 @@ export function createCloudChoice(context: CloudContext): CloudChoice {
     for (const listener of listeners) listener();
   }
 
-  function load(): void {
+  /**
+   * Asks again. The last answer stays while the same folder is asked about,
+   * so a refresh never hides a choice the user made or starts the run here.
+   */
+  function load(changed: boolean): void {
     const mine = ++sequence;
-    readiness = undefined;
+    if (changed) readiness = undefined;
     show();
     if (!offered || !asked || !context.connected) return;
     context.api
@@ -127,8 +131,9 @@ export function createCloudChoice(context: CloudContext): CloudChoice {
     },
     update(harness, projectId, folder) {
       offered = harness === 'claude' && projectId !== '';
+      const changed = asked?.projectId !== projectId || asked.folder !== folder;
       asked = { projectId, ...(folder === undefined ? {} : { folder }) };
-      load();
+      load(changed);
     },
     async allowed(projectId) {
       // Asked of the host: a window never hears of its own changes, so its

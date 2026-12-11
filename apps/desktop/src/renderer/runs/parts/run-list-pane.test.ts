@@ -24,6 +24,8 @@ function run(at: number, fields: Partial<AgentRun> = {}): AgentRun {
     permissionMode: 'acceptEdits',
     status: 'done',
     sessionId: null,
+    where: 'computer',
+    cloudUrl: null,
     error: null,
     costUsd: null,
     pending: [],

@@ -199,6 +199,13 @@ describe.skipIf(process.platform === 'win32')('cloud runs', () => {
       input: 'Also add a sound',
     });
     expect(runs.get(id).status).toBe('cloud');
+
+    // Taking the project's leave back stops replies reaching the cloud too.
+    projects.update(projectId, { cloudRuns: false });
+    await expect(runs.reply(id, 'And a jump sound')).rejects.toThrow(
+      /does not send runs to the cloud/,
+    );
+    expect(claude.calls()).toHaveLength(2);
   });
 
   it('refuses Claude Code signed in with an API key before starting anything', async () => {
@@ -266,7 +273,7 @@ describe.skipIf(process.platform === 'win32')('cloud runs', () => {
     );
     projects.update(projectId, { cloudRuns: false });
     await expect(runs.start(start)).rejects.toThrow(
-      /does not send runs to the cloud yet/,
+      /does not send runs to the cloud/,
     );
     expect(runs.list()).toEqual([]);
   });

@@ -121,6 +121,33 @@ describe('Where on the new run form', () => {
     expect(t.started).toHaveBeenCalledTimes(2);
   });
 
+  it('starts one cloud run when Start is pressed twice quickly', async () => {
+    const t = setup(READY, { cloudRuns: true });
+    await flush();
+    const where = t.q<Picker>('.new-run-where');
+    where.value = 'cloud';
+    where.dispatchEvent(new Event('change'));
+    (t.form.element as HTMLFormElement).requestSubmit();
+    (t.form.element as HTMLFormElement).requestSubmit();
+    await flush();
+    await flush();
+    expect(t.calls.filter((c) => c.method === 'runs.start')).toHaveLength(1);
+    expect(t.started).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the cloud chosen while the folder is asked about again', async () => {
+    const t = setup(READY, { cloudRuns: true });
+    await flush();
+    const where = t.q<Picker>('.new-run-where');
+    where.value = 'cloud';
+    where.dispatchEvent(new Event('change'));
+    t.form.fill({ projectId: PROJECT, prompt: 'Add a sound' });
+    expect(where.closest('label')!.hidden).toBe(false);
+    expect(t.q('.new-run-queue').hidden).toBe(true);
+    await flush();
+    expect(where.value).toBe('cloud');
+  });
+
   it('does not start when the user says not now', async () => {
     const t = setup(READY);
     await flush();

@@ -37,6 +37,7 @@ import type { OpenTerminal } from './harness/terminal.ts';
 import type { RunStatus as AuthStatusRun } from '../claude-code/claude-sign-in.ts';
 import {
   checkCloudStart,
+  CLOUD_NOT_ALLOWED,
   cloudReadiness,
   pushForCloud,
 } from './cloud/readiness.ts';
@@ -412,6 +413,12 @@ export class AgentRuns {
       );
     if (this.#review.isSettling(id))
       throw new RunError('This run’s work is being accepted or discarded');
+    if (
+      asked.where === 'cloud' &&
+      (asked.projectId === null ||
+        !this.#projects.get(asked.projectId).cloudRuns)
+    )
+      throw new RunError(CLOUD_NOT_ALLOWED);
     if (await this.#sessions.send(id, text)) return this.get(id);
     this.#refuseIfClosed();
     // A queued run goes back through the queue: sent back for changes.
