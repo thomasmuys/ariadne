@@ -3,6 +3,7 @@ import {
   readViewSettings,
   type DatabaseView,
   type DatabaseViewSettings,
+  type DatabaseViewSnapshot,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../../ipc.ts';
 import { latestAnswer, latestAnswerPer } from '../../latest-answer.ts';
@@ -81,6 +82,10 @@ export class DatabaseViews {
   /** Settings on their way to the host, by view, laid over any answer. */
   #pending = new Map<string, DatabaseViewSettings>();
   #saves = latestAnswerPer<string>(() => this.#database !== undefined);
+  /** A view being deleted here, and the view to show after it. */
+  #leaving: { id: string; next: string | undefined } | undefined;
+  /** Databases whose old footer totals were looked at in this window. */
+  #adopted = new Set<string>();
 
   constructor(options: DatabaseViewsOptions) {
     this.#options = options;
@@ -116,7 +121,6 @@ export class DatabaseViews {
       });
       if (asked.stale()) return;
       this.#take(views);
-      this.#adoptCalculations(databaseId);
     } catch (error) {
       if (!asked.stale()) this.#options.showError(error);
     }
@@ -195,26 +199,35 @@ export class DatabaseViews {
     if (at < 0) return;
     const to = at + step;
     if (to < 0 || to >= this.#views.length) return;
+    const databaseId = this.#database;
     const views = await this.#options.api.call('databases.moveView', {
       id,
       to,
     });
+    if (this.#database !== databaseId) return;
     this.#loads.drop();
     this.#take(views);
   }
 
   /** Deletes view `id`, with Undo in the notice. */
   async remove(id: string): Promise<void> {
+    const databaseId = this.#database;
+    const shown = this.current()?.id === id;
+    const others = this.#views.filter((view) => view.id !== id);
     const at = this.#views.findIndex((view) => view.id === id);
-    const snapshot = await this.#options.api.call('databases.deleteView', {
-      id,
-    });
+    // The neighbour that takes its place: the next, or the one before.
+    const next = others[Math.min(at, others.length - 1)]?.id;
+    this.#leaving = { id, next };
+    let snapshot: DatabaseViewSnapshot;
+    try {
+      snapshot = await this.#options.api.call('databases.deleteView', { id });
+    } finally {
+      this.#leaving = undefined;
+    }
+    if (this.#database !== databaseId) return;
     this.#loads.drop();
     this.#views = this.#views.filter((view) => view.id !== id);
-    if (this.#shown === id) {
-      const next = this.#views[Math.min(at, this.#views.length - 1)];
-      if (next) this.choose(next.id);
-    }
+    if (shown && next) this.choose(next);
     this.#options.changed();
     const name = snapshot.view.name;
     this.#options.notify(`Deleted view ${name}.`, {
@@ -244,9 +257,17 @@ export class DatabaseViews {
     }
     const gone =
       this.#shown !== undefined && !views.some((v) => v.id === this.#shown);
-    if (gone && views.length > 0) {
+    const leaving = this.#leaving;
+    if (gone && leaving && leaving.id === this.#shown) {
+      // Deleted here: its neighbour takes its place, without a word.
+      this.#shown = leaving.next;
+    } else if (gone && views.length > 0) {
       this.#shown = views[0]?.id;
       this.#options.notify('The view shown was deleted elsewhere.');
+    }
+    if (database && views.length > 0 && !this.#adopted.has(database)) {
+      this.#adopted.add(database);
+      this.#adoptCalculations(database);
     }
     this.#options.changed();
   }

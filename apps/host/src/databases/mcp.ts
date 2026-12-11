@@ -210,6 +210,7 @@ function getDatabase(
     },
     guard(({ id }: { id: string }) => {
       const { properties, rows } = databases.table(id);
+      // Makes the first view if it has none, as opening the database would.
       const views = databases.views.list(id);
       return text(
         `# ${titleOf(id)}\n\n${rows.length} rows.\n\nProperties:\n${properties.map(describe).join('\n') || 'None yet; add one with add_property.'}\n\nViews:\n${views.map((view) => viewLine(view, properties)).join('\n')}`,

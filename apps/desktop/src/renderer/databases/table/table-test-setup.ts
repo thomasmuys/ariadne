@@ -90,8 +90,11 @@ function fakeViews(listeners: () => readonly ((event: HostEvent) => void)[]) {
     name,
     settings: structuredClone(settings ?? DEFAULT_VIEW_SETTINGS),
   });
+  // As the host: the first view is made on first read, and heard.
   const ensure = () => {
-    if (list.length === 0) list = [make('Table')];
+    if (list.length > 0) return;
+    list = [make('Table')];
+    emit();
   };
   const handlers: Record<string, Handler> = {
     'databases.views': () => {
@@ -151,6 +154,16 @@ function fakeViews(listeners: () => readonly ((event: HostEvent) => void)[]) {
     /** Another window changes view `id`'s settings. */
     changeElsewhere(id: string, settings: DatabaseViewSettings) {
       find(id).settings = structuredClone(settings);
+      emit();
+    },
+    /** Another window renames view `id`. */
+    renameElsewhere(id: string, name: string) {
+      find(id).name = name;
+      emit();
+    },
+    /** Another window deletes view `id`. */
+    deleteElsewhere(id: string) {
+      list = list.filter((v) => v.id !== id);
       emit();
     },
   };

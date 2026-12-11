@@ -1,6 +1,5 @@
 import { DatabaseViewName, type DatabaseView } from '@ariadne/contracts';
 import { button, el } from '../../dom.ts';
-import { errorText } from '../../error-text.ts';
 import { iconButton } from '../../icons.ts';
 import { openPopover, type OpenPopover } from '../popover.ts';
 
@@ -19,7 +18,8 @@ export interface ViewTabsOptions {
   connected(): boolean;
   choose(id: string): void;
   create(): void;
-  rename(id: string, name: string): Promise<void>;
+  /** Renames view `id`; a refusal shows in the notice bar. */
+  rename(id: string, name: string): void;
   duplicate(id: string): void;
   move(id: string, step: -1 | 1): void;
   remove(id: string): void;
@@ -266,9 +266,7 @@ export class ViewTabs {
       if (hadFocus) this.focus();
       if (!save || !parsed.success || parsed.data === view.name) return;
       // Said in the notice bar: the field is gone by the time it answers.
-      this.#options.rename(view.id, parsed.data).catch((error: unknown) => {
-        problem.textContent = errorText(error);
-      });
+      this.#options.rename(view.id, parsed.data);
     };
     field.addEventListener('keydown', (event) => {
       if (event.key !== 'Enter' && event.key !== 'Escape') return;

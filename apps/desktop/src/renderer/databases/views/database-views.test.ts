@@ -292,4 +292,55 @@ describe('views of a database', () => {
     expect(settings(t).calculations).toEqual({ [MINUTES]: 'sum' });
     expect(localStorage.getItem('ariadne.databaseCalculations')).toBe('{}');
   });
+
+  it('shows the next view after deleting one between others', async () => {
+    const t = setup();
+    await t.settle();
+    t.shell.commands.run('database.duplicateView');
+    await t.settle();
+    t.shell.commands.run('database.duplicateView');
+    await t.settle();
+    tab(t, 'Table copy').click();
+    expect(tabs(t)).toEqual(['Table', 'Table copy*', 'Table copy copy']);
+    t.shell.commands.run('database.deleteView');
+    await t.settle();
+    expect(tabs(t)).toEqual(['Table', 'Table copy copy*']);
+    expect(t.notices.map((n) => n.text)).not.toContain(
+      'The view shown was deleted elsewhere.',
+    );
+  });
+
+  it('follows views renamed, moved and deleted in another window', async () => {
+    const t = setup();
+    await t.settle();
+    t.shell.commands.run('database.duplicateView');
+    await t.settle();
+    const copy = t.views.list()[1]!.id;
+    t.views.renameElsewhere(copy, 'Long ones');
+    expect(tabs(t)).toEqual(['Table', 'Long ones*']);
+    t.views.deleteElsewhere(copy);
+    expect(tabs(t)).toEqual(['Table*']);
+    expect(t.notices.at(-1)?.text).toBe(
+      'The view shown was deleted elsewhere.',
+    );
+  });
+
+  it('renames with F2 and moves with Ctrl+Shift+Page Down on a tab', async () => {
+    const t = setup();
+    await t.settle();
+    t.shell.commands.run('database.duplicateView');
+    await t.settle();
+    tab(t, 'Table').click();
+    t.key(tab(t, 'Table'), 'PageDown', { ctrlKey: true, shiftKey: true });
+    await t.settle();
+    expect(tabs(t)).toEqual(['Table copy', 'Table*']);
+    t.key(tab(t, 'Table'), 'F2');
+    const field = t.section.querySelector<HTMLInputElement>('.db-view-rename')!;
+    expect(document.activeElement).toBe(field);
+    field.value = 'All';
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await t.settle();
+    expect(tabs(t)).toEqual(['Table copy', 'All*']);
+    expect(t.errors).toEqual([]);
+  });
 });

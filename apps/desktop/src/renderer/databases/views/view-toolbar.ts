@@ -52,6 +52,8 @@ export class ViewToolbar {
   #chips: FilterChips;
   #clear: HTMLButtonElement;
   #filters: HTMLElement;
+  /** The view whose settings the menus show. */
+  #drawnView: string | undefined;
 
   constructor(options: ViewToolbarOptions) {
     this.#options = options;
@@ -123,6 +125,11 @@ export class ViewToolbar {
   draw(): void {
     const view = this.#options.views.current();
     const settings = view?.settings;
+    // Another view shows (deleted elsewhere): its menus are not the old's.
+    if (view?.id !== this.#drawnView) {
+      this.#drawnView = view?.id;
+      this.close();
+    }
     this.tabs.draw();
     const { filter, sort, display } = this.#toggles;
     filter.count(settings ? conditionCount(settings.filter) : 0);
@@ -184,7 +191,7 @@ export class ViewToolbar {
             if (view) this.tabs.startRename(view.id);
           }),
         ),
-      rename: (id, name) => views.rename(id, name),
+      rename: (id, name) => run(views.rename(id, name)),
       duplicate: (id) => run(views.duplicate(id)),
       move: (id, step) =>
         run(views.move(id, step).then(() => this.tabs.focus())),

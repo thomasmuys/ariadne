@@ -58,7 +58,10 @@ function followResize({ head, resize, preview }: ColumnDragOptions): void {
       width = columnWidth(from + e.clientX - start);
       preview(at.id, width);
     };
+    let ended = false;
     const done = () => {
+      if (ended) return;
+      ended = true;
       handle.removeEventListener('pointermove', moved);
       handle.classList.remove('dragging');
       preview(at.id, undefined);
@@ -67,6 +70,8 @@ function followResize({ head, resize, preview }: ColumnDragOptions): void {
     handle.addEventListener('pointermove', moved);
     handle.addEventListener('pointerup', done, { once: true });
     handle.addEventListener('pointercancel', done, { once: true });
+    // A heading redrawn mid-drag loses the pointer without a pointerup.
+    handle.addEventListener('lostpointercapture', done, { once: true });
   });
   head.addEventListener('dblclick', (event) => {
     const handle = event.target;
@@ -123,7 +128,8 @@ function followMove({ head, columns, move }: ColumnDragOptions): void {
   // A lost dragend (the heading redrew) must not leave a mark behind.
   document.addEventListener('dragend', end);
   head.addEventListener('dragleave', (event) => {
-    if (!head.contains(event.relatedTarget as Node | null)) clear();
+    const to = event.relatedTarget;
+    if (!(to instanceof Node) || !head.contains(to)) clear();
   });
 }
 
