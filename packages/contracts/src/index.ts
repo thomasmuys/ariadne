@@ -77,6 +77,7 @@ export * from './conversation-answers.ts';
 export * from './custom-fields.ts';
 export * from './databases.ts';
 export * from './property-values.ts';
+export * from './property-convert.ts';
 export * from './daily.ts';
 export * from './diagnostics.ts';
 export * from './diagnostic-redact.ts';

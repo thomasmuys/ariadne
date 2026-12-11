@@ -21,7 +21,26 @@ export interface LineOptions {
   roving: boolean;
   connected: boolean;
   edit(): void;
+  /** Opens the property's menu (rename, type, move, delete). */
+  menu(): void;
   openLink(url: string): void;
+}
+
+/** The property's name: a button that opens its menu, and drags it. */
+function nameButton(property: Property, menu: () => void): HTMLButtonElement {
+  const name = el(
+    'button',
+    { type: 'button', className: 'property-name', draggable: true },
+    el('span', { className: 'property-name-icon' }),
+    el('span', { className: 'property-name-text', textContent: property.name }),
+  );
+  // The value holds the block's tab stop; Shift+F10 there opens this menu.
+  name.tabIndex = -1;
+  name.title = 'Rename, change the type, move or delete; drag to move';
+  name.setAttribute('aria-haspopup', 'dialog');
+  name.dataset.name = property.id;
+  name.addEventListener('click', menu);
+  return name;
 }
 
 /** Marks a value button for what it does: a tick, a menu, or nothing. */
@@ -54,12 +73,7 @@ export function propertyLine(
 ): HTMLLIElement {
   const value = valueOf(property, row);
   const { nodes, words } = cellOf(property, value);
-  const name = el(
-    'span',
-    { className: 'property-name' },
-    el('span', { className: 'property-name-icon' }),
-    el('span', { className: 'property-name-text', textContent: property.name }),
-  );
+  const name = nameButton(property, options.menu);
   const valueButton = el(
     'button',
     { type: 'button', className: 'property-value' },
@@ -78,6 +92,7 @@ export function propertyLine(
   }
   valueButton.addEventListener('click', options.edit);
   const line = el('li', { className: 'property' }, name, valueButton);
+  line.dataset.line = property.id;
   if (property.type === 'url' && typeof value === 'string') {
     line.append(
       button('Open', () => options.openLink(value), {

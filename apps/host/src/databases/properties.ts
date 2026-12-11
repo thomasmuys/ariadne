@@ -67,7 +67,7 @@ function startingOptions(
   return hasChoices(type) ? { choices: [] } : {};
 }
 
-const sameName = (a: string, b: string) =>
+export const sameName = (a: string, b: string) =>
   a.toLocaleLowerCase() === b.toLocaleLowerCase();
 
 /**
@@ -235,7 +235,7 @@ function databaseOf(tx: Tx, id: string): string | undefined {
   return databasesAmong(tx, [parentId]).has(parentId) ? parentId : undefined;
 }
 
-function propertiesOf(tx: Tx, databaseId: string): Property[] {
+export function propertiesOf(tx: Tx, databaseId: string): Property[] {
   return tx
     .select()
     .from(properties)
@@ -245,7 +245,7 @@ function propertiesOf(tx: Tx, databaseId: string): Property[] {
     .map(toProperty);
 }
 
-function requireProperty(tx: Tx, id: string): Property {
+export function requireProperty(tx: Tx, id: string): Property {
   const row = tx.select().from(properties).where(eq(properties.id, id)).get();
   if (row?.databaseId == null) {
     throw new PageError('Property not found');
@@ -317,7 +317,7 @@ function readRow(tx: Tx, id: string, databaseId: string): RowProperties {
  * `rowId`, only when that row has none, so reading a numbered row is cheap.
  * Returns whether it numbered any.
  */
-function giveIds(tx: Tx, databaseId: string, rowId?: string): boolean {
+export function giveIds(tx: Tx, databaseId: string, rowId?: string): boolean {
   const ids = propertiesOf(tx, databaseId).filter(
     (p) =>
       p.type === 'id' && (rowId === undefined || !hasValue(tx, rowId, p.id)),

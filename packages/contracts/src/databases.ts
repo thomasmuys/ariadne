@@ -173,6 +173,29 @@ export const RowProperties = z.object({
 });
 export type RowProperties = z.infer<typeof RowProperties>;
 
+/** Most rows' values a property's snapshot carries. */
+export const MAX_SNAPSHOT_ROWS = 50_000;
+
+/**
+ * A property as it was, with every row's value for it (#934): what deleting
+ * or retyping it hands back, so Undo can put it all back.
+ */
+export const PropertySnapshot = z.object({
+  property: Property,
+  /** Its place among the database's properties, from 0. */
+  position: z.number().int().min(0),
+  values: z
+    .array(z.object({ rowId: PageId, value: PropertyValue }))
+    .max(MAX_SNAPSHOT_ROWS),
+});
+export type PropertySnapshot = z.infer<typeof PropertySnapshot>;
+
+/** A number's format, as Add a property and the property menu set it. */
+const NumberOptionsInput = PropertyOptions.pick({
+  numberFormat: true,
+  currency: true,
+}).strict();
+
 export const DatabaseMethods = {
   /**
    * A row page's properties and values, or null when the page is not a row
@@ -198,9 +221,7 @@ export const DatabaseMethods = {
       name: PropertyName,
       type: PropertyType,
       /** A number's format and currency; other types take none. */
-      options: PropertyOptions.pick({ numberFormat: true, currency: true })
-        .strict()
-        .optional(),
+      options: NumberOptionsInput.optional(),
     }),
     result: Property,
   },
@@ -208,6 +229,54 @@ export const DatabaseMethods = {
   'databases.addChoice': {
     params: z.object({ propertyId: PropertyId, name: FieldChoiceName }),
     result: PropertyChoice,
+  },
+  /**
+   * Renames a property, changes its type (converting its values) or a
+   * number's format. Answers with what it was, for Undo, and how many
+   * values the new type couldn't hold.
+   */
+  'databases.changeProperty': {
+    params: z.object({
+      propertyId: PropertyId,
+      name: PropertyName.optional(),
+      type: PropertyType.optional(),
+      /** A number's format; with a type, the new number's. */
+      options: NumberOptionsInput.optional(),
+    }),
+    result: z.object({
+      property: Property,
+      /** The property and its values before a retype; null for none. */
+      before: PropertySnapshot.nullable(),
+      lost: z.number().int().min(0),
+    }),
+  },
+  /** How many values changing a property to `type` would lose. */
+  'databases.previewRetype': {
+    params: z.object({ propertyId: PropertyId, type: PropertyType }),
+    result: z.object({ lost: z.number().int().min(0) }),
+  },
+  /** Copies a property and its values, right after it. */
+  'databases.duplicateProperty': {
+    params: z.object({ propertyId: PropertyId }),
+    result: Property,
+  },
+  /** Moves a property to place `to` (from 0); answers with the new order. */
+  'databases.moveProperty': {
+    params: z.object({
+      propertyId: PropertyId,
+      to: z.number().int().min(0),
+    }),
+    result: z.array(Property),
+  },
+  /** Deletes a property from every row; answers with it all, for Undo. */
+  'databases.deleteProperty': {
+    params: z.object({ propertyId: PropertyId }),
+    result: PropertySnapshot,
+  },
+  /** Puts a deleted or retyped property back as `snapshot` holds it. */
+  'databases.restoreProperty': {
+    params: z.object({ snapshot: PropertySnapshot }),
+    result: Property,
   },
 } as const;
 
