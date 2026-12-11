@@ -34,8 +34,7 @@ function setup(
     async () => undefined,
   ),
 ) {
-  document.body.innerHTML =
-    '<div id="colours"></div><button id="away">x</button>';
+  document.body.innerHTML = '<div id="colours"></div>';
   const root = document.querySelector<HTMLElement>('#colours')!;
   const colours = fakeColours(start);
   const api = {
@@ -44,16 +43,13 @@ function setup(
   };
   const commands = createCommandRegistry(() => {});
   const part = createColourChoices(root, { api, colours, commands });
-  const radio = (name: string, value: string) =>
-    root.querySelector<HTMLInputElement>(
-      `input[name="${name}"][value="${value}"]`,
-    )!;
-  const pick = (name: string, value: string) => {
-    const input = radio(name, value);
-    input.checked = true;
-    input.dispatchEvent(new Event('change'));
-  };
-  return { root, api, colours, commands, part, radio, pick };
+  const pick = (row: string, value: string) =>
+    root
+      .querySelector<HTMLButtonElement>(
+        `#${row} button[data-value="${value}"]`,
+      )!
+      .click();
+  return { root, api, colours, commands, part, pick };
 }
 
 afterEach(() => {
@@ -61,23 +57,25 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const checked = (root: HTMLElement, name: string) =>
-  root.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)?.value;
+const pressed = (root: HTMLElement, row: string) =>
+  [...root.querySelectorAll<HTMLElement>(`#${row} button`)]
+    .filter((button) => button.getAttribute('aria-pressed') === 'true')
+    .map((button) => button.dataset.value);
 
 describe('createColourChoices', () => {
-  it('offers the accents and contrast levels as labelled radio groups', () => {
+  it('offers the accents and contrast levels as labelled segmented controls', () => {
     const { root } = setup({ accent: 'violet', contrast: 'high' });
-    const groups = [...root.querySelectorAll('[role="radiogroup"]')];
+    const groups = [...root.querySelectorAll('.segmented[role="group"]')];
     expect(
       groups.map(
-        (g) =>
-          document.getElementById(g.getAttribute('aria-labelledby')!)
+        (group) =>
+          document.getElementById(group.getAttribute('aria-labelledby')!)
             ?.textContent,
       ),
     ).toEqual(['Accent', 'Contrast']);
-    const words = (name: string) =>
-      [...root.querySelectorAll(`input[name="${name}"]`)].map(
-        (input) => input.parentElement?.textContent,
+    const words = (row: string) =>
+      [...root.querySelectorAll(`#${row} button`)].map(
+        (button) => button.textContent,
       );
     expect(words('accent-setting')).toEqual([
       'Monochrome',
@@ -88,8 +86,8 @@ describe('createColourChoices', () => {
       'Rose',
     ]);
     expect(words('contrast-setting')).toEqual(['Standard', 'High']);
-    expect(checked(root, 'accent-setting')).toBe('violet');
-    expect(checked(root, 'contrast-setting')).toBe('high');
+    expect(pressed(root, 'accent-setting')).toEqual(['violet']);
+    expect(pressed(root, 'contrast-setting')).toEqual(['high']);
   });
 
   it('colours the swatches only once the section shows', () => {
@@ -103,7 +101,7 @@ describe('createColourChoices', () => {
   });
 
   it('paints a choice at once and saves it with the other field kept', () => {
-    const { api, colours, pick } = setup({
+    const { root, api, colours, pick } = setup({
       accent: 'monochrome',
       contrast: 'high',
     });
@@ -116,6 +114,7 @@ describe('createColourChoices', () => {
       accent: 'indigo',
       contrast: 'high',
     });
+    expect(pressed(root, 'accent-setting')).toEqual(['indigo']);
     pick('contrast-setting', 'standard');
     expect(api.setAppearance).toHaveBeenLastCalledWith({
       accent: 'indigo',
@@ -135,17 +134,18 @@ describe('createColourChoices', () => {
     await tick();
     await tick();
     expect(colours.current()).toEqual(start);
-    expect(checked(root, 'accent-setting')).toBe('blue');
+    expect(pressed(root, 'accent-setting')).toEqual(['blue']);
   });
 
-  it('holds a change from another window while a choice has focus', () => {
-    const { root, colours, radio } = setup();
-    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
-    radio('accent-setting', 'monochrome').focus();
+  it('shows a change from another window without moving focus', () => {
+    const { root, colours } = setup();
+    const focused = root.querySelector<HTMLButtonElement>(
+      '#accent-setting button[data-value="monochrome"]',
+    )!;
+    focused.focus();
     colours.paint({ accent: 'orange', contrast: 'standard' });
-    expect(checked(root, 'accent-setting')).toBe('monochrome');
-    document.querySelector<HTMLElement>('#away')!.focus();
-    expect(checked(root, 'accent-setting')).toBe('orange');
+    expect(pressed(root, 'accent-setting')).toEqual(['orange']);
+    expect(document.activeElement).toBe(focused);
   });
 
   it('adds palette commands for the other accents and for contrast', () => {

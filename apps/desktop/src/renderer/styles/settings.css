@@ -286,8 +286,8 @@ main[data-view='settings'] > #empty {
   max-width: 180px;
 }
 
-/* Accent and contrast (appearance/colour-choices.ts): a label, then the
-   choices as chips; each keeps a hidden radio for keys and screen readers. */
+/* Accent and contrast (appearance/colour-choices.ts): a label, then a
+   segmented control (base.css). */
 .appearance-colours {
   display: flex;
   flex-direction: column;
@@ -309,44 +309,10 @@ main[data-view='settings'] > #empty {
   min-width: 64px;
 }
 
-.appearance-choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-}
-
-.appearance-choice {
-  position: relative;
+.segmented button.with-swatch {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  height: var(--control-height);
-  padding: 0 var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  cursor: pointer;
-}
-
-.appearance-choice:hover {
-  background: var(--hover);
-}
-
-.appearance-choice:has(input:checked) {
-  border-color: var(--accent);
-  background: var(--selected);
-  font-weight: 600;
-}
-
-.appearance-choice:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.appearance-choice input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
 }
 
 /* The accent's own colour in each scheme, set by the code that draws it. */

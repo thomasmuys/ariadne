@@ -123,7 +123,7 @@ describe('titleBarOverlay', () => {
         color: colours.chrome,
         symbolColor: colours['text-2'],
       });
-      expect(windowBackground('main', dark, high)).toBe(colours.canvas);
+      expect(windowBackground('capture', dark, high)).toBe(colours.surface);
     }
   });
 });
