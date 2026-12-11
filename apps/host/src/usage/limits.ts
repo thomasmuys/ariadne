@@ -25,13 +25,11 @@ import {
 import type { AccountName } from './breakdown.ts';
 import { MAX_REPORTS, type LimitReport } from './limit-reports.ts';
 
-/** Who reported limits: the tool, as which connection, and for which run. */
+/** Who reported limits: the tool, and as which connection. */
 export interface LimitOwner {
   tool: LimitTool;
   /** The connection it signs in with (`ConnectionId`). */
   account: string;
-  /** The run the reports came in, so a reached limit counts it as stopped. */
-  runId?: string | null | undefined;
 }
 
 const HOUR_MS = 3_600_000;
@@ -122,8 +120,7 @@ export class LimitStore {
   /**
    * Keeps the windows a tool reported for an account. Windows it leaves
    * out keep what was reported before, and so do fields it leaves empty.
-   * A reached window counts as a hit, once until it resets, and as
-   * stopping `owner.runId`.
+   * A reached window counts as a hit, once until it resets.
    */
   report(owner: LimitOwner, reports: readonly LimitReport[]): void {
     if (reports.length === 0 || !connectionOf(owner.account)) return;
@@ -186,7 +183,7 @@ export class LimitStore {
       .run();
   }
 
-  /** Counts a reached window once until it resets, and the run it stopped. */
+  /** Counts a reached window once until it resets. */
   #reached(owner: LimitOwner, report: LimitReport, at: string): void {
     const { tool, account } = owner;
     const last = this.#db
@@ -208,9 +205,8 @@ export class LimitStore {
         new Date(
           Date.parse(last.reachedAt) + HIT_WITHOUT_RESET_MS,
         ).toISOString());
-    let hitId = last?.id;
     if (!last || !lastingUntil || lastingUntil <= at) {
-      hitId = this.#db
+      this.#db
         .insert(usageLimitHits)
         .values({
           tool,
@@ -219,8 +215,7 @@ export class LimitStore {
           reachedAt: at,
           resetsAt: report.resetsAt,
         })
-        .returning({ id: usageLimitHits.id })
-        .get().id;
+        .run();
       const old = new Date(Date.parse(at) - KEEP_HITS_MS).toISOString();
       this.#db
         .delete(usageLimitHits)
@@ -233,14 +228,35 @@ export class LimitStore {
         .where(eq(usageLimitHits.id, last.id))
         .run();
     }
-    if (owner.runId && hitId !== undefined)
-      // The run may have been deleted meanwhile: then it stopped nothing.
-      this.#db.$client
-        .prepare(
-          `INSERT OR IGNORE INTO usage_limit_hit_runs (hit_id, run_id)
-           SELECT ?, id FROM agent_runs WHERE id = ?`,
-        )
-        .run(hitId, owner.runId);
+  }
+
+  /**
+   * Counts `runId` as stopped by the latest hit of `window`: call it once
+   * the run's turn failed after that window was reported reached.
+   */
+  stopped(owner: LimitOwner, window: string, runId: string): void {
+    const hit = this.#db
+      .select({ id: usageLimitHits.id })
+      .from(usageLimitHits)
+      .where(
+        and(
+          eq(usageLimitHits.tool, owner.tool),
+          eq(usageLimitHits.account, owner.account),
+          eq(usageLimitHits.window, window),
+        ),
+      )
+      .orderBy(desc(usageLimitHits.reachedAt))
+      .limit(1)
+      .get();
+    if (!hit) return;
+    // The run may have been deleted meanwhile: then it stopped nothing.
+    this.#db.$client
+      .prepare(
+        `INSERT OR IGNORE INTO usage_limit_hit_runs (hit_id, run_id)
+         SELECT ?, id FROM agent_runs WHERE id = ?`,
+      )
+      .run(hit.id, runId);
+    this.#announce(this.#now().toISOString());
   }
 
   /**
@@ -262,6 +278,7 @@ export class LimitStore {
     const rows = this.#db
       .select()
       .from(usageLimits)
+      .orderBy(desc(usageLimits.asOf))
       .limit(MAX_WINDOW_ROWS)
       .all();
     const accounts = new Map<string, AccountLimits>();

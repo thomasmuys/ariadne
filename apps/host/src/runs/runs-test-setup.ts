@@ -34,7 +34,15 @@ export type Turn = (
  */
 export function fakeClaude(
   turn: Turn,
-  { sessionId = 'session-1', cost = 0.25, isError = false } = {},
+  {
+    sessionId = 'session-1',
+    cost = 0.25,
+    isError = false,
+  }: {
+    sessionId?: string;
+    cost?: number;
+    isError?: boolean | ((text: string) => boolean);
+  } = {},
 ): RunQuery & { calls: Options[] } {
   const calls: Options[] = [];
   // A resumed session's results count on from what it spent before.
@@ -65,7 +73,7 @@ export function fakeClaude(
         spent.set(sessionId, turns);
         yield {
           ...result(message.uuid!, { total, turns, sessionId, cost }),
-          is_error: isError,
+          is_error: typeof isError === 'function' ? isError(text) : isError,
         } as SDKMessage;
       }
     }

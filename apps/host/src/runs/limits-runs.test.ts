@@ -94,6 +94,37 @@ describe('limits reported by agent runs', () => {
     ).toMatchObject([{ window: 'Week', runs: 1 }]);
   });
 
+  it('counts no run stopped when its turn ended well or failed later', async () => {
+    const runs = create(
+      fakeClaude(
+        function* (text) {
+          if (text === 'Fix it')
+            yield rateLimitEvent({
+              status: 'rejected',
+              rateLimitType: 'five_hour',
+              utilization: 1,
+              resetsAt: RESET_S,
+            });
+          yield assistant({ type: 'text', text: 'Done.' });
+        },
+        { isError: (text) => text === 'Then this' },
+      ),
+    );
+    const { id } = await runs.start({
+      projectId,
+      prompt: 'Fix it',
+      permissionMode: 'acceptEdits',
+    });
+    expect((await settled(runs, id)).status).toBe('done');
+    await runs.reply(id, 'Then this');
+    expect((await settled(runs, id)).status).toBe('failed');
+    expect(usage.limits.runLimit(id)).toBeNull();
+    expect(
+      usage.limits.limits({ range: '30d', names: (n) => n, outside: true })
+        .hits,
+    ).toMatchObject([{ window: 'Five hours', runs: 0 }]);
+  });
+
   it('keeps the windows Codex reports while it works', async () => {
     const codex = fakeCodex(
       (_text, tools) => {

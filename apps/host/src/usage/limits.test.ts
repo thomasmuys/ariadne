@@ -132,15 +132,14 @@ describe('LimitStore', () => {
       status: 'reached',
       usedPercent: 100,
     });
-    usage.limits.report({ tool: 'claude', account: 'claude', runId: RUN }, [
-      reached,
-    ]);
+    const claude = { tool: 'claude', account: 'claude' } as const;
+    usage.limits.report(claude, [reached]);
+    usage.limits.stopped(claude, reached.window, RUN);
     now = new Date('2026-12-11T17:30:00.000Z');
-    usage.limits.report(
-      { tool: 'claude', account: 'claude', runId: OTHER_RUN },
-      [reached],
-    );
-    usage.limits.report({ tool: 'claude', account: 'claude' }, [reached]);
+    usage.limits.report(claude, [reached]);
+    usage.limits.stopped(claude, reached.window, OTHER_RUN);
+    usage.limits.stopped(claude, reached.window, OTHER_RUN);
+    usage.limits.report(claude, [reached]);
     expect(limits().hits).toEqual([
       {
         tool: 'claude',
@@ -165,9 +164,11 @@ describe('LimitStore', () => {
 
   it('tells a run which limit stopped it and when it resets', () => {
     expect(usage.limits.runLimit(RUN)).toBeNull();
-    usage.limits.report({ tool: 'claude', account: 'claude', runId: RUN }, [
-      window('seven_day_opus', { status: 'reached' }),
-    ]);
+    const claude = { tool: 'claude', account: 'claude' } as const;
+    const opus = window('seven_day_opus', { status: 'reached' });
+    usage.limits.report(claude, [opus]);
+    expect(usage.limits.runLimit(RUN)).toBeNull();
+    usage.limits.stopped(claude, opus.window, RUN);
     expect(usage.limits.runLimit(RUN)).toEqual({
       tool: 'claude',
       window: 'Week, Opus',
@@ -178,9 +179,10 @@ describe('LimitStore', () => {
 
   it('links no run that was deleted', () => {
     database.db.$client.prepare('DELETE FROM agent_runs WHERE id = ?').run(RUN);
-    usage.limits.report({ tool: 'claude', account: 'claude', runId: RUN }, [
-      window('five_hour', { status: 'reached' }),
-    ]);
+    const claude = { tool: 'claude', account: 'claude' } as const;
+    const reached = window('five_hour', { status: 'reached' });
+    usage.limits.report(claude, [reached]);
+    usage.limits.stopped(claude, reached.window, RUN);
     expect(limits().hits[0]?.runs).toBe(0);
   });
 

@@ -36,9 +36,13 @@ export class CodexLimitReader {
 
   /** Reads every Codex account's windows that weren't read lately. */
   refresh(): Promise<void> {
-    this.#reading ??= this.#readAll().finally(() => {
-      this.#reading = undefined;
-    });
+    this.#reading ??= this.#readAll()
+      .catch((error: unknown) => {
+        console.error('[usage] could not read Codex limits', error);
+      })
+      .finally(() => {
+        this.#reading = undefined;
+      });
     return this.#reading;
   }
 

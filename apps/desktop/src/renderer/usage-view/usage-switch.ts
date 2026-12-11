@@ -10,9 +10,10 @@ const TAB_COMMANDS: Record<ViewTab, string> = {
   limits: 'Show usage limits',
 };
 
+const COUNT_KEYWORDS = ['usage', 'tokens', 'cost', 'api prices'];
 const TAB_KEYWORDS: Record<ViewTab, string[]> = {
-  cost: ['usage', 'tokens', 'cost', 'api prices'],
-  tokens: ['usage', 'tokens', 'cost', 'api prices'],
+  cost: COUNT_KEYWORDS,
+  tokens: COUNT_KEYWORDS,
   limits: [
     'usage',
     'limits',
