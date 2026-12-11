@@ -38,6 +38,7 @@ export const TOOLS = {
     'list_mail_folders',
     'search_mail',
     'read_mail',
+    'list_mail_for_later',
     'list_databases',
     'get_database',
     'query_database',
@@ -67,6 +68,7 @@ export const TOOLS = {
     delete_mail: 'mail',
     move_mail: 'mail',
     mark_mail_unread: 'mail',
+    snooze_mail: 'mail',
     draft_mail_reply: 'mail',
     draft_new_mail: 'mail',
   } as Record<string, WriteKind | undefined>,
@@ -96,7 +98,7 @@ export const TOOLS = {
 
 /** Said to the model for any tool outside the assistant's own. */
 export const NOT_ALLOWED =
-  'The chat may only read the workspace and mail, create and change pages, tasks and artifacts, comment on pages and tasks, and archive, delete, mark unread and draft mail.';
+  'The chat may only read the workspace and mail, create and change pages, tasks and artifacts, comment on pages and tasks, and archive, delete, mark unread, snooze and draft mail.';
 
 /**
  * What one reply may still do: read freely, suggest facts, and change
@@ -188,6 +190,8 @@ const STEPS: Record<string, string | undefined> = {
   delete_mail: 'Deleting mail',
   move_mail: 'Moving mail',
   mark_mail_unread: 'Marking mail unread',
+  snooze_mail: 'Snoozing mail',
+  list_mail_for_later: 'Looking at snoozed and scheduled mail',
   draft_mail_reply: 'Writing a reply draft',
   draft_new_mail: 'Writing a new mail draft',
   list_databases: 'Listing databases',

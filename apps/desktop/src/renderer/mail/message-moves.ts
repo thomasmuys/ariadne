@@ -14,15 +14,16 @@ import type { ReadMarks } from './read-marks.ts';
 
 /**
  * What the user can do to a message from the list or the reader: move it,
- * open Move to… for it, or mark it unread.
+ * open Move to… or Snooze for it, or mark it unread.
  */
-export type MailAct = MailMoveTarget | 'move' | 'unread';
+export type MailAct = MailMoveTarget | 'move' | 'snooze' | 'unread';
 
 /** The keys that act on a message, as the Ctrl+/ sheet lists them. */
 const MAIL_KEYS: Record<string, MailAct> = {
   e: 'archive',
   Delete: 'trash',
   v: 'move',
+  h: 'snooze',
   u: 'unread',
 };
 
@@ -54,7 +55,7 @@ export function listenForMailKeys(
     const id = row ? Number(row.dataset['mailId']) : openId();
     if (id === undefined) return;
     event.preventDefault();
-    didAction('mail-key-used');
+    didAction(kind === 'snooze' ? 'mail-snooze-key-used' : 'mail-key-used');
     act(kind, id);
   });
 }
@@ -179,8 +180,8 @@ export interface MessageActsOptions {
     openId: number | undefined;
     marks: ReadMarks;
     leaving: Set<number>;
-    /** Open Move to… once the conversation being opened shows. */
-    moveWhenOpen: boolean;
+    /** Open Move to… or Snooze once the conversation being opened shows. */
+    menuWhenOpen: 'move' | 'snooze' | undefined;
   };
   open(id: number): void;
   render(): void;
@@ -240,20 +241,8 @@ export function createMessageActs(
 
   function move(to: MailMoveTarget, id: number): void {
     const layout = options.layout();
-    const message = state.messages.find((m) => m.id === id);
-    if (!message || leaving.has(id)) return;
-    const next = nextAfter(state.messages, id);
-    const hadKeyboard = layout.columns.contains(document.activeElement);
-    leaving.add(id);
-    state.messages = state.messages.filter((m) => m.id !== id);
-    if (state.openId === id) {
-      if (next === undefined) {
-        state.openId = undefined;
-        layout.reader.show({ kind: 'none' });
-      } else options.open(next);
-    }
-    render();
-    if (hadKeyboard && next !== undefined) layout.list.focus(next);
+    const message = takeOut(options, id);
+    if (!message) return;
     api.call('mail.move', { id, to }).then(
       (moved) => {
         leaving.delete(id);
@@ -273,19 +262,49 @@ export function createMessageActs(
     );
   }
 
-  /** Opens Move to… for `id`, opening its conversation first. */
-  function chooseFolder(id: number): void {
+  /** Opens Move to… or Snooze for `id`, opening its conversation first. */
+  function openMenu(menu: 'move' | 'snooze', id: number): void {
     if (state.openId === id) {
-      options.layout().reader.move();
+      options.layout().reader.openMenu(menu);
       return;
     }
-    state.moveWhenOpen = true;
+    state.menuWhenOpen = menu;
     options.open(id);
   }
 
   return (act, id) => {
     if (act === 'unread') markUnread(id);
-    else if (act === 'move') chooseFolder(id);
+    else if (act === 'move' || act === 'snooze') openMenu(act, id);
     else move(act, id);
   };
+}
+
+/**
+ * Takes a conversation out of the list at once, as it leaves the folder:
+ * the next one takes its place, opened if it was open and focused if the
+ * keyboard was in the list or reader. Kept out of list answers until the
+ * caller drops it from `leaving`. Its row, or undefined when it is not
+ * listed or already leaving.
+ */
+export function takeOut(
+  options: Pick<MessageActsOptions, 'state' | 'open' | 'render' | 'layout'>,
+  id: number,
+): MailConversationSummary | undefined {
+  const { state } = options;
+  const layout = options.layout();
+  const message = state.messages.find((m) => m.id === id);
+  if (!message || state.leaving.has(id)) return undefined;
+  const next = nextAfter(state.messages, id);
+  const hadKeyboard = layout.columns.contains(document.activeElement);
+  state.leaving.add(id);
+  state.messages = state.messages.filter((m) => m.id !== id);
+  if (state.openId === id) {
+    if (next === undefined) {
+      state.openId = undefined;
+      layout.reader.show({ kind: 'none' });
+    } else options.open(next);
+  }
+  options.render();
+  if (hadKeyboard && next !== undefined) layout.list.focus(next);
+  return message;
 }

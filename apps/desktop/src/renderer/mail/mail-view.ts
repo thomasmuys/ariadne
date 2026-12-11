@@ -8,7 +8,6 @@ import type {
   MailFolderRole,
   MailReplyKind,
   MailStatus,
-  MailTriageResult,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { errorText } from '../error-text.ts';
@@ -21,7 +20,11 @@ import {
   type MailLayout,
 } from './layout.ts';
 import { drawFolders, folderLoads } from './folder-loads.ts';
-import { accountActions, attachmentActions } from './view-actions.ts';
+import {
+  accountActions,
+  attachmentActions,
+  messageActions,
+} from './view-actions.ts';
 import {
   createMessageActs,
   listenForMailKeys,
@@ -36,6 +39,8 @@ import {
   type LatestAnswer,
 } from '../latest-answer.ts';
 import { draftActions } from './view-drafts.ts';
+import type { LaterList, MailList } from './folder-list.ts';
+import { laterLoads, type LaterState } from './view-later.ts';
 import { inboxLoads } from './inbox-loads.ts';
 
 export interface MailViewOptions {
@@ -65,33 +70,19 @@ export interface MailViewOptions {
   onError(error: unknown): void;
 }
 
-/** What to tell the user after a press of Triage. */
-function triageOutcome({ triaged, skipped, error }: MailTriageResult): string {
-  const parts = [
-    triaged === 0 && !error && skipped === 0
-      ? 'No unread mail to triage.'
-      : `Triaged ${triaged} ${triaged === 1 ? 'message' : 'messages'}.`,
-    skipped > 0 ? `${skipped} could not be read; try again later.` : '',
-    error ?? '',
-  ];
-  return parts.filter(Boolean).join(' ');
-}
-
 /** What the view shows; `draw` puts it on screen. */
-export interface MailState {
+export interface MailState extends LaterState {
   visible: boolean;
   status: MailStatus | undefined;
   /** The shown folder's conversations. */
   messages: MailConversationSummary[];
   folders: MailFolderInfo[];
-  /** The folder the list shows: the inbox, or a browsed one. */
-  folder: MailFolder;
   /** Why the shown folder could not be read from the server. */
   folderProblem: string | undefined;
   /** Older messages of the shown folder are being fetched. */
   paging: boolean;
-  /** Open Move to… once the conversation being opened shows (V on a row). */
-  moveWhenOpen: boolean;
+  /** Open Move to… or Snooze once the conversation being opened shows (V or H on a row). */
+  menuWhenOpen: 'move' | 'snooze' | undefined;
   /** New mail kept as drafts, newest first. */
   drafts: MailDraft[];
   /** The open conversation. */
@@ -116,8 +107,10 @@ function hiddenState(): MailState {
     folder: 'inbox',
     folderProblem: undefined,
     paging: false,
-    moveWhenOpen: false,
+    menuWhenOpen: undefined,
     drafts: [],
+    snoozed: [],
+    scheduled: [],
     openId: undefined,
     composing: false,
     focusCompose: false,
@@ -156,40 +149,6 @@ function draw(layout: MailLayout, state: MailState): void {
 }
 
 /**
- * What the user does with messages: tasks, triage and replies, the last two
- * with the model chosen at the time.
- */
-function messageActions(
-  api: Pick<AriadneBridge, 'call'>,
-  { aiChoice, openTask }: Pick<MailViewOptions, 'aiChoice' | 'openTask'>,
-): Pick<
-  MailActions,
-  | 'makeTask'
-  | 'openTask'
-  | 'triage'
-  | 'writeDraft'
-  | 'reply'
-  | 'saveDraft'
-  | 'send'
-  | 'sendNew'
-> {
-  return {
-    makeTask: (message) => api.call('mail.makeTask', { id: message.id }),
-    openTask,
-    triage: () =>
-      api
-        .call('mail.triage', { ai: aiChoice() })
-        .then(triageOutcome, errorText),
-    writeDraft: (id) => api.call('mail.writeDraft', { id, ai: aiChoice() }),
-    reply: (id, kind) => api.call('mail.reply', { id, kind }),
-    saveDraft: (id, draft, head) =>
-      api.call('mail.saveDraft', { id, draft, head }),
-    send: (asked) => api.call('mail.send', asked),
-    sendNew: (draft) => api.call('mail.sendNew', draft),
-  };
-}
-
-/**
  * Opens the conversation message `id` is in, and marks it read in the
  * list, unless another was opened or the view hid meanwhile.
  */
@@ -209,8 +168,8 @@ function openConversation(
     answers: { message: LatestAnswer; list: LatestAnswer };
     layout: MailLayout;
     render(): void;
-    /** Shows the folder the conversation is listed in, keeping it open. */
-    showFolder(folder: MailFolder): void;
+    /** Shows the list the conversation is in, keeping it open. */
+    showFolder(folder: MailList): void;
     /** Settles once the folders are known, which the reader's buttons need. */
     foldersKnown(): Promise<void>;
   },
@@ -244,14 +203,15 @@ function openConversation(
       );
       layout.reader.show({ kind: 'conversation', conversation });
       // Opened from search or a link: the list goes to its folder.
-      if (conversation.folder !== state.folder) showFolder(conversation.folder);
+      const home = conversation.snoozedUntil ? 'snoozed' : conversation.folder;
+      if (home !== state.folder) showFolder(home);
       render();
-      if (state.moveWhenOpen) layout.reader.move();
-      state.moveWhenOpen = false;
+      if (state.menuWhenOpen) layout.reader.openMenu(state.menuWhenOpen);
+      state.menuWhenOpen = undefined;
     },
     (error: unknown) => {
       if (asked.stale()) return;
-      state.moveWhenOpen = false;
+      state.menuWhenOpen = undefined;
       layout.reader.show({ kind: 'error', text: errorText(error) });
     },
   );
@@ -282,9 +242,10 @@ function composeActions({
       state.focusCompose = true;
       render();
     },
-    composed(sentTo) {
+    composed(sentTo, said) {
       if (sentTo)
         layout().note.textContent = `Mail sent to ${recipientsPhrase(sentTo)}.`;
+      if (said) layout().note.textContent = said;
       // The user may have opened a message meanwhile: leave them there.
       if (!state.composing) return;
       const inBox = layout().compose.element.contains(document.activeElement);
@@ -324,6 +285,7 @@ function mailAnswers(state: MailState) {
     message: latestAnswer(visible),
     drafts: latestAnswer(visible),
     folders: latestAnswer(visible),
+    later: latestAnswer(visible),
     read: latestAnswerPer<MailFolder>(visible),
   };
 }
@@ -345,6 +307,30 @@ function listenForKeys(
   );
 }
 
+/** What the view loads as it shows and after the host comes back. */
+interface Loads {
+  state: MailState;
+  layout: MailLayout;
+  loadStatus(): Promise<void>;
+  loadList(): Promise<void>;
+  sync(): Promise<void>;
+  folders: Pick<ReturnType<typeof folderLoads>, 'loadFolders' | 'read'>;
+  drafts: Pick<ReturnType<typeof draftActions>, 'loadDrafts'>;
+  later: Pick<ReturnType<typeof laterLoads>, 'loadLater'>;
+}
+
+/** Loads everything again after the host comes back, if the view shows. */
+async function catchUp(loads: Omit<Loads, 'layout' | 'sync'>): Promise<void> {
+  if (!loads.state.visible) return;
+  await Promise.all([
+    loads.loadStatus(),
+    loads.loadList(),
+    loads.drafts.loadDrafts(),
+    loads.later.loadLater(),
+  ]);
+  await loads.folders.loadFolders();
+}
+
 /**
  * Loads what Ariadne keeps as the view shows, then checks the server.
  * Settles once the kept mail shows: diagnostics times the view until
@@ -358,19 +344,12 @@ function loadOnShow({
   sync,
   folders,
   drafts,
+  later,
   onError,
-}: {
-  state: MailState;
-  layout: MailLayout;
-  loadStatus(): Promise<void>;
-  loadList(): Promise<void>;
-  sync(): Promise<void>;
-  folders: Pick<ReturnType<typeof folderLoads>, 'loadFolders' | 'read'>;
-  drafts: Pick<ReturnType<typeof draftActions>, 'loadDrafts'>;
-  onError(error: unknown): void;
-}): Promise<void> {
+}: Loads & { onError(error: unknown): void }): Promise<void> {
   const loaded = Promise.all([loadStatus(), loadList(), folders.loadFolders()]);
   void drafts.loadDrafts().catch(onError);
+  void later.loadLater().catch(onError);
   void loaded
     .then(() => {
       const now = state.status?.state;
@@ -421,6 +400,12 @@ export interface MailView extends MainAreaView<number> {
   hasFolder(role: MailFolderRole): boolean;
   /** Shows the account's folder for `role`. */
   goTo(role: MailFolderRole): void;
+  /** Shows Snoozed or Scheduled. */
+  showList(list: LaterList): void;
+  /** Whether the open conversation is snoozed. */
+  isSnoozed(): boolean;
+  /** Puts the open snoozed conversation back in the inbox. */
+  unsnooze(): void;
 }
 
 /**
@@ -446,6 +431,7 @@ export function createMailView(options: MailViewOptions): MailView {
     changed: () => {
       void drafts.loadDrafts().catch(onError);
       void folders.loadFolders().catch(onError);
+      void later.loadLater().catch(onError);
     },
     onError,
   });
@@ -475,15 +461,17 @@ export function createMailView(options: MailViewOptions): MailView {
   const { compose, composed } = composeActions(parts);
   const drafts = draftActions({ api, ...parts });
 
-  const act = createMessageActs({
-    api,
-    state,
-    listOrder: () => answers.list.last().order,
-    open,
-    render,
-    loadList,
-    layout: () => layout,
-    onError,
+  const listOrder = () => answers.list.last().order;
+  const acts = { ...parts, api, listOrder, open, loadList, onError };
+  const act = createMessageActs(acts);
+  const later = laterLoads({
+    acts,
+    answers,
+    openConversation: (id) => {
+      void folders.open('inbox', { keepOpen: true }).catch(onError);
+      open(id);
+    },
+    openDraft: (id) => drafts.openDraftById(id),
   });
 
   const layout = createMailLayout(root, {
@@ -499,6 +487,7 @@ export function createMailView(options: MailViewOptions): MailView {
     open,
     reopen: open,
     act,
+    ...later.actions,
     compose,
     composed,
     ...drafts.actions,
@@ -509,10 +498,19 @@ export function createMailView(options: MailViewOptions): MailView {
   });
 
   listenForKeys(layout, act, () => state.openId);
-
-  api.onHostEvent(
-    (event) => event.event === 'mail.changed' && apply(event.data.status),
-  );
+  api.onHostEvent((event) => {
+    if (event.event === 'mail.changed') apply(event.data.status);
+  });
+  const loads = {
+    state,
+    layout,
+    loadStatus,
+    loadList,
+    sync,
+    folders,
+    drafts,
+    later,
+  };
 
   render();
   return {
@@ -528,28 +526,17 @@ export function createMailView(options: MailViewOptions): MailView {
     openDraft: (id) => void drafts.openDraftById(id).catch(onError),
     hasFolder: folders.has,
     goTo: (role) => folders.goTo(role, onError),
+    showList: (list) => folders.goToList(list, onError),
+    ...later.methods,
     show(id) {
       state.visible = true;
       root.hidden = false;
       render();
       layout.title.focus();
       if (id !== undefined) open(id);
-      return loadOnShow({
-        state,
-        layout,
-        loadStatus,
-        loadList,
-        sync,
-        folders,
-        drafts,
-        onError,
-      });
+      return loadOnShow({ ...loads, onError });
     },
     hide: () => hideView({ root, layout, state, answers }),
-    async catchUp() {
-      if (!state.visible) return;
-      await Promise.all([loadStatus(), loadList(), drafts.loadDrafts()]);
-      await folders.loadFolders();
-    },
+    catchUp: () => catchUp(loads),
   };
 }

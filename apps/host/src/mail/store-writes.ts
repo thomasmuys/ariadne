@@ -1,7 +1,7 @@
 import type { MailFolder, MailSummary } from '@ariadne/contracts';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm';
 import type { WorkspaceDb } from '../db/index.ts';
-import { mailMessages } from '../db/mail-schema.ts';
+import { mailMessages, mailScheduled } from '../db/mail-schema.ts';
 
 /** A message's list row before it is stored. */
 export type NewMessage = Pick<
@@ -120,4 +120,64 @@ export function updateSeen(
       .where(and(here, eq(mailMessages.uid, row.uid)))
       .run();
   }
+}
+
+/** A snooze kept by the snoozed message's Message-ID. */
+interface KeptSnooze {
+  messageId: string;
+  snoozedUntil: string | null;
+  wokeAt: string | null;
+}
+
+/** The inbox's snoozes and wake times, by Message-ID, before its rows go. */
+export function snoozesOf(tx: Tx): KeptSnooze[] {
+  return tx
+    .select({
+      messageId: mailMessages.messageId,
+      snoozedUntil: mailMessages.snoozedUntil,
+      wokeAt: mailMessages.wokeAt,
+    })
+    .from(mailMessages)
+    .where(
+      and(
+        eq(mailMessages.folder, 'inbox'),
+        isNotNull(mailMessages.messageId),
+        ne(mailMessages.messageId, ''),
+      ),
+    )
+    .all()
+    .flatMap(({ messageId, ...kept }) =>
+      messageId && (kept.snoozedUntil !== null || kept.wokeAt !== null)
+        ? [{ messageId, ...kept }]
+        : [],
+    );
+}
+
+/** Puts kept snoozes back on the inbox's rows with the same Message-ID. */
+export function restoreSnoozes(tx: Tx, kept: readonly KeptSnooze[]): void {
+  for (const { messageId, ...snooze } of kept)
+    tx.update(mailMessages)
+      .set(snooze)
+      .where(
+        and(
+          eq(mailMessages.folder, 'inbox'),
+          eq(mailMessages.messageId, messageId),
+        ),
+      )
+      .run();
+}
+
+/** Why scheduled mail stopped when its account went. */
+const ACCOUNT_GONE =
+  'The mail account was disconnected. Edit or Cancel it, or Send now from the account connected now.';
+
+/**
+ * Holds every scheduled mail that has not gone out as the account goes,
+ * so none leaves from another account by itself.
+ */
+export function holdScheduled(tx: Tx): void {
+  tx.update(mailScheduled)
+    .set({ state: 'failed', error: ACCOUNT_GONE, nextTry: null })
+    .where(ne(mailScheduled.state, 'sending'))
+    .run();
 }

@@ -152,6 +152,9 @@ function setUp(
         return Promise.resolve(PAGE);
       case 'mail.attachToPage':
         return attach();
+      case 'mail.snoozed':
+      case 'mail.scheduled':
+        return Promise.resolve([]);
       default:
         return Promise.reject(new Error(method));
     }

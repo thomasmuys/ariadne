@@ -60,6 +60,20 @@ export const MAIL_WATCHERS: Record<string, MailWatcher | undefined> = {
         ? { ref, summary: 'Marked unread', undo: { kind: 'mail-unread', ids } }
         : undefined;
   },
+  snooze_mail: ({ mail }, args) => {
+    const id = idOf(args);
+    if (!mail || id === undefined) return () => undefined;
+    const ref = conversationRef(mail, id);
+    const before = mail.snoozedUntil(id) ?? null;
+    return (worked) =>
+      worked && ref
+        ? {
+            ref,
+            summary: 'Snoozed',
+            undo: { kind: 'mail-snoozed', id, before },
+          }
+        : undefined;
+  },
   draft_mail_reply: ({ mail }, args) => {
     const id = idOf(args);
     if (!mail || id === undefined) return () => undefined;

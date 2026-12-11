@@ -323,6 +323,7 @@ On a [row page's properties](/use/databases#properties):
 | Delete | Delete the conversation (moves it to Trash) |
 | V      | Move the conversation to another folder     |
 | U      | Mark the conversation unread                |
+| H      | Snooze the conversation until later         |
 | ↑ ↓    | In the folder list: next or previous folder |
 
 ## Settings

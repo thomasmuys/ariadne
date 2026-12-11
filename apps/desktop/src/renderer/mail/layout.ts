@@ -1,4 +1,4 @@
-import type { MailDraft, MailFolder, MailLogin } from '@ariadne/contracts';
+import type { MailDraft, MailLogin } from '@ariadne/contracts';
 import { armOnce } from '../armed-button.ts';
 import { button, el } from '../dom.ts';
 import { createEmptyState, type EmptyState } from '../empty-state.ts';
@@ -10,16 +10,26 @@ import {
 } from './compose-box.ts';
 import { createConnectForm, type ConnectForm } from './connect-form.ts';
 import { createDraftList, type DraftList } from './draft-list.ts';
-import { createFolderList, type FolderList } from './folder-list.ts';
+import {
+  createFolderList,
+  type FolderList,
+  type MailList,
+} from './folder-list.ts';
 import { createInboxList, type InboxList } from './inbox-list.ts';
 import { createUndoBar, type UndoBar } from './message-moves.ts';
 import { createReader, type Reader, type ReaderActions } from './reader.ts';
+import {
+  createScheduledList,
+  type ScheduledActions,
+  type ScheduledList,
+} from './scheduled-list.ts';
 
 /** What the list says when the inbox holds nothing. */
 export const INBOX_EMPTY = 'Your inbox is empty. New mail shows here.';
 
 /** What the user can do in the Mail view, for its parts to call. */
-export interface MailActions extends ReaderActions, ComposeActions {
+export interface MailActions
+  extends ReaderActions, ComposeActions, ScheduledActions {
   check(): void;
   /** Starts a new mail in place of the open message. */
   compose(): void;
@@ -35,8 +45,8 @@ export interface MailActions extends ReaderActions, ComposeActions {
   /** Shows the connect form again over a failing account, or hides it. */
   reconnect(shown: boolean): void;
   open(id: number): void;
-  /** Shows another folder's mail. */
-  openFolder(folder: MailFolder): void;
+  /** Shows another folder's mail, or Snoozed or Scheduled. */
+  openFolder(folder: MailList): void;
   /** Fetches a page of older messages of the shown folder. */
   moreFolder(): void;
   /** The shown folder holds the user's own mail: rows name whom it went to. */
@@ -60,6 +70,7 @@ export interface MailLayout {
   folders: FolderList;
   list: InboxList;
   drafts: DraftList;
+  scheduled: ScheduledList;
   empty: EmptyState;
   reader: Reader;
   compose: ComposeBox;
@@ -177,7 +188,12 @@ export function createMailLayout(
     open: actions.openDraft,
     away: () => list.focusCurrent(),
   });
-  list.element.prepend(folders.head, drafts.element);
+  const scheduled = createScheduledList({
+    area: root,
+    actions,
+    away: () => folders.focusCurrent(),
+  });
+  list.element.prepend(folders.head, drafts.element, scheduled.element);
   list.element.append(folders.foot, empty.element, undo.element);
   const reader = createReader(actions);
   reader.show({ kind: 'none' });
@@ -218,6 +234,7 @@ export function createMailLayout(
     folders,
     list,
     drafts,
+    scheduled,
     empty,
     reader,
     compose,

@@ -5,6 +5,7 @@ import { MailEvents, MailMethods } from './mail.ts';
 import { MailAttachmentMethods } from './mail-attachments.ts';
 import { MailDraftMethods } from './mail-drafts.ts';
 import { MailFolderMethods } from './mail-folders.ts';
+import { MailLaterEvents, MailLaterMethods } from './mail-later.ts';
 import { BackupEvents, BackupMethods } from './backups.ts';
 import { BrowserEvents, BrowserMethods } from './browser.ts';
 import { BookmarkEvents, BrowserHistoryMethods } from './browser-history.ts';
@@ -96,6 +97,7 @@ export * from './mail-attachments.ts';
 export * from './mail-drafts.ts';
 export * from './mail-folders.ts';
 export * from './mail-folder-key.ts';
+export * from './mail-later.ts';
 export * from './mail-urls.ts';
 export * from './memory.ts';
 export * from './models.ts';
@@ -317,6 +319,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   ...ArtifactEvents,
   ...CalendarEvents,
   ...MailEvents,
+  ...MailLaterEvents,
   ...ConnectionEvents,
   ...IdentityEvents,
   ...ToolInstallEvents,
@@ -379,6 +382,7 @@ export const RpcMethods = {
   ...MailAttachmentMethods,
   ...MailDraftMethods,
   ...MailFolderMethods,
+  ...MailLaterMethods,
   ...DiagnosticMethods,
   ...UsageMethods,
   ...UsageSummaryMethods,

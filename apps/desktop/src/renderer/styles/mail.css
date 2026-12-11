@@ -665,3 +665,62 @@ button.mail-card-head:hover {
   gap: var(--space-1);
   max-width: 28rem;
 }
+
+/* Snooze and Send later (later-menu.ts): a menu of times, or the date and
+   time fields in the menu's place when the user picks their own. */
+.mail-later {
+  display: contents;
+}
+
+.mail-later-menu {
+  min-width: 220px;
+}
+
+.mail-later-at {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.mail-later-at[hidden] {
+  display: none;
+}
+
+.mail-snoozed-until {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+/* The Scheduled list: mail waiting to go, each with its own actions. */
+.mail-scheduled[hidden] {
+  display: none;
+}
+
+.mail-scheduled-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+}
+
+.mail-scheduled-state {
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+
+.mail-scheduled-item[data-state='failed'] .mail-scheduled-state {
+  color: var(--danger);
+}
+
+.mail-scheduled-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.mail-scheduled-actions[hidden] {
+  display: none;
+}

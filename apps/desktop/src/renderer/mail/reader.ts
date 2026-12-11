@@ -19,12 +19,17 @@ import {
 } from './reply-box.ts';
 import { sayInStatus } from './recipient-fields.ts';
 import { subjectLine } from './sender.ts';
+import { snoozeTools, type SnoozeActions } from './snooze-acts.ts';
 
 /** Numbers each conversation's status line, so its id is its own. */
 let statusLines = 0;
 
 export interface ReaderActions
-  extends ReplyActions, MoveActions, Omit<CardActions, 'answer'> {
+  extends
+    ReplyActions,
+    MoveActions,
+    SnoozeActions,
+    Omit<CardActions, 'answer'> {
   /** Opens the conversation again, with the messages that came in. */
   reopen(id: number): void;
   /** The account's address, which the reader names as "me". */
@@ -55,8 +60,8 @@ export interface Reader {
    * fetched yet opens first.
    */
   answer(kind: MailReplyKind, id?: number): void;
-  /** Opens Move to… for the open conversation. */
-  move(): void;
+  /** Opens Move to… or Snooze for the open conversation. */
+  openMenu(menu: 'move' | 'snooze'): void;
 }
 
 /** Folded messages in a row that show as one "N older messages" line. */
@@ -117,8 +122,8 @@ interface Shown {
   pending: { id: number; kind: MailReplyKind; draft: boolean } | undefined;
   /** Where the keyboard goes back to when the form closes. */
   returnTo: HTMLElement | undefined;
-  /** Opens Move to…. */
-  move(): void;
+  /** Opens Move to… or Snooze. */
+  openMenu(menu: 'move' | 'snooze'): void;
 }
 
 /**
@@ -313,7 +318,7 @@ function drawConversation(
     box: undefined,
     pending: undefined,
     returnTo: undefined,
-    move: () => undefined,
+    openMenu: () => undefined,
   };
   const onLoaded = (loaded: MailMessage) => {
     shown.loaded.set(loaded.id, loaded);
@@ -348,12 +353,15 @@ function drawConversation(
     conversation.folder,
     actions,
   );
-  shown.move = moves.open;
+  const snooze = snoozeTools(conversation, actions);
+  shown.openMenu = (menu) => (menu === 'move' ? moves.open() : snooze.open());
   const tools = el(
     'div',
     { className: 'mail-tools' },
+    ...snooze.until,
     draftButton(() => shown, actions),
     ...moves.buttons,
+    ...snooze.elements,
   );
   const area = el(
     'section',
@@ -403,7 +411,7 @@ export function createReader(actions: ReaderActions): Reader {
   return {
     element,
     flush: () => shown?.box?.flush(),
-    move: () => shown?.move(),
+    openMenu: (menu) => shown?.openMenu(menu),
     answer(kind, id) {
       if (!shown) return;
       answerWhenLoaded(

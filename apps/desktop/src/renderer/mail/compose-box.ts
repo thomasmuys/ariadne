@@ -4,12 +4,14 @@ import {
   type MailAddress,
   type MailDraft,
   type MailNew,
+  type MailScheduled,
 } from '@ariadne/contracts';
 import { armOnce } from '../armed-button.ts';
 import { button, el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
 import { isBusy, setBusy } from './busy.ts';
 import { createDraftKeeper, type DraftKeeper } from './draft-keeper.ts';
+import { createLaterMenu, laterWords } from './later-menu.ts';
 import {
   createRecipientFields,
   markInvalid,
@@ -21,6 +23,8 @@ import {
 /** What the compose box asks of the Mail view. */
 export interface ComposeActions {
   sendNew(draft: MailNew): Promise<{ sentAt: string }>;
+  /** Keeps the new mail to go out at `sendAt`, in place of its draft. */
+  scheduleNew(draft: MailNew, sendAt: string): Promise<MailScheduled>;
   /** Keeps what is typed as a draft: a new one without `id`. */
   saveNewDraft(
     draft: Pick<MailDraft, 'to' | 'cc' | 'bcc' | 'subject' | 'text'> & {
@@ -30,8 +34,11 @@ export interface ComposeActions {
   deleteDraft(id: string): Promise<null>;
   /** The addresses To, Cc and Bcc can suggest, newest first. */
   addresses(): readonly MailAddress[];
-  /** The box is done: the mail went to `sentTo`, or was discarded. */
-  composed(sentTo?: string[]): void;
+  /**
+   * The box is done: the mail went to `sentTo`, was scheduled (`said`
+   * says for when), or was discarded.
+   */
+  composed(sentTo?: string[], said?: string): void;
 }
 
 export interface ComposeBox {
@@ -107,6 +114,60 @@ function typed(fields: Pick<Fields, 'recipients' | 'subject' | 'text'>) {
   };
 }
 
+/** The mail as it would go out, or undefined once it said what is wrong. */
+function ready(fields: Fields): MailNew | undefined {
+  const checked = draftOf(fields);
+  if ('draft' in checked) return checked.draft;
+  fields.say(checked.problem);
+  markInvalid(checked.field);
+  checked.field.focus();
+  return undefined;
+}
+
+/**
+ * Sends or schedules what the fields hold, keeping a draft on its way
+ * first so the one that goes takes it along. What was typed stays in the
+ * fields when it fails, to try again.
+ */
+function goOut<T>(
+  fields: Fields,
+  send: HTMLButtonElement,
+  {
+    saying,
+    out,
+    done,
+  }: {
+    saying: string;
+    out(draft: MailNew): Promise<T>;
+    done(draft: MailNew, answer: T): void;
+  },
+): void {
+  if (isBusy(send)) return;
+  const checked = ready(fields);
+  if (!checked) return;
+  setBusy(send, true);
+  lock(fields, true);
+  fields.say(saying);
+  let draft = checked;
+  fields.keeper
+    .settle()
+    .then(() => {
+      const draftId = fields.keeper.id();
+      draft = draftId === undefined ? draft : { ...draft, draftId };
+      return out(draft);
+    })
+    .then((answer) => {
+      lock(fields, false);
+      clear(fields);
+      done(draft, answer);
+    })
+    .catch((error: unknown) => {
+      lock(fields, false);
+      fields.say(errorText(error));
+    })
+    .finally(() => setBusy(send, false));
+}
+
 /** Sends on a second press, with what the fields hold then. */
 function sendButton(
   fields: Fields,
@@ -116,41 +177,39 @@ function sendButton(
   armOnce(send, {
     armedText: 'Send now?',
     armedLabel: 'Send now, press again to send this mail',
-    onConfirm: () => {
-      if (isBusy(send)) return;
-      const checked = draftOf(fields);
-      if ('problem' in checked) {
-        fields.say(checked.problem);
-        markInvalid(checked.field);
-        checked.field.focus();
-        return;
-      }
-      setBusy(send, true);
-      lock(fields, true);
-      fields.say('Sending…');
-      // A draft on its way is kept first, so the one sent goes with it.
-      let draft = checked.draft;
-      fields.keeper
-        .settle()
-        .then(() => {
-          const draftId = fields.keeper.id();
-          draft = draftId === undefined ? draft : { ...draft, draftId };
-          return actions.sendNew(draft);
-        })
-        .then(() => {
-          lock(fields, false);
-          clear(fields);
-          actions.composed([...draft.to, ...draft.cc, ...draft.bcc]);
-        })
-        // What was typed stays in the fields, to send again.
-        .catch((error: unknown) => {
-          lock(fields, false);
-          fields.say(errorText(error));
-        })
-        .finally(() => setBusy(send, false));
-    },
+    onConfirm: () =>
+      goOut(fields, send, {
+        saying: 'Sending…',
+        out: (draft) => actions.sendNew(draft),
+        done: (draft) =>
+          actions.composed([...draft.to, ...draft.cc, ...draft.bcc]),
+      }),
   });
   return send;
+}
+
+/** Send later: a menu of times; the mail goes into Scheduled. */
+function sendLaterMenu(
+  fields: Fields,
+  actions: ComposeActions,
+  send: HTMLButtonElement,
+): HTMLElement {
+  return createLaterMenu({
+    text: 'Send later',
+    name: 'Send later',
+    title: 'Pick when it goes out; it waits under Scheduled until then',
+    within: () => send.closest('.mail-pane'),
+    choose: (at) =>
+      goOut(fields, send, {
+        saying: 'Scheduling…',
+        out: (draft) => actions.scheduleNew(draft, at.toISOString()),
+        done: (_draft, scheduled) =>
+          actions.composed(
+            undefined,
+            `Scheduled for ${laterWords(new Date(scheduled.sendAt))}. It waits under Scheduled until then.`,
+          ),
+      }),
+  }).element;
 }
 
 function discardButton(
@@ -226,6 +285,7 @@ export function createComposeBox(actions: ComposeActions): ComposeBox {
       onError: (error) => fields.say(`Not kept: ${errorText(error)}`),
     }),
   };
+  const send = sendButton(fields, actions);
   const element = el(
     'section',
     { className: 'mail-pane mail-compose' },
@@ -237,7 +297,8 @@ export function createComposeBox(actions: ComposeActions): ComposeBox {
       'div',
       { className: 'mail-reply-actions' },
       discardButton(fields, actions),
-      sendButton(fields, actions),
+      sendLaterMenu(fields, actions, send),
+      send,
     ),
     status,
   );

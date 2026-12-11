@@ -30,11 +30,17 @@ export function inboxLoads({
   async function loadList(): Promise<void> {
     const asked = answers.list.ask();
     const { folder } = state;
-    const next = await api.call(
-      'mail.list',
-      folder === 'inbox' ? undefined : { folder },
-    );
+    const next =
+      folder === 'scheduled'
+        ? []
+        : folder === 'snoozed'
+          ? await api.call('mail.snoozed')
+          : await api.call(
+              'mail.list',
+              folder === 'inbox' ? undefined : { folder },
+            );
     if (asked.stale() || state.folder !== folder) return;
+    if (folder === 'snoozed') state.snoozed = next;
     const listed = next.filter((m) => !state.leaving.has(m.id));
     state.messages = state.marks.apply(listed, asked.order);
     if (!next.some((message) => message.id === state.openId)) {

@@ -1,10 +1,11 @@
 import { refreshMailLinks, type Editor } from '@ariadne/editor';
+import type { Command } from '../commands/registry.ts';
 import type { MainViews, MainViewSpec } from '../main-view.ts';
 import { lastAiChoice, projectAi } from '../project-ai.ts';
 import { $, type Shell } from '../shell.ts';
 import { createMailLinks, type MailLinks } from './mail-links.ts';
-import { FOLDER_COMMANDS } from './folder-list.ts';
-import { createMailView } from './mail-view.ts';
+import { FOLDER_COMMANDS, LATER_LISTS } from './folder-list.ts';
+import { createMailView, type MailView } from './mail-view.ts';
 import { createUnreadBadge } from './unread-badge.ts';
 
 const MAIL_VIEW: MainViewSpec = {
@@ -44,6 +45,43 @@ export interface MailSwitchOptions {
   >;
   /** The editors whose mail chips follow the inbox. */
   editors(): (Editor | undefined)[];
+}
+
+/** Go to each folder and list, and Unsnooze. */
+function goToCommands(
+  view: MailView,
+  show: () => void,
+  connected: () => boolean,
+): Command[] {
+  return [
+    ...FOLDER_COMMANDS.map(([role, name]) => ({
+      id: `mail.folder.${role}`,
+      title: `Go to ${name}`,
+      keywords: ['mail', 'folder', 'open', name.toLowerCase()],
+      enabled: () => connected() && view.hasFolder(role),
+      run: () => {
+        show();
+        view.goTo(role);
+      },
+    })),
+    {
+      id: 'mail.unsnooze',
+      title: 'Unsnooze conversation',
+      keywords: ['mail', 'message', 'snooze', 'inbox', 'back'],
+      enabled: () => view.canAct() && view.isSnoozed(),
+      run: () => view.unsnooze(),
+    },
+    ...LATER_LISTS.map(({ key, name }) => ({
+      id: `mail.list.${key}`,
+      title: `Go to ${name}`,
+      keywords: ['mail', 'folder', 'open', 'later', name.toLowerCase()],
+      enabled: connected,
+      run: () => {
+        show();
+        view.showList(key);
+      },
+    })),
+  ];
 }
 
 /**
@@ -94,6 +132,11 @@ export function createMailSwitch({
         ],
         ['unread', 'Mark conversation unread', ['mail', 'message', 'new']],
         [
+          'snooze',
+          'Snooze conversation…',
+          ['mail', 'message', 'later', 'remind', 'hide', 'defer'],
+        ],
+        [
           'move',
           'Move conversation to folder…',
           ['mail', 'message', 'folder', 'file', 'label'],
@@ -123,16 +166,11 @@ export function createMailSwitch({
       enabled: () => view.canAct(),
       run: () => view.answer(kind),
     })),
-    ...FOLDER_COMMANDS.map(([role, name]) => ({
-      id: `mail.folder.${role}`,
-      title: `Go to ${name}`,
-      keywords: ['mail', 'folder', 'open', name.toLowerCase()],
-      enabled: () => shell.connected && view.hasFolder(role),
-      run: () => {
-        mailSwitch.show();
-        view.goTo(role);
-      },
-    })),
+    ...goToCommands(
+      view,
+      () => mailSwitch.show(),
+      () => shell.connected,
+    ),
     {
       id: 'mail.new',
       title: 'New mail',
@@ -144,6 +182,12 @@ export function createMailSwitch({
       },
     },
   );
+  // A click on a scheduled mail's notification shows where it stands.
+  shell.api.onOpenMailList((list) => {
+    mailSwitch.show();
+    if (list === 'scheduled') view.showList('scheduled');
+    else view.goTo('inbox');
+  });
   const links = createMailLinks({
     api: shell.api,
     open: (id) => mailSwitch.show(id),

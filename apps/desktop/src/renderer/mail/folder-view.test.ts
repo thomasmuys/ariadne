@@ -90,6 +90,9 @@ function setUp() {
           moved: 1,
           left: 0,
         });
+      case 'mail.snoozed':
+      case 'mail.scheduled':
+        return Promise.resolve([]);
       default:
         return Promise.reject(new Error(method));
     }

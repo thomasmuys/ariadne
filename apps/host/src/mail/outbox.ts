@@ -43,7 +43,7 @@ function recipientsOf({ to, cc, bcc }: Pick<MailNew, 'to' | 'cc' | 'bcc'>) {
 }
 
 /** One line: a header can't hold a line break. */
-const oneLineSubject = (subject: string) =>
+export const oneLineSubject = (subject: string) =>
   subject.replace(/[\r\n]+/g, ' ').trim();
 
 /**
@@ -98,28 +98,40 @@ export class MailOutbox {
   /**
    * Sends the reply or forward through the account's SMTP server, to the
    * addresses given and nobody else. A forward carries the message's files.
+   * `keepDraft` false sends without keeping the text as the message's
+   * draft first, and leaves a draft written since alone, for scheduled
+   * mail, which keeps its own copy. `sent` hears the moment the SMTP
+   * server took it, before anything after that can fail.
    */
-  async send(asked: MailReplySend): Promise<MailReply> {
+  async send(
+    asked: MailReplySend,
+    { keepDraft = true, sent }: { keepDraft?: boolean; sent?: () => void } = {},
+  ): Promise<MailReply> {
     const { id } = asked;
     if (this.#sending.has(id))
       throw new RpcError('bad_request', 'That reply is already being sent.');
     this.#sending.add(id);
     try {
-      return await this.#sendNow(asked);
+      return await this.#sendNow(asked, keepDraft, sent);
     } finally {
       this.#sending.delete(id);
     }
   }
 
-  async #sendNow({ id, kind, text, ...fields }: MailReplySend) {
+  async #sendNow(
+    { id, kind, text, ...fields }: MailReplySend,
+    keepDraft: boolean,
+    sent: (() => void) | undefined,
+  ) {
     const account = this.#mail.sender();
     // Keep what the user wrote even if sending fails.
-    this.#store.setDraft(id, text, {
-      kind,
-      to: fields.to.join(', '),
-      cc: fields.cc.join(', '),
-      bcc: fields.bcc.join(', '),
-    });
+    if (keepDraft)
+      this.#store.setDraft(id, text, {
+        kind,
+        to: fields.to.join(', '),
+        cc: fields.cc.join(', '),
+        bcc: fields.bcc.join(', '),
+      });
     const opened = await this.#mail.open(id);
     const { row, body, thread } = opened;
     const forward = kind === 'forward';
@@ -144,9 +156,10 @@ export class MailOutbox {
             ],
       },
     });
+    sent?.();
     const at = new Date().toISOString();
-    if (forward) this.#store.markForwarded(id, at);
-    else this.#store.markReplied(id, at);
+    if (forward) this.#store.markForwarded(id, at, keepDraft);
+    else this.#store.markReplied(id, at, keepDraft);
     this.#mail.notify();
     return this.current(id);
   }
@@ -154,12 +167,17 @@ export class MailOutbox {
   /**
    * Sends a new mail to the given addresses and nobody else, through the
    * account's SMTP server, and drops the draft it was written in.
+   * `scheduled` mail is sent beside the new mail box's, never refused as
+   * busy: its schedule makes sure it goes once.
    */
-  async sendNew({ subject, text, draftId, ...fields }: MailNew) {
+  async sendNew(
+    { subject, text, draftId, ...fields }: MailNew,
+    { scheduled = false }: { scheduled?: boolean } = {},
+  ) {
     const account = this.#mail.sender();
-    if (this.#sendingNew)
+    if (this.#sendingNew && !scheduled)
       throw new RpcError('bad_request', 'That mail is already being sent.');
-    this.#sendingNew = true;
+    if (!scheduled) this.#sendingNew = true;
     try {
       await this.#send({
         ...account,
@@ -174,7 +192,7 @@ export class MailOutbox {
         },
       });
     } finally {
-      this.#sendingNew = false;
+      if (!scheduled) this.#sendingNew = false;
     }
     if (draftId !== undefined) this.#drafts?.delete(draftId);
     return { sentAt: new Date().toISOString() };

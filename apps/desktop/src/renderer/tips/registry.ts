@@ -102,6 +102,14 @@ export const TIPS: readonly Tip[] = [
     where: ['mail'],
   },
   {
+    id: 'mail-snooze-key',
+    when: { action: 'mail-snooze-button-used', count: 2 },
+    learnedBy: 'mail-snooze-key-used',
+    text: 'In Mail, press H to snooze a conversation until later.',
+    guide: { page: 'use/mail', anchor: 'snooze-a-conversation' },
+    where: ['mail'],
+  },
+  {
     id: 'mail-reply-keys',
     when: { action: 'mail-reply-button-used', count: 3 },
     learnedBy: 'mail-reply-key-used',
