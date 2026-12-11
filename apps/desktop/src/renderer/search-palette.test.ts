@@ -236,7 +236,7 @@ describe('search palette', () => {
     );
   });
 
-  it('shows pages without waiting for files, and still lists them when file search fails', async () => {
+  it('shows pages without waiting for files', async () => {
     const t = setUp();
     t.call.mockImplementation(async (method: string) => {
       if (method === 'projectFiles.searchText') return new Promise(() => {});

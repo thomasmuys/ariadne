@@ -116,7 +116,12 @@ export function withMeaningHits(
       ...(hit.kind === 'task' ? { key: hit.key } : {}),
       related: true,
     }));
-  return [...hits, ...related].slice(0, Math.max(MAX_HITS, hits.length));
+  // Lines inside files don't count, so they never push related rows out.
+  const files = hits.filter((hit) => hit.kind === 'file').length;
+  return [...hits, ...related].slice(
+    0,
+    Math.max(MAX_HITS + files, hits.length),
+  );
 }
 
 /**
@@ -436,10 +441,11 @@ export function createPalette(options: PaletteOptions): {
     options.files?.(query)?.then(
       (files) => {
         if (mine !== sequence || root.hidden || files.length === 0) return;
+        const shown = hits.length;
         const placed = withFileHits(hits, files);
         hits = placed.hits;
         // Keep the same row active when it moved down.
-        if (active >= placed.at) active += files.length;
+        if (active < shown && active >= placed.at) active += files.length;
         render();
       },
       // The other results are already shown; file lines are a bonus.

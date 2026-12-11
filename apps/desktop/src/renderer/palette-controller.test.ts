@@ -336,3 +336,39 @@ describe('palette with lines inside files', () => {
     expect(titles()).toEqual(['bread', 'new.cs:1In files']);
   });
 });
+
+describe('palette with only lines inside files', () => {
+  it('makes the first file line active when nothing else was found', async () => {
+    document.body.innerHTML = `
+      <div id="palette" hidden><div><input id="q" /><ul id="list"></ul></div></div>`;
+    const opened: string[] = [];
+    const file = (id: string): PaletteHit => ({
+      kind: 'file',
+      id,
+      title: id,
+      snippet: '',
+      path: id,
+      tag: 'In files',
+    });
+    const palette = createPalette({
+      root: document.querySelector<HTMLElement>('#palette')!,
+      input: document.querySelector<HTMLInputElement>('#q')!,
+      list: document.querySelector<HTMLUListElement>('#list')!,
+      search: async () => [],
+      files: async () => [file('a.cs:1'), file('b.cs:2')],
+      recent: () => [],
+      pageIcon: () => '',
+      open: (found) => opened.push(found.id),
+      onError: () => undefined,
+    });
+    const input = document.querySelector<HTMLInputElement>('#q')!;
+    palette.show();
+    input.value = 'SpawnWave';
+    input.dispatchEvent(new Event('input'));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(input.getAttribute('aria-activedescendant')).toBe('palette-hit-0');
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(opened).toEqual(['a.cs:1']);
+  });
+});

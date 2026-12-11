@@ -123,6 +123,7 @@ kbd {
 #palette-results li[data-kind='file'] .hit-snippet {
   font-family: var(--font-mono);
   white-space: pre;
+  tab-size: 4;
 }
 
 .hit-key {

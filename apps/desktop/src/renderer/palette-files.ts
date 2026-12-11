@@ -8,7 +8,7 @@ import {
 } from '@ariadne/contracts';
 import type { PaletteHit } from './palette.ts';
 import { commandQuery } from './palette.ts';
-import { lineParts } from './project-files/file-browser.ts';
+import { lineParts } from './project-files/line-parts.ts';
 
 type TextAnswer = RpcResult<'projectFiles.searchText'>;
 
@@ -30,9 +30,11 @@ export const FILE_TAG = 'In files';
  */
 export function fileHit(hit: TextHit): PaletteHit {
   const snippet = lineParts(hit)
-    .map((part) =>
-      part.match ? `${MATCH_START}${part.text}${MATCH_END}` : part.text,
-    )
+    .map(({ text, match }) => {
+      // The file's own marker characters must not read as matches.
+      const plain = text.replaceAll(MATCH_START, '').replaceAll(MATCH_END, '');
+      return match ? `${MATCH_START}${plain}${MATCH_END}` : plain;
+    })
     .join('');
   return {
     kind: 'file',
@@ -71,7 +73,7 @@ export function wantsFiles(query: string): boolean {
  * typing never piles searches up in the host. A call the host never
  * answers still ends: the bridge times every call out.
  */
-export function createFileSearch(
+export function queueFileSearch(
   search: (asked: FileQuery) => Promise<TextAnswer>,
 ): (asked: FileQuery) => Promise<PaletteHit[]> {
   let busy = false;
@@ -81,7 +83,13 @@ export function createFileSearch(
 
   const send = (asked: FileQuery): Promise<PaletteHit[]> => {
     busy = true;
-    const call = search(asked);
+    let call: Promise<TextAnswer>;
+    try {
+      call = search(asked);
+    } catch (error) {
+      // Even a throw must end the call, or no search would go out again.
+      call = Promise.reject(error as Error);
+    }
     const next = () => {
       busy = false;
       const queued = waiting;

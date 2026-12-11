@@ -11,6 +11,7 @@ import {
   recentPages,
   MAX_HITS,
   snippetParts,
+  withFileHits,
   withMeaningHits,
   withTaskHits,
 } from './palette.ts';
@@ -191,5 +192,39 @@ describe('commands in the palette', () => {
     const many = Array.from({ length: 6 }, (_, i) => command(`New thing ${i}`));
     const hits = withCommandHits('new', many, [], false);
     expect(hits).toHaveLength(MAX_COMMAND_HITS);
+  });
+});
+
+describe('file lines and related matches', () => {
+  const word = (id: string): PaletteHit =>
+    pageHit({ id, title: id, snippet: '' });
+  const file = (id: string): PaletteHit => ({
+    kind: 'file',
+    id,
+    title: id,
+    snippet: '',
+  });
+  const related = {
+    kind: 'page' as const,
+    id: 'r',
+    title: 'r',
+    snippet: '',
+    score: 1,
+  };
+
+  it('lists the same rows whichever arrives first, even with many word matches', () => {
+    const words = Array.from({ length: 18 }, (_, i) => word(`w${i}`));
+    const files = [file('a'), file('b'), file('c')];
+    const filesFirst = withMeaningHits(withFileHits(words, files).hits, [
+      related,
+    ]);
+    const relatedFirst = withFileHits(
+      withMeaningHits(words, [related]),
+      files,
+    ).hits;
+    expect(filesFirst.map((hit) => hit.id)).toEqual(
+      relatedFirst.map((hit) => hit.id),
+    );
+    expect(filesFirst.at(-1)?.id).toBe('r');
   });
 });

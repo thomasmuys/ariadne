@@ -1,5 +1,5 @@
 import { didAction } from './tips/actions.ts';
-import { createFileSearch, wantsFiles } from './palette-files.ts';
+import { queueFileSearch, wantsFiles } from './palette-files.ts';
 import { withLocalTitle } from './page-sidebar.ts';
 import {
   commandHits,
@@ -31,7 +31,7 @@ export function createSearchPalette(
 ): ReturnType<typeof createPalette> {
   const { api, commands } = shell;
   const mac = isMac();
-  const searchFiles = createFileSearch(({ projectId, query }) =>
+  const searchFiles = queueFileSearch(({ projectId, query }) =>
     api.call('projectFiles.searchText', { projectId, query }),
   );
   const palette = createPalette({

@@ -1,7 +1,7 @@
 import type { RpcResult, TextHit } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import {
-  createFileSearch,
+  queueFileSearch,
   fileHit,
   fileHits,
   MAX_FILE_HITS,
@@ -44,6 +44,17 @@ describe('fileHit', () => {
       { text: 'Wave();', match: false },
     ]);
   });
+
+  it('never takes marker characters in the file for matches', () => {
+    const hit = fileHit({
+      ...line('/work/a.bin', 1, 'wave\u0002x\u0003'),
+      marks: [{ start: 0, end: 4 }],
+    });
+    expect(snippetParts(hit.snippet)).toEqual([
+      { text: 'wave', match: true },
+      { text: 'x', match: false },
+    ]);
+  });
 });
 
 describe('fileHits', () => {
@@ -70,11 +81,11 @@ describe('wantsFiles', () => {
   });
 });
 
-describe('createFileSearch', () => {
+describe('queueFileSearch', () => {
   it('keeps one call on its way and sends only the newest waiting query', async () => {
     const asked: string[] = [];
     const releases: ((value: TextAnswer) => void)[] = [];
-    const search = createFileSearch(({ query }) => {
+    const search = queueFileSearch(({ query }) => {
       asked.push(query);
       return new Promise<TextAnswer>((resolve) => releases.push(resolve));
     });
@@ -93,7 +104,7 @@ describe('createFileSearch', () => {
   it('sends the waiting query when the one before it fails', async () => {
     let fail: (error: Error) => void = () => undefined;
     const asked: string[] = [];
-    const search = createFileSearch(({ query }) => {
+    const search = queueFileSearch(({ query }) => {
       asked.push(query);
       if (query === 'bad') return new Promise((_, reject) => (fail = reject));
       return Promise.resolve(answer([]));

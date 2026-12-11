@@ -7,7 +7,8 @@ import {
   SEARCH_PAUSE_MS,
   type FileSearchOptions,
 } from './search.ts';
-import { hitsByFile, lineParts, readingNote } from './text-hits.ts';
+import { lineParts } from '../line-parts.ts';
+import { hitsByFile, readingNote } from './text-hits.ts';
 
 const P1 = '00000000-0000-4000-a000-000000000001';
 const NONE_LEFT_OUT = { tooLarge: 0, binary: 0, notText: 0 };
