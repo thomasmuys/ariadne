@@ -127,6 +127,13 @@ button.palette-suggestion:hover {
   text-overflow: ellipsis;
 }
 
+/* Titles are bold already: matched words get the highlight, as in Settings search. */
+.hit-title mark {
+  border-radius: 2px;
+  background: var(--highlight);
+  color: inherit;
+}
+
 .hit-snippet mark {
   background: transparent;
   color: var(--accent);

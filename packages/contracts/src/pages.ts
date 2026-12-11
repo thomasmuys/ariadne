@@ -62,6 +62,11 @@ export const PageSearchHit = z.object({
    * between MATCH_START and MATCH_END; it is plain text, never HTML.
    */
   snippet: z.string(),
+  /**
+   * The title with its matched words between MATCH_START and MATCH_END;
+   * left out when no word of the title matched.
+   */
+  titleMatch: z.string().optional(),
 });
 export type PageSearchHit = z.infer<typeof PageSearchHit>;
 
@@ -275,8 +280,10 @@ export const PageMethods = {
     result: z.object({ watching: z.number().int() }),
   },
   /**
-   * Pages whose title or text contain every word of `query`, best first;
-   * with no words, the most recently changed. `projectId` keeps to one
+   * Pages whose title or text contain every word of `query` (as a word or
+   * its start), best first, then, to fill `limit`, pages with the words
+   * inside other words or with one typo; with no words, the most recently
+   * changed. `projectId` keeps to one
    * project's pages, and `after` and `before` to when they last changed.
    */
   'pages.search': {

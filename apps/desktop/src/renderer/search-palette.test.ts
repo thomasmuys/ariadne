@@ -171,6 +171,34 @@ describe('search palette', () => {
     expect(t.showView).toHaveBeenCalledWith('browser');
   });
 
+  it('marks the words that matched in titles of pages and tasks', async () => {
+    const t = setUp();
+    t.answers['pages.search'] = [
+      {
+        id: 'p1',
+        title: 'Planning',
+        titleMatch: '\u0002Planning\u0003',
+        snippet: '',
+      },
+    ];
+    t.answers['tasks.search'] = [
+      {
+        id: 't1',
+        key: 'T-1',
+        title: 'Hang the lantern',
+        status: 'todo',
+        titleMatch: 'Hang the \u0002lantern\u0003',
+      },
+    ];
+    await t.type('lan');
+    expect(t.rows()).toEqual(['T-1Hang the lantern', 'Planning']);
+    const marks = [...document.querySelectorAll('.hit-title mark')];
+    expect(marks.map((mark) => mark.textContent)).toEqual([
+      'lantern',
+      'Planning',
+    ]);
+  });
+
   it('finds mail, marked Mail, after pages and opens it in Mail', async () => {
     const t = setUp();
     t.answers['mail.search'] = [

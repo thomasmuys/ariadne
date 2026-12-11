@@ -1,8 +1,9 @@
+import { MATCH_END, MATCH_START } from '@ariadne/contracts';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { typicalMs } from '../../../../test-fixtures/timing.ts';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
@@ -39,10 +40,34 @@ describe('TaskSearch', () => {
     store.add('Write tests');
     expect(keys('writ')).toEqual(['T-4', 'T-1', 'T-3']);
     expect(keys('WRITE intro')).toEqual(['T-1', 'T-3']);
-    expect(keys('rite')).toEqual([]);
     expect(search.search('intro', { limit: 1 })).toEqual([
-      { id: intro.id, key: 'T-1', title: 'Write the intro', status: 'todo' },
+      {
+        id: intro.id,
+        key: 'T-1',
+        title: 'Write the intro',
+        status: 'todo',
+        titleMatch: `Write the ${MATCH_START}intro${MATCH_END}`,
+      },
     ]);
+  });
+
+  it('finds words inside other words and with one typo, after exact ones', () => {
+    store.add('Write the intro');
+    store.add('Rite of passage');
+    const lantern = store.add('Hang the lantern');
+    expect(keys('rite')).toEqual(['T-2', 'T-1']);
+    expect(keys('rite', 1)).toEqual(['T-2']);
+    expect(search.search('lanturn', { limit: 5 })).toEqual([
+      {
+        id: lantern.id,
+        key: 'T-3',
+        title: 'Hang the lantern',
+        status: 'todo',
+        titleMatch: `Hang the ${MATCH_START}lantern${MATCH_END}`,
+      },
+    ]);
+    // A typed key is never read as a word with a typo.
+    expect(keys('T-9')).toEqual([]);
   });
 
   it('lists the task with a typed key once, before title matches', () => {
@@ -201,7 +226,7 @@ describe('TaskSearch', () => {
     expect(inGame('T-2')).toEqual([]);
   });
 
-  it('finds a task among 10,000 within 100 ms', () => {
+  it('finds a task among 10,000 within 100 ms', async () => {
     const sqlite = database.db.$client;
     const insert = sqlite.prepare(
       `INSERT INTO tasks (id, number, title, status, position, created_at, updated_at)
@@ -220,10 +245,28 @@ describe('TaskSearch', () => {
         "UPDATE task_search SET body = 'Notes on the spool, the shuttle and the loom ' || rowid",
       )
       .run();
+    // The index's words are read in the background at this size.
+    search.search('shuttel', { limit: 5 });
+    await vi.waitFor(
+      () => {
+        expect(search.search('shuttel', { limit: 5 })).not.toEqual([]);
+      },
+      { timeout: 10_000, interval: 50 },
+    );
     // The slowest query's typical time: one slow call on a busy machine
     // moves a median little, a slower search moves every call.
     const slowest = Math.max(
-      ...['weav', 'thread', 'T-9999', 's', 'spinning 42', 'spoo'].map((query) =>
+      ...[
+        'weav',
+        'thread',
+        'T-9999',
+        's',
+        'spinning 42',
+        'spoo',
+        // Inside words and with a typo, with no exact hit.
+        'eaving',
+        'shuttel',
+      ].map((query) =>
         typicalMs(() => {
           expect(search.search(query, { limit: 5 }).length).toBeGreaterThan(0);
         }),

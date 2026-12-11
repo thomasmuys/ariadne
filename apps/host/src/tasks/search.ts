@@ -1,7 +1,14 @@
-import type { TaskSearchHit, TaskStatus } from '@ariadne/contracts';
+import {
+  MATCH_END,
+  MATCH_START,
+  type TaskSearchHit,
+  type TaskStatus,
+} from '@ariadne/contracts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { matchQuery, stateText } from '../search.ts';
 import { scopeTerms, type SearchScope } from '../search-scope.ts';
+import { rankedAfter, widerQuery } from '../search-terms/near-words.ts';
+import { TermList } from '../search-terms/term-list.ts';
 
 /** Where a task search looks: a project, a span, and how many to return. */
 export type TaskSearchScope = SearchScope;
@@ -11,13 +18,22 @@ interface HitRow {
   number: number;
   title: string;
   status: TaskStatus;
+  /** The title with its matches marked, for hits found by words. */
+  marked?: string;
 }
 
-const toHit = ({ id, number, title, status }: HitRow): TaskSearchHit => ({
+const toHit = ({
+  id,
+  number,
+  title,
+  status,
+  marked,
+}: HitRow): TaskSearchHit => ({
   id,
   key: `T-${number}`,
   title,
   status,
+  ...(marked?.includes(MATCH_START) ? { titleMatch: marked } : {}),
 });
 
 /**
@@ -52,30 +68,32 @@ const pauseBriefly = () =>
  */
 export class TaskSearch {
   #db: WorkspaceDb;
+  #terms: TermList;
 
   constructor(db: WorkspaceDb) {
     this.#db = db;
+    this.#terms = new TermList(db, 'task_search');
   }
 
   /**
    * Up to `limit` tasks: the one whose key `input` is (`T-3`, `t3`), then
    * those with every typed word starting a word of their title or
    * description, open ones before done ones, title matches before matches
-   * in the description alone, most recently changed (then made) first.
-   * All kept to `scope`'s project and span; with no words, the most
-   * recently changed tasks in scope, open ones first. Writes first: it
+   * in the description alone, most recently changed (then made) first;
+   * then, when those are fewer than `limit`, tasks with the words inside
+   * other words or with one typo (`nearTerms`), in the same order. All
+   * kept to `scope`'s project and span; with no words, the most recently
+   * changed tasks in scope, open ones first. Writes first: it
    * reads the descriptions changed last into the index.
    */
   search(input: string, scope: SearchScope): TaskSearchHit[] {
     const { limit } = scope;
     const sqlite = this.#db.$client;
-    const inScope = (table: string) =>
-      scopeTerms(scope, {
-        project: `${table}project_id`,
-        changed: `${table}updated_at`,
-      });
+    const terms = scopeTerms(scope, {
+      project: 'project_id',
+      changed: 'updated_at',
+    });
     if (!input.trim()) {
-      const terms = inScope('');
       const recent = sqlite
         .prepare(
           `SELECT id, number, title, status FROM tasks WHERE 1 = 1 ${terms.sql}
@@ -90,34 +108,61 @@ export class TaskSearch {
       ? (sqlite
           .prepare(
             `SELECT id, number, title, status FROM tasks
-             WHERE number = ? ${inScope('').sql}`,
+             WHERE number = ? ${terms.sql}`,
           )
-          .get(Number(keyed[1]), ...inScope('').args) as HitRow | undefined)
+          .get(Number(keyed[1]), ...terms.args) as HitRow | undefined)
       : undefined;
     // A typed key finds tasks that mention it (`Fix T-3`), not any task
     // with words starting with `t` and `3`.
     const query = keyed ? `"t ${Number(keyed[1])}"` : matchQuery(input);
     const rest = byKey ? limit - 1 : limit;
-    // `bm25` with only the title weighed is 0 when no title word matched.
-    const byWords =
-      query && rest > 0
-        ? (sqlite
-            .prepare(
-              `SELECT t.id, t.number, t.title, t.status
-               FROM task_search s JOIN tasks t ON t.number = s.rowid
-               WHERE task_search MATCH ? AND t.id IS NOT ? ${inScope('t.').sql}
-               ORDER BY t.status = 'done', bm25(task_search, 0, 1, 0) = 0,
-                 t.updated_at DESC, t.number DESC
-               LIMIT ?`,
-            )
-            .all(
-              query,
-              byKey?.id ?? null,
-              ...inScope('t.').args,
-              rest,
-            ) as HitRow[])
-        : [];
+    const matching = (words: string, most: number) =>
+      this.#matching(words, byKey?.id ?? null, scope, most);
+    const exact = query && rest > 0 ? matching(query, rest) : [];
+    const wider =
+      keyed || exact.length >= rest
+        ? undefined
+        : widerQuery(input, this.#terms.current());
+    // The wider query finds the exact hits too, wherever they rank.
+    const byWords = wider
+      ? rankedAfter(exact, matching(wider, rest + exact.length), rest)
+      : exact;
     return [...(byKey ? [byKey] : []), ...byWords].map(toHit);
+  }
+
+  /**
+   * Up to `limit` tasks but `skip` matching the FTS5 `query`, open ones
+   * first, title matches before the rest, most recently changed first.
+   */
+  #matching(
+    query: string,
+    skip: string | null,
+    scope: SearchScope,
+    limit: number,
+  ): HitRow[] {
+    const inScope = scopeTerms(scope, {
+      project: 't.project_id',
+      changed: 't.updated_at',
+    });
+    // `bm25` with only the title weighed is 0 when no title word matched.
+    return this.#db.$client
+      .prepare(
+        `SELECT t.id, t.number, t.title, t.status,
+           highlight(task_search, 1, ?, ?) AS marked
+         FROM task_search s JOIN tasks t ON t.number = s.rowid
+         WHERE task_search MATCH ? AND t.id IS NOT ? ${inScope.sql}
+         ORDER BY t.status = 'done', bm25(task_search, 0, 1, 0) = 0,
+           t.updated_at DESC, t.number DESC
+         LIMIT ?`,
+      )
+      .all(
+        MATCH_START,
+        MATCH_END,
+        query,
+        skip,
+        ...inScope.args,
+        limit,
+      ) as HitRow[];
   }
 
   /**
