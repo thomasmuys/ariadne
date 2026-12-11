@@ -5,6 +5,7 @@ import type {
   Task,
 } from '@ariadne/contracts';
 import { createAgenda } from '../agenda/agenda-section.ts';
+import type { EventApi } from '../calendars/event-details.ts';
 import { dayTasks, localDay } from '../daily-note.ts';
 import { button, el, keepingFocus } from '../dom.ts';
 import type { MainAreaView, MainViewSpec } from '../main-view.ts';
@@ -63,7 +64,7 @@ function lastVisit(storage: Pick<Storage, 'getItem'>, now: Date): string {
 
 export interface HomeOptions {
   root: HTMLElement;
-  api: SetupGuideOptions['api'];
+  api: SetupGuideOptions['api'] & EventApi;
   /** Every task as last loaded, and whether they have loaded once. */
   tasks(): readonly Task[];
   /** Whether a Recent item is left out: a page of an archived project. */
@@ -218,7 +219,7 @@ export function createHomeView(options: HomeOptions): HomeView {
     homeSection('Agent runs', runLinks.element, allRuns),
     recentArea,
   );
-  root.replaceChildren(...parts, body);
+  root.replaceChildren(...parts, body, agenda.dialog);
   const guard = holdWhilePressed(body, render);
 
   function render(): void {

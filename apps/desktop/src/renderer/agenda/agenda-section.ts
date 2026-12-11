@@ -1,8 +1,15 @@
+import { sourceEventDetails } from '../calendars/calendar-layer.ts';
 import {
   createCalendarSource,
   type CalendarApi,
 } from '../calendars/calendar-source.ts';
 import { describeEvent } from '../calendars/day-events.ts';
+import {
+  eventButton,
+  joinCall,
+  type EventApi,
+} from '../calendars/event-details.ts';
+import { callName } from '../calendars/event-facts.ts';
 import { localDay } from '../daily-note.ts';
 import { button, el, keepingFocus } from '../dom.ts';
 import { createEmptyState } from '../empty-state.ts';
@@ -14,7 +21,7 @@ import { latestAnswer } from '../latest-answer.ts';
 const TICK_MS = 30_000;
 
 export interface AgendaOptions {
-  api: CalendarApi;
+  api: CalendarApi & EventApi;
   /** The section's class, which gives it the look of where it sits. */
   className: string;
   openPage(id: string): void;
@@ -30,6 +37,11 @@ export interface AgendaOptions {
 export interface Agenda {
   /** The section: a heading and today's events. */
   readonly element: HTMLElement;
+  /**
+   * An event's details, a dialog for the view to place outside the section,
+   * whose styles would reach into it.
+   */
+  readonly dialog: HTMLElement;
   /** Loads today's events and follows them, and the clock, until `hide`. */
   show(): void;
   /** Hides the section, stops following, and drops notes on their way. */
@@ -49,8 +61,9 @@ function rowText(row: AgendaRow): string {
 
 /**
  * Today's events from the user's calendars, in time order, with the one
- * under way (or the next) marked. Each event has a Meeting note
- * button that makes its note, or opens the one it has.
+ * under way (or the next) marked and a Join button when it has a call.
+ * Each event opens its details, and has a Meeting note button that makes
+ * its note, or opens the one it has.
  */
 export function createAgenda(options: AgendaOptions): Agenda {
   const { api, onError, now = () => new Date() } = options;
@@ -77,9 +90,17 @@ export function createAgenda(options: AgendaOptions): Agenda {
 
   const source = createCalendarSource({ api, onError, changed: draw });
   const guard = holdWhilePressed(element, draw);
+  const details = sourceEventDetails(source, {
+    api,
+    openPage: (id) => options.openPage(id),
+    onError,
+    area: body,
+  });
 
   function draw(): void {
-    if (!visible || guard.held()) return;
+    if (!visible) return;
+    details.render();
+    if (guard.held()) return;
     const { calendars, events, failed } = source;
     const ready = source.ready || failed;
     // A new day's events are on their way: keep the rows (and focus) until
@@ -88,23 +109,10 @@ export function createAgenda(options: AgendaOptions): Agenda {
     const rows = ready
       ? agendaRows(events, calendars, { day, now: now() })
       : [];
-    const key = JSON.stringify([
-      ready,
-      failed,
-      calendars.length,
-      rows.map((r) => [
-        r.event.calendarId,
-        r.event.id,
-        r.event.title,
-        r.event.location,
-        r.calendar.color,
-        r.when,
-        r.mark,
-        r.past,
-        r.event.notePageId,
-        making.has(noteKey(r)),
-      ]),
-    ]);
+    const key = drawKey(
+      { ready, failed, calendars: calendars.length, rows },
+      making,
+    );
     if (key === drawn) return;
     drawn = ready ? key : LOADING;
     const none = ready && calendars.length === 0;
@@ -118,6 +126,7 @@ export function createAgenda(options: AgendaOptions): Agenda {
       addCalendar: options.addCalendar,
       busy: (row) => making.has(noteKey(row)),
       openNote: (row) => void openNote(row),
+      join: (row) => joinCall(api, row.event, onError),
     });
     keepingFocus(body, () => body.replaceChildren(...parts));
   }
@@ -155,6 +164,7 @@ export function createAgenda(options: AgendaOptions): Agenda {
 
   return {
     element,
+    dialog: details.element,
     show() {
       if (visible) return;
       visible = true;
@@ -169,11 +179,42 @@ export function createAgenda(options: AgendaOptions): Agenda {
       if (!visible) return;
       visible = false;
       visits.drop();
+      details.close();
       element.hidden = true;
       clearInterval(timer);
       source.pause();
     },
   };
+}
+
+/** What the agenda shows, to skip redraws that change nothing. */
+function drawKey(
+  shown: {
+    ready: boolean;
+    failed: boolean;
+    calendars: number;
+    rows: AgendaRow[];
+  },
+  making: ReadonlySet<string>,
+): string {
+  return JSON.stringify([
+    shown.ready,
+    shown.failed,
+    shown.calendars,
+    shown.rows.map((r) => [
+      r.event.calendarId,
+      r.event.id,
+      r.event.title,
+      r.event.location,
+      r.event.callUrl,
+      r.calendar.color,
+      r.when,
+      r.mark,
+      r.past,
+      r.event.notePageId,
+      making.has(noteKey(r)),
+    ]),
+  ]);
 }
 
 const noteKey = (row: AgendaRow) => `${row.event.calendarId}/${row.event.id}`;
@@ -190,6 +231,7 @@ interface ContentState {
   addCalendar: (() => void) | undefined;
   busy(row: AgendaRow): boolean;
   openNote(row: AgendaRow): void;
+  join(row: AgendaRow): void;
 }
 
 /** The agenda's body: loading, an empty state, or the list of events. */
@@ -238,9 +280,7 @@ function agendaItem(row: AgendaRow, state: ContentState): HTMLLIElement {
   const text = rowText(row);
   const optional = (className: string, textContent: string | undefined) =>
     textContent ? [el('span', { className, textContent })] : [];
-  const parts = el(
-    'span',
-    { className: 'agenda-event' },
+  const parts = [
     el('span', { className: 'agenda-when', textContent: row.when }),
     el('span', {
       className: 'agenda-title',
@@ -251,21 +291,41 @@ function agendaItem(row: AgendaRow, state: ContentState): HTMLLIElement {
       'agenda-mark',
       row.mark && (row.mark === 'now' ? 'Now' : 'Next'),
     ),
-  );
+  ];
   // Screen readers hear the whole event once, with its calendar.
-  parts.setAttribute('aria-hidden', 'true');
+  for (const part of parts) part.setAttribute('aria-hidden', 'true');
   const li = el(
     'li',
     { className: 'agenda-item', title: text },
     el('span', { className: 'agenda-dot' }),
-    parts,
-    el('span', { className: 'visually-hidden', textContent: text }),
+    eventButton(
+      row.event,
+      'agenda-event',
+      ...parts,
+      el('span', { className: 'visually-hidden', textContent: text }),
+    ),
   );
   li.dataset.color = row.calendar.color;
   if (row.past) li.dataset.past = '';
   if (row.mark) li.dataset.mark = row.mark;
+  if (row.mark && row.event.callUrl) li.append(joinButton(row, state));
   li.append(noteButton(row, state));
   return li;
+}
+
+/** Join: opens the call of the meeting under way or next. */
+function joinButton(row: AgendaRow, state: ContentState): HTMLButtonElement {
+  const service = row.event.callUrl ? callName(row.event.callUrl) : 'video';
+  const join = button('Join', () => state.join(row), {
+    className: 'small agenda-join',
+    title: `Open the ${service} call`,
+  });
+  join.dataset.focusKey = `join:${noteKey(row)}`;
+  join.setAttribute(
+    'aria-label',
+    `Join the ${service} call for ${row.event.title || 'Busy'}`,
+  );
+  return join;
 }
 
 /** Meeting note: makes the event's note, or opens the one it has. */

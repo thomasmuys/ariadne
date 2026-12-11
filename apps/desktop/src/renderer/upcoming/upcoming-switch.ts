@@ -24,6 +24,7 @@ export const upcomingView: MainViewPlugin = {
       project: () => shell.selectedProject,
       projects: () => shell.projects,
       openTask: (id) => shell.showTasks(id),
+      openPage: (id) => shell.leaveForPage(id),
       takeTasks: (changed) => shell.takeTasks(changed),
       loadTasks: () => shell.loadTasks(),
       // Settings' own command, so this view needs only the shell.

@@ -62,6 +62,8 @@ export function calendarFeature(
       // off UTC, and it places the events on its own days.
       'calendars.events': ({ from, to }) =>
         store.events(shiftDay(from, -1), shiftDay(to, 2)),
+      'calendars.event': ({ calendarId, eventId }) =>
+        store.details(calendarId, eventId) ?? null,
       'calendars.meetingNote': ({ calendarId, eventId, timeZone }) => {
         const opened = notes.open(calendarId, eventId, timeZone);
         // Windows showing the event offer the note it now has.

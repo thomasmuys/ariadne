@@ -1,0 +1,146 @@
+/*
+ * An event's details (calendars/event-details.ts), and the buttons that
+ * open them on the Calendar view, the task calendar, Upcoming and the
+ * agenda. The button fills its event's box, which keeps the event's look.
+ */
+button.event-open {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  text-align: start;
+  white-space: inherit;
+  text-overflow: inherit;
+  cursor: pointer;
+}
+
+/* The whole event takes the press, its padding too. */
+:is(.calendar-event, .time-all-day-event) {
+  position: relative;
+}
+
+/* Each view sets how its events lay out (calendars.css, calendar-view.css). */
+:where(.calendar-event, .time-event, .time-all-day-event) > .event-open {
+  width: 100%;
+}
+
+.time-all-day-event > .event-open {
+  display: block;
+}
+
+:is(.calendar-event, .time-event, .time-all-day-event) > .event-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+/* The event's box shows the focus, not the text inside it. */
+:is(.calendar-event, .time-event, .time-all-day-event)
+  > button.event-open:focus-visible {
+  outline: none;
+}
+
+:is(.calendar-event, .time-event, .time-all-day-event):has(
+  > .event-open:focus-visible
+) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+:is(.calendar-event, .time-all-day-event):hover {
+  filter: brightness(0.97);
+}
+
+/* The dialog. */
+.event-details {
+  width: min(520px, 100%);
+  max-height: calc(100vh - 2 * var(--space-5));
+  overflow-y: auto;
+}
+
+.event-details .dialog-title {
+  overflow-wrap: anywhere;
+}
+
+/* The title takes focus only to hold it for the keys: no ring. */
+.event-details .dialog-title:focus {
+  outline: none;
+}
+
+.event-details [hidden] {
+  display: none;
+}
+
+.event-details-calendar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: calc(-1 * var(--space-2)) 0 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.event-details-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-full);
+  background: var(--color-fg);
+}
+
+.event-details-gone {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
+.event-details-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+}
+
+.event-details-facts dt {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.event-details-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.event-details-attendees button {
+  margin-left: var(--space-1);
+}
+
+.event-details-description h3 {
+  margin: 0 0 var(--space-1);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.event-details a {
+  color: var(--accent);
+}
+
+.event-details-text {
+  max-height: 40vh;
+  margin: 0;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.event-details-description .hint {
+  margin: 0;
+}

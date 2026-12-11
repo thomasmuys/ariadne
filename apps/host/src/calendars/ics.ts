@@ -1,4 +1,6 @@
+import { findCallLink, MAX_CALL_URL } from '@ariadne/contracts';
 import ICAL from 'ical.js';
+import { descriptionText } from './event-text.ts';
 
 /** An event occurrence as the store keeps it (see `CalendarEvent`). */
 export interface ParsedEvent {
@@ -10,6 +12,12 @@ export interface ParsedEvent {
   allDay: boolean;
   start: string;
   end: string;
+  /** Plain text, links as addresses (`descriptionText`). */
+  description: string;
+  /** Who organises it, by name or else address; empty when not said. */
+  organizer: string;
+  /** Its Teams, Meet, Zoom or Webex link, or null. */
+  callUrl: string | null;
 }
 
 export interface ParsedCalendar {
@@ -224,6 +232,7 @@ class Expander {
       allDay,
       start,
       end,
+      ...detailsOf(item.component),
     });
   }
 
@@ -288,6 +297,47 @@ function attendeesOf(component: ICAL.Component): string[] {
     if (name) names.add(name);
   }
   return [...names];
+}
+
+/** A property's raw text, or empty when it has none. */
+function rawOf(component: ICAL.Component, name: string): string {
+  const value = component.getFirstPropertyValue(name);
+  return typeof value === 'string' ? value : '';
+}
+
+/** Where the feed puts a meeting's call link of its own, first wins. */
+const CALL_FIELDS = [
+  'x-google-conference',
+  'x-microsoft-skypeteamsmeetingurl',
+  'x-microsoft-onlinemeetingexternallink',
+  'location',
+  'url',
+];
+
+/**
+ * What an event's details show beyond its title and time: its description
+ * (the HTML copy when the plain one is empty), organiser and call link.
+ */
+function detailsOf(
+  component: ICAL.Component,
+): Pick<ParsedEvent, 'description' | 'organizer' | 'callUrl'> {
+  const plain = rawOf(component, 'description');
+  const html = rawOf(component, 'x-alt-desc');
+  const organizer = component.getFirstProperty('organizer');
+  const address = textOf(organizer?.getFirstValue(), MAX_ATTENDEE).replace(
+    /^mailto:/i,
+    '',
+  );
+  const callUrl = findCallLink([
+    ...CALL_FIELDS.map((name) => rawOf(component, name)),
+    plain,
+    html,
+  ]);
+  return {
+    description: descriptionText(plain, html),
+    organizer: textOf(organizer?.getParameter('cn'), MAX_ATTENDEE) || address,
+    callUrl: callUrl && callUrl.length <= MAX_CALL_URL ? callUrl : null,
+  };
 }
 
 /** `date` moved by `days`, as a day in UTC. */

@@ -120,7 +120,10 @@ button.upcoming-open:hover .upcoming-task-title {
   margin: 2px 0;
   padding: var(--space-1) var(--space-2);
   font-size: var(--text-base);
-  -webkit-line-clamp: unset;
+}
+
+.upcoming-event > .event-open {
+  display: block;
 }
 
 .upcoming-event .calendar-event-time {

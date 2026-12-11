@@ -1,6 +1,7 @@
 import type { DailyNote, Task } from '@ariadne/contracts';
 import { createAgenda } from './agenda/agenda-section.ts';
 import type { CalendarApi } from './calendars/calendar-source.ts';
+import type { EventApi } from './calendars/event-details.ts';
 import { dayTasks, neighbours } from './daily-note.ts';
 import { el } from './dom.ts';
 import { createEmptyState } from './empty-state.ts';
@@ -10,7 +11,7 @@ import { icon, type IconName } from './icons.ts';
 export interface DailyPanelOptions {
   root: HTMLElement;
   /** For today's events. */
-  api: CalendarApi;
+  api: CalendarApi & EventApi;
   openTask(id: string): void;
   /** Opens a page: an event's meeting note. */
   openPage(id: string): void;
@@ -61,7 +62,13 @@ export function createDailyPanel(options: DailyPanelOptions): DailyPanel {
     openPage: (id) => options.openPage(id),
     onError: options.onError,
   });
-  root.replaceChildren(nav, agenda.element, options.today.element, lists);
+  root.replaceChildren(
+    nav,
+    agenda.element,
+    options.today.element,
+    lists,
+    agenda.dialog,
+  );
 
   let targets: ReturnType<typeof neighbours> = {
     previous: undefined,

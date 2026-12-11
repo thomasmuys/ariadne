@@ -1,3 +1,4 @@
+import { addJoinCommand } from '../calendars/join-next.ts';
 import type { MainViews, MainViewSpec } from '../main-view.ts';
 import type { Shell } from '../shell.ts';
 import { CALENDAR_RANGE_LABELS, CALENDAR_RANGES } from './calendar-range.ts';
@@ -33,6 +34,7 @@ export interface CalendarSwitchOptions {
     | 'taskList'
     | 'selectedProject'
     | 'showTasks'
+    | 'leaveForPage'
     | 'loadTasks'
     | 'takeTasks'
     | 'showNotice'
@@ -41,8 +43,9 @@ export interface CalendarSwitchOptions {
 }
 
 /**
- * The Calendar view in the main window: its sidebar row after Tasks, and
- * commands that open it on today or on a day, week or month.
+ * The Calendar view in the main window: its sidebar row after Tasks,
+ * commands that open it on today or on a day, week or month, and one that
+ * joins the meeting under way or next.
  */
 export function createCalendarSwitch({
   views,
@@ -55,6 +58,7 @@ export function createCalendarSwitch({
       tasks: () => shell.taskList,
       project: () => shell.selectedProject,
       openTask: (id) => shell.showTasks(id),
+      openPage: (id) => shell.leaveForPage(id),
       takeTask: (task) => shell.takeTasks([task]),
       loadTasks: () => shell.loadTasks(),
       showNotice: shell.showNotice,
@@ -81,5 +85,12 @@ export function createCalendarSwitch({
       run: () => open((view) => view.showRange(range)),
     })),
   );
+  addJoinCommand({
+    api: shell.api,
+    commands: shell.commands,
+    connected: () => shell.connected,
+    showNotice: shell.showNotice,
+    onError: (error) => shell.showError(error),
+  });
   return calendar.view;
 }

@@ -5,7 +5,7 @@
 Ariadne opens on **Home**; the house at the top of the project rail brings you back, and pressing it while Home shows keeps you there. It shows today's date and:
 
 - a capture box: type and press Enter to add a **Task**, or switch to **Note** to add the text to the end of your Inbox page. A task's words can set its [due date, reminder, project and priority](/use/tasks#dates-projects-and-priority-as-you-type);
-- **Agenda**: today's events from your [calendars](/use/calendars), in time order. The event under way is marked **Now**; when none is, the next one is marked **Next**. Without a calendar, **Add a calendar** opens Settings where you add one;
+- **Agenda**: today's events from your [calendars](/use/calendars), in time order. The event under way is marked **Now**; when none is, the next one is marked **Next**, and either has **Join** when it has a Teams, Meet, Zoom or Webex call. Click an event to [see its details](/use/calendars#open-an-event). Without a calendar, **Add a calendar** opens Settings where you add one;
 - **Today**: the tasks you chose to do today, in your order (see [Today](#today));
 - **Overdue** and **Due today**: tasks with those due dates, which open when clicked;
 - **Mail**, once a [mail account](/use/mail) is connected: how many messages are unread and the newest three. Click one to read it in Mail, or press **Open Mail**;
@@ -46,7 +46,7 @@ To use your own layout, choose **New page ▾ › Daily note**, change it, press
 
 ## Meeting notes
 
-Press **Meeting note** next to an event in the Agenda, on Home or on today's note. Ariadne makes a page named after the event and its day, under **Meetings** in your pages, with the event's date, time and attendees filled in, and opens it. Pressing **Meeting note** again on the same event opens the same page. If you delete the page, the next press makes a new one.
+Press **Meeting note** next to an event in the Agenda, on Home or on today's note, or in an [event's details](/use/calendars#open-an-event). Ariadne makes a page named after the event and its day, under **Meetings** in your pages, with the event's date, time and attendees filled in, and opens it. Pressing **Meeting note** again on the same event opens the same page. If you delete the page, the next press makes a new one.
 
 To use your own layout, choose **New page ▾ › Meeting notes**, change it, press **Template** and keep the title "Meeting notes". Lines that start with **Date:** and **Attendees:** get the event's details; if your template has none, they go at the top.
 

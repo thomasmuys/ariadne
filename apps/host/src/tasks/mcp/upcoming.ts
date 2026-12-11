@@ -47,7 +47,10 @@ const weekday = (day: string) =>
     timeZone: 'UTC',
   });
 
-/** An event as a line on `day`: `  - 09:30–10:00 Standup (Work)`. */
+/**
+ * An event as a line on `day`: `  - 09:30–10:00 Standup (Work)`, with its
+ * call link when it has one.
+ */
 function eventLine(
   event: CalendarEvent,
   day: string,
@@ -63,7 +66,8 @@ function eventLine(
           ? `from ${timeOf(event.start)}`
           : `until ${timeOf(event.end)}`;
   const where = event.location ? `, ${event.location}` : '';
-  return `- ${when} ${event.title || 'Busy'}${where} (${calendar})`;
+  const call = event.callUrl ? `, call: ${event.callUrl}` : '';
+  return `- ${when} ${event.title || 'Busy'}${where} (${calendar})${call}`;
 }
 
 /** Each day's events from the shown calendars, in time order. */

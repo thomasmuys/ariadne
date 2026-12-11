@@ -23,7 +23,11 @@ Press **Previous** and **Next** to turn the calendar by a day, a week or a month
 | T       | Today                               |
 | D, W, M | Day, week or month                  |
 
-From anywhere, press **Ctrl+K** and type **calendar**: **Show today in the calendar**, **Show the calendar by day**, **by week** or **by month**.
+From anywhere, press **Ctrl+K** and type **calendar**: **Show today in the calendar**, **Show the calendar by day**, **by week** or **by month**, or **Join the meeting under way or next**.
+
+## Open a meeting
+
+Click a meeting, or Tab to it and press Enter, to see its time, place, organiser, attendees and description, with **Join** for its call and **Meeting note**. See [Open an event](/use/calendars#open-an-event).
 
 ## Tasks on the calendar
 

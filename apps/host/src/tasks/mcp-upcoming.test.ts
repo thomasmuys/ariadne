@@ -40,6 +40,7 @@ const event = (
   allDay: !start.includes('T'),
   start,
   end,
+  callUrl: null,
   notePageId: null,
 });
 
@@ -179,6 +180,18 @@ describe('list_upcoming', () => {
     );
     expect(text).toContain(
       'Wednesday 2026-12-16:\nEvents:\n- until 10:00 Hackathon (Work)',
+    );
+  });
+
+  it("gives an event's call link, for the assistant to offer", async () => {
+    events = [
+      {
+        ...event('Sync', at(14, 9), at(14, 10)),
+        callUrl: 'https://meet.google.com/abc-defg-hij',
+      },
+    ];
+    expect(await upcoming()).toContain(
+      '- 09:00–10:00 Sync (Work), call: https://meet.google.com/abc-defg-hij',
     );
   });
 

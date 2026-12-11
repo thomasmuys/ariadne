@@ -54,6 +54,11 @@ export const calendarEvents = sqliteTable(
     allDay: integer('all_day', { mode: 'boolean' }).notNull(),
     start: text('start').notNull(),
     end: text('end').notNull(),
+    /** Plain text, read only when the event's details open. */
+    description: text('description').notNull().default(''),
+    organizer: text('organizer').notNull().default(''),
+    /** Its Teams, Meet, Zoom or Webex link, which Join opens. */
+    callUrl: text('call_url'),
   },
   (table) => [
     primaryKey({ columns: [table.calendarId, table.id] }),

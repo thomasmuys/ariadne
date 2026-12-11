@@ -33,7 +33,7 @@ export function drawRow(row: UpcomingRow, scope: RowScope): HTMLLIElement {
       case 'head':
         return headItem(row);
       case 'event':
-        return eventRow(row.shown);
+        return eventRow(row.shown, row.key);
       case 'task':
         return taskItem(row, scope);
       case 'empty':
@@ -65,8 +65,14 @@ function headItem(row: HeadRow): HTMLLIElement {
   return item;
 }
 
-function eventRow(shown: Parameters<typeof eventItem>[0]): HTMLLIElement {
+/** An event; its button's focus key is the row's, which arrows and redraws find. */
+function eventRow(
+  shown: Parameters<typeof eventItem>[0],
+  key: string,
+): HTMLLIElement {
   const item = eventItem(shown);
+  const open = item.querySelector<HTMLElement>('.event-open');
+  if (open) open.dataset.focusKey = key;
   item.classList.add('upcoming-event');
   item.title = describeEvent(shown);
   return item;

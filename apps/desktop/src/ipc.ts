@@ -240,6 +240,7 @@ export const RENDERER_METHODS = [
   'calendars.remove',
   'calendars.refresh',
   'calendars.events',
+  'calendars.event',
   'calendars.meetingNote',
   // `mail.connect`, `mail.unlock` and `mail.disconnect` stay in main: it
   // holds the app password (see mail/credentials.ts).

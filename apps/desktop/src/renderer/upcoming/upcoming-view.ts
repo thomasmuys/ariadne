@@ -7,7 +7,12 @@ import {
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { createTaskDues } from '../calendar-view/task-dues.ts';
-import { createCalendarSource } from '../calendars/calendar-source.ts';
+import { sourceEventDetails } from '../calendars/calendar-layer.ts';
+import {
+  createCalendarSource,
+  type CalendarSource,
+} from '../calendars/calendar-source.ts';
+import type { EventApi } from '../calendars/event-details.ts';
 import { eventsByDay } from '../calendars/day-events.ts';
 import { el, keepingFocus } from '../dom.ts';
 import { createEmptyState } from '../empty-state.ts';
@@ -30,7 +35,7 @@ const TICK_MS = 60_000;
 
 export interface UpcomingViewOptions {
   root: HTMLElement;
-  api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
+  api: Pick<AriadneBridge, 'call' | 'onHostEvent'> & EventApi;
   /** Every task outside archived projects, as the window last loaded them. */
   tasks(): readonly Task[];
   /** False until tasks have loaded once, so the view doesn't claim it is empty. */
@@ -39,6 +44,8 @@ export interface UpcomingViewOptions {
   project(): string | undefined;
   projects(): readonly Project[];
   openTask(id: string): void;
+  /** Opens a page: an event's meeting note. */
+  openPage(id: string): void;
   /** Takes tasks this window changed: the host tells only other windows. */
   takeTasks(changed: readonly Task[]): void;
   loadTasks(): Promise<void>;
@@ -74,15 +81,12 @@ export function createUpcomingView(options: UpcomingViewOptions): UpcomingView {
   /** Tasks ticked off under Overdue: they stay until the view is left. */
   const kept = keptForTheDay();
 
-  const frame = createFrame(root, {
-    retry: () => source.retry(),
-    addCalendar: options.addCalendar,
-  });
   const source = createCalendarSource({
     api,
     onError: options.onError,
     changed: () => render(),
   });
+  const frame = createFrame(root, source, options);
   const drag = createTaskDrag(root, () => {
     for (const target of root.querySelectorAll('.drop-target'))
       target.classList.remove('drop-target');
@@ -156,6 +160,7 @@ export function createUpcomingView(options: UpcomingViewOptions): UpcomingView {
     const events = eventsByDay(source.events, source.calendars, days);
     const groups = upcoming(shownTasks(), day, { keep: kept.on(day) });
     const rows = upcomingRows(groups, events, day);
+    frame.details.render();
     const key = drawKey(rows, day, options);
     if (key === drawn) return;
     drawn = key;
@@ -186,6 +191,7 @@ export function createUpcomingView(options: UpcomingViewOptions): UpcomingView {
       root.hidden = true;
       clearInterval(timer);
       drag.endStray();
+      frame.details.close();
       source.pause();
       kept.on('').clear();
     },
@@ -240,7 +246,10 @@ function rowScope({
   };
 }
 
-/** Up and Down move between tasks, drawing the next one if need be. */
+/** The buttons Up and Down move between: tasks and events. */
+const ROW_BUTTONS = '.upcoming-open, .event-open';
+
+/** Up and Down move between tasks and events, drawing the next one if need be. */
 function moveFocusByArrows(
   container: HTMLElement,
   list: VirtualList<UpcomingRow>,
@@ -248,20 +257,18 @@ function moveFocusByArrows(
 ): void {
   container.addEventListener('keydown', (event) => {
     const step = arrowStep(event);
-    const from = (event.target as HTMLElement).closest<HTMLElement>(
-      '.upcoming-open',
-    )?.dataset.focusKey;
+    const from = (event.target as HTMLElement).closest<HTMLElement>(ROW_BUTTONS)
+      ?.dataset.focusKey;
     if (!step || !from) return;
     const shown = rows();
     let index = shown.findIndex((row) => row.key === from) + step;
-    while (shown[index] && shown[index]?.kind !== 'task') index += step;
+    const kind = (at: number) => shown[at]?.kind;
+    while (shown[index] && kind(index) !== 'task' && kind(index) !== 'event')
+      index += step;
     const next = shown[index];
     if (!next) return;
     event.preventDefault();
-    list
-      .reveal(next.key)
-      ?.querySelector<HTMLElement>('.upcoming-open')
-      ?.focus();
+    list.reveal(next.key)?.querySelector<HTMLElement>(ROW_BUTTONS)?.focus();
   });
 }
 
@@ -329,22 +336,26 @@ function rowSignature(row: UpcomingRow): unknown {
   }
 }
 
-/** The parts around the list: the header, states and the move hint. */
+/** The parts around the list: the header, states, the move hint and event details. */
 function createFrame(
   root: HTMLElement,
-  actions: { retry(): void; addCalendar(): void },
+  source: CalendarSource,
+  options: Pick<
+    UpcomingViewOptions,
+    'api' | 'addCalendar' | 'openPage' | 'onError'
+  >,
 ) {
   const head = createViewHead();
   head.title.textContent = 'Upcoming';
   const noCalendars = createEmptyState({
     text: 'Add a calendar to see your meetings here beside your tasks.',
-    action: { label: 'Add a calendar', run: actions.addCalendar },
+    action: { label: 'Add a calendar', run: () => options.addCalendar() },
     compact: true,
     hidden: true,
   });
   const failed = createEmptyState({
     text: 'Your calendars could not be loaded.',
-    action: { label: 'Try again', run: actions.retry },
+    action: { label: 'Try again', run: () => source.retry() },
     compact: true,
     hidden: true,
   });
@@ -374,9 +385,17 @@ function createFrame(
     hint,
     list,
   );
+  const details = sourceEventDetails(source, {
+    api: options.api,
+    openPage: (id) => options.openPage(id),
+    onError: options.onError,
+    area: list,
+    into: root,
+  });
   return {
     title: head.title,
     list,
+    details,
     showCalendars({
       ready,
       failed: down,
