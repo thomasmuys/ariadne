@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { callServiceOf, findCallLink, linksIn } from './calendar-calls.ts';
+import { typicalMs } from '../../../test-fixtures/timing.ts';
 
 describe('callServiceOf', () => {
   it('knows Teams, Meet, Zoom and Webex meeting links', () => {
@@ -68,10 +69,12 @@ describe('findCallLink', () => {
   });
 
   it('stays quick on a huge run of punctuation', () => {
-    const started = performance.now();
-    expect(linksIn(`https://x.y/${'.'.repeat(100_000)}`)).toEqual([
-      'https://x.y/',
-    ]);
-    expect(performance.now() - started).toBeLessThan(500);
+    expect(
+      typicalMs(() => {
+        expect(linksIn(`https://x.y/${'.'.repeat(100_000)}`)).toEqual([
+          'https://x.y/',
+        ]);
+      }),
+    ).toBeLessThan(500);
   });
 });

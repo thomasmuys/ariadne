@@ -1,6 +1,7 @@
 import { MAX_EVENT_DESCRIPTION } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import { descriptionText, htmlToText } from './event-text.ts';
+import { typicalMs } from '../../../../test-fixtures/timing.ts';
 
 describe('descriptionText', () => {
   it('keeps plain text with its lines, and trims empty ones', () => {
@@ -43,11 +44,13 @@ describe('descriptionText', () => {
   });
 
   it('stays quick on hostile input', () => {
-    const started = performance.now();
-    descriptionText(`${' '.repeat(90_000)}x`);
-    descriptionText('<b>'.concat('<'.repeat(90_000)));
-    htmlToText('<a href="'.repeat(20_000));
-    descriptionText(`<p>${'&amp;'.repeat(20_000)}</p>`);
-    expect(performance.now() - started).toBeLessThan(1000);
+    expect(
+      typicalMs(() => {
+        descriptionText(`${' '.repeat(90_000)}x`);
+        descriptionText('<b>'.concat('<'.repeat(90_000)));
+        htmlToText('<a href="'.repeat(20_000));
+        descriptionText(`<p>${'&amp;'.repeat(20_000)}</p>`);
+      }),
+    ).toBeLessThan(1000);
   });
 });

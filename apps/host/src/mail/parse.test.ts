@@ -1,6 +1,7 @@
 import { mailLinkUrl } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import { oneLine, parseBody, parseHeaders, safeHtml } from './parse.ts';
+import { typicalMs } from '../../../../test-fixtures/timing.ts';
 
 const message = (headers: string, body: string) =>
   Buffer.from(`${headers}\r\n\r\n${body}`.replace(/\r?\n/g, '\r\n'));
@@ -116,9 +117,11 @@ describe('safeHtml', () => {
   });
 
   it('stays fast on a long run of unclosed urls in a style', () => {
-    const started = performance.now();
-    safeHtml(`<p style="${'url(   '.repeat(50_000)}">x</p>`);
-    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(
+      typicalMs(() => {
+        safeHtml(`<p style="${'url(   '.repeat(50_000)}">x</p>`);
+      }),
+    ).toBeLessThan(2_000);
   });
 });
 

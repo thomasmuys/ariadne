@@ -16,6 +16,7 @@ import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { fromMarkdown, MarkdownError } from './parse.ts';
 import { toMarkdown } from './write.ts';
+import { typicalMs } from '../../../../test-fixtures/timing.ts';
 
 // As the page editor has it.
 const schema = getSchema([
@@ -171,13 +172,15 @@ describe('fromMarkdown on awkward input', () => {
   });
 
   it('stays fast on input built to backtrack', () => {
-    const started = performance.now();
-    pageFrom('['.repeat(50_000));
-    pageFrom(`#${' '.repeat(50_000)}x`);
-    pageFrom(`${'*'.repeat(20_000)}a${'_'.repeat(20_000)}`);
-    pageFrom(`[a](${'('.repeat(20_000)}`);
-    pageFrom(`a${' '.repeat(150_000)}b\nc`);
-    expect(performance.now() - started).toBeLessThan(2000);
+    expect(
+      typicalMs(() => {
+        pageFrom('['.repeat(50_000));
+        pageFrom(`#${' '.repeat(50_000)}x`);
+        pageFrom(`${'*'.repeat(20_000)}a${'_'.repeat(20_000)}`);
+        pageFrom(`[a](${'('.repeat(20_000)}`);
+        pageFrom(`a${' '.repeat(150_000)}b\nc`);
+      }),
+    ).toBeLessThan(2000);
   });
 
   it('limits deep nesting', () => {
@@ -949,13 +952,15 @@ describe('tables, callouts and toggles', () => {
   });
 
   it('reads an unclosed toggle or a lone pipe line quickly', () => {
-    const started = performance.now();
-    // Too many blocks once nesting stops, which is fine: it fails fast.
-    expect(() =>
-      fromMarkdown(`${'<details>\n'.repeat(3000)}${'| a\n'.repeat(3000)}`),
-    ).toThrow(MarkdownError);
-    fromMarkdown(`${'<details>\n'.repeat(30)}${'| a\n'.repeat(1000)}`);
-    fromMarkdown(`|${'\\|'.repeat(50000)}\n|-|`);
-    expect(performance.now() - started).toBeLessThan(2000);
+    expect(
+      typicalMs(() => {
+        // Too many blocks once nesting stops, which is fine: it fails fast.
+        expect(() =>
+          fromMarkdown(`${'<details>\n'.repeat(3000)}${'| a\n'.repeat(3000)}`),
+        ).toThrow(MarkdownError);
+        fromMarkdown(`${'<details>\n'.repeat(30)}${'| a\n'.repeat(1000)}`);
+        fromMarkdown(`|${'\\|'.repeat(50000)}\n|-|`);
+      }),
+    ).toBeLessThan(2000);
   });
 });

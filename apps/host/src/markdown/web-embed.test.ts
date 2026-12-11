@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { fromMarkdown } from './parse.ts';
 import { toMarkdown } from './write.ts';
+import { typicalMs } from '../../../../test-fixtures/timing.ts';
 
 const schema = getSchema([StarterKit, WebEmbed]);
 const ITCH = 'https://thomas.itch.io/labyrinth';
@@ -102,8 +103,10 @@ describe('web embeds in Markdown', () => {
 
   it('reads a long line quickly', () => {
     const line = `[${'['.repeat(100_000)}](ariadne:web?${'&'.repeat(100_000)})`;
-    const started = performance.now();
-    pageFrom(line);
-    expect(performance.now() - started).toBeLessThan(1000);
+    expect(
+      typicalMs(() => {
+        pageFrom(line);
+      }),
+    ).toBeLessThan(1000);
   });
 });

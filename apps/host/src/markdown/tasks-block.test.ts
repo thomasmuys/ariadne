@@ -10,6 +10,7 @@ import * as Y from 'yjs';
 import { fromMarkdown } from './parse.ts';
 import type { LabelNames } from './tasks-block.ts';
 import { toMarkdown } from './write.ts';
+import { typicalMs } from '../../../../test-fixtures/timing.ts';
 
 const EPIC = '6f1d1f8e-2a4b-4c3d-9e8f-0a1b2c3d4e5f';
 const PROJECT = '0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e';
@@ -212,8 +213,10 @@ describe('tasks blocks in Markdown', () => {
 
   it('reads a long line quickly', () => {
     const line = `[${'['.repeat(100_000)}](ariadne:tasks?${'&'.repeat(100_000)})`;
-    const started = performance.now();
-    pageFrom(line);
-    expect(performance.now() - started).toBeLessThan(1000);
+    expect(
+      typicalMs(() => {
+        pageFrom(line);
+      }),
+    ).toBeLessThan(1000);
   });
 });

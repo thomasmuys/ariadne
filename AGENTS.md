@@ -74,6 +74,7 @@ Reviews found each of these at least three times. Check for them before asking f
 - **Cancel what is closed.** Closing or leaving a view cancels its loads, closes its popovers through the editor's own state and drops late events from requests it made. (PRs #315, #359, #360, #370)
 - **Untrusted input.** Text from pages, pastes, the network or the model is untrusted: no unbounded regex over it, cap sizes and depth, and every loop in a parser must make progress. (PRs #311, #316, #317, #369)
 - **Keep focus somewhere sensible.** When an action removes, replaces or closes the element that has focus (a deleted row, a dismissed suggestion, a closed dialog), move focus to what took its place, the next item or the control that opened it, never to the page body. A busy button says so in its name. (PRs #475, #479, #483, #511, #561, #689, #740; 14 PRs on 2026-12-10)
+- **Speed tests time the median.** An in-suite speed check times code with `typicalMs` (`test-fixtures/timing.ts`), the median of several warm calls, never one call: a busy CI machine failed single timings in unrelated PRs. Lint refuses `expect(performance.now() - started)`. Absolute budgets for the app live in `pnpm check:slow`. (#982)
 - **Sockets and emitters.** Every `ws` socket, test sockets included, and every event emitter whose errors you don't otherwise handle needs an `'error'` listener. (PRs #300, #318, and #374 for issue #371)
 
 ## Factory

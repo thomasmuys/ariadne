@@ -11,6 +11,7 @@ import { PageStore } from '../../pages.ts';
 import { ProjectStore } from '../../projects.ts';
 import { BulkTaskChanges } from '../bulk.ts';
 import { TaskStore } from '../store.ts';
+import { typicalMs } from '../../../../../test-fixtures/timing.ts';
 
 let database: OpenedDatabase;
 let tasks: TaskStore;
@@ -309,10 +310,8 @@ describe('task activity', () => {
         .insert(taskActivity)
         .values(rows.slice(start, start + 200))
         .run();
-    const started = performance.now();
-    const { entries: latest } = tasks.activity.list(task.id);
+    expect(tasks.activity.list(task.id).entries).toHaveLength(50);
     // Loose: CI machines vary. The index keeps it far below this.
-    expect(performance.now() - started).toBeLessThan(250);
-    expect(latest).toHaveLength(50);
+    expect(typicalMs(() => tasks.activity.list(task.id))).toBeLessThan(250);
   });
 });

@@ -3,7 +3,7 @@
 // The why is in docs/engineering.md ("Modules and boundaries").
 
 // Keep in step with TESTS in eslint.config.js.
-const TEST = '\\.test\\.ts$|test-setup\\.ts$|/test-fixtures/';
+const TEST = '\\.test\\.ts$|test-setup\\.ts$|(^|/)test-fixtures/';
 
 /**
  * Main-process files the renderer may import as values. They hold no Node or
