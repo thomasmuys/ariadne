@@ -227,4 +227,13 @@ describe('tips as the user works', () => {
     vi.advanceTimersByTime(100);
     expect(card.showing).toBe(true);
   });
+
+  it('keeps thanking the user across a view change', () => {
+    didAction('page-created');
+    vi.advanceTimersByTime(200);
+    didAction('slash-menu-used');
+    go('tasks');
+    expect(text()).toContain("won't show again");
+    expect(store.read().learned).toEqual(['slash-menu']);
+  });
 });

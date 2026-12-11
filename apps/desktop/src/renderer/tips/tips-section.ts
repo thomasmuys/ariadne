@@ -1,4 +1,4 @@
-import { currentView } from '../diagnostics/slow-window.ts';
+import { currentView } from '../current-view.ts';
 import { button, el } from '../dom.ts';
 import { openHelp } from '../help/help-section.ts';
 import { overlayOpen } from '../modal.ts';
@@ -14,6 +14,12 @@ import {
   type TipStatus,
 } from './coach.ts';
 import { TIPS, tipText, type Tip } from './registry.ts';
+import {
+  cardPlaced,
+  focusAfterCard,
+  placeCard,
+  watchPlace,
+} from './placement.ts';
 import { createTipCard } from './tip-card.ts';
 import { startTipCoach } from './tip-coach.ts';
 import { createTipStore, type TipStore } from './tip-store.ts';
@@ -50,7 +56,7 @@ export const tipsSection: SettingsSection = {
   keywords: ['hints', 'help', 'learn'],
   mount(root) {
     const store = createTipStore();
-    const card = createTipCard();
+    const card = createTipCard({ fallbackFocus: focusAfterCard });
     placeCard(card.element);
     const list = el('ul', { className: 'tips-list' });
     const frequency = frequencyField(store);
@@ -86,10 +92,8 @@ export const tipsSection: SettingsSection = {
       key: keyName,
       learnMore,
       blocked: overlayOpen,
-      view: () => currentView(),
-      placed: () =>
-        card.element.isConnected &&
-        !document.body.classList.contains('sidebar-collapsed'),
+      view: currentView,
+      placed: () => cardPlaced(card.element),
       onPlaceChange: watchPlace,
       onChange: () => {
         if (visible) draw();
@@ -110,29 +114,6 @@ export const tipsSection: SettingsSection = {
     };
   },
 };
-
-/**
- * The card sits at the foot of the sidebar, above notices and the host's
- * status, so it never covers a view's controls, the message box or a
- * scrollbar, at any width (docs/design.md, Tip).
- */
-function placeCard(card: HTMLElement): void {
-  const notice = document.getElementById('notice');
-  if (notice?.parentElement) notice.before(card);
-  else document.getElementById('sidebar')?.append(card);
-}
-
-/**
- * Calls `listener` when the view in the page's place changes or the
- * sidebar is hidden or shown.
- */
-function watchPlace(listener: () => void): () => void {
-  const observer = new MutationObserver(listener);
-  const main = document.querySelector('main');
-  if (main) observer.observe(main, { attributeFilter: ['data-view'] });
-  observer.observe(document.body, { attributeFilter: ['class'] });
-  return () => observer.disconnect();
-}
 
 /** The Show tips picker, saved as soon as it changes. */
 function frequencyField(store: TipStore): {

@@ -1,3 +1,4 @@
+import { currentView } from '../current-view.ts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { latestAnswer } from '../latest-answer.ts';
 
@@ -43,11 +44,6 @@ interface Batch {
   view: string;
   count: number;
   longest: LongFrame;
-}
-
-/** Where the window is: the view in the page's place, or a page. */
-export function currentView(doc: Document = document): string {
-  return doc.querySelector('main')?.dataset.view ?? 'page';
 }
 
 /** A script's file name, without its folder, query or hash. */
