@@ -116,18 +116,19 @@ describe('plans in scope', () => {
   const prices = { claude: 200, 'claude-abcd1234': 100, codex: 20 } as const;
 
   it('adds up every price, a tool’s or one account’s', () => {
-    expect(plansInScope(prices, {})).toEqual({ usd: 320, accounts: 3 });
+    const all = ['claude', 'claude-abcd1234', 'codex'];
+    expect(plansInScope(prices, {})).toEqual({ usd: 320, accounts: all });
     expect(plansInScope(prices, { tool: 'claude' })).toEqual({
       usd: 300,
-      accounts: 2,
+      accounts: ['claude', 'claude-abcd1234'],
     });
     expect(plansInScope(prices, { account: 'codex' })).toEqual({
       usd: 20,
-      accounts: 1,
+      accounts: ['codex'],
     });
     expect(plansInScope(prices, { source: 'ariadne' })).toEqual({
       usd: 320,
-      accounts: 3,
+      accounts: all,
     });
   });
 
@@ -147,6 +148,9 @@ describe('the usage summary’s plans', () => {
     spend('2026-11-30T23:30:00.000Z', 3_000);
     spend('2026-12-10T09:00:00.000Z', 2_000, { tool: 'codex' });
     spend('2026-12-11T09:00:00.000Z', 1_000, { account: 'claude-abcd1234' });
+    // An account without a price, and one nobody recorded: neither counts.
+    spend('2026-12-11T09:10:00.000Z', 70_000, { tool: 'gemini' });
+    spend('2026-12-11T09:20:00.000Z', 80_000, { account: '' });
     now = new Date('2026-12-11T10:20:00Z');
     const summary = (filter = {}) =>
       usage.summary({

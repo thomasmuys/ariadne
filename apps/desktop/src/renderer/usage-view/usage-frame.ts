@@ -39,9 +39,12 @@ export interface UsageFrameOptions {
   chooseRange(range: UsageRange): void;
   chooseTab(tab: ViewTab): void;
   retry(): void;
-  openPrices(): void;
-  /** Opens Settings › Usage at the plans' prices. */
-  openPlans(): void;
+  links: {
+    /** Opens Settings › Usage, where the prices are. */
+    openPrices(): void;
+    /** Opens Settings › Usage at the plans' prices. */
+    openPlans(): void;
+  };
   /** The empty state's button: Open agent runs, or Clear filters. */
   emptyAction(): void;
   /** The filters, on the row under the header. */
@@ -141,7 +144,7 @@ function typeItem(part: TokenPart): HTMLElement {
 
 /** The figures: total, tools, chart, Totals, Tokens by type, breakdown. */
 function createFigures(
-  options: Pick<UsageFrameOptions, 'tab' | 'breakdown' | 'openPlans'>,
+  options: Pick<UsageFrameOptions, 'tab' | 'breakdown' | 'links'>,
 ) {
   const headline = el('p', { className: 'usage-headline' });
   const subline = el('p', { className: 'usage-subline' });
@@ -150,7 +153,7 @@ function createFigures(
     'p',
     { className: 'usage-plans', hidden: true },
     plansText,
-    button('Plan prices', () => options.openPlans(), {
+    button('Plan prices', () => options.links.openPlans(), {
       className: 'quiet small',
       title: 'Open Settings › Usage',
     }),
@@ -232,7 +235,7 @@ export function createUsageFrame(options: UsageFrameOptions): UsageFrame {
   );
   const head = createViewHead(ranges.group, tabs.group);
   head.title.textContent = 'Usage';
-  const prices = button('', () => options.openPrices(), {
+  const prices = button('', () => options.links.openPrices(), {
     className: 'quiet small usage-prices',
     title: 'Open Settings › Usage',
   });

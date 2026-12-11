@@ -52,12 +52,12 @@ A model the list has no price for counts its tokens but no cost: when none had a
 
 ## Plans
 
-Usage can set what your AI work would have cost at API prices beside what your subscriptions cost. In [Settings › Usage › Plan prices](/settings/ai#plan-prices), type what each account's plan costs per month, in dollars. **Plan prices** under the big number, or **Ctrl+K** › **Set what your AI plans cost**, takes you there.
+Usage can set what your AI work would have cost at API prices beside what your subscriptions cost. In [Settings › Usage › Plan prices](/settings/ai#plan-prices), type what each account's plan costs per month, in dollars. **Ctrl+K** › **Set what your AI plans cost** takes you there, and so does **Plan prices** beside the line once a price is set.
 
 On **Cost**, a line under the big number then reads, for example, **$3,032.41 of API use this month on $300.00 of plans, 10.1× what they cost**: the use of this calendar month so far, from the 1st, whatever range is chosen at the top, next to the monthly prices of the plans added up.
 
-- It follows the filters: with **Tool** or **Account** chosen, it counts only that tool's or that account's use and plans; with **Ariadne only**, only the work done in Ariadne. A project has no plan of its own, so the line hides while a **Project** is chosen.
-- An account without a price counts in neither, and with no price at all there is no line.
+- It follows the filters: with **Tool** or **Account** chosen, it counts only that tool's or that account's use and plans; with **Ariadne only**, only the work done in Ariadne, though the plans cover work anywhere. A project has no plan of its own, so the line hides while a **Project** is chosen.
+- An account without a price counts in neither: its use is left out of the month's figure, as is use by an account Ariadne doesn't know. With no price at all there is no line.
 - A price you change shows at once, in every window, and prices are kept after a restart.
 
 ## Limits

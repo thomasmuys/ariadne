@@ -68,7 +68,12 @@ function followUsage(
 ): void {
   let pricesSeen: string | undefined;
   api.onHostEvent((event: HostEvent) => {
-    if (event.event === 'usage.spent' || event.event === 'usage.plansChanged')
+    // A removed connection's plan stops counting too.
+    if (
+      event.event === 'usage.spent' ||
+      event.event === 'usage.plansChanged' ||
+      event.event === 'connections.changed'
+    )
       on.spent();
     else if (event.event === 'usage.limitsChanged') on.limitsChanged();
     else if (event.event === 'usage.pricesChanged') {
@@ -241,7 +246,8 @@ export function createUsageView(options: UsageViewOptions): UsageView {
     reload: () => showRange(prefs.range),
   });
   const frame = createUsageFrame({
-    ...options,
+    root,
+    links: options,
     tab: () => prefs.countIn,
     chooseRange: (next) => showRange(next),
     chooseTab: (next) => showTab(next),

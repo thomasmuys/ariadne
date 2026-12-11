@@ -22,17 +22,22 @@ import type {
 
 /**
  * What the user typed as a monthly price: a number of dollars, with or
- * without `$` and thousands commas; null for none (empty); undefined when
- * it can't be read.
+ * without `$`, with a decimal point or comma (`17,50`) and thousands
+ * grouped by commas (`1,000`); null for none (empty or nothing); undefined
+ * when it can't be read.
  */
 export function readPlanPrice(typed: string): number | null | undefined {
-  const text = typed
-    .trim()
-    .replace(/^\$\s*/, '')
-    .replace(/,/g, '');
+  const text = typed.trim().replace(/^\$\s*/, '');
   if (text === '') return null;
-  if (!/^\d{1,6}(\.\d{0,2})?$|^\.\d{1,2}$/.test(text)) return undefined;
-  const usd = Number(text);
+  // A comma before one or two last digits is a decimal comma.
+  const decimal = /^\d{1,6},\d{1,2}$/.test(text)
+    ? text.replace(',', '.')
+    : text;
+  const plain = /^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(decimal)
+    ? decimal.replace(/,/g, '')
+    : decimal;
+  if (!/^\d{1,6}(\.\d{0,2})?$|^\.\d{1,2}$/.test(plain)) return undefined;
+  const usd = Number(plain);
   if (usd === 0) return null;
   const parsed = PlanPrice.safeParse(usd);
   return parsed.success ? parsed.data : undefined;
@@ -113,8 +118,9 @@ function createRow(
     ),
     say: (text) => (status.textContent = text),
     show(next) {
-      if (document.activeElement !== input)
-        input.value = planPriceText(next[id]);
+      if (document.activeElement === input) return;
+      input.value = planPriceText(next[id]);
+      status.textContent = '';
     },
     rename() {
       label.textContent = accountLabel(id);

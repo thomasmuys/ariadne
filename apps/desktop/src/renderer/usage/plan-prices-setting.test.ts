@@ -19,6 +19,9 @@ describe('a typed plan price', () => {
     expect(readPlanPrice('$ 1,000.5')).toBe(1000.5);
     expect(readPlanPrice('17.50')).toBe(17.5);
     expect(readPlanPrice('.99')).toBe(0.99);
+    expect(readPlanPrice('17,50')).toBe(17.5);
+    expect(readPlanPrice('21,9')).toBe(21.9);
+    expect(readPlanPrice('1,000')).toBe(1000);
   });
 
   it('takes empty and nothing as no plan, and refuses the rest', () => {
@@ -28,6 +31,8 @@ describe('a typed plan price', () => {
     expect(readPlanPrice('-20')).toBeUndefined();
     expect(readPlanPrice('20.505')).toBeUndefined();
     expect(readPlanPrice('99999')).toBeUndefined();
+    expect(readPlanPrice('1,0,0')).toBeUndefined();
+    expect(readPlanPrice('10,00,0')).toBeUndefined();
   });
 
   it('shows whole dollars bare and cents to two places', () => {

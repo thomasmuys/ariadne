@@ -112,17 +112,17 @@ export function pricedAccounts(
 }
 
 /**
- * The prices `filter` picks: one account's, a tool's accounts', or every
- * one. None with a project picked, as a plan isn't per project, nor for
- * work by an account nobody recorded.
+ * The priced accounts `filter` picks, and their prices added up: one
+ * account's, a tool's accounts', or every one. None with a project picked,
+ * as a plan isn't per project, nor for work by an account nobody recorded.
  */
 export function plansInScope(
   prices: PlanPrices,
   filter: UsageFilter,
-): { usd: number; accounts: number } | null {
+): { usd: number; accounts: ConnectionId[] } | null {
   if (filter.project !== undefined || filter.account === null) return null;
   let usd = 0;
-  let accounts = 0;
+  const accounts: ConnectionId[] = [];
   for (const [id, price] of Object.entries(prices) as [
     ConnectionId,
     number,
@@ -131,9 +131,11 @@ export function plansInScope(
     if (filter.tool !== undefined && connectionHarness(id) !== filter.tool)
       continue;
     usd += price;
-    accounts += 1;
+    accounts.push(id);
   }
-  return accounts === 0 ? null : { usd: Math.round(usd * 100) / 100, accounts };
+  return accounts.length === 0
+    ? null
+    : { usd: Math.round(usd * 100) / 100, accounts };
 }
 
 export interface MonthPlansOptions {
@@ -146,8 +148,9 @@ export interface MonthPlansOptions {
 }
 
 /**
- * This calendar month's use that `filter` picks, at API prices, beside
- * the prices of the plans it picks; null when none has a price.
+ * This calendar month's use that `filter` picks by the accounts with a
+ * price, at API prices, beside those prices; null when none has one. Use
+ * by an account without a price counts in neither.
  */
 export function monthPlans({
   db,
@@ -162,15 +165,18 @@ export function monthPlans({
   const start = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
   const end = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString();
   const where = sliceWhere(start, end, filter, outside);
+  const priced = scope.accounts.map(() => '?').join(', ');
   const slices = db.$client
     .prepare(
       `SELECT slice.tool AS tool, slice.model AS model, ${SUM_COLUMNS}
-       FROM usage_slices AS slice WHERE ${where.sql}
+       FROM usage_slices AS slice
+       WHERE ${where.sql} AND slice.account IN (${priced})
        GROUP BY slice.tool, slice.model`,
     )
-    .all(...where.values) as SliceSums[];
+    .all(...where.values, ...scope.accounts) as SliceSums[];
   return {
-    ...scope,
+    usd: scope.usd,
+    accounts: scope.accounts.length,
     monthStart: start,
     cost: priceTotals(prices, addUp(slices).map(modelUsage)),
   };
