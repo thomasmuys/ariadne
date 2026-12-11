@@ -596,6 +596,13 @@
       "when": 1797014054288,
       "tag": "0084_usage_prices",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "6",
+      "when": 1797016989987,
+      "tag": "0085_version_properties",
+      "breakpoints": true
     }
   ]
 }

@@ -15,9 +15,11 @@ import type { ArtifactStore } from '../artifacts/store.ts';
 import type { CommentStore } from '../comments.ts';
 import type { MailAgent } from '../mail/agent.ts';
 import type { ToolHook } from '../mcp-hook.ts';
+import type { Databases } from '../databases/databases.ts';
 import type { PageStore } from '../pages.ts';
 import type { TaskStore } from '../tasks/store.ts';
 import { TaskDiff, taskDiffs, type TrackedFields } from '../tasks/task-undo.ts';
+import { DATABASE_UNDO, DATABASE_WATCHERS } from './database-changes.ts';
 import { MAIL_WATCHERS } from './mail-changes.ts';
 import { field } from './tools.ts';
 
@@ -85,6 +87,7 @@ export const Undo = z.discriminatedUnion('kind', [
     kind: z.literal('mail-draft-created'),
     updatedAt: z.string(),
   }),
+  ...DATABASE_UNDO,
 ]);
 export type Undo = z.infer<typeof Undo>;
 
@@ -98,6 +101,7 @@ export interface NewChange {
 
 interface Stores {
   pages: PageStore;
+  databases?: Databases | undefined;
   tasks: TaskStore;
   artifacts: ArtifactStore;
   comments: CommentStore;
@@ -141,7 +145,7 @@ export function recordChanges(
   return (name, args, run) => {
     const later = MAIL_WATCHERS[name];
     if (later) return watchMail(later(stores, args), run, record);
-    const watch = WATCHERS[name];
+    const watch = WATCHERS[name] ?? DATABASE_WATCHERS[name];
     if (!watch) return run();
     const finish = watch(stores, args);
     const result = run();
@@ -180,6 +184,7 @@ const isErrorAnswer = (answer: unknown): boolean =>
 /** The write tools whose changes are recorded. */
 export const recordedTools = (): string[] => [
   ...Object.keys(WATCHERS),
+  ...Object.keys(DATABASE_WATCHERS),
   ...Object.keys(MAIL_WATCHERS),
 ];
 

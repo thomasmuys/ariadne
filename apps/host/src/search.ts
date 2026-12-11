@@ -7,11 +7,15 @@ import {
   type PageSearchHit,
 } from '@ariadne/contracts';
 import * as Y from 'yjs';
+import { rowSearchTexts } from './databases/row-text.ts';
 import type { WorkspaceDb } from './db/index.ts';
 import { scopeTerms, type SearchScope } from './search-scope.ts';
 
-/** Bumped when the way page text is extracted changes, to rebuild bodies. */
-const BODY_INDEX_VERSION = '2';
+/**
+ * Bumped when the way page text is extracted changes, to rebuild bodies.
+ * 3: rows' property text (#935).
+ */
+const BODY_INDEX_VERSION = '3';
 const BODY_INDEX_KEY = 'search.body_version';
 
 const MATH_NODES = new Set([MATH_BLOCK_NODE, MATH_INLINE_NODE]);
@@ -105,6 +109,8 @@ interface HitRow {
   id: string;
   title: string;
   snippet: string;
+  /** The matches in a row's property text, when its body has none. */
+  values?: string;
 }
 
 /** Full-text search over page titles and text, kept in the `page_search` table. */
@@ -121,6 +127,20 @@ export class PageSearch {
     this.#db.$client
       .prepare('UPDATE page_search SET body = ? WHERE page_id = ?')
       .run(pageText(doc), id);
+  }
+
+  /**
+   * Stores the property text of rows `ids` (#935), which search finds a
+   * row by beside its own text; empty for pages that are no rows.
+   */
+  indexProperties(ids: readonly string[]): void {
+    if (ids.length === 0) return;
+    const write = this.#db.$client.prepare(
+      'UPDATE page_search SET properties = ? WHERE page_id = ?',
+    );
+    for (const [id, text] of rowSearchTexts(this.#db, ids)) {
+      write.run(text, id);
+    }
   }
 
   /**
@@ -145,18 +165,21 @@ export class PageSearch {
     }
     const query = matchQuery(input);
     if (!query) return [];
-    // Title matches count ten times as much as body matches.
+    // Title matches count ten times as much as body or property matches.
     const rows = sqlite
       .prepare(
         `SELECT page_id AS id, title,
-           snippet(page_search, 2, ?, ?, '…', 12) AS snippet
+           snippet(page_search, 2, ?, ?, '…', 12) AS snippet,
+           snippet(page_search, 3, ?, ?, '…', 12) AS "values"
          FROM page_search
          WHERE page_search MATCH ?
            AND page_id IN (SELECT id FROM live_pages WHERE 1 = 1 ${inScope.sql})
-         ORDER BY bm25(page_search, 0, 10, 1)
+         ORDER BY bm25(page_search, 0, 10, 1, 1)
          LIMIT ?`,
       )
       .all(
+        MATCH_START,
+        MATCH_END,
         MATCH_START,
         MATCH_END,
         query,
@@ -166,7 +189,11 @@ export class PageSearch {
     return rows.map((row) => ({
       id: row.id,
       title: row.title,
-      snippet: row.snippet,
+      // A row found by a property shows the property's words.
+      snippet:
+        !row.snippet.includes(MATCH_START) && row.values?.includes(MATCH_START)
+          ? row.values
+          : row.snippet,
     }));
   }
 
@@ -192,6 +219,10 @@ export class PageSearch {
         const { state } = read.get(id) as { state: Buffer };
         write.run(stateText(state), id);
       }
+      const rows = sqlite
+        .prepare('SELECT DISTINCT page_id AS id FROM page_property_values')
+        .all() as { id: string }[];
+      this.indexProperties(rows.map((row) => row.id));
       sqlite
         .prepare(
           `INSERT INTO workspace_meta (key, value) VALUES (?, ?)

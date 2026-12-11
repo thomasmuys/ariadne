@@ -9,6 +9,12 @@ import {
   versionDetail,
   versionTime,
 } from './history.ts';
+import {
+  changesValues,
+  propertyLines,
+  propertyList,
+  type RowVersion,
+} from './history-properties.ts';
 import { createViewHead } from './view-head.ts';
 import { el } from './dom.ts';
 import { latestAnswer } from './latest-answer.ts';
@@ -118,12 +124,16 @@ export function createHistoryView({
   let versions: PageVersion[] = [];
   let selected: PageVersion | undefined;
   let selectedDoc: Y.Doc | undefined;
+  /** A row's values in the chosen version, and now; null for no row. */
+  let selectedRow: RowVersion | null = null;
   let mode: Mode = 'preview';
   let unmount: (() => void) | undefined;
   /** Every list load asks anew, so a slower earlier list gives way. */
   const lists = latestAnswer();
   /** Every choice asks anew, so a slower earlier version gives way. */
   const choices = latestAnswer();
+  /** The row's values again after they change, for a comparison. */
+  const rowValues = latestAnswer();
   let restoring = false;
   /** False until the first list arrives, so "no versions" doesn't flash. */
   let loaded = false;
@@ -138,6 +148,7 @@ export function createHistoryView({
     clearBody();
     selectedDoc?.destroy();
     selectedDoc = undefined;
+    selectedRow = null;
     selected = undefined;
   };
 
@@ -190,6 +201,8 @@ export function createHistoryView({
     if (!selectedDoc || !page || page.id !== pageId) return;
     if (mode === 'preview') {
       const element = el('div', { className: 'history-preview' });
+      const properties = propertyList(selectedRow);
+      if (properties) body.append(properties);
       body.append(element);
       const version = selected;
       // Read when asked, so a rename meanwhile shows in the name.
@@ -202,9 +215,16 @@ export function createHistoryView({
       unmount = mountPreview(element, selectedDoc, label);
       return;
     }
+    // A row's properties compare first, as lines like its text's.
     const lines = diffLines(
-      blockLines(selectedDoc, pageTitle),
-      blockLines(page.doc, pageTitle),
+      [
+        ...propertyLines(selectedRow, 'values'),
+        ...blockLines(selectedDoc, pageTitle),
+      ],
+      [
+        ...propertyLines(selectedRow, 'now'),
+        ...blockLines(page.doc, pageTitle),
+      ],
     );
     if (lines.every((line) => line.kind === 'same')) {
       body.append(
@@ -263,11 +283,12 @@ export function createHistoryView({
       el('p', { className: 'history-empty', textContent: 'Loading…' }),
     );
     let state: string;
+    let row: RowVersion | null;
     try {
-      ({ state } = await api.call('pages.version', {
-        id,
-        versionId: version.id,
-      }));
+      [{ state }, row] = await Promise.all([
+        api.call('pages.version', { id, versionId: version.id }),
+        api.call('databases.rowVersion', { id, versionId: version.id }),
+      ]);
     } catch (error) {
       if (!mine.stale()) clearBody();
       onError(error);
@@ -277,7 +298,23 @@ export function createHistoryView({
     const doc = new Y.Doc();
     Y.applyUpdate(doc, fromBase64(state));
     selectedDoc = doc;
+    selectedRow = row;
     renderBody();
+  }
+
+  /** Reads the row's values now again, when they changed meanwhile. */
+  async function reloadValues(): Promise<void> {
+    const id = pageId;
+    const version = selected;
+    if (!id || !version || !selectedRow) return;
+    const mine = rowValues.ask();
+    const row = await api.call('databases.rowVersion', {
+      id,
+      versionId: version.id,
+    });
+    if (mine.stale() || pageId !== id || selected !== version) return;
+    selectedRow = row;
+    if (mode === 'compare') renderBody();
   }
 
   async function load(): Promise<void> {
@@ -311,6 +348,7 @@ export function createHistoryView({
     root.hidden = true;
     lists.drop();
     choices.drop();
+    rowValues.drop();
     forget();
     versions = [];
     pageId = undefined;
@@ -337,9 +375,13 @@ export function createHistoryView({
         versionId: version.id,
       });
       if (current()?.id === id) applyRestore(id, fromBase64(update));
+      const withValues = changesValues(selectedRow);
       if (pageId === id) hide();
+      const when = versionTime(version.createdAt);
       onNotice(
-        `Restored the version from ${versionTime(version.createdAt)}. Ctrl+Z takes it back.`,
+        withValues
+          ? `Restored the version from ${when}, its properties too. Ctrl+Z takes back the text; History keeps the properties as they were.`
+          : `Restored the version from ${when}. Ctrl+Z takes it back.`,
       );
     } finally {
       restoring = false;
@@ -372,6 +414,14 @@ export function createHistoryView({
       event.data.id === pageId
     ) {
       void load().catch(onError);
+    }
+    if (
+      event.event === 'databases.changed' &&
+      visible() &&
+      pageId !== undefined &&
+      (event.data.rows === null || event.data.rows.includes(pageId))
+    ) {
+      void reloadValues().catch(onError);
     }
   });
 

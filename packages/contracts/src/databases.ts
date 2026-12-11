@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { LabelColor } from './colors.ts';
 import { FieldChoice, FieldChoiceName, oneLineName } from './custom-fields.ts';
-import { PageId, PageVersionAuthor } from './pages.ts';
+import { PageId, PageVersionAuthor, PageVersionId } from './pages.ts';
 
 /*
  * Databases (epic #882): a page whose subpages are its rows, or a project's
@@ -158,6 +158,10 @@ export const PropertyValue = z.union([
 ]);
 export type PropertyValue = z.infer<typeof PropertyValue>;
 
+/** A row's values by property id. A property without a value has no entry. */
+export const RowValues = z.record(z.string(), PropertyValue);
+export type RowValues = z.infer<typeof RowValues>;
+
 /** Who made or last changed a row: you, the assistant or an agent. */
 export const RowAuthor = PageVersionAuthor;
 export type RowAuthor = z.infer<typeof RowAuthor>;
@@ -168,7 +172,7 @@ export const RowProperties = z.object({
   /** The database's properties, in order. */
   properties: z.array(Property),
   /** Values by property id, the ID's number included. */
-  values: z.record(z.string(), PropertyValue),
+  values: RowValues,
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
   createdBy: RowAuthor,
@@ -207,6 +211,23 @@ export const DatabaseMethods = {
   'databases.row': {
     params: z.object({ id: PageId }),
     result: RowProperties.nullable(),
+  },
+  /**
+   * A row's values as a saved version of it kept them (#935), with the
+   * database's properties and the row's values now, to show beside the
+   * version's text. Null when the page is no row now, or the version kept
+   * no values. Only values people set: Ariadne's own (times, authors, ID)
+   * are not versioned.
+   */
+  'databases.rowVersion': {
+    params: z.object({ id: PageId, versionId: PageVersionId }),
+    result: z
+      .object({
+        properties: z.array(Property),
+        values: RowValues,
+        now: RowValues,
+      })
+      .nullable(),
   },
   /** Sets a row's value for a property; null takes it off. */
   'databases.setValue': {

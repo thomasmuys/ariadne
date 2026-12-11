@@ -8,10 +8,18 @@ import { RpcError } from '../rpc.ts';
 import type { TaskStore } from '../tasks/store.ts';
 import { restoreTasks } from '../tasks/task-undo.ts';
 import { htmlHash, type Undo } from './changes.ts';
+import {
+  isDatabaseUndo,
+  undoDatabase,
+  type DatabaseUndo,
+} from './database-changes.ts';
+import type { Databases } from '../databases/databases.ts';
 
 export interface UndoStores {
   db: WorkspaceDb;
   pages: PageStore;
+  /** Databases, for the chat's changes to rows and properties. */
+  databases?: Databases | undefined;
   tasks: TaskStore;
   artifacts: ArtifactStore;
   comments: CommentStore;
@@ -62,8 +70,10 @@ export function undoChange(
   change: StoredChange,
 ): void | Promise<void> {
   try {
+    const { undo } = change;
+    if (isDatabaseUndo(undo)) return undoDatabase(stores, undo);
     // Only mail waits, on its server.
-    return undoOne(stores, change.targetId, change.undo)?.catch(couldNot);
+    return undoOne(stores, change.targetId, undo)?.catch(couldNot);
   } catch (error) {
     couldNot(error);
   }
@@ -82,7 +92,7 @@ function couldNot(error: unknown): never {
 function undoOne(
   stores: UndoStores,
   id: string,
-  undo: Undo,
+  undo: Exclude<Undo, DatabaseUndo>,
 ): void | Promise<void> {
   switch (undo.kind) {
     case 'mail-moved':

@@ -41,6 +41,10 @@ title, edited in place; empty ones fold away behind **Show empty
 properties**.
 _Avoid_: Property panel, metadata
 
+**Front matter**: A row's properties at the top of its Markdown for agents,
+one `Name: value` line each between `---` lines. Sending it back sets them.
+_Avoid_: Metadata, YAML header
+
 **View**: A saved layout of a database or of tasks, with its filters, sort
 and shown properties (once "saved view").
 _Avoid_: Saved search, filter

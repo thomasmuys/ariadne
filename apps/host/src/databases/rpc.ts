@@ -1,30 +1,36 @@
 import type { RpcMethodName } from '@ariadne/contracts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
-import { PropertyChangeStore } from './property-changes.ts';
-import { RowPropertyStore, type DatabaseChange } from './properties.ts';
+import { rowVersion } from './row-versions.ts';
 
 type DatabaseMethod = Extract<RpcMethodName, `databases.${string}`>;
 
 /**
- * Databases' properties and row values (#933), and changes to the
- * properties themselves (#934). Every change goes to every
+ * Databases' properties and row values (#933), changes to the properties
+ * themselves (#934), and rows' values in their history (#935). Every change goes to every
  * client, the one that made it too: its windows share one connection.
  */
 export function databaseFeature({
   db,
   clients,
+  workspace,
 }: HostContext): HostFeature<DatabaseMethod> {
-  const changed = ({ databaseId, rows }: DatabaseChange) =>
+  const { rows, properties: shapes } = workspace.databases;
+  const stop = workspace.databases.onChange(({ databaseId, rows }) =>
     clients.broadcast({
       type: 'event',
       event: 'databases.changed',
       data: { databaseId, rows },
-    });
-  const rows = new RowPropertyStore(db, changed);
-  const shapes = new PropertyChangeStore(db, changed);
+    }),
+  );
   return {
+    close: () => {
+      stop();
+      return Promise.resolve();
+    },
     handlers: {
       'databases.row': ({ id }) => rows.row(id),
+      'databases.rowVersion': ({ id, versionId }) =>
+        rowVersion(db, id, versionId),
       'databases.setValue': ({ rowId, propertyId, value }, connection) =>
         rows.setValue(rowId, propertyId, value, connection),
       'databases.addProperty': ({ databaseId, ...property }, connection) =>
