@@ -12,9 +12,12 @@ const CLOCK = new Intl.DateTimeFormat(undefined, {
 });
 
 /** `HH:MM` as the user's locale writes a time of day. */
-export function clockText(time: string): string {
+export function clockText(time: string, clock = CLOCK): string {
   const [hours, minutes] = time.split(':').map(Number) as [number, number];
-  return CLOCK.format(new Date(2000, 0, 1, hours, minutes));
+  const text = clock.format(new Date(2000, 0, 1, hours, minutes));
+  // A locale whose times it can't read back ("오후 09:30", other digits)
+  // gets HH:MM, so the field never shows a time its value misses.
+  return readClock(text) === time ? text : time;
 }
 
 export interface TimeFieldOptions {
@@ -48,7 +51,7 @@ export class TimeField extends HTMLInputElement {
     field.required = options.required ?? false;
     if (options.label) field.setAttribute('aria-label', options.label);
     field.value = options.value ?? '';
-    field.addEventListener('input', () => field.#check());
+    field.addEventListener('input', () => field.check());
     field.addEventListener('change', () => field.#tidy());
     field.addEventListener('keydown', (event) => field.#key(event));
     return field;
@@ -63,11 +66,14 @@ export class TimeField extends HTMLInputElement {
   override set value(value: string) {
     const time = readClock(value);
     super.value = time ? clockText(time) : '';
-    this.#check();
+    this.check();
   }
 
-  /** Words that are no time make the field invalid, saying what it takes. */
-  #check(): void {
+  /**
+   * Words that are no time make the field invalid, saying what it takes;
+   * otherwise any message set from outside is cleared.
+   */
+  check(): void {
     const text = super.value.trim();
     this.setCustomValidity(text && !readClock(text) ? PROBLEM : '');
   }
@@ -96,7 +102,7 @@ export class TimeField extends HTMLInputElement {
     const next = (to + 1440) % 1440;
     const pad = (n: number) => String(n).padStart(2, '0');
     super.value = clockText(`${pad(Math.floor(next / 60))}:${pad(next % 60)}`);
-    this.#check();
+    this.check();
     this.dispatchEvent(new Event('input', { bubbles: true }));
     this.dispatchEvent(new Event('change', { bubbles: true }));
   }

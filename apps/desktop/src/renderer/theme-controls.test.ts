@@ -20,11 +20,9 @@ const sheets = [
  */
 describe('native controls', () => {
   it('draws every checkbox and radio button in theme.css', () => {
-    const rule =
-      /input:is\(\[type='checkbox'\], \[type='radio'\]\) \{([^}]*)\}/.exec(
-        read('theme.css'),
-      );
-    expect(rule?.[1]).toContain('appearance: none;');
+    const css = read('theme.css');
+    const rule = css.slice(css.indexOf("input:is([type='checkbox']"));
+    expect(rule.slice(0, rule.indexOf('}'))).toMatch(/appearance:\s*none/);
   });
 
   it('never brings back the system look in a view sheet', () => {

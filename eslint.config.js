@@ -42,6 +42,7 @@ const NO_REQUEST_COUNTERS = [
 // The OS's date and time boxes (#924): the renderer draws its own, with
 // createDatePicker and createTimeField. Checkboxes and radio buttons stay
 // native elements, drawn by theme.css (theme-controls.test.ts checks it).
+// It reads literal types only, in the renderer: the editor makes no inputs.
 const NATIVE_DATE_TYPES = '/^(date|datetime-local|time|month|week)$/';
 const NO_NATIVE_DATES = [
   `Property[key.name='type'][value.value=${NATIVE_DATE_TYPES}]`,

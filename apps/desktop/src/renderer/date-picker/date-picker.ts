@@ -37,7 +37,7 @@ export interface DatePickerOptions {
  * as Add a task reads them, with Today, Tomorrow, Next week, No date and a
  * month grid. It reads like a date input to the code around it: `value` is
  * `YYYY-MM-DD` or `''`, `disabled` works, and setting another day fires
- * `change`. Its popover closing fires `close`, so a view that held a redraw
+ * `change`, and every pick, the same day too, fires `pick`. Its popover closing fires `close`, so a view that held a redraw
  * while it was open can draw then. Typing on the closed field opens it with
  * those letters, and Delete or Backspace takes the day off.
  */
@@ -226,6 +226,8 @@ export class DatePicker extends HTMLButtonElement {
   #pick(day: string): void {
     this.close();
     this.focus();
+    // Said for every pick, the day already set too, so a form can move on.
+    this.dispatchEvent(new Event('pick'));
     if (!day && !this.#clearable) return;
     if (day === this.#value && !this.#mixed) return;
     this.#value = day;

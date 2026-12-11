@@ -34,6 +34,16 @@ describe('reading a typed time', () => {
     for (const time of ['00:00', '09:05', '12:00', '23:59'])
       expect(readClock(clockText(time))).toBe(time);
   });
+
+  it('writes HH:MM where the locale writes a time it cannot read', () => {
+    for (const locale of ['ko', 'ar-EG', 'en-GB', 'en-US']) {
+      const clock = new Intl.DateTimeFormat(locale, {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      expect(readClock(clockText('21:30', clock)), locale).toBe('21:30');
+    }
+  });
 });
 
 describe('the time field', () => {

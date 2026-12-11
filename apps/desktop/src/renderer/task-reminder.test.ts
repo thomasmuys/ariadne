@@ -117,7 +117,11 @@ describe('the Remind me field', () => {
       );
     const type = (text: string) => {
       time.focus();
-      time.value = text;
+      // As typed: the field's own setter would tidy the text.
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        'value',
+      )!.set!.call(time, text);
       time.dispatchEvent(new Event('input', { bubbles: true }));
     };
     return { fields, day, time, press, type };
@@ -144,6 +148,7 @@ describe('the Remind me field', () => {
     const f = custom(t.root, call.key);
     f.day.close();
     f.day.value = '2026-12-12';
+    f.day.dispatchEvent(new Event('pick'));
     f.day.dispatchEvent(new Event('change', { bubbles: true }));
     expect(document.activeElement).toBe(f.time);
     await t.settle();
@@ -157,6 +162,83 @@ describe('the Remind me field', () => {
       remindAt: local(12, 16, 45).toISOString(),
     });
     expect(f.fields.hidden).toBe(true);
+  });
+
+  it('moves on to the time when the day already set is picked again', async () => {
+    const call = task('Call the printer', 'todo', 0);
+    const t = setup([call]);
+    await t.view.show(call.id);
+    pick(t.root, `${call.key} reminder`, 'custom');
+    const f = custom(t.root, call.key);
+    // The calendar opens on today; Enter on its box picks today again.
+    const box = document.querySelector<HTMLInputElement>('.date-picker-input')!;
+    box.value = 'today';
+    box.dispatchEvent(new Event('input'));
+    f.press(box, 'Enter');
+    expect(f.day.open).toBe(false);
+    expect(document.activeElement).toBe(f.time);
+    f.type('18:00');
+    f.press(f.time, 'Enter');
+    await t.settle();
+    expect(t.calls.at(-1)?.params).toEqual({
+      id: call.id,
+      remindAt: local(10, 18).toISOString(),
+    });
+    expect(document.activeElement).toBe(
+      t.root.querySelector(`[aria-label="${call.key} reminder"]`),
+    );
+  });
+
+  it('keeps saying why words are no time after a day is picked', async () => {
+    const call = task('Call the printer', 'todo', 0);
+    const t = setup([call]);
+    await t.view.show(call.id);
+    pick(t.root, `${call.key} reminder`, 'custom');
+    const f = custom(t.root, call.key);
+    f.day.close();
+    f.type('soon');
+    f.day.value = '2026-12-12';
+    f.day.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(f.time.validationMessage).toBe(
+      'Type a time, such as 9:30 or 14:00.',
+    );
+  });
+
+  it('saves a change once a press outside closes the calendar', async () => {
+    const call = task('Call the printer', 'todo', 0);
+    const t = setup([call]);
+    await t.view.show(call.id);
+    pick(t.root, `${call.key} reminder`, 'custom');
+    const f = custom(t.root, call.key);
+    f.type('17:00');
+    f.time.blur();
+    f.day.focus();
+    f.day.click();
+    expect(f.day.open).toBe(true);
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await t.settle();
+    expect(f.day.open).toBe(false);
+    expect(t.calls.at(-1)?.params).toEqual({
+      id: call.id,
+      remindAt: local(10, 17).toISOString(),
+    });
+  });
+
+  it('saves a time moved with the arrow keys once left', async () => {
+    const call = task('Call the printer', 'todo', 0);
+    const t = setup([call]);
+    await t.view.show(call.id);
+    pick(t.root, `${call.key} reminder`, 'custom');
+    const f = custom(t.root, call.key);
+    f.day.close();
+    f.time.focus();
+    f.press(f.time, 'ArrowUp');
+    f.time.blur();
+    await t.settle();
+    expect(t.calls.at(-1)?.params).toEqual({
+      id: call.id,
+      remindAt: local(10, 16, 15).toISOString(),
+    });
   });
 
   it('refuses a time already past, and words that are no time', async () => {

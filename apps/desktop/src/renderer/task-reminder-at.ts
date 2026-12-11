@@ -95,7 +95,11 @@ export function createReminderAt(
 
   day.addEventListener('change', () => {
     edited = true;
-    time.setCustomValidity('');
+    // Drops "Pick a time from now on." and keeps the field's own message.
+    time.check();
+  });
+  // Every pick moves on to the time, the day already set too (today).
+  day.addEventListener('pick', () => {
     time.focus();
     time.select();
   });
