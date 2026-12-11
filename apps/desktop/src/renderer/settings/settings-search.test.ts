@@ -94,15 +94,6 @@ describe('findSettings', () => {
       'Appearance › Theme',
     ]);
   });
-
-  it('leaves out settings that are not there now', () => {
-    const hits = findSettings(
-      SECTIONS,
-      'default',
-      (hit) => hit.setting?.anchor !== 'browser-default',
-    );
-    expect(hits).toEqual([]);
-  });
 });
 
 describe('matchSpans', () => {

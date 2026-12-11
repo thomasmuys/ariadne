@@ -381,6 +381,12 @@ main[data-view='settings'] > #empty {
   animation: settings-found 1.6s ease-out;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  #settings [data-found] {
+    animation: none;
+  }
+}
+
 @keyframes settings-found {
   from {
     box-shadow: 0 0 0 4px var(--highlight-strong);

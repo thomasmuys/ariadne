@@ -202,7 +202,7 @@ export const assistantSection: SettingsSection = {
       label: 'Name in model pickers',
       help: 'Rename a connection as model pickers show it.',
       keywords: ['rename'],
-      anchor: 'connection-name-claude',
+      anchor: 'ai-connections',
     },
     {
       label: 'Default model',
@@ -212,9 +212,9 @@ export const assistantSection: SettingsSection = {
     },
     {
       label: 'Model server',
-      help: 'The address of a local model server, such as Ollama or LM Studio.',
+      help: 'Pick Local model server under Runs on, then its address.',
       keywords: ['ollama', 'lm studio', 'local', 'address'],
-      anchor: 'ai-server-button',
+      anchor: 'ai-provider',
     },
   ],
   mount(root, { api }) {

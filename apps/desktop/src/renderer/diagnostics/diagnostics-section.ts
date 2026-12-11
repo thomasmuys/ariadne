@@ -264,7 +264,7 @@ export const diagnosticsSection: SettingsSection = {
   ],
   settings: [
     {
-      label: 'Show',
+      label: 'Problems shown',
       help: 'Which problems the list shows: warnings and errors, or everything.',
       keywords: ['level', 'filter'],
       anchor: 'diagnostics-level',

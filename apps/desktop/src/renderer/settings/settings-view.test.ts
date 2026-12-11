@@ -271,13 +271,30 @@ describe('settings search', () => {
     expect(t.hide).toHaveBeenCalledTimes(1);
   });
 
-  it('leaves out a setting that is hidden on this computer', () => {
+  it('opens a setting not shown yet on its section, keyboard on the title', () => {
     const t = searchable();
     t.view.show();
     t.type('default');
-    expect(t.hits()).toEqual([]);
-    t.type('downloads');
-    expect(t.hits()).toEqual(['Downloads folder']);
+    expect(t.hits()).toEqual(['Default browser']);
+    t.key(t.field, { key: 'Enter' });
+    expect(t.view.current).toBe('browser');
+    expect(document.activeElement?.id).toBe('settings-browser-title');
+  });
+
+  it('does not show the section from before when a hit opens another', () => {
+    const show = vi.fn();
+    const t = setUp([
+      section('appearance', 'General', { show }),
+      section('backups', 'Data'),
+    ]);
+    t.view.show();
+    expect(show).toHaveBeenCalledTimes(1);
+    const field = t.root.querySelector<HTMLInputElement>('.settings-search')!;
+    field.value = 'backups';
+    field.dispatchEvent(new Event('input'));
+    t.root.querySelector<HTMLButtonElement>('.settings-hit')!.click();
+    expect(t.view.current).toBe('backups');
+    expect(show).toHaveBeenCalledTimes(1);
   });
 
   it('opens a setting on Enter, with the keyboard on its control', () => {
@@ -296,15 +313,19 @@ describe('settings search', () => {
     const t = searchable();
     t.view.show();
     t.type('brow');
-    expect(t.hits()).toEqual(['Browser', 'Downloads folder']);
+    expect(t.hits()).toEqual([
+      'Default browser',
+      'Browser',
+      'Downloads folder',
+    ]);
     t.key(t.field, { key: 'ArrowDown' });
-    expect(document.activeElement?.textContent).toContain('Browser');
+    expect(document.activeElement?.textContent).toContain('Default browser');
     t.key(document.activeElement!, { key: 'ArrowDown' });
-    expect(document.activeElement?.textContent).toContain('Downloads folder');
+    expect(document.activeElement?.textContent).toMatch(/^BrowserApps/);
     t.key(document.activeElement!, { key: 'ArrowUp' });
     t.key(document.activeElement!, { key: 'ArrowUp' });
     expect(document.activeElement).toBe(t.field);
-    t.root.querySelectorAll<HTMLButtonElement>('.settings-hit')[0]!.click();
+    t.root.querySelectorAll<HTMLButtonElement>('.settings-hit')[1]!.click();
     expect(t.view.current).toBe('browser');
     expect(document.activeElement?.id).toBe('settings-browser-title');
   });
@@ -340,7 +361,7 @@ describe('settings search', () => {
     expect(run).toHaveBeenCalledTimes(1);
     t.type('zzz');
     expect(t.root.querySelector('.settings-hits-note')?.textContent).toBe(
-      'Press Ctrl+K to search pages, tasks, mail and every command.',
+      'Press Ctrl K to search pages, tasks, mail and every command.',
     );
   });
 
@@ -352,6 +373,68 @@ describe('settings search', () => {
     t.field.value = 'theme';
     t.key(document.body, { key: 'f', ctrlKey: true });
     expect(document.activeElement).toBe(t.field);
+    // Not behind a dialog.
+    (document.activeElement as HTMLElement).blur();
+    const backdrop = Object.assign(document.createElement('div'), {
+      className: 'dialog-backdrop',
+    });
+    document.body.append(backdrop);
+    t.key(document.body, { key: 'f', ctrlKey: true });
+    expect(document.activeElement).not.toBe(t.field);
+    backdrop.remove();
+  });
+
+  it('leaves Ctrl+F to a section’s own search while the keyboard is in it', () => {
+    const help: SettingsSection = {
+      ...section('help', 'Ariadne'),
+      mount: (root) => {
+        root.append(
+          Object.assign(document.createElement('input'), {
+            type: 'search',
+            id: 'help-search',
+          }),
+        );
+      },
+    };
+    const t = setUp([section('appearance', 'General'), help]);
+    t.view.show('help');
+    const own = t.root.querySelector<HTMLInputElement>('#help-search')!;
+    own.focus();
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'f',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(document.activeElement).toBe(own);
+    t.root.querySelector<HTMLElement>('#settings-help-title')!.focus();
+    t.root.querySelector<HTMLElement>('#settings-help-title')!.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'f',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(document.activeElement).toBe(own);
+    t.root.querySelector<HTMLButtonElement>('#settings-row-help')!.focus();
+    t.root.querySelector<HTMLElement>('#settings-row-help')!.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'f',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(document.activeElement?.className).toContain('settings-search');
+  });
+
+  it('adds a palette command that opens the search', () => {
+    const t = setUp([section('appearance', 'General')]);
+    expect(t.commands.run('settings.search')).toBe(true);
+    expect(t.opened).toEqual(['appearance']);
   });
 
   it('keeps a search when opened again, but not when a section is asked for', () => {

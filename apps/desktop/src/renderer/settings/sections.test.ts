@@ -62,7 +62,7 @@ const silentApi = new Proxy(
   },
 );
 
-describe('the settings Settings search finds', () => {
+describe('each setting the Settings search finds', () => {
   it.each(SETTINGS_SECTIONS.filter((s) => s.settings?.length))(
     '$label: each opens on an element the section draws',
     (section) => {

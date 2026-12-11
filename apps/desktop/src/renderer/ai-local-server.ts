@@ -183,7 +183,6 @@ function formParts() {
   const button = el('button', {
     type: 'button',
     className: 'quiet small ai-server-button',
-    id: 'ai-server-button',
     hidden: true,
   });
   return { input, save, cancel, status, form, button };

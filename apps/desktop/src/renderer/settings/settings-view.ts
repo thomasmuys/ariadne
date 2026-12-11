@@ -10,7 +10,11 @@ import {
   type SettingsPart,
   type SettingsSection,
 } from './settings-section.ts';
-import { createSettingsSearch, type SettingHit } from './settings-search.ts';
+import {
+  createSettingsSearch,
+  type SettingHit,
+  type SettingsSearch,
+} from './settings-search.ts';
 
 export const SETTINGS_VIEW: MainViewSpec = {
   name: 'settings',
@@ -60,11 +64,10 @@ export function createSettingsView(options: SettingsViewOptions): SettingsView {
     sections,
     commands: context.commands,
     mac: isMac(),
-    available: (hit) => isAvailable(drawn, hit),
-    onSearching(searching) {
+    onSearching(searching, restore) {
       body.hidden = searching;
       if (searching) leave();
-      else if (visible) select(current, 'none');
+      else if (visible && restore) select(current, 'none');
     },
     open: openHit,
   });
@@ -123,12 +126,7 @@ export function createSettingsView(options: SettingsViewOptions): SettingsView {
     if (shown !== chosen) leave();
     current = id;
     shown = chosen;
-    for (const entry of drawn) {
-      const isChosen = entry === chosen;
-      entry.pane.hidden = !isChosen;
-      if (isChosen) entry.row.setAttribute('aria-current', 'page');
-      else entry.row.removeAttribute('aria-current');
-    }
+    markChosen(drawn, chosen);
     chosen.part.show?.();
     if (focus === 'row') chosen.row.focus();
     else if (focus === 'title') chosen.title.focus();
@@ -152,8 +150,15 @@ export function createSettingsView(options: SettingsViewOptions): SettingsView {
     if (next) select(next.section.id, 'row');
   });
   // Ctrl+F (Cmd+F) searches Settings, unless a dialog is over it.
-  onFindKey(() => visible && root.isConnected, search.focus);
-  addSectionCommands(context, sections);
+  onFindKey(
+    () => visible && root.isConnected,
+    () => shown?.pane,
+    search,
+  );
+  addSectionCommands(context, sections, () => {
+    context.open(current);
+    search.focus();
+  });
 
   return {
     get visible() {
@@ -168,7 +173,7 @@ export function createSettingsView(options: SettingsViewOptions): SettingsView {
       const [id, anchor] = target?.split('#') ?? [];
       const known = drawn.some((entry) => entry.section.id === id);
       // A search in force stays, unless a section was asked for.
-      if (known) search.clear();
+      if (known) search.clear(false);
       else if (search.searching) {
         search.focus();
         return;
@@ -220,13 +225,6 @@ function paneParts(section: SettingsSection, onSelect: () => void) {
   return { row, pane, title, body };
 }
 
-/** Whether a search hit is there to open: a hidden setting is not. */
-function isAvailable(drawn: readonly Pane[], hit: SettingHit): boolean {
-  if (!hit.setting) return true;
-  const pane = drawn.find((entry) => entry.section === hit.section)?.pane;
-  return !!pane && !!findAnchor(pane, hit.setting.anchor);
-}
-
 /** The element named `anchor` in `pane`, unless hidden inside it. */
 function findAnchor(
   pane: HTMLElement,
@@ -252,19 +250,35 @@ function reveal(pane: HTMLElement, anchor: string, found = false): void {
   target.scrollIntoView({ block: 'center' });
   focusIn(target);
   if (!found) return;
+  // Again within the glow: start it over.
+  delete target.dataset.found;
+  void target.offsetWidth;
   target.dataset.found = 'true';
   target.addEventListener('animationend', () => delete target.dataset.found, {
     once: true,
   });
 }
 
-/** Runs `run` on Ctrl+F (Cmd+F) while `active`, unless a dialog is open. */
-function onFindKey(active: () => boolean, run: () => void): void {
+/**
+ * Ctrl+F (Cmd+F) while Settings is `active`, unless a dialog is open: the
+ * search box, or the shown section's own search (Help's) while the keyboard
+ * is in that section.
+ */
+function onFindKey(
+  active: () => boolean,
+  shown: () => HTMLElement | undefined,
+  search: Pick<SettingsSearch, 'focus' | 'searching'>,
+): void {
   document.addEventListener('keydown', (event) => {
     if (!active() || event.defaultPrevented || dialogOpen()) return;
     if (findKeyAction(event, isMac()) !== 'find') return;
     event.preventDefault();
-    run();
+    const pane = shown();
+    const own = pane?.querySelector<HTMLInputElement>('input[type="search"]');
+    if (own && !search.searching && pane?.contains(document.activeElement)) {
+      own.focus();
+      own.select();
+    } else search.focus();
   });
 }
 
@@ -300,11 +314,31 @@ function nextRow(
   return drawn[(at + step + drawn.length) % drawn.length];
 }
 
-/** A palette command for each section: "Open Settings: Backups". */
+/** Shows `chosen`'s pane and marks its row; hides the rest. */
+function markChosen(drawn: readonly Pane[], chosen: Pane): void {
+  for (const entry of drawn) {
+    const isChosen = entry === chosen;
+    entry.pane.hidden = !isChosen;
+    if (isChosen) entry.row.setAttribute('aria-current', 'page');
+    else entry.row.removeAttribute('aria-current');
+  }
+}
+
+/**
+ * A palette command for each section ("Open Settings: Backups"), and
+ * Search settings, which runs `search`.
+ */
 function addSectionCommands(
   context: Pick<SettingsContext, 'commands' | 'open'>,
   sections: readonly SettingsSection[],
+  search: () => void,
 ): void {
+  context.commands.add({
+    id: 'settings.search',
+    title: 'Search settings',
+    keywords: ['find', 'preferences', 'options'],
+    run: search,
+  });
   for (const section of sections) {
     context.commands.add({
       id: `settings.${section.id}`,

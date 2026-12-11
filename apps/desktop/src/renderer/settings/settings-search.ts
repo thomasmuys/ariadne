@@ -1,5 +1,5 @@
 import { commandHits } from '../palette.ts';
-import type { CommandRegistry } from '../commands/registry.ts';
+import { keyLabel, type CommandRegistry } from '../commands/registry.ts';
 import { button, el } from '../dom.ts';
 import { createEmptyState } from '../empty-state.ts';
 import type { SettingEntry, SettingsSection } from './settings-section.ts';
@@ -88,21 +88,19 @@ function rows(section: SettingsSection): { hit: SettingHit; extra: string }[] {
 
 /**
  * The sections and settings that match every word of `query` (by label,
- * help text and keywords), best first, in sidebar order otherwise. Settings
- * that `available` says aren't there now (hidden on this computer) are left
- * out. An empty search matches nothing.
+ * help text and keywords), best first, in sidebar order otherwise. An
+ * empty search matches nothing.
  */
 export function findSettings(
   sections: readonly SettingsSection[],
   query: string,
-  available: (hit: SettingHit) => boolean = () => true,
 ): SettingHit[] {
   const words = searchWords(query);
   if (words.length === 0) return [];
   return sections
     .flatMap(rows)
     .map(({ hit, extra }) => ({ hit, rank: rank(hit, words, extra) }))
-    .filter(({ hit, rank }) => rank >= 0 && available(hit))
+    .filter(({ rank }) => rank >= 0)
     .sort((a, b) => a.rank - b.rank)
     .map(({ hit }) => hit);
 }
@@ -150,10 +148,12 @@ export interface SettingsSearchOptions {
   sections: readonly SettingsSection[];
   commands: CommandRegistry;
   mac: boolean;
-  /** Whether a setting is there now: one hidden on this computer is not. */
-  available(hit: SettingHit): boolean;
-  /** A search started (true) or was cleared (false). */
-  onSearching(searching: boolean): void;
+  /**
+   * A search started (true) or was cleared (false). `restore` is false when
+   * the search was cleared to open something, so the section shown before
+   * need not load again.
+   */
+  onSearching(searching: boolean, restore: boolean): void;
   /** The user chose a row; the search is cleared first. */
   open(hit: SettingHit): void;
 }
@@ -167,8 +167,11 @@ export interface SettingsSearch {
   readonly searching: boolean;
   /** Takes the keyboard to the box, with its text selected. */
   focus(): void;
-  /** Empties the box and shows the sections again. */
-  clear(): void;
+  /**
+   * Empties the box and shows the sections again; with `restore` false the
+   * caller shows a section itself.
+   */
+  clear(restore?: boolean): void;
 }
 
 /**
@@ -179,38 +182,38 @@ export interface SettingsSearch {
 export function createSettingsSearch(
   options: SettingsSearchOptions,
 ): SettingsSearch {
-  const parts = searchParts();
+  const parts = searchParts(options.mac);
   const { field, list, empty, status, box, element } = parts;
   let searching = false;
 
-  function update(): void {
-    const query = field.value.slice(0, MAX_SETTINGS_QUERY);
+  function update(restore = true): void {
+    const query = field.value;
     const words = searchWords(query);
     const now = words.length > 0;
     if (now !== searching) {
       searching = now;
       box.hidden = !now;
-      options.onSearching(now);
+      options.onSearching(now, restore);
     }
-    const hits = now
-      ? findSettings(options.sections, query, options.available)
-      : [];
+    const hits = now ? findSettings(options.sections, query) : [];
     list.replaceChildren(...hits.map((hit) => hitRow(hit, words, choose)));
     list.hidden = hits.length === 0;
     empty.element.hidden = !now || hits.length > 0;
-    if (now && hits.length === 0) showNoMatch(query.trim());
+    if (now && hits.length === 0)
+      showNoMatch(query.trim().slice(0, MAX_SETTINGS_QUERY));
     status.textContent = !now ? '' : countText(hits.length);
   }
 
   /** Says nothing matched, and offers the Ctrl+K commands that do. */
   function showNoMatch(query: string): void {
     empty.say(`No settings match “${query}”.`);
+    const palette = keyLabel('k', options.mac);
     const found = commandHits(query, options.commands.list(), options.mac)
       .filter((hit) => !hit.id.startsWith('settings.'))
       .slice(0, MAX_COMMANDS);
     parts.commandsNote.textContent = found.length
-      ? 'These commands from the Ctrl+K palette match:'
-      : 'Press Ctrl+K to search pages, tasks, mail and every command.';
+      ? `These commands from the ${palette} palette match:`
+      : `Press ${palette} to search pages, tasks, mail and every command.`;
     parts.commandList.replaceChildren(
       ...found.map((hit) =>
         el(
@@ -218,6 +221,8 @@ export function createSettingsSearch(
           {},
           button(hit.title, () => {
             clear();
+            // The button is gone: a command that moves no focus leaves it here.
+            field.focus();
             options.commands.run(hit.id);
           }),
         ),
@@ -227,17 +232,17 @@ export function createSettingsSearch(
   }
 
   function choose(hit: SettingHit): void {
-    clear();
+    clear(false);
     options.open(hit);
   }
 
-  function clear(): void {
+  function clear(restore = true): void {
     if (field.value === '' && !searching) return;
     field.value = '';
-    update();
+    update(restore);
   }
 
-  field.addEventListener('input', update);
+  field.addEventListener('input', () => update());
   field.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && field.value !== '') {
       event.preventDefault();
@@ -245,10 +250,11 @@ export function createSettingsSearch(
       clear();
     } else if (event.key === 'ArrowDown') {
       event.preventDefault();
-      firstFocusable(box)?.focus();
-    } else if (event.key === 'Enter') {
+      buttonsIn(box)[0]?.focus();
+    } else if (event.key === 'Enter' && !event.isComposing) {
       event.preventDefault();
-      list.querySelector<HTMLButtonElement>('.settings-hit')?.click();
+      // The first setting found, or the first command offered.
+      buttonsIn(box)[0]?.click();
     }
   });
   box.addEventListener('keydown', (event) => {
@@ -280,7 +286,7 @@ export function createSettingsSearch(
 }
 
 /** The box, and what shows under the header while searching. */
-function searchParts() {
+function searchParts(mac: boolean) {
   const field = el('input', {
     type: 'search',
     className: 'field settings-search',
@@ -290,6 +296,8 @@ function searchParts() {
     spellcheck: false,
   });
   field.setAttribute('aria-label', 'Search settings');
+  field.title = `Search settings (${mac ? '⌘F' : 'Ctrl F'})`;
+  field.setAttribute('aria-keyshortcuts', mac ? 'Meta+F' : 'Control+F');
   field.setAttribute('aria-controls', 'settings-results');
   const list = el('ul', { className: 'settings-hits', hidden: true });
   list.setAttribute('aria-label', 'Matching settings');
@@ -354,10 +362,6 @@ function countText(count: number): string {
 const buttonsIn = (root: HTMLElement) => [
   ...root.querySelectorAll<HTMLButtonElement>('ul:not([hidden]) button'),
 ];
-
-function firstFocusable(root: HTMLElement): HTMLButtonElement | undefined {
-  return buttonsIn(root)[0];
-}
 
 /** The button `step` away from the focused one; undefined past the first. */
 function stepFocus(
