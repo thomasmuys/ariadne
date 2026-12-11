@@ -13,6 +13,7 @@ import { TaskStore } from '../tasks/store.ts';
 import { claudeEnv, type RunQuery } from '../claude-code/claude-code.ts';
 import { AgentRuns } from './runs.ts';
 import { Runs } from './tracker.ts';
+import { UsageStore } from '../usage/store.ts';
 
 /**
  * What the runs tests share: a stand-in for Claude Code, messages it sends,
@@ -35,6 +36,8 @@ export function fakeClaude(
   { sessionId = 'session-1', cost = 0.25, isError = false } = {},
 ): RunQuery & { calls: Options[] } {
   const calls: Options[] = [];
+  // A resumed session's results count on from what it spent before.
+  const spent = new Map<string, number>();
   const query: RunQuery = ({ prompt, options }) => {
     calls.push(options);
     const signal = options.abortController!.signal;
@@ -48,6 +51,7 @@ export function fakeClaude(
         session_id: sessionId,
       } as unknown as SDKMessage;
       let total = 0;
+      let turns = options.resume ? (spent.get(sessionId) ?? 0) : 0;
       for await (const message of prompt) {
         const text = message.message.content as string;
         for await (const out of turn(text, options)) {
@@ -56,8 +60,10 @@ export function fakeClaude(
         }
         if (signal.aborted) throw new Error('aborted');
         total += cost;
+        turns += 1;
+        spent.set(sessionId, turns);
         yield {
-          ...result(message.uuid!, total, sessionId),
+          ...result(message.uuid!, { total, turns, sessionId, cost }),
           is_error: isError,
         } as SDKMessage;
       }
@@ -88,7 +94,20 @@ export function toolResult(id: string, text: string): SDKMessage {
   } as unknown as SDKMessage;
 }
 
-function result(uuid: string, total: number, sessionId: string): SDKMessage {
+/**
+ * A turn's result. Like Claude Code's, its `modelUsage` counts everything
+ * the session spent so far: here 100 input, 1,000 cache read, 50 cache
+ * written and 20 output tokens a turn.
+ */
+function result(
+  uuid: string,
+  {
+    total,
+    turns,
+    sessionId,
+    cost,
+  }: { total: number; turns: number; sessionId: string; cost: number },
+): SDKMessage {
   return {
     type: 'result',
     subtype: 'success',
@@ -96,6 +115,15 @@ function result(uuid: string, total: number, sessionId: string): SDKMessage {
     result: 'All done.',
     num_turns: 2,
     total_cost_usd: total,
+    modelUsage: {
+      'claude-opus-5-5': {
+        inputTokens: 100 * turns,
+        outputTokens: 20 * turns,
+        cacheReadInputTokens: 1000 * turns,
+        cacheCreationInputTokens: 50 * turns,
+        costUSD: cost * turns,
+      },
+    },
     user_message_uuids: [uuid],
     session_id: sessionId,
   } as unknown as SDKMessage;
@@ -129,6 +157,8 @@ export let tasks: TaskStore;
 export let projects: ProjectStore;
 export let projectId: string;
 export let tracker: Runs;
+/** Where the runs' tokens go. */
+export let usage: UsageStore;
 let service: AgentRuns | undefined;
 
 export function create(
@@ -160,6 +190,7 @@ export function create(
     identities: new IdentityStore({ db: database.db, connections }),
     // The stand-ins never linger: waits sized for real agents only slow tests.
     shutdownWaitMs: 100,
+    usage,
     ...extra,
     cloud: { afterLinkMs: 0, ...extra.cloud },
     connections,
@@ -179,6 +210,7 @@ export function useRunsFixture(): void {
     projects = new ProjectStore(database.db, pages, tasks);
     projectId = projects.create('Game', '', [folder]).id;
     tracker = new Runs({ quietMs: 0 });
+    usage = new UsageStore(database.db);
   });
 
   afterEach(async () => {

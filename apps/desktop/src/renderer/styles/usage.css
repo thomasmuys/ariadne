@@ -1,0 +1,17 @@
+/* How many tokens a run or a conversation took (renderer/usage/). */
+
+.usage-line {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-line[hidden] {
+  display: none;
+}
+
+/* Beside the conversation's title, before its star, Rename and Delete. */
+.chat-usage {
+  margin: 0;
+  white-space: nowrap;
+}

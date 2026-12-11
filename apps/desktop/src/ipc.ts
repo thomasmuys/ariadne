@@ -265,6 +265,7 @@ export const RENDERER_METHODS = [
   'diagnostics.list',
   // A window reports its own errors; the host redacts them.
   'diagnostics.record',
+  'usage.totals',
 ] as const;
 export type RendererMethod = (typeof RENDERER_METHODS)[number];
 

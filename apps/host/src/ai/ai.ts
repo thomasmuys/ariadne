@@ -12,6 +12,11 @@ import { workspaceMeta } from '../db/schema.ts';
 import { RpcError, type RpcHandlers } from '../rpc.ts';
 import type { Env } from './sign-in-folder.ts';
 import {
+  modelServerUsage,
+  type UsageBatch,
+  type UsageReport,
+} from '../usage/reports.ts';
+import {
   LOCAL_LABEL,
   LocalModels,
   localChatError,
@@ -179,14 +184,19 @@ export class AiService {
       onText,
       onNoTools,
     }: ToolReply,
-  ): Promise<{ text: string; error: string | undefined }> {
+  ): Promise<{ text: string; error: string | undefined; usage: UsageBatch }> {
     if (choice.provider !== 'local')
-      return { text: '', error: 'Claude answers through Claude Code.' };
+      return {
+        text: '',
+        error: 'Claude answers through Claude Code.',
+        usage: { cumulative: false, reports: [] },
+      };
     const url = this.local.url();
     const model = this.#model(choice.model, url);
     const pass = (withTools: boolean) =>
       this.#pass({
         model,
+        modelId: choice.model,
         instructions,
         prompt,
         tools: withTools ? tools : undefined,
@@ -195,13 +205,16 @@ export class AiService {
         onText,
       });
     let result = await pass(true);
+    const steps = [...result.steps];
     if (retryWithoutTools(result)) {
       onNoTools();
       result = await pass(false);
+      steps.push(...result.steps);
     }
     return {
       text: result.text,
       error: passError(result, choice.model, url, signal),
+      usage: { cumulative: false, reports: steps },
     };
   }
 
@@ -254,6 +267,7 @@ export class AiService {
    */
   async #pass({
     model,
+    modelId,
     instructions,
     prompt,
     tools,
@@ -262,6 +276,8 @@ export class AiService {
     onText,
   }: {
     model: LanguageModel;
+    /** Its name, which its tokens are counted for. */
+    modelId: string;
     instructions: string;
     prompt: string;
     tools?: ToolSet | undefined;
@@ -273,6 +289,7 @@ export class AiService {
     let stopped = false;
     let text = '';
     let newStep = false;
+    const steps: UsageReport[] = [];
     try {
       const result = streamText({
         model,
@@ -296,6 +313,7 @@ export class AiService {
           if (text.length >= MAX_COMPLETION_CHARS) break;
         } else if (part.type === 'finish-step') {
           newStep = true;
+          steps.push(...modelServerUsage(part.usage, modelId).reports);
         } else if (part.type === 'error') {
           error = part.error;
         } else if (part.type === 'abort') {
@@ -305,7 +323,7 @@ export class AiService {
     } catch (caught) {
       if (!signal.aborted) error = caught;
     }
-    return { error, stopped, wrote: text.length > 0, text };
+    return { error, stopped, wrote: text.length > 0, text, steps };
   }
 }
 
@@ -330,6 +348,8 @@ interface Pass {
   stopped: boolean;
   wrote: boolean;
   text: string;
+  /** The tokens each model turn took. */
+  steps: UsageReport[];
 }
 
 /** Many local models refuse any request with tools: ask again without. */

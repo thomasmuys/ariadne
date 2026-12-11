@@ -15,12 +15,13 @@ import {
   PROTOCOL_VERSION,
   record,
 } from '../acp/acp-protocol.ts';
-import { useModel } from '../acp/acp-models.ts';
+import { sessionModel, useModel } from '../acp/acp-models.ts';
+import { acpUsage, modelName } from '../usage/reports.ts';
 import { LineRpc, LineRpcError, type LineChannel } from '../line-rpc.ts';
 import { ariadneTool } from './acp-permission.ts';
 import { serveReplyTools, type ReplyEndpoint } from './reply-endpoint.ts';
 import { openReplyTools, type ReplyTools } from './reply-tools.ts';
-import { MAX_REPLY_CHARS, type Reply } from './reply.ts';
+import { MAX_REPLY_CHARS, type Reply, type ReplyUsage } from './reply.ts';
 import type { ToolCall } from './tools.ts';
 import type { Picture } from './attachments.ts';
 
@@ -159,6 +160,10 @@ class AcpTurn {
   #gap = false;
   #error: string | undefined;
   #sessionId: string | undefined;
+  #model: string | null = null;
+  /** The session's cost from the agent's last `usage_update`, if any. */
+  #cost: unknown;
+  #usage: ReplyUsage | undefined;
   /** Set once the turn ended: the agent exiting after that is no failure. */
   #over = false;
   /** Cancels the turn and stops the agent. */
@@ -249,6 +254,10 @@ class AcpTurn {
       }),
     );
     this.#over = true;
+    this.#usage = {
+      ...acpUsage(answer, this.#model, this.#cost),
+      sessionId: opened,
+    };
     const reason = answer['stopReason'];
     if (typeof reason === 'string' && reason !== 'end_turn')
       this.#error ??=
@@ -342,6 +351,7 @@ class AcpTurn {
     // The model first: switching it must not undo the mode and settings
     // below. Agents that list no models in the pickers keep their default.
     const { model } = this.#request;
+    this.#model = modelName(model ?? sessionModel(session));
     if (model !== undefined && this.#request.acp.agent.listsModels) {
       const failed = await useModel(rpc, id, model);
       if (failed !== undefined) {
@@ -391,6 +401,7 @@ class AcpTurn {
     if (data['sessionId'] !== this.#sessionId) return;
     const update = record(data['update']);
     const kind = update['sessionUpdate'];
+    if (kind === 'usage_update') this.#cost = update['cost'];
     if (kind === 'tool_call' || kind === 'tool_call_update') {
       this.#toolCall(update, kind === 'tool_call');
       return;
@@ -497,6 +508,7 @@ class AcpTurn {
     return {
       text,
       reads: this.#tools.reads(),
+      usage: this.#usage,
       error: aborted
         ? undefined
         : (this.#error ??

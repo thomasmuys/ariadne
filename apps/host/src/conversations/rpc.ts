@@ -84,6 +84,7 @@ export function conversationFeature(
     tracker,
     connections,
     identityOf: (projectId) => projectIdentity(identities, projects, projectId),
+    usage: workspace.usage,
     ...claude,
   });
   conversations.onChange((change) =>

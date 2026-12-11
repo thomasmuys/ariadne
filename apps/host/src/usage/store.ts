@@ -1,0 +1,276 @@
+import {
+  NO_USAGE,
+  type UsageSubject,
+  type UsageTokens,
+  type UsageTool,
+  type UsageTotals,
+} from '@ariadne/contracts';
+import { and, eq, sql, type SQL } from 'drizzle-orm';
+import type { WorkspaceDb } from '../db/index.ts';
+import { identities } from '../db/identities-schema.ts';
+import { agentRuns, conversations, projects } from '../db/schema.ts';
+import { usageEntries } from '../db/usage-schema.ts';
+import type { UsageBatch, UsageReport } from './reports.ts';
+
+/** Who spent the tokens: the tool, as whom, where, and for what. */
+export interface UsageOwner {
+  tool: UsageTool;
+  /** The connection it signed in with (`ConnectionId`). */
+  connection: string | null;
+  identityId: string | null;
+  projectId: string | null;
+  runId?: string | null | undefined;
+  conversationId?: string | null | undefined;
+}
+
+/** One turn's usage to keep, as a run or an answer reports it. */
+export interface UsageRecord extends UsageBatch {
+  owner: UsageOwner;
+  /** The tool's session (Codex's thread); cumulative reports count within it. */
+  sessionId: string | null;
+  /** The tool's id for the turn, if it gives one. */
+  requestId?: string | null | undefined;
+}
+
+/**
+ * A tool's session and one of its models, whose counts go on, or the
+ * whole session (`allModels`) for a tool that counts across its models.
+ */
+interface SessionModel {
+  tool: UsageTool;
+  sessionId: string;
+  model: string | null;
+  allModels: boolean;
+}
+
+const keyOf = ({ tool, sessionId, model, allModels }: SessionModel) =>
+  JSON.stringify(allModels ? [tool, sessionId] : [tool, sessionId, model]);
+
+/** Most sessions whose last count is kept in memory. */
+const MAX_SESSIONS_KEPT = 500;
+
+type Listener = (subject: UsageSubject, totals: UsageTotals) => void;
+
+const TOKEN_KEYS = [
+  'input',
+  'cacheRead',
+  'cacheWrite',
+  'output',
+  'reasoning',
+] as const satisfies readonly (keyof UsageTokens)[];
+
+/**
+ * The tokens every agent run and assistant answer spent (`usage_entries`),
+ * one row per turn and model as the tool reports it. Rows outlive the run, conversation, project and
+ * identity they name: the tokens were spent all the same.
+ */
+export class UsageStore {
+  readonly #db: WorkspaceDb;
+  readonly #now: () => Date;
+  readonly #listeners = new Set<Listener>();
+  /**
+   * The last count each session reported per model, so a count that
+   * started over is told apart from one that goes on. After a restart the
+   * session's rows stand in for it.
+   */
+  readonly #lastCounts = new Map<string, UsageReport>();
+
+  constructor(db: WorkspaceDb, now: () => Date = () => new Date()) {
+    this.#db = db;
+    this.#now = now;
+  }
+
+  /** Hears the new totals of each run or conversation that spent more. */
+  onChange(listener: Listener): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  /**
+   * Keeps one turn's reports. A cumulative report keeps only what is new
+   * since the session's last; one that went down (the tool started its
+   * count again) is kept whole. A reported turn that spent nothing new
+   * leaves no row.
+   */
+  record(usage: UsageRecord): void {
+    const owner = this.#linked(usage.owner);
+    const at = this.#now().toISOString();
+    const { sessionId } = usage;
+    const counted = (report: UsageReport) =>
+      usage.cumulative && sessionId !== null
+        ? {
+            tool: owner.tool,
+            sessionId,
+            model: report.model,
+            allModels: usage.cumulative === 'session',
+          }
+        : undefined;
+    const added = this.#db.transaction(() => {
+      let rows = 0;
+      for (const report of usage.reports) {
+        const key = counted(report);
+        const spent = key ? this.#sinceLast(key, report) : report;
+        if (spent.reported && isNothing(spent)) continue;
+        this.#db
+          .insert(usageEntries)
+          .values({
+            at,
+            tool: owner.tool,
+            model: spent.model,
+            identityId: owner.identityId,
+            connection: owner.connection,
+            projectId: owner.projectId,
+            runId: owner.runId ?? null,
+            conversationId: owner.conversationId ?? null,
+            sessionId: usage.sessionId,
+            requestId: usage.requestId ?? null,
+            ...spent.tokens,
+            reported: spent.reported,
+            costUsd: spent.costUsd,
+          })
+          .run();
+        rows += 1;
+      }
+      return rows;
+    });
+    // Only once stored: a failed write leaves the last counts as they were.
+    for (const report of usage.reports) {
+      const key = counted(report);
+      if (key) this.#remember(key, report);
+    }
+    if (added > 0) this.#announce(owner);
+  }
+
+  /** What a run or a conversation has spent so far. */
+  totals(subject: UsageSubject): UsageTotals {
+    const where =
+      subject.kind === 'run'
+        ? eq(usageEntries.runId, subject.id)
+        : eq(usageEntries.conversationId, subject.id);
+    return this.#sum(where) ?? NO_USAGE;
+  }
+
+  #sum(where: SQL): UsageTotals | undefined {
+    const row = this.#db
+      .select({
+        input: sql<number>`coalesce(sum(${usageEntries.input}), 0)`,
+        cacheRead: sql<number>`coalesce(sum(${usageEntries.cacheRead}), 0)`,
+        cacheWrite: sql<number>`coalesce(sum(${usageEntries.cacheWrite}), 0)`,
+        output: sql<number>`coalesce(sum(${usageEntries.output}), 0)`,
+        reasoning: sql<number>`coalesce(sum(${usageEntries.reasoning}), 0)`,
+        costUsd: sql<number | null>`sum(${usageEntries.costUsd})`,
+        turns: sql<number>`count(*)`,
+        unreported: sql<number>`coalesce(sum(not ${usageEntries.reported}), 0)`,
+      })
+      .from(usageEntries)
+      .where(where)
+      .get();
+    if (!row) return undefined;
+    const { costUsd, turns, unreported, ...tokens } = row;
+    return { tokens, costUsd, turns, unreported };
+  }
+
+  /** `report` less what the session reported last for that model. */
+  #sinceLast(key: SessionModel, report: UsageReport): UsageReport {
+    const before = this.#lastCounts.get(keyOf(key)) ?? this.#spent(key);
+    if (!before) return report;
+    const restarted = TOKEN_KEYS.some(
+      (type) => report.tokens[type] < before.tokens[type],
+    );
+    if (restarted) return report;
+    const tokens = { ...report.tokens };
+    for (const type of TOKEN_KEYS) tokens[type] -= before.tokens[type];
+    const costBefore = before.costUsd ?? 0;
+    const costUsd =
+      report.costUsd === null
+        ? null
+        : report.costUsd >= costBefore
+          ? report.costUsd - costBefore
+          : report.costUsd;
+    return { ...report, tokens, costUsd };
+  }
+
+  /** Remembers a session's last count, once it is stored. */
+  #remember(key: SessionModel, report: UsageReport): void {
+    const id = keyOf(key);
+    this.#lastCounts.delete(id);
+    this.#lastCounts.set(id, report);
+    // Only the latest sessions: older ones fall back to their rows.
+    if (this.#lastCounts.size > MAX_SESSIONS_KEPT)
+      this.#lastCounts.delete(this.#lastCounts.keys().next().value!);
+  }
+
+  /** What a session's rows say it spent on a model, or on all of them. */
+  #spent({
+    tool,
+    sessionId,
+    model,
+    allModels,
+  }: SessionModel): UsageReport | undefined {
+    const before = this.#sum(
+      and(
+        eq(usageEntries.tool, tool),
+        eq(usageEntries.sessionId, sessionId),
+        allModels
+          ? undefined
+          : model === null
+            ? sql`${usageEntries.model} is null`
+            : eq(usageEntries.model, model),
+      )!,
+    );
+    if (!before || before.turns === 0) return undefined;
+    const { tokens, costUsd } = before;
+    return { model, tokens, costUsd, reported: true };
+  }
+
+  /**
+   * The owner with links only to what is still there: a run or a
+   * conversation deleted while it worked keeps its usage, unlinked.
+   */
+  #linked(owner: UsageOwner): UsageOwner {
+    const exists = (
+      table:
+        | typeof agentRuns
+        | typeof conversations
+        | typeof projects
+        | typeof identities,
+      id: string | null | undefined,
+    ): string | null => {
+      if (id === null || id === undefined) return null;
+      const found = this.#db
+        .select({ id: table.id })
+        .from(table)
+        .where(eq(table.id, id))
+        .get();
+      return found ? id : null;
+    };
+    return {
+      ...owner,
+      identityId: exists(identities, owner.identityId),
+      projectId: exists(projects, owner.projectId),
+      runId: exists(agentRuns, owner.runId),
+      conversationId: exists(conversations, owner.conversationId),
+    };
+  }
+
+  #announce(owner: UsageOwner): void {
+    const subjects: UsageSubject[] = [];
+    if (owner.runId) subjects.push({ kind: 'run', id: owner.runId });
+    if (owner.conversationId)
+      subjects.push({ kind: 'conversation', id: owner.conversationId });
+    for (const subject of subjects) {
+      const totals = this.totals(subject);
+      for (const listener of this.#listeners) {
+        try {
+          listener(subject, totals);
+        } catch (error) {
+          console.error('[host] a usage listener failed', error);
+        }
+      }
+    }
+  }
+}
+
+function isNothing({ tokens, costUsd }: UsageReport): boolean {
+  return TOKEN_KEYS.every((key) => tokens[key] === 0) && !costUsd;
+}

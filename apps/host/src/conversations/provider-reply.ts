@@ -52,6 +52,7 @@ export async function providerReply(
     return {
       text: text ? `${note}${text}`.slice(0, MAX_REPLY_CHARS) : '',
       reads: tools.reads(),
+      usage: { ...answer.usage, sessionId: null },
       error:
         answer.error ??
         (text || request.abort.signal.aborted

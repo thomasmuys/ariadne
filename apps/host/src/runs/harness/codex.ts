@@ -17,6 +17,7 @@ import {
 import { LineRpc, type LineChannel } from '../../line-rpc.ts';
 import { NO_CODEX_TEXT } from '../../codex/codex-program.ts';
 import { cap } from '../records/text.ts';
+import { codexUsage, modelName } from '../../usage/reports.ts';
 import {
   asItem,
   CODEX_TOOLS,
@@ -167,6 +168,8 @@ class CodexProcess implements HarnessProcess {
   #channel: LineChannel | undefined;
   #server: LineRpc | undefined;
   #threadId: string | undefined;
+  /** The model the thread says it uses, which its tokens are counted for. */
+  #model: string | null = null;
   /** Set while a turn works; its id once Codex has said it. */
   #turn: { id: string | undefined } | undefined;
   /** What Codex last said in the current turn: its summary. */
@@ -300,6 +303,7 @@ class CodexProcess implements HarnessProcess {
       resume ? { threadId: resume, ...settings } : settings,
     );
     this.#threadId = thread.id;
+    this.#model = modelName(used) ?? this.#params.model;
     this.#sink.session(thread.id);
     const version =
       typeof userAgent === 'string'
@@ -356,12 +360,21 @@ class CodexProcess implements HarnessProcess {
       case 'error':
         this.#errored(data);
         break;
+      case 'thread/tokenUsage/updated':
+        this.#tokensUsed(data);
+        break;
       case 'serverRequest/resolved':
         this.#asking.get(String(data['requestId']))?.abort();
         break;
       default:
         break;
     }
+  }
+
+  #tokensUsed(data: Record<string, unknown>): void {
+    if (data['threadId'] !== this.#threadId) return;
+    const batch = codexUsage(data, this.#model);
+    if (batch) this.#sink.usage(batch);
   }
 
   #itemStarted(value: unknown): void {

@@ -62,6 +62,11 @@ export interface FakeAcpOptions {
    * use is its `model` setting, which takes only these.
    */
   models?: Json[];
+  /**
+   * The `usage` its `session/prompt` answers carry, by how many prompts it
+   * answered (from 1): what the session spent so far. None when left out.
+   */
+  usage?: (prompts: number) => Json;
 }
 
 /** What Copilot CLI's `copilot --acp --stdio` says it is, its modes and settings. */
@@ -190,6 +195,7 @@ class FakeProcess {
   #open = true;
   readonly #waiting = new Map<number, (message: Json) => void>();
   #asked = 0;
+  #prompts = 0;
   #cancel: () => void = () => {};
   /** The session's settings, as changed. */
   readonly #config: Record<string, string>;
@@ -388,10 +394,12 @@ class FakeProcess {
       crash: (code, stderr) => this.finish(code, stderr),
       cancelled,
     });
+    const usage = this.options.usage?.(++this.#prompts);
     this.out({
       id,
       result: {
         stopReason: state.cancelled ? 'cancelled' : (stopReason ?? 'end_turn'),
+        ...(usage ? { usage } : {}),
       },
     });
   }

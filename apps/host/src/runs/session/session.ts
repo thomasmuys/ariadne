@@ -19,6 +19,8 @@ import {
   thrownText,
 } from '../records/text.ts';
 import type { Runs } from '../tracker.ts';
+import type { UsageBatch } from '../../usage/reports.ts';
+import type { UsageStore } from '../../usage/store.ts';
 
 /** How long shutdown waits for runs to stop before marking them itself. */
 const SHUTDOWN_WAIT_MS = 3_000;
@@ -98,6 +100,8 @@ interface Live {
   error: string | undefined;
   /** Set once the run went to a cloud session. */
   handedOff: boolean;
+  /** The run as it started: who its tokens are counted for. */
+  row: RunRow;
   done: Promise<void>;
 }
 
@@ -118,6 +122,7 @@ export class Sessions {
   readonly #namesIdentities: () => boolean;
   readonly #mcpOf: (row: RunRow) => AgentEndpoint | undefined;
   readonly #shutdownWaitMs: number;
+  readonly #usage: UsageStore | undefined;
 
   constructor(options: {
     records: RunRecords;
@@ -143,6 +148,8 @@ export class Sessions {
     mcpOf?: (row: RunRow) => AgentEndpoint | undefined;
     /** How long shutdown waits for runs to stop; tests shorten it. */
     shutdownWaitMs?: number | undefined;
+    /** Where the tokens runs spend are kept. */
+    usage?: UsageStore | undefined;
   }) {
     this.#records = options.records;
     this.#tracker = options.tracker;
@@ -154,6 +161,7 @@ export class Sessions {
     this.#namesIdentities = options.namesIdentities ?? (() => false);
     this.#mcpOf = options.mcpOf ?? (() => undefined);
     this.#shutdownWaitMs = options.shutdownWaitMs ?? SHUTDOWN_WAIT_MS;
+    this.#usage = options.usage;
   }
 
   /** Whether the run's agent is working now. */
@@ -181,6 +189,7 @@ export class Sessions {
       lastResult: undefined,
       error: undefined,
       handedOff: false,
+      row,
       done: Promise.resolve(),
     };
     this.#live.set(row.id, live);
@@ -406,6 +415,8 @@ export class Sessions {
       turnEnded: (end) => {
         if (!gone()) this.#onTurnEnd(live, end);
       },
+      // Tokens spent count even once the run has ended or was deleted.
+      usage: (batch) => this.#recordUsage(live, batch),
       // Harnesses pass on what the agent said: keep it to a size worth storing.
       error: (text) => {
         live.error = cap(text, MAX_ERROR_CHARS);
@@ -432,6 +443,28 @@ export class Sessions {
     if (costUsd !== undefined)
       this.#records.update(live.id, { costUsd: live.costBefore + costUsd });
     this.#records.announce(live.id);
+  }
+
+  #recordUsage(live: Live, batch: UsageBatch): void {
+    const { row } = live;
+    try {
+      this.#usage?.record({
+        ...batch,
+        owner: {
+          tool: row.harness,
+          connection: row.connection ?? row.harness,
+          identityId: row.identityId,
+          projectId: row.projectId,
+          runId: row.id,
+        },
+        // The agent names its session before its first turn ends.
+        sessionId: this.#records.exists(row.id)
+          ? this.#records.require(row.id).sessionId
+          : row.sessionId,
+      });
+    } catch (error) {
+      console.error("[runs] could not record a run's usage", error);
+    }
   }
 
   /** Asks the user about a tool call and waits for the answer. */

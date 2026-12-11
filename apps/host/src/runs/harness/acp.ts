@@ -17,6 +17,7 @@ import {
 import { AUTH_REQUIRED } from '../../acp/acp-protocol.ts';
 import { listAcpModels } from '../../acp/acp-session-check.ts';
 import { openSession, outcome, RunEnds } from './acp-session.ts';
+import { acpUsage } from '../../usage/reports.ts';
 import { record } from './record.ts';
 import type {
   Harness,
@@ -99,6 +100,9 @@ class AcpProcess implements HarnessProcess {
   #sessionId: string | undefined;
   /** Whether the agent has a plan mode of its own, set for this run. */
   #agentPlans = false;
+  #model: string | null = null;
+  /** The session's cost from the agent's last `usage_update`, if any. */
+  #cost: unknown;
   /** Set while a turn works. */
   #turn: object | undefined;
   /** The message the agent is writing, from its chunks. */
@@ -265,6 +269,7 @@ class AcpProcess implements HarnessProcess {
     });
     this.#sessionId = session.id;
     this.#agentPlans = session.agentPlans;
+    this.#model = session.model;
     this.#next();
   }
 
@@ -289,6 +294,7 @@ class AcpProcess implements HarnessProcess {
       })
       .then(
         (answer) => {
+          this.#sink.usage(acpUsage(answer, this.#model, this.#cost));
           if (this.#turn === turn)
             this.#turnEnded(record(answer)['stopReason']);
         },
@@ -360,6 +366,9 @@ class AcpProcess implements HarnessProcess {
       case 'tool_call':
       case 'tool_call_update':
         this.#toolCall(update);
+        break;
+      case 'usage_update':
+        this.#cost = update['cost'];
         break;
       default:
         break;

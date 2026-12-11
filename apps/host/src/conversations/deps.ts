@@ -28,6 +28,11 @@ import type { MailAgent } from '../mail/agent.ts';
 import type { Runs } from '../runs/tracker.ts';
 import type { TaskStore } from '../tasks/store.ts';
 import type { UndoStores } from './undo.ts';
+import type { UsageStore } from '../usage/store.ts';
+
+/** Who a reply works as: its connections, and its id when it is a stored identity. */
+export type ReplyIdentity = Pick<Identity, 'connections'> &
+  Partial<Pick<Identity, 'id'>>;
 
 /** What `Conversations` is made with; tests pass stand-ins. */
 export interface ConversationOptions {
@@ -62,7 +67,9 @@ export interface ConversationOptions {
    * Who Ariadne works as in a project (null: outside one), whose
    * connections replies sign in with.
    */
-  identityOf?: (projectId: string | null) => Pick<Identity, 'connections'>;
+  identityOf?: (projectId: string | null) => ReplyIdentity;
+  /** Where the tokens replies spend are kept. */
+  usage?: UsageStore | undefined;
   cwd?: string;
   /** Counts replies as agent work, so an update waits for them. */
   tracker?: Runs | undefined;
@@ -81,7 +88,8 @@ export type ConversationDeps = UndoStores & {
   codex: CodexAccess;
   acp: Record<AcpHarnessId, AcpAccess>;
   connections: ConnectionFinder;
-  identityOf: (projectId: string | null) => Pick<Identity, 'connections'>;
+  identityOf: (projectId: string | null) => ReplyIdentity;
+  usage: UsageStore | undefined;
   cwd: string;
   tracker: Runs | undefined;
   now: () => Date;
@@ -107,6 +115,7 @@ export function conversationDeps({
   acp = {},
   connections = { find: () => undefined },
   identityOf = () => ({ connections: OWN_CONNECTIONS }),
+  usage,
   cwd = tmpdir(),
   tracker,
   now = () => new Date(),
@@ -134,6 +143,7 @@ export function conversationDeps({
     },
     connections,
     identityOf,
+    usage,
     cwd,
     tracker,
     now,

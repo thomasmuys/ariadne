@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { signInProblem, type RunQuery } from '../../claude-code/claude-code.ts';
 import { NO_CLAUDE_TEXT } from '../../claude-code/claude-program.ts';
 import { InputQueue } from '../../claude-code/input-queue.ts';
+import { claudeUsage } from '../../usage/reports.ts';
 import {
   assistantEvents,
   resultEvent,
@@ -181,6 +182,7 @@ class ClaudeProcess implements HarnessProcess {
 
   #onResult(message: ResultMessage): void {
     const { isError, text, turns } = resultEvent(message);
+    this.#sink.usage(claudeUsage(message.modelUsage));
     this.#sink.turnEnded({
       isError,
       text,

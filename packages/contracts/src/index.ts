@@ -47,6 +47,7 @@ import { TaskTodayMethods } from './task-today.ts';
 import { TaskTrashMethods } from './task-trash.ts';
 import { TaskEvents, TaskMethods } from './tasks.ts';
 import { TimeEvents, TimeMethods } from './time.ts';
+import { UsageEvents, UsageMethods } from './usage.ts';
 
 export * from './ai.ts';
 export * from './artifacts.ts';
@@ -117,6 +118,7 @@ export * from './task-repeat.ts';
 export * from './tasks-block.ts';
 export * from './web-embed.ts';
 export * from './time.ts';
+export * from './usage.ts';
 
 /** Version of the wire protocol between the host and its clients. */
 export const PROTOCOL_VERSION = 1;
@@ -300,6 +302,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   ...ConnectionEvents,
   ...IdentityEvents,
   ...ToolInstallEvents,
+  ...UsageEvents,
 ]);
 export type HostEvent = z.infer<typeof HostEvent>;
 
@@ -355,6 +358,7 @@ export const RpcMethods = {
   ...MailDraftMethods,
   ...MailFolderMethods,
   ...DiagnosticMethods,
+  ...UsageMethods,
 } as const;
 export type RpcMethodName = keyof typeof RpcMethods;
 export type RpcParams<M extends RpcMethodName> = z.output<

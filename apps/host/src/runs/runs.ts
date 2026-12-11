@@ -14,6 +14,7 @@ import {
   type RunWhere,
 } from '@ariadne/contracts';
 import { randomUUID } from 'node:crypto';
+import type { UsageStore } from '../usage/store.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { branchName } from '../git.ts';
 import type { ProjectStore } from '../projects.ts';
@@ -30,9 +31,8 @@ import { RunReview } from './review/review.ts';
 import { RunError } from './run-error.ts';
 import { findClaude } from '../claude-code/claude-program.ts';
 import { codexAccess, type CodexAccess } from '../codex/codex.ts';
-import { ANTIGRAVITY_CLI, COPILOT_CLI, GEMINI_CLI } from '../acp/acp-agents.ts';
-import { acpAccess, type AcpStart } from '../acp/acp-access.ts';
-import { AcpHarness } from './harness/acp.ts';
+import type { AcpStart } from '../acp/acp-access.ts';
+import { computerHarnesses } from './harness/computer.ts';
 import { ClaudeHarness } from './harness/claude.ts';
 import { CloudHarness } from './harness/cloud.ts';
 import { CodexCloudHarness } from './harness/codex-cloud.ts';
@@ -47,7 +47,6 @@ import {
   cloudReadiness,
   pushForCloud,
 } from './cloud/readiness.ts';
-import { CodexHarness } from './harness/codex.ts';
 import type { Harness } from './harness/harness.ts';
 import { checkFolder, folderFor, refuseArchived } from './folders/folders.ts';
 import { Sessions } from './session/session.ts';
@@ -140,6 +139,7 @@ export class AgentRuns {
     agentKeys,
     cloud = {},
     shutdownWaitMs,
+    usage,
   }: {
     db: WorkspaceDb;
     projects: ProjectStore;
@@ -171,6 +171,8 @@ export class AgentRuns {
     cloud?: CloudStandIns;
     /** How long closing waits for working runs to stop; tests shorten it. */
     shutdownWaitMs?: number;
+    /** Where the tokens runs spend are kept. */
+    usage?: UsageStore | undefined;
   }) {
     this.#dataFolder = dataFolder;
     this.#agentKeys = agentKeys;
@@ -199,13 +201,7 @@ export class AgentRuns {
       }),
       codex: new CodexCloudHarness(codexStart),
     };
-    this.#harnesses = {
-      claude: this.#claude,
-      codex: new CodexHarness(codexStart),
-      gemini: new AcpHarness(acpAccess(GEMINI_CLI, acp)),
-      antigravity: new AcpHarness(acpAccess(ANTIGRAVITY_CLI, acp)),
-      copilot: new AcpHarness(acpAccess(COPILOT_CLI, acp)),
-    };
+    this.#harnesses = computerHarnesses(this.#claude, codexStart, acp);
     this.#models = new ModelLists(this.#harnesses);
     this.#sessions = new Sessions({
       records: this.#records,
@@ -223,6 +219,7 @@ export class AgentRuns {
         this.#agentKeys &&
         runKey({ keys: this.#agentKeys, identities: this.#identities }, row),
       shutdownWaitMs,
+      usage,
     });
     this.#queue = new RunQueue({
       db,

@@ -1,5 +1,6 @@
 import type { Conversation } from '@ariadne/contracts';
 import { el } from '../../dom.ts';
+import type { UsageLine } from '../../usage/usage-line.ts';
 
 export interface ConversationHead {
   readonly element: HTMLElement;
@@ -17,15 +18,20 @@ export interface ConversationStar {
   show(id: string | undefined): void;
 }
 
-/** The open conversation's title, with its star, Rename and Delete. */
+/**
+ * The open conversation's title, the tokens its answers took, its star,
+ * Rename and Delete.
+ */
 export function createConversationHead({
   rename,
   remove,
   star,
+  usage,
 }: {
   rename(id: string, title: string): void;
   remove(id: string): void;
   star?: ConversationStar | undefined;
+  usage?: UsageLine | undefined;
 }): ConversationHead {
   const title = el('h2', { className: 'chat-title' });
   const field = el('input', { className: 'chat-title-field', hidden: true });
@@ -45,6 +51,7 @@ export function createConversationHead({
     { className: 'chat-pane-head' },
     title,
     field,
+    ...(usage ? [usage.element] : []),
     ...(star ? [star.element] : []),
     renameButton,
     deleteButton,
@@ -114,6 +121,7 @@ export function createConversationHead({
       shown = conversation;
       title.textContent = conversation?.title ?? 'New conversation';
       star?.show(conversation?.id);
+      usage?.show(conversation?.id);
       renameButton.hidden = !conversation || !field.hidden;
       deleteButton.hidden = !conversation;
     },
