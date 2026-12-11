@@ -58,7 +58,7 @@ export function columnMark(line: string): number | null | undefined {
 }
 
 /** Whether `line` is one of the column comments, which end a paragraph. */
-export function isColumnLine(line: string): boolean {
+function isColumnLine(line: string): boolean {
   return (
     opensColumns(line) || closesColumns(line) || columnMark(line) !== undefined
   );

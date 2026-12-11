@@ -12,7 +12,7 @@ import { scopeTerms } from '../search-scope.ts';
 import { searchText, searchWords, wordTerms } from './site-words.ts';
 
 /** A return to the same page within this time is the same visit. */
-export const VISIT_MERGE_MS = 30 * 60 * 1000;
+const VISIT_MERGE_MS = 30 * 60 * 1000;
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;

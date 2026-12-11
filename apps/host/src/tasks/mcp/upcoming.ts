@@ -145,7 +145,7 @@ function laterText(
 }
 
 /** Upcoming as text, as the app's Upcoming view lists it. */
-export function upcomingText(
+function upcomingText(
   {
     tasks,
     calendars,

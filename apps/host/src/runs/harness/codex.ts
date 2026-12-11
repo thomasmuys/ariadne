@@ -115,7 +115,7 @@ export class CodexHarness implements Harness {
 }
 
 /** Codex's model list, as the picker shows it. */
-export function modelsFrom(data: unknown): RunModel[] {
+function modelsFrom(data: unknown): RunModel[] {
   if (!Array.isArray(data)) return [];
   const models: (RunModel & { isDefault: boolean })[] = [];
   for (const entry of data as unknown[]) {

@@ -7,7 +7,7 @@ import type { KeyChoice } from './key-choices.ts';
 /** The longest search the menu's field takes. */
 const MAX_TYPED = 60;
 
-export interface KeyMenuRequest {
+interface KeyMenuRequest {
   /** What the menu does, such as "Set the priority of T-12". */
   title: string;
   /** The choices that match what is typed now. */

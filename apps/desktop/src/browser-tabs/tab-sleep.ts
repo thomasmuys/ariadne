@@ -2,7 +2,7 @@ import type { BrowserTab } from './browser-state.ts';
 import { closedHistory, type TabHistory } from './closed-tabs.ts';
 
 /** How long a tab goes unused before its page is freed. */
-export const SLEEP_AFTER_MS = 30 * 60 * 1000;
+const SLEEP_AFTER_MS = 30 * 60 * 1000;
 /** How often tabs are looked at; a tab sleeps at most this late. */
 export const SLEEP_CHECK_MS = 60 * 1000;
 

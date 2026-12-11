@@ -49,7 +49,7 @@ export function daysLeft(trashedAt: string, now: number): string {
 }
 
 /** A page or a task in the trash, as the list shows it. */
-export interface TrashEntry {
+interface TrashEntry {
   kind: 'page' | 'task';
   id: string;
   /** Its title, after its key for a task. */
@@ -61,7 +61,7 @@ export interface TrashEntry {
 }
 
 /** Trashed pages and tasks in one list, most recently trashed first. */
-export function trashEntries(
+function trashEntries(
   pages: readonly TrashedPage[],
   tasks: readonly TrashedTask[],
 ): TrashEntry[] {
@@ -88,7 +88,7 @@ export function trashEntries(
 }
 
 /** The line under a trashed page or task: what is inside, project, time left. */
-export function trashMeta(
+function trashMeta(
   entry: TrashEntry,
   now: number,
   project: string | undefined,

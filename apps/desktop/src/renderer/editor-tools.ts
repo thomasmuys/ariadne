@@ -122,8 +122,6 @@ export function createEditorTools(shell: Shell) {
   return { fileOptions, slashMenu, embedPrompt, askEmbedUrl, outline };
 }
 
-export type EditorTools = ReturnType<typeof createEditorTools>;
-
 /**
  * Leaving the page editor (`element`) closes its menus, as Escape does; the
  * menus themselves keep the editor focused.

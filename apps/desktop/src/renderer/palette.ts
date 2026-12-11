@@ -228,7 +228,7 @@ export function withCommandHits(
 }
 
 /** What the palette says under the results while Related ones may be missing. */
-export function meaningNote(state: MeaningResult['state']): string {
+function meaningNote(state: MeaningResult['state']): string {
   switch (state) {
     case 'preparing':
       return 'Related results appear once the search model is ready.';

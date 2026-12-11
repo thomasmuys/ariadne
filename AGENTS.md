@@ -21,7 +21,7 @@ A background **host** owns all data, AI calls and agent runs. Every screen is a 
 Node 24 and pnpm 10.
 
 - `pnpm install`
-- `pnpm check` runs typecheck, lint, import rules, file budgets, pinned actions, format check, tests and the guide build, side by side (the same as CI)
+- `pnpm check` runs typecheck, lint, import rules, dead code (knip), file budgets, pinned actions, format check, tests and the guide build, side by side (the same as CI)
 - `pnpm check:slow` runs the suites that build a big workspace (the host speed check); CI runs it beside `pnpm check` on every pull request
 - `pnpm budgets:update` locks in a file or lint budget you improved (it only ever lowers the numbers)
 - `pnpm test` runs the Vitest suites, all but the slow ones

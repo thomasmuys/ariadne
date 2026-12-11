@@ -42,14 +42,6 @@ export function suggestKey(name: string): SuggestKey {
   return new PluginKey<MenuState>(name);
 }
 
-/** The text of the cursor's block up to the cursor; chips read as U+FFFC. */
-export function textBeforeCursor(editor: Editor): string | undefined {
-  const { $from } = editor.state.selection;
-  return $from.parent.isTextblock
-    ? $from.parent.textBetween(0, $from.parentOffset, undefined, '￼')
-    : undefined;
-}
-
 /**
  * Watches the text before the cursor with `find` and hands the query to
  * `menu`, which shows the choices and inserts the one picked.

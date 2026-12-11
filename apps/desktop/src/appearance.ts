@@ -21,7 +21,7 @@ export type Accent = keyof typeof ACCENTS;
 export const ACCENT_IDS = Object.keys(ACCENTS) as Accent[];
 
 /** Standard is the default level; High pushes text and lines furthest. */
-export const CONTRASTS = {
+const CONTRASTS = {
   standard: DEFAULT_THEME.contrast,
   high: 100,
 } as const;
@@ -38,11 +38,11 @@ export const DEFAULT_APPEARANCE: Appearance = {
   contrast: 'standard',
 };
 
-export function isAccent(value: unknown): value is Accent {
+function isAccent(value: unknown): value is Accent {
   return typeof value === 'string' && Object.hasOwn(ACCENTS, value);
 }
 
-export function isContrast(value: unknown): value is Contrast {
+function isContrast(value: unknown): value is Contrast {
   return typeof value === 'string' && Object.hasOwn(CONTRASTS, value);
 }
 

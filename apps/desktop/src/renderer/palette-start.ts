@@ -8,11 +8,11 @@ import { TASK_KEY_COMMANDS } from './task-keys/task-key-commands.ts';
 export const MAX_RECENT_HITS = 8;
 
 /** Most actions the palette suggests before anything is typed. */
-export const MAX_SUGGESTED_HITS = 5;
+const MAX_SUGGESTED_HITS = 5;
 
 /** The palette's headings before anything is typed. */
-export const RECENT_SECTION = 'Recent';
-export const SUGGESTED_SECTION = 'Suggested';
+const RECENT_SECTION = 'Recent';
+const SUGGESTED_SECTION = 'Suggested';
 
 /** A page, task or conversation from the sidebar's Recent as a palette row. */
 function openedHit(item: Shortcut): PaletteHit {

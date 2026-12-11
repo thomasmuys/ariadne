@@ -12,7 +12,7 @@ interface QueueLimitContext {
   onError(error: unknown): void;
 }
 
-export interface QueueLimit {
+interface QueueLimit {
   /** How many queued runs work at a time. */
   readonly select: Picker;
   /** Loads the limit; the choice stays off until it arrives. */
@@ -22,7 +22,7 @@ export interface QueueLimit {
 }
 
 /** The choice of how many queued runs work at a time, kept on the host. */
-export function createQueueLimit(context: QueueLimitContext): QueueLimit {
+function createQueueLimit(context: QueueLimitContext): QueueLimit {
   const select = createPicker({
     className: 'field queue-limit',
     choices: Array.from({ length: MAX_RUN_QUEUE_LIMIT }, (_, at) => ({

@@ -1,8 +1,8 @@
 /** Most words a history or bookmark search matches; the rest are ignored. */
-export const MAX_SEARCH_WORDS = 8;
+const MAX_SEARCH_WORDS = 8;
 
 /** Text without case or accents, so `elan` finds `Élan`. */
-export function fold(text: string): string {
+function fold(text: string): string {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 

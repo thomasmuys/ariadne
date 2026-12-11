@@ -21,7 +21,7 @@ export interface InboxList {
 }
 
 /** What triage's labels say on screen. */
-export const TRIAGE_WORDS: Record<MailTriage, string> = {
+const TRIAGE_WORDS: Record<MailTriage, string> = {
   needs_reply: 'Needs reply',
   fyi: 'FYI',
   newsletter: 'Newsletter',
@@ -42,7 +42,7 @@ export function whoLine(
 }
 
 /** The words a screen reader hears for a row, in the order it shows them. */
-export function rowLabel(
+function rowLabel(
   message: MailConversationSummary,
   me: string,
   toLine = false,

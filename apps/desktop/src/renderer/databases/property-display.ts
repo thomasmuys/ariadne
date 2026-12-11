@@ -35,7 +35,7 @@ function dateEnd(at: string, today: string): string {
 }
 
 /** A date value as the cell shows it: "14 Dec → 16 Dec". */
-export function dateWords(value: DateValue, today = localDay()): string {
+function dateWords(value: DateValue, today = localDay()): string {
   const start = dateEnd(value.start, today);
   return value.end === undefined
     ? start

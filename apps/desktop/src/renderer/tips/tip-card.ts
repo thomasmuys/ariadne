@@ -1,6 +1,6 @@
 import { button, el } from '../dom.ts';
 
-export interface TipCardContent {
+interface TipCardContent {
   text: string;
   learnMore(): void;
 }

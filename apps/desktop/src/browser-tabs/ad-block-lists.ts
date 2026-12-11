@@ -16,9 +16,9 @@ export const LIST_URLS: readonly string[] = adsAndTrackingLists;
 export const RESOURCES_URL = `${LIST_PREFIX}/ublock-origin/resources.json`;
 
 /** Longest list read, in characters (EasyList is about 2 million). */
-export const MAX_LIST_CHARS = 8 * 1024 * 1024;
+const MAX_LIST_CHARS = 8 * 1024 * 1024;
 /** Longest the lists may be together. */
-export const MAX_LISTS_CHARS = 32 * 1024 * 1024;
+const MAX_LISTS_CHARS = 32 * 1024 * 1024;
 /** Longest line kept from a list: real filters are far shorter. */
 export const MAX_FILTER_LENGTH = 4096;
 /** Longest engine file read, in bytes (about 7 MB for the default lists). */

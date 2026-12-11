@@ -110,7 +110,7 @@ export async function pushForCloud(
  * Longest prompt a cloud run takes: it goes to Claude Code on its command
  * line, which Windows caps at 32,767 characters in all.
  */
-export const MAX_CLOUD_PROMPT_CHARS = 20_000;
+const MAX_CLOUD_PROMPT_CHARS = 20_000;
 
 /** Why a project's run may not go to, or reply to, the cloud. */
 export const CLOUD_NOT_ALLOWED =

@@ -43,7 +43,7 @@ const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' });
  * 09:30 – 10:00", with the end's day when it ends on another one. All-day
  * events give their days only.
  */
-export function whenText(event: CalendarEvent): string {
+function whenText(event: CalendarEvent): string {
   if (event.allDay) {
     const day = (iso: string) =>
       allDayFormat.format(new Date(`${iso}T12:00:00Z`));

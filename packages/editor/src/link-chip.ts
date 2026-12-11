@@ -48,7 +48,7 @@ export interface LinkChipSpec {
 }
 
 /** A second attribute of a chip, shown after its title. */
-export interface ChipDetail {
+interface ChipDetail {
   attribute: string;
   /** The stored value read from a copied chip, or null for none. */
   parse(value: string | null): unknown;

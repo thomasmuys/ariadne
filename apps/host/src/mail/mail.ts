@@ -27,7 +27,7 @@ import { MailStore, type StoredMessage } from './store.ts';
 import { syncInbox } from './sync.ts';
 
 /** How often the inbox is checked while the account is unlocked. */
-export const SYNC_EVERY_MS = 5 * 60_000;
+const SYNC_EVERY_MS = 5 * 60_000;
 /** How long an unused connection stays open, so opening a few messages is quick. */
 const IDLE_CLOSE_MS = 60_000;
 /** Opened messages kept in memory, so the reader and its frame fetch once. */

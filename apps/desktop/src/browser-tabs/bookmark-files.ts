@@ -17,7 +17,7 @@ export type FoundBookmark = ImportedBookmark;
 /** Deepest folder nesting read; Chrome itself shows far fewer levels. */
 export const MAX_FOLDER_DEPTH = 64;
 /** Most entries (bookmarks and folders) read from one file. */
-export const MAX_FILE_ENTRIES = 100_000;
+const MAX_FILE_ENTRIES = 100_000;
 /** Longest title kept, in characters, before contracts cut it further. */
 const MAX_TITLE_CHARS = 2000;
 

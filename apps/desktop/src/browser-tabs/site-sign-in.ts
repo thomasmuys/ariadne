@@ -33,7 +33,7 @@ export interface Credentials {
 /** Requests one tab may have waiting; more are refused at once. */
 export const MAX_SIGN_INS_WAITING = 10;
 /** Longest realm kept; sites choose their own. */
-export const MAX_REALM_LENGTH = 200;
+const MAX_REALM_LENGTH = 200;
 /** Longest user name or password a window may send; longer is refused. */
 export const MAX_CREDENTIAL_LENGTH = 1024;
 

@@ -2,7 +2,7 @@ import { addDays, type Task, type Upcoming } from '@ariadne/contracts';
 import type { DayEvent } from '../calendars/day-events.ts';
 
 /** Which part of Upcoming a row sits in. */
-export type UpcomingPart = 'overdue' | 'day' | 'later';
+type UpcomingPart = 'overdue' | 'day' | 'later';
 
 /** A heading: Overdue, a day, or a week under Later. */
 export interface HeadRow {
@@ -21,7 +21,7 @@ export interface HeadRow {
 }
 
 /** A read-only event from the user's calendars, on one of the seven days. */
-export interface EventRow {
+interface EventRow {
   kind: 'event';
   key: string;
   shown: DayEvent;
@@ -39,7 +39,7 @@ export interface TaskRow {
 }
 
 /** The line a day with nothing on it shows, so it still takes a drop. */
-export interface EmptyRow {
+interface EmptyRow {
   kind: 'empty';
   key: string;
   dropDay: string;
@@ -48,7 +48,7 @@ export interface EmptyRow {
 export type UpcomingRow = HeadRow | EventRow | TaskRow | EmptyRow;
 
 /** The focus key of a task's row, which a redraw finds again. */
-export const taskRowKey = (id: string) => `upcoming:${id}`;
+const taskRowKey = (id: string) => `upcoming:${id}`;
 
 /** Noon UTC, clear of daylight saving, for naming a calendar day. */
 const noon = (day: string) => new Date(`${day}T12:00:00Z`);
@@ -64,19 +64,19 @@ const shortDate = new Intl.DateTimeFormat(undefined, {
 });
 
 /** "Today", "Tomorrow", then the weekday: "Sunday". */
-export function dayTitle(day: string, today: string): string {
+function dayTitle(day: string, today: string): string {
   if (day === today) return 'Today';
   if (day === addDays(today, 1)) return 'Tomorrow';
   return weekday.format(noon(day));
 }
 
 /** The days from `first` to `last`: "21 – 27 Dec". */
-export function rangeTitle(first: string, last: string): string {
+function rangeTitle(first: string, last: string): string {
   return shortDate.formatRange(noon(first), noon(last));
 }
 
 /** "3 tasks", "1 task". */
-export function taskCount(count: number): string {
+function taskCount(count: number): string {
   return count === 1 ? '1 task' : `${count} tasks`;
 }
 

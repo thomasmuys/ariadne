@@ -15,7 +15,7 @@ import type { Env } from './ai/sign-in-folder.ts';
 export class GitError extends Error {}
 
 /** Longest a Git command may take. Pushing can be slow; status is not. */
-export const GIT_TIMEOUT_MS = 120_000;
+const GIT_TIMEOUT_MS = 120_000;
 /** Most a command may print; diffs are cut long before this. */
 const MAX_OUTPUT_BYTES = 32 * 1024 * 1024;
 /** Longest error text kept from a failed command. */
@@ -69,7 +69,7 @@ async function isFile(path: string): Promise<boolean> {
  * Places a program can be: PATH first, then the usual install folders, since
  * apps opened from a desktop get a short PATH.
  */
-export function programCandidates(
+function programCandidates(
   name: 'git' | 'gh',
   platform: NodeJS.Platform = process.platform,
   env: NodeJS.ProcessEnv = process.env,

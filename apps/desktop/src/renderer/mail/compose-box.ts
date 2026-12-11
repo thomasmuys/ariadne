@@ -69,7 +69,7 @@ function lock(fields: Fields, on: boolean): void {
 }
 
 /** The draft as the host takes it, or what is wrong and where. */
-export function draftOf(
+function draftOf(
   fields: Pick<Fields, 'recipients' | 'subject' | 'text'>,
 ): { draft: MailNew } | { problem: string; field: HTMLElement } {
   const read = readFields(fields.recipients.texts());

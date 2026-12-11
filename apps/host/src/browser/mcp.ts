@@ -21,7 +21,7 @@ const failure = (answer: BrowserAnswer) =>
   );
 
 /** One line about a tab: its title, id, address and state. */
-export function tabLine(tab: AgentTab): string {
+function tabLine(tab: AgentTab): string {
   const notes = [
     tab.active ? 'showing' : undefined,
     tab.byAgent ? 'opened by an agent' : undefined,
@@ -34,7 +34,7 @@ export function tabLine(tab: AgentTab): string {
 }
 
 /** A page's text for an agent, marked as the web page's words. */
-export function pageText(
+function pageText(
   answer: Extract<BrowserAnswer, { kind: 'text' }>,
   part: TabPart,
 ): string {

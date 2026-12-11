@@ -18,10 +18,10 @@ import sanitizeHtml from 'sanitize-html';
  */
 
 /** Longest text body the reader gets, in characters. */
-export const MAX_MAIL_TEXT_CHARS = 200_000;
+const MAX_MAIL_TEXT_CHARS = 200_000;
 
 /** Largest sanitised HTML the reader gets, in characters. */
-export const MAX_MAIL_HTML_CHARS = 1_000_000;
+const MAX_MAIL_HTML_CHARS = 1_000_000;
 
 /** HTML longer than this is not turned into text when there is no text part. */
 const MAX_HTML_TO_TEXT = 2_000_000;
@@ -132,7 +132,7 @@ function inReplyTo(parsed: ParsedMail): string | undefined {
  * as many as a mail can go to. Entries that are not one address (an empty
  * group, a typo) are left out, so a reply never goes to them.
  */
-export function mailAddresses(header: AddressHeader): MailAddress[] {
+function mailAddresses(header: AddressHeader): MailAddress[] {
   const found: MailAddress[] = [];
   for (const { name, address } of eachAddress(header)) {
     if (found.length >= MAX_MAIL_RECIPIENTS) break;

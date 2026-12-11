@@ -2,7 +2,7 @@ import type { Page } from '@ariadne/contracts';
 import type { Shell } from './shell.ts';
 
 /** A yes-or-no mark on a page that a header button turns on and off. */
-export type PageFlag = 'isTemplate' | 'isDatabase';
+type PageFlag = 'isTemplate' | 'isDatabase';
 
 export interface PageFlagToggle {
   /** Shows whether the open page has the flag. */

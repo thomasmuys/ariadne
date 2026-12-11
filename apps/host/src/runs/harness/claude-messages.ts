@@ -8,10 +8,6 @@ import { runFile } from './run-file.ts';
 // What a run keeps of the messages Claude Code sends: they become events
 // and changed files, cut to sizes worth storing.
 
-export type InitMessage = Extract<
-  SDKMessage,
-  { type: 'system'; subtype: 'init' }
->;
 type AssistantMessage = Extract<SDKMessage, { type: 'assistant' }>;
 type ToolResultMessage = Extract<SDKMessage, { type: 'user' }>;
 export type ResultMessage = Extract<SDKMessage, { type: 'result' }>;

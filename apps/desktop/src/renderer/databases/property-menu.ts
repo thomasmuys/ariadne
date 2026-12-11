@@ -61,7 +61,7 @@ const values = (count: number) =>
   count === 1 ? '1 value' : `${count.toLocaleString()} values`;
 
 /** What the confirm says before a type change that loses values. */
-export function retypeWarning(lost: number, type: PropertyType): string {
+function retypeWarning(lost: number, type: PropertyType): string {
   const them = lost === 1 ? 'it' : 'them';
   return `${values(lost)} can't be kept as ${PROPERTY_TYPE_NAMES[type]}. Change anyway? Undo brings ${them} back.`;
 }

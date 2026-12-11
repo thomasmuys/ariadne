@@ -9,7 +9,7 @@ import { xoauth2Login } from './imap-stand-in.ts';
  * of delivering. Never point it at anything but this computer.
  */
 
-export interface ReceivedMail {
+interface ReceivedMail {
   from: string;
   to: string[];
   /** The whole message as sent, CRLF line ends. */

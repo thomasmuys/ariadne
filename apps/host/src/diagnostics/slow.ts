@@ -3,9 +3,9 @@ import type { RpcHandlers } from '../rpc.ts';
 import type { RawDiagnostic } from './log.ts';
 
 /** A host call that takes longer than this is logged as slow. */
-export const SLOW_CALL_MS = 200;
+const SLOW_CALL_MS = 200;
 /** A host start that takes longer than this is logged with its phases. */
-export const SLOW_START_MS = 1000;
+const SLOW_START_MS = 1000;
 
 /** Where slow entries go: the diagnostics log. */
 export interface SlowLog {

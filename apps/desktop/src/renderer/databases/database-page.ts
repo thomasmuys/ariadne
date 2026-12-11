@@ -73,7 +73,7 @@ export function turnedText(page: Page, rows: number): string {
 }
 
 /** The database page `page` is a row of, if its parent is one. */
-export function databaseOf(
+function databaseOf(
   page: Page | undefined,
   pages: readonly Page[],
 ): Page | undefined {

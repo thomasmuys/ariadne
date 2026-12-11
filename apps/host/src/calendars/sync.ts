@@ -4,7 +4,7 @@ import { NotACalendar, parseCalendar } from './ics.ts';
 import type { CalendarStore } from './store.ts';
 
 /** The largest feed read: years of a busy work calendar fit well within. */
-export const MAX_FEED_BYTES = 8 * 1024 * 1024;
+const MAX_FEED_BYTES = 8 * 1024 * 1024;
 const TIMEOUT_MS = 30_000;
 const DAY_MS = 86_400_000;
 /** Occurrences kept from this long ago, for looking back a few months. */

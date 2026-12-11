@@ -3,7 +3,7 @@ import { basename, extname } from 'node:path';
 import { withTimeout } from './with-timeout.ts';
 
 /** How long to wait for a folder on a share that may be gone. */
-export const FOLDER_CHECK_MS = 3000;
+const FOLDER_CHECK_MS = 3000;
 
 export interface OpenFolderDeps {
   /** The projects as the host has them now. */

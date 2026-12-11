@@ -18,7 +18,7 @@ import { summarize } from './conversation-list.ts';
 import { folderOf, onceEach, toSummary, type MessageRow } from './rows.ts';
 import { replaceRows, updateSeen, type NewMessage } from './store-writes.ts';
 
-export { mergeSeen, type NewMessage, type SeenState } from './store-writes.ts';
+export { mergeSeen, type NewMessage } from './store-writes.ts';
 
 const ACCOUNT_ID = 1;
 

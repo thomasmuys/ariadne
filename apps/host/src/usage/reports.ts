@@ -35,7 +35,7 @@ const MAX_COUNT = 1e12;
 const MAX_MODEL_CHARS = 100;
 
 /** A count from another program: a whole number from 0, or 0. */
-export function count(value: unknown): number {
+function count(value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
     return 0;
   return Math.min(Math.round(value), MAX_COUNT);

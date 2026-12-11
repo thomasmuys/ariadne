@@ -49,7 +49,7 @@ export interface NewTabPage {
 }
 
 /** Whether a tab shows the new tab page: nothing loaded, and nothing went wrong. */
-export const showsNewTabPage = (tab: BrowserTab | undefined) =>
+const showsNewTabPage = (tab: BrowserTab | undefined) =>
   !!tab && !tab.url && !tab.error && !tab.certificate;
 
 /** Most closed tabs the page lists. */

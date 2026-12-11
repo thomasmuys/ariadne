@@ -5,7 +5,7 @@ import { dropTarget, taskItem } from './calendar-items.ts';
 import type { DaysShown } from './time-view.ts';
 
 /** Events and tasks a day of the month shows; past that, "+N more". */
-export const MONTH_DAY_ITEMS = 4;
+const MONTH_DAY_ITEMS = 4;
 
 /** The month view: every week that touches the month, a cell a day. */
 export interface MonthView {

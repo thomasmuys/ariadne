@@ -72,7 +72,7 @@ export function plainLine(text: string): string {
 }
 
 /** A change's line as the list shows it: capped, ending in a full stop. */
-export function asLine(text: string): string {
+function asLine(text: string): string {
   const line = plainLine(text).trim();
   const capped =
     line.length > MAX_LINE ? `${line.slice(0, MAX_LINE - 1)}…` : line;
@@ -277,7 +277,7 @@ export function entryFor(options: {
 }
 
 /** The pull request number at the end of a squash-merge subject, `(#606)`. */
-export function pullOfSubject(subject: string): number | undefined {
+function pullOfSubject(subject: string): number | undefined {
   const match = /\(#(\d+)\)\s*$/.exec(subject);
   return match ? Number(match[1]) : undefined;
 }

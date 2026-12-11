@@ -13,7 +13,7 @@ import type { FileStore } from './store.ts';
  * archive: pasting the same picture once more gives back its old, maybe
  * archived, id, and the page edit that uses it may still be on its way.
  */
-export const JUST_STORED_MS = 10 * 60_000;
+const JUST_STORED_MS = 10 * 60_000;
 
 export interface FileArchiveOptions {
   db: WorkspaceDb;

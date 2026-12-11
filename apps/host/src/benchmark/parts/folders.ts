@@ -62,7 +62,7 @@ export function textFileAt(at: number): number {
  * `codeNameAt(at)` on the first line; for images and sounds, a few bytes
  * with a zero, which Ariadne leaves out as binary.
  */
-export function contentAt(at: number): string | Buffer {
+function contentAt(at: number): string | Buffer {
   const extension = EXTENSIONS[at % EXTENSIONS.length] ?? 'txt';
   if (BINARY.has(extension)) return Buffer.from([0x89, 0, at % 256, 0x1a]);
   const lines = [`export const ${codeNameAt(at)} = ${at};`];

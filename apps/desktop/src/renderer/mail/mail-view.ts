@@ -66,11 +66,7 @@ export interface MailViewOptions {
 }
 
 /** What to tell the user after a press of Triage. */
-export function triageOutcome({
-  triaged,
-  skipped,
-  error,
-}: MailTriageResult): string {
+function triageOutcome({ triaged, skipped, error }: MailTriageResult): string {
   const parts = [
     triaged === 0 && !error && skipped === 0
       ? 'No unread mail to triage.'

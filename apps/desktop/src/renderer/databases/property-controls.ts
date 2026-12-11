@@ -161,7 +161,7 @@ function followActive(list: HTMLElement, state: BlockState): void {
 }
 
 /** Whether a database has as many properties as it can. */
-export const full = (row: RowProperties | undefined) =>
+const full = (row: RowProperties | undefined) =>
   (row?.properties.length ?? 0) >= MAX_DATABASE_PROPERTIES;
 
 /** Where property `id` goes moving `step` past its neighbour on screen. */

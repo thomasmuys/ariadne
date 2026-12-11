@@ -31,7 +31,7 @@ import type { UndoStores } from './undo.ts';
 import type { UsageStore } from '../usage/store.ts';
 
 /** Who a reply works as: its connections, and its id when it is a stored identity. */
-export type ReplyIdentity = Pick<Identity, 'connections'> &
+type ReplyIdentity = Pick<Identity, 'connections'> &
   Partial<Pick<Identity, 'id'>>;
 
 /** What `Conversations` is made with; tests pass stand-ins. */

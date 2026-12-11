@@ -16,7 +16,7 @@ import {
 export const HIDDEN_FOLDERS = new Set(['.git', '.hg', '.svn']);
 
 /** Most files remembered for one linked folder; a larger one is cut short. */
-export const MAX_INDEXED_FILES = 200_000;
+const MAX_INDEXED_FILES = 200_000;
 /** Most folders a walk outside Git opens. */
 const MAX_WALKED_FOLDERS = 20_000;
 

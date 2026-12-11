@@ -8,16 +8,16 @@ import {
   type MailFolderKind,
 } from './imap-folders.ts';
 
-export type { ListedFolder, MailFolderKind };
+export type { ListedFolder };
 
 /** What a folder holds: its UIDVALIDITY and every message's UID. */
-export interface FolderState {
+interface FolderState {
   uidValidity: string;
   uids: number[];
 }
 
 /** A message's headers, as the list needs them. */
-export interface HeaderFetch {
+interface HeaderFetch {
   uid: number;
   headers: Buffer;
   seen: boolean;
@@ -45,7 +45,7 @@ export interface MailPart {
 }
 
 /** Bytes `start` to `start + length` of a message's MIME part. */
-export interface SectionRange {
+interface SectionRange {
   /** The part's IMAP section, such as `2` or `1.3`. */
   section: string;
   start: number;
@@ -64,7 +64,7 @@ export interface MovedMessage {
 }
 
 /** A message where Ariadne listed it: its folder's UIDVALIDITY then. */
-export interface ListedPlace extends MessagePlace {
+interface ListedPlace extends MessagePlace {
   /** Under another UIDVALIDITY the UID may name a different message. */
   uidValidity: string | null;
 }
@@ -177,7 +177,7 @@ function refusedText(signIn: MailSignIn): string {
 }
 
 /** An IMAP error in words the user can act on; never the secret. */
-export function mailError(
+function mailError(
   error: unknown,
   { host, signIn }: Pick<MailLogin['account'], 'host' | 'signIn'>,
 ): RpcError {

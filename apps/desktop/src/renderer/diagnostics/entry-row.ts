@@ -18,7 +18,7 @@ export const SHOW_LABELS: Record<ShowChoice, string> = {
 };
 
 /** The level as an entry's chip says it. */
-export const LEVEL_WORDS: Record<DiagnosticLevel, string> = {
+const LEVEL_WORDS: Record<DiagnosticLevel, string> = {
   error: 'Error',
   warning: 'Warning',
   info: 'Info',
@@ -33,7 +33,7 @@ const TIME = new Intl.DateTimeFormat(undefined, {
 });
 
 /** When an entry happened, as the user's locale writes it. */
-export function timeLabel(at: string): string {
+function timeLabel(at: string): string {
   return TIME.format(new Date(at));
 }
 

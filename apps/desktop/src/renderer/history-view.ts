@@ -14,7 +14,7 @@ import { el } from './dom.ts';
 import { latestAnswer } from './latest-answer.ts';
 
 /** The page the history is for, as the renderer has it open. */
-export interface HistoryPage {
+interface HistoryPage {
   id: string;
   title: string;
   /** The open page's document, with edits not saved yet. */

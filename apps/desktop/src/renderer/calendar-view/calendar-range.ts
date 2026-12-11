@@ -84,7 +84,7 @@ function typesText(target: HTMLElement | null): boolean {
 export type CalendarKeyAct = 'today' | 'previous' | 'next' | CalendarRange;
 
 /** The keys the view takes, as the Ctrl+/ sheet and the guide list them. */
-export const CALENDAR_KEYS: Readonly<Record<string, CalendarKeyAct>> = {
+const CALENDAR_KEYS: Readonly<Record<string, CalendarKeyAct>> = {
   t: 'today',
   ArrowLeft: 'previous',
   ArrowRight: 'next',

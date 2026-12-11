@@ -27,7 +27,7 @@ export function activityLine(
 }
 
 /** When something happened, short, with the exact time on hover. */
-export function activityTimeElement(iso: string, now: Date): HTMLTimeElement {
+function activityTimeElement(iso: string, now: Date): HTMLTimeElement {
   return el('time', {
     className: 'task-activity-time',
     dateTime: iso,

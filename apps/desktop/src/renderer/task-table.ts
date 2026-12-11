@@ -33,7 +33,7 @@ type BuiltInColumn = (typeof TABLE_COLUMNS)[number];
 /** A built-in column, or a custom field's (`field:<id>`). */
 export type TableColumn = BuiltInColumn | FieldKey;
 
-export const COLUMN_LABELS: Record<BuiltInColumn, string> = {
+const COLUMN_LABELS: Record<BuiltInColumn, string> = {
   key: 'Key',
   title: 'Title',
   status: 'Status',
@@ -57,7 +57,7 @@ export function columnLabel(
 /** The key opens a task, so it always shows. */
 export const FIXED_COLUMNS: readonly TableColumn[] = ['key'];
 
-export type SortDirection = 'asc' | 'desc';
+type SortDirection = 'asc' | 'desc';
 export interface TableSort {
   column: TableColumn;
   direction: SortDirection;

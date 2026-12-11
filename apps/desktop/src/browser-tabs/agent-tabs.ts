@@ -11,7 +11,7 @@ import type { BrowserTab } from './browser-state.ts';
 import type { WindowTabs } from './window-tabs.ts';
 
 /** How long an agent's new tab waits for its page; the host waits 30 s in all. */
-export const AGENT_LOAD_WAIT_MS = 20_000;
+const AGENT_LOAD_WAIT_MS = 20_000;
 
 /** What agents use of one window's tabs. */
 export type AgentWindowTabs = Pick<

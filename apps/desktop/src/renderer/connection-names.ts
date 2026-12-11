@@ -58,7 +58,7 @@ export function onConnectionNames(listener: () => void): () => void {
 }
 
 /** Takes connections the host sent, telling every listener. */
-export function useConnectionSetup(next: ConnectionSetup): void {
+function useConnectionSetup(next: ConnectionSetup): void {
   lists.drop();
   show(next);
 }

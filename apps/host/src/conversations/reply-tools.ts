@@ -31,14 +31,14 @@ export interface ReplyToolsRequest {
 }
 
 /** A tool the model is offered: its name, words and input schema. */
-export interface OfferedTool {
+interface OfferedTool {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
 }
 
 /** What a tool answered: text, which may say it failed. */
-export interface ToolAnswer {
+interface ToolAnswer {
   text: string;
   isError: boolean;
 }

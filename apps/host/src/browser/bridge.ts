@@ -5,7 +5,7 @@ import type {
 } from '@ariadne/contracts';
 
 /** How long the app may take to answer; opening waits for the page to load. */
-export const ANSWER_TIMEOUT_MS: Record<BrowserRequest['kind'], number> = {
+const ANSWER_TIMEOUT_MS: Record<BrowserRequest['kind'], number> = {
   list: 10_000,
   open: 30_000,
   read: 20_000,

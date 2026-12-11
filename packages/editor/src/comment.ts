@@ -45,7 +45,7 @@ type Meta =
   | { kind: 'threads'; open: ReadonlySet<string>; active: string | null }
   | { kind: 'pending'; pending: CommentState['pending'] };
 
-export const commentKey = new PluginKey<CommentState>('comments');
+const commentKey = new PluginKey<CommentState>('comments');
 
 /** Thread ids of the comment marks on a text node. */
 function threadIds(node: PMNode): string[] {

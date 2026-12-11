@@ -32,7 +32,7 @@ export interface Clients {
 }
 
 /** What tests put in place of the installed Claude Code. */
-export type ClaudeStandIn =
+type ClaudeStandIn =
   | Record<never, never>
   | { query: RunQuery; findClaudePath: () => Promise<string> };
 

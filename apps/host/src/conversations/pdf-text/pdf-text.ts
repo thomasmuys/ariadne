@@ -3,10 +3,10 @@ import { Worker } from 'node:worker_threads';
 import type { PdfAnswer, PdfAsk } from './protocol.ts';
 
 /** How long one PDF may take to read before it is given up on. */
-export const PDF_READ_MS = 30_000;
+const PDF_READ_MS = 30_000;
 
 /** Most pages read from one PDF. */
-export const MAX_PDF_PAGES = 500;
+const MAX_PDF_PAGES = 500;
 
 /**
  * The reader's code: next to this module in the repository, and next to

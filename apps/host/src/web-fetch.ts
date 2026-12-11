@@ -57,7 +57,7 @@ export function isPublicAddress(address: string): boolean {
 }
 
 /** Resolves a host name to its addresses. */
-export type Resolver = (
+type Resolver = (
   hostname: string,
 ) => Promise<{ address: string; family: number }[]>;
 

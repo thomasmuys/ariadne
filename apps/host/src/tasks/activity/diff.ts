@@ -59,7 +59,7 @@ function setDiff<T extends { id: string }>(
 }
 
 /** The order changes show in; custom fields by name. */
-export function inOrder(changes: TaskActivityChange[]): TaskActivityChange[] {
+function inOrder(changes: TaskActivityChange[]): TaskActivityChange[] {
   const rank = (c: TaskActivityChange) => ORDER.indexOf(c.field);
   return changes.sort(
     (a, b) =>

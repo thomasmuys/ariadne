@@ -4,7 +4,7 @@ import type { RendererIpc } from '../bridge-ipc.ts';
 export const OPEN_PROJECT_FILE_CHANNEL = 'ariadne:open-project-file';
 
 /** What a window asks to do with a file in a project's folder. */
-export interface ProjectFileRequest {
+interface ProjectFileRequest {
   path: string;
   /** Show it selected in the file manager instead of opening it. */
   show: boolean;

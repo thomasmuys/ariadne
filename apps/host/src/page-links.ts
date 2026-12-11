@@ -12,7 +12,7 @@ const LINK_INDEX_VERSION = '2';
 const LINK_INDEX_KEY = 'links.version';
 
 /** Name of the Tiptap node for a link to another page. */
-export const PAGE_LINK_NODE = 'pageLink';
+const PAGE_LINK_NODE = 'pageLink';
 /** Name of the Tiptap node for a task chip. */
 export const TASK_MENTION_NODE = 'taskMention';
 

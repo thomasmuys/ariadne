@@ -7,7 +7,7 @@ import {
 } from '@ariadne/contracts';
 
 /** Part of a stored file, and what the whole file is, as the host reads it. */
-export interface FilePart {
+interface FilePart {
   type: StoredFileType;
   size: number;
   data: Uint8Array<ArrayBuffer>;

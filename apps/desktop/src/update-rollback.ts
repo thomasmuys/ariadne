@@ -40,7 +40,7 @@ export interface Trial {
  * `rolled-back`: the watchdog reinstalled `from`. `rollback-failed`: the
  * watchdog could not.
  */
-export type TrialState =
+type TrialState =
   | 'installing'
   | 'started'
   | 'paused'
@@ -157,7 +157,7 @@ export interface WatchdogOptions {
 }
 
 /** Past the app's own deadline (`TrialGuard`), so the app can say why first. */
-export const WATCHDOG_TIMEOUT_MS = 5 * 60_000;
+const WATCHDOG_TIMEOUT_MS = 5 * 60_000;
 const INSTALL_TIMEOUT_MS = 10 * 60_000;
 /** Trials older than this are left over from a crash or a reboot. */
 const STALE_MS = 24 * 60 * 60_000;

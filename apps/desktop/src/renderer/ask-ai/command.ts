@@ -3,7 +3,7 @@ import type { CommandRegistry } from '../commands/registry.ts';
 import { hasText, type FormatBarAskAi } from '../format-bar/ask-ai.ts';
 
 /** The Ctrl+K command that opens Ask AI. */
-export const ASK_AI_COMMAND = 'ask-ai.open';
+const ASK_AI_COMMAND = 'ask-ai.open';
 
 /**
  * Adds Ask AI to Ctrl+K, for the text selected in whichever of `editors`
