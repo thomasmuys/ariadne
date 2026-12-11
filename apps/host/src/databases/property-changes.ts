@@ -1,10 +1,12 @@
 import {
   canRetypeFrom,
   convertProperty,
+  DATABASE_FULL_TEXT,
   FieldChoiceName,
   isSetByAriadne,
   MAX_DATABASE_PROPERTIES,
   MAX_PROPERTY_CHOICES,
+  MAX_SNAPSHOT_ROWS,
   PropertyName,
   propertyValueProblem,
   type Property,
@@ -57,8 +59,14 @@ export interface ChangedProperty {
 /** SQLite takes so many values per statement; insert in slices. */
 const SLICE = 500;
 
-const limitText = (databaseLimit: number) =>
-  `A database can have ${databaseLimit} properties. Delete one first.`;
+/** Refuses a change whose Undo couldn't carry every value back. */
+function requireUndoable(values: readonly RowValue[], name: string): void {
+  if (values.length > MAX_SNAPSHOT_ROWS) {
+    throw new PageError(
+      `${name} has values in more than ${MAX_SNAPSHOT_ROWS.toLocaleString('en-US')} rows, too many to undo. Change fewer rows at a time.`,
+    );
+  }
+}
 
 /** Every row's stored value for property `id`. */
 function valuesOf(tx: Tx, id: string): RowValue[] {
@@ -226,7 +234,7 @@ export class PropertyChangeStore {
       const property = requireProperty(tx, id);
       const order = propertiesOf(tx, property.databaseId);
       if (order.length >= MAX_DATABASE_PROPERTIES) {
-        throw new PageError(limitText(MAX_DATABASE_PROPERTIES));
+        throw new PageError(DATABASE_FULL_TEXT);
       }
       // New option ids, so the copy's options change apart from the first's.
       const ids = new Map<string, string>();
@@ -294,6 +302,7 @@ export class PropertyChangeStore {
     const snapshot = this.#db.transaction((tx) => {
       const property = requireProperty(tx, id);
       const snapshot = snapshotOf(tx, property);
+      requireUndoable(snapshot.values, property.name);
       tx.delete(properties).where(eq(properties.id, id)).run();
       writeOrder(
         tx,
@@ -338,7 +347,7 @@ export class PropertyChangeStore {
           .run();
       } else {
         if (order.length >= MAX_DATABASE_PROPERTIES) {
-          throw new PageError(limitText(MAX_DATABASE_PROPERTIES));
+          throw new PageError(DATABASE_FULL_TEXT);
         }
         requireFree(tx, back.id);
         tx.insert(properties)
@@ -401,6 +410,7 @@ function retype(
   }
   requireRetypable(property);
   const before = snapshotOf(tx, property);
+  requireUndoable(before.values, property.name);
   const converted = convertProperty(
     property,
     { type: target, options },

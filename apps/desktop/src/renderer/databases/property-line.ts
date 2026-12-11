@@ -36,7 +36,8 @@ function nameButton(property: Property, menu: () => void): HTMLButtonElement {
   );
   // The value holds the block's tab stop; Shift+F10 there opens this menu.
   name.tabIndex = -1;
-  name.title = 'Rename, change the type, move or delete; drag to move';
+  name.title =
+    'Rename, change the type, move or delete (Shift+F10 on the value); drag to move';
   name.setAttribute('aria-haspopup', 'dialog');
   name.dataset.name = property.id;
   name.addEventListener('click', menu);

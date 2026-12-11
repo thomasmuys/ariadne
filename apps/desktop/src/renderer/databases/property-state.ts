@@ -73,6 +73,11 @@ export interface BlockState {
   held: boolean;
   /** A property is being dragged by its name. */
   dragging: boolean;
+  /**
+   * The keyboard was last in the block (or a menu or the palette opened
+   * from it), so Ctrl+K's property commands act on the tab stop's property.
+   */
+  active: boolean;
 }
 /** A block's state before it shows any row. */
 export const freshState = (): BlockState => ({
@@ -81,6 +86,7 @@ export const freshState = (): BlockState => ({
   keep: new Set(),
   held: false,
   dragging: false,
+  active: false,
 });
 
 /** Values still being sent, by property id; null takes a value off. */

@@ -1,4 +1,5 @@
 import {
+  DATABASE_FULL_TEXT,
   MAX_DATABASE_PROPERTIES,
   type Property,
   type RowProperties,
@@ -24,9 +25,6 @@ import type { RowSource } from './row-source.ts';
  * menu, moves by key and by drag, and copies, kept apart from editing
  * values.
  */
-
-/** What Add a property and Duplicate say once a database is full. */
-export const FULL_TEXT = `This database has ${MAX_DATABASE_PROPERTIES} properties, the most it can have. Delete one to add another.`;
 
 export interface ControlsContext {
   api: Pick<AriadneBridge, 'call'>;
@@ -85,8 +83,11 @@ export function createPropertyControls(
       if (!on && state.held) context.draw();
     },
   });
+  followActive(context.list, state);
   const focused = () =>
-    source.current()?.properties.find((p) => p.id === state.roving);
+    state.active
+      ? source.current()?.properties.find((p) => p.id === state.roving)
+      : undefined;
   const openMenu = (property: Property, focus: MenuFocus) => {
     const row = source.current();
     if (!state.connected || !row) return;
@@ -96,7 +97,15 @@ export function createPropertyControls(
     editors.menu(
       property,
       (done) =>
-        menuOf(property, { row, state, actions, done, reorder, roving }),
+        menuOf(property, {
+          row,
+          state,
+          actions,
+          done,
+          reorder,
+          roving,
+          showError: context.showError,
+        }),
       focus,
     );
   };
@@ -115,7 +124,7 @@ export function createPropertyControls(
     add(anchor) {
       if (!state.connected) return;
       if (full(source.current())) {
-        context.showError(new Error(FULL_TEXT));
+        context.showError(new Error(DATABASE_FULL_TEXT));
         return;
       }
       anchor.scrollIntoView({ block: 'nearest' });
@@ -124,10 +133,31 @@ export function createPropertyControls(
     duplicate() {
       const property = focused();
       if (!property || !state.connected) return;
-      if (full(source.current())) context.showError(new Error(FULL_TEXT));
+      if (full(source.current()))
+        context.showError(new Error(DATABASE_FULL_TEXT));
       else actions.duplicate(property);
     },
   };
+}
+
+/** Where the keyboard can go and still count as in the block. */
+const BESIDE = '.property-popover, #palette, #notice';
+
+/**
+ * Keeps `state.active`: on once a value takes the keyboard, off once it
+ * goes anywhere else in the window than the block's menus and the palette.
+ */
+function followActive(list: HTMLElement, state: BlockState): void {
+  const block = list.parentElement ?? list;
+  list.addEventListener('focusin', () => {
+    state.active = true;
+  });
+  document.addEventListener('focusin', (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (block.contains(target) || target.closest(BESIDE)) return;
+    state.active = false;
+  });
 }
 
 /** Whether a database has as many properties as it can. */
@@ -159,27 +189,34 @@ interface MenuContext {
   reorder(property: Property, step: -1 | 1): void;
   /** Gives the tab stop to property `id`, or the first one (undefined). */
   roving(id: string | undefined): void;
+  showError(error: unknown): void;
 }
 
 /** `property`'s menu, acting through the block's actions. */
 function menuOf(
   property: Property,
-  { row, state, actions, done, reorder, roving }: MenuContext,
+  { row, state, actions, done, reorder, roving, showError }: MenuContext,
 ) {
   const can = (step: -1 | 1) =>
     moveTarget(row, state, property.id, step) !== undefined;
+  // Renamed in the menu: the notices and Undo after use the new name.
+  let named = property;
   return createPropertyMenu({
     property,
+    showError,
     canMoveUp: can(-1),
     canMoveDown: can(1),
-    fullText: full(row) ? FULL_TEXT : undefined,
-    rename: (name) => actions.rename(property, name),
-    previewRetype: (type) => actions.previewRetype(property, type),
-    retype: (type) => actions.retype(property, type),
-    setFormat: (format) => actions.setFormat(property, format),
+    fullText: full(row) ? DATABASE_FULL_TEXT : undefined,
+    rename: (name) =>
+      actions.rename(named, name).then(() => {
+        named = { ...named, name };
+      }),
+    previewRetype: (type) => actions.previewRetype(named, type),
+    retype: (type) => actions.retype(named, type),
+    setFormat: (format) => actions.setFormat(named, format),
     duplicate() {
       done();
-      actions.duplicate(property);
+      actions.duplicate(named);
     },
     move(step) {
       done();
@@ -191,7 +228,7 @@ function menuOf(
       const at = shown.findIndex((p) => p.id === property.id);
       roving((shown[at + 1] ?? shown[at - 1])?.id);
       done();
-      actions.remove(property);
+      actions.remove(named);
     },
     done,
   });

@@ -45,6 +45,8 @@ export interface PropertyMenuOptions {
   remove(): void;
   /** The menu is done: close it, the keyboard back on the value. */
   done(): void;
+  /** Says what went wrong once the menu is gone. */
+  showError(error: unknown): void;
 }
 
 export interface PropertyMenu {
@@ -109,8 +111,10 @@ export function createPropertyMenu(options: PropertyMenuOptions): PropertyMenu {
   const type = typePicker(property);
   const problem = el('p', { className: 'property-problem' });
   problem.setAttribute('role', 'alert');
+  // A rename sent as the menu closes answers after it is gone.
   const say = (error: unknown) => {
-    problem.textContent = errorText(error);
+    if (problem.isConnected) problem.textContent = errorText(error);
+    else options.showError(error);
   };
   let savedName = property.name;
 
@@ -129,6 +133,8 @@ export function createPropertyMenu(options: PropertyMenuOptions): PropertyMenu {
     });
   }
   name.addEventListener('keydown', (event) => {
+    // Escape leaves the name as it was; the popover then closes.
+    if (event.key === 'Escape') name.value = savedName;
     if (event.key !== 'Enter') return;
     event.preventDefault();
     saveName();
@@ -181,20 +187,31 @@ function retypeConfirm(
 ): { element: HTMLElement; ask(to: PropertyType): void } {
   const words = el('p', { className: 'property-menu-warning' });
   let target: PropertyType | undefined;
+  let busy = false;
   const go = (to: PropertyType) => {
-    type.setAttribute('aria-busy', 'true');
-    options
+    busy = true;
+    change.textContent = 'Changing type…';
+    change.setAttribute('aria-disabled', 'true');
+    return options
       .retype(to)
       .then(() => options.done())
       .catch((error: unknown) => {
         cancel();
         say(error);
       })
-      .finally(() => type.removeAttribute('aria-busy'));
+      .finally(() => {
+        busy = false;
+        change.textContent = 'Change type';
+        change.removeAttribute('aria-disabled');
+      });
   };
-  const change = button('Change type', () => target && go(target), {
-    className: 'small primary',
-  });
+  const change = button(
+    'Change type',
+    () => {
+      if (target && !busy) void go(target);
+    },
+    { className: 'small primary' },
+  );
   const cancel = () => {
     target = undefined;
     element.hidden = true;
@@ -223,6 +240,7 @@ function retypeConfirm(
         .then((lost) => {
           // Picked another type meanwhile: that one's answer counts.
           if (type.value !== to) return;
+          // The busy mark stays until the change itself is in.
           if (lost === 0) return go(to);
           target = to;
           words.textContent = retypeWarning(lost, to);

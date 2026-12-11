@@ -1,4 +1,5 @@
 import {
+  DATABASE_FULL_TEXT,
   hasChoices,
   isEmptyValue,
   isSetByAriadne,
@@ -155,9 +156,7 @@ export class RowPropertyStore {
       }
       const siblings = propertiesOf(tx, databaseId);
       if (siblings.length >= MAX_DATABASE_PROPERTIES) {
-        throw new PageError(
-          `A database can have ${MAX_DATABASE_PROPERTIES} properties. Delete one first.`,
-        );
+        throw new PageError(DATABASE_FULL_TEXT);
       }
       if (siblings.some((p) => sameName(p.name, name))) {
         throw new PageError(`This database already has ${name}.`);

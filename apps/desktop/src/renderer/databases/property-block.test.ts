@@ -726,13 +726,38 @@ describe('a row’s property block', () => {
     expect(t.labels()).toEqual(['Minutes: 25', 'ID: R-1']);
   });
 
+  it('leaves the name as it was on Escape', async () => {
+    const t = setup();
+    t.block.show({ id: SOUP, databaseId: DB });
+    await t.settle();
+    t.root
+      .querySelector<HTMLButtonElement>(`[data-name="${MINUTES}"]`)!
+      .click();
+    const name = document.querySelector<HTMLInputElement>(
+      '.property-menu-name',
+    )!;
+    typeInto(name, 'Time');
+    name.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await t.settle();
+    expect(document.querySelector('.property-menu')).toBeNull();
+    expect(t.calls.some((c) => c.method === 'databases.changeProperty')).toBe(
+      false,
+    );
+    expect(document.activeElement).toBe(t.cell('Minutes'));
+  });
+
   it('says how many values a new type can’t keep before changing it, and Undo brings them back', async () => {
     const t = setup({ [NOTES]: 'salty', [ID]: 1 });
     t.rows.get(STEW)!.values[NOTES] = '12';
     t.block.show({ id: SOUP, databaseId: DB });
     await t.settle();
     t.cell('Notes')!.focus();
-    t.key(t.cell('Notes')!, 'F10');
     t.cell('Notes')!.dispatchEvent(
       new KeyboardEvent('keydown', {
         key: 'F10',
@@ -778,6 +803,15 @@ describe('a row’s property block', () => {
     }
     t.block.show({ id: SOUP, databaseId: DB });
     await t.settle();
+    // Ctrl+K acts only on the property the keyboard was last on.
+    t.editor.focus();
+    t.block.openMenu('type');
+    expect(document.querySelector('.property-menu')).toBeNull();
+    expect(t.block.focused).toBeUndefined();
+    t.cell('Minutes')!.focus();
+    t.editor.focus();
+    expect(t.block.focused).toBeUndefined();
+    t.cell('Minutes')!.focus();
     t.block.openMenu('type');
     // The tab stop is on Minutes, the first shown.
     expect(
@@ -873,6 +907,7 @@ describe('a row’s property block', () => {
     }
     t.block.show({ id: SOUP, databaseId: DB });
     await t.settle();
+    t.cell('Minutes')!.focus();
     t.block.add();
     t.block.duplicate();
     expect(document.querySelector('.add-property')).toBeNull();

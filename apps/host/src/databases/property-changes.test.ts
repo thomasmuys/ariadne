@@ -203,7 +203,8 @@ describe('changing a database’s properties', () => {
     for (let n = 1; n < 100; n += 1) {
       rows.addProperty(recipes, { name: `P${n}`, type: 'text' });
     }
-    const limit = 'A database can have 100 properties. Delete one first.';
+    const limit =
+      'This database has 100 properties, the most it can have. Delete one to add another.';
     expect(() =>
       rows.addProperty(recipes, { name: 'More', type: 'text' }),
     ).toThrow(limit);

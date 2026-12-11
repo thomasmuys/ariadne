@@ -62,7 +62,9 @@ export function createRowSource({
   const loads = latestAnswer();
   /** The order moves still on their way give, and how many are. */
   let order: string[] | undefined;
-  let moving = 0;
+  // One count per row followed, so a move answered after the row changed
+  // counts down its own row's moves only.
+  let moving = { count: 0 };
 
   async function load(): Promise<void> {
     const id = rowId;
@@ -100,7 +102,7 @@ export function createRowSource({
       row = undefined;
       pending.clear();
       order = undefined;
-      moving = 0;
+      moving = { count: 0 };
       loads.drop();
       void load();
     },
@@ -154,16 +156,15 @@ export function createRowSource({
       ids.splice(from, 1);
       ids.splice(to, 0, propertyId);
       order = ids;
-      moving += 1;
+      const mine = moving;
+      mine.count += 1;
       changed();
-      const asked = rowId;
       api
         .call('databases.moveProperty', { propertyId, to })
         .catch(showError)
         .finally(() => {
-          if (asked !== rowId) return;
-          moving -= 1;
-          if (moving > 0) return;
+          mine.count -= 1;
+          if (mine !== moving || mine.count > 0) return;
           // The last move is in: the host's order counts again.
           order = undefined;
           void load();

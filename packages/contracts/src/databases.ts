@@ -112,6 +112,9 @@ export type PropertyId = z.infer<typeof PropertyId>;
 
 /** Most properties one database can have. */
 export const MAX_DATABASE_PROPERTIES = 100;
+/** What Ariadne says when a database has as many properties as it can. */
+export const DATABASE_FULL_TEXT = `This database has ${MAX_DATABASE_PROPERTIES} properties, the most it can have. Delete one to add another.`;
+
 /** Most options one select, multi-select or status can offer. */
 export const MAX_PROPERTY_CHOICES = 100;
 /** Longest text, URL, email or phone a property holds. */
