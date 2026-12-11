@@ -98,6 +98,9 @@ const builds = [
     platform: 'browser',
     format: 'iife',
     target: 'chrome130',
+    // Developers' views, such as the component gallery, stay out of the
+    // packaged app (renderer/views.ts).
+    define: { ARIADNE_DEV_BUILD: String(!packaging) },
   }),
   // The frame Mermaid draws diagrams in, loaded by a window only when a
   // page first shows one (renderer/diagrams/), so the app starts without
@@ -276,6 +279,17 @@ if (packaging) {
 
 await Promise.all(builds);
 rmSync(`${out}/host-stubs`, { recursive: true, force: true });
+// The developers' views must not ride along into the shipped app: esbuild
+// drops them only while nothing at their modules' top level has effects.
+// The renderer is not minified, so its module path comments are there to
+// find; its title catches a minified one too.
+const renderer = packaging ? readFileSync(`${out}/renderer.js`, 'utf8') : '';
+if (
+  renderer.includes('src/renderer/gallery/') ||
+  renderer.includes('Component gallery')
+) {
+  throw new Error('The component gallery is in the packaged renderer.');
+}
 
 for (const file of ['index.html', 'capture.html']) {
   copyFileSync(`src/renderer/${file}`, `${out}/${file}`);
