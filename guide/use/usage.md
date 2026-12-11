@@ -11,6 +11,7 @@ From anywhere, press **Ctrl+K**, type **usage** and choose **Open Usage**, or **
 - **The range** at the top right: the last **24 hours**, **7 days**, **30 days** or **90 days**. It opens on 30 days.
 - **Cost** or **Tokens** beside it: whether the big number, the tools and the chart count in dollars at API prices or in tokens. **Limits** shows your plans' limits instead (see [Limits](#limits)).
 - **The big number**: the total for the range, with the tokens (or the cost) and how many sessions spent them. A session is an agent run, a chat, or a session of the tool's own.
+- **What the plans cost**, under the big number on **Cost**, once you entered a plan price (see [Plans](#plans)).
 - **A row per tool** (Claude Code, Codex, Gemini CLI, Antigravity CLI, Copilot CLI, a local model): its sessions, its cost or tokens, and its share of the whole, with a bar.
 - **The chart**: a bar per day (per hour for the last 24 hours), split by tool, each in its colour. Point at a bar to see each tool's part and the total.
 - **Totals**: every token processed, cached input (what was read from the prompt cache, and its share of all input), uncached input, output (with the part the model spent reasoning) and how much the cache saved at API prices.
@@ -48,6 +49,16 @@ Usage counts every agent run and every answer from the assistant made in Ariadne
 The line under the header says where the prices come from and when they were updated; click it to open [Settings › Usage](/settings/ai#usage), where **Refresh prices** gets the newest ones. A new price list prices everything again, so the figures change with it.
 
 A model the list has no price for counts its tokens but no cost: when none had a price, the cost reads **Unpriced**, and a line under the tools says how many tokens were left out. A model on your own computer reads **Local** and costs nothing.
+
+## Plans
+
+Usage can set what your AI work would have cost at API prices beside what your subscriptions cost. In [Settings › Usage › Plan prices](/settings/ai#plan-prices), type what each account's plan costs per month, in dollars. **Plan prices** under the big number, or **Ctrl+K** › **Set what your AI plans cost**, takes you there.
+
+On **Cost**, a line under the big number then reads, for example, **$3,032.41 of API use this month on $300.00 of plans, 10.1× what they cost**: the use of this calendar month so far, from the 1st, whatever range is chosen at the top, next to the monthly prices of the plans added up.
+
+- It follows the filters: with **Tool** or **Account** chosen, it counts only that tool's or that account's use and plans; with **Ariadne only**, only the work done in Ariadne. A project has no plan of its own, so the line hides while a **Project** is chosen.
+- An account without a price counts in neither, and with no price at all there is no line.
+- A price you change shows at once, in every window, and prices are kept after a restart.
 
 ## Limits
 
