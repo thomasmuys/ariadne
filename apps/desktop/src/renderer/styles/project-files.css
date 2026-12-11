@@ -24,6 +24,7 @@
 /* The name on the left, the row's quiet actions on the right; in a narrow
    window the actions wrap under the name together. */
 .file-row {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-2);
@@ -86,6 +87,14 @@ button.file-folder.folder-path {
   opacity: 0;
 }
 
+/* Out of the flow until shown, so in a narrow window hidden actions don't
+   leave an empty line under every row. */
+.file-row:not(:hover, :focus-within) .file-actions {
+  position: absolute;
+  right: 0;
+  pointer-events: none;
+}
+
 .file-row:hover .file-actions,
 .file-row:focus-within .file-actions {
   opacity: 1;
@@ -137,4 +146,56 @@ button.file-folder.folder-path {
 .file-roots button.file-item:not(.file-folder)::before {
   content: '▸';
   visibility: hidden;
+}
+
+/* Names and In files, as section labels, when both groups show. */
+.file-group-label {
+  margin: var(--space-2) 0 var(--space-1);
+  padding: 0 var(--space-2);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.file-group-label:first-child {
+  margin-top: 0;
+}
+
+.file-group-label[hidden] {
+  display: none;
+}
+
+/* A file's found lines sit under its row, each with its number. */
+.file-list.file-lines {
+  padding-left: var(--space-4);
+}
+
+button.file-line-item {
+  width: 100%;
+  font-size: var(--text-sm);
+}
+
+.file-line-number {
+  flex: none;
+  min-width: 3ch;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* The line as written, cut short at the edge rather than wrapped. */
+.file-line-text {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  white-space: pre;
+  text-overflow: ellipsis;
+}
+
+.file-line-text mark {
+  background: transparent;
+  color: var(--accent);
+  font-weight: 600;
 }

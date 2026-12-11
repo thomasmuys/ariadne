@@ -117,6 +117,7 @@ export const RENDERER_METHODS = [
   'clips.text',
   'projectFiles.list',
   'projectFiles.search',
+  'projectFiles.searchText',
   'projectFiles.linkInPage',
   'ai.localServer',
   'ai.setLocalServer',

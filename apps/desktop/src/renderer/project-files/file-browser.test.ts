@@ -73,6 +73,19 @@ function setup(listings: Record<string, FolderEntry[]>) {
           ].filter((found) => found.name.toLowerCase().includes(query!)),
           truncated: false,
         };
+      if (method === 'projectFiles.searchText')
+        return {
+          hits: [],
+          truncated: false,
+          folders: [
+            {
+              folder: '/work/game',
+              state: 'ready',
+              files: 1,
+              leftOut: { tooLarge: 0, binary: 0, notText: 0 },
+            },
+          ],
+        };
       return { pageId: (params as { pageId: string }).pageId };
     },
   );
@@ -279,13 +292,16 @@ describe('finding files by name', () => {
     expect(
       call.mock.calls.filter(([method]) => method === 'projectFiles.search'),
     ).toEqual([['projectFiles.search', { projectId: P1, query: 'mai' }]]);
-    expect(texts('.file-results .file-item')).toEqual(['Main.tssrc']);
+    expect(texts('[aria-label="Files found by name"] .file-item')).toEqual([
+      'Main.tssrc',
+    ]);
     expect(root.querySelector<HTMLElement>('.file-roots')?.hidden).toBe(true);
     field.value = 'zzz';
     field.dispatchEvent(new Event('input'));
     await vi.advanceTimersByTimeAsync(SEARCH_PAUSE_MS);
     expect(texts('.file-results .file-hint')).toEqual([
       'No file names have “zzz” in them.',
+      'No files have “zzz” in them.',
     ]);
     field.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
