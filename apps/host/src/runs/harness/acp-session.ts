@@ -56,9 +56,9 @@ export async function openSession(start: SessionStart): Promise<OpenedSession> {
     start,
     record(init['agentCapabilities']),
   );
-  const agentPlans = await setMode(start, id, record(answer['modes']));
-  // The model first: switching it must not undo the settings held below.
-  const { model } = start.params;
+  // The model first: switching it must not undo the mode and settings
+  // below. Agents that list no models in the pickers keep their default.
+  const model = agent.listsModels ? start.params.model : null;
   if (model !== null) {
     const failed = await useModel(rpc, id, model);
     if (failed !== undefined)
@@ -66,6 +66,7 @@ export async function openSession(start: SessionStart): Promise<OpenedSession> {
         `${agent.name} could not switch to ${model}: ${failed}. Start a new run with another model.`,
       );
   }
+  const agentPlans = await setMode(start, id, record(answer['modes']));
   const held = await holdConfig(rpc, id, agent.config);
   if (held !== undefined)
     throw new RunEnds(

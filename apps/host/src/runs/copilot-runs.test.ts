@@ -265,6 +265,23 @@ describe('Copilot CLI runs', () => {
     ).toEqual(['gpt-5.4', 'gpt-5.4']);
   });
 
+  it('switches the model before its plan mode, so the switch can’t undo it', async () => {
+    const { agent, runs } = withAgent(() => {});
+    await settled(runs, (await start(runs, 'plan', 'gpt-5.4')).id);
+    const order = agent.requests
+      .map((r) =>
+        r.method === 'session/set_config_option'
+          ? `config:${String(r.params['configId'])}`
+          : r.method,
+      )
+      .filter((m) => m.startsWith('config:') || m === 'session/set_mode');
+    expect(order).toEqual([
+      'config:model',
+      'session/set_mode',
+      'config:allow_all',
+    ]);
+  });
+
   it('ends the run when the picked model is not offered', async () => {
     const { agent, runs } = withAgent(() => {});
     const run = await start(runs, 'ask', 'gpt-4');

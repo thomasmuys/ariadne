@@ -309,17 +309,18 @@ class AcpTurn {
     const id = session['sessionId'];
     if (typeof id !== 'string' || !id) throw new Error('it started no session');
     this.#sessionId = id;
-    if (!(await this.#asking(rpc, id, record(session['modes']))))
-      return undefined;
-    // The model first: switching it must not undo the settings held below.
+    // The model first: switching it must not undo the mode and settings
+    // below. Agents that list no models in the pickers keep their default.
     const { model } = this.#request;
-    if (model !== undefined) {
+    if (model !== undefined && this.#request.acp.agent.listsModels) {
       const failed = await useModel(rpc, id, model);
       if (failed !== undefined) {
         this.#error = `${this.#name} could not switch to ${model}: ${failed}. Pick another model, then ask again.`;
         return undefined;
       }
     }
+    if (!(await this.#asking(rpc, id, record(session['modes']))))
+      return undefined;
     const held = await holdConfig(rpc, id, this.#request.acp.agent.config);
     if (held === undefined) return id;
     this.#error = `${this.#name} must ask before it acts, but ${held}. Update it or change that setting, then ask again.`;

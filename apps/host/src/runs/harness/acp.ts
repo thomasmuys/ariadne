@@ -33,8 +33,8 @@ import type {
  */
 const OPEN_TIMEOUT_MS = 60_000;
 
-/** How long listing the agent's models may take. */
-const MODELS_WAIT_MS = 20_000;
+/** How long listing the agent's models may take: within a desktop call's 10 s. */
+const MODELS_WAIT_MS = 9_000;
 
 /** Told to an agent with no plan mode of its own, before each message. */
 const PLAN_TEXT =

@@ -270,7 +270,14 @@ function fillAssistantChoices(
         },
         ...claude,
         ...listedChoices('codex', asked, models.codex, named('codex')),
-        ...acpChoices(asked, named, models.copilot),
+        defaultChoice('gemini', named('gemini')),
+        ...listedChoices('copilot', asked, models.copilot, named('copilot')),
+        // Offered only to a conversation that already uses it, until its
+        // own tools are known to stay off on the real program (see the
+        // host's acp-agents).
+        ...(asked?.provider === 'antigravity'
+          ? [defaultChoice('antigravity', named('antigravity'))]
+          : []),
         ...local,
       ],
       project,
@@ -279,28 +286,17 @@ function fillAssistantChoices(
   picker.value = assistantValue(asked);
 }
 
-/**
- * Gemini CLI's own default, on the Google sign-in, then Copilot CLI's and
- * the models it lists, on the GitHub Copilot sign-in. Antigravity CLI is
- * offered only to a conversation that already uses it, until its own tools
- * are known to stay off on the real program (see the host's acp-agents).
- */
-function acpChoices(
-  choice: AssistantChoice | undefined,
-  named: (provider: 'gemini' | 'copilot' | 'antigravity') => ConnectionId,
-  copilotModels: readonly RunModel[],
-): PickerChoice[] {
-  const defaultOf = (provider: 'gemini' | 'antigravity') => ({
+/** A tool's own default, for a tool whose models the picker does not list. */
+function defaultChoice(
+  provider: 'gemini' | 'antigravity',
+  connection: ConnectionId,
+): PickerChoice {
+  return {
     value: assistantValue({ provider }),
     text: DEFAULT_MODEL,
-    group: nameOf(named(provider)),
-    shown: modelVia(DEFAULT_MODEL, named(provider)),
-  });
-  return [
-    defaultOf('gemini'),
-    ...listedChoices('copilot', choice, copilotModels, named('copilot')),
-    ...(choice?.provider === 'antigravity' ? [defaultOf('antigravity')] : []),
-  ];
+    group: nameOf(connection),
+    shown: modelVia(DEFAULT_MODEL, connection),
+  };
 }
 
 /**
