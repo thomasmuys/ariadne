@@ -25,8 +25,8 @@ export interface ProjectFilesOptions {
   pages: PageStore;
   /** The text inside the linked folders. */
   index: Pick<FolderIndex, 'search'>;
-  /** Whether search inside files reads a linked folder; all are read when left out. */
-  searched?: (folder: string) => boolean;
+  /** The linked folders search inside files reads. */
+  searched: () => ReadonlySet<string>;
   now?: () => number;
 }
 
@@ -39,7 +39,7 @@ export class ProjectFiles {
   readonly #projects: ProjectFilesOptions['projects'];
   readonly #pages: PageStore;
   readonly #index: ProjectFilesOptions['index'];
-  readonly #searched: (folder: string) => boolean;
+  readonly #searched: () => ReadonlySet<string>;
   readonly #now: () => number;
   /** Each linked folder's files (by its real path), and when they were read. */
   readonly #files = new Map<
@@ -51,7 +51,7 @@ export class ProjectFiles {
     this.#projects = options.projects;
     this.#pages = options.pages;
     this.#index = options.index;
-    this.#searched = options.searched ?? (() => true);
+    this.#searched = options.searched;
     this.#now = options.now ?? Date.now;
   }
 
@@ -97,7 +97,8 @@ export class ProjectFiles {
     query: string,
   ): Promise<TextSearchResult> {
     const folders = this.#foldersOf(projectId);
-    const searched = folders.filter((folder) => this.#searched(folder));
+    const on = this.#searched();
+    const searched = folders.filter((folder) => on.has(folder));
     const found =
       searched.length > 0
         ? await this.#index.search(searched, query)

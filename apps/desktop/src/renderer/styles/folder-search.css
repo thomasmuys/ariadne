@@ -27,7 +27,8 @@
   margin: 0;
 }
 
-.folder-search-where {
+.folder-search-where,
+.folder-search-left-out {
   color: var(--text-2);
   font-size: var(--text-sm);
   overflow-wrap: anywhere;

@@ -65,7 +65,8 @@ export class FolderIndexes {
   /** Starts reading new folders and deletes the indexes of unlinked ones. */
   track(folders: readonly string[]): Promise<void> {
     const tracked = this.#tracking.then(() => this.#track(folders));
-    this.#tracking = tracked;
+    // A failure must not hold back the changes queued after it.
+    this.#tracking = tracked.catch(() => {});
     return tracked;
   }
 
@@ -124,7 +125,10 @@ export class FolderIndexes {
     return again;
   }
 
-  /** Read through a call: it changes while a request awaits the disk. */
+  /**
+   * Read through a call: it changes while a request awaits the disk, which
+   * TypeScript's narrowing of the field can't see.
+   */
   #isClosed(): boolean {
     return this.#closed;
   }

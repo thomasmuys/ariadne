@@ -176,8 +176,7 @@ export function createFolderSearch(
   });
 
   function draw(settings: FolderSearchSettings): void {
-    if (document.activeElement !== newFolders)
-      newFolders.checked = settings.newFolders;
+    newFolders.checked = settings.newFolders;
     newFolders.disabled = !context.connected();
     const folders = withPending(settings.folders, pending);
     empty.hidden = folders.length > 0;
@@ -282,22 +281,28 @@ function folderRow(
       : '';
   if (leftOut)
     item.append(
-      el('p', { className: 'folder-search-where', textContent: leftOut }),
+      el('p', { className: 'folder-search-left-out', textContent: leftOut }),
     );
-  if (folder.on && folder.index.state !== 'reading') {
+  if (folder.on) {
     const again = el('button', {
       type: 'button',
       className: 'quiet small',
-      textContent: 'Read again',
       disabled: !options.live,
     });
     again.dataset.focusKey = `again:${folder.folder}`;
-    again.setAttribute('aria-label', `Read ${name} again`);
+    // While reading it stays, enabled, so it keeps the focus; it does nothing.
+    const busy = (reading: boolean) => {
+      again.setAttribute('aria-disabled', String(reading));
+      again.textContent = reading ? 'Reading…' : 'Read again';
+      again.setAttribute(
+        'aria-label',
+        reading ? `Reading ${name}` : `Read ${name} again`,
+      );
+    };
+    busy(folder.index.state === 'reading');
     again.addEventListener('click', () => {
       if (again.getAttribute('aria-disabled') === 'true') return;
-      // Stays enabled, so it keeps the focus while the host answers.
-      again.setAttribute('aria-disabled', 'true');
-      again.textContent = 'Reading…';
+      busy(true);
       options.onReadAgain();
     });
     item.append(el('div', { className: 'settings-actions' }, again));

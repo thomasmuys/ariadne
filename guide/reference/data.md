@@ -6,18 +6,19 @@ Ariadne keeps your workspace on your own computer. It has no account or cloud of
 
 Your pages, tasks, projects, conversations with the assistant, agent runs, mail list, calendar events and browser history and bookmarks are all in **one file**: `workspace.sqlite` in the `.ariadne` folder in your home folder (`%USERPROFILE%\.ariadne` on Windows). Files you put in pages, such as images, PDFs and recordings, are inside that file too, up to 25 MB each.
 
-| What                                                                                                 | Where                                                               |
-| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Your workspace, files in pages included                                                              | `.ariadne/workspace.sqlite`                                         |
-| The token agents use to connect over MCP                                                             | `.ariadne/mcp-token`                                                |
-| The model for search by meaning, downloaded once                                                     | `.ariadne/models/`                                                  |
-| Working copies for queued agent runs                                                                 | `.ariadne/worktrees/`                                               |
-| The diagnostics log of the last week, without secrets or your text                                   | `.ariadne/logs/`                                                    |
-| Your workspace as it was before each of the last three restores                                      | `.ariadne/before-restore/`, older copies deleted at the next start  |
-| Window size and place, theme, quick capture shortcut, view settings such as task filters and columns | the app's own folder (`%APPDATA%\Ariadne` on Windows)               |
-| Browser profiles with their sign-ins and cookies, and zoom per site                                  | the app's own folder                                                |
-| Your mail password or Microsoft sign-in, encrypted by your operating system                          | the app's own folder                                                |
-| Daily backups                                                                                        | the folder you chose in [Settings › Data › Backups](/settings/data) |
+| What                                                                                                 | Where                                                                                                                |
+| ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Your workspace, files in pages included                                                              | `.ariadne/workspace.sqlite`                                                                                          |
+| The token agents use to connect over MCP                                                             | `.ariadne/mcp-token`                                                                                                 |
+| The model for search by meaning, downloaded once                                                     | `.ariadne/models/`                                                                                                   |
+| Working copies for queued agent runs                                                                 | `.ariadne/worktrees/`                                                                                                |
+| The diagnostics log of the last week, without secrets or your text                                   | `.ariadne/logs/`                                                                                                     |
+| The index for searching inside your linked folders, one file per folder, not backed up               | `.ariadne/folder-index/`, switched off per folder in [Settings › Data › Folder search](/settings/data#folder-search) |
+| Your workspace as it was before each of the last three restores                                      | `.ariadne/before-restore/`, older copies deleted at the next start                                                   |
+| Window size and place, theme, quick capture shortcut, view settings such as task filters and columns | the app's own folder (`%APPDATA%\Ariadne` on Windows)                                                                |
+| Browser profiles with their sign-ins and cookies, and zoom per site                                  | the app's own folder                                                                                                 |
+| Your mail password or Microsoft sign-in, encrypted by your operating system                          | the app's own folder                                                                                                 |
+| Daily backups                                                                                        | the folder you chose in [Settings › Data › Backups](/settings/data)                                                  |
 
 ## What Ariadne keeps
 

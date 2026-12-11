@@ -12,7 +12,7 @@ import type { WorkspaceDb } from './db/index.ts';
 import { identities } from './db/identities-schema.ts';
 import { projectFolders, projects } from './db/schema.ts';
 import type { PageStore } from './pages.ts';
-import { searchInsideFor } from './project-files/folder-search.ts';
+import { searchInsideFor } from './project-folder-search.ts';
 import { RpcError } from './rpc.ts';
 import type { TaskStore } from './tasks/store.ts';
 

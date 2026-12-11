@@ -1,7 +1,7 @@
 import { asc, eq } from 'drizzle-orm';
-import type { WorkspaceDb } from '../db/index.ts';
-import { projectFolders, projects, workspaceMeta } from '../db/schema.ts';
-import { RpcError } from '../rpc.ts';
+import type { WorkspaceDb } from './db/index.ts';
+import { projectFolders, projects, workspaceMeta } from './db/schema.ts';
+import { RpcError } from './rpc.ts';
 
 /*
  * Which linked folders search inside files reads: a choice per folder,

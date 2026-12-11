@@ -10,7 +10,7 @@ import {
   searchesNewFolders,
   setFolderSearch,
   setSearchesNewFolders,
-} from './folder-search.ts';
+} from '../project-folder-search.ts';
 
 type ProjectFileMethod = Extract<RpcMethodName, `projectFiles.${string}`>;
 
@@ -33,7 +33,7 @@ export function projectFileFeature({
     projects,
     pages,
     index,
-    searched: (folder) => searchedFolders(db).includes(folder),
+    searched: () => new Set(searchedFolders(db)),
   });
 
   /** Settings › Data › Folder search, as it is now. */

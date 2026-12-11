@@ -162,12 +162,15 @@ describe('Folder search settings', () => {
     );
     expect(changed.newFolders).toBe(false);
     await call('projects.addFolder', { id: project.id, path: after });
+    const fresh = folderWith('Fresh', 'lantern');
+    await call('projects.create', { name: 'Spark', folders: [fresh] });
     // A second project linking the same folder keeps its choice.
     await call('projects.create', { name: 'Hollow', folders: [before] });
     const now = await ready();
     expect(now.folders.map(({ folder, on }) => ({ folder, on }))).toEqual([
       { folder: before, on: true },
       { folder: after, on: false },
+      { folder: fresh, on: false },
     ]);
     expect(indexFiles()).toHaveLength(1);
     expect(await hits(project.id, 'lantern')).toEqual(['notes.md']);
