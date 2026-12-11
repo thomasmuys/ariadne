@@ -138,3 +138,55 @@ button.file-folder.folder-path {
   content: '▸';
   visibility: hidden;
 }
+
+/* Names and In files, as section labels, when both groups show. */
+.file-group-label {
+  margin: var(--space-2) 0 var(--space-1);
+  padding: 0 var(--space-2);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.file-group-label:first-child {
+  margin-top: 0;
+}
+
+.file-group-label[hidden] {
+  display: none;
+}
+
+/* A file's found lines sit under its row, each with its number. */
+.file-list.file-lines {
+  padding-left: var(--space-4);
+}
+
+button.file-line-item {
+  width: 100%;
+  font-size: var(--text-sm);
+}
+
+.file-line-number {
+  flex: none;
+  min-width: 3ch;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* The line as written, cut short at the edge rather than wrapped. */
+.file-line-text {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  white-space: pre;
+  text-overflow: ellipsis;
+}
+
+.file-line-text mark {
+  background: transparent;
+  color: var(--accent);
+  font-weight: 600;
+}
