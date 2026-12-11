@@ -73,3 +73,29 @@ function undoButton(
   button.addEventListener('click', () => undo(change));
   return button;
 }
+
+/**
+ * Redraws inside `area`, then puts focus back on the change row's button
+ * or link that had it: its link once Undo took the button away.
+ */
+export function keepingChangeFocus(
+  area: HTMLElement,
+  redraw: () => void,
+): void {
+  const active = document.activeElement;
+  const focused =
+    active instanceof HTMLElement && area.contains(active)
+      ? active.dataset['change'] === undefined
+        ? undefined
+        : { id: active.dataset['change'], button: active.tagName === 'BUTTON' }
+      : undefined;
+  redraw();
+  if (!focused) return;
+  const matches = [
+    ...area.querySelectorAll<HTMLElement>('[data-change]'),
+  ].filter((node) => node.dataset['change'] === focused.id);
+  const target =
+    matches.find((node) => (node.tagName === 'BUTTON') === focused.button) ??
+    matches[0];
+  target?.focus();
+}

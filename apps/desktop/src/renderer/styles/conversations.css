@@ -191,7 +191,8 @@ button.chat-item[aria-current='true'] {
   white-space: pre-wrap;
 }
 
-.chat-message a {
+.chat-message a,
+.chat-edit-bar a {
   color: var(--accent);
   text-decoration: underline;
 }
@@ -258,6 +259,104 @@ button.chat-item[aria-current='true'] {
   background: var(--danger-bg);
   color: var(--danger-strong);
   overflow-wrap: anywhere;
+}
+
+/* Edit under the last question; the switch between answers and Retry under
+   the answer shown. */
+.chat-question-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--space-1);
+}
+
+.chat-answer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-top: var(--space-1);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.chat-answer-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.chat-answer-switch button[aria-disabled='true'] {
+  opacity: 0.5;
+}
+
+.chat-answer-count {
+  min-width: 6ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-retry {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.chat-retry-note {
+  flex-basis: 100%;
+}
+
+.chat-retry-more {
+  padding-inline: var(--space-1);
+}
+
+.chat-retry-menu {
+  position: absolute;
+  /* Upwards: the last answer sits at the bottom of the scrolling messages. */
+  bottom: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  min-width: 220px;
+  max-width: min(360px, 80vw);
+  max-height: 320px;
+  overflow-y: auto;
+  font-size: var(--text-base);
+}
+
+.chat-retry-menu[hidden] {
+  display: none;
+}
+
+/* The question being edited and its answers, which sending replaces. */
+.chat-replacing,
+.chat-replacing .chat-text,
+.chat-replacing .chat-refs {
+  color: var(--text-2);
+}
+
+.chat-edit-bar {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--canvas);
+  font-size: var(--text-sm);
+}
+
+.chat-edit-bar[hidden] {
+  display: none;
+}
+
+.chat-edit-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+}
+
+.chat-edit-note {
+  margin: var(--space-2) 0 0;
+  color: var(--text-2);
 }
 
 .chat-ask {

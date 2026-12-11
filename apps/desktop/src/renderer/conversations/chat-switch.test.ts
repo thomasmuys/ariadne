@@ -47,6 +47,7 @@ function setUp() {
         hide: () => (viewShown = false),
       };
     },
+    commands: { add: () => {} },
   } as unknown as MainViews;
   const chat = createChatSwitch({
     views,

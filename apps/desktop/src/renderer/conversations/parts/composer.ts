@@ -5,8 +5,16 @@ import {
   type AssistantChoice,
   type AttachmentInput,
   type ConnectionId,
+  type ConversationMessage,
   type RunModel,
 } from '@ariadne/contracts';
+import type { RetryModel } from './answer-bar.ts';
+import {
+  createComposerEdit,
+  type ComposerEdit,
+  type Replacing,
+} from './edit-bar.ts';
+import type { ReplyChangesOptions } from './reply-changes.ts';
 import type { AriadneBridge } from '../../../ipc.ts';
 import { modelVia, nameOf, onConnectionNames } from '../../connection-names.ts';
 import { connectionIn, onIdentities } from '../../identities/identity-setup.ts';
@@ -14,12 +22,16 @@ import { el } from '../../dom.ts';
 import type { PickerChoice } from '../../picker/choices.ts';
 import { createPicker, type Picker } from '../../picker/picker.ts';
 import { holdWhilePressed } from '../../press-guard.ts';
+import { didAction } from '../../tips/actions.ts';
 import { modelChoices } from '../../project-ai.ts';
 import {
   assistantChoiceFrom,
   assistantValue,
 } from '../state/assistant-choice.ts';
-import { createComposerAttach } from './composer-attach.ts';
+import {
+  createComposerAttach,
+  type ComposerAttach,
+} from './composer-attach.ts';
 import {
   createConnectionNote,
   markConnections,
@@ -33,8 +45,34 @@ export type ListingTool = (typeof LISTING_TOOLS)[number];
 export interface Composer {
   readonly element: HTMLElement;
   readonly input: HTMLTextAreaElement;
-  /** Shows Send, or Stop while the open conversation answers. */
-  render(state: { answering: boolean; connected: boolean }): void;
+  /**
+   * Shows Send, or Stop while the open conversation answers, and while a
+   * question is edited, what sending it replaces.
+   */
+  render(state: {
+    answering: boolean;
+    connected: boolean;
+    replacing?: Replacing | undefined;
+  }): void;
+  /**
+   * Puts `question` and what it carried in the box to change it; what was
+   * there comes back after sending or on Cancel.
+   */
+  edit(question: ConversationMessage): void;
+  /** The question being edited, if any. */
+  readonly editing: number | undefined;
+  /** Stops editing, putting back what was in the box. */
+  cancelEdit(): void;
+  /**
+   * The question being edited is no longer the last (another window asked
+   * or edited): editing ends, keeping what is typed to send as a new one.
+   * An edit being sent ends on its own.
+   */
+  questionGone(): void;
+  /** The models the picker offers, for Retry's menu. */
+  models(): RetryModel[];
+  /** Who gave an answer, as the picker names that model. */
+  modelName(ai: AssistantChoice | null): string | undefined;
   /**
    * Picks who answers; undefined for Claude Code's own default. A model
    * the list lacks is added under its own name.
@@ -46,6 +84,90 @@ export interface Composer {
   setToolModels(tool: ListingTool, models: readonly RunModel[]): void;
   /** Names each tool again, after the project or its identity changed. */
   rename(): void;
+}
+
+const hasModifier = (event: KeyboardEvent) =>
+  event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
+
+/**
+ * Esc ends an edit, and ↑ in an empty box edits the last question; true
+ * when the key was used.
+ */
+function editKey(
+  event: KeyboardEvent,
+  edit: ComposerEdit,
+  editLast: () => boolean,
+): boolean {
+  if (event.key === 'Escape' && edit.editing !== undefined) {
+    edit.cancel();
+    return true;
+  }
+  const input = event.currentTarget as HTMLTextAreaElement;
+  const used =
+    event.key === 'ArrowUp' &&
+    !input.value &&
+    edit.editing === undefined &&
+    !hasModifier(event) &&
+    editLast();
+  if (used) didAction('question-edit-key-used');
+  return used;
+}
+
+/** The edit bar, chips, box, attach controls, model picker and Send, in order. */
+function layOut(
+  form: HTMLFormElement,
+  parts: {
+    edit: ComposerEdit;
+    attach: ComposerAttach;
+    input: HTMLTextAreaElement;
+    modelSelect: Picker;
+    button: HTMLButtonElement;
+    note: { element: HTMLElement };
+  },
+): void {
+  const { edit, attach, input, modelSelect, button, note } = parts;
+  form.append(
+    edit.bar.element,
+    attach.attachments.element,
+    attach.mention.element,
+    input,
+    el(
+      'div',
+      { className: 'chat-ask-row' },
+      ...attach.controls,
+      el('span', { className: 'chat-ask-gap' }),
+      el('label', { htmlFor: modelSelect.id, textContent: 'Model' }),
+      modelSelect,
+      button,
+    ),
+    note.element,
+  );
+}
+
+/** The picker's models that can be picked, for Retry's menu. */
+function retryModels(picker: Picker): RetryModel[] {
+  return picker.choices
+    .filter((choice) => !choice.disabled)
+    .map((choice) => ({
+      // The picker's empty value is Claude Code's own default.
+      ai: assistantChoiceFrom(choice.value) ?? { provider: 'claude' },
+      label: choice.text,
+      group: choice.group,
+    }));
+}
+
+/** Who gave an answer, as the picker names that model once picked. */
+function modelName(
+  picker: Picker,
+  ai: AssistantChoice | null,
+): string | undefined {
+  if (!ai) return undefined;
+  // The picker names models by tool; the identity picks the connection.
+  const value = assistantValue(
+    onIdentity(ai, { connections: OWN_CONNECTIONS }),
+  );
+  const found = picker.choices.find((c) => c.value === value);
+  return found ? (found.shown ?? found.text) : undefined;
 }
 
 /** Claude Code's own choice of model, when the user picks none. */
@@ -73,6 +195,33 @@ function composerControls(label: string) {
   return { input, button, modelSelect };
 }
 
+/** What the composer is made with. */
+export interface ComposerOptions extends ReplyChangesOptions {
+  /** Stores attached files and finds what `@` attaches. */
+  api: Pick<AriadneBridge, 'call'>;
+  /**
+   * Sends `text` for `ai` to answer, in place of question `replaces` when
+   * editing; resolves true once the host has it.
+   */
+  send(
+    text: string,
+    ai: AssistantChoice | undefined,
+    attachments: AttachmentInput[],
+    replaces: number | undefined,
+  ): Promise<boolean>;
+  stop(): void;
+  /** ↑ in an empty box: edits the last question, when there is one. */
+  editLast?: () => boolean;
+  /** Editing started or ended. */
+  editChanged?: () => void;
+  /** What the box is for, such as "Ask about your workspace". */
+  label: string;
+  /** Shows connection `id`'s row in Settings. */
+  openConnection(id: ConnectionId): void;
+  /** The chosen project, whose identity's connections answer. */
+  project?: ProjectOf | undefined;
+}
+
 /**
  * Where the user asks. Enter sends and Shift+Enter starts a new line. What
  * is typed is only cleared once the host has the question, and only if it
@@ -86,23 +235,10 @@ export function createComposer({
   label,
   openConnection,
   project = () => undefined,
-}: {
-  /** Stores attached files and finds what `@` attaches. */
-  api: Pick<AriadneBridge, 'call'>;
-  /** Sends `text` for `ai` to answer; resolves true once the host has it. */
-  send(
-    text: string,
-    ai: AssistantChoice | undefined,
-    attachments: AttachmentInput[],
-  ): Promise<boolean>;
-  stop(): void;
-  /** What the box is for, such as "Ask about your workspace". */
-  label: string;
-  /** Shows connection `id`'s row in Settings. */
-  openConnection(id: ConnectionId): void;
-  /** The chosen project, whose identity's connections answer. */
-  project?: ProjectOf | undefined;
-}): Composer {
+  editLast = () => false,
+  editChanged = () => {},
+  ...changeOptions
+}: ComposerOptions): Composer {
   const { input, button, modelSelect } = composerControls(label);
   const form = el('form', { className: 'chat-ask' });
   const attach = createComposerAttach({
@@ -118,31 +254,27 @@ export function createComposer({
     ),
   );
   const { fill, note } = picker;
-  form.append(
-    attach.attachments.element,
-    attach.mention.element,
+  const edit = createComposerEdit({
+    ...changeOptions,
     input,
-    el(
-      'div',
-      { className: 'chat-ask-row' },
-      ...attach.controls,
-      el('span', { className: 'chat-ask-gap' }),
-      el('label', { htmlFor: modelSelect.id, textContent: 'Model' }),
-      modelSelect,
-      button,
-    ),
-    note.element,
-  );
+    attachments: attach.attachments,
+    changed: editChanged,
+  });
   const element = form;
+  layOut(form, { edit, attach, input, modelSelect, button, note });
   let answering = false;
   let sending = false;
-  let shown = { answering: false, connected: false };
+  let shown: Parameters<Composer['render']>[0] = {
+    answering: false,
+    connected: false,
+  };
   // A press that began on Stop must not end on Send when the reply ends.
   const guard = holdWhilePressed(element, () => draw());
 
   function draw(): void {
     if (guard.held()) return;
     answering = shown.answering;
+    edit.bar.render(edit.editing === undefined ? undefined : shown.replacing);
     const uploading = !answering && attach.attachments.busy();
     button.textContent = answering ? 'Stop' : uploading ? 'Uploading…' : 'Send';
     button.disabled = sending || uploading || !shown.connected;
@@ -160,11 +292,16 @@ export function createComposer({
     if (!text || sending || !attachments) return;
     sending = true;
     button.disabled = true;
+    const replaces = edit.editing;
     try {
       const ai = assistantChoiceFrom(modelSelect.value);
-      if (await send(text, ai, attachments)) {
+      if (await send(text, ai, attachments, replaces)) {
         attach.attachments.sent(attachments);
-        if (input.value.trim() === text) input.value = '';
+        const unchanged = input.value.trim() === text;
+        if (unchanged) input.value = '';
+        // The draft the edit set aside comes back.
+        if (replaces !== undefined && edit.editing === replaces)
+          edit.end(unchanged);
       }
     } finally {
       sending = false;
@@ -184,7 +321,7 @@ export function createComposer({
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
       if (!answering) void submit();
-    }
+    } else if (editKey(event, edit, editLast)) event.preventDefault();
   });
 
   return {
@@ -194,6 +331,16 @@ export function createComposer({
       shown = state;
       draw();
     },
+    edit: (question) => edit.start(question),
+    get editing() {
+      return edit.editing;
+    },
+    cancelEdit: () => edit.cancel(),
+    questionGone: () => {
+      if (!sending) edit.end(false);
+    },
+    models: () => retryModels(modelSelect),
+    modelName: (ai) => modelName(modelSelect, ai),
     useChoice: fill,
     setLocalModels: picker.setLocalModels,
     setToolModels: picker.setToolModels,

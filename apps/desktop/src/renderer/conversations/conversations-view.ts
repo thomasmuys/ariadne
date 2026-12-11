@@ -7,7 +7,7 @@ import type { AriadneBridge } from '../../ipc.ts';
 import type { ListingTool } from './parts/composer.ts';
 import type { ConversationStar } from './parts/conversation-head.ts';
 import { createChatLayout } from './parts/layout.ts';
-import { createConversationPane } from './parts/pane.ts';
+import { createConversationPane, type LastAnswer } from './parts/pane.ts';
 import type { LinkTarget } from './state/markdown.ts';
 import type { ProjectOf } from './parts/connection-note.ts';
 
@@ -38,6 +38,8 @@ export interface ConversationsViewOptions {
 
 export interface ConversationsView {
   readonly visible: boolean;
+  /** Edit and Retry on the last question, for their commands. */
+  readonly answers: LastAnswer;
   /** Shows the view on conversation `id`, or the last one open. */
   show(id?: string): Promise<void>;
   hide(): void;
@@ -96,6 +98,7 @@ export function createConversationsView({
   });
 
   return {
+    answers: pane,
     get visible() {
       return visible;
     },

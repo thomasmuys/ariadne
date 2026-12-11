@@ -29,6 +29,8 @@ const question: ConversationMessage = {
   memory: [],
   attachments: [],
   error: null,
+  ai: null,
+  hidden: false,
   at: '2026-12-10T09:00:00.000Z',
 };
 
