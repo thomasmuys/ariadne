@@ -22,7 +22,9 @@ export const TASK_STATUSES = ['todo', 'doing', 'done'] as const;
 export const TaskStatus = z.enum(TASK_STATUSES);
 export type TaskStatus = z.infer<typeof TaskStatus>;
 
-export const TaskTitle = z.string().max(500);
+/** Longest task title. */
+export const MAX_TASK_TITLE_CHARS = 500;
+export const TaskTitle = z.string().max(MAX_TASK_TITLE_CHARS);
 
 /** How urgent a task is, from least to most. */
 export const TASK_PRIORITIES = [
@@ -159,6 +161,8 @@ export const Task = z.object({
   remindAt: TaskRemindAt.nullable(),
   /** Its place in Today, or null when it was not chosen for it. */
   today: TaskToday.nullable(),
+  /** The agent run whose plan it was made from, or null. */
+  fromRun: z.uuid().nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });

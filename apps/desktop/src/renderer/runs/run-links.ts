@@ -8,12 +8,15 @@ import { el } from '../dom.ts';
 import { latestAnswer } from '../latest-answer.ts';
 
 /**
- * Which runs a list shows: a task's, a project's, or those that need a look
- * (wait on the user, or ended after `attentionSince`, an ISO time), which
- * the host picks and caps.
+ * Which runs a list shows: a task's (those started for it, and `madeFrom`,
+ * the run whose plan made it), a project's, or those that need a look (wait
+ * on the user, or ended after `attentionSince`, an ISO time), which the host
+ * picks and caps.
  */
 type RunFilter =
-  { taskId: string } | { projectId: string } | { attentionSince: string };
+  | { taskId: string; madeFrom?: string }
+  | { projectId: string }
+  | { attentionSince: string };
 
 export interface RunLinksOptions {
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
@@ -40,10 +43,18 @@ export interface RunLinks {
 }
 
 function matches(filter: RunFilter, run: AgentRun): boolean {
-  if ('taskId' in filter) return run.taskId === filter.taskId;
+  if ('taskId' in filter)
+    return run.taskId === filter.taskId || run.id === filter.madeFrom;
   if ('projectId' in filter) return run.projectId === filter.projectId;
   // Any run may come to need a look; `ordered` leaves out those that don't.
   return true;
+}
+
+/** What a run's row says of how it relates to the filter's task, if anything. */
+function noteOf(filter: RunFilter, run: AgentRun): string | undefined {
+  return 'madeFrom' in filter && run.id === filter.madeFrom
+    ? 'Its plan made this task'
+    : undefined;
 }
 
 /** The filter's runs in the order they show: newest first, or by attention. */
@@ -57,17 +68,28 @@ function fetchRuns(
   api: RunLinksOptions['api'],
   filter: RunFilter,
 ): Promise<AgentRun[]> {
-  return 'attentionSince' in filter
-    ? api.call('runs.attention', { since: filter.attentionSince })
-    : api.call('runs.list', filter);
+  if ('attentionSince' in filter)
+    return api.call('runs.attention', { since: filter.attentionSince });
+  // The host adds the run that made the task itself.
+  return api.call(
+    'runs.list',
+    'taskId' in filter ? { taskId: filter.taskId } : filter,
+  );
 }
 
 function sameFilter(a: RunFilter | undefined, b: RunFilter | undefined) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** One run in the list: its title, badge and start time, opening the run. */
-function runLink(run: AgentRun, openRun: (id: string) => void): HTMLLIElement {
+/**
+ * One run in the list: its title, badge and start time, opening the run.
+ * `note` says how it relates to what lists it, such as having made a task.
+ */
+function runLink(
+  run: AgentRun,
+  openRun: (id: string) => void,
+  note?: string,
+): HTMLLIElement {
   const button = el('button');
   button.type = 'button';
   button.className = 'run-link';
@@ -85,6 +107,10 @@ function runLink(run: AgentRun, openRun: (id: string) => void): HTMLLIElement {
   time.className = 'run-link-time';
   time.textContent = runTime(run.createdAt);
   button.append(title, status, time);
+  if (note)
+    button.append(
+      el('span', { className: 'run-link-note', textContent: note }),
+    );
   button.addEventListener('click', () => openRun(run.id));
   const li = el('li');
   li.append(button);
@@ -144,7 +170,9 @@ export function createRunLinks({
       runs.shown(undefined).filter((run) => matches(filter!, run)),
     );
     const cut = limit === undefined ? shown : shown.slice(0, limit);
-    element.replaceChildren(...cut.map((run) => runLink(run, openRun)));
+    element.replaceChildren(
+      ...cut.map((run) => runLink(run, openRun, noteOf(filter!, run))),
+    );
     if (cut.length === 0) element.append(item(empty));
     if (focused)
       element

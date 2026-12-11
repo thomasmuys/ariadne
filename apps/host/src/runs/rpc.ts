@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { HostContext, HostFeature } from '../host-feature.ts';
 import type { RpcHandlers } from '../rpc.ts';
 import { findProgram } from '../git.ts';
+import { makePlanTasks } from './plan-tasks.ts';
 import { RunSearch } from './records/search.ts';
 import { AgentRuns } from './runs.ts';
 
@@ -72,6 +73,13 @@ export function runFeature({
     handlers: {
       ...runHandlers(agentRuns),
       'runs.search': (params) => search.search(params),
+      'runs.makeTasks': (params, connection) => ({
+        tasks: makePlanTasks(
+          { db, runs: agentRuns, tasks: workspace.tasks },
+          params,
+          connection,
+        ),
+      }),
       'runs.watch': ({ ids }, connection) => {
         connection.watchingRuns = new Set(ids);
         return { watching: connection.watchingRuns.size };
@@ -84,10 +92,13 @@ export function runFeature({
 }
 
 /**
- * `runs.watch` keeps state on the connection and `runs.search` reads the
- * index, so `runFeature` answers them.
+ * `runs.watch` keeps state on the connection, `runs.search` reads the
+ * index and `runs.makeTasks` makes tasks, so `runFeature` answers them.
  */
-type RunStoreMethod = Exclude<RunMethod, 'runs.watch' | 'runs.search'>;
+type RunStoreMethod = Exclude<
+  RunMethod,
+  'runs.watch' | 'runs.search' | 'runs.makeTasks'
+>;
 
 /** The `runs.*` RPC methods: thin adapters over agent runs. */
 function runHandlers<C>(

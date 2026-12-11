@@ -1,6 +1,7 @@
 import type { TaskNode, TaskStatus } from '@ariadne/contracts';
 import { asc, eq, inArray } from 'drizzle-orm';
 import {
+  agentRuns,
   projects,
   taskLabelLinks,
   taskLabels,
@@ -26,6 +27,17 @@ export function requireProject(tx: Tx, id: string | null): void {
     .where(eq(projects.id, id))
     .get();
   if (!row) throw new TaskError('Project not found');
+}
+
+/** Refuses a run that does not exist; null names none. */
+export function requireRun(tx: Tx, id: string | null): void {
+  if (id === null) return;
+  const row = tx
+    .select({ id: agentRuns.id })
+    .from(agentRuns)
+    .where(eq(agentRuns.id, id))
+    .get();
+  if (!row) throw new TaskError('Run not found');
 }
 
 /** The tasks with `status`, in order. */

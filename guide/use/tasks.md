@@ -136,4 +136,4 @@ Agents and the assistant can comment too, with the `add_task_comment` tool; thei
 
 ## Agent runs on a task
 
-Under **Agent runs** in an open task, **Start run…** starts an agent with the task's title and description as its prompt. See [Agent runs](/use/agent-runs).
+Under **Agent runs** in an open task, **Start run…** starts an agent with the task's title and description as its prompt. See [Agent runs](/use/agent-runs). A task made from a run's plan lists that run there too, marked **Its plan made this task** (see [Turn a plan into tasks](/use/agent-runs#turn-a-plan-into-tasks)).

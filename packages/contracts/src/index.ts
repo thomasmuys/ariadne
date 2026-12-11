@@ -43,6 +43,7 @@ import { PromptEvents, PromptMethods } from './prompts.ts';
 import { RunCommentEvents, RunCommentMethods } from './run-comments.ts';
 import { RunEvents, RunMethods } from './runs.ts';
 import { RunSearchMethods } from './run-filters.ts';
+import { RunPlanMethods } from './run-plan.ts';
 import { SavedViewEvents, SavedViewMethods } from './saved-views.ts';
 import { ScheduleEvents, ScheduleMethods } from './schedules.ts';
 import { ShortcutEvents, ShortcutMethods } from './shortcuts.ts';
@@ -112,6 +113,7 @@ export * from './prompts.ts';
 export * from './runs.ts';
 export * from './run-attention.ts';
 export * from './run-filters.ts';
+export * from './run-plan.ts';
 export * from './run-comments.ts';
 export * from './run-diff.ts';
 export * from './sample.ts';
@@ -368,6 +370,7 @@ export const RpcMethods = {
   ...CommentMethods,
   ...RunMethods,
   ...RunSearchMethods,
+  ...RunPlanMethods,
   ...RunCommentMethods,
   ...ScheduleMethods,
   ...PromptMethods,

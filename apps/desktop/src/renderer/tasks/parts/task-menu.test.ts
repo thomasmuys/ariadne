@@ -29,6 +29,7 @@ function task(
     blockedBy: [],
     repeat: null,
     remindAt: null,
+    fromRun: null,
     today: null,
     createdAt: updatedAt,
     updatedAt,

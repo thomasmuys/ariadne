@@ -1,4 +1,4 @@
-import { TaskTitle, type CapturedWebPage } from '@ariadne/contracts';
+import { MAX_TASK_TITLE_CHARS, type CapturedWebPage } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import type {
   TaskWordFields,
@@ -21,15 +21,13 @@ export function capturePlaceholder(
   return kind === 'task' ? 'Add a task' : `Add a note to ${targetText(target)}`;
 }
 
-const MAX_TASK_TITLE = TaskTitle.maxLength ?? 500;
-
 /** Why `text` can't be saved as `kind`, in words for the user, if it can't. */
 export function captureProblem(
   kind: CaptureKind,
   text: string,
 ): string | undefined {
-  return kind === 'task' && text.length > MAX_TASK_TITLE
-    ? `A task title can be at most ${MAX_TASK_TITLE} characters.`
+  return kind === 'task' && text.length > MAX_TASK_TITLE_CHARS
+    ? `A task title can be at most ${MAX_TASK_TITLE_CHARS} characters.`
     : undefined;
 }
 

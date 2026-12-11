@@ -169,10 +169,7 @@ export const linkPreviews = sqliteTable('link_previews', {
   fetchedAt: text('fetched_at').notNull(),
 });
 
-/**
- * Time boxes tasks are pulled into. A sprint without `closedAt` is open.
- * Days are `YYYY-MM-DD`.
- */
+/** Time boxes tasks are pulled into, open without `closedAt`; days `YYYY-MM-DD`. */
 export const sprints = sqliteTable('sprints', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
@@ -227,6 +224,10 @@ export const tasks = sqliteTable(
     todayOn: text('today_on'),
     /** Its place among the tasks chosen for Today; null when not chosen. */
     todayPosition: integer('today_position'),
+    /** The agent run whose plan made it; deleting the run keeps it. */
+    fromRun: text('from_run').references((): AnySQLiteColumn => agentRuns.id, {
+      onDelete: 'set null',
+    }),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
