@@ -32,7 +32,8 @@ main[data-view='tasks'] > #empty {
   padding-inline: 0;
 }
 
-.task-list > :not(.task-sections, .task-table-wrap, .task-bulk-bar) {
+.task-list
+  > :not(.task-sections, .task-table-wrap, .task-bulk-bar, .visually-hidden) {
   padding-inline: var(--view-inline);
 }
 

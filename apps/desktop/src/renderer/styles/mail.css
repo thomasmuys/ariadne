@@ -151,6 +151,7 @@ main[data-view='mail'] > #empty {
 /* New mail kept as drafts, above the inbox, under a section label. */
 .mail-drafts {
   flex: none;
+  border-bottom: 1px solid var(--border);
 }
 
 .mail-drafts[hidden] {
@@ -219,6 +220,12 @@ button.mail-item {
   background: none;
   border-color: transparent;
   border-radius: 0;
+}
+
+/* Full-width rows sit against the scroller's edges, which would clip a ring
+   drawn outside them. */
+button.mail-item:focus-visible {
+  outline-offset: -2px;
 }
 
 button.mail-item:hover {

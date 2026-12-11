@@ -34,7 +34,8 @@
   padding-right: calc(var(--view-inline) - 6px);
 }
 
-/* The sort button pads its own words by 6 px. */
+/* Cells pad by 6 px, so the outer ones add the rest of --view-inline; the
+   sort button pads its own words by 6 px, so header cells take 12 off. */
 .task-table thead th {
   height: 36px;
   padding: 0;
@@ -120,6 +121,7 @@ button.task-table-sort:focus-visible {
 }
 
 .task-table-empty {
+  padding-inline: var(--view-inline);
   color: var(--text-2);
 }
 

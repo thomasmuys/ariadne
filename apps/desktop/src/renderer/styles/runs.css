@@ -102,6 +102,12 @@ button.runs-item:hover {
   background: var(--hover);
 }
 
+/* Full-width rows sit against the scroller's edges, which would clip a ring
+   drawn outside them. */
+button.runs-item:focus-visible {
+  outline-offset: -2px;
+}
+
 button.runs-item[aria-current='true'] {
   background: var(--selected);
 }

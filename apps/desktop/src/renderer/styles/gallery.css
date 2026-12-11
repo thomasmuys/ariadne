@@ -130,6 +130,7 @@ main[data-view='gallery'] > #empty {
 /* A task field inside a bare row, so the row's rules draw it. */
 .gallery-task-row {
   display: flex;
+  min-height: 0;
   padding: 0;
   border: 0;
 }
@@ -214,7 +215,7 @@ main[data-view='gallery'] > #empty {
 .gallery-cards {
   width: 240px;
   margin: 0;
-  padding: 8px;
+  padding: var(--space-2);
   border-radius: var(--radius-lg);
   background: var(--sunken);
   list-style: none;
