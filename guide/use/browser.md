@@ -4,6 +4,16 @@ Choose **Browser** in the sidebar to browse the web in tabs inside Ariadne. Your
 
 Web links you click elsewhere in Ariadne (in a page, a task, a mail message, the assistant or Help) open here too, in a new tab. To send them to your computer's own browser instead, pick **Your default browser** under **Open web links in** in [Settings > Browser](/settings/apps#browser).
 
+## Make Ariadne your default browser
+
+Make Ariadne your computer's default browser and links you click in other apps (Outlook, Teams, Slack, a shortcut in Explorer) open here too: each in a new tab of the window you used last, with the Browser in front. If Ariadne isn't running, it starts and opens the link.
+
+On Windows, go to [Settings > Browser](/settings/apps#browser) and press **Make default** under **Default browser**. Windows' own Default apps page opens on Ariadne; choose **Set default** at the top. Only you can change the default browser, so Ariadne can't do this last step for you. Back in Ariadne, the line under **Default browser** then says Ariadne is your default. To go back to another browser, choose it the same way in Windows' Settings > Apps > Default apps.
+
+Links from other apps always open in Ariadne, even when **Open web links in** sends Ariadne's own links to your default browser. Local web pages (`.html` files) still open in your other browser. On a Mac, **Make default** asks macOS, which shows its own question.
+
+![Settings > Browser with Default browser and its Make default button](/shots/browser-default.png)
+
 ## Tabs and the address bar
 
 - Type an address, or search words for a DuckDuckGo search, in the address bar and press Enter.

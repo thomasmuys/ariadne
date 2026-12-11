@@ -34,7 +34,9 @@ import { pdfSaver } from './tab-print.ts';
 import { parseDownloadAction } from './downloads.ts';
 import { serveAgents, type AgentWindows } from './agent-tabs.ts';
 import { parseBrowserAction, parseClipRequest } from './browser-state.ts';
+import { handleDefaultBrowser } from './default-browser.ts';
 import { handleOpenLinks, type OpenLink } from './open-links.ts';
+import { outsideLinkOpener } from './outside-links.ts';
 import { setUpSitePermissions, type FoundTab } from './permission-setup.ts';
 import { setUpProfiles, type OnDownload } from './profile-sessions.ts';
 import { MAX_PINNED_FILE_CHARS, type PinStore } from './tab-pins.ts';
@@ -62,6 +64,11 @@ export interface BrowserTabs {
   stepTab: (window: BrowserWindow, step: HistoryStep) => boolean;
   /** Opens a web link clicked in the window's own content where the user chose. */
   openLink: OpenLink;
+  /**
+   * Opens links from other apps (Ariadne as the default browser) in new
+   * tabs and brings the window forward.
+   */
+  openOutsideLinks: (links: readonly string[]) => void;
 }
 
 /**
@@ -192,9 +199,11 @@ export function setUpBrowserTabs(
   };
   serveAgents(client, agentWindows);
   const openLink = handleOpenLinks(windows, tabsOfWindow);
+  handleDefaultBrowser(windows);
   return {
     stepTab: (window, step) => tabs.get(window)?.stepHistory(step) ?? false,
     openLink,
+    openOutsideLinks: outsideLinkOpener(windows, tabsOfWindow),
   };
 }
 

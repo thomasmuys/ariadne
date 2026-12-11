@@ -394,7 +394,19 @@ button.browser-profile-open[aria-current='true'] {
   justify-content: flex-end;
 }
 
-/* Settings > Browser: the downloads folder and agents' profile. */
+/* Settings > Browser: the default browser, the downloads folder and agents' profile. */
+.settings-default-browser {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.settings-default-browser[hidden],
+.settings-default-browser [hidden] {
+  display: none;
+}
+
 .settings-download-folder {
   overflow-wrap: anywhere;
 }
