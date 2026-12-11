@@ -118,6 +118,7 @@ button.title-bar-search kbd {
   position: fixed;
   z-index: 60;
   min-width: 220px;
+  max-width: calc(100vw - 8px);
   max-height: calc(100vh - 8px);
   overflow-y: auto;
 }
@@ -139,9 +140,20 @@ button.title-bar-search kbd {
 
 .app-menu-label {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.app-menu-item kbd,
+/* The key is never cut (#987): only a window too narrow for the whole
+   menu shortens the label instead. */
+.app-menu-item kbd {
+  flex: none;
+  border: none;
+  padding: 0;
+  white-space: nowrap;
+}
+
 .app-menu-more {
   flex: none;
   width: 14px;
