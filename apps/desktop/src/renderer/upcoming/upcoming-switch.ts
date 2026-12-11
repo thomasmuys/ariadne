@@ -7,6 +7,7 @@ export const upcomingView: MainViewPlugin = {
   spec: {
     name: 'upcoming',
     label: 'Upcoming',
+    icon: 'upcoming',
     title: 'See the next seven days of tasks and events, then what comes later',
     after: 'open-today',
     region: 'Upcoming',

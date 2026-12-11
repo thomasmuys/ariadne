@@ -4,7 +4,13 @@
   font-family: var(--font-ui);
   font-size: var(--text-base);
   color: var(--text);
-  background: var(--canvas);
+  /* The chrome plane: the title bar, rail and sidebar sit on it, the view
+     and side panels are raised above it (docs/design.md, Layout). */
+  background: var(--chrome);
+  /* The window never scrolls as a whole: the view and panels scroll on their
+     own. A visually hidden live region near the end of a long list would
+     otherwise give the window a scrollbar that squeezes the view. */
+  overflow: hidden;
 }
 
 * {
@@ -549,15 +555,25 @@ textarea.doc-title:focus-visible {
   background: var(--danger);
 }
 
-/* Side panels (docs/design.md, Layout): a bordered column on the right with a
-   header row and its own scroll. Narrow windows lay them over the view. */
+/* The view and the side panels (docs/design.md, Layout): raised, rounded
+   sheets on the chrome, `--panel-gap` from the window's right and bottom
+   edges and from each other. Their own scroll stays inside the corners. */
+body > main,
+.side-panel {
+  margin: 0 var(--panel-gap) var(--panel-gap) 0;
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--elevation-panel);
+}
+
+/* Side panels: a column on the right with a header row and its own scroll.
+   Narrow windows lay them over the view. */
 .side-panel {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  border-left: 1px solid var(--border);
-  background: var(--canvas);
+  overflow: hidden;
 }
 
 .side-panel[hidden] {

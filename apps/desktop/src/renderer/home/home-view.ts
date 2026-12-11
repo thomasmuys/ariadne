@@ -26,6 +26,7 @@ import {
 export const HOME_VIEW: MainViewSpec = {
   name: 'home',
   label: 'Home',
+  icon: 'home',
   title: 'What needs you today',
   region: 'Home',
   className: 'view',

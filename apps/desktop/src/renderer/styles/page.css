@@ -2,9 +2,9 @@
 
 /* Page */
 
+/* The raised view (base.css gives it its sheet); it scrolls on its own. */
 main {
   overflow: auto;
-  background: var(--surface);
 }
 
 #empty {

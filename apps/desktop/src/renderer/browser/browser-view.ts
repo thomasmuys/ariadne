@@ -407,6 +407,7 @@ export const browserView: MainViewPlugin = {
   spec: {
     name: 'browser',
     label: 'Browser',
+    icon: 'browser',
     title: 'Browse the web in tabs inside Ariadne',
     region: 'Browser',
     needsHost: false,

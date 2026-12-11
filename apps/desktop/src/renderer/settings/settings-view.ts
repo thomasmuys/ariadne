@@ -19,6 +19,7 @@ import {
 export const SETTINGS_VIEW: MainViewSpec = {
   name: 'settings',
   label: 'Settings',
+  icon: 'settings',
   title: 'Settings',
   region: 'Settings',
   className: 'view wide',

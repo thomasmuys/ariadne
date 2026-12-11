@@ -19,6 +19,12 @@ describe('icons', () => {
       expect.arrayContaining([
         'home',
         'inbox',
+        'today',
+        'upcoming',
+        'chat',
+        'agents',
+        'mail',
+        'browser',
         'tasks',
         'pages',
         'search',

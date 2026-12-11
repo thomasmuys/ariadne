@@ -65,9 +65,11 @@ The sidebar next to it has:
 
 - the chosen project's name at the top, or **All projects**;
 - **New page**, with **▾** for templates;
-- **Search** (Ctrl+K), **Assistant** (Ctrl+J), **Today** (Ctrl+D), **Tasks**, **Agent runs**, **Mail** and **Browser**;
+- **Search** (Ctrl+K), **Assistant** (Ctrl+J), **Today** (Ctrl+D), **Upcoming**, **Tasks**, **Calendar**, **Agent runs**, **Mail** and **Browser**, each with its icon;
 - **Project home**, **Favourites** and **Recent** when they have something to show;
 - your **Pages** and the **Trash**.
+
+The title bar, rail and sidebar share one quiet background, and what you are working on sits on a raised panel beside them. The sidebar's entries stay a little dimmed until you point at one, and the place you are in shows bright and highlighted. Point at an entry, or move to it with Tab, to see its key at its right end; the key is also in the tooltip.
 
 Press **Ctrl+\\** (or **Hide sidebar** in the title bar) to hide the sidebar and keep only the rail, and **Ctrl+/** to see every keyboard shortcut.
 

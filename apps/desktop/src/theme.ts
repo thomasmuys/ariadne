@@ -16,8 +16,8 @@ export function isThemeSource(value: unknown): value is ThemeSource {
  * flash in the dark theme: the same colour roles theme.css gets.
  */
 const BACKGROUNDS = {
-  /** The main window: its sidebar shows the canvas. */
-  main: 'canvas',
+  /** The main window: its title bar, rail and sidebar show the chrome. */
+  main: 'chrome',
   /** Quick capture: one surface. */
   capture: 'surface',
 } as const;

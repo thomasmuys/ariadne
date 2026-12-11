@@ -133,6 +133,17 @@ export const ICON_PATHS = {
     'm6.34 17.66-1.41 1.41',
     'm19.07 4.93-1.41 1.41',
   ],
+  /** Upcoming: the next seven days. Lucide: calendar-range. */
+  upcoming: [
+    'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2Z',
+    'M16 2v3',
+    'M3 9h18',
+    'M8 2v3',
+    'M17 13h-6',
+    'M13 17H7',
+    'M7 13h.01',
+    'M17 17h.01',
+  ],
   /** Tasks. Lucide: list-todo. */
   tasks: [
     'M13 5h8',
