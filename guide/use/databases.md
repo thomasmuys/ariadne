@@ -28,6 +28,22 @@ The table has the rows' titles first, then a column per property, in the propert
 - Click a row's title, or press Enter on it, to open the row as a page.
 - Press Space on a row to open it **beside the table**: its title and properties show in a panel on the right, where you can change them. J and K, or Up and Down, move to the next or previous row and the panel follows. **Open as page** (Ctrl+Enter) opens it as a page to write in it, and Escape or the close button closes the panel.
 
+### Change many rows at once
+
+Pick rows, then change them all from the bar under the table.
+
+![Two rows of a database selected, with the bar under the table](/shots/database-selected.png)
+
+- Point at a row and click the box at its start, or Ctrl-click (Cmd-click on a Mac) anywhere in the row. Shift-click picks every row from the last one you picked. The box in the header picks every row shown, or none.
+- From the keyboard: Shift+Space or X picks the row you are on, Shift+Up and Shift+Down pick rows on from it, and Ctrl+A picks every row the view shows. Escape clears the selection.
+- The bar says how many rows are picked. **Set property** lists the properties: pick one and change it as you would in a cell, and every picked row gets that value. A checkbox is ticked on all of them, or unticked when all were ticked. A select, status or date shows the value the rows share, if they share one.
+- **Duplicate** copies each picked row right after itself, with its icon, text and values; an ID gets a new number.
+- **Delete** asks for a second press, then moves the rows to the trash.
+- Each change shows **Undo** in the notice and on the bar, and Ctrl+Z in the table takes it back too. Undoing a value leaves any row someone changed since as it is.
+- Ctrl+K has **Select row**, **Select every row**, **Clear the row selection**, **Set a property on selected rows**, **Duplicate selected rows**, **Delete selected rows** and **Undo the last change to selected rows**.
+
+A row hidden by a filter or a search leaves the selection. Ctrl+A picks up to 5,000 rows at once.
+
 ### Totals under each column
 
 Under each column, the footer can show a calculation over all rows: point at the footer and press **Calculate**, or choose **Calculate column** in Ctrl+K, then pick one. Every column can count all rows, empty and not empty values, their percentages and unique values. A number column can also show its sum, average, median, smallest and largest value and range; a date its earliest and latest day and the days between; a checkbox how many are ticked or not. Pick **None** to hide it again. Each view keeps its own choices.
@@ -41,7 +57,8 @@ Press Tab to reach the table; one cell has the keyboard at a time.
 - Space opens the row beside the table, or ticks a checkbox.
 - Delete takes the value off, and **Undo** in the notice puts it back.
 - Shift+F10 opens the column's menu.
-- Escape closes the row beside the table, then leaves the table for the page.
+- Shift+Space or X picks the row, Shift+Up and Shift+Down pick rows on from it, Ctrl+A picks every row, and Ctrl+Z undoes the last change to picked rows. See [Change many rows at once](#change-many-rows-at-once).
+- Escape clears the selection, then closes the row beside the table, then leaves the table for the page.
 
 Ctrl+K has a command for each of these while your keyboard is in the table: **Open row as page**, **Open row beside the table**, **Edit cell**, **Clear cell**, **Next row**, **Previous row**, **Calculate column**, **Delete row**, and **Close the row beside the table**. All keys are listed under [Database tables](/reference/shortcuts#database-tables) too.
 

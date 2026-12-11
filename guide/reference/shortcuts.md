@@ -174,21 +174,26 @@ These work in a page and in a task's description. See [Find and replace](/use/pa
 
 In a [database's table](/use/databases#from-the-keyboard):
 
-| Keys                | What it does                                                  |
-| ------------------- | ------------------------------------------------------------- |
-| ← → ↑ ↓             | Move between cells                                            |
-| Home End            | First or last cell of the row                                 |
-| Ctrl+Home Ctrl+End  | First or last row                                             |
-| Page Up, Page Down  | Move ten rows at a time                                       |
-| J K                 | Next or previous row                                          |
-| Enter               | Edit the cell, or open the row from its title                 |
-| F2                  | Edit the cell, or rename the row from its title               |
-| Space               | Open the row beside the table, or tick a checkbox             |
-| Ctrl+Enter          | Open the row beside the table as a page                       |
-| Delete or Backspace | Clear the cell; Undo in the notice puts it back               |
-| Shift+F10 or Menu   | Open the column's menu: rename, change the type, move, delete |
-| F                   | Open the view's filters                                       |
-| Esc                 | Close the row beside the table, then leave the table          |
+| Keys                         | What it does                                                              |
+| ---------------------------- | ------------------------------------------------------------------------- |
+| ← → ↑ ↓                      | Move between cells                                                        |
+| Home End                     | First or last cell of the row                                             |
+| Ctrl+Home Ctrl+End           | First or last row                                                         |
+| Page Up, Page Down           | Move ten rows at a time                                                   |
+| J K                          | Next or previous row                                                      |
+| Enter                        | Edit the cell, or open the row from its title                             |
+| F2                           | Edit the cell, or rename the row from its title                           |
+| Space                        | Open the row beside the table, or tick a checkbox                         |
+| Ctrl+Enter                   | Open the row beside the table as a page                                   |
+| Delete or Backspace          | Clear the cell; Undo in the notice puts it back                           |
+| Shift+F10 or Menu            | Open the column's menu: rename, change the type, move, delete             |
+| F                            | Open the view's filters                                                   |
+| Shift+Space or X, Ctrl+Click | Select or unselect the row                                                |
+| Shift+Click                  | Select every row from the last one picked                                 |
+| Shift+↑ Shift+↓              | Select rows up or down                                                    |
+| Ctrl+A                       | Select every row shown                                                    |
+| Ctrl+Z                       | Undo the last change to selected rows                                     |
+| Esc                          | Clear the selection, close the row beside the table, then leave the table |
 
 On a [view's tab](/use/databases#views):
 

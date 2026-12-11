@@ -69,6 +69,10 @@ export type TipAction =
   | 'database-row-opened'
   /** A database row opened beside its table. */
   | 'database-row-peeked'
+  /** A value set in a cell of a database's table, for one row. */
+  | 'database-value-set'
+  /** Two or more rows of a database's table selected (#998). */
+  | 'database-rows-selected'
   /** A command run by its key: `key:today.open`; `key:search` for Ctrl+K. */
   | `key:${string}`
   /** A sidebar row clicked: `row:chat`, `row:today`. */

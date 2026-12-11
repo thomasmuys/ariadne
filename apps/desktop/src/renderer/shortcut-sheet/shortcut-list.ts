@@ -216,7 +216,15 @@ const DATABASE_TABLES: readonly ShortcutEntry[] = [
     'ContextMenu',
   ),
   press('Open the view’s filters', 'f'),
-  press('Close the row beside the table, then leave the table', 'Escape'),
+  press('Select or unselect the row', 'Mod-Click', 'Shift-Space', 'x'),
+  press('Select every row from the last one picked', 'Shift-Click'),
+  press('Select rows up or down', 'Shift-ArrowUp', 'Shift-ArrowDown'),
+  press('Select every row shown', 'Mod-a'),
+  press('Undo the last change to selected rows', 'Mod-z'),
+  press(
+    'Clear the selection, close the row beside the table, then leave the table',
+    'Escape',
+  ),
 ];
 
 const DATABASE_VIEWS: readonly ShortcutEntry[] = [

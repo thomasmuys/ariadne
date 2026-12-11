@@ -34,8 +34,11 @@ export async function openPalette(window) {
   await shown(window, '#palette-input');
 }
 
-/** Opens a page from the search palette and waits for its text. */
-export async function openPage(window, title) {
+/**
+ * Opens a page from the search palette and waits for its text, or for
+ * what `ready` names (a database's rows).
+ */
+export async function openPage(window, title, { ready } = {}) {
   await openPalette(window);
   await window.fill('#palette-input', title);
   // Other pages can match the same words: choose the one with this title.
@@ -50,8 +53,8 @@ export async function openPage(window, title) {
   );
   return openTime(window, {
     mousedown: `#${await hit.jsonValue()}`,
-    ready: `${EDITOR} p`,
-    changed: `${EDITOR} p`,
+    ready: ready ?? `${EDITOR} p`,
+    changed: ready ? undefined : `${EDITOR} p`,
     title,
   });
 }

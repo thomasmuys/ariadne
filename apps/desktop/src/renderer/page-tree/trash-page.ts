@@ -18,12 +18,25 @@ export async function trashPage(
     throw new Error('Could not save the page; try again in a moment.');
   }
   const { deleted } = await shell.api.call('pages.delete', { id });
-  for (const gone of deleted) shell.pendingRenames.delete(gone);
+  await forgetTrashed(shell, deleted);
+  return { title, deleted };
+}
+
+/**
+ * After pages `deleted` went to the trash: drops their renames and open
+ * sessions, and closes the page shown if it went. Shared with a database's
+ * rows moved to the trash together (#998).
+ */
+export async function forgetTrashed(
+  shell: Shell,
+  deleted: readonly string[],
+): Promise<void> {
+  const gone = new Set(deleted);
+  for (const id of gone) shell.pendingRenames.delete(id);
   for (const session of shell.unsaved) {
-    if (deleted.includes(session.id)) shell.dropSession(session);
+    if (gone.has(session.id)) shell.dropSession(session);
   }
-  if (shell.current && deleted.includes(shell.current.id)) {
+  if (shell.current && gone.has(shell.current.id)) {
     await shell.closePage(false);
   }
-  return { title, deleted };
 }

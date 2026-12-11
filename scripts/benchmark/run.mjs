@@ -32,6 +32,7 @@ import {
   startHost,
   stopHost,
 } from './app.mjs';
+import { databaseTour } from './database.mjs';
 import { folderSearch, watchFirstRead } from './folder-search.mjs';
 import { inputTour } from './input.mjs';
 import {
@@ -111,6 +112,7 @@ async function measure(seeded) {
   try {
     await viewsTour({ window, report, agent }, seeded);
     await inputTour({ window, report, agent }, seeded);
+    await databaseTour({ window, report, agent }, seeded);
     await folderSearch({ report, agent, dataDir }, seeded, firstRead);
   } finally {
     firstRead.stop();

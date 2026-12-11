@@ -9,6 +9,7 @@ import {
 import * as Y from 'yjs';
 import { rowSearchTexts } from './databases/row-text.ts';
 import type { WorkspaceDb } from './db/index.ts';
+import { sliced } from './page-rows.ts';
 import { scopeTerms, type SearchScope } from './search-scope.ts';
 import {
   rankedAfter,
@@ -159,11 +160,16 @@ export class PageSearch {
    */
   indexProperties(ids: readonly string[]): void {
     if (ids.length === 0) return;
+    // `page_id` has no index (FTS5 can't keep one): one statement per slice
+    // reads the table once, where one per row read it for each (#998).
     const write = this.#db.$client.prepare(
-      'UPDATE page_search SET properties = ? WHERE page_id = ?',
+      `UPDATE page_search SET properties = ? ->> page_id
+       WHERE page_id IN (SELECT key FROM json_each(?))`,
     );
-    for (const [id, text] of rowSearchTexts(this.#db, ids)) {
-      write.run(text, id);
+    const texts = rowSearchTexts(this.#db, ids);
+    for (const slice of sliced([...texts])) {
+      const json = JSON.stringify(Object.fromEntries(slice));
+      write.run(json, json);
     }
   }
 

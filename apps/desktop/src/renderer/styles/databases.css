@@ -112,6 +112,40 @@ button.db-heading[aria-expanded='true'] {
   background: var(--hover);
 }
 
+/* Rows picked for a change to all of them (#998): a box in the gutter,
+   shown on pointing, on the row with the keys and while any is picked. */
+.db-table :is(th, td).db-select {
+  width: var(--space-5);
+  padding: 0 0 0 var(--space-1);
+  text-align: center;
+}
+
+.db-select-box {
+  margin: 0;
+  opacity: 0;
+}
+
+.db-table tr:hover .db-select-box,
+.db-table tr:focus-within .db-select-box,
+.db-table[data-selecting='true'] .db-select-box,
+.db-select-box:focus-visible {
+  opacity: 1;
+}
+
+.db-table tbody tr[data-selected='true'],
+.db-table tbody tr[data-selected='true']:hover {
+  background: var(--selected);
+}
+
+.db-table tbody tr[data-selected='true'] > :first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* The bar keeps the view's padding, as the toolbar above does. */
+.db-bulk-bar {
+  margin: var(--space-3) var(--view-inline) 0;
+}
+
 /* A cell is a quiet button its column's width, one line high. */
 .db-table button.db-cell {
   display: flex;

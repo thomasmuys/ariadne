@@ -227,6 +227,40 @@ export function setup() {
       return { deleted: [id] };
     },
     'pages.untrash': () => ({ restored: [] }),
+    // Many rows at once (#998).
+    'databases.setMany': ({ rowIds, propertyId, value }) => {
+      const id = propertyId as string;
+      const before = (rowIds as string[]).map((rowId) => {
+        const own = values.get(rowId) ?? {};
+        const was = own[id] ?? null;
+        if (value === null) delete own[id];
+        else own[id] = value as PropertyValue;
+        values.set(rowId, own);
+        return { rowId, value: was };
+      });
+      return { changed: rowIds, before };
+    },
+    'databases.undoSetMany': ({ propertyId, before }) => {
+      const id = propertyId as string;
+      for (const { rowId, value } of before as {
+        rowId: string;
+        value: PropertyValue | null;
+      }[]) {
+        const own = values.get(rowId) ?? {};
+        if (value === null) delete own[id];
+        else own[id] = value;
+      }
+      return { changed: [] };
+    },
+    'databases.duplicateRows': ({ ids }) => ({
+      created: (ids as string[]).map((_id, at) => uuid(200 + at)),
+    }),
+    'databases.trashRows': ({ ids }) => {
+      const gone = new Set(ids as string[]);
+      shell.pages = shell.pages.filter((p) => !gone.has(p.id));
+      return { deleted: ids };
+    },
+    'databases.restoreRows': ({ ids }) => ({ restored: ids }),
   };
   /** Answers waiting for `release`, by method, while held. */
   const held: Record<string, (() => void)[]> = {};
@@ -322,7 +356,9 @@ export function setup() {
         (b) => b.textContent,
       ),
     headings: () =>
-      [...section.querySelectorAll('thead th')].map((th) => th.textContent),
+      [...section.querySelectorAll('thead th:not(.db-select)')].map(
+        (th) => th.textContent,
+      ),
     label: (rowId: string, column: string) =>
       cell(rowId, column).getAttribute('aria-label'),
     can: (id: string) =>

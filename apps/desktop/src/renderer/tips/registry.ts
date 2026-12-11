@@ -197,6 +197,14 @@ export const TIPS: readonly Tip[] = [
     guide: { page: 'use/databases', anchor: 'open-a-row' },
     where: ['page'],
   },
+  {
+    id: 'database-many-rows',
+    when: { action: 'database-value-set', count: 8 },
+    learnedBy: 'database-rows-selected',
+    text: 'Select several rows with their boxes, Shift-click or {key:a}, then set a property on all of them from the bar under the table.',
+    guide: { page: 'use/databases', anchor: 'change-many-rows-at-once' },
+    where: ['page'],
+  },
 ];
 
 /** A tip's words with its keys written for this computer. */

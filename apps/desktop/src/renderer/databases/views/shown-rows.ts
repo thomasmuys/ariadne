@@ -41,3 +41,37 @@ export function shownRows({
   const shown = rows.filter((row) => kept.has(row.id) || pinned.has(row.id));
   return queryRows({ properties, rows: shown }, { sorts });
 }
+
+/**
+ * Rows changed or added here since the view's filter, sorts or search
+ * last changed: they stay in sight, so nothing vanishes under the user.
+ */
+export class PinnedRows {
+  #ids = new Set<string>();
+  #for = '';
+
+  pin(id: string): void {
+    this.#ids.add(id);
+  }
+
+  clear(): void {
+    this.#ids.clear();
+  }
+
+  /** `shownRows` for view `viewId`, unpinning all when it narrows anew. */
+  shown(viewId: string, input: Omit<ShownRowsInput, 'pinned'>): DatabaseRow[] {
+    const { settings, search } = input;
+    const key = JSON.stringify([
+      viewId,
+      settings.filter,
+      settings.sorts,
+      search,
+    ]);
+    // A new filter, sort or search shows every row as it says.
+    if (key !== this.#for) {
+      this.#for = key;
+      this.#ids.clear();
+    }
+    return shownRows({ ...input, pinned: this.#ids });
+  }
+}

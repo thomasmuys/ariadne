@@ -89,7 +89,12 @@ export function createTableFooter(options: FooterOptions): TableFooter {
       return { id: field.id, close: made.close, button };
     });
     const cells = menus.map(({ button }) => el('td', {}, button));
-    row.replaceChildren(...cells, el('td', { className: 'db-filler' }));
+    // Under the rows' boxes, an empty cell.
+    row.replaceChildren(
+      el('td', { className: 'db-select' }),
+      ...cells,
+      el('td', { className: 'db-filler' }),
+    );
   }
 
   let current: ColumnCalculations = new Map();

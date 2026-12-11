@@ -5,7 +5,10 @@ import { TITLE_FIELD } from '@ariadne/contracts';
  * function: the arrows, Home and End move, J and K go to the next or
  * previous row, Enter edits (or opens the row from its title), Space peeks,
  * F2 edits, Delete takes a value off, Escape leaves the table, and F
- * opens the view's Filter menu (#997).
+ * opens the view's Filter menu (#997). Shift+Space or X selects the row,
+ * Shift with Up or Down selects on from it, Ctrl+A every row, Ctrl+Z undoes
+ * the last change to selected rows, and Escape clears a selection before it
+ * does anything else (#998).
  */
 
 /** Where the keyboard is: a row's place and a column's place, from 0. */
@@ -22,7 +25,18 @@ export type TableKeyAction =
   | { kind: 'clear' }
   | { kind: 'menu' }
   | { kind: 'filter' }
-  | { kind: 'leave' };
+  | { kind: 'leave' }
+  | SelectKeyAction;
+
+/** What a key does to the selected rows (#998). */
+export type SelectKeyAction =
+  /** Selects the row, or unselects it. */
+  | { kind: 'select' }
+  /** Moves to `to` and selects every row from the last one picked. */
+  | { kind: 'selectTo'; to: CellAt }
+  | { kind: 'selectAll' }
+  | { kind: 'clearSelection' }
+  | { kind: 'undo' };
 
 export interface TableKeyContext {
   at: CellAt;
@@ -32,6 +46,10 @@ export interface TableKeyContext {
   column: string;
   /** Whether the column is a checkbox, which Space ticks. */
   checkbox: boolean;
+  /** Whether any row is selected, which Escape clears first. */
+  selecting: boolean;
+  /** A change to selected rows can be undone. */
+  undoable?: boolean;
 }
 
 type Key = Pick<
@@ -80,8 +98,11 @@ function moveTo(key: Key, { at, last }: TableKeyContext): CellAt | undefined {
   return move?.(at, last, mod);
 }
 
-/** What a key that doesn't move does. */
-type Act = Exclude<TableKeyAction, { kind: 'move' }>['kind'];
+/** What the other keys do. */
+type Act = Extract<
+  TableKeyAction,
+  { kind: 'edit' | 'open' | 'peek' | 'clear' | 'menu' | 'filter' | 'leave' }
+>['kind'];
 
 /** What the other keys do, on the title and on a property's value. */
 const ON_TITLE: Record<string, Act> = {
@@ -99,11 +120,53 @@ const ON_VALUE: Record<string, Act> = {
   Backspace: 'clear',
 };
 
+/** Ctrl or Cmd with a letter, on the selected rows. */
+const MOD_SELECT: Partial<Record<string, SelectKeyAction>> = {
+  a: { kind: 'selectAll' },
+  z: { kind: 'undo' },
+};
+
+/** Ctrl or Cmd with a letter: Ctrl+A, or Ctrl+Z while a change can be undone. */
+function modSelectAction(
+  key: Key,
+  context: TableKeyContext,
+): SelectKeyAction | undefined {
+  const action = key.shiftKey ? undefined : MOD_SELECT[key.key.toLowerCase()];
+  // Ctrl+Z with nothing here to undo stays the window's.
+  return action?.kind === 'undo' && !context.undoable ? undefined : action;
+}
+
+/** What a key does to the selected rows, if anything (#998). */
+function selectAction(
+  key: Key,
+  context: TableKeyContext,
+): SelectKeyAction | undefined {
+  const mod = key.ctrlKey || key.metaKey;
+  const letter = key.key.toLowerCase();
+  if (key.altKey) return undefined;
+  if (mod) return modSelectAction(key, context);
+  if ((key.key === ' ' && key.shiftKey) || (letter === 'x' && !key.shiftKey))
+    return { kind: 'select' };
+  if (key.shiftKey && (key.key === 'ArrowDown' || key.key === 'ArrowUp')) {
+    const step = key.key === 'ArrowDown' ? 1 : -1;
+    return {
+      kind: 'selectTo',
+      to: rows(step)(context.at, context.last, false),
+    };
+  }
+  if (key.key === 'Escape' && context.selecting) {
+    return { kind: 'clearSelection' };
+  }
+  return undefined;
+}
+
 /** What `key` does on the cell `context` describes, if anything. */
 export function tableKeyAction(
   key: Key,
   context: TableKeyContext,
 ): TableKeyAction | undefined {
+  const selecting = selectAction(key, context);
+  if (selecting) return selecting;
   const title = context.column === TITLE_FIELD;
   if (key.key === 'ContextMenu' || (key.shiftKey && key.key === 'F10')) {
     return title ? undefined : { kind: 'menu' };

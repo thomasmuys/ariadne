@@ -45,6 +45,20 @@ export function databaseFeature({
         rowVersion(db, id, versionId),
       'databases.setValue': ({ rowId, propertyId, value }, connection) =>
         rows.setValue(rowId, propertyId, value, connection),
+      'databases.setMany': (change, connection) =>
+        rows.setMany(change, connection),
+      'databases.undoSetMany': (undo, connection) => ({
+        changed: rows.undoSetMany(undo, connection),
+      }),
+      'databases.duplicateRows': ({ databaseId, ids }, connection) => ({
+        created: workspace.databases.duplicateRows(databaseId, ids, connection),
+      }),
+      'databases.trashRows': ({ databaseId, ids }, connection) => ({
+        deleted: workspace.databases.trashRows(databaseId, ids, connection),
+      }),
+      'databases.restoreRows': ({ databaseId, ids }, connection) => ({
+        restored: workspace.databases.restoreRows(databaseId, ids, connection),
+      }),
       'databases.addProperty': ({ databaseId, ...property }, connection) =>
         rows.addProperty(databaseId, property, connection),
       'databases.addChoice': ({ propertyId, name }, connection) =>

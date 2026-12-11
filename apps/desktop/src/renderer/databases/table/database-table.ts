@@ -8,17 +8,16 @@ import {
   type DatabaseViewSettings,
   type Page,
   type Property,
-  type RowProperties,
 } from '@ariadne/contracts';
 import { el } from '../../dom.ts';
 import type { Shell } from '../../shell.ts';
 import { didAction } from '../../tips/actions.ts';
 import { clearWithUndo } from '../property-block.ts';
-import { createEditors, type Editors } from '../property-editors.ts';
+import type { Editors } from '../property-editors.ts';
 import { editInPlace, type TextEdit } from '../property-line.ts';
 import { rowsOf } from '../rows.ts';
 import { DatabaseViews } from '../views/database-views.ts';
-import { shownRows } from '../views/shown-rows.ts';
+import { PinnedRows } from '../views/shown-rows.ts';
 import {
   shownProperties,
   withColumnAt,
@@ -26,9 +25,11 @@ import {
   withWidth,
 } from '../views/view-columns.ts';
 import { ViewToolbar } from '../views/view-toolbar.ts';
+import { createCellEditors } from './cell-editors.ts';
 import { createColumnMenus, type ColumnMenus } from './column-menu.ts';
 import { renameRow, trashRow } from './row-actions.ts';
 import { createRowPeek, type RowPeek } from './row-peek.ts';
+import { RowSelection } from './row-selection.ts';
 import { TableGrid, type CellRef, type GridModel } from './table-grid.ts';
 import type { TableKeyAction } from './table-keys.ts';
 import { TableRows } from './table-rows.ts';
@@ -38,7 +39,8 @@ import { TableRows } from './table-rows.ts';
  * property edits in its cell with the property block's own controls, the
  * title renames, Add a property ends the header and New row the table, a
  * row opens as a page or beside the table, and each column's footer totals
- * it. Rows and values follow every window and agent.
+ * it. Rows and values follow every window and agent. Rows picked with
+ * their boxes change all at once from the bar under the table (#998).
  */
 
 export interface DatabaseTableOptions {
@@ -73,6 +75,7 @@ export class DatabaseTable {
   #columns: ColumnMenus;
   #grid: TableGrid;
   #peek: RowPeek;
+  #selection: RowSelection;
   #database: Page | undefined;
   #connected = true;
   /** The keyboard was last in the table, its menus or the palette. */
@@ -83,12 +86,7 @@ export class DatabaseTable {
   #toolbar: ViewToolbar;
   /** Words the search narrows the rows to. */
   #search = '';
-  /**
-   * Rows changed or added here since the view's filter, sorts or search
-   * last changed: they stay in sight, so nothing vanishes under the user.
-   */
-  #pinned = new Set<string>();
-  #pinnedFor = '';
+  #pinned = new PinnedRows();
   /** The row an editor opened on. */
   #editingRow: string | undefined;
   #titleEdit: TextEdit | undefined;
@@ -124,8 +122,13 @@ export class DatabaseTable {
     });
     this.#editors = this.#makeEditors();
     this.#columns = this.#makeColumnMenus();
+    this.#selection = this.#makeSelection();
     const gridRoot = el('div', { className: 'db-grid' });
-    options.root.replaceChildren(this.#toolbar.element, gridRoot);
+    options.root.replaceChildren(
+      this.#toolbar.element,
+      gridRoot,
+      ...this.#selection.elements,
+    );
     this.#grid = new TableGrid(gridRoot, {
       act: (row, column, action) => this.#act(row, column, action),
       headerMenu: (id) => this.#columns.open(id),
@@ -135,6 +138,10 @@ export class DatabaseTable {
       focused: (row) => this.#followPeek(row),
       resize: (id, width) => this.changeView((s) => withWidth(s, id, width)),
       moveColumn: (id, to) => this.#moveColumn(id, to),
+      select: (row, keys) => this.#selection.click(row, keys),
+      selectAll: (on) =>
+        on ? this.#selection.selectAll() : this.#selection.clear(),
+      undoable: () => this.#selection.canUndo,
     });
     this.#peek = createRowPeek({
       root: options.peekRoot,
@@ -176,6 +183,7 @@ export class DatabaseTable {
     if (!connected) {
       this.#editors.close();
       this.#columns.close();
+      this.#selection.close();
     }
     this.#peek.setConnected(connected);
     this.#draw();
@@ -197,6 +205,11 @@ export class DatabaseTable {
 
   get peekOpen(): boolean {
     return this.#peek.rowId !== undefined;
+  }
+
+  /** The rows picked for a change to all of them, for the commands. */
+  get selection(): RowSelection {
+    return this.#selection;
   }
 
   /** The database's views, for the commands on them. */
@@ -287,7 +300,7 @@ export class DatabaseTable {
   /** Puts the keyboard on row `id`'s title, or the first row's. */
   focus(id?: string): void {
     // A row just added stays in sight whatever the filter says.
-    if (id) this.#pin(id);
+    if (id) this.#pinned.pin(id);
     const row = id ?? this.#shownRows()[0]?.id;
     if (row) this.#grid.focus(row, TITLE_FIELD);
     else this.#grid.newRowButton.focus();
@@ -300,6 +313,7 @@ export class DatabaseTable {
     this.#columns.close();
     this.#toolbar.close();
     this.#peek.close();
+    this.#selection.close();
   }
 
   /**
@@ -325,10 +339,7 @@ export class DatabaseTable {
     this.#search = '';
     this.#toolbar.clearSearch();
     this.#pinned.clear();
-  }
-
-  #pin(id: string): void {
-    this.#pinned.add(id);
+    this.#selection.reset();
   }
 
   /** The rows the view shows, in its order: filtered, sorted, searched. */
@@ -336,23 +347,11 @@ export class DatabaseTable {
     const settings = this.#views.current()?.settings;
     const rows = this.#rows.rows();
     if (!settings) return rows;
-    const key = JSON.stringify([
-      this.#views.current()?.id,
-      settings.filter,
-      settings.sorts,
-      this.#search,
-    ]);
-    // A new filter, sort or search shows every row as it says.
-    if (key !== this.#pinnedFor) {
-      this.#pinnedFor = key;
-      this.#pinned.clear();
-    }
-    return shownRows({
+    return this.#pinned.shown(this.#views.current()?.id ?? '', {
       properties: this.#rows.properties(),
       rows,
       settings,
       search: this.#search,
-      pinned: this.#pinned,
     });
   }
 
@@ -372,6 +371,7 @@ export class DatabaseTable {
     this.#toolbar.draw();
     const properties = this.shownProperties();
     this.#grid.draw(this.#gridModel(database.id, properties));
+    this.#selection.render();
     this.#revealColumn(properties);
   }
 
@@ -389,6 +389,7 @@ export class DatabaseTable {
       narrowed: rows.length < this.#rows.rows().length,
       connected: this.#connected,
       loaded: this.#rows.loaded && this.#views.loaded,
+      selected: this.#selection.ids,
     };
   }
 
@@ -428,6 +429,8 @@ export class DatabaseTable {
         return this.#grid.focus(rowId, column);
       case 'filter':
         return this.#toolbar.open('filter');
+      default:
+        return this.#selection.act(rowId, action);
     }
   }
 
@@ -444,7 +447,7 @@ export class DatabaseTable {
   #clear(rowId: string, property: Property): void {
     clearWithUndo(property, this.#rows.row(rowId), rowId, {
       store: (p, value, forRow) => {
-        this.#pin(forRow);
+        this.#pinned.pin(forRow);
         this.#rows.store(forRow, p, value);
       },
       notify: (text, undo) => this.#shell.showNotice(text, undo),
@@ -454,7 +457,7 @@ export class DatabaseTable {
   #renameInCell(rowId: string): void {
     const cell = this.#grid.cell(rowId, TITLE_FIELD);
     if (!cell) return;
-    this.#pin(rowId);
+    this.#pinned.pin(rowId);
     const titleOf = () => this.#pageOf(rowId)?.title;
     this.#titleEdit = editInPlace({
       cell,
@@ -513,43 +516,35 @@ export class DatabaseTable {
 
   /** The property block's editors, on the cell of the row being edited. */
   #makeEditors(): Editors {
-    const blank = (): RowProperties | undefined => {
-      const database = this.#database;
-      return (
-        database && {
-          databaseId: database.id,
-          properties: [...this.#rows.properties()],
-          values: {},
-          createdAt: database.updatedAt,
-          updatedAt: database.updatedAt,
-          createdBy: 'user',
-          editedBy: 'user',
-        }
-      );
-    };
-    const row = () => this.#editingRow;
-    return createEditors({
-      api: this.#shell.api,
-      showError: (error) => this.#shell.showError(error),
-      current: () => {
-        const id = row();
-        return (id === undefined ? undefined : this.#rows.row(id)) ?? blank();
-      },
-      rowId: row,
-      cell: (id) => {
-        const at = row();
-        return at === undefined ? undefined : this.#grid.cell(at, id);
-      },
-      store: (property, value, forRow) => {
-        this.#pin(forRow);
-        this.#rows.store(forRow, property, value);
-      },
+    return createCellEditors({
+      shell: this.#shell,
+      rows: this.#rows,
+      database: () => this.#database,
+      row: () => this.#editingRow,
+      cell: (row, id) => this.#grid.cell(row, id),
+      store: (forRow) => this.#pinned.pin(forRow),
       added: (property, focus) => {
-        this.#rows.added(property);
         if (focus) this.#reveal = property.id;
         this.#draw();
       },
       closed: () => this.#drawIfHeld(),
+    });
+  }
+
+  #makeSelection(): RowSelection {
+    return new RowSelection({
+      shell: this.#shell,
+      rows: this.#rows,
+      databaseId: () => this.#database?.id,
+      order: () => this.#shownRows().map((row) => row.id),
+      connected: () => this.#connected,
+      changed: () => this.#draw(),
+      pin: (ids) => ids.forEach((id) => this.#pinned.pin(id)),
+      focusRow: (id) => {
+        const column = this.#grid.roving?.column ?? TITLE_FIELD;
+        if (id) this.#grid.focus(id, column);
+        else this.focus();
+      },
     });
   }
 
