@@ -1,42 +1,14 @@
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
+  lastQuestion,
   onIdentity,
-  OWN_CONNECTIONS,
+  shownMessages,
   type AssistantChoice,
-  type Identity,
   type Conversation,
   type AttachmentInput,
   type ConversationMessage,
   type ConversationPage,
 } from '@ariadne/contracts';
-import { tmpdir } from 'node:os';
-import type { ConnectionFinder } from '../ai/sign-in-folder.ts';
-import type { AiService } from '../ai/ai.ts';
-import type { ArtifactStore } from '../artifacts/store.ts';
-import type { CommentStore } from '../comments.ts';
-import type { FileStore } from '../files/store.ts';
-import {
-  claudeEnv,
-  defaultQuery,
-  type RunQuery,
-} from '../claude-code/claude-code.ts';
-import { findClaude } from '../claude-code/claude-program.ts';
-import { codexAccess, type CodexAccess } from '../codex/codex.ts';
-import { acpAccess, type AcpAccess, type AcpStart } from '../acp/acp-access.ts';
-import {
-  ANTIGRAVITY_CLI,
-  COPILOT_CLI,
-  GEMINI_CLI,
-  type AcpHarnessId,
-} from '../acp/acp-agents.ts';
-import type { WorkspaceDb } from '../db/index.ts';
-import type { ToolHook } from '../mcp-hook.ts';
-import type { Memory } from '../memory.ts';
-import type { PageStore } from '../pages.ts';
 import { RpcError } from '../rpc.ts';
-import type { MailAgent } from '../mail/agent.ts';
-import type { Runs } from '../runs/tracker.ts';
-import type { TaskStore } from '../tasks/store.ts';
 import { recordChanges, type NewChange } from './changes.ts';
 import { addMemoryTool } from './memory-tool.ts';
 import { attach, type AttachmentSources, type Picture } from './attachments.ts';
@@ -61,13 +33,26 @@ import {
   TEST_PROMPT,
   TEST_TIMEOUT_MS,
 } from './connection-test.ts';
-import { changeUndoer, type UndoStores } from './undo.ts';
+import { changeUndoer } from './undo.ts';
+import {
+  conversationDeps,
+  type ConversationDeps,
+  type ConversationOptions,
+} from './deps.ts';
 import { answerWith } from './answer-with.ts';
+import {
+  answersAround,
+  attachmentInput,
+  editedQuestion,
+  editedTitle,
+  retried,
+} from './answers.ts';
 
 /** Something about conversations changed, for the server to tell clients. */
 export type ConversationChange =
   | { kind: 'conversation'; conversation: Conversation }
   | { kind: 'deleted'; id: string }
+  | { kind: 'removed'; conversationId: string; ids: number[] }
   | { kind: 'message'; conversationId: string; message: ConversationMessage }
   | { kind: 'progress'; conversationId: string; text?: string; step?: string };
 
@@ -99,114 +84,12 @@ export class Conversations {
   readonly #tests = new Set<Live>();
   readonly #listeners = new Set<(change: ConversationChange) => void>();
   readonly #undo: (changeId: number) => Promise<{ messageId: number }>;
-  readonly #deps: UndoStores & {
-    files: Pick<FileStore, 'info' | 'read'> | undefined;
-    memory: Memory;
-    tools: (around: ToolHook) => McpServer;
-    ai: Pick<AiService, 'reply'>;
-    query: RunQuery;
-    claudePath: () => Promise<string | undefined>;
-    env: Record<string, string | undefined>;
-    codex: CodexAccess;
-    acp: Record<AcpHarnessId, AcpAccess>;
-    connections: ConnectionFinder;
-    identityOf: (projectId: string | null) => Pick<Identity, 'connections'>;
-    cwd: string;
-    tracker: Runs | undefined;
-    now: () => Date;
-  };
+  readonly #deps: ConversationDeps;
   #closed = false;
 
-  constructor({
-    db,
-    pages,
-    tasks,
-    artifacts,
-    comments,
-    files,
-    memory,
-    mail,
-    tools,
-    ai,
-    query = defaultQuery,
-    claudePath = process.env['ARIADNE_CLAUDE_PATH'] || undefined,
-    findClaudePath = findClaude,
-    env = claudeEnv(process.env),
-    codex = codexAccess(),
-    acp = {},
-    connections = { find: () => undefined },
-    identityOf = () => ({ connections: OWN_CONNECTIONS }),
-    cwd = tmpdir(),
-    tracker,
-    now = () => new Date(),
-  }: {
-    db: WorkspaceDb;
-    /** Names what a reply read, and records and undoes what it changed. */
-    pages: PageStore;
-    tasks: TaskStore;
-    artifacts: ArtifactStore;
-    comments: CommentStore;
-    /** Where attached files are stored; none refuses them. */
-    files?: Pick<FileStore, 'info' | 'read'> | undefined;
-    /** Sent with every question; saves the facts replies suggest. */
-    memory: Memory;
-    /** Mail, whose changes the chat records and undoes. */
-    mail?: MailAgent | undefined;
-    /** The workspace tools agents get, made fresh for each reply. */
-    tools: (around: ToolHook) => McpServer;
-    /** Answers with a local model. */
-    ai: Pick<AiService, 'reply'>;
-    query?: RunQuery;
-    /** Claude Code to start, instead of looking for one. */
-    claudePath?: string | undefined;
-    findClaudePath?: () => Promise<string | undefined>;
-    env?: Record<string, string | undefined>;
-    /** The user's Codex, for replies on their ChatGPT plan. */
-    codex?: CodexAccess;
-    /** How the ACP agents start: stand-ins in tests. */
-    acp?: AcpStart;
-    /** The connections the user added, each with its own sign-in folder. */
-    connections?: ConnectionFinder;
-    /**
-     * Who Ariadne works as in a project (null: outside one), whose
-     * connections replies sign in with.
-     */
-    identityOf?: (projectId: string | null) => Pick<Identity, 'connections'>;
-    cwd?: string;
-    /** Counts replies as agent work, so an update waits for them. */
-    tracker?: Runs | undefined;
-    now?: () => Date;
-  }) {
-    this.#store = new ConversationStore(db, now);
-    this.#deps = {
-      db,
-      pages,
-      tasks,
-      artifacts,
-      comments,
-      files,
-      memory,
-      mail,
-      tools,
-      ai,
-      query,
-      // Looked for at each reply, so installing Claude Code needs no restart.
-      claudePath: claudePath
-        ? () => Promise.resolve(claudePath)
-        : findClaudePath,
-      env,
-      codex,
-      acp: {
-        gemini: acpAccess(GEMINI_CLI, acp),
-        antigravity: acpAccess(ANTIGRAVITY_CLI, acp),
-        copilot: acpAccess(COPILOT_CLI, acp),
-      },
-      connections,
-      identityOf,
-      cwd,
-      tracker,
-      now,
-    };
+  constructor(options: ConversationOptions) {
+    this.#deps = conversationDeps(options);
+    this.#store = new ConversationStore(this.#deps.db, this.#deps.now);
     this.#undo = changeUndoer(this.#deps, this.#store);
   }
 
@@ -241,7 +124,8 @@ export class Conversations {
    * sends that page along and lists it on the question. The reply signs in
    * as the identity of `projectId`, or the default one outside a project.
    * `attachments` go along (see `attachments.ts`); one that can't be sent
-   * refuses the question before anything is stored.
+   * refuses the question before anything is stored. With `replaces` (Edit),
+   * the conversation's last question and its answers make way for this one.
    */
   send(
     id: string,
@@ -251,13 +135,121 @@ export class Conversations {
       page,
       projectId = null,
       attachments = [],
+      replaces,
     }: {
       ai?: AssistantChoice;
       page?: ConversationPage;
       projectId?: string | null;
       attachments?: readonly AttachmentInput[];
+      replaces?: number | undefined;
     } = {},
   ): Conversation {
+    this.#checkCanAsk(id);
+    const attached = attach(this.#sources(), attachments, ai);
+    const asked = page && askedPage(this.#sources(), page);
+    const store = this.#store;
+    const { question, history, removed } = this.#deps.db.transaction(() => {
+      const row = store.find(id) ?? store.create(id, titleFrom(text));
+      const messages = store.messages(id);
+      const edit =
+        replaces === undefined ? undefined : editedQuestion(messages, replaces);
+      const title =
+        edit && editedTitle({ title: row.title, messages }, edit, text);
+      const dropped = edit ? store.dropFrom(id, edit.id) : [];
+      if (title) store.rename(id, title);
+      store.choose(id, ai);
+      const before = shownMessages(store.messages(id));
+      const stored = store.append(id, {
+        role: 'user',
+        text,
+        reads: asked
+          ? [{ kind: 'page', id: asked.id, title: asked.title }]
+          : [],
+        changes: [],
+        memory: [],
+        attachments: attached.map((a) => a.attachment),
+        error: null,
+      });
+      return { question: stored, history: before, removed: dropped };
+    });
+    if (removed.length > 0)
+      this.#emit({ kind: 'removed', conversationId: id, ids: removed });
+    this.#emit({ kind: 'message', conversationId: id, message: question });
+    return this.#start(
+      id,
+      { question, history, page: asked, attached },
+      { ai, projectId },
+    );
+  }
+
+  /**
+   * Asks the conversation's last question again, of `ai` or whoever gave
+   * `answerId`. Its answers so far stay, hidden, and the new one shows. The
+   * page it was asked beside and what it carried are read as they are now.
+   */
+  retry(
+    answerId: number,
+    {
+      ai,
+      projectId = null,
+    }: { ai?: AssistantChoice | undefined; projectId?: string | null } = {},
+  ): Conversation {
+    const { conversationId: id } = this.#store.message(answerId);
+    this.#checkCanAsk(id);
+    const messages = this.#store.messages(id);
+    const { question, answer, answers } = retried(messages, answerId);
+    const row = this.#store.require(id);
+    const choice = ai ??
+      answer.ai ??
+      storedChoice(row.ai) ?? { provider: 'claude' };
+    const attached = attach(
+      this.#sources(),
+      question.attachments.map(attachmentInput),
+      choice,
+    );
+    const pageRef = question.reads.find((ref) => ref.kind === 'page');
+    const asked = pageRef && askedPage(this.#sources(), { id: pageRef.id });
+    this.#deps.db.transaction(() => {
+      this.#store.choose(id, choice);
+      this.#store.showAnswer(
+        answers.map((a) => a.id),
+        undefined,
+      );
+    });
+    this.#emitMessages(id, answers);
+    const history = shownMessages(messages.filter((m) => m.id < question.id));
+    return this.#start(
+      id,
+      { question, history, page: asked, attached },
+      { ai: choice, projectId },
+    );
+  }
+
+  /**
+   * Shows answer `answerId` in place of the other answers to its question,
+   * and tells clients about each.
+   */
+  showAnswer(answerId: number): {
+    conversationId: string;
+    answers: ConversationMessage[];
+  } {
+    const { conversationId: id } = this.#store.message(answerId);
+    const messages = this.#store.messages(id);
+    const { question, answers } = answersAround(messages, answerId);
+    // An earlier question's answers can flip while the last one is answered:
+    // that reply already has the conversation it reads.
+    if (this.#live.has(id) && question.id === lastQuestion(messages)?.id)
+      throw new RpcError('bad_request', 'Wait for the reply, or stop it');
+    this.#store.showAnswer(
+      answers.map((a) => a.id),
+      answerId,
+    );
+    const now = this.#emitMessages(id, answers);
+    return { conversationId: id, answers: now };
+  }
+
+  /** Refuses a question in conversation `id` while it can't be answered. */
+  #checkCanAsk(id: string): void {
     if (this.#closed) throw new RpcError('bad_request', 'Ariadne is closing');
     if (this.#live.has(id))
       throw new RpcError('bad_request', 'Wait for the reply, or stop it');
@@ -266,32 +258,25 @@ export class Conversations {
         'bad_request',
         'Other conversations are still answering. Try again in a moment.',
       );
-    const attached = attach(this.#sources(), attachments, ai);
-    const asked = page && askedPage(this.#sources(), page);
-    const row = this.#store.find(id) ?? this.#store.create(id, titleFrom(text));
-    this.#store.choose(id, ai);
-    const history = this.#store.messages(id);
-    const question = this.#store.append(id, {
-      role: 'user',
-      text,
-      reads: asked ? [{ kind: 'page', id: asked.id, title: asked.title }] : [],
-      changes: [],
-      memory: [],
-      attachments: attached.map((a) => a.attachment),
-      error: null,
-    });
+  }
+
+  /** Starts answering a question just stored or asked again. */
+  #start(
+    id: string,
+    asking: Question,
+    { ai, projectId }: { ai: AssistantChoice; projectId: string | null },
+  ): Conversation {
+    const row = this.#store.require(id);
     const live: Live = {
       abort: new AbortController(),
       ending: undefined,
       done: Promise.resolve(),
     };
     this.#live.set(id, live);
-    this.#emit({ kind: 'message', conversationId: id, message: question });
     const conversation = this.#announce(id);
     const endWork = this.#deps.tracker?.begin();
     const signedIn = onIdentity(ai, this.#deps.identityOf(projectId));
-    const asking = { question, history, page: asked, attached };
-    live.done = this.#answer(row, live, asking, signedIn)
+    live.done = this.#answer(row, live, asking, { asked: ai, signedIn })
       .catch((error: unknown) => {
         console.error('[host] a reply failed', error);
         this.#storeFailure(id);
@@ -302,6 +287,18 @@ export class Conversations {
         if (this.#store.find(id)) this.#announce(id);
       });
     return conversation;
+  }
+
+  /** Tells clients about `messages` of conversation `id` as they are now. */
+  #emitMessages(
+    id: string,
+    messages: readonly ConversationMessage[],
+  ): ConversationMessage[] {
+    const ids = new Set(messages.map((m) => m.id));
+    const now = this.#store.messages(id).filter((m) => ids.has(m.id));
+    for (const message of now)
+      this.#emit({ kind: 'message', conversationId: id, message });
+    return now;
   }
 
   /** Stops a reply on its way, waiting for what it got so far to be stored. */
@@ -434,7 +431,10 @@ export class Conversations {
     row: ConversationRow,
     live: Live,
     asking: Question,
-    ai: AssistantChoice,
+    {
+      asked,
+      signedIn: ai,
+    }: { asked: AssistantChoice; signedIn: AssistantChoice },
   ): Promise<void> {
     const id = row.id;
     const changes: NewChange[] = [];
@@ -478,6 +478,7 @@ export class Conversations {
       changes,
       memory: suggested.map((text) => ({ text, status: 'suggested' as const })),
       error: error ?? null,
+      ai: asked,
     });
     this.#emit({ kind: 'message', conversationId: id, message });
   }
@@ -544,7 +545,10 @@ export class Conversations {
       conversation: (id) => {
         const found = store.find(id);
         return (
-          found && { title: found.title, text: transcript(store.messages(id)) }
+          found && {
+            title: found.title,
+            text: transcript(shownMessages(store.messages(id))),
+          }
         );
       },
     };

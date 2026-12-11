@@ -10,6 +10,8 @@ import type { MainViews, MainViewSpec } from '../main-view.ts';
 import { followProjectAi, type ProjectAi } from '../project-ai.ts';
 import type { ShortcutsView } from '../shortcuts.ts';
 import { createAssistantPanel, type OpenPage } from './assistant-panel.ts';
+import type { Command } from '../commands/registry.ts';
+import type { LastAnswer } from './parts/pane.ts';
 import { LISTING_TOOLS } from './parts/composer.ts';
 import {
   createConversationLinks,
@@ -180,6 +182,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
     panel.useDefault(choice ?? undefined);
   });
   const loadModels = modelLoader(options, [view, panel]);
+  options.views.commands.add(...answerCommands(view, panel));
   projectChanged();
   let connected = false;
   let everConnected = false;
@@ -209,6 +212,33 @@ export function createChatSwitch(options: ChatSwitchOptions): {
     hide: () => chatSwitch.hide(),
     toggle,
   };
+}
+
+/**
+ * Ctrl+K's Edit last question and Ask again, on the conversation on
+ * screen (the Assistant view's or the side panel's).
+ */
+function answerCommands(
+  ...panes: { readonly visible: boolean; readonly answers: LastAnswer }[]
+): Command[] {
+  const shown = () => panes.find((pane) => pane.visible)?.answers;
+  const can = () => shown()?.canChange() ?? false;
+  return [
+    {
+      id: 'assistant.editLast',
+      title: 'Edit your last question',
+      keywords: ['assistant', 'change', 'chat'],
+      enabled: can,
+      run: () => void shown()?.editLast(),
+    },
+    {
+      id: 'assistant.retry',
+      title: 'Ask the last question again',
+      keywords: ['assistant', 'retry', 'regenerate', 'answer', 'chat'],
+      enabled: can,
+      run: () => void shown()?.retryLast(),
+    },
+  ];
 }
 
 /**

@@ -201,6 +201,8 @@ export const RENDERER_METHODS = [
   'conversations.list',
   'conversations.get',
   'conversations.send',
+  'conversations.retry',
+  'conversations.showAnswer',
   'conversations.stop',
   'conversations.rename',
   'conversations.delete',

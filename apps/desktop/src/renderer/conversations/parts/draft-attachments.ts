@@ -9,6 +9,7 @@ import {
   type AttachedFileType,
   type AttachedItemKind,
   type AttachmentInput,
+  type ConversationAttachment,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../../ipc.ts';
 import { button, el } from '../../dom.ts';
@@ -65,6 +66,11 @@ export interface DraftAttachments {
   removeLast(): boolean;
   /** Whether the model picked now sees pictures; chips say when not. */
   setSeesPictures(sees: boolean): void;
+  /**
+   * Shows what a question carried in place of the chips there are, to send
+   * it again edited. Answers with what puts the chips there were back.
+   */
+  replaceWith(attachments: readonly ConversationAttachment[]): () => void;
 }
 
 /**
@@ -89,16 +95,7 @@ export function createDraftAttachments({
   let removed: { draft: Draft; index: number } | undefined;
   let sees = true;
   let made = 0;
-  const list = el('ul', { className: 'chat-attachments' });
-  list.setAttribute('aria-label', 'Attachments');
-  const status = el('p', { className: 'chat-attachment-status' });
-  status.setAttribute('role', 'status');
-  const element = el(
-    'div',
-    { className: 'chat-attachment-area' },
-    list,
-    status,
-  );
+  const { list, status, element } = attachmentArea();
 
   const say = (text: string, undo?: () => void) => sayIn(status, text, undo);
 
@@ -170,6 +167,14 @@ export function createDraftAttachments({
     drawChips(list, drafts, sees, remove);
   }
 
+  /** Shows `next` as the chips, with nothing left to undo. */
+  function replace(next: Draft[]): void {
+    drafts = next;
+    removed = undefined;
+    status.replaceChildren();
+    changed();
+  }
+
   draw();
   return {
     element,
@@ -186,10 +191,7 @@ export function createDraftAttachments({
         (d) => (d.kind === 'file' && d.error) || ids.has(`${d.kind}:${d.id}`),
       );
       gone.forEach(forget);
-      drafts = drafts.filter((d) => !gone.includes(d));
-      removed = undefined;
-      status.replaceChildren();
-      changed();
+      replace(drafts.filter((d) => !gone.includes(d)));
     },
     removeLast() {
       const last = drafts.at(-1);
@@ -202,7 +204,45 @@ export function createDraftAttachments({
       sees = value;
       draw();
     },
+    replaceWith(attachments) {
+      const before = drafts;
+      replace(attachments.map((a) => storedDraft(a, `a${++made}`)));
+      return () => replace(before);
+    },
   };
+}
+
+/** The chips' list and the line under them that says what happened. */
+function attachmentArea() {
+  const list = el('ul', { className: 'chat-attachments' });
+  list.setAttribute('aria-label', 'Attachments');
+  const status = el('p', { className: 'chat-attachment-status' });
+  status.setAttribute('role', 'status');
+  const element = el(
+    'div',
+    { className: 'chat-attachment-area' },
+    list,
+    status,
+  );
+  return { list, status, element };
+}
+
+/** A chip for what a sent question carried, already stored. */
+function storedDraft(attachment: ConversationAttachment, key: string): Draft {
+  return attachment.kind === 'file'
+    ? {
+        key,
+        kind: 'file',
+        name: attachment.name,
+        type: attachment.type,
+        id: attachment.id,
+      }
+    : {
+        key,
+        kind: attachment.kind,
+        id: attachment.id,
+        title: attachment.title,
+      };
 }
 
 /** Focus goes to the chip that took a removed one's place, or the box. */

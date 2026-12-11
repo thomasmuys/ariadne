@@ -64,6 +64,7 @@ export * from './connections.ts';
 export * from './tool-install.ts';
 export * from './conversations.ts';
 export * from './conversation-attachments.ts';
+export * from './conversation-answers.ts';
 export * from './custom-fields.ts';
 export * from './daily.ts';
 export * from './diagnostics.ts';

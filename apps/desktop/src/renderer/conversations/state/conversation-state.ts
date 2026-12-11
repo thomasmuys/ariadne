@@ -1,7 +1,8 @@
-import type {
-  Conversation,
-  ConversationMessage,
-  HostEvent,
+import {
+  answerGroups,
+  type Conversation,
+  type ConversationMessage,
+  type HostEvent,
 } from '@ariadne/contracts';
 import { latestAnswer, type Asked } from '../../latest-answer.ts';
 
@@ -66,8 +67,10 @@ export interface LiveReply {
 
 /**
  * The open conversation's messages, from a fetch and from pushed events in
- * any order. A stored message changes only when one of its changes is
- * undone, which is never taken back, so an older copy cannot hide that.
+ * any order. Undone changes and answered suggestions are never taken back,
+ * so an older copy cannot hide them. Which answer shows and which messages
+ * an edit took out can change back and forth, so a fetch that was on its
+ * way while either was pushed is fetched again (`pushes`).
  */
 export class OpenConversation {
   readonly id: string;
@@ -75,6 +78,8 @@ export class OpenConversation {
   isNew: boolean;
   live: LiveReply | undefined;
   #messages = new Map<number, ConversationMessage>();
+  /** Every pushed message or removal drops the fetches on their way. */
+  readonly #fetches = latestAnswer();
 
   constructor(id: string, isNew: boolean) {
     this.id = id;
@@ -85,8 +90,48 @@ export class OpenConversation {
     return [...this.#messages.values()].sort((a, b) => a.id - b.id);
   }
 
-  take(messages: ConversationMessage[]): void {
+  /** Tags a fetch of the messages, for `take`: a push since makes it stale. */
+  fetching(): Asked {
+    return this.#fetches.last();
+  }
+
+  /**
+   * Takes fetched messages; false when changes were pushed since it was
+   * asked for, and it should be fetched again.
+   */
+  take(messages: ConversationMessage[], asked?: Asked): boolean {
+    if (asked?.stale()) return false;
     for (const message of messages) this.add(message);
+    return true;
+  }
+
+  /** A message pushed by the host. */
+  pushed(message: ConversationMessage): void {
+    this.#fetches.drop();
+    this.add(message);
+  }
+
+  /** Takes out messages an edit replaced. */
+  remove(ids: readonly number[]): void {
+    this.#fetches.drop();
+    for (const id of ids) this.#messages.delete(id);
+  }
+
+  /**
+   * Shows answer `answerId` in place of the other answers to its question,
+   * before the host says so.
+   */
+  showAnswer(answerId: number): void {
+    // A fetch on its way would put the answer shown before back.
+    this.#fetches.drop();
+    const group = answerGroups(this.messages()).find(({ answers }) =>
+      answers.some((answer) => answer.id === answerId),
+    );
+    for (const answer of group?.answers ?? [])
+      this.#messages.set(answer.id, {
+        ...answer,
+        hidden: answer.id !== answerId,
+      });
   }
 
   add(message: ConversationMessage): void {
@@ -157,7 +202,11 @@ export function applyEvent(
       return event.data.id === open.id ? 'gone' : 'list';
     case 'conversation.message':
       if (event.data.conversationId !== open.id) return undefined;
-      open.add(event.data.message);
+      open.pushed(event.data.message);
+      return 'all';
+    case 'conversation.removed':
+      if (event.data.conversationId !== open.id) return undefined;
+      open.remove(event.data.ids);
       return 'all';
     case 'conversation.progress':
       if (event.data.conversationId !== open.id) return undefined;

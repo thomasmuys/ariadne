@@ -115,13 +115,29 @@ function conversationHandlers<C>(
     'conversations.list': () => conversations.list(),
     'conversations.search': (asked) => search.search(asked),
     'conversations.get': ({ id }) => conversations.get(id),
-    'conversations.send': ({ id, text, ai, page, projectId, attachments }) =>
+    'conversations.send': ({
+      id,
+      text,
+      ai,
+      page,
+      projectId,
+      attachments,
+      replaces,
+    }) =>
       conversations.send(id, text, {
         ...(ai ? { ai } : {}),
         ...(page ? { page } : {}),
         ...(projectId ? { projectId } : {}),
         attachments,
+        replaces,
       }),
+    'conversations.retry': ({ answerId, ai, projectId }) =>
+      conversations.retry(answerId, {
+        ai,
+        ...(projectId ? { projectId } : {}),
+      }),
+    'conversations.showAnswer': ({ answerId }) =>
+      conversations.showAnswer(answerId),
     'conversations.stop': ({ id }) => conversations.stop(id),
     'conversations.rename': ({ id, title }) => conversations.rename(id, title),
     'conversations.delete': ({ id }) => ({
@@ -151,6 +167,12 @@ export function conversationEvent(change: ConversationChange): HostEvent {
         type: 'event',
         event: 'conversations.deleted',
         data: { id: change.id },
+      };
+    case 'removed':
+      return {
+        type: 'event',
+        event: 'conversation.removed',
+        data: { conversationId: change.conversationId, ids: change.ids },
       };
     case 'message':
       return {

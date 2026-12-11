@@ -827,6 +827,215 @@ describe('Conversations', () => {
   });
 });
 
+describe('Edit, Retry and the answers to flip between', () => {
+  /** Answers each question with its number and the model asked. */
+  function numbered() {
+    let count = 0;
+    return fakeClaude((_prompt, options) => [
+      assistant({
+        type: 'text',
+        text: `Answer ${++count}${options.model ? ` by ${options.model}` : ''}`,
+      }),
+    ]);
+  }
+
+  async function ask(
+    conversations: Conversations,
+    text: string,
+    options: Parameters<Conversations['send']>[2] = {},
+  ): Promise<ConversationMessage> {
+    const reply = replied(conversations);
+    const done = idle(conversations);
+    conversations.send(ID, text, options);
+    const message = await reply;
+    await done;
+    return message;
+  }
+
+  async function retry(
+    conversations: Conversations,
+    answerId: number,
+    options: Parameters<Conversations['retry']>[1] = {},
+  ): Promise<ConversationMessage> {
+    const done = idle(conversations);
+    conversations.retry(answerId, options);
+    // The answers it hides are told about at once; the new one comes later.
+    const message = await replied(conversations);
+    await done;
+    return message;
+  }
+
+  it('asks the last question again, keeping the earlier answer hidden', async () => {
+    const query = numbered();
+    const conversations = create(query);
+    await ask(conversations, 'First');
+    const first = await ask(conversations, 'Second', {
+      ai: { provider: 'claude', model: 'claude-haiku-5-5' },
+    });
+    expect(first.ai).toEqual({ provider: 'claude', model: 'claude-haiku-5-5' });
+
+    changes = [];
+    const second = await retry(conversations, first.id, {
+      ai: { provider: 'claude', model: 'claude-opus-5-5' },
+    });
+    expect(second).toMatchObject({
+      text: 'Answer 3 by claude-opus-5-5',
+      ai: { provider: 'claude', model: 'claude-opus-5-5' },
+      hidden: false,
+    });
+    // Asked the same question, with only the conversation before it.
+    const prompt = query.calls[2]!.prompt;
+    expect(prompt).toContain('User: First');
+    expect(prompt).toContain('Assistant: Answer 1');
+    expect(prompt).not.toContain('Answer 2');
+    expect(prompt).toMatch(/The user now asks:\n\nSecond$/);
+    // The earlier answer is hidden, and clients heard so first.
+    expect(changes[0]).toMatchObject({
+      kind: 'message',
+      message: { id: first.id, hidden: true },
+    });
+    const { messages, conversation } = conversations.get(ID);
+    expect(messages.map((m) => [m.text, m.hidden])).toEqual([
+      ['First', false],
+      ['Answer 1', false],
+      ['Second', false],
+      ['Answer 2 by claude-haiku-5-5', true],
+      ['Answer 3 by claude-opus-5-5', false],
+    ]);
+    expect(conversation.ai).toEqual({
+      provider: 'claude',
+      model: 'claude-opus-5-5',
+    });
+
+    // Without a model, Retry asks whoever gave that answer.
+    await retry(conversations, first.id);
+    expect(query.calls[3]!.options.model).toBe('claude-haiku-5-5');
+  });
+
+  it('flips between answers, and later questions read the one shown', async () => {
+    const query = numbered();
+    const conversations = create(query);
+    const first = await ask(conversations, 'Pick a name');
+    await retry(conversations, first.id);
+    changes = [];
+    const shown = conversations.showAnswer(first.id);
+    expect(shown.answers.map((a) => [a.text, a.hidden])).toEqual([
+      ['Answer 1', false],
+      ['Answer 2', true],
+    ]);
+    expect(changes).toHaveLength(2);
+
+    await ask(conversations, 'Why?');
+    expect(query.calls[2]!.prompt).toContain('Assistant: Answer 1');
+    expect(query.calls[2]!.prompt).not.toContain('Answer 2');
+    // Only the last question's answers can be asked again.
+    expect(() => conversations.retry(first.id)).toThrow(/last question/);
+    // Flipping an earlier question's answers still works.
+    expect(conversations.showAnswer(first.id + 1).answers[1]!.hidden).toBe(
+      false,
+    );
+  });
+
+  it('asks again with the page and attachments the question had', async () => {
+    const page = pages.create(null, 'Level design');
+    const notes = pages.create(null, 'Notes');
+    const query = numbered();
+    const conversations = create(query);
+    const first = await ask(conversations, 'Shorten it', {
+      page: { id: page.id },
+      attachments: [{ kind: 'page', id: notes.id }],
+    });
+    await retry(conversations, first.id);
+    expect(query.calls[1]!.prompt).toContain('beside the page [Level design]');
+    expect(query.calls[1]!.prompt).toContain('Notes');
+    // The question is asked again, not stored again.
+    expect(conversations.get(ID).messages.map((m) => m.role)).toEqual([
+      'user',
+      'assistant',
+      'assistant',
+    ]);
+  });
+
+  it('edits the last question: it and its answers make way, their changes stay', async () => {
+    const page = pages.create(null, 'Game design');
+    const query = fakeClaude(async function* (prompt, options) {
+      if (prompt.endsWith('Add risks'))
+        await callTool(options, 'append_to_page', {
+          id: page.id,
+          markdown: 'The art is late.',
+        });
+      yield assistant({ type: 'text', text: `Done: ${prompt.slice(-12)}` });
+    });
+    const conversations = create(query);
+    await ask(conversations, 'Hello');
+    await ask(conversations, 'Add risks');
+    const before = conversations.get(ID).messages;
+    const edited = before[2]!;
+    changes = [];
+
+    await ask(conversations, 'Add a risks list', { replaces: edited.id });
+    expect(changes[0]).toEqual({
+      kind: 'removed',
+      conversationId: ID,
+      ids: [edited.id, edited.id + 1],
+    });
+    const after = conversations.get(ID).messages;
+    expect(after.map((m) => m.text)).toEqual([
+      'Hello',
+      'Done: Hello',
+      'Add a risks list',
+      'Done: a risks list',
+    ]);
+    expect(query.calls[2]!.prompt).not.toContain('Add risks\n');
+    // What the replaced answer changed stays in the page.
+    expect(pageText(page.id)).toContain('The art is late');
+    expect(conversationEvent(changes[0]!)).toEqual({
+      type: 'event',
+      event: 'conversation.removed',
+      data: { conversationId: ID, ids: [edited.id, edited.id + 1] },
+    });
+  });
+
+  it('edits only the last question, and retitles from the first', async () => {
+    const conversations = create(numbered());
+    await ask(conversations, 'Inventory ideas');
+    const [question] = conversations.get(ID).messages;
+    await ask(conversations, 'Shop ideas', { replaces: question!.id });
+    expect(conversations.get(ID).conversation.title).toBe('Shop ideas');
+    await ask(conversations, 'More');
+    expect(() =>
+      conversations.send(ID, 'Again', { replaces: question!.id }),
+    ).toThrow(/last question/);
+    // A refused edit stores nothing.
+    expect(conversations.get(ID).messages).toHaveLength(4);
+  });
+
+  it('asks again only while idle, and flips only earlier answers meanwhile', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let calls = 0;
+    const conversations = create(
+      fakeClaude(async function* () {
+        if (++calls > 3) await held;
+        yield assistant({ type: 'text', text: `Hi ${calls}` });
+      }),
+    );
+    const answer = await ask(conversations, 'Hello');
+    await retry(conversations, answer.id);
+    const next = await ask(conversations, 'And?');
+    conversations.retry(next.id);
+    expect(() => conversations.retry(next.id)).toThrow(/Wait for the reply/);
+    expect(() => conversations.showAnswer(next.id)).toThrow(
+      /Wait for the reply/,
+    );
+    // An earlier question's answers still flip: that reply read them already.
+    expect(conversations.showAnswer(answer.id).answers[0]!.hidden).toBe(false);
+    const done = idle(conversations);
+    release();
+    await done;
+  });
+});
+
 describe('test', () => {
   it('asks the smallest question and keeps nothing', async () => {
     const query = fakeClaude(function* () {

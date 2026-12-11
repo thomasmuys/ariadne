@@ -20,6 +20,9 @@ const PATHS = {
   check: 'm3.5 8.5 3 3 6-7',
   chevronDown: 'm4 6 4 4 4-4',
   chevronUp: 'm4 10 4-4 4 4',
+  /** The assistant's previous and next answer to a question. */
+  chevronLeft: 'm10 4-4 4 4 4',
+  chevronRight: 'm6 4 4 4-4 4',
   /** Two arrows chasing each other: a task that repeats. */
   repeat:
     'M2.5 7.5v-1A2.5 2.5 0 0 1 5 4h8.5M11 1.5 13.5 4 11 6.5M13.5 8.5v1A2.5 2.5 0 0 1 11 12H2.5M5 14.5 2.5 12 5 9.5',

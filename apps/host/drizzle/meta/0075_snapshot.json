@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "ed07d569-d2a2-4e48-b7eb-1df239666bfd",
+  "id": "7677d56c-4e52-4f78-9ed7-e00701421895",
   "prevId": "c3d92107-0b22-4633-bfb7-e52fecc48077",
   "tables": {
     "agent_run_events": {
@@ -1528,20 +1528,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "today_on": {
-          "name": "today_on",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "today_position": {
-          "name": "today_position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "text",
@@ -1908,6 +1894,21 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "ai": {
+          "name": "ai",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "hidden": {
+          "name": "hidden",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         },
         "at": {
           "name": "at",
