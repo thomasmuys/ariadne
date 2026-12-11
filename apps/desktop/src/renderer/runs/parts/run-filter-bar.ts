@@ -7,6 +7,7 @@ import {
 import { projectLabel } from '../../archived-projects.ts';
 import { addedConnections, nameOf } from '../../connection-names.ts';
 import { el } from '../../dom.ts';
+import { isMac } from '../../shell.ts';
 import { createPicker, type Picker } from '../../picker/picker.ts';
 import { createTaskFilterMenu } from '../../task-filter-menu.ts';
 import {
@@ -67,6 +68,7 @@ export function createRunFilterBar({
     'aria-label',
     'Find runs by words in their prompts and messages',
   );
+  search.title = `Find runs (${isMac() ? '⌘F' : 'Ctrl+F'})`;
   const pickers = createPickers();
   const filterMenu = createTaskFilterMenu<RunFilterKey, RunListFilters>(
     [

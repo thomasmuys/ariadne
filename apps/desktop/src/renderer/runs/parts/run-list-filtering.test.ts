@@ -210,13 +210,65 @@ describe('the run list’s filters', () => {
     const t = setup([run(1)]);
     t.call.mockRejectedValueOnce(new Error('host gone'));
     await t.type('gravity');
-    expect(t.onError).toHaveBeenCalled();
+    // Said in the list, not in a notice as well.
+    expect(t.onError).not.toHaveBeenCalled();
     const empty = t.root.querySelector('.empty-state:not([hidden])')!;
     expect(empty.textContent).toContain('Runs could not be searched.');
     t.found.hits = [run(1).id];
     empty.querySelector('button')!.click();
     await vi.runAllTimersAsync();
     expect(t.titles()).toEqual(['Run 1']);
+    // The button went with the list drawn: the keyboard is in the box.
+    expect(document.activeElement).toBe(t.root.querySelector('.runs-find'));
+  });
+
+  it('shows nothing until the words have an answer, and an older answer never wins', async () => {
+    const t = setup([run(1), run(2)]);
+    const answers: ((ids: string[]) => void)[] = [];
+    t.call.mockImplementation(
+      (method) =>
+        new Promise((resolve) => {
+          answers.push((ids) =>
+            resolve(
+              ids.map((id) => ({
+                id,
+                title: '',
+                projectId: GAME,
+                connection: 'claude',
+                status: 'done',
+                review: null,
+                createdAt: NOW.toISOString(),
+                snippet: '',
+              })),
+            ),
+          );
+          void method;
+        }),
+    );
+    await t.type('jump');
+    expect(t.titles()).toEqual([]);
+    expect(t.summary()).toBe('Searching…');
+    await t.type('menu');
+    // The answer for "menu" comes first, then the older one for "jump".
+    answers[1]!([run(2).id]);
+    await vi.runAllTimersAsync();
+    answers[0]!([run(1).id]);
+    await vi.runAllTimersAsync();
+    expect(t.titles()).toEqual(['Run 2']);
+    expect(t.summary()).toBe('Showing 1 of 2 runs');
+  });
+
+  it('drops an answer that lands after the view was left', async () => {
+    const t = setup([run(1), run(2)]);
+    let answer: ((value: unknown) => void) | undefined;
+    t.call.mockImplementation(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    await t.type('jump');
+    t.pane.cancel();
+    answer!([]);
+    await vi.runAllTimersAsync();
+    expect(t.summary()).toBe('Searching…');
   });
 
   it('keeps the filters and words for the next launch', async () => {

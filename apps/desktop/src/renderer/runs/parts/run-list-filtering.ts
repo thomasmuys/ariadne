@@ -1,18 +1,11 @@
-import {
-  MAX_RUN_SEARCH_HITS,
-  runPasses,
-  type AgentRun,
-} from '@ariadne/contracts';
+import { runPasses, type AgentRun } from '@ariadne/contracts';
 import { outsideArchived } from '../../archived-projects.ts';
 import { el } from '../../dom.ts';
 import { createEmptyState } from '../../empty-state.ts';
-import { latestAnswer } from '../../latest-answer.ts';
 import { inUse, isFiltered, toRunFilter } from '../state/run-filters.ts';
 import type { RunsContext } from './context.ts';
 import { createRunFilterBar } from './run-filter-bar.ts';
-
-/** How long typing rests before the words are searched. */
-const SEARCH_DELAY_MS = 150;
+import { createRunWordSearch } from './run-word-search.ts';
 
 /** The runs a list shows under its filters and words. */
 export interface FilteredRuns {
@@ -21,6 +14,8 @@ export interface FilteredRuns {
   total: number;
   /** Whether a filter or words narrow the list. */
   narrowed: boolean;
+  /** The words typed have no answer yet: nothing is shown meanwhile. */
+  searching: boolean;
 }
 
 export interface RunListFiltering {
@@ -33,6 +28,8 @@ export interface RunListFiltering {
    * search that failed; undefined when the list shows runs, or has none.
    */
   emptyState(runs: FilteredRuns): HTMLElement | undefined;
+  /** Says how many runs the filters and words let through. */
+  describe(runs: FilteredRuns): void;
   focus(): void;
   /** A run changed: while words are typed, they are searched again. */
   runChanged(): void;
@@ -69,61 +66,32 @@ export function createRunListFiltering(
     bar.element,
     summary,
   );
-  /** Every search of the typed words asks anew; leaving drops it. */
-  const searches = latestAnswer(() => context.visible);
-  /** The runs that hold the typed words, as the last search found them. */
-  let matches: Set<string> | undefined;
-  /** The last search failed: the list can't say which runs match. */
-  let failed = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const states = emptyStates({
-    clear: () => {
-      bar.clear();
-      bar.focus();
-    },
-    retry: () => void searchNow(),
-  });
-
   const filterNow = () =>
     toRunFilter(bar.query.filters, {
       now: new Date(),
       selectedProject: context.selectedProject(),
     });
-
-  function searchSoon(): void {
-    clearTimeout(timer);
-    timer = setTimeout(() => void searchNow(), SEARCH_DELAY_MS);
-  }
-
-  /** Asks the host which runs hold the typed words, then draws. */
-  async function searchNow(): Promise<void> {
-    clearTimeout(timer);
-    const words = bar.query.words.trim();
-    if (!words) {
-      searches.drop();
-      matches = undefined;
-      failed = false;
-      render();
-      return;
-    }
-    const mine = searches.ask();
-    const { projectId } = filterNow();
-    try {
-      const hits = await context.api.call('runs.search', {
-        query: words,
-        limit: MAX_RUN_SEARCH_HITS,
-        ...(projectId === undefined ? {} : { projectId }),
-      });
-      if (mine.stale()) return;
-      matches = new Set(hits.map((hit) => hit.id));
-      failed = false;
-    } catch (error) {
-      if (mine.stale()) return;
-      failed = true;
-      context.onError(error);
-    }
-    render();
-  }
+  const search = createRunWordSearch({
+    context,
+    words: () => bar.query.words.trim(),
+    filter: filterNow,
+    // What an answer depends on besides the words.
+    scope: () =>
+      JSON.stringify([bar.query.filters, context.selectedProject() ?? null]),
+    found: render,
+  });
+  const { searchNow, searchSoon } = search;
+  const states = emptyStates({
+    clear: () => {
+      bar.clear();
+      bar.focus();
+    },
+    retry: () => {
+      // The button goes once the list draws: the keyboard waits in the box.
+      bar.focus();
+      void searchNow();
+    },
+  });
 
   return {
     element,
@@ -138,21 +106,30 @@ export function createRunListFiltering(
           ? outsideArchived(all, context.archivedProjects())
           : all;
       const pool = filter.projectId === undefined ? known : all;
-      const words = bar.query.words.trim() !== '';
-      const narrowed = words || isFiltered(inUse(bar.query.filters, selected));
-      const shown = pool.filter(
-        (run) =>
-          runPasses(run, filter) && (!words || !matches || matches.has(run.id)),
-      );
-      summary.textContent = narrowed
-        ? `Showing ${shown.length} of ${known.length} runs`
-        : '';
-      return { shown, total: known.length, narrowed };
+      const words = bar.query.words.trim();
+      const found = words ? search.matchesFor(words) : undefined;
+      const searching = words !== '' && !found && !search.failed();
+      const narrowed =
+        words !== '' || isFiltered(inUse(bar.query.filters, selected));
+      const shown = searching
+        ? []
+        : pool.filter(
+            (run) => runPasses(run, filter) && (!found || found.has(run.id)),
+          );
+      return { shown, total: known.length, narrowed, searching };
     },
-    emptyState({ shown, total, narrowed }) {
+    emptyState({ shown, total, narrowed, searching }) {
       if (!narrowed) return undefined;
-      if (failed) return states.failed;
+      if (search.failed()) return states.failed;
+      if (searching) return states.searching;
       return shown.length === 0 && total > 0 ? states.noMatch : undefined;
+    },
+    describe({ shown, total, narrowed, searching }) {
+      summary.textContent = !narrowed
+        ? ''
+        : searching
+          ? 'Searching…'
+          : `Showing ${shown.length} of ${total} ${total === 1 ? 'run' : 'runs'}`;
     },
     focus: () => bar.focus(),
     runChanged() {
@@ -167,10 +144,7 @@ export function createRunListFiltering(
       bar.render();
       render();
     },
-    cancel() {
-      searches.drop();
-      clearTimeout(timer);
-    },
+    cancel: () => search.cancel(),
   };
 }
 
@@ -186,5 +160,9 @@ function emptyStates({ clear, retry }: { clear(): void; retry(): void }) {
     action: { label: 'Try again', run: retry },
     compact: true,
   });
-  return { noMatch: noMatch.element, failed: failed.element };
+  const searching = el('p', {
+    className: 'hint runs-empty',
+    textContent: 'Searching…',
+  });
+  return { noMatch: noMatch.element, failed: failed.element, searching };
 }

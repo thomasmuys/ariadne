@@ -16,7 +16,7 @@ import { inSpan, SearchSpan } from './search-scope.ts';
  * Where a run stands, in the few words the runs list filters by:
  * - `working`: the agent is at work, here or in the cloud.
  * - `waiting`: it asked for permission and waits for an answer.
- * - `review`: a queued run's changes wait for the user's look.
+ * - `review`: the run's changes wait for the user's review.
  * - `queued`: it waits in the queue for its turn.
  * - `done`: it finished, or the user stopped it.
  * - `failed`: it stopped on an error, or when the host stopped.

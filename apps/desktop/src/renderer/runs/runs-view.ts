@@ -14,9 +14,7 @@ import { onConnectionNames } from '../connection-names.ts';
 import { RunList } from './state/run-list.ts';
 import { createSavedPrompts } from './parts/saved-prompts.ts';
 import { createViewHead } from '../view-head.ts';
-import { dialogOpen } from '../modal.ts';
-import { findKeyAction } from '../page-find/find-keys.ts';
-import { isMac } from '../shell.ts';
+import { onFindKey } from './find-key.ts';
 
 export type { NewRunDraft } from './parts/new-run-form.ts';
 
@@ -180,18 +178,11 @@ function followRunEvents(
       runPane.commentsChanged(event.data.runId);
       return;
     }
-    if (event.event === 'run.events' && event.data.runId === context.selected)
+    if (event.event === 'run.events' && event.data.runId === context.selected) {
       runPane.pushed(event.data.events, event.data.files);
-  });
-}
-
-/** Ctrl+F (Cmd+F) finds runs while the view shows, unless a dialog is open. */
-function onFindKey(context: RunsContext, runList: RunListPane): void {
-  document.addEventListener('keydown', (event) => {
-    if (!context.visible || event.defaultPrevented || dialogOpen()) return;
-    if (findKeyAction(event, isMac()) !== 'find') return;
-    event.preventDefault();
-    runList.filtering.focus();
+      // New words of the agent's may match what is typed.
+      runList.filtering.runChanged();
+    }
   });
 }
 
@@ -245,7 +236,10 @@ function createPanes(
     area: options.root,
     openRun: select,
   });
-  onFindKey(context, runList);
+  onFindKey(
+    () => context.visible,
+    () => runList.filtering.focus(),
+  );
   return { runList, runPane, form, schedulesPane };
 }
 

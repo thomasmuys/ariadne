@@ -77,6 +77,7 @@ export function createRunListPane({
       'runId'
     ];
     const runs = filtering.filtered();
+    filtering.describe(runs);
     const { shown } = runs;
     const all = context.selectedProject() === undefined;
     const review = shown.filter(toReview);
