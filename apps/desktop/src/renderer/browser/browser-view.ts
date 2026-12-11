@@ -48,6 +48,9 @@ export interface BrowserViewOptions {
     | 'getSitePermissions'
     | 'onSitePermissions'
     | 'sitePermissionAction'
+    | 'getAdBlock'
+    | 'onAdBlock'
+    | 'adBlockAction'
     | 'getBrowserExtensions'
     | 'onBrowserExtensions'
     | 'getExtensionButtons'
@@ -321,6 +324,10 @@ function createSites(
     panel: dom.siteMenu,
     api,
     active: view.active,
+    reload: () => {
+      const tab = view.active();
+      if (tab) view.act({ type: 'reload', id: tab.id });
+    },
     onError,
   });
   return {

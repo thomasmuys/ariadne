@@ -32,6 +32,7 @@ import { DownloadFolderStore, writeNewFile } from './download-folder.ts';
 import { DownloadService } from './download-service.ts';
 import { pdfSaver } from './tab-print.ts';
 import { parseDownloadAction } from './downloads.ts';
+import { setUpAdBlocking } from './ad-block-setup.ts';
 import { serveAgents, type AgentWindows } from './agent-tabs.ts';
 import { parseBrowserAction, parseClipRequest } from './browser-state.ts';
 import { handleBookmarkImport } from './bookmark-import-ipc.ts';
@@ -123,8 +124,11 @@ export function setUpBrowserTabs(
           console.warn('Could not clear the deleted profile’s history', error);
         });
     },
-    onDownload,
-    permissions.session,
+    {
+      onDownload,
+      permissions: permissions.session,
+      adBlocking: setUpAdBlocking(windows, findTab),
+    },
   );
   const extensions = setUpExtensions({ windows, tabsOfWindow }, profiles);
 
@@ -212,7 +216,7 @@ export function setUpBrowserTabs(
  * A view for a tab's page in its profile's session, with the profile's
  * extensions loaded; extensions may act on it unless an agent's tab it is.
  * Pages get no Node and only the preload that tells main of a click on
- * their own notification.
+ * their own notification and asks it what hides the page's ads.
  */
 function tabView(
   extensions: ExtensionSupport,

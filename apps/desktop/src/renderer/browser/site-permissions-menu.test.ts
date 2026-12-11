@@ -68,8 +68,12 @@ function setUp(active: BrowserTab | undefined) {
         actions.push(action);
         return Promise.resolve();
       },
+      getAdBlock: () => Promise.reject(new Error('Not in this test')),
+      onAdBlock: () => () => undefined,
+      adBlockAction: () => Promise.resolve(),
     },
     active: () => shown,
+    reload: vi.fn(),
     onError: vi.fn(),
   });
   menu.render(shown);

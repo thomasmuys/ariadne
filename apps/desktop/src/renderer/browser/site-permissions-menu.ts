@@ -9,6 +9,7 @@ import {
 import type { AriadneBridge } from '../../ipc.ts';
 import { button, el } from '../dom.ts';
 import { createPopoverMenu } from '../popover-menu.ts';
+import { createAdBlockSwitch } from './ad-block-switch.ts';
 import { newerState } from './tab-display.ts';
 
 export interface SitePermissionsMenu {
@@ -25,22 +26,31 @@ function siteOf(
 }
 
 /**
- * The address bar's **Site** button and its popover: what the active tab's
- * site may use in its profile (Camera allowed, Location blocked), and
- * **Reset permissions**, after which the site asks again. Follows changes
- * from other windows and Settings while open.
+ * The address bar's **Site** button and its popover: the switch that
+ * blocks ads and trackers on the active tab's site (`ad-block-switch.ts`),
+ * what the site may use in its profile (Camera allowed, Location blocked),
+ * and **Reset permissions**, after which the site asks again. Follows
+ * changes from other windows and Settings while open.
  */
 export function createSitePermissionsMenu(options: {
   toggle: HTMLButtonElement;
   panel: HTMLElement;
   api: Pick<
     AriadneBridge,
-    'getSitePermissions' | 'onSitePermissions' | 'sitePermissionAction'
+    | 'getSitePermissions'
+    | 'onSitePermissions'
+    | 'sitePermissionAction'
+    | 'getAdBlock'
+    | 'onAdBlock'
+    | 'adBlockAction'
   >;
   active(): BrowserTab | undefined;
+  /** Reloads the active tab. */
+  reload(): void;
   onError(error: unknown): void;
 }): SitePermissionsMenu {
   const { toggle, panel, api, active, onError } = options;
+  const adBlock = createAdBlockSwitch({ api, reload: options.reload, onError });
   let state: SitePermissionsState | undefined;
   /** The site the user reset here, said instead of the empty list's words. */
   let resetSite: { origin: string; profile: string } | undefined;
@@ -49,7 +59,7 @@ export function createSitePermissionsMenu(options: {
   toggle.setAttribute('aria-controls', panel.id);
   panel.hidden = true;
   panel.setAttribute('role', 'dialog');
-  panel.setAttribute('aria-label', 'Site permissions');
+  panel.setAttribute('aria-label', 'Site settings');
 
   const heading = el('p', { className: 'browser-site-label' });
   const list = el('ul', { className: 'browser-permission-list' });
@@ -66,7 +76,7 @@ export function createSitePermissionsMenu(options: {
   });
   reset.className = 'quiet small';
   const foot = el('div', { className: 'browser-site-foot' }, reset);
-  panel.append(heading, list, status, foot);
+  panel.append(heading, adBlock.root, list, status, foot);
 
   const popover = createPopoverMenu({
     button: toggle,
@@ -74,6 +84,7 @@ export function createSitePermissionsMenu(options: {
     onShow: () => {
       resetSite = undefined;
       draw();
+      adBlock.load();
       api.getSitePermissions().then(take, onError);
     },
   });
@@ -91,6 +102,7 @@ export function createSitePermissionsMenu(options: {
       return;
     }
     heading.textContent = siteName(site.origin);
+    adBlock.render(site.origin);
     const answers =
       state?.sites.find(
         (one) => one.profile === site.profile && one.origin === site.origin,
@@ -130,8 +142,8 @@ export function createSitePermissionsMenu(options: {
       const site = siteOf(tab);
       toggle.disabled = !site;
       toggle.title = site
-        ? `What ${siteName(site.origin)} may use`
-        : 'What this site may use';
+        ? `Ad blocking and what ${siteName(site.origin)} may use`
+        : 'Ad blocking and what this site may use';
       if (!site) popover.hide(false);
       else if (!panel.hidden) draw();
     },

@@ -9,6 +9,7 @@ import {
   type WebContents,
 } from 'electron';
 import type { AppWindows } from '../app-windows.ts';
+import type { AdBlocking } from './ad-block-setup.ts';
 import { plainUserAgent } from '../session-locks.ts';
 import {
   BROWSER_PROFILE_ACTION_CHANNEL,
@@ -30,16 +31,22 @@ export type OnDownload = (
   contents: WebContents | null,
 ) => void;
 
+/** What every profile's session hands on: its downloads, permissions and requests. */
+export interface SessionHooks {
+  onDownload: OnDownload;
+  permissions: SessionPermissions;
+  adBlocking: AdBlocking;
+}
+
 /**
  * A profile's browsing session, set up once: permissions as the user
- * answered them and screen sharing (`permissions`), a user agent without
- * Electron's and the app's names, which some sites refuse, and its
- * downloads handed to `onDownload`.
+ * answered them and screen sharing (`permissions`), ad blocking, a user
+ * agent without Electron's and the app's names, which some sites refuse,
+ * and its downloads handed to `onDownload`.
  */
 function browserSession(
   partition: string,
-  onDownload: OnDownload,
-  permissions: SessionPermissions,
+  { onDownload, permissions, adBlocking }: SessionHooks,
 ): Session {
   const browsing = session.fromPartition(partition);
   browsing.setPermissionRequestHandler(
@@ -53,6 +60,7 @@ function browserSession(
     permissions.display(request, callback),
   );
   browsing.setUserAgent(plainUserAgent(browsing.getUserAgent()));
+  adBlocking.hook(browsing);
   // A session lives as long as the app, so its listener is added once.
   if (!hooked.has(browsing)) {
     hooked.add(browsing);
@@ -65,15 +73,14 @@ function browserSession(
  * The user's browser profiles, kept in the app's data folder, and each
  * one's session. Every window hears about changes; deleting a profile
  * closes its tabs (`closeProfile`) and clears its cookies and storage.
- * Downloads in every profile go to `onDownload`, and what pages ask to use
- * to `permissions`.
+ * Downloads in every profile go to `hooks.onDownload`, what pages ask to
+ * use to `hooks.permissions`, and their requests through `hooks.adBlocking`.
  * Read once the app is ready: the data folder is known only then.
  */
 export function setUpProfiles(
   windows: AppWindows,
   closeProfile: (profile: string) => void,
-  onDownload: OnDownload,
-  permissions: SessionPermissions,
+  hooks: SessionHooks,
 ): () => ProfileService<Session> {
   let service: ProfileService<Session> | undefined;
   const profiles = () => {
@@ -87,8 +94,7 @@ export function setUpProfiles(
       newId: () => `p-${randomBytes(6).toString('hex')}`,
       broadcast: (state) => windows.send(BROWSER_PROFILES_CHANNEL, state),
       closeProfile,
-      openSession: (partition) =>
-        browserSession(partition, onDownload, permissions),
+      openSession: (partition) => browserSession(partition, hooks),
       async clearPartition(partition) {
         const gone = session.fromPartition(partition);
         await Promise.all([gone.clearStorageData(), gone.clearCache()]);

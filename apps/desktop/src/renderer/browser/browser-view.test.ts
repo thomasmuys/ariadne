@@ -128,6 +128,17 @@ function setUp(initial: BrowserState, answers: Answers = {}) {
     // The site menu and permission bar have their own tests.
     getSitePermissions: vi.fn(() => Promise.resolve({ version: 0, sites: [] })),
     onSitePermissions: () => () => undefined,
+    getAdBlock: vi.fn(() =>
+      Promise.resolve({
+        version: 0,
+        on: true,
+        allowed: [],
+        listsUpdatedAt: null,
+        listsError: null,
+      }),
+    ),
+    onAdBlock: () => () => undefined,
+    adBlockAction: vi.fn(() => Promise.resolve()),
     sitePermissionAction: vi.fn(() => Promise.resolve()),
     // The extension buttons have their own tests.
     getBrowserExtensions: vi.fn(() =>

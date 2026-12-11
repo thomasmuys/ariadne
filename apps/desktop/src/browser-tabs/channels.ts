@@ -5,6 +5,7 @@ import type {
   ClipRequest,
   PageClip,
 } from './browser-state.ts';
+import type { AdBlockAction, AdBlockState } from './ad-block.ts';
 import type { DownloadAction, DownloadsState } from './downloads.ts';
 import type { LinkTarget } from './link-target.ts';
 import type { BrowserProfiles, ProfileAction } from './profiles.ts';
@@ -50,6 +51,11 @@ export const GET_SITE_PERMISSIONS_CHANNEL = 'ariadne:get-site-permissions';
 export const SITE_PERMISSIONS_CHANNEL = 'ariadne:site-permissions';
 /** A window resets a site's answers (`SitePermissionAction`). */
 export const SITE_PERMISSION_ACTION_CHANNEL = 'ariadne:site-permission-action';
+/** A window asks for the `AdBlockState`; main pushes changes to every window on AD_BLOCK. */
+export const GET_AD_BLOCK_CHANNEL = 'ariadne:get-ad-block';
+export const AD_BLOCK_CHANNEL = 'ariadne:ad-block';
+/** A window turns ad blocking on or off, everywhere or for a site (`AdBlockAction`). */
+export const AD_BLOCK_ACTION_CHANNEL = 'ariadne:ad-block-action';
 /** A web page's own notification was clicked (sent by `web-tab-preload.ts`). */
 export const WEB_NOTIFICATION_CLICK_CHANNEL = 'ariadne:web-notification-click';
 
@@ -95,6 +101,10 @@ export interface BrowserApi {
   ): () => void;
   /** Forgets a site's answers, so it asks again. */
   sitePermissionAction(action: SitePermissionAction): Promise<void>;
+  /** Whether ads and trackers are blocked, and where not, the same in every window. */
+  getAdBlock(): Promise<AdBlockState>;
+  onAdBlock(listener: (state: AdBlockState) => void): () => void;
+  adBlockAction(action: AdBlockAction): Promise<void>;
 }
 
 export function browserApi(ipc: RendererIpc): BrowserApi {
@@ -136,5 +146,9 @@ export function browserApi(ipc: RendererIpc): BrowserApi {
       listen(ipc, SITE_PERMISSIONS_CHANNEL, listener),
     sitePermissionAction: (action) =>
       ipc.invoke(SITE_PERMISSION_ACTION_CHANNEL, action) as Promise<void>,
+    getAdBlock: () => ipc.invoke(GET_AD_BLOCK_CHANNEL) as Promise<AdBlockState>,
+    onAdBlock: (listener) => listen(ipc, AD_BLOCK_CHANNEL, listener),
+    adBlockAction: (action) =>
+      ipc.invoke(AD_BLOCK_ACTION_CHANNEL, action) as Promise<void>,
   };
 }

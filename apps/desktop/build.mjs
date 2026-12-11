@@ -51,6 +51,15 @@ const builds = [
     format: 'esm',
     target: 'node22',
   }),
+  // Parses the ad blocker's filter lists apart from main (ad-block-setup.ts).
+  build({
+    entryPoints: ['src/browser-tabs/ad-block-worker.ts'],
+    outfile: `${out}/ad-block-worker.mjs`,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node22',
+  }),
   build({
     entryPoints: ['src/preload.ts'],
     outfile: `${out}/preload.cjs`,
