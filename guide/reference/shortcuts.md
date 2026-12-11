@@ -24,6 +24,12 @@ Press **Ctrl+/** in Ariadne for the full list, which always matches your build. 
 | Alt+↑, Alt+↓          | Move the project up or down in its section |
 | Menu key or Shift+F10 | Open the project's menu (pin, move, edit)  |
 
+## Project files
+
+| Keys                  | What it does                                                                                            |
+| --------------------- | ------------------------------------------------------------------------------------------------------- |
+| Menu key or Shift+F10 | On a folder in [Files](/start/projects#files), its menu: **Leave out of search** or **Search it again** |
+
 ## Menus of choices
 
 Every menu that picks one value, such as a task's status, a label's colour or a tasks block's filter, works the same way with the keys.

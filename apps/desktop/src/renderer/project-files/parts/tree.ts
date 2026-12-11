@@ -24,6 +24,15 @@ export interface FileTree {
   show(project: Project, reload: boolean): void;
   /** Drops answers still on their way. */
   hide(): void;
+  /**
+   * The folder (not a linked folder's root) a row inside the tree is for,
+   * from an element in it.
+   */
+  folderAt(target: Element): { path: string; leftOut: boolean } | undefined;
+  /** The button of the folder at `path`, if it is drawn. */
+  folderButton(path: string): HTMLButtonElement | undefined;
+  /** Reads every open folder again. */
+  reload(): void;
 }
 
 /** A folder in the tree, open or closed, and the rows inside it. */
@@ -34,6 +43,9 @@ interface FolderNode {
   list: HTMLUListElement;
   open: boolean;
   loaded: boolean;
+  /** Search leaves it out; its mark shows so. */
+  leftOut: boolean;
+  mark: HTMLElement;
   /** Only the newest listing of this folder is drawn. */
   sequence: number;
   /** What it holds, by kind and path, kept so open folders stay open. */
@@ -44,6 +56,11 @@ function folderNode(path: string, name: string): FolderNode {
   const toggle = button('', () => {}, { className: 'file-item file-folder' });
   toggle.dataset.focusKey = `folder:${path}`;
   toggle.setAttribute('aria-expanded', 'false');
+  // In the folder's button only while search leaves it out.
+  const mark = el('span', {
+    className: 'file-left-out',
+    textContent: 'Left out of search',
+  });
   toggle.append(el('span', { className: 'file-name', textContent: name }));
   const list = el('ul', { className: 'file-list' });
   list.hidden = true;
@@ -55,6 +72,8 @@ function folderNode(path: string, name: string): FolderNode {
     list,
     open: false,
     loaded: false,
+    leftOut: false,
+    mark,
     sequence: 0,
     children: new Map(),
   };
@@ -104,6 +123,25 @@ function rootRow(
   return node;
 }
 
+/** Marks a folder as left out of search, or not. */
+function setLeftOut(node: FolderNode, leftOut: boolean): void {
+  node.leftOut = leftOut;
+  if (!leftOut) node.mark.remove();
+  else if (!node.mark.isConnected) node.toggle.append(node.mark);
+}
+
+/** The button of a folder inside a linked folder, by its path, if drawn. */
+function folderButtonIn(
+  tree: HTMLElement,
+  inner: WeakMap<Element, FolderNode>,
+  path: string,
+): HTMLButtonElement | undefined {
+  const toggle = tree.querySelector<HTMLButtonElement>(
+    `[data-focus-key="${CSS.escape(`folder:${path}`)}"]`,
+  );
+  return toggle && inner.has(toggle) ? toggle : undefined;
+}
+
 /**
  * A project's linked folders as a tree that reads each folder only when it
  * opens. Rows that stay keep their place when a folder is read again, so
@@ -122,6 +160,8 @@ export function createFileTree({
   let roots = new Map<string, FolderNode>();
   /** Bumped on hide and on another project: older answers are dropped. */
   let generation = 0;
+  /** Every folder drawn inside a linked folder, by its button. */
+  const inner = new WeakMap<Element, FolderNode>();
 
   function setOpen(node: FolderNode, open: boolean): void {
     node.open = open;
@@ -144,11 +184,13 @@ export function createFileTree({
         entry.kind === 'folder'
           ? makeFolder(entry.path, entry.name)
           : undefined;
+      if (folder) inner.set(folder.toggle, folder);
       child = folder
         ? { item: folder.item, folder }
         : { item: fileRow(entry, actions) };
       node.children.set(key, child);
     }
+    if (child.folder) setLeftOut(child.folder, entry.leftOut === true);
     return child;
   }
 
@@ -189,6 +231,11 @@ export function createFileTree({
   const rootOf = (folder: ProjectFolder) =>
     rootRow(makeFolder(folder.path, folder.path), folder, { api, onError });
 
+  function reloadOpen(): void {
+    generation++;
+    for (const root of roots.values()) if (root.open) load(root);
+  }
+
   return {
     element,
     show(project, reload) {
@@ -217,12 +264,17 @@ export function createFileTree({
         );
         return;
       }
-      if (!reload) return;
-      generation++;
-      for (const root of roots.values()) if (root.open) load(root);
+      if (reload) reloadOpen();
     },
     hide() {
       generation++;
     },
+    folderAt(target) {
+      const toggle = target.closest('button.file-folder');
+      const node = toggle && element.contains(toggle) && inner.get(toggle);
+      return node ? { path: node.path, leftOut: node.leftOut } : undefined;
+    },
+    folderButton: (path) => folderButtonIn(element, inner, path),
+    reload: reloadOpen,
   };
 }

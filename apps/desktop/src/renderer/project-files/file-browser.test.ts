@@ -227,6 +227,58 @@ describe('the Files section', () => {
     expect(document.activeElement).toBe(row);
   });
 
+  it('leaves a folder out of search from its right-click menu, and searches it again', async () => {
+    const { browser, call, folders, root } = setup(GAME);
+    browser.show(project(['/work/game']));
+    await tick();
+    const choose = () =>
+      root
+        .querySelector<HTMLElement>('.file-folder-menu [role=menuitem]')!
+        .click();
+    const src = root.querySelector<HTMLButtonElement>(
+      '[data-focus-key="folder:/work/game/src"]',
+    )!;
+    // The linked folder itself has no such menu: Settings switches it off.
+    const top = root.querySelector('[data-focus-key="folder:/work/game"]')!;
+    top.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+    expect(
+      root.querySelector('.file-folder-menu')?.hasAttribute('hidden'),
+    ).toBe(true);
+
+    src.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, detail: 1 }),
+    );
+    const menu = root.querySelector<HTMLElement>('.file-folder-menu')!;
+    expect(menu.hidden).toBe(false);
+    expect(menu.textContent).toBe('Leave out of search');
+    folders['/work/game'] = [
+      { ...folder('/work/game/src'), leftOut: true },
+      file('/work/game/README.md'),
+    ];
+    choose();
+    expect(menu.hidden).toBe(true);
+    expect(call).toHaveBeenCalledWith('projectFiles.leaveOut', {
+      projectId: P1,
+      path: '/work/game/src',
+      leftOut: true,
+    });
+    await tick();
+    expect(src.textContent).toBe('srcLeft out of search');
+    expect(document.activeElement).toBe(src);
+
+    src.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+    expect(menu.textContent).toBe('Search it again');
+    folders['/work/game'] = GAME['/work/game'];
+    choose();
+    expect(call).toHaveBeenLastCalledWith('projectFiles.leaveOut', {
+      projectId: P1,
+      path: '/work/game/src',
+      leftOut: false,
+    });
+    await tick();
+    expect(src.textContent).toBe('src');
+  });
+
   it('keeps open folders when another folder is linked', async () => {
     const { browser, texts, press } = setup({
       ...GAME,

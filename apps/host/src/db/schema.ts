@@ -53,6 +53,19 @@ export const projectFolders = sqliteTable(
     searchInside: integer('search_inside', { mode: 'boolean' })
       .notNull()
       .default(true),
+    /**
+     * Folders and patterns search leaves out, in `.gitignore` syntax, the
+     * same in every project that links the path.
+     */
+    leftOut: text('left_out', { mode: 'json' })
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    /** Generated folders (relative, with `/`) searched after all. */
+    searchedGenerated: text('searched_generated', { mode: 'json' })
+      .$type<string[]>()
+      .notNull()
+      .default([]),
   },
   (table) => [primaryKey({ columns: [table.projectId, table.path] })],
 );

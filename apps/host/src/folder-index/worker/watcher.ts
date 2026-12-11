@@ -1,6 +1,6 @@
 import { watch } from 'node:fs';
 import { sep } from 'node:path';
-import { HIDDEN_FOLDERS } from '../../project-files/listing.ts';
+import { HIDDEN_FOLDERS } from '../../project-files/search.ts';
 
 /** A running watch on one folder. */
 export interface FolderWatchHandle {

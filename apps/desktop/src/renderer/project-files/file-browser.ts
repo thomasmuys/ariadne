@@ -5,6 +5,7 @@ import {
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { button, el } from '../dom.ts';
+import { createFolderMenu } from './parts/folder-menu.ts';
 import { createLinkPanel } from './parts/link-panel.ts';
 import type { FileActions, FoundLine } from './parts/rows.ts';
 import { createFileSearch } from './parts/search.ts';
@@ -81,6 +82,12 @@ export function createFileBrowser(options: FileBrowserOptions): FileBrowser {
   if (askAgent)
     actions.askAgent = (found) => askAgent(projectId, linePrompt(found));
   const tree = createFileTree({ api, actions, onError });
+  const folderMenu = createFolderMenu({
+    api,
+    tree,
+    projectId: () => projectId,
+    onError,
+  });
   const search = createFileSearch({
     api,
     actions,
@@ -107,13 +114,17 @@ export function createFileBrowser(options: FileBrowserOptions): FileBrowser {
     tree.element,
     search.results,
     linkFolder,
+    folderMenu.element,
   );
 
   function draw(project: Project, reload: boolean): void {
     const empty = project.folders.length === 0;
     none.hidden = !empty;
     search.field.hidden = empty;
-    if (project.id !== projectId) linkPanel.close(false);
+    if (project.id !== projectId) {
+      linkPanel.close(false);
+      folderMenu.close();
+    }
     projectId = project.id;
     search.setProject(project.id);
     tree.show(project, reload);
@@ -128,6 +139,7 @@ export function createFileBrowser(options: FileBrowserOptions): FileBrowser {
     update: (project) => draw(project, false),
     hide() {
       linkPanel.close(false);
+      folderMenu.close();
       tree.hide();
       search.hide();
     },

@@ -4,6 +4,7 @@ import {
   PAGE_CONTENT_FIELD,
   type FolderEntry,
   type FoundFile,
+  type GeneratedFolder,
 } from '@ariadne/contracts';
 import * as Y from 'yjs';
 import type {
@@ -13,8 +14,9 @@ import type {
 import { editPage } from '../page-edit.ts';
 import type { PageStore } from '../pages.ts';
 import type { ProjectStore } from '../projects.ts';
-import { locateFile, locateInside } from './inside.ts';
-import { listFolder } from './listing.ts';
+import { FolderError, locateFile, locateInside } from './inside.ts';
+import { NO_RULES, sameRules, type SearchRules } from './left-out.ts';
+import { listFolder, whyLeftOut } from './listing.ts';
 import { filesOf, matchFiles, type FolderFiles } from './search.ts';
 
 /** How long a folder's file list serves searches before it is read again. */
@@ -27,7 +29,20 @@ export interface ProjectFilesOptions {
   index: Pick<FolderIndex, 'search'>;
   /** The linked folders search inside files reads. */
   searched: () => ReadonlySet<string>;
+  /** What search leaves out of each linked folder, by its path; none by default. */
+  rules?: () => ReadonlyMap<string, SearchRules>;
   now?: () => number;
+}
+
+/** A folder inside a linked folder, and why search leaves it out. */
+export interface FolderInside {
+  /** The linked folder, as projects keep it. */
+  folder: string;
+  /** Its path inside the linked folder, with `/`. */
+  within: string;
+  generated: boolean;
+  /** The user's rule that leaves it out, if any. */
+  rule: string | undefined;
 }
 
 /**
@@ -40,11 +55,15 @@ export class ProjectFiles {
   readonly #pages: PageStore;
   readonly #index: ProjectFilesOptions['index'];
   readonly #searched: () => ReadonlySet<string>;
+  readonly #rules: () => ReadonlyMap<string, SearchRules>;
   readonly #now: () => number;
-  /** Each linked folder's files (by its real path), and when they were read. */
+  /**
+   * Each linked folder's files (by its real path), when they were read and
+   * under which rules.
+   */
   readonly #files = new Map<
     string,
-    { at: number; files: Promise<FolderFiles> }
+    { at: number; rules: SearchRules; files: Promise<FolderFiles> }
   >();
 
   constructor(options: ProjectFilesOptions) {
@@ -52,6 +71,7 @@ export class ProjectFiles {
     this.#pages = options.pages;
     this.#index = options.index;
     this.#searched = options.searched;
+    this.#rules = options.rules ?? (() => new Map());
     this.#now = options.now ?? Date.now;
   }
 
@@ -59,11 +79,42 @@ export class ProjectFiles {
     return this.#projects.get(projectId).folders.map((folder) => folder.path);
   }
 
+  #rulesOf(folder: string): SearchRules {
+    return this.#rules().get(folder) ?? NO_RULES;
+  }
+
   async list(
     projectId: string,
     path: string,
   ): Promise<{ entries: FolderEntry[]; truncated: boolean }> {
-    return listFolder(await locateInside(path, this.#foldersOf(projectId)));
+    const at = await locateInside(path, this.#foldersOf(projectId));
+    return listFolder(at, this.#rulesOf(at.folder));
+  }
+
+  /**
+   * A folder inside one of the project's linked folders, for leaving it
+   * out of search; refused for a linked folder itself.
+   */
+  async folderInside(projectId: string, path: string): Promise<FolderInside> {
+    const at = await locateInside(path, this.#foldersOf(projectId));
+    const why = await whyLeftOut(at, this.#rulesOf(at.folder));
+    if (why.within === '')
+      throw new FolderError(
+        'Switch a linked folder off in Settings › Data › Folder search instead.',
+      );
+    return { folder: at.folder, ...why };
+  }
+
+  /** The generated folders found in a linked folder; none while it can't be read. */
+  async generatedIn(folder: string): Promise<GeneratedFolder[]> {
+    try {
+      const { realFolder } = await locateInside(folder, [folder]);
+      const { leftOut } = await this.#filesIn(realFolder, folder);
+      return leftOut.generated();
+    } catch {
+      // A folder that is gone lists nothing; Settings says it can't be read.
+      return [];
+    }
   }
 
   async search(
@@ -77,7 +128,8 @@ export class ProjectFiles {
       folders.map(async ({ path }) => {
         try {
           const { realFolder } = await locateInside(path, [path]);
-          return { folder: path, ...(await this.#filesIn(realFolder)) };
+          const { files, cut } = await this.#filesIn(realFolder, path);
+          return { folder: path, files, cut };
         } catch {
           // A folder that is gone or hangs leaves the others searchable.
           return { folder: path, files: [], cut: true };
@@ -112,12 +164,21 @@ export class ProjectFiles {
     };
   }
 
-  /** A folder's files, read again once they are `FILES_FRESH_MS` old. */
-  #filesIn(realFolder: string): Promise<FolderFiles> {
+  /**
+   * A linked folder's files, read again once they are `FILES_FRESH_MS` old
+   * or its rules changed.
+   */
+  #filesIn(realFolder: string, folder: string): Promise<FolderFiles> {
+    const rules = this.#rulesOf(folder);
     const kept = this.#files.get(realFolder);
-    if (kept && this.#now() - kept.at < FILES_FRESH_MS) return kept.files;
-    const files = filesOf(realFolder);
-    this.#files.set(realFolder, { at: this.#now(), files });
+    if (
+      kept &&
+      this.#now() - kept.at < FILES_FRESH_MS &&
+      sameRules(kept.rules, rules)
+    )
+      return kept.files;
+    const files = filesOf(realFolder, rules);
+    this.#files.set(realFolder, { at: this.#now(), rules, files });
     // A failed read is not kept.
     files.catch(() => this.#files.delete(realFolder));
     return files;

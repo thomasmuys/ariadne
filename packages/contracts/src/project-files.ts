@@ -18,6 +18,8 @@ export const MAX_FILE_QUERY = 200;
 export const MIN_TEXT_QUERY = 3;
 /** Most lines one search inside files returns from a single file. */
 export const MAX_LINES_PER_FILE = 5;
+/** Most folders and patterns one linked folder leaves out of search. */
+export const MAX_LEFT_OUT_RULES = 200;
 
 /**
  * The page node of a chip that opens a file in a project's folder. It keeps
@@ -47,8 +49,48 @@ export const FolderEntry = z.object({
   /** Absolute, on this computer. */
   path: FolderPath,
   kind: z.enum(['folder', 'file']),
+  /** A folder search leaves out: generated, or a rule in Settings. */
+  leftOut: z.boolean().optional(),
 });
 export type FolderEntry = z.infer<typeof FolderEntry>;
+
+/**
+ * A folder or pattern a linked folder leaves out of search, in `.gitignore`
+ * syntax, relative to the linked folder: `Assets/ThirdParty/`, `*.meta`.
+ */
+export const LeftOutRule = z
+  .string()
+  .trim()
+  .min(1)
+  .max(300)
+  .refine((rule) => !/[\r\n\0]/.test(rule), 'A rule is one line.')
+  .refine((rule) => !rule.startsWith('#'), 'A rule can’t start with #.');
+
+/**
+ * The rule that leaves out one folder inside a linked folder (`within`,
+ * with `/`): anchored to the linked folder by its leading `/`, folders
+ * only, with the characters `.gitignore` reads as patterns escaped.
+ */
+export function leftOutRuleFor(within: string): string {
+  const escaped = within
+    .split('/')
+    .map((part) =>
+      part.replace(/[\\*?[\]]/g, (char) => `\\${char}`).replace(/ $/, '\\ '),
+    )
+    .join('/');
+  return `/${escaped}/`;
+}
+
+/** A generated folder the built-in rules left out, as Settings lists it. */
+export const GeneratedFolder = z.object({
+  /** Its path inside the linked folder, with `/`. */
+  within: z.string(),
+  /** The kind of project it was found for (Unity, Rust, Node.js). */
+  project: z.string(),
+  /** Switched back on: searched after all. */
+  searched: z.boolean(),
+});
+export type GeneratedFolder = z.infer<typeof GeneratedFolder>;
 
 /** A file a search found, with the linked folder it is in. */
 export const FoundFile = z.object({
@@ -136,6 +178,10 @@ export const FolderSearchFolder = z.object({
   index: FolderIndexState,
   /** The space its index takes on disk, in bytes. */
   bytes: z.number().int().nonnegative(),
+  /** Its own folders and patterns left out of search, in the order added. */
+  leftOut: z.array(z.string()),
+  /** Generated folders found in it, left out unless switched back on. */
+  generated: z.array(GeneratedFolder),
 });
 export type FolderSearchFolder = z.infer<typeof FolderSearchFolder>;
 
@@ -219,6 +265,40 @@ export const ProjectFileMethods = {
   'projectFiles.readAgain': {
     params: z.object({ folder: FolderPath }),
     result: FolderSearchSettings,
+  },
+  /**
+   * Adds a folder or pattern a linked folder leaves out of name search and
+   * search inside files, or takes one away, in every project that links it.
+   */
+  'projectFiles.setLeftOut': {
+    params: z.object({
+      folder: FolderPath,
+      rule: LeftOutRule,
+      leftOut: z.boolean(),
+    }),
+    result: FolderSearchSettings,
+  },
+  /** Searches a generated folder after all, or leaves it out again. */
+  'projectFiles.setGeneratedSearch': {
+    params: z.object({
+      folder: FolderPath,
+      within: z.string().min(1).max(4096),
+      searched: z.boolean(),
+    }),
+    result: FolderSearchSettings,
+  },
+  /**
+   * Leaves a folder inside one of the project's linked folders out of
+   * search, or searches it again (Leave out of search in Files). Searching
+   * again is refused while a pattern of the user's still leaves it out.
+   */
+  'projectFiles.leaveOut': {
+    params: z.object({
+      projectId: ProjectId,
+      path: FolderPath,
+      leftOut: z.boolean(),
+    }),
+    result: z.object({}),
   },
   /** Adds a chip that opens a file of the project's to the end of a page. */
   'projectFiles.linkInPage': {

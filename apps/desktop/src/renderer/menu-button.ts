@@ -155,6 +155,24 @@ export function createMenu<C extends MenuChoice>({
 }
 
 /**
+ * Puts a fixed menu beside `anchor`, or at the pointer for a right-click,
+ * kept inside the window. Call it after the menu opened, so it has a size.
+ */
+export function placeMenu(
+  menu: HTMLElement,
+  anchor: Element,
+  at?: MouseEvent,
+): void {
+  const box = anchor.getBoundingClientRect();
+  const left = at ? at.clientX : box.right + 6;
+  const top = at ? at.clientY : box.top;
+  const right = innerWidth - menu.offsetWidth - 8;
+  const bottom = innerHeight - menu.offsetHeight - 8;
+  menu.style.left = `${Math.max(4, Math.min(left, right))}px`;
+  menu.style.top = `${Math.max(4, Math.min(top, bottom))}px`;
+}
+
+/**
  * A button that opens a menu (New page from a template). Down or Up on the
  * button opens it on the first or last choice; see `createMenu`.
  */

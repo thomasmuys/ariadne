@@ -12,7 +12,7 @@ import type { WorkspaceDb } from './db/index.ts';
 import { identities } from './db/identities-schema.ts';
 import { projectFolders, projects } from './db/schema.ts';
 import type { PageStore } from './pages.ts';
-import { searchInsideFor } from './project-folder-search.ts';
+import { searchChoiceFor } from './project-folder-search.ts';
 import { RpcError } from './rpc.ts';
 import type { TaskStore } from './tasks/store.ts';
 
@@ -219,7 +219,7 @@ export class ProjectStore {
               projectId: row.id,
               path,
               position,
-              searchInside: searchInsideFor(tx, path),
+              ...searchChoiceFor(tx, path),
             })),
           )
           .run();
@@ -305,7 +305,7 @@ export class ProjectStore {
           projectId: id,
           path: folder,
           position: (last?.value ?? -1) + 1,
-          searchInside: searchInsideFor(tx, folder),
+          ...searchChoiceFor(tx, folder),
         })
         .run();
       tx.update(projects)

@@ -42,6 +42,8 @@ export interface Located {
   path: string;
   /** Where it really is, with links followed. */
   real: string;
+  /** The linked folder that holds it, as the project keeps it. */
+  folder: string;
   /** The linked folder that holds it, with links followed. */
   realFolder: string;
 }
@@ -66,7 +68,8 @@ export async function locateInside(
     const realFolder = await timed(realpath(folder), folder).catch(
       notThere(folder),
     );
-    if (isInside(real, realFolder)) return { path: asked, real, realFolder };
+    if (isInside(real, realFolder))
+      return { path: asked, real, folder, realFolder };
   }
   throw new FolderError(`${asked} is not in this project's folders.`);
 }

@@ -9,7 +9,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { withoutGenerated } from './generated.ts';
+import { NO_RULES, withoutLeftOut } from './left-out.ts';
 import { filesOf } from './search.ts';
 
 /**
@@ -75,7 +75,10 @@ describe('filesOf leaves out generated folders', () => {
   });
 });
 
-describe('withoutGenerated', () => {
+const withoutGenerated = (files: readonly string[]) =>
+  withoutLeftOut(files, NO_RULES).files;
+
+describe('withoutLeftOut with no rules of the user’s', () => {
   it('applies a rule next to its marker only, ignoring case', () => {
     expect(
       withoutGenerated([

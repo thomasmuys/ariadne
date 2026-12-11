@@ -213,3 +213,192 @@ describe('Folder search settings', () => {
     ).rejects.toThrow(/No project links/);
   });
 });
+
+/** A Unity project outside Git, its generated `Library` holding `word` too. */
+function unityProject(word: string): string {
+  const folder = join(dir, 'Ember Run');
+  const files = {
+    'ProjectSettings/ProjectVersion.txt': 'm_EditorVersion: 6000.0.1f1\n',
+    'Assets/Director.cs': `class Director { // ${word}\n}\n`,
+    'Assets/Director.cs.meta': `guid: ${word}\n`,
+    'Assets/ThirdParty/Tween.cs': `class Tween { // ${word}\n}\n`,
+    'Library/Bee/cache.txt': `${word} cached\n`,
+  };
+  for (const [path, text] of Object.entries(files)) {
+    const full = join(folder, ...path.split('/'));
+    mkdirSync(join(full, '..'), { recursive: true });
+    writeFileSync(full, text);
+  }
+  return folder;
+}
+
+const names = async (projectId: string, query: string) =>
+  (
+    await call<RpcResult<'projectFiles.search'>>('projectFiles.search', {
+      projectId,
+      query,
+    })
+  ).files
+    .map((file) => file.within)
+    .sort();
+
+/** Waits until search inside files finds `query` in exactly `expected`. */
+async function hitsBecome(
+  projectId: string,
+  query: string,
+  expected: string[],
+) {
+  await vi.waitFor(
+    async () => {
+      expect((await hits(projectId, query)).sort()).toEqual(expected);
+    },
+    { timeout: 10_000, interval: 50 },
+  );
+}
+
+describe('Leaving folders out of search', () => {
+  it('leaves out a Unity project’s Library until it is switched back on', async () => {
+    const folder = unityProject('lantern');
+    const project = await call<Project>('projects.create', {
+      name: 'Ember',
+      folders: [folder],
+    });
+    const before = await ready();
+    expect(before.folders[0]?.generated).toEqual([
+      { within: 'Library', project: 'Unity', searched: false },
+    ]);
+    expect(await names(project.id, 'cache')).toEqual([]);
+    await hitsBecome(project.id, 'lantern', [
+      'Assets/Director.cs',
+      'Assets/Director.cs.meta',
+      'Assets/ThirdParty/Tween.cs',
+    ]);
+
+    const on = await call<FolderSearchSettings>(
+      'projectFiles.setGeneratedSearch',
+      { folder, within: 'Library', searched: true },
+    );
+    expect(on.folders[0]?.generated).toEqual([
+      { within: 'Library', project: 'Unity', searched: true },
+    ]);
+    expect(await names(project.id, 'cache')).toEqual(['Library/Bee/cache.txt']);
+    await hitsBecome(project.id, 'lantern', [
+      'Assets/Director.cs',
+      'Assets/Director.cs.meta',
+      'Assets/ThirdParty/Tween.cs',
+      'Library/Bee/cache.txt',
+    ]);
+  });
+
+  it('leaves out a folder from Files and a pattern from Settings, in both searches', async () => {
+    const folder = unityProject('lantern');
+    const project = await call<Project>('projects.create', {
+      name: 'Ember',
+      folders: [folder],
+    });
+    await ready();
+    const thirdParty = join(folder, 'Assets', 'ThirdParty');
+    await call('projectFiles.leaveOut', {
+      projectId: project.id,
+      path: thirdParty,
+      leftOut: true,
+    });
+    const patterned = await call<FolderSearchSettings>(
+      'projectFiles.setLeftOut',
+      { folder, rule: '*.meta', leftOut: true },
+    );
+    expect(patterned.folders[0]?.leftOut).toEqual([
+      '/Assets/ThirdParty/',
+      '*.meta',
+    ]);
+    expect(await names(project.id, 'tween')).toEqual([]);
+    expect(await names(project.id, 'director')).toEqual(['Assets/Director.cs']);
+    await hitsBecome(project.id, 'lantern', ['Assets/Director.cs']);
+
+    // Files marks the folder, and the generated one beside it.
+    const listing = await call<RpcResult<'projectFiles.list'>>(
+      'projectFiles.list',
+      { projectId: project.id, path: join(folder, 'Assets') },
+    );
+    expect(
+      listing.entries.find((entry) => entry.name === 'ThirdParty')?.leftOut,
+    ).toBe(true);
+    const top = await call<RpcResult<'projectFiles.list'>>(
+      'projectFiles.list',
+      { projectId: project.id, path: folder },
+    );
+    expect(
+      top.entries.filter((entry) => entry.leftOut).map((entry) => entry.name),
+    ).toEqual(['Library']);
+
+    // Search it again from Files.
+    await call('projectFiles.leaveOut', {
+      projectId: project.id,
+      path: thirdParty,
+      leftOut: false,
+    });
+    expect(await names(project.id, 'tween')).toEqual([
+      'Assets/ThirdParty/Tween.cs',
+    ]);
+    await hitsBecome(project.id, 'lantern', [
+      'Assets/Director.cs',
+      'Assets/ThirdParty/Tween.cs',
+    ]);
+  });
+
+  it('refuses to search a folder again while a pattern still leaves it out', async () => {
+    const folder = unityProject('lantern');
+    const project = await call<Project>('projects.create', {
+      name: 'Ember',
+      folders: [folder],
+    });
+    await call('projectFiles.setLeftOut', {
+      folder,
+      rule: 'Third*/',
+      leftOut: true,
+    });
+    await expect(
+      call('projectFiles.leaveOut', {
+        projectId: project.id,
+        path: join(folder, 'Assets', 'ThirdParty'),
+        leftOut: false,
+      }),
+    ).rejects.toThrow('“Third*/” in Settings › Data › Folder search');
+    await expect(
+      call('projectFiles.leaveOut', {
+        projectId: project.id,
+        path: folder,
+        leftOut: true,
+      }),
+    ).rejects.toThrow('Switch a linked folder off');
+    expect((await settings()).folders[0]?.leftOut).toEqual(['Third*/']);
+  });
+
+  it('keeps one set of rules for a folder, in every project that links it', async () => {
+    const folder = unityProject('lantern');
+    await call<Project>('projects.create', {
+      name: 'Ember',
+      folders: [folder],
+    });
+    await call('projectFiles.setLeftOut', {
+      folder,
+      rule: '*.meta',
+      leftOut: true,
+    });
+    const other = await call<Project>('projects.create', {
+      name: 'Tools',
+      folders: [folder],
+    });
+    expect(await names(other.id, 'director')).toEqual(['Assets/Director.cs']);
+    const removed = await call<FolderSearchSettings>(
+      'projectFiles.setLeftOut',
+      { folder, rule: '*.meta', leftOut: false },
+    );
+    expect(removed.folders).toHaveLength(1);
+    expect(removed.folders[0]?.leftOut).toEqual([]);
+    expect(await names(other.id, 'director')).toEqual([
+      'Assets/Director.cs',
+      'Assets/Director.cs.meta',
+    ]);
+  });
+});
