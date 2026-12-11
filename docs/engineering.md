@@ -2,7 +2,7 @@
 
 How Ariadne's code is shaped, and how we keep it that way. The aim is a codebase where a change lands in one place, a bug has one obvious home, and a newcomer (person or agent) finds both quickly.
 
-`pnpm check` enforces everything it can (see [Checks](#checks)). The rest is judgement: the independent review holds every pull request to this guide, and the daily quality review and retrospective look at code health as a whole.
+`pnpm check` enforces everything it can (see [Checks](#checks)). The rest is judgement: the independent review holds every pull request to this guide, and the daily retrospective and the weekly code health review look at code health as a whole.
 
 ## Architecture
 
@@ -153,4 +153,4 @@ The author fixes what is right, says why for what is left, and records both in t
 
 - **Mechanical before judgement.** When review finds the same kind of problem twice, prefer a check over a rule: an ESLint rule, a dependency-cruiser rule or a test. Only what no tool can judge goes into this guide.
 - **Refactors are backlog work.** A cleanup too big for the PR at hand becomes an issue labelled `feature` and `tech debt`, with a size and an `Areas:` line, ranked by how much it unblocks. Splitting a file that many threads touch goes near the top, since shared large files hold the factory back.
-- **Watch the numbers.** The retrospective tracks the suppression count, the files over budget and the largest files from day to day; they should only go down.
+- **Watch the numbers.** The retrospective tracks the suppression count, the files over budget and the largest files from day to day; they should only go down. The weekly [code health review](code-health-review.md) measures more (casts, long functions, flat folders, unused exports, copied code, test time, bundle sizes) with `node scripts/code-health.mjs`, keeps each week's numbers in `docs/code-health/`, and files the fixes for what moved the wrong way.
