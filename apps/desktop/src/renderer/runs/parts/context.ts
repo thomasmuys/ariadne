@@ -20,6 +20,8 @@ export interface RunsContext {
   /** Saved prompts, which the run and schedule forms offer. */
   readonly prompts: SavedPrompts;
   readonly projects: () => readonly Project[];
+  /** Archived projects: All projects leaves their runs out. */
+  readonly archivedProjects: () => readonly Project[];
   /** The project the sidebar shows, or undefined for all of them. */
   readonly selectedProject: () => string | undefined;
   /** Shows a notice, maybe with a button such as Undo. */

@@ -74,10 +74,17 @@ export function stateText(state: Uint8Array): string {
  * word or the start of one. Returns undefined when there is no word.
  */
 export function matchQuery(input: string): string | undefined {
-  const words = input.match(/[\p{L}\p{N}_]+/gu);
-  if (!words) return undefined;
-  // Quoting each word keeps FTS5 operators and syntax out of user input.
-  return words.map((word) => `"${word}"*`).join(' ');
+  const words = matchWords(input);
+  return words.length > 0 ? words.join(' ') : undefined;
+}
+
+/**
+ * Each word the user typed as an FTS5 query of its own, matching it as a
+ * word or the start of one. Quoting each word keeps FTS5 operators and
+ * syntax out of user input.
+ */
+export function matchWords(input: string): string[] {
+  return (input.match(/[\p{L}\p{N}_]+/gu) ?? []).map((word) => `"${word}"*`);
 }
 
 interface HitRow {

@@ -156,6 +156,7 @@ These work in a page and in a task's description. See [Find and replace](/use/pa
 | Keys        | What it does                                                                                        |
 | ----------- | --------------------------------------------------------------------------------------------------- |
 | Ctrl+Enter  | Start a run, send a reply, post a comment, or start an improvement                                  |
+| Ctrl+F      | In Agent runs: [find runs](/use/agent-runs#find-runs)                                               |
 | Enter       | Send to the assistant                                                                               |
 | Shift+Enter | New line in the assistant                                                                           |
 | Ctrl+U      | [Attach files](/use/assistant#attach-files-pictures-and-pages) to a question                        |

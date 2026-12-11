@@ -156,6 +156,7 @@ button.palette-suggestion:hover {
 #palette-results li[data-kind='site'],
 #palette-results li[data-kind='mail'],
 #palette-results li[data-kind='chat'],
+#palette-results li[data-kind='run'],
 #palette-results li[data-kind='file'] {
   position: relative;
   padding-right: 72px;

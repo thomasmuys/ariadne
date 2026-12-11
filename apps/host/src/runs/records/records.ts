@@ -3,6 +3,7 @@ import {
   MAX_ATTENTION_RUNS,
   MAX_RUN_EVENTS_PAGE,
   type AgentRun,
+  type ConnectionId,
   type RunEvent,
   type RunFile,
   type RunPermissionRequest,
@@ -35,6 +36,18 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
 export type NewEvent = DistributiveOmit<RunEvent, 'id' | 'runId' | 'at'>;
 /** A file a run changed, before it is stored. */
 export type NewFile = Omit<RunFile, 'at'>;
+
+/**
+ * The connection a stored run works on: the one the user added, or the
+ * harness's own (also for rows from before connections).
+ */
+export function runConnection(
+  row: Pick<RunRow, 'connection' | 'harness'>,
+): ConnectionId {
+  return row.connection !== null && isAddedConnection(row.connection)
+    ? row.connection
+    : row.harness;
+}
 
 /** Something about runs changed, for the server to tell clients. */
 export type RunChange =
@@ -342,10 +355,7 @@ export class RunRecords {
       folder: row.folder,
       title: row.title,
       harness: row.harness,
-      connection:
-        row.connection !== null && isAddedConnection(row.connection)
-          ? row.connection
-          : row.harness,
+      connection: runConnection(row),
       identity:
         row.identityId === null
           ? null

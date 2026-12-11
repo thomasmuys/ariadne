@@ -15,7 +15,7 @@ Use ↑ and ↓ to move and Enter to open or run. Start typing to search instead
 
 ## Search
 
-Type words to find pages by their title and text, chat conversations by their title and what was said in them (marked **Chat**, opening in the [Assistant](/use/assistant)), and up to five tasks by their title, description or comments, open ones first and title matches before the rest; matches are highlighted. Each word you type finds words that start with it, accents or not: `plan` finds **Planning** and `cafe` finds **Café**, but `lan` finds neither. Messages in your inbox show too, marked **Mail**, found by subject, sender and the text Ariadne has read of them, and open in [Mail](/use/mail#read). Sites from the browser's bookmarks and history show too, marked **Bookmark** or **Visited**, and open in a [browser](/use/browser#bookmarks-and-history) tab. Type a task key such as `T-12` to jump straight to it. Use ↑ and ↓ to move and Enter to open. Pages and tasks of [archived projects](/start/projects#archive-a-finished-project) don't show; restore the project to find them here again.
+Type words to find pages by their title and text, chat conversations by their title and what was said in them (marked **Chat**, opening in the [Assistant](/use/assistant)), and up to five tasks by their title, description or comments, open ones first and title matches before the rest; matches are highlighted. Each word you type finds words that start with it, accents or not: `plan` finds **Planning** and `cafe` finds **Café**, but `lan` finds neither. [Agent runs](/use/agent-runs#find-runs) show too, marked **Run**, found by their prompts, your replies and what the agent wrote, and open in Agent runs. Messages in your inbox show too, marked **Mail**, found by subject, sender and the text Ariadne has read of them, and open in [Mail](/use/mail#read). Sites from the browser's bookmarks and history show too, marked **Bookmark** or **Visited**, and open in a [browser](/use/browser#bookmarks-and-history) tab. Type a task key such as `T-12` to jump straight to it. Use ↑ and ↓ to move and Enter to open. Pages and tasks of [archived projects](/start/projects#archive-a-finished-project) don't show; restore the project to find them here again.
 
 When a project is chosen in the sidebar and it has linked folders, lines inside their files show too, after pages and tasks and marked **In files**: the file's name and line number (`Director.cs:42`), then the line with your words highlighted. Type at least three letters; parts of words count, so `wave` finds `SpawnWave`. You see one line from each of up to five files, and Enter opens the file in its app. For more lines, search from the project's [Files](/start/projects#files) instead. Nothing shows from files when **All projects** is chosen.
 
@@ -25,14 +25,14 @@ Search also works **by meaning**: a page about "the director sends bigger waves 
 
 Every search lists a mix of everything. To keep to one kind, one project or a span of days, pick a chip under the box or type a filter in it:
 
-| Type                                                  | To find only                                                                          |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `page:`, `task:`, `mail:`, `chat:`, `file:` or `web:` | Pages, tasks, messages, conversations, lines in files, or bookmarks and visited sites |
-| `#` and a project's name, such as `#Cave Game`        | That project's pages and tasks, and lines in its files                                |
-| `after:` and a day, such as `after:monday`            | What last changed (or arrived, or was visited) on that day or later                   |
-| `before:` and a day, such as `before:1 dec`           | What last changed before that day                                                     |
+| Type                                                          | To find only                                                                                      |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `page:`, `task:`, `mail:`, `chat:`, `run:`, `file:` or `web:` | Pages, tasks, messages, conversations, agent runs, lines in files, or bookmarks and visited sites |
+| `#` and a project's name, such as `#Cave Game`                | That project's pages, tasks and runs, and lines in its files                                      |
+| `after:` and a day, such as `after:monday`                    | What last changed (or arrived, was visited or started) on that day or later                       |
+| `before:` and a day, such as `before:1 dec`                   | What last changed before that day                                                                 |
 
-![Search narrowed to the Cave Game project with a #Cave Game chip under the box, the kinds offered beside it, and the project's task and page listed](/shots/search-filters.png)
+![Search narrowed to the Cave Game project with a #Cave Game chip under the box, the kinds offered beside it, and the project's runs listed](/shots/search-filters.png)
 
 A filter turns into a chip under the box as soon as it is complete, so `page: plan` leaves `plan` in the box and shows a **Pages** chip. While you type `#`, matching projects show under the box; press **Tab** to take the first. After `after:` or `before:`, **Today**, **Yesterday**, **This week**, **Last week**, **This month** and **Last month** show the same way. Days take the words a new task takes for its due date, looking back instead of ahead: `today`, `yesterday`, a weekday (the last one, today included), `last week`, `this month`, `3 days ago`, `2w`, `14 dec` (the last 14 December) or `2026-12-14`. A chip says the day it starts from, such as **From 7 Dec**.
 

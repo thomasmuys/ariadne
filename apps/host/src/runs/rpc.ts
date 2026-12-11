@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { HostContext, HostFeature } from '../host-feature.ts';
 import type { RpcHandlers } from '../rpc.ts';
 import { findProgram } from '../git.ts';
+import { RunSearch } from './records/search.ts';
 import { AgentRuns } from './runs.ts';
 
 type RunMethod = Extract<RpcMethodName, `runs.${string}`>;
@@ -64,10 +65,12 @@ export function runFeature({
       (connection) => connection.watchingRuns.has(change.runId),
     );
   });
+  const search = new RunSearch(db);
   return {
     agentRuns,
     handlers: {
       ...runHandlers(agentRuns),
+      'runs.search': (params) => search.search(params),
       'runs.watch': ({ ids }, connection) => {
         connection.watchingRuns = new Set(ids);
         return { watching: connection.watchingRuns.size };
@@ -75,11 +78,15 @@ export function runFeature({
     },
     // Working runs become interrupted; a reply resumes them later.
     close: () => agentRuns.close(),
+    agentTools: { runSearch: search },
   };
 }
 
-/** `runs.watch` keeps state on the connection, so `runFeature` answers it. */
-type RunStoreMethod = Exclude<RunMethod, 'runs.watch'>;
+/**
+ * `runs.watch` keeps state on the connection and `runs.search` reads the
+ * index, so `runFeature` answers them.
+ */
+type RunStoreMethod = Exclude<RunMethod, 'runs.watch' | 'runs.search'>;
 
 /** The `runs.*` RPC methods: thin adapters over agent runs. */
 function runHandlers<C>(

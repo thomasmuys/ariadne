@@ -35,6 +35,25 @@ A run opens at its latest messages, however long it is. Scroll up to read what c
 
 You can also start a run from a task (**Start run…** under **Agent runs** in the open task, with the task as the prompt), from a project's home, or from a line found inside a file (**Ask an agent…** next to the line under [Files](/start/projects#files), with the file and line as the prompt). Agents can search inside a project's files themselves too, with the same search as **Files**.
 
+## Find runs
+
+The list beside a run shows the runs of the project chosen in the sidebar, or of every project in use under **All projects** (runs of [archived projects](/start/projects#archive-a-finished-project) show when you choose that project). Runs that wait for your review and queued runs come first, then the rest, newest first.
+
+To find one among many, type in **Find runs** above the list (or press **Ctrl+F**, **Cmd+F** on a Mac, anywhere in Agent runs). It finds runs by the words in your prompts and replies and in what the agent wrote, so `gravity` finds the run where the agent explained the gravity bug. Each word finds words that start with it, as in [search](/use/search).
+
+**Filter** narrows the list further:
+
+- **Project**: one project, or runs with no project. It shows only under **All projects**.
+- **Agent**: Claude Code, Codex, Gemini CLI, Antigravity CLI, Copilot CLI, or a connection you added.
+- **State**: **Working**, **Needs your answer**, **To review**, **Queued**, **Done** (finished, or stopped by you) or **Failed** (stopped on an error, or interrupted when Ariadne closed).
+- **When**: runs started today, in the past 7 days or in the past 30 days.
+
+Each filter in use shows as a chip beside **Filter**, and the line under them says how many runs show. Click a chip to take its filter off, or **Clear** to take them all off. The words and filters stay when you leave the view and when you open Ariadne again. When nothing matches, **Clear filters** brings every run back.
+
+You can also find a run from anywhere with **Ctrl+K**: its prompt and the agent's messages are searched with everything else, and `run:` keeps to runs (see [Narrow a search](/use/search#narrow-a-search)). **Find agent runs** in Ctrl+K opens the list with the keyboard in **Find runs**. Agents can look up past runs the same way, with the `find_runs` tool.
+
+![Agent runs with Codex and Failed filters as chips above the list](/shots/runs-find.png)
+
 ## Run in the cloud
 
 A Claude Code or Codex run can work in the cloud instead of on this computer, so it keeps going when you close the laptop. A Claude Code run works in a cloud session on claude.ai, on your Claude subscription (Pro, Max, Ultra or Team). A Codex run works in a Codex Cloud thread, on your ChatGPT plan: Codex must be signed in with ChatGPT (`codex login`), never with an API key.

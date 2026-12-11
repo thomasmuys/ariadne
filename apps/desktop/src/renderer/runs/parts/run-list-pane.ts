@@ -11,6 +11,10 @@ import {
   markPosition,
 } from '../../virtual-list/virtual-list.ts';
 import { latestAnswer } from '../../latest-answer.ts';
+import {
+  createRunListFiltering,
+  type RunListFiltering,
+} from './run-list-filtering.ts';
 
 export interface RunListPane {
   readonly element: HTMLElement;
@@ -19,6 +23,8 @@ export interface RunListPane {
   load(): Promise<void>;
   /** Drops the answer of a fetch on its way. */
   cancel(): void;
+  /** Its filters and Find runs box. */
+  readonly filtering: RunListFiltering;
 }
 
 interface RunListPaneOptions {
@@ -41,7 +47,13 @@ export function createRunListPane({
   loaded,
 }: RunListPaneOptions): RunListPane {
   const listElement = el('div', { className: 'runs-groups' });
-  const element = el('nav', { className: 'runs-side' }, listElement);
+  const filtering = createRunListFiltering(context, render);
+  const element = el(
+    'nav',
+    { className: 'runs-side' },
+    filtering.element,
+    listElement,
+  );
   element.setAttribute('aria-label', 'Runs');
   /** Every list fetch asks anew; leaving the view drops it. */
   const lists = latestAnswer();
@@ -52,27 +64,11 @@ export function createRunListPane({
   let loadedFor: string | null | undefined;
   const guard = holdWhilePressed(area, render);
   const restList = createRestList(context, select);
-  const sentence = (where: string) =>
-    `No runs ${where}yet. Start a coding agent, such as Claude Code, Codex or Gemini CLI, on a task or a prompt, and its runs show here.`;
-  const empty = createEmptyState({
-    text: sentence(''),
-    action: { label: 'New run', run: startNew },
-    compact: true,
-  });
-
+  const empty = createNoRuns(startNew);
   /** The empty state once the shown list is known; left in place if there. */
   function renderEmpty(projectId: string | undefined): void {
-    if ((projectId ?? null) !== loadedFor) {
-      listElement.replaceChildren();
-      return;
-    }
-    empty.say(sentence(projectId === undefined ? '' : 'in this project '));
-    // Replacing it would take focus off New run under a keyboard user.
-    if (
-      listElement.firstChild !== empty.element ||
-      listElement.childNodes.length > 1
-    )
-      listElement.replaceChildren(empty.element);
+    if ((projectId ?? null) !== loadedFor) listElement.replaceChildren();
+    else showOnly(listElement, empty(projectId));
   }
 
   function render(): void {
@@ -80,7 +76,9 @@ export function createRunListPane({
     const focused = (document.activeElement as HTMLElement | null)?.dataset[
       'runId'
     ];
-    const shown = context.list.shown(context.selectedProject());
+    const runs = filtering.filtered();
+    filtering.describe(runs);
+    const { shown } = runs;
     const all = context.selectedProject() === undefined;
     const review = shown.filter(toReview);
     // The queue in the order it runs: oldest first.
@@ -88,6 +86,11 @@ export function createRunListPane({
     const others = shown.filter(
       (run) => run.status !== 'queued' && !toReview(run),
     );
+    const stand = filtering.emptyState(runs);
+    if (stand) {
+      showOnly(listElement, stand);
+      return;
+    }
     if (shown.length === 0) {
       renderEmpty(context.selectedProject());
       return;
@@ -153,11 +156,40 @@ export function createRunListPane({
       loadedFor = projectId ?? null;
       render();
       loaded();
+      await filtering.loaded();
     },
     cancel() {
       lists.drop();
+      filtering.cancel();
     },
+    filtering,
   };
+}
+
+/** What a list of no runs at all says, for the project shown or all. */
+function createNoRuns(
+  startNew: () => void,
+): (projectId: string | undefined) => HTMLElement {
+  const sentence = (where: string) =>
+    `No runs ${where}yet. Start a coding agent, such as Claude Code, Codex or Gemini CLI, on a task or a prompt, and its runs show here.`;
+  const empty = createEmptyState({
+    text: sentence(''),
+    action: { label: 'New run', run: startNew },
+    compact: true,
+  });
+  return (projectId) => {
+    empty.say(sentence(projectId === undefined ? '' : 'in this project '));
+    return empty.element;
+  };
+}
+
+/**
+ * Shows `stand` alone in `list`. One already there stays in place, so its
+ * button keeps the keyboard.
+ */
+function showOnly(list: HTMLElement, stand: HTMLElement): void {
+  if (list.firstChild !== stand || list.childNodes.length > 1)
+    list.replaceChildren(stand);
 }
 
 /** A run's row: its title, badge, when, agent and maybe its project. */
