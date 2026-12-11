@@ -8,10 +8,10 @@ import {
   SESSION_SAVE_DELAY_MS,
   sessionOf,
   TabSession,
-  type OnStart,
   type Session,
   type SessionStore,
 } from './tab-session.ts';
+import type { OnStart } from './on-start.ts';
 import { BOUNDS, setUp } from './test-fixtures/window-tabs-setup.ts';
 
 beforeEach(() => {
@@ -51,15 +51,15 @@ function memoryStore(
   onStart: OnStart = 'continue',
   known: (profile: string) => boolean = () => true,
 ) {
-  const saves = vi.fn((session: Session) => {
-    store.saved = JSON.parse(JSON.stringify(session)) as unknown;
+  const saves = vi.fn((text: string) => {
+    store.saved = JSON.parse(text) as unknown;
   });
   const store: SessionStore & { saved: unknown; saves: typeof saves } = {
     saved,
     saves,
     onStart: () => onStart,
     load: () => store.saved,
-    save: (session) => saves(session),
+    save: (text) => saves(text),
     known,
   };
   return store;

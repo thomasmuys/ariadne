@@ -8,7 +8,7 @@ import type {
 import type { AdBlockAction, AdBlockState } from './ad-block.ts';
 import type { DownloadAction, DownloadsState } from './downloads.ts';
 import type { LinkTarget } from './link-target.ts';
-import type { OnStart } from './tab-session.ts';
+import type { OnStart } from './on-start.ts';
 import type { BrowserProfiles, ProfileAction } from './profiles.ts';
 import type {
   SitePermissionAction,

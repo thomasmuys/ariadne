@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { OnStart } from '../../browser-tabs/tab-session.ts';
+import type { OnStart } from '../../browser-tabs/on-start.ts';
 import type { Picker } from '../picker/picker.ts';
 import { mountOnStartSetting } from './on-start-setting.ts';
 

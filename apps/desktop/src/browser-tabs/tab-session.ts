@@ -1,5 +1,4 @@
 import type { BrowserState, BrowserTab } from './browser-state.ts';
-import { ChoiceFile } from './choice-file.ts';
 import {
   closedHistory,
   MAX_CLOSED_ENTRIES,
@@ -8,26 +7,8 @@ import {
   type TabHistory,
 } from './closed-tabs.ts';
 import { isProfileId } from './profiles.ts';
+import type { OnStart } from './on-start.ts';
 import { MAX_TABS } from './tab-list.ts';
-
-/**
- * What the browser shows when Ariadne starts (Settings › Browser): the tabs
- * it had, or a new tab after the pinned ones.
- */
-export type OnStart = 'continue' | 'new-tab';
-
-/** Continue where you left off, unless the user chose otherwise. */
-export const DEFAULT_ON_START: OnStart = 'continue';
-
-export const isOnStart = (value: unknown): value is OnStart =>
-  value === 'continue' || value === 'new-tab';
-
-/** The choice of what the browser shows at start, kept in a file. */
-export class OnStartStore extends ChoiceFile<OnStart> {
-  constructor(file: string) {
-    super({ file, key: 'onStart', is: isOnStart, fallback: DEFAULT_ON_START });
-  }
-}
 
 /**
  * Most page state (scroll, form values) kept per tab for the next start, so
@@ -40,7 +21,7 @@ export const MAX_SESSION_FILE_CHARS = 32 * 1024 * 1024;
  * How long changes gather before the tabs are saved: a page sends several
  * as it loads. A crash loses at most this much.
  */
-export const SESSION_SAVE_DELAY_MS = 1000;
+export const SESSION_SAVE_DELAY_MS = 3000;
 /** Longest tab title kept, as for closed tabs. */
 const MAX_TITLE_LENGTH = 500;
 
@@ -69,7 +50,8 @@ export interface Restored extends Session {
 /** Where a window's tabs are kept between starts. */
 export interface SessionStore {
   load(): unknown;
-  save(session: Session): void;
+  /** Writes `text`, a `Session` as JSON. */
+  save(text: string): void;
   /** Whether a profile still exists; a deleted one's tabs don't come back. */
   known(profile: string): boolean;
   /** What Settings › Browser says to show at start. */
@@ -251,7 +233,7 @@ export class TabSession {
     if (text === this.#kept) return;
     this.#kept = text;
     try {
-      this.#store.save(session);
+      this.#store.save(text);
     } catch (error) {
       console.warn('Could not save the browser tabs', error);
     }

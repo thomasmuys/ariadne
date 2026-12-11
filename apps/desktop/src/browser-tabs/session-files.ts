@@ -1,22 +1,20 @@
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { app } from 'electron';
 import type { AppWindows } from '../app-windows.ts';
-import { readJsonFile, writeJsonFile } from '../json-file.ts';
+import { readJsonFile, writeTextFile } from '../json-file.ts';
 import {
   GET_ON_START_CHANNEL,
   ON_START_CHANNEL,
   SET_ON_START_CHANNEL,
 } from './channels.ts';
+import { MAX_ENTRY_URL_LENGTH } from './closed-tabs.ts';
+import { isOnStart, OnStartStore } from './on-start.ts';
 import { MAX_TABS } from './tab-list.ts';
-import {
-  isOnStart,
-  MAX_SESSION_FILE_CHARS,
-  OnStartStore,
-  type SessionStore,
-} from './tab-session.ts';
+import { MAX_SESSION_FILE_CHARS, type SessionStore } from './tab-session.ts';
 
 /** Longest pinned tabs' file of older builds read: `MAX_TABS` long addresses fit. */
-const MAX_PINNED_FILE_CHARS = MAX_TABS * (8 * 1024 + 100);
+const MAX_PINNED_FILE_CHARS = MAX_TABS * (MAX_ENTRY_URL_LENGTH + 100);
 
 /**
  * The browser's tabs, kept in a file for the next start, and Settings ›
@@ -35,25 +33,31 @@ export function setUpTabSession(
   windows.handle(GET_ON_START_CHANNEL, () => choice().get());
   windows.handle(SET_ON_START_CHANNEL, (_event, value) => {
     if (!isOnStart(value)) throw new Error('Not a choice for the start');
+    let saved = true;
     try {
       choice().set(value);
     } catch (error) {
-      // The choice holds until the app quits; only remembering it failed.
       console.warn('Could not save what the browser shows at start', error);
+      saved = false;
     }
     windows.send(ON_START_CHANNEL, value);
+    // It only counts at the next start, so a choice not kept does nothing.
+    if (!saved)
+      throw new Error('Could not save this choice for the next start.');
   });
   return () => {
     const file = join(folder(), 'browser-tabs.json');
     return {
-      // Older builds kept only the pinned tabs, in a file of their own.
+      // Older builds kept only the pinned tabs, in a file of their own,
+      // read until this build saved its first tabs.
       load: () =>
-        readJsonFile(file, MAX_SESSION_FILE_CHARS) ??
-        readJsonFile(
-          join(folder(), 'browser-pinned-tabs.json'),
-          MAX_PINNED_FILE_CHARS,
-        ),
-      save: (session) => writeJsonFile(file, session),
+        existsSync(file)
+          ? readJsonFile(file, MAX_SESSION_FILE_CHARS)
+          : readJsonFile(
+              join(folder(), 'browser-pinned-tabs.json'),
+              MAX_PINNED_FILE_CHARS,
+            ),
+      save: (text) => writeTextFile(file, text),
       known(profile) {
         try {
           check(profile);
