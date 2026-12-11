@@ -23,7 +23,8 @@ import { ImproveMethods } from './improve.ts';
 import { LinkMethods } from './links.ts';
 import { MemoryMethods } from './memory.ts';
 import { NoParams } from './no-params.ts';
-import { PageId, PageMethods } from './pages.ts';
+import { listChange } from './list-changes.ts';
+import { Page, PageId, PageMethods } from './pages.ts';
 import { SampleEvents, SampleMethods } from './sample.ts';
 import { SearchMethods } from './search.ts';
 import { ProjectEvents, ProjectMethods } from './projects.ts';
@@ -63,6 +64,7 @@ export * from './sign-in.ts';
 export * from './file-types.ts';
 export * from './improve.ts';
 export * from './links.ts';
+export * from './list-changes.ts';
 export * from './mail.ts';
 export * from './mail-attachments.ts';
 export * from './memory.ts';
@@ -230,7 +232,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   z.object({
     type: z.literal('event'),
     event: z.literal('pages.changed'),
-    data: z.object({}),
+    data: listChange(Page, PageId),
   }),
   /**
    * Links to these pages were added or removed, so their backlinks changed.

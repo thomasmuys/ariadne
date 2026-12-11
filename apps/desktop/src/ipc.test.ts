@@ -86,7 +86,7 @@ describe('createBridge', () => {
     const event: HostEvent = {
       type: 'event',
       event: 'pages.changed',
-      data: {},
+      data: { version: 1, trash: false },
     };
     fromMain('ariadne:host-event', event);
     expect(heard).toHaveLength(12);

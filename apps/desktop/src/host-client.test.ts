@@ -198,7 +198,18 @@ describe('HostClient', { timeout: 20_000 }, () => {
       // An answer to our own call arrives after the earlier events.
       await client.call('health');
       expect(events).toEqual([
-        { type: 'event', event: 'pages.changed', data: {} },
+        {
+          type: 'event',
+          event: 'pages.changed',
+          data: {
+            version: 1,
+            rows: {
+              changed: [expect.objectContaining({ id: page.id })],
+              removed: [],
+            },
+            trash: false,
+          },
+        },
         {
           type: 'event',
           event: 'page.updated',

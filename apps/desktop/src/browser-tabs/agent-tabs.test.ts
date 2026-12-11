@@ -260,7 +260,11 @@ describe('serveAgents', () => {
     const fake = fakeHost();
     serveAgents(fake.host, windows(first));
 
-    fake.event({ type: 'event', event: 'tasks.changed', data: {} });
+    fake.event({
+      type: 'event',
+      event: 'tasks.changed',
+      data: { version: 1, trash: false },
+    });
     fake.event({
       type: 'event',
       event: 'browser.request',

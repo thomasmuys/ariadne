@@ -1,4 +1,5 @@
 import { hostSubprotocols, HostEvent, RpcResponse } from '@ariadne/contracts';
+import { expect } from 'vitest';
 import { WebSocket } from 'ws';
 
 /** A client that keeps answers and events apart. */
@@ -36,3 +37,25 @@ export async function connectClient(url: string, token: string) {
 /** The result of an answer, or undefined for an error. */
 export const result = <T>(response: RpcResponse): T =>
   ('result' in response ? response.result : undefined) as T;
+
+/**
+ * A `pages.changed` or `tasks.changed` event, for `toEqual`: its version,
+ * the rows it names (matched on the fields given) and the ids it removes.
+ */
+export const listChanged = (
+  event: 'pages.changed' | 'tasks.changed',
+  version: number,
+  changed: object[],
+  { removed = [], trash = false }: { removed?: string[]; trash?: boolean } = {},
+) => ({
+  type: 'event',
+  event,
+  data: {
+    version,
+    rows: {
+      changed: changed.map((row): unknown => expect.objectContaining(row)),
+      removed,
+    },
+    trash,
+  },
+});

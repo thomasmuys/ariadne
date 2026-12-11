@@ -6,6 +6,7 @@ import {
   MAX_PROJECT_FIELDS,
 } from './custom-fields.ts';
 import { LabelColor } from './colors.ts';
+import { listChange } from './list-changes.ts';
 import { NoParams } from './no-params.ts';
 import { ProjectId } from './projects.ts';
 import { PageRef, YjsState, YjsUpdate } from './pages.ts';
@@ -339,7 +340,7 @@ export const TaskEvents = [
   z.object({
     type: z.literal('event'),
     event: z.literal('tasks.changed'),
-    data: z.object({}),
+    data: listChange(Task, TaskId),
   }),
   /** A reminder is due: the desktop app takes it with `tasks.takeReminders`. */
   z.object({

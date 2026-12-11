@@ -59,7 +59,9 @@ export class PageWatch<Window> {
 
   /**
    * The event other windows should get after `method` succeeded for one
-   * window with `result`, if any.
+   * window with `result`, if any. The host tells every client, the one that
+   * made it too, of changes to the page tree and the tasks (`pages.changed`,
+   * `tasks.changed`), so those need none here.
    */
   static fromWindow(
     method: string,
@@ -77,39 +79,10 @@ export class PageWatch<Window> {
         const { id, update } = params as { id: string; update: string };
         return { type: 'event', event: 'page.updated', data: { id, update } };
       }
-      case 'pages.create':
-      case 'pages.setTemplate':
-      case 'pages.setIcon':
-      case 'pages.rename':
-      case 'pages.move':
-      case 'pages.delete':
-      case 'pages.untrash':
-      case 'pages.deleteForever':
-      case 'pages.emptyTrash':
-        return { type: 'event', event: 'pages.changed', data: {} };
       case 'tasks.update': {
         const { id, update } = params as { id: string; update: string };
         return { type: 'event', event: 'task.updated', data: { id, update } };
       }
-      case 'tasks.create':
-      case 'tasks.rename':
-      case 'tasks.move':
-      case 'tasks.delete':
-      case 'tasks.setFields':
-      case 'tasks.setBlock':
-      case 'tasks.changeMany':
-      case 'tasks.undoMany':
-      case 'tasks.deleteMany':
-      case 'tasks.untrash':
-      case 'tasks.deleteForever':
-      case 'tasks.emptyTrash':
-      case 'taskLabels.create':
-      case 'taskLabels.update':
-      case 'taskLabels.delete':
-      case 'customFields.create':
-      case 'customFields.update':
-      case 'customFields.delete':
-        return { type: 'event', event: 'tasks.changed', data: {} };
       case 'savedViews.create':
       case 'savedViews.update':
       case 'savedViews.delete':
@@ -147,25 +120,6 @@ export class PageWatch<Window> {
       default:
         return undefined;
     }
-  }
-
-  /**
-   * Every event other windows should get after `method` succeeded for one
-   * window. Deleting a project also takes its pages and tasks out of it.
-   */
-  static eventsFromWindow(
-    method: string,
-    params: unknown,
-    result?: unknown,
-  ): HostEvent[] {
-    const event = PageWatch.fromWindow(method, params, result);
-    if (!event) return [];
-    if (method !== 'projects.delete') return [event];
-    return [
-      { type: 'event', event: 'pages.changed', data: {} },
-      { type: 'event', event: 'tasks.changed', data: {} },
-      event,
-    ];
   }
 }
 

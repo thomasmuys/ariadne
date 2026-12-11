@@ -1,4 +1,4 @@
-import type { Task } from '@ariadne/contracts';
+import type { ListChange, Task } from '@ariadne/contracts';
 import {
   applyAiUpdate,
   createPageEditor,
@@ -22,6 +22,7 @@ import { $, commandKey, isMac, type Shell } from './shell.ts';
 import type { MountedEditor } from './task-descriptions.ts';
 import { createTaskMenu, type TaskChoice } from './task-menu.ts';
 import { createTasksBlocks } from './tasks-block/tasks-blocks.ts';
+import { followList, withRows } from './list-changes.ts';
 import { createPicker } from './picker/picker.ts';
 
 export interface TaskChipsOptions {
@@ -53,6 +54,8 @@ export interface TaskChips {
   loadTasks(): Promise<void>;
   /** Takes a newer list of tasks (from the task view) over any on its way. */
   takeTasks(list: readonly Task[]): void;
+  /** Takes a `tasks.changed` event: what another change did to the tasks. */
+  tasksChanged(change: ListChange<Task>): void;
   /**
    * Shows a task's description in an editor with task chips, which redraw
    * with the tasks until it is destroyed. `options` are the rest of what a
@@ -135,6 +138,16 @@ export function createTaskChips(
     setTasks(list);
     blocks.reloadLabels();
   }
+
+  /**
+   * Applies the tasks other changes touched (`tasks.changed`), a burst at a
+   * time. A load on its way already holds the changes heard before it.
+   */
+  const tasksChanged = followList<Task>((taken) => {
+    if (!shell.connected) return;
+    if (taken.reload) run(loadTasks());
+    else if (shell.tasksReady) setTasks(withRows(shell.taskList, taken.rows));
+  });
 
   /**
    * Takes what a tick in a tasks block changed. A load on its way may hold
@@ -321,6 +334,7 @@ export function createTaskChips(
     pageOptions: { taskMenu, tasksBlocks: blocks.editor, createPicker },
     loadTasks,
     takeTasks,
+    tasksChanged,
     mountDescription(element, doc, label, options) {
       const editor = createPageEditor({
         element,

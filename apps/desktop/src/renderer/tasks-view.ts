@@ -9,6 +9,7 @@ import {
 import type * as Y from 'yjs';
 import type { AriadneBridge } from '../ipc.ts';
 import { createLabelPicker } from './label-picker.ts';
+import { followList, withRows } from './list-changes.ts';
 import type { StarButton } from './shortcuts.ts';
 import { createFieldsDialog } from './custom-fields/fields-dialog.ts';
 import { createSprintsDialog } from './sprints/sprints-dialog.ts';
@@ -122,7 +123,6 @@ export function createTasksView({
   today = () => localDay(),
   projects = () => [],
 }: TasksViewOptions): TasksView {
-  let refreshTimer: ReturnType<typeof setTimeout> | undefined;
   /** Counts lists asked for, so an older answer never replaces a newer one. */
   let requested = 0;
   /** A redraw asked for while held; it waits so nothing moves under the user. */
@@ -371,10 +371,18 @@ export function createTasksView({
       run(detail.loadMentions());
     }
     if (event.event === 'savedViews.changed') run(loadViews());
-    if (event.event !== 'tasks.changed') return;
-    // A burst of changes needs only one list.
-    clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(() => run(refresh()), 100);
+    if (event.event === 'tasks.changed') tasksChanged(event.data);
+  });
+
+  // A burst of changes at a time: the tasks they touched, or every list
+  // again when labels, sprints or fields changed or a change was missed.
+  const tasksChanged = followList<Task>((taken) => {
+    if (taken.reload) run(refresh());
+    // Until the first list lands, it holds these changes.
+    if (taken.reload || !context.tasksLoaded) return;
+    context.tasks = withRows(context.tasks, taken.rows);
+    for (const id of taken.rows.removed) context.typing.delete(id);
+    render();
   });
 
   /** Applies a task's fields (not its status) from the host. */

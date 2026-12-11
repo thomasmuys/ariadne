@@ -7,7 +7,11 @@ const updated = (id: string) =>
     event: 'page.updated',
     data: { id, update: 'AA==' },
   }) as const;
-const changed = { type: 'event', event: 'pages.changed', data: {} } as const;
+const changed = {
+  type: 'event',
+  event: 'pages.changed',
+  data: { version: 1, trash: false },
+} as const;
 
 describe('PageWatch', () => {
   it('reports when the union of watched pages changes', () => {
@@ -42,7 +46,8 @@ describe('PageWatch', () => {
     expect(
       PageWatch.fromWindow('pages.update', { id: 'p1', update: 'AA==' }),
     ).toEqual(updated('p1'));
-    expect(PageWatch.fromWindow('pages.rename', { id: 'p1' })).toEqual(changed);
+    // The host tells every client of tree and task changes itself.
+    expect(PageWatch.fromWindow('pages.rename', { id: 'p1' })).toBeUndefined();
     expect(PageWatch.fromWindow('pages.load', { id: 'p1' })).toBeUndefined();
     expect(
       PageWatch.fromWindow(
@@ -63,22 +68,13 @@ describe('PageWatch', () => {
         event: 'connections.changed',
         data: setup,
       });
-    expect(PageWatch.fromWindow('tasks.move', { id: 't1' })).toEqual({
-      type: 'event',
-      event: 'tasks.changed',
-      data: {},
-    });
     for (const method of [
+      'tasks.move',
       'tasks.changeMany',
-      'tasks.undoMany',
       'tasks.deleteMany',
-      'tasks.untrash',
-      'tasks.deleteForever',
       'tasks.emptyTrash',
     ] as const)
-      expect(PageWatch.fromWindow(method, { ids: ['t1'] })).toMatchObject({
-        event: 'tasks.changed',
-      });
+      expect(PageWatch.fromWindow(method, { ids: ['t1'] })).toBeUndefined();
     expect(
       PageWatch.fromWindow('tasks.update', { id: 't1', update: 'AA==' }),
     ).toEqual({
@@ -104,16 +100,15 @@ describe('PageWatch', () => {
     expect(PageWatch.fromWindow('savedViews.list', undefined)).toBeUndefined();
   });
 
-  it('tells other windows about projects, and what leaving one changed', () => {
+  it('tells other windows about projects', () => {
     const projects = { type: 'event', event: 'projects.changed', data: {} };
     expect(
-      PageWatch.eventsFromWindow('projects.addFolder', { id: 'x', path: '/a' }),
-    ).toEqual([projects]);
-    expect(
-      PageWatch.eventsFromWindow('projects.delete', { id: 'x' }).map(
-        (e) => e.event,
-      ),
-    ).toEqual(['pages.changed', 'tasks.changed', 'projects.changed']);
-    expect(PageWatch.eventsFromWindow('projects.list', undefined)).toEqual([]);
+      PageWatch.fromWindow('projects.addFolder', { id: 'x', path: '/a' }),
+    ).toEqual(projects);
+    // The pages and tasks that leave a deleted project come from the host.
+    expect(PageWatch.fromWindow('projects.delete', { id: 'x' })).toEqual(
+      projects,
+    );
+    expect(PageWatch.fromWindow('projects.list', undefined)).toBeUndefined();
   });
 });

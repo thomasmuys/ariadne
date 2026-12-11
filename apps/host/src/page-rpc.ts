@@ -40,23 +40,29 @@ function tellClients(pages: PageStore, clients: Clients): void {
       );
       return;
     }
-    const event: HostEvent =
-      change.kind === 'update'
-        ? {
-            type: 'event',
-            event: 'page.updated',
-            data: {
-              id: change.id,
-              update: Buffer.from(change.update).toString('base64'),
-              ...(isAutomated(change.origin) ? { by: 'ai' as const } : {}),
-            },
-          }
-        : { type: 'event', event: 'pages.changed', data: {} };
+    if (change.kind === 'tree') {
+      // Every client, the one that made the change too: its windows share
+      // one connection, and the version must count every change for each.
+      clients.broadcast({
+        type: 'event',
+        event: 'pages.changed',
+        data: pages.changes.next(),
+      });
+      return;
+    }
+    const event: HostEvent = {
+      type: 'event',
+      event: 'page.updated',
+      data: {
+        id: change.id,
+        update: Buffer.from(change.update).toString('base64'),
+        ...(isAutomated(change.origin) ? { by: 'ai' as const } : {}),
+      },
+    };
     clients.broadcast(
       event,
       (connection) =>
-        connection !== change.origin &&
-        (change.kind !== 'update' || connection.watching.has(change.id)),
+        connection !== change.origin && connection.watching.has(change.id),
     );
   });
 }

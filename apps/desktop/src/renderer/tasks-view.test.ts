@@ -108,7 +108,11 @@ describe('tasks view', () => {
     title.setSelectionRange(3, 3);
 
     // Someone else changes another task meanwhile.
-    t.emit({ type: 'event', event: 'tasks.changed', data: {} });
+    t.emit({
+      type: 'event',
+      event: 'tasks.changed',
+      data: { version: 1, trash: false },
+    });
     await vi.advanceTimersByTimeAsync(150);
     const typed = t
       .rowOf('New na')
@@ -264,11 +268,49 @@ describe('tasks view', () => {
     await t.view.show();
     t.setTasks([task('From another window', 'todo', 0)]);
     for (let i = 0; i < 3; i++) {
-      t.emit({ type: 'event', event: 'tasks.changed', data: {} });
+      t.emit({
+        type: 'event',
+        event: 'tasks.changed',
+        data: { version: 1, trash: false },
+      });
     }
     await vi.advanceTimersByTimeAsync(150);
     expect(t.calls.filter((c) => c.method === 'tasks.list')).toHaveLength(2);
     expect(t.rows('todo')).toEqual(['From another window']);
+  });
+
+  it('applies the tasks a change elsewhere touched, without listing them all', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const kept = task('Kept', 'todo', 0);
+    const moved = task('Moved', 'todo', 1);
+    const gone = task('Gone', 'todo', 2);
+    const t = setup([kept, moved, gone]);
+    await t.view.show();
+    const listed = t.calls.filter((c) => c.method === 'tasks.list').length;
+    t.emit({
+      type: 'event',
+      event: 'tasks.changed',
+      data: {
+        version: 1,
+        rows: { changed: [{ ...moved, status: 'doing' }], removed: [] },
+        trash: false,
+      },
+    });
+    t.emit({
+      type: 'event',
+      event: 'tasks.changed',
+      data: {
+        version: 2,
+        rows: { changed: [], removed: [gone.id] },
+        trash: true,
+      },
+    });
+    await vi.advanceTimersByTimeAsync(150);
+    expect(t.calls.filter((c) => c.method === 'tasks.list')).toHaveLength(
+      listed,
+    );
+    expect(t.rows('todo')).toEqual(['Kept']);
+    expect(t.rows('doing')).toEqual(['Moved']);
   });
 
   it('opens a task by its key to show its title, status and description', async () => {

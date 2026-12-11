@@ -55,6 +55,14 @@ const LIMIT_MS = {
 /** Most bytes a client gets for one change to one task or page. */
 const CHANGE_BYTES = 4_096;
 
+/**
+ * Most rows a change event names for one change to one task or page: the
+ * rows it touched, never the whole list (#703). A task change touches one;
+ * a page move also renumbers the pages after it among its siblings, a few
+ * at the top level here.
+ */
+const CHANGE_ROWS = 10;
+
 const TIMES = 5;
 
 /** Most bytes one task or page takes in a list, or one line found in a file. */
@@ -206,6 +214,8 @@ async function changeSeenElsewhere(
   answerBytes: number;
   eventBytes: number;
   events: string[];
+  /** Rows the list change events named, or undefined when one named none. */
+  rows: number | undefined;
 }> {
   await other.call('health');
   const from = other.received.length;
@@ -217,11 +227,23 @@ async function changeSeenElsewhere(
   await other.call('health');
   // The last message is the answer to the second `health`.
   const events = other.received.slice(from, -1);
+  const heard = other.events.slice(fromEvent);
+  let rows: number | undefined = 0;
+  for (const event of heard) {
+    if (event.event !== 'tasks.changed' && event.event !== 'pages.changed')
+      continue;
+    const named = event.data.rows;
+    rows =
+      named && rows !== undefined
+        ? rows + named.changed.length + named.removed.length
+        : undefined;
+  }
   return {
     ms,
     answerBytes: app.received.at(-1) ?? 0,
     eventBytes: events.reduce((sum, bytes) => sum + bytes, 0),
-    events: other.events.slice(fromEvent).map((event) => event.event),
+    events: heard.map((event) => event.event),
+    rows,
   };
 }
 
@@ -402,6 +424,8 @@ describe('host speed in a large workspace', () => {
     ] as const) {
       const change = await changeSeenElsewhere(method, params);
       expect.soft(change.events, method).toContain(event);
+      expect.soft(change.rows, method).toBeDefined();
+      expect.soft(change.rows, method).toBeLessThanOrEqual(CHANGE_ROWS);
       expect.soft(change.eventBytes, method).toBeLessThan(CHANGE_BYTES);
       expect.soft(change.answerBytes, method).toBeLessThan(CHANGE_BYTES);
       expect.soft(change.ms, method).toBeLessThan(LIMIT_MS.change);
@@ -418,6 +442,8 @@ describe('host speed in a large workspace', () => {
     ] as const) {
       const change = await changeSeenElsewhere(method, params);
       expect.soft(change.events, method).toContain(event);
+      expect.soft(change.rows, method).toBeDefined();
+      expect.soft(change.rows, method).toBeLessThanOrEqual(CHANGE_ROWS);
       expect.soft(change.eventBytes, method).toBeLessThan(CHANGE_BYTES);
       expect.soft(change.answerBytes, method).toBeLessThan(CHANGE_BYTES);
       expect.soft(change.ms, method).toBeLessThan(LIMIT_MS.change);

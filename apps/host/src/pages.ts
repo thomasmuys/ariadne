@@ -9,7 +9,9 @@ import { randomUUID } from 'node:crypto';
 import * as Y from 'yjs';
 import type { WorkspaceDb } from './db/index.ts';
 import { pageDocs, pages, projects } from './db/schema.ts';
+import type { ListChanges } from './list-changes.ts';
 import { authorOf } from './origins.ts';
+import { pageListChanges } from './page-changes.ts';
 import { PageHistory } from './page-history.ts';
 import { linkTargets, PageLinkIndex } from './page-links.ts';
 import {
@@ -47,6 +49,8 @@ export class PageStore {
   #search: PageSearch;
   #links: PageLinkIndex;
   #listeners = new Set<(change: PageChange) => void>();
+  /** Which pages each tree change touched, for `pages.changed`. */
+  readonly changes: ListChanges<Page>;
 
   /** Calls `listener` after every committed change. Returns an unsubscribe. */
   onChange(listener: (change: PageChange) => void): () => void {
@@ -105,6 +109,7 @@ export class PageStore {
     { versionPauseMs }: { versionPauseMs?: number } = {},
   ) {
     this.#db = db;
+    this.changes = pageListChanges(db);
     this.#search = new PageSearch(db);
     this.#links = new PageLinkIndex(db);
     this.#history = new PageHistory(db, {

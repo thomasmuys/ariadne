@@ -90,8 +90,8 @@ export function bridgeHost(bridge: Bridge): HostBridge {
       // The host validates params against the contracts.
       const result = await client.call(method, params as never);
       // Windows share one connection, so the host does not tell the others.
-      for (const change of PageWatch.eventsFromWindow(method, params, result))
-        notify(change, event.sender);
+      const change = PageWatch.fromWindow(method, params, result);
+      if (change) notify(change, event.sender);
       return result;
     },
   );

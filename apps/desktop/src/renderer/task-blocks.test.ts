@@ -67,7 +67,11 @@ describe('blocking links in the task view', () => {
       { ...saves, blockedBy: [inventory.id] },
       ...all.slice(2),
     ]);
-    t.emit({ type: 'event', event: 'tasks.changed', data: {} });
+    t.emit({
+      type: 'event',
+      event: 'tasks.changed',
+      data: { version: 1, trash: false },
+    });
     await new Promise((resolve) => setTimeout(resolve, 150));
     await t.settle();
     expect(marked(t.cardOf('Save system'))).toBeNull();

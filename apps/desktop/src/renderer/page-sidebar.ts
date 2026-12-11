@@ -1,5 +1,5 @@
 import { didAction } from './tips/actions.ts';
-import type { Page } from '@ariadne/contracts';
+import type { ListChange, Page } from '@ariadne/contracts';
 import { refreshEditorLabel, refreshPageLinks } from '@ariadne/editor';
 import {
   buildTree,
@@ -14,6 +14,7 @@ import {
 import { $, LAST_PAGE_KEY, type Shell } from './shell.ts';
 import { FILE_ARCHIVE_COMMAND } from './file-archive/file-archive.ts';
 import { createTrashView } from './trash-view.ts';
+import { addsRows, followList, withRows } from './list-changes.ts';
 import { templateChoices, type TemplateChoice } from './template-menu.ts';
 import { createMenuButton } from './menu-button.ts';
 import { button, el } from './dom.ts';
@@ -30,6 +31,8 @@ export interface PageSidebarOptions {
 
 export interface PageSidebar {
   refresh(): Promise<void>;
+  /** Takes a `pages.changed` event: what a change did to the tree. */
+  pagesChanged(change: ListChange<Page>): void;
   renderTree(): void;
   showEmpty(): void;
   openFirstShown(): Promise<void>;
@@ -44,6 +47,14 @@ export interface PageSidebar {
 export function withLocalTitle(shell: Shell, page: Page): Page {
   const title = shell.pendingRenames.get(page.id);
   return title === undefined ? page : { ...page, title };
+}
+
+/** What changed when pages are shown again. */
+interface PagesShown {
+  /** Pages were made, restored or removed: daily notes may have too. */
+  addedOrRemoved: boolean;
+  /** The trash changed. */
+  trash: boolean;
 }
 
 const MOVE_KEYS = {
@@ -74,6 +85,9 @@ export function createPageSidebar(
   let dailyRequests = 0;
   let dailyApplied = 0;
 
+  /** The pages were listed once: changes apply to a whole list. */
+  let pagesListed = false;
+
   async function refresh(): Promise<void> {
     let listed: Page[];
     let before: number;
@@ -82,21 +96,56 @@ export function createPageSidebar(
       listed = await api.call('pages.list');
       // A rename landed while the list was on its way: it may be stale.
     } while (before !== shell.renameCount);
+    pagesListed = true;
+    await showPages(listed, { addedOrRemoved: true, trash: true });
+  }
+
+  /**
+   * Applies what changes to the tree did (`pages.changed`), a burst at a
+   * time: the pages they touched, or the whole list after a missed change.
+   */
+  const pagesChanged = followList<Page>((taken) => {
+    if (!shell.connected) return;
+    if (taken.reload) {
+      run(refresh());
+      return;
+    }
+    // Until the first list lands, it holds these changes.
+    if (!pagesListed) return;
+    const { rows } = taken;
+    run(
+      showPages(withRows(shell.pages, rows), {
+        addedOrRemoved: rows.removed.length > 0 || addsRows(shell.pages, rows),
+        trash: taken.trash,
+      }),
+    );
+  });
+
+  /**
+   * Shows `listed` as the pages, keeping titles and icons still being
+   * changed here. Daily notes are pages, so they are listed again only when
+   * pages were added or removed, and the trash only when it changed.
+   */
+  async function showPages(
+    listed: readonly Page[],
+    { addedOrRemoved, trash: trashChanged }: PagesShown,
+  ): Promise<void> {
     shell.pages = pageIcon.withPending(
       listed.map((page) => withLocalTitle(shell, page)),
     );
-    const dailySequence = ++dailyRequests;
-    const notes = await api.call('daily.list');
-    // An older list that lands after a newer one must not replace it.
-    if (dailySequence > dailyApplied) {
-      dailyApplied = dailySequence;
-      shell.dailyNotes = notes;
+    if (addedOrRemoved) {
+      const dailySequence = ++dailyRequests;
+      const notes = await api.call('daily.list');
+      // An older list that lands after a newer one must not replace it.
+      if (dailySequence > dailyApplied) {
+        dailyApplied = dailySequence;
+        shell.dailyNotes = notes;
+      }
     }
     renderTree();
     shell.renderDaily();
-    // Deletes and renames made in this window raise no event here.
     onPagesChanged();
-    run(trash.refresh());
+    if (trashChanged) run(trash.refresh());
     // Renamed elsewhere: show the new title unless one is being typed here.
     const shown = shell.pages.find((p) => p.id === shell.current?.id);
     if (shown && titleInput.value !== shown.title) {
@@ -360,7 +409,8 @@ export function createPageSidebar(
       parentId,
       projectId: shell.selectedProject ?? null,
     });
-    shell.pages.push(page);
+    // The host's change event may have listed it already.
+    if (!shell.pages.some((p) => p.id === page.id)) shell.pages.push(page);
     didAction('page-created');
     shell.focusedId = page.id;
     renderTree();
@@ -515,14 +565,19 @@ export function createPageSidebar(
   });
   pageTemplateToggle.addEventListener('click', () => run(toggleTemplate()));
 
-  // Tasks deleted or restored elsewhere: by another window or an agent.
+  // Tasks deleted or restored, here, by another window or an agent.
   api.onHostEvent((event) => {
-    if (event.event === 'tasks.changed' && shell.connected)
+    if (
+      event.event === 'tasks.changed' &&
+      (event.data.trash || !event.data.rows) &&
+      shell.connected
+    )
       run(trash.refresh());
   });
 
   return {
     refresh,
+    pagesChanged,
     renderTree,
     showEmpty,
     openFirstShown,

@@ -287,9 +287,17 @@ describe('shortcuts', () => {
     call.mockClear();
     lists.favourites = [page(PAGE, 'Renamed')];
     titles.set(PAGE, 'Renamed');
-    emit({ type: 'event', event: 'pages.changed', data: {} });
+    emit({
+      type: 'event',
+      event: 'pages.changed',
+      data: { version: 1, trash: false },
+    });
     emit({ type: 'event', event: 'shortcuts.changed', data: {} });
-    emit({ type: 'event', event: 'tasks.changed', data: {} });
+    emit({
+      type: 'event',
+      event: 'tasks.changed',
+      data: { version: 1, trash: false },
+    });
     await vi.advanceTimersByTimeAsync(150);
     expect(call).toHaveBeenCalledTimes(1);
     expect(labels('favourites')).toEqual(['Renamed']);

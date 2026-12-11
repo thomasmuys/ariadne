@@ -62,6 +62,8 @@ describe('custom fields over RPC', () => {
     expect(
       await app.call('customFields.delete', { id: field.id }),
     ).toMatchObject({ result: { deleted: field.id } });
+    // Answered once every event sent before it has arrived.
+    await other.call('health');
     expect(
       other.events.filter((event) => event.event === 'tasks.changed'),
     ).toHaveLength(4);
