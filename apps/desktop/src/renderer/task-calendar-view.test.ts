@@ -128,13 +128,21 @@ describe('calendar', () => {
   it('gives an undated task a date from its field, without a mouse', async () => {
     const t = calendarSetup([task('Someday', 'todo', 0)]);
     await t.view.show();
-    const field = itemOf(t.root, 'Someday').querySelector<HTMLInputElement>(
+    const field = itemOf(t.root, 'Someday').querySelector<HTMLElement>(
       '.task-due',
     )!;
     field.focus();
-    field.value = '2026-12-14';
-    field.dispatchEvent(new Event('input'));
-    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    // A key typed on the field opens it with that key in its words.
+    field.dispatchEvent(
+      new KeyboardEvent('keydown', { key: '2', bubbles: true }),
+    );
+    const words =
+      document.querySelector<HTMLInputElement>('.date-picker-input')!;
+    words.value = '2026-12-14';
+    words.dispatchEvent(new Event('input'));
+    words.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    );
     field.blur();
     await t.settle();
     await t.settle();

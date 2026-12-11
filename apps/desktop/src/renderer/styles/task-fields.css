@@ -165,7 +165,8 @@ button.clear-filters[hidden] {
 }
 
 .task:hover .task-due[data-empty='true'],
-.task:focus-within .task-due[data-empty='true'] {
+.task:focus-within .task-due[data-empty='true'],
+.task .task-due[aria-expanded='true'] {
   opacity: 1;
 }
 
@@ -232,7 +233,8 @@ button.task-labels:focus-visible {
 }
 
 .task-card:hover .task-card-fields > [data-empty='true'],
-.task-card:focus-within .task-card-fields > [data-empty='true'] {
+.task-card:focus-within .task-card-fields > [data-empty='true'],
+.task-card-fields > [aria-expanded='true'] {
   opacity: 1;
 }
 

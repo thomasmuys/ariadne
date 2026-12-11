@@ -1,17 +1,22 @@
 import type { CustomField, CustomFieldValue, Task } from '@ariadne/contracts';
+import {
+  createDatePicker,
+  type DatePicker,
+} from '../date-picker/date-picker.ts';
 import { el } from '../dom.ts';
 import { createPicker, type Picker } from '../picker/picker.ts';
 import { findTask, type TasksContext } from '../tasks-context.ts';
 
 /** Makes the control that edits a task's value for one custom field. */
 export interface FieldInputs {
-  (task: Task, field: CustomField, prefix: string): HTMLInputElement | Picker;
+  (
+    task: Task,
+    field: CustomField,
+    prefix: string,
+  ): HTMLInputElement | Picker | DatePicker;
   /** Whether a value typed for a task's field waits to be stored. */
   typing(taskId: string, fieldId: string): boolean;
 }
-
-/** How long a picked or typed day waits for the next keystroke. */
-const DATE_SETTLE_MS = 800;
 
 /** The value `text` stands for, or undefined when it is not one yet. */
 function parse(
@@ -24,10 +29,6 @@ function parse(
     const number = Number(trimmed);
     return Number.isFinite(number) ? number : undefined;
   }
-  // A year still being typed (0002, 0020...) is not a day anyone means.
-  if (field.type === 'date') {
-    return /^(19|2\d)\d\d-\d\d-\d\d$/.test(trimmed) ? trimmed : undefined;
-  }
   return text;
 }
 
@@ -35,11 +36,11 @@ function parse(
  * Controls for custom field values, in the task detail and the table. A
  * choice saves when picked; text, numbers and days save when the field is
  * left or Enter is pressed, and what is typed survives a redraw until then.
+ * Days are set with the app's date picker.
  */
 export function createFieldInputs(context: TasksContext): FieldInputs {
   /** Values typed but not stored yet, by `<task id>:<field id>`. */
   const typing = new Map<string, string>();
-  const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
   /** The stored value as the field shows it, from the latest copy of `task`. */
   const stored = (task: Task, field: CustomField) => {
@@ -51,8 +52,6 @@ export function createFieldInputs(context: TasksContext): FieldInputs {
   /** Stores what was typed for `task`'s `field`, if it is a new value. */
   function commit(task: Task, field: CustomField, final: boolean): void {
     const key = `${task.id}:${field.id}`;
-    clearTimeout(timers.get(key));
-    timers.delete(key);
     const typed = typing.get(key);
     const current = findTask(context.tasks, task.id) ?? task;
     if (typed === undefined) return;
@@ -86,6 +85,21 @@ export function createFieldInputs(context: TasksContext): FieldInputs {
     return select;
   }
 
+  /** A day, set when picked; the picked day shows until it is stored. */
+  function dayPicker(task: Task, field: CustomField): DatePicker {
+    const key = `${task.id}:${field.id}`;
+    const picker = createDatePicker({
+      value: typing.get(key) ?? stored(task, field),
+      placeholder: '—',
+      today: context.today,
+    });
+    picker.addEventListener('change', () => {
+      typing.set(key, picker.value);
+      commit(task, field, true);
+    });
+    return picker;
+  }
+
   function typedInput(task: Task, field: CustomField): HTMLInputElement {
     const key = `${task.id}:${field.id}`;
     const input = el('input', {
@@ -96,22 +110,9 @@ export function createFieldInputs(context: TasksContext): FieldInputs {
     if (field.type === 'number') input.step = 'any';
     input.value = typing.get(key) ?? stored(task, field);
     input.addEventListener('input', () => typing.set(key, input.value));
-    if (field.type === 'date') {
-      // A picked day lands while the field keeps focus; typed digits fire
-      // this on every valid step, so wait a moment for the next one.
-      input.addEventListener('change', () => {
-        typing.set(key, input.value);
-        clearTimeout(timers.get(key));
-        timers.set(
-          key,
-          setTimeout(() => commit(task, field, false), DATE_SETTLE_MS),
-        );
-      });
-    }
     const leave = () => {
-      // Unreadable text (`1e`, half a date) reads as empty: never a clear.
+      // Unreadable text (`1e`) reads as empty: never a clear.
       if (input.validity.badInput) {
-        clearTimeout(timers.get(key));
         typing.delete(key);
         input.value = stored(task, field);
         return;
@@ -132,7 +133,6 @@ export function createFieldInputs(context: TasksContext): FieldInputs {
         // The first Escape undoes the typing; the next one may go back.
         event.preventDefault();
         event.stopPropagation();
-        clearTimeout(timers.get(key));
         typing.delete(key);
         input.value = stored(task, field);
       }
@@ -144,7 +144,9 @@ export function createFieldInputs(context: TasksContext): FieldInputs {
     const control =
       field.type === 'choice'
         ? choicePicker(task, field)
-        : typedInput(task, field);
+        : field.type === 'date'
+          ? dayPicker(task, field)
+          : typedInput(task, field);
     control.classList.add('task-field-value');
     control.dataset.type = field.type;
     control.dataset.focusKey = `${prefix}:field:${field.id}`;

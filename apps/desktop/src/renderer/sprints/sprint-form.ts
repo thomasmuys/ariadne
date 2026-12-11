@@ -3,6 +3,7 @@ import {
   SprintName,
   type Sprint,
 } from '@ariadne/contracts';
+import { createDatePicker } from '../date-picker/date-picker.ts';
 import { button, el } from '../dom.ts';
 import type { TasksContext } from '../tasks-context.ts';
 import { nextSprintDraft } from './sprint-text.ts';
@@ -19,8 +20,19 @@ export interface SprintForm {
 }
 
 /** A labelled field in the form. */
-function field(text: string, input: HTMLInputElement): HTMLLabelElement {
+function field(text: string, input: HTMLElement): HTMLLabelElement {
   return el('label', {}, el('span', { textContent: text }), input);
+}
+
+/** A sprint's first or last day, which it can't be without. */
+function dayField(context: TasksContext, label: string, className: string) {
+  return createDatePicker({
+    className: `field ${className}`,
+    label,
+    clearable: false,
+    placeholder: 'Pick a day',
+    today: context.today,
+  });
 }
 
 /**
@@ -38,8 +50,8 @@ export function createSprintForm(
     maxLength: 60,
   });
   name.required = true;
-  const start = el('input', { type: 'date', className: 'field sprint-start' });
-  const end = el('input', { type: 'date', className: 'field sprint-end' });
+  const start = dayField(context, 'Starts', 'sprint-start');
+  const end = dayField(context, 'Ends', 'sprint-end');
   const problem = el('p', { className: 'sprint-problem' });
   problem.setAttribute('role', 'alert');
   const save = el('button', { type: 'submit', className: 'primary' });

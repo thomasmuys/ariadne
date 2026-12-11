@@ -402,3 +402,24 @@ export function readTaskWords(
   }
   return { title: kept.join(' '), read: found, fields: fieldsOf(found) };
 }
+
+/** Longest text `readDay` reads: a date in words is a few words long. */
+const MAX_DAY_TEXT = 100;
+
+/**
+ * The day the whole of `text` names, as `YYYY-MM-DD`, read with the same
+ * words as a new task's due date: "fri", "on Friday", "in 3 days",
+ * "14 dec", "next month", "2027-01-05". Undefined when the text is empty,
+ * too long, or holds more than a day.
+ */
+export function readDay(text: string, now: Date): string | undefined {
+  if (text.length > MAX_DAY_TEXT) return undefined;
+  const words = wordsOf(text);
+  if (words.length === 0) return undefined;
+  // Alone in a date field, a short weekday (sun, wed, sat) is one.
+  const lead = DATE_LEAD.has(words[0]!.key) && words.length > 1 ? 1 : 0;
+  const found = readDue(words, lead, dayAfter(now, 0), true);
+  return found?.seen.kind === 'due' && lead + found.count === words.length
+    ? found.seen.dueDate
+    : undefined;
+}

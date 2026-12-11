@@ -1,4 +1,5 @@
-import type { TimeEntry } from '@ariadne/contracts';
+import { localDay, type TimeEntry } from '@ariadne/contracts';
+import { createDatePicker } from '../date-picker/date-picker.ts';
 import {
   editedTimes,
   inputsFromEntry,
@@ -35,25 +36,37 @@ export function createEntryForm({
   const form = document.createElement('form');
   form.className = 'task-time-form';
   form.hidden = true;
-  const field = (name: string, type: 'date' | 'time') => {
+  const labelled = <T extends HTMLElement>(name: string, input: T): T => {
     const label = document.createElement('label');
     const text = document.createElement('span');
     text.textContent = name;
-    const input = document.createElement('input');
-    input.type = type;
-    input.required = type === 'date' || name === 'From';
     label.append(text, input);
     form.append(label);
     return input;
+  };
+  const field = (name: string) => {
+    const input = document.createElement('input');
+    input.type = 'time';
+    input.required = name === 'From';
+    return labelled(name, input);
   };
   const legend = document.createElement('p');
   legend.className = 'task-time-form-title';
   legend.id = 'task-time-form-title';
   form.setAttribute('aria-labelledby', legend.id);
   form.append(legend);
-  const day = field('Day', 'date');
-  const from = field('From', 'time');
-  const to = field('To', 'time');
+  const day = labelled(
+    'Day',
+    createDatePicker({
+      className: 'field',
+      label: 'Day',
+      clearable: false,
+      placeholder: 'Pick a day',
+      today: () => localDay(now()),
+    }),
+  );
+  const from = field('From');
+  const to = field('To');
   const saveButton = document.createElement('button');
   saveButton.type = 'submit';
   saveButton.className = 'small';

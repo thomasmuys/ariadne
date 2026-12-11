@@ -6,6 +6,12 @@ Choose **Tasks** in the sidebar. Each task gets a key such as `T-12`, which you 
 
 Type a title in **Add a task** and press Enter. Words in it can set the task's due date, reminder, project and priority as you type; see [Dates, projects and priority as you type](#dates-projects-and-priority-as-you-type). Click a title to rename it, and use each row's controls for status (**To do**, **Doing**, **Done**), priority (from **Low** to **Urgent**), due date and **+ Label**. A task due in the past turns red.
 
+### Pick a due date
+
+Click a task's due date, or Tab to it and start typing, to open its date picker. Type the same words **Add a task** reads, such as `fri`, `in 3 days`, `14 dec` or `next month`: the line under the box says the day they mean, and Enter sets it. Or pick **Today**, **Tomorrow**, **Next week** (its Monday) or **No date**, or a day in the month. **↓** moves from the box into the month, where the arrow keys move by a day or a week and **Page Up** and **Page Down** by a month; **Esc** closes it without a change. **Delete** on a due date takes it off. Dates show in your system's language and format. Your own date fields, a sprint's days and a time entry's day use the same picker.
+
+![A task's date picker reading “in 3 days” as Monday 14 December, with Today, Tomorrow, Next week, No date and the month below](/shots/date-picker.png)
+
 Click a task's key to open it. There you can write a **Description**, set its fields and type, add subtasks, mark which tasks block it, see where it is **Mentioned in**, and follow its agent runs and code. Ctrl+click a web link in the description to open it in a [browser](/use/browser) tab.
 
 To plan a task for today, press **Ctrl+T** on it, press **Today** at the top of the open task, or drag it onto **Today** in the sidebar. See [Today](/use/home#today).
@@ -46,7 +52,7 @@ The switch at the top right changes the layout. Each project remembers the one y
 
 In the list, the table or the board, hold Ctrl (⌘ on macOS) and click tasks to select them, or click one and Shift-click another to select every task between them. **Ctrl+A** selects every task shown, and **Esc** clears the selection. With the keyboard, Tab to a task's key (or a card) and press **Shift+Space**.
 
-A bar at the bottom shows how many tasks are selected. Use it to set their **Status**, **Priority**, **Due date** (or type one in its date field), **Project**, to add or take off a **Label**, or to add them to [Today](/use/home#today) or remove them, all at once. **Undo** (or **Ctrl+Z**) puts back what the last change set, as long as the tasks stay selected; a field you changed again since stays as you left it. **Delete** moves the selected tasks to the [Trash](#delete-and-restore-tasks) once you press it again, with an **Undo** right after. The calendar has no selection.
+A bar at the bottom shows how many tasks are selected. Use it to set their **Status**, **Priority**, **Due date** (pick a day or type one in words), **Project**, to add or take off a **Label**, or to add them to [Today](/use/home#today) or remove them, all at once. **Undo** (or **Ctrl+Z**) puts back what the last change set, as long as the tasks stay selected; a field you changed again since stays as you left it. **Delete** moves the selected tasks to the [Trash](#delete-and-restore-tasks) once you press it again, with an **Undo** right after. The calendar has no selection.
 
 ## Filter and save views
 

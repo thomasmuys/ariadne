@@ -6,7 +6,6 @@ import {
   type TaskLabel,
 } from '@ariadne/contracts';
 import type { PickerChoice } from '../../picker/choices.ts';
-import { addDays } from '../../task-calendar.ts';
 import { PRIORITY_LABELS } from '../../task-fields.ts';
 import { STATUS_LABELS } from '../../task-moves.ts';
 
@@ -82,7 +81,7 @@ export function bulkChoices({
   labels: readonly TaskLabel[];
   projects: readonly Project[];
 }): Record<
-  'status' | 'priority' | 'due' | 'today' | 'project' | 'label',
+  'status' | 'priority' | 'today' | 'project' | 'label',
   PickerChoice[]
 > {
   return {
@@ -99,14 +98,6 @@ export function bulkChoices({
         value: `priority:${p}`,
         text: PRIORITY_LABELS[p],
       })),
-    ],
-    due: [
-      heading('Due date'),
-      { value: 'due:today', text: 'Today' },
-      { value: 'due:tomorrow', text: 'Tomorrow' },
-      { value: 'due:monday', text: 'Next Monday' },
-      { value: 'due:week', text: 'In a week' },
-      { value: 'due:none', text: 'No due date' },
     ],
     today: [
       heading('Today'),
@@ -137,21 +128,6 @@ export function bulkChoices({
   };
 }
 
-/** The day `due:<when>` names, counted from `today`, or null for none. */
-function dueDay(when: string, today: string): string | null | undefined {
-  if (when === 'none') return null;
-  if (when === 'today') return today;
-  if (when === 'tomorrow') return addDays(today, 1);
-  if (when === 'week') return addDays(today, 7);
-  if (when === 'monday') {
-    // getUTCDay of a plain date: 0 is Sunday. Next Monday is 1 to 7 days on.
-    const day = new Date(`${today}T00:00:00Z`).getUTCDay();
-    return addDays(today, (8 - day) % 7 || 7);
-  }
-  if (/^\d{4}-\d\d-\d\d$/.test(when)) return when;
-  return undefined;
-}
-
 /** The change a picked choice (`bulkChoices`) asks for, if it is one. */
 export function changeOf(
   value: string,
@@ -168,10 +144,6 @@ export function changeOf(
     case 'priority': {
       const priority = TASK_PRIORITIES.find((p) => p === rest);
       return priority && { field: 'priority', priority };
-    }
-    case 'due': {
-      const dueDate = dueDay(rest, today);
-      return dueDate === undefined ? undefined : { field: 'dueDate', dueDate };
     }
     case 'project':
       return { field: 'project', projectId: rest || null };

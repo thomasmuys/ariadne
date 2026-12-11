@@ -265,36 +265,33 @@ describe('selecting several tasks', () => {
     ]);
   });
 
-  it('sends a typed due date once it is whole, or at once on Enter', async () => {
+  it('sets a due date typed in words on the selected tasks', async () => {
     const t = setup([task('A', 'todo', 0)]);
     await t.view.show();
     click(t.rowOf('A'), { ctrlKey: true });
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const field = bar(t).querySelector<HTMLInputElement>('input[type="date"]')!;
-    // Each digit of the year is a date on the way.
-    for (const day of [
-      '0002-01-05',
-      '0020-01-05',
-      '0202-01-05',
-      '2027-01-05',
-    ]) {
-      field.value = day;
-      field.dispatchEvent(new Event('change'));
-    }
-    expect(bulkCalls(t)).toEqual([]);
-    vi.advanceTimersByTime(1000);
+    const field = bar(t).querySelector<HTMLButtonElement>('.date-picker')!;
+    field.click();
+    const words = bar(t).querySelector<HTMLInputElement>('.date-picker-input')!;
+    words.value = '2027-01-05';
+    words.dispatchEvent(new Event('input'));
+    key(words, { key: 'Enter' });
     expect(bulkCalls(t).map((c) => c.params)).toEqual([
       {
         ids: [t.rowOf('A').dataset.id],
         change: { field: 'dueDate', dueDate: '2027-01-05' },
       },
     ]);
-    // The answer lands, and the bar takes presses again.
-    await vi.advanceTimersByTimeAsync(10);
-    field.value = '2027-02-01';
-    field.dispatchEvent(new Event('change'));
-    key(field, { key: 'Enter' });
-    expect(bulkCalls(t)).toHaveLength(2);
+    // The bar's field names no day: the tasks may have different ones.
+    expect(field.textContent).toBe('Due date');
+    // So No date still clears them.
+    await t.settle();
+    field.click();
+    bar(t)
+      .querySelector<HTMLButtonElement>('.date-picker-choice:last-child')!
+      .click();
+    expect(bulkCalls(t).at(-1)?.params).toMatchObject({
+      change: { field: 'dueDate', dueDate: null },
+    });
   });
 
   it('leaves a title being edited to its own Shift-click', async () => {

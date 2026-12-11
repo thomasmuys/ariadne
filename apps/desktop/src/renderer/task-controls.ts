@@ -31,7 +31,12 @@ import {
   scoped,
   type TasksContext,
 } from './tasks-context.ts';
+import {
+  createDatePicker,
+  type DatePicker,
+} from './date-picker/date-picker.ts';
 import { el } from './dom.ts';
+import { dayName } from './task-calendar.ts';
 import { labelled, type PickerChoice } from './picker/choices.ts';
 import { createPicker, type Picker } from './picker/picker.ts';
 import { keepOnOneLine } from './view-head.ts';
@@ -44,7 +49,7 @@ export interface TaskControls {
     prefix: string,
   ): {
     priority: Picker;
-    due: HTMLInputElement;
+    due: DatePicker;
     labelButton: HTMLButtonElement;
   };
   /** A task's type (task or epic) and the epic or task it is in. */
@@ -72,35 +77,50 @@ export function createTaskControls(
   picker: LabelPicker,
 ): TaskControls {
   const { api } = context;
-  /** Due dates typed but not stored yet, by task id. */
-  const dueTyping = new Map<string, string>();
-  const dueTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Due dates picked but not stored yet, by task id (`''` for none). */
+  const duePending = new Map<string, string>();
 
-  /** Stores the due date typed for `id`, if it is a whole new one. */
-  function commitDue(id: string, final: boolean): void {
-    clearTimeout(dueTimers.get(id));
-    dueTimers.delete(id);
-    const typed = dueTyping.get(id);
-    const task = context.tasks.find((t) => t.id === id);
-    if (typed === undefined || !task) return;
-    // A year still being typed (0002, 0020...) is not a date anyone means.
-    if (typed && !/^(19|2\d)\d\d-/.test(typed)) {
-      // Left half-typed: the field goes back to the stored date.
-      if (final) dueTyping.delete(id);
-      return;
-    }
-    const dueDate = typed || null;
-    if (dueDate === task.dueDate) {
-      dueTyping.delete(id);
-      return;
-    }
-    context.setFields(task, { dueDate }, () => {
-      if (dueTyping.get(id) === typed) dueTyping.delete(id);
+  /** A task's due date; its name and look follow the day shown. */
+  function dueControl(task: Task, prefix: string): DatePicker {
+    const today = context.today;
+    const due = createDatePicker({
+      className: 'task-due',
+      value: duePending.get(task.id) ?? task.dueDate ?? '',
+      // The open task labels the field "Due"; a row or card has no label.
+      placeholder: prefix === 'detail' ? 'No date' : 'Due date',
+      today,
+      format: dueText,
     });
+    due.dataset.focusKey = `${prefix}:due`;
+    const describe = () => {
+      const day = due.value;
+      const when = day ? dueText(day, today()) : undefined;
+      const overdue = isOverdue({ ...task, dueDate: day || null }, today());
+      due.setAttribute(
+        'aria-label',
+        `${task.key} due date${when ? `, ${when}` : ''}${overdue ? ', overdue' : ''}`,
+      );
+      due.title = day ? `Due ${dayName(day)}` : '';
+      due.dataset.overdue = String(overdue);
+    };
+    describe();
+    due.addEventListener('change', () => {
+      const picked = due.value;
+      describe();
+      context.announce(
+        picked
+          ? `${task.key} due ${dayName(picked)}.`
+          : `${task.key} has no due date.`,
+      );
+      duePending.set(task.id, picked);
+      context.setFields(task, { dueDate: picked || null }, () => {
+        if (duePending.get(task.id) === picked) duePending.delete(task.id);
+      });
+    });
+    return due;
   }
 
   function fieldControls(task: Task, prefix: string) {
-    const today = context.today;
     const priority = createPicker({
       className: 'task-priority',
       choices: labelled(TASK_PRIORITIES, PRIORITY_LABELS),
@@ -120,64 +140,7 @@ export function createTaskControls(
       context.setFields(task, { priority: priority.value as TaskPriority });
     });
 
-    const due = el('input', { type: 'date' });
-    due.className = 'task-due';
-    // An empty field shows in a row or card only on hover or focus.
-    const markEmpty = () => {
-      due.dataset.empty = due.value ? 'false' : 'true';
-    };
-    due.value = dueTyping.get(task.id) ?? task.dueDate ?? '';
-    markEmpty();
-    due.dataset.focusKey = `${prefix}:due`;
-    const when = task.dueDate ? dueText(task.dueDate, today()) : undefined;
-    due.setAttribute(
-      'aria-label',
-      `${task.key} due date${when ? `, ${when}` : ''}${
-        isOverdue(task, today()) ? ', overdue' : ''
-      }`,
-    );
-    if (when) due.title = `Due ${when}`;
-    if (isOverdue(task, today())) due.dataset.overdue = 'true';
-    due.addEventListener('input', () => {
-      dueTyping.set(task.id, due.value);
-      markEmpty();
-    });
-    // A picked date also lands while the field keeps focus; typed digits
-    // fire this on every valid step, so wait a moment for the next one.
-    due.addEventListener('change', () => {
-      dueTyping.set(task.id, due.value);
-      clearTimeout(dueTimers.get(task.id));
-      dueTimers.set(
-        task.id,
-        setTimeout(() => commitDue(task.id, false), 800),
-      );
-    });
-    const leave = () => {
-      dueTyping.set(task.id, due.value);
-      commitDue(task.id, true);
-      if (!dueTyping.has(task.id) && due.value !== (task.dueDate ?? '')) {
-        due.value = task.dueDate ?? '';
-      }
-      markEmpty();
-    };
-    due.addEventListener('blur', () => {
-      if (due.isConnected) leave();
-    });
-    due.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        leave();
-      }
-      if (event.key === 'Escape' && dueTyping.has(task.id)) {
-        // The first Escape undoes the typing; the next one may go back.
-        event.preventDefault();
-        event.stopPropagation();
-        clearTimeout(dueTimers.get(task.id));
-        dueTyping.delete(task.id);
-        due.value = task.dueDate ?? '';
-        markEmpty();
-      }
-    });
+    const due = dueControl(task, prefix);
 
     const byId = new Map(context.labels.map((label) => [label.id, label]));
     const own = task.labels

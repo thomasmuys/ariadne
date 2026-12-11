@@ -1,19 +1,17 @@
-import type { CustomField, CustomFieldValue, Task } from '@ariadne/contracts';
+import {
+  localDay,
+  type CustomField,
+  type CustomFieldValue,
+  type Task,
+} from '@ariadne/contracts';
+import { shortDay } from '../date-picker/short-day.ts';
 import { el } from '../dom.ts';
 import { icon } from '../icons.ts';
 import type { FieldInputs } from './field-input.ts';
 
-/** Days as a date field writes them; one formatter for every cell drawn. */
-const dayFormat = new Intl.DateTimeFormat(undefined, {
-  day: '2-digit',
-  month: '2-digit',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
-
 /**
  * A custom field's value as its control shows it: a choice by name, a day
- * as the date field writes it, anything else as typed. Empty is ''.
+ * as the date picker shows it, anything else as typed. Empty is ''.
  */
 export function fieldText(
   field: CustomField,
@@ -24,8 +22,7 @@ export function fieldText(
     return field.choices.find((choice) => choice.id === value)?.name ?? '';
   }
   if (field.type === 'date' && typeof value === 'string') {
-    const [y, m, d] = value.split('-').map(Number) as [number, number, number];
-    return dayFormat.format(Date.UTC(y, m - 1, d));
+    return shortDay(value, localDay(new Date()));
   }
   return String(value);
 }
@@ -69,13 +66,6 @@ export function fieldCell(
   const press = () => {
     const control = use();
     if (!(control instanceof HTMLInputElement)) control.click();
-    else if (field.type === 'date') {
-      try {
-        control.showPicker();
-      } catch {
-        // No calendar here (no user gesture): the focused field will do.
-      }
-    }
   };
   // Tabbing in, or focus put back by a redraw.
   cell.addEventListener('focus', use);

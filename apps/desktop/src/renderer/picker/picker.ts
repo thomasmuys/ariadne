@@ -7,7 +7,7 @@ import {
   TYPEAHEAD_MS,
   type PickerChoice,
 } from './choices.ts';
-import { placeMenu } from './parts/place.ts';
+import { placeMenu } from './place.ts';
 
 const TAG = 'ariadne-picker';
 /** How far Page Up and Page Down move. */

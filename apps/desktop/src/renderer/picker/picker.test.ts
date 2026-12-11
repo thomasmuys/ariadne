@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { edge, matchTyped, stepFrom, type PickerChoice } from './choices.ts';
-import { placeMenu } from './parts/place.ts';
+import { placeMenu } from './place.ts';
 import { createPicker, Picker } from './picker.ts';
 
 const FRUIT: PickerChoice[] = [

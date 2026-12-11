@@ -1,14 +1,15 @@
 import type { BulkTaskChange, Project, TaskLabel } from '@ariadne/contracts';
 import { deleteButton } from '../../armed-button.ts';
 import { el } from '../../dom.ts';
+import {
+  createDatePicker,
+  type DatePicker,
+} from '../../date-picker/date-picker.ts';
 import { createPicker, type Picker } from '../../picker/picker.ts';
 import { bulkChoices, changeOf, tasksWord } from './selection.ts';
 
-/** How long a typed due date waits for the next keystroke. */
-const DUE_WAIT_MS = 800;
-
 export interface BulkBarOptions {
-  /** Today as `YYYY-MM-DD`, for Today, Tomorrow and Next Monday. */
+  /** Today as `YYYY-MM-DD`, for the due date's words and quick days. */
   today(): string;
   change(change: BulkTaskChange): void;
   delete(): void;
@@ -35,8 +36,8 @@ export interface BulkBar {
 
 /**
  * The bar that changes the selected tasks: their count, a picker per field
- * (status, priority, due date, Today, project, labels), a date field, Delete (on a
- * second press), Undo and Clear selection.
+ * (status, priority, Today, project, labels), a date picker for the due
+ * date, Delete (on a second press), Undo and Clear selection.
  */
 export function createBulkBar(options: BulkBarOptions): BulkBar {
   const count = el('span', { className: 'task-bulk-count' });
@@ -54,12 +55,11 @@ export function createBulkBar(options: BulkBarOptions): BulkBar {
   const pickers = {
     status: picker('Set the status of the selected tasks'),
     priority: picker('Set the priority of the selected tasks'),
-    due: picker('Set the due date of the selected tasks'),
     today: picker('Add the selected tasks to Today, or remove them'),
     project: picker('Move the selected tasks to a project'),
     label: picker('Add or take off a label on the selected tasks'),
   };
-  const dueOn = dueField(options);
+  const due = dueField(options);
   const remove = deleteButton('the selected tasks', () => options.delete());
   const undo = el('button', {
     type: 'button',
@@ -79,7 +79,18 @@ export function createBulkBar(options: BulkBarOptions): BulkBar {
   const element = el('div', { className: 'task-bulk-bar', hidden: true });
   element.setAttribute('role', 'region');
   element.setAttribute('aria-label', 'Selected tasks');
-  element.append(count, ...Object.values(pickers), dueOn, remove, undo, clear);
+  const { status, priority, project, label } = pickers;
+  element.append(
+    count,
+    status,
+    priority,
+    due,
+    project,
+    label,
+    remove,
+    undo,
+    clear,
+  );
 
   return {
     element,
@@ -100,7 +111,7 @@ export function createBulkBar(options: BulkBarOptions): BulkBar {
         each.value = '';
       }
       pickers.label.hidden = state.labels.length === 0;
-      dueOn.setAttribute('aria-disabled', busy);
+      due.setAttribute('aria-disabled', busy);
       remove.setAttribute('aria-disabled', busy);
       if (!state.canUndo && document.activeElement === undo)
         pickers.status.focus();
@@ -110,32 +121,22 @@ export function createBulkBar(options: BulkBarOptions): BulkBar {
 }
 
 /**
- * A date field that sets any due date. A typed date waits a moment, since
- * each digit of a year is a valid date on the way (0002, 0020…); Enter or
- * leaving the field sends it at once.
+ * The due date for every selected task: a date picker that always shows
+ * its placeholder, since the tasks may have different days. A press while
+ * a change is on its way does nothing (the selection's `waiting`).
  */
-function dueField(options: BulkBarOptions): HTMLInputElement {
-  const field = el('input', {
-    type: 'date',
+function dueField(options: BulkBarOptions): DatePicker {
+  const field = createDatePicker({
     className: 'field small',
-    title: 'Due on',
+    label: 'Set the due date of the selected tasks',
+    placeholder: 'Due date',
+    today: options.today,
+    mixed: true,
   });
-  field.setAttribute('aria-label', 'Due on, for the selected tasks');
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const send = () => {
-    clearTimeout(timer);
-    const day = field.value;
-    if (!day || field.validity.badInput || !/^(19|2\d)\d\d-/.test(day)) return;
-    field.value = '';
-    options.change({ field: 'dueDate', dueDate: day });
-  };
   field.addEventListener('change', () => {
-    clearTimeout(timer);
-    timer = setTimeout(send, DUE_WAIT_MS);
-  });
-  field.addEventListener('blur', send);
-  field.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') send();
+    const day = field.value;
+    field.value = '';
+    options.change({ field: 'dueDate', dueDate: day || null });
   });
   return field;
 }

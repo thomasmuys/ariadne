@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   MAX_TASK_WORDS_TEXT,
+  readDay,
   readTaskWords,
   type ReadTaskWordsOptions,
 } from './read-task-words.ts';
@@ -205,5 +206,34 @@ describe('readTaskWords', () => {
     }));
     read(`${'#Project 1 with a '.repeat(50)}`, { projects });
     expect(performance.now() - start).toBeLessThan(500);
+  });
+});
+
+describe('readDay', () => {
+  it('reads the words a due date takes, alone', () => {
+    expect(readDay('fri', now)).toBe('2026-12-11');
+    expect(readDay('  Friday ', now)).toBe('2026-12-11');
+    expect(readDay('on Friday', now)).toBe('2026-12-11');
+    expect(readDay('in 3 days', now)).toBe('2026-12-13');
+    expect(readDay('14 dec', now)).toBe('2026-12-14');
+    expect(readDay('Dec 14 2027', now)).toBe('2027-12-14');
+    expect(readDay('next month', now)).toBe('2027-01-01');
+    expect(readDay('next week', now)).toBe('2026-12-14');
+    expect(readDay('today', now)).toBe('2026-12-10');
+    expect(readDay('2027-01-05', now)).toBe('2027-01-05');
+  });
+
+  it('takes a short weekday that is also a word, since it stands alone', () => {
+    expect(readDay('sat', now)).toBe('2026-12-12');
+    expect(readDay('wed', now)).toBe('2026-12-16');
+  });
+
+  it('reads nothing from other text, more than a day, or too much', () => {
+    expect(readDay('', now)).toBeUndefined();
+    expect(readDay('soon', now)).toBeUndefined();
+    expect(readDay('on', now)).toBeUndefined();
+    expect(readDay('fri 14:00', now)).toBeUndefined();
+    expect(readDay('2026-02-30', now)).toBeUndefined();
+    expect(readDay(`fri${' '.repeat(200)}`, now)).toBeUndefined();
   });
 });
