@@ -1,18 +1,21 @@
 diff --git a/dist/cjs/browser/index.js b/dist/cjs/browser/index.js
-index 4580b782dcf28a2d8d9ec2f0318276365cf2b957..ee9bc65993729b4287f6abc060843e123a71be58 100644
+index 4580b782dcf28a2d8d9ec2f0318276365cf2b957..fc8bb851bc4acd9d0ed156b7e19e55a632646b3d 100644
 --- a/dist/cjs/browser/index.js
 +++ b/dist/cjs/browser/index.js
-@@ -1048,8 +1048,29 @@ function parseCrx(buffer) {
+@@ -1048,8 +1048,35 @@ function parseCrx(buffer) {
      publicKey
    };
  }
 +// Ariadne (issue #955): a downloaded extension is untrusted. Cap its
 +// entries and their declared sizes before writing anything (adm-zip 0.6.1
-+// refuses an entry that inflates past its declared size), and accept only
-+// a version Chrome would, since it names a folder.
++// refuses an entry that inflates past its declared size; it inflates each
++// one at once on the main process), and accept only a version Chrome would
++// (one to four numbers from 0 to 65535), since it names a folder.
 +var MAX_CRX_ENTRIES = 20000;
++var MAX_CRX_ENTRY_BYTES = 256 * 1024 * 1024;
 +var MAX_CRX_UNPACKED_BYTES = 1024 * 1024 * 1024;
-+var CRX_VERSION = /^\d{1,9}(\.\d{1,9}){0,3}$/;
++var CRX_VERSION_PART = "(0|[1-9]\\d{0,3}|[1-5]\\d{4}|6[0-4]\\d{3}|65[0-4]\\d{2}|655[0-2]\\d|6553[0-5])";
++var CRX_VERSION = new RegExp(`^${CRX_VERSION_PART}(\\.${CRX_VERSION_PART}){0,3}$`);
 +function checkCrxEntries(zip) {
 +  const entries = zip.getEntries();
 +  if (entries.length > MAX_CRX_ENTRIES) {
@@ -20,6 +23,9 @@ index 4580b782dcf28a2d8d9ec2f0318276365cf2b957..ee9bc65993729b4287f6abc060843e12
 +  }
 +  let total = 0;
 +  for (const entry of entries) {
++    if (entry.header.size > MAX_CRX_ENTRY_BYTES) {
++      throw new Error("Extension has a file too large to unpack");
++    }
 +    total += entry.header.size;
 +    if (total > MAX_CRX_UNPACKED_BYTES) {
 +      throw new Error("Extension is too large to unpack");
@@ -32,43 +38,60 @@ index 4580b782dcf28a2d8d9ec2f0318276365cf2b957..ee9bc65993729b4287f6abc060843e12
    zip.extractAllTo(destPath, true);
    const manifestPath = path3.join(destPath, "manifest.json");
    const manifestContent = await fs2.promises.readFile(manifestPath, "utf8");
-@@ -1085,9 +1106,18 @@ async function downloadExtensionFromURL(url, extensionsDir, expectedExtensionId)
+@@ -1085,13 +1112,21 @@ async function downloadExtensionFromURL(url, extensionsDir, expectedExtensionId)
      }
      const unpackedPath = path3.join(extensionsDir, crx.extensionId, installUuid);
      await fs2.promises.mkdir(unpackedPath, { recursive: true });
 -    const manifest = await unpackCrx(crx, unpackedPath);
 -    if (!manifest.version) {
 -      throw new Error("Installed extension is missing manifest version");
-+    let manifest;
 +    try {
-+      manifest = await unpackCrx(crx, unpackedPath);
++      const manifest = await unpackCrx(crx, unpackedPath);
 +      if (!manifest.version) {
 +        throw new Error("Installed extension is missing manifest version");
 +      }
 +      if (typeof manifest.version !== "string" || !CRX_VERSION.test(manifest.version)) {
 +        throw new Error("Installed extension has an invalid manifest version");
 +      }
++      const versionedPath = path3.join(extensionsDir, crx.extensionId, `${manifest.version}_0`);
++      await fs2.promises.rename(unpackedPath, versionedPath);
++      return versionedPath;
 +    } catch (error) {
 +      await fs2.promises.rm(unpackedPath, { recursive: true, force: true });
 +      throw error;
      }
-     const versionedPath = path3.join(extensionsDir, crx.extensionId, `${manifest.version}_0`);
-     await fs2.promises.rename(unpackedPath, versionedPath);
+-    const versionedPath = path3.join(extensionsDir, crx.extensionId, `${manifest.version}_0`);
+-    await fs2.promises.rename(unpackedPath, versionedPath);
+-    return versionedPath;
+   } finally {
+     await fs2.promises.rm(crxPath, { force: true });
+   }
+@@ -1201,7 +1236,6 @@ async function beginInstall({ sender, senderFrame }, state, details) {
+     if (state.installing.has(extensionId)) {
+       return { result: Result.INSTALL_IN_PROGRESS };
+     }
+-    let manifest;
+     try {
+       manifest = JSON.parse(details.manifest);
+     } catch {
 diff --git a/dist/esm/browser/index.mjs b/dist/esm/browser/index.mjs
-index 85ba0e0023ea491e8d07b9a8effd01cfc89ee977..8948747cbf1d1968def3b75c8c59f4166a7bb826 100644
+index 85ba0e0023ea491e8d07b9a8effd01cfc89ee977..7ffd3364fb016196d55b88686441a61517bf4298 100644
 --- a/dist/esm/browser/index.mjs
 +++ b/dist/esm/browser/index.mjs
-@@ -325,8 +325,29 @@ function parseCrx(buffer) {
+@@ -325,8 +325,35 @@ function parseCrx(buffer) {
      publicKey
    };
  }
 +// Ariadne (issue #955): a downloaded extension is untrusted. Cap its
 +// entries and their declared sizes before writing anything (adm-zip 0.6.1
-+// refuses an entry that inflates past its declared size), and accept only
-+// a version Chrome would, since it names a folder.
++// refuses an entry that inflates past its declared size; it inflates each
++// one at once on the main process), and accept only a version Chrome would
++// (one to four numbers from 0 to 65535), since it names a folder.
 +var MAX_CRX_ENTRIES = 20000;
++var MAX_CRX_ENTRY_BYTES = 256 * 1024 * 1024;
 +var MAX_CRX_UNPACKED_BYTES = 1024 * 1024 * 1024;
-+var CRX_VERSION = /^\d{1,9}(\.\d{1,9}){0,3}$/;
++var CRX_VERSION_PART = "(0|[1-9]\\d{0,3}|[1-5]\\d{4}|6[0-4]\\d{3}|65[0-4]\\d{2}|655[0-2]\\d|6553[0-5])";
++var CRX_VERSION = new RegExp(`^${CRX_VERSION_PART}(\\.${CRX_VERSION_PART}){0,3}$`);
 +function checkCrxEntries(zip) {
 +  const entries = zip.getEntries();
 +  if (entries.length > MAX_CRX_ENTRIES) {
@@ -76,6 +99,9 @@ index 85ba0e0023ea491e8d07b9a8effd01cfc89ee977..8948747cbf1d1968def3b75c8c59f416
 +  }
 +  let total = 0;
 +  for (const entry of entries) {
++    if (entry.header.size > MAX_CRX_ENTRY_BYTES) {
++      throw new Error("Extension has a file too large to unpack");
++    }
 +    total += entry.header.size;
 +    if (total > MAX_CRX_UNPACKED_BYTES) {
 +      throw new Error("Extension is too large to unpack");
@@ -88,25 +114,39 @@ index 85ba0e0023ea491e8d07b9a8effd01cfc89ee977..8948747cbf1d1968def3b75c8c59f416
    zip.extractAllTo(destPath, true);
    const manifestPath = path3.join(destPath, "manifest.json");
    const manifestContent = await fs2.promises.readFile(manifestPath, "utf8");
-@@ -362,9 +383,18 @@ async function downloadExtensionFromURL(url, extensionsDir, expectedExtensionId)
+@@ -362,13 +389,21 @@ async function downloadExtensionFromURL(url, extensionsDir, expectedExtensionId)
      }
      const unpackedPath = path3.join(extensionsDir, crx.extensionId, installUuid);
      await fs2.promises.mkdir(unpackedPath, { recursive: true });
 -    const manifest = await unpackCrx(crx, unpackedPath);
 -    if (!manifest.version) {
 -      throw new Error("Installed extension is missing manifest version");
-+    let manifest;
 +    try {
-+      manifest = await unpackCrx(crx, unpackedPath);
++      const manifest = await unpackCrx(crx, unpackedPath);
 +      if (!manifest.version) {
 +        throw new Error("Installed extension is missing manifest version");
 +      }
 +      if (typeof manifest.version !== "string" || !CRX_VERSION.test(manifest.version)) {
 +        throw new Error("Installed extension has an invalid manifest version");
 +      }
++      const versionedPath = path3.join(extensionsDir, crx.extensionId, `${manifest.version}_0`);
++      await fs2.promises.rename(unpackedPath, versionedPath);
++      return versionedPath;
 +    } catch (error) {
 +      await fs2.promises.rm(unpackedPath, { recursive: true, force: true });
 +      throw error;
      }
-     const versionedPath = path3.join(extensionsDir, crx.extensionId, `${manifest.version}_0`);
-     await fs2.promises.rename(unpackedPath, versionedPath);
+-    const versionedPath = path3.join(extensionsDir, crx.extensionId, `${manifest.version}_0`);
+-    await fs2.promises.rename(unpackedPath, versionedPath);
+-    return versionedPath;
+   } finally {
+     await fs2.promises.rm(crxPath, { force: true });
+   }
+@@ -478,7 +513,6 @@ async function beginInstall({ sender, senderFrame }, state, details) {
+     if (state.installing.has(extensionId)) {
+       return { result: Result.INSTALL_IN_PROGRESS };
+     }
+-    let manifest;
+     try {
+       manifest = JSON.parse(details.manifest);
+     } catch {

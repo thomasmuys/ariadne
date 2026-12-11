@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
@@ -104,8 +104,10 @@ function varint(value: number): Buffer {
 }
 
 /** A CRX3 package around `contents`, and the extension id it declares. */
-function crx(contents: Buffer): { id: string; bytes: Buffer } {
-  const publicKey = randomBytes(64);
+function crx(
+  contents: Buffer,
+  publicKey: Buffer = randomBytes(64),
+): { id: string; bytes: Buffer } {
   const crxId = createHash('sha256').update(publicKey).digest().subarray(0, 16);
   const header = Buffer.concat([
     field(2, field(1, publicKey)),
@@ -139,8 +141,8 @@ afterEach(async () => {
 });
 
 /** Installs `entries` as if the store had served them. */
-async function install(entries: ZipEntry[]) {
-  const pkg = crx(zip(entries));
+async function install(entries: ZipEntry[], publicKey?: Buffer) {
+  const pkg = crx(zip(entries), publicKey);
   served = pkg.bytes;
   asked.length = 0;
   const extensions = join(root, 'extensions');
@@ -193,12 +195,44 @@ describe('installing an extension from the Chrome Web Store', () => {
   });
 
   it('refuses a version that would name a folder elsewhere', async () => {
-    for (const version of ['../../../evil', '1.2.3.4.5', '1.0 beta', 7]) {
+    for (const version of [
+      '../../../evil',
+      '1.2.3.4.5',
+      '1.0 beta',
+      '032.1',
+      '65536',
+      7,
+    ]) {
       const { id, extensions, result } = await install([manifest(version)]);
       await expect(result).rejects.toThrow(/invalid manifest version/);
       expect(await folders(extensions, id)).toEqual([]);
     }
     expect(await readdir(root)).toEqual(['extensions']);
+  });
+
+  it('accepts every version Chrome does', async () => {
+    for (const version of ['0', '65535.0.1', '2025.11.30.9']) {
+      const { id, extensions, result } = await install([manifest(version)]);
+      expect(await result).toBe(join(extensions, id, `${version}_0`));
+    }
+  });
+
+  it('removes what it unpacked when the package has no version', async () => {
+    const { id, extensions, result } = await install([
+      { name: 'manifest.json', data: Buffer.from('{"name":"Test"}') },
+    ]);
+    await expect(result).rejects.toThrow(/missing manifest version/);
+    expect(await folders(extensions, id)).toEqual([]);
+  });
+
+  it('removes what it unpacked when that version is already there', async () => {
+    const key = randomBytes(64);
+    const first = await install([manifest('1.0')], key);
+    const folder = await first.result;
+    await writeFile(join(folder, 'kept.txt'), 'x');
+    const again = await install([manifest('1.0')], key);
+    await expect(again.result).rejects.toThrow(/ENOTEMPTY|EEXIST|EPERM/);
+    expect(await folders(first.extensions, first.id)).toEqual(['1.0_0']);
   });
 
   it('refuses a package with too many files, writing nothing', async () => {
@@ -229,6 +263,19 @@ describe('installing an extension from the Chrome Web Store', () => {
     expect(await folders(extensions, id)).toEqual([]);
   });
 
+  it('refuses a single file over 256 MB', async () => {
+    const { id, extensions, result } = await install([
+      manifest('1.0'),
+      {
+        name: 'model.bin',
+        data: Buffer.alloc(1),
+        declaredSize: 257 * 1024 * 1024,
+      },
+    ]);
+    await expect(result).rejects.toThrow(/file too large/);
+    expect(await folders(extensions, id)).toEqual([]);
+  });
+
   it('refuses a file that unpacks past the size it declares', async () => {
     const { id, extensions, result } = await install([
       manifest('1.0'),
@@ -238,7 +285,7 @@ describe('installing an extension from the Chrome Web Store', () => {
         declaredSize: 16,
       },
     ]);
-    await expect(result).rejects.toThrow();
+    await expect(result).rejects.toThrow(/larger than 16 bytes/);
     expect(await folders(extensions, id)).toEqual([]);
   });
 });
