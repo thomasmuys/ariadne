@@ -105,7 +105,7 @@ export class DatabaseTable {
       api: shell.api,
       showError,
       notify: (text, action) => shell.showNotice(text, action),
-      rename: (id, title) => renameRow(shell, id, title),
+      rename: (id, title) => renameRow(shell, id, title, { soon: true }),
       open: (id) => this.#openRow(id),
       closed: (byKey) => {
         const at = this.#grid.roving;
@@ -113,6 +113,7 @@ export class DatabaseTable {
       },
     });
     this.#followActive();
+    this.#followShown(options.root);
   }
 
   /** Shows `database`'s rows, or hides the table (undefined). */
@@ -210,16 +211,34 @@ export class DatabaseTable {
     else this.#grid.newRowButton.focus();
   }
 
+  /** Closes the fields, menus and peek over the table, keeping what was typed. */
+  #closeAll(): void {
+    this.#editors.close();
+    this.#titleEdit?.end(true);
+    this.#columns.close();
+    this.#peek.close();
+  }
+
+  /**
+   * Another view (Tasks, Home, History, a tab) took the page's place: the
+   * peek lies over the window, so it goes with the table, as do its fields.
+   */
+  #followShown(root: HTMLElement): void {
+    if (typeof ResizeObserver === 'undefined') return;
+    new ResizeObserver(() => {
+      if (root.getClientRects().length > 0) return;
+      this.#closeAll();
+      this.#active = false;
+    }).observe(root);
+  }
+
   #pageOf(id: string): Page | undefined {
     return this.#shell.pages.find((page) => page.id === id);
   }
 
   /** Leaves the database shown for `next`, keeping what was typed. */
   #leave(next: Page | undefined): void {
-    this.#editors.close();
-    this.#titleEdit?.end(true);
-    this.#columns.close();
-    this.#peek.close();
+    this.#closeAll();
     this.#calculations = next
       ? readCalculations(STORAGE(), next.id)
       : new Map();

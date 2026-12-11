@@ -73,7 +73,8 @@ function moveTo(key: Key, { at, last }: TableKeyContext): CellAt | undefined {
   // Shift with a move is kept for picking rows (#998).
   if (key.shiftKey) return undefined;
   const mod = key.ctrlKey || key.metaKey;
-  const move = MOVES[key.key] ?? (mod ? undefined : LETTERS[key.key]);
+  const move =
+    MOVES[key.key] ?? (mod ? undefined : LETTERS[key.key.toLowerCase()]);
   return move?.(at, last, mod);
 }
 

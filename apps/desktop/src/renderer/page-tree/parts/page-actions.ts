@@ -1,7 +1,7 @@
 import type { Page } from '@ariadne/contracts';
 import { didAction } from '../../tips/actions.ts';
 import type { TemplateChoice } from '../../template-menu.ts';
-import { withLocalTitle } from '../local-title.ts';
+import { trashPage } from '../trash-page.ts';
 import { nextFocus, type MoveTarget } from '../tree.ts';
 import type { PageActions, TreeContext } from './context.ts';
 
@@ -69,20 +69,7 @@ export function createPageActions(
 
   /** Moves a page and its subpages to the trash, where it can be restored. */
   async function deletePage(id: string): Promise<void> {
-    const page = shell.pages.find((p) => p.id === id);
-    const title = (page && withLocalTitle(shell, page).title) || 'Untitled';
-    // The trash keeps what the host has: send the last edits and titles first.
-    if (!(await shell.saveAll())) {
-      throw new Error('Could not save the page; try again in a moment.');
-    }
-    const { deleted } = await api.call('pages.delete', { id });
-    for (const gone of deleted) shell.pendingRenames.delete(gone);
-    for (const session of shell.unsaved) {
-      if (deleted.includes(session.id)) shell.dropSession(session);
-    }
-    if (shell.current && deleted.includes(shell.current.id)) {
-      await shell.closePage(false);
-    }
+    const { title, deleted } = await trashPage(shell, id);
     // Focus goes to the page that took its place, not to the window.
     shell.focusedId = nextFocus(ctx.rows, id, deleted);
     await refresh();

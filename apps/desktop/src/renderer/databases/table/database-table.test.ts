@@ -143,6 +143,8 @@ function setup() {
       page(SOUP, 'Soup', { parentId: DB, position: 0, icon: '🍲' }),
     ],
     pendingRenames: new Map<string, string>(),
+    unsaved: [],
+    dropSession: () => {},
     current: {
       id: DB,
       editor: { commands: { focus: () => opened.push('editor') } },

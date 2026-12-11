@@ -179,6 +179,7 @@ In a [database's table](/use/databases#from-the-keyboard):
 | ← → ↑ ↓             | Move between cells                                            |
 | Home End            | First or last cell of the row                                 |
 | Ctrl+Home Ctrl+End  | First or last row                                             |
+| Page Up, Page Down  | Move ten rows at a time                                       |
 | J K                 | Next or previous row                                          |
 | Enter               | Edit the cell, or open the row from its title                 |
 | F2                  | Edit the cell, or rename the row from its title               |

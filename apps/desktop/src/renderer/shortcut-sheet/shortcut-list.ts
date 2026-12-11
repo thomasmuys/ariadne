@@ -202,13 +202,18 @@ const DATABASE_TABLES: readonly ShortcutEntry[] = [
   ),
   press('First or last cell of the row', 'Home', 'End'),
   press('First or last row', 'Mod-Home', 'Mod-End'),
+  press('Move ten rows at a time', 'PageUp', 'PageDown'),
   press('Next or previous row', 'j', 'k'),
   press('Open the row from its title, or edit the cell', 'Enter'),
   press('Edit the cell, or rename the row from its title', 'F2'),
   press('Open the row beside the table, or tick a checkbox', 'Space'),
   press('Open the row from beside the table', 'Mod-Enter'),
-  press('Clear the cell', 'Delete'),
-  press('Open the column’s menu: rename, type, move, delete', 'Shift-F10'),
+  press('Clear the cell', 'Delete', 'Backspace'),
+  press(
+    'Open the column’s menu: rename, type, move, delete',
+    'Shift-F10',
+    'ContextMenu',
+  ),
   press('Close the row beside the table, then leave the table', 'Escape'),
 ];
 
@@ -395,6 +400,9 @@ const NAMES: Record<string, string> = {
   ArrowLeft: '←',
   ArrowRight: '→',
   Escape: 'Esc',
+  PageUp: 'Page Up',
+  PageDown: 'Page Down',
+  ContextMenu: 'Menu',
   Click: 'click',
   // A minus would split the combination.
   Plus: '+',

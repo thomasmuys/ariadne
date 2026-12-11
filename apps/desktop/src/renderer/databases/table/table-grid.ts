@@ -170,9 +170,12 @@ export class TableGrid {
       key: (row) => row.id,
       render: (row, index) => this.#renderRow(row, index),
       spacer: () => {
+        // Spans every column, however many come later (1000 is the most).
         const cell = el('td');
-        cell.colSpan = this.#columns.length + 1;
-        return el('tr', {}, cell);
+        cell.colSpan = 1000;
+        const tr = el('tr', {}, cell);
+        tr.setAttribute('aria-hidden', 'true');
+        return tr;
       },
       keep: () => [this.#roving?.row],
       rowHeight: ROW_HEIGHT,
@@ -259,7 +262,9 @@ export class TableGrid {
       }
       return el('td', {}, cell);
     });
-    tr.append(...cells, el('td', { className: 'db-filler' }));
+    const filler = el('td', { className: 'db-filler' });
+    filler.setAttribute('aria-hidden', 'true');
+    tr.append(...cells, filler);
     return tr;
   }
 
