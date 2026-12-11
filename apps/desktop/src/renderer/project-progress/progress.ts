@@ -7,7 +7,7 @@ export interface Tally {
 }
 
 /** An epic of the project and how far along the tasks inside it are. */
-export interface EpicProgress extends Tally {
+interface EpicProgress extends Tally {
   epic: Task;
 }
 

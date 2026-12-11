@@ -9,7 +9,7 @@ import type { RunRow } from '../records/records.ts';
 import { RunError } from '../run-error.ts';
 
 /** Why an archived project starts no runs, and what to do. */
-export const ARCHIVED_PROJECT =
+const ARCHIVED_PROJECT =
   'This project is archived. Restore it in Projects to run agents in it.';
 
 /** Throws when project `id` is archived: agents don't work in those. */

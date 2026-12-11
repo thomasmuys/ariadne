@@ -6,7 +6,7 @@ import { commandKey } from '../shell.ts';
 import type { MountEditor, MountedEditor } from '../task-descriptions.ts';
 
 /** True when a comment holds nothing but empty paragraphs. */
-export function isBlank(doc: Y.Doc): boolean {
+function isBlank(doc: Y.Doc): boolean {
   return doc
     .getXmlFragment(PAGE_CONTENT_FIELD)
     .toArray()

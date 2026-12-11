@@ -12,7 +12,7 @@ import { fetchParts, type Stored } from './imap-stand-in-fetch.ts';
  * this computer.
  */
 
-export interface StandInMessage {
+interface StandInMessage {
   /** The whole message, headers and body, with CRLF or LF line ends. */
   raw: string;
   seen?: boolean;

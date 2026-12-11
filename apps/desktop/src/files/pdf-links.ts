@@ -29,14 +29,14 @@ const PDF_LINK_PACE_MS = 1000;
 const PDF_VIEWER_ORIGIN = 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai';
 
 /** A frame in a window, as far as telling a PDF viewer goes. */
-export interface FrameSeen {
+interface FrameSeen {
   origin: string;
   /** The URL of the frame it sits in, if any. */
   parentUrl: string | undefined;
 }
 
 /** A navigation of a window's own page, as Electron reports it. */
-export interface WindowNavigation {
+interface WindowNavigation {
   url: string;
   isMainFrame: boolean;
   /** Whether a frame (the app's page or one inside it) started it. */
@@ -59,9 +59,7 @@ function showsStoredPdf(frames: readonly FrameSeen[]): boolean {
  * on a web or mailto link in a PDF the window shows; undefined for any
  * other navigation, which stays blocked.
  */
-export function pdfLinkTarget(
-  navigation: WindowNavigation,
-): OutsideLink | undefined {
+function pdfLinkTarget(navigation: WindowNavigation): OutsideLink | undefined {
   if (!navigation.isMainFrame || navigation.fromFrame) return undefined;
   if (!showsStoredPdf(navigation.frames)) return undefined;
   return outsideLink(navigation.url);

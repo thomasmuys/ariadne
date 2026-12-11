@@ -16,7 +16,7 @@ import {
   type SettingsSearch,
 } from './settings-search.ts';
 
-export const SETTINGS_VIEW: MainViewSpec = {
+const SETTINGS_VIEW: MainViewSpec = {
   name: 'settings',
   label: 'Settings',
   title: 'Settings',

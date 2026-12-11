@@ -45,7 +45,7 @@ export class IconUrls {
  * from that name when it has none or the icon doesn't draw. Screen readers
  * skip it; the row or tile names the site.
  */
-export function siteMark(
+function siteMark(
   url: string,
   icon: SiteIcon | undefined,
   icons: IconUrls,

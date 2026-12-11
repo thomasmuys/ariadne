@@ -50,7 +50,7 @@ export const byNewest = (a: ProjectActivityEntry, b: ProjectActivityEntry) =>
   newerThan(a, b) ? -1 : newerThan(b, a) ? 1 : 0;
 
 /** Whether `entry` falls in the window's `since` and `before`. */
-export function inWindow(entry: ProjectActivityEntry, w: Window): boolean {
+function inWindow(entry: ProjectActivityEntry, w: Window): boolean {
   return (
     (w.since === null || entry.at >= w.since) &&
     (w.before === null || newerThan(w.before, entry))

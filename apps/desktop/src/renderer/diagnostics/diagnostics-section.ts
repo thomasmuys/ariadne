@@ -39,12 +39,12 @@ const SHOW_CHOICES: readonly ShowChoice[] = [
 ];
 
 /** What a Show choice asks the log for: Slow lists slow entries of any level. */
-export function showFilter(show: ShowChoice): DiagnosticFilter {
+function showFilter(show: ShowChoice): DiagnosticFilter {
   return show === 'slow' ? { level: 'info', kind: 'slow' } : { level: show };
 }
 
 /** What stands in for an empty list. */
-export function emptyText(filter: DiagnosticFilter): string {
+function emptyText(filter: DiagnosticFilter): string {
   if (filter.kind === 'slow' && !filter.source && !filter.search)
     return 'Nothing was slow in the last week.';
   return filter.source || filter.search || filter.level !== DEFAULT_SHOW
@@ -53,7 +53,7 @@ export function emptyText(filter: DiagnosticFilter): string {
 }
 
 /** The line above the list: how many entries it shows. */
-export function statusText(count: number, more: boolean): string {
+function statusText(count: number, more: boolean): string {
   if (count === 0) return '';
   const entries = count === 1 ? '1 entry' : `${count} entries`;
   return `${entries}${more ? ' so far' : ''}, newest first.`;

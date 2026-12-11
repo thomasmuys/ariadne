@@ -27,7 +27,7 @@ import {
 import { sentAttachments } from './sent-attachments.ts';
 
 /** What the transcript shows besides the messages. */
-export interface TranscriptState {
+interface TranscriptState {
   /** The conversation is answering: the reply on its way shows last. */
   answering: boolean;
   /** The question being edited in the box, which sending replaces. */

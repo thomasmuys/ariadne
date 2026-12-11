@@ -73,7 +73,7 @@ export interface AcpAgent {
  * How an agent starts for one assistant reply, with Ariadne's tools as its
  * only tools as far as it lets a client say so.
  */
-export interface AcpReplyProfile {
+interface AcpReplyProfile {
   /**
    * The arguments that start it as an ACP agent for a reply. `setup` is a
    * folder of the reply's own, outside the one it works in, holding
@@ -91,7 +91,7 @@ export interface AcpReplyProfile {
 }
 
 /** The run harnesses that are ACP agents. */
-export const ACP_HARNESSES = ['gemini', 'antigravity', 'copilot'] as const;
+const ACP_HARNESSES = ['gemini', 'antigravity', 'copilot'] as const;
 export type AcpHarnessId = (typeof ACP_HARNESSES)[number];
 
 /** Whether `harness` is one of the ACP agents. */

@@ -38,7 +38,7 @@ export const HOME_LEFT_KEY = 'ariadne:home-left';
 /** On a first visit, runs that ended in the last day show. */
 const FIRST_VISIT_MS = 24 * 60 * 60 * 1000;
 /** Most runs Home lists. */
-export const HOME_RUNS = 8;
+const HOME_RUNS = 8;
 
 /**
  * Whether the window should open Home now: on its first connection to the

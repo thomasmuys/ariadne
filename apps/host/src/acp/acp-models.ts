@@ -14,7 +14,7 @@ import { holdConfig, record } from './acp-protocol.ts';
 // What the agent sends comes from another program, so each field is checked.
 
 /** The config option an agent's model is set through. */
-export const MODEL_CONFIG = 'model';
+const MODEL_CONFIG = 'model';
 
 /** The `model` config option in a list of them, if listed. */
 function modelOption(configOptions: unknown): Record<string, unknown> {

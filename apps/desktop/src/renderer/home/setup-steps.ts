@@ -27,7 +27,7 @@ export interface SetupFacts {
   shortcut: CaptureShortcutState | undefined;
 }
 
-export type SetupAction = 'projects' | 'checkAi' | 'install' | 'capture';
+type SetupAction = 'projects' | 'checkAi' | 'install' | 'capture';
 
 export interface SetupStep {
   id: 'project' | 'folder' | 'ai' | 'capture';

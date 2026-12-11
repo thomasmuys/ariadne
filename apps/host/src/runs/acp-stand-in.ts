@@ -112,7 +112,7 @@ export const ANTIGRAVITY: Pick<FakeAcpOptions, 'identity' | 'modes'> = {
 };
 
 /** The options Gemini CLI offers with each permission request. */
-export const PERMISSION_OPTIONS: Json[] = [
+const PERMISSION_OPTIONS: Json[] = [
   { optionId: 'proceed_always', name: 'Allow always', kind: 'allow_always' },
   { optionId: 'proceed_once', name: 'Allow', kind: 'allow_once' },
   { optionId: 'cancel', name: 'Reject', kind: 'reject_once' },

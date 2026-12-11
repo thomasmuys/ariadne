@@ -56,7 +56,7 @@ async function entryOf(
 }
 
 /** Where `at` is inside its linked folder, relative with `/`; '' for the top. */
-export function withinOf(at: Located): string {
+function withinOf(at: Located): string {
   return relative(at.realFolder, at.real).split(sep).join('/');
 }
 

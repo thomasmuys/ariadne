@@ -68,7 +68,7 @@ export interface MainViewPlugin {
 }
 
 /** One registered view and the switch that shows it in the page's place. */
-export interface MainViewSwitch<T, V extends MainAreaView<T>> {
+interface MainViewSwitch<T, V extends MainAreaView<T>> {
   view: V;
   show(target?: T): void;
   hide(): void;
@@ -89,7 +89,7 @@ export interface MainViewsOptions {
   commands: CommandRegistry;
 }
 
-export interface MainViewHooks {
+interface MainViewHooks {
   /** Runs each time the view is hidden. */
   afterHide?(): void;
   /**

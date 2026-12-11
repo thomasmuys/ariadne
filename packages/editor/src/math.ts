@@ -19,7 +19,7 @@ import { createMathView, MATH_EDIT_EVENT } from './math-view.ts';
 const OPEN_META = 'ariadneMathOpen';
 
 /** Opens the source of the equation at `pos` once `tr` is applied. */
-export function openMathAfter(tr: Transaction, pos: number): Transaction {
+function openMathAfter(tr: Transaction, pos: number): Transaction {
   return tr.setMeta(OPEN_META, pos);
 }
 

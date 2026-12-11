@@ -5,7 +5,7 @@ import type { MenuCommand } from './channels.ts';
  * What the menu's own items do. `window` is the window the item was chosen
  * in, when Electron knows one; otherwise the focused window counts.
  */
-export interface AppMenuActions {
+interface AppMenuActions {
   /** Runs one of the window's commands. */
   command(command: MenuCommand, window: BaseWindow | undefined): void;
   newWindow(): void;

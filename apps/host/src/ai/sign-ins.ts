@@ -43,7 +43,7 @@ export const SIGN_OUT_ARGS: Record<SignInTool, string[]> = {
  * Longest a sign-out may take. Under the app's 10 seconds per call, so a
  * slow one answers with why instead of timing out in the window.
  */
-export const SIGN_OUT_TIMEOUT_MS = 8_000;
+const SIGN_OUT_TIMEOUT_MS = 8_000;
 
 /** How the host finds each tool: the real ones, or stand-ins in tests. */
 export type SignInPrograms = Record<

@@ -4,10 +4,10 @@ import type { EarlierFile } from './attachment-rows.ts';
 import type { FileText } from './attachments.ts';
 
 /** Most attached text sent with one question, in characters. */
-export const MAX_ATTACHED_CHARS = 250_000;
+const MAX_ATTACHED_CHARS = 250_000;
 
 /** Most text of files attached earlier in the conversation sent again. */
-export const MAX_EARLIER_CHARS = 60_000;
+const MAX_EARLIER_CHARS = 60_000;
 
 /** Most pictures sent with one question, earlier ones included. */
 export const MAX_PICTURES = 10;

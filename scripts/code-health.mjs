@@ -24,7 +24,6 @@ import {
 import { join } from 'node:path';
 import ts from 'typescript';
 
-const KNIP = 'knip@6.55.0';
 const JSCPD = 'jscpd@5.4.3';
 
 /** Roots whose top-level files are not yet in a feature folder. */
@@ -282,9 +281,10 @@ function bundle() {
 }
 
 function knip() {
+  // The knip `pnpm check` runs (`pnpm knip`), with the same `knip.json`.
   const json = run('pnpm', [
-    'dlx',
-    KNIP,
+    'exec',
+    'knip',
     '--reporter',
     'json',
     '--no-progress',

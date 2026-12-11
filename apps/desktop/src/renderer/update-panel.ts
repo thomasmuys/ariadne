@@ -10,7 +10,7 @@ type UpdateApi = Pick<
 >;
 
 /** What the Settings button says while an update needs the user, if anything. */
-export function updateAttention(state: UpdateState): string | undefined {
+function updateAttention(state: UpdateState): string | undefined {
   switch (state.status) {
     case 'available':
       return 'An update is available.';

@@ -371,11 +371,7 @@ function passError(
 }
 
 /** A short reason for the user about the local server's failure. */
-export function describeError(
-  error: unknown,
-  model: string,
-  url: string,
-): string {
+function describeError(error: unknown, model: string, url: string): string {
   const cause =
     error instanceof Error && 'lastError' in error ? error.lastError : error;
   const known = localChatError(cause, url, model);

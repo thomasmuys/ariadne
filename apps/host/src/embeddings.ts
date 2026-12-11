@@ -21,8 +21,8 @@ export interface Embedder {
  * dimensions, about 120 MB quantized. Its scores spread widely, so one
  * threshold separates related text from unrelated text. See DECISIONS.md.
  */
-export const LOCAL_MODEL = 'Xenova/paraphrase-multilingual-MiniLM-L12-v2';
-export const LOCAL_DIMENSIONS = 384;
+const LOCAL_MODEL = 'Xenova/paraphrase-multilingual-MiniLM-L12-v2';
+const LOCAL_DIMENSIONS = 384;
 
 /**
  * Threads the model may use. Indexing runs in the background and should not

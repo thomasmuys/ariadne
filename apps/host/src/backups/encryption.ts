@@ -48,7 +48,7 @@ export interface ScryptCost {
 }
 
 /** OWASP's choice for scrypt: about 128 MB and a few hundred milliseconds. */
-export const DEFAULT_COST: ScryptCost = { logN: 17, r: 8, p: 1 };
+const DEFAULT_COST: ScryptCost = { logN: 17, r: 8, p: 1 };
 
 /**
  * The most memory a file's own cost may ask scrypt for. The header is read

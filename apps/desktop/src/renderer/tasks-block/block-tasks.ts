@@ -43,7 +43,7 @@ export function blockTasks(
 }
 
 /** Each status's tasks in their own order, for the statuses given. */
-export function byStatus(
+function byStatus(
   tasks: readonly Task[],
   statuses: readonly TaskStatus[],
 ): { status: TaskStatus; tasks: Task[] }[] {

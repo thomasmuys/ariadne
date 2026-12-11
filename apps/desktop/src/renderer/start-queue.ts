@@ -9,7 +9,7 @@ type Call = HostApi['call'];
  * the window starts waits until the page tree is drawn (#869): a mail list
  * or a run list asked for first would hold the tree back.
  */
-export const START_METHODS: ReadonlySet<RendererMethod> = new Set([
+const START_METHODS: ReadonlySet<RendererMethod> = new Set([
   'projects.list',
   'pages.list',
   'daily.list',

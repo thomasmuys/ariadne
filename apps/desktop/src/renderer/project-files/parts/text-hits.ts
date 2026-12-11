@@ -53,7 +53,7 @@ export function readingNote(
 }
 
 /** A line for each folder whose index failed, with the reason. */
-export function failedNotes(folders: readonly FolderIndexState[]): string[] {
+function failedNotes(folders: readonly FolderIndexState[]): string[] {
   return folders.flatMap((folder) =>
     folder.state === 'failed'
       ? [`Can’t search inside ${folder.folder}: ${folder.message}`]

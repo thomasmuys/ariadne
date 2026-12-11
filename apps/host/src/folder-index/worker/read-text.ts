@@ -4,7 +4,7 @@ import { timed } from '../../project-files/inside.ts';
 import { isInside } from '../../projects.ts';
 
 /** Largest file whose text is kept. */
-export const MAX_TEXT_BYTES = 1024 * 1024;
+const MAX_TEXT_BYTES = 1024 * 1024;
 /** How much of a file's start is looked at for a zero byte. */
 const BINARY_CHECK_BYTES = 8 * 1024;
 

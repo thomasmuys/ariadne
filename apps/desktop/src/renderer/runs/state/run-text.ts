@@ -8,7 +8,7 @@ import {
 import { nameOf } from '../../connection-names.ts';
 
 /** Words for a run's status, as the list and the run's header show it. */
-export const RUN_STATUS_LABEL: Record<RunStatus, string> = {
+const RUN_STATUS_LABEL: Record<RunStatus, string> = {
   queued: 'Queued',
   running: 'Working',
   waiting: 'Needs your answer',

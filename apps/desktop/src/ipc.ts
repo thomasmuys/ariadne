@@ -281,12 +281,12 @@ export const RENDERER_METHODS = [
 ] as const;
 export type RendererMethod = (typeof RENDERER_METHODS)[number];
 
-export function isRendererMethod(method: unknown): method is RendererMethod {
+function isRendererMethod(method: unknown): method is RendererMethod {
   return (RENDERER_METHODS as readonly unknown[]).includes(method);
 }
 
 /** The only host methods the quick capture window may call. */
-export const CAPTURE_METHODS = [
+const CAPTURE_METHODS = [
   'tasks.create',
   'inbox.add',
   // For `#Name` in a task's words.
@@ -294,9 +294,9 @@ export const CAPTURE_METHODS = [
   // Its own errors, which the host redacts and rate-limits.
   'diagnostics.record',
 ] as const;
-export type CaptureMethod = (typeof CAPTURE_METHODS)[number];
+type CaptureMethod = (typeof CAPTURE_METHODS)[number];
 
-export function isCaptureMethod(method: unknown): method is CaptureMethod {
+function isCaptureMethod(method: unknown): method is CaptureMethod {
   return (CAPTURE_METHODS as readonly unknown[]).includes(method);
 }
 

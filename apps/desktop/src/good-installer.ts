@@ -20,7 +20,7 @@ import { fetchAsset, readCapped, type Fetch } from './release-assets.ts';
  */
 
 /** The installer's name, as CI publishes it (`artifactName` in electron-builder.yml). */
-export function installerName(version: string): string {
+function installerName(version: string): string {
   return `Ariadne-Setup-${version}.exe`;
 }
 

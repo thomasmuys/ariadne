@@ -10,7 +10,7 @@ export type UnreadBadgeApi = Pick<
 >;
 
 /** What the Mail row's screen reader text says for `count` unread messages. */
-export function unreadText(count: number): string {
+function unreadText(count: number): string {
   return count === 1 ? '1 unread message' : `${count} unread messages`;
 }
 

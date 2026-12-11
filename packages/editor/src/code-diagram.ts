@@ -27,7 +27,7 @@ const DARK = '(prefers-color-scheme: dark)';
  * way, and shows the reason when the source can't be drawn. It draws again
  * when the theme turns light or dark, since the colours are in the picture.
  */
-export function createDiagramPreview(options: {
+function createDiagramPreview(options: {
   render: RenderDiagram;
   /** Called when what the preview shows changes. */
   changed: (state: DiagramState) => void;

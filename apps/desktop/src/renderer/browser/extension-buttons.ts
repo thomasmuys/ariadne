@@ -36,7 +36,7 @@ interface Target {
 }
 
 /** Whether any extension runs in `profile`: only then are there buttons to ask for. */
-export function runsExtensions(
+function runsExtensions(
   state: BrowserExtensionsState | undefined,
   profile: string,
 ): boolean {

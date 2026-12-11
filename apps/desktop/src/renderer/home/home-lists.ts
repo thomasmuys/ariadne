@@ -5,7 +5,7 @@ import { duePill, statusIcon } from '../task-marks/task-marks.ts';
 import { STATUS_LABELS } from '../task-moves.ts';
 
 /** Most recent items Home lists. */
-export const HOME_RECENT = 8;
+const HOME_RECENT = 8;
 
 /** The pages and conversations of Recent that Home lists, latest first. */
 export function recentItems(recent: readonly Shortcut[]): Shortcut[] {

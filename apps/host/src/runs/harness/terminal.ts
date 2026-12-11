@@ -5,7 +5,7 @@
  */
 
 /** A program running in a terminal of its own. */
-export interface TerminalProcess {
+interface TerminalProcess {
   /** What it writes to the terminal, as it comes. */
   onData(listener: (data: string) => void): void;
   /** Once it has exited, with its exit code. */
@@ -14,7 +14,7 @@ export interface TerminalProcess {
   kill(): void;
 }
 
-export interface TerminalStart {
+interface TerminalStart {
   cwd: string;
   env: Record<string, string | undefined>;
 }

@@ -24,7 +24,7 @@ export interface AcpCall {
 }
 
 /** The tool names a run shows for each ACP kind. */
-export const ACP_TOOLS: Record<string, string> = {
+const ACP_TOOLS: Record<string, string> = {
   execute: 'Shell',
   edit: 'Edit',
   delete: 'Delete',

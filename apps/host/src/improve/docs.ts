@@ -12,7 +12,7 @@ import { editPage } from '../page-edit.ts';
 import type { PageStore } from '../pages.ts';
 
 /** Ariadne's docs, as paths inside its source folder, in reading order. */
-export const ARIADNE_DOCS = [
+const ARIADNE_DOCS = [
   'docs/vision.md',
   'AGENTS.md',
   'docs/glossary.md',
@@ -23,7 +23,7 @@ export const ARIADNE_DOCS = [
 ] as const;
 
 /** The page the docs go under. */
-export const DOCS_TITLE = 'Docs';
+const DOCS_TITLE = 'Docs';
 
 /** Longest doc read; anything past it is left out. */
 export const MAX_DOC_BYTES = 200_000;

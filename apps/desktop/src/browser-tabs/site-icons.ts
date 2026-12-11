@@ -10,7 +10,7 @@ import { webUrl } from './address.ts';
 /** How long a site's icon is kept before a visit fetches it again. */
 export const ICON_REFRESH_MS = 24 * 60 * 60 * 1000;
 /** How long fetching one icon may take. */
-export const ICON_FETCH_TIMEOUT_MS = 10_000;
+const ICON_FETCH_TIMEOUT_MS = 10_000;
 /** Most sites whose fetch time is remembered; the oldest are forgotten. */
 const MAX_REMEMBERED = 1000;
 

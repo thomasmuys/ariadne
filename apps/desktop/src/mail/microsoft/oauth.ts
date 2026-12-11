@@ -10,7 +10,7 @@ import { z } from 'zod';
 export const MICROSOFT_CLIENT_ID = '54805996-e034-4dcb-a345-686f0fd51293';
 
 /** A mail server's host and port; contracts' `SmtpServer` fits IMAP too. */
-export type MailServer = SmtpServer;
+type MailServer = SmtpServer;
 
 /** Where a Microsoft account signs in, and where its mail lives. */
 export interface MicrosoftConfig {
@@ -32,7 +32,7 @@ export const MICROSOFT: Omit<MicrosoftConfig, 'clientId'> = {
  * IMAP and SMTP access, a refresh token (`offline_access`), and the
  * account's mail address in the ID token (`openid email`).
  */
-export const MICROSOFT_SCOPES = [
+const MICROSOFT_SCOPES = [
   'openid',
   'email',
   'offline_access',

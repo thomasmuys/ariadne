@@ -60,7 +60,7 @@ export interface FolderSearchPart {
 }
 
 /** The folders with the switches the user changed and the host hasn't answered. */
-export function withPending(
+function withPending(
   folders: readonly FolderSearchFolder[],
   pending: ReadonlyMap<string, boolean>,
 ): FolderSearchFolder[] {

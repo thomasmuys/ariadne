@@ -1,5 +1,5 @@
 /** How long after opening a window a page must wait to open another. */
-export const OPEN_INTERVAL_MS = 1000;
+const OPEN_INTERVAL_MS = 1000;
 
 /**
  * The tabs pages opened (links to new tabs, pop-ups), and when each tab's

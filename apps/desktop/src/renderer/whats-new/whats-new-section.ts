@@ -24,7 +24,7 @@ export const SEEN_KEY = 'ariadne:whats-new-seen';
 /** How the list was last grouped: `build` (the default) or `day`. */
 export const GROUPING_KEY = 'ariadne:whats-new-grouping';
 
-export type Grouping = 'build' | 'day';
+type Grouping = 'build' | 'day';
 
 type WhatsNewApi = Pick<AriadneBridge, 'getUpdateState'>;
 
@@ -112,7 +112,7 @@ export function drawBuild(
 }
 
 /** One day's heading, the builds it spans, and all their changes by kind. */
-export function drawDay(day: DayEntry, isNew: boolean): HTMLElement {
+function drawDay(day: DayEntry, isNew: boolean): HTMLElement {
   const heading = el(
     'h3',
     { className: 'whats-new-build' },

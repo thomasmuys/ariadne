@@ -11,7 +11,7 @@ import {
 } from './day-words.ts';
 
 /** What task words can set. */
-export const TASK_WORD_KINDS = ['due', 'time', 'project', 'priority'] as const;
+const TASK_WORD_KINDS = ['due', 'time', 'project', 'priority'] as const;
 export type TaskWordKind = (typeof TASK_WORD_KINDS)[number];
 
 /**

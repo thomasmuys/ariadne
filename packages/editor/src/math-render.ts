@@ -53,7 +53,7 @@ export function drawMath(
 }
 
 /** KaTeX's reason, without its "KaTeX parse error:" prefix. */
-export function mathError(error: unknown): string {
+function mathError(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error);
   const message = raw.replace(/^KaTeX parse error:\s*/, '').trim();
   return message || 'This equation could not be drawn.';

@@ -22,7 +22,7 @@ import { labelsOf } from '../store/queries.ts';
 import type { Tx } from '../store/rows.ts';
 
 /** A custom field's value as the task shows it. */
-export interface CustomSnapshot {
+interface CustomSnapshot {
   field: ActivityRef;
   text: string;
 }

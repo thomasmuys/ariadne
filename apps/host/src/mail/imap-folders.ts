@@ -43,7 +43,7 @@ const ROLES: Record<string, MailFolderRole> = {
  * server marks none. Gmail's All Mail is its archive; elsewhere `\All`
  * can be a read-only virtual folder, which stays an ordinary one.
  */
-export function roleOf(
+function roleOf(
   folder: Pick<ListResponse, 'path' | 'specialUse'>,
 ): MailFolderRole | null {
   if (folder.path.toUpperCase() === 'INBOX') return 'inbox';

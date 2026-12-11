@@ -12,7 +12,7 @@ import { latestAnswer } from '../latest-answer.ts';
  * (wait on the user, or ended after `attentionSince`, an ISO time), which
  * the host picks and caps.
  */
-export type RunFilter =
+type RunFilter =
   { taskId: string } | { projectId: string } | { attentionSince: string };
 
 export interface RunLinksOptions {
@@ -39,7 +39,7 @@ export interface RunLinks {
   refresh(): Promise<void>;
 }
 
-export function matches(filter: RunFilter, run: AgentRun): boolean {
+function matches(filter: RunFilter, run: AgentRun): boolean {
   if ('taskId' in filter) return run.taskId === filter.taskId;
   if ('projectId' in filter) return run.projectId === filter.projectId;
   // Any run may come to need a look; `ordered` leaves out those that don't.

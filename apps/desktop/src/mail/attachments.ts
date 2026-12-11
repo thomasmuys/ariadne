@@ -12,7 +12,7 @@ const AttachmentRequest = MailAttachmentRef.extend({
 });
 
 /** Part of an attachment as the host reads it: its name, size and bytes there. */
-export interface AttachmentPart {
+interface AttachmentPart {
   name: string;
   size: number;
   data: Uint8Array;

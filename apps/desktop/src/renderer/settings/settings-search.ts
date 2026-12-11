@@ -5,7 +5,7 @@ import { createEmptyState } from '../empty-state.ts';
 import type { SettingEntry, SettingsSection } from './settings-section.ts';
 
 /** Longest search Settings reads; the rest of a paste is ignored. */
-export const MAX_SETTINGS_QUERY = 100;
+const MAX_SETTINGS_QUERY = 100;
 /** Most words a search matches on, so a long paste stays cheap. */
 const MAX_WORDS = 8;
 /** Most Ctrl+K commands offered when no setting matches. */

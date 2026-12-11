@@ -19,7 +19,7 @@ import type { ReadMarks } from './read-marks.ts';
 export type MailAct = MailMoveTarget | 'move' | 'unread';
 
 /** The keys that act on a message, as the Ctrl+/ sheet lists them. */
-export const MAIL_KEYS: Record<string, MailAct> = {
+const MAIL_KEYS: Record<string, MailAct> = {
   e: 'archive',
   Delete: 'trash',
   v: 'move',
@@ -90,7 +90,7 @@ export function movedText(
 }
 
 /** How long the bar offers Undo. */
-export const UNDO_BAR_MS = 8000;
+const UNDO_BAR_MS = 8000;
 
 export interface UndoBar {
   readonly element: HTMLElement;

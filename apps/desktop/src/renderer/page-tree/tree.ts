@@ -12,7 +12,7 @@ export interface TreeNode {
  * True when `a` and `b` are ordered among each other: children of the same
  * page, or top-level pages of the same project.
  */
-export function areSiblings(a: Page, b: Page): boolean {
+function areSiblings(a: Page, b: Page): boolean {
   return (
     a.parentId === b.parentId &&
     (a.parentId !== null || a.projectId === b.projectId)

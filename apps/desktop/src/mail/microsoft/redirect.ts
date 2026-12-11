@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 /** How long the browser has to finish signing in. */
-export const SIGN_IN_TIMEOUT_MS = 5 * 60_000;
+const SIGN_IN_TIMEOUT_MS = 5 * 60_000;
 
 const DONE_PAGE = `<!doctype html><meta charset="utf-8"><title>Ariadne</title>
 <body style="font:16px system-ui,sans-serif;margin:48px">
@@ -14,7 +14,7 @@ const FAILED_PAGE = `<!doctype html><meta charset="utf-8"><title>Ariadne</title>
 <p>Microsoft did not sign you in. Go back to Ariadne to try again.</p>`;
 
 /** What Microsoft sent back to the redirect address. */
-export interface RedirectAnswer {
+interface RedirectAnswer {
   code: string;
 }
 

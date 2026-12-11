@@ -16,8 +16,6 @@ import { createSavedPrompts } from './parts/saved-prompts.ts';
 import { createViewHead } from '../view-head.ts';
 import { onFindKey } from './find-key.ts';
 
-export type { NewRunDraft } from './parts/new-run-form.ts';
-
 export const RUN_KEY = 'ariadne:run';
 
 /** The Agent runs view's sidebar row and root. */

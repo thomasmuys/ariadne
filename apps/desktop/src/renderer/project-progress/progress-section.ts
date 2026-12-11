@@ -12,7 +12,7 @@ export interface ProgressSectionOptions {
 }
 
 /** `3 of 8 done`, as the bar's name and the line beside it say it. */
-export function tallyText({ done, total }: Tally): string {
+function tallyText({ done, total }: Tally): string {
   return `${done} of ${total} done`;
 }
 

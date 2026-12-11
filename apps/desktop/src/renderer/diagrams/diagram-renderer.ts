@@ -109,7 +109,7 @@ async function ask(request: DrawRequest): Promise<DrawAnswer> {
 }
 
 /** The theme's colours a diagram is drawn in, read from the page. */
-export function diagramTheme(): MermaidConfig {
+function diagramTheme(): MermaidConfig {
   const style = getComputedStyle(document.documentElement);
   const role = (name: string) => style.getPropertyValue(`--${name}`).trim();
   const dark = matchMedia('(prefers-color-scheme: dark)').matches;

@@ -6,7 +6,7 @@ import { TaskRef } from './args.ts';
 import { failure, lines, text, type ToolResult } from './text.ts';
 
 /** Most tasks one call puts in or takes out of Today. */
-export const MAX_TODAY_TASKS = 50;
+const MAX_TODAY_TASKS = 50;
 
 const Refs = z.array(TaskRef).min(1).max(MAX_TODAY_TASKS);
 

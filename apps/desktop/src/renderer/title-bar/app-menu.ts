@@ -4,7 +4,7 @@ import { icon } from '../icons.ts';
 import { dialogOpen } from '../modal.ts';
 
 /** How the menu reads the app menu from main and runs its items there. */
-export interface AppMenuSource {
+interface AppMenuSource {
   appMenu(): Promise<AppMenuEntry[]>;
   onAppMenuChange(listener: (entries: AppMenuEntry[]) => void): () => void;
   runMenuItem(id: string): void;
@@ -419,7 +419,7 @@ function place(
  * again closes it. Alt with another key (Alt+Left, AltGr, Alt+Shift to
  * switch layouts) does nothing here.
  */
-export function watchMenuKeys(
+function watchMenuKeys(
   menu: { open(): void; close(): void; isOpen(): boolean },
   signal: AbortSignal,
 ): void {

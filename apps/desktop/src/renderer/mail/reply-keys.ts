@@ -3,7 +3,7 @@ import { isTextField } from '../dom.ts';
 import { didAction } from '../tips/actions.ts';
 
 /** The keys that answer a message, as the Ctrl+/ sheet lists them. */
-export const REPLY_KEYS: Record<string, MailReplyKind> = {
+const REPLY_KEYS: Record<string, MailReplyKind> = {
   r: 'reply',
   a: 'replyAll',
   f: 'forward',
@@ -13,7 +13,7 @@ export const REPLY_KEYS: Record<string, MailReplyKind> = {
  * What a key press in the inbox or the reader starts, or undefined. Keys
  * typed in a field, or held with Ctrl, Alt or Cmd, are left alone.
  */
-export function replyKeyKind(event: KeyboardEvent): MailReplyKind | undefined {
+function replyKeyKind(event: KeyboardEvent): MailReplyKind | undefined {
   if (event.ctrlKey || event.altKey || event.metaKey) return undefined;
   const target = event.target as HTMLElement | null;
   if (isTextField(target) || target?.isContentEditable) return undefined;

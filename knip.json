@@ -7,7 +7,6 @@
     },
     "apps/desktop": {
       "entry": [
-        "build.mjs",
         "src/main.ts",
         "src/rollback-watchdog.ts",
         "src/browser-tabs/ad-block-worker.ts",
@@ -18,11 +17,10 @@
         "src/renderer/capture-main.ts",
         "icon/*.mjs"
       ],
-      "ignoreDependencies": ["@fontsource-variable/inter"]
+      "ignoreDependencies": ["@fontsource-variable/inter", "katex"]
     },
     "apps/host": {
       "entry": [
-        "src/main.ts",
         "src/folder-index/worker/entry.ts",
         "src/conversations/pdf-text/worker.ts",
         "src/benchmark/seed-main.ts"

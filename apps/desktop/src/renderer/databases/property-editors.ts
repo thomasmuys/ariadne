@@ -40,7 +40,7 @@ export interface EditorsContext {
 }
 
 /** Makes a property's menu; `done` closes it, the keyboard on the value. */
-export type MakeMenu = (done: () => void) => PropertyMenu;
+type MakeMenu = (done: () => void) => PropertyMenu;
 
 export interface Editors {
   /** Whether a field or popover is open, so redraws wait. */

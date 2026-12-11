@@ -1,7 +1,7 @@
 import type { SuggestMenu, SuggestQuery } from '@ariadne/editor';
 
 /** How one row of a menu looks. */
-export interface ChoiceRow {
+interface ChoiceRow {
   text: string;
   /** A few quieter words after the text. */
   hint?: string;

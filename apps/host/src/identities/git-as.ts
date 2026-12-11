@@ -69,7 +69,7 @@ function setsAny({ name, email, github, sshKey }: Git): boolean {
  * an account, and always for an identity other than the default, so its
  * runs never push as the computer's account without saying so.
  */
-export function ownsGitHub(as: GitAs): boolean {
+function ownsGitHub(as: GitAs): boolean {
   return as.github !== null || !as.isDefault;
 }
 

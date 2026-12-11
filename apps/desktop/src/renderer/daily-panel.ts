@@ -27,7 +27,7 @@ export interface DailyPanelOptions {
 }
 
 /** What a daily note's panel shows. */
-export interface DailyState {
+interface DailyState {
   day: string;
   today: string;
   notes: readonly DailyNote[];

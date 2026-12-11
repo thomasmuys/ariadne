@@ -164,7 +164,7 @@ export function sourceEventDetails(
 }
 
 /** The event `ref` names among those loaded, with its calendar. */
-export function findEvent(
+function findEvent(
   source: Pick<CalendarSource, 'events' | 'calendars'>,
   ref: EventRef,
 ): ShownEvent | undefined {

@@ -60,7 +60,7 @@ export interface GitFieldsContext {
 }
 
 /** The one-time code `gh` printed, if it did. */
-export function oneTimeCode(text: string): string | undefined {
+function oneTimeCode(text: string): string | undefined {
   return /one-time code: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(
     text.slice(0, 4000),
   )?.[1];

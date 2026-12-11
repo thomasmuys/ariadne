@@ -3,7 +3,7 @@ import ICAL from 'ical.js';
 import { descriptionText } from './event-text.ts';
 
 /** An event occurrence as the store keeps it (see `CalendarEvent`). */
-export interface ParsedEvent {
+interface ParsedEvent {
   id: string;
   title: string;
   location: string;
@@ -38,9 +38,9 @@ export const MAX_EVENTS = 20_000;
  * The most steps through repeat rules for one feed. A rule like "every
  * second since 1990" must not hold the host, whatever the feed says.
  */
-export const MAX_STEPS = 1_000_000;
+const MAX_STEPS = 1_000_000;
 /** The most steps for one series, so one long rule can't starve the rest. */
-export const MAX_SERIES_STEPS = 100_000;
+const MAX_SERIES_STEPS = 100_000;
 /** Steps between breaks, so a long feed never holds the host for long. */
 const STEPS_PER_TURN = 2_000;
 /** How far before the span an occurrence is looked at, for its length. */
@@ -382,7 +382,7 @@ function isoOf(time: ICAL.Time, named: string | undefined): string {
  * not define (Google and Apple often leave the definition out), or undefined
  * when the system doesn't know the zone.
  */
-export function inZone(time: ICAL.Time, zone: string): Date | undefined {
+function inZone(time: ICAL.Time, zone: string): Date | undefined {
   let format: Intl.DateTimeFormat;
   try {
     format = new Intl.DateTimeFormat('en-US', {

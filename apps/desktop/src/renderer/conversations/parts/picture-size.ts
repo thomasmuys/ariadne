@@ -1,7 +1,7 @@
 import { MAX_PICTURE_BYTES, MAX_PICTURE_SIDE } from '@ariadne/contracts';
 
 /** The side lengths a picture of `width` × `height` is scaled down to. */
-export function fittedSize(
+function fittedSize(
   width: number,
   height: number,
   most = MAX_PICTURE_SIDE,

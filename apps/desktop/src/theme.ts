@@ -46,7 +46,7 @@ export function windowBackground(
 export const PANEL_RADIUS = 10;
 
 /** The slim title bar's height in px; theme.css's `--title-bar-height`. */
-export const TITLE_BAR_HEIGHT = 36;
+const TITLE_BAR_HEIGHT = 36;
 
 /**
  * The window buttons Windows and Linux draw over the title bar (minimise,

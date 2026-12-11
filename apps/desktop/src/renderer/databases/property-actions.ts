@@ -32,11 +32,7 @@ export interface PropertyActions {
 }
 
 /** "Kind is a Select now; 2 values were left out." */
-export function retypedText(
-  name: string,
-  type: PropertyType,
-  lost: number,
-): string {
+function retypedText(name: string, type: PropertyType, lost: number): string {
   const words = PROPERTY_TYPE_NAMES[type];
   // "an ID", "an Email", but "a URL".
   const article = /^(ID|[AEIO])/.test(words) ? 'an' : 'a';

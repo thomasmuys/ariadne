@@ -137,7 +137,7 @@ function entryRow(
  * What the feed asks for: the last week (or back to the oldest entry shown,
  * if older ones were loaded), or the next page after the oldest shown.
  */
-export function feedQuery({
+function feedQuery({
   projectId,
   kind,
   shown,

@@ -1,7 +1,6 @@
 import {
   DUE_FILTERS,
   epicOf,
-  LABEL_COLORS,
   matchesDue,
   matchesPriority,
   PRIORITY_FILTERS,
@@ -317,5 +316,3 @@ export function labelChip(label: TaskLabel): HTMLSpanElement {
   chip.textContent = label.name;
   return chip;
 }
-
-export { LABEL_COLORS, PRIORITY_FILTERS, DUE_FILTERS, TASK_PRIORITIES };

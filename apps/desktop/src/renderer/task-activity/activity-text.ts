@@ -10,7 +10,7 @@ import {
  * A day (`2026-12-31`) as an entry shows it: `31 Dec`, with the year when
  * it is not this year.
  */
-export function activityDay(day: string, now = new Date()): string {
+function activityDay(day: string, now = new Date()): string {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
   const date = new Date(Date.UTC(y, m - 1, d));
   return date.toLocaleDateString(undefined, {

@@ -14,7 +14,7 @@ import { findCodex } from './codex-program.ts';
 /** Starts the user's Codex as an app server. Tests pass a stand-in. */
 export type SpawnCodex = (path: string, options: SpawnOptions) => LineChannel;
 
-export const spawnCodex: SpawnCodex = (path, options) =>
+const spawnCodex: SpawnCodex = (path, options) =>
   spawnLines(path, ['app-server'], options);
 
 /** How `codex app-server` writes: JSON-RPC without the `jsonrpc` field. */
