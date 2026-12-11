@@ -110,6 +110,16 @@ describe('usage of agent runs', () => {
         reasoning: 0,
       },
       costUsd: 0.5,
+      // At the table's prices for Opus 5.5, not Claude Code's own.
+      cost: {
+        usd: expect.closeTo(
+          200 * 4e-6 + 2000 * 0.2e-6 + 100 * 5e-6 + 40 * 20e-6,
+        ) as number,
+        cacheSavingsUsd: expect.closeTo(2000 * 3.8e-6) as number,
+        pricedTokens: 2340,
+        unpricedTokens: 0,
+        localTokens: 0,
+      },
       turns: 2,
       unreported: 0,
     });

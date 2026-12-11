@@ -1,5 +1,6 @@
 import {
   NO_USAGE,
+  priceTotals,
   type UsageSubject,
   type UsageTokens,
   type UsageTool,
@@ -10,6 +11,7 @@ import type { WorkspaceDb } from '../db/index.ts';
 import { identities } from '../db/identities-schema.ts';
 import { agentRuns, conversations, projects } from '../db/schema.ts';
 import { usageEntries } from '../db/usage-schema.ts';
+import { PriceTable } from './price-table.ts';
 import type { UsageBatch, UsageReport } from './reports.ts';
 
 /** Who spent the tokens: the tool, as whom, where, and for what. */
@@ -65,6 +67,8 @@ const TOKEN_KEYS = [
  * identity they name: the tokens were spent all the same.
  */
 export class UsageStore {
+  /** The prices totals are costed at. */
+  readonly prices: PriceTable;
   readonly #db: WorkspaceDb;
   readonly #now: () => Date;
   readonly #listeners = new Set<Listener>();
@@ -75,9 +79,14 @@ export class UsageStore {
    */
   readonly #lastCounts = new Map<string, UsageReport>();
 
-  constructor(db: WorkspaceDb, now: () => Date = () => new Date()) {
+  constructor(
+    db: WorkspaceDb,
+    now: () => Date = () => new Date(),
+    prices: PriceTable = new PriceTable(db),
+  ) {
     this.#db = db;
     this.#now = now;
+    this.prices = prices;
   }
 
   /** Hears the new totals of each run or conversation that spent more. */
@@ -147,10 +156,40 @@ export class UsageStore {
       subject.kind === 'run'
         ? eq(usageEntries.runId, subject.id)
         : eq(usageEntries.conversationId, subject.id);
-    return this.#sum(where) ?? NO_USAGE;
+    const totals = this.#sum(where);
+    if (!totals || totals.turns === 0) return NO_USAGE;
+    return { ...totals, cost: this.#cost(where) };
   }
 
-  #sum(where: SQL): UsageTotals | undefined {
+  /** What the rows `where` picks would have cost, each model at its price. */
+  #cost(where: SQL): UsageTotals['cost'] {
+    const models = this.#db
+      .select({
+        tool: usageEntries.tool,
+        model: usageEntries.model,
+        input: sql<number>`sum(${usageEntries.input})`,
+        cacheRead: sql<number>`sum(${usageEntries.cacheRead})`,
+        cacheWrite: sql<number>`sum(${usageEntries.cacheWrite})`,
+        output: sql<number>`sum(${usageEntries.output})`,
+        reasoning: sql<number>`sum(${usageEntries.reasoning})`,
+        costUsd: sql<number | null>`sum(${usageEntries.costUsd})`,
+      })
+      .from(usageEntries)
+      .where(where)
+      .groupBy(usageEntries.tool, usageEntries.model)
+      .all();
+    return priceTotals(
+      this.prices.list(),
+      models.map(({ tool, model, costUsd, ...tokens }) => ({
+        tool,
+        model,
+        tokens,
+        costUsd,
+      })),
+    );
+  }
+
+  #sum(where: SQL): Omit<UsageTotals, 'cost'> | undefined {
     const row = this.#db
       .select({
         input: sql<number>`coalesce(sum(${usageEntries.input}), 0)`,

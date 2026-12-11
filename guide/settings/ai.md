@@ -109,3 +109,14 @@ Under **Browser**, **Agents browse in** picks the [browser profile](/use/browser
 **Improve Ariadne…** opens [Improve Ariadne](/use/agent-runs#improve-ariadne).
 
 **Cloud runs** lists your projects. A ticked project may send Claude Code and Codex runs to the [cloud](/use/agent-runs#run-in-the-cloud): their prompt, the project's GitHub repository and the run's conversation go to Anthropic (Claude Code) or OpenAI (Codex) and are kept there. Each project has a tick for **Claude Code** and one for **Codex**, since they send your work to different companies. A project asks the first time you start a cloud run with that agent; untick it to stop, or tick it to skip that question.
+
+## Usage
+
+Agent runs and conversations show what their tokens would have cost at API prices, the prices Anthropic, OpenAI and Google charge when you pay per token. Your subscriptions bill nothing per token, so this is what the work is worth, not what you paid.
+
+The prices come from [LiteLLM's public price list](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json). The first line says where the prices in use came from and when they were updated: **Prices from LiteLLM's price list** once Ariadne has downloaded it, or **Prices that came with Ariadne** before that and while offline. Ariadne downloads a newer list by itself once a day; **Refresh prices** gets it now.
+
+![Settings › Usage, with prices from LiteLLM's price list updated today](/shots/usage-prices.png)
+If a download fails, a red line says why, and Ariadne keeps the last prices and tries again within the hour.
+
+A model the list has no price for shows **Unpriced**, and a model on your own computer (a [local model server](#assistant-and-subscriptions)) shows **Local**; neither counts as $0. Reading from the prompt cache costs less than sending the same text again: pointing at a run's tokens shows how much the cache saved.

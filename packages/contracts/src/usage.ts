@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { ConversationId } from './conversations.ts';
+import { NoParams } from './no-params.ts';
 import { RunId } from './runs.ts';
+import { NO_COST, PriceTableStatus, UsageCost } from './usage-prices.ts';
 
 /**
  * Usage: the tokens each agent run and assistant answer spent, by tool and
@@ -63,6 +65,8 @@ export const UsageTotals = z.object({
    * Code does); null when none did.
    */
   costUsd: z.number().nonnegative().nullable(),
+  /** What it would have cost at API prices, from the host's price table. */
+  cost: UsageCost,
   /** Model turns recorded; 0 until the first one ends. */
   turns: Count,
   /** Turns whose tool did not say how many tokens they took. */
@@ -73,6 +77,7 @@ export type UsageTotals = z.infer<typeof UsageTotals>;
 export const NO_USAGE: UsageTotals = {
   tokens: NO_TOKENS,
   costUsd: null,
+  cost: NO_COST,
   turns: 0,
   unreported: 0,
 };
@@ -80,6 +85,10 @@ export const NO_USAGE: UsageTotals = {
 export const UsageMethods = {
   /** What a run or a conversation has spent so far. */
   'usage.totals': { params: UsageSubject, result: UsageTotals },
+  /** Where the prices in use came from, and how the last update went. */
+  'usage.prices': { params: NoParams, result: PriceTableStatus },
+  /** Gets the newest price table now, and says how it went. */
+  'usage.refreshPrices': { params: NoParams, result: PriceTableStatus },
 } as const;
 
 export const UsageEvents = [
@@ -91,5 +100,14 @@ export const UsageEvents = [
     type: z.literal('event'),
     event: z.literal('usage.changed'),
     data: z.object({ subject: UsageSubject, totals: UsageTotals }),
+  }),
+  /**
+   * The price table changed, or an update of it started or ended: every
+   * cost shown may be out of date.
+   */
+  z.object({
+    type: z.literal('event'),
+    event: z.literal('usage.pricesChanged'),
+    data: PriceTableStatus,
   }),
 ] as const;

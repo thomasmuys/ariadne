@@ -14,6 +14,7 @@ import { agentsSection } from '../runs/queue-limit.ts';
 import { sampleSection } from '../sample/sample-section.ts';
 import { shortcutsSection } from '../shortcut-sheet/shortcuts-section.ts';
 import { appearanceSection } from '../theme-picker.ts';
+import { usageSection } from '../usage/usage-section.ts';
 import { whatsNewSection } from '../whats-new/whats-new-section.ts';
 import type { SettingsSection } from './settings-section.ts';
 
@@ -31,6 +32,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   assistantSection,
   identitiesSection,
   agentsSection,
+  usageSection,
   browserSection,
   mailSection,
   calendarsSection,

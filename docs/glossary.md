@@ -328,6 +328,15 @@ cache write, output, of which thinking). A run's header and a conversation's
 title show their own; a turn whose tool did not say is **not counted**.
 _Avoid_: Cost (that is tokens priced at API rates), billing
 
+**Cost**: What usage would have cost at API prices (`UsageCost`,
+`priceUsage` in contracts), worked out when shown from the **price table**
+(`PriceTable`, `usage_prices`): LiteLLM's public list, downloaded at most once
+a day, with a copy bundled in each build. A model it has no price for is
+**Unpriced**; a model on a local model server is **Local**. Neither counts as
+$0. **Cache savings** are cache-read tokens times the difference between the
+input and cache-read prices.
+_Avoid_: Bill, spend, charge (subscriptions bill nothing per token)
+
 **Identity**: Who Ariadne works as: a name and one connection each for
 Claude Code, Codex and Gemini CLI (`Identity`, `identities` table). One is
 the **default identity** (Personal at first, made from each tool's default

@@ -129,6 +129,7 @@ export * from './math.ts';
 export * from './web-embed.ts';
 export * from './time.ts';
 export * from './usage.ts';
+export * from './usage-prices.ts';
 
 /** Version of the wire protocol between the host and its clients. */
 export const PROTOCOL_VERSION = 1;
