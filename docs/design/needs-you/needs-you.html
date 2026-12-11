@@ -1,0 +1,212 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Needs you mockups (epic #898)</title><style>
+/* Mockups for epic #898. Made-up data. Query: ?sel=question|plan|permission  &dark=1  &snooze=1  &narrow=1  &page=overview */
+:root{--font:'Inter',system-ui,sans-serif;--writing:Georgia,serif;--canvas:#f4f4f3;--surface:#fff;--raised:#fff;--text:#1c1d1f;--text-2:#5f6368;--text-3:#8d9196;--border:#e6e6e4;--hair:#eeeeec;--selected:#ebebea;--hover:#f1f1f0;--track:rgb(0 0 0/5%);--accent:#2b2f33;--on-accent:#fff;--danger:#c0392b;--warn:#b26b00;
+--p1:#d9734f;--p2:#4f7cf0;--p3:#9b7bf0;--p4:#c06bb8;
+--panel-shadow:0 0 0 1px rgb(0 0 0/5%),0 1px 2px rgb(0 0 0/4%),0 4px 16px rgb(0 0 0/4%);--menu-shadow:0 0 0 1px rgb(0 0 0/7%),0 8px 28px rgb(0 0 0/14%)}
+.dark{--canvas:#0e0e0f;--surface:#161617;--raised:#1d1d1f;--text:#ebeced;--text-2:#a3a6aa;--text-3:#74777c;--border:#2c2d2f;--hair:#212224;--selected:#242526;--hover:#1f2021;--track:rgb(255 255 255/6%);--accent:#e6e7e8;--on-accent:#141415;--danger:#ef7b6c;--warn:#e3a23b;
+--panel-shadow:0 0 0 1px rgb(255 255 255/5%),0 1px 0 rgb(255 255 255/4%) inset,0 8px 30px rgb(0 0 0/45%);--menu-shadow:0 0 0 1px rgb(255 255 255/8%),0 12px 36px rgb(0 0 0/60%)}
+*{box-sizing:border-box}body{margin:0;font:13px/1.45 var(--font);background:var(--canvas);color:var(--text);-webkit-font-smoothing:antialiased;font-feature-settings:'cv11','ss01'}
+svg.i{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.titlebar{height:36px;display:flex;align-items:center;gap:6px;padding:0 10px;color:var(--text-2)}
+.search{margin:0 auto;width:320px;height:24px;border-radius:7px;background:var(--track);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--text-3);font-size:12px}
+.search kbd{margin-left:auto;font:11px var(--font);color:var(--text-3)}
+.win{display:flex;gap:18px;color:var(--text-3)}
+.shell{display:flex;height:calc(100vh - 36px)}
+.rail{width:44px;display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:8px;color:var(--text-2)}
+.rb{position:relative;width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center}
+.rb.on{background:var(--selected);color:var(--text)}
+.rb .cnt{position:absolute;top:-3px;right:-5px;min-width:16px;height:16px;border-radius:8px;background:var(--accent);color:var(--on-accent);font-size:10px;font-weight:600;display:flex;align-items:center;justify-content:center;padding:0 4px;box-shadow:0 0 0 2px var(--canvas)}
+.sep{width:20px;height:1px;background:var(--border)}
+.tile{position:relative;width:26px;height:26px;border-radius:8px;color:#fff;font-weight:600;font-size:12px;display:flex;align-items:center;justify-content:center}
+.tile .d{position:absolute;top:-2px;right:-2px;width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--canvas)}
+.side{width:212px;padding:8px;color:var(--text-2);flex:none}
+.side .pname{font-weight:600;color:var(--text);padding:4px 8px 10px}
+.row{display:flex;align-items:center;gap:9px;height:28px;padding:0 8px;border-radius:6px;font-weight:500}
+.row .b{margin-left:auto;min-width:18px;height:16px;border-radius:8px;background:var(--accent);color:var(--on-accent);font-size:10px;font-weight:600;display:flex;align-items:center;justify-content:center;padding:0 5px}
+.sh{font-size:12px;color:var(--text-3);padding:12px 8px 4px;font-weight:500}
+main{flex:1;min-width:0;margin:0 8px 8px 0;border-radius:12px;background:var(--surface);box-shadow:var(--panel-shadow);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.head{padding:20px 24px 0;display:flex;align-items:center;gap:10px}
+h1{font:600 20px/1.25 'Inter Display',var(--font);letter-spacing:-.012em;margin:0 10px 0 0}
+.seg{display:inline-flex;background:var(--track);padding:2px;border-radius:9px;gap:2px}
+.seg span{height:24px;display:inline-flex;align-items:center;gap:6px;padding:0 11px;border-radius:7px;color:var(--text-2);font-size:12px;font-weight:500}
+.seg span.on{background:var(--surface);color:var(--text);box-shadow:0 0 0 1px rgb(0 0 0/6%),0 1px 2px rgb(0 0 0/8%)}
+.dark .seg span.on{background:#2a2b2d;box-shadow:none}
+.seg small{color:var(--text-3);font-size:11px}
+.sp{flex:1}
+.q{height:26px;display:inline-flex;align-items:center;gap:6px;padding:0 9px;border-radius:7px;color:var(--text-2);font-size:12px;font-weight:500}
+.pill{height:26px;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border-radius:7px;box-shadow:0 0 0 1px var(--border) inset;color:var(--text-2);font-size:12px;font-weight:500}
+.pill b{color:var(--text);font-weight:500}
+.bar2{padding:12px 24px;display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--hair)}
+.split{flex:1;display:flex;min-height:0}
+.list{width:390px;flex:none;border-right:1px solid var(--hair);overflow:hidden}
+.grp{display:flex;align-items:center;gap:6px;padding:14px 16px 6px 20px;font-size:12px;font-weight:600;color:var(--text-2)}
+.grp small{color:var(--text-3);font-weight:500}
+.it{display:grid;grid-template-columns:22px 1fr auto;gap:1px 10px;padding:9px 16px 9px 20px;position:relative;border-radius:0}
+.it.sel{background:var(--selected)}
+.it .t{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.it.unread .t{font-weight:600}
+.it.unread:before{content:'';position:absolute;left:8px;top:16px;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.it .age{color:var(--text-3);font-size:12px;font-variant-numeric:tabular-nums}
+.it .m{grid-column:2/4;color:var(--text-2);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mt{width:20px;height:20px;border-radius:6px;color:#fff;font-size:10px;font-weight:600;display:flex;align-items:center;justify-content:center;margin-top:1px}
+.k{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:9px;font-size:11px;font-weight:500;background:var(--track);color:var(--text-2);margin-right:6px}
+.k.block{background:var(--accent);color:var(--on-accent)}
+.quiet .t{color:var(--text-2);font-weight:500}
+.detail{flex:1;min-width:0;overflow:hidden;padding:20px 28px}
+.crumb{display:flex;align-items:center;gap:8px;color:var(--text-2);font-size:12px}
+.crumb .mt{width:18px;height:18px;font-size:9px}
+.dt{font:600 18px/1.3 var(--font);margin:10px 0 4px}
+.meta{color:var(--text-2);font-size:12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.meta b{color:var(--text);font-weight:500}
+.prog{display:flex;align-items:center;gap:8px;margin:14px 0 0;color:var(--text-2);font-size:12px}
+.bar{width:120px;height:4px;border-radius:2px;background:var(--track);overflow:hidden}.bar i{display:block;height:100%;background:var(--text-2)}
+.card{margin-top:18px;border:1px solid var(--border);border-radius:10px;padding:16px 18px;background:var(--surface)}
+.card .ql{font-size:12px;color:var(--text-3);font-weight:500;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+.card .qt{font-size:14px;font-weight:600;line-height:1.45;margin-bottom:12px}
+.opt{display:grid;grid-template-columns:22px 1fr auto;gap:2px 10px;align-items:start;padding:10px 12px;border:1px solid var(--border);border-radius:8px;margin-bottom:8px}
+.opt.rec{border-color:var(--text-2)}
+.opt kbd{width:20px;height:20px;border-radius:4px;background:var(--track);font:600 11px var(--font);display:flex;align-items:center;justify-content:center;color:var(--text-2)}
+.opt .on{font-weight:600}.opt .od{grid-column:2/4;color:var(--text-2);font-size:12px}
+.rec .tag{font-size:11px;font-weight:600;color:var(--on-accent);background:var(--accent);border-radius:9px;padding:1px 7px}
+.why{font-size:12px;color:var(--text-2);margin:2px 0 12px}
+.reply{height:34px;border:1px solid var(--border);border-radius:8px;display:flex;align-items:center;padding:0 12px;color:var(--text-3)}
+.acts{display:flex;gap:8px;align-items:center;margin-top:14px}
+.btn{height:28px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;border-radius:6px;border:1px solid var(--border);background:var(--surface);font-weight:500;font-size:13px;color:var(--text)}
+.btn.p{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.btn.qb{border-color:transparent;color:var(--text-2)}
+.btn kbd{font:11px var(--font);color:inherit;opacity:.65}
+.ctx{margin-top:18px}
+.ctx h3{font-size:12px;color:var(--text-3);font-weight:600;margin:0 0 8px}
+.msg{border-left:2px solid var(--border);padding:2px 0 2px 12px;color:var(--text-2);line-height:1.55;font-size:12.5px}
+.code{font:12px/1.5 ui-monospace,Consolas,monospace;background:var(--track);border-radius:6px;padding:10px 12px;margin:6px 0 10px;white-space:pre-wrap;color:var(--text)}
+.doc{font:15px/1.65 var(--writing);color:var(--text)}
+.doc h4{font:600 13px var(--font);margin:14px 0 4px}.doc p{margin:0 0 8px}.doc ul{margin:0 0 8px;padding-left:20px}
+.fade{position:relative;max-height:250px;overflow:hidden}.fade:after{content:'';position:absolute;left:0;right:0;bottom:0;height:60px;background:linear-gradient(transparent,var(--surface))}
+.menu{position:absolute;width:262px;background:var(--raised);border-radius:10px;box-shadow:var(--menu-shadow);padding:4px;z-index:5}
+.mi{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border-radius:4px}
+.mi.on{background:var(--selected)}.mi span{margin-left:auto;color:var(--text-3);font-size:12px}
+.mi kbd{font:11px var(--font);color:var(--text-3);min-width:12px}
+.mh{font-size:11px;color:var(--text-3);padding:6px 8px 2px;font-weight:600}
+.msep{height:1px;background:var(--hair);margin:4px 0}
+.toast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:var(--accent);color:var(--on-accent);border-radius:8px;padding:8px 12px;display:flex;gap:14px;align-items:center;font-size:12.5px;box-shadow:var(--menu-shadow)}
+.toast u{text-decoration:none;font-weight:600}
+/* page */
+.page{flex:1;overflow:hidden;padding:44px 0}
+.pcol{width:680px;margin:0 auto}
+.pmeta{color:var(--text-2);font-size:12px;display:flex;gap:10px;align-items:center;margin-bottom:10px}
+.ptitle{font:600 32px/1.2 var(--writing);margin:0 0 8px}
+.pbody{font:16px/1.7 var(--writing)}
+.pbody h2{font:600 19px/1.3 var(--writing);margin:24px 0 6px}
+.pbody ul{margin:0;padding-left:22px}.pbody li{margin:2px 0}
+.chip{font:500 12.5px var(--font);display:inline-flex;align-items:center;gap:5px;padding:1px 7px;border-radius:5px;background:var(--track);color:var(--text);vertical-align:1px}
+.chip .mt{width:14px;height:14px;font-size:8px;border-radius:4px;margin:0}
+.pbody small{font:12.5px var(--font);color:var(--text-2)}
+.callout{font:13px/1.55 var(--font);background:var(--track);border-radius:8px;padding:10px 14px;margin:14px 0;color:var(--text-2)}
+/* narrow */
+.narrow .side{display:none}.narrow .list{display:none}.narrow .detail{padding:16px 18px}
+.back{display:inline-flex;align-items:center;gap:4px;color:var(--text-2);font-size:12px;margin-bottom:8px}
+</style></head><body>
+<div class="titlebar"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg><svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg><svg class="i" viewBox="0 0 24 24" style="opacity:.4"><path d="m9 18 6-6-6-6"/></svg>
+<div class="search"><svg class="i" viewBox="0 0 24 24" style="width:13px"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Search or run a command<kbd>Ctrl K</kbd></div>
+<div class="win"><span>—</span><span>☐</span><span>✕</span></div></div>
+<div class="shell" id="shell"></div>
+<script>
+const P=new URLSearchParams(location.search);
+if(P.get('dark'))document.documentElement.classList.add('dark');
+if(P.get('narrow'))document.body.classList.add('narrow');
+const SEL=P.get('sel')||'question';
+const proj={A:['A','var(--p1)','Ariadne'],L:['L','var(--p2)','Lantern Keeper'],W:['W','var(--p3)','Client site'],H:['H','var(--p4)','Home automation']};
+const mt=(p,c='mt')=>`<span class="${c}" style="background:${proj[p][1]}">${proj[p][0]}</span>`;
+const ic={
+ home:'<path d="M3 10.5 12 3l9 7.5V21H3z"/>',
+ inbox:'<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+ grid:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',search:'<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+ spark:'<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2"/>',
+ check:'<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',bot:'<rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M9 14h.01M15 14h.01"/>',
+ mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+ ext:'<path d="M15 3h6v6M10 14 21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/>',filter:'<path d="M3 5h18M6 12h12M10 19h4"/>',
+ left:'<path d="m15 18-6-6 6-6"/>',page:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>'};
+const I=(n,s='')=>`<svg class="i" viewBox="0 0 24 24" ${s}>${ic[n]}</svg>`;
+const OV=P.get('page')==='overview';
+const rail=`<div class="rail"><div class="rb">${I('home')}</div><div class="rb ${OV?'':'on'}" title="Needs you (Ctrl+Shift+U)">${I('inbox')}<span class="cnt">7</span></div><div class="rb">${I('grid')}</div><div class="sep"></div>
+<div class="tile" style="background:var(--p1)">A<span class="d"></span></div><div class="tile" style="background:var(--p2)">L<span class="d"></span></div><div class="tile" style="background:var(--p3)">W</div><div class="tile" style="background:var(--p4)">H<span class="d"></span></div><div class="rb">${I('plus')}</div></div>`;
+const side=`<div class="side"><div class="pname">All projects</div>
+<div class="row">${I('search')}Search</div><div class="row">${I('spark')}Assistant</div><div class="row">${I('sun')}Today</div><div class="row">${I('check')}Tasks</div><div class="row">${I('bot')}Agent runs<span class="b">5</span></div><div class="row">${I('mail')}Mail</div>
+<div class="sh">Favourites</div><div class="row ${OV?'on':''}" style="${OV?'background:var(--selected);color:var(--text)':''}">${I('page')}Daily overviews</div><div class="row">${I('page')}Release checklist</div></div>`;
+const items=[
+ ['g','Questions and permissions',3],
+ ['question','A','Pick a storage layer for offline sync','Question','Which storage should the sync queue use?','2 h',1,1],
+ ['permission','L','Fix the lantern flicker on Android','Permission','Run <code>adb logcat -c &amp;&amp; adb shell …</code>','24 min',1,1],
+ ['q2','W','Update the pricing page copy','Question','Keep the old prices visible for a month?','5 min',1,1],
+ ['g','Plans and reviews',3],
+ ['plan','A','Plan: Save project files to the cloud','Plan','8 parts · written by the Ariadne lead','1 h',0,0],
+ ['rev','L','Add a pause menu','Review ready','12 files changed · tests pass · branch pause-menu','3 h',0,0],
+ ['rev2','H','Nightly: check the thermostat logs','Review ready','Found 2 errors last night · from a schedule','7 h',1,0],
+ ['g','Problems',1],
+ ['prob','A','Claude sign-in for “Work” expires in 2 days','Sign-in','3 schedules use this account','1 d',0,0],
+ ['g','Your turn',2,'quiet'],
+ ['turn','W','Tidy the image folder','Your turn','Done. Moved 41 images into /assets/old.','20 min',0,0,'quiet'],
+ ['turn2','A','Look into slow search on big projects','Your turn','I found the cause; want me to fix it?','2 h',0,0,'quiet']];
+function list(){let h='<div class="list">';for(const x of items){if(x[0]==='g'){h+=`<div class="grp">${x[1]} <small>${x[2]}</small></div>`;continue}
+ const [id,p,t,k,m,age,unread,block,q]=x;h+=`<div class="it ${id===SEL?'sel':''} ${unread?'unread':''} ${q||''}">${mt(p)}<span class="t">${t}</span><span class="age">${age}</span><span class="m"><span class="k ${block?'block':''}">${k}</span>${m}</span></div>`}return h+'</div>'}
+function crumb(p,run,agent){return `<div class="crumb">${mt(p)}${proj[p][2]}<span>›</span>${run}<span class="sp"></span><span class="btn qb">${I('ext','style="width:13px"')}Open run <kbd>O</kbd></span></div>`}
+function question(){return `${crumb('A','Agent run','Claude Code')}
+<div class="dt">Pick a storage layer for offline sync</div>
+<div class="meta"><span>Claude Code · Opus 5.5</span><span>Branch <b>offline-sync</b></span><span>Waiting <b>2 h 14 min</b></span><span>Notified 14:02</span></div>
+<div class="prog">Step 3 of 7 · Choose how the queue is stored<span class="bar"><i style="width:43%"></i></span></div>
+<div class="card"><div class="ql">${I('clock','style="width:13px"')}Claude asks · the run waits for your answer</div>
+<div class="qt">Which storage should the sync queue use?</div>
+<div class="opt rec"><kbd>1</kbd><span class="on">The workspace database (SQLite)</span><span class="tag">Recommended</span><span class="od">One file, already backed up and migrated. A new table with an index on the next try time.</span></div>
+<div class="opt"><kbd>2</kbd><span class="on">A file per item in the data folder</span><span></span><span class="od">Simple to read by hand, but not in backups and slow with thousands of items.</span></div>
+<div class="opt"><kbd>3</kbd><span class="on">Keep it in memory</span><span></span><span class="od">Lost on quit. Only fine for a first try.</span></div>
+<div class="why">Why Claude recommends 1: the host already owns SQLite, and backups cover it.</div>
+<div class="reply">Or write your own answer…</div>
+<div class="acts"><span class="btn p">Send <kbd>Enter</kbd></span><span class="btn">Snooze <kbd>H</kbd> ▾</span><span class="sp"></span><span class="btn qb">Reply in the run</span></div></div>
+<div class="ctx"><h3>Last from Claude</h3><div class="msg">I read the existing queue code and the backups module. Before I write the migration I need one decision from you, since it changes where the data lives…</div></div>`}
+function plan(){return `${crumb('A','Lead','Claude Code')}
+<div class="dt">Plan: Save project files to the cloud</div>
+<div class="meta"><span>From the <b>Ariadne lead</b></span><span>Waiting <b>1 h</b></span><span>8 parts · about 2 days of runs</span></div>
+<div class="card"><div class="ql">${I('page','style="width:13px"')}Plan for your go-ahead<span class="sp"></span><span class="btn qb" style="height:22px">Open as page</span></div>
+<div class="fade doc"><h4>What you get</h4><p>Your shared files folder follows you to the laptop. Files sync in the background, conflicts keep both copies, and nothing leaves the computer until you pick a place.</p>
+<h4>Where you find it</h4><ul><li>Settings › Projects › Shared files › <i>Sync to</i></li><li>A cloud mark on each file on project home</li></ul>
+<h4>Parts</h4><ul><li>Pick a sync folder (M)</li><li>Sync in the background, with conflicts (L)</li><li>…6 more</li></ul></div>
+<div class="acts"><span class="btn p">Approve <kbd>1</kbd></span><span class="btn">Ask for changes <kbd>2</kbd></span><span class="btn">Park it <kbd>3</kbd></span><span class="sp"></span><span class="btn" id="snz">Snooze <kbd>H</kbd> ▾</span></div></div>`}
+function permission(){return `${P.get('narrow')?`<div class="back">${I('left','style="width:13px"')}Needs you · 7</div>`:''}${crumb('L','Agent run','Codex')}
+<div class="dt">Fix the lantern flicker on Android</div>
+<div class="meta"><span>Codex · gpt-6-astra</span><span>Waiting <b>24 min</b></span></div>
+<div class="card"><div class="ql">${I('clock','style="width:13px"')}Codex asks to run a command</div>
+<div class="code">adb logcat -c &amp;&amp; adb shell am start -n com.lantern/.Main &amp;&amp; sleep 20 &amp;&amp; adb logcat -d | grep -i flicker</div>
+<div class="why">In <b>~/Code/lantern-keeper</b>, outside the sandbox (it needs the phone on USB).<br>Codex says: “I need the device log while the scene loads, to see the frame drops.”</div>
+<div class="acts" style="flex-wrap:wrap"><span class="btn p">Allow once <kbd>A</kbd></span><span class="btn">Allow <i>adb</i> for this run</span><span class="btn">Deny <kbd>D</kbd></span></div>
+<div class="reply" style="margin-top:12px">Deny with a note to Codex…</div></div>`}
+const snooze=`<div class="menu" style="right:40px;top:336px"><div class="mh">Snooze until</div>
+<div class="mi on"><kbd>1</kbd>Later today<span>Fri 18:00</span></div><div class="mi"><kbd>2</kbd>Tomorrow morning<span>Sat 08:00</span></div><div class="mi"><kbd>3</kbd>Monday morning<span>Mon 08:00</span></div>
+<div class="mi"><kbd>4</kbd>When the run changes<span>new activity</span></div><div class="msep"></div><div class="mi"><kbd>5</kbd>Pick a date and time…<span>“tue 10am”</span></div></div>`;
+function view(){const d=SEL==='plan'?plan():SEL==='permission'?permission():question();
+ const narrow=P.get('narrow');
+ return `${rail}${side}<main><div class="head"><h1>Needs you</h1>${narrow?'':'<div class="seg"><span class="on">Waiting <small>7</small></span><span>Snoozed <small>2</small></span><span>Done</span></div>'}<span class="sp"></span>${narrow?'':`<span class="q">${I('search','style="width:13px"')}Find <kbd style="font:11px var(--font);color:var(--text-3)">Ctrl F</kbd></span>`}<span class="q">Mark all read</span></div>
+ ${narrow?'':`<div class="bar2"><span class="pill">Project <b>All projects</b> ▾</span><span class="pill">Kind <b>Everything</b> ▾</span><span class="pill">Agent <b>All agents</b> ▾</span><span class="sp"></span><span class="pill">Most urgent first ▾</span></div>`}
+ <div class="split">${narrow?'':list()}<div class="detail">${d}</div></div>${P.get('snooze')?snooze:''}${P.get('toast')?'<div class="toast">Answer sent to Claude in 5 s<u>Undo</u><u>Send now</u></div>':''}</main>`}
+function overview(){const c=(p,t)=>`<span class="chip">${mt(p,'mt')}${t}</span>`;
+ return `${rail}${side}<main><div class="page"><div class="pcol"><div class="pmeta">Daily overviews <span>›</span> 2026 <span class="sp"></span><span>Written by Ariadne at 08:00 · covers Thu 08:00 to Fri 08:00</span></div>
+ <h1 class="ptitle">Friday 11 December</h1>
+ <div class="pbody">
+ <div class="callout">4 things wait on you, the oldest for 14 hours. 9 runs finished, 3 branches merged, 1 run failed. Claude used 38% of this week's limit.</div>
+ <h2>Waiting on you</h2><ul>
+ <li>${c('A','Pick a storage layer for offline sync')} <small>question · 14 h</small></li>
+ <li>${c('A','Plan: Save project files to the cloud')} <small>plan · 9 h</small></li>
+ <li>${c('L','Add a pause menu')} <small>review ready · 3 h</small></li>
+ <li>${c('A','Claude sign-in for “Work” expires in 2 days')} <small>sign-in</small></li></ul>
+ <h2>Done since yesterday</h2>
+ <p style="margin:6px 0 2px"><b style="font-family:var(--font);font-size:14px">Ariadne</b> <small>5 runs</small></p><ul>
+ <li>${c('A','Turn a page into a database of its subpages')} <small>merged · pull request 940</small></li>
+ <li>${c('A','Speed up the page tree')} <small>merged · pull request 938</small></li>
+ <li>${c('A','Nightly dependency check')} <small>schedule · nothing to do</small></li></ul>
+ <p style="margin:10px 0 2px"><b style="font-family:var(--font);font-size:14px">Lantern Keeper</b> <small>3 runs</small></p><ul>
+ <li>${c('L','Bake the night lighting')} <small>branch kept · lantern-night</small></li></ul>
+ <h2>Went wrong</h2><ul><li>${c('H','Nightly: check the thermostat logs')} <small>failed at 03:12 · folder not found</small></li></ul>
+ <h2>Coming up</h2><ul><li><small>3 schedules run today · next: Nightly dependency check at 22:00</small></li></ul>
+ </div></div></div></main>`}
+document.getElementById('shell').innerHTML=OV?overview():view();
+</script></body></html>
