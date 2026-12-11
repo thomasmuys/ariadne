@@ -12,6 +12,7 @@ import {
   type RunQuery,
 } from '../claude-code/claude-code.ts';
 import { InputQueue } from '../claude-code/input-queue.ts';
+import { claudeLimit, type LimitReport } from '../usage/limit-reports.ts';
 import { claudeUsage, type UsageBatch } from '../usage/reports.ts';
 import type { Picture } from './attachments.ts';
 import {
@@ -54,6 +55,8 @@ export interface Reply {
   error: string | undefined;
   /** The tokens it spent, as the tool reported them; none when it said nothing. */
   usage?: ReplyUsage | undefined;
+  /** The plan's usage windows the tool reported while it answered. */
+  limits?: LimitReport[] | undefined;
 }
 
 /** A reply's tokens, in the tool's session they were counted in. */
@@ -135,6 +138,8 @@ function userContent({
 class ReplyState {
   error: string | undefined;
   usage: ReplyUsage | undefined;
+  /** The latest report of each window Claude Code sent. */
+  readonly #limits = new Map<string, LimitReport>();
   readonly #request: ReplyRequest;
   readonly #texts: string[] = [];
   readonly #calls = new Map<string, ToolCall>();
@@ -179,6 +184,9 @@ class ReplyState {
       this.#assistant(message);
     } else if (message.type === 'user') {
       this.#toolResults(message);
+    } else if (message.type === 'rate_limit_event') {
+      const limit = claudeLimit(message.rate_limit_info);
+      if (limit) this.#limits.set(limit.window, limit);
     } else if (message.type === 'result') {
       this.usage = {
         ...claudeUsage(message.modelUsage),
@@ -197,6 +205,7 @@ class ReplyState {
       reads: [...this.#reads.values()],
       error: this.error,
       usage: this.usage,
+      limits: [...this.#limits.values()],
     };
   }
 

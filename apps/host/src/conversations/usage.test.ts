@@ -85,6 +85,15 @@ const claude: RunQuery = ({ prompt }) =>
     // The one question this reply asks.
     await prompt[Symbol.asyncIterator]().next();
     yield {
+      type: 'rate_limit_event',
+      rate_limit_info: {
+        status: 'allowed',
+        rateLimitType: 'five_hour',
+        utilization: 0.25,
+      },
+      session_id: session,
+    } as unknown as SDKMessage;
+    yield {
       type: 'assistant',
       message: { content: [{ type: 'text', text: 'Hello.' }] },
       parent_tool_use_id: null,
@@ -143,6 +152,11 @@ function create(
   const artifacts = new ArtifactStore(database.db);
   const comments = new CommentStore(database.db);
   const codex = fakeCodex((_text, tools) => {
+    tools.notify('account/rateLimits/updated', {
+      rateLimits: {
+        primary: { usedPercent: 25, windowDurationMins: 300, resetsAt: null },
+      },
+    });
     tools.notify('thread/tokenUsage/updated', {
       tokenUsage: {
         total: {
@@ -275,6 +289,28 @@ describe('usage of assistant answers', () => {
       );
     },
   );
+
+  it.each([
+    { provider: 'claude' } as const,
+    { provider: 'codex', model: 'gpt-6.2-astra' } as const,
+  ])('keeps the usage windows %o reports with an answer', async (ai) => {
+    const conversations = create();
+    const reply = replied(conversations);
+    conversations.send(ID, 'Hello?', { ai, projectId });
+    await reply;
+    expect(
+      usage.limits.limits({ range: '30d', names: (id) => id, outside: true })
+        .accounts,
+    ).toEqual([
+      expect.objectContaining({
+        tool: ai.provider,
+        account: ai.provider,
+        windows: [
+          expect.objectContaining({ name: 'Five hours', usedPercent: 25 }),
+        ],
+      }),
+    ]);
+  });
 
   it('counts each answer to a question asked again, and keeps them once the conversation is deleted', async () => {
     const conversations = create();

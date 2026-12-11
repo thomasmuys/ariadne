@@ -51,6 +51,12 @@ export const TaskSearchHit = Task.pick({
   key: true,
   title: true,
   status: true,
+}).extend({
+  /**
+   * The title with its matched words between MATCH_START and MATCH_END;
+   * left out when no word of the title matched.
+   */
+  titleMatch: z.string().optional(),
 });
 export type TaskSearchHit = z.infer<typeof TaskSearchHit>;
 
@@ -59,7 +65,8 @@ export const SearchMethods = {
    * Up to `limit` tasks matching `query`: the task whose key it is (`T-3`, `t3`), then
    * tasks with every typed word starting a word of their title or
    * description, open ones before done ones, title matches first, most
-   * recently changed first. The agents' `search_tasks` finds the same.
+   * recently changed first; then, to fill `limit`, tasks with the words
+   * inside other words or with one typo. The agents' `search_tasks` finds the same.
    * With no words, the most recently changed tasks, open ones first.
    * `projectId` keeps to one project's tasks, and `after` and `before` to
    * when they last changed.

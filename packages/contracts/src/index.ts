@@ -60,6 +60,7 @@ import { TimeEvents, TimeMethods } from './time.ts';
 import { UsageEvents, UsageMethods } from './usage.ts';
 import { UsageSummaryEvents, UsageSummaryMethods } from './usage-summary.ts';
 import { OutsideUsageEvents, OutsideUsageMethods } from './usage-outside.ts';
+import { UsageLimitsEvents, UsageLimitsMethods } from './usage-limits.ts';
 
 export * from './ai.ts';
 export * from './artifacts.ts';
@@ -145,6 +146,7 @@ export * from './usage-prices.ts';
 export * from './usage-summary.ts';
 export * from './usage-breakdown.ts';
 export * from './usage-outside.ts';
+export * from './usage-limits.ts';
 
 /** Version of the wire protocol between the host and its clients. */
 export const PROTOCOL_VERSION = 1;
@@ -336,6 +338,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   ...UsageEvents,
   ...UsageSummaryEvents,
   ...OutsideUsageEvents,
+  ...UsageLimitsEvents,
 ]);
 export type HostEvent = z.infer<typeof HostEvent>;
 
@@ -401,6 +404,7 @@ export const RpcMethods = {
   ...UsageMethods,
   ...UsageSummaryMethods,
   ...OutsideUsageMethods,
+  ...UsageLimitsMethods,
 } as const;
 export type RpcMethodName = keyof typeof RpcMethods;
 export type RpcParams<M extends RpcMethodName> = z.output<

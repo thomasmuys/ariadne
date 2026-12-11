@@ -16,6 +16,7 @@ import type { WorkspaceDb } from '../db/index.ts';
 import { identities } from '../db/identities-schema.ts';
 import { agentRuns, conversations, projects } from '../db/schema.ts';
 import { usageEntries } from '../db/usage-schema.ts';
+import { LimitStore } from './limits.ts';
 import { PriceTable } from './price-table.ts';
 import type { UsageBatch, UsageReport } from './reports.ts';
 import type { AccountName } from './breakdown.ts';
@@ -100,6 +101,8 @@ const TOKEN_KEYS = [
 export class UsageStore {
   /** The prices totals are costed at. */
   readonly prices: PriceTable;
+  /** Each account's usage windows, as the tools report them. */
+  readonly limits: LimitStore;
   readonly #db: WorkspaceDb;
   readonly #now: () => Date;
   readonly #listeners = new Set<Listener>();
@@ -127,6 +130,7 @@ export class UsageStore {
     this.#db = db;
     this.#now = now;
     this.prices = prices;
+    this.limits = new LimitStore(db, now);
   }
 
   /** Hears the new totals of each run or conversation that spent more. */

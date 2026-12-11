@@ -18,6 +18,7 @@ import { LineRpc, type LineChannel } from '../../line-rpc.ts';
 import { NO_CODEX_TEXT } from '../../codex/codex-program.ts';
 import { cap } from '../records/text.ts';
 import { modelName } from '../../usage/counts.ts';
+import { codexLimits } from '../../usage/limit-reports.ts';
 import { codexUsage } from '../../usage/reports.ts';
 import {
   asItem,
@@ -363,6 +364,9 @@ class CodexProcess implements HarnessProcess {
         break;
       case 'thread/tokenUsage/updated':
         this.#tokensUsed(data);
+        break;
+      case 'account/rateLimits/updated':
+        this.#sink.limits?.(codexLimits(data));
         break;
       case 'serverRequest/resolved':
         this.#asking.get(String(data['requestId']))?.abort();

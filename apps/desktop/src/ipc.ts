@@ -306,6 +306,8 @@ export const RENDERER_METHODS = [
   'usage.refreshPrices',
   'usage.outside',
   'usage.setOutside',
+  'usage.limits',
+  'usage.runLimit',
 ] as const;
 export type RendererMethod = (typeof RENDERER_METHODS)[number];
 

@@ -58,6 +58,15 @@ function claude({ stalling = false } = {}): ClaudeAccess {
           apiKeySource: 'none',
           session_id: 'answer-1',
         } as never;
+        yield {
+          type: 'rate_limit_event',
+          rate_limit_info: {
+            status: 'allowed_warning',
+            rateLimitType: 'seven_day',
+            utilization: 0.81,
+          },
+          session_id: 'answer-1',
+        } as never;
         yield reply('msg_1', 3);
         yield reply('msg_1', 12);
         if (stalling) {
@@ -101,7 +110,7 @@ function service(access: ClaudeAccess = claude()) {
     model: answeringModel(() => 'Hello.'),
     usage: {
       store: usage,
-      spender: () => ({ identityId, connection: 'claude-work' }),
+      spender: () => ({ identityId, connection: 'claude-w0rk1234' }),
     },
   });
 }
@@ -136,7 +145,7 @@ describe("the usage of the host's own answers", () => {
       {
         tool: 'claude',
         model: 'claude-haiku-5-5',
-        connection: 'claude-work',
+        connection: 'claude-w0rk1234',
         identityId,
         runId: null,
         conversationId: null,
@@ -145,6 +154,28 @@ describe("the usage of the host's own answers", () => {
         reported: true,
         costUsd: 0.001,
       },
+    ]);
+  });
+
+  it("keeps the usage window Claude Code reports with an answer, as the identity's connection", async () => {
+    await service().complete(
+      { provider: 'claude', model: 'claude-haiku-5-5' },
+      completion,
+    );
+    expect(
+      usage.limits.limits({ range: '30d', names: (id) => id, outside: true })
+        .accounts,
+    ).toEqual([
+      expect.objectContaining({
+        account: 'claude-w0rk1234',
+        windows: [
+          expect.objectContaining({
+            name: 'Week',
+            usedPercent: 81,
+            status: 'warning',
+          }),
+        ],
+      }),
     ]);
   });
 

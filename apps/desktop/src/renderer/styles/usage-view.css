@@ -317,3 +317,114 @@ button.usage-line-name:hover {
     max-width: none;
   }
 }
+
+/* The Limits tab: a card per account with a meter per window, then the
+   limits reached. */
+.usage-limits-tab[hidden],
+.usage-limits-note[hidden],
+.usage-filters[hidden] {
+  display: none;
+}
+
+.usage-limits-note {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.usage-limits-tab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-limits {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--space-6);
+}
+
+.usage-limit {
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.usage-limit-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.usage-limit-head .chart-swatch {
+  align-self: center;
+}
+
+.usage-limit-tool {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.usage-limit-detail,
+.usage-limit-as-of {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.usage-limit-as-of {
+  margin-left: auto;
+}
+
+.usage-limit-note {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.usage-windows {
+  display: grid;
+  grid-template-columns: max-content minmax(60px, 1fr) max-content max-content;
+  align-items: center;
+  gap: var(--space-3) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.usage-window {
+  display: contents;
+}
+
+.usage-meter .share-bar {
+  height: 8px;
+}
+
+.usage-window-percent {
+  font-weight: 600;
+  text-align: right;
+}
+
+.usage-window.high .usage-window-percent {
+  color: var(--callout-warning);
+}
+
+.usage-window.reached .usage-window-percent {
+  color: var(--danger);
+}
+
+.usage-window-reset {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+@container (max-width: 820px) {
+  .usage-limits {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .usage-limit-hits .usage-number {
+    white-space: normal;
+  }
+}

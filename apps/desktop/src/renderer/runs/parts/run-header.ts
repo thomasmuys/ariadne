@@ -13,6 +13,7 @@ import { button, el } from '../../dom.ts';
 import { createContinueHere } from './continue-here.ts';
 import { cloudAgent } from '../state/cloud-text.ts';
 import { hasIdentities } from '../../identities/identity-setup.ts';
+import { createRunLimitLine } from '../../usage/run-limit-line.ts';
 import { createUsageLine } from '../../usage/usage-line.ts';
 
 export interface RunHeader {
@@ -66,6 +67,8 @@ export function createRunHeader({
     className: 'run-folder run-usage',
     detailed: true,
   });
+  // A run a plan's usage limit stopped: which one, and when it resets.
+  const limit = createRunLimitLine({ api: context.api });
   // A run that stopped because its tool is signed out: where to sign in.
   let signInTarget = '';
   const signIn = button('Sign in…', () => openSettings?.(signInTarget), {
@@ -99,6 +102,7 @@ export function createRunHeader({
       identity,
       git,
       usage.element,
+      limit.element,
       task,
       signIn,
       el(
@@ -147,6 +151,7 @@ export function createRunHeader({
       );
       showTask(run);
       usage.show(run.id);
+      limit.show(run);
       const badge = runBadge(run);
       status.textContent = badge.text;
       status.className = `run-status ${badge.className}`;
@@ -162,7 +167,7 @@ export function createRunHeader({
     },
     setConnected() {
       stop.disabled = !context.connected;
-      if (context.connected) usage.refresh();
+      for (const line of [usage, limit]) if (context.connected) line.refresh();
     },
   };
 }

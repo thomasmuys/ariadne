@@ -11,6 +11,7 @@ import {
 import { findClaude, NO_CLAUDE_TEXT } from './claude-program.ts';
 import { InputQueue } from './input-queue.ts';
 import { ClaudeTurnUsage } from '../usage/claude-turn.ts';
+import { claudeLimit, type LimitReport } from '../usage/limit-reports.ts';
 import { claudeUsage, type UsageBatch } from '../usage/reports.ts';
 
 /** How the host reaches the user's own signed-in Claude Code. */
@@ -52,6 +53,8 @@ export interface ClaudeCompletion {
    * answers included.
    */
   onUsage?: ((usage: UsageBatch) => void) | undefined;
+  /** Takes each of the plan's usage windows Claude Code reports. */
+  onLimit?: ((limit: LimitReport) => void) | undefined;
 }
 
 /** Long enough for a thinking model; a stalled Claude Code ends here. */
@@ -84,6 +87,7 @@ export async function claudeComplete(
     timeoutMs = DEFAULT_TIMEOUT_MS,
     onText,
     onUsage,
+    onLimit,
   }: ClaudeCompletion,
 ): Promise<string> {
   const claudePath = await access.claudePath();
@@ -127,6 +131,7 @@ export async function claudeComplete(
   const answer = new Answer(maxChars, onText, onUsage);
   try {
     for await (const message of access.query({ prompt: input, options })) {
+      passLimit(message, onLimit);
       if (answer.read(message)) break;
     }
   } catch (caught) {
@@ -145,6 +150,16 @@ export async function claudeComplete(
       'Claude Code stopped responding. Try again.',
     );
   return answer.text();
+}
+
+/** Passes on a usage window Claude Code reported, if `message` is one. */
+function passLimit(
+  message: SDKMessage,
+  onLimit: ((limit: LimitReport) => void) | undefined,
+): void {
+  if (!onLimit || message.type !== 'rate_limit_event') return;
+  const limit = claudeLimit(message.rate_limit_info);
+  if (limit) onLimit(limit);
 }
 
 /** What Claude Code answered so far, and why it failed if it did. */

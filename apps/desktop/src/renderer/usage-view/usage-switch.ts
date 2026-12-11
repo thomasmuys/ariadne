@@ -1,12 +1,28 @@
 import { USAGE_RANGES } from '@ariadne/contracts';
 import type { MainViewPlugin } from '../main-view.ts';
 import { BREAKDOWN_LABELS, BREAKDOWN_TABS } from './breakdown-lines.ts';
-import { RANGE_LABELS, USAGE_TABS, type UsageTab } from './usage-figures.ts';
+import { RANGE_LABELS, VIEW_TABS, type ViewTab } from './usage-figures.ts';
 import { createUsageView } from './usage-view.ts';
 
-const TAB_COMMANDS: Record<UsageTab, string> = {
+const TAB_COMMANDS: Record<ViewTab, string> = {
   cost: 'Show usage at API prices',
   tokens: 'Show usage in tokens',
+  limits: 'Show usage limits',
+};
+
+const COUNT_KEYWORDS = ['usage', 'tokens', 'cost', 'api prices'];
+const TAB_KEYWORDS: Record<ViewTab, string[]> = {
+  cost: COUNT_KEYWORDS,
+  tokens: COUNT_KEYWORDS,
+  limits: [
+    'usage',
+    'limits',
+    'subscription',
+    'plan',
+    'five hours',
+    'week',
+    'reset',
+  ],
 };
 
 /**
@@ -20,12 +36,21 @@ export const usageView: MainViewPlugin = {
     label: 'Usage',
     icon: 'usage',
     title:
-      'See how many tokens AI work took and what it would cost at API prices',
+      'See how many tokens AI work took, what it would cost at API prices, and how close each plan is to its limits',
     after: 'open-runs',
     region: 'Usage',
     className: 'view full usage-view',
     needsHost: true,
-    keywords: ['tokens', 'cost', 'price', 'api', 'spend', 'dollars', 'chart'],
+    keywords: [
+      'tokens',
+      'cost',
+      'price',
+      'api',
+      'spend',
+      'dollars',
+      'chart',
+      'limits',
+    ],
   },
   mount(root, shell, links) {
     const view = createUsageView({
@@ -48,10 +73,10 @@ export const usageView: MainViewPlugin = {
         enabled: () => shell.connected,
         run: () => open(() => view.showRange(range)),
       })),
-      ...USAGE_TABS.map((tab) => ({
+      ...VIEW_TABS.map((tab) => ({
         id: `usage.${tab}`,
         title: TAB_COMMANDS[tab],
-        keywords: ['usage', 'tokens', 'cost', 'api prices'],
+        keywords: TAB_KEYWORDS[tab],
         enabled: () => shell.connected,
         run: () => open(() => view.showTab(tab)),
       })),

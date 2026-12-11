@@ -296,7 +296,7 @@ export function workspaceServer({
     {
       title: 'Search pages',
       description:
-        'Find pages by words in their title or text. Returns ids, titles and a snippet with matches in **bold**. Give a project to search only its pages, and after or before to keep to pages last changed in those days.',
+        'Find pages by words in their title or text. Pages with every word (or the start of one) come first, then pages with the words inside longer words or with one typo. Returns ids, titles and a snippet with matches in **bold**. Give a project to search only its pages, and after or before to keep to pages last changed in those days.',
       inputSchema: {
         query: z.string().trim().min(1).max(200),
         limit: z.number().int().min(1).max(50).optional(),
