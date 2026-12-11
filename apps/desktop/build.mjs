@@ -14,6 +14,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { buildGuide } from './src/help/build-guide.ts';
@@ -109,7 +110,8 @@ const builds = [
     platform: 'browser',
     format: 'iife',
     target: 'chrome130',
-  }),
+    write: false,
+  }).then(({ outputFiles }) => writeDiagramFrame(outputFiles[0].text)),
   // One sheet for the main window: index.css lists the others in cascade
   // order, and loading them through @import at run time would make tools
   // that read the page's CSS (axe) fetch each one.
@@ -278,10 +280,6 @@ rmSync(`${out}/host-stubs`, { recursive: true, force: true });
 for (const file of ['index.html', 'capture.html']) {
   copyFileSync(`src/renderer/${file}`, `${out}/${file}`);
 }
-copyFileSync(
-  'src/renderer/diagrams/diagram-frame.html',
-  `${out}/diagram-frame.html`,
-);
 // The tokens, then the colour roles generated from the default theme.
 writeFileSync(
   `${out}/theme.css`,
@@ -354,4 +352,19 @@ for (const [name, file] of [
 // The window icon (see app-windows.ts); packaging reads icon/ directly.
 for (const file of ['icon.ico', 'icon.png']) {
   copyFileSync(`icon/${file}`, `${out}/${file}`);
+}
+
+/**
+ * The diagram frame's page with its script inside it: the frame is
+ * sandboxed (an opaque origin, in a process of its own), which may not load
+ * a script from a file, so its policy allows this one script by its hash.
+ */
+function writeDiagramFrame(script) {
+  if (/<\/script/i.test(script))
+    throw new Error('diagram-frame.js ends its script tag');
+  const hash = createHash('sha256').update(script).digest('base64');
+  const page = readFileSync('src/renderer/diagrams/diagram-frame.html', 'utf8')
+    .replace("'SCRIPT_HASH'", `'sha256-${hash}'`)
+    .replace('<script></script>', () => `<script>${script}</script>`);
+  writeFileSync(`${out}/diagram-frame.html`, page);
 }

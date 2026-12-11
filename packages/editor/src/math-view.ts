@@ -152,7 +152,13 @@ export function createMathView({
     },
     stopEvent: (event) => !!source?.element.contains(event.target as Node),
     ignoreMutation: () => true,
-    destroy: dismiss,
+    destroy() {
+      // Gone while its TeX was being typed (undone, or removed in another
+      // window): the cursor goes back to the page, not to the window.
+      const typing = !!source?.element.contains(document.activeElement);
+      dismiss();
+      if (typing && !editor.isDestroyed) editor.view.focus();
+    },
   };
 }
 

@@ -34,7 +34,7 @@ Write maths in TeX, the notation LaTeX uses, and Ariadne draws it as you go.
 - **On its own line:** type **/math**, or `$$` and a space on an empty line.
 - **Edit:** click an equation, or select it and press **Enter**. The TeX opens below it and the drawing follows each key. **Enter** finishes (in a block equation **Shift+Enter** starts a new line), and **Escape** leaves the equation selected. An equation you leave empty goes away.
 - A mistake in the TeX shows in red with what's wrong, and your text stays as you wrote it.
-- To write a dollar sign as text right before a number, type `\$`.
+- In Markdown, which agents read and write, a dollar sign that is text is written `\$`, so prices never turn into equations.
 
 A **diagram** is a code block set to **Mermaid diagram**: type **/diagram**, or pick Mermaid diagram from a code block's language menu. Write a flowchart, sequence, state, class, Gantt or other diagram in [Mermaid](https://mermaid.js.org/intro/syntax-reference.html), and the picture replaces the code when you click away. Click the picture, or arrow into it from the line above or below, to see the code again. If the code has a mistake, the code stays open with the message below it.
 

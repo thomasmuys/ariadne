@@ -93,13 +93,13 @@ function pieces(markdown: string): Piece[] {
 /*
  * Escapes, code, bold, strike, highlight (`==`), italic (underscores only
  * between words), links with balanced parentheses and equations (`$x$` or
- * `$$x$$`: no space just inside the dollars, and no digit right after, so
- * "$5 and $10" stays text). Each alternative
+ * `$$x$$`: no space just inside the dollars, and one that starts with a
+ * digit is not followed by one, so "$5 and $10" and "$5-$10" stay text). Each alternative
  * excludes its own closing character or is lazy up to it, and paragraphs are
  * capped above, so a hostile paragraph cannot make this run long.
  */
 const INLINE =
-  /\\([\\`*_~=[\]()#>+\-.!<|$])|(`+)([^`][\s\S]*?)\2|\*\*([\s\S]+?)\*\*|~~([\s\S]+?)~~|==(?!=)((?:\\[\s\S]|[^\\])+?)==|\*([^*\s][^*]*?)\*|(?<![\p{L}\p{N}])_([^_\s][^_]*?)_(?![\p{L}\p{N}])|\[((?:\\[^\n]|[^\]\\\n]){0,500})\]\(((?:[^\s()]|\([^\s()]*\)){1,2000})\)|(\$\$?)((?:\\[\s\S]|[^\s$\\])(?:\\[\s\S]|[^$\\])*?)(?<!\s)\11(?!\d)/gu;
+  /\\([\\`*_~=[\]()#>+\-.!<|$])|(`+)([^`][\s\S]*?)\2|\*\*([\s\S]+?)\*\*|~~([\s\S]+?)~~|==(?!=)((?:\\[\s\S]|[^\\])+?)==|\*([^*\s][^*]*?)\*|(?<![\p{L}\p{N}])_([^_\s][^_]*?)_(?![\p{L}\p{N}])|\[((?:\\[^\n]|[^\]\\\n]){0,500})\]\(((?:[^\s()]|\([^\s()]*\)){1,2000})\)|(\$\$?)(?!\d(?:\\[\s\S]|[^$\\])*\$+\d)((?:\\[\s\S]|[^\s$\\])(?:\\[\s\S]|[^$\\])*?)(?<!\s)\11/gu;
 
 /** Inline Markdown in `source`, read with `marks` already on. */
 interface Span {

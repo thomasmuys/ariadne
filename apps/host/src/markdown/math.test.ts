@@ -82,6 +82,7 @@ describe('equations in Markdown', () => {
   it('leaves prices, spaced dollars and escaped dollars as text', () => {
     for (const markdown of [
       'It costs $5 and $10.',
+      'From $5-$10 a month',
       'Between $ 3 $ and nothing',
       'A literal \\$x\\$ here',
     ]) {
@@ -144,6 +145,34 @@ describe('equations in Markdown', () => {
       { type: 'text', text: 'so ' },
       inline('x'),
       { type: 'text', text: ' then' },
+    ]);
+  });
+
+  it('reads two $$…$$ in one line as two equations in it', () => {
+    expect(editorJson(pageFrom('$$a$$ and $$b$$')).content[0]!.content).toEqual(
+      [inline('a'), { type: 'text', text: ' and ' }, inline('b')],
+    );
+  });
+
+  it('keeps an equation that a number follows', () => {
+    const doc = new Y.Doc();
+    prosemirrorJSONToYXmlFragment(
+      schema,
+      {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [inline('x'), { type: 'text', text: '2 apples' }],
+          },
+        ],
+      },
+      doc.getXmlFragment('content'),
+    );
+    const markdown = toMarkdown(doc);
+    expect(editorJson(pageFrom(markdown)).content[0]!.content).toEqual([
+      inline('x'),
+      { type: 'text', text: '2 apples' },
     ]);
   });
 

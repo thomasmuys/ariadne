@@ -24,8 +24,9 @@ const lowlight = createLowlight(common);
 const MAX_GUESSED = 1000;
 
 /**
- * Lowlight, except that Mermaid counts as plain text and guessing the language of a long block (which tries
- * every language, on every keystroke) is skipped.
+ * Lowlight, except that Mermaid counts as plain text and guessing the
+ * language of a long block (which tries every language, on every keystroke)
+ * is skipped.
  */
 const highlighter = {
   // Diagrams stay plain: no highlighter reads Mermaid.

@@ -59,7 +59,11 @@ export function opensMath(line: string): boolean {
   const trimmed = line.trim();
   return (
     trimmed === FENCE ||
-    (trimmed.length > 4 && trimmed.startsWith(FENCE) && trimmed.endsWith(FENCE))
+    (trimmed.length > 4 &&
+      trimmed.startsWith(FENCE) &&
+      trimmed.endsWith(FENCE) &&
+      // `$$a$$ and $$b$$` is two equations in a line, not one block.
+      !trimmed.slice(FENCE.length, -FENCE.length).includes(FENCE))
   );
 }
 

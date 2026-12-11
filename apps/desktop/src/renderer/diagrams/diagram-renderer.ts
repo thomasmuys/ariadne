@@ -17,6 +17,8 @@ import type { DrawAnswer, DrawRequest } from './diagram-frame.ts';
 const MAX_EDGES = 500;
 /** Drawings kept, by theme and source, so pages open without redrawing. */
 const KEPT = 64;
+/** Most characters of SVG kept, so big diagrams can't fill memory. */
+const KEPT_LENGTH = 8_000_000;
 /** Longest reason shown for a source Mermaid can't read. */
 const MAX_REASON = 600;
 /** How long the frame may take to load, and one drawing to draw. */
@@ -43,6 +45,9 @@ function drawingFrame(): Promise<HTMLIFrameElement> {
     element.title = 'Diagram drawing';
     element.tabIndex = -1;
     element.setAttribute('aria-hidden', 'true');
+    // An opaque origin: nothing in the frame can reach this window, and
+    // Chromium draws it in a process of its own.
+    element.sandbox.add('allow-scripts');
     const failed = () => {
       element.remove();
       reject(new Error('not loaded'));
@@ -154,11 +159,23 @@ export function renderDiagram(source: string): Promise<DiagramDrawing> {
   return run.then((drawing) => {
     // A frame that failed may work next time: only answers are kept.
     if ('error' in drawing && TRIED_AGAIN.has(drawing.error)) return drawing;
-    kept.delete(key);
-    kept.set(key, drawing);
-    if (kept.size > KEPT) kept.delete(kept.keys().next().value!);
+    keep(key, drawing);
     return drawing;
   });
+}
+
+/** Keeps a drawing, dropping the oldest past the count or length kept. */
+function keep(key: string, drawing: DiagramDrawing): void {
+  kept.delete(key);
+  kept.set(key, drawing);
+  const size = (d: DiagramDrawing) => ('svg' in d ? d.svg.length : 0);
+  let length = 0;
+  for (const each of kept.values()) length += size(each);
+  for (const [oldest, each] of kept) {
+    if (kept.size <= 1 || (kept.size <= KEPT && length <= KEPT_LENGTH)) break;
+    kept.delete(oldest);
+    length -= size(each);
+  }
 }
 
 async function draw(
