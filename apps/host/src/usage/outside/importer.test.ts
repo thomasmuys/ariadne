@@ -1,10 +1,13 @@
 import type { OutsideUsageStatus } from '@ariadne/contracts';
+import Database from 'better-sqlite3';
 import {
   appendFileSync,
   copyFileSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -288,5 +291,74 @@ describe('counting use outside Ariadne', () => {
     await outside.read();
     expect(outside.status().skipped).toBe(3);
     expect(kept()).toHaveLength(6);
+  });
+});
+
+describe('counting Gemini CLI and Copilot CLI use outside Ariadne', () => {
+  const ACP_SESSION = '30eb5d8c-0633-42b6-8d31-b1fe9eb3c47b';
+
+  beforeEach(async () => {
+    await outside.close();
+    const chats = join(home, '.gemini', 'tmp', 'game', 'chats');
+    mkdirSync(chats, { recursive: true });
+    writeFileSync(join(chats, '..', '.project_root'), '/home/me/game');
+    copyFileSync(
+      join(FIXTURES, 'gemini-chat.jsonl'),
+      join(chats, 'session-2026-12-11T21-57-aaf51384.jsonl'),
+    );
+    mkdirSync(join(home, '.copilot'));
+    const store = new Database(join(home, '.copilot', 'session-store.db'));
+    store.exec(
+      readFileSync(join(FIXTURES, 'copilot-session-store.sql'), 'utf8'),
+    );
+    store.close();
+    outside = new OutsideImport({
+      db: database.db,
+      usage,
+      roots: () => [
+        { tool: 'gemini', connection: 'gemini', folder: home },
+        {
+          tool: 'copilot',
+          connection: 'copilot',
+          folder: join(home, '.copilot'),
+        },
+      ],
+    });
+  });
+
+  it('keeps their turns, leaving out the Copilot session an Ariadne run held', async () => {
+    const at = '2026-12-11T21:51:00.000Z';
+    // The run spoke to Copilot CLI over ACP, which keeps the same session id.
+    database.db.$client
+      .prepare(
+        `INSERT INTO agent_runs (id, folder, title, permission_mode, status, harness, session_id, created_at, updated_at)
+         VALUES ('run-1', '/tmp/acpcwd', 'Say hi', 'ask', 'done', 'copilot', ?, ?, ?)`,
+      )
+      .run(ACP_SESSION, at, at);
+    await outside.read();
+    expect(kept()).toEqual([
+      {
+        tool: 'copilot',
+        connection: 'copilot',
+        project: null,
+        model: 'fake-model',
+        tokens: 1290,
+      },
+      {
+        tool: 'gemini',
+        connection: 'gemini',
+        project: 'game',
+        model: 'gemini-3.1-pro-preview-customtools',
+        tokens: 4401,
+      },
+      {
+        tool: 'gemini',
+        connection: 'gemini',
+        project: 'game',
+        model: 'gemini-3.1-pro-preview-customtools',
+        tokens: 5040,
+      },
+    ]);
+    expect(outside.status()).toMatchObject({ files: 2, skipped: 1 });
   });
 });

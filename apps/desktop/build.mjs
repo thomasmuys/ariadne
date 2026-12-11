@@ -233,7 +233,8 @@ if (packaging) {
       external: ['better-sqlite3'],
       banner: requireBanner,
     }),
-    // The thread that reads the tools' usage logs, started from next to main.mjs.
+    // The thread that reads the tools' usage logs and databases, started
+    // from next to main.mjs.
     build({
       entryPoints: [join(hostRoot, 'src/usage/outside/worker.ts')],
       outfile: `${out}/host/usage-logs-worker.mjs`,
@@ -241,6 +242,7 @@ if (packaging) {
       platform: 'node',
       format: 'esm',
       target: 'node24',
+      external: ['better-sqlite3'],
       banner: requireBanner,
     }),
     // The thread that reads attached PDFs, started from next to main.mjs.

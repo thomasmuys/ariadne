@@ -19,7 +19,7 @@ export const COPILOT_SIGN_IN =
   'run `copilot login` in a terminal and sign in with your GitHub account, then reply to try again.';
 
 /** Copilot CLI's home folder: `COPILOT_HOME`, or `.copilot` in `home`. */
-function copilotHome(home: string, env?: NodeJS.ProcessEnv): string {
+export function copilotHome(home: string, env?: NodeJS.ProcessEnv): string {
   return env?.['COPILOT_HOME'] || join(home, '.copilot');
 }
 

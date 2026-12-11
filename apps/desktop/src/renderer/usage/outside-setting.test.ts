@@ -19,13 +19,13 @@ const status = (
 describe('use outside Ariadne in words', () => {
   it('says what was read and when, and what was skipped', () => {
     expect(outsideStatusText(status(), now)).toMatch(
-      /^Read 42 log files from Claude Code and Codex, Today .+\.$/,
+      /^Read 42 log files from the AI tools, Today .+\.$/,
     );
     expect(outsideStatusText(status({ skipped: 1, files: 1 }), now)).toMatch(
       /^Read 1 log file from .+\. 1 line could not be read and was skipped\.$/,
     );
     expect(outsideStatusText(status({ readAt: null, files: 0 }), now)).toBe(
-      'Reading Claude Code and Codex logs on this computer (0 log files so far).',
+      'Reading the AI tools’ logs on this computer (0 log files so far).',
     );
     expect(outsideStatusText(status({ on: false }), now)).toMatch(/^Off: /);
   });

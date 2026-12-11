@@ -28,8 +28,8 @@ export interface UsageFeatureOptions {
  * Usage over RPC: a run's or a conversation's totals, and their new
  * totals to every client as each model turn ends; what everything spent
  * over a range, for the Usage view, and word that more was spent; the
- * price table they are costed at, kept current; and Claude Code and Codex
- * use from outside Ariadne, read from their logs every half minute unless
+ * price table they are costed at, kept current; and the AI tools' use
+ * from outside Ariadne, read from their logs every half minute unless
  * turned off.
  */
 export function usageFeature(

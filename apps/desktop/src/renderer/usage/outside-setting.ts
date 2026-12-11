@@ -18,8 +18,8 @@ export function outsideStatusText(
   const files = `${status.files.toLocaleString('en')} log ${status.files === 1 ? 'file' : 'files'}`;
   const read =
     status.readAt === null
-      ? `Reading Claude Code and Codex logs on this computer (${files} so far).`
-      : `Read ${files} from Claude Code and Codex, ${versionTime(status.readAt, now)}.`;
+      ? `Reading the AI tools’ logs on this computer (${files} so far).`
+      : `Read ${files} from the AI tools, ${versionTime(status.readAt, now)}.`;
   const skipped =
     status.skipped === 0
       ? ''
@@ -28,9 +28,9 @@ export function outsideStatusText(
 }
 
 /**
- * Settings › Usage › Count use outside Ariadne: whether Claude Code and
- * Codex work done in a terminal or another app on this computer counts,
- * and how reading their logs goes.
+ * Settings › Usage › Count use outside Ariadne: whether work with the AI
+ * tools done in a terminal or another app on this computer counts, and
+ * how reading their logs goes.
  */
 export function mountOutsideSetting(
   root: HTMLElement,
@@ -49,12 +49,12 @@ export function mountOutsideSetting(
     'label',
     { className: 'setting-check' },
     box,
-    'Count Claude Code and Codex use outside Ariadne',
+    'Count AI tools’ use outside Ariadne',
   );
   const help = el('p', {
     className: 'settings-intro',
     textContent:
-      'Reads the usage figures Claude Code and Codex keep on this computer, for every sign-in folder in Settings › AI, so work in a terminal or another app counts too. Never the text of the work, and never a sign-in.',
+      'Reads the usage figures Claude Code, Codex, Gemini CLI, Antigravity CLI and Copilot CLI keep on this computer, for every sign-in folder in Settings › AI, so work in a terminal or another app counts too. Never the text of the work, and never a sign-in.',
   });
   const summary = el('p', { className: 'settings-status' });
   const problem = el('p', { className: 'usage-price-problem' });
