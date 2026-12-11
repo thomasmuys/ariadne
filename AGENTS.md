@@ -56,6 +56,7 @@ Reviews found each of these at least three times. Check for them before asking f
 - **Don't redraw under the user.** A host event or refresh must not replace an input, menu or button the user is typing in, focused on or pressing, and must not switch the view they are in. Save a field's value before anything can hide it. (PRs #356, #359, and #368 for issue #330)
 - **Cancel what is closed.** Closing or leaving a view cancels its loads, closes its popovers through the editor's own state and drops late events from requests it made. (PRs #315, #359, #360, #370)
 - **Untrusted input.** Text from pages, pastes, the network or the model is untrusted: no unbounded regex over it, cap sizes and depth, and every loop in a parser must make progress. (PRs #311, #316, #317, #369)
+- **Keep focus somewhere sensible.** When an action removes, replaces or closes the element that has focus (a deleted row, a dismissed suggestion, a closed dialog), move focus to what took its place, the next item or the control that opened it, never to the page body. A busy button says so in its name. (PRs #475, #479, #483, #511, #561, #689, #740; 14 PRs on 2026-12-10)
 - **Sockets and emitters.** Every `ws` socket, test sockets included, and every event emitter whose errors you don't otherwise handle needs an `'error'` listener. (PRs #300, #318, and #374 for issue #371)
 
 ## Factory
