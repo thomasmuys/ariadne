@@ -25,6 +25,9 @@ Claude Code and Codex sign in from their row, with no terminal:
 
 1. Choose **Sign in**. Ariadne runs the tool's own sign-in, which opens your browser on its sign-in page. If the browser did not open, choose **Open the sign-in page**.
 2. Sign in there with your subscription's account. Claude Code signs in to your Claude plan, Codex to your ChatGPT plan; neither uses an API key.
+
+   ![Claude Code's row, waiting for the sign-in in the browser](/shots/ai-sign-in.png)
+
 3. Back in Ariadne, the row says **Signed in to Claude Code** (or Codex) and checks the tool again. If the sign-in page shows a code instead, paste it into **If the page shows a code, paste it here** and choose **Send code**.
 
 **Stop** ends a sign-in you don't want to finish; one that waits 10 minutes stops by itself. If a sign-in fails, the row shows what the tool printed and the same step as a command to **Copy** into a terminal.

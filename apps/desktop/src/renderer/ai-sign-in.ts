@@ -88,6 +88,8 @@ class SignInView {
   readonly #details: HTMLDetailsElement;
   readonly element: HTMLElement;
   readonly #stopFollowing: () => void;
+  /** Stops watching the host, which only a waiting sign-in does. */
+  #stopWatching: (() => void) | undefined;
   /** The page the running sign-in printed. */
   #url: string | null = null;
   /** Counts starts and events, so an older answer changes nothing. */
@@ -170,34 +172,44 @@ class SignInView {
 
   dispose(): void {
     this.#stopFollowing();
+    this.#setWaiting(false);
   }
 
-  /** Follows this connection's sign-ins, and a host that goes away. */
+  /** Follows this connection's sign-ins, wherever they were started. */
   #follow(): () => void {
-    const stopEvents = this.#api.onHostEvent((event) => {
+    return this.#api.onHostEvent((event) => {
       if (event.event !== 'connections.signIn' || event.data.id !== this.#id)
         return;
       this.#seen += 1;
       this.#show(event.data);
     });
-    // A host that stops or restarts never says how the sign-in ended.
-    const stopState = this.#api.onHostState((state) => {
-      if (this.#waiting && state.status !== 'connected')
+  }
+
+  /**
+   * Notes whether a sign-in waits, and watches the host meanwhile: one
+   * that stops or restarts never says how the sign-in ended. Only then, so
+   * every row doesn't hold a listener for good.
+   */
+  #setWaiting(waiting: boolean): void {
+    this.#waiting = waiting;
+    if (!waiting) {
+      this.#stopWatching?.();
+      this.#stopWatching = undefined;
+      return;
+    }
+    this.#stopWatching ??= this.#api.onHostState((state) => {
+      if (state.status !== 'connected')
         this.#fail(
           'Ariadne lost touch with its background service during the sign-in. Sign in again in a moment.',
         );
     });
-    return () => {
-      stopEvents();
-      stopState();
-    };
   }
 
   #show(signIn: SignIn): void {
     const had = this.#hasFocus();
     this.element.hidden = false;
     this.#url = signIn.url;
-    this.#waiting = signIn.state === 'waiting';
+    this.#setWaiting(signIn.state === 'waiting');
     this.#log.textContent = signIn.text;
     this.#details.hidden = !signIn.text;
     delete this.#said.dataset['state'];
@@ -229,7 +241,7 @@ class SignInView {
   #fail(text: string): void {
     const had = this.#hasFocus();
     this.element.hidden = false;
-    this.#waiting = false;
+    this.#setWaiting(false);
     this.#code.show(false);
     this.#instead.hidden = !this.#terminal.textContent;
     this.#said.textContent = text;
