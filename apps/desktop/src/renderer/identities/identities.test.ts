@@ -136,7 +136,25 @@ describe('Settings › Identities', () => {
     ).toBe('Delete? Day job, Client move to Personal');
   });
 
-  function mount() {
+  /** What the host answers: an update applied to the setup it holds. */
+  let held: IdentitySetup = SETUP;
+  function answer(method: string, params: unknown): IdentitySetup {
+    if (method !== 'identities.update') return held;
+    const { id, connections } = params as {
+      id: string;
+      connections?: IdentitySetup['identities'][number]['connections'];
+    };
+    held = {
+      ...held,
+      identities: held.identities.map((one) =>
+        one.id === id && connections ? { ...one, connections } : one,
+      ),
+    };
+    return held;
+  }
+
+  function mount(projects: Partial<Project>[] = []) {
+    held = SETUP;
     useConnectionNames({}, [WORK_CLAUDE]);
     useIdentitySetup(SETUP);
     const calls: { method: string; params: unknown }[] = [];
@@ -146,14 +164,15 @@ describe('Settings › Identities', () => {
       api: {
         call: (method: string, params?: unknown) => {
           calls.push({ method, params });
-          if (method === 'projects.list') return Promise.resolve([]);
-          return Promise.resolve(SETUP);
+          if (method === 'projects.list') return Promise.resolve(projects);
+          return Promise.resolve(answer(method, params));
         },
       },
       onError: () => {},
       connected: () => true,
     } as unknown as SettingsContext;
     const part = identitiesSection.mount(root, context);
+    part?.setConnected?.(true);
     part?.show?.();
     return { root, calls };
   }
@@ -200,5 +219,33 @@ describe('Settings › Identities', () => {
       method: 'identities.update',
       params: { id: PERSONAL, connections: OWN },
     });
+  });
+
+  it('keeps a first pick when a second one follows before the redraw', async () => {
+    const { root, calls } = mount();
+    const claude = root.querySelector<Picker>(`#identity-${WORK}-claude`)!;
+    const codex = root.querySelector<Picker>(`#identity-${WORK}-codex`)!;
+    claude.value = 'claude';
+    claude.dispatchEvent(new Event('change'));
+    await new Promise((resolve) => setTimeout(resolve));
+    codex.value = 'codex';
+    codex.dispatchEvent(new Event('change'));
+    expect(calls.at(-1)).toEqual({
+      method: 'identities.update',
+      params: { id: WORK, connections: OWN },
+    });
+  });
+
+  it('names the projects that move as they are when Delete is armed', async () => {
+    const { root } = mount([
+      { name: 'Day job', identityId: WORK },
+      { name: 'Game', identityId: null },
+    ]);
+    const remove = [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent === 'Delete',
+    )!;
+    remove.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(remove.textContent).toBe('Delete? Day job moves to Personal');
   });
 });

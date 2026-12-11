@@ -154,6 +154,7 @@ export class AgentRuns {
       closed: () => this.#closed,
       onEnd: () => this.#queue.pump(),
       envOf: (row) => this.#envOf(row.connection),
+      namesIdentities: () => this.#identities.setup().identities.length > 1,
     });
     this.#queue = new RunQueue({
       db,

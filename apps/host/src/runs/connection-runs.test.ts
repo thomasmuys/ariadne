@@ -182,6 +182,31 @@ describe('runs on a connection', () => {
     );
   });
 
+  it('names a non-default identity on its tool’s own sign-in when it is signed out', async () => {
+    const claude = fakeClaude(
+      function* () {
+        yield {
+          ...assistant({ type: 'text', text: 'Not logged in' }),
+          error: 'authentication_failed',
+        } as SDKMessage;
+      },
+      { isError: true },
+    );
+    const kept = connections(WORK);
+    workAs(kept);
+    const runs = create(claude, { connections: kept });
+    const run = await runs.start({
+      projectId,
+      prompt: 'Fix the jump',
+      harness: 'claude',
+      permissionMode: 'acceptEdits',
+    });
+    const ended = await settled(runs, run.id);
+    expect(ended.error).toMatch(
+      /^Working as Work: Claude Code is not signed in/,
+    );
+  });
+
   it('fails a reply once its connection is removed, never falling back', async () => {
     const claude = fakeClaude(() => []);
     const kept = connections(WORK);

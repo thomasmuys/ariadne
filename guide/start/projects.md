@@ -26,7 +26,7 @@ Under each project, **AI model** picks the model the assistant and Mail start wi
 
 ## Choose who a project works as
 
-If you added [identities](/settings/ai#identities), such as a Work one with your work accounts, **Identity** under a project picks the one it works as. Its agent runs and assistant replies then sign in with that identity's connections. **Default** follows the default identity. Project home shows **Works as** with the identity's name under the project's name; click it to change it.
+If you added [identities](/settings/ai#identities), such as a Work one with your work accounts, **Identity** under a project picks the one it works as. Its agent runs and assistant replies then sign in with that identity's connections. **Default** follows the default identity. Project home shows **Works as** with the identity's name beside **Edit project**; click it to change it.
 
 ## Switch projects
 

@@ -86,8 +86,6 @@ function mountIdentities(root: HTMLElement, context: SettingsContext) {
     event.preventDefault();
     void addIdentity();
   });
-  /** The projects, for what Delete says will move. */
-  let projects: readonly Project[] = [];
   /** A redraw held back while the user types a name. */
   let redrawLater = false;
 
@@ -111,8 +109,11 @@ function mountIdentities(root: HTMLElement, context: SettingsContext) {
   const rows: RowContext = {
     api: context.api,
     send,
-    projects: () => projects,
+    fail,
+    projects: () => context.api.call('projects.list'),
   };
+  /** Whether the host is there to add to. */
+  let connected = true;
 
   function render(): void {
     if (root.hidden) return;
@@ -132,7 +133,8 @@ function mountIdentities(root: HTMLElement, context: SettingsContext) {
         row(identity, setup!, rows),
       ),
     );
-    add.disabled = (setup?.identities.length ?? 0) >= MAX_IDENTITIES;
+    add.disabled =
+      !connected || (setup?.identities.length ?? 0) >= MAX_IDENTITIES;
     if (focus)
       list
         .querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(focus)}"]`)
@@ -162,15 +164,13 @@ function mountIdentities(root: HTMLElement, context: SettingsContext) {
   return {
     show() {
       render();
-      context.api.call('projects.list').then((answer) => {
-        projects = answer;
-      }, context.onError);
     },
     hide() {
       status.textContent = '';
     },
-    setConnected(connected: boolean) {
-      add.disabled = !connected;
+    setConnected(value: boolean) {
+      connected = value;
+      render();
     },
   };
 }
@@ -181,18 +181,29 @@ function currentPick(id: string, harness: FolderHarness): string {
   return identity?.connections[harness] ?? harness;
 }
 
+/** What `identity` picks now, as the host last said. */
+function currentConnections(identity: Identity): Identity['connections'] {
+  return (
+    identitySetup()?.identities.find((one) => one.id === identity.id)
+      ?.connections ?? identity.connections
+  );
+}
+
 /** What a row needs from its section. */
 interface RowContext {
   api: SettingsContext['api'];
   send: (call: () => Promise<IdentitySetup>) => Promise<unknown>;
-  projects: () => readonly Project[];
+  fail: (error: unknown) => void;
+  /** The projects as they are now, for what Delete says will move. */
+  projects: () => Promise<readonly Project[]>;
 }
 
 function row(
   identity: Identity,
   setup: IdentitySetup,
-  { api, send, projects }: RowContext,
+  rows: RowContext,
 ): HTMLElement {
+  const { api, send, fail, projects } = rows;
   const isDefault = identity.id === setup.defaultId;
   const name = el('input', {
     type: 'text',
@@ -223,7 +234,7 @@ function row(
   });
   name.addEventListener('blur', saveName);
   const pickers = FolderHarness.options.map((harness) =>
-    connectionField(identity, harness, { api, send, projects }),
+    connectionField(identity, harness, rows),
   );
   const head = el(
     'div',
@@ -251,9 +262,13 @@ function row(
     // The armed text names the projects that move.
     remove.addEventListener('click', () => {
       if (remove.dataset.armed !== 'true') return;
-      const words = deleteWords(identity, setup, projects());
-      remove.textContent = words;
-      remove.setAttribute('aria-label', `${words}: ${identity.name}`);
+      void projects().then((list) => {
+        // Disarmed meanwhile: the button says Delete again.
+        if (remove.dataset.armed !== 'true') return;
+        const words = deleteWords(identity, setup, list);
+        remove.textContent = words;
+        remove.setAttribute('aria-label', `${words}: ${identity.name}`);
+      }, fail);
     });
     head.append(makeDefault, remove);
   }
@@ -278,8 +293,9 @@ function connectionField(
   picker.dataset.focusKey = `${identity.id}:${harness}`;
   picker.value = identity.connections[harness];
   picker.addEventListener('change', () => {
+    // What the host last said, so a quick second pick keeps the first.
     const connections = IdentityConnections.parse({
-      ...identity.connections,
+      ...currentConnections(identity),
       [harness]: picker.value,
     });
     void send(() =>
