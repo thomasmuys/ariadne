@@ -21,7 +21,15 @@ export async function readCapped(
   response: Response,
   max: number,
 ): Promise<string> {
-  if (!response.body) return '';
+  return (await readCappedBytes(response, max)).toString('utf8');
+}
+
+/** Reads a response body, refusing more than `max` bytes. */
+export async function readCappedBytes(
+  response: Response,
+  max: number,
+): Promise<Buffer> {
+  if (!response.body) return Buffer.alloc(0);
   const chunks: Uint8Array[] = [];
   let size = 0;
   for await (const chunk of response.body as AsyncIterable<Uint8Array>) {
@@ -29,5 +37,5 @@ export async function readCapped(
     if (size > max) throw new Error('Response too large');
     chunks.push(chunk);
   }
-  return Buffer.concat(chunks).toString('utf8');
+  return Buffer.concat(chunks);
 }

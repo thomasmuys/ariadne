@@ -1,3 +1,4 @@
+import { sizeLabel } from '@ariadne/contracts';
 import { paceLabel } from '../download-speed.ts';
 import type { AriadneBridge } from '../ipc.ts';
 import { fitNote, type UpdateFit } from '../update-fit.ts';
@@ -134,8 +135,13 @@ export function createUpdatePanel(
       case 'downloading': {
         const progress = el('progress', { max: 100, value: state.percent });
         progress.setAttribute('aria-label', 'Download progress');
+        // Only the changed parts, when the update downloads partially.
+        const of =
+          state.bytes === undefined ? '' : ` of ${sizeLabel(state.bytes)}`;
         root.append(
-          text(`Downloading ${buildLabel(state.version)}… ${state.percent}%`),
+          text(
+            `Downloading ${buildLabel(state.version)}… ${state.percent}%${of}`,
+          ),
           progress,
         );
         const pace = paceLabel(state);

@@ -64,6 +64,9 @@ jobs:
         run: |
           grep -q "^version: 0.1.$BUILD" latest.yml
           grep -q "Ariadne-Setup-0.1.$BUILD.exe" latest.yml
+          # Updates download only what changed since the installed build
+          # from this blockmap (partial-update.ts).
+          test -s "Ariadne-Setup-0.1.$BUILD.exe.blockmap"
           cp ../src/renderer/whats-new/changelog.json changelog.json
           grep -q "\"build\": $BUILD," changelog.json
           test -f win-unpacked/resources/app-update.yml
@@ -238,6 +241,7 @@ jobs:
           name: ariadne-windows-installer
           path: |
             apps/desktop/dist/Ariadne-Setup-0.1.${{ github.run_number }}.exe
+            apps/desktop/dist/Ariadne-Setup-0.1.${{ github.run_number }}.exe.blockmap
             apps/desktop/dist/latest.yml
             apps/desktop/dist/changelog.json
           if-no-files-found: error
@@ -275,7 +279,7 @@ jobs:
         run: node .github/scripts/release-notes.mjs "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$BUILD" > notes.md
       - name: Publish prerelease
         run: |
-          files=("installer/Ariadne-Setup-0.1.$BUILD.exe" installer/latest.yml installer/changelog.json)
+          files=("installer/Ariadne-Setup-0.1.$BUILD.exe" "installer/Ariadne-Setup-0.1.$BUILD.exe.blockmap" installer/latest.yml installer/changelog.json)
           # A re-run of the same workflow run reuses its build number. Replace
           # its files in place: re-creating the release would make it the
           # newest one, and installed apps take the newest release as the

@@ -16,8 +16,13 @@ export interface UpdateInfoLike {
 
 /** What the update line shows about the update's size and the free space. */
 export interface UpdateFit {
-  /** Bytes the download takes. */
+  /** Bytes of the whole installer: the room the download takes on disk. */
   size?: number;
+  /**
+   * Bytes a partial download fetches: only the parts that changed since the
+   * installed build. Missing when the whole installer downloads.
+   */
+  partialSize?: number;
   /** Bytes the installed build takes, roughly: this build's own size. */
   installSize?: number;
   /** Whether there is room for the download and the install. */
@@ -86,6 +91,11 @@ export interface MeasureOptions {
   installedBytes(): Promise<number | undefined>;
   /** Bytes free on the drive that holds `dir`. */
   freeSpace(dir: string): Promise<number>;
+  /**
+   * Bytes the download fetches when only the changed parts download, or
+   * undefined when the whole installer does.
+   */
+  partialBytes?(): Promise<number | undefined>;
 }
 
 /**
@@ -100,7 +110,7 @@ export async function measureUpdate(
   const size = downloadSize(options.info);
   const installSize = await options.installedBytes();
   const fit: UpdateFit = {
-    ...(size === undefined || options.downloaded ? {} : { size }),
+    ...(options.downloaded ? {} : await downloadSizes(size, options)),
     ...(installSize === undefined ? {} : { installSize }),
   };
   const needs = new Map<string, { dir: string; bytes: number }>();
@@ -113,6 +123,7 @@ export async function measureUpdate(
       bytes: (before?.bytes ?? 0) + bytes,
     });
   };
+  // A partial download still writes the whole installer.
   if (!options.downloaded) need(options.downloadDir, size);
   need(options.installDir, installSize);
   need(options.runtimeDir, installSize);
@@ -127,13 +138,31 @@ export async function measureUpdate(
   return { ...fit, space: 'ok', ...(only ? { drive: only } : {}) };
 }
 
+/** The installer's size, and what a partial download fetches if less. */
+async function downloadSizes(
+  size: number | undefined,
+  options: Pick<MeasureOptions, 'partialBytes'>,
+): Promise<Pick<UpdateFit, 'size' | 'partialSize'>> {
+  if (size === undefined) return {};
+  const partialSize = await options.partialBytes?.().catch(() => undefined);
+  // Only worth saying when it saves something.
+  return partialSize !== undefined && partialSize < size
+    ? { size, partialSize }
+    : { size };
+}
+
 /**
- * "85 MB download, about 310 MB installed. Enough free space on C:." Or,
- * short of room, how much is needed and free. Empty when nothing is known.
+ * "85 MB download, about 310 MB installed. Enough free space on C:." Or
+ * "4.1 MB download (only what changed)" for a partial download, and, short
+ * of room, how much is needed and free. Empty when nothing is known.
  */
 export function fitNote(fit: UpdateFit): string {
   const sizes = [
-    fit.size === undefined ? undefined : `${sizeLabel(fit.size)} download`,
+    fit.partialSize !== undefined
+      ? `${sizeLabel(fit.partialSize)} download (only what changed)`
+      : fit.size === undefined
+        ? undefined
+        : `${sizeLabel(fit.size)} download`,
     fit.installSize === undefined
       ? undefined
       : `${fit.size === undefined ? 'About' : 'about'} ${sizeLabel(fit.installSize)} installed`,

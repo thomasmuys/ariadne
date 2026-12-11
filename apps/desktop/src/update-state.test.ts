@@ -164,6 +164,7 @@ describe('UpdateController', () => {
       status: 'downloading',
       version: '0.1.92',
       percent: 3,
+      bytes: total,
       // Still reads "1.0 MB/s, about 2 min left", so it stays as first shown.
       bytesPerSecond: mb,
       secondsLeft: 99,
@@ -341,6 +342,71 @@ describe('UpdateController', () => {
     // The installer's own failure is still caught.
     updater.emit('error', new Error('spawn failed'));
     expect(restart).toHaveBeenCalledOnce();
+  });
+
+  it('sets up the download right before it starts', async () => {
+    const updater = new FakeUpdater();
+    const beforeDownload = vi.fn(async () => undefined);
+    const controller = new UpdateController({
+      updater,
+      current: '0.1.89',
+      installerReady: () => true,
+      prepareInstall: async () => false,
+      restart: vi.fn(),
+      beforeDownload,
+    });
+    await controller.check();
+    expect(beforeDownload).not.toHaveBeenCalled();
+    await controller.update();
+    expect(beforeDownload).toHaveBeenCalledOnce();
+    expect(beforeDownload.mock.invocationCallOrder[0]).toBeLessThan(
+      updater.download.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it('downloads anyway when setting up a partial download fails', async () => {
+    const updater = new FakeUpdater();
+    const controller = new UpdateController({
+      updater,
+      current: '0.1.89',
+      installerReady: () => true,
+      prepareInstall: async () => false,
+      restart: vi.fn(),
+      beforeDownload: () => Promise.reject(new Error('EPERM')),
+    });
+    await controller.check();
+    await controller.update();
+    expect(updater.download).toHaveBeenCalledOnce();
+  });
+
+  it('says how many bytes the download fetches', async () => {
+    const { controller, updater } = setup();
+    await controller.check();
+    let resolve = () => {};
+    updater.download.mockReturnValue(
+      new Promise((done) => (resolve = () => done([]))),
+    );
+    const done = controller.update();
+    await vi.waitFor(() => expect(updater.download).toHaveBeenCalled());
+    // A partial download: only the changed parts.
+    updater.emit('download-progress', {
+      percent: 50,
+      transferred: 2_000_000,
+      total: 4_000_000,
+    });
+    expect(controller.state).toMatchObject({ percent: 50, bytes: 4_000_000 });
+    // A report without a total keeps the last one.
+    updater.emit('download-progress', { percent: 60 });
+    expect(controller.state).toMatchObject({ percent: 60, bytes: 4_000_000 });
+    // It fell back to the whole installer.
+    updater.emit('download-progress', {
+      percent: 1,
+      transferred: 1_500_000,
+      total: 158_000_000,
+    });
+    expect(controller.state).toMatchObject({ percent: 1, bytes: 158_000_000 });
+    resolve();
+    await done;
   });
 
   it('treats a release gone before the download as an error', async () => {
