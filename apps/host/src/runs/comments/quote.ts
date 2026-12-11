@@ -48,9 +48,16 @@ export function placeLines(
     .slice(start, end + 1)
     .filter((line) => line.kind !== 'meta')
     .map((line) => line.text.slice(0, MAX_QUOTED_LINE_CHARS));
-  const kept = lines.slice(0, MAX_RUN_COMMENT_QUOTE_LINES);
-  if (lines.length > kept.length)
-    kept.push(`… ${lines.length - kept.length} more lines`);
+  // A long range keeps its start and its end, often the line that matters.
+  const half = MAX_RUN_COMMENT_QUOTE_LINES / 2;
+  const kept =
+    lines.length <= MAX_RUN_COMMENT_QUOTE_LINES
+      ? lines
+      : [
+          ...lines.slice(0, half),
+          `… ${lines.length - 2 * half} more lines`,
+          ...lines.slice(-half),
+        ];
   return {
     from: a <= b ? place.from : place.to,
     to: a <= b ? place.to : place.from,

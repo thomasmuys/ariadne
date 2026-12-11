@@ -17,7 +17,7 @@ export const MAX_RUN_COMMENT_CHARS = 10_000;
 /** Most comments a run keeps waiting to be sent. */
 export const MAX_RUN_DRAFT_COMMENTS = 100;
 
-/** Most diff lines a comment quotes; longer ranges keep their start and end. */
+/** Most diff lines a comment quotes; longer ranges keep their first and last halves. */
 export const MAX_RUN_COMMENT_QUOTE_LINES = 40;
 
 /** Most diff lines one comment may span. */

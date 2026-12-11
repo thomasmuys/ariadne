@@ -23,6 +23,8 @@ export interface LineComments {
   moveFile(step: 1 | -1): void;
   /** Whether a comment's line is among the lines drawn. */
   shows(comment: RunComment): boolean;
+  /** The field of a comment being written and not saved, if any. */
+  unsaved(): HTMLElement | undefined;
   /** The diff is replaced or the view left: stop listening. */
   dispose(): void;
 }
@@ -148,6 +150,8 @@ export function attachLineComments(options: LineCommentsOptions): LineComments {
       status.textContent = `${file.part.path}, file ${next + 1} of ${files.length}`;
     },
     shows: (comment) => locate(files, comment) !== undefined,
+    unsaved: () =>
+      writing?.form.typed() ? writing.form.input : cards.unsaved(),
     dispose() {
       listening.abort();
     },

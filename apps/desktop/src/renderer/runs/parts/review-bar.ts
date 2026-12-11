@@ -17,7 +17,7 @@ interface ReviewBarOptions {
   /** Whether a comment's line is in the changes shown. */
   shows(comment: RunComment): boolean;
   /** Sends the review, with what is typed in the reply box. */
-  send(): void;
+  send(): Promise<void>;
   onError(error: unknown): void;
 }
 
@@ -79,9 +79,11 @@ export function createReviewBar(options: ReviewBarOptions): ReviewBar {
           }),
         );
       else {
-        const send = button(`Send review to ${who}`, options.send, {
-          className: 'run-comments-send',
-        });
+        const send = button(
+          comments.sending ? 'Sending…' : `Send review to ${who}`,
+          () => void options.send(),
+          { className: 'run-comments-send', disabled: comments.sending },
+        );
         send.dataset.focusKey = 'send';
         parts.push(
           el(

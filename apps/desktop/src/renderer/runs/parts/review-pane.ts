@@ -30,7 +30,7 @@ interface ReviewPaneOptions {
   /** The shown run's review comments. */
   comments: RunComments;
   /** Sends the review, with what is typed in the reply box. */
-  sendReview(): void;
+  sendReview(): Promise<void>;
 }
 
 /**

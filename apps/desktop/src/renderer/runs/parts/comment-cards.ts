@@ -10,6 +10,8 @@ export interface CommentCards {
   draw(): void;
   /** Opens the form to change a comment, or focuses the one open. */
   edit(comment: RunComment): void;
+  /** The field of an edit not saved yet, if any. */
+  unsaved(): HTMLElement | undefined;
 }
 
 interface CommentCardsOptions {
@@ -36,11 +38,9 @@ export function createCommentCards({
       className: 'small quiet',
     });
     edit.setAttribute('aria-label', `Edit the comment on ${where}`);
-    const remove = button(
-      'Delete',
-      () => void comments.remove(comment.id).catch(onError),
-      { className: 'small quiet danger' },
-    );
+    const remove = button('Delete', () => removeCard(comment), {
+      className: 'small quiet danger',
+    });
     remove.setAttribute('aria-label', `Delete the comment on ${where}`);
     const element = el(
       'div',
@@ -106,5 +106,27 @@ export function createCommentCards({
     form.input.focus();
   }
 
-  return { draw, edit: openEdit };
+  /** Deletes a comment; the keyboard moves to the next card, or the lines. */
+  function removeCard(comment: RunComment): void {
+    const at = locate(files, comment);
+    const drafts = comments.drafts();
+    const next = drafts[drafts.findIndex((each) => each.id === comment.id) + 1];
+    void comments
+      .remove(comment.id)
+      .then(() => {
+        const file = at && files[at.file];
+        if (!file) return;
+        const card = next && cardOf(file, next.id);
+        (card?.querySelector('button') ?? file.code).focus({
+          preventScroll: true,
+        });
+      })
+      .catch(onError);
+  }
+
+  return {
+    draw,
+    edit: openEdit,
+    unsaved: () => [...editing.values()].find((form) => form.typed())?.input,
+  };
 }

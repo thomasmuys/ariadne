@@ -19,7 +19,7 @@ export interface ReplyForm {
   /** Keeps what is typed for the run shown, before another one shows. */
   saveDraft(): void;
   /** Sends what is typed, with the review's comments for a run to review. */
-  send(): void;
+  send(): Promise<void>;
   setConnected(): void;
 }
 
@@ -61,16 +61,31 @@ export function createReplyForm({
       : 0;
   }
 
+  /**
+   * Whether a send can go now: something to send, and no comment still
+   * being written, which would be lost once the run goes back.
+   */
+  function ready(text: string, review: boolean): boolean {
+    if (replying || !context.connected) return false;
+    if (!text && !(review && draftCount() > 0)) return false;
+    const unsaved = review ? comments.unsaved() : undefined;
+    if (!unsaved) return true;
+    unsaved.focus();
+    context.onNotice('Save or cancel the comment you are writing first.');
+    return false;
+  }
+
   async function send(): Promise<void> {
     const id = context.selected;
     const text = input.value.trim();
     const shown = id === undefined ? undefined : context.list.get(id);
     const review = shown !== undefined && toReview(shown);
-    if (!id || replying || !context.connected) return;
+    if (!id || !ready(text, review)) return;
     const commented = review && draftCount() > 0;
-    if (!text && !commented) return;
     replying = true;
     button.disabled = true;
+    button.textContent = 'Sending…';
+    comments.setSending(true);
     try {
       // Sending back work to review takes its comments along.
       const run = review
@@ -85,6 +100,9 @@ export function createReplyForm({
     } finally {
       replying = false;
       button.disabled = !context.connected;
+      comments.setSending(false);
+      const now = context.list.get(context.selected ?? '');
+      if (now) render(now);
     }
   }
 
@@ -123,7 +141,7 @@ export function createReplyForm({
       if (context.selected !== undefined)
         drafts.set(context.selected, input.value);
     },
-    send: () => void send().catch(context.onError),
+    send: () => send().catch(context.onError),
     setConnected() {
       button.disabled = !context.connected;
     },

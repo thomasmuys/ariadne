@@ -379,4 +379,71 @@ describe('review comments', () => {
     key(document.activeElement!, 'p');
     expect(document.activeElement).toBe(t.all('.run-diff-file summary')[0]);
   });
+
+  it('picks the lines of code selected with the mouse and offers Comment', async () => {
+    const t = await setup();
+    const code = t.all('.run-diff')[0]!;
+    const first = code.querySelector('.diff-row[data-index="4"] .diff-code')!;
+    const last = code.querySelector('.diff-row[data-index="6"] .diff-code')!;
+    getSelection()!.setBaseAndExtent(first.firstChild!, 2, last.firstChild!, 4);
+    code.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    expect(t.all('.is-picked')).toHaveLength(3);
+    const offer = t.q<HTMLButtonElement>('.diff-comment-pick');
+    expect(offer.previousElementSibling).toBe(
+      code.querySelector('.diff-row[data-index="6"]'),
+    );
+    // A press on Comment itself picks nothing again.
+    offer.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    offer.click();
+    expect(t.q('.diff-comment-input').getAttribute('aria-label')).toBe(
+      'Comment on src/jump.ts, old line 2 to line 3',
+    );
+  });
+
+  it('moves the keyboard to the next card, or the lines, after a Delete', async () => {
+    const t = await setup([
+      draft({ text: 'First' }),
+      draft({
+        text: 'Second',
+        from: { side: 'new', line: 3 },
+        to: { side: 'new', line: 3 },
+      }),
+    ]);
+    const deleteIn = (card: HTMLElement) =>
+      card.querySelector<HTMLButtonElement>('.danger')!;
+    deleteIn(t.all('.diff-comment')[0]!).focus();
+    deleteIn(t.all('.diff-comment')[0]!).click();
+    await flush();
+    expect(document.activeElement?.textContent).toBe('Edit');
+    expect(
+      document.activeElement?.closest('.diff-comment')?.textContent,
+    ).toContain('Second');
+    deleteIn(t.q('.diff-comment')).click();
+    await flush();
+    expect(document.activeElement).toBe(t.all('.run-diff')[0]);
+  });
+
+  it('keeps a comment being written from going with the review', async () => {
+    const t = await setup([draft({})]);
+    pressLine(t, 1, 1);
+    const input = t.q<HTMLTextAreaElement>('.diff-comment-input');
+    input.value = 'Not saved yet';
+    t.q('.run-reply-send').focus();
+    t.q('.run-comments-send').click();
+    await flush();
+    expect(t.sent('runComments.send')).toEqual([]);
+    expect(document.activeElement).toBe(input);
+    expect(t.notices.at(-1)?.text).toBe(
+      'Save or cancel the comment you are writing first.',
+    );
+  });
+
+  it('leaves N and P alone while the conversation shows', async () => {
+    const t = await setup();
+    t.q('.run-tab:nth-child(3)').click();
+    const changes = t.q('.run-review');
+    const before = document.activeElement;
+    key(changes, 'n');
+    expect(document.activeElement).toBe(before);
+  });
 });

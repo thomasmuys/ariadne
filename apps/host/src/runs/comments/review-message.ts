@@ -7,18 +7,29 @@ import { RunError } from '../run-error.ts';
 
 type Comment = Pick<RunComment, 'path' | 'from' | 'to' | 'quote' | 'text'>;
 
-/**
- * A fence that no run of backticks in `text` closes: one longer than the
- * longest it holds, and at least three.
- */
-function fenceFor(text: string): string {
+/** The longest run of backticks in `text`. */
+function longestTicks(text: string): number {
   let longest = 0;
   let run = 0;
   for (const char of text) {
     run = char === '`' ? run + 1 : 0;
     if (run > longest) longest = run;
   }
-  return '`'.repeat(Math.max(3, longest + 1));
+  return longest;
+}
+
+/**
+ * A fence that no run of backticks in `text` closes: one longer than the
+ * longest it holds, and at least three.
+ */
+function fenceFor(text: string): string {
+  return '`'.repeat(Math.max(3, longestTicks(text) + 1));
+}
+
+/** `text` as inline code, even when it holds backticks. */
+function inlineCode(text: string): string {
+  const ticks = '`'.repeat(longestTicks(text) + 1);
+  return ticks.length > 1 ? `${ticks} ${text} ${ticks}` : `\`${text}\``;
 }
 
 /**
@@ -42,7 +53,7 @@ export function reviewMessage(
     const fence = fenceFor(comment.quote);
     parts.push(
       [
-        `${index + 1}. \`${comment.path}\`, ${diffLinesLabel(comment.from, comment.to)}:`,
+        `${index + 1}. ${inlineCode(comment.path)}, ${diffLinesLabel(comment.from, comment.to)}:`,
         `${fence}diff`,
         comment.quote,
         fence,

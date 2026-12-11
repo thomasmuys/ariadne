@@ -24,7 +24,7 @@ interface ReviewChangesOptions {
   /** The shown run's review comments. */
   comments: RunComments;
   /** Sends the review, with what is typed in the reply box. */
-  send(): void;
+  send(): Promise<void>;
 }
 
 /**
@@ -65,6 +65,7 @@ export function createReviewChanges(
   function show(nodes: readonly Node[]): void {
     lines?.dispose();
     lines = undefined;
+    comments.watchUnsaved(undefined);
     body.replaceChildren(...nodes);
   }
 
@@ -111,6 +112,7 @@ export function createReviewChanges(
               onError: context.onError,
             });
             lines.draw();
+            comments.watchUnsaved(lines.unsaved);
             bar.render();
           }
         },
@@ -128,8 +130,12 @@ export function createReviewChanges(
     cancel() {
       loads.drop();
       loadedKey = '';
+      // Drawn again when the view shows the run again.
+      show([]);
     },
     moveByKey(event) {
+      // Only while the changes show, not Compare or the conversation.
+      if (element.hidden) return;
       if (!lines || event.ctrlKey || event.metaKey || event.altKey) return;
       if (isTextField(event.target as Element)) return;
       const step = event.key === 'n' ? 1 : event.key === 'p' ? -1 : 0;

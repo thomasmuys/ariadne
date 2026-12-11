@@ -33,6 +33,13 @@ export interface RunComments {
   /** Deletes a comment, offering Undo. */
   remove(id: string): Promise<void>;
   onChange(listener: () => void): void;
+  /** The field of a comment being written and not saved, if any. */
+  unsaved(): HTMLElement | undefined;
+  /** Says where to look for comments being written (the diff shown). */
+  watchUnsaved(find: (() => HTMLElement | undefined) | undefined): void;
+  /** Whether the review is on its way; its Send buttons say so. */
+  readonly sending: boolean;
+  setSending(on: boolean): void;
   /** The view is left: drop loads on their way. */
   cancel(): void;
 }
@@ -48,6 +55,8 @@ export function createRunComments(context: RunsContext): RunComments {
   const listeners: (() => void)[] = [];
   let runId: string | undefined;
   let comments: RunComment[] = [];
+  let findUnsaved: (() => HTMLElement | undefined) | undefined;
+  let sending = false;
 
   function changed(): void {
     for (const listener of listeners) listener();
@@ -133,6 +142,17 @@ export function createRunComments(context: RunsContext): RunComments {
     },
     onChange(listener) {
       listeners.push(listener);
+    },
+    unsaved: () => findUnsaved?.(),
+    watchUnsaved(find) {
+      findUnsaved = find;
+    },
+    get sending() {
+      return sending;
+    },
+    setSending(on) {
+      sending = on;
+      changed();
     },
     cancel() {
       loads.drop();

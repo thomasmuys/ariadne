@@ -44,9 +44,14 @@ export function runCommentFeature(
       data: { runId },
     });
 
+  /** Comments change only while their review is not on its way. */
+  function requireNotSending(runId: string): void {
+    if (sending.has(runId)) throw new RunError('This review is being sent.');
+  }
+
   async function send(id: string, note: string): Promise<AgentRun> {
     requireToReview(runs.get(id));
-    if (sending.has(id)) throw new RunError('This review is being sent.');
+    requireNotSending(id);
     sending.add(id);
     try {
       const drafts = store.drafts(id);
@@ -69,18 +74,24 @@ export function runCommentFeature(
       },
       'runComments.add': async ({ runId, path, from, to, text }) => {
         requireToReview(runs.get(runId));
+        requireNotSending(runId);
         const { diff } = await runs.review(runId);
         const placed = placeLines(diff, { path, from, to });
+        // The diff took a moment: the review may have gone meanwhile.
+        requireToReview(runs.get(runId));
+        requireNotSending(runId);
         const comment = store.add({ runId, path, ...placed, text });
         changed(runId);
         return comment;
       },
       'runComments.edit': ({ id, text }) => {
+        requireNotSending(store.require(id).runId);
         const comment = store.edit(id, text);
         changed(comment.runId);
         return comment;
       },
       'runComments.delete': ({ id }) => {
+        requireNotSending(store.require(id).runId);
         const comment = store.delete(id);
         changed(comment.runId);
         return comment;

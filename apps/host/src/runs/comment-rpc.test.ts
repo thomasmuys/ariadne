@@ -53,14 +53,21 @@ function editor() {
 }
 
 /** A queued run that waits for review, and the feature's handlers. */
-async function reviewed(runs: AgentRuns) {
+async function reviewed(runs: AgentRuns, replyGate?: Promise<void>) {
   const events: HostEvent[] = [];
   const feature = runCommentFeature(
     {
       db: database.db,
       clients: { broadcast: (event) => events.push(event) },
     },
-    runs,
+    {
+      get: (id) => runs.get(id),
+      review: (id) => runs.review(id),
+      reply: async (id, text) => {
+        await replyGate;
+        return runs.reply(id, text);
+      },
+    },
     { now: () => new Date('2026-12-11T10:00:00.000Z') },
   );
   const { id } = await runs.start({
@@ -221,5 +228,59 @@ describe('run review comments', () => {
         text: 'Too late',
       }),
     ).rejects.toThrow(/while it waits for your review/);
+  });
+
+  it('holds comments still while their review is on its way', async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const runs = create(editor(), { worktrees });
+    const { id, call } = await reviewed(runs, gate);
+    const comment = await call('runComments.add', {
+      runId: id,
+      path: 'game.ts',
+      from: { side: 'new', line: 2 },
+      to: { side: 'new', line: 2 },
+      text: 'Lower case',
+    });
+    const first = call('runComments.send', { id, note: '' });
+    await expect(call('runComments.send', { id, note: '' })).rejects.toThrow(
+      /being sent/,
+    );
+    await expect(
+      call('runComments.edit', { id: comment.id, text: 'Changed' }),
+    ).rejects.toThrow(/being sent/);
+    await expect(
+      call('runComments.delete', { id: comment.id }),
+    ).rejects.toThrow(/being sent/);
+    await expect(
+      call('runComments.add', {
+        runId: id,
+        path: 'game.ts',
+        from: { side: 'new', line: 5 },
+        to: { side: 'new', line: 5 },
+        text: 'Late',
+      }),
+    ).rejects.toThrow(/being sent/);
+    release();
+    await first;
+    await until(runs, () => told.length === 2);
+    expect((await call('runComments.list', { id }))[0]).toMatchObject({
+      text: 'Lower case',
+    });
+  });
+
+  it('keeps at most 100 drafts on a run', async () => {
+    const runs = create(editor(), { worktrees });
+    const { id, call } = await reviewed(runs);
+    const add = () =>
+      call('runComments.add', {
+        runId: id,
+        path: 'game.ts',
+        from: { side: 'new', line: 2 },
+        to: { side: 'new', line: 2 },
+        text: 'Again',
+      });
+    for (let i = 0; i < 100; i += 1) await add();
+    await expect(add()).rejects.toThrow(/at most 100 comments/);
   });
 });
