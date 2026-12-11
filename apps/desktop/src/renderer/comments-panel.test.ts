@@ -1,13 +1,15 @@
 // @vitest-environment happy-dom
 import type { CommentThread } from '@ariadne/contracts';
 import { commentRange, createPageEditor, type Editor } from '@ariadne/editor';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { createCommentsPanel } from './comments-panel.ts';
 
 const PAGE = '33333333-3333-4333-8333-333333333333';
 const OTHER = '44444444-4444-4444-8444-444444444444';
 const T1 = '00000000-0000-4000-8000-000000000001';
+const T2 = '00000000-0000-4000-8000-000000000002';
+const T3 = '00000000-0000-4000-8000-000000000003';
 
 const editors: Editor[] = [];
 afterEach(() => {
@@ -18,7 +20,7 @@ afterEach(() => {
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 /** A fake host that keeps threads, answering each call when asked. */
-function setup() {
+function setup(ids: string[] = []) {
   document.body.innerHTML =
     '<div id="editor"></div><aside id="comments" hidden></aside>';
   const editor = createPageEditor({
@@ -98,7 +100,7 @@ function setup() {
     editor: () => editor,
     onChange: (state) => states.push(state),
     onError: (error) => errors.push(error),
-    newId: () => T1,
+    newId: () => ids.shift() ?? T1,
   });
   const select = (word: string) => {
     const start = editor.state.doc.textContent.indexOf(word) + 1;
@@ -309,5 +311,129 @@ describe('comments panel', () => {
     expect(t.q<HTMLTextAreaElement>('.comment-composer textarea').value).toBe(
       'Half written',
     );
+  });
+
+  it('lists open threads in page order, gone passages last, resolved folded away', async () => {
+    const t = setup([T2, T1]);
+    t.panel.setPage(PAGE);
+    await flush();
+    const comment = async (word: string, text: string) => {
+      t.select(word);
+      t.panel.startComment();
+      t.type(t.q('.comment-composer textarea'), text);
+      t.q<HTMLFormElement>('.comment-composer').requestSubmit();
+      await flush();
+    };
+    await comment('waves', 'On waves');
+    await comment('Enemies', 'On enemies');
+    const at = '2026-12-11T10:00:00.000Z';
+    t.threads().push(
+      {
+        id: T3,
+        pageId: PAGE,
+        quote: 'a deleted line',
+        resolvedAt: null,
+        comments: [{ id: T3, author: 'ai', body: 'Gone', createdAt: at }],
+      },
+      {
+        id: OTHER,
+        pageId: PAGE,
+        quote: 'old',
+        resolvedAt: at,
+        comments: [{ id: OTHER, author: 'user', body: 'Done', createdAt: at }],
+      },
+    );
+    t.panel.refresh(PAGE);
+    await flush();
+    const open = [
+      ...t.root.querySelectorAll('.comment-threads li[data-thread]'),
+    ];
+    expect(
+      open.map((li) => li.querySelector('.comments p')!.textContent),
+    ).toEqual(['On enemies', 'On waves', 'Gone']);
+    const gone = t.q('li[data-thread="' + T3 + '"] blockquote');
+    expect(gone.classList.contains('is-gone')).toBe(true);
+    expect(gone.textContent).toBe('a deleted line');
+    expect(
+      t.q('li[data-thread="' + T3 + '"] .comment-meta strong').textContent,
+    ).toBe('AI');
+    expect(t.states.at(-1)).toEqual({ visible: true, open: 3 });
+
+    const toggle = t.q<HTMLButtonElement>('.comments-resolved-toggle');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(t.root.querySelector('.is-resolved')).toBeNull();
+    toggle.click();
+    expect(t.q('.comments-resolved-toggle').getAttribute('aria-expanded')).toBe(
+      'true',
+    );
+    const resolved = t.q('.comment-threads.is-resolved li');
+    // A resolved thread takes no reply, only Reopen.
+    expect(resolved.querySelector('textarea')).toBeNull();
+    const reopen = resolved.querySelector<HTMLButtonElement>('button')!;
+    expect(reopen.textContent).toBe('Reopen');
+    reopen.click();
+    await flush();
+    expect(t.calls.at(-1)).toEqual({
+      method: 'comments.resolve',
+      params: { threadId: OTHER, resolved: false },
+    });
+    expect(t.states.at(-1)).toEqual({ visible: true, open: 4 });
+  });
+
+  it('shows threads after a click on their passage, and marks the chosen one', async () => {
+    const t = setup([T1, T2]);
+    t.panel.setPage(PAGE);
+    await flush();
+    for (const word of ['Enemies', 'waves']) {
+      t.select(word);
+      t.panel.startComment();
+      t.type(t.q('.comment-composer textarea'), word);
+      t.q<HTMLFormElement>('.comment-composer').requestSubmit();
+      await flush();
+    }
+    t.panel.hide();
+    expect(t.states.at(-1)).toEqual({ visible: false, open: 2 });
+    t.panel.showThreads(['unknown', T2]);
+    expect(t.root.hidden).toBe(false);
+    const active = () =>
+      [...t.root.querySelectorAll<HTMLElement>('li.is-active')].map(
+        (li) => li.dataset.thread,
+      );
+    expect(active()).toEqual([T2]);
+    t.q<HTMLElement>(`li[data-thread="${T1}"] .comments p`).click();
+    expect(active()).toEqual([T1]);
+    t.panel.toggle();
+    expect(t.root.hidden).toBe(true);
+    expect(t.panel.visible).toBe(false);
+    expect(t.panel.openCount).toBe(2);
+  });
+
+  it('shows a passage as it is now once the page text settles', async () => {
+    const t = setup();
+    t.panel.setPage(PAGE);
+    await flush();
+    t.select('waves');
+    t.panel.startComment();
+    t.type(t.q('.comment-composer textarea'), 'Hi');
+    t.q<HTMLFormElement>('.comment-composer').requestSubmit();
+    await flush();
+    expect(t.q('.comment-show').textContent).toBe('waves');
+    const range = commentRange(t.editor, T1)!;
+    t.editor.commands.insertContentAt(range.from + 1, 'il');
+    vi.useFakeTimers();
+    t.panel.passagesChanged();
+    vi.advanceTimersByTime(250);
+    vi.useRealTimers();
+    expect(t.q('.comment-show').textContent).toBe('wilaves');
+  });
+
+  it('starts no comment without a selection', async () => {
+    const t = setup();
+    expect(t.panel.startComment()).toBe(false);
+    t.panel.setPage(PAGE);
+    await flush();
+    t.editor.commands.setTextSelection(1);
+    expect(t.panel.startComment()).toBe(false);
+    expect(t.root.querySelector('.comment-composer')).toBeNull();
   });
 });
