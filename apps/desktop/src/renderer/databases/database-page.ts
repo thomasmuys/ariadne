@@ -1,8 +1,62 @@
 import type { Page } from '@ariadne/contracts';
 import { createPageFlag } from '../page-flags.ts';
 import { $, type Shell } from '../shell.ts';
-import { createPropertyBlock } from './property-block.ts';
+import type { Command } from '../commands/registry.ts';
+import { createPropertyBlock, type PropertyBlock } from './property-block.ts';
 import { createRowList, rowCount, rowsOf } from './row-list.ts';
+
+/**
+ * Commands on the property whose value has the block's tab stop (#934):
+ * its menu at the name, the type or an armed Delete, a copy, and moves.
+ */
+function propertyCommands(shell: Shell, block: PropertyBlock): Command[] {
+  const can = () => shell.connected && block.focused !== undefined;
+  const keywords = ['database', 'property', 'field', 'column'];
+  return [
+    {
+      id: 'database.renameProperty',
+      title: 'Rename property',
+      keywords: [...keywords, 'name', 'menu'],
+      enabled: can,
+      run: () => block.openMenu('name'),
+    },
+    {
+      id: 'database.changePropertyType',
+      title: 'Change property type',
+      keywords: [...keywords, 'type', 'convert', 'retype'],
+      enabled: can,
+      run: () => block.openMenu('type'),
+    },
+    {
+      id: 'database.duplicateProperty',
+      title: 'Duplicate property',
+      keywords: [...keywords, 'copy'],
+      enabled: can,
+      run: () => block.duplicate(),
+    },
+    {
+      id: 'database.movePropertyUp',
+      title: 'Move property up',
+      keywords: [...keywords, 'reorder', 'order'],
+      enabled: can,
+      run: () => block.move(-1),
+    },
+    {
+      id: 'database.movePropertyDown',
+      title: 'Move property down',
+      keywords: [...keywords, 'reorder', 'order'],
+      enabled: can,
+      run: () => block.move(1),
+    },
+    {
+      id: 'database.deleteProperty',
+      title: 'Delete property',
+      keywords: [...keywords, 'remove'],
+      enabled: can,
+      run: () => block.openMenu('delete'),
+    },
+  ];
+}
 
 export interface DatabasePage {
   /** Shows whether the open page is a database, and its rows if it is. */
@@ -128,6 +182,7 @@ export function createDatabasePage(shell: Shell): DatabasePage {
       enabled: () => properties.showing,
       run: () => properties.toggleEmpty(),
     },
+    ...propertyCommands(shell, properties),
     {
       id: 'database.newRow',
       title: 'New row',

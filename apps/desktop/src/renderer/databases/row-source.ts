@@ -36,6 +36,18 @@ export interface RowSource {
   store(property: Property, value: PropertyValue | null, forRow?: string): void;
   /** Shows a property just added, before the host's change arrives. */
   added(property: Property): void;
+  /**
+   * Moves a property to place `to` among all the row's properties at once,
+   * and on the host; the order holds over loads until the host answers.
+   */
+  move(propertyId: string, to: number): void;
+}
+
+/** `properties` in the order `ids` gives, any others after. */
+function inOrder(properties: Property[], ids: readonly string[]): Property[] {
+  const at = new Map(ids.map((id, index) => [id, index]));
+  const place = (p: Property) => at.get(p.id) ?? ids.length;
+  return [...properties].sort((a, b) => place(a) - place(b));
 }
 
 export function createRowSource({
@@ -48,6 +60,11 @@ export function createRowSource({
   /** Values still on their way to the host, by property. */
   const pending = new Map<string, PropertyValue | null>();
   const loads = latestAnswer();
+  /** The order moves still on their way give, and how many are. */
+  let order: string[] | undefined;
+  // One count per row followed, so a move answered after the row changed
+  // counts down its own row's moves only.
+  let moving = { count: 0 };
 
   async function load(): Promise<void> {
     const id = rowId;
@@ -70,12 +87,22 @@ export function createRowSource({
     if (rows === null || rows.includes(rowId)) void load();
   });
 
+  function current(): RowProperties | undefined {
+    if (!row) return undefined;
+    const shown = withPending(row, pending);
+    return order
+      ? { ...shown, properties: inOrder(shown.properties, order) }
+      : shown;
+  }
+
   return {
-    current: () => (row ? withPending(row, pending) : undefined),
+    current,
     follow(id) {
       rowId = id;
       row = undefined;
       pending.clear();
+      order = undefined;
+      moving = { count: 0 };
       loads.drop();
       void load();
     },
@@ -117,6 +144,29 @@ export function createRowSource({
           settle();
           changed();
           showError(error);
+          void load();
+        });
+    },
+    move(propertyId, to) {
+      const shown = current();
+      if (!shown) return;
+      const ids = shown.properties.map((p) => p.id);
+      const from = ids.indexOf(propertyId);
+      if (from < 0 || from === to) return;
+      ids.splice(from, 1);
+      ids.splice(to, 0, propertyId);
+      order = ids;
+      const mine = moving;
+      mine.count += 1;
+      changed();
+      api
+        .call('databases.moveProperty', { propertyId, to })
+        .catch(showError)
+        .finally(() => {
+          mine.count -= 1;
+          if (mine !== moving || mine.count > 0) return;
+          // The last move is in: the host's order counts again.
+          order = undefined;
           void load();
         });
     },

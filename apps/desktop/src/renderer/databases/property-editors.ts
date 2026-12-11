@@ -12,6 +12,7 @@ import { createAddPropertyForm } from './add-property.ts';
 import { createChoiceMenu } from './choice-menu.ts';
 import { createDateEditor } from './date-editor.ts';
 import { openPopover, type OpenPopover } from './popover.ts';
+import type { MenuFocus, PropertyMenu } from './property-menu.ts';
 import { editInPlace, type TextEdit } from './property-line.ts';
 import { TYPED, valueOf } from './property-state.ts';
 
@@ -38,6 +39,9 @@ export interface EditorsContext {
   closed(): void;
 }
 
+/** Makes a property's menu; `done` closes it, the keyboard on the value. */
+export type MakeMenu = (done: () => void) => PropertyMenu;
+
 export interface Editors {
   /** Whether a field or popover is open, so redraws wait. */
   readonly open: boolean;
@@ -45,6 +49,11 @@ export interface Editors {
   edit(property: Property, typed?: string): void;
   /** Opens Add a property under `anchor`. */
   add(anchor: HTMLElement): void;
+  /**
+   * Opens a property's menu under its value, made by `make` with what
+   * closes it, the keyboard starting at `focus`.
+   */
+  menu(property: Property, make: MakeMenu, focus: MenuFocus): void;
   /** Closes what is open, saving typed text that can be kept. */
   close(): void;
 }
@@ -91,8 +100,30 @@ function later(): {
   };
 }
 
+/** Add a property's form; its answer acts on its own popover only. */
+function addForm(
+  { api, added }: EditorsContext,
+  databaseId: string,
+  panel: ReturnType<typeof later>,
+) {
+  return createAddPropertyForm({
+    add: async (name, type, options) => {
+      const property = await api.call('databases.addProperty', {
+        databaseId,
+        name,
+        type,
+        ...(Object.keys(options).length > 0 ? { options } : {}),
+      });
+      // Closed meanwhile: the change event shows it, the focus stays.
+      const focus = !panel.closed;
+      panel.close();
+      added(property, focus);
+    },
+  });
+}
+
 export function createEditors(context: EditorsContext): Editors {
-  const { api, showError, cell, store } = context;
+  const { showError, cell, store } = context;
   let editing: TextEdit | undefined;
   let popover: OpenPopover | undefined;
 
@@ -117,9 +148,14 @@ export function createEditors(context: EditorsContext): Editors {
   }
 
   /** Opens `panel` under `anchor`, as the one popover open. */
-  function openPanel(anchor: HTMLElement, panel: HTMLElement): OpenPopover {
+  function openPanel(
+    anchor: HTMLElement,
+    panel: HTMLElement,
+    closing?: () => void,
+  ): OpenPopover {
     anchor.setAttribute('aria-expanded', 'true');
     const mine = openPopover(anchor, panel, () => {
+      closing?.();
       if (popover === mine) popover = undefined;
       anchor.setAttribute('aria-expanded', 'false');
       context.closed();
@@ -192,22 +228,18 @@ export function createEditors(context: EditorsContext): Editors {
       const databaseId = context.current()?.databaseId;
       if (!databaseId || this.open) return;
       const panel = later();
-      const form = createAddPropertyForm({
-        add: async (name, type, options) => {
-          const added = await api.call('databases.addProperty', {
-            databaseId,
-            name,
-            type,
-            ...(Object.keys(options).length > 0 ? { options } : {}),
-          });
-          // Closed meanwhile: the change event shows it, the focus stays.
-          const focus = !panel.closed;
-          panel.close();
-          context.added(added, focus);
-        },
-      });
+      const form = addForm(context, databaseId, panel);
       panel.set(openPanel(anchor, form.element));
       form.focus();
+    },
+    menu(property, make, focus) {
+      const anchor = cell(property.id);
+      if (!anchor || this.open) return;
+      const panel = later();
+      const menu = make(() => panel.close(true));
+      // A name typed and not saved yet is kept however the menu closes.
+      panel.set(openPanel(anchor, menu.element, () => menu.saveName()));
+      menu.focus(focus);
     },
     close() {
       editing?.end(true);

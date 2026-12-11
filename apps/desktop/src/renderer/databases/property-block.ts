@@ -8,10 +8,18 @@ import {
 import type { AriadneBridge } from '../../ipc.ts';
 import { button, el } from '../dom.ts';
 import type { ShowNotice } from '../notice.ts';
+import { createPropertyControls } from './property-controls.ts';
 import { createEditors } from './property-editors.ts';
 import { propertyLine } from './property-line.ts';
+import type { MenuFocus } from './property-menu.ts';
 import { createRowSource } from './row-source.ts';
-import { foldLabel, keyAction, shownProperties } from './property-state.ts';
+import {
+  foldLabel,
+  keyAction,
+  freshState,
+  shownProperties,
+  type BlockState,
+} from './property-state.ts';
 
 export interface PropertyBlockOptions {
   /** The section under the page's title that holds the block. */
@@ -37,6 +45,14 @@ export interface PropertyBlock {
   add(): void;
   /** Shows or hides the empty properties. */
   toggleEmpty(): void;
+  /** The property whose value has the block's tab stop, for commands. */
+  readonly focused: Property | undefined;
+  /** Opens the focused property's menu, the keyboard at `focus`. */
+  openMenu(focus: MenuFocus): void;
+  /** Moves the focused property up (-1) or down (1) past the next one shown. */
+  move(step: -1 | 1): void;
+  /** Duplicates the focused property. */
+  duplicate(): void;
 }
 
 /**
@@ -55,12 +71,7 @@ export function createPropertyBlock(
     add: () => block.add(),
   });
 
-  const state: BlockState = {
-    connected: true,
-    showEmpty: false,
-    keep: new Set(),
-    held: false,
-  };
+  const state = freshState();
   const source = createRowSource({ api, showError, changed: () => draw() });
   const { current } = source;
   const cell = (id: string) => cellIn(list, id);
@@ -70,8 +81,9 @@ export function createPropertyBlock(
   };
 
   function draw(): void {
-    // Never under the keys: a field or menu open on a value waits.
-    if (editors.open) {
+    // Never under the keys: a field or menu open on a value waits, as does
+    // a drag.
+    if (editors.open || state.dragging) {
       state.held = true;
       return;
     }
@@ -80,19 +92,11 @@ export function createPropertyBlock(
     root.hidden = !row;
     if (!row) return;
     const hadFocus = list.contains(document.activeElement);
-    const { shown, folded } = shownProperties(row, state.showEmpty, state.keep);
-    if (!shown.some((p) => p.id === state.roving)) state.roving = shown[0]?.id;
-    list.replaceChildren(
-      ...shown.map((property) =>
-        propertyLine(property, row, {
-          roving: property.id === state.roving,
-          connected: state.connected,
-          edit: () => edit(property),
-          openLink: (url) => void api.openWebLink(url).catch(showError),
-        }),
-      ),
-    );
-    list.hidden = shown.length === 0;
+    const folded = drawLines(list, row, state, {
+      edit,
+      menu: (property) => openMenu(property, 'name'),
+      openLink: (url) => void api.openWebLink(url).catch(showError),
+    });
     drawFoot({ fold, addButton }, folded, state);
     if (hadFocus && state.roving) cell(state.roving)?.focus();
   }
@@ -117,6 +121,17 @@ export function createPropertyBlock(
   const edit = (property: Property, typed?: string) => {
     if (state.connected) editors.edit(property, typed);
   };
+  const controls = createPropertyControls({
+    api,
+    notify: options.notify,
+    showError,
+    state,
+    source,
+    editors,
+    list,
+    draw,
+  });
+  const { openMenu, reorder } = controls;
 
   followKeys(list, {
     property: (id) => current()?.properties.find((p) => p.id === id),
@@ -129,6 +144,8 @@ export function createPropertyBlock(
         notify: options.notify,
       }),
     leave: options.onLeave,
+    menu: (property) => openMenu(property, 'name'),
+    reorder,
     focused(id) {
       state.roving = id;
     },
@@ -138,11 +155,13 @@ export function createPropertyBlock(
     get showing() {
       return current() !== undefined;
     },
-    add() {
-      if (!state.connected) return;
-      addButton.scrollIntoView({ block: 'nearest' });
-      editors.add(addButton);
+    get focused() {
+      return controls.focused();
     },
+    openMenu: controls.openFocusedMenu,
+    move: controls.moveFocused,
+    duplicate: controls.duplicate,
+    add: () => controls.add(addButton),
     toggleEmpty() {
       state.showEmpty = !state.showEmpty;
       draw();
@@ -173,18 +192,6 @@ export function createPropertyBlock(
   return block;
 }
 
-/** What the block keeps between draws. */
-interface BlockState {
-  connected: boolean;
-  showEmpty: boolean;
-  /** Properties shown though empty: just added or just cleared. */
-  keep: Set<string>;
-  /** The property whose value holds the tab stop. */
-  roving?: string | undefined;
-  /** A redraw waited for a field or popover on a value. */
-  held: boolean;
-}
-
 type Store = (p: Property, v: PropertyValue | null, row: string) => void;
 
 /** The value button of property `id` in `list`, if drawn. */
@@ -209,6 +216,40 @@ function clearWithUndo(
   });
 }
 
+/** What a line's buttons do. */
+interface LineActions {
+  edit(property: Property): void;
+  menu(property: Property): void;
+  openLink(url: string): void;
+}
+
+/**
+ * Draws a line per shown property in `list`, giving the tab stop to the
+ * first when its holder is gone. Returns how many empty ones fold away.
+ */
+function drawLines(
+  list: HTMLElement,
+  row: RowProperties,
+  state: BlockState,
+  actions: LineActions,
+): number {
+  const { shown, folded } = shownProperties(row, state.showEmpty, state.keep);
+  if (!shown.some((p) => p.id === state.roving)) state.roving = shown[0]?.id;
+  list.replaceChildren(
+    ...shown.map((property) =>
+      propertyLine(property, row, {
+        roving: property.id === state.roving,
+        connected: state.connected,
+        edit: () => actions.edit(property),
+        menu: () => actions.menu(property),
+        openLink: actions.openLink,
+      }),
+    ),
+  );
+  list.hidden = shown.length === 0;
+  return folded;
+}
+
 /** Show empty properties and Add a property, as the row and host stand. */
 function drawFoot(
   { fold, addButton }: { fold: HTMLElement; addButton: HTMLElement },
@@ -230,6 +271,8 @@ interface KeyContext {
   edit(property: Property, typed?: string): void;
   clear(property: Property): void;
   leave(): void;
+  menu(property: Property): void;
+  reorder(property: Property, step: -1 | 1): void;
   /** A value took the focus: it holds the tab stop now. */
   focused(id: string): void;
 }
@@ -254,6 +297,8 @@ function followKeys(list: HTMLElement, context: KeyContext): void {
     if (action.kind === 'move') all[action.to]?.focus();
     else if (action.kind === 'leave') context.leave();
     else if (action.kind === 'clear') context.clear(property);
+    else if (action.kind === 'menu') context.menu(property);
+    else if (action.kind === 'reorder') context.reorder(property, action.step);
     else context.edit(property, action.typed);
   });
   list.addEventListener('focusin', (event) => {

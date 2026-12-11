@@ -61,6 +61,34 @@ export function shownProperties(
   return { shown, folded };
 }
 
+/** What the block keeps between draws. */
+export interface BlockState {
+  connected: boolean;
+  showEmpty: boolean;
+  /** Properties shown though empty: just added or just cleared. */
+  keep: Set<string>;
+  /** The property whose value holds the tab stop. */
+  roving?: string | undefined;
+  /** A redraw waited for a field or popover on a value. */
+  held: boolean;
+  /** A property is being dragged by its name. */
+  dragging: boolean;
+  /**
+   * The keyboard was last in the block (or a menu or the palette opened
+   * from it), so Ctrl+K's property commands act on the tab stop's property.
+   */
+  active: boolean;
+}
+/** A block's state before it shows any row. */
+export const freshState = (): BlockState => ({
+  connected: true,
+  showEmpty: false,
+  keep: new Set(),
+  held: false,
+  dragging: false,
+  active: false,
+});
+
 /** Values still being sent, by property id; null takes a value off. */
 export type Pending = ReadonlyMap<string, PropertyValue | null>;
 
@@ -91,6 +119,8 @@ export type KeyAction =
   | { kind: 'move'; to: number }
   | { kind: 'leave' }
   | { kind: 'clear' }
+  | { kind: 'menu' }
+  | { kind: 'reorder'; step: -1 | 1 }
   | { kind: 'edit'; typed?: string };
 
 const MOVES: Record<string, (at: number, last: number) => number> = {
@@ -109,14 +139,33 @@ export const TYPED: ReadonlySet<Property['type']> = new Set([
   'phone',
 ]);
 
+/** Keys that act on the property itself: its menu, or a move. */
+function propertyKey(
+  key: Pick<KeyboardEvent, 'key' | 'altKey' | 'shiftKey'>,
+): KeyAction | undefined {
+  if (key.altKey && (key.key === 'ArrowUp' || key.key === 'ArrowDown')) {
+    return { kind: 'reorder', step: key.key === 'ArrowUp' ? -1 : 1 };
+  }
+  if (key.key === 'ContextMenu' || (key.shiftKey && key.key === 'F10')) {
+    return { kind: 'menu' };
+  }
+  return undefined;
+}
+
 /**
  * What `key` does on the value at `at` of `last + 1`: move, leave the
- * block, take the value off, or edit it (with the letter typed, for text).
+ * block, take the value off, open the property's menu (Shift+F10), move the
+ * property (Alt+Up, Alt+Down), or edit it (with the letter typed, for text).
  */
 export function keyAction(
-  key: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'>,
+  key: Pick<
+    KeyboardEvent,
+    'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'
+  >,
   { at, last, type }: { at: number; last: number; type: Property['type'] },
 ): KeyAction | undefined {
+  const onProperty = propertyKey(key);
+  if (onProperty) return onProperty;
   const move = MOVES[key.key];
   if (move) return { kind: 'move', to: move(at, last) };
   if (key.key === 'Escape') return { kind: 'leave' };
@@ -131,4 +180,29 @@ export function keyAction(
   return letter && TYPED.has(type)
     ? { kind: 'edit', typed: key.key }
     : undefined;
+}
+
+/**
+ * Where property `id` goes when it moves `step` past the shown property
+ * next to it, as a place among all of `all` (empty ones fold away, so the
+ * neighbour on screen may not be the next in the list); undefined at an end.
+ */
+export function reorderTarget(
+  all: readonly string[],
+  shown: readonly string[],
+  id: string,
+  step: -1 | 1,
+): number | undefined {
+  const neighbour = shown[shown.indexOf(id) + step];
+  if (neighbour === undefined || !shown.includes(id)) return undefined;
+  return all.indexOf(neighbour);
+}
+
+/**
+ * Where a property dragged from place `from` lands when dropped before or
+ * after the property at place `at`, as a place once it left its own.
+ */
+export function dropTarget(from: number, at: number, after: boolean): number {
+  const to = after ? at + 1 : at;
+  return from < to ? to - 1 : to;
 }

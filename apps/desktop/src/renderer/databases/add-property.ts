@@ -24,7 +24,10 @@ export interface AddPropertyOptions {
 }
 
 /** The formats a number can take, by picker value. */
-const FORMATS: Record<string, { text: string; options: NumberOptions }> = {
+export const NUMBER_FORMATS: Record<
+  string,
+  { text: string; options: NumberOptions }
+> = {
   plain: { text: 'Number', options: {} },
   comma: { text: 'Number with commas', options: { numberFormat: 'comma' } },
   percent: { text: 'Percent', options: { numberFormat: 'percent' } },
@@ -39,6 +42,21 @@ const FORMATS: Record<string, { text: string; options: NumberOptions }> = {
   },
   progress: { text: 'Progress bar', options: { numberFormat: 'progress' } },
 };
+
+/** The number formats as a picker's choices. */
+export const formatChoices = () =>
+  Object.entries(NUMBER_FORMATS).map(([value, { text }]) => ({ value, text }));
+
+/** The picker value for a number's `options`: plain when none fits. */
+export function formatOf(options: NumberOptions): string {
+  const found = Object.entries(NUMBER_FORMATS).find(
+    ([, format]) =>
+      (format.options.numberFormat ?? 'plain') ===
+        (options.numberFormat ?? 'plain') &&
+      (format.options.currency ?? 'EUR') === (options.currency ?? 'EUR'),
+  );
+  return found?.[0] ?? 'plain';
+}
 
 export interface AddPropertyForm {
   readonly element: HTMLElement;
@@ -74,10 +92,7 @@ export function createAddPropertyForm({
     className: 'field small',
     label: 'Format',
     value: 'plain',
-    choices: Object.entries(FORMATS).map(([value, { text }]) => ({
-      value,
-      text,
-    })),
+    choices: formatChoices(),
   });
   format.hidden = true;
   type.addEventListener('change', () => {
@@ -104,7 +119,7 @@ export function createAddPropertyForm({
       await add(
         name.value.replace(/\s+/g, ' ').trim(),
         kind,
-        kind === 'number' ? (FORMATS[format.value]?.options ?? {}) : {},
+        kind === 'number' ? (NUMBER_FORMATS[format.value]?.options ?? {}) : {},
       );
     } catch (error) {
       problem.textContent = errorText(error);

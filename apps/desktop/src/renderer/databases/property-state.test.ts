@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { menuLines, toggled } from './choice-menu.ts';
 import { setDay, setTime, withEnd, withTime } from './date-editor.ts';
 import {
+  dropTarget,
+  reorderTarget,
   foldLabel,
   keyAction,
   shownProperties,
@@ -75,7 +77,14 @@ describe('keys on a value', () => {
   const at = { at: 1, last: 3, type: 'text' as const };
   const press = (key: string, more = {}) =>
     keyAction(
-      { key, ctrlKey: false, metaKey: false, altKey: false, ...more },
+      {
+        key,
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+        ...more,
+      },
       at,
     );
   it('moves, leaves, clears and edits', () => {
@@ -90,10 +99,49 @@ describe('keys on a value', () => {
     expect(press(' ')).toBeUndefined();
     expect(
       keyAction(
-        { key: 'a', ctrlKey: false, metaKey: false, altKey: false },
+        {
+          key: 'a',
+          ctrlKey: false,
+          metaKey: false,
+          altKey: false,
+          shiftKey: false,
+        },
         { ...at, type: 'select' },
       ),
     ).toBeUndefined();
+  });
+
+  it('opens the property’s menu and moves the property', () => {
+    expect(press('F10', { shiftKey: true })).toEqual({ kind: 'menu' });
+    expect(press('ContextMenu')).toEqual({ kind: 'menu' });
+    expect(press('ArrowUp', { altKey: true })).toEqual({
+      kind: 'reorder',
+      step: -1,
+    });
+    expect(press('ArrowDown', { altKey: true })).toEqual({
+      kind: 'reorder',
+      step: 1,
+    });
+  });
+});
+
+describe('moving a property', () => {
+  const all = ['a', 'b', 'c', 'd'];
+  it('steps past the neighbour on screen, over folded ones', () => {
+    // b and c are empty and folded away.
+    expect(reorderTarget(all, ['a', 'd'], 'a', 1)).toBe(3);
+    expect(reorderTarget(all, ['a', 'd'], 'd', -1)).toBe(0);
+    expect(reorderTarget(all, all, 'b', 1)).toBe(2);
+    expect(reorderTarget(all, all, 'a', -1)).toBeUndefined();
+    expect(reorderTarget(all, all, 'd', 1)).toBeUndefined();
+  });
+
+  it('drops before or after a property', () => {
+    // a (0) dropped after c (2) lands at 2 once it left its place.
+    expect(dropTarget(0, 2, true)).toBe(2);
+    expect(dropTarget(0, 2, false)).toBe(1);
+    expect(dropTarget(3, 1, false)).toBe(1);
+    expect(dropTarget(3, 1, true)).toBe(2);
   });
 });
 

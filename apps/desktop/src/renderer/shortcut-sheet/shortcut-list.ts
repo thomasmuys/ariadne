@@ -59,6 +59,7 @@ export function shortcutGroups({
     { title: 'Find in a page', entries: findInPage(mac) },
     { title: 'Tables', entries: tables() },
     { title: 'Page tree', entries: PAGE_TREE },
+    { title: 'Database row properties', entries: ROW_PROPERTIES },
     { title: 'Tasks', entries: TASKS },
     { title: 'Calendar', entries: CALENDAR },
     { title: 'Mail', entries: MAIL },
@@ -188,6 +189,14 @@ const PAGE_TREE: readonly ShortcutEntry[] = [
     'Alt-ArrowRight',
     'Alt-ArrowLeft',
   ),
+];
+
+const ROW_PROPERTIES: readonly ShortcutEntry[] = [
+  press('Move between values', 'ArrowUp', 'ArrowDown', 'Home', 'End'),
+  press('Edit the value', 'Enter', 'F2'),
+  press('Take the value off', 'Delete'),
+  press('Open the property’s menu: rename, type, move, delete', 'Shift-F10'),
+  press('Move the property up or down', 'Alt-ArrowUp', 'Alt-ArrowDown'),
 ];
 
 const TASKS: readonly ShortcutEntry[] = [

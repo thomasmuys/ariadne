@@ -169,7 +169,22 @@ Each row of a database has the database's **properties** under its title, such a
 - Properties without a value fold away behind **Show empty properties**, so a row shows only what it has.
 - Changes show at once in every window, and Ariadne says so when a value can't be kept, such as a number that isn't one.
 
-Renaming, retyping and deleting properties, and table, board and calendar views of a database, are on their way.
+#### Change a property
+
+Click a property's name, or press Shift+F10 on its value, to open its menu. Every change applies to all rows of the database, and **Undo** in the notice takes it back.
+
+![A property's menu with its name, type and actions](/shots/property-menu.png)
+
+- **Rename**: type the new name at the top and press Enter.
+- **Type** changes what the property holds. Values are carried over where they fit: text becomes options (a multi-select splits it at commas) and options become text, numbers become text and text that reads as a number becomes one, and a select's option is kept by a multi-select. When some values can't be kept, Ariadne says how many first and asks before it goes on; **Undo** brings them back. Created time, Edited time, Created by and Edited by keep their type.
+- **Format** (for a number) picks plain, with commas, percent, a currency or a progress bar.
+- **Duplicate** adds a copy with every row's value right after it.
+- **Move up** and **Move down**, or Alt+Up and Alt+Down on a value, change the order. You can also drag a property by its name.
+- **Delete** asks for a second press, then takes the property off every row; **Undo** puts it back with its values.
+
+A database can have up to 100 properties; Ariadne says so when you try to add one more. The same changes are in Ctrl+K as **Rename property**, **Change property type**, **Duplicate property**, **Move property up**, **Move property down** and **Delete property**, for the property your keyboard is on.
+
+Table, board and calendar views of a database are on their way.
 
 ## Trash
 

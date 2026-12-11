@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import {
+  convertProperty,
   propertyValueProblem,
+  type PropertySnapshot,
   type HostEvent,
   type Property,
   type PropertyValue,
@@ -42,6 +44,106 @@ const PROPERTIES = [
   property(TRIED, 'Tried', 'checkbox'),
   property(ID, 'ID', 'id', { idPrefix: 'R' }),
 ];
+
+/**
+ * The host's property changes over the fake rows: each row holds its own
+ * copy of the properties, so every change goes to each.
+ */
+function shapeHandlers(
+  rows: Map<string, RowProperties>,
+): Record<string, (params: Record<string, unknown>) => unknown> {
+  const all = () => [...rows.values()];
+  const first = () => all()[0]!;
+  const find = (id: unknown) => first().properties.find((p) => p.id === id)!;
+  const valuesOf = (id: string) =>
+    [...rows].flatMap(([rowId, row]) =>
+      row.values[id] === undefined ? [] : [{ rowId, value: row.values[id] }],
+    );
+  const put = (snapshot: PropertySnapshot) => {
+    for (const [rowId, row] of rows) {
+      const at = row.properties.findIndex((p) => p.id === snapshot.property.id);
+      if (at >= 0) row.properties.splice(at, 1);
+      row.properties.splice(snapshot.position, 0, { ...snapshot.property });
+      delete row.values[snapshot.property.id];
+      const kept = snapshot.values.find((v) => v.rowId === rowId);
+      if (kept) row.values[snapshot.property.id] = kept.value;
+    }
+    return snapshot.property;
+  };
+  const snapshotOf = (id: string): PropertySnapshot => ({
+    property: structuredClone(find(id)),
+    position: first().properties.findIndex((p) => p.id === id),
+    values: valuesOf(id),
+  });
+  let copies = 0;
+  return {
+    'databases.previewRetype': ({ propertyId, type }) => ({
+      lost: convertProperty(
+        find(propertyId),
+        { type: type as Property['type'] },
+        valuesOf(propertyId as string),
+        () => uuid(90),
+      ).lost,
+    }),
+    'databases.changeProperty': ({ propertyId, name, type }) => {
+      const id = propertyId as string;
+      const before = snapshotOf(id);
+      const shape = find(id);
+      const converted = type
+        ? convertProperty(
+            shape,
+            { type: type as Property['type'] },
+            before.values,
+            () => uuid(91),
+          )
+        : undefined;
+      for (const row of all()) {
+        const own = row.properties.find((p) => p.id === id)!;
+        if (name) own.name = name as string;
+        if (converted && type) {
+          own.type = type as Property['type'];
+          own.options = converted.options;
+          delete row.values[id];
+        }
+      }
+      for (const { rowId, value } of converted?.values ?? []) {
+        rows.get(rowId)!.values[id] = value;
+      }
+      return {
+        property: find(id),
+        before: converted ? before : null,
+        lost: converted?.lost ?? 0,
+      };
+    },
+    'databases.duplicateProperty': ({ propertyId }) => {
+      const source = snapshotOf(propertyId as string);
+      const copy = {
+        ...source.property,
+        id: uuid(40 + copies++),
+        name: `${source.property.name} 2`,
+      };
+      return put({ ...source, property: copy, position: source.position + 1 });
+    },
+    'databases.moveProperty': ({ propertyId, to }) => {
+      for (const row of all()) {
+        const at = row.properties.findIndex((p) => p.id === propertyId);
+        const [moved] = row.properties.splice(at, 1);
+        row.properties.splice(to as number, 0, moved!);
+      }
+      return first().properties;
+    },
+    'databases.deleteProperty': ({ propertyId }) => {
+      const snapshot = snapshotOf(propertyId as string);
+      for (const row of all()) {
+        row.properties = row.properties.filter((p) => p.id !== propertyId);
+        delete row.values[propertyId as string];
+      }
+      return snapshot;
+    },
+    'databases.restoreProperty': ({ snapshot }) =>
+      put(snapshot as PropertySnapshot),
+  };
+}
 
 /** A host with Recipes' rows that stores and checks values as the real one does. */
 function setup(
@@ -99,6 +201,7 @@ function setup(
         }
         return choice;
       },
+      ...shapeHandlers(rows),
       'databases.addProperty': ({ name, type }) => {
         const added = property(
           uuid(30),
@@ -592,5 +695,225 @@ describe('a row’s property block', () => {
     await t.settle();
     expect(t.sets()).toEqual([{ rowId: SOUP, propertyId: MINUTES, value: 30 }]);
     expect(document.activeElement).toBe(t.editor);
+  });
+
+  it('renames a property from its name, with Undo', async () => {
+    const t = setup();
+    t.block.show({ id: SOUP, databaseId: DB });
+    await t.settle();
+    t.root
+      .querySelector<HTMLButtonElement>(`[data-name="${MINUTES}"]`)!
+      .click();
+    const name = document.querySelector<HTMLInputElement>(
+      '.property-menu-name',
+    )!;
+    expect(document.activeElement).toBe(name);
+    typeInto(name, 'Time');
+    t.key(name, 'Enter');
+    await t.settle();
+
+    expect(document.querySelector('.property-menu')).toBeNull();
+    expect(document.activeElement).toBe(t.cell('Minutes'));
+    expect(t.notices.at(-1)?.text).toBe('Renamed Minutes to Time.');
+    t.emit(null);
+    await t.settle();
+    expect(t.labels()).toEqual(['Time: 25', 'ID: R-1']);
+
+    t.notices.at(-1)?.action?.run();
+    await t.settle();
+    t.emit(null);
+    await t.settle();
+    expect(t.labels()).toEqual(['Minutes: 25', 'ID: R-1']);
+  });
+
+  it('leaves the name as it was on Escape', async () => {
+    const t = setup();
+    t.block.show({ id: SOUP, databaseId: DB });
+    await t.settle();
+    t.root
+      .querySelector<HTMLButtonElement>(`[data-name="${MINUTES}"]`)!
+      .click();
+    const name = document.querySelector<HTMLInputElement>(
+      '.property-menu-name',
+    )!;
+    typeInto(name, 'Time');
+    name.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await t.settle();
+    expect(document.querySelector('.property-menu')).toBeNull();
+    expect(t.calls.some((c) => c.method === 'databases.changeProperty')).toBe(
+      false,
+    );
+    expect(document.activeElement).toBe(t.cell('Minutes'));
+  });
+
+  it('says how many values a new type can’t keep before changing it, and Undo brings them back', async () => {
+    const t = setup({ [NOTES]: 'salty', [ID]: 1 });
+    t.rows.get(STEW)!.values[NOTES] = '12';
+    t.block.show({ id: SOUP, databaseId: DB });
+    await t.settle();
+    t.cell('Notes')!.focus();
+    t.cell('Notes')!.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'F10',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    const menu = document.querySelector<HTMLElement>('.property-menu')!;
+    const type = menu.querySelector<HTMLButtonElement & { value: string }>(
+      '.picker',
+    )!;
+    type.value = 'number';
+    type.dispatchEvent(new Event('change'));
+    await t.settle();
+
+    const warning = menu.querySelector('.property-menu-warning');
+    expect(warning?.textContent).toBe(
+      "1 value can't be kept as Number. Change anyway? Undo brings it back.",
+    );
+    expect(t.calls.some((c) => c.method === 'databases.changeProperty')).toBe(
+      false,
+    );
+    expect(document.activeElement?.textContent).toBe('Change type');
+    (document.activeElement as HTMLButtonElement).click();
+    await t.settle();
+
+    expect(t.rows.get(STEW)!.values[NOTES]).toBe(12);
+    expect(t.rows.get(SOUP)!.values[NOTES]).toBeUndefined();
+    expect(t.notices.at(-1)?.text).toBe(
+      'Notes is a Number now; 1 value was left out.',
+    );
+    t.notices.at(-1)?.action?.run();
+    await t.settle();
+    expect(t.rows.get(SOUP)!.values[NOTES]).toBe('salty');
+    expect(t.rows.get(STEW)!.values[NOTES]).toBe('12');
+  });
+
+  it('keeps the type of what Ariadne sets', async () => {
+    const t = setup();
+    for (const row of t.rows.values()) {
+      row.properties.push(property(uuid(6), 'Made', 'createdTime'));
+    }
+    t.block.show({ id: SOUP, databaseId: DB });
+    await t.settle();
+    // Ctrl+K acts only on the property the keyboard was last on.
+    t.editor.focus();
+    t.block.openMenu('type');
+    expect(document.querySelector('.property-menu')).toBeNull();
+    expect(t.block.focused).toBeUndefined();
+    t.cell('Minutes')!.focus();
+    t.editor.focus();
+    expect(t.block.focused).toBeUndefined();
+    t.cell('Minutes')!.focus();
+    t.block.openMenu('type');
+    // The tab stop is on Minutes, the first shown.
+    expect(
+      document.querySelector('.property-menu')?.getAttribute('aria-label'),
+    ).toBe('Minutes: property');
+    document
+      .querySelector<HTMLElement>('.property-menu')!
+      .dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      );
+    t.root
+      .querySelector<HTMLButtonElement>(`[data-name="${uuid(6)}"]`)!
+      .click();
+    const type = document.querySelector<HTMLButtonElement>(
+      '.property-menu .picker',
+    )!;
+    expect(type.hasAttribute('disabled')).toBe(true);
+  });
+
+  it('moves a property past the next one shown with Alt+Down, keeping the focus', async () => {
+    const t = setup();
+    t.block.show({ id: SOUP, databaseId: DB });
+    await t.settle();
+    const minutes = t.cell('Minutes')!;
+    minutes.focus();
+    minutes.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowDown',
+        altKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    // Shown at once, before the host answers.
+    expect(t.labels()).toEqual(['ID: R-1', 'Minutes: 25']);
+    expect(document.activeElement).toBe(t.cell('Minutes'));
+    await t.settle();
+    // Notes and Tried fold away between them: Minutes lands after ID.
+    expect(t.calls.at(-2)?.params).toEqual({ propertyId: MINUTES, to: 4 });
+    expect(t.rows.get(SOUP)!.properties.map((p) => p.name)).toEqual([
+      'Stage',
+      'Notes',
+      'Tried',
+      'ID',
+      'Minutes',
+    ]);
+    expect(t.labels()).toEqual(['ID: R-1', 'Minutes: 25']);
+  });
+
+  it('deletes a property on a second press, moving on, and Undo puts it back', async () => {
+    const t = setup();
+    t.block.show({ id: SOUP, databaseId: DB });
+    await t.settle();
+    t.cell('Minutes')!.focus();
+    t.block.openMenu('delete');
+    const remove = document.activeElement as HTMLButtonElement;
+    expect(remove.textContent).toBe('Confirm delete');
+    remove.click();
+    await t.settle();
+    t.emit(null);
+    await t.settle();
+
+    expect(t.labels()).toEqual(['ID: R-1']);
+    expect(document.activeElement).toBe(t.cell('ID'));
+    expect(t.notices.at(-1)?.text).toBe('Deleted Minutes from every row.');
+    t.notices.at(-1)?.action?.run();
+    await t.settle();
+    t.emit(null);
+    await t.settle();
+    expect(t.labels()).toEqual(['Minutes: 25', 'ID: R-1']);
+  });
+
+  it('duplicates a property next to it and shows the copy', async () => {
+    const t = setup();
+    t.block.show({ id: SOUP, databaseId: DB });
+    await t.settle();
+    t.cell('Minutes')!.focus();
+    t.block.duplicate();
+    await t.settle();
+    t.emit(null);
+    await t.settle();
+    expect(t.labels()).toEqual(['Minutes: 25', 'Minutes 2: 25', 'ID: R-1']);
+    expect(document.activeElement).toBe(t.cell('Minutes 2'));
+    expect(t.notices.at(-1)?.text).toBe('Duplicated Minutes as Minutes 2.');
+  });
+
+  it('says so at 100 properties instead of adding one', async () => {
+    const t = setup();
+    for (const row of t.rows.values()) {
+      for (let n = row.properties.length; n < 100; n += 1) {
+        row.properties.push(property(uuid(100 + n), `P${n}`, 'text'));
+      }
+    }
+    t.block.show({ id: SOUP, databaseId: DB });
+    await t.settle();
+    t.cell('Minutes')!.focus();
+    t.block.add();
+    t.block.duplicate();
+    expect(document.querySelector('.add-property')).toBeNull();
+    expect(t.errors).toEqual([
+      'This database has 100 properties, the most it can have. Delete one to add another.',
+      'This database has 100 properties, the most it can have. Delete one to add another.',
+    ]);
   });
 });
