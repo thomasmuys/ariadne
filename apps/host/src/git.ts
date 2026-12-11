@@ -102,7 +102,7 @@ export function programCandidates(
 }
 
 /**
- * Searches by where they look: a PATH that changed (a test's stand-in first
+ * Searches, kept by the places they look in: a PATH that changed (a test's stand-in first
  * on it) gets a search of its own.
  */
 const found = new Map<string, Promise<string | undefined>>();
@@ -116,7 +116,7 @@ export function knownProgram(name: 'git' | 'gh'): string | undefined {
   return known.get(programCandidates(name).join('\n'));
 }
 
-/** The program to run, looked for once per host. */
+/** The program to run, looked for once per PATH. */
 export function findProgram(name: 'git' | 'gh'): Promise<string | undefined> {
   const candidates = programCandidates(name);
   const key = candidates.join('\n');

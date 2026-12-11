@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   cloudRepository,
   commit,
@@ -216,7 +216,44 @@ describe.skipIf(process.platform === 'win32')('cloud run work back', () => {
     expect(existsSync(join(worktrees, id))).toBe(false);
   });
 
-  it('drops work that comes back after the run was stopped meanwhile', async () => {
+  it('drops work that came back for a run replied to while Git fetched it', async () => {
+    const claude = standIn(SIGNED_IN);
+    const { runs, id } = await startCloudRun(claude.path);
+    cloudPush('jump.txt', 'higher\n');
+    // A `git` first on PATH that holds the check's fetch until told to go on.
+    const bin = join(dir, 'held-bin');
+    const hold = join(dir, 'hold');
+    const holding = join(dir, 'holding');
+    const release = join(dir, 'release');
+    mkdirSync(bin);
+    writeFileSync(
+      join(bin, 'git'),
+      `#!/bin/sh
+case " $* " in *" fetch "*)
+  if mv ${JSON.stringify(hold)} ${JSON.stringify(holding)} 2>/dev/null; then
+    while [ ! -e ${JSON.stringify(release)} ]; do sleep 0.02; done
+  fi;;
+esac
+exec ${JSON.stringify(execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim())} "$@"
+`,
+    );
+    chmodSync(join(bin, 'git'), 0o755);
+    writeFileSync(hold, '');
+    vi.stubEnv('PATH', `${bin}:${process.env['PATH'] ?? ''}`);
+
+    const checking = runs.checkCloud();
+    await vi.waitFor(() => expect(existsSync(holding)).toBe(true));
+    // The reply goes out and the run waits on the cloud again, on newer work.
+    await runs.reply(id, 'Wait, use a spring instead');
+    await until(runs, () => runs.get(id).status === 'cloud');
+    writeFileSync(release, '');
+    await checking;
+
+    expect(runs.get(id)).toMatchObject({ status: 'cloud', review: null });
+    expect(existsSync(join(worktrees, id))).toBe(false);
+  });
+
+  it('keeps the run in the cloud whichever ends first, a check or a reply', async () => {
     const claude = standIn(SIGNED_IN);
     const { runs, id } = await startCloudRun(claude.path);
     cloudPush('jump.txt', 'higher\n');

@@ -1,4 +1,5 @@
 import { globSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { defineConfig } from 'vitest/config';
 
 /**
@@ -30,8 +31,13 @@ const DRAWS_PAGE = /^\/\/ @vitest-environment happy-dom$/m;
 
 const isolated: string[] = [];
 const page: string[] = [];
-for (const file of globSync(TESTS, { exclude: SLOW })) {
-  const text = readFileSync(file, 'utf8');
+// Paths with `/` on every system (Vitest reads `\\` as an escape), from the
+// repository whatever folder Vitest starts in. Sorted once at start: in watch
+// mode, a file that starts mocking a module needs a restart.
+const root = import.meta.dirname;
+for (const found of globSync(TESTS, { cwd: root, exclude: SLOW })) {
+  const file = found.replaceAll('\\', '/');
+  const text = readFileSync(join(root, file), 'utf8');
   if (MOCKS_MODULES.test(text)) isolated.push(file);
   else if (DRAWS_PAGE.test(text)) page.push(file);
 }

@@ -93,6 +93,7 @@ describe('host process', { timeout: 20_000 }, () => {
     socket.close();
     expect(reply).toMatchObject({ result: { hostVersion: '0.1.99' } });
 
+    // Windows cannot remove the folder while the host holds its database.
     const exit = exited(host);
     host.send({ type: 'shutdown' });
     expect(await exit).toBe(0);
