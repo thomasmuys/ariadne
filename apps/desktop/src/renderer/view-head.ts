@@ -1,8 +1,8 @@
-import { iconButton } from './icons.ts';
 /**
  * Pieces every view header shares (docs/design.md, Layout): a page's or
  * task's title that wraps but stays one line of text, and the save status.
  */
+import { iconButton } from './icons.ts';
 
 export type SaveState = 'saved' | 'pending' | 'saving' | 'failed';
 

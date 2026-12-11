@@ -85,25 +85,35 @@ button.icon.square:hover:not(:disabled) {
 }
 
 /* A button with an icon beside its words (docs/design.md, Icons). */
-button.with-icon {
+button.with-icon:not([hidden]) {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
 }
 
 /* An icon alone in a button that is sized by its padding (a tab's close, a
-   star) sits in the middle of it. */
-button.icon:has(> .icon-glyph:only-child),
-button.quiet:has(> .icon-glyph:only-child),
-button.star {
+   star) sits in the middle of it. A hidden one stays hidden. */
+button.icon:not([hidden], .with-icon):has(> .icon-glyph),
+button.quiet:not([hidden], .with-icon):has(> .icon-glyph),
+button.star:not([hidden]) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
-button.small.with-icon > .icon-glyph {
+/* Icons in compact buttons (docs/design.md, Icon): 14 px in a small button
+   and a favourite's star, 12 px in a picker's rows. A square icon button
+   keeps 16 px. */
+button.small:not(.square) > .icon-glyph,
+button.new-tab-remove > .icon-glyph,
+.shortcut button.icon > .icon-glyph {
   width: 14px;
   height: 14px;
+}
+
+.label-picker button.icon > .icon-glyph {
+  width: 12px;
+  height: 12px;
 }
 
 /* Line art from one set (Lucide's 24 × 24 box and stroke) in the button's

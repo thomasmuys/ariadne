@@ -9,7 +9,7 @@ The tokens exist and every sheet uses them where a value matched. The layout and
 - The search palette, embed prompt and subtasks dialog have their own surfaces (issue #439).
 - Rows that act as links (history entries, favourites, home items, run links, a task's parent, labels and subtask links, board lanes) keep their own flat style. The label picker and the table's column menu list checkboxes and colour pickers, so their rows aren't `menu-item`s.
 - Runs and chat keep their two panes side by side at 760 px, so each pane is narrow there.
-- A few icons are still text characters: the task list's remove × and the task table's sort ▾ (moved with the task views' redesign), and the disclosure triangles and block handle drawn in CSS (page toggles, the page's block handle, the file tree).
+- A few icons are still text characters: the task list's remove × and the task table's sort ▲, ▼ and ▾ (moved with the task views' redesign in #883), the editor's task chips (○ ◐ ✓ ×) and table menu arrows (← Column, → Column) in `packages/editor`, and the disclosure triangles and block handle drawn in CSS (page toggles, the page's block handle, the file tree).
 
 Don't restyle another view as a side effect: move a view to the target only in a pull request meant for it, and update this list when you do.
 

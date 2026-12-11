@@ -44,8 +44,15 @@ describe('icons', () => {
       const paths = [...svg.querySelectorAll('path')];
       expect(paths.length, name).toBe(ICON_PATHS[name].length);
       for (const path of paths) {
-        // Each shape starts with its own move, so none lands elsewhere.
-        expect(path.getAttribute('d'), name).toMatch(/^[Mm][-\d.]/);
+        // Each shape starts with its own move to a point (x and y), so none
+        // lands elsewhere.
+        const tokens =
+          path.getAttribute('d')?.match(/[A-Za-z]|-?(\d*\.)?\d+/g) ?? [];
+        expect(tokens[0], name).toMatch(/^[Mm]$/);
+        expect(
+          tokens.slice(1, 3).every((t) => /\d/.test(t)),
+          name,
+        ).toBe(true);
       }
     }
   });

@@ -11,6 +11,7 @@
 // same shape. Shapes stay separate paths, since a path that starts with a
 // relative move would land elsewhere once joined to the one before.
 
+import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -99,7 +100,11 @@ function toPath(tag, a) {
       return `M${a.x1} ${a.y1}L${a.x2} ${a.y2}`;
     case 'polyline':
     case 'polygon': {
-      const [first, ...rest] = a.points.trim().split(/\s+/);
+      const numbers = a.points.trim().split(/[\s,]+/);
+      const pairs = [];
+      for (let at = 0; at + 1 < numbers.length; at += 2)
+        pairs.push(`${numbers[at]} ${numbers[at + 1]}`);
+      const [first, ...rest] = pairs;
       return `M${first}L${rest.join(' ')}${tag === 'polygon' ? 'Z' : ''}`;
     }
     case 'circle':
@@ -135,7 +140,9 @@ function lucidePaths(name) {
   const svg = readFileSync(join(folder, 'icons', `${name}.svg`), 'utf8');
   const body = svg.slice(svg.indexOf('>', svg.indexOf('<svg')) + 1);
   const parts = [];
-  for (const [, tag, rest] of body.matchAll(/<([a-z]+)\s([^>]*?)\/?>/g)) {
+  for (const [, tag, rest = ''] of body.matchAll(
+    /<([a-z]+)(?:\s([^>]*?))?\/?>/g,
+  )) {
     const a = attributes(rest);
     if (a.fill && a.fill !== 'none')
       throw new Error(`${name} has a filled shape, which the app can't draw`);
@@ -166,4 +173,5 @@ ${entries.join('\n')}
 } as const;
 `,
 );
+execFileSync('pnpm', ['prettier', '--write', OUT], { stdio: 'inherit' });
 console.log(`Wrote ${ICONS.length} icons to ${OUT}`);
