@@ -17,6 +17,8 @@
     "@ariadne/contracts": "workspace:*",
     "@ariadne/editor": "workspace:*",
     "@ariadne/host": "workspace:*",
+    "@ghostery/adblocker": "2.20.3",
+    "@ghostery/adblocker-electron-preload": "2.20.3",
     "@types/markdown-it": "14.2.0",
     "@types/ws": "8.18.2",
     "electron": "45.7.0",

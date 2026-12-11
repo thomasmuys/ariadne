@@ -107,6 +107,14 @@ Ariadne runs extensions with Electron's support, which covers most of what passw
 
 Each clip gets a "From …" line with its address. **Open page** opens the page.
 
+## Ads and trackers
+
+Ariadne blocks ads and trackers on every site, in every profile and in agents' tabs too. It uses the same public filter lists as uBlock Origin and Ghostery (EasyList, EasyPrivacy and a few others), which it downloads the first time you browse and updates every two days. Blocked requests never leave your computer, and the boxes ads would fill are hidden.
+
+![The Site menu with Block ads and trackers ticked for news.example.com](/shots/browser-ad-block.png)
+
+If a site doesn't work right, or you want to support it, open **Site**, before the address, and untick **Block ads and trackers**. The tab reloads with the site's ads, and Ariadne remembers the choice for that address in every profile. It counts for that exact name only: turning blocking off on `www.example.com` leaves it on for `news.example.com`. Tick it again to block them again. To stop blocking everywhere, untick **Block ads and trackers in every profile** in [Settings › Browser](/settings/apps#browser), which also lists the sites you turned it off for.
+
 ## Camera, microphone and other permissions
 
 A site that wants to use your camera, microphone, location or clipboard, or to show notifications, asks first. A bar under the address bar says what it wants, such as "meet.google.com wants to use your camera and microphone":
@@ -117,7 +125,7 @@ A site that wants to use your camera, microphone, location or clipboard, or to s
 
 Ariadne remembers your answer for each site in each profile, so a video call site you allowed in your Work profile still asks in Personal. A site may only show notifications once you allowed it; it often asks the first time it has something to tell you. Its notifications show on your desktop, and clicking one brings Ariadne forward on that site's tab.
 
-**Site**, before the address, lists what the current site may use, such as **Camera Allowed** or **Location Blocked**. **Reset permissions** forgets your answers, so the site asks again. A camera or microphone already in use keeps going until you reload the page. [Settings › Browser](/settings/apps#browser) lists every site you answered.
+**Site**, before the address, also lists what the current site may use, such as **Camera Allowed** or **Location Blocked**. **Reset permissions** forgets your answers, so the site asks again. A camera or microphone already in use keeps going until you reload the page. [Settings › Browser](/settings/apps#browser) lists every site you answered.
 
 Agents' tabs are never asked: sites they open get no camera, microphone, notifications, location, clipboard or screen.
 

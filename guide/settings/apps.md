@@ -2,7 +2,7 @@
 
 ## Browser
 
-Whether Ariadne is your default browser, which profile opens links from other apps, where web links open, where browser downloads are saved, where agents browse, which extensions each profile runs, what sites may use, and bookmarks to import from other browsers. Each [browser](/use/browser) profile keeps its own sign-ins and cookies. Add, rename or remove profiles from the profile menu at the end of the browser's tab row. **Open the browser** takes you there.
+Whether Ariadne is your default browser, which profile opens links from other apps, where web links open, where browser downloads are saved, where agents browse, whether ads and trackers are blocked, which extensions each profile runs, what sites may use, and bookmarks to import from other browsers. Each [browser](/use/browser) profile keeps its own sign-ins and cookies. Add, rename or remove profiles from the profile menu at the end of the browser's tab row. **Open the browser** takes you there.
 
 Under **Default browser**, whether Ariadne is your computer's default browser. While another browser is, **Make default** opens Windows' Default apps page on Ariadne, where you choose **Set default**; see [Make Ariadne your default browser](/use/browser#make-ariadne-your-default-browser). Once it is, links you click in other apps open in a new Ariadne tab. A copy of Ariadne that wasn't set up with its installer can't be the default and says so. This part doesn't show on Linux.
 
@@ -13,6 +13,8 @@ Under **Links**, **Open web links in** chooses where a web link you click in a p
 Under **Downloads**, the folder [downloaded files](/use/browser#downloads) go to: your system's Downloads folder until you pick another. **Change folder…** picks another, such as one on a NAS; **Use the Downloads folder** goes back.
 
 Under **Agents**, **Agents browse in** picks the profile [tabs that agents open](/use/browser#agents-in-the-browser) use. **Agents’ own profile**, the default, starts signed out of every site, so a page an agent reads can't make it act in your mail or other accounts. Pick one of your profiles instead when an agent needs your sign-ins; it then browses signed in wherever you are in that profile. Tabs agents already opened stay where they are; the choice applies to the next one. If you delete the profile agents use, they go back to their own.
+
+Under **Ads and trackers**, **Block ads and trackers in every profile, agents’ too** is ticked to start with; untick it to let ads and trackers load on every site (see [Ads and trackers](/use/browser#ads-and-trackers)). Tabs already open change once you reload them. The line under it says when the filter lists were last updated, and why if the last update failed; Ariadne then tries again within an hour. Below are the sites where you unticked **Block ads and trackers** in the **Site** menu. **Block again** blocks ads on that site again.
 
 Under **Site permissions**, every site you allowed or blocked from using your camera, microphone, notifications, location or clipboard, with what you answered, such as **Camera allowed, Microphone allowed**. When you have more than one profile, each row also names the profile. **Reset** forgets that site's answers, so it [asks again](/use/browser#camera-microphone-and-other-permissions) next time.
 

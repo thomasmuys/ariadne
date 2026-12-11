@@ -88,6 +88,33 @@
   width: 320px;
 }
 
+/* The Site menu's ad blocking switch, above what the site may use. */
+.browser-ad-block {
+  /* Lined up with the permission rows below. */
+  padding: var(--space-1) 10px var(--space-2);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+
+.browser-ad-block[hidden] {
+  display: none;
+}
+
+.browser-ad-block .setting-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.browser-ad-block .setting-check input {
+  margin: 3px 0 0;
+}
+
+.browser-ad-block-note {
+  margin: var(--space-1) 0 0 22px;
+  color: var(--text-2);
+}
+
 .browser-permission-list {
   margin: 0;
   padding: 0;

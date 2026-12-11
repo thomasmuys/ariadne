@@ -1,4 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
+// Asks main for the styles that hide the page's ads, as the page loads and
+// grows (`ad-block-setup.ts`); main answers only while blocking is on there.
+import '@ghostery/adblocker-electron-preload';
 import { WEB_NOTIFICATION_CLICK_CHANNEL } from './browser-tabs/channels.ts';
 
 /*
