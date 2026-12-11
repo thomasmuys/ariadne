@@ -36,6 +36,7 @@ export function conversationFeature(
 ): HostFeature<ConversationMethod | 'connections.test'> {
   const {
     pages,
+    databases,
     tasks,
     semantic,
     comments,
@@ -58,6 +59,7 @@ export function conversationFeature(
   const conversations: Conversations = new Conversations({
     db,
     pages,
+    databases,
     tasks,
     artifacts,
     comments,
@@ -67,6 +69,7 @@ export function conversationFeature(
     tools: (around) =>
       workspaceServer({
         pages,
+        databases,
         tasks,
         semantic,
         comments,

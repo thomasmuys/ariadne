@@ -1,0 +1,191 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ArtifactStore } from '../artifacts/store.ts';
+import { CommentStore } from '../comments.ts';
+import { Databases } from '../databases/databases.ts';
+import { openDatabase, type OpenedDatabase } from '../db/index.ts';
+import { workspaceServer } from '../mcp.ts';
+import { PageStore } from '../pages.ts';
+import { TaskStore } from '../tasks/store.ts';
+import { recordChanges, type NewChange } from './changes.ts';
+import { offered, ToolGate } from './tools.ts';
+import { undoChange } from './undo.ts';
+
+let database: OpenedDatabase;
+let pages: PageStore;
+let databases: Databases;
+let recorded: NewChange[];
+let client: Client;
+let recipes: string;
+let stores: Parameters<typeof undoChange>[0];
+
+beforeEach(async () => {
+  database = openDatabase(':memory:');
+  pages = new PageStore(database.db);
+  databases = new Databases(database.db, pages);
+  const tasks = new TaskStore(database.db);
+  const artifacts = new ArtifactStore(database.db);
+  const comments = new CommentStore(database.db);
+  stores = { db: database.db, pages, databases, tasks, artifacts, comments };
+  recorded = [];
+  const server = workspaceServer({
+    pages,
+    databases,
+    tasks,
+    around: recordChanges(stores, (change) => recorded.push(change)),
+  });
+  const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
+  client = new Client({ name: 'test', version: '0' });
+  await server.connect(serverSide);
+  await client.connect(clientSide);
+  recipes = pages.create(null, 'Recipes').id;
+  pages.setDatabase(recipes, true);
+  databases.rows.addProperty(recipes, { name: 'Minutes', type: 'number' });
+  databases.rows.addProperty(recipes, { name: 'ID', type: 'id' });
+});
+afterEach(async () => {
+  await client.close();
+  pages.flushHistory();
+  database.close();
+});
+
+const call = (name: string, args: Record<string, unknown>) =>
+  client.callTool({ name, arguments: args });
+
+function undoLast(): void {
+  const change = recorded.at(-1);
+  if (!change) throw new Error('Nothing recorded');
+  void undoChange(stores, { targetId: change.ref.id, undo: change.undo });
+}
+
+const idOf = (title: string) =>
+  pages.list().find((p) => p.title === title)?.id ?? '';
+const minutes = () =>
+  databases.table(recipes).properties.find((p) => p.name === 'Minutes');
+const valueOf = (row: string) =>
+  databases.rows.row(row)?.values[minutes()?.id ?? ''];
+
+describe('the assistant’s database changes', () => {
+  it('may read databases and change rows and properties', () => {
+    const gate = new ToolGate(undefined);
+    for (const name of [
+      'list_databases',
+      'get_database',
+      'query_database',
+      'add_rows',
+      'update_rows',
+      'add_property',
+      'change_property',
+      'delete_property',
+    ]) {
+      expect(offered(name)).toBe(true);
+      expect(gate.refusal(name, {})).toBeUndefined();
+    }
+  });
+
+  it('takes back rows it added', async () => {
+    await call('add_rows', {
+      database_id: recipes,
+      rows: [{ title: 'Soup' }, { title: 'Salad' }],
+    });
+    expect(recorded.map((c) => [c.summary, c.ref.title])).toEqual([
+      ['Added 2 rows to', 'Recipes'],
+    ]);
+    undoLast();
+    expect(idOf('Soup')).toBe('');
+    expect(idOf('Salad')).toBe('');
+  });
+
+  it('takes back values it set, but not those changed since', async () => {
+    await call('add_rows', {
+      database_id: recipes,
+      rows: [
+        { title: 'Soup', properties: { Minutes: 45 } },
+        { title: 'Salad', properties: { Minutes: 10 } },
+      ],
+    });
+    const [soup, salad] = [idOf('Soup'), idOf('Salad')];
+    await call('update_rows', {
+      rows: [
+        { id: soup, title: 'Hot soup', properties: { Minutes: 50 } },
+        { id: salad, properties: { Minutes: 12 } },
+      ],
+    });
+    expect(recorded.at(-1)?.summary).toBe('Changed 2 rows of');
+    // The user changes the salad again meanwhile.
+    databases.rows.setValue(salad, minutes()?.id ?? '', 15);
+    undoLast();
+    expect(valueOf(soup)).toBe(45);
+    expect(pages.list().find((p) => p.id === soup)?.title).toBe('Soup');
+    expect(valueOf(salad)).toBe(15);
+  });
+
+  it('takes back a property added, changed or deleted', async () => {
+    await call('add_rows', {
+      database_id: recipes,
+      rows: [{ title: 'Soup', properties: { Minutes: 45 } }],
+    });
+    const soup = idOf('Soup');
+    await call('add_property', {
+      database_id: recipes,
+      name: 'Vegan',
+      type: 'checkbox',
+    });
+    expect(recorded.at(-1)?.summary).toBe('Added the property Vegan to');
+    undoLast();
+    expect(databases.table(recipes).properties.map((p) => p.name)).toEqual([
+      'Minutes',
+      'ID',
+    ]);
+
+    await call('change_property', {
+      database_id: recipes,
+      property: 'Minutes',
+      name: 'Time',
+    });
+    undoLast();
+    expect(minutes()?.name).toBe('Minutes');
+
+    await call('change_property', {
+      database_id: recipes,
+      property: 'Minutes',
+      type: 'checkbox',
+    });
+    expect(valueOf(soup)).toBe(true);
+    undoLast();
+    expect(minutes()?.type).toBe('number');
+    expect(valueOf(soup)).toBe(45);
+
+    await call('delete_property', {
+      database_id: recipes,
+      property: 'Minutes',
+    });
+    expect(recorded.at(-1)?.summary).toBe('Deleted the property Minutes from');
+    expect(minutes()).toBeUndefined();
+    undoLast();
+    expect(valueOf(soup)).toBe(45);
+    // A second undo finds it back already.
+    undoLast();
+    expect(valueOf(soup)).toBe(45);
+  });
+
+  it('takes back values that front matter set, beside the text', async () => {
+    await call('add_rows', {
+      database_id: recipes,
+      rows: [{ title: 'Soup', properties: { Minutes: 45 } }],
+    });
+    const soup = idOf('Soup');
+    await call('append_to_page', {
+      id: soup,
+      markdown: '---\nMinutes: 50\n---\nServe hot.',
+    });
+    expect(recorded.slice(-2).map((c) => c.summary)).toEqual([
+      'Added to',
+      'Changed 1 row of',
+    ]);
+    expect(valueOf(soup)).toBe(50);
+    undoLast();
+    expect(valueOf(soup)).toBe(45);
+  });
+});

@@ -139,6 +139,8 @@ Select text and choose **Comment** (or press **Ctrl+Alt+M**), write, and press *
 
 **History** in the header lists earlier versions, including the one from before each change an agent or the assistant made. **Compare with now** shows what changed, and **Restore this version** puts it back. Ctrl+Z undoes a restore.
 
+In a database's row, each version keeps the row's [properties](#properties) too: they show above the text, **Compare with now** lists them before its lines, and **Restore this version** puts them back with the text. Changing a property counts as an edit, so it gets a version like typing does. Ctrl+Z takes back the text of a restore; to take back its properties, restore the version saved just before it. Created time, Edited time, Created by, Edited by and ID are not part of a version: they say what happened, so a restore leaves them as they are.
+
 ## Templates
 
 Press **Template** on any page to make it a template: it gets a badge in the tree and shows under **New page ▾ › Your templates**. A new page from a template gets fresh copies of the tasks it mentions. Press **Template** again to make it an ordinary page.
@@ -183,6 +185,10 @@ Click a property's name, or press Shift+F10 on its value, to open its menu. Ever
 - **Delete** asks for a second press, then takes the property off every row; **Undo** puts it back with its values.
 
 A database can have up to 100 properties; Ariadne says so when you try to add one more. The same changes are in Ctrl+K as **Rename property**, **Change property type**, **Duplicate property**, **Move property up**, **Move property down** and **Delete property**, for the property your keyboard is on.
+
+[Search](/use/search) finds a row by its properties' words too: its options, text, web addresses, emails and phone numbers.
+
+Agents and the [assistant](/use/assistant) work with databases too: they list a database's rows, add rows, change many rows at once and add, change or delete properties. A row reads to them as Markdown that starts with its properties, one `Name: value` line each between `---` lines, and they can change a row by sending those lines back. See [Connect agents over MCP](/reference/mcp) for the tools.
 
 Table, board and calendar views of a database are on their way.
 

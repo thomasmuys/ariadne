@@ -1,6 +1,7 @@
 import { AddedConnections } from './ai/added-connections.ts';
 import { ArtifactStore } from './artifacts/store.ts';
 import { CommentStore } from './comments.ts';
+import { Databases } from './databases/databases.ts';
 import type { WorkspaceDb } from './db/index.ts';
 import type { Embedder } from './embeddings.ts';
 import { FileStore } from './files/store.ts';
@@ -18,6 +19,8 @@ import { UsageStore } from './usage/store.ts';
 /** The stores several features share; each feature builds its own others. */
 export interface Workspace {
   pages: PageStore;
+  /** Databases' properties and rows' values. */
+  databases: Databases;
   tasks: TaskStore;
   comments: CommentStore;
   /** Search by meaning; undefined when the host has no model. */
@@ -85,6 +88,7 @@ export function openWorkspace(
   });
   return {
     pages,
+    databases: new Databases(db, pages),
     tasks,
     comments,
     semantic,

@@ -1,0 +1,573 @@
+import {
+  hasChoices,
+  NUMBER_FORMATS,
+  PageId,
+  PROPERTY_TYPE_NAMES,
+  PropertyName,
+  PropertyType,
+  propertyValueText,
+  type Page,
+  type Property,
+} from '@ariadne/contracts';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type * as Y from 'yjs';
+import { z } from 'zod';
+import { ProjectRef } from '../mcp-projects.ts';
+import { AGENT_ORIGIN } from '../origins.ts';
+import { PageError } from '../page-rows.ts';
+import type { PageStore } from '../pages.ts';
+import type { Databases, NewRow } from './databases.ts';
+import { readFrontMatter } from './front-matter.ts';
+import { FILTER_OPS, queryRows, type TableRow } from './query.ts';
+import { findProperty, type InputValue } from './row-input.ts';
+
+/*
+ * Databases for agents and the assistant (#935): list and read them, query
+ * their rows a page at a time, add and change rows in bulk, and add,
+ * change and delete properties. Every write goes through the same stores
+ * as the app's own, so views update at once and History keeps it.
+ */
+
+const text = (value: string) => ({
+  content: [{ type: 'text' as const, text: value }],
+});
+
+/** A property's value as a tool takes it. */
+const Input = z.union([
+  z.string().max(2000),
+  z.number(),
+  z.boolean(),
+  z.array(z.string().max(100)).max(100),
+  z.null(),
+]);
+const Values = z
+  .record(z.string().max(100), Input)
+  .refine((values) => Object.keys(values).length <= 100, {
+    error: 'Give at most 100 properties.',
+  });
+
+const VALUES_HELP =
+  'Values go by property name: text, a number, true or false for a checkbox, an option name for a select or status (new names are added as options), a list of option names for a multi-select, a date as 2026-12-31, 2026-12-31 14:30, or two with → between for a range, and null to clear one.';
+
+export interface DatabaseToolsOptions {
+  pages: PageStore;
+  databases: Databases;
+  /** Markdown as blocks, as create_page reads it. */
+  blocks: (markdown: string) => (Y.XmlElement | Y.XmlText)[];
+  /** Turns expected failures into answers for the model. */
+  guard: <A>(
+    run: (args: A) => ReturnType<typeof text>,
+  ) => (args: A) => ReturnType<typeof text>;
+}
+
+/** A property in words: its name, type and options. */
+function describe(property: Property): string {
+  const type = PROPERTY_TYPE_NAMES[property.type];
+  const choices = hasChoices(property.type)
+    ? `; options: ${(property.options.choices ?? []).map((c) => c.name).join(', ') || 'none yet'}`
+    : '';
+  const format =
+    property.type === 'number' && property.options.numberFormat
+      ? `; format: ${property.options.numberFormat}`
+      : '';
+  return `- ${property.name} (${type}${choices}${format}) id: ${property.id}`;
+}
+
+/** A row in one line: its title, id and the values it has. */
+function rowLine(row: TableRow, properties: readonly Property[]): string {
+  const values = properties
+    .map((p) => [p.name, propertyValueText(p, row.values[p.id])] as const)
+    .filter(([, value]) => value !== '')
+    .map(([name, value]) => `${name}: ${value}`);
+  const title = row.title || 'Untitled';
+  return `- ${title} (id: ${row.id})${values.length > 0 ? ` | ${values.join(' | ')}` : ''}`;
+}
+
+/** The databases of the workspace, or of one project. */
+function databasesIn(pages: Page[], projectId: string | undefined): Page[] {
+  return pages.filter(
+    (page) =>
+      page.isDatabase &&
+      (projectId === undefined || page.projectId === projectId),
+  );
+}
+
+/**
+ * Makes a page inside a database a row, with its values, and says so;
+ * undefined when the parent is no database, for an ordinary page.
+ */
+export function createRow(
+  stores: Pick<DatabaseToolsOptions, 'pages' | 'databases'> | undefined,
+  {
+    parentId,
+    title,
+    content,
+  }: {
+    parentId: string | undefined;
+    title: string;
+    content: () => Pick<NewRow, 'values' | 'blocks'>;
+  },
+): string | undefined {
+  if (!stores || !parentId || !stores.pages.databases.is(parentId)) {
+    return undefined;
+  }
+  const [id] = stores.databases.addRows(
+    parentId,
+    [{ title, ...content() }],
+    AGENT_ORIGIN,
+  );
+  return `Created “${title || 'Untitled'}” (id: ${id}).`;
+}
+
+/** A row's front matter and blocks, from its Markdown. */
+export function rowContent(
+  markdown: string | undefined,
+  given: Readonly<Record<string, InputValue>> | undefined,
+  blocks: DatabaseToolsOptions['blocks'],
+): Pick<NewRow, 'values' | 'blocks'> {
+  const front = markdown === undefined ? undefined : readFrontMatter(markdown);
+  const body = front ? front.body : markdown;
+  return {
+    // Values given by name win over the front matter's.
+    values: { ...Object.fromEntries(front?.fields ?? []), ...given },
+    blocks: body?.trim() ? blocks(body) : [],
+  };
+}
+
+/** What each database tool works with. */
+interface ToolContext extends DatabaseToolsOptions {
+  /** The project an agent named, or undefined for the whole workspace. */
+  scope: (ref: string | undefined) => { id: string } | undefined;
+  titleOf: (id: string) => string;
+}
+
+export function registerDatabaseTools(
+  server: McpServer,
+  options: DatabaseToolsOptions,
+  scope: ToolContext['scope'],
+): void {
+  const titleOf = (id: string) =>
+    options.pages.list().find((page) => page.id === id)?.title || 'Untitled';
+  const context = { ...options, scope, titleOf };
+  for (const register of [
+    listDatabases,
+    getDatabase,
+    queryDatabase,
+    addRows,
+    updateRows,
+    addProperty,
+    changeProperty,
+    deleteProperty,
+  ]) {
+    register(server, context);
+  }
+}
+
+function listDatabases(
+  server: McpServer,
+  { pages, databases, guard, scope }: ToolContext,
+): void {
+  server.registerTool(
+    'list_databases',
+    {
+      title: 'List databases',
+      description:
+        'List the databases: pages whose subpages are rows with properties. Gives each id, its number of rows and properties. Give a project to list only its databases.',
+      inputSchema: { project: ProjectRef.optional() },
+      annotations: { readOnlyHint: true },
+    },
+    guard(({ project }: { project?: string | undefined }) => {
+      const found = databasesIn(pages.list(), scope(project)?.id);
+      if (found.length === 0) return text('There are no databases yet.');
+      return text(
+        found
+          .map((page) => {
+            const { properties, rows } = databases.table(page.id);
+            return `- ${page.title || 'Untitled'} (id: ${page.id}): ${rows.length} rows, ${properties.length} properties`;
+          })
+          .join('\n'),
+      );
+    }),
+  );
+}
+
+function getDatabase(
+  server: McpServer,
+  { databases, guard, titleOf }: ToolContext,
+): void {
+  server.registerTool(
+    'get_database',
+    {
+      title: 'Get database',
+      description:
+        'Read a database’s properties: each name, type, options and id, and how many rows it has. Read its rows with query_database. A row reads as a page with read_page, its properties as front matter at the top.',
+      inputSchema: { id: PageId },
+      annotations: { readOnlyHint: true },
+    },
+    guard(({ id }: { id: string }) => {
+      const { properties, rows } = databases.table(id);
+      return text(
+        `# ${titleOf(id)}\n\n${rows.length} rows.\n\nProperties:\n${properties.map(describe).join('\n') || 'None yet; add one with add_property.'}`,
+      );
+    }),
+  );
+}
+
+function queryDatabase(
+  server: McpServer,
+  { databases, guard, titleOf }: ToolContext,
+): void {
+  server.registerTool(
+    'query_database',
+    {
+      title: 'Query database',
+      description:
+        'Read a database’s rows with their values, a page at a time (25 by default, at most 100), in the database’s order or sorted by a property or `title`. Filters keep rows whose property (or `title`) is, is_not or contains a value (an option’s name for options), is_empty or is_not_empty, or is greater_than or less_than a number or date; rows must pass every filter. The answer says the offset of the next page.',
+      inputSchema: {
+        id: PageId,
+        filters: z
+          .array(
+            z.object({
+              property: z.string().max(100),
+              op: z.enum(FILTER_OPS),
+              value: z
+                .union([z.string().max(2000), z.number(), z.boolean()])
+                .optional(),
+            }),
+          )
+          .max(20)
+          .optional(),
+        sort: z
+          .object({
+            property: z.string().max(100),
+            descending: z.boolean().optional(),
+          })
+          .optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+        offset: z.number().int().min(0).optional(),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    guard(
+      ({
+        id,
+        filters,
+        sort,
+        limit = 25,
+        offset = 0,
+      }: {
+        id: string;
+        filters?:
+          | {
+              property: string;
+              op: (typeof FILTER_OPS)[number];
+              value?: string | number | boolean | undefined;
+            }[]
+          | undefined;
+        sort?:
+          { property: string; descending?: boolean | undefined } | undefined;
+        limit?: number | undefined;
+        offset?: number | undefined;
+      }) => {
+        const table = databases.table(id);
+        const found = queryRows(table, { filters, sort });
+        const shown = found.slice(offset, offset + limit);
+        if (shown.length === 0) {
+          return text(
+            found.length === 0
+              ? `No rows of ${titleOf(id)} match.`
+              : `${titleOf(id)} has ${found.length} matching rows; none from offset ${offset}.`,
+          );
+        }
+        const end = offset + shown.length;
+        const more = end < found.length ? ` Next page: offset ${end}.` : '';
+        return text(
+          `Rows ${offset + 1} to ${end} of ${found.length} in ${titleOf(id)}.${more}\n\n${shown
+            .map((row) => rowLine(row, table.properties))
+            .join('\n')}`,
+        );
+      },
+    ),
+  );
+}
+
+function addRows(
+  server: McpServer,
+  { databases, blocks, guard, titleOf }: ToolContext,
+): void {
+  server.registerTool(
+    'add_rows',
+    {
+      title: 'Add rows',
+      description: `Add up to 50 rows at the end of a database, each a page with a title, values and optional Markdown content (as create_page takes it). Markdown may start with front matter (lines of Name: value between --- lines), as read_page shows a row. ${VALUES_HELP} A bad value adds no row at all. Returns the new ids.`,
+      inputSchema: {
+        database_id: PageId,
+        rows: z
+          .array(
+            z.object({
+              title: z.string().max(500),
+              properties: Values.optional(),
+              markdown: z.string().max(200_000).optional(),
+            }),
+          )
+          .min(1)
+          .max(50),
+      },
+    },
+    guard(
+      ({
+        database_id,
+        rows,
+      }: {
+        database_id: string;
+        rows: {
+          title: string;
+          properties?: Record<string, InputValue> | undefined;
+          markdown?: string | undefined;
+        }[];
+      }) => {
+        const ids = databases.addRows(
+          database_id,
+          rows.map((row) => ({
+            title: row.title,
+            ...rowContent(row.markdown, row.properties, blocks),
+          })),
+          AGENT_ORIGIN,
+        );
+        return text(
+          `Added ${ids.length} ${ids.length === 1 ? 'row' : 'rows'} to ${titleOf(database_id)}:\n${ids
+            .map((id) => `- ${titleOf(id)} (id: ${id})`)
+            .join('\n')}`,
+        );
+      },
+    ),
+  );
+}
+
+function updateRows(
+  server: McpServer,
+  { pages, databases, guard }: ToolContext,
+): void {
+  server.registerTool(
+    'update_rows',
+    {
+      title: 'Update rows',
+      description: `Change the title and values of up to 100 rows of one database in one call; values left out stay as they are. ${VALUES_HELP} A bad value changes no row at all.`,
+      inputSchema: {
+        rows: z
+          .array(
+            z.object({
+              id: PageId,
+              title: z.string().max(500).optional(),
+              properties: Values.optional(),
+            }),
+          )
+          .min(1)
+          .max(100),
+      },
+    },
+    guard(
+      ({
+        rows,
+      }: {
+        rows: {
+          id: string;
+          title?: string | undefined;
+          properties?: Record<string, InputValue> | undefined;
+        }[];
+      }) => {
+        const valued = rows.filter(
+          (row) => Object.keys(row.properties ?? {}).length > 0,
+        );
+        // Values first: a bad one changes nothing, titles included.
+        if (valued.length > 0) {
+          databases.rows.setInput(
+            valued.map((row) => ({
+              rowId: row.id,
+              values: row.properties ?? {},
+            })),
+            { origin: AGENT_ORIGIN },
+          );
+        }
+        for (const row of rows) {
+          if (row.title !== undefined)
+            pages.rename(row.id, row.title, AGENT_ORIGIN);
+        }
+        return text(
+          `Updated ${rows.length} ${rows.length === 1 ? 'row' : 'rows'}.`,
+        );
+      },
+    ),
+  );
+}
+
+function addProperty(
+  server: McpServer,
+  { databases, guard, titleOf }: ToolContext,
+): void {
+  server.registerTool(
+    'add_property',
+    {
+      title: 'Add property',
+      description:
+        'Add a property at the end of a database’s properties. Types: text, number, select, multiSelect, status, date, checkbox, url, email, phone, createdTime, editedTime, createdBy, editedBy, id. A select or multi-select can start with options; a number can have a format.',
+      inputSchema: {
+        database_id: PageId,
+        name: PropertyName,
+        type: PropertyType,
+        options: z.array(z.string().max(100)).max(100).optional(),
+        number_format: z.enum(NUMBER_FORMATS).optional(),
+        currency: z
+          .string()
+          .regex(/^[A-Z]{3}$/)
+          .optional(),
+      },
+    },
+    guard(
+      ({
+        database_id,
+        name,
+        type,
+        options,
+        number_format,
+        currency,
+      }: {
+        database_id: string;
+        name: string;
+        type: PropertyType;
+        options?: string[] | undefined;
+        number_format?: (typeof NUMBER_FORMATS)[number] | undefined;
+        currency?: string | undefined;
+      }) => {
+        if ((number_format || currency) && type !== 'number') {
+          throw new PageError('Only a number has a format.');
+        }
+        if (options?.length && !hasChoices(type)) {
+          throw new PageError(
+            `A ${PROPERTY_TYPE_NAMES[type]} property has no options.`,
+          );
+        }
+        const property = databases.rows.addProperty(
+          database_id,
+          {
+            name,
+            type,
+            options: {
+              ...(number_format ? { numberFormat: number_format } : {}),
+              ...(currency ? { currency } : {}),
+            },
+            choices: options,
+          },
+          AGENT_ORIGIN,
+        );
+        return text(
+          `Added ${property.name} to ${titleOf(database_id)} (id: ${property.id}).`,
+        );
+      },
+    ),
+  );
+}
+
+function changeProperty(
+  server: McpServer,
+  { databases, guard }: ToolContext,
+): void {
+  server.registerTool(
+    'change_property',
+    {
+      title: 'Change property',
+      description:
+        'Rename a database’s property, change its type (values that fit carry over; the answer says how many could not) or a number’s format. Name the property by its name or id.',
+      inputSchema: {
+        database_id: PageId,
+        property: z.string().max(100),
+        name: PropertyName.optional(),
+        type: PropertyType.optional(),
+        number_format: z.enum(NUMBER_FORMATS).optional(),
+        currency: z
+          .string()
+          .regex(/^[A-Z]{3}$/)
+          .optional(),
+      },
+    },
+    guard(
+      ({
+        database_id,
+        property: ref,
+        name,
+        type,
+        number_format,
+        currency,
+      }: {
+        database_id: string;
+        property: string;
+        name?: string | undefined;
+        type?: PropertyType | undefined;
+        number_format?: (typeof NUMBER_FORMATS)[number] | undefined;
+        currency?: string | undefined;
+      }) => {
+        const { properties } = databases.table(database_id);
+        const property = findProperty(properties, ref);
+        const format = number_format || currency;
+        const { property: changed, lost } = databases.properties.change(
+          property.id,
+          {
+            name,
+            type,
+            ...(format
+              ? {
+                  options: {
+                    ...(number_format ? { numberFormat: number_format } : {}),
+                    ...(currency ? { currency } : {}),
+                  },
+                }
+              : {}),
+          },
+          AGENT_ORIGIN,
+        );
+        const losing =
+          lost > 0
+            ? ` ${lost} ${lost === 1 ? 'row’s value' : 'rows’ values'} did not fit the new type and were cleared.`
+            : '';
+        return text(
+          `Changed ${property.name}: now ${describe(changed).slice(2)}.${losing}`,
+        );
+      },
+    ),
+  );
+}
+
+function deleteProperty(
+  server: McpServer,
+  { databases, guard, titleOf }: ToolContext,
+): void {
+  server.registerTool(
+    'delete_property',
+    {
+      title: 'Delete property',
+      description:
+        'Delete a property from a database and its value from every row. Name it by its name or id.',
+      inputSchema: { database_id: PageId, property: z.string().max(100) },
+      annotations: { destructiveHint: true, idempotentHint: false },
+    },
+    guard(
+      ({
+        database_id,
+        property: ref,
+      }: {
+        database_id: string;
+        property: string;
+      }) => {
+        const { properties } = databases.table(database_id);
+        const property = findProperty(properties, ref);
+        const { values } = databases.properties.delete(
+          property.id,
+          AGENT_ORIGIN,
+        );
+        return text(
+          `Deleted ${property.name} from ${titleOf(database_id)}, with its values in ${values.length} ${values.length === 1 ? 'row' : 'rows'}.`,
+        );
+      },
+    ),
+  );
+}

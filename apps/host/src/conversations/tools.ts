@@ -38,6 +38,9 @@ export const TOOLS = {
     'list_mail_folders',
     'search_mail',
     'read_mail',
+    'list_databases',
+    'get_database',
+    'query_database',
   ],
   /** Saves nothing: the user chooses under the reply (see `memory-tool.ts`). */
   suggest: [SUGGEST_MEMORY],
@@ -46,6 +49,11 @@ export const TOOLS = {
     append_to_page: 'page',
     replace_in_page: 'page',
     rename_page: 'page',
+    add_rows: 'page',
+    update_rows: 'page',
+    add_property: 'page',
+    change_property: 'page',
+    delete_property: 'page',
     create_task: 'task',
     update_task: 'task',
     plan_today: 'task',
@@ -182,6 +190,13 @@ const STEPS: Record<string, string | undefined> = {
   mark_mail_unread: 'Marking mail unread',
   draft_mail_reply: 'Writing a reply draft',
   draft_new_mail: 'Writing a new mail draft',
+  list_databases: 'Listing databases',
+  get_database: 'Reading a database',
+  query_database: 'Reading a database',
+  add_rows: 'Adding rows',
+  update_rows: 'Changing rows',
+  change_property: 'Changing a property',
+  delete_property: 'Deleting a property',
 };
 
 /** Steps that quote one field of the input: the words, and which field. */
@@ -196,6 +211,7 @@ const QUOTED_STEPS: Record<string, [string, string] | undefined> = {
   create_task: ['Creating task', 'title'],
   create_artifact: ['Making artifact', 'title'],
   update_task: ['Changing task', 'task'],
+  add_property: ['Adding property', 'name'],
 };
 
 /** What a tool call is doing, in words for the user while it works. */

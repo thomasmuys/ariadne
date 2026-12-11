@@ -15,7 +15,7 @@ import {
   type PropertyType,
   type RowValue,
 } from '@ariadne/contracts';
-import { eq, or } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import {
   databases,
@@ -23,15 +23,15 @@ import {
   properties,
 } from '../db/databases-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
-import { pages } from '../db/schema.ts';
 import { now, PageError, type Tx } from '../page-rows.ts';
 import {
   giveIds,
   propertiesOf,
   requireProperty,
-  sameName,
   type DatabaseChange,
 } from './properties.ts';
+import { sameName } from './row-input.ts';
+import { rowIdsOf } from './row-text.ts';
 
 /*
  * Renaming, retyping, duplicating, moving and deleting a database's
@@ -136,22 +136,12 @@ function snapshotProblem({ property }: PropertySnapshot): string | undefined {
   return undefined;
 }
 
-/** The rows of database `id`, in the trash too, that may hold its values. */
-function rowsOf(tx: Tx, id: string): Set<string> {
-  const rows = tx
-    .select({ id: pages.id })
-    .from(pages)
-    .where(or(eq(pages.parentId, id), eq(pages.trashedParentId, id)))
-    .all();
-  return new Set(rows.map((row) => row.id));
-}
-
 /** The snapshot's values that still fit: rows of its database, valid values. */
 function restorable(
   tx: Tx,
   { property, values }: PropertySnapshot,
 ): RowValue[] {
-  const rows = rowsOf(tx, property.databaseId);
+  const rows = new Set(rowIdsOf(tx, property.databaseId));
   const seen = new Set<string>();
   return values.filter(({ rowId, value }) => {
     if (!rows.has(rowId) || seen.has(rowId)) return false;
@@ -175,6 +165,13 @@ export class PropertyChangeStore {
 
   #tell(databaseId: string, origin: unknown): void {
     this.#changed({ databaseId, rows: null, origin });
+  }
+
+  /** Property `id` as it is, with every row's value, as Undo keeps it. */
+  snapshot(id: string): PropertySnapshot {
+    return this.#db.transaction((tx) =>
+      snapshotOf(tx, requireProperty(tx, id)),
+    );
   }
 
   /** How many values changing property `id` to `type` would lose. */

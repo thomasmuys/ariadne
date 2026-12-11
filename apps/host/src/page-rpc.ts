@@ -40,6 +40,8 @@ function tellClients(pages: PageStore, clients: Clients): void {
       );
       return;
     }
+    // Databases tell of their own changes.
+    if (change.kind === 'values') return;
     if (change.kind === 'tree') {
       // Every client, the one that made the change too: its windows share
       // one connection, and the version must count every change for each.

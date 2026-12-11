@@ -23,6 +23,7 @@ import {
 import type { WorkspaceDb } from '../db/index.ts';
 import type { ToolHook } from '../mcp-hook.ts';
 import type { Memory } from '../memory.ts';
+import type { Databases } from '../databases/databases.ts';
 import type { PageStore } from '../pages.ts';
 import type { MailAgent } from '../mail/agent.ts';
 import type { Runs } from '../runs/tracker.ts';
@@ -39,6 +40,8 @@ export interface ConversationOptions {
   db: WorkspaceDb;
   /** Names what a reply read, and records and undoes what it changed. */
   pages: PageStore;
+  /** Databases' rows and properties, whose changes the chat records and undoes. */
+  databases?: Databases | undefined;
   tasks: TaskStore;
   artifacts: ArtifactStore;
   comments: CommentStore;
@@ -99,6 +102,7 @@ export type ConversationDeps = UndoStores & {
 export function conversationDeps({
   db,
   pages,
+  databases,
   tasks,
   artifacts,
   comments,
@@ -123,6 +127,7 @@ export function conversationDeps({
   return {
     db,
     pages,
+    databases,
     tasks,
     artifacts,
     comments,

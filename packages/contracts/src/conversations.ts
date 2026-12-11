@@ -153,6 +153,16 @@ export const ReplyChangeKind = z.enum([
   'mail-reply-drafted',
   /** Undo throws the new mail draft away. */
   'mail-draft-created',
+  /** Undo moves the rows the reply added to the trash. */
+  'rows-added',
+  /** Undo puts back the values and titles the reply changed. */
+  'rows-updated',
+  /** Undo deletes the property. */
+  'property-added',
+  /** Undo puts back its name, format, or type and values. */
+  'property-changed',
+  /** Undo puts the property back with its values. */
+  'property-deleted',
 ]);
 export type ReplyChangeKind = z.infer<typeof ReplyChangeKind>;
 

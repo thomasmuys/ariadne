@@ -2,9 +2,11 @@ import {
   PAGE_CONTENT_FIELD,
   type PageVersion,
   type PageVersionAuthor,
+  type RowValues,
 } from '@ariadne/contracts';
 import { and, desc, eq, lt } from 'drizzle-orm';
 import * as Y from 'yjs';
+import { sameRowValues } from './databases/row-versions.ts';
 import type { WorkspaceDb } from './db/index.ts';
 import { pageVersions } from './db/schema.ts';
 
@@ -15,6 +17,7 @@ export const VERSION_PAUSE_MS = 60_000;
 export const MAX_VERSIONS = 100;
 
 type Tx = Pick<WorkspaceDb, 'select' | 'insert' | 'delete'>;
+type Reader = Pick<WorkspaceDb, 'select'>;
 type VersionRow = typeof pageVersions.$inferSelect;
 
 function toVersion(
@@ -37,7 +40,9 @@ interface Pending {
 /**
  * Keeps each page's versions. A version is saved once editing pauses, and
  * before a change by someone else (the AI, an agent) lands on unsaved work,
- * so every AI or agent change can be taken back.
+ * so every AI or agent change can be taken back. A database row's version
+ * keeps its property values beside its document (#935), and a change to
+ * them counts as an edit of the page.
  */
 export class PageHistory {
   #db: WorkspaceDb;
@@ -47,6 +52,8 @@ export class PageHistory {
   #saved: (id: string) => void;
   /** Reads a page's stored state, or undefined once it is gone. */
   #load: (id: string) => Uint8Array | undefined;
+  /** A row page's values to keep, or null for a page that is no row. */
+  #rowValues: (tx: Reader, id: string) => RowValues | null;
 
   constructor(
     db: WorkspaceDb,
@@ -54,16 +61,19 @@ export class PageHistory {
       pauseMs = VERSION_PAUSE_MS,
       load,
       saved,
+      rowValues,
     }: {
       pauseMs?: number;
       load: (id: string) => Uint8Array | undefined;
       saved: (id: string) => void;
+      rowValues: (tx: Reader, id: string) => RowValues | null;
     },
   ) {
     this.#db = db;
     this.#pauseMs = pauseMs;
     this.#load = load;
     this.#saved = saved;
+    this.#rowValues = rowValues;
   }
 
   /** Versions of a page, newest first. */
@@ -118,6 +128,17 @@ export class PageHistory {
   }
 
   /**
+   * `before`, for a change to a row's values: they leave its document as
+   * it is, so this reads it. Call inside the change's transaction.
+   */
+  beforeValues(tx: Tx, pageId: string, author: PageVersionAuthor): boolean {
+    return (
+      this.#withDoc(pageId, (doc) => this.before(tx, pageId, doc, author)) ??
+      false
+    );
+  }
+
+  /**
    * Call after a change is committed: a version of it is saved once no
    * further change comes for a while.
    */
@@ -141,8 +162,12 @@ export class PageHistory {
     restoredFrom: string | null = null,
   ): boolean {
     const snapshot = Y.snapshot(doc);
+    const properties = this.#rowValues(tx, pageId);
     const latest = tx
-      .select({ snapshot: pageVersions.snapshot })
+      .select({
+        snapshot: pageVersions.snapshot,
+        properties: pageVersions.properties,
+      })
       .from(pageVersions)
       .where(eq(pageVersions.pageId, pageId))
       .orderBy(desc(pageVersions.id))
@@ -151,8 +176,9 @@ export class PageHistory {
     if (
       restoredFrom === null &&
       (latest
-        ? Y.equalSnapshots(Y.decodeSnapshot(latest.snapshot), snapshot)
-        : isEmpty(doc))
+        ? Y.equalSnapshots(Y.decodeSnapshot(latest.snapshot), snapshot) &&
+          sameRowValues(latest.properties, properties)
+        : isEmpty(doc) && isEmptyRow(properties))
     ) {
       return false;
     }
@@ -164,6 +190,7 @@ export class PageHistory {
         restoredFrom,
         state: Buffer.from(Y.encodeStateAsUpdate(doc)),
         snapshot: Buffer.from(Y.encodeSnapshot(snapshot)),
+        properties,
       })
       .run();
     // Keep the newest MAX_VERSIONS.
@@ -208,19 +235,13 @@ export class PageHistory {
     const pending = this.#pending.get(pageId);
     if (!pending) return;
     this.#clear(pageId);
-    let saved: boolean;
+    let saved: boolean | undefined;
     try {
-      const state = this.#load(pageId);
-      if (!state) return;
-      const doc = new Y.Doc();
-      try {
-        Y.applyUpdate(doc, state);
-        saved = this.#db.transaction((tx) =>
+      saved = this.#withDoc(pageId, (doc) =>
+        this.#db.transaction((tx) =>
           this.save(tx, pageId, doc, pending.author),
-        );
-      } finally {
-        doc.destroy();
-      }
+        ),
+      );
     } catch (error) {
       // A closed database during shutdown, for one; the page itself is safe.
       console.error('[host] could not save a page version', error);
@@ -228,7 +249,48 @@ export class PageHistory {
     }
     if (saved) this.#saved(pageId);
   }
+
+  /** Runs `use` on the page's stored document; undefined once it is gone. */
+  #withDoc<T>(pageId: string, use: (doc: Y.Doc) => T): T | undefined {
+    const state = this.#load(pageId);
+    if (!state) return undefined;
+    const doc = new Y.Doc();
+    try {
+      Y.applyUpdate(doc, state);
+      return use(doc);
+    } finally {
+      doc.destroy();
+    }
+  }
 }
+
+/**
+ * Puts the content of the stored version `state` in place of `doc`'s own,
+ * as one change on top of it, for a restore.
+ */
+export function putBackContent(doc: Y.Doc, state: Uint8Array): void {
+  const old = new Y.Doc();
+  try {
+    Y.applyUpdate(old, state);
+    const content = doc.getXmlFragment(PAGE_CONTENT_FIELD);
+    doc.transact(() => {
+      content.delete(0, content.length);
+      content.insert(
+        0,
+        old
+          .getXmlFragment(PAGE_CONTENT_FIELD)
+          .toArray()
+          .map((node) => node.clone() as Y.XmlElement | Y.XmlText),
+      );
+    });
+  } finally {
+    old.destroy();
+  }
+}
+
+/** True for no row, or a row with no values yet, as a new row starts. */
+const isEmptyRow = (values: RowValues | null): boolean =>
+  values === null || Object.keys(values).length === 0;
 
 /** True for a page with no content at all, as a new page starts. */
 function isEmpty(doc: Y.Doc): boolean {

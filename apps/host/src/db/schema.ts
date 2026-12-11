@@ -1,4 +1,4 @@
-import type { TaskRepeat } from '@ariadne/contracts';
+import type { PropertyValue, TaskRepeat } from '@ariadne/contracts';
 import { isNull, sql } from 'drizzle-orm';
 import {
   blob,
@@ -395,6 +395,8 @@ export const taskMentions = sqliteTable(
   ],
 );
 
+type RowValues = Record<string, PropertyValue>;
+
 /**
  * Saved versions of each page's content, for its history. Each holds the
  * whole Yjs state, and the Yjs snapshot (state vector and deletions) that
@@ -413,6 +415,8 @@ export const pageVersions = sqliteTable(
     restoredFrom: text('restored_from'),
     state: blob('state', { mode: 'buffer' }).notNull(),
     snapshot: blob('snapshot', { mode: 'buffer' }).notNull(),
+    /** A database row's values then, by property id (#935); null for no row. */
+    properties: text('properties', { mode: 'json' }).$type<RowValues>(),
   },
   (table) => [
     index('page_versions_page').on(table.pageId, table.id),

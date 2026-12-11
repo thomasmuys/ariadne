@@ -7,6 +7,7 @@ import {
 import { toBase64 } from '@ariadne/editor';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
+import type { RowVersion } from './history-properties.ts';
 import { createHistoryView } from './history-view.ts';
 
 const PAGE = '00000000-0000-4000-8000-000000000001';
@@ -48,6 +49,8 @@ function setup({ saved = true } = {}) {
     [1, state(docWith('Thomas wrote this', 'Second line'))],
   ]);
   const calls: { method: string; params: unknown }[] = [];
+  /** A row's values by version, for a page that is a database row. */
+  const rows = new Map<number, RowVersion>();
   let versionGate: Promise<void> = Promise.resolve();
   const listeners = new Set<(event: HostEvent) => void>();
   const api = {
@@ -60,6 +63,8 @@ function setup({ saved = true } = {}) {
         case 'pages.version':
           await versionGate;
           return { state: states.get(p.versionId)! };
+        case 'databases.rowVersion':
+          return rows.get(p.versionId) ?? null;
         case 'pages.restore':
           return {
             update: toBase64(new Uint8Array([1, 2, 3])),
@@ -120,6 +125,7 @@ function setup({ saved = true } = {}) {
     settle,
     button,
     setVersions: (next: PageVersion[]) => (versions = next),
+    rows,
     /** Holds `pages.version` answers until the returned function runs. */
     holdVersions: () => {
       let release!: () => void;
@@ -279,5 +285,85 @@ describe('history view', () => {
     release();
     await t.settle();
     expect(t.previews.at(-1)).toContain('Thomas wrote this');
+  });
+
+  it('shows, compares and restores a row’s properties with its text', async () => {
+    const t = setup();
+    const stage = {
+      id: '00000000-0000-4000-8000-0000000000a1',
+      databaseId: PAGE,
+      name: 'Stage',
+      type: 'select' as const,
+      options: {
+        choices: [
+          { id: 'idea', name: 'Idea' },
+          { id: 'done', name: 'Done' },
+        ],
+      },
+    };
+    const note = {
+      ...stage,
+      id: `${stage.id.slice(0, -1)}2`,
+      name: 'Note',
+      type: 'text' as const,
+      options: {},
+    };
+    const row = (values: RowVersion['values']): RowVersion => ({
+      properties: [stage, note],
+      values,
+      now: { [stage.id]: 'done' },
+    });
+    t.rows.set(1, row({ [stage.id]: 'idea', [note.id]: 'Spicy' }));
+    t.rows.set(2, row({ [stage.id]: 'done' }));
+    await t.view.show();
+    t.root
+      .querySelectorAll<HTMLButtonElement>('.history-list button')[1]!
+      .click();
+    await t.settle();
+    const shown = t.root.querySelector('.history-properties');
+    expect(shown?.getAttribute('aria-label')).toBe('Properties');
+    expect(
+      [...(shown?.querySelectorAll('li') ?? [])].map((li) => li.textContent),
+    ).toEqual(['StageIdea', 'NoteSpicy']);
+
+    t.button('Compare with now').click();
+    const lines = [...t.root.querySelectorAll('.history-diff li')].map(
+      (li) => li.textContent,
+    );
+    expect(lines).toEqual(
+      expect.arrayContaining([
+        'Removed: Stage: Idea',
+        'Removed: Note: Spicy',
+        'Added: Stage: Done',
+      ]),
+    );
+
+    // The values change meanwhile: the comparison follows.
+    t.rows.set(1, {
+      ...row({ [stage.id]: 'idea', [note.id]: 'Spicy' }),
+      now: { [stage.id]: 'idea', [note.id]: 'Spicy' },
+    });
+    t.emit({
+      type: 'event',
+      event: 'databases.changed',
+      data: { databaseId: PAGE, rows: [PAGE] },
+    });
+    await t.settle();
+    expect(
+      [...t.root.querySelectorAll('.history-diff li')].map(
+        (li) => li.textContent,
+      ),
+    ).not.toContain('Added: Stage: Done');
+
+    t.rows.set(1, row({ [stage.id]: 'idea', [note.id]: 'Spicy' }));
+    t.root
+      .querySelectorAll<HTMLButtonElement>('.history-list button')[1]!
+      .click();
+    await t.settle();
+    t.button('Restore this version').click();
+    await t.settle();
+    expect(t.notices.at(-1)).toMatch(
+      /^Restored the version from .*, its properties too\. Ctrl\+Z takes back the text; History keeps the properties as they were\.$/,
+    );
   });
 });

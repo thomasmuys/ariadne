@@ -1,7 +1,5 @@
 import {
   daySpan,
-  hasSpan,
-  inSpan,
   MATCH_END,
   MATCH_START,
   PageId,
@@ -45,8 +43,15 @@ import { EditError, editPage, replaceText } from './page-edit.ts';
 import type { CommentStore } from './comments.ts';
 import type { PageStore } from './pages.ts';
 import type { ProjectStore } from './projects.ts';
-import type { MeaningFilter, MeaningSearch } from './semantic.ts';
-import { meaningHitsText } from './semantic-text.ts';
+import type { MeaningSearch } from './semantic.ts';
+import { registerMeaningTool } from './mcp-meaning.ts';
+import type { Databases } from './databases/databases.ts';
+import {
+  createRow,
+  registerDatabaseTools,
+  rowContent,
+} from './databases/mcp.ts';
+import { readFrontMatter, writeFrontMatter } from './databases/front-matter.ts';
 import type { Runs } from './runs/tracker.ts';
 import { registerRunTools, type RunFinder } from './runs/mcp.ts';
 import type { TaskStore } from './tasks/store.ts';
@@ -67,6 +72,8 @@ type TitleLookup = (id: string) => string | undefined;
 export interface McpOptions {
   pages: PageStore;
   tasks: TaskStore;
+  /** Databases' rows and properties; agents get database tools when given. */
+  databases?: Databases | undefined;
   /** Comment threads; agents get comment tools when given. */
   comments?: CommentStore;
   /** Projects; agents get project tools and can scope to one when given. */
@@ -141,6 +148,8 @@ const failure = (message: string) => ({ ...text(message), isError: true });
 export interface WorkspaceTools {
   pages: PageStore;
   tasks: TaskStore;
+  /** Databases' rows and properties, for database tools and rows' front matter. */
+  databases?: Databases | undefined;
   semantic?: MeaningSearch | undefined;
   comments?: CommentStore | undefined;
   projects?: ProjectStore | undefined;
@@ -178,6 +187,7 @@ export interface WorkspaceTools {
 export function workspaceServer({
   pages,
   tasks,
+  databases,
   semantic,
   comments,
   projects,
@@ -210,6 +220,9 @@ export function workspaceServer({
   // Marked as an agent's change: open editors can undo it.
   const change = (id: string, edit: (doc: Y.Doc) => void) =>
     editPage(pages, id, edit, AGENT_ORIGIN);
+
+  const toBlocks = (markdown: string) =>
+    fromMarkdown(markdown, { labels: labelNames(tasks), files });
 
   /** Turns expected failures (a missing page, text not found) into answers. */
   const guard =
@@ -324,67 +337,14 @@ export function workspaceServer({
     ),
   );
 
-  if (semantic) {
-    server.registerTool(
-      'search_by_meaning',
-      {
-        title: 'Search by meaning',
-        description:
-          'Find pages and tasks about a topic even when they use other words or another language, such as “enemy spawning” finding a page about wave generation. Returns ids, titles and the passage that matched best. Use search_pages for exact words. Give a project to search only its pages and tasks, and after or before to keep to those last changed in those days.',
-        inputSchema: {
-          query: z.string().min(1).max(500),
-          limit: z.number().int().min(1).max(50).optional(),
-          project: ProjectRef.optional(),
-          ...DaySpanInput,
-        },
-        annotations: { readOnlyHint: true },
-      },
-      async ({ query, limit, project: ref, after, before }) => {
-        let project;
-        try {
-          project = scope(ref);
-        } catch (error) {
-          if (isBadRequest(error)) return failure((error as Error).message);
-          throw error;
-        }
-        const span = daySpan({ after, before });
-        let keep: MeaningFilter | undefined;
-        if (project || hasSpan(span)) {
-          const kept = (item: {
-            projectId: string | null;
-            updatedAt: string;
-          }) =>
-            (!project || item.projectId === project.id) &&
-            inSpan(item.updatedAt, span);
-          const inside = new Set([
-            ...pages
-              .list()
-              .filter(kept)
-              .map((page) => `page:${page.id}`),
-            ...tasks
-              .list()
-              .filter(kept)
-              .map((task) => `task:${task.id}`),
-          ]);
-          keep = (kind, id) => inside.has(`${kind}:${id}`);
-        }
-        const hits = await semantic.search(query, limit ?? 10, keep);
-        if (hits.length === 0) {
-          return text(
-            `Nothing${project ? ` in ${projectName(project)}` : ''} close in meaning to “${query}”. The index may still be building.`,
-          );
-        }
-        return text(meaningHitsText(hits));
-      },
-    );
-  }
+  if (semantic) registerMeaningTool(server, { semantic, pages, tasks, scope });
 
   server.registerTool(
     'read_page',
     {
       title: 'Read page',
       description:
-        'Read a page as Markdown, with its title as a heading. Links to other pages read as [Title](ariadne:page/<id>), links to chat conversations as [Title](ariadne:conversation/<id>), links to mail messages as [Subject](ariadne:mail/<Message-ID>) and task chips as [T-12 Title](ariadne:task/<id>). Tables are GitHub tables, equations are TeX between $$ lines (a block) or $…$ (inside a line), diagrams are ```mermaid code blocks, callouts are GitHub alerts (> [!WARNING]), toggles are <details> with a <summary>, and blocks side by side read in order between <!-- columns -->, <!-- column --> before each column (<!-- column 40% --> once the user set its width) and <!-- /columns -->. A live task list reads as [Task list](ariadne:tasks?<filter>), with its label by name (label=Bug). A file in the page (a PDF, audio, video or any other file) reads as [name](ariadne-file://files/<id>) alone in its paragraph.',
+        'Read a page as Markdown, with its title as a heading. Links to other pages read as [Title](ariadne:page/<id>), links to chat conversations as [Title](ariadne:conversation/<id>), links to mail messages as [Subject](ariadne:mail/<Message-ID>) and task chips as [T-12 Title](ariadne:task/<id>). Tables are GitHub tables, equations are TeX between $$ lines (a block) or $…$ (inside a line), diagrams are ```mermaid code blocks, callouts are GitHub alerts (> [!WARNING]), toggles are <details> with a <summary>, and blocks side by side read in order between <!-- columns -->, <!-- column --> before each column (<!-- column 40% --> once the user set its width) and <!-- /columns -->. A live task list reads as [Task list](ariadne:tasks?<filter>), with its label by name (label=Bug). A file in the page (a PDF, audio, video or any other file) reads as [name](ariadne-file://files/<id>) alone in its paragraph. A database row starts with its properties as front matter: Name: value lines between --- lines.',
       inputSchema: { id: PageId },
       annotations: { readOnlyHint: true },
     },
@@ -395,6 +355,8 @@ export function workspaceServer({
         conversationTitle,
         mailSubject,
       });
+      const row = databases?.rows.row(id);
+      const front = row ? writeFrontMatter(row) : '';
       const title = pages.list().find((page) => page.id === id)?.title;
       const open =
         comments?.list(id).filter((thread) => !thread.resolvedAt).length ?? 0;
@@ -402,7 +364,7 @@ export function workspaceServer({
         open > 0
           ? `\n\n---\n${open === 1 ? 'One open comment thread is' : `${open} open comment threads are`} on this page; read them with list_comments.`
           : '';
-      return text(`# ${title || 'Untitled'}\n\n${markdown}${note}`);
+      return text(`${front}# ${title || 'Untitled'}\n\n${markdown}${note}`);
     }),
   );
 
@@ -434,7 +396,7 @@ export function workspaceServer({
     {
       title: 'Create page',
       description:
-        "Create a page, at the top level or inside a parent page, optionally with Markdown content (the same Markdown as append_to_page). Give a project to put a top-level page in it; a page inside another joins the parent's project. Link to another page with [Title](ariadne:page/<id>). Returns the new id.",
+        "Create a page, at the top level or inside a parent page, optionally with Markdown content (the same Markdown as append_to_page). Give a project to put a top-level page in it; a page inside another joins the parent's project. Link to another page with [Title](ariadne:page/<id>). Inside a database the page is a row, and its Markdown may start with front matter setting its properties, as read_page shows it. Returns the new id.",
       inputSchema: {
         title: z.string().max(500),
         parent_id: PageId.optional(),
@@ -463,10 +425,14 @@ export function workspaceServer({
             );
           }
         }
+        const row = createRow(databases && { pages, databases }, {
+          parentId: parent_id,
+          title,
+          content: () => rowContent(markdown, undefined, toBlocks),
+        });
+        if (row) return text(row);
         // Convert first, so bad Markdown leaves no empty page behind.
-        const blocks = markdown
-          ? fromMarkdown(markdown, { labels: labelNames(tasks), files })
-          : [];
+        const blocks = markdown ? toBlocks(markdown) : [];
         const page = pages.create(
           parent_id ?? null,
           title,
@@ -492,17 +458,24 @@ export function workspaceServer({
     {
       title: 'Append to page',
       description:
-        'Add Markdown to the end of a page: headings, paragraphs, lists, quotes, code blocks, tables, equations in TeX (a block between lines holding only $$, or $x^2$ inside a line; a literal dollar in text is \\$), Mermaid diagrams (a ```mermaid code block), callouts (> [!NOTE], [!TIP], [!IMPORTANT], [!WARNING] or [!CAUTION]), toggles (<details> on its own line, then <summary>Title</summary>, the folded blocks, and </details> on its own line), 2 to 5 columns side by side (<!-- columns --> on its own line, then <!-- column --> or <!-- column 40% --> before the blocks of each column, and <!-- /columns -->; columns do not nest), bold, italic and links. Link to another page with [Title](ariadne:page/<id>). Embed an artifact with [Title](ariadne:artifact/<id>) alone in its paragraph. Show a live list of tasks with [Task list](ariadne:tasks?status=open&epic=<id>) alone in its paragraph (filters: project, status open|todo|doing|done, label (its name, URL-encoded), epic, layout=board). Show a live web page with [Site name](ariadne:web?height=480&url=<URL-encoded address>) alone in its paragraph (height 160 to 1600 pixels). Place a file the workspace already stores with the [name](ariadne-file://files/<id>) link read_page shows for it, alone in its paragraph.',
+        'Add Markdown to the end of a page: headings, paragraphs, lists, quotes, code blocks, tables, equations in TeX (a block between lines holding only $$, or $x^2$ inside a line; a literal dollar in text is \\$), Mermaid diagrams (a ```mermaid code block), callouts (> [!NOTE], [!TIP], [!IMPORTANT], [!WARNING] or [!CAUTION]), toggles (<details> on its own line, then <summary>Title</summary>, the folded blocks, and </details> on its own line), 2 to 5 columns side by side (<!-- columns --> on its own line, then <!-- column --> or <!-- column 40% --> before the blocks of each column, and <!-- /columns -->; columns do not nest), bold, italic and links. Link to another page with [Title](ariadne:page/<id>). Embed an artifact with [Title](ariadne:artifact/<id>) alone in its paragraph. Show a live list of tasks with [Task list](ariadne:tasks?status=open&epic=<id>) alone in its paragraph (filters: project, status open|todo|doing|done, label (its name, URL-encoded), epic, layout=board). Show a live web page with [Site name](ariadne:web?height=480&url=<URL-encoded address>) alone in its paragraph (height 160 to 1600 pixels). Place a file the workspace already stores with the [name](ariadne-file://files/<id>) link read_page shows for it, alone in its paragraph. On a database row, front matter at the start (Name: value lines between --- lines, as read_page shows them) sets those properties; it may come alone.',
       inputSchema: {
         id: PageId,
         markdown: z.string().min(1).max(MAX_MARKDOWN),
       },
     },
     guard(({ id, markdown }: { id: string; markdown: string }) => {
-      const blocks = fromMarkdown(markdown, {
-        labels: labelNames(tasks),
-        files,
-      });
+      // A row's front matter sets its properties (#935).
+      const front = databases?.rows.row(id) && readFrontMatter(markdown);
+      const body = front ? front.body : markdown;
+      const blocks = body.trim() ? toBlocks(body) : [];
+      if (front && databases) {
+        databases.rows.setInput(
+          [{ rowId: id, values: Object.fromEntries(front.fields) }],
+          { origin: AGENT_ORIGIN, ariadneOwn: 'skip' },
+        );
+        if (blocks.length === 0) return text(`Set the properties.`);
+      }
       if (blocks.length === 0) return failure('There is nothing to add.');
       change(id, (doc) => {
         const content = doc.getXmlFragment('content');
@@ -553,6 +526,13 @@ export function workspaceServer({
     }),
   );
 
+  if (databases) {
+    registerDatabaseTools(
+      server,
+      { pages, databases, blocks: toBlocks, guard },
+      scope,
+    );
+  }
   registerTrashTools(server, pages);
   registerTaskTools(server, {
     tasks,

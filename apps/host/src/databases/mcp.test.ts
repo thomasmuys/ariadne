@@ -1,0 +1,343 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { openDatabase, type OpenedDatabase } from '../db/index.ts';
+import { workspaceServer } from '../mcp.ts';
+import { PageStore } from '../pages.ts';
+import { TaskStore } from '../tasks/store.ts';
+import { Databases } from './databases.ts';
+
+let database: OpenedDatabase;
+let pages: PageStore;
+let databases: Databases;
+let client: Client;
+let recipes: string;
+
+beforeEach(async () => {
+  database = openDatabase(':memory:');
+  pages = new PageStore(database.db);
+  databases = new Databases(database.db, pages);
+  const server = workspaceServer({
+    pages,
+    databases,
+    tasks: new TaskStore(database.db),
+  });
+  const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
+  client = new Client({ name: 'test', version: '0' });
+  await server.connect(serverSide);
+  await client.connect(clientSide);
+  recipes = pages.create(null, 'Recipes').id;
+  pages.setDatabase(recipes, true);
+});
+afterEach(async () => {
+  await client.close();
+  pages.flushHistory();
+  database.close();
+});
+
+async function call(name: string, args: Record<string, unknown>) {
+  const result = (await client.callTool({ name, arguments: args })) as {
+    content: { text: string }[];
+    isError?: boolean;
+  };
+  return { text: result.content[0]?.text ?? '', isError: !!result.isError };
+}
+
+/** Adds the properties most tests use. */
+async function shape(): Promise<void> {
+  for (const [name, type, extra] of [
+    ['Stage', 'select', { options: ['Idea', 'Done'] }],
+    ['Minutes', 'number', {}],
+    ['Tags', 'multiSelect', {}],
+    ['Served', 'date', {}],
+    ['Vegan', 'checkbox', {}],
+  ] as const) {
+    const added = await call('add_property', {
+      database_id: recipes,
+      name,
+      type,
+      ...extra,
+    });
+    expect(added.isError).toBe(false);
+  }
+}
+
+const idOf = (title: string) =>
+  pages.list().find((p) => p.title === title)?.id ?? '';
+
+describe('database tools', () => {
+  it('lists databases and reads one’s properties', async () => {
+    await shape();
+    expect((await call('list_databases', {})).text).toBe(
+      `- Recipes (id: ${recipes}): 0 rows, 5 properties`,
+    );
+    const read = (await call('get_database', { id: recipes })).text;
+    expect(read).toContain('# Recipes\n\n0 rows.');
+    expect(read).toContain('- Stage (Select; options: Idea, Done) id: ');
+    expect(read).toContain('- Vegan (Checkbox) id: ');
+    const plain = pages.create(null, 'Plain').id;
+    expect(await call('get_database', { id: plain })).toEqual({
+      text: 'That page is not a database.',
+      isError: true,
+    });
+  });
+
+  it('adds rows with values, new options and front matter, all or none', async () => {
+    await shape();
+    const added = await call('add_rows', {
+      database_id: recipes,
+      rows: [
+        {
+          title: 'Soup',
+          properties: { stage: 'Done', Minutes: '45', Tags: ['Hot', 'Quick'] },
+          markdown: 'Boil water.',
+        },
+        {
+          title: 'Salad',
+          markdown:
+            '---\nMinutes: 10\nVegan: yes\nServed: 2026-12-11\n---\n\nChop.',
+        },
+      ],
+    });
+    expect(added.isError).toBe(false);
+    expect(added.text).toContain('Added 2 rows to Recipes:');
+    const soup = databases.rows.row(idOf('Soup'));
+    const [stage, minutes, tags] = soup?.properties ?? [];
+    expect(soup?.values[minutes?.id ?? '']).toBe(45);
+    expect(tags?.options.choices?.map((c) => c.name)).toEqual(['Hot', 'Quick']);
+    expect(
+      stage?.options.choices?.find((c) => c.id === soup?.values[stage.id])
+        ?.name,
+    ).toBe('Done');
+
+    const salad = (await call('read_page', { id: idOf('Salad') })).text;
+    expect(salad).toBe(
+      [
+        '---',
+        'Stage:',
+        'Minutes: 10',
+        'Tags:',
+        'Served: 2026-12-11',
+        'Vegan: true',
+        '---',
+        '',
+        '# Salad',
+        '',
+        'Chop.',
+      ].join('\n'),
+    );
+
+    const bad = await call('add_rows', {
+      database_id: recipes,
+      rows: [
+        { title: 'Bread' },
+        { title: 'Cake', properties: { Minutes: 'long' } },
+      ],
+    });
+    expect(bad).toEqual({ text: 'Minutes takes a number.', isError: true });
+    expect(idOf('Bread')).toBe('');
+    const unknown = await call('add_rows', {
+      database_id: recipes,
+      rows: [{ title: 'Pie', properties: { Colour: 'red' } }],
+    });
+    expect(unknown.text).toBe(
+      'This database has no property Colour. Its properties: Stage, Minutes, Tags, Served, Vegan.',
+    );
+  });
+
+  it('reads front matter back the same, and sets properties from it alone', async () => {
+    await shape();
+    await call('add_rows', {
+      database_id: recipes,
+      rows: [{ title: 'Soup', properties: { Stage: 'Idea', Tags: ['A, b'] } }],
+    });
+    const soup = idOf('Soup');
+    const read = (await call('read_page', { id: soup })).text;
+    const front = read.slice(0, read.indexOf('# Soup'));
+    const before = databases.rows.row(soup);
+    const versions = pages.history(soup).length;
+    expect(
+      (await call('append_to_page', { id: soup, markdown: front })).text,
+    ).toBe('Set the properties.');
+    expect(databases.rows.row(soup)?.values).toEqual(before?.values);
+    expect(pages.history(soup)).toHaveLength(versions);
+
+    const changed = front.replace('Stage: Idea', 'Stage: Done');
+    await call('append_to_page', { id: soup, markdown: `${changed}More.` });
+    const after = (await call('read_page', { id: soup })).text;
+    expect(after).toContain('Stage: Done');
+    expect(after).toContain('Tags: ["A, b"]');
+    expect(after.endsWith('# Soup\n\nMore.')).toBe(true);
+  });
+
+  it('makes a page inside a database a row, with its front matter', async () => {
+    await shape();
+    const made = await call('create_page', {
+      title: 'Stew',
+      parent_id: recipes,
+      markdown: '---\nMinutes: 90\n---\nSlow.',
+    });
+    expect(made.isError).toBe(false);
+    const stew = databases.rows.row(idOf('Stew'));
+    expect(Object.values(stew?.values ?? {})).toEqual([90]);
+    // Outside a database, a dividing line stays as it is.
+    await call('create_page', { title: 'Note', markdown: '---\nA: b\n---\n' });
+    expect((await call('read_page', { id: idOf('Note') })).text).toContain(
+      'A: b',
+    );
+  });
+
+  it('queries rows with filters, a sort and pages', async () => {
+    await shape();
+    await call('add_rows', {
+      database_id: recipes,
+      rows: [
+        {
+          title: 'Soup',
+          properties: { Minutes: 45, Stage: 'Done', Tags: ['Hot'] },
+        },
+        {
+          title: 'Salad',
+          properties: { Minutes: 10, Tags: ['Cold', 'Quick'] },
+        },
+        { title: 'Stew', properties: { Minutes: 90, Stage: 'Done' } },
+        { title: 'Toast', properties: {} },
+      ],
+    });
+    const done = await call('query_database', {
+      id: recipes,
+      filters: [{ property: 'stage', op: 'is', value: 'done' }],
+      sort: { property: 'Minutes', descending: true },
+    });
+    expect(done.text).toBe(
+      [
+        'Rows 1 to 2 of 2 in Recipes.',
+        '',
+        `- Stew (id: ${idOf('Stew')}) | Stage: Done | Minutes: 90`,
+        `- Soup (id: ${idOf('Soup')}) | Stage: Done | Minutes: 45 | Tags: Hot`,
+      ].join('\n'),
+    );
+    const quick = await call('query_database', {
+      id: recipes,
+      filters: [
+        { property: 'Tags', op: 'is', value: 'quick' },
+        { property: 'Minutes', op: 'less_than', value: 30 },
+      ],
+    });
+    expect(quick.text).toContain('Rows 1 to 1 of 1');
+    expect(quick.text).toContain('- Salad');
+    const empty = await call('query_database', {
+      id: recipes,
+      filters: [{ property: 'Minutes', op: 'is_empty' }],
+    });
+    expect(empty.text).toContain('- Toast');
+    const paged = await call('query_database', {
+      id: recipes,
+      sort: { property: 'title' },
+      limit: 2,
+      offset: 1,
+    });
+    expect(paged.text).toMatch(
+      /^Rows 2 to 3 of 4 in Recipes\. Next page: offset 3\.\n\n- Soup .*\n- Stew /,
+    );
+    expect(
+      (
+        await call('query_database', {
+          id: recipes,
+          filters: [{ property: 'Minutes', op: 'is' }],
+        })
+      ).text,
+    ).toBe('Give a value to compare Minutes with.');
+  });
+
+  it('updates many rows in one call, or none on a bad value', async () => {
+    await shape();
+    await call('add_rows', {
+      database_id: recipes,
+      rows: [{ title: 'Soup' }, { title: 'Salad' }],
+    });
+    const [soup, salad] = [idOf('Soup'), idOf('Salad')];
+    const updated = await call('update_rows', {
+      rows: [
+        { id: soup, title: 'Hot soup', properties: { Vegan: true } },
+        {
+          id: salad,
+          properties: { Minutes: 5, Served: '2026-12-11 → 2026-12-12' },
+        },
+      ],
+    });
+    expect(updated.text).toBe('Updated 2 rows.');
+    expect(pages.list().find((p) => p.id === soup)?.title).toBe('Hot soup');
+    const values = Object.values(databases.rows.row(salad)?.values ?? {});
+    expect(values).toHaveLength(2);
+    expect(values).toEqual(
+      expect.arrayContaining([5, { start: '2026-12-11', end: '2026-12-12' }]),
+    );
+    const bad = await call('update_rows', {
+      rows: [
+        { id: soup, title: 'Cold soup', properties: { Minutes: 1 } },
+        { id: salad, properties: { Served: 'soon' } },
+      ],
+    });
+    expect(bad).toEqual({ text: 'Served takes a date.', isError: true });
+    expect(pages.list().find((p) => p.id === soup)?.title).toBe('Hot soup');
+    expect(Object.keys(databases.rows.row(soup)?.values ?? {})).toHaveLength(1);
+  });
+
+  it('changes and deletes properties by name', async () => {
+    await shape();
+    await call('add_rows', {
+      database_id: recipes,
+      rows: [
+        { title: 'Soup', properties: { Minutes: 45 } },
+        { title: 'Toast', properties: { Minutes: 2 } },
+      ],
+    });
+    const renamed = await call('change_property', {
+      database_id: recipes,
+      property: 'minutes',
+      name: 'Time',
+      number_format: 'comma',
+    });
+    expect(renamed.text).toMatch(
+      /^Changed Minutes: now Time \(Number; format: comma\) id: .*\.$/,
+    );
+    const retyped = await call('change_property', {
+      database_id: recipes,
+      property: 'Time',
+      type: 'checkbox',
+    });
+    expect(retyped.text).toContain('now Time (Checkbox)');
+    const deleted = await call('delete_property', {
+      database_id: recipes,
+      property: 'Time',
+    });
+    expect(deleted.text).toMatch(
+      /^Deleted Time from Recipes, with its values in \d+ rows?\.$/,
+    );
+    expect((await call('get_database', { id: recipes })).text).not.toContain(
+      'Time',
+    );
+    expect(
+      (
+        await call('add_property', {
+          database_id: recipes,
+          name: 'Size',
+          type: 'text',
+          options: ['S'],
+        })
+      ).text,
+    ).toBe('A Text property has no options.');
+    const refused = await call('add_property', {
+      database_id: recipes,
+      name: 'Course',
+      type: 'select',
+      options: ['Starter', ''],
+    });
+    expect(refused.isError).toBe(true);
+    // All or nothing: the property is not left behind without its options.
+    expect((await call('get_database', { id: recipes })).text).not.toContain(
+      'Course',
+    );
+  });
+});

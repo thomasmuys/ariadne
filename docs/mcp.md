@@ -66,6 +66,14 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `replace_in_page`       | One exact piece of text replaced, keeping its formatting                              |
 | `rename_page`           | A new title                                                                           |
 | `delete_page`           | A page and its subpages moved to the trash, restorable for 30 days                    |
+| `list_databases`        | Databases with ids and their numbers of rows and properties                           |
+| `get_database`          | A database's properties: name, type, options and id                                   |
+| `query_database`        | A database's rows with their values, filtered, sorted and a page at a time            |
+| `add_rows`              | Up to 50 rows added to a database, with values and Markdown, all or none              |
+| `update_rows`           | Titles and values of up to 100 rows of one database changed in one call, all or none  |
+| `add_property`          | A property added to a database, with its options or number format                     |
+| `change_property`       | A property renamed, retyped (values carried over where they fit) or given a format    |
+| `delete_property`       | A property taken off a database and every row                                         |
 | `list_tasks`            | Open tasks (or one status, or all) with key, status and id                            |
 | `search_tasks`          | Tasks matching a key or words in their title or description, as the search palette    |
 | `read_task`             | A task with its description as Markdown                                               |
@@ -106,6 +114,8 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `find_runs`             | Agent runs by words in prompts and messages, project, agent, state and start day      |
 
 Tools that take a task accept its key, such as `T-12`, or its id.
+
+A database's rows are pages, so `read_page` reads one, starting with its properties as front matter: one `Name: value` line each between `---` lines, such as `Stage: Done`, `Tags: [Soup, Quick]` or `Served: 2026-12-11 → 2026-12-12`. Markdown that starts with front matter sets those properties in `create_page` (inside a database), `add_rows` and `append_to_page` (on a row; the front matter may come alone), so an agent can read a row, change a line and send the front matter back. The database tools take properties by name and options by name; a new option name is added to its property. Values Ariadne sets itself (Created time, Edited time, Created by, Edited by and ID) show in front matter and are passed over when read back.
 
 The mail tools need a connected mail account. **Nothing an agent does sends mail**: a reply or a new mail it writes waits as a draft until you read it in **Mail** and press **Send**. A reply goes to the message's own people unless the agent names others, and an agent never writes over a reply you started unless it asks to. Mail is written by other people, so its text reaches agents marked as such, cut to the newest 10 messages of a conversation and 6,000 characters each.
 
