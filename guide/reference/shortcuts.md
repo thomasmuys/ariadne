@@ -149,6 +149,19 @@ These work in a page and in a task's description. See [Find and replace](/use/pa
 | Alt+↑ ↓      | Move the page up or down                  |
 | Alt+→ ←      | Nest it in the page above, or take it out |
 
+## Database row properties
+
+On a [row page's properties](/use/pages#properties):
+
+| Keys                | What it does                                                                    |
+| ------------------- | ------------------------------------------------------------------------------- |
+| ↑ ↓ Home End        | Move between values                                                             |
+| Enter or F2         | Edit the value, open its options or its dates                                   |
+| Letters or digits   | On a text, number, link, email or phone value, start editing with what you type |
+| Enter (in a field)  | Save the value                                                                  |
+| Esc                 | Leave the field as it was, then leave the properties                            |
+| Delete or Backspace | Take the value off; Undo in the notice puts it back                             |
+
 ## Tasks
 
 | Keys           | What it does                                                                              |

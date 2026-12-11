@@ -8,9 +8,11 @@ import {
   text,
 } from 'drizzle-orm/sqlite-core';
 import type {
+  CustomFieldValue,
   PropertyOptions,
   PropertyType,
   PropertyValue,
+  RowAuthor,
   SavedViewSettings,
 } from '@ariadne/contracts';
 import { pages, projects, tasks } from './schema.ts';
@@ -82,13 +84,48 @@ export const taskPropertyValues = sqliteTable(
     propertyId: text('property_id')
       .notNull()
       .references(() => properties.id, { onDelete: 'cascade' }),
-    value: text('value', { mode: 'json' }).$type<PropertyValue>().notNull(),
+    value: text('value', { mode: 'json' }).$type<CustomFieldValue>().notNull(),
   },
   (table) => [
     primaryKey({ columns: [table.taskId, table.propertyId] }),
     index('task_property_values_property').on(table.propertyId),
   ],
 );
+
+/**
+ * Each row page's values for its database's properties, as JSON (#933),
+ * the ID's number included. A value goes when its page or property is
+ * deleted; a trashed row keeps its values.
+ */
+export const pagePropertyValues = sqliteTable(
+  'page_property_values',
+  {
+    pageId: text('page_id')
+      .notNull()
+      .references(() => pages.id, { onDelete: 'cascade' }),
+    propertyId: text('property_id')
+      .notNull()
+      .references(() => properties.id, { onDelete: 'cascade' }),
+    value: text('value', { mode: 'json' }).$type<PropertyValue>().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.pageId, table.propertyId] }),
+    index('page_property_values_property').on(table.propertyId),
+  ],
+);
+
+/**
+ * Who made each page and who changed it last: you, the assistant or an
+ * agent, for the Created by and Edited by properties. Pages made before
+ * this table have no row and read as yours.
+ */
+export const pageAuthors = sqliteTable('page_authors', {
+  pageId: text('page_id')
+    .primaryKey()
+    .references(() => pages.id, { onDelete: 'cascade' }),
+  createdBy: text('created_by').$type<RowAuthor>().notNull(),
+  editedBy: text('edited_by').$type<RowAuthor>().notNull(),
+});
 
 /**
  * Saved layouts with their filters, sort and columns, as JSON: a project's

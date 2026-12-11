@@ -139,7 +139,21 @@ A database is a page whose subpages are its rows, such as a Recipes page with a 
 - Press **Database** again, or choose **Turn into page**, to make it an ordinary page: its rows show as subpages again, with **Undo**. Turn it back into a database within 30 days and anything it held comes back.
 - Moving, trashing and restoring a database takes its rows along, like any page with subpages.
 
-Properties on each row, and table, board and calendar views, are on their way.
+### Properties
+
+Each row of a database has the database's **properties** under its title, such as a recipe's Stage, Minutes and Tags. Every row has the same properties, each with its own value.
+
+![A recipe row with its properties under the title](/shots/row-properties.png)
+
+- **Add a property** at the end of the list asks for a name and a type: **Text**, **Number**, **Select** (one option), **Multi-select** (several), **Status** (Not started, In progress, Done), **Date** (a day or a range, with a time if you like), **Checkbox**, **URL**, **Email** or **Phone**. Ariadne fills in five more types itself: **Created time**, **Edited time**, **Created by**, **Edited by** (you, the assistant or an agent) and **ID** (a number per row, in row order).
+- Click a value to change it. From the keyboard, Tab from the title to the properties, move with Up and Down, and press Enter to edit. Typing on a text or number value starts editing it; Enter saves and Escape leaves it as it was. Delete takes a value off, and **Undo** in the notice puts it back. Escape leaves the properties for the page.
+- A select, multi-select or status opens a list of its options: type to find one, or type a new name and choose **Create** to add it. A multi-select stays open so you can pick several.
+- A date opens a small editor with the start day, **End date** for a range, **Include time** and **Clear**. Days can be typed in words, as in the date picker (`fri`, `14 dec`).
+- Numbers can be written as `1,234.5`, `1.234,5` or `50%`. A URL without `https://` gets it, and **Open** next to it opens it in a tab.
+- Properties without a value fold away behind **Show empty properties**, so a row shows only what it has.
+- Changes show at once in every window, and Ariadne says so when a value can't be kept, such as a number that isn't one.
+
+Renaming, retyping and deleting properties, and table, board and calendar views of a database, are on their way.
 
 ## Trash
 

@@ -8,6 +8,7 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import * as Y from 'yjs';
 import type { WorkspaceDb } from './db/index.ts';
+import { noteAuthor } from './databases/authors.ts';
 import { DatabaseStore } from './databases/store.ts';
 import { pageDocs, pages, projects } from './db/schema.ts';
 import type { ListChanges } from './list-changes.ts';
@@ -225,6 +226,7 @@ export class PageStore {
           state: Buffer.from(Y.encodeStateAsUpdate(new Y.Doc())),
         })
         .run();
+      noteAuthor(tx, row.id, authorOf(origin), true);
       return toPage(row, false);
     });
     this.#emit({ kind: 'tree', origin });
@@ -273,13 +275,17 @@ export class PageStore {
     fields: Partial<Pick<PageRow, 'title' | 'icon' | 'isTemplate'>>,
     origin: unknown,
   ): Page {
-    const [row] = this.#db
-      .update(pages)
-      .set({ ...fields, updatedAt: now() })
-      .where(and(eq(pages.id, id), live))
-      .returning()
-      .all();
-    if (!row) throw new PageError('Page not found');
+    const row = this.#db.transaction((tx) => {
+      const [updated] = tx
+        .update(pages)
+        .set({ ...fields, updatedAt: now() })
+        .where(and(eq(pages.id, id), live))
+        .returning()
+        .all();
+      if (!updated) throw new PageError('Page not found');
+      noteAuthor(tx, id, authorOf(origin));
+      return updated;
+    });
     this.#emit({ kind: 'tree', origin });
     return toPage(row, this.databases.is(id));
   }
@@ -531,6 +537,7 @@ export class PageStore {
           .where(eq(pageDocs.pageId, id))
           .run();
         tx.update(pages).set({ updatedAt }).where(eq(pages.id, id)).run();
+        noteAuthor(tx, id, author);
         this.#search.indexBody(id, doc);
         const linked = this.#links.index(id, doc);
         const restoring = restoredFrom !== undefined;

@@ -10,6 +10,7 @@ import { connectionFeature } from './ai/connections.ts';
 import { toolInstallFeature } from './tool-install/rpc.ts';
 import { conversationFeature } from './conversations/rpc.ts';
 import { dailyFeature } from './daily.ts';
+import { databaseFeature } from './databases/rpc.ts';
 import { diagnosticsFeature } from './diagnostics/rpc.ts';
 import { fileFeature } from './files/rpc.ts';
 import type { HostContext } from './host-feature.ts';
@@ -47,6 +48,7 @@ export function startFeatures(context: HostContext) {
   const calendars = calendarFeature(context);
   return [
     pageFeature(context),
+    databaseFeature(context),
     searchFeature(context),
     taskFeature(context),
     savedViewFeature(context),

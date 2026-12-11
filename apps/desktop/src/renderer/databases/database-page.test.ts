@@ -30,6 +30,7 @@ function setup() {
     <article id="page">
       <button id="page-database" aria-pressed="false">Database</button>
       <textarea id="page-title"></textarea>
+      <section id="row-properties" hidden></section>
       <section id="database-rows" hidden></section>
     </article>`;
   const calls: { method: string; params: Record<string, unknown> }[] = [];
@@ -40,6 +41,7 @@ function setup() {
     api: {
       call: (method: string, params: Record<string, unknown>) => {
         calls.push({ method, params });
+        if (method === 'databases.row') return Promise.resolve(null);
         if (method === 'pages.setDatabase') {
           const id = params.id as string;
           const stored = shell.pages.find((p) => p.id === id)!;
@@ -52,6 +54,7 @@ function setup() {
           page(NEW, '', { parentId: params.parentId as string, position: 2 }),
         );
       },
+      onHostEvent: () => () => {},
     },
     commands: createCommandRegistry(() => {}),
     connected: true,
@@ -201,6 +204,21 @@ describe('database page', () => {
     expect(section.querySelector('.database-row')?.textContent).toBe(
       'Pea soup',
     );
+  });
+
+  it('asks for a row page’s properties only when its parent is a database', async () => {
+    const { shell, calls, settle } = setup();
+    shell.current = { id: SOUP };
+    shell.renderTree();
+    await settle();
+    expect(calls.some((c) => c.method === 'databases.row')).toBe(false);
+
+    shell.pages[0] = { ...shell.pages[0]!, isDatabase: true };
+    shell.renderTree();
+    await settle();
+    expect(calls.filter((c) => c.method === 'databases.row')).toEqual([
+      { method: 'databases.row', params: { id: SOUP } },
+    ]);
   });
 
   it('says what turning back did', () => {
