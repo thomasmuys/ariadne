@@ -1,4 +1,4 @@
-import type { HostEvent } from '@ariadne/contracts';
+import type { HostEvent, UsageSummary } from '@ariadne/contracts';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { fromMarkdown } from '../markdown/parse.ts';
@@ -72,6 +72,12 @@ it('rewrites the selection as page content, for the asking client only', async (
   expect(asked[0]).toContain('Teh cat *sat*.');
   expect(asked[0]).toContain('A story.');
   expect(other.events.some((e) => e.event.startsWith('rewrite.'))).toBe(false);
+  // Its tokens count in Usage, on no run or chat.
+  const spent = result<UsageSummary>(
+    await client.call('usage.summary', { range: '24h' }),
+  );
+  expect(spent).toMatchObject({ turns: 1, tools: [{ tool: 'local' }] });
+  expect(spent.tokens).toMatchObject({ input: 1, output: 1 });
   client.socket.close();
   other.socket.close();
 });

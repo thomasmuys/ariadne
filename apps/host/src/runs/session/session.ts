@@ -417,6 +417,14 @@ export class Sessions {
       },
       // Tokens spent count even once the run has ended or was deleted.
       usage: (batch) => this.#recordUsage(live, batch),
+      spending: (reports) => {
+        if (gone()) return;
+        try {
+          this.#usage?.working(live.row.id, live.row.harness, reports);
+        } catch (error) {
+          console.error("[runs] could not show a run's usage", error);
+        }
+      },
       // Harnesses pass on what the agent said: keep it to a size worth storing.
       error: (text) => {
         live.error = cap(text, MAX_ERROR_CHARS);

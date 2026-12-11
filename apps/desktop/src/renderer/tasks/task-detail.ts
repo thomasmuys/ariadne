@@ -357,10 +357,13 @@ export function createTaskDetail({
     showMentions([]);
     run(loadMentions());
     run(codeLinks.show(id));
-    const key = context.tasks.find((t) => t.id === id)?.key;
-    run(time.show(id, key));
-    run(activity.show(id, key));
-    if (startRun) run(runLinks.show({ taskId: id }).catch(() => {}));
+    const task = context.tasks.find((t) => t.id === id);
+    run(time.show(id, task?.key));
+    run(activity.show(id, task?.key));
+    // With the run whose plan made it, if one did.
+    const madeFrom = task?.fromRun;
+    const runsOf = madeFrom ? { taskId: id, madeFrom } : { taskId: id };
+    if (startRun) run(runLinks.show(runsOf).catch(() => {}));
     try {
       await descriptions.open(id);
     } catch (error) {

@@ -15,6 +15,7 @@ import { RunList } from './state/run-list.ts';
 import { createSavedPrompts } from './parts/saved-prompts.ts';
 import { createViewHead } from '../view-head.ts';
 import { onFindKey } from '../find-key.ts';
+import type { PlanTaskLinks } from './plan/plan-tasks.ts';
 
 export const RUN_KEY = 'ariadne:run';
 
@@ -54,6 +55,8 @@ export interface RunsViewOptions {
   improve?: () => void;
   /** The view opened run `id`, so the user has seen it. */
   onShow?: (id: string) => void;
+  /** The window's tasks, for Make tasks; left out, runs offer none. */
+  planLinks?: PlanTaskLinks;
   onNotice: ShowNotice;
   onError: (error: unknown) => void;
 }
@@ -77,6 +80,10 @@ export interface RunsView {
   setConnected(connected: boolean): void;
   /** After a reconnect: loads what happened while away. */
   catchUp(): Promise<void>;
+  /** Opens Make tasks for the run shown; false when it has no plan. */
+  makeTasks(): boolean;
+  /** Tasks changed: the tasks made from the run shown follow. */
+  dataChanged(): void;
 }
 
 /** The view's frame: its heading, New run, the list and the pane beside it. */
@@ -222,6 +229,7 @@ function createPanes(
     taskOf: options.taskOf,
     openUrl: options.openUrl,
     openSettings: options.openSettings,
+    planLinks: options.planLinks,
     listChanged: runList.render,
   });
   const form = createNewRunForm({
@@ -275,6 +283,41 @@ function showSelected(
   if (visible) onShow?.(selected);
 }
 
+/**
+ * A run the form started: a queued one stays on the form, so the next task
+ * can go in the queue right away; one that started at once shows.
+ */
+function showStarted(
+  {
+    context,
+    runList,
+    runPane,
+    select,
+    onNotice,
+  }: Pick<ReturnType<typeof createPanes>, 'runList' | 'runPane'> & {
+    context: RunsContext;
+    select(id: string): void;
+    onNotice: ShowNotice;
+  },
+  run: AgentRun,
+  queued: boolean,
+): void {
+  context.list.put(run);
+  if (queued) {
+    runList.render();
+    onNotice(`Added ${run.pairedWith ? 'both runs ' : ''}to the queue.`);
+  } else if (
+    context.visible &&
+    context.selected === undefined &&
+    !context.schedules
+  ) {
+    select(run.id);
+    runPane.focusReply();
+  } else {
+    runList.render();
+  }
+}
+
 /** The view is left: cancels what its parts have on their way. */
 function leave(
   context: RunsContext,
@@ -303,7 +346,7 @@ export function createRunsView(options: RunsViewOptions): RunsView {
   const { newButton, schedulesButton, pane, heading } = layout(
     options,
     runList.element,
-    context.prompts.elements,
+    [...context.prompts.elements, ...runPane.dialogs],
   );
 
   const choose = (id: string | undefined) => chooseRun(context, runPane, id);
@@ -319,23 +362,11 @@ export function createRunsView(options: RunsViewOptions): RunsView {
   };
 
   function started(run: AgentRun, queued: boolean): void {
-    context.list.put(run);
-    if (queued) {
-      // Stay on the form: the next task can go in the queue right away.
-      runList.render();
-      options.onNotice(
-        `Added ${run.pairedWith ? 'both runs ' : ''}to the queue.`,
-      );
-    } else if (
-      context.visible &&
-      context.selected === undefined &&
-      !context.schedules
-    ) {
-      select(run.id);
-      runPane.focusReply();
-    } else {
-      runList.render();
-    }
+    showStarted(
+      { ...panes, context, select, onNotice: options.onNotice },
+      run,
+      queued,
+    );
   }
 
   function startNew(): void {
@@ -422,5 +453,7 @@ export function createRunsView(options: RunsViewOptions): RunsView {
       if (!context.visible) return;
       await Promise.all([runList.load(), runPane.catchUp()]);
     },
+    makeTasks: () => context.visible && runPane.makeTasks(),
+    dataChanged: () => runPane.tasksChanged(),
   };
 }

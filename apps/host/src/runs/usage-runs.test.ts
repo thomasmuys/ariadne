@@ -1,3 +1,4 @@
+import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { asc, eq } from 'drizzle-orm';
@@ -266,6 +267,141 @@ describe('usage of agent runs', () => {
         );
         await runs.close();
       }
+    },
+  );
+
+  it("grows a Claude Code run's totals while a long turn works, to the same total", async () => {
+    // One reply sent in two messages, then a second reply, as Claude Code
+    // sends them; each carries the usage known by then.
+    const replyOf = (id: string, output: number) =>
+      ({
+        type: 'assistant',
+        message: {
+          id,
+          model: 'claude-opus-5-5',
+          content: [{ type: 'text', text: 'Working.' }],
+          usage: {
+            input_tokens: 50,
+            cache_read_input_tokens: 500,
+            cache_creation_input_tokens: 25,
+            output_tokens: output,
+          },
+        },
+        parent_tool_use_id: null,
+        session_id: 'session-1',
+      }) as unknown as SDKMessage;
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const runs = create(
+      fakeClaude(async function* () {
+        yield replyOf('msg_1', 2);
+        yield replyOf('msg_1', 10);
+        yield replyOf('msg_2', 10);
+        await released;
+      }),
+    );
+    const { id } = await runs.start({
+      projectId,
+      prompt: 'Fix it',
+      permissionMode: 'acceptEdits',
+    });
+    const run = { kind: 'run', id } as const;
+    await expect.poll(() => usage.totals(run).tokens.output).toBe(20);
+    expect(usage.totals(run)).toMatchObject({
+      tokens: { input: 100, cacheRead: 1000, cacheWrite: 50, output: 20 },
+      turns: 1,
+    });
+    // Nothing kept yet: the turn's result counts it.
+    expect(rows()).toEqual([]);
+    release();
+    await settled(runs, id);
+    expect(rows().map((row) => row.tokens)).toEqual([[100, 1000, 50, 20]]);
+    expect(usage.totals(run)).toMatchObject({
+      tokens: { input: 100, cacheRead: 1000, cacheWrite: 50, output: 20 },
+      turns: 1,
+    });
+  });
+
+  it('keeps what a stopped Claude Code turn spent before its result', async () => {
+    const runs = create(
+      fakeClaude(async function* (_text, options) {
+        yield {
+          type: 'assistant',
+          message: {
+            id: 'msg_1',
+            model: 'claude-opus-5-5',
+            content: [{ type: 'text', text: 'Working.' }],
+            usage: { input_tokens: 70, output_tokens: 7 },
+          },
+          parent_tool_use_id: null,
+          session_id: 'session-1',
+        } as unknown as SDKMessage;
+        const signal = options.abortController!.signal;
+        await new Promise((resolve) =>
+          signal.addEventListener('abort', resolve, { once: true }),
+        );
+      }),
+    );
+    const { id } = await runs.start({
+      projectId,
+      prompt: 'Fix it',
+      permissionMode: 'acceptEdits',
+    });
+    await expect.poll(() => usage.totals({ kind: 'run', id }).turns).toBe(1);
+    await runs.stop(id);
+    await expect
+      .poll(() => rows())
+      .toMatchObject([{ runId: id, tokens: [70, 0, 0, 7], reported: true }]);
+  });
+
+  it.each([
+    ['stopped', 'stop'],
+    ['failed', 'crash'],
+  ] as const)(
+    'leaves a row for a %s Gemini turn, with the cost it last told',
+    async (_how, end) => {
+      let told = () => {};
+      const toldCost = new Promise<void>((resolve) => (told = resolve));
+      const agent = fakeAcp(async (_text, tools) => {
+        tools.update({
+          sessionUpdate: 'usage_update',
+          used: 1000,
+          size: 100_000,
+          cost: { amount: 0.04, currency: 'USD' },
+        });
+        says(tools, 'Looking.');
+        // Answered in order: what it told before has arrived.
+        await tools.request('_test/ping', {});
+        told();
+        if (end === 'crash') tools.crash(1, 'out of memory');
+        else await tools.cancelled;
+      });
+      const runs = create(noClaude, {
+        acp: { find: agent.find, spawn: agent.spawn, home },
+      });
+      const { id } = await runs.start({
+        projectId,
+        prompt: 'Fix it',
+        harness: 'gemini',
+        permissionMode: 'ask',
+      });
+      if (end === 'stop') {
+        await toldCost;
+        await runs.stop(id);
+      }
+      await settled(runs, id);
+      await expect
+        .poll(() => rows())
+        .toMatchObject([
+          {
+            tool: 'gemini',
+            runId: id,
+            tokens: [0, 0, 0, 0],
+            reported: false,
+            costUsd: 0.04,
+          },
+        ]);
+      expect(usage.totals({ kind: 'run', id }).unreported).toBe(1);
     },
   );
 

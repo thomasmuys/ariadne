@@ -31,13 +31,28 @@ If an agent is not signed in, or is set to use an API key, the run stops at once
 
 While it works, the run streams its messages and tool calls. When it asks permission, choose **Allow** or **Deny**. Type a reply and press **Send** to continue the same session, or **Stop** to end it.
 
-Under its title, the run's header shows how many tokens it has taken so far and what they would have cost at API prices, such as **1.3M tokens · $4.20**; point at it to see the tokens by type (input, cache read, cache write and output, with the part spent thinking) and how much reading the cache saved. The line grows as each turn ends, and stays with the run. Runs are on your subscription, so nothing is billed per run; the cost shows what the work is worth. A model the price list doesn't know shows **Unpriced**, and a model on your own computer shows **Local**: neither is ever counted as $0. Prices come from a public price list that Ariadne keeps up to date by itself; see [Usage](/settings/ai#usage) in Settings. Gemini CLI, Antigravity CLI and Copilot CLI count tokens only where they report them; a turn they did not report says **not counted**.
+Under its title, the run's header shows how many tokens it has taken so far and what they would have cost at API prices, such as **1.3M tokens · $4.20**; point at it to see the tokens by type (input, cache read, cache write and output, with the part spent thinking) and how much reading the cache saved. The line grows as each turn ends, and for Claude Code also while a long turn works; a turn you stop still counts what it spent. It stays with the run. Runs are on your subscription, so nothing is billed per run; the cost shows what the work is worth. A model the price list doesn't know shows **Unpriced**, and a model on your own computer shows **Local**: neither is ever counted as $0. Prices come from a public price list that Ariadne keeps up to date by itself; see [Usage](/settings/ai#usage) in Settings. Gemini CLI, Antigravity CLI and Copilot CLI count tokens only where they report them; a turn they did not report says **not counted**.
 
 ![A run's header: 1.3M tokens, $0.66 at API prices, and what the cache saved](/shots/run-cost.png)
 
 A run opens at its latest messages, however long it is. Scroll up to read what came before: older messages load as you go. A tool call you opened stays open while you scroll.
 
 You can also start a run from a task (**Start run…** under **Agent runs** in the open task, with the task as the prompt), from a project's home, or from a line found inside a file (**Ask an agent…** next to the line under [Files](/start/projects#files), with the file and line as the prompt). Agents can search inside a project's files themselves too, with the same search as **Files**.
+
+## Turn a plan into tasks
+
+A run in **Only read and plan** ends with a plan. When the agent's last message holds a list (numbered steps or bullets, or the plan Claude Code hands over at the end of planning), **Make tasks…** shows under it once the run has finished, with how many steps it found.
+
+1. Press **Make tasks…** (or choose **Make tasks from the run's plan** in **Ctrl+K**). A preview lists one task per step, each ticked, with the step as its title. Only the top steps count, not the details under them.
+2. Edit a title, or untick the steps you don't want.
+3. Tick **Put them in a new epic** to group them under an epic, named after the run until you change it.
+4. Press **Make tasks** (it says how many). **Esc** or **Cancel** leaves without making any.
+
+The tasks go to the end of **To do** in the run's project, in the plan's order. The notice says how many were made, and its **Undo** moves them all to the trash in one go (with the epic, if you made one).
+
+Each run lists the tasks made from it under **Tasks from this run**, with their keys and where they stand; click one to open it. An open task lists the run whose plan made it under **Agent runs**, marked **Its plan made this task**. Agents can do the same: `create_task` takes the run a task comes from, `list_tasks` lists the tasks made from a run, and `read_task` names the run.
+
+![A run's plan with Make tasks, and the preview with a task per step](/shots/run-plan-tasks.png)
 
 ## Find runs
 

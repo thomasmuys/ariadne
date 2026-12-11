@@ -205,6 +205,7 @@ export const RENDERER_METHODS = [
   'runs.stop',
   'runs.answer',
   'runs.review',
+  'runs.makeTasks',
   'runs.accept',
   'runs.discard',
   'runs.keep',

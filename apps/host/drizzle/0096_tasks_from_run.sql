@@ -1,0 +1,1 @@
+ALTER TABLE `tasks` ADD `from_run` text REFERENCES agent_runs(id) ON DELETE set null;

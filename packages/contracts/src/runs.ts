@@ -387,7 +387,10 @@ export const MAX_RUN_EVENTS_PAGE = 500;
 export const LATEST_RUN_EVENTS = Number.MAX_SAFE_INTEGER;
 
 export const RunMethods = {
-  /** Runs, newest first, of one project or task when given. */
+  /**
+   * Runs, newest first, of one project or task when given: a task's are
+   * those started for it and the one whose plan made it.
+   */
   'runs.list': {
     params: z
       .object({

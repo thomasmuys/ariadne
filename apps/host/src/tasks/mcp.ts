@@ -79,6 +79,10 @@ const ListInput = {
     'Only tasks inside this epic or task (key or id), at any depth',
   ),
   project: ProjectRef.optional(),
+  from_run: z
+    .uuid()
+    .optional()
+    .describe('Only tasks made from this agent run’s plan (its id)'),
 };
 
 const CreateInput = {
@@ -94,6 +98,12 @@ const CreateInput = {
   labels: LabelsArg,
   repeat: RepeatArg.optional(),
   project: ProjectRef.optional(),
+  from_run: z
+    .uuid()
+    .optional()
+    .describe(
+      'The agent run (its id, as find_runs gives it) whose plan this task comes from; the task links back to it',
+    ),
 };
 
 const SearchInput = {
@@ -190,7 +200,7 @@ export function registerTaskTools(server: McpServer, tools: TaskTools): void {
     {
       title: 'Create task',
       description:
-        "Create a task at the end of a status (to do by default), optionally with a Markdown description, a priority, a due date, labels and a repeat. Make it an epic to group other tasks, or put it inside an epic or task with `parent`; the chain goes at most epic, task, subtask. Give a project to put it in that project; a task inside another joins the parent's project. Returns its key.",
+        "Create a task at the end of a status (to do by default), optionally with a Markdown description, a priority, a due date, labels and a repeat. Make it an epic to group other tasks, or put it inside an epic or task with `parent`; the chain goes at most epic, task, subtask. Give a project to put it in that project; a task inside another joins the parent's project. Give from_run when it is a step of an agent run's plan, so it links back to the run. Returns its key.",
       inputSchema: CreateInput,
     },
     guard((args: CreateArgs) => createTask(tools, args)),
@@ -279,8 +289,8 @@ function listTasks({ tasks, scope }: TaskTools, args: ListArgs): ToolResult {
   const shown = tasks.list(filter);
   const where = project ? ` in ${projectName(project)}` : '';
   if (shown.length === 0) {
-    const { priority, due, labelId, insideId } = filter;
-    if (priority !== 'any' || due !== 'any' || labelId || insideId)
+    const { priority, due, labelId, insideId, fromRun } = filter;
+    if (priority !== 'any' || due !== 'any' || labelId || insideId || fromRun)
       return text(`No tasks${where} match those filters.`);
     return text(
       filter.status === 'all'
@@ -303,7 +313,14 @@ function listTasks({ tasks, scope }: TaskTools, args: ListArgs): ToolResult {
 /** The store filter for `list_tasks`, or why there can be no tasks. */
 function listFilter(
   tasks: TaskStore,
-  { status = 'open', priority = 'any', due = 'any', label, inside }: ListArgs,
+  {
+    status = 'open',
+    priority = 'any',
+    due = 'any',
+    label,
+    inside,
+    from_run: fromRun,
+  }: ListArgs,
   project: Project | undefined,
 ): Required<TaskFilter> | string {
   const insideId = inside === undefined ? undefined : tasks.find(inside).id;
@@ -317,6 +334,7 @@ function listFilter(
     labelId,
     insideId,
     projectId: project?.id,
+    fromRun,
     today: localDay(),
   };
 }
@@ -367,7 +385,9 @@ export function readTask(
       task.kind === 'epic' ? 'Epic, status' : 'Status'
     }: ${STATUS_LABEL[task.status]}${
       fields ? `, ${fields}` : ''
-    } (id: ${task.id})${body ? `\n\n${body}` : ''}${
+    } (id: ${task.id})${
+      task.fromRun ? `\n\nMade from the plan of agent run ${task.fromRun}.` : ''
+    }${body ? `\n\n${body}` : ''}${
       children.length > 0
         ? `\n\n${task.kind === 'epic' ? 'Tasks' : 'Subtasks'}:\n${children.join('\n')}`
         : ''
@@ -377,7 +397,15 @@ export function readTask(
 
 function createTask(
   { tasks, scope, files, origin }: TaskTools,
-  { title, description, parent, project: ref, due_date, ...fields }: CreateArgs,
+  {
+    title,
+    description,
+    parent,
+    project: ref,
+    due_date,
+    from_run,
+    ...fields
+  }: CreateArgs,
 ): ToolResult {
   // Convert first, so bad Markdown leaves no task behind.
   const blocks = description
@@ -397,6 +425,7 @@ function createTask(
       dueDate: due_date,
       parentId: parentTask?.id ?? null,
       projectId: project?.id ?? null,
+      fromRun: from_run ?? null,
     },
     origin,
   );

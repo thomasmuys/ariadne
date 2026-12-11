@@ -79,6 +79,7 @@ const task = (
   blockedBy: [],
   repeat: null,
   remindAt: null,
+  fromRun: null,
   today: null,
   createdAt: NOW,
   updatedAt: NOW,

@@ -28,7 +28,9 @@ function mailAssistant(
   mail: Mail,
   changed: () => void,
 ): MailAssistant {
-  const { connections, identities } = workspace;
+  const { connections, identities, usage } = workspace;
+  // Mail is outside every project: it works as the default identity.
+  const identity = () => identities.resolve(null);
   return new MailAssistant({
     db,
     mail,
@@ -36,9 +38,14 @@ function mailAssistant(
       db,
       claude: claudeAccess(claude),
       ...(aiModel ? { model: aiModel } : {}),
-      // Mail is outside every project: it works as the default identity.
-      signIn: () =>
-        connectionEnv(connections, identities.resolve(null).connections.claude),
+      signIn: () => connectionEnv(connections, identity().connections.claude),
+      usage: {
+        store: usage,
+        spender: () => {
+          const { id, connections: own } = identity();
+          return { identityId: id, connection: own.claude };
+        },
+      },
     }),
     semantic: workspace.semantic,
     memory: workspace.memory,

@@ -4,6 +4,7 @@ import type {
   MailStatus,
   MailSummary,
   MailTriageResult,
+  UsageSummary,
 } from '@ariadne/contracts';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { startHost, type RunningHost } from '../server.ts';
@@ -95,6 +96,11 @@ it('triages the inbox, drafts a reply and sends it only when asked', async () =>
   expect(
     result<MailTriageResult>(await client.call('mail.triage', { ai })),
   ).toEqual({ triaged: 1, skipped: 0 });
+  const turns = async () =>
+    result<UsageSummary>(await client.call('usage.summary', { range: '24h' }))
+      .turns;
+  // Each answer's tokens count in Usage.
+  expect(await turns()).toBe(1);
   const [lunch] = result<MailSummary[]>(await client.call('mail.list'));
   expect(lunch).toMatchObject({
     triage: 'needs_reply',
@@ -105,6 +111,7 @@ it('triages the inbox, drafts a reply and sends it only when asked', async () =>
     await client.call('mail.writeDraft', { id: lunch?.id, ai }),
   );
   expect(draft).toEqual({ draft: 'Noon is good for me.' });
+  expect(await turns()).toBe(2);
   expect(
     result<MailMessage>(await client.call('mail.get', { id: lunch?.id })).reply,
   ).toMatchObject({
