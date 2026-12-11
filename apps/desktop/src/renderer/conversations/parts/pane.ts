@@ -1,5 +1,6 @@
 import type {
   AssistantChoice,
+  AttachmentInput,
   ConnectionId,
   Conversation,
   ConversationPage,
@@ -39,6 +40,8 @@ export interface ConversationPaneOptions {
   askLabel: string;
   /** Shows connection `id`'s row in Settings, where its problem is fixed. */
   openConnection(id: ConnectionId): void;
+  /** Opens an attached file with the computer's own app. */
+  openFile?: ((file: { id: string; name: string }) => void) | undefined;
   /** Whether the pane is on screen: answers for a hidden one are dropped. */
   visible(): boolean;
   /** Draws the list of conversations beside the pane, on every change. */
@@ -105,6 +108,7 @@ export function createConversationPane(
   const transcript = createTranscript(actions);
   const composer = createComposer({
     ...actions,
+    api,
     label: options.askLabel,
     project: options.project,
   });
@@ -278,7 +282,10 @@ function memoryAnswers(
   });
 }
 
-/** Asking, stopping a reply, and renaming and deleting a conversation. */
+/**
+ * Asking, stopping a reply, renaming and deleting a conversation, and
+ * opening a file a question carried.
+ */
 function hostActions(
   api: Pick<AriadneBridge, 'call'>,
   {
@@ -287,18 +294,22 @@ function hostActions(
     onError,
     aboutPage,
     project,
+    openFile = () => {},
   }: {
     open: () => OpenConversation;
     took: (conversation: Conversation) => void;
     onError: (error: unknown) => void;
     aboutPage?: (() => Promise<ConversationPage | undefined>) | undefined;
     project?: ProjectOf | undefined;
+    openFile?: ((file: { id: string; name: string }) => void) | undefined;
   },
 ) {
   return {
+    openFile,
     async send(
       text: string,
       ai: AssistantChoice | undefined,
+      attachments: AttachmentInput[],
     ): Promise<boolean> {
       const target = open();
       const sent = await (aboutPage?.() ?? Promise.resolve(undefined))
@@ -308,6 +319,7 @@ function hostActions(
             text,
             ...(ai ? { ai } : {}),
             ...(page ? { page } : {}),
+            attachments,
             projectId: project?.()?.id ?? null,
           }),
         )

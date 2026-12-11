@@ -40,7 +40,7 @@ export const CHAT_VIEW: MainViewSpec = {
 export interface ChatSwitchOptions {
   /** Where the Assistant view registers itself. */
   views: MainViews;
-  api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
+  api: Pick<AriadneBridge, 'call' | 'onHostEvent' | 'openFile'>;
   shortcuts: Pick<ShortcutsView, 'starButton' | 'setCurrent' | 'opened'>;
   /** Opens a page, task or web link from a reply. */
   open(
@@ -100,6 +100,8 @@ export function createChatSwitch(options: ChatSwitchOptions): {
   const openConnection = (id: ConnectionId) =>
     options.openSettings(connectionSettings(id));
   const artifacts = createArtifacts(options);
+  const openFile = (file: { id: string; name: string }) =>
+    options.run(options.api.openFile(file));
   const chatSwitch = options.views.add(
     CHAT_VIEW,
     (root) =>
@@ -113,6 +115,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
         star: shortcuts.starButton('conversation'),
         openArtifacts: () => artifacts.browse(),
         openConnection,
+        openFile,
         // One conversation on screen at a time: the view takes the panel's.
         onOpen: () => panel.hide(),
         project: () => options.projectAi().project,
@@ -148,6 +151,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
       else view.startNew(draft);
     },
     openConnection,
+    openFile,
     onError: options.onError,
   });
 

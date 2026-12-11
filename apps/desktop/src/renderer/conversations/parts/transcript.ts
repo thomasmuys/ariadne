@@ -8,6 +8,7 @@ import type {
 import { memorySuggestions, type MemoryAnswers } from './memory-suggestions.ts';
 import { replyChanges, type ReplyChangesOptions } from './reply-changes.ts';
 import { itemLink, richText, type OpenLink } from './rich-text.ts';
+import { sentAttachments } from './sent-attachments.ts';
 
 export interface Transcript {
   readonly element: HTMLElement;
@@ -18,7 +19,7 @@ export interface Transcript {
 }
 
 const INTRO =
-  'Ask about anything in your workspace. Beside a page (Ctrl+J), the open page goes along with your question. The assistant searches and reads your pages and tasks, answers with links to what it read, and can create and change pages and tasks, or make a small interactive tool such as a calculator, when you ask. Every change is listed under its reply, where you can undo it. When you tell it something worth remembering, it suggests saving it to your Memory page, which every conversation keeps in mind. Under Model, pick who answers: Claude on your Claude Code sign-in, which counts against your Claude subscription, a ChatGPT model on your Codex sign-in, which counts against your ChatGPT plan, Gemini CLI on your Google sign-in, Copilot CLI on your GitHub Copilot sign-in, or a local model from Settings under AI.';
+  'Ask about anything in your workspace. Beside a page (Ctrl+J), the open page goes along with your question. Attach pictures, PDFs and text files with Attach (Ctrl+U), or drop or paste them into the question box; type @ to attach a page, task or conversation. The assistant searches and reads your pages and tasks, answers with links to what it read, and can create and change pages and tasks, or make a small interactive tool such as a calculator, when you ask. Every change is listed under its reply, where you can undo it. When you tell it something worth remembering, it suggests saving it to your Memory page, which every conversation keeps in mind. Under Model, pick who answers: Claude on your Claude Code sign-in, which counts against your Claude subscription, a ChatGPT model on your Codex sign-in, which counts against your ChatGPT plan, Gemini CLI on your Google sign-in, Copilot CLI on your GitHub Copilot sign-in, or a local model from Settings under AI.';
 
 /** A line of links to the items a message is about or read. */
 function refs(
@@ -44,7 +45,11 @@ function refs(
 
 /** The messages of the open conversation, as a log. */
 export function createTranscript(
-  options: ReplyChangesOptions & MemoryAnswers,
+  options: ReplyChangesOptions &
+    MemoryAnswers & {
+      /** Opens an attached file with the computer's own app. */
+      openFile(file: { id: string; name: string }): void;
+    },
 ): Transcript {
   const { open } = options;
   const list = el('ol', { className: 'chat-messages' });
@@ -61,6 +66,7 @@ export function createTranscript(
         'li',
         { className: 'chat-message chat-question' },
         el('div', { className: 'chat-text', textContent: message.text }),
+        ...sentAttachments(message.attachments, options),
         // The page it was asked beside, titled as it was then.
         ...refs('About', message.reads, open),
       );

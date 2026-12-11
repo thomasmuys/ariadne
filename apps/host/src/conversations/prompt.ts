@@ -1,5 +1,6 @@
 import type { ConversationMessage, ConversationRef } from '@ariadne/contracts';
 import { inside } from '../ai/prompt-blocks.ts';
+import { attachedNames } from './attachment-prompt.ts';
 
 /** Most of the earlier conversation sent with a question, in characters. */
 const MAX_HISTORY_CHARS = 30_000;
@@ -35,16 +36,18 @@ export function systemPrompt(today: Date, memory?: string): string {
 }
 
 /**
- * The question with the conversation so far, and the page it is about when
- * asked from beside one. Each reply starts Claude Code afresh, so the
- * earlier messages travel with the question; the oldest are left out past a
- * size. Earlier questions name the page they were about, so a follow-up in
- * the Assistant view still knows which page "it" is.
+ * The question with the conversation so far, the page it is about when
+ * asked from beside one, and what it carries (`attached`, from
+ * `attachmentBlock`). Each reply starts Claude Code afresh, so the earlier
+ * messages travel with the question; the oldest are left out past a size.
+ * Earlier questions name the page they were about and what they carried, so
+ * a follow-up in the Assistant view still knows which page "it" is.
  */
 export function promptFor(
   history: readonly ConversationMessage[],
   question: string,
   page?: AskedPage,
+  attached?: string,
 ): string {
   const turns: string[] = [];
   let size = 0;
@@ -60,16 +63,23 @@ export function promptFor(
       ? [`The conversation so far:\n\n${turns.join('\n\n')}`]
       : []),
     ...(page ? [pageContext(page)] : []),
+    ...(attached ? [attached] : []),
   ];
   if (parts.length === 0) return question;
   return `${parts.join('\n\n')}\n\nThe user now asks:\n\n${question}`;
 }
 
-/** Who said a message, and the page a question was about. */
+/** Who said a message, the page a question was about and what it carried. */
 function speaker(message: ConversationMessage): string {
   if (message.role === 'assistant') return 'Assistant';
   const page = message.reads.find((ref) => ref.kind === 'page');
-  return page ? `User (about the page ${pageLink(page)})` : 'User';
+  const notes = [
+    ...(page ? [`about the page ${pageLink(page)}`] : []),
+    ...(message.attachments.length > 0
+      ? [`attaching ${oneLine(attachedNames(message.attachments))}`]
+      : []),
+  ];
+  return notes.length > 0 ? `User (${notes.join(', ')})` : 'User';
 }
 
 /** A title on one line, so it cannot start a turn of its own. */

@@ -36,6 +36,7 @@ const MISSING_CODEX = {
 function setUp() {
   const openConnection = vi.fn();
   const composer = createComposer({
+    api: { call: () => Promise.reject(new Error('Not here')) },
     send: () => Promise.resolve(true),
     stop: () => {},
     label: 'Ask',

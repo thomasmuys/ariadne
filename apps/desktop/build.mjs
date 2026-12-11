@@ -171,6 +171,16 @@ if (packaging) {
       external: ['better-sqlite3'],
       banner: requireBanner,
     }),
+    // The thread that reads attached PDFs, started from next to main.mjs.
+    build({
+      entryPoints: [join(hostRoot, 'src/conversations/pdf-text/worker.ts')],
+      outfile: `${out}/host/pdf-text-worker.mjs`,
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      target: 'node24',
+      banner: requireBanner,
+    }),
   );
   cpSync(join(hostRoot, 'drizzle'), `${out}/host/drizzle`, { recursive: true });
 

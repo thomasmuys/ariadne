@@ -50,6 +50,7 @@ export function conversationFeature(
     tasks,
     artifacts,
     comments,
+    files,
     memory,
     tools: (around) =>
       workspaceServer({
@@ -108,11 +109,12 @@ function conversationHandlers<C>(
     'conversations.list': () => conversations.list(),
     'conversations.search': (asked) => search.search(asked),
     'conversations.get': ({ id }) => conversations.get(id),
-    'conversations.send': ({ id, text, ai, page, projectId }) =>
+    'conversations.send': ({ id, text, ai, page, projectId, attachments }) =>
       conversations.send(id, text, {
         ...(ai ? { ai } : {}),
         ...(page ? { page } : {}),
         ...(projectId ? { projectId } : {}),
+        attachments,
       }),
     'conversations.stop': ({ id }) => conversations.stop(id),
     'conversations.rename': ({ id, title }) => conversations.rename(id, title),

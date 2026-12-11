@@ -1,6 +1,7 @@
 import {
   AssistantChoice,
   ConversationRef,
+  type ConversationAttachment,
   MemorySuggestion,
   type ConversationMessage,
   type ReplyChange,
@@ -13,14 +14,20 @@ import {
   replyChanges,
 } from '../db/schema.ts';
 import { RpcError } from '../rpc.ts';
+import { attachmentsOf, insertAttachments } from './attachment-rows.ts';
 import { Undo, type NewChange } from './changes.ts';
 import type { StoredChange } from './undo.ts';
 
 export type ConversationRow = typeof conversations.$inferSelect;
 
 /** A message before it is stored, with the changes a reply made. */
-export type NewMessage = Omit<ConversationMessage, 'id' | 'at' | 'changes'> & {
+export type NewMessage = Omit<
+  ConversationMessage,
+  'id' | 'at' | 'changes' | 'attachments'
+> & {
   changes: NewChange[];
+  /** What a question carried; none for replies. */
+  attachments?: readonly ConversationAttachment[];
 };
 
 /** Longest title made from a question. */
@@ -164,7 +171,9 @@ export class ConversationStore {
       .where(eq(conversationMessages.conversationId, id))
       .orderBy(asc(conversationMessages.id))
       .all();
-    const changes = this.#changesOf(rows.map((row) => row.id));
+    const ids = rows.map((row) => row.id);
+    const changes = this.#changesOf(ids);
+    const attachments = attachmentsOf(this.#db, ids);
     return rows.map((row) => ({
       id: row.id,
       role: row.role,
@@ -172,6 +181,7 @@ export class ConversationStore {
       reads: refs(row.reads),
       changes: changes.get(row.id) ?? [],
       memory: suggestions(row.memory),
+      attachments: attachments.get(row.id) ?? [],
       error: row.error,
       at: row.at,
     }));
@@ -276,7 +286,6 @@ export class ConversationStore {
     });
   }
 
-  /** Stores a message and marks its conversation active now. */
   /**
    * Says so in conversation `id` when a reply failed before it could;
    * undefined once the conversation is gone.
@@ -293,6 +302,7 @@ export class ConversationStore {
     });
   }
 
+  /** Stores a message and marks its conversation active now. */
   append(id: string, message: NewMessage): ConversationMessage {
     const at = this.#now().toISOString();
     return this.#db.transaction((tx) => {
@@ -309,6 +319,8 @@ export class ConversationStore {
         })
         .returning({ id: conversationMessages.id })
         .get();
+      const attachments = [...(message.attachments ?? [])];
+      insertAttachments(tx, row.id, attachments);
       const changes = message.changes.map((change) => {
         const stored = tx
           .insert(replyChanges)
@@ -328,7 +340,7 @@ export class ConversationStore {
         .set({ updatedAt: at })
         .where(eq(conversations.id, id))
         .run();
-      return { ...message, changes, id: row.id, at };
+      return { ...message, changes, attachments, id: row.id, at };
     });
   }
 }

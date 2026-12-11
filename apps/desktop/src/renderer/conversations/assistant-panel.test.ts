@@ -27,6 +27,7 @@ const question: ConversationMessage = {
   reads: [{ kind: 'page', id: PAGE, title: 'Level design' }],
   changes: [],
   memory: [],
+  attachments: [],
   error: null,
   at: '2026-12-10T09:00:00.000Z',
 };

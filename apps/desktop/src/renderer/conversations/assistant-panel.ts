@@ -39,6 +39,8 @@ export interface AssistantPanelOptions {
   openFullScreen(id: string | undefined, draft: string): void;
   /** Shows connection `id`'s row in Settings, where its problem is fixed. */
   openConnection(id: ConnectionId): void;
+  /** Opens an attached file with the computer's own app. */
+  openFile?(file: { id: string; name: string }): void;
   /** The chosen project: replies sign in as its identity. */
   project?: ProjectOf;
   onError(error: unknown): void;
@@ -78,6 +80,7 @@ export function createAssistantPanel(
     aboutPage: () => about.ask(options.beforeSend),
     askLabel: 'Ask the assistant',
     openConnection: options.openConnection,
+    openFile: options.openFile,
     visible: () => !root.hidden,
     renderList: (list, openId) => listPane.render(list, openId),
     project: options.project,

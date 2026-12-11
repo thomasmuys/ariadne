@@ -47,6 +47,8 @@ export interface FakeAcpOptions {
   silent?: boolean;
   /** Whether it takes MCP servers over HTTP in `session/new`; it does when left out. */
   mcpHttp?: boolean;
+  /** Whether it takes pictures in a prompt; it does not when left out. */
+  images?: boolean;
   /** What it says it is and how it signs in; Gemini CLI's when left out. */
   identity?: { agentInfo: Json; authMethods: Json[] };
   /** Its session settings (ACP config options) and their values, by id. */
@@ -163,6 +165,7 @@ function initialized(options: FakeAcpOptions): Json {
           ? { resume: {} }
           : {},
       mcpCapabilities: { http: options.mcpHttp ?? true, sse: false },
+      promptCapabilities: { image: options.images ?? false },
     },
     ...(options.identity ?? {
       authMethods: [

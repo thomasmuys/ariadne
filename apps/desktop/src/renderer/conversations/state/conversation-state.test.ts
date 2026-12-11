@@ -27,6 +27,7 @@ const message = (
   reads: [],
   changes: [],
   memory: [],
+  attachments: [],
   error: null,
   at: '2026-12-01T00:00:00.000Z',
 });

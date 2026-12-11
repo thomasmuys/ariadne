@@ -12,6 +12,7 @@ import {
   type RunQuery,
 } from '../claude-code/claude-code.ts';
 import { InputQueue } from '../claude-code/input-queue.ts';
+import type { Picture } from './attachments.ts';
 import {
   NOT_ALLOWED,
   ToolGate,
@@ -33,6 +34,8 @@ export interface ReplyRequest {
   server: McpServer;
   system: string;
   prompt: string;
+  /** Pictures that go with the prompt. */
+  pictures?: readonly Picture[] | undefined;
   /** A Claude model; undefined for Claude Code's own default. */
   model?: string | undefined;
   /** The Memory page, which the model may suggest additions to but not change. */
@@ -60,7 +63,7 @@ export async function reply(request: ReplyRequest): Promise<Reply> {
   const input = new InputQueue();
   input.push({
     type: 'user',
-    message: { role: 'user', content: request.prompt },
+    message: { role: 'user', content: userContent(request) },
     parent_tool_use_id: null,
     uuid: randomUUID(),
     origin: { kind: 'human' },
@@ -102,6 +105,25 @@ export async function reply(request: ReplyRequest): Promise<Reply> {
 }
 
 const qualified = (name: string) => `mcp__ariadne__${name}`;
+
+/** The prompt, after the pictures that go with it when there are any. */
+function userContent({
+  prompt,
+  pictures = [],
+}: Pick<ReplyRequest, 'prompt' | 'pictures'>) {
+  if (pictures.length === 0) return prompt;
+  return [
+    ...pictures.map((picture) => ({
+      type: 'image' as const,
+      source: {
+        type: 'base64' as const,
+        media_type: picture.mediaType,
+        data: picture.data,
+      },
+    })),
+    { type: 'text' as const, text: prompt },
+  ];
+}
 
 /** What one reply has gathered so far from Claude Code's messages. */
 class ReplyState {
