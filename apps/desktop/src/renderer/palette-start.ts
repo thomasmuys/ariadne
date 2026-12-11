@@ -139,16 +139,17 @@ export function suggestedHits(
   mac: boolean,
 ): PaletteHit[] {
   const byId = new Map(commands.map((command) => [command.id, command]));
-  return suggestions(place)
-    .flatMap(({ id, title }) => {
-      const command = byId.get(id);
-      if (!command) return [];
-      const hit = commandHit(command, mac);
-      return [
-        { ...hit, ...(title ? { title } : {}), section: SUGGESTED_SECTION },
-      ];
-    })
-    .slice(0, MAX_SUGGESTED_HITS);
+  const hits = suggestions(place).flatMap(({ id, title }) => {
+    const command = byId.get(id);
+    if (!command) return [];
+    const hit = commandHit(command, mac);
+    return [
+      { ...hit, ...(title ? { title } : {}), section: SUGGESTED_SECTION },
+    ];
+  });
+  // A task's actions all show, so Ctrl+K on a task lists each of them.
+  const onTask = TASK_ACTIONS.includes(hits[0]?.id ?? '');
+  return hits.slice(0, onTask ? TASK_ACTIONS.length : MAX_SUGGESTED_HITS);
 }
 
 /**

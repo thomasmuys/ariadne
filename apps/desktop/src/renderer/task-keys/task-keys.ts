@@ -152,7 +152,13 @@ export function followTaskKeys(options: TaskKeysOptions): TaskKeys {
     const modified = event.ctrlKey || event.metaKey || event.altKey;
     if (off || modified || event.defaultPrevented || event.isComposing)
       return undefined;
-    if (target === document.body) return document.body;
+    // A dialog over the view (a question, the fields dialog) keeps its keys.
+    if (target === document.body)
+      return [...document.querySelectorAll('[aria-modal="true"]')].some(
+        (box) => !box.closest('[hidden]'),
+      )
+        ? undefined
+        : document.body;
     if (!(target instanceof HTMLElement) || !pane.contains(target))
       return undefined;
     return takesKeys(target) ? undefined : target;

@@ -67,12 +67,13 @@ describe('suggestions', () => {
     expect(titles('mail')[0]).toBe('mail.new');
     expect(titles('runs')[0]).toBe('runs.start');
     // Actions on the task with focus first; they run only while there is one.
-    expect(titles('tasks').slice(0, 7)).toEqual([
+    expect(titles('tasks').slice(0, 8)).toEqual([
       'tasks.key.status',
       'tasks.key.priority',
       'tasks.key.due',
       'tasks.key.label',
       'tasks.key.project',
+      'tasks.key.select',
       'tasks.new',
       'runs.start',
     ]);
@@ -115,6 +116,21 @@ describe('suggestions', () => {
     expect(hits.map((hit) => [hit.title, hit.shortcut])).toEqual([
       ['Set the priority of T-4', 'P'],
     ]);
+  });
+
+  it('lists every action on a task with focus, past the usual five', () => {
+    const ids = [
+      'tasks.key.status',
+      'tasks.key.priority',
+      'tasks.key.due',
+      'tasks.key.label',
+      'tasks.key.project',
+      'tasks.key.select',
+      'tasks.new',
+    ];
+    const commands: Command[] = ids.map((id) => ({ id, title: id, run() {} }));
+    const hits = suggestedHits({ ...place, view: 'tasks' }, commands, false);
+    expect(hits.map((hit) => hit.id)).toEqual(ids.slice(0, 6));
   });
 });
 

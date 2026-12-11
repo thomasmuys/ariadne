@@ -262,11 +262,17 @@ describe('changing a task with a letter key', () => {
       'Add or take off a label on 2 tasks',
     );
     expect(
-      [...menu(t).querySelectorAll('.task-key-menu-group')].map(
-        (g) => g.textContent,
+      [...menu(t).querySelectorAll('[role="group"]')].map((g) =>
+        g.getAttribute('aria-labelledby')
+          ? document.getElementById(g.getAttribute('aria-labelledby')!)
+              ?.textContent
+          : undefined,
       ),
     ).toEqual(['Add', 'Take off']);
+    // Escape closes only the menu: the tasks stay selected.
     press('Escape');
+    expect(menu(t).hidden).toBe(true);
+    expect(t.root.querySelectorAll('[data-selected="true"]').length).toBe(2);
   });
 
   it('says so when there are no labels to put on', async () => {
@@ -276,6 +282,67 @@ describe('changing a task with a letter key', () => {
     expect(press('l').defaultPrevented).toBe(true);
     expect(menu(t).hidden).toBe(true);
     expect(t.root.textContent).toContain('There are no labels yet');
+  });
+
+  it('sets the status of a board card, and the focus stays on it', async () => {
+    const stored = new Map([[LAYOUT_KEY, 'board']]);
+    const t = setup([task('A', 'todo', 0), task('B', 'todo', 1)], stored);
+    await t.view.show();
+    t.cardOf('B').querySelector<HTMLElement>('.task-card-open')!.focus();
+    press('s');
+    type(t, 'doing');
+    press('Enter');
+    await t.settle();
+    expect(
+      t.cardOf('B').closest('[data-status]')?.getAttribute('data-status'),
+    ).toBe('doing');
+    expect(focusedTitle(t)).toBe('B');
+  });
+
+  it('undoes a delete made after a key change, not the key change', async () => {
+    const t = setup([task('A', 'todo', 0), task('B', 'todo', 1)], new Map(), {
+      trash: { notify: () => {}, changed: () => {} },
+    });
+    await t.view.show();
+    keyOf(t, 'A').focus();
+    press('p');
+    type(t, 'high');
+    press('Enter');
+    await t.settle();
+    const del = t
+      .rowOf('B')
+      .querySelector<HTMLElement>('[data-focus-key$=":delete"]')!;
+    del.click();
+    del.click(); // The second press deletes.
+    await t.settle();
+    await t.settle();
+    expect(t.calls.some((c) => c.method === 'tasks.delete')).toBe(true);
+    keyOf(t, 'A').focus();
+    press('z', { ctrlKey: true });
+    await t.settle();
+    expect(t.calls.some((c) => c.method === 'tasks.undoMany')).toBe(false);
+  });
+
+  it('leaves the focus where it went when the menu loses it', async () => {
+    const t = setup([task('A', 'todo', 0)]);
+    await t.view.show();
+    keyOf(t, 'A').focus();
+    press('p');
+    const elsewhere = document.createElement('input');
+    document.body.append(elsewhere);
+    elsewhere.focus();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(menu(t).hidden).toBe(true);
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it('does nothing while another view shows', async () => {
+    const t = setup([task('A', 'todo', 0)]);
+    await t.view.show();
+    keyOf(t, 'A').focus();
+    t.view.hide();
+    expect(press('p').defaultPrevented).toBe(false);
+    expect(press('j').defaultPrevented).toBe(false);
   });
 
   it('closes the menu when the view hides', async () => {

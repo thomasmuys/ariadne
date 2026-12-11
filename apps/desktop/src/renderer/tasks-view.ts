@@ -477,7 +477,7 @@ export function createTasksView({
       }
     }
     target?.focus();
-    return target !== null;
+    return target !== null && document.activeElement === target;
   }
 
   function render(): void {

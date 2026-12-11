@@ -81,7 +81,14 @@ export function createFieldMenus({
           const picked = changeOf(choice.value, context.today());
           if (picked) change(picked, ids);
         },
-        cancel: back,
+        // Focus that went somewhere real (the palette, a click) stays there.
+        cancel: (restore) => {
+          if (restore) back();
+          else
+            setTimeout(() => {
+              if (document.activeElement === document.body) back();
+            });
+        },
       },
       anchor,
     );

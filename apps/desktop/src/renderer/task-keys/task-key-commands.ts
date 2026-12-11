@@ -14,17 +14,18 @@ export const FIELD_LETTERS = {
 /** A field S, P, D, L or M changes. */
 export type KeyField = keyof typeof FIELD_LETTERS;
 
-const FIELDS = Object.keys(FIELD_LETTERS) as KeyField[];
+/** Every field, in that order. */
+export const KEY_FIELDS = Object.keys(FIELD_LETTERS) as KeyField[];
 
 /** The field a letter (in either case) changes, if any. */
 export const fieldOfLetter = (letter: string): KeyField | undefined =>
-  FIELDS.find((field) => FIELD_LETTERS[field] === letter.toLowerCase());
+  KEY_FIELDS.find((field) => FIELD_LETTERS[field] === letter.toLowerCase());
 
 /** The palette's command that changes `field` on the task with focus. */
 export const keyCommandId = (field: KeyField) => `tasks.key.${field}`;
 
-/** Those commands, in the order the palette suggests them. */
-export const TASK_KEY_COMMANDS: readonly string[] = FIELDS.map(keyCommandId);
-
-/** Every field, in that order. */
-export const KEY_FIELDS: readonly KeyField[] = FIELDS;
+/** Those commands and Select (X), in the order the palette suggests them. */
+export const TASK_KEY_COMMANDS: readonly string[] = [
+  ...KEY_FIELDS.map(keyCommandId),
+  'tasks.key.select',
+];

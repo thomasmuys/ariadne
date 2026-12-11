@@ -1,4 +1,5 @@
 import { TASK_STATUSES, type BulkTaskChange } from '@ariadne/contracts';
+import type { Asked } from '../latest-answer.ts';
 import { isFiltered } from '../task-fields.ts';
 import { didAction } from '../tips/actions.ts';
 import { sortTable } from '../task-table.ts';
@@ -153,8 +154,11 @@ export function createTaskSelection(
    * change to the task with focus, until the selection changes.
    */
   let undo: string | undefined;
-  /** The last change went to the task with focus, not the selection. */
-  let undoFocused = false;
+  /**
+   * The last change went to the task with focus, not the selection: it can
+   * be undone only while no other change (a delete, a field) came since.
+   */
+  let undoFocused: Asked | undefined;
   /** A change, delete or undo on its way; the bar waits for it. */
   let busy = false;
 
@@ -174,7 +178,7 @@ export function createTaskSelection(
 
   function select(next: Selected): void {
     if (next.ids.size > 1) didAction('tasks-selected');
-    if (undoFocused) undo = undefined;
+    if (undoFocused) undo = undoFocused = undefined;
     setState(next);
     context.render();
   }
@@ -209,7 +213,7 @@ export function createTaskSelection(
       const undoes = await sendChange(context, change, ids);
       if (undoes === false) return;
       undo = undoes;
-      undoFocused = state.ids.size === 0;
+      undoFocused = state.ids.size === 0 ? context.changes.last() : undefined;
     });
 
   const deleteSelected = () =>
@@ -249,7 +253,8 @@ export function createTaskSelection(
     selected: () => state,
     select,
     undo: () => {
-      if (undo === undefined || busy) return context.undoDelete();
+      if (undo === undefined || busy || undoFocused?.stale())
+        return context.undoDelete();
       context.run(undoLast());
       return true;
     },

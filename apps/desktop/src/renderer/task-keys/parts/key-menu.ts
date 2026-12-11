@@ -13,8 +13,11 @@ export interface KeyMenuRequest {
   choices(typed: string): readonly KeyChoice[];
   /** The user picked `choice`; the menu has closed. */
   pick(choice: KeyChoice): void;
-  /** The menu closed without a pick (Escape, Tab, a click elsewhere). */
-  cancel(): void;
+  /**
+   * The menu closed without a pick: by Escape or Tab (`restore`: put the
+   * focus back), or as the focus or a click went elsewhere, which keeps it.
+   */
+  cancel(restore: boolean): void;
 }
 
 export interface KeyMenu {
@@ -26,41 +29,73 @@ export interface KeyMenu {
   close(): void;
 }
 
-/** A heading or note in the list, which screen readers pass over. */
-function note(className: string, text: string): HTMLLIElement {
-  const item = el('li', { className, textContent: text });
-  item.setAttribute('role', 'presentation');
+/** One choice of the list, `active` highlighted. */
+function option(
+  id: string,
+  choice: KeyChoice,
+  active: boolean,
+  pick: () => void,
+): HTMLElement {
+  const item = el('div', {
+    id,
+    className: 'menu-item picker-option task-key-menu-item',
+  });
+  item.setAttribute('role', 'option');
+  item.setAttribute('aria-selected', String(active));
+  if (choice.current) {
+    item.dataset.current = 'true';
+    item.setAttribute('aria-description', 'Current');
+  }
+  item.append(icon('check'), choice.text);
+  // Keep the focus in the field; the click picks.
+  item.addEventListener('mousedown', (event) => event.preventDefault());
+  item.addEventListener('click', pick);
   return item;
 }
 
-/** The menu's rows: `shown` under their headings, `active` highlighted. */
+/**
+ * The menu's rows: `shown` in their groups (Add, Take off), each a group
+ * named by its heading as the picker's are, `active` highlighted.
+ */
 function rows(
   listId: string,
   shown: readonly KeyChoice[],
   active: number,
   pick: (index: number) => void,
-): HTMLLIElement[] {
-  if (shown.length === 0)
-    return [note('task-key-menu-empty', 'Nothing matches')];
-  return shown.flatMap((choice, index) => {
-    const item = el('li', {
-      id: `${listId}-${index}`,
-      className: 'menu-item picker-option task-key-menu-item',
+): HTMLElement[] {
+  if (shown.length === 0) {
+    const empty = el('div', {
+      className: 'task-key-menu-empty',
+      textContent: 'Nothing matches',
     });
-    item.setAttribute('role', 'option');
-    item.setAttribute('aria-selected', String(index === active));
-    if (choice.current) {
-      item.dataset.current = 'true';
-      item.setAttribute('aria-description', 'Current');
+    empty.setAttribute('role', 'presentation');
+    return [empty];
+  }
+  const out: HTMLElement[] = [];
+  let group: { name: string; element: HTMLElement } | undefined;
+  shown.forEach((choice, index) => {
+    const id = `${listId}-${index}`;
+    const item = option(id, choice, index === active, () => pick(index));
+    if (choice.group === undefined) {
+      group = undefined;
+      out.push(item);
+      return;
     }
-    item.append(icon('check'), choice.text);
-    // Keep the focus in the field; the click picks.
-    item.addEventListener('mousedown', (event) => event.preventDefault());
-    item.addEventListener('click', () => pick(index));
-    const group = choice.group;
-    const opens = group !== undefined && group !== shown[index - 1]?.group;
-    return opens ? [note('task-key-menu-group', group), item] : [item];
+    if (group?.name !== choice.group) {
+      const heading = el('div', {
+        id: `${id}-group`,
+        className: 'menu-group',
+        textContent: choice.group,
+      });
+      const element = el('div', {}, heading);
+      element.setAttribute('role', 'group');
+      element.setAttribute('aria-labelledby', heading.id);
+      group = { name: choice.group, element };
+      out.push(element);
+    }
+    group.element.append(item);
   });
+  return out;
 }
 
 /**
@@ -77,7 +112,10 @@ export function createKeyMenu(): KeyMenu {
   input.maxLength = MAX_TYPED;
   input.autocomplete = 'off';
   input.spellcheck = false;
-  const list = el('ul', { id: 'task-key-menu-list' });
+  const list = el('div', {
+    id: 'task-key-menu-list',
+    className: 'picker-list task-key-menu-list',
+  });
   list.setAttribute('role', 'listbox');
   input.setAttribute('role', 'combobox');
   input.setAttribute('aria-autocomplete', 'list');
@@ -121,7 +159,7 @@ export function createKeyMenu(): KeyMenu {
     hide()?.pick(choice);
   }
 
-  const cancel = () => hide()?.cancel();
+  const cancel = (restore = false) => hide()?.cancel(restore);
 
   input.addEventListener('input', () => {
     active = 0;
@@ -141,10 +179,10 @@ export function createKeyMenu(): KeyMenu {
       // The task view's own Escape (clear the selection) waits for the next.
       event.preventDefault();
       event.stopPropagation();
-      cancel();
+      cancel(true);
     } else if (event.key === 'Tab') {
       event.preventDefault();
-      cancel();
+      cancel(true);
     }
   });
   input.addEventListener('blur', () => {
@@ -183,6 +221,6 @@ export function createKeyMenu(): KeyMenu {
       placeMenu(element, anchor);
       input.focus();
     },
-    close: cancel,
+    close: () => cancel(),
   };
 }

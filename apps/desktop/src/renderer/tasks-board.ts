@@ -4,6 +4,7 @@ import { createTaskDrag } from './task-drag.ts';
 import { laneOf, sortLabel } from './task-fields.ts';
 import { dropIndex, groupByStatus, STATUS_LABELS } from './task-moves.ts';
 import { markSelected } from './task-selection/task-selection.ts';
+import { didAction } from './tips/actions.ts';
 import {
   createVirtualList,
   markPosition,
@@ -44,7 +45,6 @@ interface Column {
   size: number;
 }
 
-/** A column's key: its row (an epic, `none`, or the plain board's) and status. */
 /** J and K move between cards as Down and Up do (#818). */
 const CARD_KEYS: Partial<Record<string, string>> = {
   j: 'ArrowDown',
@@ -53,6 +53,7 @@ const CARD_KEYS: Partial<Record<string, string>> = {
   K: 'ArrowUp',
 };
 
+/** A column's key: its row (an epic, `none`, or the plain board's) and status. */
 const columnKey = (status: TaskStatus, lane?: string) =>
   `${lane ?? ''}/${status}`;
 
@@ -381,6 +382,7 @@ export function createTasksBoard(
       const handled = event.altKey
         ? nudge(task, event.key)
         : step(task, CARD_KEYS[event.key] ?? event.key);
+      if (handled && CARD_KEYS[event.key]) didAction('task-key-used');
       if (handled) event.preventDefault();
     });
 

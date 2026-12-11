@@ -258,9 +258,8 @@ export function saveFilters(context: TasksContext): void {
 /** The keys that work on a task's key or card (`task-keys/`), as ARIA names them. */
 export const TASK_KEYS = 'Enter J K X S P D L M';
 
-/** The tooltip on a task's key, which names its keys. */
-export const TASK_KEY_HINT =
-  'Open task (Enter). J and K move; S, P, D, L, M change it; X selects';
+/** The tooltip on a task's key; its other keys are in `TASK_KEYS`. */
+export const TASK_KEY_HINT = 'Open task (Enter)';
 
 /**
  * Where an open task takes the focus: its title when opened from the
