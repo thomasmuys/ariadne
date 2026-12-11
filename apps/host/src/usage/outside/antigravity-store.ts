@@ -41,6 +41,8 @@ import {
 
 /** Longest record read: a call's record is a few hundred bytes. */
 const MAX_RECORD_BYTES = 1024 * 1024;
+/** Most calls at the end read again for usage that may still come. */
+const MAX_WAITING = 5;
 
 export const antigravityStore: DatabaseReader = {
   end(db) {
@@ -60,6 +62,8 @@ export const antigravityStore: DatabaseReader = {
         'SELECT idx, data FROM gen_metadata WHERE idx >= ? ORDER BY idx LIMIT ?',
       )
       .all(from, limit);
+    /** The first of the last calls with no usage yet, if any. */
+    let waiting: number | undefined;
     for (const each of rows) {
       const row = record(each);
       const idx = count(row['idx']);
@@ -67,7 +71,12 @@ export const antigravityStore: DatabaseReader = {
       const turn = callTurn(row['data'], { idx, conversation: file, times });
       if (turn === 'skip') part.skipped += 1;
       else if (turn) part.turns.push(turn);
+      waiting = turn === undefined ? (waiting ?? idx) : undefined;
     }
+    // The last calls may still be running and get their usage later: they
+    // are read again next time (a few at most), and kept once.
+    if (waiting !== undefined && rows.length < limit)
+      part.next = Math.max(waiting, part.next - MAX_WAITING, from);
     return part;
   },
 };
@@ -145,8 +154,10 @@ function callModel(call: readonly ProtoField[]): string | null {
 function timeOf(fields: readonly ProtoField[] | null): string | undefined {
   const seconds = fields ? protoNumber(fields, 1) : undefined;
   if (!fields || !seconds) return undefined;
-  const nanos = Math.min(protoNumber(fields, 2) ?? 0, 999_999_999);
-  return new Date(seconds * 1000 + Math.floor(nanos / 1e6)).toISOString();
+  const nanos = Math.min(count(protoNumber(fields, 2)), 999_999_999);
+  const date = new Date(seconds * 1000 + Math.floor(nanos / 1e6));
+  // A broken record can hold any number, past any date there is.
+  return Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
 }
 
 interface CallTimes {

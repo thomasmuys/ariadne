@@ -83,7 +83,7 @@ export function logFiles(root: LogRoot, problems: string[]): string[] {
 /** Longest folder path a problem names: its end, which says most. */
 const MAX_SHOWN_PATH = 200;
 
-function shortPath(path: string): string {
+export function shortPath(path: string): string {
   return path.length > MAX_SHOWN_PATH
     ? `…${path.slice(-(MAX_SHOWN_PATH - 1))}`
     : path;

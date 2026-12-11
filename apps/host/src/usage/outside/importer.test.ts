@@ -361,4 +361,57 @@ describe('counting Gemini CLI and Copilot CLI use outside Ariadne', () => {
     ]);
     expect(outside.status()).toMatchObject({ files: 2, skipped: 1 });
   });
+
+  it('leaves out a Gemini CLI chat an Ariadne answer held, subagents too', async () => {
+    const session = 'aaf51384-b655-4d98-9c34-17cfa23fa878';
+    const sub = join(home, '.gemini', 'tmp', 'game', 'chats', session);
+    mkdirSync(sub);
+    appendFileSync(
+      join(sub, 'helper.jsonl'),
+      [
+        { sessionId: 'helper', projectHash: 'x', kind: 'subagent' },
+        {
+          id: 'c0ffee00-0000-4000-8000-000000000001',
+          timestamp: '2026-12-11T21:58:30.000Z',
+          type: 'gemini',
+          tokens: { input: 70, output: 7 },
+          model: 'gemini-3-flash-preview',
+        },
+      ]
+        .map((line) => JSON.stringify(line))
+        .join('\n') + '\n',
+    );
+    await outside.read();
+    // Copilot's two, the chat's two and the subagent's one.
+    expect(kept()).toHaveLength(5);
+    // Ariadne's own answer over ACP, in the same session, ends its turn.
+    usage.record({
+      owner: {
+        tool: 'gemini',
+        connection: 'gemini',
+        identityId: null,
+        projectId: null,
+      },
+      sessionId: session,
+      cumulative: 'session',
+      reports: [
+        {
+          model: 'gemini-3.1-pro-preview-customtools',
+          tokens: {
+            input: 321,
+            cacheRead: 4000,
+            cacheWrite: 0,
+            output: 65,
+            reasoning: 12,
+          },
+          costUsd: null,
+          reported: true,
+        },
+      ],
+    });
+    expect(kept().map((row) => (row as { tool: string }).tool)).toEqual([
+      'copilot',
+      'copilot',
+    ]);
+  });
 });

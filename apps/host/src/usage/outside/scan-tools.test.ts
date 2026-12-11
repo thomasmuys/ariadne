@@ -208,6 +208,8 @@ describe('reading Gemini CLI’s chats', () => {
     writeFileSync(path, chat(1));
     const first = scan().files.find((file) => file.progress.path === path);
     expect(first?.turns.map((turn) => turn.requestId)).toEqual(['reply-0']);
+    // Read whole each time, so what it skipped is counted anew, not added.
+    expect(first?.wholeFile).toBe(true);
     writeFileSync(path, chat(2));
     const later = scan(first ? [first.progress] : []).files.find(
       (file) => file.progress.path === path,
@@ -280,6 +282,19 @@ describe('reading Copilot CLI’s session store', () => {
         requestId: `${COPILOT_SESSION}#3`,
       }),
     ]);
+  });
+
+  it('says so of a store whose form it doesn’t know', () => {
+    rmSync(store);
+    const db = new Database(store);
+    db.exec(
+      'CREATE TABLE assistant_usage_events (id INTEGER PRIMARY KEY, tokens INTEGER)',
+    );
+    db.close();
+    expect(scan().done).toEqual({
+      type: 'done',
+      problem: expect.stringMatching(/^Could not read .*session-store\.db\.$/),
+    });
   });
 
   it('reads nothing from a store without usage, and says no problem', () => {
@@ -441,12 +456,62 @@ describe('reading Antigravity CLI’s conversations (stand-in)', () => {
     ]);
   });
 
-  it('passes over a database that isn’t a conversation', () => {
-    writeFileSync(
-      join(home, '.gemini', 'antigravity-cli', 'conversations', 'junk.db'),
-      'not sqlite',
+  it('says so of a file it can’t open, and reads the rest', () => {
+    const folder = join(home, '.gemini', 'antigravity-cli', 'conversations');
+    writeFileSync(join(folder, 'junk.db'), 'not sqlite');
+    // One that is a database but no conversation (its summaries): nothing.
+    new Database(join(folder, 'conversation_summaries.db')).close();
+    const { files, done } = scan();
+    expect(turnsOf(files)).toHaveLength(3);
+    expect(done).toEqual({
+      type: 'done',
+      problem: expect.stringMatching(/^Could not read .*junk\.db\.$/),
+    });
+  });
+
+  it('reads a broken time or a negative number without giving up on the call', () => {
+    const db = new Database(path);
+    db.prepare('INSERT INTO gen_metadata VALUES (5, ?)').run(
+      Uint8Array.from([
+        ...bytes(1, [
+          ...bytes(4, [
+            ...num(2, 11),
+            ...varint(8 * 8),
+            ...Array<number>(9).fill(0xff),
+            0x01,
+          ]),
+          ...bytes(9, bytes(4, num(1, 2 ** 52))),
+        ]),
+      ]),
     );
-    const { done } = scan();
-    expect(done).toEqual({ type: 'done', problem: null });
+    db.close();
+    const turn = turnsOf(scan().files).find(
+      (each) => each.requestId === `${CONVERSATION}#5`,
+    );
+    // No time of its own that is one: the conversation's start.
+    expect(turn).toMatchObject({
+      at: '2026-12-11T08:59:00.000Z',
+      tokens: { input: 11 },
+    });
+  });
+
+  it('reads the last calls again until their usage comes', () => {
+    const known = scan().files.map((file) => file.progress);
+    const db = new Database(path);
+    db.prepare('INSERT INTO gen_metadata VALUES (5, ?)').run(
+      callRecord({ usage: [] }),
+    );
+    db.close();
+    const waiting = scan(known).files;
+    expect(turnsOf(waiting)).toEqual([]);
+    const later = new Database(path);
+    later
+      .prepare('UPDATE gen_metadata SET data = ? WHERE idx = 5')
+      .run(callRecord({ usage: num(2, 44), at: '2026-12-11T10:00:00.000Z' }));
+    later.close();
+    const again = scan(waiting.map((file) => file.progress));
+    expect(turnsOf(again.files).map((turn) => turn.requestId)).toEqual([
+      `${CONVERSATION}#5`,
+    ]);
   });
 });

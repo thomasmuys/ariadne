@@ -41,7 +41,12 @@ export function protoFields(bytes: Uint8Array): ProtoField[] | null {
         break;
       case 2: {
         const length = varint(bytes, at);
-        if (!length || length.end + length.value > bytes.length) return null;
+        if (
+          !length ||
+          !Number.isSafeInteger(length.value) ||
+          length.end + length.value > bytes.length
+        )
+          return null;
         fields.push({
           number,
           value: bytes.subarray(length.end, length.end + length.value),
@@ -134,7 +139,8 @@ const MAX_VARINT_BYTES = 10;
 
 /**
  * The varint at `at` and where it ends; undefined when it runs off the
- * end or past what a number holds exactly (no count comes near).
+ * end. One past what a number holds exactly (a negative number is ten
+ * bytes) reads as NaN, which no count takes, so the rest still reads.
  */
 function varint(
   bytes: Uint8Array,
@@ -147,9 +153,10 @@ function varint(
     if (byte === undefined) return undefined;
     value += (byte & 0x7f) * scale;
     if (byte < 0x80)
-      return Number.isSafeInteger(value)
-        ? { value, end: at + index + 1 }
-        : undefined;
+      return {
+        value: Number.isSafeInteger(value) ? value : Number.NaN,
+        end: at + index + 1,
+      };
     scale *= 128;
   }
   return undefined;

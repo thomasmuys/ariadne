@@ -75,6 +75,11 @@ export type ScanMessage =
       turns: LogTurn[];
       /** Lines skipped in this part. */
       skipped: number;
+      /**
+       * Whether `skipped` counts the whole file, read whole again (an
+       * older Gemini CLI chat), rather than adding to what it said before.
+       */
+      wholeFile?: boolean;
     }
   | {
       type: 'done';

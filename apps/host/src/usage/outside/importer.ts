@@ -249,7 +249,13 @@ export class OutsideImport {
 
   /** Keeps one part of a file: its turns and how far it was read. */
   #keep(
-    { root, progress, turns, skipped }: Extract<ScanMessage, { type: 'file' }>,
+    {
+      root,
+      progress,
+      turns,
+      skipped,
+      wholeFile,
+    }: Extract<ScanMessage, { type: 'file' }>,
     project: (cwd: string | null) => string | null,
   ): number {
     return this.#db.transaction(() => {
@@ -278,7 +284,9 @@ export class OutsideImport {
           target: usageImportFiles.path,
           set: {
             ...values,
-            skipped: sql`${usageImportFiles.skipped} + ${skipped}`,
+            skipped: wholeFile
+              ? skipped
+              : sql`${usageImportFiles.skipped} + ${skipped}`,
           },
         })
         .run();

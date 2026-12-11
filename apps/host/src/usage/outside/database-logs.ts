@@ -74,13 +74,14 @@ export function databaseStat(
 /**
  * Reads the rows `progress` has not read yet, a part at a time, handing
  * each part on with how far it got. Only the last part carries the
- * database's size and time, so a read cut short is done again.
+ * database's size and time, so a read cut short is done again. Says
+ * whether it could be read.
  */
 export function readDatabase(
   reader: DatabaseReader,
   progress: FileProgress,
   send: (part: DatabasePart, progress: FileProgress) => void,
-): void {
+): boolean {
   const read = { size: progress.size, mtimeMs: progress.mtimeMs };
   const partway = { ...progress, size: -1, mtimeMs: -1 };
   let db: Database.Database | undefined;
@@ -107,9 +108,11 @@ export function readDatabase(
       { turns: [], next: partway.offset, skipped: 0 },
       { ...partway, ...read },
     );
+    return true;
   } catch {
-    // Locked, gone or not a database the reader knows: tried again on the
-    // next read, from the last part sent.
+    // Locked, gone or not a database the reader knows: said, and tried
+    // again on the next read, from the last part sent.
+    return false;
   } finally {
     db?.close();
   }

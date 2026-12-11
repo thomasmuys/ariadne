@@ -11,7 +11,7 @@ import {
 } from './database-logs.ts';
 import type { LineResult } from './fields.ts';
 import { freshGeminiState, geminiChatTurns, geminiTurn } from './gemini-log.ts';
-import { logFiles, MAX_FILES } from './log-files.ts';
+import { logFiles, MAX_FILES, shortPath } from './log-files.ts';
 import { readLogPart } from './log-lines.ts';
 import type {
   FileProgress,
@@ -53,8 +53,9 @@ export function scanLogs({ roots, known }: ScanAsk, send: Send): void {
       seen.add(path);
       const known = before.get(path);
       const database = DATABASES[root.tool];
-      if (database) readToolDatabase(root, { path, known, database }, send);
-      else readFile(root, path, known, send);
+      if (!database) readFile(root, path, known, send);
+      else if (!readToolDatabase(root, { path, known, database }, send))
+        problems.push(`Could not read ${shortPath(path)}.`);
     }
   }
   send({ type: 'done', problem: problems[0] ?? null });
@@ -72,11 +73,11 @@ function readToolDatabase(
     database: DatabaseReader;
   },
   send: Send,
-): void {
+): boolean {
   const stat = databaseStat(path);
-  if (!stat) return;
-  if (known?.size === stat.size && known.mtimeMs === stat.mtimeMs) return;
-  readDatabase(
+  if (!stat) return true;
+  if (known?.size === stat.size && known.mtimeMs === stat.mtimeMs) return true;
+  return readDatabase(
     database,
     { path, offset: known?.offset ?? 0, ...stat, state: null },
     ({ turns, skipped }, progress) =>
@@ -188,7 +189,13 @@ function readWholeChat(root: LogRoot, progress: FileProgress, send: Send) {
     read = geminiChatTurns(text, state);
   }
   progress.offset = progress.size;
-  send({ type: 'file', root, progress: { ...progress }, ...read });
+  send({
+    type: 'file',
+    root,
+    progress: { ...progress },
+    ...read,
+    wholeFile: true,
+  });
 }
 
 function readWhole(path: string, size: number): string | undefined {

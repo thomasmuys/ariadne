@@ -60,6 +60,15 @@ describe('reading Protocol Buffers without a schema', () => {
     expect(protoFields(record)).toBeNull();
   });
 
+  it('reads a negative number as no count, and the fields after it', () => {
+    // 1: -1 as int64 (ten bytes), 2: 5
+    const fields = protoFields(
+      bytes(0x08, ...Array<number>(9).fill(0xff), 0x01, 0x10, 0x05),
+    );
+    expect(fields && protoNumber(fields, 1)).toBeNaN();
+    expect(fields && protoNumber(fields, 2)).toBe(5);
+  });
+
   it('reads no text that isn’t text', () => {
     const fields = protoFields(bytes(0x12, 0x02, 0xff, 0xfe));
     expect(fields && protoText(fields, 2)).toBeUndefined();

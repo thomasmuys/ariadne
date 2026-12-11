@@ -136,6 +136,8 @@ function geminiMessageTurn(
     at,
     model: state.model,
     sessionId: state.session,
+    // Gemini CLI sets a reply's tokens once; the first record of it that
+    // has them is kept, and later copies add nothing.
     requestId: id,
     cwd: state.cwd,
     tokens: spent,
