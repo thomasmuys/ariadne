@@ -16,7 +16,8 @@ import { TASK_MOVE_HINT } from '../tasks/task-calendar.ts';
 import { createTaskDrag } from '../tasks/task-drag.ts';
 import { didAction } from '../tips/actions.ts';
 import { createViewHead } from '../view-head.ts';
-import { MOVE_HINT_ID } from './calendar-items.ts';
+import { itemScope, MOVE_HINT_ID } from './calendar-items.ts';
+import { createTaskDues, saveWithHost } from '../task-dates/task-dues.ts';
 import {
   createCalendarPlace,
   type CalendarPlace,
@@ -32,7 +33,6 @@ import {
 } from './calendar-range.ts';
 import { createMonthView } from './month-view.ts';
 import { localGridClock } from './time-grid.ts';
-import { createTaskDues } from './task-dues.ts';
 import { createTimeView, type DaysShown, type TimeView } from './time-view.ts';
 
 /** How often the line at now moves. */
@@ -130,10 +130,9 @@ export function createCalendarView(options: CalendarViewOptions): CalendarView {
   });
   const guard = holdWhilePressed(root, render);
   const dues = createTaskDues({
-    api,
-    takeTask: options.takeTask,
-    loadTasks: options.loadTasks,
-    showNotice: options.showNotice,
+    save: saveWithHost(api, options.takeTask),
+    reload: options.loadTasks,
+    tell: options.showNotice,
     onError: options.onError,
     changed: render,
   });
@@ -150,14 +149,14 @@ export function createCalendarView(options: CalendarViewOptions): CalendarView {
         project: options.project(),
         dueOf: dues.dueOf,
       }),
-      scope: {
+      scope: itemScope({
         drag,
         dues,
         today: drawnToday,
         follow: (day) => place.follow(day),
         tasks: options.tasks,
         openTask: options.openTask,
-      },
+      }),
       clock,
       openDay: (day) => place.setRange('day', day),
     };

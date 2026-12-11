@@ -17,7 +17,6 @@ import {
   DAY_LIMIT,
   dayName,
   inMonth,
-  nudgedDate,
   parseCalendarMode,
   shiftAnchor,
   TASK_MOVE_HINT,
@@ -30,13 +29,15 @@ import {
   createTaskDrag,
   type TaskDrag,
 } from '../task-drag.ts';
-import { isOverdue, sortTasks } from '../task-fields.ts';
+import { sortTasks } from '../task-fields.ts';
 import { visible, type TasksContext } from '../tasks-context.ts';
 import {
   createVirtualList,
   markPosition,
 } from '../../virtual-list/virtual-list.ts';
-import { latestAnswerPer, type Asked } from '../../latest-answer.ts';
+import type { ShowNotice } from '../../notice.ts';
+import { taskChip } from '../../task-dates/task-due-chip.ts';
+import { createTaskDues, type TaskDues } from '../../task-dates/task-dues.ts';
 
 export interface TaskCalendar {
   readonly element: HTMLElement;
@@ -52,12 +53,6 @@ export interface TaskCalendar {
   close(): void;
 }
 
-/** A due date sent and not answered yet, and how many are on their way. */
-interface PendingDue {
-  due: string | null;
-  count: number;
-}
-
 /** What the parts of the calendar share with the view that draws them. */
 interface CalendarScope {
   readonly context: TasksContext;
@@ -65,9 +60,11 @@ interface CalendarScope {
   readonly drag: TaskDrag;
   readonly mode: CalendarMode;
   readonly anchor: string;
-  /** A task's due date, with a change still on its way to the host. */
-  dueOf(task: Task): string | null;
+  readonly dues: TaskDues;
+  /** Moves a task to `due`, following it past the days shown. */
   setDue(task: Task, due: string | null): void;
+  /** Shows `day` from the next draw on, when a task moves there. */
+  follow(day: string): void;
   /** Shows the week holding `day`. */
   showWeek(day: string): void;
 }
@@ -84,6 +81,8 @@ export function createTaskCalendar(
   controls: TaskControls,
   /** Draws what waited for the drag to end. */
   drawWaiting: () => void,
+  /** The window's notice bar, which offers Undo after a move. */
+  notify?: ShowNotice,
 ): TaskCalendar {
   const { root, storage } = context;
   let mode: CalendarMode = 'month';
@@ -93,7 +92,7 @@ export function createTaskCalendar(
     // Storage unavailable: a month.
   }
   let anchor = context.today();
-  const dues = createPendingDues(context);
+  const dues = calendarDues(context, notify);
 
   const head = createCalendarHead({
     ranges: CALENDAR_MODES,
@@ -134,8 +133,9 @@ export function createTaskCalendar(
     drag,
     mode,
     anchor,
-    dueOf: dues.dueOf,
+    dues,
     setDue,
+    follow,
     showWeek: (day) => setMode('week', day),
   });
   dropTarget(scope(), undated, null);
@@ -159,16 +159,16 @@ export function createTaskCalendar(
     go(day);
   }
 
+  /** Shows `day` from the next draw on, when a task moves there. */
+  function follow(day: string): void {
+    // Follow a task moved by key past the days shown, so focus stays on it.
+    if (!calendarWeeks(anchor, mode).flat().includes(day)) anchor = day;
+  }
+
   /** Sends a new due date; the calendar shows it until the host answers. */
   function setDue(task: Task, due: string | null): void {
-    if (dues.dueOf(task) === due) return;
-    dues.send(task, due);
-    // Follow a task moved by key past the days shown, so focus stays on it.
-    if (due && !calendarWeeks(anchor, mode).flat().includes(due)) anchor = due;
-    context.render();
-    context.announce(
-      due ? `${task.key} due ${dayName(due)}.` : `${task.key} has no date.`,
-    );
+    if (due && dues.dueOf(task) !== due) follow(due);
+    dues.move(task, due);
   }
 
   return {
@@ -192,7 +192,7 @@ export function createTaskCalendar(
       current = now;
       const { days, undated: none } = byDueDate(
         sortTasks(visible(context), context.filters.sort, context.fields),
-        now.dueOf,
+        now.dues.dueOf,
       );
       const shownDays = calendarWeeks(anchor, mode).flat();
       const events = layer.render(shownDays);
@@ -212,49 +212,22 @@ export function createTaskCalendar(
 }
 
 /**
- * Due dates on their way to the host, by task id. They show until the last
- * answer lands, so an older answer never moves a task back.
+ * The calendar's due dates on their way, sent through the view's own field
+ * changes. Undo shows in the notice bar when there is one.
  */
-function createPendingDues(context: TasksContext) {
-  const pending = new Map<string, PendingDue>();
-  /** The newest send of each task's due date. */
-  const sends = latestAnswerPer<string>();
-
-  /**
-   * Settles a send once every answer for the task is in. When the last one
-   * to land is not the newest send, it may carry an older date: the host
-   * applied the sends in order, so a fresh list has the newest.
-   */
-  function answered(id: string, sent: Asked): void {
-    const now = pending.get(id);
-    if (!now) return;
-    now.count -= 1;
-    if (now.count > 0) return;
-    if (!sent.stale()) {
-      pending.delete(id);
-      return;
-    }
-    context.run(
-      context.refresh().finally(() => {
-        if (pending.get(id)?.count === 0) pending.delete(id);
-        context.render();
-      }),
-    );
-  }
-
-  return {
-    /** A task's due date, with a change still on its way. */
-    dueOf(task: Task): string | null {
-      const sent = pending.get(task.id);
-      return sent ? sent.due : task.dueDate;
-    },
-    send(task: Task, due: string | null): void {
-      const before = pending.get(task.id);
-      const sent = sends.ask(task.id);
-      pending.set(task.id, { due, count: (before?.count ?? 0) + 1 });
-      context.setFields(task, { dueDate: due }, () => answered(task.id, sent));
-    },
-  };
+function calendarDues(context: TasksContext, notify?: ShowNotice): TaskDues {
+  return createTaskDues({
+    save: (task, due, sent) =>
+      new Promise((onDone) =>
+        context.setFields(task, { dueDate: due }, onDone, sent),
+      ),
+    reload: () => context.refresh(),
+    // The notice bar speaks too: say it once.
+    tell: (text, undo) =>
+      notify ? notify(text, undo) : context.announce(text),
+    onError: context.onError,
+    changed: () => context.render(),
+  });
 }
 
 /** Makes `target` take a dragged task and give it the date `due`. */
@@ -405,55 +378,23 @@ function createUndatedList(
  * the list of tasks with no date, with a field to give it one.
  */
 function taskItem(scope: CalendarScope, task: Task): HTMLLIElement {
-  const { context, controls, drag } = scope;
-  const item = document.createElement('li');
-  item.className = 'calendar-task';
-  item.dataset.id = task.id;
-  item.dataset.status = task.status;
-  const due = scope.dueOf(task);
-  const open = document.createElement('button');
-  open.type = 'button';
-  open.className = 'calendar-task-open';
-  open.dataset.focusKey = `${task.id}:open`;
-  // The button drags, not the item: a draggable parent breaks selecting
-  // text in the date field beside it.
-  drag.draggable(open, task);
-  const key = document.createElement('span');
-  key.className = 'task-key';
-  key.textContent = task.key;
-  const name = document.createElement('span');
-  name.className = 'calendar-task-title';
-  name.textContent = context.typing.get(task.id) ?? task.title;
-  if (!name.textContent) name.textContent = 'Untitled';
-  open.append(key, name);
-  // A short day cuts the title; the tooltip has all of it.
-  open.title = `${task.key} ${name.textContent}`;
-  if (isOverdue({ ...task, dueDate: due }, context.today())) {
-    item.dataset.overdue = 'true';
-    const late = document.createElement('span');
-    late.className = 'visually-hidden';
-    late.textContent = ', overdue';
-    open.append(late);
-  }
-  open.addEventListener('click', () => context.run(context.openTask(task.id)));
-  item.append(open);
-  if (due === null) {
-    item.append(controls.fieldControls(task, task.id).due);
-    return item;
-  }
-  open.setAttribute('aria-describedby', HINT_ID);
-  open.setAttribute(
-    'aria-keyshortcuts',
-    'Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown',
+  const { context } = scope;
+  const item = taskChip(
+    {
+      prefix: 'calendar',
+      hintId: HINT_ID,
+      today: context.today(),
+      drag: scope.drag,
+      dues: scope.dues,
+      focusKey: (shown) => `${shown.id}:open`,
+      titleOf: (shown) => context.typing.get(shown.id) ?? shown.title,
+      openTask: (shown) => context.run(context.openTask(shown.id)),
+      follow: scope.follow,
+    },
+    task,
   );
-  open.addEventListener('keydown', (event) => {
-    if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
-      return;
-    }
-    const to = nudgedDate(due, event.key);
-    if (!to) return;
-    event.preventDefault();
-    scope.setDue(task, to);
-  });
+  if (scope.dues.dueOf(task) === null) {
+    item.append(scope.controls.fieldControls(task, task.id).due);
+  }
   return item;
 }
