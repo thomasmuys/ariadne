@@ -83,6 +83,8 @@ export function createCommentForm(options: CommentFormOptions): CommentForm {
   if (options.initial) Y.applyUpdate(doc, fromBase64(options.initial));
   let editor: MountedEditor = mount();
   let sending = false;
+  /** The form was closed, perhaps while a send was on its way. */
+  let destroyed = false;
 
   function mount(): MountedEditor {
     doc.on('update', changed);
@@ -108,6 +110,8 @@ export function createCommentForm(options: CommentFormOptions): CommentForm {
     if (!state || sending) return;
     sending = true;
     send.textContent = submit === 'Save' ? 'Saving…' : 'Sending…';
+    // Words typed now would be lost when the box clears for the next one.
+    editor.setEditable?.(false);
     changed();
     let stored: boolean;
     try {
@@ -116,6 +120,8 @@ export function createCommentForm(options: CommentFormOptions): CommentForm {
       sending = false;
       send.textContent = submit;
     }
+    if (destroyed) return;
+    editor.setEditable?.(true);
     if (stored && options.clearOnSend) clear();
     else changed();
   }
@@ -164,6 +170,8 @@ export function createCommentForm(options: CommentFormOptions): CommentForm {
     words,
     focus: () => editor.focus(),
     destroy() {
+      if (destroyed) return;
+      destroyed = true;
       editor.destroy();
       doc.destroy();
     },

@@ -1,4 +1,4 @@
-import type { TaskActivityEntry } from '@ariadne/contracts';
+import type { TaskActivityEntry, TaskActor } from '@ariadne/contracts';
 import { eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import * as Y from 'yjs';
@@ -16,6 +16,15 @@ type CommentRow = typeof taskComments.$inferSelect;
  * The words of a comment as a clean Yjs state. Refuses a state Yjs cannot
  * read and one with nothing in it, such as an empty paragraph.
  */
+/**
+ * True when both are the same writer. Agents the user connected themselves
+ * share one identity (no run), so they can change each other's comments.
+ */
+function sameActor(a: TaskActor, b: TaskActor): boolean {
+  if (a.kind !== 'agent' || b.kind !== 'agent') return a.kind === b.kind;
+  return a.name === b.name && a.runId === b.runId;
+}
+
 function commentWords(state: Uint8Array): Buffer {
   const doc = new Y.Doc();
   try {
@@ -122,7 +131,7 @@ export class TaskComments {
       if (!row) throw new TaskError('Comment not found');
       requireTask(tx, row.taskId);
       const before = this.#entry(tx, row.entryId);
-      if (JSON.stringify(before.actor) !== JSON.stringify(actorOf(origin)))
+      if (!sameActor(before.actor, actorOf(origin)))
         throw new TaskError('Only whoever wrote a comment can change it');
       const values = set(row);
       if (!values) return { entry: before, changed: false };

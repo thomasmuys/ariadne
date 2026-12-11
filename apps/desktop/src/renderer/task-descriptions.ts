@@ -19,6 +19,8 @@ export interface MountedEditor {
   focus(): void;
   /** Applies a change the AI made, as an undo step of its own. */
   applyAiUpdate(update: Uint8Array): void;
+  /** Stops or allows typing, such as while a comment is on its way. */
+  setEditable?(editable: boolean): void;
 }
 
 /** What else an editor may be for than a task's description. */

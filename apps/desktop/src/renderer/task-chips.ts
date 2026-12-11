@@ -412,6 +412,7 @@ export function createTaskChips(
         },
         focus: () => editor.commands.focus('end'),
         applyAiUpdate: (update) => applyAiUpdate(editor, doc, update),
+        setEditable: (editable) => editor.setEditable(editable),
       };
     },
     get descriptionEditor() {

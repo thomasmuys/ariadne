@@ -249,12 +249,16 @@ const WATCHERS: Record<string, Watcher | undefined> = {
   },
   add_task_comment: ({ tasks }, args) => {
     const target = findTask(tasks, field(args, 'task'));
+    // Others may write to the task meanwhile: look past their entries.
     const latest = () =>
-      target ? tasks.activity.list(target.id, { limit: 1 }).entries : [];
+      target ? tasks.activity.list(target.id, { limit: 20 }).entries : [];
     const before = latest()[0]?.id ?? 0;
     return () => {
-      const [entry] = latest();
-      if (!target || !entry?.comment || entry.id <= before) return undefined;
+      // Newest first: the first comment written after the call began.
+      const entry = latest()
+        .filter((e) => e.id > before && e.comment)
+        .at(-1);
+      if (!target || !entry?.comment) return undefined;
       return {
         ref: taskRef(tasks.get(target.id)),
         summary: `Commented “${excerpt(field(args, 'body'))}” on`,

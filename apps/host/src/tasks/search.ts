@@ -153,7 +153,7 @@ export class TaskSearch {
       'DELETE FROM task_search_stale WHERE task_id = ?',
     );
     sqlite.transaction(() => {
-      // One description in memory at a time.
+      // One task's description and comments in memory at a time.
       for (const { id } of ids) {
         const row = read.get(id) as { state: Buffer } | undefined;
         // A deleted task has no description and no row to update.
