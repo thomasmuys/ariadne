@@ -135,6 +135,39 @@ describe('createMenuButton', () => {
     expect(list.querySelector('.menu-group')?.id).toBe('projects-group-1');
   });
 
+  it('gives the keys to the item under the pointer, so one is highlighted', () => {
+    button.click();
+    const [first, second] = items();
+    expect(document.activeElement).toBe(first);
+    const move = (target: HTMLElement, movementY: number) =>
+      target.dispatchEvent(
+        new PointerEvent('pointermove', { bubbles: true, movementY }),
+      );
+    // A pointer resting where the menu opened keeps the keys where they are.
+    move(second!, 0);
+    expect(document.activeElement).toBe(first);
+    move(second!, 2);
+    expect(document.activeElement).toBe(second);
+    expect(
+      items()
+        .map((item) => item.tabIndex)
+        .slice(0, 3),
+    ).toEqual([-1, 0, -1]);
+    key(second!, 'ArrowUp');
+    expect(document.activeElement).toBe(first);
+  });
+
+  it('leaves the keys in a field that took them while the menu is open', () => {
+    button.click();
+    const field = document.createElement('input');
+    outside.append(field);
+    field.focus();
+    items()[1]!.dispatchEvent(
+      new PointerEvent('pointermove', { bubbles: true, movementY: 2 }),
+    );
+    expect(document.activeElement).toBe(field);
+  });
+
   it('ends a group at a separator, and keys skip the line', () => {
     const other = document.createElement('button');
     const list = document.createElement('div');

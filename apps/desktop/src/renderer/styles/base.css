@@ -378,29 +378,16 @@ button.picker > .icon-glyph {
   background: var(--hover);
 }
 
-/* Menus from menu-button.ts: New page from, a project tile's menu, the
-   run forms' Prompts, a folder's menu in Files and the assistant's Ask
-   another model. */
-:is(
-    #template-menu,
-    #project-rail-menu,
-    .prompt-menu,
-    .file-folder-menu,
-    .chat-retry-menu
-  )
-  :is([role='menuitem'], [role='menuitemradio']):is(:hover, :focus) {
+/* Every menu (`createMenu` in menu-button.ts and the app menu): the item
+   the keys are on shows in `--selected`. The pointer gives an item the keys,
+   so one item is highlighted at a time; `.menu-item:hover` stays for items
+   that can't take them. Keyed on the role, so a new menu can't miss it. */
+[role='menu'] :is([role='menuitem'], [role='menuitemradio']):focus {
   background: var(--selected);
   outline: none;
 }
 
-:is(
-    #template-menu,
-    #project-rail-menu,
-    .prompt-menu,
-    .file-folder-menu,
-    .chat-retry-menu
-  )
-  .menu-group {
+[role='menu'] .menu-group {
   margin-top: 4px;
   padding: 6px 10px 2px;
   border-top: 1px solid var(--border);

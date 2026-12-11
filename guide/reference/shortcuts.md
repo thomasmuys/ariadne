@@ -65,6 +65,14 @@ Every menu that picks one value, such as a task's status, a label's colour or a 
 | Enter, Space or Tab  | Pick the highlighted choice                    |
 | Esc                  | Close the menu without picking                 |
 
+Menus of actions, such as **New page from**, a project's menu, a folder's menu in Files or **Move to…** in Mail, highlight the item you're on as you move.
+
+| Keys           | What it does               |
+| -------------- | -------------------------- |
+| ↑ ↓, Home, End | Move through the items     |
+| Enter or Space | Do the highlighted item    |
+| Esc            | Close the menu and go back |
+
 ## Date fields
 
 A due date, a reminder's day, your own date fields, a sprint's days and a time entry's day open the same [date picker](/use/tasks#pick-a-due-date).

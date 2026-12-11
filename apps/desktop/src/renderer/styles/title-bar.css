@@ -128,11 +128,6 @@ button.title-bar-search kbd {
   gap: var(--space-4);
 }
 
-.app-menu-item:is(:hover, :focus) {
-  background: var(--selected);
-  outline: none;
-}
-
 .app-menu-item[aria-expanded='true'] {
   background: var(--selected);
 }
