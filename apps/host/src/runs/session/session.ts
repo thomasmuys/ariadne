@@ -19,6 +19,7 @@ import {
   thrownText,
 } from '../records/text.ts';
 import type { Runs } from '../tracker.ts';
+import type { LimitReport } from '../../usage/limit-reports.ts';
 import type { UsageBatch } from '../../usage/reports.ts';
 import type { UsageStore } from '../../usage/store.ts';
 
@@ -100,6 +101,8 @@ interface Live {
   error: string | undefined;
   /** Set once the run went to a cloud session. */
   handedOff: boolean;
+  /** A limit reported reached during the current turn, by its window. */
+  reachedLimit: string | undefined;
   /** The run as it started: who its tokens are counted for. */
   row: RunRow;
   done: Promise<void>;
@@ -189,6 +192,7 @@ export class Sessions {
       lastResult: undefined,
       error: undefined,
       handedOff: false,
+      reachedLimit: undefined,
       row,
       done: Promise.resolve(),
     };
@@ -425,12 +429,15 @@ export class Sessions {
           console.error("[runs] could not show a run's usage", error);
         }
       },
+      // A limit reached after the run ended still counts.
+      limits: (reports) => this.#recordLimits(live, reports, !gone()),
       // Harnesses pass on what the agent said: keep it to a size worth storing.
       error: (text) => {
         live.error = cap(text, MAX_ERROR_CHARS);
       },
       fail: (text) => {
         live.error = cap(text, MAX_ERROR_CHARS);
+        this.#limitStopped(live);
         this.#fail(live);
       },
       handedOff: (url) => {
@@ -445,6 +452,9 @@ export class Sessions {
     const { isError, turns, costUsd } = end;
     const text = cap(end.text, MAX_TEXT_CHARS);
     live.lastResult = { isError, text };
+    // Only a turn that failed after reaching a limit was stopped by it.
+    if (isError) this.#limitStopped(live);
+    live.reachedLimit = undefined;
     // A turn that ended well outweighs errors the agent recovered from.
     if (!isError && live.ending === undefined) live.error = undefined;
     this.#records.append(live.id, [{ kind: 'result', text, isError, turns }]);
@@ -472,6 +482,34 @@ export class Sessions {
       });
     } catch (error) {
       console.error("[runs] could not record a run's usage", error);
+    }
+  }
+
+  #recordLimits(live: Live, reports: LimitReport[], working: boolean): void {
+    const { row } = live;
+    if (row.harness !== 'claude' && row.harness !== 'codex') return;
+    const owner = { tool: row.harness, account: row.connection ?? row.harness };
+    try {
+      this.#usage?.limits.report(owner, reports);
+    } catch (error) {
+      console.error("[runs] could not record a run's limits", error);
+    }
+    // A limit reached after the run ended stopped nothing.
+    const reached = reports.find((report) => report.status === 'reached');
+    if (working && reached) live.reachedLimit = reached.window;
+  }
+
+  /** Counts the run as stopped by the limit its turn reached, if any. */
+  #limitStopped(live: Live): void {
+    const { row, reachedLimit } = live;
+    if (reachedLimit === undefined) return;
+    live.reachedLimit = undefined;
+    if (row.harness !== 'claude' && row.harness !== 'codex') return;
+    const owner = { tool: row.harness, account: row.connection ?? row.harness };
+    try {
+      this.#usage?.limits.stopped(owner, reachedLimit, row.id);
+    } catch (error) {
+      console.error('[runs] could not count a run stopped by a limit', error);
     }
   }
 

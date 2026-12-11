@@ -32,6 +32,8 @@ export interface FakeCodexOptions {
   models?: Json[];
   /** The MCP servers in the user's own Codex config; false for a Codex without `config/read`. */
   mcpServers?: Json | false;
+  /** What `account/rateLimits/read` answers; unknown to it when left out. */
+  rateLimits?: Json;
 }
 
 /** A command started, approved through the client, and run. */
@@ -91,6 +93,9 @@ function replies(
     }),
     'thread/resume': (params) => ({ thread: { id: params['threadId'] } }),
     'model/list': () => ({ data: options.models ?? [] }),
+    ...(options.rateLimits
+      ? { 'account/rateLimits/read': () => options.rateLimits }
+      : {}),
     ...(options.mcpServers === false
       ? {}
       : {

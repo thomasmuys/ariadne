@@ -210,3 +210,81 @@ export const usageImportFiles = sqliteTable('usage_import_files', {
   /** Lines that could not be read, or were too long to. */
   skipped: integer('skipped').notNull().default(0),
 });
+
+/** The tools that report their plan's limits (`LimitTool`). */
+const LIMIT_TOOLS = ['claude', 'codex'] as const;
+
+/**
+ * Each account's usage windows as its tool last reported them
+ * (`usage/limits.ts`): Claude Code with every run and answer, Codex while
+ * it runs and when the Usage view asks. One row per tool, connection and
+ * window; a report changes only the windows it names. Never credentials:
+ * only what the tools say.
+ */
+export const usageLimits = sqliteTable(
+  'usage_limits',
+  {
+    tool: text('tool', { enum: LIMIT_TOOLS }).notNull(),
+    /** The connection it signs in with (`ConnectionId`). */
+    account: text('account').notNull(),
+    /** The tool's own id for the window, such as `five_hour`. */
+    window: text('window').notNull(),
+    /** How long the window is, in minutes, when the tool says. */
+    minutes: integer('minutes'),
+    /** The tool's name for a limit of its own, such as a model's. */
+    label: text('label'),
+    usedPercent: real('used_percent'),
+    resetsAt: text('resets_at'),
+    /** `LimitStatus`. */
+    status: text('status', { enum: ['allowed', 'warning', 'reached'] })
+      .notNull()
+      .default('allowed'),
+    /** The account's plan, as the tool names it, when it does. */
+    plan: text('plan'),
+    asOf: text('as_of').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.tool, table.account, table.window] }),
+  ],
+);
+
+/**
+ * Times a window's limit was reached: one row per window until it resets,
+ * however often the tool says so meanwhile.
+ */
+export const usageLimitHits = sqliteTable(
+  'usage_limit_hits',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    tool: text('tool', { enum: LIMIT_TOOLS }).notNull(),
+    account: text('account').notNull(),
+    window: text('window').notNull(),
+    reachedAt: text('reached_at').notNull(),
+    resetsAt: text('resets_at'),
+  },
+  (table) => [
+    index('usage_limit_hits_reached').on(table.reachedAt),
+    index('usage_limit_hits_window').on(
+      table.tool,
+      table.account,
+      table.window,
+    ),
+  ],
+);
+
+/** The agent runs each reached limit stopped. */
+export const usageLimitHitRuns = sqliteTable(
+  'usage_limit_hit_runs',
+  {
+    hitId: integer('hit_id')
+      .notNull()
+      .references(() => usageLimitHits.id, { onDelete: 'cascade' }),
+    runId: text('run_id')
+      .notNull()
+      .references(() => agentRuns.id, { onDelete: 'cascade' }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.hitId, table.runId] }),
+    index('usage_limit_hit_runs_run').on(table.runId),
+  ],
+);

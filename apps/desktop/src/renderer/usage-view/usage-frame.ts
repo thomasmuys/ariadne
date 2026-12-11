@@ -16,12 +16,13 @@ import {
   RANGE_LABELS,
   TAB_LABELS,
   tokensShort,
-  USAGE_TABS,
+  VIEW_TABS,
   type Figure,
   type TokenPart,
   type ToolRow,
   type UsageFigures,
   type UsageTab,
+  type ViewTab,
 } from './usage-figures.ts';
 
 /*
@@ -36,7 +37,7 @@ export interface UsageFrameOptions {
   /** What the chart counts in, for its values' words. */
   tab(): UsageTab;
   chooseRange(range: UsageRange): void;
-  chooseTab(tab: UsageTab): void;
+  chooseTab(tab: ViewTab): void;
   retry(): void;
   openPrices(): void;
   /** The empty state's button: Open agent runs, or Clear filters. */
@@ -45,13 +46,20 @@ export interface UsageFrameOptions {
   filters: HTMLElement;
   /** The breakdown, last of the figures. */
   breakdown: HTMLElement;
+  /** The Limits tab, shown in place of the figures. */
+  limits: HTMLElement;
 }
 
 export interface UsageFrame {
   readonly title: HTMLHeadingElement;
   readonly chart: StackedBars;
   /** Marks the chosen range and tab. */
-  mark(range: UsageRange, tab: UsageTab): void;
+  mark(range: UsageRange, tab: ViewTab): void;
+  /**
+   * Shows the Limits tab in place of the filters, the price line and the
+   * figures, or those again.
+   */
+  showLimits(on: boolean): void;
   /** Where the prices come from, or '' to hide it. */
   showPrices(text: string): void;
   /** Loading, a problem with Try again, or nothing; figures stay below. */
@@ -129,36 +137,8 @@ function typeItem(part: TokenPart): HTMLElement {
   );
 }
 
-export function createUsageFrame(options: UsageFrameOptions): UsageFrame {
-  const { root } = options;
-  const ranges = segmented('Range', USAGE_RANGES, RANGE_LABELS, (range) =>
-    options.chooseRange(range),
-  );
-  const tabs = segmented('Count in', USAGE_TABS, TAB_LABELS, (tab) =>
-    options.chooseTab(tab),
-  );
-  const head = createViewHead(ranges.group, tabs.group);
-  head.title.textContent = 'Usage';
-  const prices = button('', () => options.openPrices(), {
-    className: 'quiet small usage-prices',
-    title: 'Open Settings › Usage',
-  });
-  const toolbar = createViewToolbar(options.filters, prices);
-  toolbar.classList.add('usage-toolbar');
-
-  const statusText = el('span');
-  const retry = button('Try again', () => options.retry(), {
-    className: 'small',
-  });
-  const status = el('div', { className: 'usage-status' }, statusText, retry);
-  status.setAttribute('role', 'status');
-
-  const empty: EmptyState = createEmptyState({
-    text: '',
-    action: { label: 'Open agent runs', run: () => options.emptyAction() },
-    hidden: true,
-  });
-
+/** The figures: total, tools, chart, Totals, Tokens by type, breakdown. */
+function createFigures(options: Pick<UsageFrameOptions, 'tab' | 'breakdown'>) {
   const headline = el('p', { className: 'usage-headline' });
   const subline = el('p', { className: 'usage-subline' });
   const toolList = el('ul', { className: 'usage-tools' });
@@ -173,7 +153,7 @@ export function createUsageFrame(options: UsageFrameOptions): UsageFrame {
   const totals = el('dl', { className: 'usage-totals' });
   const typeBar = el('div', { className: 'usage-types-bar' });
   const typeList = el('ul', { className: 'chart-legend usage-types' });
-  const figures = el(
+  const element = el(
     'div',
     { className: 'usage-figures' },
     el(
@@ -198,23 +178,104 @@ export function createUsageFrame(options: UsageFrameOptions): UsageFrame {
     el('section', {}, heading('Tokens by type'), typeBar, typeList),
     options.breakdown,
   );
+  function draw(next: UsageFigures): void {
+    headline.textContent = next.headline;
+    subline.textContent = next.subline;
+    toolList.replaceChildren(...next.tools.map(toolItem));
+    costNote.textContent = next.costNote;
+    costNote.hidden = next.costNote === '';
+    chartTitle.textContent = next.chartTitle;
+    chart.relabel(next.chartTitle, next.columnHeading);
+    chart.draw(next.chart);
+    totals.replaceChildren(...next.totals.map(totalItem));
+    typeBar.replaceChildren(shareBar(next.types));
+    typeList.replaceChildren(...next.types.map(typeItem));
+  }
+  return { element, chart, draw };
+}
+
+/** What the toolbar says on the Limits tab, in place of the filters. */
+function limitsNote(): HTMLElement {
+  const note = el('p', {
+    className: 'usage-limits-note',
+    textContent:
+      'Claude Code reports its windows with each run and chat, Codex while it works and when this tab opens. Other tools don’t report theirs.',
+  });
+  note.hidden = true;
+  return note;
+}
+
+export function createUsageFrame(options: UsageFrameOptions): UsageFrame {
+  const { root } = options;
+  const ranges = segmented('Range', USAGE_RANGES, RANGE_LABELS, (range) =>
+    options.chooseRange(range),
+  );
+  const tabs = segmented('Show', VIEW_TABS, TAB_LABELS, (tab) =>
+    options.chooseTab(tab),
+  );
+  const head = createViewHead(ranges.group, tabs.group);
+  head.title.textContent = 'Usage';
+  const prices = button('', () => options.openPrices(), {
+    className: 'quiet small usage-prices',
+    title: 'Open Settings › Usage',
+  });
+  const note = limitsNote();
+  const toolbar = createViewToolbar(options.filters, prices, note);
+  toolbar.classList.add('usage-toolbar');
+
+  const statusText = el('span');
+  const retry = button('Try again', () => options.retry(), {
+    className: 'small',
+  });
+  const status = el('div', { className: 'usage-status' }, statusText, retry);
+  status.setAttribute('role', 'status');
+
+  const empty: EmptyState = createEmptyState({
+    text: '',
+    action: { label: 'Open agent runs', run: () => options.emptyAction() },
+    hidden: true,
+  });
+
+  const figures = createFigures(options);
   // Nothing to show until the first summary comes.
-  figures.hidden = true;
-  root.replaceChildren(head.element, toolbar, status, empty.element, figures);
+  figures.element.hidden = true;
+  root.replaceChildren(
+    head.element,
+    toolbar,
+    status,
+    empty.element,
+    figures.element,
+    options.limits,
+  );
+  let onLimits = false;
+  /** What the price line says, kept while the Limits tab hides it. */
+  let pricesText = '';
 
   return {
     title: head.title,
-    chart,
+    chart: figures.chart,
     mark(range, tab) {
       ranges.mark(range);
       tabs.mark(tab);
     },
     showPrices(text) {
+      pricesText = text;
       prices.textContent = text;
-      prices.hidden = text === '';
+      prices.hidden = text === '' || onLimits;
+    },
+    showLimits(on) {
+      onLimits = on;
+      options.filters.hidden = on;
+      note.hidden = !on;
+      prices.hidden = on || pricesText === '';
+      if (on) {
+        status.hidden = true;
+        empty.show(false);
+        figures.element.hidden = true;
+      }
     },
     showStatus(state) {
-      status.hidden = state === 'idle';
+      status.hidden = state === 'idle' || onLimits;
       retry.hidden = typeof state !== 'object';
       status.classList.toggle('error', typeof state === 'object');
       statusText.textContent =
@@ -228,20 +289,8 @@ export function createUsageFrame(options: UsageFrameOptions): UsageFrame {
         empty.say(shown.text);
         if (empty.button) empty.button.textContent = shown.action;
       }
-      figures.hidden = shown !== undefined;
+      figures.element.hidden = shown !== undefined;
     },
-    draw(next) {
-      headline.textContent = next.headline;
-      subline.textContent = next.subline;
-      toolList.replaceChildren(...next.tools.map(toolItem));
-      costNote.textContent = next.costNote;
-      costNote.hidden = next.costNote === '';
-      chartTitle.textContent = next.chartTitle;
-      chart.relabel(next.chartTitle, next.columnHeading);
-      chart.draw(next.chart);
-      totals.replaceChildren(...next.totals.map(totalItem));
-      typeBar.replaceChildren(shareBar(next.types));
-      typeList.replaceChildren(...next.types.map(typeItem));
-    },
+    draw: figures.draw,
   };
 }

@@ -17,6 +17,11 @@ import { serveReplyTools, type ReplyEndpoint } from './reply-endpoint.ts';
 import { openReplyTools, type ReplyTools } from './reply-tools.ts';
 import { MAX_REPLY_CHARS, type Reply, type ReplyUsage } from './reply.ts';
 import { modelName } from '../usage/counts.ts';
+import {
+  codexLimits,
+  MAX_REPORTS,
+  type LimitReport,
+} from '../usage/limit-reports.ts';
 import { codexUsage } from '../usage/reports.ts';
 import type { ToolCall } from './tools.ts';
 import type { Picture } from './attachments.ts';
@@ -107,6 +112,9 @@ class CodexTurn {
   #wrote = false;
   #error: string | undefined;
   #usage: ReplyUsage | undefined;
+  /** The plan's usage windows Codex reported while it answered. */
+  /** The latest report of each window, oldest first, at most `MAX_REPORTS`. */
+  readonly #limits = new Map<string, LimitReport>();
   /** The model the thread says it uses. */
   #model: string | null = null;
   /** Set once the turn ended: Codex exiting after that is no failure. */
@@ -228,6 +236,15 @@ class CodexTurn {
     };
   }
 
+  #keepLimits(reports: LimitReport[]): void {
+    for (const report of reports) {
+      this.#limits.delete(report.window);
+      this.#limits.set(report.window, report);
+    }
+    for (const window of [...this.#limits.keys()].slice(0, -MAX_REPORTS))
+      this.#limits.delete(window);
+  }
+
   #notified(method: string, params: unknown): void {
     const data = record(params);
     switch (method) {
@@ -253,6 +270,9 @@ class CodexTurn {
           this.#usage = { ...batch, sessionId: data['threadId'] };
         break;
       }
+      case 'account/rateLimits/updated':
+        this.#keepLimits(codexLimits(data));
+        break;
       case 'error':
         // Codex retries some errors itself (reconnecting); only the last counts.
         if (data['willRetry'] !== true) {
@@ -298,6 +318,7 @@ class CodexTurn {
       text,
       reads: this.#tools.reads(),
       usage: this.#usage,
+      limits: [...this.#limits.values()],
       error: aborted
         ? undefined
         : (this.#error ??

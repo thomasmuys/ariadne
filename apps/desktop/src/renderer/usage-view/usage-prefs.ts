@@ -3,7 +3,7 @@ import {
   UsageRange,
   type UsageFilter,
 } from '@ariadne/contracts';
-import { USAGE_TABS, type UsageTab } from './usage-figures.ts';
+import { VIEW_TABS, type UsageTab, type ViewTab } from './usage-figures.ts';
 import { parseFilter } from './usage-filters.ts';
 
 /** Where the Usage view keeps what was chosen last, across restarts. */
@@ -49,14 +49,14 @@ function remember(storage: Storage, key: string, value: string): void {
 export class UsagePrefs {
   readonly #storage: Storage;
   #range: UsageRange;
-  #tab: UsageTab;
+  #tab: ViewTab;
   #by: UsageBreakdownBy;
   #filter: UsageFilter;
 
   constructor(storage: Storage) {
     this.#storage = storage;
     this.#range = stored(storage, USAGE_RANGE_KEY, UsageRange.options, '30d');
-    this.#tab = stored(storage, USAGE_TAB_KEY, USAGE_TABS, 'cost');
+    this.#tab = stored(storage, USAGE_TAB_KEY, VIEW_TABS, 'cost');
     this.#by = stored(storage, USAGE_BY_KEY, UsageBreakdownBy.options, 'model');
     this.#filter = parseFilter(read(storage, USAGE_FILTER_KEY));
   }
@@ -70,13 +70,18 @@ export class UsagePrefs {
     remember(this.#storage, USAGE_RANGE_KEY, range);
   }
 
-  get tab(): UsageTab {
+  get tab(): ViewTab {
     return this.#tab;
   }
 
-  set tab(tab: UsageTab) {
+  set tab(tab: ViewTab) {
     this.#tab = tab;
     remember(this.#storage, USAGE_TAB_KEY, tab);
+  }
+
+  /** What the figures count in: the tab's, or cost behind the Limits tab. */
+  get countIn(): UsageTab {
+    return this.#tab === 'limits' ? 'cost' : this.#tab;
   }
 
   get by(): UsageBreakdownBy {

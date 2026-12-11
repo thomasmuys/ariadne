@@ -4,6 +4,7 @@ import {
   type RunPermissionMode,
 } from '@ariadne/contracts';
 import type { Env } from '../../ai/sign-in-folder.ts';
+import type { LimitReport } from '../../usage/limit-reports.ts';
 import type { UsageBatch, UsageReport } from '../../usage/reports.ts';
 import type { NewEvent, NewFile } from '../records/records.ts';
 
@@ -58,6 +59,11 @@ export interface HarnessSink {
    * tells only at the turn's end in `usage`: shown until that comes.
    */
   spending(reports: UsageReport[]): void;
+  /**
+   * The plan's usage windows the agent reported (Claude Code and Codex
+   * do), a reached one meaning it stopped the run.
+   */
+  limits?(reports: LimitReport[]): void;
   /**
    * An error the agent reported, in words for the user. The run fails with
    * it unless a later turn ends well.

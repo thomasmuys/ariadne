@@ -17,6 +17,7 @@ import {
   type UsageReport,
 } from '../usage/reports.ts';
 import type { UsageStore } from '../usage/store.ts';
+import type { LimitReport } from '../usage/limit-reports.ts';
 import {
   LOCAL_LABEL,
   LocalModels,
@@ -71,7 +72,7 @@ export interface ToolReply {
 
 /** Where the tokens of the answers the host asks for itself are kept. */
 export interface CompletionSpending {
-  store: Pick<UsageStore, 'record'>;
+  store: Pick<UsageStore, 'record' | 'limits'>;
   /**
    * Who an answer for the project (none: outside every project) spends
    * as: its identity, and the Claude Code connection it signs in with.
@@ -180,6 +181,7 @@ export class AiService {
           signal: completion.signal,
           onText: completion.onText,
           onUsage: spent,
+          onLimit: (limit) => this.#recordLimit(projectId, limit),
         });
       } catch (error) {
         if (error instanceof ClaudeCompletionError)
@@ -188,6 +190,20 @@ export class AiService {
       }
     }
     return this.#completeLocally(choice.model, completion, spent);
+  }
+
+  /** Keeps a usage window Claude Code reported with an answer. */
+  #recordLimit(projectId: string | null, limit: LimitReport): void {
+    if (!this.#usage) return;
+    try {
+      const { connection } = this.#usage.spender(projectId);
+      this.#usage.store.limits.report(
+        { tool: 'claude', account: connection ?? 'claude' },
+        [limit],
+      );
+    } catch (error) {
+      console.error("[host] could not record an answer's limits", error);
+    }
   }
 
   /** Keeps what an answer spent, on no run or conversation. */
