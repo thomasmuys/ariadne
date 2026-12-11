@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8"><title>Needs you mockups (epic #898)</title><style>
-/* Mockups for epic #898. Made-up data. Query: ?sel=question|plan|permission  &dark=1  &snooze=1  &narrow=1  &page=overview */
+/* Mockups for epic #898. Made-up data. Query: ?sel=question|plan|permission  &dark=1  &snooze=1  &narrow=1  &page=overview  &layout=stream|focus|panel */
 :root{--font:'Inter',system-ui,sans-serif;--writing:Georgia,serif;--canvas:#f4f4f3;--surface:#fff;--raised:#fff;--text:#1c1d1f;--text-2:#5f6368;--text-3:#8d9196;--border:#e6e6e4;--hair:#eeeeec;--selected:#ebebea;--hover:#f1f1f0;--track:rgb(0 0 0/5%);--accent:#2b2f33;--on-accent:#fff;--danger:#c0392b;--warn:#b26b00;
 --p1:#d9734f;--p2:#4f7cf0;--p3:#9b7bf0;--p4:#c06bb8;
 --panel-shadow:0 0 0 1px rgb(0 0 0/5%),0 1px 2px rgb(0 0 0/4%),0 4px 16px rgb(0 0 0/4%);--menu-shadow:0 0 0 1px rgb(0 0 0/7%),0 8px 28px rgb(0 0 0/14%)}
@@ -11,7 +11,7 @@ svg.i{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.75;str
 .search{margin:0 auto;width:320px;height:24px;border-radius:7px;background:var(--track);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--text-3);font-size:12px}
 .search kbd{margin-left:auto;font:11px var(--font);color:var(--text-3)}
 .win{display:flex;gap:18px;color:var(--text-3)}
-.shell{display:flex;height:calc(100vh - 36px)}
+.shell{display:flex;height:calc(100vh - 36px);position:relative}
 .rail{width:44px;display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:8px;color:var(--text-2)}
 .rb{position:relative;width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center}
 .rb.on{background:var(--selected);color:var(--text)}
@@ -105,6 +105,47 @@ h1{font:600 20px/1.25 'Inter Display',var(--font);letter-spacing:-.012em;margin:
 /* narrow */
 .narrow .side{display:none}.narrow .list{display:none}.narrow .detail{padding:16px 18px}
 .back{display:inline-flex;align-items:center;gap:4px;color:var(--text-2);font-size:12px;margin-bottom:8px}
+
+/* layout B: stream */
+.stream{flex:1;overflow:hidden;padding:4px 0 24px}
+.scol{width:760px;max-width:calc(100% - 40px);margin:0 auto}
+.sgrp{display:flex;align-items:center;gap:6px;margin:18px 0 8px;font-size:12px;font-weight:600;color:var(--text-2)}.sgrp small{color:var(--text-3);font-weight:500}
+.sc{border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:10px;background:var(--surface)}
+.sc.unread{border-color:var(--text-3)}
+.sch{display:flex;min-width:0;align-items:center;gap:8px;font-size:12px;color:var(--text-2)}
+.sch b{color:var(--text);font-weight:600;font-size:13px}
+.sch .mt{width:18px;height:18px;font-size:9px;margin:0}
+.sct{font-weight:600;font-size:14px;margin:8px 0 8px}
+.ro{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--border);border-radius:7px;margin-bottom:6px}
+.ro kbd{width:18px;height:18px;border-radius:4px;background:var(--track);font:600 10px var(--font);display:flex;align-items:center;justify-content:center;color:var(--text-2);flex:none}
+.ro span{color:var(--text-2);font-size:12px}.ro .tag{margin-left:auto}
+.ro.rec{border-color:var(--text-2)}
+.line{display:flex;align-items:center;gap:10px;padding:8px 2px;border-bottom:1px solid var(--hair);color:var(--text-2)}
+.line .mt{width:18px;height:18px;font-size:9px;margin:0}.line b{color:var(--text);font-weight:500}
+.sm{height:24px;font-size:12px;padding:0 10px}
+/* layout C: focus */
+.focus{flex:1;display:flex;flex-direction:column;align-items:center;overflow:hidden;padding:10px 0}
+.fcol{width:720px;max-width:calc(100% - 40px)}
+.fnav{display:flex;align-items:center;gap:10px;color:var(--text-2);font-size:12px;margin:6px 0 2px}
+.dots{display:flex;gap:5px;margin-left:8px}.dots i{width:22px;height:4px;border-radius:2px;background:var(--track)}.dots i.d{background:var(--text-3)}.dots i.c{background:var(--accent)}
+.ftitle{font:600 24px/1.25 'Inter Display',var(--font);letter-spacing:-.015em;margin:14px 0 6px}
+.next{margin-top:22px;border-top:1px solid var(--hair);padding-top:12px}
+.next h3{font-size:12px;color:var(--text-3);font-weight:600;margin:0 0 6px}
+.keys{position:absolute;bottom:14px;left:0;right:0;display:flex;justify-content:center;gap:16px;color:var(--text-3);font-size:12px}
+.keys kbd{font:600 11px var(--font);background:var(--track);border-radius:4px;padding:1px 6px;color:var(--text-2);margin-right:4px}
+/* layout D: panel over any view */
+.drawer{position:absolute;left:48px;top:0;bottom:8px;width:480px;white-space:nowrap;background:var(--raised);border-radius:12px;box-shadow:var(--menu-shadow);z-index:4;display:flex;flex-direction:column;overflow:hidden}
+.dh{display:flex;align-items:center;gap:8px;padding:14px 16px 10px}
+.dh h2{font:600 15px var(--font);margin:0 6px 0 0}
+.dl{flex:1;overflow:hidden}
+.di{padding:9px 16px;border-top:1px solid var(--hair);display:grid;grid-template-columns:20px 1fr auto;gap:2px 10px}
+.di .mt{width:18px;height:18px;font-size:9px;margin:1px 0 0}
+.di .t{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.di.unread .t{font-weight:600}
+.di .age{color:var(--text-3);font-size:12px}.di .m{grid-column:2/4;color:var(--text-2);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.di.open{background:var(--selected)}
+.di .x{grid-column:2/4;margin-top:8px}
+.dimmed{opacity:.55}
+.pg{padding:44px 0}.pg .pcol{width:620px}
 </style></head><body>
 <div class="titlebar"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg><svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg><svg class="i" viewBox="0 0 24 24" style="opacity:.4"><path d="m9 18 6-6-6-6"/></svg>
 <div class="search"><svg class="i" viewBox="0 0 24 24" style="width:13px"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Search or run a command<kbd>Ctrl K</kbd></div>
@@ -208,5 +249,56 @@ function overview(){const c=(p,t)=>`<span class="chip">${mt(p,'mt')}${t}</span>`
  <h2>Went wrong</h2><ul><li>${c('H','Nightly: check the thermostat logs')} <small>failed at 03:12 · folder not found</small></li></ul>
  <h2>Coming up</h2><ul><li><small>3 schedules run today · next: Nightly dependency check at 22:00</small></li></ul>
  </div></div></div></main>`}
-document.getElementById('shell').innerHTML=OV?overview():view();
+
+const LAYOUT=P.get('layout');
+function head(extra=''){return `<div class="head"><h1>Needs you</h1><div class="seg"><span class="on">Waiting <small>7</small></span><span>Snoozed <small>2</small></span><span>Done</span></div><span class="sp"></span>${extra}<span class="q">Mark all read</span></div>`}
+function stream(){const narrow=P.get('narrow');
+ const card=(p,run,kind,block,age,body,unread)=>`<div class="sc ${unread?'unread':''}"><div class="sch">${mt(p)}${narrow?'':`<span>${proj[p][2]}</span><span>›</span>`}<b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${run}</b><span class="k ${block?'block':''}" style="margin-left:4px">${kind}</span><span class="sp"></span><span style="white-space:nowrap">${age}</span><span class="btn qb sm">Snooze</span>${narrow?'':'<span class="btn qb sm">Open run</span>'}</div>${body}</div>`;
+ const q=`<div class="sct">Which storage should the sync queue use?</div>
+ <div class="ro rec"><kbd>1</kbd><b>The workspace database (SQLite)</b>${narrow?'':'<span>already backed up and migrated</span>'}<span class="tag k block">Recommended</span></div>
+ <div class="ro"><kbd>2</kbd><b>A file per item</b>${narrow?'':'<span>not in backups, slow with many</span>'}</div>
+ <div class="ro"><kbd>3</kbd><b>Keep it in memory</b>${narrow?'':'<span>lost on quit</span>'}</div>
+ <div class="acts" style="margin-top:8px"><div class="reply" style="flex:1;height:28px">Or write your own answer…</div><span class="btn p">Send</span></div>`;
+ const perm=`<div class="code" style="margin-top:10px">adb logcat -c &amp;&amp; adb shell am start -n com.lantern/.Main &amp;&amp; sleep 20 &amp;&amp; adb logcat -d | grep -i flicker</div><div class="acts" style="margin-top:0"><span class="btn p">Allow once</span><span class="btn">Allow adb for this run</span><span class="btn">Deny</span><span class="sp"></span><span style="color:var(--text-3);font-size:12px">outside the sandbox</span></div>`;
+ const plan=`<div class="sct">Save project files to the cloud</div><div style="color:var(--text-2)">Your shared files folder follows you to the laptop. 8 parts, about 2 days of runs.</div><div class="acts"><span class="btn p">Approve</span><span class="btn">Ask for changes</span><span class="btn">Park it</span><span class="sp"></span><span class="btn qb sm">Read the plan</span></div>`;
+ const rev=`<div class="sct">Add a pause menu</div><div style="color:var(--text-2)">12 files changed, +340 −28 · tests pass · branch <b style="color:var(--text);font-weight:500">pause-menu</b></div><div class="acts"><span class="btn p">Open review</span><span class="btn">Keep branch</span><span class="btn">Open pull request</span><span class="btn qb">Discard</span></div>`;
+ return `${rail}${narrow?'':side}<main>${head(narrow?'':`<span class="pill">Project <b>All</b> ▾</span><span class="pill">Kind <b>All</b> ▾</span>`)}<div class="stream"><div class="scol">
+ <div class="sgrp">Questions and permissions <small>3</small></div>
+ ${card('A','Pick a storage layer for offline sync','Question',1,'2 h',q,1)}
+ ${card('L','Fix the lantern flicker on Android','Permission',1,'24 min',perm,1)}
+ <div class="sgrp">Plans and reviews <small>3</small></div>
+ ${card('A','Lead','Plan',0,'1 h',plan,0)}
+ ${card('L','Agent run','Review ready',0,'3 h',rev,0)}
+ <div class="sgrp">Your turn <small>2</small></div>
+ <div class="line">${mt('W')}<b>Tidy the image folder</b><span>Done. Moved 41 images.</span><span class="sp"></span><span>20 min</span></div>
+ </div></div></main>`}
+function focusV(){const dark=P.get('dark');
+ return `${rail}${side}<main>${head('<span class="seg"><span>List</span><span class="on">One at a time</span></span>')}<div class="focus"><div class="fcol">
+ <div class="fnav"><span class="btn qb sm">${I('left','style="width:13px"')}Previous</span><span><b style="color:var(--text)">2 of 7</b> · Questions and permissions</span><span class="dots"><i class="d"></i><i class="c"></i><i></i><i></i><i></i><i></i><i></i></span><span class="sp"></span><span class="btn qb sm">Skip <kbd style="font:11px var(--font);opacity:.6">J</kbd></span></div>
+ <div class="crumb" style="margin-top:16px">${mt('L')}Lantern Keeper<span>›</span>Fix the lantern flicker on Android<span class="sp"></span><span>Codex · waiting 24 min</span></div>
+ <div class="ftitle">Codex asks to run a command</div>
+ <div class="code" style="font-size:13px;padding:14px 16px">adb logcat -c &amp;&amp; adb shell am start -n com.lantern/.Main &amp;&amp; sleep 20 &amp;&amp; adb logcat -d | grep -i flicker</div>
+ <div class="why">In <b>~/Code/lantern-keeper</b>, outside the sandbox (it needs the phone on USB). Codex says: “I need the device log while the scene loads, to see the frame drops.”</div>
+ <div class="acts"><span class="btn p">Allow once <kbd>A</kbd></span><span class="btn">Allow adb for this run</span><span class="btn">Deny <kbd>D</kbd></span><span class="sp"></span><span class="btn">Snooze <kbd>H</kbd> ▾</span></div>
+ <div class="reply" style="margin-top:12px">Deny with a note to Codex…</div>
+ <div class="ctx"><h3>Last from Codex</h3><div class="msg">The flicker starts when the lantern shader recompiles on the first night scene. I want the log to confirm before I change the warm-up order.</div></div>
+ <div class="next"><h3>Up next</h3>
+ <div class="line">${mt('W')}<b>Keep the old prices visible for a month?</b><span>Question</span><span class="sp"></span><span>5 min</span></div>
+ <div class="line">${mt('A')}<b>Plan: Save project files to the cloud</b><span>Plan</span><span class="sp"></span><span>1 h</span></div></div>
+ </div><div class="keys"><span><kbd>A</kbd>allow</span><span><kbd>D</kbd>deny</span><span><kbd>J</kbd>next</span><span><kbd>K</kbd>previous</span><span><kbd>H</kbd>snooze</span><span><kbd>O</kbd>open run</span></div></div></main>`}
+function panelV(){
+ const di=(p,t,k,block,m,age,unread,open,extra='')=>`<div class="di ${unread?'unread':''} ${open?'open':''}">${mt(p)}<span class="t">${t}</span><span class="age">${age}</span><span class="m"><span class="k ${block?'block':''}">${k}</span>${m}</span>${extra}</div>`;
+ const ans=`<div class="x"><div class="ro rec" style="background:var(--surface)"><kbd>1</kbd><b>The workspace database</b><span class="tag k block">Recommended</span></div><div class="ro" style="background:var(--surface)"><kbd>2</kbd><b>A file per item</b></div><div class="ro" style="background:var(--surface)"><kbd>3</kbd><b>Keep it in memory</b></div><div class="acts" style="margin-top:6px"><span class="btn p sm">Send</span><span class="btn sm">Snooze ▾</span><span class="sp"></span><span class="btn qb sm">Open run</span></div></div>`;
+ return `<div class="rail" style="position:relative">${rail.replace('<div class="rail">','').replace(/<\/div>$/,'')}</div>${side.replace('<div class="side">','<div class="side dimmed">')}<main><div class="pg dimmed"><div class="pcol" style="width:620px;margin:0 auto"><div class="pmeta">Lantern Keeper › Design</div><h1 class="ptitle">Night levels</h1><div class="pbody"><p>The lantern is the only light. Each night the player chooses which part of the village to keep lit, and the rest goes quiet…</p><h2>Light budget</h2><p>Oil lasts six minutes at full flame. Turning it down stretches the night but lets the fog closer, so…</p></div></div></div></main>
+ <div class="drawer"><div class="dh"><h2>Needs you</h2><div class="seg"><span class="on">Waiting <small>7</small></span><span>Snoozed</span><span>Done</span></div><span class="sp"></span><span class="q" style="padding:0 4px">Open full view</span><span class="q" style="padding:0 4px">✕</span></div>
+ <div class="dl">
+ ${di('A','Pick a storage layer for offline sync','Question',1,'Which storage should the sync queue use?','2 h',1,1,ans)}
+ ${di('L','Fix the lantern flicker on Android','Permission',1,'Run adb logcat -c && adb shell …','24 min',1,0)}
+ ${di('W','Update the pricing page copy','Question',1,'Keep the old prices visible for a month?','5 min',1,0)}
+ ${di('A','Plan: Save project files to the cloud','Plan',0,'8 parts · from the Ariadne lead','1 h',0,0)}
+ ${di('L','Add a pause menu','Review ready',0,'12 files changed · tests pass','3 h',0,0)}
+ ${di('A','Claude sign-in for “Work” expires in 2 days','Sign-in',0,'3 schedules use this account','1 d',0,0)}
+ </div></div>`}
+
+document.getElementById('shell').innerHTML=OV?overview():LAYOUT==='stream'?stream():LAYOUT==='focus'?focusV():LAYOUT==='panel'?panelV():view();
 </script></body></html>
