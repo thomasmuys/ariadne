@@ -4,6 +4,7 @@
  */
 import { createDatePicker } from '../date-picker/date-picker.ts';
 import { button, el } from '../dom.ts';
+import { showFieldProblem } from '../field-problem/field-problem.ts';
 import { icon, iconButton } from '../icons.ts';
 import { createPicker } from '../picker/picker.ts';
 import { createTimeField } from '../time-field/time-field.ts';
@@ -76,8 +77,9 @@ function textField(
 }
 
 function fieldRows(): HTMLElement[] {
-  const invalid = textField('Invalid', { value: 'not a date' });
-  invalid.querySelector('input')?.setAttribute('aria-invalid', 'true');
+  const invalid = textField('Invalid', { value: 'not a time' });
+  const wrong = invalid.querySelector('input');
+  if (wrong) showFieldProblem(wrong, 'Type a time, such as 9:30 or 14:00.');
   const area = el('textarea', {
     className: 'field',
     rows: 3,

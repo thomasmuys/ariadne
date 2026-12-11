@@ -145,13 +145,16 @@ export function createDatePanel(options: DatePanelOptions): DatePanel {
     typed = readTyped(input.value, today);
     const wrong =
       typed.kind === 'unknown' || (typed.kind === 'none' && !clearable);
-    input.setAttribute('aria-invalid', String(wrong));
+    // Marked invalid on Enter only, not under each letter typed.
+    if (!wrong) input.removeAttribute('aria-invalid');
     preview.dataset.state = wrong ? 'error' : typed.kind;
     preview.textContent = previewText(typed, input.value, clearable);
     if (typed.kind === 'day') month.setCursor(typed.day, false);
   }
 
   function enterWords(): void {
+    if (preview.dataset.state === 'error')
+      input.setAttribute('aria-invalid', 'true');
     if (typed.kind === 'day') options.pick(typed.day);
     else if (typed.kind === 'none' && clearable) options.pick('');
     else if (typed.kind === 'empty') options.cancel();

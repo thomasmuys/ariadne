@@ -68,6 +68,7 @@ function setUp(
   const box = createReplyBox(message(overrides, fields), {
     actions: calls,
     say: (words) => (status.textContent = words),
+    statusId: 'reply-status',
     closed,
   });
   document.body.replaceChildren(box.element, status);
@@ -219,6 +220,7 @@ describe('reply box', () => {
     expect(app.status()).toBe('This is not a mail address: bo@.');
     expect(document.activeElement).toBe(cc);
     expect(cc?.getAttribute('aria-invalid')).toBe('true');
+    expect(cc?.getAttribute('aria-describedby')).toBe('reply-status');
   });
 
   it('wants words in a reply, and someone to send to', () => {

@@ -235,6 +235,22 @@ select.field.small {
   font-size: var(--text-sm);
 }
 
+/* An invalid field (docs/design.md, Field): a `--danger` border and focus
+   ring, beside words in `--danger` saying what is wrong (`showFieldProblem`
+   in field-problem/, or the view's own message line), so colour never stands
+   alone. Marked with `aria-invalid`, set together with the words. The one
+   rule for every field (styles/fields.test.ts refuses others); it beats a
+   view's quiet field, whose border waits for hover. */
+:is(input, select, textarea)[aria-invalid='true'] {
+  border-color: var(--danger) !important;
+  outline-color: var(--danger) !important;
+}
+
+.field-problem {
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
 /* Picker (docs/design.md, Components): a button that shows the value and
    opens the app's menu of choices (picker/picker.ts). With `field` it has
    the field's box, with `field small` the dense one; without, a view styles

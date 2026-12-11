@@ -17,7 +17,11 @@ import {
   type ReplyActions,
   type ReplyBox,
 } from './reply-box.ts';
+import { sayInStatus } from './recipient-fields.ts';
 import { subjectLine } from './sender.ts';
+
+/** Numbers each conversation's status line, so its id is its own. */
+let statusLines = 0;
 
 export interface ReaderActions
   extends ReplyActions, MoveActions, Omit<CardActions, 'answer'> {
@@ -169,7 +173,8 @@ function startAnswer(
       shown.loaded.get(message.id) ?? message,
       {
         actions,
-        say: (words) => (shown.status.textContent = words),
+        say: (words) => sayInStatus(shown.status, words),
+        statusId: shown.status.id,
         closed: (sent) => closeBox(shown, box, sent),
       },
     );
@@ -291,7 +296,10 @@ function drawConversation(
 ): Shown {
   const newer = el('p', { className: 'mail-note', hidden: true });
   newer.setAttribute('role', 'status');
-  const status = el('p', { className: 'mail-reply-status' });
+  const status = el('p', {
+    id: `mail-reply-status-${++statusLines}`,
+    className: 'mail-reply-status',
+  });
   status.setAttribute('role', 'status');
   const shown: Shown = {
     id: conversation.id,

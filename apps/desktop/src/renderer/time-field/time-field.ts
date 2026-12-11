@@ -1,3 +1,4 @@
+import { showFieldProblem } from '../field-problem/field-problem.ts';
 import { readClock } from './parts/read-clock.ts';
 
 const TAG = 'ariadne-time-field';
@@ -38,6 +39,8 @@ export interface TimeFieldOptions {
  * quarter of an hour, with Shift by an hour. To the code around it it reads
  * like a time input: `value` is `HH:MM`, or `''` while it holds no time,
  * and words that are no time make it invalid, so a form won't submit them.
+ * Once left, or asked to report, an invalid field says why after itself
+ * (`showFieldProblem`) until it is fixed.
  */
 export class TimeField extends HTMLInputElement {
   /** A time field with `options` set; see the class. */
@@ -52,8 +55,18 @@ export class TimeField extends HTMLInputElement {
     if (options.label) field.setAttribute('aria-label', options.label);
     field.value = options.value ?? '';
     field.addEventListener('input', () => field.check());
-    field.addEventListener('change', () => field.#tidy());
+    field.addEventListener('change', () => {
+      field.#tidy();
+      field.#say();
+    });
     field.addEventListener('keydown', (event) => field.#key(event));
+    // A form's own check on submit says why after the field too, not in
+    // the browser's bubble.
+    field.addEventListener('invalid', (event) => {
+      event.preventDefault();
+      field.#say();
+    });
+    field.check();
     return field;
   }
 
@@ -70,12 +83,29 @@ export class TimeField extends HTMLInputElement {
   }
 
   /**
-   * Words that are no time make the field invalid, saying what it takes;
-   * otherwise any message set from outside is cleared.
+   * Words that are no time, or none in a required field, make the field
+   * invalid, saying what it takes;
+   * otherwise any message set from outside is cleared. Words already shown
+   * follow along, and go once the field is fixed.
    */
   check(): void {
     const text = super.value.trim();
-    this.setCustomValidity(text && !readClock(text) ? PROBLEM : '');
+    const wrong = text ? !readClock(text) : this.required;
+    this.setCustomValidity(wrong ? PROBLEM : '');
+    if (this.getAttribute('aria-invalid') === 'true') this.#say();
+  }
+
+  /** Says what is wrong after the field, in place of the browser's bubble. */
+  override reportValidity(): boolean {
+    const valid = this.checkValidity();
+    this.#say();
+    if (!valid) this.focus();
+    return valid;
+  }
+
+  /** Shows what is wrong after the field, or takes it away once valid. */
+  #say(): void {
+    showFieldProblem(this, this.validity.valid ? '' : this.validationMessage);
   }
 
   /** Left with a time typed: write it back as the locale shows times. */

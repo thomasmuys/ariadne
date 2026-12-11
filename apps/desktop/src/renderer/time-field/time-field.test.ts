@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readClock } from './parts/read-clock.ts';
 import { clockText, createTimeField } from './time-field.ts';
 
@@ -75,6 +75,55 @@ describe('the time field', () => {
     type(field, '930');
     expect(field.validity.valid).toBe(true);
     expect(field.value).toBe('09:30');
+  });
+
+  it('says why after itself once left, and stops once fixed', () => {
+    const field = createTimeField();
+    const box = document.createElement('div');
+    box.append(field);
+    type(field, 'later');
+    expect(field.hasAttribute('aria-invalid')).toBe(false);
+    field.dispatchEvent(new Event('change'));
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(box.querySelector('.field-problem')?.textContent).toBe(
+      'Type a time, such as 9:30 or 14:00.',
+    );
+    type(field, '9:3');
+    expect(box.querySelector('.field-problem')?.textContent).toBe(
+      'Type a time, such as 9:30 or 14:00.',
+    );
+    type(field, '9:30');
+    expect(field.hasAttribute('aria-invalid')).toBe(false);
+    expect(box.querySelector('.field-problem')).toBeNull();
+  });
+
+  it('reports a message set from outside after itself, not in a bubble', () => {
+    const field = createTimeField({ value: '09:00' });
+    const box = document.createElement('div');
+    box.append(field);
+    field.setCustomValidity('Pick a time from now on.');
+    expect(field.reportValidity()).toBe(false);
+    expect(box.querySelector('.field-problem')?.textContent).toBe(
+      'Pick a time from now on.',
+    );
+    field.check();
+    expect(field.reportValidity()).toBe(true);
+    expect(box.querySelector('.field-problem')).toBeNull();
+  });
+
+  it('says why after itself when a form checks it, not in a bubble', () => {
+    const field = createTimeField({ required: true });
+    const form = document.createElement('form');
+    form.append(field);
+    const bubble = vi.fn();
+    field.addEventListener('invalid', (event) =>
+      bubble(event.defaultPrevented),
+    );
+    expect(field.checkValidity()).toBe(false);
+    expect(bubble).toHaveBeenCalledWith(true);
+    expect(form.querySelector('.field-problem')?.textContent).toBe(
+      'Type a time, such as 9:30 or 14:00.',
+    );
   });
 
   it('writes a typed time back as the locale shows it once left', () => {
