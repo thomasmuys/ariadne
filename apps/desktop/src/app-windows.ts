@@ -39,6 +39,8 @@ export class AppWindows {
   readonly #windows = new Set<BrowserWindow>();
   /** Windows that have saved their pending edits, or whose user chose to discard them. */
   readonly #closable = new WeakSet<BrowserWindow>();
+  /** Windows saving before they hide; showing one again calls the hide off. */
+  readonly #hiding = new WeakSet<BrowserWindow>();
   #firstCreated = false;
   readonly #first: FirstWindowState = { loaded: false, failed: undefined };
   #onFirstChange: () => void = () => undefined;
@@ -172,6 +174,7 @@ export class AppWindows {
   focus(): boolean {
     const [window] = this.#windows;
     if (!window) return false;
+    this.#hiding.delete(window);
     if (window.isMinimized()) window.restore();
     if (!window.isVisible()) window.show();
     window.focus();
@@ -186,6 +189,7 @@ export class AppWindows {
     const hidden = [...this.#windows].filter(
       (window) => !window.isDestroyed() && !window.isVisible(),
     );
+    for (const window of this.#windows) this.#hiding.delete(window);
     for (const window of hidden.reverse()) {
       window.show();
       window.focus();
@@ -195,21 +199,30 @@ export class AppWindows {
 
   /** Saves a window's edits, then hides it in the tray (it stays open). */
   async hide(window: BrowserWindow): Promise<void> {
+    this.#hiding.add(window);
     // Hidden either way: the page keeps edits that did not save, and closing
     // it for real later saves again first.
     await this.#flush(window);
+    // Shown again meanwhile (the tray, a second launch), or quitting.
+    if (!this.#hiding.has(window)) return;
+    this.#hiding.delete(window);
     if (window.isDestroyed() || this.#closable.has(window)) return;
     window.hide();
   }
 
   /**
    * Saves a window's edits and closes it; resolves to false, leaving it
-   * open, when they could not be saved.
+   * open, when they could not be saved, or with `onlyHidden` when it
+   * showed again meanwhile.
    */
-  async closeSaved(window: BrowserWindow): Promise<boolean> {
+  async closeSaved(
+    window: BrowserWindow,
+    { onlyHidden = false } = {},
+  ): Promise<boolean> {
     if (window.isDestroyed()) return true;
     if (!(await this.#flush(window))) return false;
     if (window.isDestroyed()) return true;
+    if (onlyHidden && window.isVisible()) return false;
     this.#closable.add(window);
     window.close();
     return true;

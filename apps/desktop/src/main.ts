@@ -105,7 +105,8 @@ function run(): void {
   // A second launch focuses this instance instead, opening the links it
   // carries (Ariadne as the default browser) in new tabs.
   const openLaunchLinks = handleLaunchLinks({
-    focus: () => windows.focus(),
+    // Every window waiting in the tray comes back, as from its icon.
+    focus: () => windows.showHidden() || windows.focus(),
     create: () => windows.create(),
     open: (links) => browserTabs.openOutsideLinks(links),
   });
@@ -136,11 +137,13 @@ function run(): void {
   app.on('before-quit', (event) => {
     if (quitting) return;
     quitting = true;
+    background.setQuitting(true);
     event.preventDefault();
     // Save every window's edits while the host connection is still open.
     void windows.saveAll().then(async (quit) => {
       if (!quit) {
         quitting = false;
+        background.setQuitting(false);
         return;
       }
       updates.pauseTrial();

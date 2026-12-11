@@ -1,10 +1,9 @@
 import { isRunLive } from '@ariadne/contracts';
 import {
   app,
-  BaseWindow,
+  dialog,
   ipcMain,
   Notification,
-  webContents,
   type BrowserWindow,
 } from 'electron';
 import { join } from 'node:path';
@@ -25,10 +24,19 @@ import {
 } from './channels.ts';
 import { HiddenWindows } from './hidden-windows.ts';
 import { createQuit } from './quit.ts';
-import { backgroundSupported, closeGoesToTray } from './rules.ts';
+import { createSessionWatch } from './session-watch.ts';
+import { playsSound } from './window-sound.ts';
+import {
+  backgroundSupported,
+  closeGoesToTray,
+  type QuitQuestion,
+} from './rules.ts';
 import { BackgroundStore } from './store.ts';
 import { createTray } from './tray.ts';
 import { withTimeout } from '../with-timeout.ts';
+
+/** How long Quit and Right now wait for the host to answer. */
+const HOST_WAIT_MS = 2000;
 
 export interface BackgroundOptions {
   windows: AppWindows;
@@ -47,6 +55,8 @@ export interface Background {
   hiddenOnClose(window: BrowserWindow): void;
   /** The last main window closed: quit, or stay in the tray. */
   allClosed(last: BrowserWindow): void;
+  /** The app started quitting (true), or the quit was called off (false). */
+  setQuitting(quitting: boolean): void;
   /** Quits for real, asking first while agent runs work. */
   quit(): void;
   /** Shows the tray icon; call once the app is ready. */
@@ -76,16 +86,22 @@ export function setUpBackground(options: BackgroundOptions): Background {
   let tray: ReturnType<typeof createTray> | undefined;
   /** Windows the ten-minute rule closed: their close never quits. */
   const closedFromTray = new WeakSet<BrowserWindow>();
+  /** Set while the app quits: a window closing then must not keep it running. */
+  let quitting = false;
   const hidden = new HiddenWindows<BrowserWindow>({
     isAudible: (window) => playsSound(window),
-    close: (window) => {
+    close: async (window) => {
       closedFromTray.add(window);
-      return windows.closeSaved(window);
+      // Shown again while it saved: it stays open.
+      const closed = await windows.closeSaved(window, { onlyHidden: true });
+      if (!closed) closedFromTray.delete(window);
+      return closed;
     },
   });
   const askToQuit = createQuit({
-    windows,
-    client,
+    workingRuns: () => workingRuns(client),
+    ask: (question) => askFirst(windows, question),
+    quit: () => app.quit(),
     // Staying is staying in the tray only when no window shows.
     inTray: () => keepRunning() && windows.visible().length === 0,
   });
@@ -111,7 +127,10 @@ export function setUpBackground(options: BackgroundOptions): Background {
     window.on('hide', () => {
       if (supported) hidden.hidden(window);
     });
-    window.on('show', () => hidden.shown(window));
+    window.on('show', () => {
+      hidden.shown(window);
+      closedFromTray.delete(window);
+    });
     window.on('closed', () => hidden.shown(window));
     window.on('session-end', quitNow);
   });
@@ -121,32 +140,29 @@ export function setUpBackground(options: BackgroundOptions): Background {
     closeToTray: settings.closeToTray,
     platform: process.platform,
   });
-  windows.handle(GET_BACKGROUND_CHANNEL, () => state());
-  windows.handle(SET_CLOSE_TO_TRAY_CHANNEL, (_event, value) => {
-    if (typeof value !== 'boolean') throw new Error('Not a setting');
-    // In force at once, and from the next start once saved. Switched to
-    // Quit while hidden, it takes effect at the next close.
-    settings = { ...settings, closeToTray: value };
-    try {
-      settings = store.set({ closeToTray: value });
-    } catch (error) {
-      console.warn('[background] could not save the setting', error);
-    }
-    windows.send(BACKGROUND_CHANNEL, state());
-  });
-  windows.handle(BACKGROUND_NOW_CHANNEL, () => now(client, startedAt));
-  ipcMain.on(QUIT_APP_CHANNEL, (event) => {
-    if (windows.isOwnFrame(event.senderFrame)) quit();
-  });
-  ipcMain.on(CLOSE_TO_TRAY_CHANNEL, (event) => {
-    if (!windows.isOwnFrame(event.senderFrame) || !supported) return;
-    for (const window of windows.visible()) void windows.hide(window);
+  handleBackgroundIpc({
+    windows,
+    client,
+    state,
+    startedAt,
+    quit,
+    supported,
+    setCloseToTray: (value) => {
+      // In force at once, and from the next start once saved. Switched to
+      // Quit while hidden, it takes effect at the next close.
+      settings = { ...settings, closeToTray: value };
+      try {
+        settings = store.set({ closeToTray: value });
+      } catch (error) {
+        console.warn('[background] could not save the setting', error);
+      }
+    },
   });
 
   return {
     hidesOnClose: (window) =>
       closeGoesToTray({
-        keepRunning: keepRunning(),
+        keepRunning: keepRunning() && !quitting,
         otherVisibleWindows: windows.visible().filter((w) => w !== window)
           .length,
       }),
@@ -160,6 +176,8 @@ export function setUpBackground(options: BackgroundOptions): Background {
       }
     },
     allClosed(last) {
+      // Quitting already: Electron is closing every window.
+      if (quitting) return;
       if (keepRunning() || closedFromTray.has(last)) {
         sessionWatch.start();
         return;
@@ -167,6 +185,11 @@ export function setUpBackground(options: BackgroundOptions): Background {
       // The hidden capture window must not keep the app running on its own.
       capture.destroy();
       if (process.platform !== 'darwin') app.quit();
+    },
+    setQuitting(value) {
+      quitting = value;
+      // A window of its own would keep the window list from emptying.
+      if (value) sessionWatch.stop();
     },
     quit,
     start() {
@@ -184,6 +207,9 @@ export function setUpBackground(options: BackgroundOptions): Background {
   };
 }
 
+/** The first-close notification, held so its click still works. */
+const kept = new Set<Notification>();
+
 /** The one notification on the first close to the tray; a click opens the setting. */
 function tellAboutTray(openSettings: () => void): void {
   if (!Notification.isSupported()) return;
@@ -191,57 +217,14 @@ function tellAboutTray(openSettings: () => void): void {
     title: 'Ariadne is still running',
     body: 'Reminders, scheduled runs and mail keep going while the window is closed. Find Ariadne in the notification area, or click here to change this in Settings.',
   });
-  notice.on('click', openSettings);
+  // Kept until clicked: Windows drops the click of one that was collected,
+  // and it stays clickable in the Action Center after it closes.
+  kept.add(notice);
+  notice.on('click', () => {
+    kept.delete(notice);
+    openSettings();
+  });
   notice.show();
-}
-
-/**
- * With no window open, Windows' sign-out and shutdown still reach Ariadne
- * through a hidden window of its own, which costs no page: `session-end`
- * comes to windows only (`powerMonitor`'s shutdown is Linux and macOS).
- */
-function createSessionWatch(onEnd: () => void): {
-  start(): void;
-  stop(): void;
-} {
-  let watcher: BaseWindow | undefined;
-  return {
-    start() {
-      if (process.platform !== 'win32' || watcher) return;
-      watcher = new BaseWindow({ show: false, skipTaskbar: true });
-      watcher.on('session-end', onEnd);
-      watcher.on('closed', () => {
-        watcher = undefined;
-      });
-    },
-    stop() {
-      const closing = watcher;
-      watcher = undefined;
-      if (closing && !closing.isDestroyed()) closing.destroy();
-    },
-  };
-}
-
-/** Whether a window's page, one of its tabs or a frame in it plays sound. */
-function playsSound(window: BrowserWindow): boolean {
-  if (window.isDestroyed()) return false;
-  return webContents
-    .getAllWebContents()
-    .some(
-      (contents) =>
-        !contents.isDestroyed() &&
-        contents.isCurrentlyAudible() &&
-        ownedBy(contents, window),
-    );
-}
-
-function ownedBy(contents: Electron.WebContents, window: BrowserWindow) {
-  if (contents === window.webContents) return true;
-  if (contents.hostWebContents === window.webContents) return true;
-  // A web tab is a view in the window's own content view.
-  return window.contentView.children.some(
-    (view) => 'webContents' in view && view.webContents === contents,
-  );
 }
 
 /** Since when Ariadne runs, its runs at work and the memory it uses. */
@@ -253,8 +236,8 @@ async function now(client: HostClient, since: string): Promise<BackgroundNow> {
     return { since, runsWorking: null, memoryMb: null };
   try {
     const [runs, health] = await Promise.all([
-      withTimeout(client.call('runs.list', {}), 2000),
-      withTimeout(client.call('health'), 2000),
+      withTimeout(client.call('runs.list', {}), HOST_WAIT_MS),
+      withTimeout(client.call('health'), HOST_WAIT_MS),
     ]);
     const hostMb = health?.memoryMb;
     return {
@@ -268,4 +251,67 @@ async function now(client: HostClient, since: string): Promise<BackgroundNow> {
     // The host went away meanwhile: say what is known.
     return { since, runsWorking: null, memoryMb: null };
   }
+}
+
+/** The titles of the runs at work; none when the host can't say in time. */
+async function workingRuns(client: HostClient): Promise<string[]> {
+  if (client.state.status !== 'connected') return [];
+  try {
+    const runs = await withTimeout(client.call('runs.list', {}), HOST_WAIT_MS);
+    return (runs ?? [])
+      .filter((run) => isRunLive(run.status))
+      .map((run) => run.title);
+  } catch (error) {
+    // Quitting must work with a host that is gone or stuck.
+    console.warn('[background] could not list the runs before quitting', error);
+    return [];
+  }
+}
+
+/** Asks the quit question; true for Quit anyway. */
+async function askFirst(
+  windows: AppWindows,
+  question: QuitQuestion,
+): Promise<boolean> {
+  const options = {
+    type: 'question' as const,
+    ...question,
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  };
+  const parent = windows.focused();
+  const { response } = parent
+    ? await dialog.showMessageBox(parent, options)
+    : await dialog.showMessageBox(options);
+  return response === 1;
+}
+
+/** The windows' side: the setting, Right now, Quit and Close to the tray. */
+function handleBackgroundIpc(options: {
+  windows: AppWindows;
+  client: HostClient;
+  state: () => BackgroundState;
+  startedAt: string;
+  quit: () => void;
+  supported: boolean;
+  setCloseToTray: (keepRunning: boolean) => void;
+}): void {
+  const { windows, state } = options;
+  windows.handle(GET_BACKGROUND_CHANNEL, () => state());
+  windows.handle(SET_CLOSE_TO_TRAY_CHANNEL, (_event, value) => {
+    if (typeof value !== 'boolean') throw new Error('Not a setting');
+    options.setCloseToTray(value);
+    windows.send(BACKGROUND_CHANNEL, state());
+  });
+  windows.handle(BACKGROUND_NOW_CHANNEL, () =>
+    now(options.client, options.startedAt),
+  );
+  ipcMain.on(QUIT_APP_CHANNEL, (event) => {
+    if (windows.isOwnFrame(event.senderFrame)) options.quit();
+  });
+  ipcMain.on(CLOSE_TO_TRAY_CHANNEL, (event) => {
+    if (!windows.isOwnFrame(event.senderFrame) || !options.supported) return;
+    for (const window of windows.visible()) void windows.hide(window);
+  });
 }
