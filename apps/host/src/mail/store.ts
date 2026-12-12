@@ -12,6 +12,7 @@ import {
 import { and, desc, eq, inArray, isNull, like, ne, or } from 'drizzle-orm';
 import type { WorkspaceDb } from '../db/index.ts';
 import { mailAccounts, mailFolders, mailMessages } from '../db/mail-schema.ts';
+import { TableCache } from '../table-cache.ts';
 import { conversationKeys } from './conversations.ts';
 import type { MessagePlace } from './imap.ts';
 import { snoozedUntil, summarize } from './conversation-list.ts';
@@ -64,9 +65,19 @@ export type { MessageRow };
 /** The connected account and its inbox list, in the workspace database. */
 export class MailStore {
   readonly #db: WorkspaceDb;
+  /**
+   * What search reads on every keystroke: reading and grouping a large
+   * mailbox again took about 50 ms of each search (#891).
+   */
+  readonly #messages: TableCache<readonly MailSummary[]>;
+  readonly #keys: TableCache<ReadonlyMap<number, number>>;
 
   constructor(db: WorkspaceDb) {
     this.#db = db;
+    const cached = <T>(read: () => T) =>
+      new TableCache(db.$client, ['mail_messages'], read);
+    this.#messages = cached(() => this.#readMessages());
+    this.#keys = cached(() => this.#readKeys());
   }
 
   account(): StoredAccount | undefined {
@@ -178,7 +189,11 @@ export class MailStore {
    * The messages of the inbox and every browsed folder, newest first, one
    * row each; not the copies of Sent that conversations read.
    */
-  messages(): MailSummary[] {
+  messages(): readonly MailSummary[] {
+    return this.#messages.get();
+  }
+
+  #readMessages(): MailSummary[] {
     return this.#db
       .select()
       .from(mailMessages)
@@ -246,7 +261,11 @@ export class MailStore {
   }
 
   /** The conversation of each kept message, by message id. */
-  conversationKeys(): Map<number, number> {
+  conversationKeys(): ReadonlyMap<number, number> {
+    return this.#keys.get();
+  }
+
+  #readKeys(): Map<number, number> {
     const keys = new Map<number, number>();
     const all = [...this.#grouped(), ...this.#groupedIn()];
     for (const [key, group] of all)
