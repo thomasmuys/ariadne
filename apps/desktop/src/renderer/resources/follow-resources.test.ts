@@ -1,10 +1,6 @@
+import { resourcePartName } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
-import {
-  cpuText,
-  memoryText,
-  partName,
-  summaryText,
-} from './follow-resources.ts';
+import { cpuText, memoryText, summaryText } from './follow-resources.ts';
 
 describe('memory and CPU words', () => {
   it('writes memory in MB, and GB from 1,000 MB', () => {
@@ -32,13 +28,28 @@ describe('memory and CPU words', () => {
 
   it('names web pages and programs with their count', () => {
     expect(
-      partName({ id: 'programs', memoryMb: 1, cpuPercent: 0, count: 2 }),
+      resourcePartName({
+        id: 'programs',
+        memoryMb: 1,
+        cpuPercent: 0,
+        count: 2,
+      }),
     ).toBe('Agent runs and tools (2)');
     expect(
-      partName({ id: 'programs', memoryMb: 0, cpuPercent: 0, count: 0 }),
+      resourcePartName({
+        id: 'programs',
+        memoryMb: 0,
+        cpuPercent: 0,
+        count: 0,
+      }),
     ).toBe('Agent runs and tools');
     expect(
-      partName({ id: 'graphics', memoryMb: 1, cpuPercent: 0, count: 1 }),
+      resourcePartName({
+        id: 'graphics',
+        memoryMb: 1,
+        cpuPercent: 0,
+        count: 1,
+      }),
     ).toBe('Graphics');
   });
 });

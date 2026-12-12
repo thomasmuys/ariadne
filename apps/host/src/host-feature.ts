@@ -86,6 +86,7 @@ export type AgentTools = Pick<
   | 'mailSubject'
   | 'mail'
   | 'diagnostics'
+  | 'resources'
   | 'projectFiles'
   | 'runSearch'
   | 'conversationSearch'

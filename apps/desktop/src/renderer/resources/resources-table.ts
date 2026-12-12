@@ -1,6 +1,6 @@
 // Settings › Diagnostics' Memory and CPU: each part of Ariadne, live
 // while the section shows (#1088).
-import type { ResourceUse } from '../../resources/channels.ts';
+import { resourcePartName, type ResourceUse } from '@ariadne/contracts';
 import { el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
 import {
@@ -8,7 +8,6 @@ import {
   followResources,
   memoryText,
   PART_HELP,
-  partName,
 } from './follow-resources.ts';
 
 /** The heading's id, which settings search and Ctrl+K open on. */
@@ -57,7 +56,7 @@ function drawRows(body: HTMLTableSectionElement, use: ResourceUse): void {
   const rows = [...body.querySelectorAll('tr')];
   use.lines.forEach((line, at) =>
     fill(rows[at]!, [
-      partName(line),
+      resourcePartName(line),
       memoryText(line.memoryMb),
       cpuText(line.cpuPercent),
     ]),

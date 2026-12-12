@@ -45,6 +45,8 @@ At the top, a table shows how much memory and CPU each part of Ariadne uses, upd
 
 While the background service is not connected, its two parts are left out and the section says so. The same total shows in the [status panel](/start/first-start#see-the-app-s-status) beside the rail's status icon, and **Show memory and CPU use** in Ctrl+K opens this table.
 
+Ask the [assistant](/use/assistant) “What’s using the most memory in Ariadne?” It can check the same figures and tell you when it took the reading, even with Settings closed. Connected agents can do this too with `app_resource_use`.
+
 ### Log
 
 - Entries are newest first, each with its time, **Error**, **Warning**, **Info** or **Slow**, where it comes from (such as **backups**, **runs**, **app** or **window**) and what happened. Click one to see its details, such as the error and the run it belongs to.
