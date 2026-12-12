@@ -155,13 +155,7 @@ export function openCloneDialog(options: CloneDialogOptions): {
     stopFollowing();
     setOthersInert(backdrop, false);
     backdrop.remove();
-    // A redraw (the project's new folder) may have put a new button in its place.
-    const back = opener?.isConnected
-      ? opener
-      : opener?.id
-        ? document.getElementById(opener.id)
-        : null;
-    back?.focus();
+    focusBack(opener);
     options.onClose?.();
   }
 
@@ -180,6 +174,19 @@ export function openCloneDialog(options: CloneDialogOptions): {
   setOthersInert(backdrop, true);
   showForm();
   return { close, following: () => following };
+}
+
+/**
+ * Gives the keyboard back to `opener`, or to the element with its id when a
+ * redraw (the project's new folder) put a new one in its place.
+ */
+function focusBack(opener: HTMLElement | null): void {
+  const back = opener?.isConnected
+    ? opener
+    : opener?.id
+      ? document.getElementById(opener.id)
+      : null;
+  back?.focus();
 }
 
 /**
