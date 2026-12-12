@@ -197,7 +197,7 @@ Many repositories carry their own instructions for anyone working on their code:
 
 **Activity** lists what happened in the project over the last seven days, newest first, with who did it: **You**, **The assistant**, or the agent by name (such as _Claude Code_).
 
-- A page you or an agent changed, once a day per person, however many edits it took. Changes show once Ariadne saves a version of the page, about a minute after the typing stops.
+- A page you or an agent changed, once a day per person, however many edits it took. Each day starts at midnight in your time zone, even when the clocks change. Changes show once Ariadne saves a version of the page, about a minute after the typing stops.
 - A task that was finished.
 - An agent run that finished, failed, was stopped or was cut off.
 

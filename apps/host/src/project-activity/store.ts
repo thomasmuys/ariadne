@@ -17,6 +17,7 @@ export interface ActivityQuery {
   since?: string | undefined;
   before?: ActivityCursor | undefined;
   limit?: number | undefined;
+  timeZone?: string | undefined;
   utcOffsetMinutes?: number | undefined;
 }
 
@@ -149,11 +150,6 @@ function runEntry(row: RunRow): ProjectActivityEntry {
   };
 }
 
-/** `minutes` east of UTC as an SQLite date modifier, such as `+60 minutes`. */
-function offsetModifier(minutes: number): string {
-  return `${minutes >= 0 ? '+' : '-'}${Math.abs(minutes)} minutes`;
-}
-
 /** One SQL source of entries, read through its window. */
 function sqlSource<Row>(
   statement: Statement<[Record<string, unknown>]>,
@@ -225,9 +221,9 @@ export class ProjectActivity {
     since,
     before,
     limit = PROJECT_ACTIVITY_PAGE,
-    utcOffsetMinutes = 0,
+    timeZone,
+    utcOffsetMinutes,
   }: ActivityQuery): { entries: ProjectActivityEntry[]; more: boolean } {
-    const offset = offsetModifier(utcOffsetMinutes);
     // Stored times are all `toISOString`; text compares only match those.
     const canon = (at: string) => new Date(at).toISOString();
     since = since === undefined ? undefined : canon(since);
@@ -237,7 +233,8 @@ export class ProjectActivity {
       projectId,
       since: since ?? null,
       before: before ?? null,
-      offset,
+      timeZone,
+      utcOffsetMinutes,
       limit: limit + 1,
     });
     const entries = read.slice(0, limit);

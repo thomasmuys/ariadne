@@ -157,6 +157,37 @@ describe('project activity', () => {
     ]);
   });
 
+  it('keeps the whole 25-hour Brussels day together across Show older', () => {
+    const plan = pages.create(null, 'Plan', undefined, projectId);
+    const notes = pages.create(null, 'Notes', undefined, projectId);
+    at('2026-10-24T21:45:00Z'); // 23:45 on Saturday
+    edit(plan.id, 'Saturday');
+    at('2026-10-24T22:01:00Z'); // 00:01 on Sunday, still UTC+2
+    edit(plan.id, 'Early');
+    at('2026-10-24T22:05:00Z');
+    edit(notes.id, 'Notes');
+    at('2026-10-25T22:45:00Z'); // 23:45 on Sunday, now UTC+1
+    edit(plan.id, 'Late');
+    at('2026-10-25T23:15:00Z'); // 00:15 on Monday
+    edit(plan.id, 'Monday');
+
+    const query = { projectId, timeZone: 'Europe/Brussels' };
+    const { entries, more } = activity.list({ ...query, limit: 3 });
+    expect(entries.map(({ id, item }) => [id, item])).toMatchObject([
+      [`page:${plan.id}:user:2026-10-26`, { versions: 1 }],
+      [`page:${plan.id}:user:2026-10-25`, { versions: 2 }],
+      [`page:${notes.id}:user:2026-10-25`, { versions: 1 }],
+    ]);
+    expect(more).toBe(true);
+    // The late Plan edit is over 24 hours after the Notes cursor.
+    expect(activity.list({ ...query, before: entries.at(-1) })).toMatchObject({
+      entries: [
+        { id: `page:${plan.id}:user:2026-10-24`, item: { versions: 1 } },
+      ],
+      more: false,
+    });
+  });
+
   it('leaves out other projects, the trash, open tasks and runs still working', () => {
     const other = projects.create('Other', '', []).id;
     const elsewhere = pages.create(null, 'Elsewhere', undefined, other);
