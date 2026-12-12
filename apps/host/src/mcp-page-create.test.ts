@@ -92,6 +92,44 @@ describe('create_page', () => {
     expect(parentOf('Trip')).toBeUndefined();
   });
 
+  it('refuses a parent outside the project it was asked to use', async () => {
+    projects.create('Orbit', '', []);
+    pages.create(null, 'Plans');
+    expect(
+      await createPage({ title: 'Trip', parent_id: 'Plans', project: 'Orbit' }),
+    ).toEqual({
+      text: 'That parent page is not in Orbit. Leave out the project, or pick a parent inside it.',
+      isError: true,
+    });
+    expect(parentOf('Trip')).toBeUndefined();
+  });
+
+  it('prefers a page to a database row of the same title, and names rows as rows', async () => {
+    const recipes = pages.create(null, 'Recipes');
+    pages.setDatabase(recipes.id, true);
+    const row = pages.create(recipes.id, 'Notes');
+    const notes = pages.create(null, 'Notes');
+    await createPage({ title: 'Trip', parent_id: 'Notes' });
+    expect(parentOf('Trip')).toBe(notes.id);
+    pages.delete(notes.id);
+    const other = pages.create(recipes.id, 'notes');
+    expect((await createPage({ title: 'Walk', parent_id: 'Notes' })).text).toBe(
+      [
+        '2 pages are called “Notes”. Give the id of the one you mean:',
+        `- Notes a row of “Recipes” (id: ${row.id})`,
+        `- notes a row of “Recipes” (id: ${other.id})`,
+      ].join('\n'),
+    );
+  });
+
+  it('says how many more pages share a title past the ones it names', async () => {
+    for (let i = 0; i < 12; i += 1) pages.create(null, 'Same');
+    const answer = (await createPage({ title: 'Trip', parent_id: 'Same' }))
+      .text;
+    expect(answer.split('\n')).toHaveLength(12);
+    expect(answer).toMatch(/^12 pages are called “Same”\..*\n…and 2 more\.$/s);
+  });
+
   it('says a page without a parent is at the top level, of its project if any', async () => {
     const top = await createPage({ title: 'Loose' });
     expect(top.text).toMatch(

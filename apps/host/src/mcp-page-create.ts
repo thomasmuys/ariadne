@@ -20,27 +20,33 @@ const MAX_NAMED = 10;
  * Models often know a page by its title alone, and an id they misremember
  * must not quietly become "no parent".
  */
-const PageRef = z
+const ParentRef = z
   .string()
   .trim()
   .min(1)
   .max(500)
   .describe(
-    'The page: its id, or its exact title when no other page has that title',
+    'The parent page: its id, or its title (any case) when no other page has it',
   );
 
 /** The page `ref` names, or why there is none: a missing or unclear name. */
 function findPage(
   all: readonly Page[],
   ref: string,
+  isDatabase: (id: string) => boolean,
 ): { page: Page } | { error: string } {
-  const wanted = ref.trim();
+  const wanted = ref;
   const byId = all.find((page) => page.id === wanted);
   if (byId) return { page: byId };
   const lower = wanted.toLowerCase();
-  const titled = all.filter(
+  const matching = all.filter(
     (page) => (page.title || 'Untitled').trim().toLowerCase() === lower,
   );
+  // A database's rows rarely are what a title means: prefer other pages.
+  const pagesOnly = matching.filter(
+    (page) => page.parentId === null || !isDatabase(page.parentId),
+  );
+  const titled = pagesOnly.length > 0 ? pagesOnly : matching;
   const [only] = titled;
   if (only && titled.length === 1) return { page: only };
   if (titled.length === 0)
@@ -51,13 +57,17 @@ function findPage(
   const lines = titled.slice(0, MAX_NAMED).map((page) => {
     const parent =
       page.parentId === null ? undefined : byIdOf.get(page.parentId);
-    const where = parent
-      ? `inside “${parent.title || 'Untitled'}”`
-      : 'at the top level';
+    const where = !parent
+      ? 'at the top level'
+      : isDatabase(parent.id)
+        ? `a row of “${parent.title || 'Untitled'}”`
+        : `inside “${parent.title || 'Untitled'}”`;
     return `- ${page.title || 'Untitled'} ${where} (id: ${page.id})`;
   });
+  const left = titled.length - lines.length;
+  const more = left > 0 ? `\n…and ${left} more.` : '';
   return {
-    error: `${titled.length} pages are called “${wanted}”. Give the id of the one you mean:\n${lines.join('\n')}`,
+    error: `${titled.length} pages are called “${wanted}”. Give the id of the one you mean:\n${lines.join('\n')}${more}`,
   };
 }
 
@@ -119,10 +129,10 @@ export function registerCreatePageTool(
     {
       title: 'Create page',
       description:
-        "Create a page, at the top level or inside a parent page, optionally with Markdown content (the same Markdown as append_to_page). To put it inside another page, give parent_id that page's id (or its exact title); without parent_id it goes at the top level. Give a project to put a top-level page in it; a page inside another joins the parent's project. Link to another page with [Title](ariadne:page/<id>). Inside a database the page is a row, and its Markdown may start with front matter setting its properties, as read_page shows it. Returns the new id and where the page now is: check that before telling the user where it went.",
+        "Create a page, at the top level or inside a parent page, optionally with Markdown content (the same Markdown as append_to_page). To put it inside another page, give parent_id that page's id (or its title); without parent_id it goes at the top level. Give a project to put a top-level page in it; a page inside another joins the parent's project. Link to another page with [Title](ariadne:page/<id>). Inside a database the page is a row, and its Markdown may start with front matter setting its properties, as read_page shows it. Returns the new id and where the page now is: check that before telling the user where it went.",
       inputSchema: {
         title: z.string().max(500),
-        parent_id: PageRef.optional(),
+        parent_id: ParentRef.optional(),
         markdown: z.string().max(MAX_MARKDOWN).optional(),
         project: ProjectRef.optional(),
       },
@@ -131,7 +141,9 @@ export function registerCreatePageTool(
       const project = scope(ref);
       let parent: Page | undefined;
       if (parent_id !== undefined) {
-        const found = findPage(pages.list(), parent_id);
+        const found = findPage(pages.list(), parent_id, (id) =>
+          pages.databases.is(id),
+        );
         if ('error' in found) return failure(found.error);
         parent = found.page;
         if (project && parent.projectId !== project.id) {
