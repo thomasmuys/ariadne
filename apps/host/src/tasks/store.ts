@@ -39,7 +39,12 @@ import { TaskActivityLog } from './activity/log.ts';
 import { TaskComments } from './comments.ts';
 import { insideOf, labelled, reachOfFields } from './activity/reach.ts';
 import { TaskSearch, type TaskSearchScope } from './search.ts';
-import { mergeLinked, writeValues } from './store/field-values.ts';
+import {
+  mergeLinked,
+  writeValues,
+  type LinkedRows,
+  type LinkSink,
+} from './store/field-values.ts';
 import { replaceLinks, setBlock } from './store/blocks.ts';
 import { taskListChanges } from './store/changes.ts';
 import {
@@ -166,6 +171,11 @@ export class TaskStore {
     return result;
   }
 
+  /** A list change, with the rows two-way relations changed (#1166). */
+  #emitList(origin: unknown, linked: LinkedRows): void {
+    this.#emit({ kind: 'list', origin, ...(linked.size > 0 && { linked }) });
+  }
+
   #emit(change: TaskChange): void {
     if (this.#held) {
       this.#held.push(change);
@@ -243,11 +253,11 @@ export class TaskStore {
    * follow it into another project and, while open, into another sprint.
    */
   setFields(id: string, fields: TaskFields, origin?: unknown): Task {
-    let linked = new Map<string, string[]>();
+    const sink: LinkSink = { author: authorOf(origin), linked: new Map() };
     const task = this.#db.transaction((tx) => {
       const before = requireTask(tx, id);
       const watched = this.activity.watch(tx, reachOfFields(tx, id, fields));
-      const placement = placementChange(tx, before, fields);
+      const placement = placementChange(tx, before, fields, sink);
       const set: Partial<TaskRow> = {
         ...placement,
         ...sprintChange(tx, before, {
@@ -262,24 +272,15 @@ export class TaskStore {
       Object.assign(set, plainChanges(before, fields));
       const labelsChanged =
         fields.labels !== undefined && replaceLabels(tx, id, fields.labels);
-      const values =
-        fields.fieldValues === undefined
-          ? undefined
-          : writeValues(
-              tx,
-              {
-                taskId: id,
-                // Null is a move out of every project, not "unchanged".
-                projectId:
-                  set.projectId !== undefined
-                    ? set.projectId
-                    : before.projectId,
-              },
-              fields.fieldValues,
-              authorOf(origin),
-            );
-      if (values) linked = values.linked;
-      const valuesChanged = values?.changed === true;
+      const valuesChanged =
+        fields.fieldValues !== undefined &&
+        writeValues(
+          tx,
+          // Null is a move out of every project, not "unchanged".
+          { taskId: id, projectId: { ...before, ...set }.projectId },
+          fields.fieldValues,
+          sink,
+        );
       const blocksChanged = replaceLinks(tx, id, fields);
       if (
         Object.keys(set).length === 0 &&
@@ -296,7 +297,7 @@ export class TaskStore {
       return this.#toTask(requireTask(tx, id), tx);
     });
     if (!task) return this.get(id);
-    this.#emit({ kind: 'list', origin, ...(linked.size > 0 && { linked }) });
+    this.#emitList(origin, sink.linked);
     return task;
   }
 
@@ -482,6 +483,7 @@ export class TaskStore {
    * position changed, then the copies.
    */
   move(id: string, to: TaskMove, origin?: unknown): Task[] {
+    const sink: LinkSink = { author: authorOf(origin), linked: new Map() };
     const changed = this.#db.transaction((tx) => {
       const repeating =
         to.status === 'done' ? openRepeating(tx) : new Set<string>();
@@ -491,12 +493,13 @@ export class TaskStore {
       const { rows, copiedFrom } = repeatFinished(tx, moved, {
         repeating,
         today: localDay(),
+        sink,
       });
       this.activity.recordMove(tx, watched, copiedFrom, origin);
       return loadTasks(tx, rows);
     });
     // Dropping a task back where it was changes nothing to tell anyone.
-    if (changed.length > 0) this.#emit({ kind: 'list', origin });
+    if (changed.length > 0) this.#emitList(origin, sink.linked);
     return changed;
   }
 

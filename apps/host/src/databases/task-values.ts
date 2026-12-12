@@ -9,6 +9,7 @@ import { taskPropertyValues } from '../db/databases-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { tasks } from '../db/schema.ts';
 import { taskActivity } from '../db/task-activity-schema.ts';
+import { ACTOR_AUTHORS } from '../origins.ts';
 import { now, sliced, type Tx } from '../page-rows.ts';
 
 /*
@@ -21,16 +22,10 @@ import { now, sliced, type Tx } from '../page-rows.ts';
 
 type Reader = Pick<WorkspaceDb, 'select'>;
 
-const AUTHORS: Record<TaskActor['kind'], RowAuthor> = {
-  user: 'user',
-  assistant: 'ai',
-  agent: 'agent',
-};
-
 /** Who an activity entry names, as a row's author; you when unreadable. */
 function authorOf(actor: unknown): RowAuthor {
   const parsed = TaskActor.safeParse(actor);
-  return parsed.success ? AUTHORS[parsed.data.kind] : 'user';
+  return parsed.success ? ACTOR_AUTHORS[parsed.data.kind] : 'user';
 }
 
 /**
@@ -128,7 +123,10 @@ export function taskRowsAmong(
       }
     }
   }
-  fillAuthors(tx, rows);
+  // Activity is only read when a property shows who made or changed a task.
+  if (own.some((p) => p.type === 'createdBy' || p.type === 'editedBy')) {
+    fillAuthors(tx, rows);
+  }
   return [...rows.values()];
 }
 

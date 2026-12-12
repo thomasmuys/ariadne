@@ -170,7 +170,7 @@ const WATCHED = {
     {
       table: getTableName(tasks),
       row: 'id',
-      writes: ['INSERT', 'DELETE', 'UPDATE OF title'],
+      writes: ['INSERT', 'DELETE', 'UPDATE OF title, project_id'],
     },
     {
       table: getTableName(taskPropertyValues),

@@ -44,7 +44,7 @@ function toProperty(row: PropertyRow): Property {
  * Database `databaseId`'s properties as stored, in order: a database
  * page's, or a project's tasks' when it is a project's id.
  */
-function storedProperties(tx: Reader, databaseId: string): Property[] {
+export function storedProperties(tx: Reader, databaseId: string): Property[] {
   return tx
     .select()
     .from(properties)

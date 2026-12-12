@@ -253,6 +253,59 @@ describe('tasks as a database', () => {
     ).toEqual({ to: 'tasks', projectId: game });
   });
 
+  it('keeps both sides in step through repeats, moves, restores and copies (#1166)', () => {
+    const releases = pages.create(null, 'Releases').id;
+    pages.setDatabase(releases, true);
+    const beta = pages.create(releases, 'Beta').id;
+    const release = databases.rows.addProperty(game, {
+      name: 'Release',
+      type: 'relation',
+      relation: { to: 'database', databaseId: releases, twoWay: true },
+    });
+    const links = release.options.relation;
+    const backId = links?.to === 'database' ? (links.partnerId ?? '') : '';
+    const shown = () => databases.rows.row(beta)?.values[backId];
+
+    // A repeating task's next copy links the row too.
+    const playtest = addTask('Playtest');
+    tasks.setFields(playtest.id, {
+      repeat: { rule: 'daily', from: 'due' },
+      fieldValues: { [release.id]: [beta] },
+    });
+    const moved = tasks.move(playtest.id, { status: 'done' });
+    const copy = moved.find((t) => t.id !== playtest.id)?.id ?? '';
+    expect(tasks.get(copy).fieldValues[release.id]).toEqual([beta]);
+    expect(shown()).toEqual([playtest.id, copy]);
+
+    // A task moved to another project takes its link off the row.
+    const tools = new ProjectStore(database.db, pages, tasks).create('Tools');
+    changes = [];
+    tasks.setFields(playtest.id, { projectId: tools.id });
+    expect(shown()).toEqual([copy]);
+    expect(changes).toContainEqual({ databaseId: releases, rows: [beta] });
+
+    // Agents link by title within the project only.
+    addTask('Playtest', tools.id);
+    databases.rows.setInput(
+      [{ rowId: beta, values: { [backId]: ['Playtest'] } }],
+      { origin: AGENT_ORIGIN },
+    );
+    expect(shown()).toEqual([copy]);
+
+    // Deleting the task side and bringing it back pairs them again.
+    const deleted = databases.properties.delete(release.id);
+    databases.properties.restore(deleted);
+    expect(
+      databases.propertiesOf(releases).find((p) => p.id === backId)?.options
+        .relation,
+    ).toEqual({ to: 'tasks', projectId: game, partnerId: release.id });
+
+    // A copy of the database links the tasks one way.
+    const twin = databases.duplicate(releases, false, 'app').id;
+    const copied = databases.propertiesOf(twin).find((p) => p.name === 'Game');
+    expect(copied?.options.relation).toEqual({ to: 'tasks', projectId: game });
+  });
+
   it('adds a two-way relation to a project’s tasks from a database (#1166)', () => {
     const task = addTask('Port');
     const releases = pages.create(null, 'Releases').id;

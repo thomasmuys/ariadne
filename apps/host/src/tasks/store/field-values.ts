@@ -102,26 +102,20 @@ export function valuesOf(
 }
 
 /** What `writeValues` did. */
-interface ValuesWritten {
-  changed: boolean;
-  /** Rows or tasks the other side of a two-way relation changed, by database. */
-  linked: Map<string, string[]>;
-}
-
 /**
  * Sets task `taskId`'s values for the properties named in `wanted`; null,
  * blank text or an empty value takes one off. Each must be a property of `projectId`,
  * the task's project, and take its value as a database row's would: a
  * relation only links what it can (#1162), and the other side of a
- * two-way one follows, written by `author` (#1166). Ariadne's own values
- * (a rollup, a formula, an ID) are never set.
+ * two-way one follows, into `sink` (#1166). Ariadne's own values (a
+ * rollup, a formula, an ID) are never set. Answers whether any changed.
  */
 export function writeValues(
   tx: Tx,
   { taskId, projectId }: { taskId: string; projectId: string | null },
   wanted: Readonly<Record<string, PropertyValue | null>>,
-  author: RowAuthor,
-): ValuesWritten {
+  sink: LinkSink,
+): boolean {
   const had = valuesOf(tx, [taskId]).get(taskId) ?? {};
   const next: Record<string, PropertyValue | null> = {};
   const relations: Property[] = [];
@@ -162,10 +156,8 @@ export function writeValues(
       })
       .run();
   }
-  return {
-    changed: Object.keys(next).length > 0,
-    linked: mirrorLinks(tx, links, author),
-  };
+  addLinked(sink.linked, mirrorLinks(tx, links, sink.author));
+  return Object.keys(next).length > 0;
 }
 
 /**
@@ -187,17 +179,68 @@ function checkedValue(
   return value;
 }
 
+/** Rows or tasks the other side of two-way relations changed, by database. */
+export type LinkedRows = Map<string, string[]>;
+
+/**
+ * Where a change that copies or drops task values mirrors their links
+ * (#1166): who makes it, and the rows it changed on the other side.
+ */
+export interface LinkSink {
+  author: RowAuthor;
+  linked: LinkedRows;
+}
+
+/** Adds `more`'s rows to `into`, by database. */
+function addLinked(
+  into: LinkedRows,
+  more: ReadonlyMap<string, readonly string[]> | undefined,
+): void {
+  for (const [databaseId, rows] of more ?? []) {
+    into.set(databaseId, [...(into.get(databaseId) ?? []), ...rows]);
+  }
+}
+
 /** The `linked` rows of several writes (or changes), merged, by database. */
 export function mergeLinked(
   writes: readonly { linked?: ReadonlyMap<string, readonly string[]> }[],
-): Map<string, string[]> {
-  const linked = new Map<string, string[]>();
-  for (const write of writes) {
-    for (const [databaseId, rows] of write.linked ?? []) {
-      linked.set(databaseId, [...(linked.get(databaseId) ?? []), ...rows]);
-    }
-  }
+): LinkedRows {
+  const linked: LinkedRows = new Map();
+  for (const write of writes) addLinked(linked, write.linked);
   return linked;
+}
+
+/**
+ * Mirrors task `taskId`'s relation values going from `before` to `after`,
+ * written or dropped without `writeValues` (a repeat's copy, a move to
+ * another project), onto the other side of two-way relations.
+ */
+export function mirrorTaskValues(
+  tx: Tx,
+  taskId: string,
+  { before, after }: { before: RowValues; after: RowValues },
+  sink: LinkSink,
+): void {
+  const ids = [...new Set([...Object.keys(before), ...Object.keys(after)])];
+  if (ids.length === 0) return;
+  const links = tx
+    .select()
+    .from(properties)
+    .where(and(inArray(properties.id, ids), eq(properties.type, 'relation')))
+    .all()
+    .flatMap((row) =>
+      row.projectId
+        ? [
+            {
+              rowId: taskId,
+              property: toProperty(row, row.projectId),
+              before: before[row.id] ?? null,
+              after: after[row.id],
+            },
+          ]
+        : [],
+    );
+  addLinked(sink.linked, mirrorLinks(tx, links, sink.author));
 }
 
 const sameValue = (
@@ -244,14 +287,27 @@ export function taskPropertiesOf(tx: Tx, projectId?: string): Property[] {
 
 /**
  * Drops the values tasks `ids` hold for fields outside `projectId`, after
- * they moved there: another project's fields mean nothing in this one.
+ * they moved there: another project's fields mean nothing in this one. The
+ * other side of a two-way relation lets go of them too (#1166).
  */
 export function dropOtherProjectValues(
   tx: Tx,
   ids: readonly string[],
   projectId: string | null,
+  sink: LinkSink,
 ): void {
   if (ids.length === 0) return;
+  const kept = new Set(
+    projectId === null
+      ? []
+      : taskPropertiesOf(tx, projectId).map((property) => property.id),
+  );
+  for (const [taskId, values] of valuesOf(tx, ids)) {
+    const before = Object.fromEntries(
+      Object.entries(values).filter(([id]) => !kept.has(id)),
+    );
+    mirrorTaskValues(tx, taskId, { before, after: {} }, sink);
+  }
   const ofTasks = inArray(taskPropertyValues.taskId, [...ids]);
   if (projectId === null) {
     tx.delete(taskPropertyValues).where(ofTasks).run();

@@ -27,8 +27,8 @@ import { live, PageError, sliced } from '../page-rows.ts';
 import { liveRows } from './live-rows.ts';
 import { identityNames } from './people.ts';
 import {
-  propertiesOf,
   rollupTarget,
+  storedProperties,
   storedProperty,
 } from './property-reads.ts';
 import { taskRowsAmong } from './task-values.ts';
@@ -84,17 +84,13 @@ function relatedRows(
   tx: Reader,
   links: RelationTarget,
   ids: readonly string[],
+  read: (databaseId: string) => readonly Property[],
 ): Map<string, DatabaseRow> {
   const rows =
     links.to === 'database'
       ? liveRows(tx, links.databaseId, ids)
       : links.to === 'tasks' && links.projectId !== undefined
-        ? taskRowsAmong(
-            tx,
-            links.projectId,
-            propertiesOf(tx, links.projectId),
-            ids,
-          )
+        ? taskRowsAmong(tx, links.projectId, read(links.projectId), ids)
         : titled(tx, links.to, ids);
   return new Map(rows.map((row) => [row.id, row]));
 }
@@ -119,8 +115,15 @@ export function showRollups(
   rows: readonly { values: RowValues }[],
 ): void {
   let identities: ReturnType<typeof identityNames> | undefined;
+  // Each linked database's properties, read once for all its rollups.
+  const stored = new Map<string, readonly Property[]>();
+  const read = (id: string) => {
+    const known = stored.get(id) ?? storedProperties(tx, id);
+    stored.set(id, known);
+    return known;
+  };
   for (const property of own) {
-    const target = rollupTarget(tx, own, property);
+    const target = rollupTarget(tx, own, property, read);
     if (!target) continue;
     const { relation, links, related, fn } = target;
     const ids = new Set<string>();
@@ -128,7 +131,7 @@ export function showRollups(
       const value = row.values[relation.id];
       if (Array.isArray(value)) for (const id of value) ids.add(id);
     }
-    const found = relatedRows(tx, links, [...ids]);
+    const found = relatedRows(tx, links, [...ids], read);
     if (fn === 'show' && related.type === 'person') {
       identities ??= identityNames(tx);
     }
