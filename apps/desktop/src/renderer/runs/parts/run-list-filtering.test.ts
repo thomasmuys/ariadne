@@ -130,6 +130,7 @@ function setup(runs: AgentRun[], { selected }: { selected?: string } = {}) {
   };
   return {
     pane,
+    context,
     root,
     titles,
     pick,
@@ -194,6 +195,55 @@ describe('the run list’s filters', () => {
     expect(t.titles()).toEqual(['Run 2', 'Run 3']);
     await t.type('');
     expect(t.titles()).toEqual(['Run 1', 'Run 2', 'Run 3']);
+  });
+
+  it('reveals and focuses the opened run hidden by saved filters, even far down the list', async () => {
+    localStorage.setItem(RUN_FILTERS_KEY, JSON.stringify({ state: 'failed' }));
+    const t = setup([
+      run(1, { status: 'failed' }),
+      ...Array.from({ length: 300 }, (_, i) => run(i + 2)),
+    ]);
+    const note = 'This run is hidden by your filters';
+    expect(t.root.textContent).not.toContain(note);
+    t.context.selected = run(1).id;
+    t.pane.render();
+    expect(t.root.textContent).not.toContain(note);
+    t.context.selected = run(301).id;
+    t.pane.render();
+    expect(t.root.textContent).toContain(note);
+    expect(t.titles()).toEqual(['Run 1']);
+    const clear = [...t.root.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Clear filters',
+    )!;
+    clear.focus();
+    clear.click();
+    await vi.runAllTimersAsync();
+    expect(t.root.textContent).not.toContain(note);
+    expect(t.chips()).toEqual([]);
+    const current = t.root.querySelector('[aria-current="true"]');
+    expect(current?.getAttribute('data-run-id')).toBe(run(301).id);
+    expect(document.activeElement).toBe(current);
+  });
+
+  it('waits for search results and only offers to reveal runs in the unfiltered list', async () => {
+    const t = setup([run(1), run(2, { projectId: OLD })]);
+    t.context.selected = run(1).id;
+    const note = 'This run is hidden by your filters';
+    const pending = t.type('gravity');
+    expect(t.root.textContent).not.toContain(note);
+    await pending;
+    expect(t.root.textContent).toContain(note);
+    expect(
+      [...t.root.querySelectorAll('button')].filter(
+        (button) => button.textContent === 'Clear filters',
+      ),
+    ).toHaveLength(1);
+    t.call.mockRejectedValueOnce(new Error('host gone'));
+    await t.type('other');
+    expect(t.root.textContent).not.toContain(note);
+    t.context.selected = run(2).id;
+    await t.type('gravity');
+    expect(t.root.textContent).not.toContain(note);
   });
 
   it('says when nothing matches, and Clear filters brings every run back', async () => {

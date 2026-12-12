@@ -47,7 +47,11 @@ export function createRunListPane({
   loaded,
 }: RunListPaneOptions): RunListPane {
   const listElement = el('div', { className: 'runs-groups' });
-  const filtering = createRunListFiltering(context, render);
+  const filtering = createRunListFiltering(context, render, () => {
+    listElement
+      .querySelector<HTMLElement>('.runs-item[aria-current="true"]')
+      ?.focus();
+  });
   const element = el(
     'nav',
     { className: 'runs-side' },
@@ -235,6 +239,8 @@ function createRestList(
   const rows = createVirtualList<AgentRun>({
     container: element,
     key: (run) => run.id,
+    // Clearing filters can return focus to a run far outside the viewport.
+    keep: () => [context.selected],
     render: (run, index) => {
       return markPosition(
         runItem(context, run, shown.all, select),
