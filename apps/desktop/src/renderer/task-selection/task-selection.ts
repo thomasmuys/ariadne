@@ -2,22 +2,22 @@ import { TASK_STATUSES, type BulkTaskChange } from '@ariadne/contracts';
 import type { Asked } from '../latest-answer.ts';
 import { isFiltered } from '../tasks/task-fields.ts';
 import { didAction } from '../tips/actions.ts';
-import { sortTable } from '../tasks/task-table.ts';
+import { tableContent } from '../tasks/task-columns.ts';
 import { listOrder } from '../tasks/task-groups.ts';
 import {
   grouped,
   shownColumns,
-  visible,
   type TasksContext,
 } from '../tasks/tasks-context.ts';
 import { createBulkBar } from './parts/bulk-bar.ts';
-import { followSelectInput } from './parts/select-input.ts';
+import { followSelectInput, selectEvery } from './parts/select-input.ts';
 import {
   changeWords,
   clicked,
   kept,
   NOTHING,
   tasksWord,
+  type ClickKeys,
   type Selected,
 } from './parts/selection.ts';
 
@@ -45,6 +45,14 @@ export interface TaskSelection {
   change(change: BulkTaskChange, ids?: readonly string[]): void;
   /** Selects task `id`, or unselects it. */
   toggle(id: string): void;
+  /** A click on task `id`'s box, or with Ctrl or Shift: picks it, or a range. */
+  pick(id: string, keys: ClickKeys): void;
+  /** Every task shown (`on`), or none, as the table's heading box asks. */
+  selectAll(on: boolean): void;
+  /** Shift with Up or Down in the table: selects on from `from` to `to`. */
+  extend(from: string, to: string): void;
+  /** Undoes the last change; false when there is none. */
+  undo(): boolean;
 }
 
 /**
@@ -67,11 +75,7 @@ export function shownOrder(context: TasksContext): string[] {
   if (context.layout === 'calendar') return [];
   if (context.layout === 'list') return listOrder(context);
   if (context.layout === 'table') {
-    return sortTable(visible(context), context.table.sort, {
-      all: context.tasks,
-      labels: context.labels,
-      fields: context.fields,
-    }).map((task) => task.id);
+    return tableContent(context).rows.map((row) => row.id);
   }
   const columns = shownColumns(context);
   // A grouped board shows epics as rows, not cards.
@@ -150,6 +154,21 @@ async function sendChange(
     await context.refresh();
     return false;
   }
+}
+
+/** `state` grown from row `from` to row `to`, as Shift+arrow does. */
+function extended(
+  state: Selected,
+  order: readonly string[],
+  from: string,
+  to: string,
+): Selected {
+  // The first step picks the row it starts from too.
+  const start =
+    state.anchor === undefined
+      ? clicked(state, order, from, { toggle: true, range: false })
+      : state;
+  return clicked(start, order, to, { toggle: false, range: true });
 }
 
 /**
@@ -259,7 +278,7 @@ export function createTaskSelection(
       }
     });
 
-  followSelectInput({
+  const input = {
     pane,
     root: context.root,
     order: () => shownOrder(context),
@@ -272,7 +291,8 @@ export function createTaskSelection(
       return true;
     },
     announce: context.announce,
-  });
+  };
+  followSelectInput(input);
 
   return {
     bar: bar.element,
@@ -281,6 +301,11 @@ export function createTaskSelection(
       select(
         clicked(state, shownOrder(context), id, { toggle: true, range: false }),
       ),
+    pick: (id, keys) => select(clicked(state, shownOrder(context), id, keys)),
+    selectAll: (on) => (on ? selectEvery(input) : select(NOTHING)),
+    extend: (from, to) =>
+      select(extended(state, shownOrder(context), from, to)),
+    undo: () => input.undo(),
     render() {
       const next = kept(state, shownOrder(context));
       if (next !== state) setState(next);

@@ -111,7 +111,11 @@ describe('saved views', () => {
         settings: {
           layout: 'board',
           filters: expect.objectContaining({ priority: 'urgent' }),
-          table: { order: expect.any(Array), hidden: ['created'] },
+          table: expect.objectContaining({
+            order: expect.any(Array),
+            hidden: ['sprint', 'created', 'updated'],
+            sorts: [],
+          }),
         },
       },
     });
@@ -139,13 +143,19 @@ describe('saved views', () => {
 
     tab(t.root, 'Writing').click();
     expect(t.root.dataset.layout).toBe('table');
-    // The sorted column shows an arrow up icon after its name.
-    const headings = [...t.root.querySelectorAll('.task-table th')].map(
+    // The sorted column says so, with an arrow after its name.
+    const headings = [
+      ...t.root.querySelectorAll<HTMLElement>(
+        '.task-db-table thead th[data-column]',
+      ),
+    ].map(
       (th) =>
-        `${th.textContent}${th.querySelector('.task-table-arrow [data-icon="chevronUp"]') ? '↑' : ''}`,
+        `${th.textContent}${th.getAttribute('aria-sort') === 'ascending' ? '↑' : ''}`,
     );
     expect(headings.slice(0, 3)).toEqual(['Title↑', 'Key', 'Status']);
-    expect([...t.root.querySelectorAll('.task-table tbody tr')].length).toBe(2);
+    expect(
+      t.root.querySelectorAll('.task-db-table tbody tr[data-id]'),
+    ).toHaveLength(2);
 
     // The keyboard moves between tabs too.
     tab(t.root, 'Writing').dispatchEvent(
@@ -344,7 +354,7 @@ describe('saved views', () => {
     await t.settle();
     const sent = t.calls.find((c) => c.method === 'savedViews.create')!
       .params as { settings: SavedViewSettings };
-    expect(sent.settings.table.order).toContain(`field:${FIELD}`);
+    expect(sent.settings.table.order).toContain(FIELD);
     expect(sent.settings.filters).toMatchObject({
       sprint: SPRINT,
       sort: `field:${FIELD}`,

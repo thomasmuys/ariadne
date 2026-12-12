@@ -63,7 +63,7 @@ The table has the rows' titles first, then a column per property, in the propert
 - Click a cell to change its value, with the same controls as on a row page: a field for text, numbers, links, emails and phones, the list of options for a select, multi-select or status, the date editor for a date, and a tick for a checkbox. Created time, Edited time, Created by, Edited by and ID are filled in by Ariadne and can't be changed.
 - **New row** under the table (or **New row** in Ctrl+K) adds a row at the end, from the default template if there is one, with its title ready to type. Press Enter to keep the title, or Escape to leave it.
 - The **+** at the end of the header row adds a property, as **Add a property** does on a row page.
-- Click a column's heading to rename the property, change its type, duplicate it, move the column left or right, hide it in this view, or delete the property. See [Change a property](#change-a-property).
+- Click a column's heading to sort the view by it (**Sort ascending**, **Sort descending**, and **Remove sort** once it is sorted; an arrow marks the sorted column), rename the property, change its type, duplicate it, move the column left or right, hide it in this view, or delete the property. See [Change a property](#change-a-property).
 - Drag a column's right edge to make it wider or narrower; double-click the edge to give it back its usual width. Drag a column by its heading to put it somewhere else.
 - **Delete row** in Ctrl+K moves the row your keyboard is on to the trash, with **Undo**.
 - Changes made in another window, by the assistant or by an agent show at once, without moving what you are typing in.

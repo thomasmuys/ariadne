@@ -27,11 +27,23 @@ export interface CellLook {
   row: DatabaseRow;
   icon: string;
   connected: boolean;
+  /** The row hasn't this property (a task of another project, #1172). */
+  absent?: boolean | undefined;
+  /** Marks after the title: a task's Blocked or Repeats (#1172). */
+  marks?: readonly HTMLElement[] | undefined;
 }
 
+/** What tells marks apart: their words. */
+const marksKey = (marks: readonly HTMLElement[] = []) =>
+  marks.map((mark) => mark.title || mark.textContent).join('\n');
+
 /** What tells a cell's look apart: redraw it only when this changes. */
-export function cellKey(column: Column, { row, icon, connected }: CellLook) {
-  if (isTitle(column)) return `${icon}\n${row.title}`;
+export function cellKey(
+  column: Column,
+  { row, icon, connected, absent, marks }: CellLook,
+) {
+  if (isTitle(column)) return `${icon}\n${row.title}\n${marksKey(marks)}`;
+  if (absent) return 'absent';
   const value = valueOf(row, column);
   return `${connected}\n${JSON.stringify(value)}\n${linkStamp(column, value)}`;
 }
@@ -46,9 +58,54 @@ function fillTitle(cell: HTMLButtonElement, look: CellLook): void {
     el('span', { className: 'db-title-text', textContent: words }),
   );
   prependIcon(cell, look.icon);
+  const marks = look.marks ?? [];
+  cell.append(...marks);
   cell.dataset.empty = String(!look.row.title);
   cell.title = TITLE_HINT;
-  cell.setAttribute('aria-label', words);
+  const said = marks.map((mark) => mark.title).filter(Boolean);
+  cell.setAttribute('aria-label', [words, ...said].join(', '));
+}
+
+/** Fills the cell of a property the row hasn't: blank, and says why. */
+function fillAbsent(cell: HTMLButtonElement, property: Property): void {
+  cell.replaceChildren();
+  cell.dataset.empty = 'true';
+  cell.dataset.absent = 'true';
+  cell.title = `${property.name} belongs to another project.`;
+  cell.setAttribute('aria-label', `${property.name}: not in this project`);
+  cell.setAttribute('aria-disabled', 'true');
+}
+
+/**
+ * A row's columns in runs: each column alone, except that columns next to
+ * each other the row hasn't (another project's properties, #1172) share
+ * one blank cell, so a table of many projects draws few cells a row.
+ */
+export function columnRuns(
+  columns: readonly Column[],
+  absent: (column: Column) => boolean,
+): Column[][] {
+  const runs: Column[][] = [];
+  let run: Column[] | undefined;
+  for (const column of columns) {
+    if (!absent(column)) {
+      run = undefined;
+      runs.push([column]);
+    } else if (run) run.push(column);
+    else runs.push((run = [column]));
+  }
+  return runs;
+}
+
+/** Marks `cell` as the blank cell of several columns the row hasn't. */
+export function markRun(cell: HTMLButtonElement, run: readonly Column[]): void {
+  if (run.length < 2) return;
+  cell.dataset.run = run.map((c) => c.id).join(' ');
+  cell.title = `${run.length} properties of another project.`;
+  cell.setAttribute(
+    'aria-label',
+    `${run.map((c) => (isTitle(c) ? 'Title' : c.name)).join(', ')}: not in this project`,
+  );
 }
 
 /** Fills a property's cell with its value, as the property block does. */
@@ -57,6 +114,7 @@ function fillValue(
   property: Property,
   { row, connected }: CellLook,
 ): void {
+  delete cell.dataset.absent;
   const value = valueOf(row, property);
   const { nodes, words } = cellOf(property, value);
   cell.replaceChildren(...nodes);
@@ -89,6 +147,7 @@ export function fillCell(
 ): void {
   cell.dataset.look = cellKey(column, look);
   if (isTitle(column)) fillTitle(cell, look);
+  else if (look.absent) fillAbsent(cell, column);
   else fillValue(cell, column, look);
 }
 

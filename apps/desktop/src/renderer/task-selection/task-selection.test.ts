@@ -35,7 +35,8 @@ const selected = (t: Harness) =>
   [...t.root.querySelectorAll<HTMLElement>('[data-selected="true"]')].map(
     (row) =>
       row.querySelector<HTMLTextAreaElement>('.task-title')?.value ??
-      row.querySelector('.task-card-title')?.textContent,
+      row.querySelector('.task-card-title')?.textContent ??
+      row.querySelector('.db-title')?.textContent,
   );
 
 const bulkCalls = (t: Harness) =>
@@ -163,10 +164,11 @@ describe('selecting several tasks', () => {
     );
     await t.view.show();
     const row = (title: string) =>
-      [...t.root.querySelectorAll<HTMLElement>('.task-table tbody tr')].find(
-        (tr) =>
-          tr.querySelector<HTMLTextAreaElement>('.task-title')?.value === title,
-      )!;
+      [
+        ...t.root.querySelectorAll<HTMLElement>(
+          '.task-db-table tbody .db-title',
+        ),
+      ].find((cell) => cell.textContent === title)!;
     click(row('A'), { ctrlKey: true });
     click(row('C'), { shiftKey: true });
     // To do comes first: B, in Done, is not between them.

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { CustomFieldId, MAX_PROJECT_FIELDS } from './custom-fields.ts';
-import { PropertyValue, RowValues } from './databases.ts';
+import { Property, PropertyValue, RowValues } from './databases.ts';
 import { LabelColor } from './colors.ts';
 import { listChange } from './list-changes.ts';
 import { NoParams } from './no-params.ts';
@@ -313,6 +313,8 @@ export const TaskMethods = {
     params: z.object({ id: TaskId }),
     result: z.object({ deleted: z.array(TaskId) }),
   },
+  /** Every project's task properties, as database properties (#1172). */
+  'tasks.properties': { params: NoParams, result: z.array(Property) },
   /** The description's full Yjs state. */
   'tasks.load': {
     params: z.object({ id: TaskId }),

@@ -2,6 +2,7 @@ import {
   currentSprint,
   TASK_STATUSES,
   type CustomField,
+  type Property,
   type PropertyValue,
   type Project,
   type Sprint,
@@ -25,7 +26,7 @@ import {
 } from './task-fields.ts';
 import { followList, withRows, type ListFollower } from '../list-changes.ts';
 import { boardOrder, groupByStatus } from './task-moves.ts';
-import type { TableSettings } from './task-table.ts';
+import type { TableSettings } from './table-settings.ts';
 import { didAction } from '../tips/actions.ts';
 import type { Asked, LatestAnswer } from '../latest-answer.ts';
 import { outsideArchived } from '../archived-projects.ts';
@@ -82,6 +83,11 @@ export interface TasksContext {
   sprints: Sprint[];
   /** Every project's custom fields. */
   fields: CustomField[];
+  /**
+   * Every project's task properties as database properties, every type
+   * (#1172): the table's columns.
+   */
+  properties: Property[];
   /** Labels are known; until then a stored label filter is kept as is. */
   labelsLoaded: boolean;
   /**
@@ -93,7 +99,7 @@ export interface TasksContext {
   project: string | undefined;
   layout: TasksLayout;
   filters: TaskFilters;
-  /** The table's columns, which of them are hidden, and its sort. */
+  /** The table's columns, hidden ones, widths, totals and sorts. */
   table: TableSettings;
   /**
    * The saved view shown, or undefined for the view's own settings, which
@@ -368,4 +374,38 @@ export function followTasks(
     },
     { busy, order: boardOrder },
   );
+}
+
+/** What the view lists again on every refresh. */
+type Listed = Pick<
+  TasksContext,
+  'tasks' | 'labels' | 'sprints' | 'fields' | 'properties'
+>;
+
+/**
+ * Lists the tasks (through `follower`, which keeps changes that land
+ * meanwhile) and what they refer to, again while a change of ours landed
+ * during the call; undefined once `asked` is stale.
+ */
+export async function listAll(
+  context: TasksContext,
+  follower: ListFollower<Task>,
+  asked: Asked,
+): Promise<Listed | undefined> {
+  const { api } = context;
+  let listed: Listed;
+  let before: Asked;
+  do {
+    before = context.changes.last();
+    const [tasks, labels, sprints, fields, properties] = await Promise.all([
+      follower.load(() => api.call('tasks.list')),
+      api.call('taskLabels.list'),
+      api.call('sprints.list'),
+      api.call('customFields.list'),
+      api.call('tasks.properties'),
+    ]);
+    listed = { tasks, labels, sprints, fields, properties };
+    // A change of ours landed while the list was on its way: it may be stale.
+  } while (before.stale() && !asked.stale());
+  return asked.stale() ? undefined : listed;
 }

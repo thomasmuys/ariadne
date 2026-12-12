@@ -48,8 +48,7 @@
   height: 14px;
 }
 
-/* Beside the key in the table's first column. */
-.task-table [data-column='key'] .task-repeat-mark {
+/* After the title in the table. */
+.db-title .task-repeat-mark {
   margin-left: 6px;
-  vertical-align: middle;
 }

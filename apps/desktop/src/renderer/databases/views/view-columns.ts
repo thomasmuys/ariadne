@@ -17,12 +17,9 @@ import {
  * Settings with column `id` moved to place `to` among the shown columns
  * (0 is just after the title). Hidden columns keep their places.
  */
-export function withColumnAt(
-  settings: DatabaseViewSettings,
-  properties: readonly Property[],
-  id: string,
-  to: number,
-): DatabaseViewSettings {
+export function withColumnAt<
+  S extends Pick<DatabaseViewSettings, 'order' | 'hidden'>,
+>(settings: S, properties: readonly Property[], id: string, to: number): S {
   const all = orderedProperties(properties, settings).map((p) => p.id);
   const hidden = new Set(settings.hidden);
   const shown = all.filter((p) => !hidden.has(p));
@@ -39,14 +36,32 @@ export function withColumnAt(
 }
 
 /** Settings with column `id` shown or hidden. */
-export function withHidden(
-  settings: DatabaseViewSettings,
+export function withHidden<S extends Pick<DatabaseViewSettings, 'hidden'>>(
+  settings: S,
   id: string,
   hide: boolean,
-): DatabaseViewSettings {
+): S {
   if (id === TITLE_FIELD) return settings;
   const hidden = settings.hidden.filter((h) => h !== id);
   return { ...settings, hidden: hide ? [...hidden, id] : hidden };
+}
+
+/** A column's sort way, or null for none. */
+export type SortWay = 'ascending' | 'descending' | null;
+
+/**
+ * Settings sorted by column `id` alone, the way a column's menu sorts, or
+ * with its sort taken off when `way` is null.
+ */
+export function withSort<S extends Pick<DatabaseViewSettings, 'sorts'>>(
+  settings: S,
+  id: string,
+  way: SortWay,
+): S {
+  const sorts = way
+    ? [{ property: id, direction: way }]
+    : settings.sorts.filter((sort) => sort.property !== id);
+  return { ...settings, sorts };
 }
 
 /** A width a column can have: whole pixels within the bounds. */
@@ -54,11 +69,11 @@ export const columnWidth = (width: number): number =>
   Math.round(Math.max(MIN_COLUMN_WIDTH, Math.min(width, MAX_COLUMN_WIDTH)));
 
 /** Settings with column `id` at `width`, or back to its own width. */
-export function withWidth(
-  settings: DatabaseViewSettings,
+export function withWidth<S extends Pick<DatabaseViewSettings, 'widths'>>(
+  settings: S,
   id: string,
   width: number | undefined,
-): DatabaseViewSettings {
+): S {
   const widths = { ...settings.widths };
   if (width === undefined) delete widths[id];
   else widths[id] = columnWidth(width);

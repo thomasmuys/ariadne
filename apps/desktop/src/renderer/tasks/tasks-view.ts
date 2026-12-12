@@ -25,10 +25,15 @@ import {
 } from './task-moves.ts';
 import { createTaskCalendar } from './parts/task-calendar-view.ts';
 import { createLayoutSwitch, storedLayout } from './task-layout-switch.ts';
-import { storedTable } from './task-table.ts';
-import { createTaskTableView } from './parts/task-table-view.ts';
+import { storedTable } from './table-settings.ts';
+import { TaskTable } from './table/task-table.ts';
 import { createTasksBoard } from './parts/tasks-board.ts';
-import { followTasks, sendFields, type TasksContext } from './tasks-context.ts';
+import {
+  followTasks,
+  listAll,
+  sendFields,
+  type TasksContext,
+} from './tasks-context.ts';
 import { createTasksEmpty } from './parts/tasks-empty.ts';
 import { createTasksList } from './parts/tasks-list.ts';
 import { createDisplayCommands } from './parts/display-commands.ts';
@@ -43,7 +48,7 @@ import { createViewHead, createViewToolbar } from '../view-head.ts';
 import { el } from '../dom.ts';
 import { everyMidnight } from '../midnight.ts';
 import { createDeleteUndo } from './parts/task-delete-undo.ts';
-import { latestAnswer, type Asked } from '../latest-answer.ts';
+import { latestAnswer } from '../latest-answer.ts';
 import type { TasksViewOptions } from './parts/tasks-view-options.ts';
 
 export type { TasksViewOptions } from './parts/tasks-view-options.ts';
@@ -80,7 +85,7 @@ export interface TasksView {
 
 /**
  * The tasks, as a list, a board, a table or a calendar (see `tasks-list.ts`,
- * `tasks-board.ts`, `task-table-view.ts` and `task-calendar-view.ts`), with
+ * `tasks-board.ts`, `table/task-table.ts` and `task-calendar-view.ts`), with
  * filters shared by all of them and one open task at a time
  * (`task-detail.ts`). This module holds them together: it owns the tasks,
  * fetches and moves them, and decides when it is safe to redraw.
@@ -131,6 +136,7 @@ export function createTasksView({
     labels: [],
     sprints: [],
     fields: [],
+    properties: [],
     labelsLoaded: false,
     tasksLoaded: false,
     project: undefined,
@@ -191,8 +197,7 @@ export function createTasksView({
   // Asks what happens to open subtasks when their parent moves to Done.
   const confirm = createSubtasksConfirm();
 
-  const table = createTaskTableView(context, controls);
-  const filterBar = createTaskFilterBar(context, table.columnsMenu);
+  const filterBar = createTaskFilterBar(context);
   const toolbar = createViewToolbar(layoutSwitch.element, filterBar.element);
   const drawWaiting = () => {
     if (renderLater) render();
@@ -208,10 +213,17 @@ export function createTasksView({
   });
   const board = createTasksBoard(context, controls, drawWaiting, startIn);
   const calendar = createTaskCalendar(context, controls, drawWaiting, notify);
-  const layouts = [list, board, table, calendar].map((part) => part.element);
-  const empty = createTasksEmpty(context, [...layouts, board.hint], add);
   const listPane = el('div', { className: 'task-list' });
   const selection = createTaskSelection(context, listPane);
+  const table = new TaskTable({
+    context,
+    selection,
+    notify,
+    openFilters: () =>
+      filterBar.element.querySelector<HTMLElement>('button')?.focus(),
+  });
+  const layouts = [list, board, table, calendar].map((part) => part.element);
+  const empty = createTasksEmpty(context, [...layouts, board.hint], add);
   // The selection's changes go through its bar, so one Undo takes them back.
   const toggle = followTodayKey(context, {
     changeSelected(change) {
@@ -327,27 +339,9 @@ export function createTasksView({
   const taskChanges = followTasks(context, () => movesInFlight > 0);
 
   async function refresh(): Promise<void> {
-    const asked = lists.ask();
-    let listed: Task[];
-    let listedLabels: typeof context.labels;
-    let listedSprints: typeof context.sprints;
-    let listedFields: typeof context.fields;
-    let before: Asked;
-    do {
-      before = context.changes.last();
-      [listed, listedLabels, listedSprints, listedFields] = await Promise.all([
-        taskChanges.load(() => api.call('tasks.list')),
-        api.call('taskLabels.list'),
-        api.call('sprints.list'),
-        api.call('customFields.list'),
-      ]);
-      // A change of ours landed while the list was on its way: it may be stale.
-    } while (before.stale() && !asked.stale());
-    if (asked.stale()) return;
-    context.tasks = listed;
-    context.labels = listedLabels;
-    context.sprints = listedSprints;
-    context.fields = listedFields;
+    const listed = await listAll(context, taskChanges, lists.ask());
+    if (!listed) return;
+    Object.assign(context, listed);
     context.labelsLoaded = true;
     context.tasksLoaded = true;
     for (const id of context.typing.keys()) {
@@ -545,6 +539,7 @@ export function createTasksView({
       sprints.close();
       fieldsDialog.close();
       calendar.close();
+      table.close();
       if (context.openId) detail.close();
     },
     get visible() {
@@ -558,7 +553,10 @@ export function createTasksView({
       ...displayCommands(),
       ...detail.properties.commands(),
     ],
-    setConnected: (connected) => detail.properties.setConnected(connected),
+    setConnected: (connected) => {
+      detail.properties.setConnected(connected);
+      table.setConnected(connected);
+    },
     today: {
       toggle,
       ready: () => context.selected.size > 0 || context.openId !== undefined,
@@ -581,6 +579,7 @@ export function createTasksView({
       context.pinned.clear();
       // A name typed for the project left behind does not belong here.
       viewTabs.close();
+      table.close();
       savedViews.projectChanged();
       if (context.openId && context.project !== undefined) {
         const open = context.tasks.find((t) => t.id === context.openId);

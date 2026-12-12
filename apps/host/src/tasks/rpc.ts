@@ -207,6 +207,7 @@ function taskHandlers<C>({
       deleted: tasks.sprints.delete(id, connection),
     }),
     'customFields.list': () => tasks.fields.list(),
+    'tasks.properties': () => tasks.fields.properties(),
     'customFields.create': (field, connection) =>
       tasks.fields.create(field, connection),
     'customFields.update': ({ id, ...change }, connection) =>

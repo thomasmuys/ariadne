@@ -8,6 +8,7 @@ import type { ShowNotice } from '../../notice.ts';
 import { openPopover, type OpenPopover } from '../popover.ts';
 import { createPropertyActions } from '../property-actions.ts';
 import { createPropertyMenu } from '../property-menu.ts';
+import type { SortWay } from '../views/view-columns.ts';
 
 /*
  * A table column's menu (#996): the property block's own menu (#934) under
@@ -32,6 +33,15 @@ export interface ColumnMenusOptions {
   reveal(id: string): void;
   /** The menu closed. */
   closed(): void;
+  /** Sorts the view by column `id` alone, or takes its sort off (null). */
+  sort?: ((id: string, way: SortWay) => void) | undefined;
+  /** How the view sorts by column `id` now, if it does. */
+  sorted?: ((id: string) => 'ascending' | 'descending' | undefined) | undefined;
+  /**
+   * Whether column `id` is built in (a task's status, #1172): it can be
+   * sorted, moved and hidden, but not renamed, retyped or deleted.
+   */
+  builtIn?: ((id: string) => boolean) | undefined;
 }
 
 export interface ColumnMenus {
@@ -68,6 +78,16 @@ export function createColumnMenus(options: ColumnMenusOptions): ColumnMenus {
       canMoveUp: at > 0,
       canMoveDown: at < all.length - 1,
       sideways: true,
+      builtIn: options.builtIn?.(id) ?? false,
+      ...(options.sort
+        ? {
+            sort: (way: SortWay) => {
+              done();
+              options.sort?.(named.id, way);
+            },
+            sorted: options.sorted?.(id),
+          }
+        : {}),
       fullText:
         all.length >= MAX_DATABASE_PROPERTIES ? DATABASE_FULL_TEXT : undefined,
       rename: (name) =>

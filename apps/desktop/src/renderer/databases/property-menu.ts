@@ -41,6 +41,18 @@ export interface PropertyMenuOptions {
   canMoveDown: boolean;
   /** Moves read Move left and Move right, as in a table's header (#996). */
   sideways?: boolean;
+  /**
+   * Built into the rows (a task's status, #1172): its name and type stay,
+   * and it can't be duplicated or deleted.
+   */
+  builtIn?: boolean | undefined;
+  /**
+   * Sorts the view by this property alone (a table's column), or takes its
+   * sort off with null.
+   */
+  sort?: ((way: 'ascending' | 'descending' | null) => void) | undefined;
+  /** How the view sorts by this property now, if it does. */
+  sorted?: 'ascending' | 'descending' | undefined;
   /** Why a copy can't be made (the database is full), if it can't. */
   fullText?: string | undefined;
   rename(name: string): Promise<void>;
@@ -97,8 +109,11 @@ function retypeWarning(lost: number, type: PropertyType): string {
   return `${values(lost)} can't be kept as ${PROPERTY_TYPE_NAMES[type]}. Change anyway? Undo brings ${them} back.`;
 }
 
-function typePicker(property: Property): HTMLElement & { value: string } {
-  const stays = !canRetypeFrom(property.type);
+function typePicker(
+  property: Property,
+  builtIn = false,
+): HTMLElement & { value: string } {
+  const stays = builtIn || !canRetypeFrom(property.type);
   const picker = createPicker({
     className: 'field small',
     label: 'Type',
@@ -114,20 +129,29 @@ function typePicker(property: Property): HTMLElement & { value: string } {
   });
   if (stays) {
     picker.setAttribute('disabled', '');
-    picker.title = isLinkType(property.type)
-      ? 'A relation or person keeps its type. Add a new property instead.'
-      : 'Set by Ariadne, so its type stays. Add a new property instead.';
+    picker.title = builtIn
+      ? BUILT_IN
+      : isLinkType(property.type)
+        ? 'A relation or person keeps its type. Add a new property instead.'
+        : 'Set by Ariadne, so its type stays. Add a new property instead.';
   }
   return picker;
 }
 
-function nameField(property: Property): HTMLInputElement {
+/** Why a built-in property's name and type stay. */
+const BUILT_IN = 'Built in, so its name and type stay.';
+
+function nameField(property: Property, builtIn = false): HTMLInputElement {
   const field = el('input', {
     className: 'field small property-menu-name',
     type: 'text',
     value: property.name,
   });
   field.setAttribute('aria-label', 'Property name');
+  if (builtIn) {
+    field.readOnly = true;
+    field.title = BUILT_IN;
+  }
   return field;
 }
 
@@ -142,8 +166,9 @@ const line = (label: string, control: HTMLElement) =>
 
 export function createPropertyMenu(options: PropertyMenuOptions): PropertyMenu {
   const { property } = options;
-  const name = nameField(property);
-  const type = typePicker(property);
+  const builtIn = options.builtIn ?? false;
+  const name = nameField(property, builtIn);
+  const type = typePicker(property, builtIn);
   const problem = el('p', { className: 'property-problem' });
   problem.setAttribute('role', 'alert');
   // A rename sent as the menu closes answers after it is gone.
@@ -155,7 +180,7 @@ export function createPropertyMenu(options: PropertyMenuOptions): PropertyMenu {
 
   function saveName(): void {
     const typed = name.value.replace(/\s+/g, ' ').trim();
-    if (typed === savedName) return;
+    if (typed === savedName || builtIn) return;
     const wrong = propertyNameProblem(typed);
     if (wrong) {
       problem.textContent = wrong;
@@ -185,7 +210,7 @@ export function createPropertyMenu(options: PropertyMenuOptions): PropertyMenu {
     confirm.ask(type.value as PropertyType),
   );
 
-  const format = numberFormat(property, options, say);
+  const format = builtIn ? undefined : numberFormat(property, options, say);
   const rollup = rollupFields(property, options, say);
   const formula = formulaField(property, options, say);
   const actions = actionList(options);
@@ -450,10 +475,21 @@ function actionList(options: PropertyMenuOptions): {
     armedLabel: `Confirm delete ${options.property.name} from every row`,
     onConfirm: options.remove,
   });
+  const { sort, sorted, builtIn = false } = options;
+  const sorts = sort
+    ? [
+        item('Sort ascending', () => sort('ascending')),
+        item('Sort descending', () => sort('descending')),
+        ...(sorted ? [item('Remove sort', () => sort(null))] : []),
+      ]
+    : [];
   const element = el(
     'div',
     { className: 'property-menu-actions' },
-    item('Duplicate', options.duplicate, options.fullText),
+    ...sorts,
+    ...(builtIn
+      ? []
+      : [item('Duplicate', options.duplicate, options.fullText)]),
     item(
       options.sideways ? 'Move left' : 'Move up',
       () => options.move(-1),
@@ -465,11 +501,12 @@ function actionList(options: PropertyMenuOptions): {
       options.canMoveDown ? undefined : 'It is last already.',
     ),
     ...(options.hide ? [item('Hide in view', options.hide)] : []),
-    remove,
+    ...(builtIn ? [] : [remove]),
   );
   return {
     element,
     armDelete() {
+      if (builtIn) return;
       remove.focus();
       remove.click();
     },

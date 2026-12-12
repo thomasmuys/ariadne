@@ -26,8 +26,11 @@ export interface ChoiceMenuOptions {
   value: PropertyValue | undefined;
   /** Stores a new value: an option's id, a multi-select's ids, or null. */
   pick(value: PropertyValue | null): void;
-  /** Adds an option by name and answers with it. */
-  create(name: string): Promise<PropertyChoice>;
+  /**
+   * Adds an option by name and answers with it; left out where options are
+   * fixed (a task's status, #1172).
+   */
+  create?: ((name: string) => Promise<PropertyChoice>) | undefined;
   /** A select or status picked: the menu is done. */
   done(): void;
 }
@@ -96,15 +99,29 @@ export function menuLines(
   return lines;
 }
 
+/** `lines` without Create, for options that are fixed. */
+function fixedLines(lines: MenuLine[]): MenuLine[] {
+  const kept = lines.filter((line) => line.kind !== 'create');
+  return kept.some((line) => line.kind !== 'group')
+    ? kept
+    : [...kept, { kind: 'none' }];
+}
+
 /** The list item for `line`; lines that can't be picked are presentation. */
-function lineElement(line: MenuLine, id: string): HTMLLIElement {
+function lineElement(
+  line: MenuLine,
+  id: string,
+  canCreate: boolean,
+): HTMLLIElement {
   const item = el('li', { id });
   if (line.kind === 'group' || line.kind === 'none') {
     item.className = line.kind === 'group' ? 'menu-group' : 'choice-menu-none';
     item.textContent =
       line.kind === 'group'
         ? line.name
-        : 'No options yet. Type a name to make one.';
+        : canCreate
+          ? 'No options yet. Type a name to make one.'
+          : 'No options match.';
     item.setAttribute('role', 'presentation');
     return item;
   }
@@ -127,17 +144,19 @@ function lineElement(line: MenuLine, id: string): HTMLLIElement {
 
 let menus = 0;
 
-function comboField(property: Property, listId: string): HTMLInputElement {
+function comboField(
+  property: Property,
+  listId: string,
+  canCreate: boolean,
+): HTMLInputElement {
+  const words = canCreate ? 'Find or create an option' : 'Find an option';
   const field = el('input', {
     className: 'field small choice-menu-field',
     type: 'text',
-    placeholder: 'Find or create an option',
+    placeholder: words,
   });
   field.setAttribute('role', 'combobox');
-  field.setAttribute(
-    'aria-label',
-    `${property.name}: find or create an option`,
-  );
+  field.setAttribute('aria-label', `${property.name}: ${words.toLowerCase()}`);
   field.setAttribute('aria-autocomplete', 'list');
   field.setAttribute('aria-expanded', 'true');
   field.setAttribute('aria-controls', listId);
@@ -151,7 +170,8 @@ export function createChoiceMenu(options: ChoiceMenuOptions): ChoiceMenu {
   let choices = property.options.choices ?? [];
   const many = property.type === 'multiSelect';
   const id = `choice-menu-${++menus}`;
-  const field = comboField(property, id);
+  const canCreate = create !== undefined;
+  const field = comboField(property, id, canCreate);
   const list = el('ul', { id, className: 'choice-menu-list' });
   list.setAttribute('role', 'listbox');
   list.setAttribute('aria-label', property.name);
@@ -173,7 +193,7 @@ export function createChoiceMenu(options: ChoiceMenuOptions): ChoiceMenu {
   }
 
   function make(name: string): void {
-    if (busy) return;
+    if (busy || !create) return;
     busy = true;
     field.setAttribute('aria-busy', 'true');
     create(name)
@@ -202,9 +222,10 @@ export function createChoiceMenu(options: ChoiceMenuOptions): ChoiceMenu {
   }
 
   function draw(): void {
-    const lines = menuLines(property.type, choices, value, field.value);
+    const all = menuLines(property.type, choices, value, field.value);
+    const lines = canCreate ? all : fixedLines(all);
     const elements = lines.map((line, index) => {
-      const element = lineElement(line, `${id}-${index}`);
+      const element = lineElement(line, `${id}-${index}`, canCreate);
       element.addEventListener('click', () => run(line));
       return { element, line };
     });

@@ -1,4 +1,9 @@
-import type { CustomField, RowProperties, Task } from '@ariadne/contracts';
+import type {
+  CustomField,
+  Property,
+  RowProperties,
+  Task,
+} from '@ariadne/contracts';
 
 /*
  * The fake host's custom fields for the task views' tests
@@ -73,19 +78,24 @@ export function taskRow(
   if (!projectId) return null;
   return {
     databaseId: projectId,
-    properties: fields
-      .filter((f) => f.projectId === projectId)
-      .map((f) => ({
-        id: f.id,
-        databaseId: projectId,
-        name: f.name,
-        type: f.type === 'choice' ? 'select' : f.type,
-        options: f.type === 'choice' ? { choices: f.choices } : {},
-      })),
+    properties: fieldProperties(fields).filter(
+      (p) => p.databaseId === projectId,
+    ),
     values: task.fieldValues,
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
     createdBy: 'user',
     editedBy: 'user',
   };
+}
+
+/** Custom fields as the task properties `tasks.properties` answers with. */
+export function fieldProperties(fields: readonly CustomField[]): Property[] {
+  return fields.map((f) => ({
+    id: f.id,
+    databaseId: f.projectId,
+    name: f.name,
+    type: f.type === 'choice' ? 'select' : f.type,
+    options: f.type === 'choice' ? { choices: f.choices } : {},
+  }));
 }

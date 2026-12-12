@@ -13,8 +13,8 @@
   white-space: nowrap;
 }
 
-/* Beside the key in the table's first column. */
-.task-table [data-column='key'] .task-blocked {
+/* After the title in the table. */
+.db-title .task-blocked {
   margin-left: 6px;
 }
 

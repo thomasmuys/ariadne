@@ -11,11 +11,12 @@ import {
   type TaskFilters,
 } from '../tasks/task-fields.ts';
 import {
+  savedTable,
   storedTable,
   TABLE_KEY,
   tableSettingsFrom,
   type TableSettings,
-} from '../tasks/task-table.ts';
+} from '../tasks/table-settings.ts';
 import { LAYOUT_KEY } from '../tasks/tasks-context.ts';
 
 /** What a task view shows: its layout, filters and order, and columns. */
@@ -59,11 +60,7 @@ export function settingsOf({
       listGroup: filters.listGroup,
       emptyGroups: filters.emptyGroups,
     },
-    table: {
-      order: [...table.order],
-      hidden: [...table.hidden],
-      ...(table.sort ? { sort: { ...table.sort } } : {}),
-    },
+    table: savedTable(table),
   };
 }
 

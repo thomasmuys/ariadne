@@ -1,7 +1,7 @@
 import type { SavedViewSettings } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import { NO_FILTERS } from '../tasks/task-fields.ts';
-import { DEFAULT_TABLE } from '../tasks/task-table.ts';
+import { DEFAULT_TABLE } from '../tasks/table-settings.ts';
 import {
   readSettings,
   sameSettings,
@@ -19,11 +19,11 @@ describe('saved view settings', () => {
     const read = readSettings(saved);
     expect(read.layout).toBe('calendar');
     expect(read.filters).toEqual(NO_FILTERS);
-    // Unknown columns go, missing ones come back, the key always shows.
-    expect(read.table.order.slice(0, 3)).toEqual(['key', 'title', 'status']);
-    expect(read.table.order).not.toContain('gone');
-    expect(read.table.order).toHaveLength(DEFAULT_TABLE.order.length);
-    expect(read.table.hidden).toEqual(['created']);
+    // The title always shows first; missing columns come back after the
+    // others, hidden if hidden by default.
+    expect(read.table.order.slice(0, 2)).toEqual(['gone', 'key']);
+    expect(read.table.order).toHaveLength(DEFAULT_TABLE.order.length + 1);
+    expect(read.table.hidden).toEqual(['key', 'sprint', 'created', 'updated']);
   });
 
   it('keeps the grouping and empty groups, and reads views saved before them', () => {

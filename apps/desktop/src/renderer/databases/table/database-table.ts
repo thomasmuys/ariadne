@@ -21,7 +21,12 @@ import { RowLayouts } from '../row-layouts.ts';
 import { rowsOf } from '../rows.ts';
 import { DatabaseViews, type ShownView } from '../views/database-views.ts';
 import { PinnedRows } from '../views/shown-rows.ts';
-import { withColumnAt, withHidden, withWidth } from '../views/view-columns.ts';
+import {
+  withColumnAt,
+  withHidden,
+  withSort,
+  withWidth,
+} from '../views/view-columns.ts';
 import { ViewToolbar } from '../views/view-toolbar.ts';
 import { createCellEditors } from './cell-editors.ts';
 import { createColumnMenus, type ColumnMenus } from './column-menu.ts';
@@ -408,6 +413,7 @@ export class DatabaseTable {
       widths: settings.widths,
       wrap: settings.wrap,
       selected: this.#selection.ids,
+      sorted: new Map(settings.sorts.map((s) => [s.property, s.direction])),
     });
     this.#selection.render();
     this.#revealColumn(properties);
@@ -578,17 +584,15 @@ export class DatabaseTable {
         if (at >= 0) this.#moveColumn(id, at + step);
       },
       hide: (id) => this.changeView((s) => withHidden(s, id, true)),
+      sort: (id, way) => this.changeView((s) => withSort(s, id, way)),
+      sorted: (id) =>
+        this.#views.current()?.settings.sorts.find((s) => s.property === id)
+          ?.direction,
       reveal: (id) => {
         this.#reveal = id;
       },
       closed: () => {
-        // Closed by key: the keyboard goes back to the column's cell.
-        const on = document.activeElement;
-        const column = on instanceof HTMLElement ? on.dataset.column : '';
-        const row = this.#grid.roving?.row;
-        if (on?.classList.contains('db-heading') && column && row) {
-          this.#grid.focus(row, column);
-        }
+        this.#grid.focusFromHeading();
         this.#drawIfHeld();
       },
     });

@@ -18,7 +18,11 @@ import {
 import { toBase64 } from '@ariadne/editor';
 import { vi } from 'vitest';
 import * as Y from 'yjs';
-import { customFieldCall, taskRow } from './fields-test-fake.ts';
+import {
+  customFieldCall,
+  fieldProperties,
+  taskRow,
+} from './fields-test-fake.ts';
 import { planMoveWithSubtasks } from './task-moves.ts';
 import { createTasksView, type TasksViewOptions } from './tasks-view.ts';
 
@@ -134,6 +138,8 @@ export function setup(
           return labels;
         case 'sprints.list':
           return sprints;
+        case 'tasks.properties':
+          return fieldProperties(fields);
         case 'customFields.list':
         case 'customFields.create':
         case 'customFields.update':

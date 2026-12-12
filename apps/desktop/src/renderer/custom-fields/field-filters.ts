@@ -69,7 +69,7 @@ export const isFieldKey = (value: unknown): value is FieldKey =>
  * A value to order by: a choice's place in its field, a number, or text.
  * Undefined (no value, or a choice since removed) sorts last.
  */
-export function sortValue(
+function sortValue(
   field: CustomField,
   value: CustomFieldValue | undefined,
 ): string | number | undefined {
@@ -80,7 +80,7 @@ export function sortValue(
 }
 
 /** Compares two sort values; numbers by size, text by letters. */
-export function compareValues(a: string | number, b: string | number): number {
+function compareValues(a: string | number, b: string | number): number {
   return typeof a === 'number' && typeof b === 'number'
     ? a - b
     : String(a).localeCompare(String(b), undefined, {

@@ -78,8 +78,24 @@
   text-overflow: ellipsis;
 }
 
-th > .db-heading-text {
+th > .db-heading-title {
+  display: flex;
+  align-items: center;
   padding: 0 var(--space-2);
+}
+
+/* A sorted column's arrow, after its name. */
+.db-heading-sort {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-left: var(--space-1);
+  color: var(--text-2);
+}
+
+/* Marks after a row's title, such as Blocked or Repeats. */
+.db-table button.db-title > :not(.db-title-text, .icon-glyph:first-child) {
+  flex: none;
 }
 
 button.db-heading {

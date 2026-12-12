@@ -45,7 +45,7 @@ The switch under the title changes the layout. Each project remembers the one yo
 
 - **List**: tasks in groups, by status unless you choose otherwise under **Display**, with full titles. Rows run the full width of the view with a thin line between them, and each group's name heads it on a shaded band. Press a task's status circle to change its status.
 - **Board**: a column per status, each a shaded well with its cards raised on it. Drag cards between and within columns, or Tab to a card and use **Alt+arrow keys**. **Grouping: Epic** under **Display** puts each epic in its own row.
-- **Table**: sortable columns. Click a header to sort, and use **Columns** to hide and reorder them. Change cells in place.
+- **Table**: a row per task and a column per field, which works like a [database's table](/use/databases#the-table). See [The table](#the-table).
 - **Calendar**: tasks on their due dates by **Month** or **Week**, with **Previous**, **Next** and **Today**. Drag a task to another day or onto **No date**, or Tab to it and use **Alt+arrow keys** (a day, or a week with Up and Down). After a move, **Undo** in the message at the bottom puts it back. Events from your [calendars](/use/calendars) show beside them.
 
 ## Group and order the list
@@ -62,9 +62,23 @@ Drag a task by its key onto another group to give it that group's value: drop it
 
 ![The task list grouped by priority, with the Display menu open](/shots/task-display.png)
 
+## The table
+
+The table shows each task's title, then its **Key**, **Status**, **Priority**, **Due** date, **Labels**, **Type**, **Epic** and **Progress**, and a column for each of the project's [properties](#properties). **Sprint**, **Created** and **Updated** are there too, hidden until you show them. It works like a [database's table](/use/databases#the-table):
+
+![The task table with Key, Status, Priority, Due and Labels columns](/shots/task-table.png)
+
+- Click a cell to change it: a menu for a status, priority, label, epic, sprint or choice, a calendar for a date, and a box to type in for text and numbers. **Labels** can make a new label from its menu. **F2** renames the task, **Enter** on its title or key opens it, and **Delete** clears a cell, with **Undo** in the notice. **Due** is one day: a range or a time keeps only its first day. Ariadne sets **Key**, **Progress**, **Created** and **Updated** itself, and a subtask takes its epic from its parent.
+- Click a column's heading to sort by it, **Sort ascending** or **Sort descending**; the sorted column shows an arrow, and **Remove sort** in its menu goes back to the board's order. The same menu hides the column or moves it, and for a property of your own it renames it, changes its type or deletes it.
+- Drag a heading to move the column, and drag its right edge to make it wider. The footer under each column can total it: point at it and press **Calculate**.
+- **Display** has **Wrap long text** and **Properties shown**, where you tick the columns to show.
+- With **All projects** chosen, a task's row leaves the columns of other projects' properties empty.
+
+The table keeps its columns, widths, sort and totals for next time, and each [saved view](#filter-and-save-views) keeps its own. **New task** under the table adds a task with its title ready to type.
+
 ## Change several tasks at once
 
-In the list, the table or the board, hold Ctrl (⌘ on macOS) and click tasks to select them, or click one and Shift-click another to select every task between them. **Ctrl+A** selects every task shown, and **Esc** clears the selection. With the keyboard, move to a task with **J** and **K** and press **X** (or **Shift+Space**).
+In the list, the table or the board, hold Ctrl (⌘ on macOS) and click tasks to select them (in the table, tick a row's box), or click one and Shift-click another to select every task between them. **Ctrl+A** selects every task shown, and **Esc** clears the selection. With the keyboard, move to a task with **J** and **K** and press **X** (or **Shift+Space**).
 
 A bar at the bottom shows how many tasks are selected. Use it to set their **Status**, **Priority**, **Due date** (pick a day or type one in words), **Project**, to add or take off a **Label**, or to add them to [Today](/use/home#today) or remove them, all at once. **Undo** (or **Ctrl+Z**) puts back what the last change set, as long as the tasks stay selected; a field you changed again since stays as you left it. **Delete** moves the selected tasks to the [Trash](#delete-and-restore-tasks) once you press it again, with an **Undo** right after. The calendar has no selection.
 
@@ -94,7 +108,7 @@ Open a task and set **Type** to **Epic**, then type tasks under **Tasks** to mak
 
 When one task can't start until another is done, open it and use **Blocking**. Under **Blocked by**, pick the task it waits for; under **Blocks**, pick the tasks that wait for it. The menus list the other tasks of the same project. Click a task's name to open it, or × to remove the link. Ariadne won't let a task block itself, or a task that already blocks it.
 
-While any task it waits for isn't done, the task shows a red **Blocked** mark in the list, on the board and beside its key in the table. Point at the mark to see what it waits for. The mark goes away once those tasks are done.
+While any task it waits for isn't done, the task shows a red **Blocked** mark in the list, on the board and after its title in the table. Point at the mark to see what it waits for. The mark goes away once those tasks are done.
 
 Agents can read and set these links too.
 
@@ -104,7 +118,7 @@ For chores like a weekly playtest, open the task and pick how it comes back unde
 
 When you mark a repeating task done, anywhere tasks show, its next copy appears at the end of **To do** with the next due date. The copy keeps the title, description, labels, priority, project and properties, and carries the repeat on, so the finished one no longer repeats. Counted from the due date, a task you finish late moves on to the first date after today, so the copy isn't overdue already. A monthly task due on the 31st falls on the last day of shorter months and goes back to the 31st after them. A repeating subtask's copy stays inside the same parent.
 
-A small repeat icon marks a repeating task in the list, on the board and beside its key in the table. Point at it to see how it repeats. Agents and the assistant can set and stop a repeat too, and undoing the assistant's change also removes a copy it made.
+A small repeat icon marks a repeating task in the list, on the board and after its title in the table. Point at it to see how it repeats. Agents and the assistant can set and stop a repeat too, and undoing the assistant's change also removes a copy it made.
 
 ## Reminders
 
@@ -126,7 +140,7 @@ A relation to a database's rows or to a project's tasks can show on the other si
 
 They show on the open task under its own fields, as on a database row's page. Click a value, or Tab to the properties and press **↑** and **↓** to move and **Enter** to change one; **Delete** clears it, with **Undo** in the notice. Empty properties fold away behind **Show empty properties**. **Add a property** at the end adds one to every task of the project. Click a property's name (or press **Shift+F10** on its value) to rename it, change its type, duplicate it, move it or delete it; changing the type or deleting says what it will do and offers **Undo**. **Ctrl+K** has the same actions: **Add a property**, **Show or hide empty properties**, and rename, change the type of, duplicate, move or delete the property you are on. While Ariadne reconnects to its background service, the properties show but can't be changed. A task in no project has no properties.
 
-**Fields** at the top right also adds and edits text, number, choice and date properties. Those four show as table columns, under **Filter** and in the Display menu's grouping and ordering; the other kinds show on the open task for now. Changing a date in the table moves a range or a time to the new day; the table shows its first day. With **All projects** chosen, a task's row leaves the columns of other projects' properties empty. A task that moves to another project leaves the old project's values behind.
+Every kind shows as a column in [the table](#the-table). **Fields** at the top right also adds and edits text, number, choice and date properties; those four also show under **Filter** and in the Display menu's grouping and ordering. A task that moves to another project leaves the old project's values behind.
 
 Agents set every kind you fill in by name and read them all, worked-out ones included, as they do on database rows (`update_task`, `list_task_fields`, `read_task`), and add properties to a project's tasks with `add_property`.
 

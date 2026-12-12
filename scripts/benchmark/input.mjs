@@ -214,7 +214,7 @@ async function scrolling(context, seeded) {
     await shown(window, ready);
   };
   const layout = (name, ready) => () => tasksLayout(window, name, ready);
-  const table = '#tasks .task-table tbody tr';
+  const table = '#tasks .task-db-table tbody tr[data-id]';
   await scrolls(context, [
     {
       id: 'scroll.pageTree',
