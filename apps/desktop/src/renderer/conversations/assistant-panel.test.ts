@@ -45,6 +45,8 @@ function setUp({ stored = [] as Conversation[] } = {}) {
     switch (method) {
       case 'conversations.list':
         return stored;
+      case 'conversations.search':
+        return stored.slice(0, 1);
       case 'conversations.get':
         return { conversation: stored[0], messages: [question] };
       case 'conversations.send':
@@ -184,6 +186,58 @@ describe('the assistant panel', () => {
     t.root.querySelector<HTMLTextAreaElement>('.chat-input')!.value = 'Draft';
     t.pressed('Full screen');
     expect(t.openFullScreen).toHaveBeenCalledWith(undefined, 'Draft');
+  });
+
+  it('finds conversations only in the open list and returns to its rows on Escape', async () => {
+    const t = setUp({
+      stored: [conversation(), conversation({ id: PAGE, title: 'Packing' })],
+    });
+    t.panel.show();
+    await flush();
+    const key = (key: string) =>
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key,
+          ctrlKey: key === 'f',
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    expect(key('f')).toBe(true);
+    t.pressed('Conversations');
+    const first = () =>
+      t.root.querySelector<HTMLButtonElement>(
+        '.chat-list:not(.chat-found) .chat-item',
+      )!;
+    first().focus();
+    expect(key('f')).toBe(false);
+    const box = t.root.querySelector<HTMLInputElement>('.chat-find')!;
+    expect(document.activeElement).toBe(box);
+    box.value = 'level';
+    box.dispatchEvent(new Event('input'));
+    const hits = () => t.root.querySelectorAll('.chat-found .chat-item');
+    await vi.waitFor(() => expect(hits()).toHaveLength(1));
+    expect(t.call).toHaveBeenCalledWith(
+      'conversations.search',
+      expect.objectContaining({ query: 'level' }),
+    );
+    expect(hits()[0]?.textContent).toContain('Level ideas');
+    key('ArrowDown');
+    expect(document.activeElement).toBe(hits()[0]);
+    key('Escape');
+    expect(box.value).toBe('');
+    expect(
+      t.root.querySelectorAll('.chat-list:not([hidden]) .chat-item'),
+    ).toHaveLength(2);
+    expect(document.activeElement).toBe(first());
+    key('f');
+    box.value = 'packing';
+    box.dispatchEvent(new Event('input'));
+    key('Escape');
+    expect(box.value).toBe('');
+    expect(document.activeElement).toBe(first());
+    expect(t.root.querySelector<HTMLElement>('.chat-side')!.hidden).toBe(false);
+    t.panel.hide();
   });
 
   it('closes the list on Escape, then the panel, and gives focus back', async () => {
