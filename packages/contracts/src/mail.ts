@@ -1,8 +1,23 @@
+import {
+  MailAddress,
+  MAX_MAIL_FIELD_CHARS,
+  parseMailRecipient,
+  formatMailRecipient,
+} from './mail-recipient.ts';
 import { z } from 'zod';
 import { AiChoice } from './models.ts';
 import { MailFolder } from './mail-folder-key.ts';
 import { NoParams } from './no-params.ts';
 import { MAX_NARROWED_HITS, SearchSpan } from './search-scope.ts';
+
+export {
+  MailAddress,
+  MAX_MAIL_FIELD_CHARS,
+  isMailAddress,
+  mailHeaderLine,
+  parseMailRecipient,
+  formatMailRecipient,
+} from './mail-recipient.ts';
 
 /**
  * Mail: one IMAP account whose inbox the host keeps a list of. Its secret
@@ -11,9 +26,6 @@ import { MAX_NARROWED_HITS, SearchSpan } from './search-scope.ts';
  * needs, which the host holds in memory only. Everything a message
  * carries is untrusted.
  */
-
-/** Longest subject, sender name or address the host keeps, in characters. */
-export const MAX_MAIL_FIELD_CHARS = 500;
 
 /** Most messages the host keeps a list of: the newest in the inbox. */
 export const MAX_MAIL_MESSAGES = 500;
@@ -109,12 +121,6 @@ export type MailMessageId = z.infer<typeof MailMessageId>;
  * sender writes it, so it is untrusted and kept short.
  */
 export const MessageIdHeader = z.string().regex(/^<[^<>\s]{1,250}>$/);
-
-export const MailAddress = z.object({
-  name: z.string(),
-  address: z.string(),
-});
-export type MailAddress = z.infer<typeof MailAddress>;
 
 /** What triage made of a message. */
 export const MailTriage = z.enum(['needs_reply', 'fyi', 'newsletter']);
@@ -251,21 +257,20 @@ export type MailReply = z.infer<typeof MailReply>;
 /** Most addresses a new mail goes to. */
 export const MAX_MAIL_RECIPIENTS = 50;
 
-/**
- * One mail address: a local part and a domain, with no spaces, control
- * characters, commas, semicolons, quotes or angle brackets that would let
- * it name a second recipient.
- */
-const MAIL_ADDRESS_PATTERN = /^[^\s\p{Cc},;<>@"]+@[^\s\p{Cc},;<>@"]+$/u;
-
-/** Whether `text` is one mail address the host will send to. */
-export function isMailAddress(text: string): boolean {
-  return text.length <= 320 && MAIL_ADDRESS_PATTERN.test(text);
-}
-
 const Addresses = z
   .array(
-    z.string().refine(isMailAddress, 'Give each address like name@example.com'),
+    z
+      .string()
+      .max(MAX_MAIL_RECIPIENT_FIELD_CHARS)
+      .transform((entry, ctx) => {
+        const recipient = parseMailRecipient(entry);
+        if (recipient) return formatMailRecipient(recipient);
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Give each address like name@example.com',
+        });
+        return z.NEVER;
+      }),
   )
   .max(MAX_MAIL_RECIPIENTS);
 

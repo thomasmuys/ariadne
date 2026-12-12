@@ -106,6 +106,26 @@ describe('new mail', () => {
       expect(isMailAddress(bad)).toBe(false);
   });
 
+  it('keeps one bounded, single-line name per validated recipient', () => {
+    const mail = {
+      to: ['Ann\r\nLee <ann@example.com>'],
+      cc: ['x'.repeat(600) + ' <bo@example.com>'],
+      bcc: [],
+      subject: '',
+      text: 'Hi',
+    };
+    expect(MailNew.parse(mail)).toMatchObject({
+      to: ['Ann Lee <ann@example.com>'],
+      cc: ['x'.repeat(500) + ' <bo@example.com>'],
+    });
+    for (const entry of [
+      'Ann <ann@example.com>, Bo <bo@example.com>',
+      'Ann <a@b,evil@example.com>',
+      'Ann <a@b>\r\nBcc: other@example.com',
+    ])
+      expect(MailNew.safeParse({ ...mail, to: [entry] }).success).toBe(false);
+  });
+
   it('needs an address and some text', () => {
     const ok = {
       to: ['ann@example.com'],

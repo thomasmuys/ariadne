@@ -288,9 +288,9 @@ describe('send later', () => {
     await connect();
     schedule.scheduleNew({
       mail: {
-        to: ['bo@example.com'],
+        to: ['"Park, Bo" <bo@example.com>'],
         cc: [],
-        bcc: [],
+        bcc: ['Secret <private@example.com>'],
         subject: 'Plans',
         text: 'See you there.',
       },
@@ -308,9 +308,16 @@ describe('send later', () => {
     at('2026-12-11T15:00:00Z');
     await schedule.sendDue();
     expect(smtp.received).toHaveLength(0);
+    expect(schedule.list()[0]?.bcc).toEqual(['Secret <private@example.com>']);
     mail.unlock(PASSWORD);
     await schedule.sendDue();
     expect(smtp.received).toHaveLength(1);
+    expect(smtp.received[0]?.raw).toContain('To: "Park, Bo" <bo@example.com>');
+    expect(smtp.received[0]?.to).toEqual([
+      'bo@example.com',
+      'private@example.com',
+    ]);
+    expect(smtp.received[0]?.raw).not.toContain('private@example.com');
     expect(told).toEqual([
       expect.objectContaining({ subject: 'Plans', late: true }),
     ]);

@@ -1,4 +1,5 @@
 import {
+  formatMailRecipient,
   MAX_MAIL_RECIPIENTS,
   type MailAddress,
   type MailFolder,
@@ -63,19 +64,6 @@ export function replyRecipients({
   return { to, cc };
 }
 
-/** Characters that would cut a name into a second entry in a field. */
-const CUTS_ENTRY = /[,;<>"]+/g;
-
-/**
- * Addresses as a To or Cc field holds them: `Ann Lee <ann@example.com>`,
- * or the address alone, cut by commas. Names come from the sender, so
- * anything that would start another entry is taken out.
- */
 export function recipientField(addresses: readonly MailAddress[]): string {
-  return addresses
-    .map(({ name, address }) => {
-      const clean = name.replace(CUTS_ENTRY, ' ').replace(/\s+/g, ' ').trim();
-      return clean ? `${clean} <${address}>` : address;
-    })
-    .join(', ');
+  return addresses.map(formatMailRecipient).join(', ');
 }

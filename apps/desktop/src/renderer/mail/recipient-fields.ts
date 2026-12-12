@@ -1,5 +1,7 @@
 import {
   allRecipients,
+  formatMailRecipient,
+  parseMailRecipient,
   MAX_MAIL_RECIPIENT_FIELD_CHARS,
   MAX_MAIL_RECIPIENTS,
   type MailAddress,
@@ -101,7 +103,8 @@ export function sayInStatus(status: HTMLElement, words: string): void {
 
 /** Who a mail went to, as one phrase. */
 export function recipientsPhrase(addresses: readonly string[]): string {
-  const [first = '', ...rest] = addresses;
+  const [entry = '', ...rest] = addresses;
+  const first = parseMailRecipient(entry)?.address ?? entry;
   if (rest.length === 0) return first;
   return `${first} and ${rest.length} more`;
 }
@@ -132,8 +135,8 @@ function recipientInput({
     id: `${id}-suggestions`,
     className: 'menu mail-suggestions',
   });
-  const pick = (address: string) => {
-    input.value = withRecipient(input.value, address);
+  const pick = (person: MailAddress) => {
+    input.value = withRecipient(input.value, formatMailRecipient(person));
     suggestions.close();
     input.dispatchEvent(new Event('input'));
   };
@@ -151,7 +154,7 @@ function recipientInput({
         textContent: address,
       }),
     ],
-    choose: (entry) => pick(entry.address),
+    choose: pick,
   });
   input.addEventListener('input', () => suggestions.update());
   input.addEventListener('blur', () => suggestions.close());
@@ -164,7 +167,7 @@ function recipientInput({
     const picked = suggestions.highlighted();
     if ((event.key === 'Enter' || event.key === 'Tab') && picked) {
       event.preventDefault();
-      pick(picked.address);
+      pick(picked);
       return;
     }
     if (event.key === 'Escape' && !list.hidden) {

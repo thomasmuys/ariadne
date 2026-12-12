@@ -121,7 +121,7 @@ What you type is saved as a draft with the message, also who it goes to, and com
 
 Press **New mail** above the inbox, press C, or run **New mail** from Ctrl+K. A form takes the place of the open message:
 
-- **To**: type two letters of a name or address and Ariadne suggests people you have mail from. Use ↓ and Enter, or click, to pick one. Separate several addresses with commas.
+- **To**: type two letters of a name or address and Ariadne suggests people you have mail from. Use ↓ and Enter, or click, to pick one. Separate several addresses with commas. Ariadne keeps names you pick or type, including in replies and scheduled mail. If a name contains a comma, put it in quotes, like `"Ruiz, Ana" <ana@example.com>`.
 - **Cc** and **Bcc**: press them beside **To** to add people who get a copy. Those in **Bcc** stay hidden from the others.
 - **Subject** and **Message**: plain text.
 

@@ -95,6 +95,8 @@ describe('recipientField', () => {
         { name: 'Lee, Ann <x@evil.example>; "', address: 'ann@example.com' },
         bo,
       ]),
-    ).toBe('Lee Ann x@evil.example <ann@example.com>, bo@example.com');
+    ).toBe(
+      '"Lee, Ann <x@evil.example>; \\"" <ann@example.com>, bo@example.com',
+    );
   });
 });

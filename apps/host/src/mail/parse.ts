@@ -1,7 +1,7 @@
 import {
   isMailAddress,
   MAIL_URL_SCHEME,
-  MAX_MAIL_FIELD_CHARS,
+  mailHeaderLine as oneLine,
   MAX_MAIL_RECIPIENTS,
   mailLinkUrl,
   MessageIdHeader,
@@ -30,20 +30,7 @@ const MAX_MAIL_HTML_CHARS = 1_000_000;
 /** HTML longer than this is not turned into text when there is no text part. */
 const MAX_HTML_TO_TEXT = 2_000_000;
 
-/** Line breaks, other control characters and bidi overrides. */
-const UNSAFE_IN_LINE =
-  // eslint-disable-next-line no-control-regex -- control characters are what it removes
-  /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/g;
-
-/** A header value as one line: no control characters, spaces squeezed, capped. */
-export function oneLine(value: string | undefined): string {
-  return (value ?? '')
-    .slice(0, MAX_MAIL_FIELD_CHARS * 4)
-    .replace(UNSAFE_IN_LINE, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, MAX_MAIL_FIELD_CHARS);
-}
+export { oneLine };
 
 /** What the inbox list keeps of a message's headers. */
 export interface MailHeaders {
