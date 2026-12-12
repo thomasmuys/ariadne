@@ -38,6 +38,12 @@ export interface PropertyActions {
     input: RollupInput,
     was: RollupInput | undefined,
   ): Promise<void>;
+  /** Sets a formula's words, with Undo back to `was` (#913). */
+  setFormula(
+    property: Property,
+    expression: string,
+    was: string,
+  ): Promise<void>;
   duplicate(property: Property): void;
   remove(property: Property): void;
 }
@@ -124,6 +130,23 @@ export function createPropertyActions({
             .call('databases.changeProperty', {
               propertyId: property.id,
               rollup: back,
+            })
+            .catch(showError),
+      });
+    },
+    async setFormula(property, expression, was) {
+      await api.call('databases.changeProperty', {
+        propertyId: property.id,
+        formula: expression,
+      });
+      notify(`Changed the formula of ${property.name}.`, {
+        label: 'Undo',
+        name: `Undo changing the formula of ${property.name}`,
+        run: () =>
+          void api
+            .call('databases.changeProperty', {
+              propertyId: property.id,
+              formula: was,
             })
             .catch(showError),
       });

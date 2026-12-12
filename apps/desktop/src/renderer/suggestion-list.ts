@@ -15,8 +15,11 @@ export interface SuggestionListOptions<T> {
 }
 
 export interface SuggestionList<T> {
-  /** Looks for suggestions for what is typed now, after a short pause. */
-  update(): void;
+  /**
+   * Looks for suggestions for what is typed now, after a short pause;
+   * `evenEmpty` looks even when nothing is typed (Ctrl+Space).
+   */
+  update(evenEmpty?: boolean): void;
   /** Hides the list and drops any search on its way. */
   close(): void;
   /** Moves the highlight down (1) or up (-1); false when the list is closed. */
@@ -89,11 +92,11 @@ export function createSuggestionList<T>(
     render();
   }
 
-  function update(): void {
+  function update(evenEmpty = false): void {
     const text = input.value.trim();
     // What shows was for the text before: Enter must not take it now.
     close();
-    if (!text) return;
+    if (!text && !evenEmpty) return;
     const mine = searches.ask();
     timer = setTimeout(() => {
       Promise.resolve(options.suggest(text)).then(

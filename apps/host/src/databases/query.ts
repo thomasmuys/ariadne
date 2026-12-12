@@ -3,7 +3,7 @@ import type { WorkspaceDb } from '../db/index.ts';
 import { PageError, type Tx } from '../page-rows.ts';
 import { liveRows } from './live-rows.ts';
 import { showLinks } from './relations.ts';
-import { showRollups } from './rollups.ts';
+import { showComputed } from './formulas.ts';
 import { giveIds, propertiesOf } from './row-values.ts';
 import { databasesAmong } from './store.ts';
 
@@ -27,7 +27,7 @@ export function readTable(db: WorkspaceDb, id: string): DatabaseTable {
     const properties = propertiesOf(tx, id);
     const rows = liveRows(tx, id);
     showLinks(tx, properties, rows);
-    showRollups(tx, properties, rows);
+    showComputed(tx, properties, rows);
     return { properties, rows };
   });
 }
@@ -54,7 +54,7 @@ export function readRows(
     );
     const read = lacking && giveIds(tx, id) ? liveRows(tx, id, ids) : rows;
     showLinks(tx, properties, read);
-    showRollups(tx, properties, read);
+    showComputed(tx, properties, read);
     return read;
   });
 }

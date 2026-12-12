@@ -12,7 +12,7 @@ import {
 } from '@ariadne/contracts';
 import { daysOf, shiftDay } from './dates.ts';
 import { movedDate } from './spans.ts';
-import { valueOf } from './fields.ts';
+import { asRead, valueOf } from './fields.ts';
 
 /*
  * Rows in groups (#909): a board's columns and a list's sections, by a
@@ -39,6 +39,13 @@ const GROUPABLE: ReadonlySet<PropertyType> = new Set([
 
 /** Whether rows can be grouped by a property of `type`. */
 export const canGroupBy = (type: PropertyType): boolean => GROUPABLE.has(type);
+
+/**
+ * Whether rows can be grouped by `property`: a formula or rollup by what
+ * it comes to, such as a tick or a date (#913).
+ */
+export const groupsBy = (property: Grouped): boolean =>
+  canGroupBy(asRead(property).type);
 
 /** Whether a row can move between groups of a property of `type`. */
 export const canMoveBetween = (type: PropertyType): boolean =>
@@ -106,6 +113,8 @@ export function groupKeysOf(
   property: Grouped,
   dates: DateGrouping,
 ): string[] {
+  const read = asRead(property);
+  if (read !== property) return groupKeysOf(row, read, dates);
   const value = valueOf(row, property);
   if (property.type === 'checkbox') return [String(value === true)];
   if (value === undefined) return [NO_GROUP];
@@ -191,6 +200,8 @@ export function groupRows(
   property: Grouped,
   options: GroupOptions,
 ): RowGroup[] {
+  const read = asRead(property);
+  if (read !== property) return groupRows(rows, read, options);
   const byKey = new Map<string, DatabaseRow[]>();
   for (const row of rows) {
     for (const key of groupKeysOf(row, property, options.dates)) {

@@ -17,9 +17,9 @@ import {
 } from '@ariadne/contracts';
 import {
   canDateBy,
-  canGroupBy,
   defaultDateBy,
   defaultGroupBy,
+  groupsBy,
   today,
 } from '@ariadne/database';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -146,9 +146,9 @@ function groupFor(
 ): string | null {
   if (ref === undefined) return fallback ? defaultGroupBy(properties) : null;
   const property = findProperty(properties, ref);
-  if (!canGroupBy(property.type)) {
+  if (!groupsBy(property)) {
     throw new PageError(
-      `${property.name} can't group rows: pick a select, multi-select, status, checkbox, date or person property.`,
+      `${property.name} can't group rows: pick a select, multi-select, status, checkbox, date or person property, or a formula that gives a checkbox or date.`,
     );
   }
   return property.id;

@@ -57,7 +57,9 @@ export function markRole(
     value.title =
       property.type === 'rollup'
         ? 'Rolled up from the related rows'
-        : 'Set by Ariadne';
+        : property.type === 'formula'
+          ? (property.options.formula?.problem ?? 'Worked out by its formula')
+          : 'Set by Ariadne';
   } else if (property.type === 'checkbox') {
     value.setAttribute('role', 'checkbox');
     value.setAttribute('aria-checked', String(ticked));

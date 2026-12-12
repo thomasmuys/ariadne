@@ -8,6 +8,7 @@ import type {
 import { describe, expect, it } from 'vitest';
 import { typicalMs } from '../../../test-fixtures/timing.ts';
 import { calculate, calculationsFor } from './calculate.ts';
+import { computeFormulas, formulaResults } from './formula/formulas.ts';
 import { queryRows, type RowSource } from './query.ts';
 
 /*
@@ -116,5 +117,59 @@ describe('the rules over 5,000 rows of 20 properties', () => {
       }
     };
     expect(typicalMs(all)).toBeLessThan(400);
+  });
+});
+
+describe('formulas over 5,000 rows', () => {
+  const formulas: Property[] = [
+    ['Total', 'prop("Property 2") * 1.21 + length(prop("Property 1"))'],
+    [
+      'Soon',
+      'dateBetween(dateAdd(prop("Property 6"), 1, "months"), today(), "days")',
+    ],
+    [
+      'Label',
+      'if(prop("Property 7"), upper(prop("Property 3")), "none") + " " + format(prop("Total"))',
+    ],
+  ].map(([name = '', expression = ''], at) => ({
+    id: `20000000-0000-4000-8000-${String(at).padStart(12, '0')}`,
+    databaseId: '00000000-0000-4000-8000-999999999999',
+    name,
+    type: 'formula',
+    options: { formula: { expression } },
+  }));
+  const all = [...properties, ...formulas];
+  const results = formulaResults(all);
+  const read = all.map((p) => {
+    const found = results.get(p.id);
+    const set = p.options.formula;
+    return set && found && 'result' in found
+      ? { ...p, options: { formula: { ...set, result: found.result } } }
+      : p;
+  });
+
+  it('works them out, filters and sorts by them in time (#913)', () => {
+    const fresh = () =>
+      rows.map((row) => ({ ...row, values: { ...row.values } }));
+    const worked = fresh();
+    computeFormulas(read, worked);
+    expect(worked[1]?.values[formulas[0]?.id ?? '']).toBeTypeOf('number');
+    expect(typicalMs(() => computeFormulas(read, fresh()))).toBeLessThan(150);
+    const query: DatabaseQuery = {
+      filter: {
+        join: 'and',
+        items: [
+          {
+            property: formulas[0]?.id ?? '',
+            operator: 'greater_than',
+            value: 100,
+          },
+        ],
+      },
+      sorts: [{ property: formulas[1]?.id ?? '', direction: 'descending' }],
+    };
+    const source = { properties: read, rows: worked };
+    expect(queryRows(source, query).length).toBeGreaterThan(0);
+    expect(typicalMs(() => queryRows(source, query))).toBeLessThan(100);
   });
 });

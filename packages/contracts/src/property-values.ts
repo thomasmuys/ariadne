@@ -339,6 +339,16 @@ export function propertyValueText(
     const { type = 'text', ...format } = property.options.rollup?.result ?? {};
     return storedText({ type, options: format }, value, words);
   }
+  if (property.type === 'formula') {
+    // As what it comes to (#913), a number in the format it was given.
+    const type = property.options.formula?.result?.type ?? 'text';
+    const { numberFormat, currency } = property.options;
+    const format = {
+      ...(numberFormat ? { numberFormat } : {}),
+      ...(currency ? { currency } : {}),
+    };
+    return storedText({ type, options: format }, value, words);
+  }
   return storedText(property, value, words);
 }
 

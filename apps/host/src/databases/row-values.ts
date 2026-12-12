@@ -15,7 +15,7 @@ import { live, now, PageError, sliced, type Tx } from '../page-rows.ts';
 import { noteAuthors } from './authors.ts';
 import { propertiesOf, requireProperty } from './property-reads.ts';
 import { showLinks } from './relations.ts';
-import { showRollups } from './rollups.ts';
+import { showComputed } from './formulas.ts';
 import { databasesAmong } from './store.ts';
 
 export { propertiesOf, requireProperty } from './property-reads.ts';
@@ -329,16 +329,19 @@ export function readRowsOf(
   const known = new Set(own.map((p) => p.id));
   const unique = [...new Set(ids)];
   const read = new Map<string, RowProperties>();
+  const titles = new Map<string, string>();
   for (const slice of sliced(unique)) {
     for (const page of tx
       .select({
         id: pages.id,
+        title: pages.title,
         createdAt: pages.createdAt,
         updatedAt: pages.updatedAt,
       })
       .from(pages)
       .where(inArray(pages.id, slice))
       .all()) {
+      titles.set(page.id, page.title);
       read.set(page.id, {
         databaseId,
         properties: own,
@@ -373,7 +376,12 @@ export function readRowsOf(
     }
   }
   showLinks(tx, own, [...read.values()]);
-  showRollups(tx, own, [...read.values()]);
+  // A formula may read the title, which a row's properties don't carry.
+  showComputed(
+    tx,
+    own,
+    [...read].map(([id, row]) => ({ ...row, id, title: titles.get(id) ?? '' })),
+  );
   return ids.map((id) => {
     const row = read.get(id);
     if (!row) throw new PageError('Page not found');

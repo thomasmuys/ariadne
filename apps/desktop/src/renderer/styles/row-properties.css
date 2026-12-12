@@ -479,3 +479,61 @@ button.property-add[aria-disabled='true'] {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* A formula's words (#913): suggestions under the field, and a line that
+   says what the formula gives or what is wrong with it. */
+.formula-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.formula-input {
+  width: 100%;
+  font-family: var(--font-mono);
+}
+
+.formula-suggestions {
+  /* In the menu's flow: the popover scrolls, so a floating list would clip. */
+  position: static;
+  max-height: calc(var(--control-height) * 7);
+  margin-top: var(--space-1);
+}
+
+/* A formula's words need more room than a property's other fields. */
+.property-popover:has(.formula-field:not([hidden] *)) {
+  width: calc(var(--space-7) * 9);
+}
+
+.formula-suggestions li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.formula-suggestion-name {
+  font-family: var(--font-mono);
+}
+
+.formula-suggestion-detail {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  white-space: normal;
+}
+
+.formula-note {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.formula-note.formula-problem {
+  color: var(--danger);
+}
+
+.add-property-formula[hidden] {
+  display: none;
+}
