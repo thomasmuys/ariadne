@@ -20,6 +20,7 @@ import {
   settled,
   until,
   useRunsFixture,
+  givenInstructions,
 } from './runs-test-setup.ts';
 
 useRunsFixture();
@@ -72,7 +73,7 @@ describe.skipIf(process.platform === 'win32')('Codex cloud runs', () => {
           path: () => Promise.resolve(codex.path),
           spawn: appServer.spawn,
         },
-        instructions: () => ({ text: 'Use British English.', cut: false }),
+        instructions: () => givenInstructions('Use British English.'),
       },
     );
     const started = await runs.start(start());

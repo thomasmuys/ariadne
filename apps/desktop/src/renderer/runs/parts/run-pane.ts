@@ -9,6 +9,7 @@ import { createReplyForm } from './reply-form.ts';
 import { createReviewPane } from './review-pane.ts';
 import { createRunComments } from './run-comments.ts';
 import { createRunHeader } from './run-header.ts';
+import type { RunTold, RunToldLinks } from './run-told.ts';
 import { createRunStream, type RunPage, type RunStream } from './run-stream.ts';
 import {
   createChangedFiles,
@@ -50,6 +51,8 @@ export interface RunPane {
   makeTasks(): boolean;
   /** Tasks changed in the window: the tasks made from the run follow. */
   tasksChanged(): void;
+  /** What it was told for the run shown, for Ctrl+K. */
+  readonly told: RunTold | undefined;
 }
 
 interface RunPaneOptions {
@@ -64,6 +67,8 @@ interface RunPaneOptions {
   openSettings?: ((target: string) => void) | undefined;
   /** The window's tasks, for Make tasks; left out, the pane offers none. */
   planLinks?: PlanTaskLinks | undefined;
+  /** For What it was told; left out, runs show none. */
+  toldLinks?: RunToldLinks | undefined;
 }
 
 /**
@@ -200,6 +205,7 @@ export function createRunPane(options: RunPaneOptions): RunPane {
     dialogs: [plan.dialog],
     makeTasks: plan.open,
     tasksChanged: plan.tasksChanged,
+    told: header.told,
   };
 }
 

@@ -224,6 +224,12 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   'runs.cloudReadiness': SYNC,
   'runs.pushForCloud': userOnly('pushes the user’s branch to GitHub'),
   'runs.reply': gap('answer a running agent with a message'),
+  'runs.sendInstructions': gap(
+    'send a working run its project’s instructions as they are now',
+  ),
+  'runs.dismissInstructions': plumbing(
+    'hides the offer to send changed instructions in the run’s header',
+  ),
   'runs.stop': gap('stop an agent run'),
   'runs.answer': userOnly('answers an agent’s permission question'),
   'runs.review': userOnly('the user reviews an agent’s changes'),

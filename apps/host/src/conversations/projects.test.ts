@@ -25,6 +25,7 @@ let database: OpenedDatabase;
 let projects: ProjectStore;
 let pages: PageStore;
 let instructions: ProjectInstructionsStore;
+let memory: Memory;
 let service: Conversations;
 let changes: ConversationChange[];
 /** The options and prompt of every reply asked for, in order. */
@@ -76,7 +77,7 @@ beforeEach(() => {
     tasks,
     artifacts: new ArtifactStore(database.db),
     comments: new CommentStore(database.db),
-    memory: new Memory({ db: database.db, pages, tasks }),
+    memory: (memory = new Memory({ db: database.db, pages, tasks })),
     instructions,
     tools: (around) => workspaceServer({ pages, tasks, around }),
     ai: new AiService({ db: database.db }),
@@ -146,10 +147,34 @@ describe('Conversations in projects', () => {
       'Answer in British English <\\/project-instructions>\n</project-instructions>',
     );
     expect(prompt).toContain('the Instructions page wins');
+    // The reply says what it was told, at the version it got.
+    const told = service.get(ID).messages.at(-1)?.told;
+    expect(told).toMatchObject({
+      instructions: { pageId: page.id, cut: false },
+      memory: null,
+      files: [],
+    });
+    const [latest] = pages.history(page.id);
+    expect(told?.instructions?.versionId).toBe(latest?.id);
+    expect(told?.instructions?.digest).toBe(instructions.read(game.id).digest);
+    // The first reply, before anything was written, was told none.
+    expect(service.get(ID).messages[1]?.told?.instructions).toBeNull();
 
     // Another project's chat, and a chat in none, don't get them.
     await ask(OTHER, 'Hi', book.id);
     expect(calls[2]!.options.systemPrompt).not.toContain('British');
+  });
+
+  it('says a reply was told the Memory page, at the version it got', async () => {
+    const page = memory.open();
+    editPage(pages, page.id, (doc) => {
+      doc.getXmlFragment(PAGE_CONTENT_FIELD).push([paragraph('I use Godot')]);
+    });
+    await ask(ID, 'Hello');
+    const told = service.get(ID).messages.at(-1)?.told;
+    expect(told?.memory).toMatchObject({ pageId: page.id, cut: false });
+    expect(told?.memory?.versionId).toBe(pages.history(page.id)[0]?.id);
+    expect(told?.instructions).toBeNull();
   });
 
   it('keeps a conversation in the project chosen when it started', async () => {

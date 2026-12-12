@@ -247,6 +247,7 @@ describe('settings search', () => {
         const hidden = Object.assign(document.createElement('div'), {
           id: 'browser-hidden',
           hidden: true,
+          told: null,
         });
         root.append(
           Object.assign(document.createElement('button'), {

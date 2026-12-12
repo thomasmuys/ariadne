@@ -9,6 +9,7 @@ import {
   create,
   dir,
   fakeClaude,
+  givenInstructions,
   projectId,
   projects,
   settled,
@@ -26,7 +27,7 @@ function instructionsOf(cut = false) {
     asked,
     instructions: (id: string): RunInstructions | undefined => {
       asked.push(id);
-      return id === projectId ? { text: RULE, cut } : undefined;
+      return id === projectId ? givenInstructions(RULE, { cut }) : undefined;
     },
   };
 }

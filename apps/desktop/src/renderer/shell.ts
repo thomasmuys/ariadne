@@ -7,6 +7,7 @@ import type { CommandRegistry } from './commands/registry.ts';
 import { dialogOpen } from './modal.ts';
 import type { ShowNotice } from './notice.ts';
 import type { LatestAnswer } from './latest-answer.ts';
+import type { OpenVersion } from './project-instructions/told-text.ts';
 
 /** Finds an element the window's HTML is known to have. */
 export const $ = <T extends HTMLElement>(selector: string) =>
@@ -128,6 +129,8 @@ export interface Shell {
   showTasks(taskId?: string): void;
   /** Leaves any other view for page `id` and opens it. */
   leaveForPage(id: string): void;
+  /** Opens page `id` with its History on `versionId`; just the page for null. */
+  openVersion: OpenVersion;
   /** Shows a view that takes the page's place, such as `browser`. */
   showView(name: string): void;
 

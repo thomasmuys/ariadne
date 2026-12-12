@@ -11,6 +11,7 @@ const told = (chars: number): ProjectInstructions => ({
   chars,
   level: 'ok',
   followed: chars > 0,
+  digest: null,
 });
 
 function setup() {

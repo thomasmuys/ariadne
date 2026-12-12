@@ -34,6 +34,7 @@ import { createUndo } from './undo.ts';
 import { assistantValue } from '../state/assistant-choice.ts';
 import { latestAnswer, type Asked } from '../../latest-answer.ts';
 import { createUsageLine } from '../../usage/usage-line.ts';
+import type { OpenVersion } from '../../project-instructions/told-text.ts';
 
 export interface ConversationPaneOptions {
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
@@ -65,6 +66,8 @@ export interface ConversationPaneOptions {
   showNotice?: ShowNotice | undefined;
   /** Save to page under answers; left out, answers have none. */
   saveTo?: SaveToPageOptions | undefined;
+  /** Opens a page a reply was told at that version (its Used line). */
+  openVersion?: OpenVersion | undefined;
   onError(error: unknown): void;
 }
 
@@ -510,6 +513,7 @@ function paneActions(
   });
   return {
     openConnection: options.openConnection,
+    openVersion: options.openVersion,
     open: (target: LinkTarget) =>
       target.kind === 'conversation'
         ? pane.select(target.id)

@@ -115,7 +115,6 @@ export class PageStore {
   }
 
   #history: PageHistory;
-
   /** `versionPauseMs` is how long editing must pause before a version is saved. */
   constructor(
     db: WorkspaceDb,
@@ -141,7 +140,6 @@ export class PageStore {
 
   /** Deleted pages, until restored or deleted for good. */
   readonly trash: PageTrash;
-
   /** Which pages are databases of their subpages. */
   readonly databases: DatabaseStore;
 
@@ -454,6 +452,11 @@ export class PageStore {
   history(id: string): PageVersion[] {
     this.#require(id);
     return this.#history.list(id);
+  }
+
+  /** The page now as a saved version (`PageHistory.keep`), to open later. */
+  keepVersion(id: string): PageVersion | undefined {
+    return this.#history.keep(id);
   }
 
   /** One saved version's Yjs state. */

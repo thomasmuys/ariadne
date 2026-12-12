@@ -82,7 +82,10 @@ export interface ChatSwitchOptions {
    * The page that stays open behind the view, if any, every page (for Save
    * to page under answers) and the notice it says it saved in.
    */
-  shell: Pick<Shell, 'current' | 'pages' | 'showNotice' | 'selectedProject'>;
+  shell: Pick<
+    Shell,
+    'current' | 'pages' | 'showNotice' | 'selectedProject' | 'openVersion'
+  >;
   run(work: Promise<unknown>): void;
   onError(error: unknown): void;
 }
@@ -132,6 +135,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
         openArtifacts: () => artifacts.browse(),
         openConnection,
         openFile,
+        openVersion: options.shell.openVersion,
         // One conversation on screen at a time: the view takes the panel's.
         onOpen: () => panel.hide(),
         ...shared,
@@ -170,6 +174,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
     },
     openConnection,
     openFile,
+    openVersion: options.shell.openVersion,
     onError: options.onError,
   });
 

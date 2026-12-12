@@ -69,6 +69,8 @@ function run(title: string, fields: Partial<AgentRun>): AgentRun {
     review: null,
     pullRequestUrl: null,
     pairedWith: null,
+    told: null,
+    toldDismissed: null,
     createdAt: '2026-12-09T08:00:00.000Z',
     updatedAt: '2026-12-09T08:00:00.000Z',
     endedAt: null,

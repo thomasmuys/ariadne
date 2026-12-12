@@ -1,4 +1,7 @@
-import { MAX_INSTRUCTIONS_BYTES } from '@ariadne/contracts';
+import {
+  MAX_INSTRUCTIONS_BYTES,
+  type ToldInstructions,
+} from '@ariadne/contracts';
 import type { HarnessProcess, HarnessSink } from '../harness/harness.ts';
 
 /*
@@ -31,6 +34,8 @@ export interface RunInstructions {
   text: string;
   /** Only their start fit. */
   cut: boolean;
+  /** What the run is told, for What it was told. */
+  told: ToldInstructions;
 }
 
 /** Project `projectId`'s instructions for its runs, if it has any. */

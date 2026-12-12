@@ -500,6 +500,10 @@ export const agentRuns = sqliteTable(
     queuedPrompt: text('queued_prompt'),
     /** When it last joined the queue; the queue goes oldest first. */
     queuedAt: text('queued_at'),
+    /** What its agent was last told of the project, as a JSON `Told`. */
+    told: text('told'),
+    /** The instructions change the user dismissed (`toldKey`). */
+    toldDismissed: text('told_dismissed'),
   },
   (table) => [
     index('agent_runs_project').on(table.projectId),

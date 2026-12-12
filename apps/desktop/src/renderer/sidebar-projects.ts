@@ -18,6 +18,7 @@ import type { TasksView } from './tasks/tasks-view.ts';
 import { setIcon } from './icons.ts';
 import { createPicker } from './picker/picker.ts';
 import { createInstructionsUi } from './project-instructions/instructions-ui.ts';
+import type { InstructionsFollower } from './project-instructions/follow-instructions.ts';
 import { movedProjects } from './rail/rail-moves.ts';
 import { createProjectRail } from './rail/project-rail.ts';
 import { saveFromRail, type RailSaveOptions } from './rail/rail-save.ts';
@@ -58,6 +59,8 @@ export interface SidebarProjects {
   hideProjects(): void;
   /** Settings › Projects, for the Settings page. */
   readonly settingsSection: SettingsSection;
+  /** Each project's instructions as the window last heard them. */
+  readonly instructions: InstructionsFollower;
   /**
    * Opens Settings › Projects on project `id` (the chosen one when left
    * out), with the keyboard on `field` when given.
@@ -577,6 +580,7 @@ export function createSidebarProjects(
     showProjects,
     hideProjects,
     settingsSection: projectSettings.section,
+    instructions: instructions.follower,
     openSettings: (id, field) => projectSettings.open(id, field),
     openHome,
     showHome,

@@ -516,6 +516,7 @@ export class Conversations {
       memory: suggested.map((text) => ({ text, status: 'suggested' as const })),
       error: error ?? null,
       ai: asked,
+      told: result.told,
     });
     this.#emit({ kind: 'message', conversationId: id, message });
   }

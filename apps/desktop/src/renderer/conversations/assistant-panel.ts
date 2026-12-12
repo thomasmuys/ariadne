@@ -15,6 +15,7 @@ import { createConversationPane, type LastAnswer } from './parts/pane.ts';
 import type { LinkTarget } from './state/markdown.ts';
 import type { ChatProjects } from './state/chat-projects.ts';
 import type { ShowNotice } from '../notice.ts';
+import type { OpenVersion } from '../project-instructions/told-text.ts';
 
 /** The page open in front, as the side panel offers it to a question. */
 export interface OpenPage {
@@ -52,6 +53,8 @@ export interface AssistantPanelOptions {
   showNotice?: ShowNotice;
   /** Save to page under answers. */
   saveTo?: SaveToPageOptions;
+  /** Opens a page a reply was told at that version. */
+  openVersion?: OpenVersion;
   onError(error: unknown): void;
 }
 

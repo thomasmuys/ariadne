@@ -19,6 +19,9 @@ import { createViewHead } from './view-head.ts';
 import { el } from './dom.ts';
 import { latestAnswer } from './latest-answer.ts';
 
+const VERSION_GONE_TEXT =
+  'That version is no longer kept: History keeps a page’s last 100 versions. Showing the newest.';
+
 /** The page the history is for, as the renderer has it open. */
 interface HistoryPage {
   id: string;
@@ -61,8 +64,11 @@ export interface HistoryViewOptions {
 }
 
 export interface HistoryView {
-  /** Lists the open page's versions in place of the page. */
-  show(): Promise<void>;
+  /**
+   * Lists the open page's versions in place of the page, with `versionId`
+   * chosen when given (what an agent was told), else the newest.
+   */
+  show(versionId?: number): Promise<void>;
   /** Hides the view; the page shows again. */
   hide(): void;
   readonly visible: boolean;
@@ -320,7 +326,8 @@ export function createHistoryView({
     if (mode === 'compare' && selectedDoc) renderBody();
   }
 
-  async function load(): Promise<void> {
+  /** Lists the versions, choosing `wanted` when given and still kept. */
+  async function load(wanted?: number): Promise<void> {
     const id = pageId;
     if (!id) return;
     const mine = lists.ask();
@@ -328,8 +335,10 @@ export function createHistoryView({
     if (mine.stale() || pageId !== id) return;
     versions = listed;
     loaded = true;
+    const asked = versions.find((v) => v.id === wanted);
+    if (wanted !== undefined && !asked) onNotice(VERSION_GONE_TEXT);
     const keep = versions.find((v) => v.id === selected?.id);
-    if (keep) {
+    if (keep && (!asked || asked === keep)) {
       selected = keep;
       renderList();
       // Its version may still be loading; `choose` shows it when it comes.
@@ -339,7 +348,8 @@ export function createHistoryView({
     }
     forget();
     renderList();
-    if (versions[0]) await choose(versions[0]);
+    const first = asked ?? versions[0];
+    if (first) await choose(first);
   }
 
   const visible = () => !root.hidden;
@@ -431,7 +441,7 @@ export function createHistoryView({
   renderModes();
 
   return {
-    async show() {
+    async show(versionId) {
       const page = current();
       if (!page) return;
       pageId = page.id;
@@ -444,7 +454,7 @@ export function createHistoryView({
       loaded = false;
       renderList();
       back.focus();
-      await load();
+      await load(versionId);
     },
     hide,
     get visible() {

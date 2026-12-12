@@ -9,6 +9,7 @@ import {
   type RunsView,
 } from './runs-view.ts';
 import { taskRunTarget } from './task-prompt.ts';
+import type { InstructionsFollower } from '../project-instructions/follow-instructions.ts';
 import type { ShowNotice } from '../notice.ts';
 import type { ShownItems } from '../shortcuts.ts';
 import { createWaitingBadge } from './waiting-badge.ts';
@@ -26,6 +27,8 @@ export interface AgentRunsOptions {
   onNotice: ShowNotice;
   /** Told each run the view shows, for Recent. */
   recent?: ShownItems;
+  /** Each project's instructions, which runs compare with what they got. */
+  instructions: InstructionsFollower;
   onError: (error: unknown) => void;
 }
 
@@ -68,6 +71,10 @@ export function createAgentRuns(options: AgentRunsOptions): AgentRuns {
           reloadTasks: () => shell.loadTasks(),
           openTask: options.openTask,
         },
+        toldLinks: {
+          instructions: options.instructions,
+          openVersion: shell.openVersion,
+        },
         onNotice: options.onNotice,
         onError,
       }),
@@ -93,6 +100,35 @@ export function createAgentRuns(options: AgentRunsOptions): AgentRuns {
     run: () => {
       if (!view.makeTasks())
         options.onNotice('This run has no plan to make tasks of yet.');
+    },
+  });
+  shell.commands.add({
+    id: 'runs.whatItWasTold',
+    title: 'Show what the run was told',
+    keywords: [
+      'instructions',
+      'context',
+      'AGENTS.md',
+      'CLAUDE.md',
+      'agent run',
+    ],
+    enabled: () => shell.connected && view.told() !== undefined,
+    run: () => {
+      const told = view.told();
+      told?.togglePanel();
+      told?.toggle.focus();
+    },
+  });
+  shell.commands.add({
+    id: 'runs.sendInstructions',
+    title: 'Send the run the new instructions',
+    keywords: ['instructions changed', 'update', 'agent run'],
+    enabled: () => shell.connected && view.told() !== undefined,
+    run: () => {
+      if (!view.told()?.send())
+        options.onNotice(
+          'This run already has the project’s instructions as they are now.',
+        );
     },
   });
   view.setConnected(shell.connected);

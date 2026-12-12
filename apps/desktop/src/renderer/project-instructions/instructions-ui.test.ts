@@ -21,6 +21,7 @@ const told = (
   chars: 9_000,
   level,
   followed,
+  digest: null,
 });
 
 function setup() {

@@ -165,6 +165,28 @@ describe('history view', () => {
     ).toContain('Agent');
   });
 
+  it('opens on the version an agent was told, or the newest once it is gone', async () => {
+    const t = setup();
+    await t.view.show(1);
+    await t.settle();
+    expect(t.previews).toEqual([
+      '<paragraph>Thomas wrote this</paragraph><paragraph>Second line</paragraph>',
+    ]);
+    expect(
+      t.root.querySelector('.history-list button[aria-current="true"]')
+        ?.textContent,
+    ).toContain('You');
+    expect(t.notices).toEqual([]);
+
+    t.view.hide();
+    await t.view.show(99);
+    await t.settle();
+    expect(t.previews.at(-1)).toBe('<paragraph>Agent rewrite</paragraph>');
+    expect(t.notices).toEqual([
+      'That version is no longer kept: History keeps a page’s last 100 versions. Showing the newest.',
+    ]);
+  });
+
   it('compares a version with the page now', async () => {
     const t = setup();
     await t.view.show();

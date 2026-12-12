@@ -137,6 +137,12 @@ export const MCP_SERVER_NAME = 'ariadne';
 export interface Harness {
   /** Its name in errors, such as `Claude Code`. */
   readonly name: string;
+  /**
+   * A resumed session gets the instructions anew through the agent's own
+   * channel (Claude Code's system prompt, Codex's developer instructions);
+   * others got them once, in their first message.
+   */
+  readonly freshInstructions?: boolean;
   start(params: HarnessStart, sink: HarnessSink): HarnessProcess;
   /** The models it offers, its default first; none when it cannot say. */
   models(): Promise<RunModel[]>;

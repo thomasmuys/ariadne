@@ -111,6 +111,7 @@ const shell: Shell = {
   showPages,
   showTasks,
   leaveForPage,
+  openVersion: (id, versionId) => historyView.openVersion(id, versionId),
   showView: (name) => views.show(name),
   loadTasks: () => chips.loadTasks(),
   takeTasks: (changed) => chips.takeChanged(changed),
@@ -550,6 +551,7 @@ const agentRuns = createAgentRuns({
   saveTasks: () => tasksView.saveNow(),
   onNotice: showNotice,
   recent: shortcuts.follow('run', () => shell.current?.id),
+  instructions: projects.instructions,
   onError: showError,
 });
 addWindowCommands(shell, {

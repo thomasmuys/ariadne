@@ -118,6 +118,9 @@ function runHandlers<C>(
     'runs.pushForCloud': ({ projectId, folder }) =>
       agentRuns.pushForCloud(projectId, folder),
     'runs.reply': ({ id, text }) => agentRuns.reply(id, text),
+    'runs.sendInstructions': ({ id }) => agentRuns.sendInstructions(id),
+    'runs.dismissInstructions': ({ id, digest }) =>
+      agentRuns.dismissInstructions(id, digest),
     'runs.stop': ({ id }) => agentRuns.stop(id),
     'runs.review': ({ id }) => agentRuns.review(id),
     'runs.accept': ({ id, pullRequest }) => agentRuns.accept(id, pullRequest),

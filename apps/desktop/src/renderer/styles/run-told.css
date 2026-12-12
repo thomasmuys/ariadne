@@ -1,0 +1,73 @@
+/* What it was told: what a run's agent got of its project, and the notice
+   when the project's instructions changed since. */
+
+.run-told[hidden],
+.run-told-changed[hidden],
+.run-told-when[hidden] {
+  display: none;
+}
+
+.run-told {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: var(--text-sm);
+}
+
+.run-told-when {
+  margin: 0 0 var(--space-1);
+}
+
+.run-told-list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.run-told-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+}
+
+.run-told-label {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.run-told-detail {
+  flex: 0 1 auto;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.run-told-changed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.run-told-changed-text {
+  flex: 1 1 14rem;
+}
+
+.run-told-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}

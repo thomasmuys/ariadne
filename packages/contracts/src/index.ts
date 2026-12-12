@@ -54,6 +54,7 @@ import { RewriteEvents, RewriteMethods } from './rewrite.ts';
 import { PromptEvents, PromptMethods } from './prompts.ts';
 import { RunCommentEvents, RunCommentMethods } from './run-comments.ts';
 import { RunEvents, RunMethods } from './runs.ts';
+import { AgentToldMethods } from './agent-told-methods.ts';
 import { RunSearchMethods } from './run-filters.ts';
 import { RunPlanMethods } from './run-plan.ts';
 import { SavedViewEvents, SavedViewMethods } from './saved-views.ts';
@@ -134,6 +135,7 @@ export * from './project-instructions.ts';
 export * from './rewrite.ts';
 export * from './prompts.ts';
 export * from './runs.ts';
+export * from './agent-told.ts';
 export * from './run-attention.ts';
 export * from './run-filters.ts';
 export * from './run-plan.ts';
@@ -409,6 +411,7 @@ export const RpcMethods = {
   ...ToolInstallMethods,
   ...CommentMethods,
   ...RunMethods,
+  ...AgentToldMethods,
   ...RunSearchMethods,
   ...RunPlanMethods,
   ...RunCommentMethods,

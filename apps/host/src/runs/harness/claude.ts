@@ -55,6 +55,7 @@ const SPENDING_EVERY_MS = 250;
 /** Claude Code through the Agent SDK, on the user's own sign-in. */
 export class ClaudeHarness implements Harness {
   readonly name = 'Claude Code';
+  readonly freshInstructions = true;
   readonly #options: ClaudeOptions;
 
   constructor(options: ClaudeOptions) {

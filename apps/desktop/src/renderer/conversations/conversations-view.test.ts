@@ -48,6 +48,7 @@ const message = (
   error: null,
   ai: null,
   hidden: false,
+  told: null,
   at: '2026-12-09T09:00:00.000Z',
   ...fields,
 });
@@ -461,6 +462,45 @@ describe('the Assistant view', () => {
     expect(root.querySelector('button[type=submit]')!.textContent).toBe('Send');
     (root.querySelector('.chat-answer .chat-text a') as HTMLElement).click();
     expect(open).toHaveBeenCalledWith({ kind: 'page', id: PAGE });
+  });
+
+  it('says under a reply which Instructions and Memory it used, opening the version it got', async () => {
+    const openVersion = vi.fn();
+    const told = {
+      at: '2026-12-09T09:00:00.000Z',
+      instructions: {
+        pageId: PAGE,
+        versionId: 7,
+        versionAt: '2026-12-09T08:00:00.000Z',
+        chars: 120,
+        cut: false,
+        digest: 'a',
+      },
+      memory: {
+        pageId: MEMORY_PAGE,
+        versionId: null,
+        versionAt: null,
+        chars: 30,
+        cut: false,
+      },
+      files: [],
+    };
+    const { root, view } = setup(
+      [conversation()],
+      [message(1), message(2, { role: 'assistant', text: 'Done.', told })],
+      undefined,
+      { openVersion },
+    );
+    await view.show(ID);
+    await flush();
+    expect(texts(root, '.chat-used a')).toEqual(['Instructions', 'Memory']);
+    const [instructions, memory] =
+      root.querySelectorAll<HTMLElement>('.chat-used a');
+    expect(instructions!.title).toContain('120 characters');
+    instructions!.click();
+    expect(openVersion).toHaveBeenCalledWith(PAGE, 7);
+    memory!.click();
+    expect(openVersion).toHaveBeenLastCalledWith(MEMORY_PAGE, null);
   });
 
   it('shows why a reply stopped short', async () => {

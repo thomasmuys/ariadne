@@ -14,6 +14,7 @@ import { createContinueHere } from './continue-here.ts';
 import { cloudAgent } from '../state/cloud-text.ts';
 import { hasIdentities } from '../../identities/identity-setup.ts';
 import { createRunLimitLine } from '../../usage/run-limit-line.ts';
+import { createRunTold, type RunTold, type RunToldLinks } from './run-told.ts';
 import { createUsageLine } from '../../usage/usage-line.ts';
 
 export interface RunHeader {
@@ -23,6 +24,8 @@ export interface RunHeader {
   loading(): void;
   failed(): void;
   setConnected(): void;
+  /** What it was told; undefined where the window gives no links for it. */
+  readonly told: RunTold | undefined;
 }
 
 interface RunHeaderOptions {
@@ -38,6 +41,8 @@ interface RunHeaderOptions {
   openUrl?: ((url: string) => void) | undefined;
   /** The run the host sent back once stopped. */
   runChanged(run: AgentRun): void;
+  /** For What it was told; left out, the header shows none. */
+  toldLinks?: RunToldLinks | undefined;
 }
 
 /** The shown run's title, agent, folder, tokens, task, status and Stop button. */
@@ -48,6 +53,7 @@ export function createRunHeader({
   openSettings,
   openUrl,
   runChanged,
+  toldLinks,
 }: RunHeaderOptions): RunHeader {
   const title = el('h2', { className: 'run-title' });
   // Announced as it changes: working, needs your answer, done.
@@ -91,6 +97,7 @@ export function createRunHeader({
     if (id) openTask?.(id);
   });
   const stop = createStop(context, runChanged);
+  const told = toldLinks && createRunTold(context, toldLinks, runChanged);
   const element = el(
     'header',
     { className: 'run-head' },
@@ -103,6 +110,7 @@ export function createRunHeader({
       git,
       usage.element,
       limit.element,
+      ...(told ? [told.notice] : []),
       task,
       signIn,
       el(
@@ -110,23 +118,14 @@ export function createRunHeader({
         { className: 'run-cloud-actions' },
         openCloud,
         continueHere.toggle,
+        ...(told ? [told.toggle] : []),
       ),
       continueHere.panel,
+      ...(told ? [told.panel] : []),
     ),
     status,
     stop,
   );
-
-  /** The task the run is for, named when the window knows it. */
-  function showTask(run: AgentRun): void {
-    task.hidden = !run.taskId || !openTask;
-    if (!run.taskId) return;
-    const known = taskOf?.(run.taskId);
-    task.dataset['taskId'] = run.taskId;
-    task.textContent = known
-      ? `For task ${known.key}: ${known.title || 'Untitled'}`
-      : 'Open its task';
-  }
 
   return {
     element,
@@ -137,19 +136,15 @@ export function createRunHeader({
       openCloud.hidden = cloudUrl === '' || !openUrl;
       openCloud.textContent = cloudAgent(run).open;
       continueHere.render(run);
-      const who = identityLine(run, statusOf(run.connection)?.account);
-      identity.hidden = !who || !hasIdentities();
-      identity.textContent = who ?? '';
-      const gitWho = gitLine(run);
-      git.hidden = !gitWho;
-      git.textContent = gitWho ?? '';
+      showWho(run, identity, git);
       signInTarget = connectionSettings(run.connection);
       signIn.hidden = !openSettings || !needsSignIn(run);
       signIn.setAttribute(
         'aria-label',
         `Sign in to ${agentLabel({ connection: run.connection, model: null })}${run.identity ? ` for ${run.identity.name}` : ''}`,
       );
-      showTask(run);
+      showTask(task, run, { openTask, taskOf });
+      told?.render(run);
       usage.show(run.id);
       limit.show(run);
       const badge = runBadge(run);
@@ -165,7 +160,9 @@ export function createRunHeader({
     failed() {
       title.textContent = 'This run could not be loaded.';
     },
+    told,
     setConnected() {
+      told?.setConnected();
       stop.disabled = !context.connected;
       for (const line of [usage, limit]) if (context.connected) line.refresh();
     },
@@ -193,4 +190,29 @@ function createStop(
       .finally(() => (stop.disabled = !context.connected));
   });
   return stop;
+}
+
+/** Who the run works as, once there are identities, and its Git author. */
+function showWho(run: AgentRun, identity: HTMLElement, git: HTMLElement): void {
+  const who = identityLine(run, statusOf(run.connection)?.account);
+  identity.hidden = !who || !hasIdentities();
+  identity.textContent = who ?? '';
+  const gitWho = gitLine(run);
+  git.hidden = !gitWho;
+  git.textContent = gitWho ?? '';
+}
+
+/** The task the run is for, named when the window knows it. */
+function showTask(
+  task: HTMLElement,
+  run: AgentRun,
+  { openTask, taskOf }: Pick<RunHeaderOptions, 'openTask' | 'taskOf'>,
+): void {
+  task.hidden = !run.taskId || !openTask;
+  if (!run.taskId) return;
+  const known = taskOf?.(run.taskId);
+  task.dataset['taskId'] = run.taskId;
+  task.textContent = known
+    ? `For task ${known.key}: ${known.title || 'Untitled'}`
+    : 'Open its task';
 }

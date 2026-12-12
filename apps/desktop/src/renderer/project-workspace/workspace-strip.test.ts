@@ -135,6 +135,7 @@ describe('the Workspace strip', () => {
       chars: 0,
       level: 'ok',
       followed: false,
+      digest: null,
     });
     expect(status()).toBe(
       'Write how work is done here, for every chat and run',
@@ -153,6 +154,7 @@ describe('the Workspace strip', () => {
       chars: 0,
       level: 'ok',
       followed: false,
+      digest: null,
     });
     expect(status()).toBe('Not written yet: chats and runs get nothing');
     instructions.tell({
@@ -161,6 +163,7 @@ describe('the Workspace strip', () => {
       chars: 1_234,
       level: 'ok',
       followed: true,
+      digest: null,
     });
     expect(status()).toBe('1,234 characters, followed in every chat and run');
     instructions.tell({
@@ -169,6 +172,7 @@ describe('the Workspace strip', () => {
       chars: 9_000,
       level: 'long',
       followed: true,
+      digest: null,
     });
     expect(status()).toBe('9,000 characters: longer than advised');
     expect(tile('instructions').classList.contains('warn')).toBe(true);
@@ -181,6 +185,7 @@ describe('the Workspace strip', () => {
       chars: 40_000,
       level: 'cut',
       followed: true,
+      digest: null,
     });
     expect(status()).toBe('9,000 characters: longer than advised');
   });

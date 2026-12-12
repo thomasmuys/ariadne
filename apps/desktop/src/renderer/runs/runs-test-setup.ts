@@ -8,6 +8,7 @@ import type {
 } from '@ariadne/contracts';
 import { vi } from 'vitest';
 import { createRunsView, RUN_KEY } from './runs-view.ts';
+import type { RunToldLinks } from './parts/run-told.ts';
 
 export const PROJECT = '00000000-0000-4000-8000-000000000001';
 export const PERSONAL_ID = '00000000-0000-4000-8000-0000000000a1';
@@ -70,6 +71,8 @@ export function makeRun(fields: Partial<AgentRun> = {}): AgentRun {
     review: null,
     pullRequestUrl: null,
     pairedWith: null,
+    told: null,
+    toldDismissed: null,
     createdAt: '2026-12-09T09:00:00.000Z',
     updatedAt: at(),
     endedAt: null,
@@ -95,6 +98,8 @@ export function setup({
   improve = undefined as (() => void) | undefined,
   /** More runs the host lists, such as the other run of a pair. */
   others = [] as AgentRun[],
+  /** For What it was told; left out, runs show none. */
+  toldLinks = undefined as RunToldLinks | undefined,
 } = {}) {
   document.body.innerHTML = '<section id="runs" hidden></section>';
   localStorage.clear();
@@ -134,6 +139,15 @@ export function setup({
         }
         case 'runs.reply':
           state.run = makeRun({ ...state.run, status: 'running' });
+          return state.run;
+        case 'runs.sendInstructions':
+          state.run = makeRun({ ...state.run, toldDismissed: null });
+          return state.run;
+        case 'runs.dismissInstructions':
+          state.run = makeRun({
+            ...state.run,
+            toldDismissed: (p['digest'] as string | null) ?? '',
+          });
           return state.run;
         case 'runs.stop':
           state.run = makeRun({ ...state.run, status: 'stopped' });
@@ -216,6 +230,7 @@ export function setup({
     onShown: (id) => inFront.push(id),
     onNotice: vi.fn(),
     onError: (error) => errors.push(error),
+    ...(toldLinks ? { toldLinks } : {}),
   });
   view.setConnected(true);
   const q = <T extends Element = HTMLElement>(selector: string) =>

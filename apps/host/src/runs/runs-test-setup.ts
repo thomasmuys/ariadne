@@ -1,3 +1,4 @@
+import type { RunInstructions } from './session/session-text.ts';
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { AskClaudeModels } from '../claude-code/claude-models.ts';
 import type { AgentRun, RunEvent } from '@ariadne/contracts';
@@ -232,4 +233,23 @@ export function useRunsFixture(): void {
     database.close();
     rmSync(dir, { recursive: true, force: true });
   });
+}
+
+/** Instructions as `ProjectInstructionsStore.forRun` gives them, for stand-ins. */
+export function givenInstructions(
+  text: string,
+  { cut = false, digest = 'first' }: { cut?: boolean; digest?: string } = {},
+): RunInstructions {
+  return {
+    text,
+    cut,
+    told: {
+      pageId: '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f',
+      versionId: 1,
+      versionAt: '2026-12-12T07:00:00.000Z',
+      chars: text.length,
+      cut,
+      digest,
+    },
+  };
 }

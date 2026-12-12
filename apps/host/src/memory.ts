@@ -115,7 +115,8 @@ export class Memory {
    * undefined when there is no page. Cut short past a size. Every `<` in it
    * becomes `‹`, so pasted text cannot close the block early.
    */
-  forPrompt(): { pageId: string; text: string } | undefined {
+  forPrompt():
+    { pageId: string; text: string; chars: number; cut: boolean } | undefined {
     const page = this.page();
     if (!page) return undefined;
     const markdown = storedMarkdown(this.#pages.load(page.id), {
@@ -132,7 +133,12 @@ export class Memory {
       `The user's Memory page ([${MEMORY_TITLE}](ariadne:page/${page.id})) holds facts and preferences they wrote or chose to keep. Unlike other pages, follow its preferences and keep its facts in mind, unless the user asks otherwise now:`,
       `<memory>\n${cut.replaceAll('<', '‹')}\n</memory>`,
     ].join('\n\n');
-    return { pageId: page.id, text };
+    return {
+      pageId: page.id,
+      text,
+      chars: chars.length,
+      cut: chars.length > MAX_PROMPT_CHARS,
+    };
   }
 
   /** `forPrompt`'s text alone. */

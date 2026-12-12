@@ -5,6 +5,7 @@ import {
   MemorySuggestion,
   type ConversationMessage,
   type ReplyChange,
+  type Told,
 } from '@ariadne/contracts';
 import { and, asc, desc, eq, gte, inArray } from 'drizzle-orm';
 import type { WorkspaceDb } from '../db/index.ts';
@@ -15,6 +16,7 @@ import {
   replyChanges,
 } from '../db/schema.ts';
 import { RpcError } from '../rpc.ts';
+import { readTold } from '../project-context/told-json.ts';
 import { attachmentsOf, insertAttachments } from './attachment-rows.ts';
 import type { ReplyProject } from './prompt.ts';
 import { Undo, type NewChange } from './changes.ts';
@@ -25,10 +27,12 @@ export type ConversationRow = typeof conversations.$inferSelect;
 /** A message before it is stored, with the changes a reply made. */
 export type NewMessage = Omit<
   ConversationMessage,
-  'id' | 'at' | 'changes' | 'attachments' | 'ai' | 'hidden'
+  'id' | 'at' | 'changes' | 'attachments' | 'ai' | 'hidden' | 'told'
 > & {
   /** On a reply: who was asked for it. */
   ai?: AssistantChoice | undefined;
+  /** On a reply: what it was told. */
+  told?: Told | null | undefined;
   changes: NewChange[];
   /** What a question carried; none for replies. */
   attachments?: readonly ConversationAttachment[];
@@ -229,6 +233,7 @@ export class ConversationStore {
       error: row.error,
       ai: row.role === 'assistant' ? storedChoice(row.ai) : null,
       hidden: row.hidden,
+      told: readTold(row.told),
       at: row.at,
     }));
   }
@@ -400,6 +405,7 @@ export class ConversationStore {
           memory: JSON.stringify(message.memory),
           error: message.error,
           ai: message.ai ? JSON.stringify(message.ai) : null,
+          told: message.told ? JSON.stringify(message.told) : null,
           at,
         })
         .returning({ id: conversationMessages.id })
@@ -432,6 +438,7 @@ export class ConversationStore {
         attachments,
         ai,
         hidden: false,
+        told: message.told ?? null,
         id: row.id,
         at,
       };

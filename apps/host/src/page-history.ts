@@ -217,6 +217,35 @@ export class PageHistory {
     return true;
   }
 
+  /**
+   * The page as it is now, as a saved version: changes not yet in one are
+   * saved first, by whoever made them. Undefined for a page with no
+   * version (an empty one) or that is gone.
+   */
+  keep(pageId: string): PageVersion | undefined {
+    const author = this.#pending.get(pageId)?.author ?? 'user';
+    const saved = this.#withDoc(pageId, (doc) =>
+      this.#db.transaction((tx) => this.save(tx, pageId, doc, author)),
+    );
+    if (saved) {
+      this.#clear(pageId);
+      this.#saved(pageId);
+    }
+    const latest = this.#db
+      .select({
+        id: pageVersions.id,
+        createdAt: pageVersions.createdAt,
+        author: pageVersions.author,
+        restoredFrom: pageVersions.restoredFrom,
+      })
+      .from(pageVersions)
+      .where(eq(pageVersions.pageId, pageId))
+      .orderBy(desc(pageVersions.id))
+      .limit(1)
+      .get();
+    return latest && toVersion(latest);
+  }
+
   /** Saves every pending version now, such as when the host stops. */
   flush(): void {
     for (const pageId of [...this.#pending.keys()]) this.#settle(pageId);

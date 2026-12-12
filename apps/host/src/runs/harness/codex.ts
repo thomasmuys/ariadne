@@ -73,6 +73,7 @@ export interface CodexHarnessOptions {
 /** Codex through `codex app-server`, on the user's own ChatGPT sign-in. */
 export class CodexHarness implements Harness {
   readonly name = 'Codex';
+  readonly freshInstructions = true;
   readonly #options: CodexHarnessOptions;
 
   constructor(options: CodexHarnessOptions) {
