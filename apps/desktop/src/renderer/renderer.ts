@@ -73,9 +73,7 @@ const titleInput = $<HTMLTextAreaElement>('#page-title');
 const editorElement = $('#editor');
 const searchButton = $<HTMLButtonElement>('#open-search');
 const tasksButton = $<HTMLButtonElement>('#open-tasks');
-const todayButton = $<HTMLButtonElement>('#open-today');
 const mainArea = $('main');
-const historyButton = $<HTMLButtonElement>('#open-history');
 const commentsButton = $<HTMLButtonElement>('#open-comments');
 
 let everConnected = false;
@@ -136,8 +134,8 @@ function showHostState(state: HostConnectionState): void {
   const connected = state.status === 'connected';
   shell.connected = connected;
   sidebar.setConnected(connected);
-  for (const button of [searchButton, tasksButton, todayButton, historyButton])
-    button.disabled = !connected;
+  for (const row of ['search', 'tasks', 'today', 'history'])
+    $<HTMLButtonElement>(`#open-${row}`).disabled = !connected;
   commentsButton.disabled = !connected;
   views.setConnected(connected);
   chat.setConnected(connected);
@@ -332,8 +330,7 @@ const backlinks = createBacklinks(shell);
 const shortcuts = createShortcuts({
   root: $('#shortcuts'),
   api,
-  open: (item) =>
-    item.kind === 'run' ? showRuns({ run: item.id }) : openItem(item),
+  open: openItem,
   onChange: (lists) => homeSwitch.view.setRecent(lists.recent),
   localTitle: (target) =>
     target.kind === 'page' ? shell.pendingRenames.get(target.id) : undefined,
@@ -385,12 +382,13 @@ const tasksView = createTasksView({
   projects: () => shell.projects,
   archivedProjects: () => shell.archivedProjects,
   startRun: (task) => agentRuns.startFor(task),
-  openRun: (id) => showRuns({ run: id }),
+  openRun: (id) => agentRuns.show({ run: id }),
 });
 tasksView.setProject(shell.selectedProject);
 
-/** Opens a page, task, conversation or mail, or a web link where Settings › Browser says. */
-function openItem(target: ItemTarget) {
+/** Opens a page, task, conversation, mail or run, or a web link where Settings › Browser says. */
+function openItem(target: ItemTarget | { kind: 'run'; id: string }) {
+  if (target.kind === 'run') return agentRuns.show({ run: target.id });
   if (isMailTarget(target)) return mail.openTarget(target);
   if (target.kind === 'task') return showTasks(target.id);
   if (target.kind === 'conversation') return chat.show(target.id);
@@ -464,7 +462,7 @@ const daily = createDailyNotes(shell);
 
 const improve = createImprove({
   api,
-  openRun: (started) => showRuns({ run: started.id }),
+  openRun: (started) => agentRuns.show({ run: started.id }),
   changed: () => projects.renderHome(),
   commands: shell.commands,
   connected: () => shell.connected,
@@ -479,9 +477,9 @@ const projects = createSidebarProjects(shell, {
   changedElsewhere: () => agentRuns.view.projectsChanged(),
   runs: {
     start: (projectId, prompt = '') =>
-      showRuns({ start: { projectId, prompt } }),
-    open: (id) => showRuns({ run: id }),
-    showAll: () => showRuns(),
+      agentRuns.show({ start: { projectId, prompt } }),
+    open: (id) => agentRuns.show({ run: id }),
+    showAll: () => agentRuns.show(),
   },
   improve,
   openSettings: (target) => openSettings(target),
@@ -519,8 +517,8 @@ const homeSwitch = views.add(
       takeTasks: shell.takeTasks,
       open: openItem,
       openTasks: () => showTasks(),
-      openRun: (id) => showRuns({ run: id }),
-      showRuns: () => showRuns(),
+      openRun: (id) => agentRuns.show({ run: id }),
+      showRuns: () => agentRuns.show(),
       openToday: () => shell.commands.run('today.open'),
       editProjects: () => projects.showProjects(),
       openMail: (id) => mail.open(id),
@@ -555,11 +553,10 @@ const agentRuns = createAgentRuns({
   recent: shortcuts.follow('run', () => shell.current?.id),
   onError: showError,
 });
-const showRuns: typeof agentRuns.show = (target) => agentRuns.show(target);
 addWindowCommands(shell, {
   toggleAssistant: () => chat.toggle(),
   showTasks,
-  showRuns,
+  showRuns: (target) => agentRuns.show(target),
   openTask: () => tasksView.openId,
   tasks: tasksView,
 });
