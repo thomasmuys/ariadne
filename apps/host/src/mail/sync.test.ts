@@ -227,6 +227,6 @@ describe('read state from the server', () => {
     const before = mail.status().unread;
     await mail.get(idOf('Unread'));
     await mail.sync();
-    expect(mail.status().unread).toBe(before - 1);
+    expect(mail.status().unread).toBe((before ?? 0) - 1);
   });
 });

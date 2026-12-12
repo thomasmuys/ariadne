@@ -48,7 +48,8 @@ export class ReadFlags {
     // A row from before read flags synced was last counted as it stood here.
     const changed = rows.filter(
       (row) =>
-        row.seen !== seen || (row.serverSeen !== null && row.serverSeen !== seen),
+        row.seen !== seen ||
+        (row.serverSeen !== null && row.serverSeen !== seen),
     );
     if (!changed.length) return false;
     this.#db.transaction((tx) => {
