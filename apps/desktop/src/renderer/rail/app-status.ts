@@ -9,6 +9,7 @@ import {
   summaryText,
   type ResourceFollower,
 } from '../resources/follow-resources.ts';
+import { RESOURCES_HEADING_ID } from '../resources/resources-table.ts';
 import type { SettingsNeed } from '../settings/settings-view.ts';
 
 /** How long the host may take to start before the icon is marked. */
@@ -71,7 +72,9 @@ export function createAppStatus({
   const details = button('Open Settings › Updates', () => go('about'), {
     className: 'quiet app-status-details',
   });
-  const usage = usageLine(readResources, () => go('diagnostics'));
+  const usage = usageLine(readResources, () =>
+    go(`diagnostics#${RESOURCES_HEADING_ID}`),
+  );
   panel.classList.add('menu', 'app-status-panel');
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-labelledby', title.id);

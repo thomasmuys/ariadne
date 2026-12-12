@@ -45,8 +45,11 @@ describe('Memory and CPU in Diagnostics', () => {
       ['Agent runs and tools (2)', '520 MB', '…'],
       ['Total', '1.2 GB', '…'],
     ]);
+    const firstRow = table.element.querySelector('tbody tr');
     await vi.advanceTimersByTimeAsync(2000);
     expect(cells(table.element)[0]).toEqual(['Windows', '310 MB', '0.4%']);
+    // The same rows, only their numbers changed.
+    expect(table.element.querySelector('tbody tr')).toBe(firstRow);
     expect(cells(table.element).at(-1)).toEqual(['Total', '1.2 GB', '2%']);
     table.hide();
     await vi.advanceTimersByTimeAsync(10_000);

@@ -17,30 +17,56 @@ export const RESOURCES_HEADING_ID = 'diagnostics-resources';
 const cell = (tag: 'th' | 'td', text: string, className?: string) =>
   el(tag, { textContent: text, ...(className ? { className } : {}) });
 
-/** The table's rows for one reading, its total last. */
-function rows(use: ResourceUse): HTMLTableRowElement[] {
-  const lines = use.lines.map((line) => {
-    const name = cell('th', partName(line));
-    name.scope = 'row';
-    name.title = PART_HELP[line.id];
-    return el(
-      'tr',
-      {},
-      name,
-      cell('td', memoryText(line.memoryMb), 'number'),
-      cell('td', cpuText(line.cpuPercent), 'number'),
-    );
-  });
-  const total = cell('th', 'Total');
-  total.scope = 'row';
-  const totalRow = el(
+/** A row: the part's name as its header, then memory and CPU. */
+function row(name: string, help?: string): HTMLTableRowElement {
+  const header = cell('th', name);
+  header.scope = 'row';
+  if (help) header.title = help;
+  return el(
     'tr',
-    { className: 'resources-total' },
-    total,
-    cell('td', memoryText(use.memoryMb), 'number'),
-    cell('td', cpuText(use.cpuPercent), 'number'),
+    {},
+    header,
+    cell('td', '', 'number'),
+    cell('td', '', 'number'),
   );
-  return [...lines, totalRow];
+}
+
+/** Sets a row's text, only where it changed, so nothing redraws under the user. */
+function fill(tr: HTMLTableRowElement, texts: readonly string[]): void {
+  texts.forEach((text, at) => {
+    const target = tr.children[at];
+    if (target && target.textContent !== text) target.textContent = text;
+  });
+}
+
+/**
+ * Keeps one row per part and the total last. Rows are made or removed only
+ * when a part comes or goes (the background service); otherwise only the
+ * numbers change.
+ */
+function drawRows(body: HTMLTableSectionElement, use: ResourceUse): void {
+  const ids = use.lines.map((line) => line.id).join(' ') + ' total';
+  if (body.dataset.parts !== ids) {
+    body.replaceChildren(
+      ...use.lines.map((line) => row('', PART_HELP[line.id])),
+      row('Total'),
+    );
+    body.lastElementChild?.classList.add('resources-total');
+    body.dataset.parts = ids;
+  }
+  const rows = [...body.querySelectorAll('tr')];
+  use.lines.forEach((line, at) =>
+    fill(rows[at]!, [
+      partName(line),
+      memoryText(line.memoryMb),
+      cpuText(line.cpuPercent),
+    ]),
+  );
+  fill(rows.at(-1)!, [
+    'Total',
+    memoryText(use.memoryMb),
+    cpuText(use.cpuPercent),
+  ]);
 }
 
 /**
@@ -94,7 +120,7 @@ export function createResourcesTable(read: () => Promise<ResourceUse>): {
   const follower = followResources(
     read,
     (use) => {
-      body.replaceChildren(...rows(use));
+      drawRows(body, use);
       table.hidden = false;
       status.textContent =
         use.host === 'connected'

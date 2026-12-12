@@ -5,12 +5,22 @@ import type { ResourcePart, RpcResult } from '@ariadne/contracts';
 import { availableParallelism } from 'node:os';
 import type { ListProcesses, ProcessInfo } from './process-list.ts';
 
+/**
+ * A reading this long after the one before starts over: a CPU share over
+ * minutes nobody watched says little about now.
+ */
+const FRESH_MS = 10_000;
+
 type ResourcesNow = RpcResult<'resources.now'>;
 
-/** The processes under `root` (not `root` itself), from a flat list. */
+/**
+ * The processes under `root` (not `root` itself), from a flat list, less
+ * those in `skip` and everything under them.
+ */
 export function descendants(
   list: readonly ProcessInfo[],
   root: number,
+  skip: readonly number[] = [],
 ): ProcessInfo[] {
   const children = new Map<number, ProcessInfo[]>();
   for (const each of list) {
@@ -20,7 +30,7 @@ export function descendants(
     else children.set(each.ppid, [each]);
   }
   const found: ProcessInfo[] = [];
-  const seen = new Set([root]);
+  const seen = new Set([root, ...skip]);
   const next = [root];
   while (next.length > 0) {
     for (const child of children.get(next.pop()!) ?? []) {
@@ -72,10 +82,12 @@ export function createResourceMeter({
       const ownMs = mine.cpuMicros / 1000;
       let programs: ProcessInfo[] | undefined;
       try {
-        programs = list && descendants(await list(), pid);
+        const read = await list?.();
+        programs = read && descendants(read.processes, pid, read.own);
       } catch {
         programs = undefined;
       }
+      if (last && at - last.at > FRESH_MS) last = undefined;
       const wall = last ? at - last.at : 0;
       const host: ResourcePart = {
         memoryMb: mb(mine.rssBytes / 1024),

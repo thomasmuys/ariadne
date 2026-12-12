@@ -312,10 +312,7 @@ export const diagnosticsSection: SettingsSection = {
       id: 'resources.show',
       title: 'Show memory and CPU use',
       keywords: ['ram', 'gpu', 'processor', 'task manager', 'resources'],
-      run: () => {
-        open('diagnostics');
-        document.getElementById(RESOURCES_HEADING_ID)?.focus();
-      },
+      run: () => open(`diagnostics#${RESOURCES_HEADING_ID}`),
     });
     return createDiagnostics(root, api, connected());
   },

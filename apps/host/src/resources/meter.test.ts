@@ -32,7 +32,7 @@ describe('the resource meter', () => {
       cores: 4,
       now: () => at,
       own: () => ({ rssBytes: 300 * 1024 * 1024, cpuMicros: ownMicros }),
-      list: () => Promise.resolve(programs),
+      list: () => Promise.resolve({ processes: programs, own: [] }),
     });
     const first = await meter.read();
     expect(first.host).toEqual({ memoryMb: 300, cpuPercent: null });
@@ -46,6 +46,30 @@ describe('the resource meter', () => {
     const second = await meter.read();
     expect(second.host.cpuPercent).toBe(10);
     expect(second.programs).toEqual({ count: 2, memoryMb: 3, cpuPercent: 10 });
+  });
+
+  it('leaves out the reading’s own processes, and starts over after a long gap', async () => {
+    let at = 0;
+    let cpu = 0;
+    const meter = createResourceMeter({
+      pid: 1,
+      cores: 1,
+      now: () => at,
+      own: () => ({ rssBytes: 0, cpuMicros: cpu }),
+      list: () =>
+        Promise.resolve({
+          processes: [p(10, 1), p(20, 1), p(21, 20)],
+          own: [20],
+        }),
+    });
+    expect((await meter.read()).programs?.count).toBe(1);
+    at = 60_000;
+    cpu = 30_000_000;
+    // A minute later: no share over a minute nobody watched.
+    expect((await meter.read()).host.cpuPercent).toBeNull();
+    at = 62_000;
+    cpu = 31_000_000;
+    expect((await meter.read()).host.cpuPercent).toBe(50);
   });
 
   it('says nothing of programs where the list fails or is missing', async () => {

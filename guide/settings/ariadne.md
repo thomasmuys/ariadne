@@ -34,7 +34,7 @@ What Ariadne uses of your computer now, and a log of what went wrong, or was slo
 
 ![Settings > Diagnostics, with Memory and CPU above the log](/shots/diagnostics.png)
 
-At the top, a table shows how much memory and CPU each part of Ariadne uses, updated every 2 seconds while you look at it, with the total at the bottom. CPU is a share of your whole computer, as Windows' Task Manager shows it; it reads **…** for a moment after the section opens.
+At the top, a table shows how much memory and CPU each part of Ariadne uses, updated every 2 seconds while you look at it, with the total at the bottom. CPU is a share of your whole computer, as Windows' Task Manager shows it; it reads **…** for a moment after the section opens. Memory counts what each part has in use, including memory it shares with other programs, so it can read a little higher than Task Manager's default column.
 
 - **Windows**: Ariadne's windows and what they show.
 - **Web pages**: tabs in the [Browser](/use/browser), artifacts and other embedded pages, with how many there are.

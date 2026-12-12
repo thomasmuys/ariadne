@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { cpuText, memoryText, partName } from './follow-resources.ts';
+import {
+  cpuText,
+  memoryText,
+  partName,
+  summaryText,
+} from './follow-resources.ts';
 
 describe('memory and CPU words', () => {
   it('writes memory in MB, and GB from 1,000 MB', () => {
@@ -13,6 +18,16 @@ describe('memory and CPU words', () => {
     expect(cpuText(0)).toBe('0%');
     expect(cpuText(0.36)).toBe('0.4%');
     expect(cpuText(12.6)).toBe('13%');
+  });
+
+  it('marks the total as the app’s only while the background service is away', () => {
+    const use = { lines: [], memoryMb: 640, cpuPercent: 2 };
+    expect(summaryText({ ...use, host: 'connected' })).toBe(
+      'Memory 640 MB · CPU 2%',
+    );
+    expect(summaryText({ ...use, host: 'not connected' })).toBe(
+      'Memory 640 MB · CPU 2% (app only)',
+    );
   });
 
   it('names web pages and programs with their count', () => {

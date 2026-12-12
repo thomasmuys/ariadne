@@ -20,6 +20,13 @@ async function hostUse(client: HostClient): Promise<HostUse | undefined> {
   }
 }
 
+/**
+ * A reading this long after the one before has no CPU: Electron's covers
+ * the time since its last reading, minutes nobody watched.
+ */
+const FRESH_MS = 10_000;
+let lastRead = 0;
+
 /** Reads what Ariadne uses now: Electron's processes and the host's. */
 async function readResources(client: HostClient): Promise<ResourceUse> {
   const host = hostUse(client);
@@ -28,11 +35,14 @@ async function readResources(client: HostClient): Promise<ResourceUse> {
       .filter((window) => !window.isDestroyed())
       .map((window) => window.webContents.getOSProcessId()),
   );
+  const now = Date.now();
+  const fresh = now - lastRead <= FRESH_MS;
+  lastRead = now;
   const metrics = app.getAppMetrics().map((metric) => ({
     pid: metric.pid,
     type: metric.type,
     memoryKb: metric.memory.workingSetSize,
-    cpuPercent: metric.cpu.percentCPUUsage,
+    cpuPercent: fresh ? metric.cpu.percentCPUUsage : null,
   }));
   return resourceUse(metrics, windowPids, availableParallelism(), await host);
 }

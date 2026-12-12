@@ -216,8 +216,28 @@ describe('app status', () => {
     button.click();
     await vi.advanceTimersByTimeAsync(0);
     usage.click();
-    expect(opened).toEqual(['diagnostics']);
+    expect(opened).toEqual(['diagnostics#diagnostics-resources']);
     expect(panel.hidden).toBe(true);
+  });
+
+  it('stops reading however the panel closes: Escape or a press elsewhere', async () => {
+    const { button, panel, readResources } = setUp();
+    button.click();
+    await vi.advanceTimersByTimeAsync(0);
+    panel.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    expect(panel.hidden).toBe(true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(readResources).toHaveBeenCalledTimes(1);
+    button.click();
+    await vi.advanceTimersByTimeAsync(0);
+    document
+      .querySelector('#elsewhere')!
+      .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    expect(panel.hidden).toBe(true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(readResources).toHaveBeenCalledTimes(2);
   });
 
   it('opens Settings › Updates for the details', () => {

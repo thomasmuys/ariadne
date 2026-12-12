@@ -45,9 +45,13 @@ export function cpuText(percent: number | null): string {
   return `${Math.round(percent)}%`;
 }
 
-/** The Status panel's line: "Memory 1.2 GB · CPU 4%". */
+/**
+ * The Status panel's line: "Memory 1.2 GB · CPU 4%", marked "(app only)"
+ * while the background service is not counted.
+ */
 export function summaryText(use: ResourceUse): string {
-  return `Memory ${memoryText(use.memoryMb)} · CPU ${cpuText(use.cpuPercent)}`;
+  const line = `Memory ${memoryText(use.memoryMb)} · CPU ${cpuText(use.cpuPercent)}`;
+  return use.host === 'connected' ? line : `${line} (app only)`;
 }
 
 /** A part's name, with its count where it says something. */

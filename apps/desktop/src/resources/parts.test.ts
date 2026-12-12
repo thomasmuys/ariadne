@@ -59,5 +59,13 @@ describe('resource use by part', () => {
     ).toBeNull();
     expect(first.cpuPercent).toBeNull();
     expect(first.lines.some((line) => line.id === 'programs')).toBe(false);
+    // Electron's CPU from a reading long ago says nothing either.
+    const stale = resourceUse(
+      [{ ...metrics[0]!, cpuPercent: null }],
+      new Set(),
+      4,
+      undefined,
+    );
+    expect(stale.cpuPercent).toBeNull();
   });
 });

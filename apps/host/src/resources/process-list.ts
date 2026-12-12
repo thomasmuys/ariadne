@@ -15,7 +15,14 @@ export interface ProcessInfo {
   cpuMs: number;
 }
 
-export type ListProcesses = () => Promise<ProcessInfo[]>;
+/** Every process, and the lister's own, which are not the host's programs. */
+interface ProcessList {
+  processes: ProcessInfo[];
+  /** Processes the reading itself runs (`ps`, PowerShell). */
+  own: number[];
+}
+
+export type ListProcesses = () => Promise<ProcessList>;
 
 /** Most processes read: more than any computer runs. */
 const MOST_PROCESSES = 20_000;
@@ -23,6 +30,8 @@ const MOST_PROCESSES = 20_000;
 const READ_MS = 5_000;
 /** How long Windows' PowerShell stays open after the last reading. */
 const SHELL_IDLE_MS = 60_000;
+/** How long readings stop after PowerShell could not start. */
+const SHELL_RETRY_MS = 60_000;
 
 const PAGE_KB = 4;
 /** Linux's clock ticks a second for CPU times (`getconf CLK_TCK`). */
@@ -47,7 +56,7 @@ export function parseProcStat(
   };
 }
 
-async function listLinux(): Promise<ProcessInfo[]> {
+async function listLinux(): Promise<ProcessList> {
   const pids = (await readdir('/proc'))
     .filter((name) => /^\d+$/.test(name))
     .slice(0, MOST_PROCESSES)
@@ -62,7 +71,7 @@ async function listLinux(): Promise<ProcessInfo[]> {
       }
     }),
   );
-  return read.filter((each) => each !== undefined);
+  return { processes: read.filter((each) => each !== undefined), own: [] };
 }
 
 /** `ps`'s CPU time: `[[dd-]hh:]mm:ss[.ss]`, in ms. */
@@ -89,15 +98,16 @@ export function parsePs(text: string): ProcessInfo[] {
   return found;
 }
 
-function listMac(): Promise<ProcessInfo[]> {
+function listMac(): Promise<ProcessList> {
   return new Promise((resolve, reject) => {
-    execFile(
+    const ps = execFile(
       'ps',
       ['-A', '-o', 'pid=,ppid=,rss=,time='],
       { timeout: READ_MS, maxBuffer: 4 * 1024 * 1024 },
       (error, stdout) => {
         if (error) reject(new Error(`ps failed: ${error.message}`));
-        else resolve(parsePs(stdout));
+        else
+          resolve({ processes: parsePs(stdout), own: ps.pid ? [ps.pid] : [] });
       },
     );
   });
@@ -135,14 +145,19 @@ export interface Shell {
   args: string[];
 }
 
-/** A PowerShell kept open between readings, closed when left idle. */
+/**
+ * A PowerShell kept open between readings, closed when left idle. Callers
+ * that ask while a reading runs share it, so slow readings never pile up.
+ * After PowerShell fails to start, readings fail at once for a minute.
+ */
 export function windowsLister(
   { command, args }: Shell = POWERSHELL,
-  idleMs = SHELL_IDLE_MS,
+  { idleMs = SHELL_IDLE_MS, readMs = READ_MS, retryMs = SHELL_RETRY_MS } = {},
 ): ListProcesses {
   let shell: ChildProcess | undefined;
   let idle: ReturnType<typeof setTimeout> | undefined;
-  let queue = Promise.resolve();
+  let running: Promise<ProcessList> | undefined;
+  let brokenUntil = 0;
 
   const close = () => {
     shell?.kill();
@@ -154,66 +169,70 @@ export function windowsLister(
       windowsHide: true,
     });
     started.on('error', () => {
+      brokenUntil = Date.now() + retryMs;
       if (shell === started) shell = undefined;
     });
     started.on('exit', () => {
       if (shell === started) shell = undefined;
     });
     started.stdin.on('error', () => {});
+    started.stdout.on('error', () => {});
     // Never keeps the host from exiting.
     started.unref();
     return started;
   };
 
-  const read = (): Promise<ProcessInfo[]> =>
+  const read = (): Promise<ProcessList> =>
     new Promise((resolve, reject) => {
+      if (Date.now() < brokenUntil) {
+        reject(new Error('PowerShell could not start'));
+        return;
+      }
       shell ??= open();
       const current = shell;
       let text = '';
-      const timer = setTimeout(() => {
+      const fail = (why: string) => {
         finish();
         close();
-        reject(new Error('The process list took too long'));
-      }, READ_MS);
+        reject(new Error(why));
+      };
+      const timer = setTimeout(
+        () => fail('The process list took too long'),
+        readMs,
+      );
       const onData = (chunk: Buffer) => {
         text += chunk.toString('utf8');
-        if (text.length > 8 * 1024 * 1024) {
+        if (text.length > 8 * 1024 * 1024)
+          fail('The process list was too long');
+        else if (text.includes(DONE)) {
           finish();
-          close();
-          reject(new Error('The process list was too long'));
-        } else if (text.includes(DONE)) {
-          finish();
-          resolve(parseWindows(text.slice(0, text.indexOf(DONE))));
+          resolve({
+            processes: parseWindows(text.slice(0, text.indexOf(DONE))),
+            own: current.pid ? [current.pid] : [],
+          });
         }
       };
-      const onExit = () => {
-        finish();
-        reject(new Error('PowerShell stopped'));
-      };
+      const onEnd = () => fail('PowerShell stopped');
       const finish = () => {
         clearTimeout(timer);
         current.stdout?.off('data', onData);
-        current.off('exit', onExit);
+        current.off('exit', onEnd);
+        current.off('error', onEnd);
       };
       current.stdout?.on('data', onData);
-      current.once('exit', onExit);
+      current.once('exit', onEnd);
+      current.once('error', onEnd);
       current.stdin?.write(WINDOWS_READ);
     });
 
   return () => {
     clearTimeout(idle);
-    // One reading at a time: their answers share the shell's output.
-    const reading = queue.then(read);
-    queue = reading.then(
-      () => undefined,
-      () => undefined,
-    );
-    void queue.then(() => {
-      clearTimeout(idle);
+    running ??= read().finally(() => {
+      running = undefined;
       idle = setTimeout(close, idleMs);
       idle.unref();
     });
-    return reading;
+    return running;
   };
 }
 

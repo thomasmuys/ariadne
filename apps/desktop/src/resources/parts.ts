@@ -12,8 +12,8 @@ export interface ProcessMetric {
   /** Electron's kind: `Browser` (main), `Tab`, `GPU`, `Utility`… */
   type: string;
   memoryKb: number;
-  /** Percent of one core since the last reading. */
-  cpuPercent: number;
+  /** Percent of one core since the last reading; null when that was long ago. */
+  cpuPercent: number | null;
 }
 
 /** The host's answer to `resources.now`. */
@@ -65,7 +65,13 @@ export function resourceUse(
         : metric.type === 'GPU'
           ? 'graphics'
           : 'app';
-    add(id, metric.memoryKb / 1024, metric.cpuPercent / Math.max(1, cores));
+    add(
+      id,
+      metric.memoryKb / 1024,
+      metric.cpuPercent === null
+        ? null
+        : metric.cpuPercent / Math.max(1, cores),
+    );
   }
   if (host) {
     add('host', host.host.memoryMb, host.host.cpuPercent);
