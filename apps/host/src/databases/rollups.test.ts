@@ -363,7 +363,9 @@ describe('at scale', () => {
     const ms = typicalMs(() => databases.table(projects), 3);
     const last = databases.table(projects).rows.at(-1);
     expect(last?.values[total.id]).toBe(count - 1 + 0 + 1);
-    expect(ms).toBeLessThan(150);
+    // About 35 ms here and 170 ms on a busy CI runner: this guards against
+    // a read that grows with rows times links; check:slow holds the budget.
+    expect(ms).toBeLessThan(400);
     // One related row changed reads again only the rows linking it.
     changes = [];
     databases.rows.setValue(added[5] ?? '', hours.id, 1);
