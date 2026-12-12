@@ -27,7 +27,7 @@ function marker(alertNumber) {
  * @param {RequestInit} [init]
  */
 async function github(path, init = {}) {
-  const response = await fetch(`${API}${path}`, {
+  const response = await globalThis.fetch(`${API}${path}`, {
     ...init,
     headers: {
       accept: 'application/vnd.github+json',
