@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { typicalMs } from '../../../test-fixtures/timing.ts';
 import {
   contactRef,
   personName,
@@ -74,5 +75,26 @@ describe('relation and person values', () => {
     expect(propertyValueText(relation, [ID], { title })).toBe('Dune');
     expect(propertyValueText(relation, [ID])).toBe(ID);
     expect(propertyValueText(person, ['me', 'Ann <a@b.co>'])).toBe('You, Ann');
+  });
+});
+
+describe('person refs from untrusted text', () => {
+  it('take apart crafted text in linear time', () => {
+    const crafted = [
+      `<${'!@'.repeat(50_000)}`,
+      `${'\t'.repeat(100_000)}x`,
+      `a${'\t'.repeat(100_000)}<b@c>`,
+    ];
+    expect(
+      typicalMs(() => crafted.map((ref) => personParts(ref))),
+    ).toBeLessThan(100);
+    const kinds = crafted.map((ref) => personParts(ref));
+    expect(kinds[2]).toEqual({ kind: 'contact', name: 'a', address: 'b@c' });
+    expect(personParts('Ann Lee <ann@example.com>')).toEqual({
+      kind: 'contact',
+      name: 'Ann Lee',
+      address: 'ann@example.com',
+    });
+    expect(personParts('Ann <not an address>').kind).toBe('contact');
   });
 });

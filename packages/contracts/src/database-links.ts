@@ -15,8 +15,27 @@ export const MAX_PERSON_REF = 300;
 export const ME = 'me';
 
 const IDENTITY = /^identity:([0-9a-f-]{36})$/i;
-const CONTACT = /^(.*?)\s*<([^<>\s]+@[^<>\s]+)>$/;
 const ADDRESS = /^[^\s@<>]+@[^\s@<>]+$/;
+
+/** Whether `text` is an address in a `Name <address>` ref. */
+const isBracketed = (text: string) =>
+  text.includes('@') &&
+  !/[\s<>]/.test(text) &&
+  !text.startsWith('@') &&
+  !text.endsWith('@');
+
+/**
+ * `Name <address>` taken apart without a regex over the whole ref, which
+ * could take time polynomial in its length on crafted text.
+ */
+function bracketed(ref: string): { name: string; address: string } | undefined {
+  if (!ref.endsWith('>')) return undefined;
+  const open = ref.lastIndexOf('<');
+  if (open < 0) return undefined;
+  const address = ref.slice(open + 1, -1);
+  if (!isBracketed(address)) return undefined;
+  return { name: ref.slice(0, open).trim(), address };
+}
 
 /** Who a person ref names, taken apart. */
 export type PersonParts =
@@ -43,12 +62,12 @@ export function personParts(ref: string): PersonParts {
   if (ref === ME) return { kind: 'me' };
   const identity = IDENTITY.exec(ref);
   if (identity?.[1]) return { kind: 'identity', id: identity[1] };
-  const contact = CONTACT.exec(ref);
+  const contact = bracketed(ref);
   if (contact) {
     return {
       kind: 'contact',
-      name: (contact[1] ?? '').replace(/^"|"$/g, '').trim(),
-      address: contact[2] ?? '',
+      name: contact.name.replace(/^"|"$/g, '').trim(),
+      address: contact.address,
     };
   }
   return ADDRESS.test(ref)
