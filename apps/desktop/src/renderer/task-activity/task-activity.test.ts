@@ -397,6 +397,70 @@ function setup(log: TaskActivityEntry[]) {
 }
 
 describe('createTaskActivity', () => {
+  it('filters by actor from the keyboard across pages, updates and task switches in one window', async () => {
+    const agent: TaskActor = { kind: 'agent', name: 'Codex', runId: RUN };
+    const log = [
+      commented('Ready', agent),
+      entry({ actor: { kind: 'assistant' } }),
+      entry(),
+      entry({ taskId: OTHER }),
+    ];
+    const t = setup(log);
+    await t.activity.show(TASK);
+    const filter =
+      t.activity.element.querySelector<HTMLButtonElement>('[role="combobox"]')!;
+    const pick = (...keys: string[]) => {
+      filter.focus();
+      for (const key of ['Enter', ...keys, 'Enter'])
+        filter.dispatchEvent(
+          new KeyboardEvent('keydown', { key, bubbles: true }),
+        );
+      expect(document.activeElement).toBe(filter);
+    };
+    expect(filter.textContent).toBe('Everyone');
+    expect(t.lines()).toHaveLength(2);
+    pick('ArrowDown');
+    expect(t.lines()).toEqual([expect.stringMatching(/^You /)]);
+    pick('ArrowDown');
+    expect(t.lines()).toEqual([expect.stringMatching(/^The assistant /)]);
+    pick('ArrowDown');
+    expect(t.lines()).toEqual([]);
+    expect(t.status()).toContain('loaded so far');
+    t.button('Show older activity')!.click();
+    await t.flush();
+    expect(t.bodies()).toEqual(['Ready']);
+    log.push(entry({ actor: agent }));
+    t.host.changed();
+    await t.flush();
+    expect(t.lines()).toHaveLength(2);
+    pick('Home');
+    expect(t.lines()).toHaveLength(4);
+    pick('End');
+    await t.activity.show(undefined);
+    await t.activity.show(OTHER);
+    expect(filter.textContent).toBe('Agents');
+    expect(t.lines()).toEqual([]);
+    expect(t.status()).toContain('Choose Everyone');
+    const otherWindow = setup(log);
+    await otherWindow.activity.show(OTHER);
+    expect(otherWindow.lines()).toHaveLength(1);
+  });
+
+  it('keeps an unfinished edit when the filter temporarily hides it', async () => {
+    const t = setup([commented('Before')]);
+    await t.activity.show(TASK);
+    t.button('Edit')!.click();
+    t.editors.type('Edit your comment', 'In progress');
+    const filter =
+      t.activity.element.querySelector<HTMLButtonElement>('[role="combobox"]')!;
+    for (const value of ['assistant', 'everyone']) {
+      filter.value = value;
+      filter.dispatchEvent(new Event('change'));
+    }
+    expect(t.editors.held('Edit your comment')).toBe('In progress');
+    expect(t.button('Save')).toBeDefined();
+  });
+
   it('shows the latest entries, newest first, and older ones on request', async () => {
     const log = [
       entry({ kind: 'created', changes: [] }),

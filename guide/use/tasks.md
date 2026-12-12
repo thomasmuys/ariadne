@@ -154,9 +154,11 @@ When a project has a linked Git folder, commits whose message mentions a task's 
 
 ## Activity
 
-![An open task's Activity: an agent's four changes in one entry, then your priority change and the task's creation](/shots/task-activity.png)
+![Activity set to Everyone, showing changes by Codex, the assistant and you](/shots/task-activity.png)
 
 At the bottom of an open task, **Activity** lists what happened to it, newest first: when it was made, renamed or moved, and each change to its priority, due date, project, sprint, labels, type, parent, blocking links, repeat and properties, with who did it and when. **You** are you, **The assistant** is the chat, and an agent run shows its agent's name, such as **Claude Code**; click the name to open the run. Hover a time to see the exact date.
+
+Choose **Everyone** beside **Activity** to filter changes and comments by **You**, **Assistant** or **Agents**. With the keyboard, focus the filter, press Enter, use the arrow keys and press Enter again. Each window remembers your choice as you switch tasks. Choose **Everyone** again to see the full list.
 
 One action makes one entry, however many fields it changed: a change to several tasks at once, an undo, a restore from the trash and a repeating task's next copy each add one line per task. When you finish a repeating task, its activity names the next copy, and the copy's names the task it repeats. Changes from your other windows, the assistant and agents show up while the task is open. The latest 50 entries load first; scroll down, or press **Show older activity**, for the rest.
 
@@ -164,7 +166,7 @@ Agents and the assistant can read a task's activity too, with the `read_task_act
 
 ### Comments
 
-![A comment being written under Activity, above your earlier comment and an agent's](/shots/task-comments.png)
+![A comment being written under Activity, above two earlier comments](/shots/task-comments.png)
 
 To discuss a task, write in the box under **Activity** and press **Comment**, or Ctrl+Enter. A comment takes the same formatting as a page: bold, lists, links, `[[` to link a page and `/task` or a key like `T-12` to mention a task. Press Ctrl+Alt+M anywhere in an open task to jump to the box, or run **Comment on the task** from Ctrl+K. Shift+Enter starts a new line. What you leave in the box stays there, even if you open another task or quit, until you send it.
 
