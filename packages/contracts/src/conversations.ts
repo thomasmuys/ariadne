@@ -172,6 +172,7 @@ export const ReplyChangeKind = z.enum([
   'mail-moved',
   /** Undo marks the mail read again. */
   'mail-unread',
+  'mail-read',
   /** Undo puts back the snooze the conversation had, or none. */
   'mail-snoozed',
   /** Undo puts the reply draft back as it was. */

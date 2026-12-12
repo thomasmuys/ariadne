@@ -201,10 +201,40 @@ describe('mail tools', () => {
       isError: false,
     });
     expect(mail.list().find((c) => c.id === id)?.unread).toBe(1);
+    await mail.sync();
+    expect(server.messages()[0]?.seen).toBe(false);
     const change = recorded[0]!;
     expect(change.undo).toEqual({ kind: 'mail-unread', ids: [id] });
     await undoChange(stores, { targetId: String(id), undo: change.undo });
     expect(mail.list().find((c) => c.id === id)?.unread).toBe(0);
+    await mail.sync();
+    expect(server.messages()[0]?.seen).toBe(true);
+  });
+
+  it('marks read explicitly and undoes only the changed messages, including on the server', async () => {
+    const stores = await setUp();
+    const id = idOf('Invoice');
+    server.add({
+      raw:
+        'In-Reply-To: <invoice@example.com>\n' +
+        raw('Re: Invoice', '<reply@example.com>'),
+      seen: true,
+    });
+    await mail.sync();
+    expect(await call('mark_mail_read', { id })).toEqual({
+      text: 'Marked it read.',
+      isError: false,
+    });
+    expect(recorded[0]?.undo).toEqual({ kind: 'mail-read', ids: [id] });
+    await mail.sync();
+    expect(server.messages().map((m) => m.seen)).toEqual([true, true, true]);
+    await undoChange(stores, { targetId: String(id), undo: recorded[0]!.undo });
+    await mail.sync();
+    expect(server.messages().map((m) => m.seen)).toEqual([true, false, true]);
+    expect(mail.list().find((c) => c.id === id)).toMatchObject({
+      count: 2,
+      unread: 1,
+    });
   });
 
   it('snoozes a conversation, lists it for later, and undo brings it back', async () => {

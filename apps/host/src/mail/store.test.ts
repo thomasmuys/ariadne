@@ -4,7 +4,7 @@ import { mergeSeen } from './store.ts';
 describe('mergeSeen', () => {
   it('takes only what changed on the server', () => {
     const cases: [boolean, boolean | null, boolean, boolean, boolean][] = [
-      // seen here, server at last check, server now, touched → seen after
+      // seen here, server at last check, server now, pending → seen after
       [true, false, false, false, true],
       [false, true, true, false, false],
       [false, false, true, false, true],
@@ -14,8 +14,8 @@ describe('mergeSeen', () => {
       [true, null, false, false, true],
       [false, null, false, false, false],
     ];
-    for (const [seen, serverSeen, server, touched, after] of cases) {
-      const merged = mergeSeen({ seen, serverSeen }, server, touched);
+    for (const [seen, serverSeen, server, pending, after] of cases) {
+      const merged = mergeSeen({ seen, serverSeen }, server, pending);
       expect(merged).toEqual({ seen: after, serverSeen: server });
     }
   });

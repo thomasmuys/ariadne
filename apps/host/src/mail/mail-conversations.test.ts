@@ -227,10 +227,39 @@ describe('conversations', () => {
     expect(server.messages('Archive')).toEqual([]);
   });
 
+  it('sets and clears 50 messages in one STORE each, leaving other mail and Sent alone', async () => {
+    for (let i = 0; i < 48; i++)
+      server.add({
+        raw: raw({
+          subject: 'Re: Plan',
+          id: `reply${i}@example.com`,
+          day: 5,
+          answers: ['plan@example.com'],
+        }),
+      });
+    await mail.sync();
+    const plan = idOf('Plan');
+    mail.conversation(plan);
+    await mail.sync();
+    expect(server.stores).toHaveLength(1);
+    expect(
+      server
+        .messages()
+        .filter((m) => !m.seen)
+        .map((m) => m.subject),
+    ).toEqual(['Lunch']);
+    mail.markConversation(plan, false);
+    await mail.sync();
+    expect(server.stores).toHaveLength(2);
+    expect(server.messages().every((m) => !m.seen)).toBe(true);
+    expect(server.messages('Sent')[0]?.seen).toBe(true);
+  });
+
   it('marks a whole conversation unread', async () => {
     const plan = idOf('Plan');
     mail.conversation(plan);
-    await moves.markUnread(plan);
+    mail.markConversation(plan, false);
+    await mail.sync();
     expect(mail.list().find((row) => row.id === plan)?.unread).toBe(2);
     expect(server.messages().map((m) => m.seen)).toEqual([false, false, false]);
   });

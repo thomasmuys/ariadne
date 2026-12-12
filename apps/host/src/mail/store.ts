@@ -225,6 +225,8 @@ export class MailStore {
         key: number;
         home: MailFolder;
         messages: StoredMessage[];
+        /** The messages a move or read mark changes, excluding linked Sent copies. */
+        inFolder: StoredMessage[];
         /** While it is snoozed: when it comes back. */
         snoozedUntil: string | undefined;
       }
@@ -235,13 +237,16 @@ export class MailStore {
     const home = row.folder === 'sent' ? 'inbox' : row.folder;
     const groups = home === 'inbox' ? this.#grouped() : this.#groupedIn(home);
     for (const [key, group] of groups)
-      if (group.some((each) => each.id === id))
+      if (group.some((each) => each.id === id)) {
+        const messages = onceEach(group).map(toStored);
         return {
           key,
           home,
-          messages: onceEach(group).map(toStored),
+          messages,
+          inFolder: messages.filter((message) => message.folder === home),
           snoozedUntil: snoozedUntil(group, home),
         };
+      }
     return undefined;
   }
 
@@ -450,7 +455,6 @@ export class MailStore {
     remove,
     add,
     seen,
-    touched,
     syncedAt,
   }: {
     uidValidity: string;
@@ -458,8 +462,6 @@ export class MailStore {
     add: NewMessage[];
     /** Kept messages' \\Seen flag on the server, by UID. */
     seen: ReadonlyMap<number, boolean>;
-    /** UIDs opened in Ariadne during the check: their read state stays. */
-    touched: ReadonlySet<number>;
     syncedAt: string;
   }): void {
     this.#db.transaction((tx) => {
@@ -475,7 +477,7 @@ export class MailStore {
       replaceRows(tx, 'inbox', remove, add);
       restoreSnoozes(tx, snoozes);
       if (account.uidValidity === uidValidity && seen.size > 0)
-        updateSeen(tx, 'inbox', seen, touched);
+        updateSeen(tx, 'inbox', seen);
       tx.update(mailAccounts).set({ uidValidity, syncedAt }).run();
     });
   }
@@ -513,23 +515,6 @@ export class MailStore {
         .set({ sentFolder: folder, sentUidValidity: uidValidity })
         .run();
     });
-  }
-
-  markSeen(id: number): void {
-    this.#db
-      .update(mailMessages)
-      .set({ seen: true })
-      .where(eq(mailMessages.id, id))
-      .run();
-  }
-
-  /** Unread here and, as the caller just made it, on the server. */
-  markUnseen(id: number): void {
-    this.#db
-      .update(mailMessages)
-      .set({ seen: false, serverSeen: false })
-      .where(eq(mailMessages.id, id))
-      .run();
   }
 
   /** Takes a message out of the list; its row, or undefined if it was gone. */

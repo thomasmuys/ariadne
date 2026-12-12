@@ -128,7 +128,7 @@ const KIND_WORDS: Record<MailReplyKind, string> = {
 
 /**
  * Mail for agents and the assistant: read and search the inbox, archive,
- * delete and mark unread, and write replies and new mail as drafts.
+ * delete and mark read or unread, and write replies and new mail as drafts.
  * Nothing sends: the user reads a draft in the Mail view and presses Send.
  */
 export function registerMailTools(
@@ -320,7 +320,7 @@ function registerReadTools(server: McpServer, mail: MailAgent): void {
   );
 }
 
-/** Archive, delete and mark unread, as the Mail view's buttons do. */
+/** Archive, delete and mark read or unread, as the Mail view's buttons do. */
 function registerMoveTools(server: McpServer, mail: MailAgent): void {
   const move = (to: MailMoveTo) =>
     guard(mail, async ({ id }: { id: number }) => {
@@ -381,19 +381,34 @@ function registerMoveTools(server: McpServer, mail: MailAgent): void {
     }),
   );
 
+  const mark = (seen: boolean) =>
+    guard(mail, ({ id }: { id: number }) => {
+      mail.markConversation(id, seen);
+      return seen ? 'Marked it read.' : 'Marked it unread.';
+    });
+  const options = {
+    inputSchema: { id: MessageRef },
+    annotations: { idempotentHint: true },
+  };
+  server.registerTool(
+    'mark_mail_read',
+    {
+      ...options,
+      title: 'Mark mail read',
+      description:
+        'Mark the conversation read in its folder and on the server. Offline changes retry at the next check.',
+    },
+    mark(true),
+  );
   server.registerTool(
     'mark_mail_unread',
     {
+      ...options,
       title: 'Mark mail unread',
       description:
-        'Mark a conversation unread in Ariadne and on the mail server, so the user sees it as new.',
-      inputSchema: { id: MessageRef },
-      annotations: { idempotentHint: true },
+        'Mark the conversation unread in its folder and on the server. Offline changes retry at the next check.',
     },
-    guard(mail, async ({ id }: { id: number }) => {
-      await mail.markUnread(id);
-      return 'Marked it unread.';
-    }),
+    mark(false),
   );
 }
 
