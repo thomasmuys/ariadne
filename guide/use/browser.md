@@ -102,6 +102,10 @@ Every menu ends with **Inspect**, which opens the developer tools on what you cl
 - Each profile keeps its own history, and removing a profile forgets its history. Ariadne keeps 90 days of history. Pages that agents open are never added to it, even in your profile.
 - Bookmarks and history are part of your workspace, so [backups](/use/backups) include them.
 
+Ask the [assistant](/use/assistant) or an agent to find a page you visited yesterday, search your bookmarks or list your top sites. They start with your Personal profile. You can also ask them to remove a bookmark or hide a top site. In chat, press **Undo** under the reply to put it back.
+
+An agent can also forget one visit or every visit to a site in one profile. Check the site and profile before you confirm. This permanently removes those visits from history.
+
 ## Find and zoom
 
 - **Ctrl+F** opens a find bar under the address bar. Type a word to see how many times it appears, press **Enter** for the next match and **Shift+Enter** for the previous one, and **Esc** to close the bar.

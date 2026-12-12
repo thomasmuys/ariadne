@@ -56,6 +56,7 @@ export function startFeatures(context: HostContext) {
   const calendars = calendarFeature(context);
   const backlinks = backlinkFeature(context);
   const usage = usageFeature(context);
+  const browserHistory = browserHistoryFeature(context);
   const sharedFiles = sharedFileFeature(context);
   return [
     pageFeature(context),
@@ -98,12 +99,13 @@ export function startFeatures(context: HostContext) {
       calendars: calendars.agentTools.calendars,
       backlinks: backlinks.agentTools.backlinks,
       usage: usage.agentTools.usage,
+      browserSites: browserHistory.agentTools.browserSites,
       sharedFiles: sharedFiles.agentTools.sharedFiles,
     }),
     rewriteFeature(context),
     memoryFeature(context),
     browserFeature(),
-    browserHistoryFeature(context),
+    browserHistory,
     backups,
     artifactFeature(context),
     calendars,

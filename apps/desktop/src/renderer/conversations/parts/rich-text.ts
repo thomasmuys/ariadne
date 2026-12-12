@@ -11,9 +11,13 @@ export type OpenLink = (target: LinkTarget) => void;
 /** A link that opens a page, a task or a web page when clicked. */
 export function itemLink(
   text: string,
-  target: LinkTarget,
+  destination: LinkTarget | { kind: 'web'; id: string },
   open: OpenLink,
 ): HTMLAnchorElement {
+  const target =
+    destination.kind === 'web' && 'id' in destination
+      ? { kind: 'web' as const, url: destination.id }
+      : destination;
   const link = el('a', {
     textContent: text || 'Untitled',
     href:

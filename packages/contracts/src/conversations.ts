@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { WebUrl } from './links.ts';
 import { Told } from './agent-told.ts';
 import { AddedConnectionId, isAddedConnection } from './connection-ids.ts';
 import {
@@ -128,6 +129,7 @@ export const ConversationRef = z.discriminatedUnion('kind', [
     /** A task's title starts with its key, such as `T-12`. */
     title: z.string().max(600),
   }),
+  z.object({ kind: z.literal('web'), id: WebUrl, title: z.string().max(600) }),
   z.object({
     kind: z.literal('file'),
     id: FolderPath,
@@ -188,6 +190,8 @@ export const ReplyChangeKind = z.enum([
   'shared-folder-made',
   /** Undo gives the file or folder its old name back. */
   'shared-file-renamed',
+  'bookmark-removed',
+  'top-site-hidden',
 ]);
 export type ReplyChangeKind = z.infer<typeof ReplyChangeKind>;
 

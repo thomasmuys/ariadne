@@ -82,6 +82,7 @@ export interface HostFeature<M extends RpcMethodName = RpcMethodName> {
 export type AgentTools = Pick<
   McpOptions,
   | 'browser'
+  | 'browserSites'
   | 'artifacts'
   | 'mailSubject'
   | 'mail'

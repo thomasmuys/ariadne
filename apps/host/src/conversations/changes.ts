@@ -14,6 +14,8 @@ import {
 import { createHash } from 'node:crypto';
 import * as Y from 'yjs';
 import { z } from 'zod';
+import type { BrowserSites } from '../browser/history-rpc.ts';
+import { BROWSER_UNDO, BROWSER_WATCHERS } from './browser-changes.ts';
 import type { ArtifactStore } from '../artifacts/store.ts';
 import type { CommentStore } from '../comments.ts';
 import type { MailAgent } from '../mail/agent.ts';
@@ -115,6 +117,7 @@ export const Undo = z.discriminatedUnion('kind', [
     kind: z.literal('mail-draft-created'),
     updatedAt: z.string(),
   }),
+  ...BROWSER_UNDO,
   ...DATABASE_UNDO,
   ...SHARED_FILE_UNDO,
 ]);
@@ -129,6 +132,7 @@ export interface NewChange {
 }
 
 interface Stores {
+  browserSites?: BrowserSites | undefined;
   pages: PageStore;
   databases?: Databases | undefined;
   tasks: TaskStore;
@@ -174,7 +178,8 @@ export function recordChanges(
   return (name, args, run) => {
     const later = MAIL_WATCHERS[name] ?? SHARED_FILE_WATCHERS[name];
     if (later) return watchLater(later(stores, args), run, record);
-    const watch = WATCHERS[name] ?? DATABASE_WATCHERS[name];
+    const watch =
+      WATCHERS[name] ?? BROWSER_WATCHERS[name] ?? DATABASE_WATCHERS[name];
     if (!watch) return run();
     const finish = watch(stores, args);
     const result = run();
@@ -214,6 +219,7 @@ const isErrorAnswer = (answer: unknown): boolean =>
 /** The write tools whose changes are recorded. */
 export const recordedTools = (): string[] => [
   ...Object.keys(WATCHERS),
+  ...Object.keys(BROWSER_WATCHERS),
   ...Object.keys(DATABASE_WATCHERS),
   ...Object.keys(MAIL_WATCHERS),
   ...Object.keys(SHARED_FILE_WATCHERS),

@@ -3,6 +3,7 @@ import { AiService } from '../ai/ai.ts';
 import { claudeAccess } from '../claude-code/claude-complete.ts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
 import { projectIdentity } from '../identities/store.ts';
+import type { BrowserSites } from '../browser/history-rpc.ts';
 import type { Backlinks } from '../backlinks/backlinks.ts';
 import type { CalendarStore } from '../calendars/store.ts';
 import type { MailAgent } from '../mail/agent.ts';
@@ -26,6 +27,7 @@ type ConversationMethod = Extract<RpcMethodName, `conversations.${string}`>;
 
 /** The tools of other features the chat gets, when the host has them. */
 interface ConversationTools {
+  browserSites?: BrowserSites;
   projectFiles?: ProjectTextSearch;
   mail?: MailAgent;
   calendars?: Pick<CalendarStore, 'list' | 'events'>;
@@ -42,6 +44,7 @@ interface ConversationTools {
 export function conversationFeature(
   { db, workspace, clients, tracker, claude, aiModel }: HostContext,
   {
+    browserSites,
     projectFiles,
     mail: mailAgent,
     calendars,
@@ -89,6 +92,7 @@ export function conversationFeature(
     instructions,
     repositories,
     mail: mailAgent,
+    browserSites,
     sharedFiles: sharedFiles?.files,
     tools: (around) =>
       workspaceServer({
@@ -113,6 +117,7 @@ export function conversationFeature(
         backlinks,
         usage,
         sharedFolders: workspace.sharedFolders,
+        browserSites,
         sharedFiles,
         around,
         actor: { kind: 'assistant' },

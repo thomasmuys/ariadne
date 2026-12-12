@@ -62,7 +62,7 @@ export class TopSites {
 
   /** The tiles, the newest bookmarks and how many sites were removed. */
   newTab(profile: string): NewTabSites {
-    const sites = this.#top(profile, MAX_TOP_SITES);
+    const sites = this.top(profile);
     const bookmarks = this.#bookmarks.matching('', NEW_TAB_BOOKMARKS);
     const icons = this.#icons([
       ...sites.map((site) => site.origin),
@@ -88,7 +88,7 @@ export class TopSites {
    * Visits count once per return (`VISIT_MERGE_MS`), so a site kept open
    * all day doesn't outrank one opened every morning.
    */
-  #top(profile: string, limit: number): TopSiteRow[] {
+  top(profile: string): TopSiteRow[] {
     return this.#db.$client
       .prepare<[string, number], TopSiteRow>(
         `WITH pages AS (
@@ -111,7 +111,7 @@ export class TopSites {
            AND origin NOT IN (SELECT origin FROM browser_hidden_sites)
          ORDER BY total DESC, siteLatest DESC, origin LIMIT ?`,
       )
-      .all(profile, limit);
+      .all(profile, MAX_TOP_SITES);
   }
 
   /** Takes the site of `url` off the tiles; false when it was off already. */
@@ -123,6 +123,15 @@ export class TopSites {
         )
         .run(siteOf(url), this.#now().toISOString()).changes > 0
     );
+  }
+
+  /** Identifies this removal so Undo leaves a later removal alone. */
+  hiddenAt(url: string): string | undefined {
+    return this.#db.$client
+      .prepare<[string], { at: string }>(
+        'SELECT hidden_at AS at FROM browser_hidden_sites WHERE origin = ?',
+      )
+      .get(siteOf(url))?.at;
   }
 
   /** Puts the sites of `urls`, or every removed site, back; returns how many. */

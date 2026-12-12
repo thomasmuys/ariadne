@@ -77,7 +77,7 @@ function refs(
   if (items.length === 0) return [];
   const links = items.flatMap((ref, index) => [
     ...(index > 0 ? [', '] : []),
-    itemLink(ref.title, { kind: ref.kind, id: ref.id }, open),
+    itemLink(ref.title, ref, open),
   ]);
   return [
     el(

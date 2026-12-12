@@ -9,7 +9,7 @@ export interface ToolCall {
 
 /** What a write tool changes, which caps how many one reply may make. */
 export type WriteKind =
-  'page' | 'task' | 'artifact' | 'comment' | 'mail' | 'file';
+  'page' | 'task' | 'artifact' | 'comment' | 'mail' | 'file' | 'site';
 
 /**
  * Which of the agents' MCP tools the chat gets. It reads freely, and creates
@@ -37,6 +37,10 @@ export const TOOLS = {
     'read_shared_file',
     'list_artifacts',
     'read_artifact',
+    'browser_history',
+    'list_bookmarks',
+    'find_bookmarks',
+    'top_sites',
     'list_mail',
     'list_mail_folders',
     'search_mail',
@@ -54,6 +58,8 @@ export const TOOLS = {
   /** Saves nothing: the user chooses under the reply (see `memory-tool.ts`). */
   suggest: [SUGGEST_MEMORY],
   write: {
+    remove_bookmark: 'site',
+    hide_top_site: 'site',
     create_page: 'page',
     duplicate_page: 'page',
     move_page: 'page',
@@ -101,11 +107,13 @@ export const TOOLS = {
     comment: 5,
     mail: 5,
     file: 5,
+    site: 5,
   } satisfies Record<WriteKind, number>,
   /** Most model turns in one reply, counting each round of tool use. */
   maxTurns: 16,
   /** Kept out of the model's sight altogether: no undo for these yet. */
   hidden: [
+    'remove_history',
     'delete_page',
     'delete_task',
     'resolve_comment',
@@ -120,7 +128,7 @@ export const TOOLS = {
 
 /** Said to the model for any tool outside the assistant's own. */
 export const NOT_ALLOWED =
-  'The chat may only read the workspace and mail, create and change pages, tasks and artifacts, comment on pages and tasks, add, rename and make folders in shared files, and archive, delete, mark unread, snooze and draft mail.';
+  'The chat may only read the workspace, browser history and mail, remove bookmarks, hide top sites, create and change pages, tasks and artifacts, comment on pages and tasks, add, rename and make folders in shared files, and archive, delete, mark unread, snooze and draft mail.';
 
 /**
  * What one reply may still do: read freely, suggest facts, and change
@@ -136,6 +144,7 @@ export class ToolGate {
     comment: 0,
     mail: 0,
     file: 0,
+    site: 0,
   };
 
   constructor(memoryPageIds: readonly string[] = []) {
@@ -214,6 +223,12 @@ const STEPS: Record<string, string | undefined> = {
   add_comment: 'Commenting on a page',
   reply_to_comment: 'Replying to a comment',
   [SUGGEST_MEMORY]: 'Suggesting something to remember',
+  browser_history: 'Searching browsing history',
+  list_bookmarks: 'Listing bookmarks',
+  find_bookmarks: 'Searching bookmarks',
+  top_sites: 'Looking at top sites',
+  remove_bookmark: 'Removing a bookmark',
+  hide_top_site: 'Hiding a top site',
   list_mail: 'Looking at mail',
   list_mail_folders: 'Looking at mail folders',
   read_mail: 'Reading mail',
