@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { Calendar, CalendarEvent, Task } from '@ariadne/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LAYOUT_KEY } from '../tasks/tasks-context.ts';
 import { setup, task } from '../tasks/tasks-test-setup.ts';
 
@@ -72,6 +72,46 @@ describe('calendar events in the task calendar', () => {
     expect(item.dataset.color).toBe('blue');
     expect(item.textContent).toContain('All day: Offsite (Work)');
     expect(t.errors).toEqual([]);
+  });
+
+  it('refreshes an open event on host changes and reports its removal', async () => {
+    const event = allDay('Offsite', TODAY, '2026-12-11');
+    const t = await calendarView([], [work], [event]);
+    const call = t.api.call;
+    let description = 'First draft';
+    t.api.call = async (method: string, params?: unknown) =>
+      method === 'calendars.event'
+        ? { ...event, description, organizer: 'Ada' }
+        : call(method, params);
+    const changed = () =>
+      t.emit({ type: 'event', event: 'calendars.changed', data: {} });
+    t.day(TODAY).querySelector<HTMLButtonElement>('.event-open')!.click();
+    const dialog = t.root.querySelector<HTMLElement>(
+      '.event-details-backdrop',
+    )!;
+    await t.settle();
+    expect(dialog.textContent).toContain('First draft');
+    const close = [...dialog.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Close',
+    )!;
+    close.focus();
+    description = 'Final agenda';
+    t.setCalendars([work], [{ ...event }]);
+    changed();
+    await vi.waitFor(() =>
+      expect(dialog.textContent).toContain('Final agenda'),
+    );
+    expect(document.activeElement).toBe(close);
+    t.setCalendars([work], []);
+    changed();
+    await vi.waitFor(() =>
+      expect(
+        dialog.querySelector<HTMLElement>('.event-details-gone')?.hidden,
+      ).toBe(false),
+    );
+    expect(document.activeElement).toBe(close);
+    close.click();
+    expect(dialog.hidden).toBe(true);
   });
 
   it('hides a calendar at once with its toggle and remembers it', async () => {

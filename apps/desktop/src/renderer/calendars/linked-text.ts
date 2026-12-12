@@ -57,3 +57,28 @@ export function linkedText(
   fragment.append(text.slice(at));
   return fragment;
 }
+
+/** Change the words around a focused link without detaching it. */
+export function updateLinkedText(
+  box: HTMLElement,
+  text: string,
+  open: (url: string) => void,
+): void {
+  if (box.textContent === text) return;
+  const next = linkedText(text, open);
+  const focused = document.activeElement;
+  if (focused instanceof HTMLAnchorElement && focused.parentNode === box) {
+    const match = [...next.querySelectorAll('a')].find(
+      (a) => a.href === focused.href,
+    );
+    if (match) {
+      while (focused.previousSibling) focused.previousSibling.remove();
+      while (focused.nextSibling) focused.nextSibling.remove();
+      while (match.previousSibling) focused.before(next.firstChild!);
+      while (match.nextSibling) focused.after(next.lastChild!);
+      focused.textContent = match.textContent;
+      return;
+    }
+  }
+  box.replaceChildren(next);
+}

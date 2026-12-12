@@ -15,7 +15,7 @@ Click an event, or Tab to it and press Enter, anywhere it shows: the [Calendar](
 
 **Join** opens the call in your browser, which hands it to the Teams, Zoom or Webex app when you have it. **Meeting note** makes the event's [meeting note](/use/home#meeting-notes), or opens the one it has. **Close**, Esc or a click beside the details takes you back to the event.
 
-If the calendar drops the event while its details are open (it was moved or cancelled), the details say so.
+The details update while you read them when Ariadne fetches changes from your calendar. If the event was moved off the calendar or cancelled, a message appears and you can press **Close**.
 
 ## Join a call
 
