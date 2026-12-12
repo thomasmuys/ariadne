@@ -1,11 +1,13 @@
 import { sprintDatesProblem, type Sprint } from '@ariadne/contracts';
 import { and, asc, eq, ne } from 'drizzle-orm';
+import { isDeepStrictEqual } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import type { WorkspaceDb } from '../db/index.ts';
 import { sprints, tasks } from '../db/schema.ts';
 import type { TaskActivityLog } from './activity/log.ts';
 import { inSprint } from './activity/reach.ts';
 import { requireOpenSprint, requireSprint, toSprint } from './store/sprint.ts';
+import { requireTask } from './store/queries.ts';
 import { now, TaskError } from './store/rows.ts';
 
 /** A sprint's name and dates, as `create` takes them. */
@@ -108,6 +110,70 @@ export class SprintStore {
     });
     this.#changed(origin);
     return result;
+  }
+
+  /** The assignments a sprint change can move, including subtasks. */
+  assignments(): Map<string, string | null> {
+    const rows = this.#db
+      .select({ id: tasks.id, sprint: tasks.sprintId })
+      .from(tasks)
+      .all();
+    return new Map(rows.map((row) => [row.id, row.sprint]));
+  }
+
+  /** Restore just the tasks moved by the reply. Moving a parent through
+   * setFields would also move new or reassigned subtasks. */
+  undo(
+    before: Sprint | null,
+    after: Sprint,
+    moved: readonly {
+      id: string;
+      before: string | null;
+      after: string | null;
+    }[],
+    origin: unknown,
+  ): void {
+    this.#db.transaction((tx) => {
+      const current = toSprint(requireSprint(tx, after.id));
+      if (!isDeepStrictEqual(current, after))
+        throw new TaskError('That sprint has changed since.');
+      if (before) {
+        const { id, ...fields } = before;
+        tx.update(sprints).set(fields).where(eq(sprints.id, id)).run();
+      }
+      const assigned = this.assignments();
+      const restore = moved.filter((row) => assigned.get(row.id) === row.after);
+      this.#activity.around(
+        tx,
+        restore.map((row) => row.id),
+        origin,
+        () => {
+          for (const row of restore) {
+            if (row.before) {
+              const previous = requireSprint(tx, row.before);
+              const task = requireTask(tx, row.id);
+              if (
+                task.kind === 'epic' ||
+                (previous.closedAt && task.status !== 'done')
+              )
+                throw new TaskError(
+                  'A task can no longer go back to that sprint.',
+                );
+            }
+            tx.update(tasks)
+              .set({ sprintId: row.before, updatedAt: now() })
+              .where(eq(tasks.id, row.id))
+              .run();
+          }
+        },
+      );
+      if (!before) {
+        if (inSprint(tx, after.id).length)
+          throw new TaskError('Other tasks have joined that sprint since.');
+        tx.delete(sprints).where(eq(sprints.id, after.id)).run();
+      }
+    });
+    this.#changed(origin);
   }
 
   /** Deletes a sprint, open or closed; its tasks go back to the backlog. */

@@ -51,12 +51,12 @@ export function fieldValuesByName(
 }
 
 /** One property as a line: its name, type and options. */
-function fieldLine(property: Property): string {
+function fieldLine(property: Property, ids: boolean): string {
   const type = PROPERTY_TYPE_NAMES[property.type];
   const options = hasChoices(property.type)
-    ? `: ${property.options.choices?.map((c) => c.name).join(', ') || 'no options yet'}`
+    ? `: ${property.options.choices?.map((c) => (ids ? `${c.name} (id: ${c.id})` : c.name)).join(', ') || 'no options yet'}`
     : '';
-  return `- ${property.name} (${type}${options})`;
+  return `- ${property.name} (${type}${options})${ids ? ` (id: ${property.id})` : ''}`;
 }
 
 /**
@@ -67,20 +67,21 @@ export function listFields(
   tasks: TaskStore,
   project: Project | undefined,
   projectOf: (id: string) => Project | undefined,
+  ids = false,
 ): ToolResult {
   const fields = tasks.fields.properties(project?.id);
   if (project) {
     return text(
       fields.length === 0
         ? `${projectName(project)}'s tasks have no properties.`
-        : `Task properties of ${projectName(project)}:\n${fields.map(fieldLine).join('\n')}`,
+        : `Task properties of ${projectName(project)}:\n${fields.map((p) => fieldLine(p, ids)).join('\n')}`,
     );
   }
-  const ids = [...new Set(fields.map((field) => field.databaseId))];
-  const sections = ids.map((id) => {
+  const projectIds = [...new Set(fields.map((field) => field.databaseId))];
+  const sections = projectIds.map((id) => {
     const owner = projectOf(id);
     const own = fields.filter((field) => field.databaseId === id);
-    return `${owner ? projectName(owner) : id}:\n${own.map(fieldLine).join('\n')}`;
+    return `${owner ? projectName(owner) : id}:\n${own.map((p) => fieldLine(p, ids)).join('\n')}`;
   });
   return text(
     sections.length === 0

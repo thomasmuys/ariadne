@@ -172,6 +172,14 @@ Comments show in the activity with everything else, newest first. Your own have 
 
 Agents and the assistant can comment too, with the `add_task_comment` tool; their comments show their name, and they can change or delete only their own. The assistant's comment shows under its reply with an **Undo**. Search, in Ctrl+K and for agents, finds a task by the words in its comments.
 
+## Plan and track work with AI
+
+Ask the [assistant](/use/assistant) or an agent to “Start a sprint called Launch next week with T-12 and T-13” or “Save a board called Bugs for this sprint with the Bug label”. When you close a sprint, say which sprint should take unfinished tasks. If you leave that out, they return to the backlog.
+
+You can also ask to “Add a Platform field to Game with Windows and Mac as choices”, “Make the Bug label red”, “Start a timer on T-12”, “Stop the timer” or “Log two hours on T-12”. A manual entry ends now unless you give a time.
+
+Use **Undo** under the assistant's reply to take back a change. The assistant can rename labels, sprints and fields. Only you or an agent can delete them. Deleting a field removes its values from every task.
+
 ## Agent runs on a task
 
 Under **Agent runs** in an open task, **Start run…** starts an agent with the task's title and description as its prompt. See [Agent runs](/use/agent-runs). A task made from a run's plan lists that run there too, marked **Its plan made this task** (see [Turn a plan into tasks](/use/agent-runs#turn-a-plan-into-tasks)).

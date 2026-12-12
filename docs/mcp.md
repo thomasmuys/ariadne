@@ -91,6 +91,25 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `create_task`           | A new task, optionally with a status and Markdown description                                                                                           |
 | `update_task`           | A new title, or a move to another status or position                                                                                                    |
 | `delete_task`           | A task and its subtasks moved to the trash, restorable for 30 days                                                                                      |
+| `list_labels`           | Task labels with colours and ids                                                                                                                        |
+| `create_label`          | A new label, or the existing label of that name                                                                                                         |
+| `update_label`          | A label renamed or recoloured everywhere                                                                                                                |
+| `delete_label`          | A label removed from every task (agents only)                                                                                                           |
+| `list_sprints`          | Open and closed sprints, dates, ids and task keys, with the current sprint marked                                                                       |
+| `create_sprint`         | A sprint with a name, first and last day and optional tasks                                                                                             |
+| `update_sprint`         | An open sprint renamed or rescheduled, with tasks added or returned to the backlog                                                                      |
+| `close_sprint`          | Finished tasks stay in the sprint. Unfinished tasks move to the backlog or the open sprint named by `carry_to`                                          |
+| `delete_sprint`         | A sprint removed and all its tasks returned to the backlog (agents only)                                                                                |
+| `list_task_fields`      | Task properties and choices by project. Pass `include_ids: true` for field and choice ids                                                               |
+| `create_task_field`     | A project's new text, number, date or choice field                                                                                                      |
+| `update_task_field`     | A new name or full set of choices for a custom field. Keep a choice's id when renaming it to preserve task values                                       |
+| `delete_task_field`     | A custom field removed along with its values on every task (agents only)                                                                                |
+| `list_saved_views`      | Saved task tabs and settings across the workspace or in one project                                                                                     |
+| `create_saved_view`     | A named task tab with a list, board, table or calendar layout and optional filters and table settings                                                   |
+| `start_timer`           | A running timer on a task. Starting another stops the previous one                                                                                      |
+| `stop_timer`            | Stops the running timer. Give its id to avoid stopping a different one                                                                                  |
+| `log_time`              | A finished time entry in minutes or from `started_at` to `ended_at` (ISO timestamps with a time zone)                                                   |
+| `read_time`             | A task's entries and total minutes, or the running timer when no task is given                                                                          |
 | `list_today`            | Today's planned tasks in order, then the unfinished ones from earlier days                                                                              |
 | `plan_today`            | Tasks put in Today, at the end or at a position                                                                                                         |
 | `remove_from_today`     | Tasks taken out of Today                                                                                                                                |
@@ -136,6 +155,12 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `usage_limits`          | How much of each Claude and Codex plan's usage windows is used, and limits reached                                                                      |
 
 Tools that take a task accept its key, such as `T-12`, or its id.
+
+For example, call `create_sprint` with `{"name":"Launch","start_date":"2026-12-14","end_date":"2026-12-18","tasks":["T-12","T-13"]}`. Both sprint tools take up to 50 tasks to add in `tasks`. On `update_sprint`, pass the sprint's `id` and use `remove_tasks` to return tasks to the backlog. Open subtasks follow their parent. A failed assignment leaves the sprint and tasks unchanged.
+
+To log two hours ending now, call `log_time` with `{"task":"T-12","minutes":120}`. To save a board for the current sprint, give `create_saved_view` `{"name":"This sprint","layout":"board","filters":{"sprint":"current"}}`. Add `project` to save it in one project.
+
+The assistant offers **Undo** under its reply for these changes. Only agents can delete a label, sprint or custom field through MCP. Those deletions are permanent.
 
 A database's rows are pages, so `read_page` reads one, starting with its properties as front matter: one `Name: value` line each between `---` lines, such as `Stage: Done`, `Tags: [Soup, Quick]` or `Served: 2026-12-11 → 2026-12-12`. Markdown that starts with front matter sets those properties in `create_page` (inside a database), `add_rows` and `append_to_page` (on a row; the front matter may come alone), so an agent can read a row, change a line and send the front matter back. The database tools take properties by name and options by name; a new option name is added to its property. Values Ariadne sets itself (Created time, Edited time, Created by, Edited by and ID) show in front matter and are passed over when read back.
 

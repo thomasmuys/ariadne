@@ -10,6 +10,7 @@
 export type LinkTarget =
   | { kind: 'page'; id: string }
   | { kind: 'task'; id: string }
+  | { kind: 'tasks'; id: string }
   | { kind: 'conversation'; id: string }
   | { kind: 'artifact'; id: string }
   /** A mail conversation by its id in the inbox, or a new mail draft. */

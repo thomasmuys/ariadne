@@ -32,6 +32,8 @@ import {
   leaveClosedSprints,
   sprintChange,
 } from './store/sprint.ts';
+import { TimeEntryStore } from './time.ts';
+import { SavedViewStore } from './saved-views.ts';
 import { SprintStore } from './sprints.ts';
 import { CustomFieldStore } from './custom-fields.ts';
 import { TaskTrash } from './trash.ts';
@@ -103,6 +105,8 @@ export class TaskStore {
   #listeners = new Set<(change: TaskChange) => void>();
   /** The sprints tasks are pulled into; their changes are task changes. */
   readonly sprints: SprintStore;
+  readonly time: TimeEntryStore;
+  readonly views: SavedViewStore;
   /** The custom fields of each project; their changes are task changes. */
   readonly fields: CustomFieldStore;
   /** Deleted tasks, until restored or deleted for good. */
@@ -122,6 +126,8 @@ export class TaskStore {
     this.changes = taskListChanges(db);
     const changed = (origin: unknown) => this.#emit({ kind: 'list', origin });
     this.activity = new TaskActivityLog(db);
+    this.time = new TimeEntryStore(db);
+    this.views = new SavedViewStore(db);
     this.sprints = new SprintStore(db, changed, this.activity);
     this.fields = new CustomFieldStore(db, changed, this.activity);
     this.trash = new TaskTrash(db, changed, this.activity);
@@ -210,26 +216,17 @@ export class TaskStore {
   /** Finds a task by key (any case, `T-01` works too) or id. */
   find(ref: string): Task {
     const wanted = ref.trim();
-    const task = /^t-\d+$/i.test(wanted)
-      ? this.#withKey(wanted)
-      : this.#withId(wanted);
-    if (!task) throw new TaskError(`No task ${wanted}`);
-    return task;
+    const match = /^t-\d+$/i.test(wanted)
+      ? eq(tasks.number, Number(wanted.slice(2)))
+      : eq(tasks.id, wanted);
+    const row = this.#db.select().from(tasks).where(match).get();
+    if (!row) throw new TaskError(`No task ${wanted}`);
+    return this.#toTask(row);
   }
 
-  #withId(id: string): Task | undefined {
-    const row = this.#db.select().from(tasks).where(eq(tasks.id, id)).get();
-    return row && this.#toTask(row);
-  }
-
-  #withKey(key: string): Task | undefined {
-    const number = Number(key.slice(2));
-    const row = this.#db
-      .select()
-      .from(tasks)
-      .where(eq(tasks.number, number))
-      .get();
-    return row && this.#toTask(row);
+  /** Change a sprint and its tasks together, or leave both as they were. */
+  planSprint<T>(work: () => T): T {
+    return this.hold(() => this.#db.transaction(work));
   }
 
   /** Tasks matching `query` by key or words (see `TaskSearch.search`). */

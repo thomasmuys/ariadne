@@ -45,6 +45,10 @@ import {
   Title,
 } from './mcp/args.ts';
 import { updateTask, UpdateInput, type TaskUpdate } from './mcp/update.ts';
+import { registerLabels, registerFields } from './mcp/planning.ts';
+import { registerSprints } from './mcp/sprints.ts';
+import { registerTime } from './mcp/time.ts';
+import { registerViews } from './mcp/views.ts';
 import { listFields } from './mcp/fields.ts';
 import {
   ActivityInput,
@@ -234,15 +238,30 @@ export function registerTaskTools(server: McpServer, tools: TaskTools): void {
     {
       title: 'List task fields',
       description:
-        "List the properties a project's tasks have, such as Engine with its options, with each one's type. Without a project, lists every project's. Set them with update_task's `fields`; rollups, formulas, IDs, times and authors are worked out by Ariadne and show in read_task. Add one with add_property, giving the project's id as database_id.",
-      inputSchema: { project: ProjectRef.optional() },
+        "List the properties a project's tasks have, such as Engine with its options, with each one's type. Without a project, lists every project's. Set them with update_task's `fields`; rollups, formulas, IDs, times and authors are worked out by Ariadne and show in read_task. Use include_ids for field and choice ids. Add one with create_task_field or use add_property, giving the project's id as database_id.",
+      inputSchema: {
+        project: ProjectRef.optional(),
+        include_ids: z.boolean().optional(),
+      },
       annotations: { readOnlyHint: true },
     },
-    guard(({ project }: { project?: string | undefined }) =>
-      listFields(tasks, tools.scope(project), tools.scope),
+    guard(
+      ({
+        project,
+        include_ids,
+      }: {
+        project?: string | undefined;
+        include_ids?: boolean | undefined;
+      }) => listFields(tasks, tools.scope(project), tools.scope, include_ids),
     ),
   );
 
+  const planning = { ...tools, guard };
+  registerLabels(server, planning);
+  registerFields(server, planning);
+  registerSprints(server, planning);
+  registerTime(server, planning);
+  registerViews(server, planning);
   registerCommentTools(server, { ...tools, guard });
   registerTodayTools(server, { tasks, origin: tools.origin, guard });
   registerUpcomingTools(server, {

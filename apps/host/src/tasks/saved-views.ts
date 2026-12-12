@@ -42,11 +42,20 @@ export interface SavedViewChange {
  */
 export class SavedViewStore {
   #db: WorkspaceDb;
-  #changed: (origin: unknown) => void;
+  #listeners = new Set<(origin: unknown) => void>();
 
-  constructor(db: WorkspaceDb, changed: (origin: unknown) => void) {
+  constructor(db: WorkspaceDb, changed?: (origin: unknown) => void) {
     this.#db = db;
-    this.#changed = changed;
+    if (changed) this.onChange(changed);
+  }
+
+  onChange(listener: (origin: unknown) => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  #changed(origin: unknown): void {
+    for (const listener of this.#listeners) listener(origin);
   }
 
   /** Every view, by project, in the order they were made. */
@@ -154,16 +163,21 @@ type SavedViewMethod = Extract<RpcMethodName, `savedViews.${string}`>;
  * `savedViews.changed`; the one that made it has the answer.
  */
 export function savedViewFeature({
-  db,
+  workspace,
   clients,
 }: HostContext): HostFeature<SavedViewMethod> {
-  const views = new SavedViewStore(db, (origin) =>
+  const { views } = workspace.tasks;
+  const unsubscribe = views.onChange((origin) =>
     clients.broadcast(
       { type: 'event', event: 'savedViews.changed', data: {} },
       (connection) => connection !== origin,
     ),
   );
   return {
+    close: () => {
+      unsubscribe();
+      return Promise.resolve();
+    },
     handlers: {
       'savedViews.list': () => views.list(),
       'savedViews.create': (view, connection) => views.create(view, connection),

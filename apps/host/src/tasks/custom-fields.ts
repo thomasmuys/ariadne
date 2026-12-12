@@ -11,8 +11,10 @@ import {
   type RowValues,
 } from '@ariadne/contracts';
 import { and, asc, eq, inArray } from 'drizzle-orm';
+import { isDeepStrictEqual } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import type { WorkspaceDb } from '../db/index.ts';
+import { tasks } from '../db/schema.ts';
 import { properties, taskPropertyValues } from '../db/databases-schema.ts';
 import type { TaskActivityLog } from './activity/log.ts';
 import { withField } from './activity/reach.ts';
@@ -242,13 +244,88 @@ export class CustomFieldStore {
         );
       }
       tx.update(properties)
-        .set({ name, ...fieldColumns(before.type, choices) })
+        .set(
+          before.type === 'choice' && change.choices
+            ? { name, options: { choices } }
+            : { name },
+        )
         .where(eq(properties.id, id))
         .run();
       return { ...before, name, choices };
     });
     this.#tell(updated.projectId, origin);
     return updated;
+  }
+
+  /** Choice ids by task, for undo when a choice is removed. */
+  picks(id: string): Map<string, string> {
+    const rows = this.#db
+      .select()
+      .from(taskPropertyValues)
+      .where(eq(taskPropertyValues.propertyId, id))
+      .all();
+    const picked = new Map<string, string>();
+    for (const row of rows)
+      if (typeof row.value === 'string') picked.set(row.taskId, row.value);
+    return picked;
+  }
+
+  /** Restore the old choice ids and lost picks, leaving later picks alone. */
+  undo(
+    before: CustomField | null,
+    after: CustomField,
+    lost: readonly { taskId: string; value: string }[],
+    origin: unknown,
+  ): void {
+    const { id, projectId } = after;
+    if (!isDeepStrictEqual(requireField(this.#db, id), after))
+      throw new TaskError('That field has changed since.');
+    if (!before) {
+      if (withField(this.#db, id).length)
+        throw new TaskError('That field is now in use.');
+      this.delete(id, origin);
+      return;
+    }
+    const kept = new Set(before.choices.map((c) => c.id));
+    if (
+      after.type === 'choice' &&
+      [...this.picks(id).values()].some((value) => !kept.has(value))
+    )
+      throw new TaskError('A new choice is now in use.');
+    this.#db.transaction((tx) => {
+      checkName(siblingsOf(tx, projectId, id), before.name);
+      const options =
+        before.type === 'choice'
+          ? { options: { choices: before.choices } }
+          : {};
+      tx.update(properties)
+        .set({ name: before.name, ...options })
+        .where(eq(properties.id, id))
+        .run();
+      if (!lost.length) return;
+      const own = new Set(
+        tx
+          .select({ id: tasks.id })
+          .from(tasks)
+          .where(eq(tasks.projectId, projectId))
+          .all()
+          .map((row) => row.id),
+      );
+      const restore = lost.filter((row) => own.has(row.taskId));
+      this.#activity.around(
+        tx,
+        restore.map((row) => row.taskId),
+        origin,
+        () => {
+          for (const row of restore)
+            tx.insert(taskPropertyValues)
+              .values({ ...row, propertyId: id })
+              .onConflictDoNothing()
+              .run();
+        },
+      );
+    });
+    this.#tell(projectId, origin);
   }
 
   /** Deletes a field; every task's value for it goes too. */
@@ -306,9 +383,10 @@ function newChoices(
       throw new TaskError(`There are two choices called ${name}.`);
     }
     seen.add(foldName(name));
-    if (id !== undefined && !had.some((choice) => choice.id === id)) {
-      throw new TaskError('Choice not found');
-    }
-    return { id: id ?? randomUUID(), name };
+    if (id === undefined) return { id: randomUUID(), name };
+    const previous = had.find((choice) => choice.id === id);
+    if (!previous) throw new TaskError('Choice not found');
+    // Choices made through the property editor also carry a colour.
+    return { ...previous, name };
   });
 }
