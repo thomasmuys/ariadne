@@ -458,7 +458,8 @@ describe('host speed in a large workspace', () => {
   });
 
   it('answers a keystroke in the search palette in time', async () => {
-    // What the palette asks for on each keystroke, all at once (#891).
+    // What the palette asks for on each keystroke, all at once (#891), as
+    // `searchHost` in the app's `palette-sources.ts` does.
     const keystroke = (query: string) =>
       Promise.all(
         (

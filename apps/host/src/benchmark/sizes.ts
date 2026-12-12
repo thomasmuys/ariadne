@@ -94,6 +94,7 @@ export const CHECKED_WORKSPACE: WorkspaceSizes = {
   tasks: 1_500,
   conversations: 100,
   // Every search in Ctrl+K reads mail: a whole inbox read again shows.
+  mails: 5_000,
   // The Usage view reads sums per quarter of an hour, which a fifth of the
   // turns over the same year fill as fully.
   usageEntries: 200_000,

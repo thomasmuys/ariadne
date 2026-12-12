@@ -216,6 +216,7 @@ describe('Mail', () => {
     if (newest?.subject !== 'Newest') throw new Error('no new message');
     await mail.get(newest.id);
     expect(found('newest')).toEqual([['Newest', true]]);
+    expect(found('older')).not.toEqual([]);
     server.remove(1);
     await mail.sync();
     expect(found('older')).toEqual([]);

@@ -54,7 +54,9 @@ describe('TableCache', () => {
     expect(write).toThrow('rolled back');
     // The rollback took the count back: what is kept is from before.
     expect(cache.get()).toEqual([]);
-    sqlite.exec("INSERT INTO notes (text) VALUES ('kept')");
+    sqlite.transaction(() => {
+      sqlite.exec("INSERT INTO notes (text) VALUES ('kept')");
+    })();
     expect(cache.get()).toEqual(['kept']);
   });
 
