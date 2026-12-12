@@ -34,8 +34,7 @@ import {
 import { firstWindow, type StartTrial } from './start-mode.ts';
 import { setUpStartUp } from './start-up.ts';
 import { BackgroundStore, type BackgroundSettings } from './store.ts';
-import { readTrial, trialKind } from '../update-rollback.ts';
-import { TRIAL_FILE } from '../updates.ts';
+import { readTrial, TRIAL_FILE, trialKind } from '../update-rollback.ts';
 import { createTray } from './tray.ts';
 import { withTimeout } from '../with-timeout.ts';
 

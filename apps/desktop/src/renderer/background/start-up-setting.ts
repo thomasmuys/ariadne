@@ -82,7 +82,11 @@ export function startUpSetting(
     // Start in the tray only matters while Ariadne starts with Windows.
     inTray.disabled = !next.on;
     help.textContent = startUpHelp(next);
+    const hiding =
+      !next.turnedOffInWindows && document.activeElement === openStartup;
     openStartup.hidden = !next.turnedOffInWindows;
+    // Turned back on in Windows: the button goes, focus stays nearby.
+    if (hiding) on.focus();
   }
 
   const send = (change: Partial<StartUpState>, write: Promise<void>) => {

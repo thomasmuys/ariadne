@@ -147,12 +147,22 @@ function mountBackground(
   );
   load();
 
+  let shown = false;
+  // Back from Windows' Startup apps: say what it holds now.
+  window.addEventListener('focus', () => {
+    if (shown) load();
+  });
+
   return {
     show: () => {
+      shown = true;
       load();
       loadNow();
     },
-    hide: () => nows.drop(),
+    hide: () => {
+      shown = false;
+      nows.drop();
+    },
     setConnected: () => loadNow(),
   };
 }

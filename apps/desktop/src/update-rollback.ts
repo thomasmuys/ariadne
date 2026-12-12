@@ -62,6 +62,9 @@ const STATES: readonly TrialState[] = [
   'rollback-failed',
 ];
 
+/** The trial record's name in the app's data folder. */
+export const TRIAL_FILE = 'update-trial.json';
+
 /** Trial records are tiny; anything bigger is not ours. */
 const MAX_TRIAL_BYTES = 8 * 1024;
 const MAX_TEXT = 1024;

@@ -206,8 +206,11 @@ jobs:
           wait_for 'test "$(tasklist | grep -ci "^ariadne-host.exe")" -ge 2' 90 ||
             echo "The app started no host of its own; going on with the stand-in."
           running ariadne.exe
-          sleep 5
-          test "$(windows_shown)" = 0
+          # No window shows, then or in the next 15 s.
+          for _ in $(seq 1 15); do
+            test "$(windows_shown)" = 0
+            sleep 1
+          done
           echo "Started with --background, Ariadne waits in the tray with no window."
           # Started again from the Start menu, as a user leaves it open.
           "$exe" &

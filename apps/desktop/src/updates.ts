@@ -20,6 +20,7 @@ import {
   recallRollback,
   rememberRollback,
   removeTrial,
+  TRIAL_FILE,
   TrialGuard,
   writeTrial,
 } from './update-rollback.ts';
@@ -56,9 +57,6 @@ export interface Updates {
   /** This build came back after an update to another build failed to start. */
   rolledBack?: { version: string; reason: string };
 }
-
-/** The update's trial record, in the app's data folder (`update-rollback.ts`). */
-export const TRIAL_FILE = 'update-trial.json';
 
 /** How to run the rollback watchdog from outside the install folder. */
 export interface WatchdogRuntime {
@@ -204,6 +202,8 @@ export async function startUpdates(options: {
   // The next build takes about as much room as this one: measure it once.
   const installDir = dirname(process.execPath);
   let installedBytes: Promise<number | undefined> | undefined;
+  /** No window showed when the user started the install: it comes back in the tray. */
+  let installInTray = false;
   const controller: UpdateController = new UpdateController({
     updater: autoUpdater,
     current: version,
@@ -237,7 +237,11 @@ export async function startUpdates(options: {
         .installerPath;
       return path != null && existsSync(path);
     },
-    prepareInstall: options.prepareInstall,
+    prepareInstall: () => {
+      // Before the windows close for the install: whether one showed.
+      installInTray = options.inTray();
+      return options.prepareInstall();
+    },
     startTrial: async (to) => {
       const installer = findGoodInstaller(goodDir, version);
       if (!installer)
@@ -250,7 +254,7 @@ export async function startUpdates(options: {
         installer,
         startedAt: Date.now(),
         state: 'installing',
-        ...(options.inTray() ? { inTray: true } : {}),
+        ...(installInTray ? { inTray: true } : {}),
       });
       const child = spawn(watchdog.nodePath, [watchdog.script, trialFile], {
         env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
@@ -269,7 +273,7 @@ export async function startUpdates(options: {
     restart: () => {
       // In the tray, as before the update started.
       app.relaunch({
-        args: relaunchArgs(process.argv.slice(1), options.inTray()),
+        args: relaunchArgs(process.argv.slice(1), installInTray),
       });
       app.exit(0);
     },
