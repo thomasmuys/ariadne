@@ -41,7 +41,7 @@ const chatHit = (hit: ConversationSearchHit): PaletteHit => ({
 const MAX_RUN_HITS = 5;
 
 /** Said after a run's title in the palette. */
-const RUN_TAG = 'Run';
+export const RUN_TAG = 'Run';
 
 /** An agent run as a palette row: its title and where its words matched. */
 const runHit = (hit: RunSearchHit): PaletteHit => ({

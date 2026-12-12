@@ -10,6 +10,7 @@ import {
 } from './runs-view.ts';
 import { taskRunTarget } from './task-prompt.ts';
 import type { ShowNotice } from '../notice.ts';
+import type { ShownItems } from '../shortcuts.ts';
 import { createWaitingBadge } from './waiting-badge.ts';
 
 export interface AgentRunsOptions {
@@ -23,6 +24,8 @@ export interface AgentRunsOptions {
   /** Saves the open task's description, so a run from it gets the latest. */
   saveTasks: () => Promise<unknown>;
   onNotice: ShowNotice;
+  /** Told each run the view shows, for Recent. */
+  recent?: ShownItems;
   onError: (error: unknown) => void;
 }
 
@@ -40,31 +43,35 @@ export interface AgentRuns {
  * notification.
  */
 export function createAgentRuns(options: AgentRunsOptions): AgentRuns {
-  const { shell, onError } = options;
+  const { shell, onError, recent } = options;
   const { api } = shell;
-  const runs = options.views.add<RunsTarget, RunsView>(RUNS_VIEW, (root) =>
-    createRunsView({
-      root,
-      api,
-      projects: () => shell.projects,
-      archivedProjects: () => shell.archivedProjects,
-      selectedProject: () => shell.selectedProject,
-      editProjects: options.editProjects,
-      openSettings: options.openSettings,
-      openTask: options.openTask,
-      taskOf: (id) => shell.taskList.find((task) => task.id === id),
-      openUrl: (url) => void api.openWebLink(url).catch(onError),
-      improve: options.improve,
-      onShow: (id) => badge.seen(id),
-      planLinks: {
-        tasks: () => shell.taskList,
-        takeTasks: (tasks) => shell.takeTasks(tasks),
-        reloadTasks: () => shell.loadTasks(),
+  const runs = options.views.add<RunsTarget, RunsView>(
+    RUNS_VIEW,
+    (root) =>
+      createRunsView({
+        root,
+        api,
+        projects: () => shell.projects,
+        archivedProjects: () => shell.archivedProjects,
+        selectedProject: () => shell.selectedProject,
+        editProjects: options.editProjects,
+        openSettings: options.openSettings,
         openTask: options.openTask,
-      },
-      onNotice: options.onNotice,
-      onError,
-    }),
+        taskOf: (id) => shell.taskList.find((task) => task.id === id),
+        openUrl: (url) => void api.openWebLink(url).catch(onError),
+        improve: options.improve,
+        onShow: (id) => badge.seen(id),
+        onShown: (id) => recent?.shown(id),
+        planLinks: {
+          tasks: () => shell.taskList,
+          takeTasks: (tasks) => shell.takeTasks(tasks),
+          reloadTasks: () => shell.loadTasks(),
+          openTask: options.openTask,
+        },
+        onNotice: options.onNotice,
+        onError,
+      }),
+    { afterHide: () => recent?.hidden() },
   );
   const { view } = runs;
   const show = (target?: RunsTarget) => runs.show(target);

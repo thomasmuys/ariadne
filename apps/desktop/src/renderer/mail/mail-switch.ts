@@ -4,6 +4,7 @@ import type { MainViews, MainViewSpec } from '../main-view.ts';
 import { lastAiChoice, projectAi } from '../project-ai.ts';
 import { SEARCH_MAIL } from '../search-palette.ts';
 import { $, type Shell } from '../shell.ts';
+import type { ShownItems } from '../shortcuts.ts';
 import { createMailLinks, type MailLinks } from './mail-links.ts';
 import { FOLDER_COMMANDS, LATER_LISTS } from './folder-list.ts';
 import {
@@ -50,12 +51,14 @@ export interface MailSwitchOptions {
   >;
   /** The editors whose mail chips follow the inbox. */
   editors(): (Editor | undefined)[];
+  /** Told each conversation the view shows, for Recent. */
+  recent?: ShownItems;
 }
 
 /** What the Mail view needs from the window. */
 function viewOptions(
   root: HTMLElement,
-  shell: MailSwitchOptions['shell'],
+  { shell, recent }: MailSwitchOptions,
 ): MailViewOptions {
   return {
     root,
@@ -70,6 +73,7 @@ function viewOptions(
       lastAiChoice(localStorage),
     onError: (error) => shell.showError(error),
     search: () => void shell.commands.run(SEARCH_MAIL),
+    onShown: (id) => recent?.shown(id === undefined ? undefined : String(id)),
   };
 }
 
@@ -115,11 +119,7 @@ function goToCommands(
  * unread count, and the links to messages that pages hold, which open the
  * view on that message.
  */
-export function createMailSwitch({
-  views,
-  shell,
-  editors,
-}: MailSwitchOptions): {
+export function createMailSwitch(options: MailSwitchOptions): {
   links: MailLinks;
   /** What page editors need for mail chips. */
   editorOptions: MailLinks['chipOptions'];
@@ -130,8 +130,11 @@ export function createMailSwitch({
   /** Shows Mail on a conversation or a new mail draft an assistant link names. */
   openTarget(target: MailTarget): void;
 } {
-  const mailSwitch = views.add(MAIL_VIEW, (root) =>
-    createMailView(viewOptions(root, shell)),
+  const { views, shell, editors, recent } = options;
+  const mailSwitch = views.add(
+    MAIL_VIEW,
+    (root) => createMailView(viewOptions(root, options)),
+    { afterHide: () => recent?.hidden() },
   );
   const view = mailSwitch.view;
   createUnreadBadge($(`#open-${MAIL_VIEW.name}`), shell.api);

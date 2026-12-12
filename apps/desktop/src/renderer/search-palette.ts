@@ -57,8 +57,17 @@ export interface SearchPaletteOptions {
 /** The command that opens search narrowed to mail (`/` in Mail). */
 export const SEARCH_MAIL = 'search.mail';
 
-/** Views where the item marked open is the one in front. */
-const SHOWS_ITEM = new Set(['page', 'tasks', 'chat']);
+/**
+ * Views where the item marked open is the one in front, by the kind of
+ * item each shows; in any other, the page behind is still marked open.
+ */
+const SHOWS_ITEM = new Map([
+  ['page', 'page'],
+  ['tasks', 'task'],
+  ['chat', 'conversation'],
+  ['mail', 'mail'],
+  ['runs', 'run'],
+]);
 
 /**
  * The search palette (Ctrl K): pages by words and meaning, tasks, chat
@@ -191,7 +200,8 @@ function startHits(
 ): PaletteHit[] {
   const view = currentView();
   const shortcuts = options.shortcuts();
-  const now = SHOWS_ITEM.has(view) ? shortcuts.current() : undefined;
+  const marked = shortcuts.current();
+  const now = SHOWS_ITEM.get(view) === marked?.kind ? marked : undefined;
   const front = (item: { kind: string; id: string }) =>
     item.kind === now?.kind && item.id === now.id;
   const recent = recentHits({

@@ -82,4 +82,8 @@ You can also open it from **Settings › General › Quick capture**, where you 
 
 ## Favourites and Recent
 
-Press the star next to a page, task or conversation title to add it to **Favourites** in the sidebar; the star fills in. **Recent** lists the last 10 you opened. Hover a favourite and press its filled star to remove it.
+Press the star next to a page, task or conversation title to add it to **Favourites** in the sidebar; the star fills in. Hover a favourite and press its filled star to remove it.
+
+**Recent** lists the last 10 pages, tasks, conversations, mail messages and agent runs you opened, newest first. A conversation, message or run shows the icon of its view (Assistant, Mail or Agent runs) before its title, and opens there again when you click it. The one you are looking at shows in bold. A message you delete or move to another folder, and anything else you delete, drops out of the list. Home's own **Recent** keeps to pages and conversations, since its Mail and Agent runs sections show those.
+
+![The sidebar's Recent with an agent run, a mail message and the open page](/shots/sidebar-recent.png)

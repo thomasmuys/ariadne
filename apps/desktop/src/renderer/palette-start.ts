@@ -1,7 +1,8 @@
-import type { Shortcut, ShortcutTarget } from '@ariadne/contracts';
+import type { RecentItem } from '@ariadne/contracts';
 import type { Command } from './commands/registry.ts';
-import { CHAT_TAG } from './palette-sources.ts';
-import { commandHit, type PaletteHit } from './palette.ts';
+import { CHAT_TAG, RUN_TAG } from './palette-sources.ts';
+import { subjectLine } from './mail/sender.ts';
+import { commandHit, MAIL_TAG, type PaletteHit } from './palette.ts';
 import { TASK_KEY_COMMANDS } from './task-keys/task-key-commands.ts';
 
 /** Most items the palette lists under Recent before anything is typed. */
@@ -14,19 +15,32 @@ const MAX_SUGGESTED_HITS = 5;
 const RECENT_SECTION = 'Recent';
 const SUGGESTED_SECTION = 'Suggested';
 
-/** A page, task or conversation from the sidebar's Recent as a palette row. */
-function openedHit(item: Shortcut): PaletteHit {
+/** An item from the sidebar's Recent as a palette row, tagged like a search hit. */
+function openedHit(item: RecentItem): PaletteHit {
   const { id, title } = item;
-  if (item.kind === 'conversation') {
-    return { kind: 'chat', id, title, snippet: '', tag: CHAT_TAG };
+  switch (item.kind) {
+    case 'conversation':
+      return { kind: 'chat', id, title, snippet: '', tag: CHAT_TAG };
+    case 'mail':
+      return {
+        kind: 'mail',
+        id,
+        title: subjectLine(title),
+        snippet: '',
+        tag: MAIL_TAG,
+      };
+    case 'run':
+      return { kind: 'run', id, title, snippet: '', tag: RUN_TAG };
+    case 'page':
+    case 'task':
+      return {
+        kind: item.kind,
+        id,
+        title,
+        snippet: '',
+        ...(item.key ? { key: item.key } : {}),
+      };
   }
-  return {
-    kind: item.kind,
-    id,
-    title,
-    snippet: '',
-    ...(item.key ? { key: item.key } : {}),
-  };
 }
 
 /** The palette's kind for a Recent item: a conversation is a `chat` row. */
@@ -35,11 +49,11 @@ const hitKey = (kind: string, id: string) =>
 
 export interface RecentInput {
   /** What the user opened lately, latest first (the sidebar's Recent). */
-  opened: readonly Shortcut[];
+  opened: readonly RecentItem[];
   /** Pages edited lately, latest first: they fill the list when few were opened. */
   edited: readonly PaletteHit[];
   /** Left out: the item in front now, and items of archived projects. */
-  skip(item: ShortcutTarget | PaletteHit): boolean;
+  skip(item: { kind: string; id: string }): boolean;
 }
 
 /**

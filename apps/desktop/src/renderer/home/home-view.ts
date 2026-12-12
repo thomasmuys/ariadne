@@ -1,6 +1,6 @@
 import type {
   Project,
-  Shortcut,
+  RecentItem,
   ShortcutTarget,
   Task,
 } from '@ariadne/contracts';
@@ -68,7 +68,7 @@ export interface HomeOptions {
   /** Every task as last loaded, and whether they have loaded once. */
   tasks(): readonly Task[];
   /** Whether a Recent item is left out: a page of an archived project. */
-  leftOut?(item: Shortcut): boolean;
+  leftOut?(item: RecentItem): boolean;
   /** Projects the capture box's `#Name` can pick. */
   projects(): readonly Project[];
   tasksReady(): boolean;
@@ -100,7 +100,7 @@ export interface HomeView extends MainAreaView<never> {
   /** Draws the tasks again, for example after they loaded. */
   render(): void;
   /** Takes the latest Recent list. */
-  setRecent(recent: readonly Shortcut[]): void;
+  setRecent(recent: readonly RecentItem[]): void;
 }
 
 /** Home's header, its date, the first-start guide and the capture box. */
@@ -190,7 +190,7 @@ export function createHomeView(options: HomeOptions): HomeView {
   const { root, api, storage = localStorage, now = () => new Date() } = options;
   let visible = false;
   /** Undefined until Recent first arrives, so Home doesn't claim it is empty. */
-  let recent: readonly Shortcut[] | undefined;
+  let recent: readonly RecentItem[] | undefined;
   /** Whether this visit's runs list arrived, so leaving counts as having seen it. */
   let runsSeen = false;
   /** What the lists showed when last drawn, to skip redraws that change nothing. */

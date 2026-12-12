@@ -12,6 +12,7 @@ import { shortUrl } from './browser/site-menu.ts';
 import { rankCommands, type CommandMatch } from './commands/rank.ts';
 import { keyLabel, type Command } from './commands/registry.ts';
 import { latestAnswer, type Asked } from './latest-answer.ts';
+import { subjectLine } from './mail/sender.ts';
 import { hitItem } from './palette-rows.ts';
 import type { FilterBar, FilteredQuery } from './search-filters/filter-bar.ts';
 import type { SearchFilters } from './search-filters/read-search-filters.ts';
@@ -89,6 +90,9 @@ export const siteHit = (site: SiteSuggestion): PaletteHit => ({
   ...(site.profile ? { profile: site.profile } : {}),
 });
 
+/** Said after a message's subject in the palette. */
+export const MAIL_TAG = 'Mail';
+
 /** Most messages the palette lists for one search. */
 export const MAX_MAIL_HITS = 5;
 
@@ -107,9 +111,9 @@ export const mailHit = (hit: MailSearchHit): PaletteHit => {
   return {
     kind: 'mail',
     id: String(hit.id),
-    title: hit.subject || '(no subject)',
+    title: subjectLine(hit.subject),
     snippet: hit.snippet,
-    tag: place ? `Mail · ${place}` : 'Mail',
+    tag: place ? `${MAIL_TAG} · ${place}` : MAIL_TAG,
   };
 };
 

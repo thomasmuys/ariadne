@@ -45,6 +45,21 @@ describe('recentHits', () => {
     });
     expect(hit).toMatchObject({ kind: 'chat', tag: 'Chat' });
   });
+
+  it('tags a message and a run like their search rows', () => {
+    const hits = recentHits({
+      opened: [
+        { kind: 'mail', id: '7', title: '' },
+        { kind: 'run', id: 'r', title: 'Fix login' },
+      ],
+      edited: [],
+      skip: () => false,
+    });
+    expect(hits).toMatchObject([
+      { kind: 'mail', id: '7', title: '(no subject)', tag: 'Mail' },
+      { kind: 'run', id: 'r', title: 'Fix login', tag: 'Run' },
+    ]);
+  });
 });
 
 describe('suggestions', () => {

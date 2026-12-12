@@ -3,7 +3,7 @@ import {
   attentionRuns,
   type AgentRun,
   type HostEvent,
-  type Shortcut,
+  type RecentItem,
   type Task,
 } from '@ariadne/contracts';
 import { describe, expect, it, vi } from 'vitest';
@@ -408,7 +408,7 @@ describe('Home', () => {
     expect(t.texts('.run-link-title')).toEqual(['Asks', 'Just now']);
   });
 
-  it('lists recent pages and conversations, not tasks', () => {
+  it('lists recent pages and conversations, not tasks, mail or runs', () => {
     const t = setup();
     void t.home.show();
     // Not "nothing here" before Recent has arrived.
@@ -417,9 +417,11 @@ describe('Home', () => {
     expect(t.section('Recent')!.textContent).toContain(
       'Pages and conversations you open show up here.',
     );
-    const recent: Shortcut[] = [
+    const recent: RecentItem[] = [
+      { kind: 'mail', id: '12', title: 'Invoice' },
       { kind: 'page', id: ID(901), title: 'Plan' },
       { kind: 'task', id: ID(902), title: 'Fix', key: 'T-9' },
+      { kind: 'run', id: ID(904), title: 'Fix login' },
       { kind: 'conversation', id: ID(903), title: 'Ideas' },
     ];
     t.home.setRecent(recent);

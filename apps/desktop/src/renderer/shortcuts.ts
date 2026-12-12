@@ -1,5 +1,6 @@
 import type {
-  Shortcut,
+  RecentItem,
+  RecentTarget,
   ShortcutKind,
   Shortcuts,
   ShortcutTarget,
@@ -9,15 +10,16 @@ import { el } from './dom.ts';
 import { prependIcon } from './page-icons/icon-label.ts';
 import { latestAnswer, type Asked } from './latest-answer.ts';
 import { icon } from './icons.ts';
+import { subjectLine } from './mail/sender.ts';
 
 export interface ShortcutsOptions {
   /** Where Favourites and Recent are drawn. */
   root: HTMLElement;
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
-  /** Opens a page, task or conversation the user picked. */
-  open(target: ShortcutTarget): void;
+  /** Opens a page, task, conversation, message or run the user picked. */
+  open(target: RecentTarget): void;
   /** A title typed but not saved yet, shown over the stored one. */
-  localTitle?(target: ShortcutTarget): string | undefined;
+  localTitle?(target: RecentTarget): string | undefined;
   /** A page's icon, shown before its title; empty for none. */
   pageIcon?(id: string): string;
   onError(error: unknown): void;
@@ -39,14 +41,20 @@ export interface ShortcutsView {
   render(): void;
   /** Fetches the lists soon, after this window changed pages or tasks. */
   changed(): void;
-  /** Records that the user opened a page, task or conversation. */
-  opened(target: ShortcutTarget): void;
-  /** Marks the open page, task or conversation in both lists. */
-  setCurrent(target: ShortcutTarget | undefined): void;
+  /** Records that the user opened a page, task, conversation, message or run. */
+  opened(target: RecentTarget): void;
+  /** Marks the open page, task, conversation, message or run in both lists. */
+  setCurrent(target: RecentTarget | undefined): void;
   /** The item marked open now, if any. */
-  current(): ShortcutTarget | undefined;
+  current(): RecentTarget | undefined;
+  /**
+   * What a view that shows one message or run at a time tells Recent: it
+   * records each one shown and marks it open, and as the view hides, marks
+   * the page behind (`behind`) open again.
+   */
+  follow(kind: 'mail' | 'run', behind: () => string | undefined): ShownItems;
   /** Recent as last fetched, latest first, with titles typed but not saved. */
-  recent(): Shortcut[];
+  recent(): RecentItem[];
   isStarred(target: ShortcutTarget): boolean;
   /** Stars an item that isn't starred yet, and unstars one that is. */
   toggle(target: ShortcutTarget): Promise<void>;
@@ -54,7 +62,33 @@ export interface ShortcutsView {
   starButton(kind: ShortcutKind): StarButton;
 }
 
-const same = (a: ShortcutTarget | undefined, b: ShortcutTarget) =>
+/** Tells Recent what a view shows; see `ShortcutsView.follow`. */
+export interface ShownItems {
+  /** The view shows item `id`, or none. */
+  shown(id: string | undefined): void;
+  /** The view was hidden. */
+  hidden(): void;
+}
+
+/**
+ * How the lists mark a conversation, message or run before its title: with
+ * the icon of the sidebar row that opens its view.
+ */
+const KIND_MARKS = {
+  conversation: { icon: 'chat', name: 'conversation' },
+  mail: { icon: 'mail', name: 'mail' },
+  run: { icon: 'agents', name: 'agent run' },
+} as const;
+
+/** The title an item shows when it has none of its own. */
+const untitled = (kind: RecentItem['kind']) =>
+  kind === 'mail' ? subjectLine('') : 'Untitled';
+
+/** Whether Favourites can hold the item: messages and runs only show in Recent. */
+const canStar = (target: RecentTarget): target is ShortcutTarget =>
+  target.kind !== 'mail' && target.kind !== 'run';
+
+const same = (a: RecentTarget | undefined, b: RecentTarget) =>
   a?.kind === b.kind && a.id === b.id;
 
 /**
@@ -72,7 +106,7 @@ export function createShortcuts({
   onChange,
 }: ShortcutsOptions): ShortcutsView {
   let lists: Shortcuts = { favourites: [], recent: [] };
-  let current: ShortcutTarget | undefined;
+  let current: RecentTarget | undefined;
   /** Requests: an older answer never replaces a newer one. */
   const requests = latestAnswer();
   /** The `order` of the request whose answer shows. */
@@ -83,7 +117,7 @@ export function createShortcuts({
    * that sent them. They win over any answer to an earlier request.
    */
   const pending = new Map<string, { starred: boolean; asked: Asked }>();
-  const keyOf = (target: ShortcutTarget) => `${target.kind}:${target.id}`;
+  const keyOf = (target: RecentTarget) => `${target.kind}:${target.id}`;
 
   const favourites = section('Favourites', 'shortcuts-favourites');
   const recent = section('Recent', 'shortcuts-recent');
@@ -112,13 +146,13 @@ export function createShortcuts({
   }
 
   /** An item with the title typed but not saved yet, if any. */
-  const titled = (item: Shortcut): Shortcut => ({
+  const titled = <Item extends RecentItem>(item: Item): Item => ({
     ...item,
     title: localTitle(item) ?? item.title,
   });
 
   /** Favourites as the host last said, less the ones being unstarred. */
-  function shownFavourites(): Shortcut[] {
+  function shownFavourites(): Shortcuts['favourites'] {
     return lists.favourites.filter(
       (item) => pending.get(keyOf(item))?.starred !== false,
     );
@@ -144,7 +178,7 @@ export function createShortcuts({
     element.append(heading, list);
     return {
       element,
-      fill(items: readonly Shortcut[], starred: boolean) {
+      fill(items: readonly RecentItem[], starred: boolean) {
         const hadFocus = list.contains(document.activeElement)
           ? (document.activeElement as HTMLElement).dataset.focusKey
           : undefined;
@@ -167,8 +201,9 @@ export function createShortcuts({
     };
   }
 
-  function entry(item: Shortcut, starred: boolean): HTMLLIElement {
-    const target = { kind: item.kind, id: item.id };
+  function entry(item: RecentItem, starred: boolean): HTMLLIElement {
+    // The host gives each kind its own form of id.
+    const target: RecentTarget = { kind: item.kind, id: item.id };
     const title = localTitle(target) ?? item.title;
     const li = el('li', { className: 'shortcut' });
     li.dataset.kind = item.kind;
@@ -185,29 +220,31 @@ export function createShortcuts({
     }
     const label = el('span');
     label.className = 'label';
-    label.textContent = title || 'Untitled';
+    label.textContent = title || untitled(item.kind);
     if (item.kind === 'page') prependIcon(label, pageIcon(item.id));
     button.append(label);
-    if (item.kind === 'conversation') {
-      // Marked like its chips in pages, and named for screen readers.
-      const kind = document.createElement('span');
-      kind.className = 'item-kind';
-      kind.setAttribute('aria-hidden', 'true');
-      kind.textContent = '\u{1F4AC}\uFE0E';
-      const name = document.createElement('span');
-      name.className = 'visually-hidden';
-      name.textContent = ', conversation';
-      button.prepend(kind);
-      button.append(name);
-      button.title = 'Open conversation';
+    const mark =
+      item.kind === 'page' || item.kind === 'task'
+        ? undefined
+        : KIND_MARKS[item.kind];
+    if (mark) {
+      // Marked before the title, and named for screen readers.
+      const { icon: glyph, name } = mark;
+      button.prepend(el('span', { className: 'item-kind' }, icon(glyph)));
+      button.append(
+        el('span', { className: 'visually-hidden', textContent: `, ${name}` }),
+      );
+      button.title = `Open ${name}`;
     }
     button.addEventListener('click', () => open(target));
     li.append(button);
-    if (starred) {
+    if (starred && canStar(target)) {
       const unstar = el('button', { type: 'button', className: 'icon' });
       unstar.dataset.focusKey = `${item.kind}:${item.id}:unstar`;
       unstar.append(icon('star', 'filled'));
-      const name = item.key ? `${item.key} ${title}` : title || 'Untitled';
+      const name = item.key
+        ? `${item.key} ${title}`
+        : title || untitled(item.kind);
       unstar.title = 'Remove from favourites';
       unstar.setAttribute('aria-label', `Remove ${name} from favourites`);
       unstar.addEventListener('click', () => {
@@ -219,7 +256,7 @@ export function createShortcuts({
     return li;
   }
 
-  function isStarred(target: ShortcutTarget): boolean {
+  function isStarred(target: RecentTarget): boolean {
     const waiting = pending.get(keyOf(target));
     if (waiting) return waiting.starred;
     return lists.favourites.some((item) => same(item, target));
@@ -257,11 +294,13 @@ export function createShortcuts({
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(() => void refresh().catch(() => undefined), 100);
   }
-  /** Whether either list shows this conversation under another title. */
-  const retitled = ({ id, title }: { id: string; title: string }) =>
+  /** Whether either list shows this conversation or run under another title. */
+  const retitled = (
+    kind: 'conversation' | 'run',
+    { id, title }: { id: string; title: string },
+  ) =>
     [...lists.favourites, ...lists.recent].some(
-      (item) =>
-        item.kind === 'conversation' && item.id === id && item.title !== title,
+      (item) => item.kind === kind && item.id === id && item.title !== title,
     );
   api.onHostEvent((event) => {
     if (
@@ -271,7 +310,11 @@ export function createShortcuts({
       event.event === 'conversations.deleted' ||
       // Sent on every reply too; only a new title matters here.
       (event.event === 'conversations.changed' &&
-        retitled(event.data.conversation))
+        retitled('conversation', event.data.conversation)) ||
+      (event.event === 'runs.changed' && retitled('run', event.data.run)) ||
+      // Sent on every check too; only a message gone from Recent matters.
+      (event.event === 'mail.changed' &&
+        lists.recent.some((item) => item.kind === 'mail'))
     ) {
       changed();
     }
@@ -281,21 +324,41 @@ export function createShortcuts({
     return request(() => api.call('shortcuts.list'));
   }
 
+  function opened(target: RecentTarget): void {
+    // Recent is a convenience: a host that is away must not raise errors.
+    void request(() => api.call('shortcuts.opened', target)).catch(
+      () => undefined,
+    );
+  }
+
   return {
     refresh,
     render,
     changed,
-    opened(target) {
-      // Recent is a convenience: a host that is away must not raise errors.
-      void request(() => api.call('shortcuts.opened', target)).catch(
-        () => undefined,
-      );
-    },
+    opened,
     setCurrent(target) {
       current = target;
       render();
     },
     current: () => current,
+    follow(kind, behind) {
+      return {
+        shown(id) {
+          const target: RecentTarget | undefined =
+            id === undefined ? undefined : { kind, id };
+          if (target ? same(current, target) : current === undefined) return;
+          current = target;
+          render();
+          if (target) opened(target);
+        },
+        hidden() {
+          if (current?.kind !== kind) return;
+          const page = behind();
+          current = page ? { kind: 'page', id: page } : undefined;
+          render();
+        },
+      };
+    },
     recent: () => lists.recent.map(titled),
     isStarred,
     toggle,
