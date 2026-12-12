@@ -11,6 +11,7 @@ import type { NoticeAction } from '../notice.ts';
 import type { Picker } from '../picker/picker.ts';
 import type { SettingsPart } from '../settings/settings-section.ts';
 import { fakeShared } from '../project-shared-files/fake-shared.ts';
+import { fakeClones } from '../repository-clone/fake-clones.ts';
 import { fakeMemory } from '../project-memory/fake-memory.ts';
 import { fakeInstructions } from '../project-instructions/fake-instructions.ts';
 import { fakeProjectsHost, testProject } from './fake-projects-host.ts';
@@ -48,10 +49,12 @@ function setup(
   const instructions = fakeInstructions();
   const memory = fakeMemory();
   const shared = fakeShared();
+  const clones = fakeClones();
   const settings = createProjectSettings({
     instructions,
     memory: memory.follower,
     shared,
+    clones,
     api: {
       call: (method: string, params?: unknown) =>
         method === 'identities.suggest'
@@ -103,6 +106,7 @@ function setup(
   return {
     root,
     host,
+    clones,
     settings,
     part,
     errors,
@@ -260,6 +264,28 @@ describe('Settings › Projects', () => {
       color: 'teal',
     });
     expect(t.q<Picker>('#project-settings-color').value).toBe('teal');
+  });
+
+  it('adds a repository from Folders, and says where a cloned folder came from', () => {
+    const game = testProject('Game', {
+      folders: [
+        {
+          path: '/code/game',
+          missing: false,
+          cloned: {
+            url: 'https://github.com/acme/game.git',
+            defaultBranch: 'main',
+          },
+        },
+      ],
+    });
+    const t = setup([game]);
+    t.part.show?.();
+    expect(t.root.querySelector('.folder-cloned')?.textContent).toBe(
+      'Cloned from github.com/acme/game · default branch main',
+    );
+    t.q<HTMLButtonElement>('#project-settings-add-repository').click();
+    expect(t.clones.calls).toEqual([`open:${game.id}`]);
   });
 
   it('links a folder, and unlinks it with Undo', async () => {

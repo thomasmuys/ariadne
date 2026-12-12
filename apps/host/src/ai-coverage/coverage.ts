@@ -221,6 +221,13 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   'projects.useRepositoryFileOnly': userOnly(
     'decides which instructions every later chat and run follows',
   ),
+  // Cloning works as the project's identity into a folder on the computer;
+  // agents clone with their own tools in their run's folder (#1085).
+  'repositories.clone': gap('clone a repository into a project'),
+  'repositories.cloneTarget': plumbing('the Add repository… dialog’s folder'),
+  'repositories.cancelClone': plumbing('stops a clone the user started'),
+  'repositories.dismissClone': plumbing('clears an ended clone from the list'),
+  'repositories.clones': SYNC,
   'projects.instructionsFile': plumbing('the Save as AGENTS.md… confirm'),
   'projects.saveInstructionsFile': userOnly(
     'agents edit AGENTS.md with their own tools; this saves the user’s page there',

@@ -1,10 +1,7 @@
 import {
-  AiChoice,
-  LabelColor,
   MAX_PROJECT_FOLDERS,
   moveAmongActive,
   type Project,
-  type RpcParams,
 } from '@ariadne/contracts';
 import { and, asc, eq, inArray, max } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
@@ -14,6 +11,13 @@ import type { WorkspaceDb } from './db/index.ts';
 import { identities } from './db/identities-schema.ts';
 import { projectFolders, projects } from './db/schema.ts';
 import type { PageStore } from './pages.ts';
+import {
+  aiChoiceOf,
+  changedFields,
+  clonedOf,
+  colorOf,
+  type ProjectFields,
+} from './project-fields.ts';
 import { projectInUse } from './project-in-use.ts';
 import { searchChoiceFor } from './project-folder-search.ts';
 import { RpcError } from './rpc.ts';
@@ -27,15 +31,13 @@ export class ProjectError extends RpcError {
 }
 
 type ProjectRow = typeof projects.$inferSelect;
+type FolderRow = typeof projectFolders.$inferSelect;
 type Tx = Pick<WorkspaceDb, 'select' | 'insert' | 'update' | 'delete'>;
 
 /** A change to projects, for telling clients; `origin` is who made it. */
 export interface ProjectChange {
   origin: unknown;
 }
-
-/** What `update` can change; fields left out stay as they are. */
-type ProjectFields = Omit<RpcParams<'projects.update'>, 'id'>;
 
 const now = () => new Date().toISOString();
 
@@ -305,7 +307,7 @@ export class ProjectStore {
     const added = this.#db.transaction((tx) => {
       this.#require(id, tx);
       const linked = this.#foldersOf([id], tx).get(id) ?? [];
-      if (linked.includes(folder)) return false;
+      if (linked.some((row) => row.path === folder)) return false;
       if (linked.length >= MAX_PROJECT_FOLDERS) {
         throw new ProjectError(
           `A project can link at most ${MAX_PROJECT_FOLDERS} folders`,
@@ -331,6 +333,30 @@ export class ProjectStore {
       return true;
     });
     if (added) this.#emit(origin);
+    return this.get(id);
+  }
+
+  /**
+   * Links a folder Ariadne cloned (#1199), with the address it came from
+   * and its default branch; a folder linked already gets them too.
+   */
+  linkClone(
+    id: string,
+    path: string,
+    cloned: { url: string; defaultBranch: string | null },
+  ): Project {
+    this.addFolder(id, path, undefined);
+    this.#db
+      .update(projectFolders)
+      .set({ clonedFrom: cloned.url, defaultBranch: cloned.defaultBranch })
+      .where(
+        and(
+          eq(projectFolders.projectId, id),
+          eq(projectFolders.path, normalizeFolder(path)),
+        ),
+      )
+      .run();
+    this.#emit(undefined);
     return this.get(id);
   }
 
@@ -453,8 +479,8 @@ export class ProjectStore {
     if (id !== null) this.#require(id, tx);
   }
 
-  #toProject(row: ProjectRow, folders?: readonly string[]): Project {
-    const paths = folders ?? this.#foldersOf([row.id]).get(row.id) ?? [];
+  #toProject(row: ProjectRow, folders?: readonly FolderRow[]): Project {
+    const linked = folders ?? this.#foldersOf([row.id]).get(row.id) ?? [];
     return {
       id: row.id,
       name: row.name,
@@ -463,7 +489,11 @@ export class ProjectStore {
       color: colorOf(row.color),
       pinned: row.pinned,
       position: row.position,
-      folders: paths.map((path) => ({ path, missing: this.#missing(path) })),
+      folders: linked.map((folder) => ({
+        path: folder.path,
+        missing: this.#missing(folder.path),
+        ...clonedOf(folder),
+      })),
       ai: aiChoiceOf(row),
       identityId: row.identityId,
       cloudRuns: row.cloudRuns,
@@ -504,8 +534,8 @@ export class ProjectStore {
   #foldersOf(
     ids: readonly string[],
     tx: Pick<WorkspaceDb, 'select'> = this.#db,
-  ): Map<string, string[]> {
-    const result = new Map<string, string[]>();
+  ): Map<string, FolderRow[]> {
+    const result = new Map<string, FolderRow[]>();
     if (ids.length === 0) return result;
     const rows = tx
       .select()
@@ -515,7 +545,7 @@ export class ProjectStore {
       .all();
     for (const row of rows) {
       const list = result.get(row.projectId) ?? [];
-      list.push(row.path);
+      list.push(row);
       result.set(row.projectId, list);
     }
     return result;
@@ -526,71 +556,4 @@ export class ProjectStore {
     if (!row) throw new ProjectError('Project not found');
     return row;
   }
-}
-
-/** The columns `fields` change, compared with the stored `before`. */
-function changedFields(
-  before: ProjectRow,
-  fields: ProjectFields,
-): Partial<ProjectRow> {
-  const set: Partial<ProjectRow> = {};
-  for (const key of ['name', 'icon', 'description'] as const) {
-    const value = fields[key]?.trim();
-    if (value !== undefined && value !== before[key]) set[key] = value;
-  }
-  if (fields.color !== undefined && fields.color !== before.color)
-    set.color = fields.color;
-  for (const key of ['pinned', 'cloudRuns', 'codexCloudRuns'] as const) {
-    const value = fields[key];
-    if (value !== undefined && value !== before[key]) set[key] = value;
-  }
-  if (
-    fields.identityId !== undefined &&
-    fields.identityId !== before.identityId
-  )
-    set.identityId = fields.identityId;
-  return {
-    ...set,
-    ...changedAi(before, fields.ai),
-    ...changedArchive(before, fields.archived),
-  };
-}
-
-/** The archive column `archived` changes: archived now, or back in use. */
-function changedArchive(
-  before: ProjectRow,
-  archived: boolean | undefined,
-): Partial<ProjectRow> {
-  if (archived === undefined || archived === (before.archivedAt !== null))
-    return {};
-  return { archivedAt: archived ? now() : null };
-}
-
-/** The AI model columns `ai` changes; `null` clears them. */
-function changedAi(
-  before: ProjectRow,
-  ai: AiChoice | null | undefined,
-): Partial<ProjectRow> {
-  if (ai === undefined) return {};
-  const { provider = null, model = null } = ai ?? {};
-  if (provider === before.aiProvider && model === before.aiModel) return {};
-  return { aiProvider: provider, aiModel: model };
-}
-
-/** A stored tile colour, or null for one the app picks from the name. */
-function colorOf(stored: string | null): LabelColor | null {
-  const parsed = LabelColor.safeParse(stored);
-  return parsed.success ? parsed.data : null;
-}
-
-/**
- * A project's stored AI model, or null for none. A provider a later version
- * no longer knows counts as none rather than breaking the project list.
- */
-function aiChoiceOf(row: ProjectRow): AiChoice | null {
-  const parsed = AiChoice.safeParse({
-    provider: row.aiProvider,
-    model: row.aiModel,
-  });
-  return parsed.success ? parsed.data : null;
 }

@@ -5,6 +5,7 @@ import type { RepositoryFollower } from '../project-instructions/follow-reposito
 import type { MemoryFollower } from '../project-memory/follow-memory.ts';
 import type { ShowNotice } from '../notice.ts';
 import type { SharedFilesUi } from '../project-shared-files/shared-ui.ts';
+import type { CloneUi } from '../repository-clone/clone-ui.ts';
 import type { SettingEntry } from '../settings/settings-section.ts';
 
 /** The fields of a project `projects.update` changes, less its id. */
@@ -31,6 +32,8 @@ export interface ProjectSettingsContext {
     SharedFilesUi,
     'follower' | 'open' | 'make' | 'choose' | 'stop'
   >;
+  /** Repositories being cloned, and **Add repository…**. */
+  readonly clones: CloneUi;
   /** Each project's repositories' own instruction files. */
   readonly repositories: Pick<
     RepositoryFollower,

@@ -24,6 +24,28 @@ Each project shows in the rail as a square tile: its icon, or else the first let
 
 In the project's settings, choose **Link folder…** under **Folders** and pick a folder, such as your game's repository. A project can have several. Linked folders are where [agent runs](/use/agent-runs) work, and agents started in one of those folders see only that project's pages and tasks. Commits and pull requests that mention a task's key (`T-3`) show on that task; see [Tasks › Code](/use/tasks#code).
 
+## Clone a repository
+
+To get a repository that isn't on your computer yet, choose **Add repository…** under **Folders** in the project's settings, or press Ctrl+K and type `add repository`.
+
+1. Type or paste its address: a GitHub link such as `https://github.com/acme/game`, an SSH address such as `git@github.com:acme/game.git`, or just `acme/game` for GitHub. A link to a file on GitHub works too.
+2. Ariadne suggests a new folder, `Code/<name>` in your home folder (`game-2` when that one already holds files). **Change…** picks another place for it. The dialog says who it clones as: the project's [identity](#choose-who-a-project-works-as) and its GitHub account, so a private repository of your work account comes down as that account.
+3. Choose **Clone** (or press Enter). The dialog shows each step with how far it is and how fast: Connecting, Preparing, Downloading, Writing files, and **Downloading large files** for a repository that keeps them in Git LFS. **Cancel clone** stops it and removes what it wrote; a folder that was there before stays, empty. You can **Close** the dialog: the clone goes on, and its progress shows under **Folders** in every window, with **Cancel**.
+
+![Add repository… after cloning Hello-World into Ember Run, with the new folder listed under Folders as cloned](/shots/clone-repository.png)
+
+When it is done, the folder is linked to the project, and **Folders** shows where it came from and its default branch, such as _Cloned from github.com/acme/game · default branch main_. **Open folder** shows it in your file manager.
+
+If it fails, nothing is left behind, and Ariadne says why in plain words with the fix:
+
+- the identity can't get the repository (private, a wrong address, or not signed in): **Sign in as …** opens [Settings › Identities](/settings/ai#identities);
+- the folder can't be written or the disk is full: **Pick another folder**;
+- no connection, or anything else: **Try again**.
+
+If the project is deleted while its repository clones, the finished folder is kept and Ariadne says where it is, so you can link it to another project.
+
+A clone that failed stays under **Folders** with its fix and **Dismiss** until you deal with it. A repository that uses Git LFS when Git LFS isn't installed is cloned anyway, with a note that its large files are placeholders until you install Git LFS. Ariadne only takes https and SSH addresses, and asks you to leave a password or token out of the address: sign the identity in instead.
+
 ## Choose a project's AI model
 
 In the project's settings, **AI model** picks the model the assistant and Mail start with while that project is chosen, and the one [Ask AI](/use/pages#rewrite-with-ask-ai) rewrites the project's pages and tasks with. Models are listed under the connection they run through, such as **Claude Code**. Projects without one use the default in [Settings › AI](/settings/ai).
