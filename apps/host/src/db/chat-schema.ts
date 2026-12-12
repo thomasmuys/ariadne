@@ -135,6 +135,8 @@ export const replyChanges = sqliteTable(
         'shared-file-added',
         'shared-folder-made',
         'shared-file-renamed',
+        'bookmark-removed',
+        'top-site-hidden',
       ],
     }).notNull(),
     ref: text('ref').notNull(),

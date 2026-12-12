@@ -18,6 +18,9 @@ const COLUMNS = 'id, url, title, created_at AS createdAt';
  * connection that made it.
  */
 export class Bookmarks {
+  // External MCP calls have no reply to hold Undo. Keep only the last
+  // 20 removals in this host, keyed by their original bookmark id.
+  readonly #removed = new Map<string, Bookmark>();
   readonly #db: WorkspaceDb;
   readonly #now: () => Date;
   readonly #listeners = new Set<(origin: unknown) => void>();
@@ -77,38 +80,82 @@ export class Bookmarks {
           .run(title, searchText(title, url), existing.id);
         return { bookmark: { ...existing, title }, changed: true };
       }
-      const { count } = sqlite
-        .prepare<[], { count: number }>(
-          'SELECT COUNT(*) AS count FROM bookmarks',
-        )
-        .get()!;
-      if (count >= MAX_BOOKMARKS) {
-        throw new RpcError(
-          'bad_request',
-          `At most ${MAX_BOOKMARKS} bookmarks. Remove one first.`,
-        );
-      }
       const bookmark: Bookmark = {
         id: randomUUID(),
         url,
         title,
         createdAt: this.#now().toISOString(),
       };
-      sqlite
-        .prepare(
-          'INSERT INTO bookmarks (id, url, title, search_text, created_at) VALUES (?, ?, ?, ?, ?)',
-        )
-        .run(
-          bookmark.id,
-          url,
-          title,
-          searchText(title, url),
-          bookmark.createdAt,
-        );
+      this.#insert(bookmark);
       return { bookmark, changed: true };
     })();
     if (saved.changed) this.#emit(origin);
     return saved.bookmark;
+  }
+
+  find(id: string): Bookmark | undefined {
+    return this.#db.$client
+      .prepare<[string], Bookmark>(
+        `SELECT ${COLUMNS} FROM bookmarks WHERE id = ?`,
+      )
+      .get(id);
+  }
+
+  removeById(id: string, keepForUndo: boolean): boolean {
+    const bookmark = this.find(id);
+    if (!bookmark || !this.remove(bookmark.url)) return false;
+    if (keepForUndo) {
+      this.#removed.set(id, bookmark);
+      if (this.#removed.size > 20)
+        this.#removed.delete(this.#removed.keys().next().value!);
+    }
+    return true;
+  }
+
+  undoRemoval(id: string): boolean {
+    const bookmark = this.#removed.get(id);
+    if (!bookmark) return false;
+    const restored = this.restore(bookmark);
+    this.#removed.delete(id);
+    return restored;
+  }
+
+  /** Undo keeps the id and date, and leaves a new star on the same page alone. */
+  restore(bookmark: Bookmark): boolean {
+    const sqlite = this.#db.$client;
+    if (
+      sqlite
+        .prepare('SELECT 1 FROM bookmarks WHERE url = ? OR id = ?')
+        .get(bookmark.url, bookmark.id)
+    )
+      return false;
+    this.#insert(bookmark);
+    this.#emit(undefined);
+    return true;
+  }
+
+  #insert(bookmark: Bookmark): void {
+    const sqlite = this.#db.$client;
+    const { count } = sqlite
+      .prepare<[], { count: number }>('SELECT COUNT(*) AS count FROM bookmarks')
+      .get()!;
+    if (count >= MAX_BOOKMARKS) {
+      throw new RpcError(
+        'bad_request',
+        `At most ${MAX_BOOKMARKS} bookmarks. Remove one first.`,
+      );
+    }
+    sqlite
+      .prepare(
+        'INSERT INTO bookmarks (id, url, title, search_text, created_at) VALUES (?, ?, ?, ?, ?)',
+      )
+      .run(
+        bookmark.id,
+        bookmark.url,
+        bookmark.title,
+        searchText(bookmark.title, bookmark.url),
+        bookmark.createdAt,
+      );
   }
 
   /**

@@ -10,6 +10,7 @@ import type { WorkspaceDb } from '../db/index.ts';
 import { withSecureDelete } from '../db/secure-delete.ts';
 import { scopeTerms } from '../search-scope.ts';
 import { searchText, searchWords, wordTerms } from './site-words.ts';
+import { siteSql } from './top-sites.ts';
 
 /** A return to the same page within this time is the same visit. */
 const VISIT_MERGE_MS = 30 * 60 * 1000;
@@ -125,15 +126,21 @@ export class BrowserHistory {
   }
 
   /** A profile's visits, newest first, with every word of `query` if given. */
-  list(profile: string, query: string, limit: number): BrowserVisit[] {
+  list(
+    profile: string,
+    query: string,
+    limit: number,
+    span: SearchSpan = {},
+  ): BrowserVisit[] {
     const words = searchWords(query);
+    const inSpan = scopeTerms(span, { changed: 'visited_at' });
     return this.#db.$client
       .prepare<unknown[], VisitRow>(
         `SELECT id, profile, url, title, visited_at AS visitedAt
-         FROM browser_visits WHERE profile = ?${wordTerms(words)}
+         FROM browser_visits WHERE profile = ?${wordTerms(words)} ${inSpan.sql}
          ORDER BY visited_at DESC, id DESC LIMIT ?`,
       )
-      .all(profile, ...words, limit);
+      .all(profile, ...words, ...inSpan.args, limit);
   }
 
   /**
@@ -173,21 +180,32 @@ export class BrowserHistory {
 
   /** Forgets a profile's visits from the last hour or day, or all of them. */
   clear(profile: string, range: HistoryRange): number {
-    const sqlite = this.#db.$client;
     const span = range === 'hour' ? HOUR_MS : DAY_MS;
     const since =
       range === 'all'
         ? ''
         : new Date(this.#now().getTime() - span).toISOString();
+    return this.#forget(profile, 'visited_at >= ?', since);
+  }
+
+  /** Forgets just one visit or every visit to one exact origin in this profile. */
+  remove(profile: string, target: { id: number } | { site: string }): number {
+    return 'id' in target
+      ? this.#forget(profile, 'id = ?', target.id)
+      : this.#forget(profile, `${siteSql()} = ?`, target.site);
+  }
+
+  #forget(profile: string, condition: string, value: string | number): number {
+    const sqlite = this.#db.$client;
     // Zero what is deleted, and write the WAL back, so the file keeps no copy.
     const removed = withSecureDelete(
       sqlite,
       () =>
         sqlite
           .prepare(
-            'DELETE FROM browser_visits WHERE profile = ? AND visited_at >= ?',
+            `DELETE FROM browser_visits WHERE profile = ? AND ${condition}`,
           )
-          .run(profile, since).changes,
+          .run(profile, value).changes,
     );
     sqlite.pragma('wal_checkpoint(PASSIVE)');
     return removed;

@@ -585,6 +585,28 @@ describe('the Assistant view', () => {
     expect(root.querySelector('.chat-question')).toBe(question);
   });
 
+  it('links a removed bookmark to the web page and offers Undo', async () => {
+    const url = 'https://docs.example/path';
+    const removed: ReplyChange = {
+      ...change(),
+      kind: 'bookmark-removed',
+      summary: 'Removed bookmark',
+      ref: { kind: 'web', id: url, title: '<b>Docs</b>' },
+    };
+    const { root, view, open } = setup(
+      [conversation()],
+      [message(1), { ...reply(), changes: [removed] }],
+    );
+    await view.show(ID);
+    await flush();
+    const link = root.querySelector<HTMLAnchorElement>('.chat-change a')!;
+    expect(link.href).toBe(url);
+    expect(link.textContent).toBe('<b>Docs</b>');
+    link.click();
+    expect(open).toHaveBeenCalledWith({ kind: 'web', url });
+    expect(texts(root, '.chat-change button')).toEqual(['Undo']);
+  });
+
   it('lists what a reply changed and undoes one', async () => {
     const { root, view, call, open, emit } = setup(
       [conversation()],

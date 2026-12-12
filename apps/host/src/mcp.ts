@@ -16,11 +16,12 @@ import type { Backlinks } from './backlinks/backlinks.ts';
 import { registerBacklinkTools } from './backlinks/mcp.ts';
 import type { ArtifactStore } from './artifacts/store.ts';
 import type { FileLookup } from './files/markdown.ts';
+import type { BrowserSites } from './browser/history-rpc.ts';
 import type { BrowserTabs } from './browser/bridge.ts';
 import type { CalendarStore } from './calendars/store.ts';
 import { registerDiagnosticsTools } from './diagnostics/mcp.ts';
 import type { DiagnosticsLog } from './diagnostics/log.ts';
-import { registerBrowserTools } from './browser/mcp.ts';
+import { registerBrowserTools, type BrowserTools } from './browser/mcp.ts';
 import { registerCommentTools } from './mcp-comments.ts';
 import { hookTools, type ToolHook } from './mcp-hook.ts';
 import {
@@ -104,6 +105,7 @@ export interface McpOptions {
   runs?: Runs;
   /** Runs' own keys, so their agents' tabs use their identity's profile. */
   keys?: AgentKeys;
+  browserSites?: BrowserSites;
   /** The app's web tabs; agents get browser tools when given. */
   browser?: BrowserTabs;
   /** Artifacts; agents get tools to make and embed them when given. */
@@ -169,7 +171,7 @@ export function startMcp({
 
 // ── Tools ──────────────────────────────────────────────────────────────────
 
-export interface WorkspaceTools {
+export interface WorkspaceTools extends BrowserTools {
   pages: PageStore;
   tasks: TaskStore;
   /** Databases' rows and properties, for database tools and rows' front matter. */
@@ -185,10 +187,6 @@ export interface WorkspaceTools {
   mailSubject?: TitleLookup | undefined;
   /** The mail inbox, for agents and the chat. Nothing it offers sends. */
   mail?: MailAgent | undefined;
-  /** The app's web tabs. Only agents get them: the chat has no use for them yet. */
-  browser?: BrowserTabs | undefined;
-  /** The profile the caller's tabs open in, from its run's identity. */
-  browserProfile?: string | undefined;
   /** Artifacts, which agents and the chat make and embed in pages. */
   artifacts?: ArtifactStore | undefined;
   /** Stored files, so a link to one alone in its paragraph places it. */
@@ -239,8 +237,6 @@ export function workspaceServer({
   conversationTitle,
   mailSubject,
   mail,
-  browser,
-  browserProfile,
   artifacts,
   files,
   diagnostics,
@@ -256,6 +252,7 @@ export function workspaceServer({
   sharedFiles,
   actor = { kind: 'agent', name: null, runId: null },
   userOnly = () => undefined,
+  ...browser
 }: WorkspaceTools): McpServer {
   const server = new McpServer({ name: 'ariadne', version: '0.1.0' });
   if (around) hookTools(server, around);
@@ -506,7 +503,7 @@ export function workspaceServer({
     registerProjectTools(server, { projects, pages, tasks, sharedFolders });
   if (activity) registerActivityTools(server, activity, projects);
   registerFolderTools(server, { projects, projectFiles, sharedFiles });
-  if (browser) registerBrowserTools(server, browser, browserProfile);
+  registerBrowserTools(server, browser, actor.kind === 'assistant');
   if (artifacts) registerArtifactTools(server, artifacts);
   if (backlinks) registerBacklinkTools(server, backlinks);
   registerAboutAriadne(server, { diagnostics, usage, projects });

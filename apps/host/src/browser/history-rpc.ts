@@ -17,11 +17,23 @@ type SiteMethod = Extract<
   `browserHistory.${string}` | `bookmarks.${string}`
 >;
 
+/** The same stores and change events for the desktop, assistant and agents. */
+export interface BrowserSites {
+  history: BrowserHistory;
+  bookmarks: Bookmarks;
+  topSites: TopSites;
+  historyCleared(): void;
+  hide(url: string, origin?: Connection): boolean;
+  restore(urls: string[] | undefined, origin?: Connection): number;
+}
+
 /** The browser's history and bookmarks, kept in the workspace. */
 export function browserHistoryFeature({
   db,
   clients,
-}: HostContext): HostFeature<SiteMethod> {
+}: Pick<HostContext, 'db' | 'clients'>): HostFeature<SiteMethod> & {
+  agentTools: { browserSites: BrowserSites };
+} {
   const history = new BrowserHistory(db);
   const bookmarks = new Bookmarks(db);
   const topSites = new TopSites(db, bookmarks);
@@ -39,7 +51,27 @@ export function browserHistoryFeature({
       (connection) => connection !== origin,
     ),
   );
+  const browserSites: BrowserSites = {
+    history,
+    bookmarks,
+    topSites,
+    historyCleared() {
+      topSites.forgetUnvisited();
+      tilesChanged(undefined);
+    },
+    hide(url, origin) {
+      const removed = topSites.remove(url);
+      if (removed) tilesChanged(origin);
+      return removed;
+    },
+    restore(urls, origin) {
+      const restored = topSites.restore(urls);
+      if (restored > 0) tilesChanged(origin);
+      return restored;
+    },
+  };
   return {
+    agentTools: { browserSites },
     handlers: {
       'browserHistory.record': (seen) => {
         const recorded = history.record(seen);
@@ -54,26 +86,16 @@ export function browserHistoryFeature({
         history.list(profile, query, limit),
       'browserHistory.clear': ({ profile, range }) => {
         const removed = history.clear(profile, range);
-        topSites.forgetUnvisited();
-        // Every window, the asking one too: a new tab may show the sites cleared.
-        clients.broadcast({
-          type: 'event',
-          event: 'topSites.changed',
-          data: {},
-        });
+        browserSites.historyCleared();
         return { removed };
       },
       'browserHistory.newTab': ({ profile }) => topSites.newTab(profile),
-      'browserHistory.removeTopSite': ({ url }, connection) => {
-        const removed = topSites.remove(url);
-        if (removed) tilesChanged(connection);
-        return { removed };
-      },
-      'browserHistory.restoreTopSites': ({ urls }, connection) => {
-        const restored = topSites.restore(urls);
-        if (restored > 0) tilesChanged(connection);
-        return { restored };
-      },
+      'browserHistory.removeTopSite': ({ url }, connection) => ({
+        removed: browserSites.hide(url, connection),
+      }),
+      'browserHistory.restoreTopSites': ({ urls }, connection) => ({
+        restored: browserSites.restore(urls, connection),
+      }),
       'browserHistory.recordIcon': ({ url, icon }) => ({
         recorded: topSites.recordIcon(url, icon),
       }),

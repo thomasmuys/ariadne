@@ -1,4 +1,6 @@
 import {
+  type Bookmark,
+  type BrowserVisit,
   BrowserRequest,
   hostSubprotocols,
   RpcResponse,
@@ -8,6 +10,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
+import { connectClient, result } from '../test-client.ts';
 import { startHost, type RunningHost } from '../server.ts';
 import { createHostToken } from '../token.ts';
 
@@ -259,5 +262,124 @@ describe('browser tools for agents', () => {
       text: 'Ariadne closed before the tab answered.',
       isError: true,
     });
+  });
+});
+
+describe('the browser data tools without a running desktop', () => {
+  const site = 'https://docs.example';
+  const visit = (
+    app: Awaited<ReturnType<typeof connectClient>>,
+    url: string,
+    profile = 'personal',
+  ) =>
+    app.call('browserHistory.record', {
+      profile,
+      url,
+      title: 'Guide',
+      navigated: true,
+    });
+
+  it('requires confirmation and one exact target, and forgets only visits in the chosen profile', async () => {
+    const app = await connectClient(host.url, TOKEN);
+    await visit(app, site + '/a');
+    await visit(app, site + '/b');
+    await visit(app, site + '/c');
+    await visit(app, site + '.other/a');
+    await visit(app, site + '/b', 'p-work');
+    const visits = result<BrowserVisit[]>(
+      await app.call('browserHistory.list', { profile: 'personal' }),
+    );
+    const id = visits.find((v) => v.url === site + '/a')!.id;
+    for (const args of [
+      { id },
+      { site, confirm: false },
+      { id, site, confirm: true },
+      { confirm: true },
+      { site: site + '/a', confirm: true },
+      { site: 'not a URL', confirm: true },
+      { site, confirm: 'yes' },
+    ])
+      expect((await callTool('remove_history', args)).isError).toBe(true);
+    expect(
+      result(await app.call('browserHistory.list', { profile: 'personal' })),
+    ).toEqual(visits);
+    expect((await callTool('remove_history', { id, confirm: true })).text).toBe(
+      'Removed 1 visit.',
+    );
+    expect((await callTool('browser_history')).text).not.toContain(site + '/a');
+    expect(
+      (await callTool('remove_history', { site, confirm: true })).text,
+    ).toBe('Removed 2 visits.');
+    expect((await callTool('browser_history')).text).toContain(
+      site + '.other/a',
+    );
+    expect(
+      (await callTool('browser_history', { profile: 'p-work' })).text,
+    ).toContain(site + '/b');
+    await app.call('health');
+    expect(
+      app.events.filter((e) => e.event === 'topSites.changed'),
+    ).toHaveLength(2);
+  });
+
+  it('lists tiles without icons, hides across profiles and leaves visits in place', async () => {
+    const app = await connectClient(host.url, TOKEN);
+    await visit(app, site + '/a');
+    await visit(app, site + '/a', 'p-work');
+    await app.call('browserHistory.recordIcon', {
+      url: site + '/a',
+      icon: { type: 'image/png', data: 'aGVsbG8=' },
+    });
+    const answer = await callTool('top_sites');
+    expect(answer.text).toContain(site);
+    expect(answer.text).not.toContain('aGVsbG8=');
+    expect((await callTool('hide_top_site', { site })).isError).toBe(false);
+    expect(
+      (await callTool('top_sites', { profile: 'p-work' })).text,
+    ).not.toContain(site);
+    expect((await callTool('browser_history')).text).toContain(site);
+    expect((await callTool('hide_top_site', { site })).isError).toBe(true);
+    await app.call('health');
+    expect(
+      app.events.filter((e) => e.event === 'topSites.changed'),
+    ).toHaveLength(1);
+    await callTool('remove_history', { site, confirm: true });
+    await callTool('remove_history', {
+      site,
+      profile: 'p-work',
+      confirm: true,
+    });
+    expect(
+      result(await app.call('browserHistory.newTab', { profile: 'personal' })),
+    ).toMatchObject({ removed: 0 });
+  });
+
+  it('can undo an agent removal across MCP calls without overwriting a newer bookmark', async () => {
+    const app = await connectClient(host.url, TOKEN);
+    const url = site + '/a';
+    const original = result<Bookmark>(
+      await app.call('bookmarks.add', { url, title: 'Élan' }),
+    );
+    const id = original.id;
+    expect(
+      (await callTool('find_bookmarks', { query: 'docs elan' })).text,
+    ).toContain(id);
+    expect((await callTool('remove_bookmark', { id })).isError).toBe(false);
+    expect((await callTool('list_bookmarks')).text).not.toContain(id);
+    expect(
+      (await callTool('remove_bookmark', { id, undo: true })).isError,
+    ).toBe(false);
+    expect(result(await app.call('bookmarks.list'))).toEqual([original]);
+    expect(
+      app.events.filter((e) => e.event === 'bookmarks.changed'),
+    ).toHaveLength(2);
+    await callTool('remove_bookmark', { id });
+    await app.call('bookmarks.add', { url, title: 'New' });
+    expect(
+      (await callTool('remove_bookmark', { id, undo: true })).isError,
+    ).toBe(true);
+    expect(result(await app.call('bookmarks.list'))).toMatchObject([
+      { title: 'New' },
+    ]);
   });
 });

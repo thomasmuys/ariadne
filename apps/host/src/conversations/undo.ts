@@ -1,3 +1,4 @@
+import type { BrowserSites } from '../browser/history-rpc.ts';
 import type { ArtifactStore } from '../artifacts/store.ts';
 import type { MailAgent } from '../mail/agent.ts';
 import { removeThread, type CommentStore } from '../comments.ts';
@@ -22,6 +23,7 @@ import {
 } from './shared-file-changes.ts';
 
 export interface UndoStores {
+  browserSites?: BrowserSites | undefined;
   db: WorkspaceDb;
   pages: PageStore;
   /** Databases, for the chat's changes to rows and properties. */
@@ -79,6 +81,16 @@ export function undoChange(
 ): void | Promise<void> {
   try {
     const { undo } = change;
+    if (undo.kind === 'bookmark-removed' || undo.kind === 'top-site-hidden') {
+      const sites = stores.browserSites;
+      if (!sites)
+        throw new RpcError('bad_request', 'browser data is unavailable');
+      if (undo.kind === 'bookmark-removed')
+        sites.bookmarks.restore(undo.bookmark);
+      else if (sites.topSites.hiddenAt(change.targetId) === undo.hiddenAt)
+        sites.restore([change.targetId]);
+      return;
+    }
     if (isDatabaseUndo(undo)) return undoDatabase(stores, undo);
     if (isSharedFileUndo(undo))
       return undoSharedFile(stores.sharedFiles, change.targetId, undo).catch(
@@ -104,7 +116,12 @@ function couldNot(error: unknown): never {
 function undoOne(
   stores: UndoStores,
   id: string,
-  undo: Exclude<Undo, DatabaseUndo | SharedFileUndo>,
+  undo: Exclude<
+    Undo,
+    | DatabaseUndo
+    | SharedFileUndo
+    | { kind: 'bookmark-removed' | 'top-site-hidden' }
+  >,
 ): void | Promise<void> {
   if (isMailUndo(undo)) return undoMail(stores.mail, id, undo);
   switch (undo.kind) {

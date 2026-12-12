@@ -109,6 +109,13 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `add_shared_file`       | A new text file in a project's shared folder, under a free name: never over a file                                                                      |
 | `new_shared_folder`     | A folder made in a project's shared folder                                                                                                              |
 | `rename_shared_file`    | A shared file or folder renamed in its folder                                                                                                           |
+| `browser_history`       | Recent visits by profile, words and date range, with visit ids                                                                                          |
+| `remove_history`        | One visit or all visits to one exact site removed permanently after confirmation                                                                        |
+| `list_bookmarks`        | The latest bookmarks across profiles, with ids                                                                                                          |
+| `find_bookmarks`        | Bookmarks matching words in the title and address                                                                                                       |
+| `remove_bookmark`       | One bookmark removed by id, or restored with the same id and `undo: true`                                                                               |
+| `top_sites`             | The eight most visited sites shown on a new tab in a profile                                                                                            |
+| `hide_top_site`         | One site hidden from new tabs across profiles, keeping its visits and bookmarks                                                                         |
 | `list_tabs`             | The web tabs open in Ariadne's browser, with ids and addresses                                                                                          |
 | `open_tab`              | A web page opened in a new browser tab, once it has loaded                                                                                              |
 | `read_tab`              | A tab's main text, or the text selected in it, as Markdown                                                                                              |
@@ -141,7 +148,13 @@ A database's rows are pages, so `read_page` reads one, starting with its propert
 
 The mail tools need a connected mail account. **Nothing an agent does sends mail**: a reply or a new mail it writes waits as a draft until you read it in **Mail** and press **Send**. A reply goes to the message's own people unless the agent names others, and an agent never writes over a reply you started unless it asks to. Mail is written by other people, so its text reaches agents marked as such, cut to the newest 10 messages of a conversation and 6,000 characters each.
 
-The browser tools need the desktop app open. A tab an agent opens goes behind the one you are looking at and says **Agent** in the tab row, so you can click it and watch. It browses in agents' own profile, which starts signed out of every site, unless **Agents browse in** in Settings › Browser points agents at one of your profiles; then it is signed in where you are in that one. Agents can still list and read the tabs you opened in any profile. Agents may close only the tabs they opened, and can mute or unmute any tab, as you can from its speaker.
+The host can search saved browser data even when the desktop is closed. History and top sites use the Personal profile unless you pass a saved `profile` id. Private browsing and agents' visits stay out of these results. Bookmarks are shared across profiles. Titles and addresses are untrusted JSON data, limited to 500 and 2,048 characters respectively.
+
+For `browser_history`, pass a `query` and either or both local dates in YYYY-MM-DD format. The range includes `after` and stops before `before`. Omit the query for all recent visits. History and bookmark searches match up to eight words in 200 characters. They and `list_bookmarks` return 10 results by default, up to 20 with `limit`.
+
+For `remove_history`, give either the visit `id` or the exact `site` origin, such as `https://docs.example.org`. Ask the user to confirm the target before setting `confirm: true`. Removal is permanent and limited to that profile. For `hide_top_site`, pass the `origin` from `top_sites` as `site`. For bookmarks, an agent can undo its last 20 removals while the host stays running. Undo leaves a new bookmark for the same page alone.
+
+The live tab tools need the desktop app open. A tab an agent opens goes behind the one you are looking at and says **Agent** in the tab row, so you can click it and watch. It browses in agents' own profile, which starts signed out of every site, unless **Agents browse in** in Settings › Browser points agents at one of your profiles; then it is signed in where you are in that one. Agents can still list and read the tabs you opened in any profile. Agents may close only the tabs they opened, and can mute or unmute any tab, as you can from its speaker.
 
 `list_pages`, `search_pages`, `search_by_meaning`, `create_page`, `list_tasks`, `search_tasks` and `create_task` take an optional `project`: its name, its id, or a full path inside one of its linked folders, such as the agent's working folder. With it, an agent sees and creates only that project's pages and tasks. Without it, they work on the whole workspace.
 
