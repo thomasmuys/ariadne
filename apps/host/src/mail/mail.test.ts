@@ -202,6 +202,25 @@ describe('Mail', () => {
     ]);
   });
 
+  it('searches what the inbox holds now, after each change', async () => {
+    await mail.connect(login());
+    const found = (query: string) =>
+      mail.search({ query, limit: 5 }).map((hit) => [hit.subject, hit.seen]);
+    expect(found('newest')).toEqual([]);
+    server.add({
+      raw: raw({ subject: 'Newest', date: 'Thu, 10 Dec 2026 10:00:00 +0000' }),
+    });
+    await mail.sync();
+    expect(found('newest')).toEqual([['Newest', false]]);
+    const newest = mail.list()[0];
+    if (newest?.subject !== 'Newest') throw new Error('no new message');
+    await mail.get(newest.id);
+    expect(found('newest')).toEqual([['Newest', true]]);
+    server.remove(1);
+    await mail.sync();
+    expect(found('older')).toEqual([]);
+  });
+
   it('starts over when the inbox gets a new UIDVALIDITY', async () => {
     await mail.connect(login());
     const before = mail.list().map((m) => m.id);

@@ -51,6 +51,11 @@ const LIMIT_MS = {
   list: 400,
   longPage: 300,
   search: 150,
+  /**
+   * Every word search one key in Ctrl+K asks for, together: about 15 ms
+   * alone, 90 ms when mail search read the whole inbox each time (#891).
+   */
+  keystroke: 60,
   meaning: 500,
   runEvents: 150,
   findFile: 1_000,
@@ -449,6 +454,47 @@ describe('host speed in a large workspace', () => {
       });
       expect(tasks.result).toHaveLength(limit);
       expect(tasks.ms).toBeLessThan(LIMIT_MS.search);
+    }
+  });
+
+  it('answers a keystroke in the search palette in time', async () => {
+    // What the palette asks for on each keystroke, all at once (#891).
+    const keystroke = (query: string) =>
+      Promise.all(
+        (
+          [
+            ['tasks.search', { query, limit: 5 }],
+            ['pages.search', { query, limit: 20 }],
+            ['conversations.search', { query, limit: 5 }],
+            ['runs.search', { query, limit: 5 }],
+            ['mail.search', { query, limit: 5 }],
+            ['browserHistory.suggest', { query, limit: 5 }],
+          ] as const
+        ).map(async ([method, params]) =>
+          answer<unknown[]>(await app.call(method, params)),
+        ),
+      );
+    // A typo waits on the index's words, read in the background.
+    await vi.waitFor(
+      async () => {
+        const [, pages] = await keystroke('harbuor');
+        expect(pages).not.toEqual([]);
+      },
+      { timeout: 10_000, interval: 50 },
+    );
+    for (const query of ['harbour', 'harbuor']) {
+      const samples: number[] = [];
+      for (let at = 0; at < TIMES; at++) {
+        const started = performance.now();
+        const [, pages, , , mail] = await keystroke(query);
+        samples.push(performance.now() - started);
+        expect(pages?.length).toBeGreaterThan(0);
+        // Mail finds whole words only, not one with a typo.
+        if (query === 'harbour') expect(mail?.length).toBeGreaterThan(0);
+      }
+      samples.sort((a, b) => a - b);
+      const ms = samples[Math.floor(TIMES / 2)] ?? 0;
+      expect(ms).toBeLessThan(LIMIT_MS.keystroke);
     }
   });
 
