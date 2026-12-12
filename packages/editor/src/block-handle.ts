@@ -338,11 +338,17 @@ function gutterWatch(
     if (!watching) return;
     watching = false;
     document.removeEventListener('mousemove', onGutterMove);
+    document.removeEventListener('mouseout', onWindowOut);
+    window.removeEventListener('blur', leave);
   };
   const leave = () => {
     stop();
     out();
   };
+  // Out of the window from the strip: no move will come to end the watch.
+  function onWindowOut(event: MouseEvent): void {
+    if (!event.relatedTarget) leave();
+  }
   function onGutterMove(event: MouseEvent): void {
     // Back over the editor or the grip: their own listeners take over.
     if (host?.contains(event.target as Node | null)) return stop();
@@ -355,6 +361,8 @@ function gutterWatch(
       if (!watching) {
         watching = true;
         document.addEventListener('mousemove', onGutterMove);
+        document.addEventListener('mouseout', onWindowOut);
+        window.addEventListener('blur', leave);
       }
       return;
     }
@@ -398,7 +406,8 @@ function handlePlugin(): Plugin {
       };
 
       const show = ({ x, y }: { x: number; y: number }) => {
-        if (!host || !view.editable || drag) return;
+        if (!host || drag) return;
+        if (!view.editable) return hide();
         const found = blockAt(view, x, y, GRIP_GUTTER);
         if (!found) return hide();
         block = found;

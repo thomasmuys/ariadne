@@ -4,11 +4,11 @@ import { NodeSelection } from '@tiptap/pm/state';
 import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
+import { GRIP_GUTTER } from './block-handle.ts';
 import { moveSidewaysTr, placeBesideTr } from './column-moves.ts';
 import { resizedShares, rowShares } from './columns.ts';
 import {
   blockAt,
-  GRIP_GUTTER,
   createPageEditor,
   dragRange,
   moveBlock,

@@ -402,7 +402,6 @@ export function createPageEditor({
 export { AI_EDIT_ORIGIN, applyAiUpdate } from './ai-edits.ts';
 export {
   blockAt,
-  GRIP_GUTTER,
   blockAtY,
   BlockHandle,
   dragRange,

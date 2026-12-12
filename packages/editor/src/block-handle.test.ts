@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import {
@@ -282,11 +282,30 @@ describe('the block handle', () => {
     expect(picked).toEqual(['two']);
   });
 
+  it('stops watching the strip when the editor goes', async () => {
+    const { editor, move, leave } = placed('<p>one</p>');
+    await move(editor.view.dom.firstElementChild!, 200, 10);
+    const added = vi.spyOn(document, 'addEventListener');
+    const removed = vi.spyOn(document, 'removeEventListener');
+    leave(95, 10);
+    const watching = added.mock.calls.filter(([type]) => type === 'mousemove');
+    expect(watching).toHaveLength(1);
+    editor.destroy();
+    expect(removed.mock.calls).toContainEqual(watching[0]);
+    added.mockRestore();
+    removed.mockRestore();
+  });
+
   it('goes once the pointer moves on past the strip', async () => {
     const { editor, handle, move, leave } = placed('<p>one</p>');
     await move(editor.view.dom.firstElementChild!, 200, 10);
     leave(95, 10);
     await move(document.body, 20, 10);
+    expect(handle.hidden).toBe(true);
+    // Out of the window from the strip, it goes too.
+    await move(editor.view.dom.firstElementChild!, 200, 10);
+    leave(95, 10);
+    document.dispatchEvent(new MouseEvent('mouseout', { relatedTarget: null }));
     expect(handle.hidden).toBe(true);
     // Leaving any other way hides it at once.
     await move(editor.view.dom.firstElementChild!, 200, 10);
