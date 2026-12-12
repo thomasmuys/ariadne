@@ -29,6 +29,8 @@ const tab = (id: string, change: Partial<BrowserTab> = {}): BrowserTab => ({
   pinned: false,
   pageId: undefined,
   asleep: false,
+  audible: false,
+  muted: false,
   ...change,
 });
 
@@ -38,6 +40,12 @@ function fakeTabs(state: BrowserState): AgentWindowTabs & { closed: string[] } {
   return {
     closed,
     state: () => state,
+    act: (action) => {
+      if (action.type !== 'mute' && action.type !== 'unmute') return;
+      const at = state.tabs.findIndex((t) => t.id === action.id);
+      const muted = action.type === 'mute';
+      state.tabs[at] = { ...state.tabs[at]!, muted };
+    },
     openForAgent: (url, _wait, profile) => {
       const opened = tab('tab-9', {
         url,
@@ -86,6 +94,45 @@ const second = {
 };
 
 describe('answerAgent', () => {
+  it('says which tabs play sound or are muted, and mutes any tab', async () => {
+    const noisy = {
+      id: 3,
+      tabs: fakeTabs({
+        version: 1,
+        tabs: [tab('tab-1', { audible: true }), tab('tab-2', { muted: true })],
+        activeId: 'tab-1',
+      }),
+    };
+    const listed = await answerAgent({ kind: 'list' }, windows(noisy));
+    expect(listed).toMatchObject({
+      tabs: [{ audible: true }, { muted: true }],
+    });
+    expect(listed.kind === 'tabs' && listed.tabs[0]).not.toHaveProperty(
+      'muted',
+    );
+
+    const muted = await answerAgent(
+      { kind: 'mute', id: '3.tab-1', muted: true },
+      windows(noisy),
+    );
+    expect(muted).toMatchObject({
+      kind: 'tab',
+      tab: { id: '3.tab-1', audible: true, muted: true },
+    });
+    const unmuted = await answerAgent(
+      { kind: 'mute', id: '3.tab-2', muted: false },
+      windows(noisy),
+    );
+    expect(unmuted).toMatchObject({ kind: 'tab', tab: { id: '3.tab-2' } });
+    expect(unmuted.kind === 'tab' && unmuted.tab).not.toHaveProperty('muted');
+    expect(
+      await answerAgent(
+        { kind: 'mute', id: '3.tab-7', muted: true },
+        windows(noisy),
+      ),
+    ).toMatchObject({ kind: 'error' });
+  });
+
   it('lists every window’s tabs by ids unique in the app', async () => {
     const answer = await answerAgent({ kind: 'list' }, windows(first, second));
 

@@ -11,6 +11,7 @@ export const ASLEEP: Partial<BrowserTab> = {
   pageId: undefined,
   asleep: true,
   loading: false,
+  audible: false,
   found: undefined,
 };
 

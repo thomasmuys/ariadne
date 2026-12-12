@@ -23,6 +23,8 @@ export interface MenuTabs {
   /** Closes a tab as the user does, keeping it to reopen. */
   closeByUser(id: string): void;
   pin(id: string, pinned: boolean): void;
+  /** Turns a tab's sound off or on. */
+  mute(id: string, muted: boolean): void;
   /** Sends the tabs to the window. */
   sync(): void;
 }
@@ -51,13 +53,15 @@ export class TabMenus {
     );
   }
 
-  /** Shows a tab's right-click menu: pin or unpin it, or close it. */
+  /** Shows a tab's right-click menu: pin, mute or close it. */
   tab(id: string, at?: { x: number; y: number }): void {
     const tab = this.#tabs.tab(id);
     if (!this.#tabs.shown() || !tab) return;
     const template = tabMenu(tab, (action) => {
       if (action === 'close') this.#tabs.closeByUser(id);
-      else this.#tabs.pin(id, action === 'pin');
+      else if (action === 'mute' || action === 'unmute') {
+        this.#tabs.mute(id, action === 'mute');
+      } else this.#tabs.pin(id, action === 'pin');
       this.#tabs.sync();
     });
     this.#tabs.showMenu(template, at);
@@ -81,11 +85,12 @@ export class TabMenus {
 }
 
 /** What a tab's right-click menu does. */
-export type TabMenuAction = 'pin' | 'unpin' | 'close';
+export type TabMenuAction = 'pin' | 'unpin' | 'mute' | 'unmute' | 'close';
 
 /**
- * A tab's right-click menu: Pin tab or Unpin tab, then Close tab. An
- * agent's tab can't be pinned: it would come back at every start.
+ * A tab's right-click menu: Pin tab or Unpin tab, Mute tab or Unmute tab,
+ * then Close tab. An agent's tab can't be pinned: it would come back at
+ * every start.
  */
 export function tabMenu(
   tab: BrowserTab,
@@ -96,7 +101,12 @@ export function tabMenu(
   else if (!tab.byAgent) {
     items.push({ label: 'Pin tab', click: () => run('pin') });
   }
-  if (items.length) items.push({ type: 'separator' });
+  items.push(
+    tab.muted
+      ? { label: 'Unmute tab', click: () => run('unmute') }
+      : { label: 'Mute tab', click: () => run('mute') },
+  );
+  items.push({ type: 'separator' });
   items.push({ label: 'Close tab', click: () => run('close') });
   return items;
 }

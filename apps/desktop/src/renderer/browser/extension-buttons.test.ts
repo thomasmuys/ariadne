@@ -26,6 +26,8 @@ const tab = (change: Partial<BrowserTab> = {}): BrowserTab => ({
   pinned: false,
   pageId: 7,
   asleep: false,
+  audible: false,
+  muted: false,
   ...change,
 });
 

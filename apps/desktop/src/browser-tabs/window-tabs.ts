@@ -26,7 +26,8 @@ import { MAX_TABS, TabList } from './tab-list.ts';
 import { LoadWaiters } from './load-waiters.ts';
 import { PageOpens } from './page-opens.ts';
 import { runShortcut, type ShortcutTabs } from './tab-keys.ts';
-import { TabPage, type TabPageEvents } from './tab-page.ts';
+import { answerBar } from './tab-bars.ts';
+import { clipTab, TabPage, type TabPageEvents } from './tab-page.ts';
 import { TabMenus } from './tab-menus.ts';
 import { TabReturns } from './tab-returns.ts';
 import { sessionOf, TabSession, type SessionStore } from './tab-session.ts';
@@ -35,6 +36,9 @@ import { TabZoom } from './tab-zoom.ts';
 import type { SiteZoom } from './zoom.ts';
 
 type TabStep = 'back' | 'forward' | 'reload' | 'stop';
+type TabMute = 'mute' | 'unmute';
+/** Shows a tab (and focuses its page for `show`), or prints its page. */
+type TabOther = 'select' | 'show' | 'print';
 
 export interface WindowTabsOptions {
   window: BrowserWindow;
@@ -164,6 +168,7 @@ export class WindowTabs {
         this.#openBeside(id, url, background),
       closeByUser: (id) => this.#returns.closeByUser(id),
       pin: (id, pinned) => this.#list.pin(id, pinned),
+      mute: (id, muted) => this.#mute(id, muted),
       sync: () => this.#sync(),
     });
     this.#sleep = new TabSleep({
@@ -229,19 +234,9 @@ export class WindowTabs {
     } else if (action.type === 'tab-menu')
       this.#menus.tab(action.id, action.at);
     else if (action.type === 'permission' || action.type === 'sign-in') {
-      this.#answer(action);
+      answerBar(action, this.#pages.get(action.id), this.#prompts);
     } else this.#onTab(action.type, action.id);
     this.#sync();
-  }
-
-  /** The user's answer on a tab's bar: a permission, or a sign-in. */
-  #answer(action: Extract<BrowserAction, { type: 'permission' | 'sign-in' }>) {
-    if (action.type === 'sign-in') {
-      this.#pages.get(action.id)?.signIn(action.prompt, action.credentials);
-      return;
-    }
-    const { id, prompt, answer, source } = action;
-    this.#prompts.answer(id, prompt, answer, source);
   }
 
   /** Whether the browser shows in the window. */
@@ -250,14 +245,8 @@ export class WindowTabs {
   }
 
   /** Reads the text selected in a tab's page, or its article, for a clip. */
-  async clip(id: string, mode: ClipMode): Promise<PageClip> {
-    const tab = this.#list.get(id);
-    const page = this.#pageOf(id);
-    if (tab?.asleep)
-      throw new Error('This tab is asleep until the user shows it again.');
-    if (!tab || !page) throw new Error('This tab shows no page to clip.');
-    const text = await page.clip(mode);
-    return { url: tab.url, title: tab.title, ...text };
+  clip(id: string, mode: ClipMode): Promise<PageClip> {
+    return clipTab(this.#list.get(id), this.#pageOf(id), mode);
   }
 
   /**
@@ -423,10 +412,19 @@ export class WindowTabs {
     if (focus && id === this.#list.activeId) this.#focusOnShow = id;
   }
 
-  #onTab(type: TabStep | 'print' | 'select', id: string): void {
-    if (type === 'select') this.#list.select(id);
-    else if (type !== 'print') this.#pages.get(id)?.go(type);
+  #onTab(type: TabStep | TabMute | TabOther, id: string): void {
+    if (type === 'select' || type === 'show') {
+      if (this.#list.select(id) && type === 'show') this.#focusShown();
+    } else if (type === 'mute' || type === 'unmute') {
+      this.#mute(id, type === 'mute');
+    } else if (type !== 'print') this.#pages.get(id)?.go(type);
     else this.#pageOf(id)?.run({ type });
+  }
+
+  /** Turns a tab's sound off or on; a page it gets later keeps that. */
+  #mute(id: string, muted: boolean): void {
+    this.#list.update(id, { muted });
+    this.#pages.get(id)?.setMuted(muted);
   }
 
   #close(id: string): void {
@@ -491,6 +489,7 @@ export class WindowTabs {
       contextMenu: (params) => this.#menus.page(id, params),
     };
     const page = new TabPage(view, events, byAgent);
+    if (this.#list.get(id)?.muted) page.setMuted(true);
     this.#pages.set(id, page);
     this.#options.window.contentView.addChildView(view);
     return page;
@@ -532,7 +531,11 @@ export class WindowTabs {
    * browsers do: its page, or the address bar of a new tab.
    */
   #switchTo(key: TabSwitch): void {
-    if (!this.#list.switchTo(key)) return;
+    if (this.#list.switchTo(key)) this.#focusShown();
+  }
+
+  /** Gives the shown tab's page the keyboard, or a new tab's address bar. */
+  #focusShown(): void {
     const id = this.#list.activeId;
     // A sleeping tab wakes as it shows (`#sync`), and its page takes the keys.
     if (id && (this.#pageOf(id) || this.#list.get(id)?.asleep))

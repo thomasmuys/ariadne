@@ -52,8 +52,11 @@ const runHit = (hit: RunSearchHit): PaletteHit => ({
   tag: RUN_TAG,
 });
 
-/** The kinds the host searches by words; files are searched apart. */
-type HostKind = Exclude<SearchKind, 'file'>;
+/**
+ * The kinds the host searches by words; files are searched apart, and open
+ * tabs are the window's own.
+ */
+type HostKind = Exclude<SearchKind, 'file' | 'tab'>;
 
 /** How many of each kind one search asks the host for; 0 for none. */
 type SourceLimits = Record<HostKind, number>;
@@ -85,7 +88,7 @@ function sourceLimits(filters: SearchFilters): SourceLimits {
     run: 0,
     mail: 0,
     web: 0,
-    ...(kind === 'file' || mix[kind] === 0
+    ...(kind === 'file' || kind === 'tab' || mix[kind] === 0
       ? {}
       : { [kind]: MAX_NARROWED_HITS }),
   };

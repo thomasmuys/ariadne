@@ -21,6 +21,7 @@ const KIND_LABELS: Record<SearchKind, string> = {
   chat: 'Chats',
   run: 'Runs',
   file: 'Files',
+  tab: 'Tabs',
   web: 'Web',
 };
 
@@ -178,6 +179,7 @@ export function filterSuggestions(
 const NO_PROJECT: Partial<Record<SearchKind, string>> = {
   mail: 'Mail has no project.',
   chat: 'Chats have no project.',
+  tab: 'Tabs have no project.',
   web: 'Sites have no project.',
 };
 

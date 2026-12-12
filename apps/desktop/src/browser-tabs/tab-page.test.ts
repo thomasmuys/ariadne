@@ -104,11 +104,11 @@ describe('TabPage', () => {
     ]);
   });
 
-  it('shows a page whose process stopped as an error', () => {
+  it('shows a page whose process stopped as an error, and silent', () => {
     const { contents, said } = setUp();
     contents.emit('render-process-gone', {}, { reason: 'crashed' });
     expect(said).toEqual([
-      { loading: false, error: 'The page stopped (crashed)' },
+      { loading: false, audible: false, error: 'The page stopped (crashed)' },
       'settled',
     ]);
   });

@@ -28,6 +28,8 @@ const tab = (url: string, profile = 'personal'): BrowserTab => ({
   pinned: false,
   pageId: undefined,
   asleep: false,
+  audible: false,
+  muted: false,
 });
 
 const page = (url: string) => ({

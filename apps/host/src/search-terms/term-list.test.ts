@@ -73,7 +73,12 @@ describe('TermList', () => {
     list.current();
     database.close();
     await settle();
-    expect(error).not.toHaveBeenCalled();
+    // Only its own: tests share a worker, so another file's late timer may
+    // log through the same console meanwhile.
+    const own = error.mock.calls.filter(([text]) =>
+      String(text).startsWith('[search]'),
+    );
+    expect(own).toEqual([]);
     error.mockRestore();
   });
 

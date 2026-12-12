@@ -47,6 +47,8 @@ const KIND_WORDS: Record<string, SearchKind> = {
   runs: 'run',
   file: 'file',
   files: 'file',
+  tab: 'tab',
+  tabs: 'tab',
   web: 'web',
   site: 'web',
   sites: 'web',

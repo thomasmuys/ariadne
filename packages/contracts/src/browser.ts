@@ -36,6 +36,10 @@ export const AgentTab = z.object({
   byAgent: z.boolean(),
   /** Why the page did not load. */
   error: z.string().max(MAX_AGENT_ERROR).optional(),
+  /** Its page plays sound now, muted or not. */
+  audible: z.boolean().optional(),
+  /** Its sound is off; the user or an agent can turn it on again. */
+  muted: z.boolean().optional(),
 });
 export type AgentTab = z.infer<typeof AgentTab>;
 
@@ -57,6 +61,8 @@ export const BrowserRequest = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('read'), id: AgentTabId, part: TabPart }),
   z.object({ kind: z.literal('close'), id: AgentTabId }),
+  /** Turns a tab's sound off (`muted`) or on; any tab, the user's too. */
+  z.object({ kind: z.literal('mute'), id: AgentTabId, muted: z.boolean() }),
 ]);
 export type BrowserRequest = z.infer<typeof BrowserRequest>;
 
@@ -67,7 +73,10 @@ export const BrowserAnswer = z.discriminatedUnion('kind', [
     kind: z.literal('tabs'),
     tabs: z.array(AgentTab).max(MAX_AGENT_TABS),
   }),
-  /** For `open`: the new tab once its page loaded, failed or took too long. */
+  /**
+   * For `open`: the new tab once its page loaded, failed or took too long.
+   * For `mute`: the tab as it is now.
+   */
   z.object({ kind: z.literal('tab'), tab: AgentTab }),
   /** For `read`: the page's text as untrusted Markdown. */
   z.object({

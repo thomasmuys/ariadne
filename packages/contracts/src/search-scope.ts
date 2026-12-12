@@ -3,7 +3,8 @@ import { z } from 'zod';
 /**
  * What a search can be narrowed to in the search palette (Ctrl+K):
  * pages, tasks, mail, chat conversations, agent runs, lines in linked
- * files, and sites from the browser's bookmarks and history.
+ * files, tabs open in the browser, and sites from the browser's bookmarks
+ * and history.
  */
 export const SEARCH_KINDS = [
   'page',
@@ -12,6 +13,7 @@ export const SEARCH_KINDS = [
   'chat',
   'run',
   'file',
+  'tab',
   'web',
 ] as const;
 export const SearchKind = z.enum(SEARCH_KINDS);
