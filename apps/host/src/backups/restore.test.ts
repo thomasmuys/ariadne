@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   applyStagedRestore,
   pruneSetAside,
+  setAsideFilesFolder,
   setAsideFolder,
   setAsideUsage,
   stagedRestorePath,
@@ -128,5 +129,26 @@ describe('copies from before a restore', () => {
       count: 2,
       bytes: 26,
     });
+  });
+
+  it('keeps the shared files of the last three restores and counts their size', async () => {
+    for (const minute of [1, 2, 3, 4]) {
+      const files = setAsideFilesFolder(
+        databasePath,
+        new Date(Date.UTC(2026, 11, 10, 7, minute)),
+      );
+      mkdirSync(join(files, 'Game', 'art'), { recursive: true });
+      writeFileSync(join(files, 'Game', 'art', 'a.png'), '12345');
+    }
+    expect(await setAsideUsage(databasePath)).toEqual({
+      count: 0,
+      bytes: 20,
+    });
+    pruneSetAside(databasePath);
+    expect(readdirSync(folder).sort()).toEqual([
+      'files-2026-12-10T07-02-00',
+      'files-2026-12-10T07-03-00',
+      'files-2026-12-10T07-04-00',
+    ]);
   });
 });

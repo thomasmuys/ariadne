@@ -23,6 +23,7 @@
       "entry": [
         "src/folder-index/worker/entry.ts",
         "src/conversations/pdf-text/worker.ts",
+        "src/backups/compact-worker.ts",
         "src/usage/outside/worker.ts",
         "src/benchmark/seed-main.ts"
       ]

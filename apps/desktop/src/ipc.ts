@@ -298,6 +298,7 @@ export const RENDERER_METHODS = [
   // passphrase in the OS keychain (see backup-passphrase.ts).
   'backups.status',
   'backups.setFolder',
+  'backups.setSharedFiles',
   'backups.run',
   'artifacts.list',
   'artifacts.setNetwork',

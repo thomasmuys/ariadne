@@ -13,12 +13,15 @@ export function backupFeature({
   tracker,
   clients,
   restart,
+  workspace,
 }: HostContext): HostFeature<Extract<RpcMethodName, `backups.${string}`>> & {
   backups: Backups;
 } {
   const backups = new Backups({
     db,
     busy: () => tracker.active,
+    placeSharedFolder: (path, name, taken) =>
+      workspace.sharedFolders.restorePlace(path, name, taken),
     onChange: () =>
       clients.broadcast({
         type: 'event',
@@ -35,6 +38,7 @@ export function backupFeature({
     handlers: {
       'backups.status': () => backups.status(),
       'backups.setFolder': ({ folder }) => backups.setFolder(folder),
+      'backups.setSharedFiles': ({ on }) => backups.setSharedFiles(on),
       'backups.run': () => backups.run(),
       'backups.setPassphrase': ({ passphrase }) =>
         backups.setPassphrase(passphrase),

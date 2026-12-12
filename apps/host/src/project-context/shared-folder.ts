@@ -6,7 +6,7 @@ import {
 import { eq, isNotNull } from 'drizzle-orm';
 import { mkdir, opendir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import type { WorkspaceDb } from '../db/index.ts';
 import { projectContext } from '../db/project-context-schema.ts';
 import {
@@ -163,7 +163,8 @@ export class SharedFolders {
   async make(projectId: string): Promise<SharedFolderState> {
     const project = this.#projects.get(projectId);
     const current = this.pathOf(projectId);
-    const path = current ?? (await this.#freePath(projectId, project.name));
+    const path =
+      current ?? (await this.#freePath(project.name, this.#takenBy(projectId)));
     // Made again only where it was: a folder on a drive that is not
     // connected would be made on the system disk under its mount point.
     if (
@@ -207,6 +208,42 @@ export class SharedFolders {
       throw new ProjectError(`The folder ${folder} is not there`);
     this.#store(projectId, folder);
     return this.state(projectId);
+  }
+
+  /**
+   * Where a restore puts back a shared folder a backup holds, kept at
+   * `path` for project `name`: there again when it is a folder this
+   * workspace already shares, or one in `Documents/Ariadne`, and it or its
+   * parent is there (the same computer); or else a new folder in
+   * `Documents/Ariadne` (another computer, a drive not connected). A backup
+   * sits in a folder others can write to, so a path it names that this
+   * workspace never shared is never written to. `taken` are the folders the
+   * same restore already placed.
+   */
+  async restorePlace(
+    path: string,
+    name: string,
+    taken: readonly string[],
+  ): Promise<string> {
+    const overlaps = taken.some(
+      (other) => isInside(path, other) || isInside(other, path),
+    );
+    const known =
+      isAbsolute(path) &&
+      (isInside(path, this.#parent()) ||
+        this.#db
+          .select({ id: projectContext.projectId })
+          .from(projectContext)
+          .where(eq(projectContext.sharedFolder, path))
+          .get() !== undefined);
+    if (
+      !overlaps &&
+      known &&
+      this.#sharable(path) &&
+      ((await folderExists(path)) || (await folderExists(dirname(path))))
+    )
+      return path;
+    return this.#freePath(name, taken);
   }
 
   /** Looks again whether the project's shared folder is there, for `forRun`. */
@@ -267,14 +304,9 @@ export class SharedFolders {
       .run();
   }
 
-  /**
-   * `Documents/Ariadne/<name>`, or `<name> 2` and on when that is a file or
-   * another project's shared folder.
-   */
-  async #freePath(projectId: string, name: string): Promise<string> {
-    const parent = this.#parent();
-    const base = folderNameFor(name);
-    const taken = this.#db
+  /** Every other project's shared folder. */
+  #takenBy(projectId: string): string[] {
+    return this.#db
       .select({
         projectId: projectContext.projectId,
         path: projectContext.sharedFolder,
@@ -285,6 +317,15 @@ export class SharedFolders {
       .flatMap((row) =>
         row.projectId !== projectId && row.path !== null ? [row.path] : [],
       );
+  }
+
+  /**
+   * `Documents/Ariadne/<name>`, or `<name> 2` and on when that is a file or
+   * holds, or is inside, one of the `taken` folders.
+   */
+  async #freePath(name: string, taken: readonly string[]): Promise<string> {
+    const parent = this.#parent();
+    const base = folderNameFor(name);
     for (let n = 1; n <= MAX_TRIES; n++) {
       const path = join(parent, n === 1 ? base : `${base} ${n}`);
       if (taken.some((other) => isInside(path, other) || isInside(other, path)))

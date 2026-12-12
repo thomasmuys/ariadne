@@ -8,6 +8,7 @@ import {
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import { createBackupEncryption } from './backup-encryption.ts';
+import { createBackupSharedFiles } from './backup-shared-files.ts';
 import { button, el } from './dom.ts';
 import { errorText } from './error-text.ts';
 import { followHost, type FollowHostApi } from './follow-host.ts';
@@ -245,7 +246,7 @@ function statusLineAfter(element: HTMLElement): HTMLParagraphElement {
 /** What backups do, before a folder is chosen. */
 function introLine(): HTMLParagraphElement {
   return el('p', {
-    textContent: `Copy the workspace to a folder once a day, such as one on a NAS. The last ${KEPT_BACKUPS} days are kept. Calendar links stay on this computer, since each one reads a calendar.`,
+    textContent: `Copy the workspace and each project’s shared files to a folder once a day, such as one on a NAS. The last ${KEPT_BACKUPS} days are kept. Calendar links stay on this computer, since each one reads a calendar.`,
   });
 }
 
@@ -402,7 +403,7 @@ export function createRestoreDialog(
     passphrase.value = '';
     passphraseRow.hidden = !next.encrypted || encryption === 'on';
     title.textContent = `Restore the backup from ${versionTime(next.at)}?`;
-    text.textContent = `Ariadne replaces the whole workspace with this backup and restarts. The current data is kept in ${setAside ?? 'the data folder'}. Ariadne keeps the copies from the last ${KEPT_SET_ASIDE} restores and deletes older ones.`;
+    text.textContent = `Ariadne replaces the whole workspace with this backup and restarts. Any shared files it holds go back into each project’s shared folder (or a new one in Documents/Ariadne when that folder’s place is not on this computer); files there now that it replaces are moved to a files folder in ${setAside ?? 'the data folder'}. The current data is kept in ${setAside ?? 'the data folder'}. Ariadne keeps the copies from the last ${KEPT_SET_ASIDE} restores and deletes older ones.`;
     error.hidden = true;
     setRestoring(false);
     element.hidden = false;
@@ -457,13 +458,26 @@ export const backupsSection: SettingsSection = {
   id: 'backups',
   label: 'Backups',
   group: 'Data',
-  keywords: ['restore', 'backup', 'folder', 'encrypt', 'passphrase'],
+  keywords: [
+    'restore',
+    'backup',
+    'folder',
+    'encrypt',
+    'passphrase',
+    'shared files',
+  ],
   settings: [
     {
       label: 'Backup folder',
       help: 'Where the workspace is copied once a day.',
       keywords: ['nas', 'daily', 'choose folder'],
       anchor: 'backups',
+    },
+    {
+      label: 'Back up shared files',
+      help: 'Put each project’s shared folder in the daily backup.',
+      keywords: ['shared folder', 'project files', 'documents'],
+      anchor: 'backup-shared-files',
     },
     {
       label: 'Encrypt backups',
@@ -475,7 +489,8 @@ export const backupsSection: SettingsSection = {
   mount(root, { api, attention, title }) {
     const holder = el('div', { id: 'backups' });
     const encryption = createBackupEncryption(api);
-    root.append(holder, encryption.element);
+    const shared = createBackupSharedFiles(api);
+    root.append(holder, shared.element, encryption.element);
     // The button that opened the dialog may have been redrawn meanwhile.
     const dialog = createRestoreDialog(api, () => title.focus());
     createBackupPanel({
@@ -483,11 +498,15 @@ export const backupsSection: SettingsSection = {
       api,
       dialog,
       onAttention: attention,
-      onStatus: encryption.update,
+      onStatus: (status) => {
+        shared.update(status);
+        encryption.update(status);
+      },
     });
     return {
       hide: () => {
         dialog.close();
+        shared.close();
         encryption.close();
       },
     };

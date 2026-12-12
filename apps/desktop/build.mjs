@@ -245,6 +245,18 @@ if (packaging) {
       external: ['better-sqlite3'],
       banner: requireBanner,
     }),
+    // The thread that compacts a backup a restore swaps in, started from
+    // next to main.mjs.
+    build({
+      entryPoints: [join(hostRoot, 'src/backups/compact-worker.ts')],
+      outfile: `${out}/host/backup-compact-worker.mjs`,
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      target: 'node24',
+      external: ['better-sqlite3'],
+      banner: requireBanner,
+    }),
     // The thread that reads attached PDFs, started from next to main.mjs.
     build({
       entryPoints: [join(hostRoot, 'src/conversations/pdf-text/worker.ts')],

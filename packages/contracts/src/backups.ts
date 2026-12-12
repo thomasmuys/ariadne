@@ -60,6 +60,43 @@ export const Backup = z.object({
 });
 export type Backup = z.infer<typeof Backup>;
 
+/** The most files one backup takes from all shared folders together. */
+export const MAX_BACKED_UP_SHARED_FILES = 100_000;
+
+/**
+ * What the last backup took of the projects' shared folders (#1078): the
+ * folders and files in it, and what it had to leave out.
+ */
+export const SharedFilesSummary = z.object({
+  /** When that backup was written. */
+  at: z.iso.datetime(),
+  /** Shared folders in it (two projects sharing one folder count once). */
+  folders: z.number().int().nonnegative(),
+  files: z.number().int().nonnegative(),
+  bytes: z.number().int().nonnegative(),
+  /** Projects whose shared folder was not there, by name. */
+  missing: z.array(z.string()),
+  /** Files it could not read (in use, no permission) or past the most it takes. */
+  unread: z.number().int().nonnegative(),
+});
+export type SharedFilesSummary = z.infer<typeof SharedFilesSummary>;
+
+/** What the last restore put back in the projects' shared folders. */
+export const SharedFilesRestored = z.object({
+  /** When the restore was made. */
+  at: z.iso.datetime(),
+  /** Files written back. */
+  files: z.number().int().nonnegative(),
+  /** Files it could not write. */
+  failed: z.number().int().nonnegative(),
+  /**
+   * Files the restore replaced, which had changed since the backup, were
+   * moved here; null when none had.
+   */
+  keptIn: z.string().nullable(),
+});
+export type SharedFilesRestored = z.infer<typeof SharedFilesRestored>;
+
 /** Where backups go, what is there and how the last attempt went. */
 export const BackupStatus = z.object({
   /** The folder the user chose; null until they choose one. */
@@ -82,6 +119,15 @@ export const BackupStatus = z.object({
     .default({ count: 0, bytes: 0 }),
   /** Whether new backups are encrypted with a passphrase. */
   encryption: BackupEncryption.default('off'),
+  /** Whether backups take each project's shared folder, and what they took. */
+  sharedFiles: z
+    .object({
+      on: z.boolean(),
+      last: SharedFilesSummary.nullable(),
+      restored: SharedFilesRestored.nullable(),
+    })
+    // An older host still running leaves it out.
+    .default({ on: true, last: null, restored: null }),
 });
 export type BackupStatus = z.infer<typeof BackupStatus>;
 
@@ -94,6 +140,14 @@ export const BackupMethods = {
    */
   'backups.setFolder': {
     params: z.object({ folder: z.string().min(1).max(4096) }),
+    result: BackupStatus,
+  },
+  /**
+   * Whether daily backups also take each project's shared folder; on until
+   * the user turns it off.
+   */
+  'backups.setSharedFiles': {
+    params: z.object({ on: z.boolean() }),
     result: BackupStatus,
   },
   /** Backs up now, replacing today's backup. Resolves once it is written. */
@@ -109,7 +163,9 @@ export const BackupMethods = {
     result: BackupStatus,
   },
   /**
-   * Replaces the workspace with a backup from the folder. The current data is
+   * Replaces the workspace with a backup from the folder, and puts the shared
+   * files it holds back in each project's shared folder (a file changed since
+   * is moved next to the current data first). The current data is
    * moved to `setAside` and the host restarts; clients reconnect and reload.
    * An encrypted backup opens with `passphrase`, or else with the one the
    * host has.

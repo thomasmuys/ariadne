@@ -2,10 +2,11 @@
 
 ## Backups
 
-Daily copies of your workspace in a folder you choose, and restoring one of them. Calendar links stay out of backups.
+Daily copies of your workspace and your projects' shared files in a folder you choose, and restoring one of them. Calendar links stay out of backups.
 
 - **Choose folder…** picks the folder and makes the first backup. The line under it says when the last backup was made.
 - **Back up now** makes one straight away.
+- **Back up shared files** is on at first: each backup holds every project's shared folder too, and a line says what the last one holds (how many folders and files, how large, and any folder that was not found). Switch it off to back up the workspace alone. After a restore, a line says how many shared files came back.
 - **Encrypt backups…** encrypts new backups with a passphrase you choose. Once on, **Change passphrase…** sets a new one and **Stop encrypting** (press twice) turns it off. Without the passphrase no encrypted backup can be restored: see [Encrypt backups with a passphrase](/use/backups#encrypt-backups-with-a-passphrase).
 - **Backup to restore** lists the backups kept (the newest seven). Pick one and choose **Restore…** to put your workspace back as it was then.
 - After a restore, a line says how many copies from before a restore are kept (the last three) and how much space they take. **Show copies** opens their folder.

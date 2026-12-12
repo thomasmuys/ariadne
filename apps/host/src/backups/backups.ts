@@ -8,15 +8,15 @@ import {
   localDay,
 } from '@ariadne/contracts';
 import { eq } from 'drizzle-orm';
-import { copyFile, mkdtemp, readdir, rename, rm, stat } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { copyFile, readdir, rename, rm, stat } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { WorkspaceDb } from '../db/index.ts';
 import { workspaceMeta } from '../db/schema.ts';
 import { RpcError } from '../rpc.ts';
 import {
   checkBackup,
   ENCRYPT_KEY,
+  setAsideFilesFolder,
   setAsideFolder,
   setAsideUsage,
   stagedRestorePath,
@@ -28,7 +28,18 @@ import {
   type ScryptCost,
   WrongPassphrase,
 } from './encryption.ts';
+import { checkFolder, folderProblem, readProblem } from './backup-folder.ts';
+import { finishStaging, scratchFolder } from './compact.ts';
 import { removeSecrets } from './secrets.ts';
+import {
+  addSharedFiles,
+  BackupStopped,
+  SHARED_FILES_KEY,
+  SHARED_RESTORED_KEY,
+  SHARED_SUMMARY_KEY,
+  sharedFilesStatus,
+} from './shared-files.ts';
+import type { RestoreOptions } from './shared-files-restore.ts';
 
 const FOLDER_KEY = 'backups.folder';
 
@@ -44,6 +55,11 @@ export interface BackupsOptions {
   now?: () => Date;
   /** scrypt's cost for new encrypted backups; tests make it cheap. */
   cost?: ScryptCost;
+  /**
+   * Where a restore puts back a shared folder (`SharedFolders.restorePlace`);
+   * without it a restore leaves shared files out.
+   */
+  placeSharedFolder?: RestoreOptions['place'] | undefined;
 }
 
 /**
@@ -70,6 +86,7 @@ export class Backups {
   /** The passphrase for new backups, in memory only (see `ENCRYPT_KEY`). */
   #passphrase: string | undefined;
   readonly #cost: ScryptCost | undefined;
+  readonly #place: RestoreOptions['place'] | undefined;
 
   constructor(options: BackupsOptions) {
     this.#db = options.db;
@@ -77,6 +94,7 @@ export class Backups {
     this.#onChange = options.onChange;
     this.#now = options.now ?? (() => new Date());
     this.#cost = options.cost;
+    this.#place = options.placeSharedFolder;
   }
 
   /** The workspace file, or undefined for one in memory. */
@@ -133,6 +151,7 @@ export class Backups {
     const base = {
       folder,
       encryption: this.encryption(),
+      sharedFiles: sharedFilesStatus((key) => this.#meta(key)),
       running: this.#running !== undefined,
       setAsideFolder: databasePath ? setAsideFolder(databasePath) : null,
       setAside,
@@ -158,6 +177,14 @@ export class Backups {
     this.#onChange();
     // The first backup starts at once, so the choice shows it works.
     void this.backUpIfDue();
+    return this.status();
+  }
+
+  /** Whether backups take each project's shared folder from the next one on. */
+  setSharedFiles(on: boolean): Promise<BackupStatus> {
+    this.#refuseIfClosed();
+    this.#setMeta(SHARED_FILES_KEY, on ? null : 'off');
+    this.#onChange();
     return this.status();
   }
 
@@ -296,6 +323,7 @@ export class Backups {
         join(folder, name),
         stagedRestorePath(databasePath),
         passphrase,
+        setAsideFilesFolder(databasePath, this.#now()),
       );
     } finally {
       this.#restoring -= 1;
@@ -305,17 +333,31 @@ export class Backups {
 
   /**
    * Checks the backup at `from` and copies it to `staged`, decrypting it
-   * with `passphrase` or the host's own when it is encrypted.
+   * with `passphrase` or the host's own when it is encrypted, and puts the
+   * shared files it holds back (files they replace go to `keepIn`).
    */
   async #stage(
     from: string,
     staged: string,
     passphrase: string | undefined,
+    keepIn: string,
   ): Promise<void> {
     const partial = `${staged}.partial`;
     try {
       await this.#readBackup(from, partial, passphrase);
       checkBackup(partial, this.#migrationCount());
+      await finishStaging(partial, {
+        place: this.#place,
+        keepIn,
+        now: this.#now(),
+        // In the live workspace, which the next start carries over, so it
+        // holds even should the rest fail.
+        note: (restored) =>
+          this.#setMeta(
+            SHARED_RESTORED_KEY,
+            restored ? JSON.stringify(restored) : null,
+          ),
+      });
       await rename(partial, staged);
     } catch (error) {
       await rm(partial, { force: true });
@@ -422,17 +464,22 @@ export class Backups {
     const partial = join(folder, `.${name}.partial`);
     let scratch: string | undefined;
     try {
-      scratch = await mkdtemp(join(tmpdir(), 'ariadne-backup-'));
+      scratch = await scratchFolder(this.#databasePath);
       const snapshot = join(scratch, name);
-      await this.#db.$client.backup(snapshot).catch((error: unknown) => {
-        throw new SnapshotError(error);
-      });
+      await this.#db.$client.backup(snapshot).catch(asSnapshotError);
       const clean = join(scratch, `clean-${name}`);
       try {
         removeSecrets(snapshot, clean);
       } catch (error) {
         throw new SnapshotError(error);
       }
+      const shared =
+        this.#meta(SHARED_FILES_KEY) === 'off'
+          ? null
+          : await addSharedFiles(clean, {
+              now: this.#now(),
+              stopped: () => this.#closed,
+            }).catch(asSnapshotError);
       if (passphrase === undefined) await copyFile(clean, partial);
       else await encryptFile(clean, partial, passphrase, this.#cost);
       await rename(partial, join(folder, name));
@@ -442,6 +489,10 @@ export class Backups {
         force: true,
       }).catch(() => undefined);
       await prune(folder);
+      this.#setMeta(
+        SHARED_SUMMARY_KEY,
+        shared === null ? null : JSON.stringify(shared),
+      );
       this.#problem = null;
     } catch (error) {
       console.warn('[backups] backup failed', error);
@@ -511,39 +562,14 @@ async function prune(folder: string): Promise<void> {
   }
 }
 
+/** Rethrows a failure while making the backup copy as a `SnapshotError`. */
+function asSnapshotError(error: unknown): never {
+  throw error instanceof BackupStopped ? error : new SnapshotError(error);
+}
+
 /** Taking the snapshot failed: a problem on this computer, not the folder. */
 class SnapshotError extends Error {
   constructor(cause: unknown) {
     super(cause instanceof Error ? cause.message : String(cause), { cause });
-  }
-}
-
-async function checkFolder(folder: string): Promise<void> {
-  if (!isAbsolute(folder)) {
-    throw new RpcError('bad_request', 'Choose a full folder path.');
-  }
-  const info = await stat(folder).catch(() => undefined);
-  if (!info?.isDirectory()) {
-    throw new RpcError('bad_request', 'That folder does not exist.');
-  }
-}
-
-function readProblem(error: unknown): string {
-  return `Could not read the backup folder: ${folderProblem(error)}`;
-}
-
-/** What went wrong with a folder or file, in words a user can act on. */
-function folderProblem(error: unknown): string {
-  const code = (error as NodeJS.ErrnoException | undefined)?.code;
-  switch (code) {
-    case 'ENOENT':
-      return 'the backup folder is missing or offline.';
-    case 'EACCES':
-    case 'EPERM':
-      return 'Ariadne may not write to the backup folder.';
-    case 'ENOSPC':
-      return 'the backup folder is full.';
-    default:
-      return error instanceof Error ? error.message : String(error);
   }
 }
