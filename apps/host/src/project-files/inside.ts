@@ -82,11 +82,17 @@ export async function locateInside(
 export async function locateFile(
   path: string,
   folders: readonly string[],
+  /** Folders are found too, as programs (see below). */
+  options: { folders?: boolean } = {},
 ): Promise<Located & { executable: boolean }> {
   const found = await locateInside(path, folders);
   const info = await timed(stat(found.real), found.path).catch(
     notThere(found.path),
   );
+  // A folder is only ever shown in its parent, never opened: a macOS app
+  // is a folder, and opening it runs it. So it counts as a program.
+  if (info.isDirectory() && options.folders)
+    return { ...found, executable: true };
   if (!info.isFile()) throw new FolderError(`${found.path} is not a file.`);
   const executable = process.platform !== 'win32' && (info.mode & 0o111) !== 0;
   return { ...found, executable };

@@ -21,7 +21,7 @@ type ProjectFileMethod = Extract<RpcMethodName, `projectFiles.${string}`>;
 /** Browsing projects' linked folders: the `projectFiles.*` methods. */
 export function projectFileFeature({
   db,
-  workspace: { projects, pages },
+  workspace: { projects, pages, sharedFolders },
   dataFolder,
   folderReadDelayMs,
 }: HostContext): HostFeature<ProjectFileMethod> & {
@@ -31,18 +31,25 @@ export function projectFileFeature({
     folder: dataFolder && join(dataFolder, 'folder-index'),
     delayMs: folderReadDelayMs,
   });
+  /** Linked folders searched inside, then shared folders (#1182). */
+  const searched = () => [
+    ...searchedFolders(db),
+    ...sharedFolders.searched().map((shared) => shared.path),
+  ];
   // Folders switched off are not tracked, so their index files go.
   const retrack = () => {
-    index.track(searchedFolders(db), searchRules(db));
+    index.track(searched(), searchRules(db));
   };
   retrack();
   const stopTracking = projects.onChange(retrack);
+  const stopTrackingShared = sharedFolders.onChange(retrack);
   const files = new ProjectFiles({
     projects,
     pages,
     index,
-    searched: () => new Set(searchedFolders(db)),
+    searched: () => new Set(searched()),
     rules: () => searchRules(db),
+    shared: sharedFolders,
   });
 
   /** Settings › Data › Folder search, as it is now. */
@@ -125,6 +132,7 @@ export function projectFileFeature({
     },
     close: async () => {
       stopTracking();
+      stopTrackingShared();
       await index.close();
     },
   };

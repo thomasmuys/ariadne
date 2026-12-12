@@ -2,7 +2,10 @@
 import type { AgentRun, Page, Project, Task } from '@ariadne/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { fakeMemory } from './project-memory/fake-memory.ts';
-import { fakeShared } from './project-shared-files/fake-shared.ts';
+import {
+  fakeShared,
+  fakeSharedList,
+} from './project-shared-files/fake-shared.ts';
 import { fakeInstructions } from './project-instructions/fake-instructions.ts';
 import {
   createProjectHome,
@@ -136,6 +139,7 @@ function setup(runs?: ProjectHomeRuns, improve?: ProjectHomeImprove) {
     instructions: fakeInstructions(),
     memory: fakeMemory(),
     shared: fakeShared(),
+    sharedList: fakeSharedList(),
     ...(runs ? { runs } : {}),
     ...(improve ? { improve } : {}),
     onError: (error) => errors.push(error),
@@ -403,6 +407,7 @@ describe('project home activity', () => {
       instructions: fakeInstructions(),
       memory: fakeMemory(),
       shared: fakeShared(),
+      sharedList: fakeSharedList(),
       activity: api as unknown as NonNullable<ProjectHomeOptions['activity']>,
       onError: vi.fn(),
     });

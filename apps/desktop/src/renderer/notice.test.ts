@@ -50,4 +50,23 @@ describe('notice', () => {
     expect(element.textContent).toBe('Saved.');
     expect(element.querySelector('button')).toBeNull();
   });
+
+  it('lets an action expire once, when its time runs out or another notice comes, but not after it ran', () => {
+    vi.useFakeTimers();
+    const { element, showNotice } = setup();
+    const expired: string[] = [];
+    const action = (name: string) => ({
+      label: 'Undo',
+      run: () => {},
+      expire: () => expired.push(name),
+    });
+    showNotice('Deleted a.', action('a'));
+    vi.advanceTimersByTime(ACTION_NOTICE_MS);
+    showNotice('Deleted b.', action('b'));
+    showNotice('Saved.');
+    showNotice('Deleted c.', action('c'));
+    element.querySelector('button')!.click();
+    vi.advanceTimersByTime(ACTION_NOTICE_MS);
+    expect(expired).toEqual(['a', 'b']);
+  });
 });

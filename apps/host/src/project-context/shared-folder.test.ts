@@ -54,6 +54,8 @@ describe('a project’s shared folder', () => {
       path,
       files: 0,
       more: false,
+      newFiles: 0,
+      searchInside: true,
     });
     mkdirSync(join(path, 'shots'));
     writeFileSync(join(path, 'notes.md'), 'x');
@@ -81,6 +83,7 @@ describe('a project’s shared folder', () => {
       projectId: game,
       state: 'missing',
       path: made.path,
+      searchInside: true,
     });
     expect(store.forRun(game)).toEqual({ path: made.path, present: false });
     expect(await store.make(game)).toMatchObject({

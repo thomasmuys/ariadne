@@ -375,16 +375,23 @@ describe('the Workspace strip', () => {
       path: '/docs/Ariadne/Game',
       files: 24,
       more: false,
+      newFiles: 0,
+      searchInside: true,
     });
     expect(status()).toBe('24 files');
     expect(t.tile('shared').getAttribute('aria-label')).toBe(
-      'Shared files: 24 files. Open folder',
+      'Shared files: 24 files. Show files',
     );
     expect(t.texts('[data-focus-key="tile:shared"] .workspace-line')).toEqual([
       'Game',
     ]);
 
-    t.shared.tell({ projectId: ID, state: 'missing', path: '/gone/Game' });
+    t.shared.tell({
+      projectId: ID,
+      state: 'missing',
+      path: '/gone/Game',
+      searchInside: true,
+    });
     expect(status()).toBe('Folder not found: runs start without it');
     expect(t.texts('.workspace-ready-text')).toEqual([
       'The shared folder /gone/Game wasn’t found.',
@@ -412,6 +419,8 @@ describe('the Workspace strip', () => {
       path: '/gone/Game',
       files: 0,
       more: false,
+      newFiles: 0,
+      searchInside: true,
     });
     expect((document.activeElement as HTMLElement).dataset['focusKey']).toBe(
       'tile:shared',
@@ -428,6 +437,8 @@ describe('the Workspace strip', () => {
       path: '/docs/Ariadne/Game',
       files: 0,
       more: false,
+      newFiles: 0,
+      searchInside: true,
     });
     expect(t.texts('.workspace-ready h3')).toEqual([]);
   });

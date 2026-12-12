@@ -19,7 +19,8 @@ export const MAX_COUNTED_SHARED_FILES = 10_000;
  * - `none`: the project has none yet.
  * - `ready`: it is there. `files` counts the files in it and its folders,
  *   up to `MAX_COUNTED_SHARED_FILES` (`more` past it); null when counting
- *   took too long (a slow network drive).
+ *   took too long (a slow network drive). `newFiles` counts those added
+ *   since the user last opened the list.
  * - `missing`: it is not where it was (moved, deleted, or on a drive that
  *   is not connected). Runs start without it.
  */
@@ -31,11 +32,15 @@ export const SharedFolderState = z.discriminatedUnion('state', [
     path: FolderPath,
     files: z.number().int().nonnegative().nullable(),
     more: z.boolean(),
+    newFiles: z.number().int().nonnegative(),
+    /** Search reads the text inside its files. */
+    searchInside: z.boolean(),
   }),
   z.object({
     projectId: ProjectId,
     state: z.literal('missing'),
     path: FolderPath,
+    searchInside: z.boolean(),
   }),
 ]);
 export type SharedFolderState = z.infer<typeof SharedFolderState>;

@@ -59,6 +59,15 @@ export const projectContext = sqliteTable('project_context', {
    * the folder itself may have gone since.
    */
   sharedFolder: text('shared_folder'),
+  /**
+   * When the user last opened the shared files list (#1182): files added
+   * after it count as new. Null until the first time.
+   */
+  sharedSeenAt: text('shared_seen_at'),
+  /** **Search inside shared files**: the folder's text is read for search. */
+  sharedSearch: integer('shared_search', { mode: 'boolean' })
+    .notNull()
+    .default(true),
 });
 
 /**

@@ -29,6 +29,7 @@ import { projectActivityFeature } from './project-activity/rpc.ts';
 import { projectContextFeature } from './project-context/rpc.ts';
 import { projectMemoryFeature } from './project-context/memory-rpc.ts';
 import { projectSharedFolderFeature } from './project-context/shared-folder-rpc.ts';
+import { sharedFileFeature } from './shared-files/rpc.ts';
 import { agentNoteFeature } from './project-context/agent-notes-rpc.ts';
 import { projectFeature } from './project-rpc.ts';
 import { promptFeature } from './runs/prompt-rpc.ts';
@@ -68,6 +69,7 @@ export function startFeatures(context: HostContext) {
     projectContextFeature(context),
     projectMemoryFeature(context),
     projectSharedFolderFeature(context),
+    sharedFileFeature(context),
     sampleFeature(context),
     projectFiles,
     captureFeature(context),

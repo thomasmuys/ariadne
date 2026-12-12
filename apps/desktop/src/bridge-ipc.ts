@@ -14,6 +14,11 @@ export interface RendererIpc {
     channel: string,
     listener: (event: unknown, ...args: unknown[]) => void,
   ): unknown;
+  /**
+   * Where a dropped or pasted file is on disk (Electron's `webUtils`); left
+   * out where there is no disk behind the window, as in tests.
+   */
+  pathForFile?(file: File): string;
 }
 
 /**

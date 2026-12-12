@@ -53,6 +53,22 @@ These are the menu's **Edit**, **View** and **Window** keys. They work anywhere 
 | --------------------- | ------------------------------------------------------------------------------------------------------- |
 | Menu key or Shift+F10 | On a folder in [Files](/start/projects#files), its menu: **Leave out of search** or **Search it again** |
 
+## Shared files
+
+In the [shared files list](/start/projects#the-shared-files-list) on a project's home (Cmd for Ctrl on macOS):
+
+| Keys                          | What it does                                |
+| ----------------------------- | ------------------------------------------- |
+| ↑ ↓, Home, End                | Move between files                          |
+| Shift+↑ ↓, Ctrl+Space, Ctrl+A | Pick more files, or all of them             |
+| Enter                         | Open the file, or go into the folder        |
+| Shift+Enter                   | Show it in your file manager                |
+| Backspace, Alt+↑              | Up a level                                  |
+| F2                            | Rename                                      |
+| Delete, Ctrl+Backspace        | Move to the trash, with Undo                |
+| Ctrl+Alt+N                    | New folder                                  |
+| Ctrl+V                        | Paste files or a screenshot into the folder |
+
 ## Menus of choices
 
 Every menu that picks one value, such as a task's status, a label's colour or a tasks block's filter, works the same way with the keys.

@@ -59,6 +59,8 @@ describe('Settings › Projects › Shared files', () => {
       path: '/docs/Ariadne/Game',
       files: 24,
       more: false,
+      newFiles: 0,
+      searchInside: true,
     });
     draw();
     expect(document.querySelector('.folder-path')?.textContent).toBe(
@@ -73,7 +75,12 @@ describe('Settings › Projects › Shared files', () => {
 
   it('says a folder that went is not found, with Make it again and Find it', async () => {
     const { shared, draw, buttons, press } = mount();
-    shared.tell({ projectId: 'game', state: 'missing', path: '/gone' });
+    shared.tell({
+      projectId: 'game',
+      state: 'missing',
+      path: '/gone',
+      searchInside: true,
+    });
     draw();
     expect(document.querySelector('.badge')?.textContent).toBe(
       'Folder not found',
@@ -120,6 +127,8 @@ describe('Settings › Projects › Shared files', () => {
       path: '/d/Game',
       files: 0,
       more: false,
+      newFiles: 0,
+      searchInside: true,
     });
     draw();
     expect(

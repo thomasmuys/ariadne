@@ -67,6 +67,7 @@ export function shortcutGroups({
     { title: 'Tasks', entries: TASKS },
     { title: 'Calendar', entries: CALENDAR },
     { title: 'Mail', entries: MAIL },
+    { title: 'Shared files on a project’s home', entries: SHARED_FILES },
     { title: 'Needs you', entries: NEEDS_YOU },
     { title: 'Settings', entries: SETTINGS },
     { title: 'Browser', entries: browser(mac) },
@@ -433,6 +434,19 @@ const CALENDAR: readonly ShortcutEntry[] = [
  * Listened for in the Mail view (`MOVE_KEYS` in mail/move-keys.ts,
  * `MAIL_KEYS` in mail/message-moves.ts and `REPLY_KEYS` in mail/reply-keys.ts).
  */
+const SHARED_FILES: readonly ShortcutEntry[] = [
+  press('Next or previous file', 'ArrowDown', 'ArrowUp'),
+  press('Pick more files', 'Shift-ArrowDown', 'Shift-ArrowUp', 'Mod-Space'),
+  press('Pick every file', 'Mod-a'),
+  press('Open the file, or go into the folder', 'Enter'),
+  press('Show it in the system’s file manager', 'Shift-Enter'),
+  press('Up a level', 'Backspace', 'Alt-ArrowUp'),
+  press('Rename', 'F2'),
+  press('Move to the trash (Undo in the notice)', 'Delete', 'Mod-Backspace'),
+  press('New folder', 'Mod-Alt-n'),
+  press('Paste files or a screenshot into the folder', 'Mod-v'),
+];
+
 const MAIL: readonly ShortcutEntry[] = [
   press('Next or previous conversation', 'j', 'k'),
   press('In the list: next or previous conversation', 'ArrowDown', 'ArrowUp'),

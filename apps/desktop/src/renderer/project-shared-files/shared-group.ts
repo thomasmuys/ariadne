@@ -57,6 +57,47 @@ function folderRow(path: string, beside: HTMLElement): HTMLElement {
 const actions = (...buttons: HTMLButtonElement[]) =>
   el('div', { className: 'settings-actions' }, ...buttons);
 
+/** **Search inside shared files**, by project, while its answer is on its way. */
+const savingSearch = new Map<string, boolean>();
+
+/** **Search inside shared files**: whether search reads the files' text. */
+function searchSwitch(
+  projectId: string,
+  on: boolean,
+  context: ProjectSettingsContext,
+): HTMLElement[] {
+  const box = el('input', {
+    type: 'checkbox',
+    checked: savingSearch.get(projectId) ?? on,
+  });
+  box.dataset['focusKey'] = 'shared:search';
+  box.addEventListener('change', () => {
+    const want = box.checked;
+    savingSearch.set(projectId, want);
+    context.shared.follower
+      .setSearch(projectId, want)
+      .catch(context.onError)
+      .finally(() => {
+        savingSearch.delete(projectId);
+        // Back to what is stored, if it failed.
+        context.redraw();
+      });
+  });
+  return [
+    el(
+      'label',
+      { className: 'setting-check' },
+      box,
+      'Search inside shared files',
+    ),
+    el('p', {
+      className: 'hint',
+      textContent:
+        'Ctrl+K and the project’s search find words inside its text files, not only their names. What Ariadne reads stays on this computer.',
+    }),
+  ];
+}
+
 /** What the group shows for `project`'s shared folder, and its buttons. */
 function controls(project: Project, context: ProjectSettingsContext): Node[] {
   const { shared } = context;
@@ -125,6 +166,7 @@ function controls(project: Project, context: ProjectSettingsContext): Node[] {
           press('Find it…', 'choose', () => shared.choose(id)),
           stop,
         ),
+        ...searchSwitch(id, state.searchInside, context),
       ];
     case 'ready':
       return [
@@ -137,6 +179,7 @@ function controls(project: Project, context: ProjectSettingsContext): Node[] {
           press('Change…', 'choose', () => shared.choose(id)),
           stop,
         ),
+        ...searchSwitch(id, state.searchInside, context),
       ];
   }
 }
@@ -163,6 +206,12 @@ export const sharedFilesGroup: ProjectSettingsGroup = {
         'reports',
         'screenshots',
       ],
+      anchor: 'project-settings-shared-files',
+    },
+    {
+      label: 'Search inside shared files',
+      help: 'Search finds words inside the shared folder’s text files, not only their names.',
+      keywords: ['search', 'index', 'text', 'find in files'],
       anchor: 'project-settings-shared-files',
     },
   ],

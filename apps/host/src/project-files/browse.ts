@@ -13,6 +13,7 @@ import type {
 } from '../folder-index/folder-index.ts';
 import { editPage } from '../page-edit.ts';
 import type { PageStore } from '../pages.ts';
+import type { SharedFolders } from '../project-context/shared-folder.ts';
 import type { ProjectStore } from '../projects.ts';
 import { FolderError, locateFile, locateInside } from './inside.ts';
 import { NO_RULES, sameRules, type SearchRules } from './left-out.ts';
@@ -31,6 +32,11 @@ export interface ProjectFilesOptions {
   searched: () => ReadonlySet<string>;
   /** What search leaves out of each linked folder, by its path; none by default. */
   rules?: () => ReadonlyMap<string, SearchRules>;
+  /**
+   * Each project's shared folder (#1182), browsed and searched like a
+   * linked folder; none when left out.
+   */
+  shared?: Pick<SharedFolders, 'pathOf' | 'allPaths'>;
   now?: () => number;
 }
 
@@ -57,6 +63,7 @@ export class ProjectFiles {
   readonly #searched: () => ReadonlySet<string>;
   readonly #rules: () => ReadonlyMap<string, SearchRules>;
   readonly #now: () => number;
+  readonly #shared: ProjectFilesOptions['shared'];
   /**
    * Each linked folder's files (by its real path), when they were read and
    * under which rules.
@@ -73,10 +80,16 @@ export class ProjectFiles {
     this.#searched = options.searched;
     this.#rules = options.rules ?? (() => new Map());
     this.#now = options.now ?? Date.now;
+    this.#shared = options.shared;
   }
 
+  /** The project's linked folders, then its shared folder. */
   #foldersOf(projectId: string): string[] {
-    return this.#projects.get(projectId).folders.map((folder) => folder.path);
+    const linked = this.#projects
+      .get(projectId)
+      .folders.map((folder) => folder.path);
+    const shared = this.#shared?.pathOf(projectId) ?? null;
+    return shared === null ? linked : [...linked, shared];
   }
 
   #rulesOf(folder: string): SearchRules {
@@ -133,9 +146,12 @@ export class ProjectFiles {
     projectId: string,
     query: string,
   ): Promise<{ files: FoundFile[]; truncated: boolean }> {
-    const folders = this.#projects
-      .get(projectId)
-      .folders.filter((folder) => !folder.missing);
+    const project = this.#projects.get(projectId);
+    const shared = this.#shared?.pathOf(projectId) ?? null;
+    const folders = [
+      ...project.folders.filter((folder) => !folder.missing),
+      ...(shared === null ? [] : [{ path: shared }]),
+    ];
     const listed = await Promise.all(
       folders.map(async ({ path }) => {
         try {
@@ -200,14 +216,20 @@ export class ProjectFiles {
   }
 
   /**
-   * Where a file some project links really is, and whether it can run as a
-   * program, for the app to open it.
+   * Where a file or folder some project links or shares really is, and
+   * whether it can run as a program (a folder always counts as one, so it
+   * is only shown), for the app to open or show it.
    */
   async locate(path: string): Promise<{ path: string; executable: boolean }> {
-    const folders = this.#projects
-      .list()
-      .flatMap((project) => project.folders.map((folder) => folder.path));
-    const { real, executable } = await locateFile(path, folders);
+    const folders = [
+      ...this.#projects
+        .list()
+        .flatMap((project) => project.folders.map((folder) => folder.path)),
+      ...(this.#shared?.allPaths() ?? []),
+    ];
+    const { real, executable } = await locateFile(path, folders, {
+      folders: true,
+    });
     return { path: real, executable };
   }
 

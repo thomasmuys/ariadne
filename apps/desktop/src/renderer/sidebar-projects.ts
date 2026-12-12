@@ -31,6 +31,8 @@ import {
   addSharedFilesCommand,
   createSharedFilesUi,
 } from './project-shared-files/shared-ui.ts';
+import { createSharedList } from './project-shared-files/shared-list.ts';
+import type { SharedFolderFollower } from './project-shared-files/follow-shared-folder.ts';
 import { movedProjects } from './rail/rail-moves.ts';
 import { createProjectRail } from './rail/project-rail.ts';
 import { followNeedsYouCount } from './needs-you/count.ts';
@@ -76,6 +78,8 @@ export interface SidebarProjects {
   readonly settingsSection: SettingsSection;
   /** Each project's instructions as the window last heard them. */
   readonly instructions: InstructionsFollower;
+  /** Each project's shared folder as the window last heard it. */
+  readonly sharedFolders: Pick<SharedFolderFollower, 'get'>;
   /**
    * Opens Settings › Projects on project `id` (the chosen one when left
    * out), with the keyboard on `field` when given.
@@ -131,7 +135,22 @@ export function createSidebarProjects(
     onError: shell.showError,
     openSettings: (id) => projectSettings.open(id, 'shared'),
   });
-  addSharedFilesCommand(shell, shared);
+  const sharedList = createSharedList({
+    api,
+    follower: shared.follower,
+    showNotice: shell.showNotice,
+    make: (id) => run(shared.make(id)),
+    choose: (id) => run(shared.choose(id)),
+    onError: shell.showError,
+  });
+  // Ctrl+K's Open shared files lists them on the project's home.
+  addSharedFilesCommand(shell, {
+    open: (id) => {
+      openHome(id);
+      sharedList.open();
+      return Promise.resolve();
+    },
+  });
 
   const projectLists = latestAnswer();
   /** Whether the host's list came once, so Settings stops saying Loading. */
@@ -455,6 +474,7 @@ export function createSidebarProjects(
     instructions,
     memory,
     shared,
+    sharedList,
     openTask: (id) => shell.showTasks(id),
     files: api,
     editProjects: (field = 'name') =>
@@ -532,6 +552,7 @@ export function createSidebarProjects(
     hideProjects,
     settingsSection: projectSettings.section,
     instructions: instructions.follower,
+    sharedFolders: shared.follower,
     openSettings: (id, field) => projectSettings.open(id, field),
     openHome,
     showHome,

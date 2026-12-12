@@ -12,6 +12,8 @@ const ready = (path = PATH): SharedFolderState => ({
   path,
   files: 0,
   more: false,
+  newFiles: 0,
+  searchInside: true,
 });
 
 /** A host that keeps one project's shared folder. */
@@ -78,6 +80,7 @@ describe('a project’s shared folder in the window', () => {
       projectId: GAME,
       state: 'missing',
       path: PATH,
+      searchInside: true,
     });
     await ui.open(GAME);
     expect(openFolder).not.toHaveBeenCalled();
@@ -125,6 +128,7 @@ describe('a project’s shared folder in the window', () => {
       projectId: GAME,
       state: 'missing',
       path: PATH,
+      searchInside: true,
     });
     await ui.follower.load(GAME);
     await ui.stop(GAME);

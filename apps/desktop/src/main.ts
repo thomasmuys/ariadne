@@ -21,6 +21,7 @@ import { HostClient } from './host-client.ts';
 import { createHostLauncher } from './host-start.ts';
 import { handleMail } from './mail/setup.ts';
 import { handleProjectFiles } from './project-files/handlers.ts';
+import { handleSharedFiles } from './shared-files/handlers.ts';
 import { setUpQuickCapture } from './quick-capture.ts';
 import { setUpRunNotices } from './run-notices/setup.ts';
 import { setUpTaskReminders } from './task-reminders/setup.ts';
@@ -85,6 +86,7 @@ function run(): void {
   handleCsv(windows);
   handleHelp(windows);
   handleProjectFiles({ windows, client });
+  handleSharedFiles({ windows, client });
   handleMail({ windows, client });
   const browserTabs = setUpBrowserTabs(windows, client);
   setUpHistoryButtons(windows, browserTabs.stepTab);
