@@ -26,9 +26,40 @@ function words(text: string): string[] {
   return (text.match(WORD) ?? []).map(fold);
 }
 
-/** Whether every typed word starts one of `found`. */
-function hasAll(typed: readonly string[], found: readonly string[]): boolean {
-  return typed.every((word) => found.some((each) => each.startsWith(word)));
+/** The folded words of a message's subject and sender, then its summary's. */
+interface KnownWords {
+  header: readonly string[];
+  summary: readonly string[];
+}
+
+/**
+ * Each message's folded words, kept while the message object lives: the
+ * store keeps its list between searches, and folding every header and
+ * summary again took about 10 ms of a search that matched few (#891).
+ */
+const knownWords = new WeakMap<MailSummary, KnownWords>();
+
+function wordsOf(message: MailSummary): KnownWords {
+  let found = knownWords.get(message);
+  if (!found) {
+    const { subject, from, summary } = message;
+    found = {
+      header: [subject, from.name, from.address].flatMap(words),
+      summary: words(summary ?? ''),
+    };
+    knownWords.set(message, found);
+  }
+  return found;
+}
+
+/** Whether every typed word starts a word in one of `found`. */
+function hasAll(
+  typed: readonly string[],
+  ...found: (readonly string[])[]
+): boolean {
+  return typed.every((word) =>
+    found.some((list) => list.some((each) => each.startsWith(word))),
+  );
 }
 
 /**
@@ -130,7 +161,7 @@ export function searchMail(
     if (headerFound.size >= limit) break;
     const { id, folder, from, subject, date, seen } = message;
     const sender = from.name || from.address;
-    const header = [subject, from.name, from.address].flatMap(words);
+    const { header, summary } = wordsOf(message);
     const hit = {
       id,
       folder,
@@ -146,7 +177,10 @@ export function searchMail(
       continue;
     }
     if (byText.length >= limit) continue;
-    const snippet = textSnippet(message, typed, header, text(id));
+    const kept = text(id);
+    // Most messages lack a typed word: skip them before any text is cut.
+    if (kept === undefined && !hasAll(typed, header, summary)) continue;
+    const snippet = textSnippet(message, typed, header, kept);
     if (snippet === undefined) continue;
     byText.push({
       ...hit,
@@ -173,7 +207,7 @@ function textSnippet(
   const body = [summary ?? '', kept?.slice(0, BODY_CHARS) ?? ''].map((part) =>
     part.replace(/\s+/g, ' '),
   );
-  if (!hasAll(typed, [...header, ...body.flatMap(words)])) return undefined;
+  if (!hasAll(typed, header, body.flatMap(words))) return undefined;
   const matched = body.find((part) =>
     words(part).some((each) => typed.some((word) => each.startsWith(word))),
   );

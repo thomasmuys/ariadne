@@ -211,6 +211,8 @@ export class PageSearch {
   #matching(query: string, scope: SearchScope, limit: number) {
     const inScope = this.#inScope(scope);
     // Title matches count ten times as much as body or property matches.
+    // A lookup per match: `page_id IN (SELECT id FROM live_pages)` built
+    // a list of every live page first, about 10 ms of each search (#891).
     const rows = this.#db.$client
       .prepare(
         `SELECT page_id AS id, title,
@@ -219,7 +221,8 @@ export class PageSearch {
            highlight(page_search, 1, ?, ?) AS marked
          FROM page_search
          WHERE page_search MATCH ?
-           AND page_id IN (SELECT id FROM live_pages WHERE 1 = 1 ${inScope.sql})
+           AND EXISTS (SELECT 1 FROM live_pages
+             WHERE id = page_search.page_id ${inScope.sql})
          ORDER BY bm25(page_search, 0, 10, 1, 1)
          LIMIT ?`,
       )
