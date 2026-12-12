@@ -57,3 +57,55 @@
     padding-left: 0;
   }
 }
+
+/* Repository instructions: one row per repository, its files under it. */
+.repository-instructions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.repository-instructions > li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.repository-instructions .hint {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.repository-instructions-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: baseline;
+}
+
+.repository-instructions-name {
+  font-weight: 600;
+}
+
+.repository-instructions-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* The Save as AGENTS.md dialog's choice, outside Settings' own styles. */
+.dialog .setting-check {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  margin-bottom: var(--space-3);
+}
+
+.dialog .setting-check input {
+  margin: 3px 0 0;
+}

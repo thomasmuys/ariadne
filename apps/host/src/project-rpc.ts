@@ -7,6 +7,12 @@ type ProjectMethod = Exclude<
   | 'projects.workspace'
   | 'projects.instructions'
   | 'projects.openInstructions'
+  | 'projects.repositoryInstructions'
+  | 'projects.followRepository'
+  | 'projects.useRepositoryFileOnly'
+  | 'projects.instructionsFile'
+  | 'projects.saveInstructionsFile'
+  | 'projects.undoInstructionsFile'
 >;
 
 /** Projects and their linked folders. */

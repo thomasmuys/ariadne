@@ -24,6 +24,7 @@ import type { WorkspaceDb } from '../db/index.ts';
 import type { ToolHook } from '../mcp-hook.ts';
 import type { Memory } from '../memory.ts';
 import type { ProjectInstructionsStore } from '../project-context/instructions.ts';
+import type { RepositoryInstructionsStore } from '../project-context/repositories.ts';
 import type { Databases } from '../databases/databases.ts';
 import type { PageStore } from '../pages.ts';
 import type { MailAgent } from '../mail/agent.ts';
@@ -38,6 +39,9 @@ type ReplyIdentity = Pick<Identity, 'connections'> &
 
 /** A project's instructions as chats get them. */
 type ChatInstructions = Pick<ProjectInstructionsStore, 'forChat'>;
+
+/** A project's repositories' own instruction files as chats get them. */
+type ChatRepositories = Pick<RepositoryInstructionsStore, 'forChat'>;
 
 /** What `Conversations` is made with; tests pass stand-ins. */
 export interface ConversationOptions {
@@ -55,6 +59,8 @@ export interface ConversationOptions {
   memory: Memory;
   /** Each project's instructions, sent with every question asked in it. */
   instructions?: ChatInstructions | undefined;
+  /** The project's followed repositories' files, read for every question. */
+  repositories?: ChatRepositories | undefined;
   /** Mail, whose changes the chat records and undoes. */
   mail?: MailAgent | undefined;
   /** The workspace tools agents get, made fresh for each reply. */
@@ -90,6 +96,7 @@ export type ConversationDeps = UndoStores & {
   files: Pick<FileStore, 'info' | 'read'> | undefined;
   memory: Memory;
   instructions: ChatInstructions;
+  repositories: ChatRepositories;
   tools: (around: ToolHook) => McpServer;
   ai: Pick<AiService, 'reply'>;
   query: RunQuery;
@@ -116,6 +123,7 @@ export function conversationDeps({
   files,
   memory,
   instructions = { forChat: () => undefined },
+  repositories = { forChat: () => Promise.resolve(undefined) },
   mail,
   tools,
   ai,
@@ -142,6 +150,7 @@ export function conversationDeps({
     files,
     memory,
     instructions,
+    repositories,
     mail,
     tools,
     ai,

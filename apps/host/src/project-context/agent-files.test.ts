@@ -35,7 +35,11 @@ describe('agentFiles', () => {
       'AGENTS.md',
       'apps/game/AGENTS.md',
     ]);
-    expect(agentFiles('gemini', game)).toEqual([]);
+    // Gemini CLI follows AGENTS.md in runs because Ariadne adds it.
+    expect(agentFiles('gemini', game)).toEqual([
+      'AGENTS.md',
+      'apps/game/AGENTS.md',
+    ]);
     expect(agentFiles('copilot', top)).toEqual([
       'AGENTS.md',
       '.github/copilot-instructions.md',

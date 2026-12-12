@@ -11,6 +11,7 @@ const state = (
   chars,
   level,
   followed,
+  fileOnly: false,
   digest: null,
 });
 
@@ -27,6 +28,12 @@ describe('the Instructions page’s size note', () => {
     );
     expect(sizeNote(state(40_000, 'cut'))).toBe(
       'Followed in every chat and run in this project · 40,000 characters: chats and runs get only the first 32 KB',
+    );
+  });
+
+  it('says the page is not sent while the repository’s file is used', () => {
+    expect(sizeNote({ ...state(10, 'ok'), fileOnly: true })).toBe(
+      'Not sent to chats and runs: the project uses the repository’s AGENTS.md instead (Settings › Projects)',
     );
   });
 });

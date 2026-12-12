@@ -6,7 +6,7 @@ import {
   antigravitySignInProblem,
 } from './antigravity-settings.ts';
 import { COPILOT_SIGN_IN, copilotSignInProblem } from './copilot-settings.ts';
-import { geminiSignInProblem } from './gemini-settings.ts';
+import { geminiRunEnv, geminiSignInProblem } from './gemini-settings.ts';
 
 /**
  * The ACP agents a run can use, and what Ariadne knows about each: where it
@@ -48,6 +48,11 @@ export interface AcpAgent {
   }): Promise<string | undefined>;
   /** Variables it gets on top of the host's own, without API keys. */
   extraEnv?: Record<string, string>;
+  /**
+   * More variables an agent run gets, worked out from its environment
+   * `env` as it starts (not for assistant replies).
+   */
+  runEnv?(env: NodeJS.ProcessEnv): Promise<Record<string, string>>;
   /**
    * Session settings (ACP config options) that runs and replies hold at
    * these values, by id: one that would let the agent act without asking
@@ -152,6 +157,8 @@ export const GEMINI_CLI: AcpAgent = {
   // Gemini CLI starts itself again in a child process with more memory
   // unless told not to; stopping a run would then leave that child running.
   extraEnv: { GEMINI_CLI_NO_RELAUNCH: 'true' },
+  // Gemini CLI reads only GEMINI.md: runs follow AGENTS.md as well.
+  runEnv: geminiRunEnv,
   reply: {
     // Only the reply's own MCP server loads (the user's are left out), the
     // empty folder it works in is trusted so that server loads at all, and

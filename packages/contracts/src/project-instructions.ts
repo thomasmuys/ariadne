@@ -55,18 +55,20 @@ export function instructionsLevel(markdown: string): InstructionsLevel {
 }
 
 /**
- * `markdown` cut to `MAX_INSTRUCTIONS_BYTES` at a character's end, and
- * whether it was cut.
+ * `markdown` cut to `max` UTF-8 bytes (`MAX_INSTRUCTIONS_BYTES` unless
+ * given) at a character's end, and whether it was cut.
  */
-export function cutInstructions(markdown: string): {
+export function cutInstructions(
+  markdown: string,
+  max: number = MAX_INSTRUCTIONS_BYTES,
+): {
   text: string;
   cut: boolean;
 } {
   const bytes = new TextEncoder().encode(markdown);
-  if (bytes.length <= MAX_INSTRUCTIONS_BYTES)
-    return { text: markdown, cut: false };
+  if (bytes.length <= max) return { text: markdown, cut: false };
   // Step back off a character's continuation bytes (10xxxxxx).
-  let end = MAX_INSTRUCTIONS_BYTES;
+  let end = Math.max(0, max);
   while (end > 0 && ((bytes[end] ?? 0) & 0xc0) === 0x80) end -= 1;
   return { text: new TextDecoder().decode(bytes.subarray(0, end)), cut: true };
 }
@@ -81,8 +83,16 @@ export const ProjectInstructions = z.object({
   /** Characters of Markdown chats and runs get, before any cut. */
   chars: z.number().int().nonnegative(),
   level: z.enum(['ok', 'long', 'cut']),
-  /** False for no page, an empty one or the template's headings alone. */
+  /**
+   * False for no page, an empty one, the template's headings alone, or
+   * when `fileOnly`.
+   */
   followed: z.boolean(),
+  /**
+   * The user chose to use the repository's file only (after saving the
+   * instructions into its `AGENTS.md`): the page is not sent.
+   */
+  fileOnly: z.boolean(),
   /**
    * A fingerprint of what chats and runs get now, null when nothing is
    * followed: runs compare it with what they got (`Told`).

@@ -167,11 +167,12 @@ class AcpProcess implements HarnessProcess {
       this.#sink.fail(agent.notInstalled);
       return;
     }
-    const env = {
+    const given = {
       ...this.#options.env,
       ...agent.extraEnv,
       ...this.#params.env,
     };
+    const env = { ...given, ...(await agent.runEnv?.(given)) };
     const problem = await agent.signInProblem?.({
       cwd: this.#params.cwd,
       home: this.#options.home ?? homedir(),

@@ -191,3 +191,44 @@ button.workspace-tile:hover {
   background: var(--status-doing);
   border-radius: var(--radius-full);
 }
+
+/* Follow a repository's instructions?, asked once above the tiles. */
+.workspace-ask {
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--sunken);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+}
+
+.workspace-ask h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-base);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.workspace-ask-text {
+  margin: 0 0 var(--space-2);
+  color: var(--text-2);
+}
+
+.workspace-ask-preview {
+  max-height: 9.5em;
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2);
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--surface);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+}
+
+.workspace-ask-actions {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
