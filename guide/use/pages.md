@@ -121,9 +121,19 @@ In a narrow window, or with a side panel open, there is no room beside the page:
 ## Link pages, tasks and conversations
 
 - Type `[[` and part of a title to link a page or an assistant conversation. The chip follows renames.
-- A page lists the pages that link to it under **Linked from** at the bottom.
+- A page lists the pages that link to it under **Linked from** at the bottom: see [Backlinks](#backlinks).
 - To link a file from a project's folder, use **Link in page…** under **Files** on the [project home](/start/projects#files). Clicking its chip opens the file in its usual app.
 - Type `/task` and a title to create a task and mention it, or type a task key such as `T-12` followed by a space. Select text and press **Ctrl+Shift+Enter** (or **Make task** on the toolbar) to turn it into a task. Chips show when a task is done.
+
+## Backlinks
+
+At the bottom of every page, **Linked from** lists the pages that link to it. Under each page you see the sentence around each link, with the link highlighted. Click the page's name to open it at the top, or click a sentence to open the page with that link selected.
+
+**Unlinked mentions** lists the pages whose text names this page's title, as whole words, without linking to it. Click the heading to open or fold the list; it stays the way you left it for every page. Press **Link** beside a sentence to turn that mention into a link to this page. To take it back, press **Undo** in the notice, or **Ctrl+Z** while you are still in the list. Text in code blocks is left out, and the list shows the first 50 pages.
+
+![Linked from with the sentences around each link, and Unlinked mentions open below it](/shots/backlinks.png)
+
+Both lists follow changes as you and the assistant write, in every window. **Show unlinked mentions** in **Ctrl+K** opens the list from the keyboard.
 
 ## Live content in pages
 

@@ -18,6 +18,7 @@ import { createHistorySwitch } from './history-switch.ts';
 import { createCalendarSwitch } from './calendar-view/calendar-switch.ts';
 import { createMailSwitch, isMailTarget } from './mail/mail-switch.ts';
 import { createPageLinks } from './page-links.ts';
+import { createBacklinks } from './backlinks/backlinks.ts';
 import { createPageSessions } from './page-sessions.ts';
 import { createPageSidebar } from './page-tree/page-sidebar.ts';
 import { createNotice } from './notice.ts';
@@ -107,7 +108,7 @@ const shell: Shell = {
   renderTree: () => sidebar.renderTree(),
   showEmpty: () => sidebar.showEmpty(),
   openFirstShown: () => sidebar.openFirstShown(),
-  loadBacklinks: () => links.loadBacklinks(),
+  loadBacklinks: () => backlinks.load(),
   showPages,
   showTasks,
   leaveForPage,
@@ -185,12 +186,6 @@ api.onHostEvent((event) => {
     commentsPanel.refresh(event.data.pageId);
     return;
   }
-  if (event.event === 'backlinks.changed') {
-    if (shell.current && event.data.ids.includes(shell.current.id)) {
-      run(links.loadBacklinks());
-    }
-    return;
-  }
   if (event.event === 'pages.changed') {
     sidebar.pagesChanged(event.data);
     return;
@@ -259,7 +254,7 @@ const sessions = createPageSessions(shell, {
     embedPrompt.cancel();
     chips.hideFormatBar();
     commentsPanel.setPage(undefined);
-    links.showBacklinks([]);
+    backlinks.clear();
     daily.hide();
   },
   catchUp,
@@ -327,6 +322,7 @@ const links = createPageLinks(shell, {
   conversations: () => chat.links.list(),
   mail: () => mail.links.list(),
 });
+const backlinks = createBacklinks(shell);
 
 // ── Favourites and recent ──────────────────────────────────────────────────
 

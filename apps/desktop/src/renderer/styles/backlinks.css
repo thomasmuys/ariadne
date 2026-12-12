@@ -1,0 +1,138 @@
+/*
+ * Under a page: Linked from, with the sentence around each link, and
+ * Unlinked mentions, with Link beside each (renderer/backlinks/).
+ */
+
+.backlinks {
+  margin-top: var(--space-7);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.backlinks-part + .backlinks-part {
+  margin-top: var(--space-5);
+}
+
+.backlinks-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.backlinks-count {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The heading of Unlinked mentions opens and folds its list. */
+button.backlinks-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: calc(-1 * var(--space-2));
+  padding: 2px var(--space-2);
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+button.backlinks-toggle > .icon-glyph {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--duration-fast) var(--ease);
+}
+
+button.backlinks-toggle[aria-expanded='true'] > .icon-glyph {
+  transform: rotate(90deg);
+}
+
+.backlink-pages,
+.backlink-passages {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.backlink-page + .backlink-page {
+  margin-top: var(--space-3);
+}
+
+/* A page's title opens it at the top. */
+button.backlink-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: 2px 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+button.backlink-title:hover {
+  text-decoration: underline;
+}
+
+.backlink-passages > li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+/* A passage opens its page at the link or mention. */
+button.backlink-passage {
+  flex: 1;
+  min-width: 0;
+  margin: 2px 0;
+  padding: var(--space-1) var(--space-2);
+  border: none;
+  border-left: 2px solid var(--border-soft);
+  border-radius: 0;
+  background: none;
+  color: var(--text-2);
+  font-size: var(--text-base);
+  line-height: 1.5;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+button.backlink-passage:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.backlink-passage mark {
+  border-radius: 2px;
+  background: var(--highlight);
+  color: var(--text);
+}
+
+.backlink-chip {
+  color: var(--accent);
+}
+
+button.backlink-link {
+  flex: none;
+  margin-top: 2px;
+}
+
+button.backlink-link[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.backlinks-more {
+  margin-top: var(--space-2);
+}
+
+.backlinks-note {
+  margin: 0 0 var(--space-2);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}

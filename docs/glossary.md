@@ -76,6 +76,10 @@ and a **mail link** points to a mail message by its Message-ID and
 opens it in the Mail view.
 _Avoid_: Reference, wiki link
 
+**Passage**: The sentence around a backlink's link, shown under the linking
+page in **Linked from**. An **unlinked mention** is a passage that names a
+page's title in plain text, without a page link; **Link** turns it into one.
+
 **File**: Anything put in a page that is not an image: a PDF the page shows
 to read, a sound or video clip it plays, or any other file, shown as a card
 that **Open** hands to the computer's own app. Its bytes live in the host's

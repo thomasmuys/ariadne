@@ -3,6 +3,7 @@ import { AiService } from '../ai/ai.ts';
 import { claudeAccess } from '../claude-code/claude-complete.ts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
 import { projectIdentity } from '../identities/store.ts';
+import type { Backlinks } from '../backlinks/backlinks.ts';
 import type { CalendarStore } from '../calendars/store.ts';
 import type { MailAgent } from '../mail/agent.ts';
 import { MailStore } from '../mail/store.ts';
@@ -30,10 +31,12 @@ export function conversationFeature(
     projectFiles,
     mail: mailAgent,
     calendars,
+    backlinks,
   }: {
     projectFiles?: ProjectTextSearch;
     mail?: MailAgent;
     calendars?: Pick<CalendarStore, 'list' | 'events'>;
+    backlinks?: Backlinks;
   } = {},
 ): HostFeature<ConversationMethod | 'connections.test'> {
   const {
@@ -86,6 +89,7 @@ export function conversationFeature(
         projectFiles,
         mail: mailAgent,
         calendars,
+        backlinks,
         around,
         actor: { kind: 'assistant' },
       }),

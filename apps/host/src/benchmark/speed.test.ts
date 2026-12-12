@@ -11,6 +11,7 @@ import {
   LATEST_RUN_EVENTS,
   MAX_ATTENTION_RUNS,
   MAX_FILE_RESULTS,
+  MAX_MENTION_PAGES,
   MAX_FOLDER_ENTRIES,
   MAX_RUN_EVENTS_PAGE,
   type AgentRun,
@@ -693,5 +694,28 @@ describe('host speed in a large workspace', () => {
     });
     expect(await count()).toBe(rows.length);
     expect(back.ms).toBeLessThan(LIMIT_MS.bulkChange);
+  });
+
+  it('lists a page’s backlinks and the pages that mention it, in time', async () => {
+    // Every seeded page ends a paragraph with “what to try next”, so the
+    // mentions of this title fill the list from the most candidates.
+    const page = answer<Page>(
+      await app.call('pages.create', { parentId: null, title: 'Try next' }),
+    );
+    const mentions = await timed<RpcResult<'backlinks.mentions'>>(
+      'backlinks.mentions',
+      { id: page.id },
+    );
+    expect(mentions.result.pages).toHaveLength(MAX_MENTION_PAGES);
+    expect(mentions.ms).toBeLessThan(LIMIT_MS.search);
+    const [linked] = answer<{ id: string }[]>(
+      await app.call('pages.search', { query: 'room', limit: 1 }),
+    );
+    const backlinks = await timed<RpcResult<'backlinks.list'>>(
+      'backlinks.list',
+      { id: linked?.id },
+    );
+    expect(backlinks.ms).toBeLessThan(LIMIT_MS.search);
+    answer(await app.call('pages.delete', { id: page.id }));
   });
 });
