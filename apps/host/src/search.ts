@@ -9,7 +9,6 @@ import {
 import * as Y from 'yjs';
 import { rowSearchTexts } from './databases/row-text.ts';
 import type { WorkspaceDb } from './db/index.ts';
-import { sliced } from './page-rows.ts';
 import { scopeTerms, type SearchScope } from './search-scope.ts';
 import {
   rankedAfter,
@@ -136,6 +135,12 @@ function toHit(row: HitRow): PageSearchHit {
   };
 }
 
+// FTS5 can't index page_id. The triggers in 0112 keep its rowid for us.
+const PAGE_ROW =
+  'WHERE rowid = (SELECT row FROM page_search_rows WHERE id = ?)';
+export const WRITE_BODY = `UPDATE page_search SET body = ? ${PAGE_ROW}`;
+export const WRITE_PROPERTIES = `UPDATE page_search SET properties = ? ${PAGE_ROW}`;
+
 /** Full-text search over page titles and text, kept in the `page_search` table. */
 export class PageSearch {
   #db: WorkspaceDb;
@@ -149,9 +154,7 @@ export class PageSearch {
 
   /** Stores the text of a page. Call inside the transaction that saved it. */
   indexBody(id: string, doc: Y.Doc): void {
-    this.#db.$client
-      .prepare('UPDATE page_search SET body = ? WHERE page_id = ?')
-      .run(pageText(doc), id);
+    this.#db.$client.prepare(WRITE_BODY).run(pageText(doc), id);
   }
 
   /**
@@ -160,16 +163,9 @@ export class PageSearch {
    */
   indexProperties(ids: readonly string[]): void {
     if (ids.length === 0) return;
-    // `page_id` has no index (FTS5 can't keep one): one statement per slice
-    // reads the table once, where one per row read it for each (#998).
-    const write = this.#db.$client.prepare(
-      `UPDATE page_search SET properties = ? ->> page_id
-       WHERE page_id IN (SELECT key FROM json_each(?))`,
-    );
-    const texts = rowSearchTexts(this.#db, ids);
-    for (const slice of sliced([...texts])) {
-      const json = JSON.stringify(Object.fromEntries(slice));
-      write.run(json, json);
+    const write = this.#db.$client.prepare(WRITE_PROPERTIES);
+    for (const [id, text] of rowSearchTexts(this.#db, ids)) {
+      write.run(text, id);
     }
   }
 
@@ -255,9 +251,7 @@ export class PageSearch {
       const read = sqlite.prepare(
         'SELECT state FROM page_docs WHERE page_id = ?',
       );
-      const write = sqlite.prepare(
-        'UPDATE page_search SET body = ? WHERE page_id = ?',
-      );
+      const write = sqlite.prepare(WRITE_BODY);
       for (const { id } of ids) {
         const { state } = read.get(id) as { state: Buffer };
         write.run(stateText(state), id);
