@@ -183,6 +183,11 @@ function scheduleRow(
   { project, openRun, edit, setPaused, remove }: RowActions,
 ): HTMLLIElement {
   const lastRun = schedule.lastRunId;
+  const projectName = schedule.archivedProject ?? project?.name;
+  const controls = {
+    className: 'quiet small',
+    disabled: schedule.archivedProject !== null,
+  };
   const item = el(
     'li',
     { className: 'schedule-row' },
@@ -191,7 +196,7 @@ function scheduleRow(
       'span',
       { className: 'runs-item-meta' },
       `${describeWhen(schedule.when)} · ${nameOf(schedule.harness)}`,
-      project ? ` · ${project.name}` : '',
+      projectName ? ` · ${projectName}` : '',
     ),
     el('span', {
       className: 'runs-item-meta schedule-next',
@@ -218,13 +223,13 @@ function scheduleRow(
             ),
           ]
         : []),
-      action('edit', button('Edit', edit, { className: 'quiet small' })),
+      action('edit', button('Edit', edit, controls)),
       action(
         'pause',
         button(
           schedule.paused ? 'Resume' : 'Pause',
           () => setPaused(!schedule.paused),
-          { className: 'quiet small' },
+          controls,
         ),
       ),
       action('delete', deleteButton(schedule.title, remove)),
@@ -284,12 +289,15 @@ function redrawKeepingFocus(list: HTMLElement, rows: HTMLElement[]): void {
     focused?.closest<HTMLElement>('[data-schedule-id]')?.dataset['scheduleId'];
   const name = focused?.dataset['action'];
   list.replaceChildren(...rows);
-  if (inList && rowId && name)
-    list
-      .querySelector<HTMLElement>(
-        `[data-schedule-id="${CSS.escape(rowId)}"] [data-action="${CSS.escape(name)}"]`,
-      )
-      ?.focus();
+  if (inList && rowId && name) {
+    const row = list.querySelector<HTMLElement>(
+      `[data-schedule-id="${CSS.escape(rowId)}"]`,
+    );
+    const target = row?.querySelector<HTMLElement>(
+      `[data-action="${CSS.escape(name)}"]:enabled`,
+    );
+    (target ?? row?.querySelector<HTMLElement>('button:enabled'))?.focus();
+  }
 }
 
 /**

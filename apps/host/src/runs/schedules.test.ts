@@ -153,6 +153,59 @@ describe('schedules', () => {
     expect(runs.list()).toEqual([]);
   });
 
+  it('skips archived times and restores only schedules that were on', async () => {
+    const active = await newSchedule();
+    const off = await newSchedule({ prompt: 'Manual pause' });
+    await call('schedules.setPaused', { id: off.id, paused: true });
+    heard = [];
+    projects.update(projectId, { archived: true });
+    expect(heard.map((e) => e.event)).toEqual(['schedules.changed']);
+    expect((await call('schedules.list', {}))[0]).toMatchObject({
+      paused: true,
+      archivedProject: projects.get(projectId).name,
+      nextRunAt: null,
+    });
+    await expect(
+      call('schedules.setPaused', { id: active.id, paused: false }),
+    ).rejects.toThrow('archived');
+    await expect(newSchedule()).rejects.toThrow('archived');
+    await feature.close!();
+    clock = at(12, 12);
+    open();
+    await feature.scheduler.check();
+    expect(runs.list()).toEqual([]);
+    expect((await call('schedules.list', {}))[0]?.problem).toBeNull();
+
+    heard = [];
+    projects.update(projectId, { archived: false });
+    expect(heard.map((e) => e.event)).toEqual(['schedules.changed']);
+    expect(await call('schedules.list', {})).toMatchObject([
+      {
+        paused: false,
+        archivedProject: null,
+        nextRunAt: at(13, 9).toISOString(),
+      },
+      { paused: true, nextRunAt: null },
+    ]);
+    await feature.scheduler.check();
+    expect(runs.list()).toEqual([]);
+    clock = at(13, 9);
+    await feature.scheduler.check();
+    expect(runs.list().map((run) => run.title)).toEqual([active.title]);
+  });
+
+  it('suspends an overdue schedule already archived when the host opens', async () => {
+    await newSchedule();
+    await feature.close!();
+    projects.update(projectId, { archived: true });
+    clock = at(12, 12);
+    open();
+    await feature.scheduler.check();
+    expect(await call('schedules.list', {})).toMatchObject([
+      { paused: true, nextRunAt: null, problem: null, lastRunId: null },
+    ]);
+  });
+
   it('moves the next run when its time changes', async () => {
     const { id } = await newSchedule();
     const weekly = await call('schedules.update', {

@@ -176,6 +176,7 @@ function newSchedule(projectId: string): Omit<RunSchedule, 'id' | 'title'> {
     permissionMode: 'acceptEdits',
     queue: false,
     when: { repeat: 'weekdays', weekday: null, time: '08:00' },
+    archivedProject: null,
     paused: false,
     nextRunAt: null,
     lastRunId: null,
