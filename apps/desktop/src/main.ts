@@ -13,6 +13,7 @@ import { setUpAppMenu } from './app-menu/setup.ts';
 import { CaptureWindow } from './capture-window.ts';
 import { handleDesktopActions } from './desktop-actions.ts';
 import { setUpDiagnostics } from './diagnostics/setup.ts';
+import { setUpResources } from './resources/setup.ts';
 import { handleHelp } from './help/setup.ts';
 import { bridgeHost } from './host-bridge.ts';
 import { HostClient } from './host-client.ts';
@@ -56,6 +57,7 @@ function run(): void {
 
   // First, so what the other parts log reaches Settings > Diagnostics.
   setUpDiagnostics({ windows, client });
+  setUpResources({ windows, client });
   const bridge = bridgeHost({ windows, capture, client });
   const pause = setUpNoticePause(windows);
   const notifier = setUpRunNotices({

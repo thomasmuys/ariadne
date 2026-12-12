@@ -17,10 +17,14 @@ import {
   type ShowChoice,
 } from './entry-row.ts';
 import { latestAnswer } from '../latest-answer.ts';
+import {
+  createResourcesTable,
+  RESOURCES_HEADING_ID,
+} from '../resources/resources-table.ts';
 
 type DiagnosticsApi = Pick<
   AriadneBridge,
-  'call' | 'copyDiagnostics' | 'exportDiagnostics'
+  'call' | 'copyDiagnostics' | 'exportDiagnostics' | 'resources'
 >;
 
 /** Entries one page lists; Show older adds the next page. */
@@ -67,8 +71,12 @@ function filterField(label: string, picker: Picker, id: string): HTMLElement {
   return el('div', { className: 'settings-field' }, name, picker);
 }
 
-/** The drawn section: filters, actions, the list and its status line. */
-function drawParts(root: HTMLElement) {
+/**
+ * The drawn section: Memory and CPU, then the log's filters, actions, list
+ * and status line.
+ */
+function drawParts(root: HTMLElement, read: DiagnosticsApi['resources']) {
+  const resources = createResourcesTable(read);
   const level = createPicker({
     className: 'field',
     choices: labelled(SHOW_CHOICES, SHOW_LABELS),
@@ -94,6 +102,8 @@ function drawParts(root: HTMLElement) {
   });
   const actions = el('div', { className: 'settings-actions' });
   root.append(
+    resources.element,
+    el('h3', { className: 'settings-subhead', textContent: 'Log' }),
     el(
       'div',
       { className: 'diagnostics-filters' },
@@ -107,7 +117,17 @@ function drawParts(root: HTMLElement) {
     list,
     older,
   );
-  return { level, source, search, status, list, empty, older, actions };
+  return {
+    resources,
+    level,
+    source,
+    search,
+    status,
+    list,
+    empty,
+    older,
+    actions,
+  };
 }
 
 /**
@@ -120,7 +140,7 @@ export function createDiagnostics(
   api: DiagnosticsApi,
   connectedAtStart = true,
 ): { show(): void; hide(): void; setConnected(connected: boolean): void } {
-  const parts = drawParts(root);
+  const parts = drawParts(root, () => api.resources());
   let entries: DiagnosticEntry[] = [];
   let more = false;
   /** Entries the user opened, kept open across a reload. */
@@ -231,10 +251,12 @@ export function createDiagnostics(
   return {
     show() {
       shown = true;
+      parts.resources.show();
       load();
     },
     hide() {
       shown = false;
+      parts.resources.hide();
       loads.drop();
       clearTimeout(searchTimer);
     },
@@ -252,7 +274,7 @@ export const diagnosticsSection: SettingsSection = {
   label: 'Diagnostics',
   group: 'Ariadne',
   description:
-    'What went wrong or was slow in Ariadne over the last week, newest first. Secrets and the text of your pages and mail are left out.',
+    'What Ariadne uses of your computer now, and what went wrong or was slow over the last week, newest first. Secrets and the text of your pages and mail are left out of the log.',
   keywords: [
     'logs',
     'events',
@@ -261,8 +283,23 @@ export const diagnosticsSection: SettingsSection = {
     'troubleshooting',
     'slow',
     'performance',
+    'memory',
+    'cpu',
   ],
   settings: [
+    {
+      label: 'Memory and CPU',
+      help: 'What each part of Ariadne uses of your computer now.',
+      keywords: [
+        'ram',
+        'gpu',
+        'graphics',
+        'processor',
+        'task manager',
+        'resources',
+      ],
+      anchor: RESOURCES_HEADING_ID,
+    },
     {
       label: 'Problems shown',
       help: 'Which problems the list shows: warnings and errors, or everything.',
@@ -270,7 +307,13 @@ export const diagnosticsSection: SettingsSection = {
       anchor: 'diagnostics-level',
     },
   ],
-  mount(root, { api, connected }) {
+  mount(root, { api, connected, commands, open }) {
+    commands.add({
+      id: 'resources.show',
+      title: 'Show memory and CPU use',
+      keywords: ['ram', 'gpu', 'processor', 'task manager', 'resources'],
+      run: () => open(`diagnostics#${RESOURCES_HEADING_ID}`),
+    });
     return createDiagnostics(root, api, connected());
   },
 };

@@ -28,6 +28,7 @@ import { DatabaseBulkMethods } from './database-bulk.ts';
 import { DatabaseRowMethods } from './database-queries.ts';
 import { DatabaseViewEvents, DatabaseViewMethods } from './database-views.ts';
 import { DiagnosticMethods } from './diagnostics.ts';
+import { ResourceMethods } from './resources.ts';
 import { FileMethods } from './files.ts';
 import { ImproveMethods } from './improve.ts';
 import { LinkMethods } from './links.ts';
@@ -96,6 +97,7 @@ export * from './property-values.ts';
 export * from './property-convert.ts';
 export * from './daily.ts';
 export * from './diagnostics.ts';
+export * from './resources.ts';
 export * from './diagnostic-redact.ts';
 export * from './files.ts';
 export * from './identities.ts';
@@ -413,6 +415,7 @@ export const RpcMethods = {
   ...MailFolderMethods,
   ...MailLaterMethods,
   ...DiagnosticMethods,
+  ...ResourceMethods,
   ...UsageMethods,
   ...UsageSummaryMethods,
   ...OutsideUsageMethods,

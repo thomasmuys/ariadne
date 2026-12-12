@@ -13,6 +13,7 @@ import { conversationFeature } from './conversations/rpc.ts';
 import { dailyFeature } from './daily.ts';
 import { databaseFeature } from './databases/rpc.ts';
 import { diagnosticsFeature } from './diagnostics/rpc.ts';
+import { resourcesFeature } from './resources/rpc.ts';
 import { fileFeature } from './files/rpc.ts';
 import type { HostContext } from './host-feature.ts';
 import { identityFeature } from './identities/rpc.ts';
@@ -91,6 +92,7 @@ export function startFeatures(context: HostContext) {
     calendars,
     mail,
     diagnosticsFeature(context),
+    resourcesFeature(),
     usageFeature(context),
   ] as const;
 }

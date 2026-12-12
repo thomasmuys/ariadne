@@ -28,9 +28,24 @@ Every build of Ariadne since the v2 start, newest first, each with what it chang
 
 ## Diagnostics
 
-A log of what went wrong, or was slow, in Ariadne over the last week, so you can see why something isn't working, or share it when you ask for help. It lists problems from Ariadne's background service (the host), from the app and from its windows: an agent run or a backup that failed, mail or a calendar that could not be checked, an update that went wrong.
+What Ariadne uses of your computer now, and a log of what went wrong, or was slow, in Ariadne over the last week, so you can see why something isn't working, or share it when you ask for help. It lists problems from Ariadne's background service (the host), from the app and from its windows: an agent run or a backup that failed, mail or a calendar that could not be checked, an update that went wrong.
 
-![Settings > Diagnostics, with a failed agent run opened](/shots/diagnostics.png)
+### Memory and CPU
+
+![Settings > Diagnostics, with Memory and CPU above the log](/shots/diagnostics.png)
+
+At the top, a table shows how much memory and CPU each part of Ariadne uses, updated every 2 seconds while you look at it, with the total at the bottom. CPU is a share of your whole computer, as Windows' Task Manager shows it; it reads **…** for a moment after the section opens. Memory counts what each part has in use, including memory it shares with other programs, so it can read a little higher than Task Manager's default column.
+
+- **Windows**: Ariadne's windows and what they show.
+- **Web pages**: tabs in the [Browser](/use/browser), artifacts and other embedded pages, with how many there are.
+- **Background service**: the host, which keeps your workspace, search and agents, and keeps running while windows are closed.
+- **Agent runs and tools**: programs the background service started, such as agent runs, their tools and Git, with how many there are.
+- **Graphics**: what Ariadne uses to draw on screen. Your computer doesn't report a separate GPU load for one app, so this is the graphics process's memory and CPU.
+- **App**: the app itself and its helpers.
+
+While the background service is not connected, its two parts are left out and the section says so. The same total shows in the [status panel](/start/first-start#see-the-app-s-status) beside the rail's status icon, and **Show memory and CPU use** in Ctrl+K opens this table.
+
+### Log
 
 - Entries are newest first, each with its time, **Error**, **Warning**, **Info** or **Slow**, where it comes from (such as **backups**, **runs**, **app** or **window**) and what happened. Click one to see its details, such as the error and the run it belongs to.
 - **Show** picks **Errors only**, **Warnings and errors** (the default), **Slow** or **Everything**. **Source** shows one source, and the search field finds words in the messages and details.

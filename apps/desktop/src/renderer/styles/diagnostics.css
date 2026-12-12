@@ -134,3 +134,46 @@
     margin-bottom: var(--space-1);
   }
 }
+
+/* Memory and CPU (resources/resources-table.ts): a small table of Ariadne's
+   parts, numbers right-aligned in tabular figures, the total last. */
+.resources {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.resources-table {
+  width: 100%;
+  max-width: 480px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.resources-table th,
+.resources-table td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  font-weight: 400;
+}
+
+.resources-table thead th {
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+
+.resources-table .number {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.resources-total th,
+.resources-total td {
+  font-weight: 600;
+  border-bottom: none;
+}
+
+.resources-status:empty {
+  display: none;
+}

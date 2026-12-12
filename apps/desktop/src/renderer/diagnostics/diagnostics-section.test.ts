@@ -27,6 +27,9 @@ function fakeApi() {
     ),
     copyDiagnostics: vi.fn(() => Promise.resolve()),
     exportDiagnostics: vi.fn(() => Promise.resolve(3)),
+    // Its table has tests of its own (resources-table.test.ts); never
+    // answered here, so it starts no timers under the fake clock.
+    resources: vi.fn(() => new Promise(() => {})),
   };
   return { api, calls };
 }
