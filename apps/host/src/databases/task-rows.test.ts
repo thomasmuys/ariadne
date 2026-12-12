@@ -247,7 +247,7 @@ describe('task dates migration', () => {
     dir = mkdtempSync(join(tmpdir(), 'ariadne-task-dates-'));
     const file = join(dir, 'workspace.db');
     const old = openDatabase(file, {
-      migrationsFolder: migrationsBefore(dir, '0107_task_dates'),
+      migrationsFolder: migrationsBefore(dir, '0108_task_dates'),
     });
     const at = '2026-12-01T00:00:00.000Z';
     const project = '00000000-0000-4000-8000-000000000001';
