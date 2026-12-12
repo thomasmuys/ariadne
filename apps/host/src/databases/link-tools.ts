@@ -1,5 +1,6 @@
 import {
   isLinkType,
+  linkedDatabase,
   PageId,
   type DatabaseTable,
   type LinkWords,
@@ -45,13 +46,13 @@ export const RelationShape = {
     .max(100)
     .optional()
     .describe(
-      'For a relation: tasks, pages (any page), or a database’s id for its rows.',
+      'For a relation: tasks (any task), pages (any page), a database’s id for its rows, or a project’s id for its tasks.',
     ),
   two_way: z
     .boolean()
     .optional()
     .describe(
-      'For a relation to a database: also add a property there that shows each link back.',
+      'For a relation to a database’s rows or a project’s tasks: also add a property there that shows each link back.',
     ),
 };
 
@@ -67,14 +68,20 @@ export function relationFrom(
   }
   const to = linksTo.trim().toLowerCase();
   if (to === 'tasks' || to === 'pages') {
-    if (twoWay)
-      throw new PageError('Only a relation to a database is two-way.');
+    if (twoWay) {
+      throw new PageError(
+        'Only a relation to a database’s rows or a project’s tasks is two-way.',
+      );
+    }
     return { to };
   }
   const id = PageId.safeParse(to);
   if (!id.success) {
-    throw new PageError('links_to is tasks, pages or a database’s id.');
+    throw new PageError(
+      'links_to is tasks, pages, a database’s id or a project’s id.',
+    );
   }
+  // A project's id links its tasks: the host tells the two apart.
   return { to: 'database', databaseId: id.data, twoWay: twoWay ?? false };
 }
 
@@ -85,9 +92,13 @@ export function relationSummary(
 ): string {
   const target = property.options.relation;
   if (property.type !== 'relation' || !target) return '';
-  if (target.to !== 'database') return `; links to: ${target.to}`;
+  const linked = linkedDatabase(target);
+  if (target.to === 'pages' || linked === undefined) {
+    return `; links to: ${target.to}`;
+  }
   const pair = target.partnerId ? ', two-way' : '';
-  return `; links to: rows of ${titleOf(target.databaseId)} (id: ${target.databaseId}${pair})`;
+  const what = target.to === 'tasks' ? 'tasks of' : 'rows of';
+  return `; links to: ${what} ${titleOf(linked)} (id: ${linked}${pair})`;
 }
 
 export const LINK_VALUES_HELP =

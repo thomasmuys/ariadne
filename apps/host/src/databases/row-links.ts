@@ -1,6 +1,8 @@
 import { isEmptyValue, type RowAuthor } from '@ariadne/contracts';
 import type { Tx } from '../page-rows.ts';
 import { mirrorOf, settleLinks, type LinkWrite } from './relations.ts';
+import { isTaskDatabase } from './task-database.ts';
+import { writeTaskLinks } from './task-values.ts';
 import {
   propertiesOf,
   writeRows,
@@ -11,7 +13,7 @@ import {
 /*
  * What a write to rows' relations does besides storing them (#1139): new
  * links are checked, links to things in the trash stay, and the other side
- * of a two-way relation follows.
+ * of a two-way relation follows, on a database's rows or a project's tasks.
  */
 
 /**
@@ -82,17 +84,32 @@ export function finishLinks(
       author,
     );
   }
+  return mirrorLinks(tx, links, author);
+}
+
+/**
+ * Mirrors `links`, relation values just stored and settled, to the other
+ * side of two-way relations: a database's rows, or a project's tasks
+ * (#1166). Answers with the rows or tasks changed there, by database.
+ */
+export function mirrorLinks(
+  tx: Tx,
+  links: readonly LinkWrite[],
+  author: RowAuthor,
+): Map<string, string[]> {
   const changed = new Map<string, string[]>();
   for (const [partner, values] of mirrorOf(tx, links)) {
-    const { changed: rows } = writeRows(
-      tx,
-      partner.databaseId,
-      [...values].map(([rowId, value]) => ({
-        rowId,
-        values: { [partner.id]: value },
-      })),
-      author,
-    );
+    const rows = isTaskDatabase(tx, partner.databaseId)
+      ? writeTaskLinks(tx, partner.id, values)
+      : writeRows(
+          tx,
+          partner.databaseId,
+          [...values].map(([rowId, value]) => ({
+            rowId,
+            values: { [partner.id]: value },
+          })),
+          author,
+        ).changed;
     changed.set(partner.databaseId, [
       ...(changed.get(partner.databaseId) ?? []),
       ...rows,

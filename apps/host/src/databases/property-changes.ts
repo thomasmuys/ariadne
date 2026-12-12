@@ -25,12 +25,11 @@ import { properties } from '../db/databases-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { now, PageError, type Tx } from '../page-rows.ts';
 import type { DatabaseChange } from './properties.ts';
-import { oneWay, repair, unpair } from './relations.ts';
+import { oneWay, repair, unpair } from './relation-pairs.ts';
 import { formulaOptions, formulaSetUp, renameInFormulas } from './formulas.ts';
 import { rollupOptions } from './rollups.ts';
 import { giveIds, propertiesOf, requireProperty } from './row-values.ts';
 import { sameName } from './row-input.ts';
-import { requireTaskType } from './task-types.ts';
 import { requireValueTable, type ValueTable } from './value-tables.ts';
 
 /*
@@ -345,7 +344,6 @@ export class PropertyChangeStore {
       const partner = repair(tx, property);
       if (!partner) property.options = oneWay(property.options);
       const values = valuesFor(tx, property);
-      if (values.owner.projectId) requireTaskType(property.type);
       const order = propertiesOf(tx, property.databaseId);
       const here = order.find((p) => p.id === property.id);
       const others = order.filter((p) => p.id !== property.id);
@@ -439,7 +437,6 @@ function retype(
   }
   requireRetypable(property, target);
   const values = valuesFor(tx, property);
-  if (values.owner.projectId) requireTaskType(target);
   const before = snapshotOf(tx, property);
   requireUndoable(before.values, property.name);
   const converted = convertProperty(

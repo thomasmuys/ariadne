@@ -3,6 +3,7 @@ import {
   MAX_PROJECT_FIELDS,
   type CustomField,
   type CustomFieldType,
+  type DatabaseRow,
   type FieldChoice,
   type LinkWords,
   type Property,
@@ -16,6 +17,8 @@ import { properties, taskPropertyValues } from '../db/databases-schema.ts';
 import type { TaskActivityLog } from './activity/log.ts';
 import { withField } from './activity/reach.ts';
 import { linkInput, linkWords } from '../databases/link-input.ts';
+import { propertiesOf } from '../databases/property-reads.ts';
+import { shownTaskRows } from '../databases/task-rows.ts';
 import {
   inputValue,
   missingChoices,
@@ -86,10 +89,24 @@ export class CustomFieldStore {
   /**
    * Every task property of `projectId` (or of every project, project by
    * project), in order, as database properties: every type, not only the
-   * four the task views show (#1162).
+   * four the task views show (#1162), each rollup's and formula's result
+   * known (#1166).
    */
   properties(projectId?: string): Property[] {
-    return taskPropertiesOf(this.#db, projectId);
+    return this.#db.transaction((tx) => {
+      const stored = taskPropertiesOf(tx, projectId);
+      const projects = [...new Set(stored.map((p) => p.databaseId))];
+      return projects.flatMap((id) => propertiesOf(tx, id));
+    });
+  }
+
+  /**
+   * Tasks `ids` as rows of their projects' tasks, by id, with rollups,
+   * formulas, IDs and authors worked out (#1166); tasks in no project, or
+   * in one without properties, are left out.
+   */
+  shown(ids: readonly string[]): Map<string, DatabaseRow> {
+    return this.#db.transaction((tx) => shownTaskRows(tx, ids));
   }
 
   /** Names for the links among `values`: tasks' and pages' titles, people. */

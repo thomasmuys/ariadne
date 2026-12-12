@@ -76,23 +76,6 @@ const SET_BY_ARIADNE: ReadonlySet<PropertyType> = new Set([
 export const isSetByAriadne = (type: PropertyType): boolean =>
   SET_BY_ARIADNE.has(type);
 
-/**
- * Types a project's tasks can't hold yet (#1162): what Ariadne works out
- * from other values or keeps per page, which tasks don't have. Tasks have
- * their own keys in place of an ID.
- */
-const NOT_ON_TASKS: ReadonlySet<PropertyType> = new Set([
-  'rollup',
-  'formula',
-  'createdBy',
-  'editedBy',
-  'id',
-]);
-
-/** Whether a project's tasks can have a property of `type`. */
-export const tasksCanHave = (type: PropertyType): boolean =>
-  !NOT_ON_TASKS.has(type);
-
 /** Types whose values are choices from the property's list. */
 export const hasChoices = (type: PropertyType): boolean =>
   type === 'select' || type === 'multiSelect' || type === 'status';
@@ -112,9 +95,10 @@ export const isLinkType = (type: PropertyType): boolean =>
 export const MAX_LINKS = 10_000;
 
 /**
- * What a relation links to: rows of a database, tasks, or any page. A
- * relation to a database can have a partner, the property on the other
- * side that shows the link back (two-way); both are kept in step.
+ * What a relation links to: rows of a database, tasks (any, or one
+ * project's), or any page. A relation to a database's rows or to a
+ * project's tasks can have a partner, the property on the other side that
+ * shows the link back (two-way); both are kept in step (#1166).
  */
 export const RelationTarget = z.discriminatedUnion('to', [
   z.object({
@@ -123,10 +107,27 @@ export const RelationTarget = z.discriminatedUnion('to', [
     /** The other side's property, for a two-way relation. */
     partnerId: z.uuid().optional(),
   }),
-  z.object({ to: z.literal('tasks') }),
+  z.object({
+    to: z.literal('tasks'),
+    /** Only this project's tasks, whose properties rollups can read. */
+    projectId: z.uuid().optional(),
+    /** The other side's property, for a two-way relation. */
+    partnerId: z.uuid().optional(),
+  }),
   z.object({ to: z.literal('pages') }),
 ]);
 export type RelationTarget = z.infer<typeof RelationTarget>;
+
+/**
+ * The database whose rows a relation links: a database page's id, or a
+ * project's for its tasks (#1166); undefined for any task or any page.
+ */
+export function linkedDatabase(
+  target: RelationTarget | undefined,
+): string | undefined {
+  if (target?.to === 'database') return target.databaseId;
+  return target?.to === 'tasks' ? target.projectId : undefined;
+}
 
 /** How a number property shows its values. */
 export const NUMBER_FORMATS = [
@@ -379,7 +380,9 @@ const NumberOptionsInput = PropertyOptions.pick({
 
 /**
  * What a new relation links to, as Add a property and agents give it:
- * `twoWay` adds a property to the other database that shows the link back.
+ * `twoWay` adds a property to the other database, or to the project's
+ * tasks, that shows the link back. A database id that names a project
+ * links its tasks.
  */
 export const RelationInput = z.discriminatedUnion('to', [
   z.object({
@@ -387,7 +390,11 @@ export const RelationInput = z.discriminatedUnion('to', [
     databaseId: PageId,
     twoWay: z.boolean().optional(),
   }),
-  z.object({ to: z.literal('tasks') }),
+  z.object({
+    to: z.literal('tasks'),
+    projectId: z.uuid().optional(),
+    twoWay: z.boolean().optional(),
+  }),
   z.object({ to: z.literal('pages') }),
 ]);
 export type RelationInput = z.infer<typeof RelationInput>;

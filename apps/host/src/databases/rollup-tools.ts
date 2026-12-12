@@ -1,4 +1,5 @@
 import {
+  linkedDatabase,
   ROLLUP_FUNCTION_NAMES,
   ROLLUP_FUNCTIONS,
   TITLE_FIELD,
@@ -85,12 +86,13 @@ function relatedId(
   related: (databaseId: string) => readonly Property[],
 ): string {
   if (sameName(ref, 'title') || ref === TITLE_FIELD) return TITLE_FIELD;
-  if (links?.to !== 'database') {
+  const linked = linkedDatabase(links);
+  if (linked === undefined) {
     throw new PageError(
-      `A rollup over ${links?.to ?? 'that relation'} reads their title: give rollup_property title.`,
+      `A rollup over ${links?.to === 'tasks' ? 'any task' : (links?.to ?? 'that relation')} reads their title: give rollup_property title.`,
     );
   }
-  return findProperty(related(links.databaseId), ref).id;
+  return findProperty(related(linked), ref).id;
 }
 
 /** A rollup in words: "; rolls up: Sum of Cost through Items". */
@@ -102,13 +104,13 @@ export function rollupSummary(
   const set = property.options.rollup;
   if (property.type !== 'rollup' || !set) return '';
   const relation = own.find((p) => p.id === set.relationId);
-  const links = relation?.options.relation;
+  const linked = linkedDatabase(relation?.options.relation);
   const read =
     set.propertyId === TITLE_FIELD
       ? 'title'
-      : links?.to === 'database'
-        ? related(links.databaseId).find((p) => p.id === set.propertyId)?.name
-        : undefined;
+      : linked === undefined
+        ? undefined
+        : related(linked).find((p) => p.id === set.propertyId)?.name;
   const fn = ROLLUP_FUNCTION_NAMES[set.function];
   if (!relation || !read)
     return `; rolls up: ${fn}, but its relation or property is gone`;

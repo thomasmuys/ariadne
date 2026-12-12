@@ -47,14 +47,14 @@ import {
   type RowChange,
 } from './row-values.ts';
 import { linkInput } from './link-input.ts';
-import { newRelation } from './relations.ts';
+import { newRelation } from './relation-pairs.ts';
 import { formulaOptions } from './formulas.ts';
 import { rollupOptions } from './rollups.ts';
 import { writeLinks } from './row-links.ts';
 import { databasesAmong } from './store.ts';
 import { readTaskRow, taskDatabaseOf, type TaskRows } from './task-rows.ts';
-import { requireTaskType } from './task-types.ts';
-import { isTaskDatabase, requireValueTable } from './value-tables.ts';
+import { isTaskDatabase } from './task-database.ts';
+import { requireValueTable } from './value-tables.ts';
 
 type PropertyRow = typeof properties.$inferSelect;
 type NumberOptions = Pick<PropertyOptions, 'numberFormat' | 'currency'>;
@@ -70,6 +70,11 @@ export interface DatabaseChange {
   /** The rows whose values changed; null when the properties did. */
   rows: string[] | null;
   origin: unknown;
+  /**
+   * The task store wrote it and told the task views itself (#1166), so a
+   * change to a project's tasks needs no word to them.
+   */
+  tasksTold?: boolean;
 }
 
 /** A status's options when it is added: not started, under way, done. */
@@ -186,7 +191,12 @@ export class RowPropertyStore {
         'That task is in no project, so it has no properties.',
       );
     }
-    this.#changed({ databaseId: row.databaseId, rows: [id], origin });
+    this.#changed({
+      databaseId: row.databaseId,
+      rows: [id],
+      origin,
+      tasksTold: true,
+    });
     return row;
   }
 
@@ -358,10 +368,7 @@ export class RowPropertyStore {
   ): Property {
     let partnerDatabase: string | undefined;
     const added = this.#db.transaction((tx) => {
-      const forTasks = isTaskDatabase(tx, databaseId);
-      if (forTasks) {
-        requireTaskType(type, relation?.to === 'database' && relation.twoWay);
-      } else {
+      if (!isTaskDatabase(tx, databaseId)) {
         requireLive(tx, databaseId);
         if (!databasesAmong(tx, [databaseId]).has(databaseId)) {
           throw new PageError('That page is not a database.');

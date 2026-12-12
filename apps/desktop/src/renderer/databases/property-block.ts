@@ -32,11 +32,6 @@ export interface PropertyBlockOptions {
   onLeave(): void;
   /** Stops listening outside the block once it aborts (its table gone). */
   signal?: AbortSignal | undefined;
-  /**
-   * The rows are a project's tasks (#1162): only the types tasks can have
-   * are offered, and a relation links one way.
-   */
-  ofTasks?: boolean | undefined;
 }
 
 export interface PropertyBlock {
@@ -120,7 +115,6 @@ export function createPropertyBlock(
   const editors = createEditors({
     api,
     showError,
-    ofTasks: options.ofTasks,
     current,
     rowId: source.rowId,
     cell: (id) => cell(id) ?? undefined,
@@ -140,7 +134,6 @@ export function createPropertyBlock(
   };
   const controls = createPropertyControls({
     api,
-    ofTasks: options.ofTasks,
     notify: options.notify,
     showError,
     state,

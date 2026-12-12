@@ -52,7 +52,6 @@ export function createTaskProperties(
     showError: options.showError,
     notify: options.notify,
     onLeave: options.onLeave,
-    ofTasks: true,
   });
   /** The task shown and when it last changed, as last drawn. */
   let seen: { id: string; updatedAt: string } | undefined;

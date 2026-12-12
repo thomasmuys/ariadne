@@ -4,9 +4,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createLinkMenu, personLines, relationLines } from './link-menu.ts';
 import {
   knownPeople,
+  linkCandidates,
   linkStamp,
   openChip,
   relationTargets,
+  relationWords,
   setLinkSource,
   type LinkSource,
 } from './link-names.ts';
@@ -23,6 +25,7 @@ const AUTHORS = uuid(2);
 const [HERBERT, AUSTEN, DICK, NOTE] = [uuid(3), uuid(4), uuid(5), uuid(6)];
 const TASK = uuid(7);
 const IDENTITY = uuid(8);
+const [GAME, TOOLS, OTHER_TASK] = [uuid(10), uuid(11), uuid(12)];
 
 const page = (id: string, title: string, extra: Partial<Page> = {}): Page => ({
   id,
@@ -47,7 +50,14 @@ const PAGES = [
   // A row template is no row: never a link target (#914).
   page(uuid(9), 'Author template', { parentId: AUTHORS, isTemplate: true }),
 ];
-const TASKS = [{ id: TASK, key: 'T-12', title: 'Read Dune' } as Task];
+const TASKS = [
+  { id: TASK, key: 'T-12', title: 'Read Dune', projectId: GAME } as Task,
+  { id: OTHER_TASK, key: 'T-13', title: 'Oil', projectId: TOOLS } as Task,
+];
+const PROJECTS = [
+  { id: TOOLS, name: 'Tools' },
+  { id: GAME, name: 'Game' },
+];
 
 const relation = (to: Property['options']['relation']): Property => ({
   id: uuid(20),
@@ -75,6 +85,7 @@ beforeEach(() => {
   const source: LinkSource = {
     pages: () => PAGES,
     tasks: () => TASKS,
+    projects: () => PROJECTS,
     page: (id) => PAGES.find((p) => p.id === id),
     task: (id) => TASKS.find((t) => t.id === id),
     tasksReady: () => tasksReady,
@@ -88,6 +99,7 @@ afterEach(() => {
   setLinkSource({
     pages: () => [],
     tasks: () => [],
+    projects: () => [],
     page: () => undefined,
     task: () => undefined,
     tasksReady: () => false,
@@ -197,9 +209,34 @@ describe('the menu', () => {
     expect(relationTargets(BOOKS).map((t) => t.text)).toEqual([
       'Books (this database)',
       'Authors',
-      'Tasks',
+      'Game',
+      'Tools',
+      'Any task',
       'Any page',
     ]);
+  });
+
+  it('links a project’s tasks, its own project first on a task (#1166)', () => {
+    expect(relationTargets(TOOLS).map((t) => t.value)).toEqual([
+      `project:${TOOLS}`,
+      `project:${GAME}`,
+      `database:${AUTHORS}`,
+      `database:${BOOKS}`,
+      'tasks',
+      'pages',
+    ]);
+    expect(relationTargets(TOOLS)[0]?.text).toBe('Tools (this project)');
+    const ofGame = relation({
+      to: 'tasks',
+      projectId: GAME,
+      partnerId: uuid(30),
+    });
+    expect(linkCandidates(ofGame).map((c) => c.title)).toEqual([
+      'T-12 Read Dune',
+    ]);
+    expect(linkCandidates(TODO)).toHaveLength(2);
+    expect(relationWords(ofGame)).toBe('Tasks of Game, shown there too');
+    expect(relationWords(TODO)).toBe('Any task');
   });
 });
 

@@ -1,4 +1,5 @@
 import {
+  linkedDatabase,
   ROLLUP_FUNCTION_NAMES,
   TITLE_FIELD,
   type Property,
@@ -18,7 +19,8 @@ import { createPicker } from '../picker/picker.ts';
 /*
  * What a rollup reads and does (#1140), as Add a property and a rollup's
  * menu pick it: a relation of the database, a property of the rows it
- * links (their title, or for tasks and pages only that) and a function.
+ * links (their title, or for any task and any page only that) and a
+ * function. A project's tasks read their properties too (#1166).
  * Picking a relation asks the host for its database's properties.
  */
 
@@ -121,13 +123,13 @@ export function createRollupFields(options: RollupFieldsOptions): RollupFields {
   /** The related rows' properties a rollup can read, title first. */
   async function fillProperties(): Promise<void> {
     const picked = relations.find((p) => p.id === relation.value);
-    const links = picked?.options.relation;
+    const linked = linkedDatabase(picked?.options.relation);
     const asked = loads.ask();
     let read: Property[] = [];
-    if (links?.to === 'database') {
+    if (linked !== undefined) {
       property.setAttribute('aria-busy', 'true');
       try {
-        read = await options.related(links.databaseId);
+        read = await options.related(linked);
       } catch (error) {
         if (!asked.stale()) options.showError(error);
       } finally {

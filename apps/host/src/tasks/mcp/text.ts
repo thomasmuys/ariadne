@@ -3,11 +3,15 @@ import {
   progressOf,
   propertyValueText,
   repeatText,
+  ROW_AUTHOR_NAMES,
+  RowAuthor,
+  type DatabaseRow,
   type LinkWords,
   type Property,
   type Task,
   TASK_STATUS_LABELS,
 } from '@ariadne/contracts';
+import { asRead, valueOf } from '@ariadne/database';
 import type { TaskStore } from '../store.ts';
 
 // How tasks show to agents: as plain text.
@@ -25,23 +29,26 @@ export const STATUS_LABEL = TASK_STATUS_LABELS;
 
 /**
  * What task text needs to name things: labels by id, task properties in
- * order, and the titles and people their values link.
+ * order, the shown tasks as rows with their worked-out values (#1166), and
+ * the titles and people their values link.
  */
 export interface TaskNames {
   labels: ReadonlyMap<string, string>;
   fields: readonly Property[];
+  rows: ReadonlyMap<string, DatabaseRow>;
   words: LinkWords;
 }
 
 /** The names of every label and task property, and of what `shown` links. */
-export const taskNames = (
-  tasks: TaskStore,
-  shown: readonly Task[],
-): TaskNames => ({
-  labels: new Map(tasks.labels().map((label) => [label.id, label.name])),
-  fields: tasks.fields.properties(),
-  words: tasks.fields.words(shown.map((task) => task.fieldValues)),
-});
+export function taskNames(tasks: TaskStore, shown: readonly Task[]): TaskNames {
+  const rows = tasks.fields.shown(shown.map((task) => task.id));
+  return {
+    labels: new Map(tasks.labels().map((label) => [label.id, label.name])),
+    fields: tasks.fields.properties(),
+    rows,
+    words: tasks.fields.words([...rows.values()].map((row) => row.values)),
+  };
+}
 
 /**
  * Priority, due date, labels, custom fields, parent, progress and blocking
@@ -60,11 +67,7 @@ export function fieldsText(
   if (task.repeat) parts.push(`repeats: ${repeatText(task.repeat)}`);
   const labels = task.labels.map((id) => names.labels.get(id)).filter(Boolean);
   if (labels.length > 0) parts.push(`labels: ${labels.join(', ')}`);
-  for (const field of names.fields) {
-    const value = task.fieldValues[field.id];
-    const shown = propertyValueText(field, value, names.words);
-    if (shown) parts.push(`${field.name}: ${shown}`);
-  }
+  parts.push(...propertiesText(task, names));
   const parent = task.parentId && all.find((t) => t.id === task.parentId);
   if (parent) parts.push(`parent: ${parent.key}`);
   const { done, total } = progressOf(all, task.id);
@@ -77,6 +80,28 @@ export function fieldsText(
   if (blockers) parts.push(`blocked by: ${blockers}`);
   if (blocked) parts.push(`blocks: ${blocked}`);
   return parts.join(', ');
+}
+
+/** Each of `task`'s properties with a value, as `Name: value`. */
+function propertiesText(task: Task, names: TaskNames): string[] {
+  const row = names.rows.get(task.id);
+  if (!row) return [];
+  return names.fields.flatMap((field) => {
+    if (field.databaseId !== task.projectId) return [];
+    const shown = valueText(field, row, names.words);
+    return shown ? [`${field.name}: ${shown}`] : [];
+  });
+}
+
+/** What task `row` holds for `field`, in words: authors by name (#1166). */
+function valueText(field: Property, row: DatabaseRow, words: LinkWords) {
+  const read = asRead(field);
+  const value = valueOf(row, read);
+  if (read.type === 'createdBy' || read.type === 'editedBy') {
+    const author = RowAuthor.safeParse(value);
+    return author.success ? ROW_AUTHOR_NAMES[author.data] : '';
+  }
+  return propertyValueText(read, value, words);
 }
 
 /** The keys on both sides of a task's blocking links, with each blocker's status. */

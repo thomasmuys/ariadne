@@ -55,7 +55,7 @@ export function addProperty(
     {
       title: 'Add property',
       description:
-        'Add a property at the end of a database’s properties. Types: text, number, select, multiSelect, status, date, checkbox, url, email, phone, relation, person, rollup, formula, createdTime, editedTime, createdBy, editedBy, id. A select or multi-select can start with options; a number can have a format; a relation needs links_to, and to a database can be two_way; a rollup sums up what a relation links and needs rollup_relation, rollup_property and rollup_function; a formula works each row’s value out from its other properties and needs formula (a formula that gives a number can have a format too).',
+        'Add a property at the end of a database’s properties; give a project’s id as database_id to add one to its tasks. Types: text, number, select, multiSelect, status, date, checkbox, url, email, phone, relation, person, rollup, formula, createdTime, editedTime, createdBy, editedBy, id. A select or multi-select can start with options; a number can have a format; a relation needs links_to, and to a database’s rows or a project’s tasks can be two_way; a rollup sums up what a relation links and needs rollup_relation, rollup_property and rollup_function; a formula works each row’s value out from its other properties and needs formula (a formula that gives a number can have a format too).',
       inputSchema: {
         database_id: PageId,
         name: PropertyName,

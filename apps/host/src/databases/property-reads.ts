@@ -1,4 +1,4 @@
-import { rollupSetUp, type Property } from '@ariadne/contracts';
+import { linkedDatabase, rollupSetUp, type Property } from '@ariadne/contracts';
 import {
   canBeRolledUp,
   canRollUp,
@@ -71,7 +71,8 @@ export function storedProperty(
 /**
  * The property a rollup among `own` reads on the related rows, and the
  * relation it reads through: undefined when either is gone or changed.
- * Rows of a database read any property; tasks and pages only their title.
+ * Rows of a database and a project's tasks (#1166) read any property; any
+ * task and any page only their title.
  */
 export function rollupTarget(
   tx: Reader,
@@ -87,7 +88,8 @@ export function rollupTarget(
   );
   const links = relation?.options.relation;
   if (!relation || !links) return undefined;
-  const stored = links.to === 'database' ? read(links.databaseId) : [];
+  const linked = linkedDatabase(links);
+  const stored = linked === undefined ? [] : read(linked);
   const raw = stored.find((p) => p.id === set.propertyId);
   // A rollup never reads another: its values aren't worked out there.
   if (raw && !canBeRolledUp(raw)) return undefined;

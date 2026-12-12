@@ -1,10 +1,16 @@
-import type { PropertyValue, RowProperties } from '@ariadne/contracts';
-import { eq } from 'drizzle-orm';
-import { taskPropertyValues } from '../db/databases-schema.ts';
+import type {
+  DatabaseRow,
+  PropertyValue,
+  RowProperties,
+} from '@ariadne/contracts';
+import { eq, inArray } from 'drizzle-orm';
 import type { WorkspaceDb } from '../db/index.ts';
 import { tasks } from '../db/schema.ts';
+import { sliced } from '../page-rows.ts';
+import { showComputed } from './formulas.ts';
 import { propertiesOf } from './property-reads.ts';
 import { showLinks } from './relations.ts';
+import { taskRowsAmong } from './task-values.ts';
 
 /*
  * A project's tasks as a database (#1162): each task is a row of its
@@ -17,7 +23,14 @@ type Reader = Pick<WorkspaceDb, 'select'>;
 
 /** What the databases module needs of the task store, which it gives. */
 export interface TaskRows {
-  onChange(listener: (change: { kind: string }) => void): unknown;
+  onChange(
+    listener: (change: {
+      kind: string;
+      origin?: unknown;
+      /** Rows a task's two-way relation changed, by database (#1166). */
+      linked?: ReadonlyMap<string, readonly string[]>;
+    }) => void,
+  ): unknown;
   /** Sets task `id`'s values by property id; null takes one off. */
   setFields(
     id: string,
@@ -51,40 +64,59 @@ export function taskDatabaseOf(
 
 /**
  * Task `id` as a row of its project's tasks, with every task property and
- * its values; null when it is no task, or in no project.
+ * its values, rollups and formulas worked out (#1166); null when it is no
+ * task, or in no project.
  */
 export function readTaskRow(tx: Reader, id: string): RowProperties | null {
-  const task = tx
-    .select({
-      projectId: tasks.projectId,
-      createdAt: tasks.createdAt,
-      updatedAt: tasks.updatedAt,
-    })
-    .from(tasks)
-    .where(eq(tasks.id, id))
-    .get();
-  if (!task?.projectId) return null;
-  const own = propertiesOf(tx, task.projectId);
-  const known = new Set(own.map((p) => p.id));
-  const row: RowProperties = {
-    databaseId: task.projectId,
+  const projectId = taskDatabaseOf(tx, id);
+  if (!projectId) return null;
+  const own = propertiesOf(tx, projectId);
+  const [row] = taskRowsAmong(tx, projectId, own, [id]);
+  if (!row) return null;
+  showLinks(tx, own, [row]);
+  showComputed(tx, own, [row]);
+  return {
+    databaseId: projectId,
     properties: own,
-    values: {},
-    createdAt: task.createdAt,
-    updatedAt: task.updatedAt,
-    // Tasks don't keep who made them yet (#1166).
-    createdBy: 'user',
-    editedBy: 'user',
+    values: row.values,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    createdBy: row.createdBy,
+    editedBy: row.editedBy,
   };
-  for (const value of tx
-    .select()
-    .from(taskPropertyValues)
-    .where(eq(taskPropertyValues.taskId, id))
-    .all()) {
-    if (known.has(value.propertyId)) {
-      row.values[value.propertyId] = value.value;
+}
+
+/**
+ * Tasks `ids` as rows of their projects' tasks, by id, with links shown and
+ * rollups, formulas, IDs and authors worked out (#1166): what agents read.
+ * Tasks in no project are left out.
+ */
+export function shownTaskRows(
+  tx: Reader,
+  ids: readonly string[],
+): Map<string, DatabaseRow> {
+  const byProject = new Map<string, string[]>();
+  for (const slice of sliced(ids)) {
+    for (const task of tx
+      .select({ id: tasks.id, projectId: tasks.projectId })
+      .from(tasks)
+      .where(inArray(tasks.id, slice))
+      .all()) {
+      if (task.projectId === null) continue;
+      byProject.set(task.projectId, [
+        ...(byProject.get(task.projectId) ?? []),
+        task.id,
+      ]);
     }
   }
-  showLinks(tx, own, [row]);
-  return row;
+  const shown = new Map<string, DatabaseRow>();
+  for (const [projectId, own] of byProject) {
+    const properties = propertiesOf(tx, projectId);
+    if (properties.length === 0) continue;
+    const rows = taskRowsAmong(tx, projectId, properties, own);
+    showLinks(tx, properties, rows);
+    showComputed(tx, properties, rows);
+    for (const row of rows) shown.set(row.id, row);
+  }
+  return shown;
 }

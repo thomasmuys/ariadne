@@ -4,7 +4,6 @@ import {
   propertyValueProblem,
   type PropertySnapshot,
   type HostEvent,
-  type Page,
   type Property,
   type PropertyValue,
   type RowProperties,
@@ -150,7 +149,6 @@ function shapeHandlers(
 /** A host with Recipes' rows that stores and checks values as the real one does. */
 function setup(
   values: Record<string, PropertyValue> = { [MINUTES]: 25, [ID]: 1 },
-  ofTasks = false,
 ) {
   document.body.innerHTML = `<section id="block" hidden></section><div id="editor" tabindex="-1"></div>`;
   const rows = new Map<string, RowProperties>();
@@ -247,7 +245,6 @@ function setup(
       errors.push(error instanceof Error ? error.message : String(error)),
     notify: (text, action) => notices.push({ text, ...(action && { action }) }),
     onLeave: () => editor.focus(),
-    ofTasks,
   });
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   const cell = (name: string) =>
@@ -503,8 +500,8 @@ describe('a row’s property block', () => {
     expect(document.activeElement).toBe(t.cell('Serves'));
   });
 
-  it('offers only the types tasks can have, and one-way relations, on a task (#1162)', async () => {
-    const empty = { pages: () => [], tasks: () => [] };
+  it('offers every type, and two-way links to a project’s tasks (#1166)', async () => {
+    const empty = { pages: () => [], tasks: () => [], projects: () => [] };
     const none = {
       ...empty,
       page: () => undefined,
@@ -514,15 +511,10 @@ describe('a row’s property block', () => {
       openPage: () => undefined,
       openTask: () => undefined,
     };
-    const books = {
-      id: DB,
-      title: 'Books',
-      isDatabase: true,
-      isTemplate: false,
-    };
-    setLinkSource({ ...none, pages: () => [books as unknown as Page] });
+    const game = uuid(40);
+    setLinkSource({ ...none, projects: () => [{ id: game, name: 'Game' }] });
     onTestFinished(() => setLinkSource(none));
-    const t = setup({ [MINUTES]: 25 }, true);
+    const t = setup({ [MINUTES]: 25 });
     t.block.show({ id: SOUP, databaseId: DB });
     await t.settle();
     t.block.add();
@@ -533,20 +525,32 @@ describe('a row’s property block', () => {
     const offered = [
       ...(type as unknown as { choices: { value: string }[] }).choices,
     ].map((c) => c.value);
-    expect(offered).toContain('multiSelect');
-    expect(offered).toContain('createdTime');
-    for (const lacking of ['formula', 'rollup', 'id', 'createdBy']) {
-      expect(offered).not.toContain(lacking);
+    for (const kind of ['formula', 'rollup', 'id', 'createdBy', 'editedBy']) {
+      expect(offered).toContain(kind);
     }
     type.value = 'relation';
     type.dispatchEvent(new Event('change'));
     const target = form.querySelector<HTMLButtonElement & { value: string }>(
       '[aria-label="Links to"]',
     )!;
-    target.value = `database:${DB}`;
-    target.dispatchEvent(new Event('change'));
     const twoWay = form.querySelector<HTMLElement>('.add-property-two-way')!;
+    target.value = 'tasks';
+    target.dispatchEvent(new Event('change'));
     expect(twoWay.hidden).toBe(true);
+    target.value = `project:${game}`;
+    target.dispatchEvent(new Event('change'));
+    expect(twoWay.hidden).toBe(false);
+    twoWay.querySelector('input')!.checked = true;
+    const name = form.querySelector<HTMLInputElement>('input')!;
+    name.value = 'Work';
+    t.key(name, 'Enter');
+    await t.settle();
+    expect(t.calls.at(-1)?.params).toEqual({
+      databaseId: DB,
+      name: 'Work',
+      type: 'relation',
+      relation: { to: 'tasks', projectId: game, twoWay: true },
+    });
   });
 
   it('adds a number with the format picked for it', async () => {

@@ -131,8 +131,7 @@ export function registerDatabaseTools(
   options: DatabaseToolsOptions,
   scope: ToolContext['scope'],
 ): void {
-  const titleOf = (id: string) =>
-    options.pages.list().find((page) => page.id === id)?.title || 'Untitled';
+  const titleOf = (id: string) => options.databases.nameOf(id);
   const context = { ...options, scope, titleOf };
   for (const register of [
     listDatabases,
