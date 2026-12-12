@@ -103,7 +103,8 @@ function textProblem(property: Shape, value: unknown): string | undefined {
   return undefined;
 }
 
-const isUuid = (id: unknown) =>
+/** Whether `id` is a UUID, as relations link by. */
+export const isUuid = (id: unknown): boolean =>
   typeof id === 'string' && z.uuid().safeParse(id).success;
 
 /** Why a relation's or person's list of ids can't be stored, if it can't. */

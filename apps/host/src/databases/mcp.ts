@@ -26,7 +26,8 @@ import {
   registerPeopleTool,
   RelationShape,
   relationFrom,
-  relationWords,
+  relationSummary,
+  searchWords,
 } from './link-tools.ts';
 import { QueryShape, totalsText, type QueryInput } from './query-input.ts';
 import { findProperty, type InputValue } from './row-input.ts';
@@ -80,7 +81,7 @@ function describe(property: Property, titleOf: (id: string) => string): string {
     property.type === 'number' && property.options.numberFormat
       ? `; format: ${property.options.numberFormat}`
       : '';
-  const links = relationWords(property, titleOf);
+  const links = relationSummary(property, titleOf);
   return `- ${property.name} (${type}${choices}${format}${links}) id: ${property.id}`;
 }
 
@@ -271,7 +272,7 @@ function queryDatabase(
         const found = queryRows(
           table,
           queryFor(databases, { id, properties: table.properties }, input, now),
-          { now },
+          { now, words: searchWords(databases, table, input) },
         );
         const totals = input.calculate
           ? `\n\n${totalsText(table.properties, found, input.calculate)}`

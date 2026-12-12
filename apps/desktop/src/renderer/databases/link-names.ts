@@ -1,5 +1,7 @@
 import {
+  ME,
   personName,
+  type LinkWords,
   type Page,
   type Property,
   type Task,
@@ -46,6 +48,18 @@ const listeners = new Set<() => void>();
 export function onLinkNames(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+/**
+ * Calls `draw` whenever linked rows', tasks' or people's names change, as
+ * chips show them, until `signal` aborts.
+ */
+export function redrawOnLinkNames(
+  draw: () => unknown,
+  signal: AbortSignal | undefined,
+): void {
+  const stop = onLinkNames(() => void draw());
+  signal?.addEventListener('abort', stop, { once: true });
 }
 
 /** Tells views that show chips to draw them again. */
@@ -119,8 +133,44 @@ export function linkChips(
 }
 
 /** A person in words: You, an identity's name, a contact's name. */
-export const personWords = (ref: string): string =>
-  personName(ref, source.identities());
+export function personWords(ref: string): string {
+  remember(ref);
+  return personName(ref, source.identities());
+}
+
+/** Most people this window remembers from the chips it drew. */
+const MAX_SEEN = 500;
+/** People named in chips drawn so far, oldest first, for a filter's picker. */
+const seen = new Set<string>();
+
+function remember(ref: string): void {
+  if (ref === ME || ref.startsWith('identity:')) return;
+  seen.delete(ref);
+  seen.add(ref);
+  if (seen.size > MAX_SEEN) seen.delete(seen.values().next().value ?? '');
+}
+
+/**
+ * The people a filter can pick, by name: You, your identities, and the
+ * people this window has shown in chips.
+ */
+export function knownPeople(): { value: string; text: string }[] {
+  const identities = [...source.identities()].map(([id, name]) => ({
+    value: `identity:${id}`,
+    text: name,
+  }));
+  const others = [...seen].map((ref) => ({
+    value: ref,
+    text: personName(ref),
+  }));
+  const byName = (a: { text: string }, b: { text: string }) =>
+    a.text.localeCompare(b.text);
+  return [
+    { value: ME, text: 'You' },
+    ...identities.sort(byName),
+    ...others.sort(byName),
+  ];
+}
 
 /**
  * Opens what the chip under `event` links, if the event is on one.
@@ -143,6 +193,20 @@ export function openChip(event: Event): boolean {
 export function openLink(kind: LinkChip['kind'], id: string): void {
   if (kind === 'task') source.openTask(id);
   else source.openPage(id);
+}
+
+/**
+ * Linked titles and identities' names as this window knows them, so a
+ * view's search finds a row by what its chips say and sorts people by name.
+ */
+export function chipWords(): LinkWords {
+  return {
+    title: (id) => {
+      const task = source.task(id);
+      return task ? `${task.key} ${task.title}`.trim() : source.page(id)?.title;
+    },
+    identities: source.identities(),
+  };
 }
 
 /** The task or page list a relation's picker offers. */

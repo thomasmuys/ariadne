@@ -10,7 +10,6 @@ import {
 } from '@ariadne/contracts';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import * as Y from 'yjs';
-import { identities } from '../db/identities-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { pages as pageRows } from '../db/schema.ts';
 import { copyContent, editPage } from '../page-edit.ts';
@@ -78,7 +77,7 @@ export class Databases {
       if (change.kind !== 'values') return;
       changed({
         databaseId: change.database,
-        rows: [change.id],
+        rows: change.rows,
         origin: change.origin,
       });
     });
@@ -91,11 +90,7 @@ export class Databases {
 
   /** People a person property can name, best first (#1139). */
   people(search?: string): Person[] {
-    const own = this.#db
-      .select({ id: identities.id, name: identities.name })
-      .from(identities)
-      .all();
-    return listPeople(this.#db, own, search);
+    return listPeople(this.#db, search);
   }
 
   /** Names for the rows, tasks, pages and identities `rows` link. */

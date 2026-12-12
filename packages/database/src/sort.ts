@@ -4,6 +4,7 @@ import {
   ROW_AUTHOR_NAMES,
   type DatabaseRow,
   type DatabaseSort,
+  type LinkWords,
   RowAuthor,
   type Property,
   type PropertyValue,
@@ -27,17 +28,17 @@ const collator = new Intl.Collator(undefined, {
 /** How a value sorts, by kind: a number or words, undefined if empty. */
 const KEYS: Record<
   ValueKind,
-  (value: PropertyValue | undefined, field: Field) => Key
+  (value: PropertyValue | undefined, field: Field, words?: LinkWords) => Key
 > = {
   checkbox: (value) => (value === true ? 1 : 0),
   // By the options' order, as the property lists them.
   choice: choiceKey,
   choices: choiceKey,
   // People by name; a relation by how many it links.
-  links: (value, field) => {
+  links: (value, field, words) => {
     if (!Array.isArray(value)) return undefined;
     return field.type === 'person'
-      ? value.map((ref) => personName(ref)).join(', ')
+      ? value.map((ref) => personName(ref, words?.identities)).join(', ')
       : value.length;
   },
   date: (value) => {
@@ -67,8 +68,8 @@ function plainKey(value: PropertyValue | undefined): Key {
 }
 
 /** What `row` sorts by for `field`: a number or words, undefined if empty. */
-const keyOf = (row: DatabaseRow, field: Field): Key =>
-  KEYS[kindOf(field.type)](valueOf(row, field), field);
+const keyOf = (row: DatabaseRow, field: Field, words?: LinkWords): Key =>
+  KEYS[kindOf(field.type)](valueOf(row, field), field, words);
 
 function compareKeys(a: Key, b: Key): number {
   if (typeof a === 'number' && typeof b === 'number') return a - b;
@@ -77,12 +78,13 @@ function compareKeys(a: Key, b: Key): number {
 
 /**
  * `rows` in the order `sorts` give, for a database with `properties`. A
- * sort on a property deleted since is skipped.
+ * sort on a property deleted since is skipped. `words` names identities.
  */
 export function sortRows(
   rows: readonly DatabaseRow[],
   properties: readonly Property[],
   sorts: readonly DatabaseSort[],
+  words?: LinkWords,
 ): DatabaseRow[] {
   const used = sorts.flatMap((sort) => {
     const field = fieldOf(properties, sort.property);
@@ -95,7 +97,7 @@ export function sortRows(
   const keyed = rows.map((row, at) => ({
     row,
     at,
-    keys: used.map(({ field }) => keyOf(row, field)),
+    keys: used.map(({ field }) => keyOf(row, field, words)),
   }));
   keyed.sort((a, b) => {
     for (const [index, { sign }] of used.entries()) {

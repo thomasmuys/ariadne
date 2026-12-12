@@ -54,7 +54,7 @@ export type PageChange =
   /** The page has a new saved version. */
   | { kind: 'versions'; id: string; origin?: undefined }
   /** A restore put back row `id`'s values in `database` (#935). */
-  | { kind: 'values'; id: string; database: string; origin: unknown };
+  | { kind: 'values'; database: string; rows: string[]; origin: unknown };
 
 /** The page tree and page contents, stored in the workspace database. */
 export class PageStore {
@@ -474,7 +474,7 @@ export class PageStore {
     versionId: number,
     origin?: unknown,
   ): { update: Uint8Array; updatedAt: string } {
-    let database: string | undefined;
+    let changed = new Map<string, string[]>();
     const restored = this.#change(
       id,
       origin,
@@ -484,7 +484,7 @@ export class PageStore {
         const before = Y.encodeStateVector(doc);
         putBackContent(doc, new Uint8Array(version.state));
         if (version.properties) {
-          database = restoreRowValues(tx, id, version.properties);
+          changed = restoreRowValues(tx, id, version.properties, origin);
         }
         return {
           update: Y.encodeStateAsUpdate(doc, before),
@@ -493,7 +493,9 @@ export class PageStore {
       },
       true,
     );
-    if (database) this.#emit({ kind: 'values', id, database, origin });
+    for (const [database, rows] of changed) {
+      this.#emit({ kind: 'values', database, rows, origin });
+    }
     return restored;
   }
 

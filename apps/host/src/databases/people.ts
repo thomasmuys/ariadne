@@ -8,6 +8,7 @@ import {
 import { desc, sql } from 'drizzle-orm';
 import { calendarEvents } from '../db/calendars-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
+import { identities } from '../db/identities-schema.ts';
 import { mailMessages } from '../db/mail-schema.ts';
 
 /*
@@ -15,6 +16,19 @@ import { mailMessages } from '../db/mail-schema.ts';
  * from mail and calendar. Ariadne is one person's app, so these are the
  * people a row is about, not people it is shared with.
  */
+
+/** Your identities' names by id: a person who is one reads as its name. */
+export function identityNames(
+  tx: Pick<WorkspaceDb, 'select'>,
+): Map<string, string> {
+  return new Map(
+    tx
+      .select({ id: identities.id, name: identities.name })
+      .from(identities)
+      .all()
+      .map((row) => [row.id, row.name]),
+  );
+}
 
 /** Most mail and calendar entries read to find people, newest first. */
 const SCAN = 2000;
@@ -87,15 +101,11 @@ function fromCalendar(db: WorkspaceDb, word: string | undefined): Person[] {
  * then mail and calendar people with every word of `search`, each address
  * once, at most `MAX_PEOPLE_LISTED` of those.
  */
-export function listPeople(
-  db: WorkspaceDb,
-  identities: readonly { id: string; name: string }[],
-  search = '',
-): Person[] {
+export function listPeople(db: WorkspaceDb, search = ''): Person[] {
   const words = fold(search).split(/\s+/).filter(Boolean).slice(0, MAX_WORDS);
   const own: Person[] = [
     { ref: ME, name: 'You', detail: 'You' },
-    ...identities.map(({ id, name }) => ({
+    ...[...identityNames(db)].map(([id, name]) => ({
       ref: `identity:${id}`,
       name,
       detail: 'Identity',

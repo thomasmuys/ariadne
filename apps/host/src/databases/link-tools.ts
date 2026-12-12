@@ -1,4 +1,11 @@
-import { PageId, type Property, type RelationInput } from '@ariadne/contracts';
+import {
+  isLinkType,
+  PageId,
+  type DatabaseTable,
+  type LinkWords,
+  type Property,
+  type RelationInput,
+} from '@ariadne/contracts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { PageError } from '../page-rows.ts';
@@ -9,6 +16,23 @@ import type { Databases } from './databases.ts';
  * words, the relation a new property makes, and the people a person
  * property can name.
  */
+
+/**
+ * The names query_database searches and sorts a table's relations and
+ * people by; none when it neither searches nor sorts, or has no links.
+ */
+export function searchWords(
+  databases: Databases,
+  table: DatabaseTable,
+  input: {
+    search?: string | undefined;
+    sorts?: readonly unknown[] | undefined;
+  },
+): LinkWords | undefined {
+  if (!input.search && !input.sorts?.length) return undefined;
+  if (!table.properties.some((p) => isLinkType(p.type))) return undefined;
+  return databases.linkWords(table.rows);
+}
 
 const text = (value: string) => ({
   content: [{ type: 'text' as const, text: value }],
@@ -55,7 +79,7 @@ export function relationFrom(
 }
 
 /** What a relation links to, in words: "; links to: rows of Books (two-way)". */
-export function relationWords(
+export function relationSummary(
   property: Property,
   titleOf: (id: string) => string,
 ): string {
@@ -67,7 +91,7 @@ export function relationWords(
 }
 
 export const LINK_VALUES_HELP =
-  'A relation takes a list of what it links: ids, or titles (a task also as T-12). A person takes a list of people: me, an identity’s name, an email address or Name <address> (list_people finds them).';
+  'A relation takes a list of what it links: ids, or titles (a task also as T-12). A person takes a list of people: me, an identity’s name, or someone’s email address or Name <address> as list_people gives them.';
 
 export function registerPeopleTool(
   server: McpServer,

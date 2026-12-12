@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { PageStore } from '../pages.ts';
 import { TaskStore } from '../tasks/store.ts';
+import { typicalMs } from '../../../../test-fixtures/timing.ts';
+import { AGENT_ORIGIN } from '../origins.ts';
 import { Databases } from './databases.ts';
 import type { DatabaseChange } from './properties.ts';
 
@@ -345,5 +347,70 @@ describe('agents', () => {
       'Bob Ray <bob@example.com>',
     ]);
     expect(databases.people('ann').map((p) => p.name)).toEqual(['Ann Lee']);
+  });
+});
+
+describe('restoring a row’s version', () => {
+  it('brings its links back on both sides, without links it can’t make', () => {
+    const { written, back } = twoWay();
+    const [dune = '', emma = ''] = bookRows;
+    const [herbert = '', austen = '', dick = ''] = authorRows;
+    databases.rows.setValue(dune, written.id, [herbert, dick]);
+    // An agent's change saves a version of the user's links first.
+    databases.rows.setValue(dune, written.id, [austen], AGENT_ORIGIN);
+    const [kept] = pages.history(dune);
+    pages.delete(dick);
+    pages.trash.deleteForever(dick);
+    changes = [];
+
+    pages.restore(dune, kept?.id ?? 0);
+
+    expect(valueIn(books, dune, written.id)).toEqual([herbert]);
+    expect(valueIn(authors, herbert, back.id)).toEqual([dune]);
+    expect(valueIn(authors, austen, back.id)).toBeUndefined();
+    expect(valueIn(books, emma, written.id)).toBeUndefined();
+    expect(changes).toContainEqual({ databaseId: books, rows: [dune] });
+    expect(changes).toContainEqual({
+      databaseId: authors,
+      rows: expect.arrayContaining([herbert, austen]) as string[],
+    });
+    pages.flushHistory();
+  });
+});
+
+describe('at scale', () => {
+  it('reads and links 5,000 rows two-way within budget', () => {
+    const { written, back } = twoWay();
+    const many = databases.addRows(
+      books,
+      Array.from({ length: 5_000 }, (_, at) => ({
+        title: `Book ${at}`,
+        values: {},
+        blocks: [],
+      })),
+      undefined,
+    );
+    const [herbert = '', austen = ''] = authorRows;
+    // Every book links Herbert: his side lists all 5,000.
+    databases.rows.setMany({
+      databaseId: books,
+      rowIds: many,
+      propertyId: written.id,
+      value: [herbert],
+    });
+    expect(valueIn(authors, herbert, back.id)).toHaveLength(5_000);
+    expect(typicalMs(() => databases.table(books), 3)).toBeLessThan(250);
+    expect(typicalMs(() => databases.table(authors), 3)).toBeLessThan(150);
+    let at = 0;
+    const relink = () => {
+      at += 1;
+      databases.rows.setMany({
+        databaseId: books,
+        rowIds: many.slice(0, 1_000),
+        propertyId: written.id,
+        value: at % 2 ? [austen] : [herbert],
+      });
+    };
+    expect(typicalMs(relink, 3)).toBeLessThan(800);
   });
 });

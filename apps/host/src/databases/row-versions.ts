@@ -8,7 +8,10 @@ import { and, eq } from 'drizzle-orm';
 import { pagePropertyValues } from '../db/databases-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { pageVersions } from '../db/schema.ts';
+import { authorOf } from '../origins.ts';
 import { PageError, type Tx } from '../page-rows.ts';
+import { linksToRestore, type LinkWrite } from './relations.ts';
+import { finishLinks } from './row-links.ts';
 import { databaseOf, propertiesOf, writeValue } from './row-values.ts';
 
 /*
@@ -57,23 +60,50 @@ export function rowVersionValues(tx: Reader, id: string): RowValues | null {
  * Puts a version's `values` back on row `id`, inside the restore's
  * transaction: each property still in its database takes the version's
  * value, or none when the version had none. A value the property can't hold
- * any more (its option deleted since) leaves the row's own. Returns the
- * database when a value changed, so its views hear of it.
+ * any more (its option deleted since) leaves the row's own, and a relation
+ * leaves out links it can't make now; the other side of a two-way relation
+ * follows. Answers with the databases whose rows changed, and those rows,
+ * so their views hear of it.
  */
 export function restoreRowValues(
   tx: Tx,
   id: string,
   values: RowValues,
-): string | undefined {
+  origin: unknown,
+): Map<string, string[]> {
+  const changed = new Map<string, string[]>();
   const databaseId = databaseOf(tx, id);
-  if (databaseId === undefined) return undefined;
-  let changed = false;
+  if (databaseId === undefined) return changed;
+  const now = rowVersionValues(tx, id) ?? {};
+  const links: LinkWrite[] = [];
+  let wrote = false;
   for (const property of versioned(tx, databaseId)) {
-    const value = values[property.id];
+    let value = values[property.id];
+    if (property.type === 'relation') {
+      value = linksToRestore(tx, property, now[property.id], value);
+    }
     if (value !== undefined && propertyValueProblem(property, value)) continue;
-    if (writeValue(tx, id, property, value ?? null)) changed = true;
+    if (!writeValue(tx, id, property, value ?? null)) continue;
+    wrote = true;
+    if (property.type === 'relation') {
+      links.push({
+        rowId: id,
+        property,
+        before: now[property.id] ?? null,
+        after: value,
+      });
+    }
   }
-  return changed ? databaseId : undefined;
+  if (wrote) changed.set(databaseId, [id]);
+  for (const [other, rows] of finishLinks(
+    tx,
+    databaseId,
+    links,
+    authorOf(origin),
+  )) {
+    changed.set(other, [...(changed.get(other) ?? []), ...rows]);
+  }
+  return changed;
 }
 
 /**

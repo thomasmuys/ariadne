@@ -6,10 +6,10 @@ import {
 } from '@ariadne/contracts';
 import { inArray, or, eq } from 'drizzle-orm';
 import { pagePropertyValues } from '../db/databases-schema.ts';
-import { identities } from '../db/identities-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { pages } from '../db/schema.ts';
 import { sliced } from '../page-rows.ts';
+import { identityNames } from './people.ts';
 import { propertiesOf } from './row-values.ts';
 import { databasesAmong } from './store.ts';
 
@@ -49,15 +49,7 @@ export function rowSearchTexts(
 ): Map<string, string> {
   const texts = new Map<string, string>(ids.map((id) => [id, '']));
   // A person who is one of your identities is found by its name.
-  const people: LinkWords = {
-    identities: new Map(
-      tx
-        .select({ id: identities.id, name: identities.name })
-        .from(identities)
-        .all()
-        .map((row) => [row.id, row.name]),
-    ),
-  };
+  const people: LinkWords = { identities: identityNames(tx) };
   const properties = new Map<string, Property[]>();
   for (const slice of sliced(ids)) {
     const parents = tx

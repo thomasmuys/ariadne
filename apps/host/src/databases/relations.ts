@@ -248,6 +248,29 @@ function shownOf(
   }
 }
 
+/**
+ * A relation value from an older version of a row, without the links it
+ * can't make now (gone, or in the trash), so restoring it never fails.
+ */
+export function linksToRestore(
+  tx: Reader,
+  property: Property,
+  before: PropertyValue | null | undefined,
+  value: PropertyValue | undefined,
+): string[] | undefined {
+  const target = property.options.relation;
+  const had = idsIn(before);
+  const wanted = idsIn(value);
+  if (!target || wanted.length === 0) return undefined;
+  const shown = shownOf(
+    tx,
+    target,
+    wanted.filter((id) => !had.includes(id)),
+  );
+  const kept = wanted.filter((id) => had.includes(id) || shown.has(id));
+  return kept.length > 0 ? kept : undefined;
+}
+
 /** The ids among `ids` in the trash: pages or tasks a restore brings back. */
 function trashedOf(
   tx: Reader,
@@ -394,13 +417,15 @@ function editsOf(
     const partner = partners.get(property.id);
     if (!partner) continue;
     const was = idsIn(before);
-    const now = idsIn(after);
+    const linked = idsIn(after);
     const byRow: Edits =
       edits.get(partner) ??
       new Map<string, { add: string[]; drop: string[] }>();
     edits.set(partner, byRow);
-    for (const id of now) if (!was.includes(id)) note(byRow, id, 'add', rowId);
-    for (const id of was) if (!now.includes(id)) note(byRow, id, 'drop', rowId);
+    for (const id of linked)
+      if (!was.includes(id)) note(byRow, id, 'add', rowId);
+    for (const id of was)
+      if (!linked.includes(id)) note(byRow, id, 'drop', rowId);
   }
   return edits;
 }

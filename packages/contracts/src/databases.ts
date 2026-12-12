@@ -79,8 +79,12 @@ export const hasChoices = (type: PropertyType): boolean =>
 export const isLinkType = (type: PropertyType): boolean =>
   type === 'relation' || type === 'person';
 
-/** Most rows, tasks or pages one relation value links, and people one person value names. */
-export const MAX_LINKS = 500;
+/**
+ * Most rows, tasks or pages one relation value links, and people one person
+ * value names. High enough for the other side of a two-way relation, where
+ * thousands of rows can link one (#1139), and still a bound on what is read.
+ */
+export const MAX_LINKS = 10_000;
 
 /**
  * What a relation links to: rows of a database, tasks, or any page. A

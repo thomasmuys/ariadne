@@ -54,6 +54,20 @@ export function writeLinks(
       });
     }
   }
+  return finishLinks(tx, databaseId, links, author);
+}
+
+/**
+ * Settles `links`, relation values just stored on rows of `databaseId`, and
+ * mirrors them to the other side of two-way relations. Answers with the
+ * rows changed there, by database.
+ */
+export function finishLinks(
+  tx: Tx,
+  databaseId: string,
+  links: LinkWrite[],
+  author: RowAuthor,
+): Map<string, string[]> {
   if (links.length === 0) return new Map();
   for (const fix of settleLinks(tx, links)) {
     // Kept links stay linked on the other side too.

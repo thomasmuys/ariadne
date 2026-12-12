@@ -1,5 +1,7 @@
 import {
   contactRef,
+  isUuid,
+  MAX_PERSON_REF,
   ME,
   personParts,
   type LinkWords,
@@ -7,11 +9,10 @@ import {
   type RelationTarget,
 } from '@ariadne/contracts';
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { z } from 'zod';
 import type { WorkspaceDb } from '../db/index.ts';
-import { identities } from '../db/identities-schema.ts';
 import { pages, tasks } from '../db/schema.ts';
 import { live, PageError, sliced } from '../page-rows.ts';
+import { identityNames } from './people.ts';
 import type { InputValue } from './row-input.ts';
 
 /*
@@ -21,8 +22,6 @@ import type { InputValue } from './row-input.ts';
  */
 
 type Reader = Pick<WorkspaceDb, 'select'>;
-
-const isId = (text: string) => z.uuid().safeParse(text).success;
 
 /** The items `input` gives, trimmed, blanks left out. */
 function itemsOf(property: Property, input: InputValue): string[] {
@@ -117,11 +116,11 @@ function relationInput(
   const keys =
     target.to === 'tasks' ? idsByKey(tx, items) : new Map<string, string>();
   const named = items.filter(
-    (item) => !isId(item) && !keys.has(item.toLocaleLowerCase()),
+    (item) => !isUuid(item) && !keys.has(item.toLocaleLowerCase()),
   );
   const candidates = named.length > 0 ? idsByTitle(tx, target, named) : [];
   const ids = items.map((item) =>
-    isId(item)
+    isUuid(item)
       ? item.toLowerCase()
       : (keys.get(item.toLocaleLowerCase()) ??
         oneNamed(property, item, candidates)),
@@ -136,22 +135,28 @@ function personInput(
   input: InputValue,
 ): string[] {
   const items = itemsOf(property, input);
-  const known = tx
-    .select({ id: identities.id, name: identities.name })
-    .from(identities)
-    .all();
+  const known = [...identityNames(tx)];
   const refs = items.map((item) => {
     if (/^(me|you)$/i.test(item)) return ME;
     const identity =
-      known.find((i) => `identity:${i.id}` === item) ??
+      known.find(([id]) => `identity:${id}` === item) ??
       known.find(
-        (i) => i.name.toLocaleLowerCase() === item.toLocaleLowerCase(),
+        ([, name]) => name.toLocaleLowerCase() === item.toLocaleLowerCase(),
       );
-    if (identity) return `identity:${identity.id}`;
+    if (identity) return `identity:${identity[0]}`;
+    if (item.length > MAX_PERSON_REF) {
+      throw new PageError(`${property.name}: that person's name is too long.`);
+    }
     const parts = personParts(item);
     if (parts.kind !== 'contact') {
       throw new PageError(
         `${property.name}: that identity is not one of yours.`,
+      );
+    }
+    // Someone new is named by address, as in the app, so a typo adds no one.
+    if (!parts.address) {
+      throw new PageError(
+        `${property.name}: no one is called ${item}. Give an email address, or find people with list_people.`,
       );
     }
     return contactRef(parts.name, parts.address);
@@ -185,7 +190,7 @@ export function linkWords(
     for (const value of Object.values(row.values)) {
       if (!Array.isArray(value)) continue;
       for (const item of value)
-        if (typeof item === 'string' && isId(item)) ids.add(item);
+        if (typeof item === 'string' && isUuid(item)) ids.add(item);
     }
   }
   const titles = new Map<string, string>();
@@ -205,12 +210,5 @@ export function linkWords(
       titles.set(task.id, `T-${task.number} ${task.title}`.trim());
     }
   }
-  const names = new Map(
-    tx
-      .select({ id: identities.id, name: identities.name })
-      .from(identities)
-      .all()
-      .map((row) => [row.id, row.name]),
-  );
-  return { title: (id) => titles.get(id), identities: names };
+  return { title: (id) => titles.get(id), identities: identityNames(tx) };
 }

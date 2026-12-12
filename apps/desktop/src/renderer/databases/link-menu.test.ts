@@ -3,6 +3,7 @@ import type { Page, Person, Property, Task } from '@ariadne/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createLinkMenu, personLines, relationLines } from './link-menu.ts';
 import {
+  knownPeople,
   linkStamp,
   openChip,
   relationTargets,
@@ -10,6 +11,8 @@ import {
   type LinkSource,
 } from './link-names.ts';
 import { cellOf } from './property-display.ts';
+import { valueControls } from './views/filter-values.ts';
+import { conditionText } from './views/filter-words.ts';
 
 /* Relations' and people's chips and their menu (#1139). */
 
@@ -195,5 +198,39 @@ describe('the menu', () => {
       'Tasks',
       'Any page',
     ]);
+  });
+});
+
+describe('filters', () => {
+  it('pick a linked row by title and people by name, and word them in chips', () => {
+    expect(
+      valueControls({
+        field: WRITTEN,
+        condition: { property: WRITTEN.id, operator: 'contains' },
+        key: 'f',
+        set: () => undefined,
+        focus: () => undefined,
+      })[0]?.classList.contains('picker'),
+    ).toBe(true);
+    cellOf(WHO, ['Ann Lee <ann@example.com>']);
+    const people = knownPeople().map((p) => p.text);
+    // You and your identities first; then people shown in chips by name.
+    expect(people.slice(0, 2)).toEqual(['You', 'Work']);
+    expect(people).toContain('Ann Lee');
+    const properties = [WRITTEN, WHO];
+    expect(
+      conditionText(properties, {
+        property: WRITTEN.id,
+        operator: 'contains',
+        value: HERBERT,
+      }),
+    ).toBe('Written by contains Herbert');
+    expect(
+      conditionText(properties, {
+        property: WHO.id,
+        operator: 'does_not_contain',
+        value: `identity:${IDENTITY}`,
+      }),
+    ).toBe('Who does not contain Work');
   });
 });
