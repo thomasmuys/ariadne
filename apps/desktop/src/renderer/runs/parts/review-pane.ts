@@ -3,6 +3,7 @@ import type { RunsContext } from './context.ts';
 import { el } from '../../dom.ts';
 import { createComparePane } from './compare-pane.ts';
 import { createReviewActions } from './review-actions.ts';
+import { reviewCopy } from './review-copy.ts';
 import { createReviewChanges } from './review-changes.ts';
 import type { RunComments } from './run-comments.ts';
 
@@ -59,6 +60,7 @@ export function createReviewPane({
   tabs.setAttribute('aria-label', 'Show');
   const state = el('p', { className: 'run-review-state' });
   state.setAttribute('role', 'status');
+  const copy = reviewCopy(context, changesTab);
   const actions = createReviewActions({ context, runChanged });
   const changes = createReviewChanges(context, {
     comments,
@@ -70,6 +72,7 @@ export function createReviewPane({
     { className: 'run-review run-scroll' },
     state,
     actions.element,
+    copy.element,
     changes.element,
     compare.element,
   );
@@ -98,7 +101,11 @@ export function createReviewPane({
     // The reply box sends them too, so they follow the run on every side.
     comments.show(toReview(run) ? run.id : undefined);
     compareTab.hidden = !paired;
-    const side = sideFor(run, tab === 'compare' && !paired ? undefined : tab);
+    const side = sideFor(
+      context,
+      run,
+      tab === 'compare' && !paired ? undefined : tab,
+    );
     // Once on the changes, stay there when the other run of a pair stops;
     // but not before the view knows that run, so a pair still opens on Compare.
     const known = !run.pairedWith || context.list.get(run.pairedWith);
@@ -113,7 +120,11 @@ export function createReviewPane({
     conversation.hidden = side !== 'conversation';
     changes.element.hidden = side !== 'changes';
     compare.element.hidden = side !== 'compare';
-    if (!hasChanges) return;
+    if (!hasChanges) {
+      copy.load(undefined);
+      stateKey = '';
+      return;
+    }
 
     actions.element.hidden = !toReview(run) || side !== 'changes';
     actions.render();
@@ -121,25 +132,11 @@ export function createReviewPane({
     const key = `${run.id}|${run.review}|${run.status}|${run.pullRequestUrl}`;
     if (key !== stateKey) {
       stateKey = key;
+      copy.load(run);
       state.replaceChildren(...reviewState(run, openUrl));
     }
     if (side === 'changes') changes.load(run);
     if (side === 'compare') compare.render(run);
-  }
-
-  /**
-   * The side shown: the one the user picked, else a run that waits for
-   * review opens on its changes, or on Compare once both runs of its pair
-   * stopped; never switch the side under the user once they picked one.
-   */
-  function sideFor(run: AgentRun, picked: Side | undefined): Side {
-    if (run.branch === null || run.review === null) return 'conversation';
-    if (picked) return picked;
-    const other = run.pairedWith ? context.list.get(run.pairedWith) : null;
-    if (toReview(run) && other && toReview(other)) return 'compare';
-    return toReview(run) || run.review === 'accepted'
-      ? 'changes'
-      : 'conversation';
   }
 
   return {
@@ -147,6 +144,7 @@ export function createReviewPane({
     element,
     render,
     reset() {
+      copy.load(undefined);
       changes.clear();
       comments.show(undefined);
       compare.clear();
@@ -155,6 +153,8 @@ export function createReviewPane({
       tab = undefined;
     },
     cancel() {
+      copy.load(undefined);
+      stateKey = '';
       changes.cancel();
       comments.cancel();
       compare.cancel();
@@ -163,6 +163,7 @@ export function createReviewPane({
     setConnected() {
       actions.render();
       compare.setConnected();
+      copy.reconnect();
     },
   };
 }
@@ -208,4 +209,23 @@ function reviewState(
       ? `Back from the cloud for your review, on the branch ${run.branch}.`
       : `Waiting for your review, on the branch ${run.branch}.`,
   ];
+}
+
+/**
+ * The side shown: the one the user picked, else a run that waits for
+ * review opens on its changes, or on Compare once both runs of its pair
+ * stopped; never switch the side under the user once they picked one.
+ */
+function sideFor(
+  context: RunsContext,
+  run: AgentRun,
+  picked: Side | undefined,
+): Side {
+  if (run.branch === null || run.review === null) return 'conversation';
+  if (picked) return picked;
+  const other = run.pairedWith ? context.list.get(run.pairedWith) : null;
+  if (toReview(run) && other && toReview(other)) return 'compare';
+  return toReview(run) || run.review === 'accepted'
+    ? 'changes'
+    : 'conversation';
 }
