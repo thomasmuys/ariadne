@@ -8,10 +8,10 @@ import {
   commitAll,
   deleteBranch,
   diffSince,
-  mainRoot,
+  gitAs,
   removeWorktree,
-  repositoryOf,
 } from '../../git.ts';
+import { copyRoot, copyState } from '../git/working-copy.ts';
 import { openPullRequest } from '../../github.ts';
 import { isCheckedOut } from '../cloud/cloud-branch.ts';
 import { gitWork, repositoryFor } from '../git/git-work.ts';
@@ -80,6 +80,7 @@ function commandOf(input: string): string {
  */
 export class RunReview {
   readonly #records: RunRecords;
+  readonly #worktrees: string | undefined;
   readonly #working: (id: string) => boolean;
   readonly #gitEnvOf: (row: RunRow) => Env;
   /** Runs being accepted or discarded, so a second click waits its turn. */
@@ -87,12 +88,14 @@ export class RunReview {
 
   constructor(options: {
     records: RunRecords;
+    worktrees: string | undefined;
     /** Whether the run is working or about to: its work is not ready yet. */
     working: (id: string) => boolean;
     /** What the run's identity sets over Git and `gh`'s environment. */
     gitEnvOf?: (row: RunRow) => Env;
   }) {
     this.#records = options.records;
+    this.#worktrees = options.worktrees;
     this.#working = options.working;
     this.#gitEnvOf = options.gitEnvOf ?? (() => ({}));
   }
@@ -116,12 +119,14 @@ export class RunReview {
     if (this.#working(id))
       throw new RunError('Wait until the run stops working');
     const diff = await gitWork(async () => {
-      if (row.worktree !== null)
+      if (row.worktree !== null) {
+        await copyRoot(row, this.#worktrees);
         return diffSince(
           { worktree: row.worktree },
           baseCommit,
           MAX_RUN_DIFF_CHARS,
         );
+      }
       const repository = await repositoryFor(row.folder);
       if (!repository)
         throw new RunError('The folder is no longer in a Git repository');
@@ -253,6 +258,38 @@ export class RunReview {
     return this.#records.get(kept.id);
   }
 
+  /** Removing just the copy keeps the branch, without committing edits. */
+  async removeCopy(
+    id: string,
+    permission: 'clean' | 'local' | 'agent' | 'merged',
+  ): Promise<void> {
+    if (this.#records.require(id).status === 'cloud')
+      throw new RunError('Wait for the cloud run to finish first.');
+    await this.#conclude(id, async (row, root) => {
+      const { state, pushed } = await copyState(row);
+      if (permission === 'merged' && state !== 'merged') return;
+      if (
+        (permission === 'agent' && !pushed) ||
+        (permission !== 'local' && state === 'local')
+      )
+        throw new RunError(
+          'This copy has unpushed work. Review it in Settings › Agents first.',
+        );
+      // Without explicit confirmation, let Git refuse even a last-second edit.
+      if (state === 'local') await removeWorktree(root, row.worktree!);
+      else await gitAs({}, root, 'worktree', 'remove', '--', row.worktree!);
+      this.#records.update(id, {
+        worktree: null,
+        workdir: null,
+        review: 'accepted',
+      });
+      this.#records.note(
+        id,
+        `Removed the working copy. Kept the branch ${row.branch}.`,
+      );
+    });
+  }
+
   /** Accepts or discards a run waiting for review, one at a time. */
   async #conclude(
     id: string,
@@ -273,13 +310,7 @@ export class RunReview {
     this.#settling.add(id);
     try {
       await gitWork(async () => {
-        // From the worktree itself, so a moved or unlinked folder can still
-        // be cleaned up.
-        const root =
-          (await mainRoot(row.worktree!)) ??
-          (await repositoryOf(row.folder))?.root;
-        if (!root)
-          throw new RunError('The folder is no longer in a Git repository');
+        const root = await copyRoot(row, this.#worktrees);
         // A reply may have sent it back meanwhile.
         const now = this.#records.require(id);
         if (now.review !== 'pending' || now.status === 'queued')
@@ -289,6 +320,9 @@ export class RunReview {
     } finally {
       this.#settling.delete(id);
     }
+    // A scheduled check that found no merge changed nothing.
+    if (this.#records.require(id).worktree !== null)
+      return this.#records.get(id);
     return this.#records.announce(id);
   }
 }

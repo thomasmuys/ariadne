@@ -87,7 +87,13 @@ describe('each setting the Settings search finds', () => {
 describe('Agents', () => {
   it('loads the queue limit when shown, asks nothing while offline, and links to cloud runs', async () => {
     const online = { value: false };
-    const call = vi.fn(() => Promise.resolve({ limit: 2 }));
+    const call = vi.fn((method: string) =>
+      Promise.resolve(
+        method === 'runs.workingCopies'
+          ? { copies: [], more: false, days: 0 }
+          : { limit: 2 },
+      ),
+    );
     const t = mount(agentsSection, call, online);
     const select = t.root.querySelector<Picker>('#queue-limit')!;
     t.part.show?.();

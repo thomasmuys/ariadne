@@ -5,16 +5,21 @@ import {
   MATCH_START,
   runState,
   RunState,
+  RunId,
+  COPY_PAGE_SIZE,
   type Project,
 } from '@ariadne/contracts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { findProject, ProjectRef, projectName } from '../mcp-projects.ts';
 import { ProjectError, type ProjectStore } from '../projects.ts';
+import type { WorkingCopies } from './working-copies.ts';
 import type { RunSearch } from './records/search.ts';
 
 /** What the run tools search with: the host's word index of runs. */
-export type RunFinder = Pick<RunSearch, 'search'>;
+export type RunFinder = Pick<RunSearch, 'search'> & {
+  copies?: Pick<WorkingCopies, 'list' | 'remove'>;
+};
 
 /** Most runs one `find_runs` lists. */
 const MAX_FOUND = 50;
@@ -34,6 +39,7 @@ export function registerRunTools(
   search: RunFinder,
   projects: ProjectStore | undefined,
 ): void {
+  if (search.copies) registerCopies(server, search.copies);
   server.registerTool(
     'find_runs',
     {
@@ -93,6 +99,43 @@ export function registerRunTools(
           )
           .join('\n'),
       );
+    },
+  );
+}
+
+function registerCopies(
+  server: McpServer,
+  copies: NonNullable<RunFinder['copies']>,
+): void {
+  server.registerTool(
+    'list_working_copies',
+    {
+      title: 'List agent working copies',
+      description: `List up to ${COPY_PAGE_SIZE} run working copies with run id, project, branch, path, size in bytes, creation time and Git state. When more is true, add ${COPY_PAGE_SIZE} to offset.`,
+      inputSchema: { offset: z.number().int().nonnegative().default(0) },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ offset }) => text(JSON.stringify(await copies.list({ offset }))),
+  );
+  server.registerTool(
+    'remove_working_copy',
+    {
+      title: 'Remove a pushed working copy',
+      description:
+        'Remove the working copy of a finished run only if its work was pushed and it has no local changes. Keeps the branch. Ask the user first.',
+      inputSchema: { id: RunId, confirm: z.literal(true) },
+      annotations: { destructiveHint: true },
+    },
+    async ({ id }) => {
+      try {
+        await copies.remove(id, 'agent');
+        return text('Removed the working copy and kept the branch.');
+      } catch (error) {
+        return text(
+          error instanceof Error ? error.message : 'Could not remove the copy.',
+          true,
+        );
+      }
     },
   );
 }

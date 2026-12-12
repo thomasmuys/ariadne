@@ -65,7 +65,7 @@ export function startFeatures(context: HostContext) {
     taskFeature(context),
     savedViewFeature(context),
     dailyFeature(context),
-    projectFeature(context),
+    projectFeature(context, runs.agentRuns.copies),
     projectActivityFeature(context),
     projectContextFeature(context),
     projectMemoryFeature(context),

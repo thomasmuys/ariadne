@@ -547,6 +547,11 @@ export const RunMethods = {
 
 /** Events the host pushes about runs. */
 export const RunEvents = [
+  z.object({
+    type: z.literal('event'),
+    event: z.literal('runs.copyDaysChanged'),
+    data: z.object({ days: z.number().int().nonnegative() }),
+  }),
   /**
    * A run started, changed status or finished. Sent to every client, the one
    * that started it too, since its other windows share its connection.

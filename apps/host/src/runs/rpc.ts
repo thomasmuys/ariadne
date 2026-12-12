@@ -77,6 +77,15 @@ export function runFeature({
     agentRuns,
     handlers: {
       ...runHandlers(agentRuns),
+      'runs.setCopyDays': ({ days }) => {
+        const data = { days: agentRuns.copies.setDays(days) };
+        clients.broadcast({
+          type: 'event',
+          event: 'runs.copyDaysChanged',
+          data,
+        });
+        return data;
+      },
       'runs.search': (params) => search.search(params),
       'runs.makeTasks': (params, connection) => ({
         tasks: makePlanTasks(
@@ -92,7 +101,12 @@ export function runFeature({
     },
     // Working runs become interrupted; a reply resumes them later.
     close: () => agentRuns.close(),
-    agentTools: { runSearch: search },
+    agentTools: {
+      runSearch: {
+        search: (params) => search.search(params),
+        copies: agentRuns.copies,
+      },
+    },
   };
 }
 
@@ -103,7 +117,11 @@ export function runFeature({
  */
 type RunStoreMethod = Exclude<
   RunMethod,
-  'runs.watch' | 'runs.search' | 'runs.makeTasks' | 'runs.attention'
+  | 'runs.setCopyDays'
+  | 'runs.watch'
+  | 'runs.search'
+  | 'runs.makeTasks'
+  | 'runs.attention'
 >;
 
 /** The `runs.*` RPC methods: thin adapters over agent runs. */
@@ -126,6 +144,11 @@ function runHandlers<C>(
     'runs.dismissInstructions': ({ id, digest }) =>
       agentRuns.dismissInstructions(id, digest),
     'runs.stop': ({ id }) => agentRuns.stop(id),
+    'runs.workingCopies': (params) => agentRuns.copies.list(params),
+    'runs.removeCopy': async ({ id, confirmLocal }) => {
+      await agentRuns.copies.remove(id, confirmLocal ? 'local' : 'clean');
+      return { removed: id };
+    },
     'runs.review': ({ id }) => agentRuns.review(id),
     'runs.accept': ({ id, pullRequest }) => agentRuns.accept(id, pullRequest),
     'runs.discard': ({ id }) => agentRuns.discard(id),
