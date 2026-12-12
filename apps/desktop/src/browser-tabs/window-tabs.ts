@@ -210,7 +210,7 @@ export class WindowTabs {
   }
 
   act(action: BrowserAction): void {
-    if ('site' in action) {
+    if (isSiteMute(action)) {
       this.#list.muteSite(action.id, action.site, action.type === 'mute-site');
       return;
     }
@@ -596,4 +596,11 @@ export class WindowTabs {
     this.#session.changed();
     this.#options.send(this.state());
   }
+}
+
+/** A site mute names its host; no other action does. */
+function isSiteMute(
+  action: BrowserAction,
+): action is Extract<BrowserAction, { type: 'mute-site' | 'unmute-site' }> {
+  return action.type === 'mute-site' || action.type === 'unmute-site';
 }
