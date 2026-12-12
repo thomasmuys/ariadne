@@ -101,6 +101,9 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `resolve_comment`       | A thread resolved, or reopened                                                                                                                          |
 | `list_projects`         | Projects with ids, linked folders, and page and task counts                                                                                             |
 | `find_project`          | The project whose linked folder holds a path                                                                                                            |
+| `create_project`        | A new project with a name and optional icon, colour and description, with its id for page and task tools                                                |
+| `update_project`        | Rename a project or change its description, icon or tile colour                                                                                         |
+| `move_project`          | Move a project among the active projects in the list                                                                                                    |
 | `archive_project`       | A finished project archived, or an archived one restored                                                                                                |
 | `read_project_activity` | What happened in a project lately: pages changed, tasks finished, runs ended, by whom                                                                   |
 | `search_project_files`  | Lines inside the files of one project's linked folders, as `path:line: text`                                                                            |
@@ -132,6 +135,8 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `draft_mail_reply`      | A reply, reply all or forward kept as the conversation's draft, not sent                                                                                |
 | `draft_new_mail`        | A new mail kept under Drafts in the Mail view, not sent                                                                                                 |
 | `find_runs`             | Agent runs by words in prompts and messages, project, agent, state and start day                                                                        |
+| `list_working_copies`   | Lists agent runs’ working copies with project, branch, size, creation time and Git state, ten at a time                                                 |
+| `remove_working_copy`   | Removes a finished run’s clean, pushed copy after confirmation. Keeps the branch and refuses unpushed work                                              |
 | `find_conversations`    | Conversations with the assistant by words in titles, questions and answers, and day                                                                     |
 | `usage_summary`         | Tokens and cost as the Usage view shows them, by range, tool, project and account                                                                       |
 | `usage_limits`          | How much of each Claude and Codex plan's usage windows is used, and limits reached                                                                      |
@@ -145,6 +150,8 @@ The mail tools need a connected mail account. **Nothing an agent does sends mail
 The browser tools need the desktop app open. A tab an agent opens goes behind the one you are looking at and says **Agent** in the tab row, so you can click it and watch. It browses in agents' own profile, which starts signed out of every site, unless **Agents browse in** in Settings › Browser points agents at one of your profiles; then it is signed in where you are in that one. Agents can still list and read the tabs you opened in any profile. Agents may close only the tabs they opened, and can mute or unmute any tab, as you can from its speaker.
 
 `list_pages`, `search_pages`, `search_by_meaning`, `create_page`, `list_tasks`, `search_tasks` and `create_task` take an optional `project`: its name, its id, or a full path inside one of its linked folders, such as the agent's working folder. With it, an agent sees and creates only that project's pages and tasks. Without it, they work on the whole workspace.
+
+Pass the id from `create_project` as `project` to `create_page` and `create_task` to set up a project in one reply. Only the user can link a folder. Both `create_project` and `update_project` take `name`, `icon`, `color` and a one-line `description` (up to 500 characters). Only creation requires a name. For `update_project`, give the `project` and just the fields to change. An empty string clears the icon or description, and `null` resets the colour. For `move_project`, give the `project` and its new `index` in `list_projects` order, counting from 0 and skipping archived projects. Pinned projects still appear first in the rail. The assistant offers **Undo** for each change.
 
 `search_project_files` takes a `project` (the same three ways) and at least three letters, and searches inside its linked folders through the same index as **Find a file or words in files** on the project home, so it gives the same lines. The assistant gets it too, so it can quote a project's code even though it has no folder of its own.
 

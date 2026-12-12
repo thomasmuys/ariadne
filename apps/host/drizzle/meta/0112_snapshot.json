@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "d57022b3-e1e0-4d67-8e5d-082fb0ce26c0",
+  "id": "d36ca2dc-5c05-4a69-a7cf-52027be9d65f",
   "prevId": "bb6a9f76-d192-4ba4-b433-949d525201f5",
   "tables": {
     "agent_run_events": {
@@ -973,6 +973,20 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'[]'"
+        },
+        "cloned_from": {
+          "name": "cloned_from",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "default_branch": {
+          "name": "default_branch",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {},
@@ -3298,13 +3312,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "pending_seen": {
-          "name": "pending_seen",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "triage": {
           "name": "triage",
           "type": "text",
@@ -3399,12 +3406,6 @@
         }
       },
       "indexes": {
-        "mail_messages_pending_seen": {
-          "name": "mail_messages_pending_seen",
-          "columns": ["folder", "pending_seen", "uid"],
-          "isUnique": false,
-          "where": "\"mail_messages\".\"pending_seen\" is not null"
-        },
         "mail_messages_date": {
           "name": "mail_messages_date",
           "columns": ["date"],

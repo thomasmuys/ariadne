@@ -32,6 +32,8 @@ import {
   createSharedFilesUi,
 } from './project-shared-files/shared-ui.ts';
 import { createSharedList } from './project-shared-files/shared-list.ts';
+import { addRepositoryCommand } from './repository-clone/clone-command.ts';
+import { createCloneUi } from './repository-clone/clone-ui.ts';
 import type { SharedFolderFollower } from './project-shared-files/follow-shared-folder.ts';
 import { movedProjects } from './rail/rail-moves.ts';
 import { createProjectRail } from './rail/project-rail.ts';
@@ -134,6 +136,13 @@ export function createSidebarProjects(
     showNotice: shell.showNotice,
     onError: shell.showError,
     openSettings: (id) => projectSettings.open(id, 'shared'),
+  });
+  const clones = createCloneUi({
+    api,
+    showNotice: shell.showNotice,
+    onError: shell.showError,
+    openSettings: (target) => openSettings(target),
+    openFolders: (id) => projectSettings.open(id, 'folders'),
   });
   const sharedList = createSharedList({
     api,
@@ -379,6 +388,7 @@ export function createSidebarProjects(
     instructions,
     memory: memory.follower,
     shared,
+    clones,
     projects: () => shell.projects,
     archived: () => shell.archivedProjects,
     loaded: () => loaded,
@@ -435,6 +445,11 @@ export function createSidebarProjects(
   });
   shell.commands.add(
     projectSettingsCommand(shell, () => projectSettings.open()),
+  );
+  shell.commands.add(
+    addRepositoryCommand(shell, clones, () =>
+      projectSettings.open(undefined, 'folders'),
+    ),
   );
   shell.commands.addSource(() =>
     shell.connected
@@ -513,6 +528,8 @@ export function createSidebarProjects(
 
   /** Chooses project `id` and shows its home. */
   function openHome(id: string): void {
+    if (!anyProject(shell, id))
+      return shell.showNotice('That project is gone.');
     run(selectProject(id));
     showHome();
   }
