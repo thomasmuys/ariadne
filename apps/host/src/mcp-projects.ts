@@ -4,7 +4,13 @@ import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import { AGENT_ORIGIN } from './origins.ts';
 import type { PageStore } from './pages.ts';
-import { ProjectError, type ProjectStore } from './projects.ts';
+import type { SharedFolders } from './project-context/shared-folder.ts';
+import {
+  isInside,
+  normalizeFolder,
+  ProjectError,
+  type ProjectStore,
+} from './projects.ts';
 import type { TaskStore } from './tasks/store.ts';
 import { failure, text } from './mcp-answer.ts';
 
@@ -69,12 +75,23 @@ export function findProject(
   );
 }
 
+/** Where each project's shared folder is (`SharedFolders.pathOf`). */
+export type SharedFolderPaths = Pick<SharedFolders, 'pathOf'>;
+
 /** Project tools for agents: list them, and find one from a folder. */
 export function registerProjectTools(
   server: McpServer,
-  projects: ProjectStore,
-  pages: Pick<PageStore, 'list'>,
-  tasks: Pick<TaskStore, 'list'>,
+  {
+    projects,
+    pages,
+    tasks,
+    sharedFolders,
+  }: {
+    projects: ProjectStore;
+    pages: Pick<PageStore, 'list'>;
+    tasks: Pick<TaskStore, 'list'>;
+    sharedFolders?: SharedFolderPaths | undefined;
+  },
 ): void {
   /** Pages and open tasks per project id, counted in one pass each. */
   const counts = () => {
@@ -113,7 +130,11 @@ export function registerProjectTools(
             )
             .join(', ')}`;
     const archived = isArchived(project) ? ' (archived)' : '';
-    return `- ${projectName(project)}${archived} (id: ${project.id})\n  ${counts}; ${folders}`;
+    const shared = sharedFolders?.pathOf(project.id);
+    const sharedLine = shared
+      ? `\n  shared folder (the user and every agent in the project read and write it): ${shared}`
+      : '';
+    return `- ${projectName(project)}${archived} (id: ${project.id})\n  ${counts}; ${folders}${sharedLine}`;
   };
 
   server.registerTool(
@@ -121,7 +142,7 @@ export function registerProjectTools(
     {
       title: 'List projects',
       description:
-        'List the projects (games or products) with their ids, linked folders and how many pages and open tasks each has. Archived projects say so: they are finished, left out of searches without a project, and agents cannot run in them. Pass a project to the page and task tools to see and create only its items.',
+        'List the projects (games or products) with their ids, linked folders, shared folder and how many pages and open tasks each has. Archived projects say so: they are finished, left out of searches without a project, and agents cannot run in them. Pass a project to the page and task tools to see and create only its items.',
       annotations: { readOnlyHint: true },
     },
     () => {
@@ -137,7 +158,7 @@ export function registerProjectTools(
     {
       title: 'Find project for a folder',
       description:
-        'Find the project a folder belongs to, such as your working folder: the project with a linked folder that holds it. Then pass that project to the page and task tools.',
+        'Find the project a folder belongs to, such as your working folder: the project with a linked folder or shared folder that holds it. Then pass that project to the page and task tools.',
       inputSchema: {
         folder: FolderPath.describe('A full path, such as your working folder'),
       },
@@ -148,6 +169,17 @@ export function registerProjectTools(
         return failure('Give a full path, such as your working folder.');
       }
       const found = projects.forFolder(folder);
+      // A project's shared folder is its folder too: runs work there when it links none.
+      const path = normalizeFolder(folder);
+      for (const project of projects.list()) {
+        const shared = sharedFolders?.pathOf(project.id);
+        if (
+          shared &&
+          isInside(path, shared) &&
+          !found.some((each) => each.id === project.id)
+        )
+          found.push(project);
+      }
       if (found.length === 0) {
         return text(
           `No project links a folder that holds ${folder.trim()}. Link the folder to a project in Ariadne first.`,

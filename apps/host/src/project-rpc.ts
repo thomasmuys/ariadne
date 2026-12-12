@@ -21,6 +21,9 @@ type ProjectMethod = Exclude<
   | 'projects.removeNote'
   | 'projects.editNote'
   | 'projects.memorySeen'
+  | 'projects.sharedFolder'
+  | 'projects.makeSharedFolder'
+  | 'projects.setSharedFolder'
 >;
 
 /** Projects and their linked folders. */

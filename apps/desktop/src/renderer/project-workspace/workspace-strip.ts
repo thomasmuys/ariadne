@@ -7,6 +7,7 @@ import { latestAnswer } from '../latest-answer.ts';
 import type { InstructionsFollower } from '../project-instructions/follow-instructions.ts';
 import type { RepositoryFollower } from '../project-instructions/follow-repositories.ts';
 import type { MemoryFollower } from '../project-memory/follow-memory.ts';
+import type { SharedFolderFollower } from '../project-shared-files/follow-shared-folder.ts';
 import { repositoryAsks } from './parts/ask-repository.ts';
 import { stripContent, type StripActions } from './parts/draw.ts';
 
@@ -19,6 +20,8 @@ export interface WorkspaceStripOptions extends Omit<
   instructions: Pick<InstructionsFollower, 'get' | 'load' | 'onChange'>;
   /** Each project's memory, as the host tells it. */
   memory: Pick<MemoryFollower, 'get' | 'load' | 'onChange'>;
+  /** Each project's shared folder, as the host tells it. */
+  shared: Pick<SharedFolderFollower, 'get' | 'load' | 'onChange'>;
   /** Each project's repositories' own instruction files. */
   repositories: Pick<
     RepositoryFollower,
@@ -50,6 +53,7 @@ export function createWorkspaceStrip({
   api,
   instructions,
   memory,
+  shared,
   repositories,
   onError,
   ...actions
@@ -65,11 +69,9 @@ export function createWorkspaceStrip({
   const loads = latestAnswer(() => shown);
   const drawn = drawnState();
   const around = { current: () => project?.id, draw: () => draw() };
-  const told = projectLoads(instructions, around);
-  const remembered = projectLoads(memory, around);
-  const both = [told, remembered];
-  /** Loads the project's instructions and memory. */
-  const loadContext = (id: string) => both.forEach((each) => each.load(id));
+  const context = contextLoads({ instructions, memory, shared }, around);
+  /** Loads the project's instructions and memory; `load` its shared folder. */
+  const loadContext = (id: string) => context.loadPages(id);
   const asks = repositoryAsks(repositories, () => project?.id, draw, onError);
 
   const { heading, content, element } = stripElements();
@@ -84,6 +86,7 @@ export function createWorkspaceStrip({
     lookedAt = foldersKey(p);
     // Files change on disk as folders do: read them on the same looks.
     asks.load(p.id);
+    context.sharing.load(p.id);
     const asked = loads.ask();
     looking = true;
     try {
@@ -134,10 +137,7 @@ export function createWorkspaceStrip({
       project: p,
       found,
       failed,
-      instructions: instructions.get(p.id),
-      instructionsFailed: told.failed(),
-      memory: memory.get(p.id),
-      memoryFailed: remembered.failed(),
+      ...context.states(p.id),
       repositories: repositories.get(p.id),
     };
     if (!drawn.changed(state)) return;
@@ -153,7 +153,7 @@ export function createWorkspaceStrip({
     element,
     show(next) {
       if (!shown) window.addEventListener('focus', onFocus);
-      if (!shown) both.forEach((each) => each.follow());
+      if (!shown) context.each((each) => each.follow());
       asks.follow();
       shown = true;
       take(next);
@@ -172,7 +172,7 @@ export function createWorkspaceStrip({
       shown = false;
       looking = false;
       window.removeEventListener('focus', onFocus);
-      both.forEach((each) => each.unfollow());
+      context.each((each) => each.unfollow());
       asks.unfollow();
       loads.drop();
     },
@@ -194,6 +194,39 @@ function stripElements() {
   element.append(heading, content);
   return { heading, content, element };
 }
+
+/** The loads of the shown project's instructions, memory and shared folder. */
+function contextLoads(
+  followers: Pick<WorkspaceStripOptions, 'instructions' | 'memory' | 'shared'>,
+  around: { current: () => string | undefined; draw: () => void },
+) {
+  const { instructions, memory, shared } = followers;
+  const told = projectLoads(instructions, around);
+  const remembered = projectLoads(memory, around);
+  const sharing = projectLoads(shared, around);
+  return {
+    sharing,
+    each: (run: (loads: ProjectLoads) => void) =>
+      [told, remembered, sharing].forEach(run),
+    /** Loads the project's instructions and memory. */
+    loadPages(id: string) {
+      told.load(id);
+      remembered.load(id);
+    },
+    /** What the strip shows of them for project `id`, and why any failed. */
+    states: (id: string) => ({
+      instructions: instructions.get(id),
+      instructionsFailed: told.failed(),
+      memory: memory.get(id),
+      memoryFailed: remembered.failed(),
+      shared: shared.get(id),
+      sharedFailed: sharing.failed(),
+    }),
+  };
+}
+
+/** Loads of one thing the host keeps per project, for the shown project. */
+type ProjectLoads = ReturnType<typeof projectLoads>;
 
 /**
  * Loads of the shown project's instructions or memory, keeping why the

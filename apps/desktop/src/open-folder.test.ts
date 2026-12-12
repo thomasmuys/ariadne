@@ -22,6 +22,7 @@ const project: Project = {
 function deps(over: Partial<Parameters<typeof openLinkedFolder>[1]> = {}) {
   return {
     listProjects: async () => [project],
+    sharedFolder: async (): Promise<string | null> => '/docs/Ariadne/Game',
     isDirectory: vi.fn<(path: string) => Promise<boolean>>(async () => true),
     realpath: vi.fn(async (path: string) => path),
     openPath: vi.fn<(path: string) => Promise<string>>(async () => ''),
@@ -35,6 +36,12 @@ describe('openLinkedFolder', () => {
     const d = deps();
     await openLinkedFolder('/work/game', d);
     expect(d.openPath).toHaveBeenCalledWith('/work/game');
+  });
+
+  it('opens a project’s shared folder', async () => {
+    const d = deps();
+    await openLinkedFolder('/docs/Ariadne/Game', d);
+    expect(d.openPath).toHaveBeenCalledWith('/docs/Ariadne/Game');
   });
 
   it('refuses any path no project links, without touching the disk', async () => {

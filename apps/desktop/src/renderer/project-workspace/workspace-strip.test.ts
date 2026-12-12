@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { TILE_LINES } from './parts/draw.ts';
 import { fakeMemory } from '../project-memory/fake-memory.ts';
 import { fakeInstructions } from '../project-instructions/fake-instructions.ts';
+import { fakeShared } from '../project-shared-files/fake-shared.ts';
 import { createWorkspaceStrip } from './workspace-strip.ts';
 
 const ID = '00000000-0000-4000-a000-000000000001';
@@ -54,12 +55,20 @@ function setup() {
   const memory = fakeMemory();
   const openMemory = vi.fn();
   const tidyMemory = vi.fn();
+  const shared = fakeShared();
+  const openShared = vi.fn();
+  const remakeShared = vi.fn();
+  const editShared = vi.fn();
   const strip = createWorkspaceStrip({
     api: { call: host.call } as never,
     instructions: instructions.follower,
     memory: memory.follower,
+    shared: shared.follower,
     openMemory,
     tidyMemory,
+    openShared,
+    remakeShared,
+    editShared,
     repositories: instructions.repositories,
     editFolders,
     restore,
@@ -86,6 +95,10 @@ function setup() {
     openMemory,
     tidyMemory,
     openInstructions,
+    shared,
+    openShared,
+    remakeShared,
+    editShared,
   };
 }
 
@@ -111,7 +124,6 @@ describe('the Workspace strip', () => {
       'Shared files',
       'Repositories',
     ]);
-    expect(texts('.workspace-soon')).toEqual(['Coming soon']);
     expect(tile().querySelector('.workspace-tile-status')?.textContent).toBe(
       'Checking…',
     );
@@ -302,7 +314,7 @@ describe('the Workspace strip', () => {
       'Ready to work: 1 thing left',
     ]);
     expect(texts('.workspace-ready-text')).toEqual([
-      'Agents need a folder to work in.',
+      'Agents need a folder to work in: link one, or give the project a shared folder.',
     ]);
     strip.element
       .querySelector<HTMLButtonElement>('.workspace-ready button')!
@@ -328,6 +340,66 @@ describe('the Workspace strip', () => {
       .querySelector<HTMLButtonElement>('.workspace-ready button')!
       .click();
     expect(restore).toHaveBeenCalledWith(archived);
+  });
+
+  it('makes or opens the shared folder from its tile, and fixes one that went', () => {
+    const t = setup();
+    const p = project(['/work/game']);
+    t.strip.show(p);
+    const status = () =>
+      t.tile('shared').querySelector('.workspace-tile-status')?.textContent;
+    expect(status()).toBe('Checking…');
+    t.shared.tell({ projectId: ID, state: 'none' });
+    expect(status()).toBe('A folder you and agents both read and write');
+    expect(t.tile('shared').classList.contains('empty')).toBe(true);
+    t.tile('shared').click();
+    expect(t.openShared).toHaveBeenCalledWith(p);
+
+    t.shared.tell({
+      projectId: ID,
+      state: 'ready',
+      path: '/docs/Ariadne/Game',
+      files: 24,
+      more: false,
+    });
+    expect(status()).toBe('24 files');
+    expect(t.tile('shared').getAttribute('aria-label')).toBe(
+      'Shared files: 24 files. Open folder',
+    );
+    expect(t.texts('[data-focus-key="tile:shared"] .workspace-line')).toEqual([
+      'Game',
+    ]);
+
+    t.shared.tell({ projectId: ID, state: 'missing', path: '/gone/Game' });
+    expect(status()).toBe('Folder not found: runs start without it');
+    expect(t.texts('.workspace-ready-text')).toEqual([
+      'The shared folder /gone/Game wasn’t found.',
+    ]);
+    t.tile('shared').click();
+    expect(t.editShared).toHaveBeenCalledTimes(1);
+    t.strip.element
+      .querySelector<HTMLButtonElement>(
+        '[data-focus-key="tile:remake-shared"]',
+      )!
+      .click();
+    t.strip.element
+      .querySelector<HTMLButtonElement>('.workspace-ready button')!
+      .click();
+    expect(t.remakeShared).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets a project with no linked folder work in its shared folder', () => {
+    const t = setup();
+    t.strip.show(project([]));
+    expect(t.texts('.workspace-ready h3')).toHaveLength(1);
+    t.shared.tell({
+      projectId: ID,
+      state: 'ready',
+      path: '/docs/Ariadne/Game',
+      files: 0,
+      more: false,
+    });
+    expect(t.texts('.workspace-ready h3')).toEqual([]);
   });
 
   it('names a linked folder that is gone', async () => {

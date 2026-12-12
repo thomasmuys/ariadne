@@ -15,6 +15,9 @@ const requireFromHere = createRequire(import.meta.url);
 
 /** The launcher that finds this user's host, or starts one when none answers. */
 export function createHostLauncher(): HostLauncher {
+  // The host makes new shared folders here (it may be on OneDrive), and
+  // takes it from the environment it inherits.
+  process.env.ARIADNE_DOCUMENTS_DIR ??= app.getPath('documents');
   const runtime = stagedRuntime();
   return new HostLauncher({
     dataDir:

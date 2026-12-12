@@ -8,6 +8,7 @@ import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { startMcp, type RunningMcp } from './mcp.ts';
 import { AGENT_ORIGIN } from './origins.ts';
 import { PageStore } from './pages.ts';
+import { SharedFolders } from './project-context/shared-folder.ts';
 import { ProjectStore } from './projects.ts';
 import type { MeaningFilter, MeaningSearch } from './semantic.ts';
 import { TaskStore } from './tasks/store.ts';
@@ -22,6 +23,7 @@ let client: Client | undefined;
 let folder: string;
 /** The filter the last search by meaning got. */
 let lastFilter: MeaningFilter | undefined;
+let sharedFolders: SharedFolders;
 
 beforeEach(async () => {
   database = openDatabase(':memory:');
@@ -54,11 +56,17 @@ beforeEach(async () => {
         .slice(0, limit);
     },
   };
+  sharedFolders = new SharedFolders({
+    db: database.db,
+    projects,
+    documentsFolder: folder,
+  });
   mcp = await startMcp({
     pages,
     tasks,
     projects,
     semantic,
+    sharedFolders,
     token: TOKEN,
     port: 0,
   });
@@ -125,6 +133,19 @@ describe('MCP project tools', () => {
       (await call('find_project', { folder: join(folder, 'elsewhere') })).text,
     ).toContain('No project links a folder that holds');
     expect((await call('find_project', { folder: 'src' })).isError).toBe(true);
+  });
+
+  it('names a project’s shared folder and finds the project from it', async () => {
+    const book = projects.create('Book', '', []);
+    const made = await sharedFolders.make(book.id);
+    if (made.state !== 'ready') throw new Error('not made');
+    expect((await call('list_projects')).text).toContain(
+      `shared folder (the user and every agent in the project read and write it): ${made.path}`,
+    );
+    const found = await call('find_project', {
+      folder: join(made.path, 'interviews'),
+    });
+    expect(found.text).toContain(`Book (id: ${book.id})`);
   });
 
   it('asks for the id when a folder is linked to two projects', async () => {

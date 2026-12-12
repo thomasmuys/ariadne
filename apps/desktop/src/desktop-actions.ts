@@ -34,13 +34,20 @@ export function handleDesktopActions({
       throw new Error('Only short text can be copied');
     await clipboard.writeText(text);
   });
-  windows.handle(PICK_FOLDERS_CHANNEL, async (event) => {
+  windows.handle(PICK_FOLDERS_CHANNEL, async (event, purpose) => {
     const window = BrowserWindow.fromWebContents(event.sender);
-    const options: Electron.OpenDialogOptions = {
-      title: 'Link folders to the project',
-      buttonLabel: 'Link',
-      properties: ['openDirectory', 'multiSelections', 'createDirectory'],
-    };
+    const options: Electron.OpenDialogOptions =
+      purpose === 'shared'
+        ? {
+            title: 'Choose the project’s shared folder',
+            buttonLabel: 'Share',
+            properties: ['openDirectory', 'createDirectory'],
+          }
+        : {
+            title: 'Link folders to the project',
+            buttonLabel: 'Link',
+            properties: ['openDirectory', 'multiSelections', 'createDirectory'],
+          };
     const { canceled, filePaths } = window
       ? await dialog.showOpenDialog(window, options)
       : await dialog.showOpenDialog(options);
@@ -49,6 +56,13 @@ export function handleDesktopActions({
   windows.handle(OPEN_FOLDER_CHANNEL, async (_event, path) => {
     await openLinkedFolder(path, {
       listProjects: () => client.call('projects.list', undefined),
+      sharedFolder: async (projectId) => {
+        const shared = await client.call('projects.sharedFolder', {
+          projectId,
+          count: false,
+        });
+        return shared.state === 'none' ? null : shared.path;
+      },
       isDirectory: async (folder) => (await stat(folder)).isDirectory(),
       realpath: (folder) => realpath(folder),
       openPath: (folder) => shell.openPath(folder),

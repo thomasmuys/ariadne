@@ -28,6 +28,7 @@ import {
   ProjectRef,
   projectName,
   registerProjectTools,
+  type SharedFolderPaths,
 } from './mcp-projects.ts';
 import { failure, text } from './mcp-answer.ts';
 import { registerPageTreeTool } from './mcp-page-tree.ts';
@@ -127,6 +128,8 @@ export interface McpOptions {
   usage?: UsageReader;
   /** Projects' memory; agents get `remember` when given. */
   memory?: AgentMemory;
+  /** Projects' shared folders, which the project tools name when given. */
+  sharedFolders?: SharedFolderPaths;
 }
 
 /**
@@ -204,6 +207,8 @@ export interface WorkspaceTools {
   usage?: UsageReader | undefined;
   /** Projects' memory, for `remember`. Only agents get it: chats suggest. */
   memory?: AgentMemory | undefined;
+  /** Projects' shared folders, which the project tools name. */
+  sharedFolders?: SharedFolderPaths | undefined;
   /** Who calls: task activity names them. An agent of the user's own by default. */
   actor?: TaskActor | undefined;
   /**
@@ -239,6 +244,7 @@ export function workspaceServer({
   backlinks,
   usage,
   memory,
+  sharedFolders,
   actor = { kind: 'agent', name: null, runId: null },
   userOnly = () => undefined,
 }: WorkspaceTools): McpServer {
@@ -499,7 +505,8 @@ export function workspaceServer({
     projects: projects && (() => projects.list()),
   });
   if (comments) registerCommentTools(server, comments, pages);
-  if (projects) registerProjectTools(server, projects, pages, tasks);
+  if (projects)
+    registerProjectTools(server, { projects, pages, tasks, sharedFolders });
   if (activity) registerActivityTools(server, activity, projects);
   if (projectFiles) registerProjectFileTools(server, projects, projectFiles);
   if (browser) registerBrowserTools(server, browser, browserProfile);

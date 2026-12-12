@@ -77,6 +77,8 @@ if (quietMs !== undefined && !(Number.isInteger(quietMs) && quietMs >= 0)) {
 }
 
 const migrationsDir = process.env.ARIADNE_MIGRATIONS_DIR;
+// The app passes the system's Documents folder, which may be on OneDrive.
+const documentsDir = process.env.ARIADNE_DOCUMENTS_DIR || undefined;
 const version = process.env.ARIADNE_HOST_VERSION || undefined;
 const tokenSetting = process.env[HOST_TOKEN_ENV];
 // Keep launch-only settings out of every process the host starts later:
@@ -85,6 +87,7 @@ const tokenSetting = process.env[HOST_TOKEN_ENV];
 // write into the host's code cache.
 delete process.env.ARIADNE_MIGRATIONS_DIR;
 delete process.env.ARIADNE_HOST_VERSION;
+delete process.env.ARIADNE_DOCUMENTS_DIR;
 delete process.env.ELECTRON_RUN_AS_NODE;
 delete process.env.NODE_COMPILE_CACHE;
 // Keep the secret out of every process the host starts later.
@@ -169,6 +172,7 @@ const host = await startHost({
     ? {}
     : { embedder: new LocalEmbedder({ cacheDir: join(dataDir, 'models') }) }),
   ...(version ? { version } : {}),
+  ...(documentsDir ? { documentsFolder: documentsDir } : {}),
   runs: new Runs(quietMs === undefined ? {} : { quietMs }),
   // After a restore: the app starts a new host, which swaps the backup in.
   onRestart: () => stop(),

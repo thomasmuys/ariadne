@@ -49,6 +49,23 @@ describe('what an agent was told, in words', () => {
     );
   });
 
+  it('says where the shared folder was, or why it wasn’t sent', () => {
+    const shared = (state: 'sent' | 'missing' | 'cloud') =>
+      runToldRows(
+        told({ projectMemory: null, sharedFolder: { path: '/s', state } }),
+        NOW,
+      ).find((row) => row.label === 'Shared files')?.detail;
+    expect(shared('sent')).toBe('/s: it may read and write there.');
+    expect(shared('missing')).toBe(
+      '/s wasn’t there, so it started without it.',
+    );
+    expect(shared('cloud')).toMatch(/^Not sent: a cloud run/);
+    // None, or a run from before: no row.
+    expect(
+      runToldRows(told(), NOW).some((row) => row.label === 'Shared files'),
+    ).toBe(false);
+  });
+
   it('says a run from before recorded nothing', () => {
     expect(runToldRows(null)).toEqual([
       expect.objectContaining({ label: 'Not recorded' }),

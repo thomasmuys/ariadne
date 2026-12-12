@@ -27,6 +27,10 @@ import {
   type MemoryUiOptions,
 } from './project-memory/memory-ui.ts';
 import type { InstructionsFollower } from './project-instructions/follow-instructions.ts';
+import {
+  addSharedFilesCommand,
+  createSharedFilesUi,
+} from './project-shared-files/shared-ui.ts';
 import { movedProjects } from './rail/rail-moves.ts';
 import { createProjectRail } from './rail/project-rail.ts';
 import { followNeedsYouCount } from './needs-you/count.ts';
@@ -121,6 +125,13 @@ export function createSidebarProjects(
     openRepositorySettings: (id) => projectSettings.open(id, 'repositories'),
   });
   const memory = createMemoryUi(shell, { openPage: showPage, rewrite });
+  const shared = createSharedFilesUi({
+    api,
+    showNotice: shell.showNotice,
+    onError: shell.showError,
+    openSettings: (id) => projectSettings.open(id, 'shared'),
+  });
+  addSharedFilesCommand(shell, shared);
 
   const projectLists = latestAnswer();
   /** Whether the host's list came once, so Settings stops saying Loading. */
@@ -346,6 +357,7 @@ export function createSidebarProjects(
     api,
     instructions,
     memory: memory.follower,
+    shared,
     projects: () => shell.projects,
     archived: () => shell.archivedProjects,
     loaded: () => loaded,
@@ -442,6 +454,7 @@ export function createSidebarProjects(
     openPage: openFromHome,
     instructions,
     memory,
+    shared,
     openTask: (id) => shell.showTasks(id),
     files: api,
     editProjects: (field = 'name') =>

@@ -23,7 +23,9 @@ import { tell } from './told.ts';
 import {
   type InstructionsOf,
   type MemoriesOf,
+  NO_MEMORIES,
   refused,
+  type SharedOf,
   REMOVED_CONNECTION_TEXT,
   signedOutText,
   within,
@@ -88,6 +90,7 @@ export class Sessions {
   readonly #usage: UsageStore | undefined;
   readonly #instructionsOf: InstructionsOf;
   readonly #memoriesOf: MemoriesOf;
+  readonly #sharedOf: SharedOf;
 
   constructor(options: {
     records: RunRecords;
@@ -119,6 +122,8 @@ export class Sessions {
     instructions?: InstructionsOf | undefined;
     /** Both Memory pages for each run's project, read at each start. */
     memories?: MemoriesOf | undefined;
+    /** Each run's project's shared folder, looked up at each start. */
+    sharedOf?: SharedOf | undefined;
   }) {
     this.#records = options.records;
     this.#tracker = options.tracker;
@@ -133,6 +138,7 @@ export class Sessions {
     this.#usage = options.usage;
     this.#instructionsOf = options.instructions ?? (() => undefined);
     this.#memoriesOf = options.memories ?? NO_MEMORIES;
+    this.#sharedOf = options.sharedOf ?? (() => undefined);
   }
 
   /** Whether the run's agent is working now. */
@@ -176,6 +182,7 @@ export class Sessions {
             {
               instructionsOf: this.#instructionsOf,
               memoriesOf: this.#memoriesOf,
+              sharedOf: this.#sharedOf,
             },
             this.#now(),
           );
@@ -193,6 +200,7 @@ export class Sessions {
                 permissionMode: row.permissionMode,
                 text: telling?.text ?? text,
                 instructions: telling?.instructions,
+                sharedFolder: telling?.sharedFolder,
                 resume: sessionId,
                 cloudBranch: askedBranch(row),
                 env,
@@ -587,9 +595,3 @@ export class Sessions {
     live.process?.abort();
   }
 }
-
-/** No Memory pages: what runs get in a workspace that keeps none. */
-const NO_MEMORIES: MemoriesOf = () => ({
-  personal: undefined,
-  project: undefined,
-});

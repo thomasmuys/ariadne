@@ -9,12 +9,9 @@ import {
   type RunFile,
   type RunHarness,
   type RunModel,
-  type RunPermissionMode,
   type RunReviewDetails,
-  type RunWhere,
 } from '@ariadne/contracts';
 import { randomUUID } from 'node:crypto';
-import { branchName } from '../git.ts';
 import type { ProjectStore } from '../projects.ts';
 import type { TaskStore } from '../tasks/store.ts';
 import {
@@ -23,8 +20,8 @@ import {
   type RunQuery,
 } from '../claude-code/claude-code.ts';
 import { RunQueue } from './queue/queue.ts';
+import { newRunRow, type RunMade, type StartRun } from './start-run.ts';
 import { RunRecords, type RunChange } from './records/records.ts';
-import { runTitle } from './records/text.ts';
 import { RunReview } from './review/review.ts';
 import { RunError } from './run-error.ts';
 import { findClaude } from '../claude-code/claude-program.ts';
@@ -43,7 +40,12 @@ import {
   pushForCloud,
 } from './cloud/readiness.ts';
 import type { Harness } from './harness/harness.ts';
-import { checkFolder, folderFor, refuseArchived } from './folders/folders.ts';
+import {
+  checkFolder,
+  folderFor,
+  NO_SHARED,
+  refuseArchived,
+} from './folders/folders.ts';
 import { Sessions } from './session/session.ts';
 import type { InstructionsOf } from './session/session-text.ts';
 import {
@@ -70,21 +72,7 @@ import {
 
 export type { RunChange, RunQuery };
 
-export interface StartRun {
-  projectId: string;
-  folder?: string | undefined;
-  taskId?: string | undefined;
-  prompt: string;
-  harness?: RunHarness | undefined;
-  model?: string | undefined;
-  permissionMode: RunPermissionMode;
-  /** Wait in the queue and work on a new branch in its own worktree. */
-  queue?: boolean | undefined;
-  /** Queue the same prompt for a second agent too, as a pair to compare. */
-  alsoRun?: { harness: RunHarness; model?: string | undefined } | undefined;
-  /** Works in a cloud session instead of on this computer. */
-  where?: RunWhere | undefined;
-}
+export type { StartRun } from './start-run.ts';
 
 /**
  * Agent runs (Claude Code, Codex or an ACP agent) in project folders. The host owns them: they keep going
@@ -111,6 +99,7 @@ export class AgentRuns {
   readonly #agentKeys: AgentKeys | undefined;
   readonly #models: ModelLists;
   readonly #instructionsOf: InstructionsOf;
+  readonly #shared: NonNullable<AgentRunsOptions['sharedFolders']>;
   #closed = false;
 
   constructor({
@@ -136,8 +125,10 @@ export class AgentRuns {
     usage,
     instructions,
     memories,
+    sharedFolders = NO_SHARED,
   }: AgentRunsOptions) {
     this.#dataFolder = dataFolder;
+    this.#shared = sharedFolders;
     this.#agentKeys = agentKeys;
     this.#connections = connections;
     this.#identities = identities;
@@ -187,6 +178,7 @@ export class AgentRuns {
       usage,
       instructions: this.#instructionsOf,
       memories,
+      sharedOf: (projectId) => sharedFolders.forRun(projectId),
     });
     this.#queue = new RunQueue({
       db,
@@ -196,6 +188,7 @@ export class AgentRuns {
       now,
       closed: () => this.#closed,
       worktrees,
+      shared: sharedFolders,
       assignIdentity: (id) => this.#assignIdentity(id),
     });
     this.#review = new RunReview({
@@ -279,6 +272,7 @@ export class AgentRuns {
       this.#projects,
       params.projectId,
       params.folder,
+      this.#shared,
     );
     this.#refuseIfClosed();
     if (params.taskId !== undefined) {
@@ -410,7 +404,7 @@ export class AgentRuns {
     refuseArchived(this.#projects, now.projectId);
     if (now.branch !== null && now.where !== 'cloud')
       return this.#queue.requeue(id, text);
-    await checkFolder(this.#projects, this.#records.require(id));
+    await checkFolder(this.#projects, this.#records.require(id), this.#shared);
     this.#refuseIfClosed();
     if (this.#sessions.isLive(id)) return this.reply(id, text, note); // Another reply won.
     // Accepted or discarded meanwhile; work back from the cloud still waits.
@@ -498,47 +492,8 @@ export class AgentRuns {
   }
 
   /** Stores a new run, queued or about to start, maybe one of a pair. */
-  #insert(
-    id: string,
-    params: StartRun,
-    {
-      folder,
-      pairedWith,
-      cloudBase,
-    }: {
-      folder: string;
-      pairedWith: string | null;
-      cloudBase?: CloudBase | undefined;
-    },
-  ): void {
-    const now = this.#now().toISOString();
-    const title = runTitle(params.prompt);
-    this.#records.insert({
-      id,
-      projectId: params.projectId,
-      taskId: params.taskId ?? null,
-      folder,
-      title,
-      harness: params.harness ?? 'claude',
-      // A cloud session picks its own model, on claude.ai or Codex Cloud.
-      model: params.where === 'cloud' ? null : (params.model ?? null),
-      where: params.where ?? 'computer',
-      permissionMode: params.permissionMode,
-      status: params.queue ? 'queued' : 'running',
-      pairedWith,
-      createdAt: now,
-      updatedAt: now,
-      // Where a cloud run's work is compared from once it comes back.
-      baseCommit: cloudBase?.head ?? null,
-      baseBranch: cloudBase?.branch ?? null,
-      ...(params.queue
-        ? {
-            branch: branchName(title, id),
-            queuedPrompt: params.prompt,
-            queuedAt: now,
-          }
-        : {}),
-    });
+  #insert(id: string, params: StartRun, made: RunMade): void {
+    this.#records.insert(newRunRow(id, params, made, this.#now()));
   }
 
   /**

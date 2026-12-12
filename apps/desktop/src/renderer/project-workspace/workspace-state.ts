@@ -3,6 +3,7 @@ import {
   type LinkedFolderState,
   type Project,
   type ProjectWorkspace,
+  type SharedFolderState,
 } from '@ariadne/contracts';
 import { plural } from '../plural.ts';
 
@@ -14,13 +15,17 @@ import { plural } from '../plural.ts';
 /**
  * Something that stops agents from working in a project, with its fix:
  * - `archived`: the host starts no runs in an archived project.
- * - `noFolder`: agents work in a linked folder, and none is linked.
+ * - `noFolder`: agents work in a linked folder, or in the shared folder
+ *   of a project with none, and it has neither.
  * - `folderMissing`: a linked folder is not where it was.
+ * - `sharedMissing`: the shared folder is not where it was, so runs start
+ *   without it (or, with no linked folder, can't start).
  */
 export type ReadyProblem =
   | { kind: 'archived' }
   | { kind: 'noFolder' }
-  | { kind: 'folderMissing'; path: string };
+  | { kind: 'folderMissing'; path: string }
+  | { kind: 'sharedMissing'; path: string };
 
 /**
  * The project's linked folders as the host last found them, in the
@@ -41,15 +46,30 @@ function folderStates(
 export function readyProblems(
   project: Project,
   workspace: ProjectWorkspace | undefined,
+  shared?: SharedFolderState,
 ): ReadyProblem[] {
   // Nothing else matters until it is restored.
   if (isArchived(project)) return [{ kind: 'archived' }];
-  if (project.folders.length === 0) return [{ kind: 'noFolder' }];
+  const sharedMissing: ReadyProblem[] =
+    shared?.projectId === project.id && shared.state === 'missing'
+      ? [{ kind: 'sharedMissing', path: shared.path }]
+      : [];
+  if (project.folders.length === 0)
+    // The shared folder is where its agents work, once it has one.
+    return shared?.projectId === project.id && shared.state !== 'none'
+      ? sharedMissing
+      : [{ kind: 'noFolder' }];
   const states = folderStates(project, workspace);
   const missing = states
     ? states.filter(({ state }) => state?.state === 'missing')
     : project.folders.filter((folder) => folder.missing);
-  return missing.map(({ path }) => ({ kind: 'folderMissing', path }));
+  return [
+    ...missing.map(({ path }): ReadyProblem => ({
+      kind: 'folderMissing',
+      path,
+    })),
+    ...sharedMissing,
+  ];
 }
 
 /** The last part of a folder's path, on any system: `game` for `C:\Code\game`. */

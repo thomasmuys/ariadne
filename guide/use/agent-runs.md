@@ -43,6 +43,7 @@ A run that your Claude or ChatGPT plan's usage limit stopped says which limit un
 
 - **Project instructions**: the version of the project's [Instructions](/start/projects#instructions) page it got and how long it was, or that the project had none. **Open this version** opens the page's **History** at that version.
 - **Your memory** and **Project memory**: the versions of your own [Memory](/use/assistant#memory) page and the project's [Memory page](/start/projects#memory) it got, or that it got none (an empty page, or a project that doesn't use your own). Runs from before runs got Memory pages say **Not sent**.
+- **Shared files**: where the project's [shared folder](/start/projects#shared-files) is, which the agent may read and write; or that it wasn't there, so the run started without it; or that a cloud run can't reach it. Projects with no shared folder show no row.
 - **Repository files**: the instruction files in the run's repository that its agent reads by itself, such as `CLAUDE.md` for Claude Code (or `AGENTS.md` in a project with no `CLAUDE.md`) or `AGENTS.md` for Codex and Gemini CLI, from the repository's top down to the run's folder.
 
 Press **Esc** in the list to close it.

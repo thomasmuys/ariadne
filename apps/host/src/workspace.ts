@@ -13,6 +13,7 @@ import { ProjectActivity } from './project-activity/store.ts';
 import { ProjectInstructionsStore } from './project-context/instructions.ts';
 import { ProjectMemoryStore } from './project-context/memory.ts';
 import { RepositoryInstructionsStore } from './project-context/repositories.ts';
+import { SharedFolders } from './project-context/shared-folder.ts';
 import { ProjectStore } from './projects.ts';
 import { SemanticIndex } from './semantic.ts';
 import { TaskStore } from './tasks/store.ts';
@@ -46,6 +47,8 @@ export interface Workspace {
   projectMemory: ProjectMemoryStore;
   /** Each project's repositories and their own instruction files. */
   repositories: RepositoryInstructionsStore;
+  /** Each project's shared folder, which the user and its runs read and write. */
+  sharedFolders: SharedFolders;
   /** Small HTML pages the chat and agents make, which pages embed. */
   artifacts: ArtifactStore;
   /** The tokens agent runs and assistant answers spent. */
@@ -63,6 +66,8 @@ export interface WorkspaceOptions {
   semanticDelayMs?: number | undefined;
   /** How long after opening search by meaning loads its model and checks every item. */
   semanticStartMs?: number | undefined;
+  /** The user's Documents folder, where new shared folders go; `~/Documents` when left out. */
+  documentsFolder?: string | undefined;
 }
 
 /** Builds the shared stores over an open database. */
@@ -128,6 +133,11 @@ export function openWorkspace(
       db,
       projects,
       instructions,
+    }),
+    sharedFolders: new SharedFolders({
+      db,
+      projects,
+      documentsFolder: options.documentsFolder,
     }),
     artifacts: new ArtifactStore(db),
     usage: new UsageStore(db),

@@ -29,6 +29,7 @@ import {
 } from './codex-items.ts';
 import { record } from './record.ts';
 import {
+  extraFolders,
   startedNote,
   type Harness,
   type HarnessProcess,
@@ -297,12 +298,16 @@ class CodexProcess implements HarnessProcess {
     const developerInstructions = [instructions, mode.developerInstructions]
       .filter(Boolean)
       .join('\n\n');
+    const config = {
+      ...(mcp ? mcpConfig(mcp) : {}),
+      ...sharedConfig(extraFolders(this.#params)),
+    };
     const settings = {
       cwd,
       ...mode,
       ...(developerInstructions ? { developerInstructions } : {}),
       ...(model ? { model } : {}),
-      ...(mcp ? { config: mcpConfig(mcp) } : {}),
+      ...(Object.keys(config).length > 0 ? { config } : {}),
     };
     const { thread, model: used } = await server.request<{
       thread: { id: string };
@@ -536,6 +541,16 @@ function turnOf(data: Record<string, unknown>): TurnInfo | undefined {
  * The run's own key to Ariadne's MCP server, over the user's `ariadne`
  * server if they set one up (Codex lays a thread's config over theirs).
  */
+/**
+ * The shared folder as a writable root of Codex's `workspace-write`
+ * sandbox; the read-only sandbox reads it anyway.
+ */
+function sharedConfig(folders: string[]): Record<string, unknown> {
+  return folders.length > 0
+    ? { sandbox_workspace_write: { writable_roots: folders } }
+    : {};
+}
+
 function mcpConfig({ url, token }: RunMcp): Record<string, unknown> {
   return {
     mcp_servers: {

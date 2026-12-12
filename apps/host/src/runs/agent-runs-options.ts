@@ -7,6 +7,7 @@ import type { RunStatus as AuthStatusRun } from '../claude-code/claude-sign-in.t
 import type { CodexAccess } from '../codex/codex.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import type { IdentityStore } from '../identities/store.ts';
+import type { SharedFolders } from '../project-context/shared-folder.ts';
 import type { ProjectStore } from '../projects.ts';
 import type { TaskStore } from '../tasks/store.ts';
 import type { UsageStore } from '../usage/store.ts';
@@ -62,4 +63,7 @@ export interface AgentRunsOptions {
   instructions?: InstructionsOf | undefined;
   /** Both Memory pages, which every run gets (see `ProjectMemoryStore`). */
   memories?: MemoriesOf | undefined;
+  /** Each project's shared folder, which every run in it can read and write. */
+  sharedFolders?:
+    Pick<SharedFolders, 'pathOf' | 'check' | 'forRun'> | undefined;
 }

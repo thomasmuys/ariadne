@@ -25,6 +25,7 @@ import {
   type ResultMessage,
 } from './claude-messages.ts';
 import {
+  extraFolders,
   MCP_SERVER_NAME,
   startedNote,
   type Harness,
@@ -116,6 +117,7 @@ class ClaudeProcess implements HarnessProcess {
         ...(params.instructions ? { append: params.instructions } : {}),
       },
       env: { ...harness.env, ...params.env },
+      additionalDirectories: extraFolders(params),
       // Named as the user's own Ariadne server, so the agent sees it once.
       ...(params.mcp
         ? {
