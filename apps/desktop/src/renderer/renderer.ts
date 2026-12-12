@@ -26,7 +26,12 @@ import { createPageSidebar } from './page-tree/page-sidebar.ts';
 import { createNotice } from './notice.ts';
 import { createCommandRegistry } from './commands/registry.ts';
 import { createMainViews, type MainViewLinks } from './main-view.ts';
-import { createHomeView, HOME_VIEW, opensHome } from './home/home-view.ts';
+import {
+  createHomeView,
+  HOME_VIEW,
+  opensHome,
+  homeProjectScope,
+} from './home/home-view.ts';
 import { addWindowCommands } from './window-commands.ts';
 import { createAgentRuns } from './runs/agent-runs.ts';
 import { createAppHistory } from './app-history/app-history.ts';
@@ -45,11 +50,7 @@ import { createAppRail } from './rail/app-rail.ts';
 import { addSettings } from './settings/settings-view.ts';
 import { SETTINGS_SECTIONS } from './settings/sections.ts';
 import { createSidebarProjects } from './sidebar-projects.ts';
-import {
-  anyProjects,
-  inArchivedProject,
-  outsideArchived,
-} from './archived-projects.ts';
+import { anyProjects } from './archived-projects.ts';
 import { createTaskChips } from './tasks/task-chips.ts';
 import { showTimerInTitle } from './time/timer-title.ts';
 import { createTasksView } from './tasks/tasks-view.ts';
@@ -509,9 +510,8 @@ const homeSwitch = views.add(
     createHomeView({
       root,
       api: { ...api, call: start.later },
-      tasks: () => outsideArchived(shell.taskList, shell.archivedProjects),
-      leftOut: (item) => inArchivedProject(shell, item),
-      projects: () => shell.projects,
+      ...homeProjectScope(shell),
+      refreshTrash: () => run(sidebar.refreshTrash()),
       tasksReady: () => shell.tasksReady,
       loadTasks: () => chips.loadTasks(),
       takeTasks: shell.takeTasks,

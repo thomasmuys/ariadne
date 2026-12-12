@@ -13,6 +13,8 @@ Ariadne opens on **Home**; the house at the top of the project rail brings you b
 - **Recent**: pages, tasks and conversations you opened lately;
 - **Today's note**, which opens [today's daily note](#today-s-daily-note).
 
+After you add a task, click its key (for example **T-42**) under the box to open it. **Undo** moves it to the trash. If it’s due after today, the message shows when it’s due and links to [Upcoming](/use/upcoming). That link switches to **All projects** if the selected project would hide the task. You can also press **Tab** to reach each action and **Enter** to choose it.
+
 ![Home with today's agenda and unread mail](/shots/home-agenda.png)
 
 On a new workspace Home also shows the **Get started** checklist, with **Explore with sample content** to try Ariadne on a small demo project first; see [First start](/start/first-start).
@@ -32,7 +34,7 @@ Today shows on Home and above today's daily note. Drag a task up or down to chan
 
 Tasks you chose on an earlier day and didn't finish wait under **From yesterday**. Press **Keep** to carry one into today, **Keep all** for every one, or **Clear** to let them go. Finished ones drop off on their own.
 
-![Today on Home, with a task from yesterday](/shots/home-today.png)
+![Home with a link to the task just added and a task from yesterday in Today](/shots/home-today.png)
 
 The [assistant](/use/assistant) and agents can read Today and put tasks in it or take them out, too.
 

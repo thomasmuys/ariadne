@@ -1,4 +1,9 @@
-import type { Project } from '@ariadne/contracts';
+import {
+  localDay,
+  type Project,
+  type ShortcutTarget,
+  type Task,
+} from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { pageName } from '../browser/clip-targets.ts';
 import { createCaptureBox } from '../capture/capture-box.ts';
@@ -6,14 +11,17 @@ import { rememberedTarget } from '../capture/capture-target.ts';
 import type { CaptureKind, CaptureStorage } from '../capture/save-capture.ts';
 import { button, el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
+import { latestAnswer } from '../latest-answer.ts';
+import { dueText } from '../tasks/task-fields.ts';
 import { createTaskWordChips } from '../task-words/task-word-chips.ts';
 
 export interface HomeCaptureOptions {
   api: Pick<AriadneBridge, 'call'>;
   /** Where a capture is noted, for the first-start guide, and where notes went. */
   storage: CaptureStorage;
-  /** Opens the page a note went to. */
-  openPage(id: string): void;
+  open(target: ShortcutTarget): void;
+  openUpcoming(projectId: string | null): void;
+  undone(): void;
   /** After a save: a new task should show in the lists that hold tasks. */
   saved(kind: CaptureKind): void;
   /** Projects a task's `#Name` can pick. */
@@ -23,27 +31,82 @@ export interface HomeCaptureOptions {
 
 export interface HomeCapture {
   readonly element: HTMLElement;
+  hide(): void;
 }
 
-/** The line under the box saying how a save went, with Open for a note's page. */
-function createSaidLine(openPage: (id: string) => void) {
+function captureLink(label: string, open: () => void) {
+  return button(label, open, { role: 'link', className: 'quiet' });
+}
+
+/** The line under the box, with actions for just the most recent capture. */
+function createSaidLine(options: HomeCaptureOptions, input: HTMLInputElement) {
   const text = el('p', { className: 'home-capture-status hint' });
   text.setAttribute('role', 'status');
-  let page: string | undefined;
-  const open = button('Open', () => {
-    if (page) openPage(page);
-  });
-  open.className = 'quiet small';
-  open.hidden = true;
+  const element = el('div', { className: 'home-capture-said' }, text);
+  let undo: HTMLButtonElement | undefined;
+
+  function say(words: string, pageId?: string) {
+    undo = undefined;
+    text.nextElementSibling?.remove();
+    text.textContent = words;
+    if (pageId) {
+      element.append(
+        button('Open', () => options.open({ kind: 'page', id: pageId }), {
+          className: 'quiet small',
+        }),
+      );
+    }
+  }
+
+  function added({ id, key, title, dueDate, projectId }: Task) {
+    say('');
+    const link = captureLink(key, () => options.open({ kind: 'task', id }));
+    link.title = title;
+    link.classList.add('task-key');
+    text.replaceChildren('Added ', link);
+    const today = localDay(options.now());
+    if (dueDate && dueDate > today) {
+      const when = dueText(dueDate, today);
+      text.append(
+        `, due ${when === 'Tomorrow' ? 'tomorrow' : when}. See `,
+        captureLink('Upcoming', () => options.openUpcoming(projectId)),
+        '.',
+      );
+    }
+    const problem = el('span');
+    text.append(problem);
+    const action = button('Undo', () => void undoAdd(), {
+      className: 'quiet small',
+    });
+    undo = action;
+    element.append(action);
+
+    async function undoAdd() {
+      if (undo !== action || action.ariaDisabled === 'true') return;
+      action.ariaDisabled = 'true';
+      action.textContent = 'Undoing…';
+      problem.textContent = '';
+      try {
+        await options.api.call('tasks.delete', { id });
+      } catch (error) {
+        problem.textContent = ` Couldn’t undo: ${errorText(error)}`;
+        action.textContent = 'Undo';
+        action.ariaDisabled = 'false';
+        return;
+      }
+      options.undone();
+      if (undo !== action) return;
+      if (element.contains(document.activeElement)) input.focus();
+      say(`Moved ${key} to the trash.`);
+    }
+  }
+
   return {
-    element: el('div', { className: 'home-capture-said' }, text, open),
-    say(words: string, pageId?: string) {
-      text.textContent = words;
-      page = pageId;
-      open.hidden = !pageId;
-    },
-    get said() {
-      return text.textContent;
+    element,
+    say,
+    added,
+    hide() {
+      if (undo) say('');
     },
   };
 }
@@ -56,14 +119,9 @@ function createSaidLine(openPage: (id: string) => void) {
  * toggle buttons instead. The text stays when saving fails, so nothing
  * typed is lost.
  */
-export function createHomeCapture({
-  api,
-  storage,
-  saved,
-  projects,
-  now,
-  openPage,
-}: HomeCaptureOptions): HomeCapture {
+export function createHomeCapture(options: HomeCaptureOptions): HomeCapture {
+  const { api, storage, saved, projects, now } = options;
+  const saves = latestAnswer();
   let kind: CaptureKind = 'task';
   let saving = false;
   const input = el('input', {
@@ -87,7 +145,7 @@ export function createHomeCapture({
     return toggle;
   });
   const add = el('button', { type: 'submit', textContent: 'Add' });
-  const said = createSaidLine(openPage);
+  const said = createSaidLine(options, input);
   const form = el('form', { className: 'home-capture' }, kinds, input, add);
   form.setAttribute('aria-label', 'Capture');
   const chips = createTaskWordChips({
@@ -133,6 +191,7 @@ export function createHomeCapture({
 
   async function save(): Promise<void> {
     if (saving) return;
+    const request = saves.ask();
     saving = true;
     input.readOnly = true;
     form.setAttribute('aria-busy', 'true');
@@ -142,10 +201,10 @@ export function createHomeCapture({
       if (outcome.outcome === 'refused') said.say(outcome.message);
       if (outcome.outcome !== 'saved') return;
       box.clear();
-      const { page } = outcome;
-      if (page)
+      if (outcome.kind === 'note') {
+        const { page } = outcome;
         said.say(`Note added to “${pageName(page.title)}”.`, page.pageId);
-      else said.say('Task added.');
+      } else if (!request.stale()) said.added(outcome.task);
       saved(outcome.kind);
     } catch (error) {
       said.say(`Not saved: ${errorText(error)}`);
@@ -162,8 +221,14 @@ export function createHomeCapture({
     void save();
   });
   input.addEventListener('input', () => {
-    if (said.said) said.say('');
+    if (said.element.textContent) said.say('');
   });
   setKind('task');
-  return { element };
+  return {
+    element,
+    hide() {
+      saves.drop();
+      said.hide();
+    },
+  };
 }

@@ -109,8 +109,12 @@ function setup({
         return Promise.resolve(
           attentionRuns(runs, (params as { since: string }).since),
         );
-      if (method === 'tasks.create')
-        return Promise.resolve(task((params as { title: string }).title));
+      if (method === 'tasks.create') {
+        const { title, ...fields } = params as Pick<Task, 'title' | 'dueDate'>;
+        return Promise.resolve(
+          task(title, { ...fields, key: 'T-42', id: ID(42) }),
+        );
+      }
       if (method === 'capture.note')
         return Promise.resolve({ pageId: 'inbox', title: 'Inbox' });
       if (method in answers) return Promise.resolve(answers[method]);
@@ -143,6 +147,8 @@ function setup({
   const options = {
     open: vi.fn(),
     openTasks: vi.fn(),
+    openUpcoming: vi.fn(),
+    refreshTrash: vi.fn(),
     openRun: vi.fn(),
     showRuns: vi.fn(),
     openToday: vi.fn(),
@@ -472,7 +478,7 @@ describe('Home', () => {
     expect(list?.getAttribute('role')).toBe('listbox');
   });
 
-  it('adds a task from the capture box and loads the tasks again', async () => {
+  it('links the newly captured task and can undo the addition from Home', async () => {
     const t = setup();
     void t.home.show();
     const input = t.root.querySelector<HTMLInputElement>('.home-capture-text')!;
@@ -485,9 +491,24 @@ describe('Home', () => {
       title: 'Call the printer',
     });
     expect(input.value).toBe('');
-    expect(t.root.querySelector('.home-capture-status')!.textContent).toBe(
-      'Task added.',
+    const notice = t.root.querySelector('.home-capture-said')!;
+    expect(notice.querySelector('[role="status"]')!.textContent).toBe(
+      'Added T-42',
     );
+    const key = notice.querySelector<HTMLElement>('[role="link"]')!;
+    expect(key.tabIndex).toBe(0);
+    key.click();
+    expect(t.open).toHaveBeenCalledWith({ kind: 'task', id: ID(42) });
+    const undo = notice.querySelector<HTMLButtonElement>('button:not([role])')!;
+    expect(undo.textContent).toBe('Undo');
+    undo.focus();
+    undo.click();
+    await vi.waitFor(() => expect(t.loadTasks).toHaveBeenCalledTimes(2));
+    expect(t.api.call).toHaveBeenCalledWith('tasks.delete', { id: ID(42) });
+    expect(t.refreshTrash).toHaveBeenCalledOnce();
+    expect(notice.textContent).toContain('Moved T-42 to the trash.');
+    expect(notice.querySelector('button')).toBeNull();
+    expect(document.activeElement).toBe(input);
   });
 
   it('reads a task’s date and priority from its words, but not a note’s', async () => {
@@ -512,6 +533,66 @@ describe('Home', () => {
       priority: 'urgent',
     });
     expect(chips()).toEqual([]);
+    const notice = t.root.querySelector('.home-capture-said')!;
+    expect(notice.textContent).toContain('Added T-42, due tomorrow');
+    const links = [...notice.querySelectorAll<HTMLElement>('[role="link"]')];
+    expect(links.map((link) => link.textContent)).toEqual(['T-42', 'Upcoming']);
+    expect(links[1]!.tabIndex).toBe(0);
+    links[1]!.click();
+    expect(t.openUpcoming).toHaveBeenCalledWith(null);
+    expect(notice.textContent).toContain('Undo');
+    input.value = 'Next task';
+    input.dispatchEvent(new Event('input'));
+    expect(notice.textContent).toBe('');
+  });
+
+  it('keeps Undo available after a failure and skips Upcoming for today', async () => {
+    const t = setup();
+    await t.home.show();
+    const input = t.root.querySelector<HTMLInputElement>('.home-capture-text')!;
+    input.value = 'Call the printer today';
+    input.form!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await vi.waitFor(() => expect(t.loadTasks).toHaveBeenCalledOnce());
+    const notice = t.root.querySelector('.home-capture-said')!;
+    expect(notice.textContent).not.toContain('Upcoming');
+    const undo = notice.querySelector<HTMLButtonElement>('button:not([role])')!;
+    t.api.call.mockRejectedValueOnce(new Error('Offline'));
+    undo.click();
+    await vi.waitFor(() => expect(notice.textContent).toContain('Offline'));
+    expect(undo.textContent).toBe('Undo');
+    undo.click();
+    await vi.waitFor(() => expect(t.refreshTrash).toHaveBeenCalledOnce());
+  });
+
+  it('undoes only once and keeps a newer capture when Undo finishes late', async () => {
+    const t = setup();
+    await t.home.show();
+    const input = t.root.querySelector<HTMLInputElement>('.home-capture-text')!;
+    const submit = (value: string) => {
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      input.form!.dispatchEvent(new Event('submit', { cancelable: true }));
+    };
+    submit('Call the printer');
+    await vi.waitFor(() => expect(t.loadTasks).toHaveBeenCalledOnce());
+    const notice = t.root.querySelector('.home-capture-said')!;
+    const undo = notice.querySelector<HTMLButtonElement>('button:not([role])')!;
+    const pending = Promise.withResolvers<{ deleted: string[] }>();
+    t.api.call.mockReturnValueOnce(pending.promise);
+    undo.click();
+    undo.click();
+    expect(
+      t.api.call.mock.calls.filter(([method]) => method === 'tasks.delete'),
+    ).toHaveLength(1);
+    expect(undo.textContent).toBe('Undoing…');
+    t.api.call.mockResolvedValueOnce(task('Send the plan', { key: 'T-43' }));
+    submit('Send the plan');
+    await vi.waitFor(() => expect(notice.textContent).toContain('Added T-43'));
+    pending.resolve({ deleted: [ID(42)] });
+    await vi.waitFor(() => expect(t.refreshTrash).toHaveBeenCalledOnce());
+    expect(notice.textContent).toContain('Added T-43');
+    t.home.hide();
+    expect(notice.textContent).toBe('');
   });
 
   it('adds a note to Inbox when Note is chosen, and keeps the text when saving fails', async () => {

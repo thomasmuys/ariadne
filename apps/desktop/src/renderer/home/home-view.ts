@@ -4,6 +4,8 @@ import type {
   ShortcutTarget,
   Task,
 } from '@ariadne/contracts';
+import { inArchivedProject, outsideArchived } from '../archived-projects.ts';
+import type { Shell } from '../shell.ts';
 import { createAgenda } from '../agenda/agenda-section.ts';
 import type { EventApi } from '../calendars/event-details.ts';
 import { dayTasks, localDay } from '../daily-note.ts';
@@ -79,6 +81,8 @@ export interface HomeOptions {
   /** Opens a page, task or conversation. */
   open(target: ShortcutTarget): void;
   openTasks(): void;
+  openUpcoming(projectId: string | null): void;
+  refreshTrash(): void;
   openRun(id: string): void;
   showRuns(): void;
   openToday(): void;
@@ -92,6 +96,21 @@ export interface HomeOptions {
   storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
   now?: () => Date;
   onError(error: unknown): void;
+}
+
+// Home spans projects. Upcoming follows the sidebar, so clear a filter
+// that would hide the task whose link brought the user there.
+export function homeProjectScope(shell: Shell) {
+  return {
+    tasks: () => outsideArchived(shell.taskList, shell.archivedProjects),
+    leftOut: (item: RecentItem) => inArchivedProject(shell, item),
+    projects: () => shell.projects,
+    openUpcoming(projectId: string | null) {
+      if (shell.selectedProject && shell.selectedProject !== projectId)
+        shell.commands.run('project.all');
+      shell.showView('upcoming');
+    },
+  };
 }
 
 export interface HomeView extends MainAreaView<never> {
@@ -129,7 +148,12 @@ function createHomeTop(
     storage,
     projects: () => options.projects(),
     now: options.now ?? (() => new Date()),
-    openPage: (id) => options.open({ kind: 'page', id }),
+    open: options.open,
+    openUpcoming: options.openUpcoming,
+    undone: () => {
+      options.refreshTrash();
+      void options.loadTasks().catch(options.onError);
+    },
     saved: (kind) => {
       // The host doesn't tell this window about its own changes.
       if (kind === 'task') void options.loadTasks().catch(options.onError);
@@ -140,6 +164,7 @@ function createHomeTop(
     head,
     date,
     guide,
+    capture,
     parts: [head.element, date, guide.element, capture.element],
   };
 }
@@ -196,7 +221,7 @@ export function createHomeView(options: HomeOptions): HomeView {
   /** What the lists showed when last drawn, to skip redraws that change nothing. */
   let drawn = '';
 
-  const { head, date, guide, parts } = createHomeTop(options, storage);
+  const { head, date, guide, capture, parts } = createHomeTop(options, storage);
   const runLinks = createRunLinks({
     api,
     openRun: (id) => options.openRun(id),
@@ -301,6 +326,7 @@ export function createHomeView(options: HomeOptions): HomeView {
       if (!visible) return;
       visible = false;
       root.hidden = true;
+      capture.hide();
       guide.hide();
       agenda.hide();
       mail.hide();

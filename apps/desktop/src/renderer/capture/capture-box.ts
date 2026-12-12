@@ -9,6 +9,7 @@ import {
   saveCapture,
   type CaptureKind,
   type CaptureStorage,
+  type SavedCapture,
 } from './save-capture.ts';
 
 export interface CaptureBoxOptions {
@@ -34,12 +35,7 @@ export interface CaptureBoxOptions {
 type SaveOutcome =
   | { outcome: 'empty' }
   | { outcome: 'refused'; message: string }
-  | {
-      outcome: 'saved';
-      kind: CaptureKind;
-      /** The page a note went to. */
-      page?: { pageId: string; title: string } | undefined;
-    };
+  | ({ outcome: 'saved' } & SavedCapture);
 
 export interface CaptureBox {
   /** The note's place, pictures and web page, as chips. */
@@ -116,10 +112,10 @@ export function createCaptureBox(options: CaptureBoxOptions): CaptureBox {
       const note = savedKind === 'note' ? await extras.read() : {};
       const target = noteTarget(read, extras.target);
       const capture = { kind: savedKind, text, fields: read.fields, target };
-      const page = await saveCapture(api, { ...capture, ...note }, storage);
+      const saved = await saveCapture(api, { ...capture, ...note }, storage);
       // The next note goes where this one went.
       if (savedKind === 'note') extras.target = target;
-      return { outcome: 'saved', kind: savedKind, page };
+      return { outcome: 'saved', ...saved };
     },
     clear() {
       input.value = '';
