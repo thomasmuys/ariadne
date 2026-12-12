@@ -1,5 +1,6 @@
-import type { BrowserState, BrowserTab } from './browser-state.ts';
+import { siteOf, type BrowserState, type BrowserTab } from './browser-state.ts';
 import { profileForNewTab } from './profiles.ts';
+import type { MutedSites } from './muted-sites.ts';
 import type { TabSwitch } from './shortcuts.ts';
 
 /** Most tabs one window keeps open; opening more is refused. */
@@ -11,15 +12,33 @@ const STEPS: Partial<Record<TabSwitch, 1 | -1>> = {
   'previous-tab': -1,
 };
 
-/**
- * One window's tabs in order and which one shows. Pure, so the rules for
- * where a tab opens and which one shows after a close are tested on their own.
- */
+interface TabSound {
+  sites: MutedSites;
+  setMuted(id: string, muted: boolean): void;
+  sync(): void;
+}
+
+/** One window's tabs, their order, selection and sound. */
 export class TabList {
   #tabs: BrowserTab[] = [];
   #activeId: string | undefined;
   #version = 0;
   #nextId = 1;
+  readonly #selected = new Set<string>();
+  readonly #mutedTabs = new Set<string>();
+  readonly #sound: TabSound | undefined;
+  readonly #stop: (() => void) | undefined;
+
+  constructor(sound?: TabSound) {
+    this.#sound = sound;
+    this.#stop = sound?.sites.onChange((site) => {
+      if (this.#refreshSite(site)) sound.sync();
+    });
+  }
+
+  dispose(): void {
+    this.#stop?.();
+  }
 
   get activeId(): string | undefined {
     return this.#activeId;
@@ -57,8 +76,9 @@ export class TabList {
     } = {},
   ): BrowserTab | undefined {
     if (this.#tabs.length >= MAX_TABS) return undefined;
+    const id = `tab-${this.#nextId++}`;
     const tab: BrowserTab = {
-      id: `tab-${this.#nextId++}`,
+      id,
       url: options.url ?? '',
       title: '',
       loading: false,
@@ -76,12 +96,15 @@ export class TabList {
       pageId: undefined,
       asleep: false,
       audible: false,
-      muted: false,
+      ...this.#siteSound(id, options.url ? siteOf(options.url) : undefined),
     };
     const active = this.#tabs.findIndex((t) => t.id === this.#activeId);
     const at = options.at ?? (active < 0 ? this.#tabs.length : active + 1);
     this.#tabs.splice(this.#placeFor(tab.pinned, at), 0, tab);
-    if (!options.background || !this.#activeId) this.#activeId = tab.id;
+    if (!options.background || !this.#activeId) {
+      this.#selected.clear();
+      this.#activeId = tab.id;
+    }
     this.#version++;
     return tab;
   }
@@ -94,7 +117,10 @@ export class TabList {
     const at = this.#tabs.findIndex((tab) => tab.id === id);
     if (at < 0) return false;
     this.#tabs.splice(at, 1);
+    this.#mutedTabs.delete(id);
+    this.#selected.delete(id);
     if (this.#activeId === id) {
+      this.#selected.clear();
       this.#activeId = (this.#tabs[at] ?? this.#tabs[at - 1])?.id;
     }
     this.#version++;
@@ -104,11 +130,69 @@ export class TabList {
   /** Shows a tab; false when there is no such tab. */
   select(id: string): boolean {
     if (!this.get(id)) return false;
-    if (this.#activeId !== id) {
+    if (this.#activeId !== id || this.#selected.size) {
+      this.#selected.clear();
       this.#activeId = id;
       this.#version++;
     }
     return true;
+  }
+
+  /** Pick extra tabs without loading them or changing the page on screen. */
+  pick(id: string, range: boolean): void {
+    const active = this.#activeId;
+    if (!active || !this.get(id) || (!range && id === active)) return;
+    if (range) {
+      this.#selected.clear();
+      const from = this.indexOf(active);
+      const to = this.indexOf(id);
+      for (const tab of this.#tabs.slice(
+        Math.min(from, to),
+        Math.max(from, to) + 1,
+      )) {
+        if (tab.id !== active) this.#selected.add(tab.id);
+      }
+    } else if (!this.#selected.delete(id)) this.#selected.add(id);
+    this.#version++;
+  }
+
+  /** A menu outside the selection acts on its own tab only. */
+  selection(id: string): BrowserTab[] {
+    const included = (tabId: string) =>
+      tabId === this.#activeId || this.#selected.has(tabId);
+    return this.#tabs.filter((tab) =>
+      included(id) ? included(tab.id) : tab.id === id,
+    );
+  }
+
+  /** Unmuting a single tab on a muted site lasts until it leaves that host. */
+  mute(id: string, muted: boolean): void {
+    const tab = this.get(id);
+    if (!tab || tab.muted === muted) return;
+    if (muted && !tab.siteMuted) this.#mutedTabs.add(id);
+    else this.#mutedTabs.delete(id);
+    this.update(id, { muted });
+  }
+
+  /** A menu or command may still name the site shown before a navigation. */
+  muteSite(id: string, site: string, muted: boolean): void {
+    const tab = this.get(id);
+    if (tab && siteOf(tab.url) === site) this.#sound?.sites.set(site, muted);
+  }
+
+  /** A site change never clears an independent tab mute. */
+  #refreshSite(site: string): boolean {
+    let changed = false;
+    for (const tab of this.#tabs) {
+      if (siteOf(tab.url) !== site) continue;
+      if (this.update(tab.id, this.#siteSound(tab.id, site))) changed = true;
+    }
+    return changed;
+  }
+
+  #siteSound(id: string, site: string | undefined) {
+    const siteMuted = !!site && !!this.#sound?.sites.has(site);
+    return { siteMuted, muted: siteMuted || this.#mutedTabs.has(id) };
   }
 
   /**
@@ -205,7 +289,13 @@ export class TabList {
     const next = { ...tab, ...change };
     const keys = Object.keys(change) as (keyof typeof change)[];
     if (keys.every((key) => next[key] === tab[key])) return false;
+    if (change.url !== undefined && change.url !== tab.url) {
+      const site = siteOf(change.url);
+      if (site !== siteOf(tab.url))
+        Object.assign(next, this.#siteSound(id, site));
+    }
     this.#tabs[at] = next;
+    if (tab.muted !== next.muted) this.#sound?.setMuted(id, next.muted);
     this.#version++;
     return true;
   }
@@ -219,6 +309,9 @@ export class TabList {
       version: this.#version,
       tabs: this.#tabs.map((tab) => ({ ...tab })),
       activeId: this.#activeId,
+      ...(this.#selected.size && this.#activeId
+        ? { selected: [this.#activeId, ...this.#selected] }
+        : {}),
     };
   }
 }

@@ -55,6 +55,7 @@ import { pageSeen } from './visits.ts';
 import { fetchIcon, SiteIcons } from './site-icons.ts';
 import { AGENT_PROFILE_ID } from './profiles.ts';
 import { WindowTabs } from './window-tabs.ts';
+import { MutedSites } from './muted-sites.ts';
 import { ZoomStore } from './zoom.ts';
 
 /**
@@ -98,6 +99,7 @@ export function setUpBrowserTabs(
 ): BrowserTabs {
   const tabs = new Map<BrowserWindow, WindowTabs>();
   const zoomStore = lazyZoomStore();
+  const mutedSites = lazyMutedSites();
   const downloads = setUpDownloads(windows);
   const icons = siteIcons(client);
   /** The tab whose page `contents` is, in whichever window. */
@@ -179,6 +181,7 @@ export function setUpBrowserTabs(
         country: () => app.getLocaleCountryCode(),
       }),
       zoom: zoomStore(),
+      mutedSites: mutedSites(),
       agentProfile: (asked) => profiles().agentProfile(asked),
       session: sessionStore(),
       onPage: (tab, navigated) => recordVisit(client, pageSeen(tab, navigated)),
@@ -278,6 +281,15 @@ function tabView(
     });
   }
   return view;
+}
+
+/** Shared across windows, once the app knows its data folder. */
+function lazyMutedSites(): () => MutedSites {
+  let sites: MutedSites | undefined;
+  return () =>
+    (sites ??= new MutedSites(
+      join(app.getPath('userData'), 'browser-muted-sites.json'),
+    ));
 }
 
 /**

@@ -55,4 +55,4 @@ Mail, events, chats, open tabs and sites belong to no project, so a project filt
 
 ## Commands
 
-Type `>` to list every command, such as **New task**, **Open Today**, **Switch to dark theme**, **Switch to project** followed by a project's name, or **Open Settings: Backups**. Commands that have a key show it. While a tab in the Browser plays sound, **Mute tab** followed by its title mutes it from anywhere, and a muted tab offers **Unmute tab**: type `mute` to find them. Settings sections can be reached this way too: `> backups` opens **Settings › Data › Backups**.
+Type `>` to list every command, such as **New task**, **Open Today**, **Switch to dark theme**, **Switch to project** followed by a project's name, or **Open Settings: Backups**. Commands that have a key show it. While a tab in the Browser plays sound, **Mute tab** followed by its title mutes it from anywhere, and a muted tab offers **Unmute tab**. Type `mute site` to find **Mute this site** or **Unmute this site** for the [current tab](/use/browser#find-a-tab-and-mute-it). Settings sections can be reached this way too: `> backups` opens **Settings › Data › Backups**.

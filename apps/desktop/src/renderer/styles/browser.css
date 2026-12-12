@@ -47,6 +47,11 @@ main[data-view='browser'] > #empty {
 }
 
 .browser-tab:has([aria-selected='true']) {
+  background: var(--selected);
+  border-color: var(--accent);
+}
+
+.browser-tab:has([aria-current='true']) {
   background: var(--surface);
   border-color: var(--border);
 }

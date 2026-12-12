@@ -312,6 +312,7 @@ describe('WindowTabs', () => {
     expect(menu(b!).template.map((each) => each.label)).toEqual([
       'Unpin tab',
       'Mute tab',
+      'Mute site',
       undefined,
       'Close tab',
     ]);
@@ -340,6 +341,7 @@ describe('WindowTabs', () => {
     t.tabs.act({ type: 'tab-menu', id: (await opening).id });
     expect(t.menus[0]!.template.map((each) => each.label)).toEqual([
       'Mute tab',
+      'Mute site',
       undefined,
       'Close tab',
     ]);

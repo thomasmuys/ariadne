@@ -338,7 +338,9 @@ When you write a [formula](/use/databases#work-values-out-with-formulas), when a
 | Ctrl+plus, Ctrl+minus | Zoom in, zoom out                                                                                 |
 | Ctrl+0                | Back to 100%                                                                                      |
 | Ctrl+P                | [Print the page](/use/browser#print-and-save-as-pdf)                                              |
-| Menu key or Shift+F10 | The page's [right-click menu](/use/browser#right-click-menu); on a tab, its menu (pin, close)     |
+| Shift+← →             | On the tab row, select a range of tabs                                                            |
+| Ctrl+← →, Ctrl+Space  | Move focus along the tab row and add or remove a tab from the selection                           |
+| Menu key or Shift+F10 | Open the [page menu](/use/browser#right-click-menu) or a tab's menu to pin, mute or close         |
 | Delete                | On a [new tab](/use/browser#new-tab-page)'s top site: remove it                                   |
 
 ## Agents, assistant and comments

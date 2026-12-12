@@ -40,6 +40,8 @@ export const AgentTab = z.object({
   audible: z.boolean().optional(),
   /** Its sound is off; the user or an agent can turn it on again. */
   muted: z.boolean().optional(),
+  /** Its site is muted, so it is quiet whatever else is set; unmuting the tab lasts until it leaves the site. */
+  siteMuted: z.boolean().optional(),
 });
 export type AgentTab = z.infer<typeof AgentTab>;
 
