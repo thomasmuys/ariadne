@@ -17,6 +17,7 @@ import {
   type Timeline,
 } from './timeline.ts';
 import { createPlanTasks, type PlanTaskLinks } from '../plan/plan-tasks.ts';
+import { createRunNotes } from '../../project-memory/run-notes.ts';
 
 /** How near the first event shown the user scrolls before older ones load. */
 const OLDER_MARGIN_PX = 1000;
@@ -83,7 +84,7 @@ export function createRunPane(options: RunPaneOptions): RunPane {
   const header = createRunHeader({ ...options, runChanged });
   const comments = createRunComments(context);
   const reply = createReplyForm({ context, runChanged, comments });
-  const { runError, timeline, plan, requests, files, scroller, end } =
+  const { runError, timeline, plan, requests, files, scroller, end, notes } =
     conversation(context, reply, options.planLinks);
   const review = createReviewPane({
     context,
@@ -175,6 +176,7 @@ export function createRunPane(options: RunPaneOptions): RunPane {
       const id = context.selected;
       if (id === undefined) return;
       reply.open(id);
+      notes.open(id);
       const run = list.get(id);
       if (run) render(run);
       else header.loading();
@@ -193,6 +195,7 @@ export function createRunPane(options: RunPaneOptions): RunPane {
       stream.reset();
       review.cancel();
       plan.reset();
+      notes.close();
     },
     saveDraft: reply.saveDraft,
     focusReply: () => reply.input.focus(),
@@ -239,7 +242,8 @@ function loadOlderNearStart(
 }
 
 /**
- * The run's conversation: its error, timeline, requests, files and plan.
+ * The run's conversation: its error, timeline (with the notes its agent
+ * saved), requests, files and plan.
  * The plan hears every event the timeline shows.
  */
 function conversation(
@@ -247,9 +251,10 @@ function conversation(
   reply: { readonly input: HTMLElement },
   links: PlanTaskLinks | undefined,
 ) {
+  const notes = createRunNotes(context);
   const runError = el('p', { className: 'run-error' });
   runError.setAttribute('role', 'status');
-  const timeline = createTimeline(speakerFor(context));
+  const timeline = createTimeline(speakerFor(context), notes);
   const requests = createPermissionRequests({
     context,
     fallbackFocus: () => reply.input,
@@ -273,9 +278,21 @@ function conversation(
       plan.heard(events);
     },
     prepend: (events) => timeline.prepend(events),
-    clear: () => timeline.clear(),
+    clear() {
+      timeline.clear();
+      notes.close();
+    },
   };
-  return { runError, timeline: shown, plan, requests, files, scroller, end };
+  return {
+    runError,
+    timeline: shown,
+    plan,
+    requests,
+    files,
+    scroller,
+    end,
+    notes,
+  };
 }
 
 /** Who speaks in the shown run: Claude or Codex. */

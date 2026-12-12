@@ -18,6 +18,16 @@ export interface MemoryTile {
   empty: boolean;
   /** Longer than chats and runs get. */
   warn: boolean;
+  /** How many notes agents saved since the user last looked, in words. */
+  news?: string | undefined;
+  /** Long enough to offer **Tidy memory**. */
+  tidy?: boolean;
+}
+
+/** `3 new notes from agents`, or undefined for none. */
+function newsOf(state: ProjectMemory): string | undefined {
+  if (state.newNotes === 0) return undefined;
+  return `${plural(state.newNotes, 'new note')} from agents`;
 }
 
 export function memoryTile(
@@ -44,16 +54,20 @@ export function memoryTile(
       empty: false,
       warn: false,
     };
+  const news = newsOf(state);
   if (state.cut)
     return {
       status: `${plural(state.lines, 'line')}: chats and runs get the first ${LIMIT} characters`,
       empty: false,
       warn: true,
+      news,
+      tidy: true,
     };
   return {
     status: `${plural(state.lines, 'line')}, kept in mind in every chat and run`,
     empty: false,
     warn: false,
+    news,
   };
 }
 

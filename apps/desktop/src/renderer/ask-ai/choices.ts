@@ -168,6 +168,8 @@ export function askTitle(ask: RewriteAsk): string {
       return 'Make longer';
     case 'simplify':
       return 'Simplify language';
+    case 'tidyMemory':
+      return 'Tidy memory';
     case 'tone':
       return `Change tone: ${TONE_LABELS[ask.tone]}`;
     case 'translate':

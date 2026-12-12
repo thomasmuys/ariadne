@@ -93,6 +93,7 @@ export type AgentTools = Pick<
   | 'calendars'
   | 'backlinks'
   | 'usage'
+  | 'memory'
 >;
 
 type Intersection<U> = (U extends unknown ? (x: U) => void : never) extends (

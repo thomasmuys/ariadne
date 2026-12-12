@@ -460,8 +460,16 @@ page titled "Memory" in that project, which every chat and agent run in the
 project keeps in mind beside the user's own Memory page (unless the project
 turns that off with **Use my Memory in this project**). The user adds to it
 with **Remember in project** on selected text, or by saving a chat's
-suggestion to **This project**.
+suggestion to **This project**; agents in its runs add notes under
+**From agents** themselves.
 _Avoid_: Project notes, knowledge
+
+**Note from an agent**: A line an agent saved to a project's Memory page with
+its `remember` tool, under the **From agents** heading, with the day and a
+link to the run (`AgentNote`, table `agent_notes`). The run shows it as a
+**Remembered** row with **Edit** and **Undo**, and the Memory tile counts the
+ones the user hasn't seen.
+_Avoid_: Agent memory, learning
 
 **Browser tab**: A web page open inside Ariadne, in the Browser view. Tabs
 belong to a window, browse in their own session apart from the app, and close

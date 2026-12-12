@@ -1,4 +1,7 @@
+import type { RewriteAsk } from '@ariadne/contracts';
+import type { Editor } from '@ariadne/editor';
 import { el } from '../dom.ts';
+import { currentView } from '../current-view.ts';
 import { $, type Shell } from '../shell.ts';
 import { followMemory, type MemoryFollower } from './follow-memory.ts';
 import { memoryNote } from './memory-text.ts';
@@ -13,17 +16,27 @@ export interface MemoryUi {
   render(): void;
   /** Opens a project's Memory page, making it first if it has none. */
   open(projectId: string): Promise<void>;
+  /** **Tidy memory**: opens the page and asks AI for a shorter one. */
+  tidy(projectId: string): Promise<void>;
+}
+
+export interface MemoryUiOptions {
+  /** Opens page `id` in the window; settles once its editor is there. */
+  openPage(id: string): Promise<void>;
+  /** Asks AI for `ask` over the text selected in `editor` (Ask AI). */
+  rewrite(editor: Editor, ask: RewriteAsk): void;
 }
 
 /**
  * A project's memory in the window: the note in the Memory page's header,
  * **Remember in project** under text selected in a chat's answer or a
- * run's reply, and **Open project memory** and **Remember selection in
- * project** in Ctrl+K.
+ * run's reply, notes from agents counted as new until the page is seen,
+ * **Tidy memory**, and **Open project memory**, **Tidy project memory**
+ * and **Remember selection in project** in Ctrl+K.
  */
 export function createMemoryUi(
   shell: Shell,
-  { openPage }: { openPage: (id: string) => void },
+  { openPage, rewrite }: MemoryUiOptions,
 ): MemoryUi {
   const { api } = shell;
   const follower = followMemory(api, shell.showError);
@@ -33,6 +46,8 @@ export function createMemoryUi(
   $('#page-project-note').after(note);
   /** Projects whose memory this note asked for. */
   const asked = new Set<string>();
+  /** Projects whose notes are being marked seen, to ask once at a time. */
+  const seeing = new Set<string>();
   const inUse = (projectId: string) =>
     shell.connected && shell.projects.some((p) => p.id === projectId);
 
@@ -57,12 +72,43 @@ export function createMemoryUi(
     note.hidden = false;
     note.textContent = memoryNote(state);
     note.dataset['level'] = state.cut ? 'cut' : 'ok';
+    // A page kept open behind another view, such as the run, isn't seen.
+    if (state.newNotes > 0 && currentView() === 'page')
+      markSeen(state.projectId);
   }
   follower.onChange(() => render());
+  // Back on the page from another view: its notes are seen now.
+  const main = document.querySelector('main');
+  if (main)
+    new MutationObserver(() => render()).observe(main, {
+      attributeFilter: ['data-view'],
+    });
+
+  /** The page is open: its notes from agents are seen. */
+  function markSeen(projectId: string): void {
+    if (seeing.has(projectId) || !inUse(projectId)) return;
+    seeing.add(projectId);
+    follower
+      .seen(projectId)
+      .catch(() => {
+        // Archived or gone meanwhile: the count stays until the next look.
+      })
+      .finally(() => seeing.delete(projectId));
+  }
 
   async function open(projectId: string): Promise<void> {
     const page = await follower.open(projectId);
-    openPage(page.id);
+    await openPage(page.id);
+  }
+
+  async function tidy(projectId: string): Promise<void> {
+    const page = await follower.open(projectId);
+    await openPage(page.id);
+    const session = shell.current;
+    if (session?.id !== page.id) return;
+    // The whole page, as the suggestion replaces it.
+    session.editor.commands.selectAll();
+    rewrite(session.editor, { action: 'tidyMemory' });
   }
 
   async function remember({ projectId, text }: Rememberable): Promise<void> {
@@ -97,6 +143,22 @@ export function createMemoryUi(
   });
 
   shell.commands.add({
+    id: 'projects.tidyMemory',
+    title: 'Tidy project memory',
+    keywords: ['memory', 'shorten', 'duplicates', 'clean up', 'ai'],
+    enabled: () => {
+      const projectId = chosenProject();
+      const state =
+        projectId === undefined ? undefined : follower.get(projectId);
+      return shell.connected && (state?.lines ?? 0) > 0;
+    },
+    run: () => {
+      const projectId = chosenProject();
+      if (projectId !== undefined) shell.run(tidy(projectId));
+    },
+  });
+
+  shell.commands.add({
     id: 'projects.rememberSelection',
     title: 'Remember selection in project',
     keywords: ['memory', 'save', 'note', 'remember in project'],
@@ -113,5 +175,5 @@ export function createMemoryUi(
     return id !== undefined && inUse(id) ? id : undefined;
   }
 
-  return { follower, render, open };
+  return { follower, render, open, tidy };
 }

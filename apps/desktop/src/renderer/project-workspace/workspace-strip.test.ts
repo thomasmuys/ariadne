@@ -53,11 +53,13 @@ function setup() {
   const openInstructions = vi.fn();
   const memory = fakeMemory();
   const openMemory = vi.fn();
+  const tidyMemory = vi.fn();
   const strip = createWorkspaceStrip({
     api: { call: host.call } as never,
     instructions: instructions.follower,
     memory: memory.follower,
     openMemory,
+    tidyMemory,
     repositories: instructions.repositories,
     editFolders,
     restore,
@@ -82,6 +84,7 @@ function setup() {
     instructions,
     memory,
     openMemory,
+    tidyMemory,
     openInstructions,
   };
 }
@@ -143,6 +146,7 @@ describe('the Workspace strip', () => {
       lines: 0,
       cut: false,
       usePersonal: true,
+      newNotes: 0,
     };
     memory.tell(state);
     expect(status()).toBe('Keep what you and agents learn about the project');
@@ -165,6 +169,41 @@ describe('the Workspace strip', () => {
     // Another project's memory leaves the strip as it is.
     memory.tell({ ...state, projectId: 'other', lines: 1 });
     expect(status()).toContain('300 lines');
+  });
+
+  it('counts new notes from agents and offers Tidy memory past the size', () => {
+    const { strip, tile, memory, tidyMemory } = setup();
+    const game = project(['/work/game']);
+    strip.show(game);
+    const news = () =>
+      tile('memory').querySelector('.workspace-tile-news')?.textContent;
+    const tidy = () =>
+      strip.element.querySelector<HTMLButtonElement>(
+        'button[data-focus-key="tile:tidy-memory"]',
+      );
+    const state = {
+      projectId: ID,
+      pageId: 'p1',
+      chars: 400,
+      lines: 12,
+      cut: false,
+      usePersonal: true,
+      newNotes: 3,
+    };
+    memory.tell(state);
+    expect(news()).toBe('3 new notes from agents');
+    expect(tile('memory').getAttribute('aria-label')).toBe(
+      'Memory: 12 lines, kept in mind in every chat and run, 3 new notes from agents. Open memory',
+    );
+    expect(tidy()).toBeNull();
+
+    memory.tell({ ...state, newNotes: 1, lines: 300, chars: 9000, cut: true });
+    expect(news()).toBe('1 new note from agents');
+    tidy()!.click();
+    expect(tidyMemory).toHaveBeenCalledWith(game);
+
+    memory.tell({ ...state, newNotes: 0 });
+    expect(news()).toBeUndefined();
   });
 
   it('offers to write instructions, then shows their size as the host tells it', () => {

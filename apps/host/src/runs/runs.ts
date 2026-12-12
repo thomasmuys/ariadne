@@ -246,6 +246,13 @@ export class AgentRuns {
     return this.#records.get(id);
   }
 
+  /** Shows a note the run's agent saved to project memory (#1076). */
+  remembered(id: string, note: { id: string; text: string }): void {
+    this.#records.append(id, [
+      { kind: 'remembered', noteId: note.id, text: note.text },
+    ]);
+  }
+
   /** A run's events after `after` (or before `before`) a page at a time. */
   read(
     id: string,

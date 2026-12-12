@@ -4,19 +4,24 @@ import type { MemoryUi } from './memory-ui.ts';
 /**
  * A stand-in for a window's project memory in tests: `tell` plays the host
  * telling of a change, `switched` lists each **Use my Memory in this
- * project** saved, `opened` the projects whose page opened.
+ * project** saved, `opened` the projects whose page opened, `tidied`
+ * those Tidy memory ran for and `seen` those whose notes were seen.
  */
-export function fakeMemory(): Pick<MemoryUi, 'follower' | 'open'> & {
+export function fakeMemory(): Pick<MemoryUi, 'follower' | 'open' | 'tidy'> & {
   tell(state: ProjectMemory): void;
   switched: { projectId: string; use: boolean }[];
   opened: string[];
   remembered: { projectId: string; text: string }[];
+  tidied: string[];
+  seen: string[];
 } {
   const known = new Map<string, ProjectMemory>();
   const listeners = new Set<(state: ProjectMemory) => void>();
   const switched: { projectId: string; use: boolean }[] = [];
   const opened: string[] = [];
   const remembered: { projectId: string; text: string }[] = [];
+  const tidied: string[] = [];
+  const seen: string[] = [];
   const tell = (state: ProjectMemory) => {
     known.set(state.projectId, state);
     for (const listener of listeners) listener(state);
@@ -26,6 +31,8 @@ export function fakeMemory(): Pick<MemoryUi, 'follower' | 'open'> & {
     switched,
     opened,
     remembered,
+    tidied,
+    seen,
     follower: {
       get: (projectId) => known.get(projectId),
       load: () => Promise.resolve(),
@@ -44,9 +51,18 @@ export function fakeMemory(): Pick<MemoryUi, 'follower' | 'open'> & {
         remembered.push({ projectId, text });
         return Promise.resolve({ pageId: 'page', undo: '' });
       },
+      seen(projectId) {
+        seen.push(projectId);
+        tell({ ...known.get(projectId)!, newNotes: 0 });
+        return Promise.resolve();
+      },
     },
     open(projectId) {
       opened.push(projectId);
+      return Promise.resolve();
+    },
+    tidy(projectId) {
+      tidied.push(projectId);
       return Promise.resolve();
     },
   };

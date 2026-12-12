@@ -23,7 +23,12 @@ export interface PageLinks {
   /** What the page editor needs for links, link cards and web embeds. */
   readonly editorOptions: Pick<
     PageEditorOptions,
-    'linkMenu' | 'pageTitle' | 'pageIcon' | 'previewLink' | 'openWebPage'
+    | 'linkMenu'
+    | 'pageTitle'
+    | 'pageIcon'
+    | 'previewLink'
+    | 'openWebPage'
+    | 'openRun'
   >;
   /** The `[[` menu that links to another page. */
   readonly linkMenu: ReturnType<typeof createLinkMenu>;
@@ -39,7 +44,8 @@ export interface PageLinks {
  */
 export function createPageLinks(
   shell: Shell,
-  items: Pick<LinkMenuOptions, 'conversations' | 'mail'>,
+  items: Pick<LinkMenuOptions, 'conversations' | 'mail'> &
+    Pick<PageEditorOptions, 'openRun'>,
 ): PageLinks {
   const { api, run } = shell;
   const editorElement = $('#editor');
@@ -104,7 +110,15 @@ export function createPageLinks(
   const pageTitle = (id: string) => shell.pagesById.get(id)?.title;
   const pageIcon = (id: string) => shell.pagesById.get(id)?.icon ?? '';
   return {
-    editorOptions: { linkMenu, pageTitle, pageIcon, previewLink, openWebPage },
+    editorOptions: {
+      linkMenu,
+      pageTitle,
+      pageIcon,
+      previewLink,
+      openWebPage,
+      // Run chips, such as after a note an agent saved to project memory.
+      ...(items.openRun ? { openRun: items.openRun } : {}),
+    },
     linkMenu,
     pageTitle,
     previewLink,

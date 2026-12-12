@@ -75,7 +75,7 @@ export interface ProjectHomeOptions {
   /** Each project's instructions, and a way to open their page. */
   instructions: Pick<InstructionsUi, 'follower' | 'repositories' | 'open'>;
   /** Each project's memory, and a way to open its page. */
-  memory: Pick<MemoryUi, 'follower' | 'open'>;
+  memory: Pick<MemoryUi, 'follower' | 'open' | 'tidy'>;
   /** Lists the project's runs and starts new ones. Left out, no runs show. */
   runs?: ProjectHomeRuns;
   /** Left out, the home offers no Improve Ariadne. */
@@ -332,6 +332,9 @@ export function createProjectHome({
     },
     openMemory: (p) => {
       memory.open(p.id).catch(onError);
+    },
+    tidyMemory: (p) => {
+      memory.tidy(p.id).catch(onError);
     },
     onError,
   });

@@ -56,6 +56,10 @@ import { readFrontMatter, writeFrontMatter } from './databases/front-matter.ts';
 import type { Runs } from './runs/tracker.ts';
 import { registerRunTools, type RunFinder } from './runs/mcp.ts';
 import {
+  registerRememberTool,
+  type AgentMemory,
+} from './project-context/mcp.ts';
+import {
   registerConversationTools,
   type ConversationFinder,
   type ConversationMover,
@@ -121,6 +125,8 @@ export interface McpOptions {
   backlinks?: Backlinks;
   /** AI usage and plan limits, as the Usage view shows them; agents get tools when given. */
   usage?: UsageReader;
+  /** Projects' memory; agents get `remember` when given. */
+  memory?: AgentMemory;
 }
 
 /**
@@ -196,6 +202,8 @@ export interface WorkspaceTools {
   backlinks?: Backlinks | undefined;
   /** AI usage and plan limits, for agents and the chat. */
   usage?: UsageReader | undefined;
+  /** Projects' memory, for `remember`. Only agents get it: chats suggest. */
+  memory?: AgentMemory | undefined;
   /** Who calls: task activity names them. An agent of the user's own by default. */
   actor?: TaskActor | undefined;
   /**
@@ -230,6 +238,7 @@ export function workspaceServer({
   calendars,
   backlinks,
   usage,
+  memory,
   actor = { kind: 'agent', name: null, runId: null },
   userOnly = () => undefined,
 }: WorkspaceTools): McpServer {
@@ -498,6 +507,7 @@ export function workspaceServer({
   if (backlinks) registerBacklinkTools(server, backlinks);
   registerAboutAriadne(server, { diagnostics, usage, projects });
   if (mail) registerMailTools(server, mail, actor);
+  registerRememberTool(server, { memory, actor, guard });
   registerPastWork(server, {
     runSearch,
     conversationSearch,

@@ -113,6 +113,8 @@ function setup(
           );
         case 'schedules.delete':
           return Promise.resolve(null);
+        case 'projects.runNotes':
+          return Promise.resolve([]);
         default:
           return Promise.reject(new Error(`unexpected ${method}`));
       }

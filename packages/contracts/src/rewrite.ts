@@ -36,6 +36,8 @@ export const RewriteAsk = z.discriminatedUnion('action', [
   z.object({
     action: z.enum(['improve', 'fix', 'shorter', 'longer', 'simplify']),
   }),
+  /** **Tidy memory**: a project's whole Memory page, made shorter (#1076). */
+  z.object({ action: z.literal('tidyMemory') }),
   z.object({ action: z.literal('tone'), tone: RewriteTone }),
   z.object({ action: z.literal('translate'), language: RewriteLanguage }),
   z.object({

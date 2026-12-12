@@ -29,6 +29,8 @@ export interface StripActions extends AskActions {
   openInstructions(project: Project): void;
   /** Opens the project's Memory page, making it first if need be. */
   openMemory(project: Project): void;
+  /** Opens the Memory page and asks AI for a shorter one (**Tidy memory**). */
+  tidyMemory(project: Project): void;
 }
 
 /** What the strip draws: the project, and what the host last found. */
@@ -133,9 +135,10 @@ function memoryButton(
       : 'Open the project’s Memory page',
   });
   b.dataset['focusKey'] = 'tile:memory';
+  const said = tile.news ? `${tile.status}, ${tile.news}` : tile.status;
   b.setAttribute(
     'aria-label',
-    `Memory: ${tile.status}. ${tile.empty ? 'Start memory' : 'Open memory'}`,
+    `Memory: ${said}. ${tile.empty ? 'Start memory' : 'Open memory'}`,
   );
   b.append(
     tileHead('Memory', 'memory'),
@@ -143,8 +146,23 @@ function memoryButton(
       className: 'workspace-tile-status',
       textContent: tile.status,
     }),
+    ...(tile.news
+      ? [
+          el('span', {
+            className: 'workspace-tile-news',
+            textContent: tile.news,
+          }),
+        ]
+      : []),
   );
-  return el('li', {}, b);
+  if (!tile.tidy) return el('li', {}, b);
+  // A button of its own beside the tile: a button can't hold another.
+  const tidy = button('Tidy memory', () => actions.tidyMemory(project), {
+    className: 'quiet small workspace-tile-action',
+    title: 'Ask AI for a shorter Memory page, to accept or undo',
+  });
+  tidy.dataset['focusKey'] = 'tile:tidy-memory';
+  return el('li', { className: 'workspace-tile-with-action' }, b, tidy);
 }
 
 function fix(

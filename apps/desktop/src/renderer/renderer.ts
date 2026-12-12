@@ -134,13 +134,11 @@ function showHostState(state: HostConnectionState): void {
   const connected = state.status === 'connected';
   shell.connected = connected;
   sidebar.setConnected(connected);
-  for (const row of ['search', 'tasks', 'today', 'history'])
+  for (const row of ['search', 'tasks', 'today', 'history', 'comments'])
     $<HTMLButtonElement>(`#open-${row}`).disabled = !connected;
   commentsButton.disabled = !connected;
-  views.setConnected(connected);
-  for (const part of [chat, mail, projects, tasksView]) {
+  for (const part of [views, chat, mail, projects, tasksView])
     part.setConnected(connected);
-  }
   if (!connected) connectLoads.disconnected();
   if (connected && !wasConnected) {
     // First connection, or back after a host restart: retry saves, refresh.
@@ -322,6 +320,7 @@ const { fileOptions, slashMenu, embedPrompt, askEmbedUrl, outline } =
 const links = createPageLinks(shell, {
   conversations: () => chat.links.list(),
   mail: () => mail.links.list(),
+  openRun: (id) => viewLinks.openRun(id),
 });
 const backlinks = createBacklinks(shell);
 
@@ -483,6 +482,7 @@ const projects = createSidebarProjects(shell, {
   },
   improve,
   openSettings: (target) => openSettings(target),
+  rewrite: chips.rewrite,
 });
 const appHistory = createAppHistory({ shell, main: mainArea, projects });
 

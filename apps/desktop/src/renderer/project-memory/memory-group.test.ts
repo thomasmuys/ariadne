@@ -20,6 +20,7 @@ const state: ProjectMemory = {
   lines: 2,
   cut: false,
   usePersonal: true,
+  newNotes: 0,
 };
 
 function mount() {

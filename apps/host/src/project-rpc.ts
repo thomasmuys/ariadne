@@ -17,6 +17,10 @@ type ProjectMethod = Exclude<
   | 'projects.openMemory'
   | 'projects.useMyMemory'
   | 'projects.remember'
+  | 'projects.runNotes'
+  | 'projects.removeNote'
+  | 'projects.editNote'
+  | 'projects.memorySeen'
 >;
 
 /** Projects and their linked folders. */

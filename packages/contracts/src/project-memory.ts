@@ -40,6 +40,8 @@ export const ProjectMemory = z.object({
   cut: z.boolean(),
   /** Chats and runs in the project also get the user's own Memory page. */
   usePersonal: z.boolean(),
+  /** Notes agents saved since the user last opened the page (#1076). */
+  newNotes: z.number().int().nonnegative(),
 });
 export type ProjectMemory = z.infer<typeof ProjectMemory>;
 

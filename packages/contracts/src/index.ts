@@ -53,6 +53,7 @@ import {
   ProjectInstructionsMethods,
 } from './project-instructions.ts';
 import { ProjectMemoryEvents, ProjectMemoryMethods } from './project-memory.ts';
+import { AgentNoteEvents, AgentNoteMethods } from './agent-notes.ts';
 import { RewriteEvents, RewriteMethods } from './rewrite.ts';
 import { PromptEvents, PromptMethods } from './prompts.ts';
 import { RunCommentEvents, RunCommentMethods } from './run-comments.ts';
@@ -143,9 +144,11 @@ export * from './projects.ts';
 export * from './project-workspace.ts';
 export * from './project-instructions.ts';
 export * from './project-memory.ts';
+export * from './agent-notes.ts';
 export * from './rewrite.ts';
 export * from './prompts.ts';
 export * from './runs.ts';
+export * from './run-cloud.ts';
 export * from './agent-told.ts';
 export * from './repository-instructions.ts';
 export * from './run-attention.ts';
@@ -354,6 +357,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   ...ProjectActivityEvents,
   ...ProjectInstructionsEvents,
   ...ProjectMemoryEvents,
+  ...AgentNoteEvents,
   ...RepositoryInstructionsEvents,
   ...SampleEvents,
   ...ShortcutEvents,
@@ -417,6 +421,7 @@ export const RpcMethods = {
   ...ProjectWorkspaceMethods,
   ...ProjectInstructionsMethods,
   ...ProjectMemoryMethods,
+  ...AgentNoteMethods,
   ...SampleMethods,
   ...CaptureMethods,
   ...ShortcutMethods,
