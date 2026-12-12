@@ -148,12 +148,12 @@ function feedQuery({
   shown: readonly ProjectActivityEntry[];
   now: Date;
 }): RpcParams<'projects.activity'> {
-  const utcOffsetMinutes = -now.getTimezoneOffset();
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const last = shown.at(-1);
   if (kind === 'older') {
     // With nothing this week shown, everything there is is older.
     const after = last ? { before: last } : {};
-    return { projectId, ...after, limit: OLDER_PAGE, utcOffsetMinutes };
+    return { projectId, ...after, limit: OLDER_PAGE, timeZone };
   }
   const week = new Date(
     now.getTime() - RECENT_ACTIVITY_DAYS * DAY_MS,
@@ -163,7 +163,7 @@ function feedQuery({
     MAX_PROJECT_ACTIVITY_PAGE,
     Math.max(FEED_PAGE, shown.length + FEED_PAGE),
   );
-  return { projectId, since, limit, utcOffsetMinutes };
+  return { projectId, since, limit, timeZone };
 }
 
 /**

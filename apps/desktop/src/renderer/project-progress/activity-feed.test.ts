@@ -107,6 +107,7 @@ describe('activity feed', () => {
     expect(hint().textContent).toBe('Loading…');
     await settle();
     expect(asked[0]).toMatchObject({
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       projectId: P1,
       since: '2026-12-03T12:00:00.000Z',
       limit: FEED_PAGE,
@@ -151,6 +152,7 @@ describe('activity feed', () => {
     older().focus();
     older().click();
     await settle();
+    expect(asked[2]?.timeZone).toBe(asked[0]?.timeZone);
     expect(asked[2]?.before).toEqual(first);
     expect(rows()).toHaveLength(2);
     expect(older().hidden).toBe(true);
