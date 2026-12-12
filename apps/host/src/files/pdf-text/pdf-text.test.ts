@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { pdfText } from './pdf-text.ts';
-import { testPdf } from './test-pdf.ts';
+import { testPdf } from '../test-pdf.ts';
 
 describe('pdfText', () => {
   it('reads the text of every page, numbered', async () => {

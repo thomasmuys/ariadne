@@ -1,13 +1,8 @@
 import {
   IMAGE_TYPES,
-  MAX_ATTACHMENT_TEXT_CHARS,
-  MAX_PDF_BYTES,
-  MAX_PICTURE_BYTES,
   MAX_QUESTION_PICTURE_BYTES,
-  MAX_TEXT_FILE_BYTES,
   seesPictures,
   sizeLabel,
-  UNREADABLE_FILE_TEXT,
   type AssistantChoice,
   type AttachedFileType,
   type AttachmentInput,

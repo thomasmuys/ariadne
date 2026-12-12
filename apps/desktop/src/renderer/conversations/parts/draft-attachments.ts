@@ -126,13 +126,7 @@ export function createDraftAttachments({
   function addFiles(files: readonly (File | SharedPick)[]): void {
     for (const file of files) {
       if (picked(drafts, file)) continue;
-      if (!(file instanceof File)) {
-        // Picked again after it was refused: the new try replaces the chip.
-        const refused = drafts.findIndex(
-          (d) => d.kind === 'file' && d.shared === file.path,
-        );
-        if (refused !== -1) drafts.splice(refused, 1);
-      }
+      dropRefused(drafts, file);
       if (!room()) break;
       const { draft, storing } = startDraft(api, file, `a${++made}`);
       drafts.push(draft);
@@ -395,6 +389,15 @@ const picked = (drafts: readonly Draft[], file: File | SharedPick) =>
   drafts.some(
     (d) => d.kind === 'file' && d.shared === file.path && d.error === undefined,
   );
+
+/** A refused chip of a shared file picked again, which the new try replaces. */
+function dropRefused(drafts: Draft[], file: File | SharedPick): void {
+  if (file instanceof File) return;
+  const refused = drafts.findIndex(
+    (d) => d.kind === 'file' && d.shared === file.path,
+  );
+  if (refused !== -1) drafts.splice(refused, 1);
+}
 
 /**
  * A chip for `file`, and the work that stores it, if it can go along: an
