@@ -46,6 +46,8 @@ export interface StripActions extends AskActions {
   remakeShared(project: Project): void;
   /** Opens the project's settings at Shared files. */
   editShared(): void;
+  /** **Choose a shared folder…**: picks a folder to share. */
+  chooseShared(project: Project): void;
 }
 
 /** What the strip draws: the project, and what the host last found. */
@@ -236,6 +238,7 @@ function fix(
 ): HTMLElement {
   const text = el('span', { className: 'workspace-ready-text' });
   let action: HTMLButtonElement;
+  let second: HTMLButtonElement | undefined;
   switch (problem.kind) {
     case 'archived':
       text.textContent =
@@ -246,6 +249,9 @@ function fix(
       text.textContent =
         'Agents need a folder to work in: link one, or give the project a shared folder.';
       action = button('Link a folder…', () => actions.editFolders());
+      second = button('Choose a shared folder…', () =>
+        actions.chooseShared(project),
+      );
       break;
     case 'sharedMissing':
       text.textContent = `The shared folder ${problem.path} wasn’t found.`;
@@ -256,17 +262,32 @@ function fix(
       action = button('Change folders…', () => actions.editFolders());
       break;
   }
+  const key = `fix:${problem.kind}:${'path' in problem ? problem.path : ''}`;
   action.className = 'small';
-  action.dataset.focusKey = `fix:${problem.kind}:${'path' in problem ? problem.path : ''}`;
-  return el('li', { className: 'workspace-ready-item' }, text, action);
+  action.dataset.focusKey = key;
+  if (!second)
+    return el('li', { className: 'workspace-ready-item' }, text, action);
+  second.className = 'small';
+  second.dataset.focusKey = `${key}:shared`;
+  return el(
+    'li',
+    { className: 'workspace-ready-item' },
+    text,
+    el('span', { className: 'workspace-ready-actions' }, action, second),
+  );
 }
 
 /** **Ready to work** with each fix, or undefined when nothing is missing. */
 function readyBlock(
-  { project, found, shared }: StripState,
+  { project, found, shared, sharedFailed }: StripState,
   actions: StripActions,
 ): HTMLElement | undefined {
-  const problems = readyProblems(project, found, shared);
+  const problems = readyProblems(
+    project,
+    found,
+    shared,
+    sharedFailed !== undefined,
+  );
   if (problems.length === 0) return undefined;
   const title = el('h3', {
     textContent: `Ready to work: ${plural(problems.length, 'thing')} left`,

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -14,8 +15,15 @@ import {
   projectId,
   projects,
   settled,
+  until,
   useRunsFixture,
 } from './runs-test-setup.ts';
+import {
+  SESSION,
+  SIGNED_IN,
+  cloudRepository,
+  standIn,
+} from './cloud-test-setup.ts';
 import { sharedMissingText } from './session/session-text.ts';
 
 useRunsFixture();
@@ -164,5 +172,120 @@ describe('runs and the project’s shared folder', () => {
       expect(prompt[0]?.text).toContain(path);
       await runs.close();
     }
+  });
+
+  it('gives a queued run the shared folder when its turn comes', async () => {
+    const { store, path } = await shared();
+    const git = (...args: string[]) =>
+      execFileSync(
+        'git',
+        ['-c', 'user.name=T', '-c', 'user.email=t@example.com', ...args],
+        { cwd: folder, stdio: 'ignore' },
+      );
+    git('init', '-q', '-b', 'main');
+    writeFileSync(join(folder, 'README.md'), 'Game\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'Start');
+    const claude = done();
+    const runs = create(claude, {
+      sharedFolders: store,
+      worktrees: join(dir, 'worktrees'),
+    });
+    const { id, status } = await runs.start({
+      projectId,
+      prompt: 'Write the report',
+      permissionMode: 'acceptEdits',
+      queue: true,
+    });
+    expect(status).toBe('queued');
+    await until(runs, () => runs.get(id).status === 'done');
+    const run = runs.get(id);
+    expect(claude.calls[0]?.cwd).not.toBe(folder);
+    expect(claude.calls[0]?.additionalDirectories).toEqual([path]);
+    expect(run.told?.sharedFolder).toEqual({ path, state: 'sent' });
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'records that a cloud run can’t reach the shared folder',
+    async () => {
+      const { store, path } = await shared();
+      cloudRepository();
+      projects.update(projectId, { cloudRuns: true });
+      const claude = standIn(SIGNED_IN);
+      const runs = create(
+        fakeClaude(() => []),
+        { claudePath: claude.path, sharedFolders: store },
+      );
+      const { id } = await runs.start({
+        projectId,
+        prompt: 'Make the jump higher',
+        permissionMode: 'acceptEdits',
+        where: 'cloud',
+      });
+      await until(runs, () => runs.get(id).status === 'cloud');
+      expect(runs.get(id)).toMatchObject({ sessionId: SESSION });
+      expect(runs.get(id).told?.sharedFolder).toEqual({
+        path,
+        state: 'cloud',
+      });
+    },
+  );
+
+  it('tells a resumed ACP agent when the shared folder changed', async () => {
+    mkdirSync(join(dir, '.gemini'));
+    writeFileSync(
+      join(dir, '.gemini', 'settings.json'),
+      '{"security":{"auth":{"selectedType":"oauth-personal"}}}',
+    );
+    writeFileSync(join(dir, '.gemini', 'oauth_creds.json'), '{"x":1}');
+    const store = new SharedFolders({
+      db: database.db,
+      projects,
+      documentsFolder: join(dir, 'Documents'),
+    });
+    const agent = fakeAcp((text, tools) => says(tools, `Did ${text}`), {
+      additionalDirectories: true,
+    });
+    const runs = create(
+      fakeClaude(() => []),
+      {
+        sharedFolders: store,
+        acp: { find: agent.find, spawn: agent.spawn, home: dir },
+      },
+    );
+    const { id } = await runs.start({
+      projectId,
+      prompt: 'Fix',
+      harness: 'gemini',
+      permissionMode: 'ask',
+    });
+    expect((await settled(runs, id)).told?.sharedFolder).toBeNull();
+    const made = await store.make(projectId);
+    if (made.state !== 'ready') throw new Error('not made');
+    await runs.reply(id, 'the rest');
+    const run = await settled(runs, id);
+    expect(agent.sent('session/resume')[0]?.params).toMatchObject({
+      additionalDirectories: [made.path],
+    });
+    const prompt = agent.sent('session/prompt')[1]?.params['prompt'] as {
+      text: string;
+    }[];
+    expect(prompt[0]?.text).toContain('changed this project’s shared folder');
+    expect(prompt[0]?.text).toContain(made.path);
+    expect(run.told?.sharedFolder).toEqual({
+      path: made.path,
+      state: 'sent',
+    });
+
+    // Stopping sharing tells it to stop using it.
+    await store.set(projectId, null);
+    await runs.reply(id, 'and more');
+    await settled(runs, id);
+    const last = agent.sent('session/prompt')[2]?.params['prompt'] as {
+      text: string;
+    }[];
+    expect(last[0]?.text).toContain('you have none now');
+    expect(runs.get(id).told?.sharedFolder).toBeNull();
+    await runs.close();
   });
 });

@@ -1,7 +1,7 @@
 import type { HostEvent, SharedFolderState } from '@ariadne/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import type { NoticeAction } from '../notice.ts';
-import { createSharedFilesUi } from './shared-ui.ts';
+import { addSharedFilesCommand, createSharedFilesUi } from './shared-ui.ts';
 
 const GAME = '00000000-0000-4000-a000-000000000001';
 const PATH = '/docs/Ariadne/Game';
@@ -129,5 +129,35 @@ describe('a project’s shared folder in the window', () => {
     await ui.follower.load(GAME);
     await ui.stop(GAME);
     expect(notices.at(-1)?.action).toBeUndefined();
+  });
+
+  it('has Open shared files in Ctrl+K for the chosen project', () => {
+    const added: {
+      id: string;
+      enabled: () => boolean;
+      run: () => void;
+    }[] = [];
+    const shell = {
+      commands: {
+        add: (command: (typeof added)[number]) => added.push(command),
+      },
+      connected: true,
+      projects: [{ id: GAME }],
+      selectedProject: undefined as string | undefined,
+      current: undefined,
+      pagesById: new Map(),
+      run: vi.fn(),
+    };
+    const open = vi.fn(async () => {});
+    addSharedFilesCommand(shell as never, { open });
+    const [command] = added;
+    expect(command?.id).toBe('projects.sharedFiles');
+    expect(command?.enabled()).toBe(false);
+    shell.selectedProject = GAME;
+    expect(command?.enabled()).toBe(true);
+    command?.run();
+    expect(open).toHaveBeenCalledWith(GAME);
+    shell.connected = false;
+    expect(command?.enabled()).toBe(false);
   });
 });

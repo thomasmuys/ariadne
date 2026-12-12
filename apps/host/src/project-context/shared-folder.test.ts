@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join, parse } from 'node:path';
+import { dirname, join, parse } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { PageStore } from '../pages.ts';
@@ -26,6 +26,7 @@ beforeEach(() => {
     db: database.db,
     projects,
     documentsFolder: join(dir, 'Documents'),
+    dataFolder: join(dir, 'data'),
   });
   game = projects.create('Game', '', []).id;
 });
@@ -90,6 +91,21 @@ describe('a project’s shared folder', () => {
     expect(store.forRun(game)).toEqual({ path: made.path, present: true });
   });
 
+  it('makes a chosen folder again only where its parent still is', async () => {
+    const chosen = join(dir, 'Drive', 'Designs');
+    mkdirSync(chosen, { recursive: true });
+    await store.set(game, chosen);
+    // The drive went: it is not made on the system disk in its place.
+    rmSync(join(dir, 'Drive'), { recursive: true });
+    await expect(store.make(game)).rejects.toThrow(/Connect its drive/);
+    // Its folder alone went: made again.
+    mkdirSync(join(dir, 'Drive'));
+    expect(await store.make(game)).toMatchObject({
+      state: 'ready',
+      path: chosen,
+    });
+  });
+
   it('shares a chosen folder that is there, and stops sharing without touching it', async () => {
     const chosen = join(dir, 'Designs');
     mkdirSync(chosen);
@@ -109,7 +125,7 @@ describe('a project’s shared folder', () => {
     ).toMatchObject({ files: 1 });
   });
 
-  it('refuses a folder that is not there, a drive’s root and the home folder', async () => {
+  it('refuses a folder that is not there, a drive’s root, the home folder and those that hold others', async () => {
     await expect(store.set(game, join(dir, 'gone'))).rejects.toThrow(
       /is not there/,
     );
@@ -117,6 +133,24 @@ describe('a project’s shared folder', () => {
       /of its own/,
     );
     await expect(store.set(game, homedir())).rejects.toThrow(/of its own/);
+    // Above the home folder, the folder of every project's shared folder,
+    // and Ariadne's own data, in it or above it.
+    await expect(store.set(game, dirname(homedir()))).rejects.toThrow(
+      /of its own/,
+    );
+    mkdirSync(join(parent(), 'Novel'), { recursive: true });
+    mkdirSync(join(dir, 'data', 'backups'), { recursive: true });
+    for (const folder of [
+      parent(),
+      join(dir, 'Documents'),
+      join(dir, 'data'),
+      join(dir, 'data', 'backups'),
+      dir,
+    ])
+      await expect(store.set(game, folder)).rejects.toThrow(/of its own/);
+    await expect(
+      store.set(game, join(parent(), 'Novel')),
+    ).resolves.toMatchObject({ state: 'ready' });
     await expect(store.set(game, 'relative/path')).rejects.toThrow(/full path/);
   });
 

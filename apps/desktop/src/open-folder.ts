@@ -68,9 +68,11 @@ export async function openLinkedFolder(
     projects.some((project) =>
       project.folders.some((folder) => folder.path === path),
     ) ||
-    (await Promise.all(projects.map(({ id }) => deps.sharedFolder(id)))).some(
-      (shared) => shared === path,
-    );
+    // Linked folders need no host call; one project's failing answer (one
+    // deleted meanwhile) must not stop another's folder from opening.
+    (
+      await Promise.allSettled(projects.map(({ id }) => deps.sharedFolder(id)))
+    ).some((shared) => shared.status === 'fulfilled' && shared.value === path);
   if (!linked) throw new Error('Not a linked folder');
   // Opens where a link really points, so a link to an app is caught too.
   const real = await withTimeout(

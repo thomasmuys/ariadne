@@ -13,6 +13,7 @@ import {
   type InstructionsOf,
   type MemoriesOf,
   type RunInstructions,
+  sharedChangeText,
   sharedFolderText,
   sharedMissingText,
   type SharedOf,
@@ -222,25 +223,61 @@ function told(
     (before.instructions?.digest ?? null) !== (current?.told.digest ?? null);
   if (start.resume === undefined || start.harness.freshInstructions)
     return startAnew(start, sources, { current, changed, now, shared });
-  if (!changed)
+  if (before === null)
     return {
       text,
       instructions: undefined,
-      told: before,
+      told: null,
       notes: [],
       sharedFolder: undefined,
     };
-  const update = instructionsUpdate(current);
+  return resumed(start, { before, current, changed, shared, now });
+}
+
+/** The shared folder the agent can use, from what it was or will be told. */
+const usable = (shared: ToldSharedFolder | null | undefined) =>
+  shared?.state === 'sent' ? shared.path : undefined;
+
+/**
+ * A resumed session that keeps what it was told: the instructions and the
+ * shared folder as an update before the message, each only if it changed.
+ */
+function resumed(
+  { row, text, cwd }: Start,
+  {
+    before,
+    current,
+    changed,
+    shared,
+    now,
+  }: {
+    before: Told;
+    current: RunInstructions | undefined;
+    changed: boolean;
+    shared: ToldSharedFolder | undefined;
+    now: Date;
+  },
+): Telling {
+  const sharedChanged = usable(shared) !== usable(before.sharedFolder);
+  const update = changed ? instructionsUpdate(current) : undefined;
+  const updates = [
+    update?.text,
+    sharedChanged ? sharedChangeText(usable(shared), cwd) : undefined,
+  ].filter((part): part is string => part !== undefined);
   return {
-    text: withInstructions(text, update.text),
+    text:
+      updates.length > 0 ? withInstructions(text, updates.join('\n\n')) : text,
     instructions: undefined,
     told: {
       ...before,
-      at: now.toISOString(),
-      instructions: update.told,
-      files: agentFiles(row.harness, start.cwd),
+      ...(updates.length > 0 && { at: now.toISOString() }),
+      ...(update && {
+        instructions: update.told,
+        files: agentFiles(row.harness, cwd),
+      }),
+      sharedFolder: shared ?? null,
     },
-    notes: [CHANGED_TEXT, ...(current?.cut ? [CUT_TEXT] : [])],
+    notes: update ? [CHANGED_TEXT, ...(current?.cut ? [CUT_TEXT] : [])] : [],
     sharedFolder: undefined,
   };
 }

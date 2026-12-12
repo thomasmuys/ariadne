@@ -78,7 +78,7 @@ export interface ProjectHomeOptions {
   /** Each project's memory, and a way to open its page. */
   memory: Pick<MemoryUi, 'follower' | 'open' | 'tidy'>;
   /** Each project's shared folder, and ways to open and make it. */
-  shared: Pick<SharedFilesUi, 'follower' | 'open' | 'make'>;
+  shared: Pick<SharedFilesUi, 'follower' | 'open' | 'make' | 'choose'>;
   /** Lists the project's runs and starts new ones. Left out, no runs show. */
   runs?: ProjectHomeRuns;
   /** Left out, the home offers no Improve Ariadne. */
@@ -348,6 +348,9 @@ export function createProjectHome({
       shared.make(p.id).catch(onError);
     },
     editShared: () => editProjects('shared'),
+    chooseShared: (p) => {
+      shared.choose(p.id).catch(onError);
+    },
     onError,
   });
   root.replaceChildren(

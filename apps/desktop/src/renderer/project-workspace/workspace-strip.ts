@@ -30,6 +30,29 @@ export interface WorkspaceStripOptions extends Omit<
   onError(error: unknown): void;
 }
 
+/**
+ * Redraws `content`, keeping focus on the element with the same key. A fix
+ * that did its job is gone: the keyboard stays in the strip, on the tile it
+ * fixed when there is one, or else on `heading`.
+ */
+function redrawKeepingFocus(
+  content: HTMLElement,
+  heading: HTMLElement,
+  redraw: () => void,
+): void {
+  const hadFocus = content.contains(document.activeElement);
+  const key = hadFocus
+    ? (document.activeElement as HTMLElement).dataset['focusKey']
+    : undefined;
+  keepingFocus(content, redraw);
+  if (!hadFocus || content.contains(document.activeElement)) return;
+  const fixed =
+    key === 'tile:remake-shared'
+      ? content.querySelector<HTMLElement>('[data-focus-key="tile:shared"]')
+      : null;
+  (fixed ?? heading).focus();
+}
+
 export interface WorkspaceStrip {
   readonly element: HTMLElement;
   /** Shows `project`'s workspace, looking at its folders afresh. */
@@ -141,12 +164,9 @@ export function createWorkspaceStrip({
       repositories: repositories.get(p.id),
     };
     if (!drawn.changed(state)) return;
-    const hadFocus = content.contains(document.activeElement);
-    keepingFocus(content, () => {
-      content.replaceChildren(...stripContent(state, stripActions));
-    });
-    // A fix that did its job is gone: keep the keyboard in the strip.
-    if (hadFocus && !content.contains(document.activeElement)) heading.focus();
+    redrawKeepingFocus(content, heading, () =>
+      content.replaceChildren(...stripContent(state, stripActions)),
+    );
   }
 
   return {

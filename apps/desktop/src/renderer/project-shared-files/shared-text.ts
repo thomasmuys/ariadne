@@ -20,7 +20,7 @@ export interface SharedTile {
   warn: boolean;
 }
 
-/** `24 files`, `More than 10,000 files`, or `Files not counted`. */
+/** `24 files`, `More than 10,000 files`, or `Too many to count quickly`. */
 export function filesText(
   state: SharedFolderState & { state: 'ready' },
 ): string {

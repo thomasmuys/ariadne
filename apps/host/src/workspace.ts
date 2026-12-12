@@ -138,6 +138,7 @@ export function openWorkspace(
       db,
       projects,
       documentsFolder: options.documentsFolder,
+      dataFolder: options.dataFolder,
     }),
     artifacts: new ArtifactStore(db),
     usage: new UsageStore(db),

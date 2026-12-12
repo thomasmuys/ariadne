@@ -95,12 +95,46 @@ describe('Settings › Projects › Shared files', () => {
     draw();
     const make = document.querySelector('button')!;
     make.click();
-    expect(make.disabled).toBe(true);
+    // Busy, but not `disabled`, which would drop its focus.
+    expect(make.getAttribute('aria-disabled')).toBe('true');
     expect(make.getAttribute('aria-busy')).toBe('true');
     fail(new Error('Disk full'));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(onError).toHaveBeenCalledWith(new Error('Disk full'));
-    expect(make.disabled).toBe(false);
+    expect(make.hasAttribute('aria-disabled')).toBe(false);
+  });
+
+  it('keeps focus on the button that takes the pressed one’s place', async () => {
+    const { shared, draw } = mount();
+    const focusKey = () =>
+      (document.activeElement as HTMLElement).dataset['focusKey'];
+    shared.tell({ projectId: 'game', state: 'none' });
+    draw();
+    // Make and Open folder share a place, so a redraw by key keeps it.
+    expect(document.querySelector('button')!.dataset['focusKey']).toBe(
+      'shared:primary',
+    );
+    shared.tell({
+      projectId: 'game',
+      state: 'ready',
+      path: '/d/Game',
+      files: 0,
+      more: false,
+    });
+    draw();
+    expect(
+      document.querySelector<HTMLElement>('[data-focus-key="shared:primary"]')!
+        .textContent,
+    ).toBe('Open folder');
+    // Stop sharing has no place in the next state: focus goes to Make.
+    document
+      .querySelector<HTMLElement>('[data-focus-key="shared:stop"]')!
+      .focus();
+    shared.tell({ projectId: 'game', state: 'none' });
+    draw();
+    await Promise.resolve();
+    expect(focusKey()).toBe('shared:primary');
+    expect(document.activeElement!.textContent).toBe('Make a shared folder');
   });
 
   it('changes nothing for an archived project', () => {

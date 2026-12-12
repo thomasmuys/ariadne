@@ -44,6 +44,18 @@ describe('openLinkedFolder', () => {
     expect(d.openPath).toHaveBeenCalledWith('/docs/Ariadne/Game');
   });
 
+  it('opens a shared folder when another project’s answer fails', async () => {
+    const d = deps({
+      listProjects: async () => [{ ...project, id: 'gone' }, project],
+      sharedFolder: async (id: string) => {
+        if (id === 'gone') throw new Error('No such project');
+        return '/docs/Ariadne/Game';
+      },
+    });
+    await openLinkedFolder('/docs/Ariadne/Game', d);
+    expect(d.openPath).toHaveBeenCalledWith('/docs/Ariadne/Game');
+  });
+
   it('refuses any path no project links, without touching the disk', async () => {
     const d = deps();
     for (const path of ['/work/game/run.exe', '/work', '', 42, undefined]) {

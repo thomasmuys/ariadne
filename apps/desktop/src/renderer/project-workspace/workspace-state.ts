@@ -46,7 +46,10 @@ function folderStates(
 export function readyProblems(
   project: Project,
   workspace: ProjectWorkspace | undefined,
+  /** Its shared folder; undefined while it loads. */
   shared?: SharedFolderState,
+  /** The shared folder couldn't be read, so it won't come. */
+  sharedFailed = false,
 ): ReadyProblem[] {
   // Nothing else matters until it is restored.
   if (isArchived(project)) return [{ kind: 'archived' }];
@@ -54,11 +57,15 @@ export function readyProblems(
     shared?.projectId === project.id && shared.state === 'missing'
       ? [{ kind: 'sharedMissing', path: shared.path }]
       : [];
-  if (project.folders.length === 0)
+  if (project.folders.length === 0) {
+    const known = shared?.projectId === project.id ? shared : undefined;
+    // Wait for it rather than flash a problem it may solve.
+    if (!known && !sharedFailed) return [];
     // The shared folder is where its agents work, once it has one.
-    return shared?.projectId === project.id && shared.state !== 'none'
+    return known && known.state !== 'none'
       ? sharedMissing
       : [{ kind: 'noFolder' }];
+  }
   const states = folderStates(project, workspace);
   const missing = states
     ? states.filter(({ state }) => state?.state === 'missing')

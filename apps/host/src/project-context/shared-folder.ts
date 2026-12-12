@@ -93,6 +93,7 @@ export class SharedFolders {
   readonly #db: WorkspaceDb;
   readonly #projects: Pick<ProjectStore, 'get'>;
   readonly #documents: string;
+  readonly #data: string | undefined;
   readonly #countMs: number;
   /** Whether each shared folder was there when last looked at, by path. */
   readonly #present = new Map<string, boolean>();
@@ -101,17 +102,21 @@ export class SharedFolders {
     db,
     projects,
     documentsFolder = join(homedir(), 'Documents'),
+    dataFolder,
     countMs = COUNT_MS,
   }: {
     db: WorkspaceDb;
     projects: Pick<ProjectStore, 'get'>;
     /** Where new shared folders go, under `Ariadne`: the user's Documents. */
     documentsFolder?: string | undefined;
+    /** The host's own data, which no agent may write to. */
+    dataFolder?: string | undefined;
     countMs?: number;
   }) {
     this.#db = db;
     this.#projects = projects;
     this.#documents = documentsFolder;
+    this.#data = dataFolder;
     this.#countMs = countMs;
   }
 
@@ -159,6 +164,16 @@ export class SharedFolders {
     const project = this.#projects.get(projectId);
     const current = this.pathOf(projectId);
     const path = current ?? (await this.#freePath(projectId, project.name));
+    // Made again only where it was: a folder on a drive that is not
+    // connected would be made on the system disk under its mount point.
+    if (
+      current !== null &&
+      !isInside(current, this.#parent()) &&
+      !(await folderExists(dirname(current)))
+    )
+      throw new ProjectError(
+        `The folder ${dirname(current)} is not there either. Connect its drive, or choose a folder.`,
+      );
     try {
       await mkdir(path, { recursive: true });
     } catch (error) {
@@ -184,7 +199,7 @@ export class SharedFolders {
       return this.state(projectId);
     }
     const folder = normalizeFolder(path);
-    if (dirname(folder) === folder || folder === homedir())
+    if (!this.#sharable(folder))
       throw new ProjectError(
         'Agents would write all over that folder. Choose or make a folder of its own.',
       );
@@ -211,6 +226,26 @@ export class SharedFolders {
     return { path, present: this.#present.get(path) ?? true };
   }
 
+  /** `Documents/Ariadne`, where each project's own folder is made. */
+  #parent(): string {
+    return join(this.#documents, SHARED_FOLDERS_PARENT);
+  }
+
+  /**
+   * Whether agents may be given `folder` to write in: not a drive's root,
+   * the home folder or any folder above it, the folder holding every
+   * project's shared folder, or anything holding or inside Ariadne's data.
+   */
+  #sharable(folder: string): boolean {
+    if (dirname(folder) === folder) return false;
+    if (isInside(homedir(), folder)) return false;
+    if (isInside(this.#parent(), folder)) return false;
+    const data = this.#data;
+    return (
+      data === undefined || !(isInside(folder, data) || isInside(data, folder))
+    );
+  }
+
   async #look(path: string): Promise<boolean> {
     const there = await folderExists(path);
     this.#present.set(path, there);
@@ -218,6 +253,10 @@ export class SharedFolders {
   }
 
   #store(projectId: string, path: string | null): void {
+    // Forget whether the old folder was there, so the cache stays one
+    // entry per shared folder.
+    const old = this.pathOf(projectId);
+    if (old !== null && old !== path) this.#present.delete(old);
     this.#db
       .insert(projectContext)
       .values({ projectId, sharedFolder: path })
@@ -233,7 +272,7 @@ export class SharedFolders {
    * another project's shared folder.
    */
   async #freePath(projectId: string, name: string): Promise<string> {
-    const parent = join(this.#documents, SHARED_FOLDERS_PARENT);
+    const parent = this.#parent();
     const base = folderNameFor(name);
     const taken = this.#db
       .select({

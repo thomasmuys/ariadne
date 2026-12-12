@@ -45,7 +45,8 @@ function fakeHost() {
   return { call, waiting };
 }
 
-function setup() {
+/** `sharedKnown`: the host has told the project has no shared folder. */
+function setup(sharedKnown = true) {
   const host = fakeHost();
   const editFolders = vi.fn();
   const restore = vi.fn();
@@ -56,9 +57,11 @@ function setup() {
   const openMemory = vi.fn();
   const tidyMemory = vi.fn();
   const shared = fakeShared();
+  if (sharedKnown) shared.tell({ projectId: ID, state: 'none' });
   const openShared = vi.fn();
   const remakeShared = vi.fn();
   const editShared = vi.fn();
+  const chooseShared = vi.fn();
   const strip = createWorkspaceStrip({
     api: { call: host.call } as never,
     instructions: instructions.follower,
@@ -69,6 +72,7 @@ function setup() {
     openShared,
     remakeShared,
     editShared,
+    chooseShared,
     repositories: instructions.repositories,
     editFolders,
     restore,
@@ -99,6 +103,7 @@ function setup() {
     openShared,
     remakeShared,
     editShared,
+    chooseShared,
   };
 }
 
@@ -308,7 +313,8 @@ describe('the Workspace strip', () => {
   });
 
   it('says what stops agents, and each fix does its job', async () => {
-    const { host, strip, texts, editFolders, restore, tile } = setup();
+    const { host, strip, texts, editFolders, restore, tile, chooseShared } =
+      setup();
     strip.show(project([]));
     expect(texts('.workspace-ready h3')).toEqual([
       'Ready to work: 1 thing left',
@@ -320,6 +326,14 @@ describe('the Workspace strip', () => {
       .querySelector<HTMLButtonElement>('.workspace-ready button')!
       .click();
     expect(editFolders).toHaveBeenCalledTimes(1);
+    const choose = strip.element.querySelector<HTMLButtonElement>(
+      '.workspace-ready button[data-focus-key="fix:noFolder::shared"]',
+    )!;
+    expect(choose.textContent).toBe('Choose a shared folder…');
+    choose.click();
+    expect(chooseShared).toHaveBeenCalledWith(
+      expect.objectContaining({ id: ID }),
+    );
     // An empty tile is its own start.
     expect(tile().classList.contains('empty')).toBe(true);
     tile().click();
@@ -343,7 +357,7 @@ describe('the Workspace strip', () => {
   });
 
   it('makes or opens the shared folder from its tile, and fixes one that went', () => {
-    const t = setup();
+    const t = setup(false);
     const p = project(['/work/game']);
     t.strip.show(p);
     const status = () =>
@@ -386,6 +400,22 @@ describe('the Workspace strip', () => {
       .querySelector<HTMLButtonElement>('.workspace-ready button')!
       .click();
     expect(t.remakeShared).toHaveBeenCalledTimes(2);
+    // Once made again, the keyboard stays on the tile it fixed.
+    t.strip.element
+      .querySelector<HTMLButtonElement>(
+        '[data-focus-key="tile:remake-shared"]',
+      )!
+      .focus();
+    t.shared.tell({
+      projectId: ID,
+      state: 'ready',
+      path: '/gone/Game',
+      files: 0,
+      more: false,
+    });
+    expect((document.activeElement as HTMLElement).dataset['focusKey']).toBe(
+      'tile:shared',
+    );
   });
 
   it('lets a project with no linked folder work in its shared folder', () => {

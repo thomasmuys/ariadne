@@ -10,21 +10,33 @@ import type {
 } from '../project-settings/group.ts';
 import { filesText } from './shared-text.ts';
 
-/** A button of the group, kept focused across redraws by its key. */
+/**
+ * A button of the group, kept focused across redraws by its key. Keys are
+ * by place, so the button that takes another's place in the next state
+ * keeps the focus: `primary` (Make, Make it again, Open folder), `choose`
+ * (Choose, Find it, Change) and `stop`, which falls back to `primary`.
+ */
 function action(
   { label, key, title }: { label: string; key: string; title?: string },
   run: () => Promise<void>,
   context: ProjectSettingsContext,
 ): HTMLButtonElement {
   const b = button(label, () => {
-    // Busy until it settles, and says so; Settings redraws with the answer.
-    b.disabled = true;
+    // Busy until it settles, and says so, without dropping its focus as
+    // `disabled` would; Settings redraws with the answer.
+    if (b.getAttribute('aria-busy') === 'true') return;
     b.setAttribute('aria-busy', 'true');
+    b.setAttribute('aria-disabled', 'true');
     run()
       .catch(context.onError)
       .finally(() => {
-        b.disabled = false;
         b.removeAttribute('aria-busy');
+        b.removeAttribute('aria-disabled');
+        const lost = !b.isConnected && document.activeElement === document.body;
+        if (lost)
+          document
+            .querySelector<HTMLElement>('[data-focus-key="shared:primary"]')
+            ?.focus();
       });
   });
   b.dataset['focusKey'] = `shared:${key}`;
@@ -83,7 +95,7 @@ function controls(project: Project, context: ProjectSettingsContext): Node[] {
           action(
             {
               label: 'Make a shared folder',
-              key: 'make',
+              key: 'primary',
               title: `Makes a folder named after the project in Documents › ${SHARED_FOLDERS_PARENT}`,
             },
             () => shared.make(id),
@@ -109,8 +121,8 @@ function controls(project: Project, context: ProjectSettingsContext): Node[] {
             'Runs start without it until it is back. Make it again where it was, or find where it is now.',
         }),
         actions(
-          press('Make it again', 'remake', () => shared.make(id)),
-          press('Find it…', 'find', () => shared.choose(id)),
+          press('Make it again', 'primary', () => shared.make(id)),
+          press('Find it…', 'choose', () => shared.choose(id)),
           stop,
         ),
       ];
@@ -121,8 +133,8 @@ function controls(project: Project, context: ProjectSettingsContext): Node[] {
           el('span', { className: 'hint', textContent: filesText(state) }),
         ),
         actions(
-          press('Open folder', 'open', () => shared.open(id)),
-          press('Change…', 'change', () => shared.choose(id)),
+          press('Open folder', 'primary', () => shared.open(id)),
+          press('Change…', 'choose', () => shared.choose(id)),
           stop,
         ),
       ];
@@ -164,6 +176,15 @@ export const sharedFilesGroup: ProjectSettingsGroup = {
           asked.add(project.id);
           context.shared.follower.load(project.id).catch(context.onError);
         }
+        // Stop sharing leaves no Stop button: focus goes to what replaced it.
+        const focused = document.activeElement as HTMLElement | null;
+        if (focused?.dataset['focusKey'] === 'shared:stop')
+          queueMicrotask(() => {
+            if (document.activeElement === document.body)
+              document
+                .querySelector<HTMLElement>('[data-focus-key="shared:primary"]')
+                ?.focus();
+          });
         return [
           el('p', {
             className: 'settings-intro',

@@ -112,3 +112,16 @@ export function refused(sink: HarnessSink, text: string): HarnessProcess {
     done: Promise.resolve(),
   };
 }
+
+/**
+ * What a resumed run's agent is told when its project's shared folder
+ * changed since it last heard: the new one, or that it has none now.
+ */
+export function sharedChangeText(
+  path: string | undefined,
+  cwd: string,
+): string {
+  if (path === undefined)
+    return 'The user changed this project’s shared folder in Ariadne: you have none now. Do not use the shared folder you were told of earlier.';
+  return `The user changed this project’s shared folder in Ariadne. From now on, use this one in place of any you were told of earlier.\n\n${sharedFolderText(path, cwd)}`;
+}
