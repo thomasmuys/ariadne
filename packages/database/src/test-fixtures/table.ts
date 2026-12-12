@@ -57,6 +57,8 @@ export const P = {
   link: property('Link', 'url'),
   mail: property('Mail', 'email'),
   phone: property('Phone', 'phone'),
+  authors: property('Authors', 'relation', { relation: { to: 'pages' } }),
+  who: property('Who', 'person'),
   created: property('Created', 'createdTime'),
   edited: property('Edited', 'editedTime'),
   createdBy: property('Created by', 'createdBy'),
@@ -65,6 +67,12 @@ export const P = {
 };
 
 const properties = Object.values(P);
+
+/** Pages the books' Authors link. */
+export const AUTHOR = {
+  frank: '20000000-0000-4000-8000-000000000001',
+  michel: '20000000-0000-4000-8000-000000000002',
+};
 
 /**
  * Noon on December `day` on this computer, as an ISO time: rows' times are
@@ -104,6 +112,8 @@ export const BOOKS = {
     [P.link.id]: 'https://example.com/dune',
     [P.mail.id]: 'frank@example.com',
     [P.phone.id]: '+32 470 12 34 56',
+    [P.authors.id]: [AUTHOR.frank],
+    [P.who.id]: ['me'],
   }),
   essays: row(
     2,
@@ -115,6 +125,8 @@ export const BOOKS = {
       [P.stage.id]: 'reading',
       [P.tags.id]: ['french', 'long'],
       [P.read.id]: { start: '2026-12-10T09:30' },
+      [P.authors.id]: [AUTHOR.michel, AUTHOR.frank],
+      [P.who.id]: ['Zoe Ray <zoe@example.com>', 'me'],
     },
     { createdBy: 'ai', editedBy: 'agent' },
   ),
@@ -127,6 +139,7 @@ export const BOOKS = {
       [P.genre.id]: 'poems',
       [P.tags.id]: [],
       [P.owned.id]: false,
+      [P.who.id]: ['Ann Lee <ann@example.com>'],
     },
     { editedBy: 'ai' },
   ),

@@ -8,6 +8,7 @@ import {
 import { today, type Field } from '@ariadne/database';
 import { createDatePicker } from '../../date-picker/date-picker.ts';
 import { el } from '../../dom.ts';
+import { knownPeople, linkCandidates } from '../link-names.ts';
 import type { PickerChoice } from '../../picker/choices.ts';
 import { createPicker } from '../../picker/picker.ts';
 import {
@@ -19,8 +20,9 @@ import {
 
 /*
  * The control a filter's value is set with (#997), by the property's type:
- * words or a number in a field, an option, a tick, an author, or a day
- * (relative, exact, or a span for is within) from pickers.
+ * words or a number in a field, an option, a tick, an author, a linked row
+ * or a person (#1139), or a day (relative, exact, or a span for is within)
+ * from pickers.
  */
 
 /** How long typing waits before the rows follow. */
@@ -65,9 +67,24 @@ function valueChoices(
     case 'createdTime':
     case 'editedTime':
       return dayChoices(condition);
+    case 'relation':
+      return linkChoices(field);
+    case 'person':
+      return knownPeople();
     default:
       return undefined;
   }
+}
+
+/** Most rows, tasks or pages a relation's filter offers. */
+const MAX_LINK_CHOICES = 1000;
+
+/** What a relation can link, by title, for its filter's picker. */
+function linkChoices(field: Field): PickerChoice[] {
+  return linkCandidates(field)
+    .map((chip) => ({ value: chip.id, text: chip.title }))
+    .sort((a, b) => a.text.localeCompare(b.text))
+    .slice(0, MAX_LINK_CHOICES);
 }
 
 function dayChoices(condition: FilterCondition): PickerChoice[] {

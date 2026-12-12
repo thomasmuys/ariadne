@@ -13,7 +13,14 @@ import { fieldOf, type Field } from './fields.ts';
 
 /** How a type's values compare: the same rules for every type of a kind. */
 export type ValueKind =
-  'text' | 'number' | 'choice' | 'choices' | 'checkbox' | 'date' | 'author';
+  | 'text'
+  | 'number'
+  | 'choice'
+  | 'choices'
+  | 'links'
+  | 'checkbox'
+  | 'date'
+  | 'author';
 
 const KINDS: Record<PropertyType, ValueKind> = {
   text: 'text',
@@ -25,6 +32,8 @@ const KINDS: Record<PropertyType, ValueKind> = {
   select: 'choice',
   status: 'choice',
   multiSelect: 'choices',
+  relation: 'links',
+  person: 'links',
   checkbox: 'checkbox',
   date: 'date',
   createdTime: 'date',
@@ -58,6 +67,7 @@ const OPERATORS: Record<ValueKind, readonly FilterOperator[]> = {
   ],
   choice: ['is', 'is_not', ...EMPTIES],
   choices: ['contains', 'does_not_contain', ...EMPTIES],
+  links: ['contains', 'does_not_contain', ...EMPTIES],
   checkbox: ['is'],
   date: [
     'is',
@@ -120,6 +130,11 @@ const VALUE_CHECKS: Record<ValueKind, ValueCheck> = {
       : `${name} compares with a number.`,
   choice: choiceProblem,
   choices: choiceProblem,
+  // A row's, task's or page's id, or a person.
+  links: ({ name }, { value }) =>
+    typeof value === 'string' && value.trim() !== ''
+      ? undefined
+      : `${name} compares with what it links: an id, or a person.`,
   checkbox: ({ name }, { value }) =>
     typeof value === 'boolean'
       ? undefined

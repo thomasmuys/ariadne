@@ -415,3 +415,67 @@ button.property-add[aria-disabled='true'] {
     grid-template-columns: calc(var(--space-7) * 2) minmax(0, 1fr) auto;
   }
 }
+
+/* Something a relation links (#1139): a quiet pill that opens it. */
+.property-chip {
+  border: 1px solid var(--border-soft);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.property-chip:hover {
+  background: var(--hover);
+}
+
+.property-chip .page-icon {
+  flex: none;
+}
+
+/* The relation's own fields in Add a property: where it links, two-way. */
+.add-property-relation {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.add-property-relation[hidden],
+.add-property-two-way[hidden] {
+  display: none;
+}
+
+.add-property-two-way {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.property-menu-value {
+  overflow-wrap: anywhere;
+}
+
+/* The relation and person menu: titles with an address or icon beside. */
+.link-menu-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link-menu-detail {
+  margin-inline-start: auto;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link-menu-hint {
+  margin: var(--space-2) 0 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

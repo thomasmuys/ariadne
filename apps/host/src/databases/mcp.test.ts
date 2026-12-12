@@ -535,3 +535,75 @@ describe('database tools', () => {
     expect(refused.text).toMatch(/^Minutes can't place rows in time/);
   });
 });
+
+describe('relations and people (#1139)', () => {
+  it('adds a two-way relation, links rows by title, and reads titles back', async () => {
+    const cooks = pages.create(null, 'Cooks').id;
+    pages.setDatabase(cooks, true);
+    pages.create(cooks, 'Ada');
+    const added = await call('add_property', {
+      database_id: recipes,
+      name: 'Cook',
+      type: 'relation',
+      links_to: cooks,
+      two_way: true,
+    });
+    expect(added.isError).toBe(false);
+    expect((await call('get_database', { id: recipes })).text).toContain(
+      `- Cook (Relation; links to: rows of Cooks (id: ${cooks}, two-way)) id: `,
+    );
+    expect((await call('get_database', { id: cooks })).text).toContain(
+      '- Recipes (Relation; links to: rows of Recipes',
+    );
+    const rows = await call('add_rows', {
+      database_id: recipes,
+      rows: [{ title: 'Soup', properties: { Cook: ['ada'], Who: null } }],
+    });
+    expect(rows.isError).toBe(true);
+    await call('add_property', {
+      database_id: recipes,
+      name: 'Who',
+      type: 'person',
+    });
+    await call('add_rows', {
+      database_id: recipes,
+      rows: [{ title: 'Soup', properties: { Cook: ['ada'], Who: ['me'] } }],
+    });
+    expect((await call('query_database', { id: recipes })).text).toContain(
+      '- Soup (id: ',
+    );
+    expect((await call('query_database', { id: recipes })).text).toContain(
+      '| Cook: Ada | Who: You',
+    );
+    expect((await call('query_database', { id: cooks })).text).toContain(
+      '| Recipes: Soup',
+    );
+  });
+
+  it('refuses a relation without a target, or two-way to tasks', async () => {
+    expect(
+      (
+        await call('add_property', {
+          database_id: recipes,
+          name: 'Bad',
+          type: 'relation',
+        })
+      ).text,
+    ).toContain('Say what the relation links to');
+    expect(
+      (
+        await call('add_property', {
+          database_id: recipes,
+          name: 'Bad',
+          type: 'relation',
+          links_to: 'tasks',
+          two_way: true,
+        })
+      ).text,
+    ).toContain('Only a relation to a database is two-way');
+  });
+
+  it('lists people a person property can name', async () => {
+    expect((await call('list_people', {})).text).toBe('- You: me');
+  });
+});

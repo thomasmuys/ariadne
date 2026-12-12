@@ -1,5 +1,6 @@
 import {
   propertyValueText,
+  type LinkWords,
   type Property,
   type PropertyType,
 } from '@ariadne/contracts';
@@ -8,6 +9,7 @@ import { pagePropertyValues } from '../db/databases-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { pages } from '../db/schema.ts';
 import { sliced } from '../page-rows.ts';
+import { identityNames } from './people.ts';
 import { propertiesOf } from './row-values.ts';
 import { databasesAmong } from './store.ts';
 
@@ -22,6 +24,7 @@ const SEARCHED: ReadonlySet<PropertyType> = new Set([
   'url',
   'email',
   'phone',
+  'person',
 ]);
 
 /** The rows of database `id`, those in the trash too, which keep values. */
@@ -36,15 +39,17 @@ export function rowIdsOf(tx: Reader, id: string): string[] {
 
 /**
  * The words search finds each of pages `ids` by beside its text: its
- * option names, text, web addresses, emails and phones, one per line, in
- * its database's order. Empty for a page that is no row of a database in
- * use. A row in the trash keeps its words, so a restore finds it again.
+ * option names, text, web addresses, emails, phones and people, one per
+ * line, in its database's order. Empty for a page that is no row of a
+ * database in use. A row in the trash keeps its words, so a restore finds it again.
  */
 export function rowSearchTexts(
   tx: Reader,
   ids: readonly string[],
 ): Map<string, string> {
   const texts = new Map<string, string>(ids.map((id) => [id, '']));
+  // A person who is one of your identities is found by its name.
+  const people: LinkWords = { identities: identityNames(tx) };
   const properties = new Map<string, Property[]>();
   for (const slice of sliced(ids)) {
     const parents = tx
@@ -83,7 +88,9 @@ export function rowSearchTexts(
         (byRow.get(id) ?? []).map((row) => [row.propertyId, row.value]),
       );
       const words = own
-        .map((property) => propertyValueText(property, held.get(property.id)))
+        .map((property) =>
+          propertyValueText(property, held.get(property.id), people),
+        )
         .filter((text) => text !== '');
       texts.set(id, words.join('\n'));
     }

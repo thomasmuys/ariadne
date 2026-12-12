@@ -1,5 +1,6 @@
 import {
   hasChoices,
+  isLinkType,
   isSetByAriadne,
   parsePropertyText,
   type Property,
@@ -9,6 +10,7 @@ import {
 import { button, el } from '../dom.ts';
 import { cellOf } from './property-display.ts';
 import { TYPED, valueOf } from './property-state.ts';
+import { openChip } from './link-names.ts';
 
 /*
  * One property of a row page (#933): its name, and its value as a quiet
@@ -60,7 +62,9 @@ export function markRole(
   } else if (!TYPED.has(property.type)) {
     value.setAttribute(
       'aria-haspopup',
-      hasChoices(property.type) ? 'listbox' : 'dialog',
+      hasChoices(property.type) || isLinkType(property.type)
+        ? 'listbox'
+        : 'dialog',
     );
     value.setAttribute('aria-expanded', 'false');
   }
@@ -91,7 +95,10 @@ export function propertyLine(
     valueButton.setAttribute('aria-disabled', 'true');
     valueButton.dataset.offline = 'true';
   }
-  valueButton.addEventListener('click', options.edit);
+  // A relation's chip opens what it links; anywhere else edits.
+  valueButton.addEventListener('click', (event) => {
+    if (!openChip(event)) options.edit();
+  });
   const line = el('li', { className: 'property' }, name, valueButton);
   line.dataset.line = property.id;
   if (property.type === 'url' && typeof value === 'string') {

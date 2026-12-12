@@ -7,6 +7,7 @@ import {
   PropertyType,
   propertyValueText,
   type DatabaseRow,
+  type LinkWords,
   type Page,
   type Property,
 } from '@ariadne/contracts';
@@ -20,6 +21,14 @@ import { PageError } from '../page-rows.ts';
 import type { PageStore } from '../pages.ts';
 import type { Databases, NewRow } from './databases.ts';
 import { readFrontMatter } from './front-matter.ts';
+import {
+  LINK_VALUES_HELP,
+  registerPeopleTool,
+  RelationShape,
+  relationFrom,
+  relationSummary,
+  searchWords,
+} from './link-tools.ts';
 import { QueryShape, totalsText, type QueryInput } from './query-input.ts';
 import { findProperty, type InputValue } from './row-input.ts';
 import { createViewTool, queryFor, viewLine } from './view-tools.ts';
@@ -49,8 +58,7 @@ const Values = z
     error: 'Give at most 100 properties.',
   });
 
-const VALUES_HELP =
-  'Values go by property name: text, a number, true or false for a checkbox, an option name for a select or status (new names are added as options), a list of option names for a multi-select, a date as 2026-12-31, 2026-12-31 14:30, or two with → between for a range, and null to clear one.';
+const VALUES_HELP = `Values go by property name: text, a number, true or false for a checkbox, an option name for a select or status (new names are added as options), a list of option names for a multi-select, a date as 2026-12-31, 2026-12-31 14:30, or two with → between for a range, and null to clear one. ${LINK_VALUES_HELP}`;
 
 export interface DatabaseToolsOptions {
   pages: PageStore;
@@ -63,8 +71,8 @@ export interface DatabaseToolsOptions {
   ) => (args: A) => ReturnType<typeof text>;
 }
 
-/** A property in words: its name, type and options. */
-function describe(property: Property): string {
+/** A property in words: its name, type, options and what it links to. */
+function describe(property: Property, titleOf: (id: string) => string): string {
   const type = PROPERTY_TYPE_NAMES[property.type];
   const choices = hasChoices(property.type)
     ? `; options: ${(property.options.choices ?? []).map((c) => c.name).join(', ') || 'none yet'}`
@@ -73,13 +81,20 @@ function describe(property: Property): string {
     property.type === 'number' && property.options.numberFormat
       ? `; format: ${property.options.numberFormat}`
       : '';
-  return `- ${property.name} (${type}${choices}${format}) id: ${property.id}`;
+  const links = relationSummary(property, titleOf);
+  return `- ${property.name} (${type}${choices}${format}${links}) id: ${property.id}`;
 }
 
 /** A row in one line: its title, id and the values it has. */
-function rowLine(row: DatabaseRow, properties: readonly Property[]): string {
+function rowLine(
+  row: DatabaseRow,
+  properties: readonly Property[],
+  words: LinkWords,
+): string {
   const values = properties
-    .map((p) => [p.name, propertyValueText(p, row.values[p.id])] as const)
+    .map(
+      (p) => [p.name, propertyValueText(p, row.values[p.id], words)] as const,
+    )
     .filter(([, value]) => value !== '')
     .map(([name, value]) => `${name}: ${value}`);
   const title = row.title || 'Untitled';
@@ -166,6 +181,7 @@ export function registerDatabaseTools(
   ]) {
     register(server, context);
   }
+  registerPeopleTool(server, context);
 }
 
 function listDatabases(
@@ -214,7 +230,7 @@ function getDatabase(
       // Makes the first view if it has none, as opening the database would.
       const views = databases.views.list(id);
       return text(
-        `# ${titleOf(id)}\n\n${rows.length} rows.\n\nProperties:\n${properties.map(describe).join('\n') || 'None yet; add one with add_property.'}\n\nViews:\n${views.map((view) => viewLine(view, properties)).join('\n')}`,
+        `# ${titleOf(id)}\n\n${rows.length} rows.\n\nProperties:\n${properties.map((p) => describe(p, titleOf)).join('\n') || 'None yet; add one with add_property.'}\n\nViews:\n${views.map((view) => viewLine(view, properties)).join('\n')}`,
       );
     }),
   );
@@ -229,7 +245,7 @@ function queryDatabase(
     {
       title: 'Query database',
       description:
-        'Read a database’s rows with their values, a page at a time (25 by default, at most 100), as a view of it would show them. `filter` keeps rows passing its items joined with `and` or `or`; an item is a condition `{property, operator, value}` (a property’s name or id, or `title`) or a group `{join, conditions}`. Operators by type: text, URL, email, phone and title take is, is_not, contains, does_not_contain, starts_with, ends_with; number and ID is, is_not, greater_than, less_than, at_least, at_most; select and status is, is_not (an option’s name); multi-select contains, does_not_contain; checkbox is true or false; date, created and edited time is, before, after, on_or_before, on_or_after (a day as 2026-12-31, or today, tomorrow, yesterday, one_week_ago, one_week_from_now, one_month_ago, one_month_from_now) and is_within (past_week, past_month, past_year, next_week, next_month, next_year); created and edited by is, is_not (you, assistant or agent). Every type people set also takes is_empty and is_not_empty, without a value. `sorts` order by several properties, the first deciding first; empty values go last. `search` keeps rows with every word in their title or values. `calculate` totals the matching rows: count, empty, filled, percent_empty, percent_filled, unique, and for numbers sum, average, median, min, max, range, for dates min, max, range, for checkboxes checked, unchecked, percent_checked. `view` (a view’s name or id) starts from that view’s filter and sorts; a filter or sorts given replace the view’s. The answer says the offset of the next page.',
+        'Read a database’s rows with their values, a page at a time (25 by default, at most 100), as a view of it would show them. `filter` keeps rows passing its items joined with `and` or `or`; an item is a condition `{property, operator, value}` (a property’s name or id, or `title`) or a group `{join, conditions}`. Operators by type: text, URL, email, phone and title take is, is_not, contains, does_not_contain, starts_with, ends_with; number and ID is, is_not, greater_than, less_than, at_least, at_most; select and status is, is_not (an option’s name); multi-select contains, does_not_contain; relation contains, does_not_contain (an id it links); person contains, does_not_contain (me, or a person as list_people gives them); checkbox is true or false; date, created and edited time is, before, after, on_or_before, on_or_after (a day as 2026-12-31, or today, tomorrow, yesterday, one_week_ago, one_week_from_now, one_month_ago, one_month_from_now) and is_within (past_week, past_month, past_year, next_week, next_month, next_year); created and edited by is, is_not (you, assistant or agent). Every type people set also takes is_empty and is_not_empty, without a value. `sorts` order by several properties, the first deciding first; empty values go last. `search` keeps rows with every word in their title or values. `calculate` totals the matching rows: count, empty, filled, percent_empty, percent_filled, unique, and for numbers sum, average, median, min, max, range, for dates min, max, range, for checkboxes checked, unchecked, percent_checked. `view` (a view’s name or id) starts from that view’s filter and sorts; a filter or sorts given replace the view’s. The answer says the offset of the next page.',
       inputSchema: {
         id: PageId,
         ...QueryShape,
@@ -256,12 +272,13 @@ function queryDatabase(
         const found = queryRows(
           table,
           queryFor(databases, { id, properties: table.properties }, input, now),
-          { now },
+          { now, words: searchWords(databases, table, input) },
         );
         const totals = input.calculate
           ? `\n\n${totalsText(table.properties, found, input.calculate)}`
           : '';
         const shown = found.slice(offset, offset + limit);
+        const words = databases.linkWords(shown);
         if (shown.length === 0) {
           return text(
             (found.length === 0
@@ -274,7 +291,7 @@ function queryDatabase(
         const more = end < found.length ? ` Next page: offset ${end}.` : '';
         return text(
           `Rows ${offset + 1} to ${end} of ${found.length} in ${titleOf(id)}.${more}\n\n${shown
-            .map((row) => rowLine(row, table.properties))
+            .map((row) => rowLine(row, table.properties, words))
             .join('\n')}${totals}`,
         );
       },
@@ -401,7 +418,7 @@ function addProperty(
     {
       title: 'Add property',
       description:
-        'Add a property at the end of a database’s properties. Types: text, number, select, multiSelect, status, date, checkbox, url, email, phone, createdTime, editedTime, createdBy, editedBy, id. A select or multi-select can start with options; a number can have a format.',
+        'Add a property at the end of a database’s properties. Types: text, number, select, multiSelect, status, date, checkbox, url, email, phone, relation, person, createdTime, editedTime, createdBy, editedBy, id. A select or multi-select can start with options; a number can have a format; a relation needs links_to, and to a database can be two_way.',
       inputSchema: {
         database_id: PageId,
         name: PropertyName,
@@ -412,6 +429,7 @@ function addProperty(
           .string()
           .regex(/^[A-Z]{3}$/)
           .optional(),
+        ...RelationShape,
       },
     },
     guard(
@@ -422,7 +440,11 @@ function addProperty(
         options,
         number_format,
         currency,
+        links_to,
+        two_way,
       }: {
+        links_to?: string | undefined;
+        two_way?: boolean | undefined;
         database_id: string;
         name: string;
         type: PropertyType;
@@ -448,6 +470,7 @@ function addProperty(
               ...(currency ? { currency } : {}),
             },
             choices: options,
+            relation: relationFrom(links_to, two_way),
           },
           AGENT_ORIGIN,
         );
@@ -461,7 +484,7 @@ function addProperty(
 
 function changeProperty(
   server: McpServer,
-  { databases, guard }: ToolContext,
+  { databases, guard, titleOf }: ToolContext,
 ): void {
   server.registerTool(
     'change_property',
@@ -521,7 +544,7 @@ function changeProperty(
             ? ` ${lost} ${lost === 1 ? 'row’s value' : 'rows’ values'} did not fit the new type and were cleared.`
             : '';
         return text(
-          `Changed ${property.name}: now ${describe(changed).slice(2)}.${losing}`,
+          `Changed ${property.name}: now ${describe(changed, titleOf).slice(2)}.${losing}`,
         );
       },
     ),

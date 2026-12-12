@@ -6,6 +6,7 @@ import type {
 import type { AriadneBridge } from '../../ipc.ts';
 import { latestAnswer } from '../latest-answer.ts';
 import { withPending } from './property-state.ts';
+import { redrawOnLinkNames } from './link-names.ts';
 
 /*
  * One row page's properties as the host has them, kept current (#933): a
@@ -45,6 +46,16 @@ export interface RowSource {
   move(propertyId: string, to: number): void;
 }
 
+/** A row's values as `rowSource` follows them, redrawn when chips' names change. */
+export function createRowSource(options: RowSourceOptions): RowSource {
+  const source = rowSource(options);
+  redrawOnLinkNames(
+    () => source.current() && options.changed(),
+    options.signal,
+  );
+  return source;
+}
+
 /** `properties` in the order `ids` gives, any others after. */
 function inOrder(properties: Property[], ids: readonly string[]): Property[] {
   const at = new Map(ids.map((id, index) => [id, index]));
@@ -52,7 +63,7 @@ function inOrder(properties: Property[], ids: readonly string[]): Property[] {
   return [...properties].sort((a, b) => place(a) - place(b));
 }
 
-export function createRowSource({
+function rowSource({
   api,
   showError,
   changed,

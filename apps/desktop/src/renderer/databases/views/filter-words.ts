@@ -9,6 +9,7 @@ import {
   type RelativeDay,
 } from '@ariadne/contracts';
 import { fieldOf, operatorsFor, type Field } from '@ariadne/database';
+import { linkChips, personWords } from '../link-names.ts';
 
 /*
  * A view's filter in words (#997): what each operator, relative day and
@@ -65,14 +66,28 @@ export const AUTHOR_WORDS: Record<string, string> = {
 export const takesNoValue = (operator: FilterOperator): boolean =>
   operator === 'is_empty' || operator === 'is_not_empty';
 
+/** An author, person or linked row a filter names, in words. */
+function namedValue(field: Field, value: string): string | undefined {
+  switch (field.type) {
+    case 'createdBy':
+    case 'editedBy':
+      return AUTHOR_WORDS[value] ?? value;
+    case 'person':
+      return personWords(value);
+    case 'relation':
+      return linkChips(field, [value])[0]?.title ?? 'something removed';
+    default:
+      return undefined;
+  }
+}
+
 /** What a filter's value reads as, for `field`. */
 function filterValueText(field: Field, value: FilterValue | undefined): string {
   if (value === undefined) return '';
   if (typeof value === 'boolean') return value ? 'checked' : 'not checked';
   if (typeof value === 'number') return value.toLocaleString();
-  if (field.type === 'createdBy' || field.type === 'editedBy') {
-    return AUTHOR_WORDS[value] ?? value;
-  }
+  const named = namedValue(field, value);
+  if (named !== undefined) return named;
   if (value in RELATIVE_DAY_WORDS) {
     return RELATIVE_DAY_WORDS[value as RelativeDay].toLocaleLowerCase();
   }

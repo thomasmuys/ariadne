@@ -1,5 +1,7 @@
 import {
   canRetypeFrom,
+  canRetypeTo,
+  isLinkType,
   convertProperty,
   DATABASE_FULL_TEXT,
   FieldChoiceName,
@@ -25,6 +27,7 @@ import {
 import type { WorkspaceDb } from '../db/index.ts';
 import { now, PageError, type Tx } from '../page-rows.ts';
 import type { DatabaseChange } from './properties.ts';
+import { oneWay, repair, unpair } from './relations.ts';
 import { giveIds, propertiesOf, requireProperty } from './row-values.ts';
 import { sameName } from './row-input.ts';
 import { rowIdsOf } from './row-text.ts';
@@ -175,7 +178,7 @@ export class PropertyChangeStore {
     return this.#db.transaction((tx) => {
       const property = requireProperty(tx, id);
       if (type === property.type) return { lost: 0 };
-      requireRetypable(property);
+      requireRetypable(property, type);
       const { lost } = convertProperty(
         property,
         { type },
@@ -241,7 +244,11 @@ export class PropertyChangeStore {
         databaseId: property.databaseId,
         name: freeName(order, property.name),
         type: property.type,
-        options: choices ? { ...property.options, choices } : property.options,
+        // A copy of a two-way relation links one way: the other side
+        // already shows the first.
+        options: oneWay(
+          choices ? { ...property.options, choices } : property.options,
+        ),
       };
       tx.insert(properties)
         .values({ ...copy, projectId: null, position: 0, createdAt: now() })
@@ -292,18 +299,23 @@ export class PropertyChangeStore {
 
   /** Deletes property `id` and its values; answers with them for Undo. */
   delete(id: string, origin?: unknown): PropertySnapshot {
-    const snapshot = this.#db.transaction((tx) => {
+    const { snapshot, partner } = this.#db.transaction((tx) => {
       const property = requireProperty(tx, id);
       const snapshot = snapshotOf(tx, property);
       requireUndoable(snapshot.values, property.name);
+      // The other side of a two-way relation stays, linking one way.
+      const partner = unpair(tx, property);
       tx.delete(properties).where(eq(properties.id, id)).run();
       writeOrder(
         tx,
         propertiesOf(tx, property.databaseId).map((p) => p.id),
       );
-      return snapshot;
+      return { snapshot, partner };
     });
     this.#tell(snapshot.property.databaseId, origin);
+    if (partner && partner !== snapshot.property.databaseId) {
+      this.#tell(partner, origin);
+    }
     return snapshot;
   }
 
@@ -315,8 +327,11 @@ export class PropertyChangeStore {
   restore(snapshot: PropertySnapshot, origin?: unknown): Property {
     const problem = snapshotProblem(snapshot);
     if (problem) throw new PageError(problem);
-    const restored = this.#db.transaction((tx) => {
-      const { property } = snapshot;
+    const { restored, partner } = this.#db.transaction((tx) => {
+      const property = { ...snapshot.property };
+      // A two-way relation pairs up again if its other side is still free.
+      const partner = repair(tx, property);
+      if (!partner) property.options = oneWay(property.options);
       const database = tx
         .select({ id: databases.pageId })
         .from(databases)
@@ -356,15 +371,25 @@ export class PropertyChangeStore {
         restorable(tx, { ...snapshot, property: back }),
       );
       if (back.type === 'id') giveIds(tx, back.databaseId);
-      return back;
+      return { restored: back, partner };
     });
     this.#tell(restored.databaseId, origin);
+    if (partner && partner !== restored.databaseId) this.#tell(partner, origin);
     return restored;
   }
 }
 
-/** Refuses a type change from the times and authors Ariadne reads itself. */
-function requireRetypable(property: Property): void {
+/**
+ * Refuses a type change from the times and authors Ariadne reads itself,
+ * and to or from a relation or person, whose ids nothing else holds.
+ */
+function requireRetypable(property: Property, target: PropertyType): void {
+  if (isLinkType(property.type) || !canRetypeTo(target)) {
+    const what = isLinkType(property.type) ? property.type : target;
+    throw new PageError(
+      `A ${what} keeps its type and nothing becomes one. Add a new property instead.`,
+    );
+  }
   if (!canRetypeFrom(property.type)) {
     throw new PageError(
       `${property.name} is set by Ariadne, so its type stays. Add a new property instead.`,
@@ -401,7 +426,7 @@ function retype(
     const next = options ? { ...property, options: { ...options } } : property;
     return { property: next, before: null, lost: 0 };
   }
-  requireRetypable(property);
+  requireRetypable(property, target);
   const before = snapshotOf(tx, property);
   requireUndoable(before.values, property.name);
   const converted = convertProperty(

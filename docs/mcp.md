@@ -72,7 +72,8 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `query_database`        | A database's rows with their values, filtered, sorted (or through a view), paged                                   |
 | `add_rows`              | Up to 50 rows added to a database, with values and Markdown, all or none                                           |
 | `update_rows`           | Titles and values of up to 100 rows of one database changed in one call, all or none                               |
-| `add_property`          | A property added to a database, with its options or number format                                                  |
+| `add_property`          | A property added to a database, with its options, number format or what a relation links to (one- or two-way)      |
+| `list_people`           | People a person property can name: you, your identities, and people from mail and calendar                         |
 | `change_property`       | A property renamed, retyped (values carried over where they fit) or given a format                                 |
 | `delete_property`       | A property taken off a database and every row                                                                      |
 | `list_tasks`            | Open tasks (or one status, or all) with key, status and id                                                         |

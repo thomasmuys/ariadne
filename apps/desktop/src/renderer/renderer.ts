@@ -8,6 +8,7 @@ import { openPageContext } from './ai-page-context.ts';
 import { createCommentsPanel } from './comments/comments-panel.ts';
 import { followConnectionNames } from './connection-names.ts';
 import { followIdentities } from './identities/identity-setup.ts';
+import { followLinkNames } from './databases/shell-links.ts';
 import { createConnectLoads } from './connect-loads.ts';
 import {
   createChatSwitch,
@@ -173,6 +174,7 @@ const connectLoads = createConnectLoads({
 
 followConnectionNames(api, showError);
 followIdentities(api, showError);
+followLinkNames(shell);
 
 // ── Changes made elsewhere ─────────────────────────────────────────────────
 

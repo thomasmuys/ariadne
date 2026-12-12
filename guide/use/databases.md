@@ -161,7 +161,7 @@ Each row of a database has the database's **properties**, shown as the table's c
 
 ![A recipe row with its properties under the title](/shots/row-properties.png)
 
-- **Add a property** at the end of the list asks for a name and a type: **Text**, **Number**, **Select** (one option), **Multi-select** (several), **Status** (Not started, In progress, Done), **Date** (a day or a range, with a time if you like), **Checkbox**, **URL**, **Email** or **Phone**. Ariadne fills in five more types itself: **Created time**, **Edited time**, **Created by**, **Edited by** (you, the assistant or an agent) and **ID** (a number per row, in row order).
+- **Add a property** at the end of the list asks for a name and a type: **Text**, **Number**, **Select** (one option), **Multi-select** (several), **Status** (Not started, In progress, Done), **Date** (a day or a range, with a time if you like), **Checkbox**, **URL**, **Email**, **Phone**, **Relation** or **Person** (see [Link rows](#link-rows-tasks-and-pages)). Ariadne fills in five more types itself: **Created time**, **Edited time**, **Created by**, **Edited by** (you, the assistant or an agent) and **ID** (a number per row, in row order).
 - On a row page, click a value to change it. From the keyboard, Tab from the title to the properties, move with Up and Down, and press Enter to edit. Typing on a text or number value starts editing it; Enter saves and Escape leaves it as it was. Delete takes a value off, and **Undo** in the notice puts it back. Escape leaves the properties for the page.
 - A select, multi-select or status opens a list of its options: type to find one, or type a new name and choose **Create** to add it. A multi-select stays open so you can pick several.
 - A date opens a small editor with the start day, **End date** for a range, **Include time** and **Clear**. Days can be typed in words, as in the date picker (`fri`, `14 dec`).
@@ -176,7 +176,7 @@ Click a property's name (a column's heading in the table), or press Shift+F10 on
 ![A property's menu with its name, type and actions](/shots/property-menu.png)
 
 - **Rename**: type the new name at the top and press Enter.
-- **Type** changes what the property holds. Values are carried over where they fit: text becomes options (a multi-select splits it at commas) and options become text, numbers become text and text that reads as a number becomes one, and a select's option is kept by a multi-select. When some values can't be kept, Ariadne says how many first and asks before it goes on; **Undo** brings them back. Created time, Edited time, Created by and Edited by keep their type.
+- **Type** changes what the property holds. Values are carried over where they fit: text becomes options (a multi-select splits it at commas) and options become text, numbers become text and text that reads as a number becomes one, and a select's option is kept by a multi-select. When some values can't be kept, Ariadne says how many first and asks before it goes on; **Undo** brings them back. Created time, Edited time, Created by and Edited by keep their type, and so do a relation and a person: nothing else turns into one, so add a new property instead.
 - **Format** (for a number) picks plain, with commas, percent, a currency or a progress bar.
 - **Duplicate** adds a copy with every row's value right after it.
 - **Move up** and **Move down** (**Move left** and **Move right** in the table), or Alt+Up and Alt+Down on a row page's value, change the order. You can also drag a property by its name on a row page.
@@ -184,6 +184,23 @@ Click a property's name (a column's heading in the table), or press Shift+F10 on
 
 A database can have up to 100 properties; Ariadne says so when you try to add one more. The same changes are in Ctrl+K as **Rename property**, **Change property type**, **Duplicate property**, **Move property up**, **Move property down** and **Delete property**, for the property your keyboard is on.
 
-[Search](/use/search) finds a row by its properties' words too: its options, text, web addresses, emails and phone numbers.
+### Link rows, tasks and pages
 
-Agents and the [assistant](/use/assistant) work with databases too: they list a database's views and read its rows through one, save a new view with its filters, sorts and layout (a calendar or timeline by a date too), add rows, change many rows at once and add, change or delete properties. A row reads to them as Markdown that starts with its properties, one `Name: value` line each between `---` lines, and they can change a row by sending those lines back. A database inside a page reads to them as a link line, `[Reading list](ariadne:database?id=…&view=…)`, and they can show a database in a page by writing that line. See [Connect agents over MCP](/reference/mcp) for the tools.
+A **Relation** links each row to rows of a database, to tasks, or to any page, such as a book's authors or the tasks a project needs. When you add one, **Links to** picks which: this database, another database, **Tasks** or **Any page**.
+
+![A book row linked to its authors, with the relation's menu open](/shots/database-relation.png)
+
+- For a database, tick **Show on the other database too** to make the relation two-way: the other database gets a property named after this one that shows each link back, and changing either side changes both.
+- Click a relation's value to open its menu. Type to find a row, task or page, and press Enter (or click) to link or unlink it; the menu stays open so you can link several. Ctrl+Enter opens the one your keyboard is on.
+- Each link shows as a chip with its title. Click a chip to open that row or page, or the task in Tasks.
+- A linked row, task or page that goes to the trash drops out of the chips, and comes back with its link when you restore it. Deleting a linked row leaves the other links as they are.
+- Deleting one side of a two-way relation leaves the other side linking one way; **Undo** joins them again. **Duplicate** makes a one-way copy.
+- The property's menu says what a relation **Links to**.
+
+A **Person** names people a row is about: **You**, your [identities](/settings/ai#identities), and people from your mail and calendars. Click the value, type a name or an address, and press Enter to add or remove someone. An address nobody has yet can be added as typed.
+
+In a view's **Filter**, a relation or person **contains** or **does not contain** someone or something, or **is empty**. **Sort** orders people by name and a relation by how many it links.
+
+[Search](/use/search) finds a row by its properties' words too: its options, text, web addresses, emails, phone numbers and people.
+
+Agents and the [assistant](/use/assistant) work with databases too: they list a database's views and read its rows through one, save a new view with its filters, sorts and layout (a calendar or timeline by a date too), add rows, change many rows at once, link rows by title, and add, change or delete properties, relations included. A row reads to them as Markdown that starts with its properties, one `Name: value` line each between `---` lines, and they can change a row by sending those lines back. A database inside a page reads to them as a link line, `[Reading list](ariadne:database?id=…&view=…)`, and they can show a database in a page by writing that line. See [Connect agents over MCP](/reference/mcp) for the tools.

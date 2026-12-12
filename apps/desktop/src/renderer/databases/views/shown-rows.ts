@@ -4,6 +4,7 @@ import type {
   Property,
 } from '@ariadne/contracts';
 import { queryRows } from '@ariadne/database';
+import { chipWords } from '../link-names.ts';
 
 /*
  * The rows a database view shows (#997): those its filter and the search
@@ -32,14 +33,15 @@ export function shownRows({
   const narrows = filter.items.length > 0 || search.trim() !== '';
   if (!narrows && sorts.length === 0) return [...rows];
   const source = { properties, rows };
+  const options = { words: chipWords() };
   if (!narrows || pinned.size === 0) {
-    return queryRows(source, { filter, sorts, search });
+    return queryRows(source, { filter, sorts, search }, options);
   }
   const kept = new Set(
-    queryRows(source, { filter, search }).map((row) => row.id),
+    queryRows(source, { filter, search }, options).map((row) => row.id),
   );
   const shown = rows.filter((row) => kept.has(row.id) || pinned.has(row.id));
-  return queryRows({ properties, rows: shown }, { sorts });
+  return queryRows({ properties, rows: shown }, { sorts }, options);
 }
 
 /**

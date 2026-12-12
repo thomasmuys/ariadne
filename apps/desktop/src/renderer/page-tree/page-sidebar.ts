@@ -9,6 +9,7 @@ import {
   createDatabasePage,
   type DatabasePage,
 } from '../databases/database-page.ts';
+import { onLinkNames } from '../databases/link-names.ts';
 import { icon } from '../icons.ts';
 import { withLocalTitle } from './local-title.ts';
 import { buildTree, rowShowing, treeRows, type MoveTarget } from './tree.ts';
@@ -65,6 +66,8 @@ export function createPageSidebar(
       shell.api.call('pages.setTemplate', { id, isTemplate }),
   });
   const databasePage = createDatabasePage(shell);
+  // Tasks loaded or changed: relation chips read their titles again.
+  onLinkNames(() => databasePage.render());
   const ctx: TreeContext = {
     shell,
     tree: $<HTMLUListElement>('#page-tree'),

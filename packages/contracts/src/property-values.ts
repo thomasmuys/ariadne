@@ -1,8 +1,14 @@
 import { z } from 'zod';
 import { LABEL_COLORS, type LabelColor } from './colors.ts';
 import {
+  personName,
+  personRefProblem,
+  type IdentityNames,
+} from './database-links.ts';
+import {
   hasChoices,
   isSetByAriadne,
+  MAX_LINKS,
   MAX_PROPERTY_TEXT,
   type DateValue,
   type Property,
@@ -97,6 +103,32 @@ function textProblem(property: Shape, value: unknown): string | undefined {
   return undefined;
 }
 
+/** Whether `id` is a UUID, as relations link by. */
+export const isUuid = (id: unknown): boolean =>
+  typeof id === 'string' && z.uuid().safeParse(id).success;
+
+/** Why a relation's or person's list of ids can't be stored, if it can't. */
+function linksProblem(property: Shape, value: unknown): string | undefined {
+  const { name, type } = property;
+  const what = type === 'relation' ? 'links' : 'people';
+  if (!Array.isArray(value)) return `${name} takes a list of ${what}.`;
+  if (value.length > MAX_LINKS) {
+    return `${name} takes at most ${MAX_LINKS.toLocaleString()} ${what}.`;
+  }
+  if (new Set(value).size !== value.length) {
+    return `${name} has the same ${type === 'relation' ? 'link' : 'person'} twice.`;
+  }
+  if (type === 'relation') {
+    return value.every(isUuid) ? undefined : `${name} links by id.`;
+  }
+  for (const ref of value) {
+    const problem =
+      typeof ref === 'string' ? personRefProblem(ref) : 'Name a person.';
+    if (problem) return `${name}: ${problem}`;
+  }
+  return undefined;
+}
+
 /** Why `value` cannot go in `property`, or undefined if it can. */
 export function propertyValueProblem(
   property: Shape,
@@ -116,6 +148,9 @@ export function propertyValueProblem(
         : `${name} is ticked or not.`;
     case 'date':
       return dateProblem(name, value);
+    case 'relation':
+    case 'person':
+      return linksProblem(property, value);
     default:
       return textProblem(property, value);
   }
@@ -281,16 +316,31 @@ export function nextChoiceColor(
   return LABEL_COLORS[counts.indexOf(fewest)] ?? 'gray';
 }
 
+/** What names linked things in words, where the caller knows them. */
+export interface LinkWords {
+  /** A linked row's, task's or page's title, by its id. */
+  title?(id: string): string | undefined;
+  /** Identities' names, for a person who is one of them. */
+  identities?: IdentityNames;
+}
+
 /**
  * A stored value in plain words, as search and agents read it: an option's
  * name, a formatted number, Yes for a tick, a date as `2026-12-11`, an ID
- * with its prefix. Empty for no value.
+ * with its prefix, linked titles and people's names. Empty for no value.
  */
 export function propertyValueText(
   property: Pick<Property, 'type' | 'options'>,
   value: PropertyValue | undefined,
+  words: LinkWords = {},
 ): string {
   if (isEmptyValue(value) || value === undefined) return '';
+  if (property.type === 'person' && Array.isArray(value)) {
+    return value.map((ref) => personName(ref, words.identities)).join(', ');
+  }
+  if (property.type === 'relation' && Array.isArray(value)) {
+    return value.map((id) => words.title?.(id) ?? id).join(', ');
+  }
   if (hasChoices(property.type)) {
     return chosen(property.options, value)
       .map((choice) => choice.name)

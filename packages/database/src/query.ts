@@ -1,5 +1,6 @@
 import {
   propertyValueText,
+  type LinkWords,
   type DatabaseQuery,
   type DatabaseRow,
   type Property,
@@ -20,6 +21,8 @@ export interface RowSource {
 export interface QueryOptions {
   /** The local day relative days count from; today when left out. */
   now?: string | undefined;
+  /** Linked titles and identities' names, so search and sort read names. */
+  words?: LinkWords | undefined;
 }
 
 /** Most words a search looks for; more add nothing a person would type. */
@@ -29,6 +32,7 @@ const MAX_SEARCH_WORDS = 20;
 function searchTest(
   properties: readonly Property[],
   search: string,
+  names: LinkWords | undefined,
 ): ((row: DatabaseRow) => boolean) | undefined {
   const words = search
     .toLocaleLowerCase()
@@ -43,7 +47,7 @@ function searchTest(
         const value = row.values[p.id];
         // A number is found as written (1,200) and as typed (1200).
         const plain = typeof value === 'number' ? ` ${value}` : '';
-        return propertyValueText(p, value) + plain;
+        return propertyValueText(p, value, names) + plain;
       }),
     ]
       .join('\n')
@@ -60,13 +64,13 @@ function searchTest(
 export function queryRows(
   source: RowSource,
   query: DatabaseQuery,
-  { now = today() }: QueryOptions = {},
+  { now = today(), words }: QueryOptions = {},
 ): DatabaseRow[] {
   const { properties } = source;
   const passes = query.filter && filterTest(properties, query.filter, now);
-  const found = searchTest(properties, query.search ?? '');
+  const found = searchTest(properties, query.search ?? '', words);
   const kept = source.rows.filter(
     (row) => (!passes || passes(row)) && (!found || found(row)),
   );
-  return sortRows(kept, properties, query.sorts ?? []);
+  return sortRows(kept, properties, query.sorts ?? [], words);
 }

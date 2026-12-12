@@ -4,6 +4,7 @@ import { el } from '../../dom.ts';
 import { iconButton } from '../../icons.ts';
 import { prependIcon } from '../../page-icons/icon-label.ts';
 import { cellOf } from '../property-display.ts';
+import { linkStamp, openChip } from '../link-names.ts';
 
 /*
  * One row as a card (#909): its cover in a gallery, its icon and title,
@@ -43,7 +44,10 @@ export interface CardLook {
  * it keeps the card as it is, focus and a press under way included.
  */
 export function cardStamp(row: DatabaseRow, look: CardLook): string {
-  const values = look.shown.map((property) => row.values[property.id] ?? null);
+  const values = look.shown.map((property) => [
+    row.values[property.id] ?? null,
+    linkStamp(property, row.values[property.id]),
+  ]);
   return JSON.stringify([
     look.version,
     row.title,
@@ -74,6 +78,8 @@ function cover(src: string | null | undefined): HTMLElement {
 /** The values the card shows: shown properties that hold something. */
 function values(row: DatabaseRow, shown: readonly Property[]): HTMLElement {
   const box = el('div', { className: 'db-card-values' });
+  // A relation's chip opens what it links, not the card.
+  box.addEventListener('click', openChip);
   for (const property of shown) {
     const value = valueOf(row, property);
     if (value === undefined && property.type !== 'checkbox') continue;

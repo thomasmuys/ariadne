@@ -2,6 +2,7 @@ import { FieldChoiceName } from './custom-fields.ts';
 import {
   DayOrTime,
   hasChoices,
+  isLinkType,
   isSetByAriadne,
   MAX_PROPERTY_CHOICES,
   type Property,
@@ -54,7 +55,14 @@ export interface Retype {
  * over: add a new property instead.
  */
 export const canRetypeFrom = (type: PropertyType): boolean =>
-  !isSetByAriadne(type) || type === 'id';
+  (!isSetByAriadne(type) || type === 'id') && !isLinkType(type);
+
+/**
+ * Whether a property can become `type`. A relation and a person hold ids
+ * that no other value turns into, and a relation needs to know what it
+ * links to: add one instead (#1139).
+ */
+export const canRetypeTo = (type: PropertyType): boolean => !isLinkType(type);
 
 const fold = (name: string) => name.toLocaleLowerCase();
 
