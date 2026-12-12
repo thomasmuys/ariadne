@@ -19,10 +19,8 @@ export const DAILY_PARENT_KEY = 'daily_notes_parent';
 
 /** Daily notes: one page per day. */
 export function dailyFeature({
-  db,
-  workspace: { pages, tasks, templates },
+  workspace: { daily },
 }: HostContext): HostFeature<Extract<RpcMethodName, `daily.${string}`>> {
-  const daily = new DailyNotes(db, pages, tasks, templates);
   return {
     handlers: {
       'daily.list': () => daily.list(),
@@ -68,7 +66,11 @@ export class DailyNotes {
    * The note for `date`, made first if there is none. Making it happens in
    * one transaction, and clients hear about it once it is committed.
    */
-  open(date: string, title: string): { page: Page; created: boolean } {
+  open(
+    date: string,
+    title: string,
+    origin?: unknown,
+  ): { page: Page; created: boolean } {
     return this.#pages.hold(() =>
       this.#tasks.hold(() =>
         this.#db.transaction(() => {
@@ -90,6 +92,7 @@ export class DailyNotes {
             noteTemplate(all, DAILY_TEMPLATE_TITLE, 'daily-note'),
             parentId,
             title,
+            { origin },
           );
           // Newest first: just above the latest note older than this one.
           const dates = new Map(this.list().map((n) => [n.pageId, n.date]));
@@ -104,6 +107,7 @@ export class DailyNotes {
             page.id,
             parentId,
             older === -1 ? siblings.length : older,
+            origin,
           );
           // The day's earlier note may be in the trash: this one replaces it.
           this.#db

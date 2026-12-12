@@ -9,6 +9,7 @@ import type { PageStore } from '../pages.ts';
 import { RpcError } from '../rpc.ts';
 import type { TaskStore } from '../tasks/store.ts';
 import { restoreTasks } from '../tasks/task-undo.ts';
+import { isPageUndo, undoPage } from './page-changes.ts';
 import { htmlHash, type Undo } from './changes.ts';
 import {
   isDatabaseUndo,
@@ -110,15 +111,9 @@ function undoOne(
   undo: Exclude<Undo, DatabaseUndo | SharedFileUndo>,
 ): void | Promise<void> {
   if (isMailUndo(undo)) return undoMail(stores.mail, id, undo);
+  if (isPageUndo(undo)) return undoPage(stores, id, undo);
   if (isProjectUndo(undo)) return undoProject(stores, id, undo);
   switch (undo.kind) {
-    case 'page-created':
-    case 'page-duplicated':
-    case 'page-moved':
-    case 'page-edited':
-    case 'page-renamed':
-      undoPage(stores, id, undo);
-      return;
     case 'task-created':
     case 'task-updated':
     case 'task-comment-added':
@@ -132,41 +127,6 @@ function undoOne(
     case 'comment-replied':
       undoComment(stores, undo);
       return;
-  }
-}
-
-function undoPage(
-  { pages, tasks }: UndoStores,
-  id: string,
-  undo: Extract<Undo, { kind: `page-${string}` }>,
-): void {
-  switch (undo.kind) {
-    case 'page-duplicated':
-      pages.copies.undo(id, tasks, undo.copy);
-      return;
-    case 'page-moved': {
-      const page = pages.list().find((p) => p.id === id);
-      if (
-        page?.parentId === undo.movedParent &&
-        page.projectId === undo.movedProject &&
-        page.position === undo.position
-      )
-        pages.move(id, undo.parentId, undo.index, AGENT_ORIGIN, undo.projectId);
-      return;
-    }
-    case 'page-created':
-      // Already in the trash is as good as undone.
-      if (pages.list().some((p) => p.id === id)) pages.delete(id, AGENT_ORIGIN);
-      return;
-    case 'page-edited':
-      pages.applyUpdate(id, Buffer.from(undo.update, 'base64'), AGENT_ORIGIN);
-      return;
-    case 'page-renamed': {
-      const page = pages.list().find((p) => p.id === id);
-      if (!page || page.title === undo.renamed)
-        pages.rename(id, undo.title, AGENT_ORIGIN);
-      return;
-    }
   }
 }
 

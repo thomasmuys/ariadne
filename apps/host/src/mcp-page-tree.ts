@@ -75,7 +75,7 @@ function treeLines(
       }
       const hidden = level + 1 >= depth ? inside(page.id) : 0;
       lines.push(
-        `${'  '.repeat(level)}- ${page.title || 'Untitled'} (id: ${page.id}${
+        `${'  '.repeat(level)}- ${page.title || 'Untitled'} (id: ${page.id}${page.isTemplate ? ', template' : ''}${page.icon ? ', icon: ' + page.icon : ''}${
           hidden > 0 ? `, ${hidden} more inside` : ''
         })`,
       );

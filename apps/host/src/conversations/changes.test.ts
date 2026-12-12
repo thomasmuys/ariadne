@@ -12,6 +12,8 @@ import {
 import * as Y from 'yjs';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { workspaceServer } from '../mcp.ts';
+import { DailyNotes } from '../daily.ts';
+import { TemplateService } from '../templates.ts';
 import { PageStore } from '../pages.ts';
 import { ProjectStore } from '../projects.ts';
 import { TaskStore } from '../tasks/store.ts';
@@ -46,7 +48,10 @@ beforeEach(async () => {
   comments = new CommentStore(database.db);
   files = new FileStore(database.db);
   recorded = [];
+  const templates = new TemplateService(database.db, pages, tasks);
   const server = workspaceServer({
+    templates,
+    daily: new DailyNotes(database.db, pages, tasks, templates),
     pages,
     tasks,
     artifacts,
@@ -655,5 +660,95 @@ describe('recordChanges and undoChange', () => {
     doc.getXmlFragment('content').insert(0, [new Y.XmlElement('paragraph')]);
     const state = Y.encodeStateAsUpdate(doc);
     expect(reverseUpdate(state, state)).toBeUndefined();
+  });
+});
+
+describe('undoing page organisation from a reply', () => {
+  it('puts back the old icon, leaving later choices and no-op calls alone', async () => {
+    const { id } = pages.create(null, 'Book');
+    pages.setIcon(id, '📖');
+    await call('set_page_icon', { id, icon: '📖' });
+    expect(recorded).toEqual([]);
+    await call('set_page_icon', { id, icon: '' });
+    undoLast();
+    expect(pages.list()[0]?.icon).toBe('📖');
+    await call('set_page_icon', { id, icon: '📘' });
+    pages.setIcon(id, '📕');
+    undoLast();
+    expect(pages.list()[0]?.icon).toBe('📕');
+  });
+
+  it('reverses a sibling reorder in the same parent', async () => {
+    const a = pages.create(null, 'Alpha');
+    const b = pages.create(null, 'Beta');
+    await call('move_page', { id: a.id, after_id: b.id });
+    expect(pages.list().map((p) => p.title)).toEqual(['Beta', 'Alpha']);
+    undoLast();
+    expect(pages.list().map((p) => p.title)).toEqual(['Alpha', 'Beta']);
+  });
+
+  it('returns a restored branch to the trash only while its pages are the same', async () => {
+    const root = pages.create(null, 'Book');
+    pages.create(root.id, 'Chapter');
+    pages.delete(root.id);
+    await call('restore_page', { id: root.id });
+    undoLast();
+    expect(pages.trash.list()).toMatchObject([{ id: root.id, subpages: 1 }]);
+    await call('restore_page', { id: root.id });
+    const newPage = pages.create(root.id, 'New');
+    expect(undoLast).toThrow(/subpages have changed/);
+    expect(pages.list()).toContainEqual(newPage);
+  });
+
+  it('takes back the new page and only its untouched template tasks', async () => {
+    await call('create_page', { template: 'bug-report' });
+    expect(recorded).toHaveLength(1);
+    expect(tasks.list()).toHaveLength(2);
+    const kept = tasks.rename(tasks.list()[0]!.id, 'Keep me');
+    undoLast();
+    expect(pages.list()).toEqual([]);
+    expect(tasks.list().map((t) => t.id)).toEqual([kept.id]);
+  });
+
+  it('records only a new daily note and keeps the parent if another note uses it', async () => {
+    const date = '2026-12-09';
+    await call('daily_note', { date });
+    await call('daily_note', { date });
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]?.ref.title).toBe('Wednesday 9 December 2026');
+    const other = pages.create(
+      pages.list().find((p) => !p.parentId)!.id,
+      'Other day',
+    );
+    undoLast();
+    expect(pages.list().map((p) => p.title)).toEqual([
+      'Daily notes',
+      other.title,
+    ]);
+  });
+
+  it('takes back the first note and its otherwise empty parent', async () => {
+    await call('daily_note', {});
+    undoLast();
+    expect(pages.list()).toEqual([]);
+  });
+
+  it('reverses a version restore while keeping subsequent text', async () => {
+    const { id } = pages.create(null, 'Notes');
+    await call('append_to_page', { id, markdown: 'First' });
+    const version = pages.keepVersion(id)!;
+    await call('append_to_page', { id, markdown: 'Second' });
+    await call('restore_page_version', { id, version_id: version.id });
+    expect(pageText(id)).not.toContain('Second');
+    await call('append_to_page', { id, markdown: 'Afterwards' });
+    recorded.pop();
+    undoLast();
+    // Yjs can place the concurrent paragraph on either side of the
+    // replaced range. The original two paragraphs must return in order.
+    const text = pageText(id);
+    expect(text).toContain('<paragraph>Afterwards</paragraph>');
+    expect(text.replace('<paragraph>Afterwards</paragraph>', '')).toBe(
+      '<paragraph>First</paragraph><paragraph>Second</paragraph>',
+    );
   });
 });

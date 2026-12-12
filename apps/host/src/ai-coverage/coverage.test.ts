@@ -9,8 +9,8 @@ import { AI_COVERAGE, coverage } from './coverage.ts';
  * closing a gap raises COVERED and lowers GAPS here; a new gap raises GAPS
  * in the same pull request, which says why and lists it in the depth epic.
  */
-const COVERED = 112;
-const GAPS = 96;
+const COVERED = 120;
+const GAPS = 88;
 
 /**
  * Every MCP tool the host registers, read from its sources: the servers
