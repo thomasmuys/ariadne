@@ -351,13 +351,19 @@ export class SharedFiles {
     { most, what }: { most: number; what: string },
   ): Promise<{ path: string; name: string; bytes: Uint8Array }> {
     const at = await this.#item(projectId, path);
+    if (this.#folders.deletes.hiddenIn(projectId).has(at.path))
+      throw new FolderError(
+        `${basename(at.path)} is being moved to the trash.`,
+      );
     const info = await timed(stat(at.real), at.path);
     if (!info.isFile()) throw new FolderError(`${at.path} is not a file.`);
-    if (info.size > most)
-      throw new FolderError(
-        `${basename(at.path)} is too large: ${what} up to ${sizeLabel(most)} can be read.`,
-      );
+    const tooLarge = new FolderError(
+      `${basename(at.path)} is too large: ${what} up to ${sizeLabel(most)} can be read.`,
+    );
+    if (info.size > most) throw tooLarge;
     const bytes = await timed(readFile(at.real), at.path);
+    // It may have grown between the two looks.
+    if (bytes.length > most) throw tooLarge;
     return { path: at.path, name: basename(at.path), bytes };
   }
 
@@ -397,35 +403,55 @@ export class SharedFiles {
     path: string,
     hash: string,
   ): Promise<void> {
-    let at: Located;
-    try {
-      at = await this.#item(projectId, path);
-    } catch {
-      return; // Gone, or no longer in the shared folder: nothing to take back.
-    }
-    const info = await stat(at.real).catch(() => undefined);
-    if (!info) return;
+    const at = await this.#undoable(projectId, path);
+    if (!at) return;
+    const info = await timed(stat(at.real), at.path);
     // Larger than anything written: changed, without reading it all.
     const written =
       info.isFile() && info.size <= MAX_SHARED_TEXT_CHARS * 4
-        ? await readFile(at.real)
+        ? await timed(readFile(at.real), at.path)
         : undefined;
     if (!written || bytesHash(written) !== hash)
       throw new FolderError(
         `${basename(at.path)} was changed since. Delete it in Shared files instead`,
       );
-    await unlink(at.real);
+    await timed(unlink(at.real), at.path);
     this.#changed(projectId);
+  }
+
+  /**
+   * What an Undo takes back, or undefined when it is gone from a shared
+   * folder that is still there (as good as taken back). Anything else (no
+   * shared folder, a drive that doesn't answer, a file being moved to the
+   * trash) is refused, so the Undo can be tried again.
+   */
+  async #undoable(
+    projectId: string,
+    path: string,
+  ): Promise<Located | undefined> {
+    const root = this.#root(projectId);
+    if (this.#folders.deletes.hiddenIn(projectId).has(path))
+      throw new FolderError(
+        `${basename(path)} is being moved to the trash. Undo that Delete first`,
+      );
+    try {
+      return await this.#item(projectId, path);
+    } catch (error) {
+      if (!isInside(path, root)) throw error;
+      await timed(stat(root), root);
+      const gone = await lstat(path).then(
+        () => false,
+        (missing: unknown) => codeOf(missing) === 'ENOENT',
+      );
+      if (gone) return undefined;
+      throw error;
+    }
   }
 
   /** Takes back a folder `newFolder` made, while nothing was put in it. */
   async removeEmptyFolder(projectId: string, path: string): Promise<void> {
-    let at: Located;
-    try {
-      at = await this.#item(projectId, path);
-    } catch {
-      return; // Gone already.
-    }
+    const at = await this.#undoable(projectId, path);
+    if (!at) return;
     try {
       await rmdir(at.real);
     } catch (error) {

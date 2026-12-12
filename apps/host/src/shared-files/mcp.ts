@@ -12,7 +12,7 @@ import {
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { z } from 'zod';
-import { bytesText } from '../conversations/attachments.ts';
+import { bytesText } from '../files/text.ts';
 import { failure, text } from '../mcp-answer.ts';
 import { findProject, ProjectRef, projectName } from '../mcp-projects.ts';
 import type { SharedFolders } from '../project-context/shared-folder.ts';
@@ -277,7 +277,6 @@ function registerWriteTools(
       description:
         'Rename a file or folder in a project’s shared folder. It stays in its folder; a name that is taken is refused. Rename only when the user asks.',
       inputSchema: { project: ProjectRef, path: InsidePath, name: SharedName },
-      annotations: { idempotentHint: true },
     },
     ({ project: ref, path, name }) =>
       answering(async () => {

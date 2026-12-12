@@ -21,7 +21,7 @@ import { toMarkdown } from '../markdown/write.ts';
 import { PageStore } from '../pages.ts';
 import { ProjectStore } from '../projects.ts';
 import { TaskStore } from '../tasks/store.ts';
-import { FILES_FRESH_MS, ProjectFiles } from './browse.ts';
+import { FILES_FRESH_MS, ProjectFiles, SHARED_FRESH_MS } from './browse.ts';
 
 let database: OpenedDatabase;
 let pages: PageStore;
@@ -252,6 +252,14 @@ describe('a project’s shared folder', () => {
     ]);
     const sharedOnly = await withShared.search(projectId, 'weekly', true);
     expect(sharedOnly.files.map((file) => file.name)).toEqual([
+      'weekly-report.md',
+    ]);
+    // A file just added there is offered within a second, not after 30.
+    write(join(shared, 'weekly-notes.md'));
+    clock += SHARED_FRESH_MS;
+    const added = await withShared.search(projectId, 'weekly', true);
+    expect(added.files.map((file) => file.name).sort()).toEqual([
+      'weekly-notes.md',
       'weekly-report.md',
     ]);
   });

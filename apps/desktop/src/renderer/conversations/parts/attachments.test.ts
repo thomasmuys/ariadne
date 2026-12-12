@@ -348,6 +348,16 @@ describe('attaching to a question', () => {
     expect(chips()).toEqual([
       "Filetool.bintool.bin can't be read. Attach pictures, PDFs or text files.",
     ]);
+    // Picked again, the new try takes the refused chip's place.
+    input.value = '@too';
+    input.setSelectionRange(4, 4);
+    input.dispatchEvent(new Event('input'));
+    await flush();
+    press('ArrowDown');
+    press('Enter');
+    await flush();
+    await flush();
+    expect(chips()).toHaveLength(1);
   });
 
   it('offers no shared files in a chat outside a project', async () => {

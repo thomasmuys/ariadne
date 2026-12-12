@@ -22,6 +22,11 @@ import { filesOf, matchFiles, type FolderFiles } from './search.ts';
 
 /** How long a folder's file list serves searches before it is read again. */
 export const FILES_FRESH_MS = 30_000;
+/**
+ * How long the shared folder's files are kept for `@` in chats, which
+ * should offer a file the moment it is added there.
+ */
+export const SHARED_FRESH_MS = 1_000;
 
 export interface ProjectFilesOptions {
   projects: Pick<ProjectStore, 'get' | 'list'>;
@@ -163,7 +168,11 @@ export class ProjectFiles {
       folders.map(async ({ path }) => {
         try {
           const { realFolder } = await locateInside(path, [path]);
-          const { files, cut } = await this.#filesIn(realFolder, path);
+          const { files, cut } = await this.#filesIn(
+            realFolder,
+            path,
+            sharedOnly ? SHARED_FRESH_MS : FILES_FRESH_MS,
+          );
           return { folder: path, files, cut };
         } catch {
           // A folder that is gone or hangs leaves the others searchable.
@@ -200,17 +209,17 @@ export class ProjectFiles {
   }
 
   /**
-   * A linked folder's files, read again once they are `FILES_FRESH_MS` old
-   * or its rules changed.
+   * A linked folder's files, read again once they are `freshMs` old or its
+   * rules changed.
    */
-  #filesIn(realFolder: string, folder: string): Promise<FolderFiles> {
+  #filesIn(
+    realFolder: string,
+    folder: string,
+    freshMs = FILES_FRESH_MS,
+  ): Promise<FolderFiles> {
     const rules = this.#rulesOf(folder);
     const kept = this.#files.get(realFolder);
-    if (
-      kept &&
-      this.#now() - kept.at < FILES_FRESH_MS &&
-      sameRules(kept.rules, rules)
-    )
+    if (kept && this.#now() - kept.at < freshMs && sameRules(kept.rules, rules))
       return kept.files;
     const files = filesOf(realFolder, rules);
     this.#files.set(realFolder, { at: this.#now(), rules, files });

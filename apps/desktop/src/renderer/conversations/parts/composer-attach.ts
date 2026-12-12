@@ -57,11 +57,11 @@ export function createComposerAttach({
     input,
     projectId,
     pick: (hit) => {
-      const project = projectId();
       if (hit.kind !== 'shared') attachments.addItem(hit);
-      else if (project !== undefined)
+      // From the project it was found in, even if the chat moved since.
+      else
         attachments.addFiles([
-          { projectId: project, path: hit.id, name: hit.name },
+          { projectId: hit.projectId, path: hit.id, name: hit.name },
         ]);
     },
   });

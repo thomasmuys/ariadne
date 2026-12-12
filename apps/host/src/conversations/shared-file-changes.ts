@@ -47,15 +47,15 @@ const fileRef = (path: string): ConversationRef => ({
   title: basename(path),
 });
 
+/** A tool answer that carries the change it made. */
+const AnswerMeta = z.object({
+  _meta: z.object({ [SHARED_CHANGE]: SharedChange }),
+});
+
 /** The change a shared file tool's answer says it made. */
 function changeOf(answer: unknown): SharedChange | undefined {
-  if (typeof answer !== 'object' || answer === null) return undefined;
-  const meta = (answer as { _meta?: unknown })._meta;
-  if (typeof meta !== 'object' || meta === null) return undefined;
-  const found = SharedChange.safeParse(
-    (meta as Record<string, unknown>)[SHARED_CHANGE],
-  );
-  return found.success ? found.data : undefined;
+  const found = AnswerMeta.safeParse(answer);
+  return found.success ? found.data._meta[SHARED_CHANGE] : undefined;
 }
 
 /** A shared file change as the chat records it, with what takes it back. */

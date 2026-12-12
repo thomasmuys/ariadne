@@ -20,6 +20,8 @@ export type MentionHit =
       /** Its place in the shared folder, such as `reports/summary.md`. */
       title: string;
       name: string;
+      /** The project it was found in. */
+      projectId: string;
     };
 
 /** Most hits of each kind the menu lists. */
@@ -80,6 +82,7 @@ async function sharedFiles(
     id: file.path,
     title: file.within,
     name: file.name,
+    projectId,
   }));
 }
 

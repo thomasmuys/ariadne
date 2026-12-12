@@ -14,7 +14,7 @@ import { PageStore } from '../pages.ts';
 import { TaskStore } from '../tasks/store.ts';
 import { attach } from './attachments.ts';
 import { Conversations, type ConversationChange } from './conversations.ts';
-import { testPdf } from './pdf-text/test-pdf.ts';
+import { testPdf } from '../files/pdf-text/test-pdf.ts';
 
 const ID = '7f0c4a52-3b1e-4a8e-9d55-2f3c9a1b6e01';
 const OTHER = '1b2c3d4e-5f60-4718-9a2b-3c4d5e6f7a8b';

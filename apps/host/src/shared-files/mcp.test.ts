@@ -239,6 +239,28 @@ describe('shared file tools', () => {
     );
   });
 
+  it('keeps an add undoable while the shared folder or the file is out of reach', async () => {
+    await call('add_shared_file', {
+      project: 'Game',
+      name: 'notes.md',
+      text: 'draft',
+    });
+    const path = join(root, 'notes.md');
+    // A Delete waiting for its Undo hides the file: the chat's Undo waits.
+    const token = await feature.agentTools.sharedFiles.files.delete(game, [
+      path,
+    ]);
+    await expect(undoLast()).rejects.toThrow('is being moved to the trash');
+    feature.agentTools.sharedFiles.files.undoDelete(token);
+    // Sharing stopped: refused, so the row can be tried again later.
+    await folders.set(game, null);
+    await expect(undoLast()).rejects.toThrow('no shared folder yet');
+    expect(existsSync(path)).toBe(true);
+    await folders.set(game, root);
+    await undoLast();
+    expect(existsSync(path)).toBe(false);
+  });
+
   it('makes a folder and writes into it; undo removes the folder only while empty', async () => {
     const made = await call('new_shared_folder', {
       project: 'Game',

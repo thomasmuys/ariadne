@@ -1,5 +1,5 @@
 import { MAX_UPLOAD_BYTES, type RpcMethodName } from '@ariadne/contracts';
-import { attachedFileTypeOf } from '../conversations/attachments.ts';
+import { attachedFileTypeOf } from '../files/text.ts';
 import type { FileStore } from '../files/store.ts';
 import type { Connection, HostContext, HostFeature } from '../host-feature.ts';
 import type { SharedFileTools } from './mcp.ts';
