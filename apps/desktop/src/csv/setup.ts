@@ -25,7 +25,7 @@ export function handleCsv(windows: AppWindows): void {
     if (canceled || !path) return undefined;
     return readCsv(path, {
       size: async (file) => (await stat(file)).size,
-      read: (file) => readFile(file, 'utf8'),
+      read: (file) => readFile(file),
     });
   });
   windows.handle(SAVE_CSV_CHANNEL, async (event, raw) => {

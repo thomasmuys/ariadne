@@ -4,6 +4,7 @@ import { iconButton } from '../../icons.ts';
 import { createMenuButton, type MenuChoice } from '../../menu-button.ts';
 import type { Shell } from '../../shell.ts';
 import { exportCsv } from '../csv/export-csv.ts';
+import { openMade } from '../open-made.ts';
 import type { DatabaseTable } from '../table/database-table.ts';
 
 /*
@@ -54,23 +55,13 @@ async function copyAndOpen(
     id: database.id,
     withRows,
   });
-  await shell.refresh();
-  shell.showPages(copy.id);
-  await shell.openPage(copy.id);
-  shell.showNotice(
+  await openMade(
+    shell,
+    copy,
     withRows
       ? `Copied “${title}” with its rows.`
       : `Copied “${title}” without its rows.`,
-    {
-      label: 'Undo',
-      name: `Undo copying ${title}`,
-      run: () =>
-        shell.run(
-          shell.api
-            .call('pages.delete', { id: copy.id })
-            .then(() => shell.refresh()),
-        ),
-    },
+    `Undo copying ${title}`,
   );
 }
 

@@ -49,6 +49,7 @@ export class CsvImportDialog {
   #columns = el('div', { className: 'csv-import-columns', role: 'list' });
   #problem = el('p', { className: 'csv-import-problem', role: 'alert' });
   #import = button('Import', () => this.#submit(), { className: 'primary' });
+  #cancel = button('Cancel', () => this.close());
   #pickers: Picker[] = [];
   #run: ((choice: CsvChoice) => Promise<void>) | undefined;
   #opener: HTMLElement | null = null;
@@ -72,12 +73,7 @@ export class CsvImportDialog {
       this.#summary,
       this.#columns,
       this.#problem,
-      el(
-        'div',
-        { className: 'dialog-actions' },
-        button('Cancel', () => this.close()),
-        this.#import,
-      ),
+      el('div', { className: 'dialog-actions' }, this.#cancel, this.#import),
     );
     this.element.firstElementChild?.classList.add('csv-import-dialog');
     this.element.addEventListener('click', (event) => {
@@ -155,7 +151,7 @@ export class CsvImportDialog {
 
   /** Shows the import under way: Import says so and can't be pressed. */
   #busy(busy: boolean): void {
-    this.#import.disabled = busy;
+    this.#import.disabled = this.#cancel.disabled = busy;
     this.#import.textContent = busy ? 'Importing…' : 'Import';
     this.element.setAttribute('aria-busy', String(busy));
   }
@@ -165,9 +161,12 @@ export class CsvImportDialog {
     return !this.element.hidden;
   }
 
-  /** Closes the dialog, focus back where it was; a running import goes on. */
+  /**
+   * Closes the dialog, focus back where it was. Not while an import runs:
+   * it would open the new database under whatever the user went on to.
+   */
   close(): void {
-    if (this.element.hidden) return;
+    if (this.element.hidden || this.#import.disabled) return;
     this.#hide();
     this.#opener?.focus();
   }

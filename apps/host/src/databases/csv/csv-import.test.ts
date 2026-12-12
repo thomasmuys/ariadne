@@ -82,6 +82,8 @@ const import_ = (
 describe('guessing a column’s type', () => {
   it('reads numbers, ticks, dates, links, mail and options', () => {
     expect(guessType(['1', '2.5', '-3', ''])).toBe('number');
+    // Codes keep their leading zeros as text.
+    expect(guessType(['01234', '2000'])).toBe('text');
     expect(guessType(['yes', 'no', '', 'x'])).toBe('checkbox');
     expect(guessType(['2026-12-31', '2026-12-31 14:30'])).toBe('date');
     expect(guessType(['https://a.example', 'http://b.example'])).toBe('url');
@@ -168,6 +170,38 @@ describe('importing a CSV', () => {
     // Dates and words in number columns: 4 + 4.
     expect(made.emptied).toBe(8);
     expect(rows[0]?.values[properties[0]!.id]).toBe('412');
+  });
+
+  it('keeps decimals as written and long text as far as a property holds', () => {
+    const made = import_(
+      toCsv([
+        ['Item', 'Weight', 'Notes'],
+        ['Salt', '0.125', 'x'.repeat(3000)],
+        ['Flour', '1.234', 'short'],
+      ]),
+    );
+    const { properties, rows } = databases.table(made.database.id);
+    expect(made.emptied).toBe(0);
+    expect(rows.map((r) => r.values[properties[0]!.id])).toEqual([
+      0.125, 1.234,
+    ]);
+    expect(rows[0]?.values[properties[1]!.id]).toHaveLength(2000);
+    const out = databases.exportCsv({ databaseId: made.database.id }).text;
+    expect(out).toContain('Salt,0.125,');
+    expect(out).toContain('Flour,1.234,short');
+  });
+
+  it('refuses an empty file, and a database as the parent', () => {
+    expect(() => databases.previewCsv('\r\n\r\n')).toThrow(
+      'This file is empty.',
+    );
+    const books = import_(BOOKS).database.id;
+    expect(() =>
+      databases.importCsv(
+        { text: BOOKS, title: 'Inside', parentId: books, projectId: null },
+        undefined,
+      ),
+    ).toThrow('A CSV file becomes a database of its own');
   });
 
   it('refuses types that don’t match the columns, and adds nothing', () => {

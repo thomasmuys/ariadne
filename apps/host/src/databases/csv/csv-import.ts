@@ -1,5 +1,4 @@
 import {
-  MAX_CSV_ROWS,
   MAX_PROPERTY_CHOICES,
   type CsvColumn,
   type CsvImported,
@@ -64,9 +63,16 @@ function columnsOf(table: CsvTable): CsvColumn[] {
   });
 }
 
+/** CSV `text` read; refused when it holds nothing. */
+function tableOf(text: string): CsvTable {
+  const table = parseCsv(text);
+  if (table.header.length === 0) throw new PageError('This file is empty.');
+  return table;
+}
+
 /** What CSV `text` holds, before the import. */
 export function previewCsv(text: string): CsvPreview {
-  const table = parseCsv(text);
+  const table = tableOf(text);
   return {
     columns: columnsOf(table),
     rows: table.rows.length,
@@ -100,7 +106,7 @@ function rowsOf(
   types: readonly (CsvType | null)[],
 ): { rows: NewRow[]; emptied: number } {
   let emptied = 0;
-  const rows = table.rows.slice(0, MAX_CSV_ROWS).map((cells) => {
+  const rows = table.rows.map((cells) => {
     const values: Record<string, InputValue> = {};
     types.forEach((type, at) => {
       const cell = cells[at + 1] ?? '';
@@ -164,7 +170,12 @@ export function importCsv(
   },
   origin: unknown,
 ): CsvImported {
-  const table = parseCsv(input.text);
+  if (input.parentId !== null && pages.databases.is(input.parentId)) {
+    throw new PageError(
+      'A CSV file becomes a database of its own: put it in a page that is not a database.',
+    );
+  }
+  const table = tableOf(input.text);
   const columns = columnsOf(table);
   const types = propertyTypes(columns, input.types);
   const { rows, emptied: unfit } = rowsOf(table, columns, types);

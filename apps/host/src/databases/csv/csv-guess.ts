@@ -1,5 +1,6 @@
 import {
   MAX_PROPERTY_CHOICES,
+  MAX_PROPERTY_TEXT,
   type CsvType,
   type Property,
 } from '@ariadne/contracts';
@@ -17,6 +18,15 @@ const MAX_GUESSED_CHOICES = Math.min(MAX_PROPERTY_CHOICES, 20);
 
 /** Longest option name a select keeps (as the app's option names). */
 const MAX_CHOICE_NAME = 40;
+
+/** A number as a program writes it: digits, a point, an exponent. */
+const PLAIN_NUMBER = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i;
+
+/** Digits after a leading zero: a code (01234), not a number. */
+const LEADING_ZERO = /^[-+]?0\d/;
+
+/** An option's name as a property keeps it: at most its longest. */
+const choiceName = (name: string) => name.slice(0, MAX_CHOICE_NAME).trimEnd();
 
 /** A web address as written: a scheme or www, then no spaces. */
 const LINK = /^(?:https?:\/\/|www\.)\S+$/i;
@@ -45,18 +55,19 @@ export function cellInput(type: CsvType, cell: string): InputValue | undefined {
   const words = cell.trim();
   if (words === '') return null;
   if (type === 'checkbox') return tickFrom(words);
-  if (type === 'select') {
-    return words.length <= MAX_CHOICE_NAME ? words : undefined;
-  }
-  if (type === 'multiSelect') {
-    const names = namesIn(words);
-    return names.every((name) => name.length <= MAX_CHOICE_NAME)
-      ? names
-      : undefined;
-  }
+  if (type === 'select') return choiceName(words);
+  if (type === 'multiSelect') return [...namesIn(words).map(choiceName)];
+  // A plain number as written: 1.234 is one point two three four, not
+  // the 1234 a European grouping would read.
+  if (type === 'number' && PLAIN_NUMBER.test(words)) return Number(words);
+  // Long text is kept as far as a property holds it.
+  const kept =
+    type === 'number' || type === 'date'
+      ? words
+      : words.slice(0, MAX_PROPERTY_TEXT);
   try {
-    inputValue(stub(type), words);
-    return words;
+    inputValue(stub(type), kept);
+    return kept;
   } catch {
     // Not a value of this type: the cell is left empty.
     return undefined;
@@ -82,7 +93,12 @@ function repeats(cells: readonly string[], split: boolean): boolean {
 export function guessType(column: readonly string[]): CsvType {
   const cells = column.filter((cell) => cell.trim() !== '');
   if (cells.length === 0) return 'text';
-  if (fitsAll('number', cells)) return 'number';
+  if (
+    !cells.some((cell) => LEADING_ZERO.test(cell.trim())) &&
+    fitsAll('number', cells)
+  ) {
+    return 'number';
+  }
   if (fitsAll('checkbox', cells)) return 'checkbox';
   for (const type of ['date', 'email'] as const) {
     if (fitsAll(type, cells)) return type;

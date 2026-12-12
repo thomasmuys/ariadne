@@ -25,6 +25,13 @@ describe('reading CSV', () => {
     expect(parseCsv('"a;b",c\n1,2').header).toEqual(['a;b', 'c']);
   });
 
+  it('reads a quote inside a field as a character', () => {
+    expect(parseCsv('a,b\nTV,27" screen\nDesk,oak\n').rows).toEqual([
+      ['TV', '27" screen'],
+      ['Desk', 'oak'],
+    ]);
+  });
+
   it('keeps empty fields, and ends an unclosed quote at the end', () => {
     expect(parseCsv('a,b,c\n,,\n"open').rows).toEqual([['', '', ''], ['open']]);
     expect(parseCsv('')).toEqual({ header: [], rows: [], leftOut: 0 });
@@ -58,8 +65,17 @@ describe('writing CSV', () => {
   });
 
   it('keeps a spreadsheet from running a formula, and reads it back', () => {
-    const csv = toCsv([['a'], ['=HYPERLINK("x")'], ['-5'], ['@me']]);
-    expect(csv).toBe('a\r\n"\'=HYPERLINK(""x"")"\r\n-5\r\n\'@me\r\n');
-    expect(parseCsv(csv).rows).toEqual([['=HYPERLINK("x")'], ['-5'], ['@me']]);
+    const rows = [
+      ['=HYPERLINK("x")'],
+      ['-5'],
+      ['@me'],
+      ["'=kept"],
+      ["'quoted"],
+    ];
+    const csv = toCsv([['a'], ...rows]);
+    expect(csv).toBe(
+      'a\r\n"\'=HYPERLINK(""x"")"\r\n-5\r\n\'@me\r\n\'\'=kept\r\n\'quoted\r\n',
+    );
+    expect(parseCsv(csv).rows).toEqual(rows);
   });
 });

@@ -56,9 +56,12 @@ export function parseCsv(text: string): CsvTable {
   let quoted = false;
   /** Whether the line has anything: a quote or a character. */
   let started = false;
+  /** Whether the field has begun: a quote or a character. */
+  let fieldStarted = false;
   const endField = () => {
     if (line.length < MAX_COLUMNS) line.push(unguarded(field));
     field = '';
+    fieldStarted = false;
   };
   const endLine = () => {
     if (started || line.length > 0) {
@@ -82,8 +85,10 @@ export function parseCsv(text: string): CsvTable {
       } else quoted = false;
       continue;
     }
-    if (char === '"') {
-      quoted = started = true;
+    // A quote opens a quoted field only at its start; inside one (27"
+    // screen) it is just a character.
+    if (char === '"' && field === '' && !fieldStarted) {
+      quoted = started = fieldStarted = true;
     } else if (char === delimiter) {
       started = true;
       endField();
@@ -91,7 +96,7 @@ export function parseCsv(text: string): CsvTable {
       if (char === '\r' && body[i + 1] === '\n') i++;
       endLine();
     } else {
-      started = true;
+      started = fieldStarted = true;
       add(char);
     }
   }
@@ -108,19 +113,23 @@ const isNumber = (text: string) =>
 
 /**
  * `text` safe to open in a spreadsheet: one that would start a formula
- * gets a ' before it (numbers such as -5 stay as they are).
+ * gets a ' before it (numbers such as -5 stay as they are), and so does
+ * one that already starts with ' and a formula character, so `unguarded`
+ * gives it back whole.
  */
 function guarded(text: string): string {
-  return FORMULA_START.has(text[0] ?? '') && !isNumber(text)
+  const formula = FORMULA_START.has(text[0] ?? '') && !isNumber(text);
+  return formula || (text.startsWith("'") && FORMULA_START.has(text[1] ?? ''))
     ? `'${text}`
     : text;
 }
 
 /** `guarded` taken back, so an export imports as it was. */
 function unguarded(text: string): string {
-  return text.startsWith("'") && FORMULA_START.has(text[1] ?? '')
-    ? text.slice(1)
-    : text;
+  const guard =
+    FORMULA_START.has(text[1] ?? '') ||
+    (text[1] === "'" && FORMULA_START.has(text[2] ?? ''));
+  return text.startsWith("'") && guard ? text.slice(1) : text;
 }
 
 /** One field, quoted when it must be. */

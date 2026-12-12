@@ -77,6 +77,11 @@ describe('the Import CSV dialog', () => {
     expect(t.importButton().disabled).toBe(true);
     t.importButton().click();
     expect(t.asked).toHaveLength(1);
+    // Escape waits for the import, which opens the new database.
+    t.find('#csv-name').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    expect(t.dialog.showing).toBe(true);
 
     t.answer().resolve();
     await t.settle();

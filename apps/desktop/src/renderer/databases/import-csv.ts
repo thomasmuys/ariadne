@@ -1,5 +1,6 @@
 import type { Shell } from '../shell.ts';
 import { CsvImportDialog } from './csv/import-dialog.ts';
+import { openMade } from './open-made.ts';
 
 /*
  * Import CSV (#914): pick a file, choose its columns' types in the dialog,
@@ -35,28 +36,18 @@ export async function importCsv(shell: Shell): Promise<void> {
       projectId: shell.selectedProject ?? null,
       types,
     });
-    const { database } = made;
-    await shell.refresh();
-    shell.showPages(database.id);
-    await shell.openPage(database.id);
     const emptied =
       made.emptied > 0
         ? made.emptied === 1
           ? ' 1 value didn’t fit its column’s type and was left empty.'
           : ` ${made.emptied.toLocaleString('en-US')} values didn’t fit their column’s type and were left empty.`
         : '';
-    shell.showNotice(
-      `Imported “${database.title}” with ${made.rows.toLocaleString('en-US')} ${made.rows === 1 ? 'row' : 'rows'}.${emptied}`,
-      {
-        label: 'Undo',
-        name: `Undo importing ${database.title}`,
-        run: () =>
-          shell.run(
-            shell.api
-              .call('pages.delete', { id: database.id })
-              .then(() => shell.refresh()),
-          ),
-      },
+    const { database, rows } = made;
+    await openMade(
+      shell,
+      database,
+      `Imported “${database.title}” with ${rows.toLocaleString('en-US')} ${rows === 1 ? 'row' : 'rows'}.${emptied}`,
+      `Undo importing ${database.title}`,
     );
   });
 }

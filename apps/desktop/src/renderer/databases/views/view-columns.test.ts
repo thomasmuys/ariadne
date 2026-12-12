@@ -13,7 +13,7 @@ import {
 } from './filter-words.ts';
 import { movedSort, sortText } from './sorts.ts';
 import { shownRows } from './shown-rows.ts';
-import { orderedProperties, shownProperties } from '@ariadne/database';
+import { shownProperties } from '@ariadne/database';
 import { withColumnAt, withHidden, withWidth } from './view-columns.ts';
 
 const property = (
@@ -52,18 +52,6 @@ const row = (
 });
 
 describe('a view’s columns', () => {
-  it('follows the view’s order, then properties added since', () => {
-    expect(ids(orderedProperties(ALL, { order: ['c', 'gone', 'a'] }))).toEqual([
-      'c',
-      'a',
-      'b',
-      'd',
-    ]);
-    expect(
-      ids(shownProperties(ALL, { order: ['c', 'a'], hidden: ['a', 'd'] })),
-    ).toEqual(['c', 'b']);
-  });
-
   it('moves a column among those shown, hidden ones keeping their places', () => {
     const start = settings({ order: ['a', 'b', 'c', 'd'], hidden: ['b'] });
     // Shown: a, c, d. Move d to the front.

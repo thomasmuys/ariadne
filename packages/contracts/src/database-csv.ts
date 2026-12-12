@@ -11,10 +11,19 @@ import { ProjectId } from './projects.ts';
  * shows them: the title, then its shown columns in its order.
  */
 
-/** Most characters of CSV text read at once: well under a message's size. */
-export const MAX_CSV_CHARS = 5_000_000;
-/** Most rows one import adds; the rest are left out and said so. */
-export const MAX_CSV_ROWS = 5_000;
+/**
+ * Most bytes of CSV text, as UTF-8, an import reads: half a message to the
+ * host (8 MiB), leaving room for JSON's escapes.
+ */
+export const MAX_CSV_BYTES = 4 * 1024 * 1024;
+/** Most characters of CSV text: never more than its bytes. */
+export const MAX_CSV_CHARS = 4 * 1024 * 1024;
+/**
+ * Most rows one import adds; the rest are left out and said so. Making a
+ * row takes the host about a millisecond, all in one step that holds every
+ * window, so this keeps an import to about two seconds.
+ */
+export const MAX_CSV_ROWS = 2_000;
 /** Most characters one cell keeps. */
 export const MAX_CSV_CELL = 10_000;
 

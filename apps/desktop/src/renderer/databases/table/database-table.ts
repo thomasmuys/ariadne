@@ -10,9 +10,9 @@ import {
   type Property,
   type PropertyValue,
 } from '@ariadne/contracts';
+import { shownProperties } from '@ariadne/database';
 import { el } from '../../dom.ts';
 import type { Shell } from '../../shell.ts';
-import { shownProperties } from '@ariadne/database';
 import type { ShownRows } from '../cards/layout.ts';
 import { clearWithUndo } from '../property-block.ts';
 import type { Editors } from '../property-editors.ts';
