@@ -7,7 +7,7 @@ import {
   PAGE_CONTENT_FIELD,
   RUN_LINK_NODE,
 } from '@ariadne/contracts';
-import { asc, count, eq } from 'drizzle-orm';
+import { and, asc, count, eq, gte, isNull } from 'drizzle-orm';
 import * as Y from 'yjs';
 import type { WorkspaceDb } from '../db/index.ts';
 import { agentNotes } from '../db/project-context-schema.ts';
@@ -35,9 +35,12 @@ export interface NoteRun {
 
 /** A note as `remember` gets it: one line of plain text. */
 function oneLine(text: string): string {
-  return [...text.replace(/\s+/g, ' ').trim()]
-    .slice(0, MAX_NOTE_CHARS)
-    .join('');
+  // Model text: no control or direction-changing characters on the page.
+  const plain = text
+    .replace(/\s+/g, ' ')
+    .replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, '')
+    .trim();
+  return [...plain].slice(0, MAX_NOTE_CHARS).join('');
 }
 
 /** The note's day, as its line shows it after the text. */
@@ -97,10 +100,7 @@ export class AgentNotes {
       throw new NoteError('This project is archived: restore it first.');
     const line = oneLine(text);
     if (!line) throw new NoteError('There is nothing to remember.');
-    if (run && this.#countOf(run.id) >= MAX_NOTES_PER_RUN)
-      throw new NoteError(
-        `This run already saved ${MAX_NOTES_PER_RUN} notes, the most one run may save. Put what matters most in one note, or ask the user.`,
-      );
+    this.#checkRoom(projectId, line, run);
     const row: NoteRow = {
       id: crypto.randomUUID(),
       projectId,
@@ -124,13 +124,39 @@ export class AgentNotes {
     );
   }
 
-  #countOf(runId: string): number {
-    return (
-      this.#db
-        .select({ n: count() })
-        .from(agentNotes)
-        .where(eq(agentNotes.runId, runId))
-        .get()?.n ?? 0
+  /**
+   * Refuses a note already kept in the project, and more than
+   * `MAX_NOTES_PER_RUN` from one run, or a day's worth from agents outside
+   * a run, so a looping agent can't fill the page.
+   */
+  #checkRoom(projectId: string, line: string, run: NoteRun | undefined): void {
+    const kept = and(
+      eq(agentNotes.projectId, projectId),
+      eq(agentNotes.text, line),
+      isNull(agentNotes.removedAt),
+    );
+    if (
+      this.#db.select({ id: agentNotes.id }).from(agentNotes).where(kept).get()
+    )
+      throw new NoteError(
+        "This is already on the project's Memory page, under From agents.",
+      );
+    const dayAgo = new Date(this.#now().getTime() - 86_400_000).toISOString();
+    const mine = run
+      ? eq(agentNotes.runId, run.id)
+      : and(
+          eq(agentNotes.projectId, projectId),
+          isNull(agentNotes.runId),
+          gte(agentNotes.createdAt, dayAgo),
+        );
+    const saved =
+      this.#db.select({ n: count() }).from(agentNotes).where(mine).get()?.n ??
+      0;
+    if (saved < MAX_NOTES_PER_RUN) return;
+    throw new NoteError(
+      run
+        ? `This run already saved ${MAX_NOTES_PER_RUN} notes, the most one run may save. Put what matters most in one note, or ask the user.`
+        : `Agents outside a run saved ${MAX_NOTES_PER_RUN} notes to this project today, the most for a day. Ask the user to add more.`,
     );
   }
 
@@ -144,23 +170,27 @@ export class AgentNotes {
     return row;
   }
 
-  /** The note's line on its project's Memory page, changed by `change`. */
-  #onPage(row: NoteRow, change: (item: Y.XmlElement) => void): void {
+  /**
+   * The note's line on its project's Memory page, changed by `change`;
+   * false when the user changed or deleted the line, which is left alone.
+   */
+  #onPage(row: NoteRow, change: (item: Y.XmlElement) => void): boolean {
     const page = this.#memory.page(row.projectId);
-    const changed =
+    return (
       page !== undefined &&
       editPage(this.#pages, page.id, (doc) => {
         const item = findNote(doc, row);
         if (item) change(item);
         return item !== undefined;
-      });
-    if (!changed)
-      throw new NoteError(
-        'This note was changed or deleted on the Memory page. Open the page to change it there.',
-      );
+      })
+    );
   }
 
-  /** Undo: takes the note's line off the page. */
+  /**
+   * Undo: takes the note's line off the page. A line the user changed or
+   * deleted there is theirs now and stays as it is; either way the note no
+   * longer counts as the agent's.
+   */
   remove(id: string): AgentNote {
     const row = this.#row(id);
     if (row.removedAt !== null) return toNote(row);
@@ -188,7 +218,10 @@ export class AgentNotes {
     if (line === row.text) return toNote(row);
     return this.#pages.hold(() =>
       this.#db.transaction(() => {
-        this.#onPage(row, (item) => setNoteText(item, row.text, line));
+        if (!this.#onPage(row, (item) => setNoteText(item, row.text, line)))
+          throw new NoteError(
+            'This note was changed or deleted on the Memory page. Open the page to change it there.',
+          );
         this.#db
           .update(agentNotes)
           .set({ text: line })

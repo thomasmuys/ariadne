@@ -1,4 +1,4 @@
-import type { RewriteAsk } from '@ariadne/contracts';
+import { MAX_REWRITE_CHARS, type RewriteAsk } from '@ariadne/contracts';
 import type { Editor } from '@ariadne/editor';
 import { el } from '../dom.ts';
 import { currentView } from '../current-view.ts';
@@ -102,9 +102,7 @@ export function createMemoryUi(
     await openPage(page.id);
     const session = shell.current;
     if (session?.id !== page.id) return;
-    // The whole page, as the suggestion replaces it.
-    session.editor.commands.selectAll();
-    rewrite(session.editor, { action: 'tidyMemory' });
+    tidyPage(session.editor, rewrite, shell.showError);
   }
 
   async function remember({ projectId, text }: Rememberable): Promise<void> {
@@ -181,4 +179,24 @@ function onViewChange(listener: () => void): void {
     new MutationObserver(listener).observe(main, {
       attributeFilter: ['data-view'],
     });
+}
+
+/** Asks AI to tidy the whole page, unless it is too long for one ask. */
+function tidyPage(
+  editor: Editor,
+  rewrite: MemoryUiOptions['rewrite'],
+  showError: (error: unknown) => void,
+): void {
+  const { doc } = editor.state;
+  if (doc.textBetween(0, doc.content.size, '\n').length > MAX_REWRITE_CHARS) {
+    showError(
+      new Error(
+        `This Memory page is too long to tidy at once (over ${MAX_REWRITE_CHARS.toLocaleString('en')} characters). Select a part of it and use Ask AI, or move older notes to a page of their own.`,
+      ),
+    );
+    return;
+  }
+  // The whole page, as the suggestion replaces it.
+  editor.commands.selectAll();
+  rewrite(editor, { action: 'tidyMemory' });
 }

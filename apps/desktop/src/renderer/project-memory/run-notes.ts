@@ -95,8 +95,8 @@ export function createRunNotes({ api, onError }: RunNotesOptions): RunNotes {
       editing.set(event.noteId, { draft: stateOf(event).text, saving: false });
       fill(event.noteId);
     },
-    undo: () => void remove(event.noteId),
-    save: () => void save(event),
+    undo: () => void writing(() => remove(event.noteId)),
+    save: () => void writing(() => save(event)),
     cancel() {
       editing.delete(event.noteId);
       fill(event.noteId);
@@ -138,6 +138,30 @@ export function createRunNotes({ api, onError }: RunNotesOptions): RunNotes {
     focusIn(drawn.get(id)?.row, 'Undo');
   }
 
+  /** Loads the run's notes; an answer older than a write is dropped. */
+  function load(): void {
+    if (runId === undefined) return;
+    const mine = loads.ask();
+    api
+      .call('projects.runNotes', { runId })
+      .then((notes) => {
+        if (!mine.stale()) for (const note of notes) heard(note);
+      })
+      .catch((error: unknown) => {
+        if (!mine.stale()) onError(error);
+      });
+  }
+
+  /**
+   * A write is on its way: a load asked before it would undo it on screen,
+   * so it is dropped and asked again once the write is done.
+   */
+  async function writing(write: () => Promise<void>): Promise<void> {
+    loads.drop();
+    await write();
+    load();
+  }
+
   api.onHostEvent((event) => {
     if (event.event === 'projects.note') heard(event.data);
   });
@@ -161,15 +185,7 @@ export function createRunNotes({ api, onError }: RunNotesOptions): RunNotes {
     open(id) {
       if (runId !== id) forget();
       runId = id;
-      const mine = loads.ask();
-      api
-        .call('projects.runNotes', { runId: id })
-        .then((notes) => {
-          if (!mine.stale()) for (const note of notes) heard(note);
-        })
-        .catch((error: unknown) => {
-          if (!mine.stale()) onError(error);
-        });
+      load();
     },
     close() {
       loads.drop();

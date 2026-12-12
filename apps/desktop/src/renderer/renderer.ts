@@ -136,7 +136,6 @@ function showHostState(state: HostConnectionState): void {
   sidebar.setConnected(connected);
   for (const row of ['search', 'tasks', 'today', 'history', 'comments'])
     $<HTMLButtonElement>(`#open-${row}`).disabled = !connected;
-  commentsButton.disabled = !connected;
   for (const part of [views, chat, mail, projects, tasksView])
     part.setConnected(connected);
   if (!connected) connectLoads.disconnected();

@@ -35,10 +35,13 @@ function setup(stored: AgentNote[] = [note()]) {
       switch (method) {
         case 'projects.runNotes':
           return Promise.resolve(stored);
+        // Like the host, later loads answer with the change.
         case 'projects.removeNote':
-          return Promise.resolve(note({ state: 'removed' }));
+          stored = [note({ state: 'removed' })];
+          return Promise.resolve(stored[0]!);
         case 'projects.editNote':
-          return Promise.resolve(note({ text: String(params['text']) }));
+          stored = [note({ text: String(params['text']) })];
+          return Promise.resolve(stored[0]!);
         default:
           return Promise.reject(new Error(`unexpected ${method}`));
       }
@@ -86,6 +89,27 @@ describe('notes a run saved, in its timeline', () => {
     expect(row.classList.contains('run-remembered-removed')).toBe(true);
     // The button went: the row keeps the keyboard.
     expect(document.activeElement).toBe(row);
+  });
+
+  it('keeps an Undo made while the run’s notes still load', async () => {
+    let answer: (notes: AgentNote[]) => void = () => {};
+    const { notes, row, call, named } = setup();
+    call.mockImplementation((method: string) =>
+      method === 'projects.runNotes'
+        ? new Promise<AgentNote[]>((resolve) => {
+            answer = resolve;
+          })
+        : Promise.resolve(note({ state: 'removed' })),
+    );
+    notes.open(RUN);
+    const late = answer;
+    named('Undo')!.click();
+    await settle();
+    late([note()]);
+    await settle();
+    expect(row.querySelector('.run-who')?.textContent).toBe(
+      'Removed from memory',
+    );
   });
 
   it('shows a note already undone as removed after a relaunch', async () => {

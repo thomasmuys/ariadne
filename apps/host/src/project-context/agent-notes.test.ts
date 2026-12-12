@@ -212,9 +212,14 @@ describe('agents remember what they learn', () => {
       replaceText(doc, 'Tests need', 'Our tests need'),
     );
     expect(() =>
-      handlers()['projects.removeNote']({ id: note!.id }, never),
+      handlers()['projects.editNote']({ id: note!.id, text: 'New' }, never),
     ).toThrow('changed or deleted on the Memory page');
+    // Undo leaves the user's line as it is, and stops counting the note.
+    expect(
+      (await handlers()['projects.removeNote']({ id: note!.id }, never)).state,
+    ).toBe('removed');
     expect(markdown()).toContain('Our tests need xvfb-run.');
+    expect(newNotes()).toBe(0);
     await run.close();
   });
 
@@ -228,7 +233,6 @@ describe('agents remember what they learn', () => {
     expect((await mine.call({ fact: 'x', project: 'Nowhere' })).isError).toBe(
       true,
     );
-    await mine.close();
 
     const loose = await agent(LOOSE_RUN);
     expect(await loose.call({ fact: 'A fact' })).toEqual({
@@ -237,9 +241,24 @@ describe('agents remember what they learn', () => {
     });
     await loose.close();
 
+    // A day's worth from agents outside a run, and no repeats.
+    expect(
+      (await mine.call({ fact: 'The art is in /assets.', project: 'Game' }))
+        .text,
+    ).toContain('already on the project');
+    for (let i = 1; i < MAX_NOTES_PER_RUN; i++)
+      await mine.call({ fact: `Mine ${i}`, project: 'Game' });
+    expect(
+      (await mine.call({ fact: 'One too many', project: 'Game' })).text,
+    ).toContain('the most for a day');
+    await mine.close();
+
     const run = await agent(RUN);
     expect((await run.call({ fact: '   ' })).isError).toBe(true);
-    for (let i = 0; i < MAX_NOTES_PER_RUN; i++)
+    // Control and direction characters from the model don't reach the page.
+    await run.call({ fact: 'Tabs\u0007 and \u202Ereversed' });
+    expect(markdown()).toContain('- Tabs and reversed (');
+    for (let i = 1; i < MAX_NOTES_PER_RUN; i++)
       expect((await run.call({ fact: `Fact ${i}` })).isError).toBe(false);
     const past = await run.call({ fact: 'One more' });
     expect(past.isError).toBe(true);

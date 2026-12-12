@@ -117,8 +117,7 @@ button.workspace-tile:hover {
   border-radius: var(--radius-full);
 }
 
-/* A tile with an action of its own under it (Tidy memory). */
-/* The action sits in the tile's top corner, beside its title. */
+/* A tile with an action of its own (Tidy memory), in its top corner. */
 .workspace-tiles > li.workspace-tile-with-action {
   position: relative;
 }

@@ -1,5 +1,10 @@
 // @vitest-environment happy-dom
-import type { HostEvent, Page, ProjectMemory } from '@ariadne/contracts';
+import {
+  MAX_REWRITE_CHARS,
+  type HostEvent,
+  type Page,
+  type ProjectMemory,
+} from '@ariadne/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { createCommandRegistry } from '../commands/registry.ts';
 import type { Shell } from '../shell.ts';
@@ -61,7 +66,13 @@ function setup() {
   } as unknown as Shell;
   const opened: string[] = [];
   const selectAll = vi.fn();
-  const editor = { commands: { selectAll } };
+  const text = { words: 'Tests need xvfb-run.' };
+  const editor = {
+    commands: { selectAll },
+    state: {
+      doc: { content: { size: 1 }, textBetween: () => text.words },
+    },
+  };
   Object.assign(shell.current!, { editor });
   const rewrite = vi.fn();
   const ui = createMemoryUi(shell, {
@@ -87,6 +98,7 @@ function setup() {
     rewrite,
     selectAll,
     editor,
+    text,
   };
 }
 
@@ -164,6 +176,22 @@ describe('the project’s Memory page note, Remember and Ctrl+K', () => {
     );
     expect(opened).toEqual([PAGE]);
     expect(selectAll).toHaveBeenCalled();
+  });
+
+  it('says when the page is too long to tidy at once', async () => {
+    const { shell, tell, rewrite, text } = setup();
+    const showError = vi.spyOn(shell, 'showError');
+    text.words = 'x'.repeat(MAX_REWRITE_CHARS + 1);
+    tell(memory(400, true));
+    shell.commands.run('projects.tidyMemory');
+    await vi.waitFor(() =>
+      expect(showError).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: expect.stringContaining('too long to tidy at once'),
+        }),
+      ),
+    );
+    expect(rewrite).not.toHaveBeenCalled();
   });
 
   it('opens the chosen project’s memory from Ctrl+K, not an archived one’s', async () => {
