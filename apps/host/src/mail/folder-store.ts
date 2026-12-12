@@ -220,7 +220,6 @@ export class MailFolderStore {
     remove,
     add,
     seen,
-    touched,
   }: {
     id: number;
     uidValidity: string;
@@ -228,7 +227,6 @@ export class MailFolderStore {
     remove: number[];
     add: NewMessage[];
     seen: ReadonlyMap<number, boolean>;
-    touched: ReadonlySet<number>;
   }): void {
     const key = folderKey(id);
     this.#db.transaction((tx) => {
@@ -243,7 +241,7 @@ export class MailFolderStore {
       if (!same)
         tx.delete(mailMessages).where(eq(mailMessages.folder, key)).run();
       replaceRows(tx, key, remove, add);
-      if (same && seen.size > 0) updateSeen(tx, key, seen, touched);
+      if (same && seen.size > 0) updateSeen(tx, key, seen);
       // With every message kept, the flags just read are the count.
       const whole = seen.size + add.length >= total;
       const unseen =

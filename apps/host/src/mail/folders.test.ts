@@ -173,8 +173,15 @@ describe('MailFolderBrowser', () => {
     expect(opened.folder).toBe(projects.key);
     expect(opened.replyTo).toBe(row.id);
     expect(folder('Projects').unread).toBe(0);
-    const body = await mail.get(row.id);
+    const body = await mail.get(row.id, true);
     expect(body.text).toContain('About Plans');
+    await browser.open(projects.id);
+    expect(server.messages('Projects')[0]?.seen).toBe(true);
+    expect(server.messages()[0]?.seen).toBe(false);
+    server.setSeen(1, false, 'Projects');
+    await browser.open(projects.id);
+    expect(mail.list(projects.key)[0]?.seen).toBe(false);
+    expect(folder('Projects').unread).toBe(1);
   });
 
   it('moves a conversation from a folder to the inbox and back with undo', async () => {
@@ -230,7 +237,8 @@ describe('MailFolderBrowser', () => {
     await browser.open(folder('Archive').id);
     const [row] = mail.list(folder('Archive').key);
     if (!row) throw new Error('not listed');
-    await moves.markUnread(row.id);
+    mail.markConversation(row.id, false);
+    await mail.sync();
     expect(server.messages('Archive')[0]?.seen).toBe(false);
     expect(mail.list(folder('Archive').key)[0]?.seen).toBe(false);
   });

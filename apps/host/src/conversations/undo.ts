@@ -270,8 +270,9 @@ function undoMail(
   switch (undo.kind) {
     case 'mail-moved':
       return mail.undoMove(undo.id);
+    case 'mail-read':
     case 'mail-unread':
-      mail.markRead(undo.ids);
+      mail.restoreReadState(undo.ids, undo.kind === 'mail-unread');
       return;
     case 'mail-snoozed':
       mail.restoreSnooze(undo.id, undo.before);

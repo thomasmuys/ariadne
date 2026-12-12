@@ -469,6 +469,21 @@ describe('Mail view', () => {
     expect(rows(app.root)[0]?.dataset['seen']).toBe('false');
   });
 
+  it('offers Check now for queued flags and loads bodies without a second read mark', async () => {
+    const app = setUp({ ...READY, readChangesWaiting: true }, [
+      summary(1, 'Old'),
+    ]);
+    await app.view.show();
+    const problem = app.root.querySelector<HTMLElement>('.mail-problem');
+    expect(problem?.textContent).toContain('Check now');
+    expect(problem?.querySelector('button')?.hidden).toBe(true);
+    rows(app.root)[0]?.click();
+    await flush();
+    expect(app.call).toHaveBeenCalledWith('mail.get', { id: 1, peek: true });
+    app.emit({ type: 'event', event: 'mail.changed', data: { status: READY } });
+    expect(problem?.hidden).toBe(true);
+  });
+
   it('follows the host: new mail and errors show without a reload', async () => {
     const app = setUp(READY, [summary(1, 'Old')]);
     void app.view.show();

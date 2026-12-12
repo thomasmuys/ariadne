@@ -126,6 +126,7 @@ export const replyChanges = sqliteTable(
         'task-comment-added',
         'mail-moved',
         'mail-unread',
+        'mail-read',
         'mail-snoozed',
         'mail-reply-drafted',
         'mail-draft-created',

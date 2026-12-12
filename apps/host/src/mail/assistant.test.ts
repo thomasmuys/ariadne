@@ -28,7 +28,6 @@ beforeEach(() => {
     uidValidity: '1',
     remove: [],
     seen: new Map(),
-    touched: new Set(),
     syncedAt: '2026-12-10T10:00:00.000Z',
     add: [
       message(1, 'Lunch?', false),

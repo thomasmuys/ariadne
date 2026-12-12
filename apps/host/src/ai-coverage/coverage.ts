@@ -369,9 +369,9 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   // Mail
   'mail.status': SYNC,
   'mail.list': tools('list_mail'),
-  'mail.conversation': tools('read_mail'),
+  'mail.conversation': tools('read_mail', 'mark_mail_read'),
   'mail.search': tools('search_mail'),
-  'mail.get': tools('read_mail'),
+  'mail.get': tools('read_mail', 'mark_mail_read'),
   'mail.sync': SYNC,
   'mail.triage': AI,
   'mail.writeDraft': AI,

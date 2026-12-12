@@ -95,8 +95,9 @@ export const Undo = z.discriminatedUnion('kind', [
   }),
   /** A conversation archived or deleted; undo moves it back to the inbox. */
   z.object({ kind: z.literal('mail-moved'), id: MailMessageId }),
-  /** Messages marked unread that were read; undo marks them read again. */
+  /** Only the messages whose read state the assistant changed. */
   z.object({ kind: z.literal('mail-unread'), ids: z.array(MailMessageId) }),
+  z.object({ kind: z.literal('mail-read'), ids: z.array(MailMessageId) }),
   /** A conversation snoozed; undo puts back the snooze it had, or none. */
   z.object({
     kind: z.literal('mail-snoozed'),

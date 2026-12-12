@@ -122,8 +122,13 @@ export interface MailSession {
   ): Promise<Pick<MovedMessage, 'uid' | 'uidValidity'>>;
   /** Moves a message back where it came from; its new UID there, if found. */
   moveBack(moved: MovedMessage): Promise<{ uid: number | undefined } | null>;
-  /** Takes the \Seen flag off a message on the server. */
-  markUnseen(at: MessagePlace): Promise<void>;
+  /** Changes only \Seen, in one UID STORE for the whole batch. */
+  setSeen(
+    box: string,
+    uidValidity: string,
+    uids: number[],
+    seen: boolean,
+  ): Promise<void>;
   /** Whether the connection still works. */
   readonly usable: boolean;
   close(): Promise<void>;
@@ -240,10 +245,37 @@ export const openImapSession: OpenMailSession = async ({ account, secret }) => {
 };
 
 /** Opens folder `box` for writing, if it is not open that way already. */
-async function writable(client: ImapFlow, box: string): Promise<void> {
+async function writable(
+  client: ImapFlow,
+  box: string,
+  uidValidity: string | null = null,
+): Promise<void> {
   const open = client.mailbox;
-  if (open && open.path === box && !open.readOnly) return;
-  await client.mailboxOpen(box, { readOnly: false });
+  if (!open || open.path !== box || open.readOnly)
+    await client.mailboxOpen(box, { readOnly: false });
+  const now = client.mailbox ? String(client.mailbox.uidValidity) : '';
+  if (uidValidity !== null && now !== uidValidity)
+    throw new RpcError(
+      'bad_request',
+      `${box === 'INBOX' ? 'The inbox' : box} changed on the server. Press Check now, then try again.`,
+    );
+}
+
+/** One UID STORE, leaving every other flag untouched. */
+async function setSeen(
+  client: ImapFlow,
+  at: { box: string; uidValidity: string },
+  uids: number[],
+  seen: boolean,
+): Promise<void> {
+  if (!uids.length) return;
+  await writable(client, at.box, at.uidValidity);
+  const options = { uid: true, silent: true };
+  const written = seen
+    ? await client.messageFlagsAdd(uids, ['\\Seen'], options)
+    : await client.messageFlagsRemove(uids, ['\\Seen'], options);
+  if (!written)
+    throw new RpcError('bad_request', 'The server refused the read state.');
 }
 
 /** Makes sure `box` is the open folder, read-only if it was another. */
@@ -423,25 +455,14 @@ function imapSession(
     move: ({ box, uid, uidValidity }, folder, { seen }) =>
       guard(async () => {
         requireMove(client);
-        await writable(client, box);
-        const now = client.mailbox ? String(client.mailbox.uidValidity) : '';
-        if (uidValidity !== null && now !== uidValidity)
-          throw new RpcError(
-            'bad_request',
-            `${box === 'INBOX' ? 'The inbox' : box} changed on the server. Press Check now, then try again.`,
-          );
+        await writable(client, box, uidValidity);
         return seen
           ? moveAsRead(client, uid, folder)
           : moveOne(client, uid, folder);
       }),
     moveBack: (moved) => guard(() => moveBack(client, moved)),
-    markUnseen: ({ box, uid }) =>
-      guard(async () => {
-        await writable(client, box);
-        await client.messageFlagsRemove(String(uid), ['\\Seen'], {
-          uid: true,
-        });
-      }),
+    setSeen: (box, uidValidity, uids, seen) =>
+      guard(() => setSeen(client, { box, uidValidity }, uids, seen)),
     folders: () => guard(() => listFolders(client)),
     get usable() {
       return client.usable;
