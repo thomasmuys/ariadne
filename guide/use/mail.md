@@ -66,7 +66,7 @@ The buttons sit above the open conversation. The keys work on the conversation y
 
 At that time it comes back to the top of the inbox as unread, also if Ariadne was closed then: it comes back when Ariadne next starts. A new message in the conversation brings it back straight away.
 
-**Snoozed**, under **Inbox** in the folder list, lists what is waiting, the first to come back first. Open one to read it; **Unsnooze** puts it back in the inbox now, and **Snooze again** picks another time. You can also run **Snooze conversation…**, **Unsnooze conversation** and **Go to Snoozed** from Ctrl+K.
+**Snoozed**, under **Inbox** in the folder list, lists what is waiting, the first to come back first. Open one to read it or pick another time with **Snooze again**. **Unsnooze** and **Undo** return it to its previous place in the inbox, even if it came back from an earlier snooze. You can also run **Snooze conversation…**, **Unsnooze conversation** and **Go to Snoozed** from Ctrl+K.
 
 Snoozing is kept in Ariadne on this computer, not on the mail server, so Outlook, Gmail and your phone still show the conversation in the inbox.
 
