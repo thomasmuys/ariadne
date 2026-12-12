@@ -169,6 +169,7 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   'databases.duplicateRows': gap('duplicate rows'),
   'databases.trashRows': tools('delete_page'),
   'databases.restoreRows': UNDO,
+  'databases.covers': SYNC,
   'databases.views': tools('get_database'),
   'databases.createView': tools('create_view'),
   'databases.updateView': gap('change a view’s filters, sorts or layout'),
