@@ -1,0 +1,283 @@
+// @vitest-environment happy-dom
+import type { Project, ProjectWorkspace } from '@ariadne/contracts';
+import { describe, expect, it, vi } from 'vitest';
+import { TILE_LINES } from './parts/draw.ts';
+import { createWorkspaceStrip } from './workspace-strip.ts';
+
+const ID = '00000000-0000-4000-a000-000000000001';
+const NOW = '2026-12-12T00:00:00.000Z';
+
+const project = (
+  paths: string[],
+  archivedAt: string | null = null,
+): Project => ({
+  id: ID,
+  name: 'Game',
+  icon: '',
+  color: null,
+  pinned: false,
+  position: 0,
+  folders: paths.map((path) => ({ path, missing: false })),
+  ai: null,
+  identityId: null,
+  cloudRuns: false,
+  codexCloudRuns: false,
+  archivedAt,
+  createdAt: NOW,
+  updatedAt: NOW,
+});
+
+/** A host whose answers the test settles one by one. */
+function fakeHost() {
+  const waiting: {
+    resolve: (answer: ProjectWorkspace) => void;
+    reject: (error: Error) => void;
+  }[] = [];
+  const call = vi.fn(
+    () =>
+      new Promise<ProjectWorkspace>((resolve, reject) =>
+        waiting.push({ resolve, reject }),
+      ),
+  );
+  return { call, waiting };
+}
+
+function setup() {
+  const host = fakeHost();
+  const editFolders = vi.fn();
+  const restore = vi.fn();
+  const errors: unknown[] = [];
+  const strip = createWorkspaceStrip({
+    api: { call: host.call } as never,
+    editFolders,
+    restore,
+    onError: (error) => errors.push(error),
+  });
+  document.body.replaceChildren(strip.element);
+  const texts = (selector: string) =>
+    [...strip.element.querySelectorAll(selector)].map((e) => e.textContent);
+  const tile = () =>
+    strip.element.querySelector<HTMLButtonElement>('button.workspace-tile')!;
+  return { host, strip, editFolders, restore, errors, texts, tile };
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const repository = (path: string, branch: string | null = 'main') => ({
+  state: 'repository' as const,
+  path,
+  root: path,
+  branch,
+});
+
+describe('the Workspace strip', () => {
+  it('shows a tile for each part, the repositories once the host has looked', async () => {
+    const { host, strip, texts, tile } = setup();
+    strip.show(project(['/work/game', '/work/server']));
+    expect(host.call).toHaveBeenCalledWith('projects.workspace', {
+      projectId: ID,
+    });
+    expect(texts('.workspace-tile-title')).toEqual([
+      'Instructions',
+      'Memory',
+      'Shared files',
+      'Repositories',
+    ]);
+    expect(texts('.workspace-soon')).toEqual([
+      'Coming soon',
+      'Coming soon',
+      'Coming soon',
+    ]);
+    expect(tile().querySelector('.workspace-tile-status')?.textContent).toBe(
+      'Checking…',
+    );
+    host.waiting[0]!.resolve({
+      projectId: ID,
+      git: true,
+      folders: [
+        repository('/work/game'),
+        repository('/work/server', 'develop'),
+      ],
+    });
+    await settle();
+    expect(tile().querySelector('.workspace-tile-status')?.textContent).toBe(
+      '2 repositories',
+    );
+    expect(texts('.workspace-line')).toEqual(['gamemain', 'serverdevelop']);
+    expect(strip.element.querySelector('.workspace-ready')).toBeNull();
+  });
+
+  it('lists a few folders and counts the rest', async () => {
+    const { host, strip, texts } = setup();
+    const paths = ['/a', '/b', '/c', '/d', '/e'];
+    strip.show(project(paths));
+    host.waiting[0]!.resolve({
+      projectId: ID,
+      git: true,
+      folders: paths.map((path) => ({ state: 'folder', path })),
+    });
+    await settle();
+    expect(texts('.workspace-line')).toHaveLength(TILE_LINES + 1);
+    expect(texts('.workspace-line').at(-1)).toBe('2 more');
+  });
+
+  it('says what stops agents, and each fix does its job', async () => {
+    const { host, strip, texts, editFolders, restore, tile } = setup();
+    strip.show(project([]));
+    expect(texts('.workspace-ready h3')).toEqual([
+      'Ready to work: 1 thing left',
+    ]);
+    expect(texts('.workspace-ready-text')).toEqual([
+      'Agents need a folder to work in.',
+    ]);
+    strip.element
+      .querySelector<HTMLButtonElement>('.workspace-ready button')!
+      .click();
+    expect(editFolders).toHaveBeenCalledTimes(1);
+    // An empty tile is its own start.
+    expect(tile().classList.contains('empty')).toBe(true);
+    tile().click();
+    expect(editFolders).toHaveBeenCalledTimes(2);
+
+    const archived = project(['/work/game'], NOW);
+    strip.update(archived);
+    host.waiting.at(-1)!.resolve({
+      projectId: ID,
+      git: true,
+      folders: [repository('/work/game')],
+    });
+    await settle();
+    expect(texts('.workspace-ready-text')).toEqual([
+      'This project is archived, so agents can’t start runs in it.',
+    ]);
+    strip.element
+      .querySelector<HTMLButtonElement>('.workspace-ready button')!
+      .click();
+    expect(restore).toHaveBeenCalledWith(archived);
+  });
+
+  it('names a linked folder that is gone', async () => {
+    const { host, strip, texts } = setup();
+    strip.show(project(['/work/game', '/mnt/art']));
+    host.waiting[0]!.resolve({
+      projectId: ID,
+      git: true,
+      folders: [
+        repository('/work/game'),
+        { state: 'missing', path: '/mnt/art' },
+      ],
+    });
+    await settle();
+    expect(texts('.workspace-ready h3')).toEqual([
+      'Ready to work: 1 thing left',
+    ]);
+    expect(texts('.workspace-ready-text')).toEqual(['/mnt/art wasn’t found.']);
+    expect(texts('.workspace-ready button')).toEqual(['Change folders…']);
+  });
+
+  it('keeps the keyboard in the strip when a fix is done', async () => {
+    const { host, strip } = setup();
+    strip.show(project([]));
+    const fix = strip.element.querySelector<HTMLButtonElement>(
+      '.workspace-ready button',
+    )!;
+    fix.focus();
+    strip.update(project(['/work/game']));
+    host.waiting.at(-1)!.resolve({
+      projectId: ID,
+      git: true,
+      folders: [repository('/work/game')],
+    });
+    await settle();
+    expect(strip.element.querySelector('.workspace-ready')).toBeNull();
+    expect(document.activeElement).toBe(strip.element.querySelector('h2'));
+  });
+
+  it('says when the folders could not be checked, and tries again', async () => {
+    const { host, strip, tile, texts } = setup();
+    strip.show(project(['/work/game']));
+    host.waiting[0]!.reject(new Error('The host is not running.'));
+    await settle();
+    expect(tile().querySelector('.workspace-tile-status')?.textContent).toBe(
+      'Couldn’t check the folders',
+    );
+    expect(texts('.workspace-failed span')).toEqual([
+      'Couldn’t check the folders: The host is not running.',
+    ]);
+    strip.element
+      .querySelector<HTMLButtonElement>('.workspace-failed button')!
+      .click();
+    expect(host.call).toHaveBeenCalledTimes(2);
+    host.waiting[1]!.resolve({
+      projectId: ID,
+      git: true,
+      folders: [repository('/work/game')],
+    });
+    await settle();
+    expect(strip.element.querySelector('.workspace-failed')).toBeNull();
+    expect(tile().getAttribute('aria-label')).toBe(
+      'Repositories: 1 repository. Change linked folders',
+    );
+  });
+
+  it('shows no failure of another project', async () => {
+    const { host, strip, tile } = setup();
+    strip.show(project(['/work/game']));
+    host.waiting[0]!.reject(new Error('Offline'));
+    await settle();
+    strip.update({
+      ...project(['/work/novel']),
+      id: '00000000-0000-4000-a000-000000000009',
+    });
+    expect(tile().querySelector('.workspace-tile-status')?.textContent).toBe(
+      'Checking…',
+    );
+    expect(strip.element.querySelector('.workspace-failed')).toBeNull();
+  });
+
+  it('looks again only when the folders change, or the window comes back', async () => {
+    const { host, strip } = setup();
+    const p = project(['/work/game']);
+    strip.show(p);
+    strip.update({ ...p, name: 'Renamed' });
+    expect(host.call).toHaveBeenCalledTimes(1);
+    strip.update(project(['/work/game', '/work/art']));
+    expect(host.call).toHaveBeenCalledTimes(2);
+    // A look is on its way: focus starts no other.
+    window.dispatchEvent(new Event('focus'));
+    expect(host.call).toHaveBeenCalledTimes(2);
+    host.waiting[1]!.resolve({ projectId: ID, git: true, folders: [] });
+    await settle();
+    window.dispatchEvent(new Event('focus'));
+    expect(host.call).toHaveBeenCalledTimes(3);
+    host.waiting[2]!.resolve({ projectId: ID, git: true, folders: [] });
+    await settle();
+    strip.hide();
+    window.dispatchEvent(new Event('focus'));
+    expect(host.call).toHaveBeenCalledTimes(3);
+  });
+
+  it('drops an answer that comes after a newer question or after it closes', async () => {
+    const { host, strip, tile } = setup();
+    strip.show(project(['/work/game']));
+    strip.update(project(['/work/game', '/work/art']));
+    host.waiting[1]!.resolve({
+      projectId: ID,
+      git: true,
+      folders: [repository('/work/game'), repository('/work/art')],
+    });
+    await settle();
+    host.waiting[0]!.resolve({
+      projectId: ID,
+      git: true,
+      folders: [repository('/work/game')],
+    });
+    await settle();
+    expect(tile().querySelector('.workspace-tile-status')?.textContent).toBe(
+      '2 repositories',
+    );
+    strip.hide();
+    void strip.refresh();
+    expect(host.call).toHaveBeenCalledTimes(2);
+  });
+});

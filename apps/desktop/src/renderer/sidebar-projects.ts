@@ -498,6 +498,7 @@ export function createSidebarProjects(
     files: api,
     editProjects: (field = 'name') =>
       projectSettings.open(shell.selectedProject, field),
+    restoreProject: (project) => run(setArchived(project, false)),
     runs: { api, ...runs },
     improve,
     activity: api,

@@ -44,6 +44,7 @@ import {
   ProjectActivityMethods,
 } from './project-activity.ts';
 import { ProjectEvents, ProjectMethods } from './projects.ts';
+import { ProjectWorkspaceMethods } from './project-workspace.ts';
 import { RewriteEvents, RewriteMethods } from './rewrite.ts';
 import { PromptEvents, PromptMethods } from './prompts.ts';
 import { RunCommentEvents, RunCommentMethods } from './run-comments.ts';
@@ -122,6 +123,7 @@ export * from './search.ts';
 export * from './search-scope.ts';
 export * from './project-activity.ts';
 export * from './projects.ts';
+export * from './project-workspace.ts';
 export * from './rewrite.ts';
 export * from './prompts.ts';
 export * from './runs.ts';
@@ -383,6 +385,7 @@ export const RpcMethods = {
   ...DailyMethods,
   ...ProjectMethods,
   ...ProjectActivityMethods,
+  ...ProjectWorkspaceMethods,
   ...SampleMethods,
   ...CaptureMethods,
   ...ShortcutMethods,

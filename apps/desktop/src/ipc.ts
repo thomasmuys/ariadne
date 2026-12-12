@@ -117,6 +117,7 @@ export const RENDERER_METHODS = [
   'tasks.load',
   'tasks.update',
   'projects.activity',
+  'projects.workspace',
   'projects.list',
   'projects.create',
   'projects.update',
