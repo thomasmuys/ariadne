@@ -73,6 +73,10 @@ const ICONS = [
   ['priorityUrgent', 'square-exclamation-point', 'Urgent.'],
   ['sound', 'volume-2', 'A web tab plays sound; pressing it mutes the tab.'],
   ['muted', 'volume-x', 'A muted web tab; pressing it turns its sound on.'],
+  ['instructions', 'scroll-text', "A project's instructions."],
+  ['memory', 'brain', "A project's memory."],
+  ['sharedFiles', 'folder-open', "A project's shared files."],
+  ['repository', 'git-branch', 'A Git repository and its branch.'],
 ];
 
 const OUT = 'apps/desktop/src/renderer/icon-paths.ts';

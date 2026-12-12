@@ -246,6 +246,13 @@ _Avoid_: Commit reference, smart commit
 and tasks can belong to one; a page's children share its project.
 _Avoid_: Workspace (that is all of Ariadne's data), space
 
+**Project workspace**: What the user and agents work with in one project,
+shown as the **Workspace** strip on its home: a tile each for its
+instructions, memory, shared files and repositories (`ProjectWorkspace`,
+`projects.workspace` in code), and **Ready to work**, which lists what stops
+agents from working there, each with its fix. Always said with the project:
+the workspace alone is all of Ariadne's data.
+
 **Project's AI model**: The provider and model a project starts the
 assistant and Mail with (`AiChoice` in code). In the assistant, a Claude
 model runs on the user's Claude sign-in. The user can still pick another

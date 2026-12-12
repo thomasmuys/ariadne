@@ -129,6 +129,7 @@ function setup(runs?: ProjectHomeRuns, improve?: ProjectHomeImprove) {
     openTask,
     files,
     editProjects,
+    restoreProject: vi.fn(),
     ...(runs ? { runs } : {}),
     ...(improve ? { improve } : {}),
     onError: (error) => errors.push(error),
@@ -176,6 +177,7 @@ describe('project home', () => {
     ]);
     expect(texts('.file-roots .badge')).toEqual(['Not found']);
     expect(texts('h2')).toEqual([
+      'Workspace',
       'Progress',
       'Pages 3',
       'Open tasks 2',
@@ -389,6 +391,7 @@ describe('project home activity', () => {
       openTask: vi.fn(),
       files: api as unknown as ProjectHomeOptions['files'],
       editProjects: vi.fn(),
+      restoreProject: vi.fn(),
       activity: api as unknown as NonNullable<ProjectHomeOptions['activity']>,
       onError: vi.fn(),
     });

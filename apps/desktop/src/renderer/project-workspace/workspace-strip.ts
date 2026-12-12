@@ -1,0 +1,120 @@
+import type { Project, ProjectWorkspace } from '@ariadne/contracts';
+import type { AriadneBridge } from '../../ipc.ts';
+import { el, keepingFocus } from '../dom.ts';
+import { errorText } from '../error-text.ts';
+import { drawnState, holdRedraws } from '../hold-redraws.ts';
+import { latestAnswer } from '../latest-answer.ts';
+import { stripContent, type StripActions } from './parts/draw.ts';
+
+export interface WorkspaceStripOptions extends StripActions {
+  api: Pick<AriadneBridge, 'call'>;
+  onError(error: unknown): void;
+}
+
+export interface WorkspaceStrip {
+  readonly element: HTMLElement;
+  /** Shows `project`'s workspace, looking at its folders afresh. */
+  show(project: Project): void;
+  /** Follows a change to the project; looks again if its folders changed. */
+  update(project: Project): void;
+  /** Drops answers on their way and stops following the window's focus. */
+  hide(): void;
+  /** After a reconnect: looks at the folders again, if it shows. */
+  refresh(): Promise<void>;
+}
+
+/**
+ * The Workspace strip under a project's title: a tile for each part of
+ * what agents work with (instructions, memory, shared files, repositories),
+ * and while something stops them, **Ready to work** with each fix. It
+ * keeps its own element, outside the home's redraws, and draws again only
+ * when what it shows changed.
+ */
+export function createWorkspaceStrip({
+  api,
+  onError,
+  ...actions
+}: WorkspaceStripOptions): WorkspaceStrip {
+  let project: Project | undefined;
+  let found: ProjectWorkspace | undefined;
+  let failed: string | undefined;
+  /** The folders last looked at, to look again only when they change. */
+  let lookedAt = '';
+  let shown = false;
+  const loads = latestAnswer(() => shown);
+  const drawn = drawnState();
+
+  const heading = el('h2', { textContent: 'Workspace', tabIndex: -1 });
+  heading.id = 'workspace-title';
+  const content = el('div');
+  const element = el('section', { className: 'home-section workspace' });
+  element.setAttribute('aria-labelledby', heading.id);
+  element.append(heading, content);
+  const held = holdRedraws(content, () => draw());
+
+  const foldersKey = (p: Project) =>
+    JSON.stringify([p.id, p.folders.map((folder) => folder.path)]);
+
+  async function load(): Promise<void> {
+    const p = project;
+    if (!p) return;
+    lookedAt = foldersKey(p);
+    const asked = loads.ask();
+    try {
+      const answer = await api.call('projects.workspace', { projectId: p.id });
+      if (asked.stale()) return;
+      found = answer;
+      failed = undefined;
+    } catch (error) {
+      if (asked.stale()) return;
+      failed = errorText(error);
+    }
+    draw();
+  }
+
+  /** Looks again when the window comes back: a branch may have changed. */
+  const onFocus = () => void load();
+
+  function draw(): void {
+    const p = project;
+    if (!shown || !p || held()) return;
+    if (!drawn.changed([p, found, failed])) return;
+    const hadFocus = content.contains(document.activeElement);
+    keepingFocus(content, () => {
+      content.replaceChildren(
+        ...stripContent({ project: p, found, failed }, actions),
+      );
+    });
+    // A fix that did its job is gone: keep the keyboard in the strip.
+    if (hadFocus && !content.contains(document.activeElement)) heading.focus();
+  }
+
+  return {
+    element,
+    show(next) {
+      if (!shown) window.addEventListener('focus', onFocus);
+      shown = true;
+      project = next;
+      draw();
+      load().catch(onError);
+    },
+    update(next) {
+      if (!shown) return;
+      project = next;
+      if (foldersKey(next) !== lookedAt) {
+        // Another project's answer, or old folders, must not show meanwhile.
+        if (found?.projectId !== next.id) found = undefined;
+        load().catch(onError);
+      }
+      draw();
+    },
+    hide() {
+      shown = false;
+      window.removeEventListener('focus', onFocus);
+      loads.drop();
+    },
+    async refresh() {
+      if (shown) await load();
+    },
+  };
+}

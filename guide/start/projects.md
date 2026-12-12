@@ -56,9 +56,24 @@ To read it, open Projects (**+**) and find it under **Archived projects**: **Ope
 
 ## Project home
 
-With a project chosen, **Project home** in the sidebar shows how the project is going, what happened lately, its pages, open tasks, agent runs and the files in its linked folders.
+With a project chosen, **Project home** in the sidebar shows what agents work with in the project, how the project is going, what happened lately, its pages, open tasks, agent runs and the files in its linked folders.
 
-![A project's home with its progress, the tasks due this week and its recent activity](/shots/project-home.png)
+![A project's home with its Workspace tiles, its progress, the tasks due this week and its recent activity](/shots/project-home.png)
+
+### Workspace
+
+**Workspace**, under the project's name, has a tile for each part of what you and your agents work with in the project:
+
+- **Repositories** lists the project's linked folders: for each, its name and the Git branch checked out in it, or **Folder** when it isn't a Git repository, or **Not found** when it isn't there any more. The first line counts them, such as _2 repositories, 1 folder_. Two linked folders in the same repository count as one repository. Ariadne looks again whenever you come back to the window, so a branch you switched in a terminal shows at once. Click the tile to link, unlink or change folders in the project's settings; with no folder linked yet, the tile says **Link a folder or repository** and clicking it takes you there.
+- **Instructions**, **Memory** and **Shared files** are marked **Coming soon**: they light up as each arrives in an update.
+
+While something stops agents from working in the project, **Ready to work** above the tiles says how many things are left and lists each with a button that fixes it:
+
+- **Agents need a folder to work in**: **Link a folder…** opens the project's settings at its folders.
+- A linked folder **wasn't found**: **Change folders…** opens the same place, to unlink it or link where it is now.
+- **This project is archived**: **Restore project** brings it back, with **Undo**.
+
+Once nothing is missing, **Ready to work** goes away.
 
 ### Progress
 

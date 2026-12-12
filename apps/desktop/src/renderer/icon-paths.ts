@@ -256,4 +256,32 @@ export const ICON_PATHS = {
     'm16.5 14.5 5-5',
     'm16.5 9.5 5 5',
   ],
+  /** A project's instructions. Lucide: scroll-text. */
+  instructions: [
+    'M15 12h-5',
+    'M15 8h-5',
+    'M19 17V5a2 2 0 0 0-2-2H4',
+    'M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3',
+  ],
+  /** A project's memory. Lucide: brain. */
+  memory: [
+    'M12 18V5',
+    'M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4',
+    'M17.707 6.294A3 3 0 1 0 12 5a3 3 0 1 0-5.707 1.294',
+    'M17.996 5.125a4 4 0 0 1 2.526 5.77',
+    'M18 18a4 4 0 0 0 2-7.465',
+    'M19.967 17.482a4 4 0 1 1-7.967.517 4 4 0 1 1-7.967-.517',
+    'M6 18a4 4 0 0 1-2-7.465',
+    'M6.004 5.125a4 4 0 0 0-2.526 5.77',
+  ],
+  /** A project's shared files. Lucide: folder-open. */
+  sharedFiles: [
+    'm6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2',
+  ],
+  /** A Git repository and its branch. Lucide: git-branch. */
+  repository: [
+    'M15 6a9 9 0 0 0-9 9V3',
+    'M15 6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z',
+    'M3 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z',
+  ],
 } as const;

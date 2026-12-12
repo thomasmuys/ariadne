@@ -1,0 +1,167 @@
+/*
+ * The Workspace strip on a project's home (`project-workspace/`): Ready to
+ * work while something stops agents, then a tile for each part of what
+ * agents work with. Tiles are cards in the page's flow: flat, with a
+ * border (docs/design.md, Elevation).
+ */
+
+.workspace-ready {
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--sunken);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+}
+
+.workspace-ready h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.workspace-ready ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workspace-ready-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-1) 0;
+}
+
+.workspace-ready-text {
+  flex: 1 1 16em;
+  min-width: 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+/* Two by two, so a tile has room for a folder's name and its branch. */
+.workspace-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workspace-tiles > li {
+  display: flex;
+  min-width: 0;
+}
+
+.workspace-tile {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  font-size: var(--text-sm);
+  background: var(--surface);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+}
+
+button.workspace-tile {
+  transition:
+    background-color var(--duration-fast) var(--ease),
+    border-color var(--duration-fast) var(--ease);
+}
+
+button.workspace-tile:hover {
+  background: var(--hover);
+  border-color: var(--border);
+}
+
+.workspace-tile-head {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.workspace-tile-head > .icon-glyph {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--text-2);
+}
+
+.workspace-tile-title {
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.workspace-tile-status {
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+/* No folder linked yet: the status is the tile's action. */
+.workspace-tile.empty .workspace-tile-status {
+  color: var(--accent);
+}
+
+.workspace-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.workspace-line {
+  display: flex;
+  gap: var(--space-1);
+  align-items: baseline;
+  min-width: 0;
+  color: var(--text-2);
+}
+
+.workspace-line-name {
+  overflow: hidden;
+  color: var(--text);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.workspace-line-detail {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.workspace-line-detail.branch {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.workspace-line.missing .workspace-line-detail {
+  color: var(--danger);
+}
+
+/* A part still to come: quiet, not a control. */
+.workspace-tile.coming {
+  background: transparent;
+  border-style: dashed;
+}
+
+.workspace-tile.coming .workspace-tile-title {
+  color: var(--text-2);
+}
+
+.workspace-soon {
+  align-self: flex-start;
+  margin-top: auto;
+  padding: 0 var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--text-2);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-full);
+}

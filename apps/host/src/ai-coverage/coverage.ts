@@ -190,6 +190,9 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   'projects.removeFolder': SETTING,
   'projects.delete': gap('delete a project'),
   'projects.activity': tools('read_project_activity'),
+  'projects.workspace': gap(
+    "see a project's workspace: its folders, repositories and branches (#1085)",
+  ),
   'projectFiles.list': gap('list the files in a linked folder'),
   'projectFiles.search': tools('search_project_files'),
   'projectFiles.searchText': tools('search_project_files'),

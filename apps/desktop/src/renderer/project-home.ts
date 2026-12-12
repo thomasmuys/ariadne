@@ -20,6 +20,7 @@ import { projectProgress } from './project-progress/progress.ts';
 import { progressSection } from './project-progress/progress-section.ts';
 import { createRunLinks, type RunLinks } from './runs/run-links.ts';
 import { createViewHead } from './view-head.ts';
+import { createWorkspaceStrip } from './project-workspace/workspace-strip.ts';
 import { duePill, statusIcon } from './task-marks/task-marks.ts';
 import { STATUS_LABELS } from './tasks/task-moves.ts';
 import {
@@ -67,6 +68,8 @@ export interface ProjectHomeOptions {
    * identity field.
    */
   editProjects: (field?: 'name' | 'folders' | 'identity') => void;
+  /** Restores an archived project, with Undo. */
+  restoreProject: (project: Project) => void;
   /** Lists the project's runs and starts new ones. Left out, no runs show. */
   runs?: ProjectHomeRuns;
   /** Left out, the home offers no Improve Ariadne. */
@@ -122,6 +125,7 @@ export function createProjectHome({
   openTask,
   files,
   editProjects,
+  restoreProject,
   runs,
   improve,
   activity,
@@ -307,7 +311,18 @@ export function createProjectHome({
       : {}),
     onError,
   });
-  root.replaceChildren(head.element, body, fileBrowser.element);
+  const workspace = createWorkspaceStrip({
+    api: files,
+    editFolders: () => editProjects('folders'),
+    restore: restoreProject,
+    onError,
+  });
+  root.replaceChildren(
+    head.element,
+    workspace.element,
+    body,
+    fileBrowser.element,
+  );
   onIdentities(() => render());
 
   function render(): void {
@@ -321,6 +336,7 @@ export function createProjectHome({
     if (!p) {
       heading.textContent = 'Project';
       body.replaceChildren(hint('Choose a project to see its home.'));
+      workspace.element.hidden = true;
       fileBrowser.element.hidden = true;
       return;
     }
@@ -345,6 +361,8 @@ export function createProjectHome({
       tasksSection(p.id),
       ...(runs ? [runsSection(p)] : []),
     );
+    workspace.element.hidden = false;
+    workspace.update(p);
     fileBrowser.element.hidden = false;
     fileBrowser.update(p);
     // A failed load shows nothing new; a reconnect loads again.
@@ -364,12 +382,16 @@ export function createProjectHome({
       root.hidden = false;
       // Before the redraw, which then finds the folders already read.
       const p = project();
-      if (p) fileBrowser.show(p);
+      if (p) {
+        workspace.show(p);
+        fileBrowser.show(p);
+      }
       render();
       heading.focus();
     },
     hide() {
       root.hidden = true;
+      workspace.hide();
       fileBrowser.hide();
       pressing = false;
       renderLater = false;
@@ -382,7 +404,11 @@ export function createProjectHome({
     render,
     async catchUp() {
       if (root.hidden) return;
-      await Promise.all([runLinks?.refresh(), feed?.refresh()]);
+      await Promise.all([
+        workspace.refresh(),
+        runLinks?.refresh(),
+        feed?.refresh(),
+      ]);
     },
     focusActivity() {
       feed?.heading.focus();
