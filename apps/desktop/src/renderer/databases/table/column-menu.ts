@@ -32,6 +32,14 @@ export interface ColumnMenusOptions {
   reveal(id: string): void;
   /** The menu closed. */
   closed(): void;
+  /** Sorts the view by column `id` alone, if the table offers it. */
+  sort?:
+    ((id: string, direction: 'ascending' | 'descending') => void) | undefined;
+  /**
+   * Whether column `id` is built in (a task's status, #1172): it can be
+   * sorted, moved and hidden, but not renamed, retyped or deleted.
+   */
+  builtIn?: ((id: string) => boolean) | undefined;
 }
 
 export interface ColumnMenus {
@@ -68,6 +76,15 @@ export function createColumnMenus(options: ColumnMenusOptions): ColumnMenus {
       canMoveUp: at > 0,
       canMoveDown: at < all.length - 1,
       sideways: true,
+      builtIn: options.builtIn?.(id) ?? false,
+      ...(options.sort
+        ? {
+            sort: (direction: 'ascending' | 'descending') => {
+              done();
+              options.sort?.(named.id, direction);
+            },
+          }
+        : {}),
       fullText:
         all.length >= MAX_DATABASE_PROPERTIES ? DATABASE_FULL_TEXT : undefined,
       rename: (name) =>

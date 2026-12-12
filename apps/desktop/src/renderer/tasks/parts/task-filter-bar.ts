@@ -35,13 +35,10 @@ export interface TaskFilterBar {
 
 /**
  * Filters and order, shared by the list, the board and the table: priority,
- * due date, label, epic and sprint, the Display menu (grouping and
- * ordering), and `extra` (the table's column menu).
+ * due date, label, epic and sprint, and the Display menu (grouping and
+ * ordering, or the table's columns).
  */
-export function createTaskFilterBar(
-  context: TasksContext,
-  extra: HTMLElement,
-): TaskFilterBar {
+export function createTaskFilterBar(context: TasksContext): TaskFilterBar {
   const filterBar = el('div', { className: 'task-filters' });
   filterBar.setAttribute('role', 'group');
   filterBar.setAttribute('aria-label', 'Filter and sort');
@@ -88,7 +85,7 @@ export function createTaskFilterBar(
   const filterSummary = el('span', { className: 'filter-summary' });
   filterSummary.setAttribute('aria-live', 'polite');
   const display = createTaskDisplayMenu(context, onFilter);
-  const order = el('div', { className: 'task-order' }, display.element, extra);
+  const order = el('div', { className: 'task-order' }, display.element);
   filterBar.append(filterMenu.element, filterSummary, order);
 
   const pickers: [Picker, keyof TaskFilters][] = [

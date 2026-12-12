@@ -15,11 +15,15 @@ import {
   defaultDateBy,
   defaultGroupBy,
   groupsBy,
-  orderedProperties,
 } from '@ariadne/database';
-import { button, el } from '../../dom.ts';
+import { el } from '../../dom.ts';
 import { createPicker } from '../../picker/picker.ts';
-import { withHidden } from './view-columns.ts';
+import {
+  columnsPart,
+  displayCheck,
+  displayLine,
+  keyed,
+} from './shown-columns.ts';
 
 /*
  * The Display menu of a database view (#997), as in Linear: the layout,
@@ -38,16 +42,7 @@ type Change = (settings: DatabaseViewSettings) => DatabaseViewSettings;
 /** The ordering picker's value for the database's own order. */
 const MANUAL = 'manual';
 
-const label = (text: string) =>
-  el('span', { className: 'task-filter-name', textContent: text });
-
-const line = (text: string, control: HTMLElement) =>
-  el('div', { className: 'db-display-line' }, label(text), control);
-
-const keyed = <E extends HTMLElement>(element: E, key: string): E => {
-  element.dataset.focusKey = key;
-  return element;
-};
+const line = displayLine;
 
 const direction = (value: string) =>
   value === 'descending' ? 'descending' : 'ascending';
@@ -130,11 +125,9 @@ export class DisplayPanel {
       ...this.#grouping(settings),
       ...this.#cards(settings),
       line('Ordering', this.#ordering(settings)),
-      this.#check('Wrap long text', settings.wrap, 'wrap', (on) => (s) => ({
-        ...s,
-        wrap: on,
-      })),
-      this.#properties(settings),
+      ...columnsPart(this.#options.properties(), settings, (change, key) =>
+        this.#apply(change, key),
+      ),
     );
   }
 
@@ -154,9 +147,7 @@ export class DisplayPanel {
     key: string,
     change: (on: boolean) => Change,
   ): HTMLElement {
-    const box = keyed(el('input', { type: 'checkbox', checked: on }), key);
-    box.addEventListener('change', () => this.#apply(change(box.checked), key));
-    return el('label', { className: 'db-display-check' }, box, text);
+    return displayCheck(text, on, key, (now) => this.#apply(change(now), key));
   }
 
   /** A picker that applies `change` with the value picked. */
@@ -354,42 +345,5 @@ export class DisplayPanel {
       this.#apply(firstDirection(way.value), 'direction'),
     );
     return el('div', { className: 'db-display-pair' }, by, way);
-  }
-
-  #properties(settings: DatabaseViewSettings): HTMLElement {
-    const hidden = new Set(settings.hidden);
-    const properties = orderedProperties(this.#options.properties(), settings);
-    const boxes = properties.map((property) =>
-      this.#check(
-        property.name,
-        !hidden.has(property.id),
-        `show-${property.id}`,
-        (on) => (s) => withHidden(s, property.id, !on),
-      ),
-    );
-    const all = (show: boolean) => () =>
-      this.#apply(
-        (s) => ({ ...s, hidden: show ? [] : properties.map((p) => p.id) }),
-        show ? 'show-all' : 'hide-all',
-      );
-    const quiet = { className: 'quiet small' };
-    const showAll = keyed(button('Show all', all(true), quiet), 'show-all');
-    const hideAll = keyed(button('Hide all', all(false), quiet), 'hide-all');
-    const list = el('div', { className: 'db-display-properties' }, ...boxes);
-    list.setAttribute('role', 'group');
-    list.setAttribute('aria-label', 'Properties shown');
-    const empty = el('p', {
-      className: 'db-filter-empty',
-      textContent: 'No properties yet.',
-    });
-    return el(
-      'div',
-      { className: 'db-display-section' },
-      line(
-        'Properties shown',
-        el('span', { className: 'db-display-pair' }, showAll, hideAll),
-      ),
-      properties.length > 0 ? list : empty,
-    );
   }
 }

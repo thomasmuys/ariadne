@@ -22,6 +22,7 @@ import {
   type Column,
 } from './table-cells.ts';
 import { createColumnDrag } from './column-drag.ts';
+import { columnsKey, heading } from './table-heading.ts';
 import { createTableFooter, type TableFooter } from './table-footer.ts';
 import { tableKeyAction, type TableKeyAction } from './table-keys.ts';
 import {
@@ -57,6 +58,28 @@ export interface GridModel {
   loaded: boolean;
   /** The rows selected for a change to all of them (#998). */
   selected: ReadonlySet<string>;
+  /**
+   * A focus key for a row's title cell, so keys outside the table find the
+   * row by it (a task's, #1172).
+   */
+  focusKey?: ((rowId: string) => string) | undefined;
+  /**
+   * Whether row `rowId` has property `column`: a task of another project
+   * hasn't that one's, and its cell shows blank (#1172).
+   */
+  has?: ((rowId: string, column: string) => boolean) | undefined;
+  /** The view's sorts, by column: each heading says which way it sorts. */
+  sorted?: ReadonlyMap<string, 'ascending' | 'descending'> | undefined;
+  /** Marks after a row's title, if any (a task's Blocked, #1172). */
+  marks?: ((rowId: string) => HTMLElement[]) | undefined;
+}
+
+/** What the grid says where it has no rows, and on New row. */
+export interface GridWords {
+  empty: string;
+  narrowed: string;
+  newRow: string;
+  newRowTitle: string;
 }
 
 /** What the grid's cells and buttons ask for. */
@@ -91,12 +114,12 @@ export interface CellRef {
 /** A one-line row of `.db-table` in databases.css, as drawn (#926). */
 const ROW_HEIGHT = 40;
 
-const HEADING_HINT =
-  'Rename, change the type, hide, move or delete (Shift+F10 in the column). Drag to move it.';
-
-const EMPTY_TEXT =
-  'No rows yet. Choose New row, or drag pages onto it in the sidebar.';
-const NARROWED_TEXT = 'No rows match. Change the filters or the search.';
+const ROW_WORDS: GridWords = {
+  empty: 'No rows yet. Choose New row, or drag pages onto it in the sidebar.',
+  narrowed: 'No rows match. Change the filters or the search.',
+  newRow: 'New row',
+  newRowTitle: 'Add a page to this database',
+};
 
 /** The cell button of `column` in row `tr`, if drawn. */
 const cellIn = (tr: HTMLElement, column: string) =>
@@ -116,50 +139,6 @@ function cellOfEvent(
   return cell && row && column ? { cell, row, column } : undefined;
 }
 
-/** What tells columns apart: a redraw of the head when this changes. */
-const columnsKey = (columns: readonly Column[]) =>
-  columns
-    .map((c) =>
-      isTitle(c)
-        ? c.id
-        : [c.id, c.name, c.type, JSON.stringify(c.options)].join('\n'),
-    )
-    .join('\n\n');
-
-/** The handle on a heading's right edge that drags its width. */
-function resizeHandle(): HTMLElement {
-  const handle = el('span', { className: 'db-resize' });
-  handle.title = 'Drag to resize; double-click for the usual width';
-  handle.setAttribute('aria-hidden', 'true');
-  return handle;
-}
-
-/** A column's heading: Title, or a property's name that opens its menu. */
-function heading(column: Column, menu: (id: string) => void) {
-  const th = el('th', { scope: 'col' });
-  th.dataset.column = column.id;
-  if (isTitle(column)) {
-    th.append(
-      el('span', { className: 'db-heading-text', textContent: 'Title' }),
-      resizeHandle(),
-    );
-    return th;
-  }
-  const name = el(
-    'button',
-    { type: 'button', className: 'db-heading', title: HEADING_HINT },
-    el('span', { className: 'db-heading-text', textContent: column.name }),
-  );
-  name.tabIndex = -1;
-  name.dataset.column = column.id;
-  name.setAttribute('aria-haspopup', 'dialog');
-  name.setAttribute('aria-expanded', 'false');
-  name.addEventListener('click', () => menu(column.id));
-  name.draggable = true;
-  th.append(name, resizeHandle());
-  return th;
-}
-
 export class TableGrid {
   readonly addButton: HTMLButtonElement;
   readonly newRowButton: HTMLButtonElement;
@@ -169,7 +148,8 @@ export class TableGrid {
   #head = el('thead');
   #body = el('tbody');
   #wrap = el('div', { className: 'db-table-wrap' }, this.#table);
-  #empty = el('p', { className: 'db-empty', textContent: EMPTY_TEXT });
+  #empty = el('p', { className: 'db-empty' });
+  #words: GridWords;
   #loading = el('p', { className: 'db-empty', textContent: 'Loading rows…' });
   #view: VirtualList<DatabaseRow>;
   /** The heading's box, which selects every row shown or none. */
@@ -191,8 +171,10 @@ export class TableGrid {
     actions: GridActions,
     /** Lets go of the window and the rows once it aborts (the table gone). */
     signal: AbortSignal,
+    words: GridWords = ROW_WORDS,
   ) {
     this.#actions = actions;
+    this.#words = words;
     this.#table.setAttribute('role', 'grid');
     const foot = el('tfoot');
     this.#table.append(this.#caption, this.#head, this.#body, foot);
@@ -203,9 +185,9 @@ export class TableGrid {
     this.addButton.addEventListener('click', () =>
       actions.addProperty(this.addButton),
     );
-    this.newRowButton = button('New row', () => actions.newRow(), {
+    this.newRowButton = button(words.newRow, () => actions.newRow(), {
       className: 'quiet small db-new-row',
-      title: 'Add a page to this database',
+      title: words.newRowTitle,
     });
     const menus = el('div', { className: 'db-menus' });
     root.replaceChildren(
@@ -262,7 +244,8 @@ export class TableGrid {
     const before = this.#model?.rows;
     this.#model = model;
     this.#columns = [{ id: TITLE_FIELD }, ...model.properties];
-    const columns = columnsKey(this.#columns);
+    const sorts = [...(model.sorted ?? [])].join();
+    const columns = `${columnsKey(this.#columns)}\n\n${sorts}`;
     const rows = model.rows.map((row) => row.id).join('\n');
     this.#keepRoving(model.rows, before);
     if (columns !== this.#drawnColumns) this.#drawHead();
@@ -331,9 +314,12 @@ export class TableGrid {
     tr.setAttribute('aria-rowindex', String(index + 2));
     const roving = this.#roving;
     const cells = this.#columns.map((column) => {
-      const cell = makeCell(column, this.#look(row));
+      const cell = makeCell(column, this.#look(row, column));
       if (roving?.row === row.id && roving.column === column.id) {
         cell.tabIndex = 0;
+      }
+      if (isTitle(column) && this.#model?.focusKey) {
+        cell.dataset.focusKey = this.#model.focusKey(row.id);
       }
       return el('td', {}, cell);
     });
@@ -344,11 +330,14 @@ export class TableGrid {
     return tr;
   }
 
-  #look(row: DatabaseRow) {
+  #look(row: DatabaseRow, column: Column) {
+    const has = this.#model?.has;
     return {
       row,
       icon: this.#model?.icons.get(row.id) ?? '',
       connected: this.#model?.connected ?? true,
+      absent: has !== undefined && !isTitle(column) && !has(row.id, column.id),
+      marks: isTitle(column) ? this.#model?.marks?.(row.id) : undefined,
     };
   }
 
@@ -358,7 +347,12 @@ export class TableGrid {
     const menu = (id: string) => this.#actions.headerMenu(id);
     const add = el('th', { className: 'db-filler' }, this.addButton);
     const all = el('th', { className: 'db-select' }, this.#all);
-    tr.append(all, ...this.#columns.map((c) => heading(c, menu)), add);
+    const way = (id: string) => this.#model?.sorted?.get(id);
+    tr.append(
+      all,
+      ...this.#columns.map((c) => heading(c, menu, way(c.id))),
+      add,
+    );
     this.#head.replaceChildren(tr);
   }
 
@@ -392,9 +386,9 @@ export class TableGrid {
     for (const row of rows) {
       const tr = this.#view.row(row.id);
       if (!tr) continue;
-      const look = this.#look(row);
       for (const column of this.#columns) {
         const cell = cellIn(tr, column.id);
+        const look = this.#look(row, column);
         if (cell && cell.dataset.look !== cellKey(column, look)) {
           fillCell(cell, column, look);
         }
@@ -413,7 +407,9 @@ export class TableGrid {
     );
     this.#footer.draw(fields, model.rows, model.calculations);
     this.#empty.hidden = !model.loaded || model.rows.length > 0;
-    this.#empty.textContent = model.narrowed ? NARROWED_TEXT : EMPTY_TEXT;
+    this.#empty.textContent = model.narrowed
+      ? this.#words.narrowed
+      : this.#words.empty;
     this.#loading.hidden = model.loaded;
     this.newRowButton.disabled = !model.connected;
     if (model.connected) this.addButton.removeAttribute('aria-disabled');

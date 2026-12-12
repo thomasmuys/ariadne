@@ -120,13 +120,11 @@ describe('moving through tasks from the keyboard', () => {
     );
     await t.view.show();
     const keyIn = (title: string) =>
-      [...t.root.querySelectorAll<HTMLElement>('.task-table tbody tr')]
-        .find(
-          (tr) =>
-            tr.querySelector<HTMLTextAreaElement>('.task-title')?.value ===
-            title,
-        )!
-        .querySelector<HTMLElement>('.task-open')!;
+      [
+        ...t.root.querySelectorAll<HTMLElement>(
+          '.task-db-table tbody .db-title',
+        ),
+      ].find((cell) => cell.textContent === title)!;
     keyIn('A').focus();
     press('j');
     expect(document.activeElement).toBe(keyIn('C'));

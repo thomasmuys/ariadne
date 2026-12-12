@@ -30,6 +30,25 @@ const isSelectKey = (event: KeyboardEvent) =>
     (event.key.toLowerCase() === 'x' && !event.shiftKey));
 
 /**
+ * Selects every task shown, as many as the host changes at once, and says
+ * so; false when none show.
+ */
+export function selectEvery(
+  options: Pick<SelectInputOptions, 'order' | 'select' | 'announce'>,
+): boolean {
+  const order = options.order();
+  if (order.length === 0) return false;
+  const taken = order.slice(0, MAX_BULK_TASKS);
+  options.select({ ids: new Set(taken), anchor: undefined });
+  options.announce(
+    taken.length < order.length
+      ? `The first ${tasksWord(taken.length)} selected: change the rest after them.`
+      : `${tasksWord(taken.length)} selected.`,
+  );
+  return true;
+}
+
+/**
  * Follows the clicks and keys that select tasks: Ctrl-click (Cmd-click)
  * picks one more, Shift-click a range, Shift+Space the focused task's key or
  * card (or X), Ctrl+A every task shown, Escape none and Ctrl+Z undoes the last
@@ -117,17 +136,7 @@ export function followSelectInput(options: SelectInputOptions): void {
     if (!forSelection(event) || event.altKey) return;
     const key = event.key.toLowerCase();
     if (withCommand(event) && key === 'a') {
-      const order = options.order();
-      if (order.length === 0) return;
-      event.preventDefault();
-      // The host takes at most this many in one change.
-      const taken = order.slice(0, MAX_BULK_TASKS);
-      options.select({ ids: new Set(taken), anchor: undefined });
-      options.announce(
-        taken.length < order.length
-          ? `The first ${tasksWord(taken.length)} selected: change the rest after them.`
-          : `${tasksWord(taken.length)} selected.`,
-      );
+      if (selectEvery(options)) event.preventDefault();
     } else if (event.key === 'Escape' && options.selected().ids.size > 0) {
       event.preventDefault();
       options.select(NOTHING);

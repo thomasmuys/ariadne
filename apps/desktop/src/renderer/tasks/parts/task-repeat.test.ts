@@ -211,12 +211,12 @@ describe('repeating tasks in the task view', () => {
 
     const table = setup([playtest, once], new Map([[LAYOUT_KEY, 'table']]));
     await table.view.show();
-    const keyCells = [
-      ...table.root.querySelectorAll('.task-table [data-column="key"]'),
-    ].filter((cell) => cell.closest('tbody'));
-    expect(keyCells.map((cell) => cell.textContent)).toEqual([
-      `${playtest.key}Repeats weekly on Thu`,
-      once.key,
+    const titles = [
+      ...table.root.querySelectorAll('.task-db-table tbody .db-title'),
+    ];
+    expect(titles.map((cell) => cell.getAttribute('aria-label'))).toEqual([
+      'Playtest, Repeats weekly on Thu',
+      'Ship',
     ]);
   });
 });

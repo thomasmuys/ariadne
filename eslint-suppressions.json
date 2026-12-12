@@ -62,11 +62,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/tasks/parts/task-table-view.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/tasks/parts/tasks-board.ts": {
     "max-lines-per-function": {
       "count": 1

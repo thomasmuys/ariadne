@@ -81,44 +81,32 @@ describe('custom fields in the task view', () => {
       .click();
     expect(t.dialog.hidden).toBe(true);
 
-    // A column per field in the table, edited in place.
-    const header = t.root.querySelector('th[data-column^="field:"]');
-    expect(header?.textContent).toBe('Engine');
-    // Each value shows as plain text until used; then it is a menu.
-    const cells = [
-      ...t.root.querySelectorAll<HTMLTableCellElement>(
-        'td[data-column^="field:"]',
+    // A column per field in the table, edited with the option menu.
+    const header = [
+      ...t.root.querySelectorAll<HTMLElement>('.task-db-table thead th'),
+    ].find((th) => th.textContent === 'Engine')!;
+    const engine = header.dataset.column!;
+    const cells = () => [
+      ...t.root.querySelectorAll<HTMLButtonElement>(
+        `.task-db-table tbody .db-cell[data-column="${engine}"]`,
       ),
-    ].map((td) => {
-      const shown = td.querySelector<HTMLButtonElement>('.task-field-cell')!;
-      expect(shown.textContent).toBe('—');
-      shown.focus();
-      const picker = td.querySelector<Picker>('.picker')!;
-      expect(document.activeElement).toBe(picker);
-      return picker;
-    });
-    expect(cells).toHaveLength(3);
-    const picks = ['Godot', 'Unity', 'Godot'];
-    cells.forEach((cell, i) => {
-      const option = [...cell.choices].find((o) => o.text === picks[i])!;
-      cell.value = option.value;
-      change(cell);
-    });
-    // Redraws wait while the last menu has focus.
-    cells.at(-1)!.blur();
-    await t.settle();
-    await t.settle();
+    ];
+    expect(cells()).toHaveLength(3);
+    for (const [i, pick] of ['Godot', 'Unity', 'Godot'].entries()) {
+      cells()[i]!.click();
+      [...document.querySelectorAll<HTMLElement>('.choice-menu-item')]
+        .find((item) => item.textContent?.includes(pick))!
+        .click();
+      await t.settle();
+    }
     expect(t.calls.filter((c) => c.method === 'tasks.setFields')).toHaveLength(
       3,
     );
-    // Drawn again, the values show as text.
-    expect(
-      [
-        ...t.root.querySelectorAll(
-          'td[data-column^="field:"] .task-field-cell',
-        ),
-      ].map((cell) => cell.textContent),
-    ).toEqual(['Godot', 'Unity', 'Godot']);
+    expect(cells().map((cell) => cell.getAttribute('aria-label'))).toEqual([
+      'Engine: Godot',
+      'Engine: Unity',
+      'Engine: Godot',
+    ]);
 
     const filter = t.root.querySelector<Picker>(
       '[aria-label="Filter by custom field"]',
@@ -133,11 +121,10 @@ describe('custom fields in the task view', () => {
       (o) => o.text === 'Engine: Godot',
     )!.value;
     change(filter);
+    await t.settle();
     const rows = [
-      ...t.root.querySelectorAll<HTMLTextAreaElement>(
-        '.task-table tbody .task-title',
-      ),
-    ].map((title) => title.value);
+      ...t.root.querySelectorAll<HTMLElement>('.task-db-table tbody .db-title'),
+    ].map((title) => title.textContent);
     expect(rows).toEqual(['Port shaders', 'Physics']);
     expect(JSON.parse(t.stored.get(FILTERS_KEY)!)).toMatchObject({
       field: filter.value,
@@ -201,6 +188,8 @@ describe('custom fields in the task view', () => {
     t.dialog.querySelector('form')!.requestSubmit();
     await t.settle();
     await t.settle();
+    // The list orders by a field; the table sorts from its columns.
+    t.root.querySelector<HTMLButtonElement>('[data-layout="list"]')!.click();
     const sort = t.root.querySelector<Picker>('[aria-label="Ordering"]')!;
     expect([...sort.choices].map((o) => o.text).at(-1)).toBe('Engine');
     const filter = t.root.querySelector<Picker>(
@@ -279,17 +268,17 @@ describe('custom fields in the task view', () => {
     [...t.dialog.querySelectorAll('button')]
       .find((b) => b.textContent === 'Done')!
       .click();
-    t.root
-      .querySelector<HTMLElement>(
-        `.task-field-cell[data-focus-key="${t.tasks[0]!.id}:field:00000000-0000-4000-b000-000000000001"]`,
-      )!
-      .click();
-    const points = t.root.querySelector<HTMLInputElement>(
-      '.task-field-value[data-type="number"]',
+    const points = t.root.querySelector<HTMLButtonElement>(
+      `tr[data-id="${t.tasks[0]!.id}"] .db-cell[data-column="00000000-0000-4000-b000-000000000001"]`,
     )!;
-    points.focus();
-    Object.defineProperty(points, 'validity', { value: { badInput: true } });
-    points.blur();
+    points.click();
+    const input = t.root.querySelector<HTMLInputElement>(
+      '.task-db-table .property-field',
+    )!;
+    input.value = 'lots';
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    );
     await t.settle();
     expect(t.calls.some((c) => c.method === 'tasks.setFields')).toBe(false);
   });

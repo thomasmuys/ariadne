@@ -648,7 +648,7 @@ describe('a long list of tasks', () => {
     const stored = new Map([[LAYOUT_KEY, 'table']]);
     const t = setup(many(1000), stored);
     await t.view.show();
-    const table = t.root.querySelector('.task-table')!;
+    const table = t.root.querySelector('.task-db-table table')!;
     expect(table.getAttribute('aria-rowcount')).toBe('1001');
     const rows = table.querySelectorAll('tbody tr[data-id]');
     expect(rows.length).toBeLessThan(200);

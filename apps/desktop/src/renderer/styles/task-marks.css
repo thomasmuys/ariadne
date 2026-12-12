@@ -108,20 +108,17 @@ button.task-group-add {
 /* A row's or card's due date is a quiet pill, its calendar icon first. */
 .task .task-due,
 .task-card .task-due,
-.task-table .task-due,
 .task-due-pill {
   border-radius: var(--radius-full);
 }
 
 .task .task-due:not([data-empty='true'], :hover, :focus-visible),
-.task-card .task-due:not([data-empty='true'], :hover, :focus-visible),
-.task-table .task-due:not([data-empty='true'], :hover, :focus-visible) {
+.task-card .task-due:not([data-empty='true'], :hover, :focus-visible) {
   border-color: var(--border-soft);
 }
 
 .task .task-due > .icon-glyph,
-.task-card .task-due > .icon-glyph,
-.task-table .task-due > .icon-glyph {
+.task-card .task-due > .icon-glyph {
   order: -1;
   width: 12px;
   height: 12px;

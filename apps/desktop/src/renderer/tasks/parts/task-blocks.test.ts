@@ -145,20 +145,20 @@ describe('blocking links in the task view', () => {
     ).toEqual([`${inventory.key}Inventory`, `${music.key}Music`]);
   });
 
-  it('marks blocked tasks in the table, beside the key', async () => {
+  it('marks blocked tasks in the table, after the title', async () => {
     const { inventory, saves } = game();
     const t = setup(
       [inventory, { ...saves, blockedBy: [inventory.id] }],
       new Map([[LAYOUT_KEY, 'table']]),
     );
     await t.view.show();
-    const keyCells = [
-      ...t.root.querySelectorAll('.task-table [data-column="key"]'),
-    ].filter((cell) => cell.closest('tbody'));
+    const titles = [
+      ...t.root.querySelectorAll('.task-db-table tbody .db-title'),
+    ];
     // Board order: to do before doing.
-    expect(keyCells.map((cell) => cell.textContent)).toEqual([
-      `${saves.key}BlockedBlocked by ${inventory.key} Inventory`,
-      inventory.key,
+    expect(titles.map((cell) => cell.getAttribute('aria-label'))).toEqual([
+      `${saves.title}, Blocked by ${inventory.key} Inventory`,
+      inventory.title,
     ]);
   });
 });

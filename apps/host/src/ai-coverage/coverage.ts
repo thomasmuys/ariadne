@@ -136,6 +136,7 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   'sprints.close': gap('close a sprint'),
   'sprints.delete': gap('delete a sprint'),
   'customFields.list': tools('list_task_fields'),
+  'tasks.properties': tools('list_task_fields'),
   'customFields.create': gap('add a custom task field'),
   'customFields.update': gap('change a custom task field'),
   'customFields.delete': gap('delete a custom task field'),

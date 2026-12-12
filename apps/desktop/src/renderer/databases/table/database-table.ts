@@ -408,6 +408,7 @@ export class DatabaseTable {
       widths: settings.widths,
       wrap: settings.wrap,
       selected: this.#selection.ids,
+      sorted: new Map(settings.sorts.map((s) => [s.property, s.direction])),
     });
     this.#selection.render();
     this.#revealColumn(properties);
@@ -578,6 +579,8 @@ export class DatabaseTable {
         if (at >= 0) this.#moveColumn(id, at + step);
       },
       hide: (id) => this.changeView((s) => withHidden(s, id, true)),
+      sort: (property, direction) =>
+        this.changeView((s) => ({ ...s, sorts: [{ property, direction }] })),
       reveal: (id) => {
         this.#reveal = id;
       },

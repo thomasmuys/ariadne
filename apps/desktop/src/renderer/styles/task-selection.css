@@ -1,16 +1,7 @@
 /* Tasks selected for a change to all of them (task-selection/). */
 
-.task[data-selected='true'],
-.task-table tbody tr[data-selected='true'],
-.task-table tbody tr[data-selected='true']:hover {
-  background: var(--selected);
-}
-
 .task[data-selected='true'] {
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-
-.task-table tbody tr[data-selected='true'] > :first-child {
+  background: var(--selected);
   box-shadow: inset 3px 0 0 var(--accent);
 }
 

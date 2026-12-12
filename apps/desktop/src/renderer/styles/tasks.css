@@ -33,7 +33,7 @@ main[data-view='tasks'] > #empty {
 }
 
 .task-list
-  > :not(.task-sections, .task-table-wrap, .task-bulk-bar, .visually-hidden) {
+  > :not(.task-sections, .task-db-table, .task-bulk-bar, .visually-hidden) {
   padding-inline: var(--view-inline);
 }
 
@@ -253,9 +253,7 @@ button.task-open:focus-visible {
 .task-sections[hidden],
 .task-board-hint[hidden],
 .task-board[hidden],
-.task-table-wrap[hidden],
-.task-table-empty[hidden],
-.table-columns[hidden] {
+.task-db-table[hidden] {
   display: none;
 }
 

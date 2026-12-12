@@ -40,6 +40,16 @@ export interface EditorsContext {
   added(property: Property, focus: boolean): void;
   /** The open field or popover closed. */
   closed(): void;
+  /**
+   * What adds an option to `property` by name in place of the database's
+   * own (a task's label, #1172): null where its options are fixed,
+   * undefined for the database's own.
+   */
+  choiceMaker?:
+    | ((
+        property: Property,
+      ) => ((name: string) => Promise<PropertyChoice>) | null | undefined)
+    | undefined;
 }
 
 /** Makes a property's menu; `done` closes it, the keyboard on the value. */
@@ -147,6 +157,13 @@ interface MenuPlace {
   panel: Panel;
 }
 
+/** What makes an option of `property` by name, if one can be made. */
+function choiceMaker(context: EditorsContext, property: Property) {
+  const own = context.choiceMaker?.(property);
+  if (own !== undefined) return own ?? undefined;
+  return (name: string) => addChoice(context, property.id, name);
+}
+
 /** The option menu of a select, multi-select or status. */
 function choiceMenu(
   context: EditorsContext,
@@ -158,7 +175,7 @@ function choiceMenu(
     pick: (next) => {
       if (!panel.closed) context.store(property, next, forRow);
     },
-    create: (name) => addChoice(context, property.id, name),
+    create: choiceMaker(context, property),
     done: () => panel.close(true),
   });
 }
