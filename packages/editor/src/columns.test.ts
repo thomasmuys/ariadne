@@ -8,6 +8,7 @@ import { moveSidewaysTr, placeBesideTr } from './column-moves.ts';
 import { resizedShares, rowShares } from './columns.ts';
 import {
   blockAt,
+  GRIP_GUTTER,
   createPageEditor,
   dragRange,
   moveBlock,
@@ -450,5 +451,11 @@ describe('the grip', () => {
     expect(view.state.doc.nodeAt(blockAt(view, 20, 10)!.pos)?.textContent).toBe(
       'a',
     );
+    // The second column's grip (24 to 6 px left of it) is nearer the first
+    // column, but with the grip's strip counted it finds the second.
+    expect(
+      view.state.doc.nodeAt(blockAt(view, 195, 10, GRIP_GUTTER)!.pos)
+        ?.textContent,
+    ).toBe('b');
   });
 });

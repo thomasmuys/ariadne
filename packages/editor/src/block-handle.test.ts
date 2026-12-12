@@ -216,4 +216,81 @@ describe('the block handle', () => {
     editor.destroy();
     expect(element.querySelector('.block-handle')).toBeNull();
   });
+
+  /** The editor 100 to 500 px across, its first block 0 to 20 px down. */
+  function placed(html: string) {
+    const made = setup(html);
+    const rect = (left: number, right: number, top: number, bottom: number) =>
+      ({
+        left,
+        right,
+        top,
+        bottom,
+        width: right - left,
+        height: bottom - top,
+        x: left,
+        y: top,
+      }) as DOMRect;
+    made.element.getBoundingClientRect = () => rect(100, 500, 0, 200);
+    made.editor.view.dom.getBoundingClientRect = () => rect(100, 500, 0, 200);
+    made.editor.view.dom
+      .querySelectorAll<HTMLElement>(':scope > *')
+      .forEach((block, i) => {
+        block.getBoundingClientRect = () => rect(100, 500, i * 30, i * 30 + 20);
+      });
+    const handle = made.element.querySelector<HTMLElement>('.block-handle')!;
+    const frame = () => new Promise((done) => requestAnimationFrame(done));
+    const move = async (target: EventTarget, x: number, y: number) => {
+      target.dispatchEvent(
+        new MouseEvent('mousemove', { bubbles: true, clientX: x, clientY: y }),
+      );
+      await frame();
+    };
+    const leave = (x: number, y: number) =>
+      made.element.dispatchEvent(
+        new MouseEvent('mouseleave', {
+          clientX: x,
+          clientY: y,
+          relatedTarget: document.body,
+        }),
+      );
+    return { ...made, handle, move, leave };
+  }
+
+  it('stays while the pointer crosses the strip between text and grip', async () => {
+    const { editor, handle, move, leave } = placed('<p>one</p><p>two</p>');
+    await move(editor.view.dom.firstElementChild!, 200, 10);
+    expect(handle.hidden).toBe(false);
+    // Left of the editor, short of the grip: the grip stays.
+    leave(95, 10);
+    await move(document.body, 95, 10);
+    expect(handle.hidden).toBe(false);
+    // Down the strip it follows the block at that height.
+    const top = handle.style.top;
+    await move(document.body, 90, 40);
+    expect(handle.hidden).toBe(false);
+    expect(handle.style.top).not.toBe(top);
+    // On the grip, a click selects that block.
+    await move(handle, 80, 40);
+    const picked: string[] = [];
+    editor.on('selectionUpdate', ({ editor: { state } }) => {
+      if (state.selection instanceof NodeSelection) {
+        picked.push(state.selection.node.textContent);
+      }
+    });
+    handle.click();
+    expect(picked).toEqual(['two']);
+  });
+
+  it('goes once the pointer moves on past the strip', async () => {
+    const { editor, handle, move, leave } = placed('<p>one</p>');
+    await move(editor.view.dom.firstElementChild!, 200, 10);
+    leave(95, 10);
+    await move(document.body, 20, 10);
+    expect(handle.hidden).toBe(true);
+    // Leaving any other way hides it at once.
+    await move(editor.view.dom.firstElementChild!, 200, 10);
+    leave(200, 250);
+    expect(handle.hidden).toBe(true);
+  });
 });
