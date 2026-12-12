@@ -232,7 +232,7 @@ async function frontPage(
   if (!own?.shown || !tab?.url || tab.error || tab.asleep || tab.byAgent)
     return undefined;
   // Without the selection, the address alone is still worth offering.
-  const selected = await own.clip(tab.id, 'selection').catch(() => undefined);
+  const selected = await own.clip(tab.id, 'capture').catch(() => undefined);
   return (
     selected ?? {
       url: tab.url,

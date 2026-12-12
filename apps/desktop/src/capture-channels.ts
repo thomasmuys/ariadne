@@ -1,4 +1,4 @@
-import type { CapturedWebPage } from '@ariadne/contracts';
+import type { OfferedWebPage } from './capture-web-page.ts';
 import { listen, type RendererIpc } from './bridge-ipc.ts';
 import type {
   CaptureShortcutState,
@@ -30,7 +30,7 @@ export interface CaptureApi {
    * opened, with its selected text; null when the browser was not in front.
    * Only the capture window may ask.
    */
-  captureWebPage(): Promise<CapturedWebPage | null>;
+  captureWebPage(): Promise<OfferedWebPage | null>;
   /** Fits the quick capture window to `height` pixels of content. */
   fitCapture(height: number): void;
   /** Calls `listener` each time the quick capture window shows again. */
@@ -52,7 +52,7 @@ export function captureApi(ipc: RendererIpc): CaptureApi {
   return {
     closeCapture: () => ipc.send(CLOSE_CAPTURE_CHANNEL),
     captureWebPage: () =>
-      ipc.invoke(CAPTURE_WEB_PAGE_CHANNEL) as Promise<CapturedWebPage | null>,
+      ipc.invoke(CAPTURE_WEB_PAGE_CHANNEL) as Promise<OfferedWebPage | null>,
     fitCapture: (height) => ipc.send(CAPTURE_HEIGHT_CHANNEL, height),
     onCaptureShown: (listener) => listen(ipc, CAPTURE_SHOWN_CHANNEL, listener),
     openCapture: () => ipc.send(OPEN_CAPTURE_CHANNEL),

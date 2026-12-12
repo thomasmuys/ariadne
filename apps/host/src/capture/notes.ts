@@ -42,8 +42,8 @@ const linesOf = (text: string) =>
     .map((line) => line.trim())
     .filter(Boolean);
 
-/** What a database row is called: the note's first words, on one line. */
-const rowTitle = (line: string) =>
+/** A database row or a new selection page gets a title on one line. */
+const captureTitle = (line: string) =>
   line.replace(/\s+/g, ' ').slice(0, PageTitle.maxLength ?? 500);
 
 /** One line of the note: a link card to fetch, or text. */
@@ -105,7 +105,10 @@ export class NoteCapture {
           (lines.length === 0 ? note.webPage?.title : '') ||
           previews[0]?.url ||
           'Picture';
-        const row = pages.create(target.page.id, rowTitle(first || fallback));
+        const row = pages.create(
+          target.page.id,
+          captureTitle(first || fallback),
+        );
         appendBlocks(pages, row.id, first ? blocks.slice(1) : blocks);
         return { pageId: row.id, title: row.title, created: true };
       }),
@@ -113,7 +116,7 @@ export class NoteCapture {
   }
 
   /** The page a note goes to, made first for a missing Inbox. */
-  #target({ target }: CaptureNote): {
+  #target({ target, webPage }: CaptureNote): {
     page: Page;
     created: boolean;
     database: boolean;
@@ -123,6 +126,16 @@ export class NoteCapture {
       return { page, created: false, database: page.isDatabase };
     }
     const { pages } = this.#options;
+    if (target.kind === 'newPage' && webPage) {
+      const title = captureTitle(
+        webPage.title.trim() || new URL(webPage.url).hostname,
+      );
+      return {
+        page: pages.create(null, title),
+        created: true,
+        database: false,
+      };
+    }
     const projectId = target.kind === 'project' ? target.projectId : null;
     return { ...inboxPage(pages, pages.list(), projectId), database: false };
   }
@@ -154,7 +167,7 @@ function readLines(text: string): Line[] {
  * pages in that order.
  */
 function noteBlocks(
-  { pictures, webPage }: CaptureNote,
+  { pictures, webPage, target }: CaptureNote,
   lines: readonly Line[],
   previews: readonly LinkPreview[],
 ): Y.XmlElement[] {
@@ -168,6 +181,9 @@ function noteBlocks(
     blocks.push(image);
   }
   if (webPage) blocks.push(...webPageBlocks(webPage, previews[next]!));
+  // Browser text is literal, even if it looks like Markdown. A single
+  // paragraph also bounds the number of blocks for newline-heavy pages.
+  if (target.kind === 'newPage') blocks.push(paragraph(target.selection));
   return blocks;
 }
 

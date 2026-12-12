@@ -1,10 +1,9 @@
-import type { CapturedWebPage } from '@ariadne/contracts';
 import { app, globalShortcut, ipcMain, type BrowserWindow } from 'electron';
 import { join } from 'node:path';
 import type { AppWindows } from './app-windows.ts';
 import { CaptureShortcut } from './capture-shortcut.ts';
 import { CaptureShortcutStore } from './capture-shortcut-store.ts';
-import { offeredWebPage } from './capture-web-page.ts';
+import { offeredWebPage, type OfferedWebPage } from './capture-web-page.ts';
 import type { CaptureWindow } from './capture-window.ts';
 import type { PageClip } from './browser-tabs/browser-state.ts';
 import {
@@ -42,7 +41,7 @@ export function setUpQuickCapture({
   show: () => void;
 } {
   /** The web page in front as the window last opened, read once per open. */
-  let webPage: Promise<CapturedWebPage | null> = Promise.resolve(null);
+  let webPage: Promise<OfferedWebPage | null> = Promise.resolve(null);
   const show = () => {
     // Asked before the capture window takes the focus from Ariadne's.
     const front = windows.focused();

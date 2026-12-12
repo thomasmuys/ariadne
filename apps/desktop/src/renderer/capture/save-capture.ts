@@ -49,6 +49,8 @@ export interface Capture {
   target?: ChosenTarget | undefined;
   pictures?: string[];
   webPage?: CapturedWebPage | undefined;
+  /** Save the whole selection in a new page instead of adding a clip. */
+  pageSelection?: string | undefined;
 }
 
 /** A note's place: the project its words name, else the one chosen. */
@@ -77,18 +79,30 @@ export async function saveCapture(
   capture: Capture,
   storage: CaptureStorage = localStorage,
 ): Promise<{ pageId: string; title: string } | undefined> {
-  const { kind, text, fields = {}, target, pictures = [], webPage } = capture;
+  const {
+    kind,
+    text,
+    fields = {},
+    target,
+    pictures = [],
+    webPage,
+    pageSelection,
+  } = capture;
   let saved: { pageId: string; title: string } | undefined;
   if (kind === 'task') {
     await api.call('tasks.create', { title: text, ...fields });
   } else {
     saved = await api.call('capture.note', {
       text,
-      target: captureTarget(target),
+      target: pageSelection
+        ? { kind: 'newPage', selection: pageSelection }
+        : captureTarget(target),
       pictures,
-      ...(webPage ? { webPage } : {}),
+      ...(webPage
+        ? { webPage: pageSelection ? { ...webPage, selection: '' } : webPage }
+        : {}),
     });
-    rememberTarget(storage, target);
+    if (!pageSelection) rememberTarget(storage, target);
   }
   if (storage.getItem(CAPTURED_KEY) === null)
     storage.setItem(CAPTURED_KEY, new Date().toISOString());

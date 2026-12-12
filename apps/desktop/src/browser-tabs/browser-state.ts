@@ -139,12 +139,13 @@ export type BrowserAction =
   | { type: 'layout'; shown: boolean; bounds?: ViewBounds };
 
 /** What to clip from a tab's page: the text selected in it, or its article. */
-export type ClipMode = 'selection' | 'article';
+export type ClipMode = 'selection' | 'article' | 'capture';
 
 /** A window asks for a clip from one of its tabs. */
 export interface ClipRequest {
   id: string;
-  mode: ClipMode;
+  /** Only main's quick capture can ask for the whole selection. */
+  mode: Exclude<ClipMode, 'capture'>;
 }
 
 /** What a tab's page gave for a clip, as untrusted Markdown. */
@@ -155,6 +156,8 @@ export interface PageClip {
   markdown: string;
   /** Part of the content was left out: the page is too long for one clip. */
   truncated: boolean;
+  /** Plain text for quick capture when the Markdown did not fit. */
+  fullSelection?: string;
 }
 
 /** Longest address or search a window may send; longer text is cut. */

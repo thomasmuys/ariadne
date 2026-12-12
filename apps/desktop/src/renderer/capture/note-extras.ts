@@ -1,4 +1,5 @@
 import { fileUrl, type CapturedWebPage } from '@ariadne/contracts';
+import type { OfferedWebPage } from '../../capture-web-page.ts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { button, el } from '../dom.ts';
 import { icon } from '../icons.ts';
@@ -23,7 +24,10 @@ export interface NoteExtras {
   /** Takes a paste that is only pictures and stores them; true when it took it. */
   paste(event: ClipboardEvent): boolean;
   /** The web page in front, offered to add; null for none. */
-  offer(page: CapturedWebPage | null): void;
+  offer(
+    page: OfferedWebPage | null,
+    savePage: (selection: string) => Promise<void>,
+  ): void;
   /** Adds the offered web page, or takes it off; false when none is offered. */
   toggleWebPage(): boolean;
   /** Whether there is a picture or web page to save, even without text. */
@@ -72,6 +76,48 @@ function webPageChip(
   return add;
 }
 
+function selectionNotice(
+  clip: string,
+  full: string | null,
+  savePage: (selection: string) => Promise<void>,
+): HTMLElement {
+  const count =
+    clip.match(/\S+/g)?.filter((word) => /[\p{L}\p{N}]/u.test(word)).length ??
+    0;
+  const fits =
+    count === 1 ? '1 word fits' : `${count.toLocaleString()} words fit`;
+  const message = count
+    ? `Only the first ${fits} in a note. The rest will be left out.`
+    : clip
+      ? 'Only the start of the selection fits in a note.'
+      : 'None of the selected text fits in a note.';
+  const status = el('span', { textContent: message });
+  status.setAttribute('role', 'alert');
+  const notice = el('div', { className: 'capture-selection' }, status);
+  if (!full) {
+    status.append(' Select a smaller part to save it as a page.');
+    return notice;
+  }
+  const save = button(
+    'Save as a page',
+    () => {
+      if (save.hasAttribute('aria-busy')) return;
+      save.textContent = 'Saving…';
+      save.setAttribute('aria-busy', 'true');
+      void savePage(full).finally(() => {
+        save.textContent = 'Save as a page';
+        save.removeAttribute('aria-busy');
+      });
+    },
+    {
+      className: 'capture-chip',
+      title: 'Save the whole selection and note on a new page',
+    },
+  );
+  notice.append(save);
+  return notice;
+}
+
 /**
  * What a captured note carries beside its text, as chips under the box:
  * the place it goes, pasted pictures, and the web page that was in front.
@@ -85,6 +131,7 @@ export function createNoteExtras(options: NoteExtrasOptions): NoteExtras {
   let target: ChosenTarget | undefined;
   let offered: CapturedWebPage | null = null;
   let webPageAdded = false;
+  let notice: HTMLElement | undefined;
   let drawn = '';
   const pictures = createPictures({
     api: options.api,
@@ -132,6 +179,7 @@ export function createNoteExtras(options: NoteExtrasOptions): NoteExtras {
     chips.push(...pictures.all.map(pictureChip));
     if (offered)
       chips.push(webPageChip(offered, webPageAdded, then(toggleWebPage)));
+    if (webPageAdded && notice) chips.push(notice);
     element.replaceChildren(...chips);
     element.hidden = chips.length === 0;
     options.onChange();
@@ -147,8 +195,17 @@ export function createNoteExtras(options: NoteExtrasOptions): NoteExtras {
       draw();
     },
     paste: (event) => pictures.paste(event),
-    offer(page) {
-      offered = page;
+    offer(page, savePage) {
+      // Only the explicit page action sends the whole selection to the host.
+      offered = page && {
+        url: page.url,
+        title: page.title,
+        selection: page.selection,
+      };
+      notice =
+        page?.fullSelection !== undefined
+          ? selectionNotice(page.selection, page.fullSelection, savePage)
+          : undefined;
       webPageAdded = false;
       draw();
     },
@@ -165,14 +222,16 @@ export function createNoteExtras(options: NoteExtrasOptions): NoteExtras {
       return offered !== null && !webPageAdded;
     },
     async read() {
+      const webPage = webPageAdded && offered;
       return {
         pictures: await pictures.read(),
-        ...(webPageAdded && offered ? { webPage: offered } : {}),
+        ...(webPage ? { webPage } : {}),
       };
     },
     clear() {
       pictures.clear();
       offered = null;
+      notice = undefined;
       webPageAdded = false;
       draw();
     },
