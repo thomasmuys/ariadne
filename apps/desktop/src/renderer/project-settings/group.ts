@@ -22,7 +22,7 @@ export interface ProjectSettingsContext {
   take(project: Project): void;
   /** Archives or restores a project, with Undo; settles once saved. */
   setArchived(project: Project, archived: boolean): Promise<void>;
-  /** Tells the window project `id` was deleted. */
+  /** Tells the window project `id` was deleted; the keyboard goes to the picker. */
   deleted(id: string): void;
   showNotice: ShowNotice;
   onError(error: unknown): void;

@@ -126,7 +126,7 @@ describe('the project’s Identity field', () => {
       return fail ? Promise.reject(new Error('no')) : Promise.resolve();
     });
     document.body.append(field);
-    const picker = field.querySelector<Picker>('.project-identity')!;
+    const picker = field;
     expect(picker.value).toBe('');
     picker.value = WORK;
     picker.dispatchEvent(new Event('change'));

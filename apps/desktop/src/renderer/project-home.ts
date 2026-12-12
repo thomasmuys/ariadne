@@ -66,7 +66,7 @@ export interface ProjectHomeOptions {
    * Opens the project's settings, on its name (the default) or its
    * identity field.
    */
-  editProjects: (field?: 'name' | 'identity') => void;
+  editProjects: (field?: 'name' | 'folders' | 'identity') => void;
   /** Lists the project's runs and starts new ones. Left out, no runs show. */
   runs?: ProjectHomeRuns;
   /** Left out, the home offers no Improve Ariadne. */
@@ -301,7 +301,7 @@ export function createProjectHome({
       return pages().filter((page) => page.projectId === id);
     },
     openPage,
-    editProjects,
+    editProjects: () => editProjects('folders'),
     ...(runs
       ? { askAgent: (id: string, prompt: string) => runs.start(id, prompt) }
       : {}),

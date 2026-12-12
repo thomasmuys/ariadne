@@ -1,4 +1,4 @@
-import { isArchived, type Project } from '@ariadne/contracts';
+import type { Project } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { el, keepingFocus } from '../dom.ts';
 import { createEmptyState } from '../empty-state.ts';
@@ -166,8 +166,11 @@ function mountSection(
   const picker = createPicker({ className: 'field project-settings-picker' });
   picker.id = 'project-settings-project';
   picker.addEventListener('change', () => {
+    // A popover open for the last project (the icon picker) closes first.
+    for (const each of drawn) each.part.hide?.();
     picked.pick(picker.value);
     redraw(true);
+    for (const each of drawn) each.part.show?.();
   });
   const pickerRow = el(
     'div',
@@ -195,7 +198,11 @@ function mountSection(
       }),
     take: link.take,
     setArchived: link.setArchived,
-    deleted: link.deleted,
+    deleted: (id) => {
+      link.deleted(id);
+      // The pane shows another project now: the keyboard goes to its picker.
+      picker.focus();
+    },
     showNotice: link.showNotice,
     onError: link.onError,
     redraw: () => redraw(true),
@@ -247,7 +254,6 @@ function mountSection(
     keepingFocus(groups, () => {
       for (const each of drawn) each.draw(project);
     });
-    groups.dataset['archived'] = String(isArchived(project));
   }
 
   return {

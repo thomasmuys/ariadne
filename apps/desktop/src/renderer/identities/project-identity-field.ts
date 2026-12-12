@@ -1,7 +1,6 @@
 import type { IdentitySetup, Project } from '@ariadne/contracts';
-import { createPicker } from '../picker/picker.ts';
+import { createPicker, type Picker } from '../picker/picker.ts';
 import { identitySetup, onIdentities } from './identity-setup.ts';
-import { settingRow } from '../project-settings/setting-row.ts';
 
 /**
  * The choices of a project's identity: the default one first, named after
@@ -21,15 +20,15 @@ export function identityChoices(
 }
 
 /**
- * A project's identity field in Settings › Projects. A pick commits at once,
- * so it saves on change; a failed save shows the stored one again.
+ * A project's identity picker, for its settings to label and place. A pick
+ * commits at once, so it saves on change; a failed save shows the stored
+ * one again.
  */
 export function projectIdentityField(
   project: Project,
   save: (identityId: string | null) => Promise<unknown>,
-): HTMLElement {
+): Picker {
   const picker = createPicker({ className: 'field project-identity' });
-  picker.id = 'project-settings-identity';
   picker.dataset.focusKey = `${project.id}:identity`;
   const fill = (value: string) => {
     picker.setChoices(identityChoices(identitySetup()));
@@ -45,9 +44,5 @@ export function projectIdentityField(
   picker.addEventListener('change', () => {
     void save(picker.value || null).catch(() => fill(project.identityId ?? ''));
   });
-  return settingRow(
-    picker,
-    'Identity',
-    'Runs and the assistant here sign in with its connections. Set identities up in Settings › Identities.',
-  );
+  return picker;
 }

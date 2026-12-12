@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import type { Project } from '@ariadne/contracts';
+import { NO_GIT } from '@ariadne/contracts';
 import { describe, expect, it, vi } from 'vitest';
+import { useIdentitySetup } from '../identities/identity-setup.ts';
 import { createCommandRegistry } from '../commands/registry.ts';
 import type { NoticeAction } from '../notice.ts';
 import type { Picker } from '../picker/picker.ts';
@@ -14,7 +16,17 @@ import {
 
 function setup(
   initial: Project[],
-  { chosen, loaded = true }: { chosen?: string; loaded?: boolean } = {},
+  {
+    chosen,
+    loaded = true,
+    folders = ['/code/game'],
+    suggest = null,
+  }: {
+    chosen?: string;
+    loaded?: boolean;
+    folders?: string[];
+    suggest?: { identityId: string; owner: string } | null;
+  } = {},
 ) {
   document.body.replaceChildren();
   const root = document.createElement('div');
@@ -28,7 +40,13 @@ function setup(
   const openProjects = vi.fn();
   const deleted = vi.fn();
   const settings = createProjectSettings({
-    api: { call: host.call, pickFolders: async () => ['/code/game'] } as never,
+    api: {
+      call: (method: string, params?: unknown) =>
+        method === 'identities.suggest'
+          ? Promise.resolve(suggest)
+          : host.call(method, params),
+      pickFolders: () => Promise.resolve(folders),
+    } as never,
     projects: host.active,
     archived: host.archived,
     loaded: () => state.loaded,
@@ -87,6 +105,10 @@ function setup(
     calls,
   };
 }
+
+const PERSONAL = '00000000-0000-4000-8000-0000000000a1';
+const WORK = '00000000-0000-4000-8000-0000000000a2';
+const OWN = { claude: 'claude', codex: 'codex', gemini: 'gemini' } as const;
 
 /** The labels of the groups, as the pane shows them. */
 const headings = (root: HTMLElement) =>
@@ -226,6 +248,54 @@ describe('Settings › Projects', () => {
     expect(paths()).toEqual(['/code/game']);
   });
 
+  it('shows the folders that were linked when a later one fails', async () => {
+    const game = testProject('Game');
+    const t = setup([game], { folders: ['/code/game', 'relative'] });
+    t.part.show?.();
+    t.q<HTMLButtonElement>('#project-settings-link-folder').click();
+    for (let i = 0; i < 4; i += 1) await t.settle();
+    expect(
+      [...t.root.querySelectorAll('.folder-path')].map((p) => p.textContent),
+    ).toEqual(['/code/game']);
+    expect(t.notices.at(-1)?.text).toBe('Linked 1 folder to Game.');
+    expect(t.errors).toHaveLength(1);
+  });
+
+  it('offers the identity a linked folder’s GitHub owner points at', async () => {
+    useIdentitySetup({
+      defaultId: PERSONAL,
+      identities: [
+        {
+          id: PERSONAL,
+          name: 'Personal',
+          connections: OWN,
+          git: NO_GIT,
+          browserProfile: null,
+        },
+        {
+          id: WORK,
+          name: 'Work',
+          connections: OWN,
+          git: NO_GIT,
+          browserProfile: null,
+        },
+      ],
+    });
+    const game = testProject('Game');
+    const t = setup([game], { suggest: { identityId: WORK, owner: 'acme' } });
+    t.part.show?.();
+    t.q<HTMLButtonElement>('#project-settings-link-folder').click();
+    for (let i = 0; i < 4; i += 1) await t.settle();
+    expect(t.q('.identity-suggestion').textContent).toContain('under acme');
+    t.q<HTMLButtonElement>('.identity-suggestion button').click();
+    for (let i = 0; i < 3; i += 1) await t.settle();
+    expect(t.calls('projects.update')).toEqual([
+      { id: game.id, identityId: WORK },
+    ]);
+    expect(t.root.querySelector('.identity-suggestion')).toBeNull();
+    expect(document.activeElement?.id).toBe('project-settings-identity');
+  });
+
   it('sets the AI model and the identity', async () => {
     const game = testProject('Game');
     const t = setup([game]);
@@ -295,6 +365,7 @@ describe('Settings › Projects', () => {
       'Deleted Game. Its pages and tasks are now in no project.',
     );
     expect(t.q<HTMLInputElement>('#project-settings-name').value).toBe('Site');
+    expect(document.activeElement?.id).toBe('project-settings-project');
   });
 
   it('says it is loading, and offers to create the first project', () => {

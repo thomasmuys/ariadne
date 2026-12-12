@@ -24,6 +24,8 @@ import type { SettingsSection } from './settings-section.ts';
  * they show in this order. A new setting goes in its feature's section, or
  * a new section here: never a menu or popover of its own (AGENTS.md).
  * Updates comes last and is the sidebar footer's, which knows the host status.
+ * Projects (General, last) needs the window's projects, so the window adds
+ * it at start, beside About (`renderer.ts`).
  */
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   appearanceSection,

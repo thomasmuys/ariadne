@@ -3,6 +3,18 @@ import { projectIdentityField } from '../../identities/project-identity-field.ts
 import { latestAnswer } from '../../latest-answer.ts';
 import type { ProjectChanges, ProjectSettingsGroup } from '../group.ts';
 import { projectAiField } from './ai-field.ts';
+import { settingRow } from '../setting-row.ts';
+import type { Picker } from '../../picker/picker.ts';
+
+/** The identity picker, labelled. */
+function identityRow(picker: Picker): HTMLElement {
+  picker.id = 'project-settings-identity';
+  return settingRow(
+    picker,
+    'Identity',
+    'Runs and the assistant here sign in with its connections. Set identities up in Settings › Identities.',
+  );
+}
 
 /**
  * The AI model the assistant and Mail start with in a project, and the
@@ -61,7 +73,9 @@ export const aiGroup: ProjectSettingsGroup = {
             localModels,
             claudeModels.models(),
           ),
-          projectIdentityField(project, (identityId) => save({ identityId })),
+          identityRow(
+            projectIdentityField(project, (identityId) => save({ identityId })),
+          ),
         ];
       },
       show() {
