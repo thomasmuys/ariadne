@@ -4,7 +4,7 @@ import { claudeAccess } from '../claude-code/claude-complete.ts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
 import { projectIdentity } from '../identities/store.ts';
 import type { Backlinks } from '../backlinks/backlinks.ts';
-import type { CalendarStore } from '../calendars/store.ts';
+import type { CalendarTools } from '../calendars/mcp.ts';
 import type { MailAgent } from '../mail/agent.ts';
 import { MailStore } from '../mail/store.ts';
 import { workspaceServer } from '../mcp.ts';
@@ -28,7 +28,7 @@ type ConversationMethod = Extract<RpcMethodName, `conversations.${string}`>;
 interface ConversationTools {
   projectFiles?: ProjectTextSearch;
   mail?: MailAgent;
-  calendars?: Pick<CalendarStore, 'list' | 'events'>;
+  calendars?: CalendarTools;
   backlinks?: Backlinks;
   usage?: UsageReader;
   /** A project's shared files: the chat's tools, and what undoes their changes. */

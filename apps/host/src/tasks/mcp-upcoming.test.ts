@@ -2,6 +2,7 @@ import type { Calendar, CalendarEvent } from '@ariadne/contracts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CalendarStore } from '../calendars/store.ts';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { workspaceServer } from '../mcp.ts';
 import { PageStore } from '../pages.ts';
@@ -63,11 +64,14 @@ beforeEach(async () => {
   const pages = new PageStore(database.db);
   projects = new ProjectStore(database.db, pages, tasks);
   events = [];
+  const store = new CalendarStore(database.db);
+  vi.spyOn(store, 'list').mockReturnValue([work, hidden]);
+  vi.spyOn(store, 'events').mockImplementation(() => events);
   const server = workspaceServer({
     pages,
     tasks,
     projects,
-    calendars: { list: () => [work, hidden], events: () => events },
+    calendars: { store, alertSetting: vi.fn(), setAlertSetting: vi.fn() },
   });
   const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
   client = new Client({ name: 'test', version: '0' });

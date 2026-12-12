@@ -17,7 +17,7 @@ import { registerBacklinkTools } from './backlinks/mcp.ts';
 import type { ArtifactStore } from './artifacts/store.ts';
 import type { FileLookup } from './files/markdown.ts';
 import type { BrowserTabs } from './browser/bridge.ts';
-import type { CalendarStore } from './calendars/store.ts';
+import { registerCalendarTools, type CalendarTools } from './calendars/mcp.ts';
 import { registerDiagnosticsTools } from './diagnostics/mcp.ts';
 import type { DiagnosticsLog } from './diagnostics/log.ts';
 import { registerBrowserTools } from './browser/mcp.ts';
@@ -124,8 +124,8 @@ export interface McpOptions {
   conversationSearch?: ConversationFinder;
   /** Moves conversations between projects; agents get a tool for it when given. */
   conversationMoves?: ConversationMover;
-  /** The user's calendars; Upcoming lists their events when given. */
-  calendars?: Pick<CalendarStore, 'list' | 'events'>;
+  /** The user's agenda and meeting notification setting. */
+  calendars?: CalendarTools;
   /** Backlinks' passages and unlinked mentions; agents get tools for them when given. */
   backlinks?: Backlinks;
   /** AI usage and plan limits, as the Usage view shows them; agents get tools when given. */
@@ -205,8 +205,8 @@ export interface WorkspaceTools {
   conversationSearch?: ConversationFinder | undefined;
   /** Moves conversations between projects, for agents and the chat. */
   conversationMoves?: ConversationMover | undefined;
-  /** The user's calendars, for the events Upcoming lists. */
-  calendars?: Pick<CalendarStore, 'list' | 'events'> | undefined;
+  /** The user's agenda, also read by Upcoming, and meeting notifications. */
+  calendars?: CalendarTools | undefined;
   /** Backlinks' passages and unlinked mentions, for agents and the chat. */
   backlinks?: Backlinks | undefined;
   /** AI usage and plan limits, for agents and the chat. */
@@ -245,9 +245,6 @@ export function workspaceServer({
   files,
   diagnostics,
   projectFiles,
-  runSearch,
-  conversationSearch,
-  conversationMoves,
   calendars,
   backlinks,
   usage,
@@ -256,6 +253,7 @@ export function workspaceServer({
   sharedFiles,
   actor = { kind: 'agent', name: null, runId: null },
   userOnly = () => undefined,
+  ...pastWork
 }: WorkspaceTools): McpServer {
   const server = new McpServer({ name: 'ariadne', version: '0.1.0' });
   if (around) hookTools(server, around);
@@ -498,9 +496,10 @@ export function workspaceServer({
     scope,
     files,
     origin: new ActorOrigin(actor),
-    calendars,
+    calendars: calendars?.store,
     projects: projects && (() => projects.list()),
   });
+  registerCalendarTools(server, calendars);
   if (comments) registerCommentTools(server, comments, pages);
   if (projects)
     registerProjectTools(server, { projects, pages, tasks, sharedFolders });
@@ -512,12 +511,7 @@ export function workspaceServer({
   registerAboutAriadne(server, { diagnostics, usage, projects });
   if (mail) registerMailTools(server, mail, actor);
   registerRememberTool(server, { memory, actor, guard });
-  registerPastWork(server, {
-    runSearch,
-    conversationSearch,
-    conversationMoves,
-    projects,
-  });
+  registerPastWork(server, { ...pastWork, projects });
   return server;
 }
 
