@@ -660,6 +660,11 @@ button.chat-item[aria-current='true'] {
   border-bottom: 1px solid var(--border);
 }
 
+/* The panel's own border closes the list: no second line under the last row. */
+#ai-panel .chat-list > li:last-child {
+  border-bottom: 0;
+}
+
 #ai-panel .chat-side[hidden],
 .assistant-page[hidden] {
   display: none;

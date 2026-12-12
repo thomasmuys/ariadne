@@ -16,7 +16,7 @@ Type in **Search conversations** above the list (or press **Ctrl+F** in the full
 
 You can also find conversations from anywhere with **Ctrl+K** (type `chat:` to see only them): they open at the message that matched too. Ctrl+K's **Search conversations** opens the full view with the box ready. Agents, and the assistant itself, can look up past conversations the same way, with the `find_conversations` tool.
 
-![The Assistant view with a search for “bowline”, each conversation found with the line that matched](/shots/assistant-search.png)
+![The Assistant view with a search for “loop”, each conversation found with the line that matched](/shots/assistant-search.png)
 
 ## Save an answer to a page
 
