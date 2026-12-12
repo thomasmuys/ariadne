@@ -378,39 +378,50 @@ describe('restoring a row’s version', () => {
   });
 });
 
+/**
+ * Making the 2,000 rows and linking them takes about 2.5 s alone, before
+ * anything is timed, and a CI runner busy with the other checks is 3 to 5
+ * times slower: the default 15 s timed it out on two PRs in a row (#1145).
+ */
+const AT_SCALE_TIMEOUT_MS = 30_000;
+
 describe('at scale', () => {
-  it('reads and links 2,000 rows two-way within budget', () => {
-    const { written, back } = twoWay();
-    const many = databases.addRows(
-      books,
-      Array.from({ length: 2_000 }, (_, at) => ({
-        title: `Book ${at}`,
-        values: {},
-        blocks: [],
-      })),
-      undefined,
-    );
-    const [herbert = '', austen = ''] = authorRows;
-    // Every book links Herbert: his side lists all 2,000.
-    databases.rows.setMany({
-      databaseId: books,
-      rowIds: many,
-      propertyId: written.id,
-      value: [herbert],
-    });
-    expect(valueIn(authors, herbert, back.id)).toHaveLength(2_000);
-    expect(typicalMs(() => databases.table(books), 3)).toBeLessThan(250);
-    expect(typicalMs(() => databases.table(authors), 3)).toBeLessThan(150);
-    let at = 0;
-    const relink = () => {
-      at += 1;
+  it(
+    'reads and links 2,000 rows two-way within budget',
+    () => {
+      const { written, back } = twoWay();
+      const many = databases.addRows(
+        books,
+        Array.from({ length: 2_000 }, (_, at) => ({
+          title: `Book ${at}`,
+          values: {},
+          blocks: [],
+        })),
+        undefined,
+      );
+      const [herbert = '', austen = ''] = authorRows;
+      // Every book links Herbert: his side lists all 2,000.
       databases.rows.setMany({
         databaseId: books,
-        rowIds: many.slice(0, 500),
+        rowIds: many,
         propertyId: written.id,
-        value: at % 2 ? [austen] : [herbert],
+        value: [herbert],
       });
-    };
-    expect(typicalMs(relink, 3)).toBeLessThan(1_000);
-  });
+      expect(valueIn(authors, herbert, back.id)).toHaveLength(2_000);
+      expect(typicalMs(() => databases.table(books), 3)).toBeLessThan(250);
+      expect(typicalMs(() => databases.table(authors), 3)).toBeLessThan(150);
+      let at = 0;
+      const relink = () => {
+        at += 1;
+        databases.rows.setMany({
+          databaseId: books,
+          rowIds: many.slice(0, 500),
+          propertyId: written.id,
+          value: at % 2 ? [austen] : [herbert],
+        });
+      };
+      expect(typicalMs(relink, 3)).toBeLessThan(1_000);
+    },
+    AT_SCALE_TIMEOUT_MS,
+  );
 });
