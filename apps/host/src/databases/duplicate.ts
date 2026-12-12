@@ -202,9 +202,6 @@ export function duplicateDatabase(
       // Read last: it holds the copy's place and icon.
       const made = pages.setDatabase(copy.id, true, origin);
       const ids: IdMap = new Map([[id, copy.id]]);
-      const own = propertiesOf(tx, id);
-      for (const property of own) ids.set(property.id, randomUUID());
-      copyProperties(tx, own, ids);
       const children = tx
         .select()
         .from(pageRows)
@@ -219,20 +216,9 @@ export function duplicateDatabase(
         copyBody(pages, child, childCopy.id, origin);
         ids.set(child.id, childCopy.id);
       }
-      // After the rows, so filters on this database's rows follow them.
-      copyViews(tx, id, ids);
-      const defaultId = tx
-        .select({ id: databases.defaultTemplateId })
-        .from(databases)
-        .where(eq(databases.pageId, id))
-        .get()?.id;
-      tx.update(databases)
-        .set({ defaultTemplateId: (defaultId && ids.get(defaultId)) ?? null })
-        .where(eq(databases.pageId, copy.id))
-        .run();
-      const changes = remappedValues(
+      const changes = copyDatabaseSettings(
         tx,
-        own,
+        id,
         children.map((child) => child.id),
         ids,
       );
@@ -241,4 +227,28 @@ export function duplicateDatabase(
       return made;
     }),
   );
+}
+
+/** The database's pages are already copied. Give them the matching columns, views and values. */
+export function copyDatabaseSettings(
+  tx: Tx,
+  id: string,
+  children: readonly string[],
+  ids: IdMap,
+): RowChange[] {
+  const own = propertiesOf(tx, id);
+  for (const property of own) ids.set(property.id, randomUUID());
+  copyProperties(tx, own, ids);
+  // After the rows, so filters on this database's rows follow them.
+  copyViews(tx, id, ids);
+  const defaultId = tx
+    .select({ id: databases.defaultTemplateId })
+    .from(databases)
+    .where(eq(databases.pageId, id))
+    .get()?.id;
+  tx.update(databases)
+    .set({ defaultTemplateId: (defaultId && ids.get(defaultId)) ?? null })
+    .where(eq(databases.pageId, ids.get(id)!))
+    .run();
+  return remappedValues(tx, own, children, ids);
 }

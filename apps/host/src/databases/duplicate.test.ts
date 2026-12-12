@@ -2,6 +2,7 @@ import { DEFAULT_VIEW_SETTINGS, PAGE_CONTENT_FIELD } from '@ariadne/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { editPage, paragraph } from '../page-edit.ts';
+import { TaskStore } from '../tasks/store.ts';
 import { PageStore } from '../pages.ts';
 import { stateText } from '../search.ts';
 import { Databases } from './databases.ts';
@@ -35,7 +36,10 @@ beforeEach(() => {
     ]),
   );
 });
-afterEach(() => database.close());
+afterEach(() => {
+  pages.flushHistory();
+  database.close();
+});
 
 const byName = (id: string) =>
   new Map(databases.propertiesOf(id).map((p) => [p.name, p]));
@@ -78,6 +82,25 @@ function fillBooks() {
 }
 
 describe('duplicating a database', () => {
+  it('keeps a database, values and deeper pages when duplicating the page above it', () => {
+    fillBooks();
+    const parent = pages.create(null, 'Library');
+    pages.move(books, parent.id, 0);
+    pages.create(rows.Dune!, 'Review');
+    const { page } = pages.copies.duplicate(
+      parent.id,
+      new TaskStore(database.db),
+      databases.rows,
+    );
+    const copy = pages.list().find((p) => p.parentId === page.id)!;
+    expect(copy.isDatabase).toBe(true);
+    const [dune] = databases.table(copy.id).rows;
+    expect(dune!.values[byName(copy.id).get('Rating')!.id]).toBe(5);
+    expect(pages.list().find((p) => p.parentId === dune!.id)?.title).toBe(
+      'Review',
+    );
+  });
+
   it('copies its page, properties, views and templates, not its rows', () => {
     const { rating } = fillBooks();
 

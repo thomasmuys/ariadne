@@ -32,7 +32,7 @@ import {
 } from './mcp-projects.ts';
 import { failure, text } from './mcp-answer.ts';
 import { registerPageTreeTool } from './mcp-page-tree.ts';
-import { MAX_MARKDOWN, registerCreatePageTool } from './mcp-page-create.ts';
+import { MAX_MARKDOWN, registerPageActions } from './mcp-page-create.ts';
 import { registerTrashTools } from './mcp-trash.ts';
 import {
   registerSharedFileTools,
@@ -412,7 +412,9 @@ export function workspaceServer({
     }),
   );
 
-  registerCreatePageTool(server, {
+  registerPageActions(server, {
+    tasks,
+    refuseUserOnly,
     pages,
     databases,
     scope,
@@ -480,20 +482,6 @@ export function workspaceServer({
         return text(`Replaced the text in “${titleOf(id)}”.`);
       },
     ),
-  );
-
-  server.registerTool(
-    'rename_page',
-    {
-      title: 'Rename page',
-      description: 'Change a page title.',
-      inputSchema: { id: PageId, title: z.string().max(500) },
-    },
-    guard(({ id, title }: { id: string; title: string }) => {
-      refuseUserOnly(id);
-      const page = pages.rename(id, title, AGENT_ORIGIN);
-      return text(`Renamed to “${page.title}”.`);
-    }),
   );
 
   if (databases) {

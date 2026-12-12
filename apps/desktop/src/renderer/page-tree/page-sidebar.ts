@@ -15,6 +15,7 @@ import { icon } from '../icons.ts';
 import { withLocalTitle } from './local-title.ts';
 import { buildTree, rowShowing, treeRows, type MoveTarget } from './tree.ts';
 import type { TreeContext } from './parts/context.ts';
+import { createPageMenu } from './parts/page-menu.ts';
 import { createPageActions } from './parts/page-actions.ts';
 import {
   createPageListing,
@@ -89,6 +90,7 @@ export function createPageSidebar(
     refresh: listing.refresh,
   });
   const treeList = createTreeList(ctx, actions);
+  const pageMenu = createPageMenu(ctx, actions, treeList);
   const trash = createSidebarTrash(shell, {
     refresh: listing.refresh,
     onPagesChanged,
@@ -103,6 +105,7 @@ export function createPageSidebar(
     ctx.roving =
       shown(shell.focusedId) ?? shown(shell.current?.id) ?? rows[0]?.page.id;
     treeList.setRows();
+    pageMenu.render();
     if (hadFocus && ctx.roving) treeList.row(ctx.roving)?.focus();
     // Titles may have changed: link chips show the current ones.
     shell.pagesById = new Map(shell.pages.map((page) => [page.id, page]));
@@ -161,6 +164,7 @@ export function createPageSidebar(
       templateFlag.setConnected(connected);
       databasePage.setConnected(connected);
       pageIcon.setConnected(connected);
+      pageMenu.setConnected(connected);
       trash.setConnected(connected);
       if (!connected) templateMenu.close();
     },

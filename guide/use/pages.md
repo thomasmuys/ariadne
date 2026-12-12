@@ -2,7 +2,7 @@
 
 Pages hold your notes, documents and plans. They save as you type: the header says **Editing…** and then **Saved**.
 
-![A page with the icon picker open](/shots/page.png)
+![A page with the Page actions menu open](/shots/page.png)
 
 ## Create and organise pages
 
@@ -10,7 +10,15 @@ Pages hold your notes, documents and plans. They save as you type: the header sa
 - **New page ▾** starts a page from a template, such as **Game design doc** or **Daily note**, or one of **Your templates**.
 - Drag a page in the sidebar onto another to nest it, or onto its top or bottom edge to reorder it. With a page selected in the tree, **Alt+arrow keys** do the same, **Insert** adds a subpage and **Delete** moves it to the trash.
 - **Add icon** in the header gives the page an emoji, shown in the tree, in links and in search.
-- The menu above the title moves the page into a [project](/start/projects).
+
+Open **⋯** (Page actions) above the title, or right-click a page in the sidebar. With the keyboard, press **Shift+F10** on a page in the tree. **Ctrl+K** offers the same actions for the open page.
+
+- **Duplicate** opens a copy next to the original with “copy” added to its title. It copies all subpages and gives you fresh copies of the tasks mentioned anywhere in the group (up to 50 tasks). If a task appears twice, both mentions point to the same new task.
+- **Move to…** lets you search for a page to nest under or a [project](/start/projects) to move to. Choose **No project** to move to the top level outside all projects. The subpages go with it. Use ↑ and ↓ to choose, Enter to move or Esc to cancel.
+- **Copy link** copies the page’s address. Paste it in another page to make a link that follows renames.
+- **Move to trash** moves the page and its subpages to the [Trash](#trash).
+
+Choose **Undo** in the notice to take back a duplicate, move or trip to the trash in one step. Undoing a duplicate also trashes its new tasks unless you’ve changed them or used them elsewhere. You can ask the assistant or an agent to duplicate or move a page too.
 
 ## Write
 

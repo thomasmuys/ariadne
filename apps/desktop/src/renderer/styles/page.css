@@ -645,3 +645,51 @@ li[role='treeitem']:focus-visible > .row {
 li[role='treeitem']:focus-visible > .row .icon {
   visibility: visible;
 }
+
+.page-head .view-meta {
+  flex: 1 1 auto;
+}
+
+#page-actions {
+  margin-left: auto;
+}
+
+.page-action-menu {
+  position: fixed;
+  z-index: 30;
+  min-width: 160px;
+}
+
+.page-destinations {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  max-height: 45vh;
+  overflow-y: auto;
+}
+
+.page-destinations [role='option'] {
+  display: grid;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.page-destinations [role='option']:hover {
+  background: var(--hover);
+}
+
+.page-destinations [aria-selected='true'] {
+  background: var(--selected);
+}
+
+.page-destinations small {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.page-destinations :is(span, small) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

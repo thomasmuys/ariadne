@@ -1,4 +1,5 @@
-import type { Page, Project } from '@ariadne/contracts';
+import type { TaskStore } from './tasks/store.ts';
+import { PageId, type Page, type Project } from '@ariadne/contracts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type * as Y from 'yjs';
 import { z } from 'zod';
@@ -103,8 +104,103 @@ interface CreateArgs {
   project?: string | undefined;
 }
 
-/** `create_page`: a page at the top level, in a project or inside another page. */
-export function registerCreatePageTool(
+interface PageActions {
+  pages: PageStore;
+  tasks: TaskStore;
+  refuseUserOnly: (id: string) => void;
+  databases: Databases | undefined;
+  scope: (ref: string | undefined) => Project | undefined;
+  projectById: (id: string) => Project | undefined;
+  guard: <A>(run: (args: A) => ToolResult) => (args: A) => ToolResult;
+  toBlocks: (markdown: string) => Y.XmlElement[];
+  change: (id: string, edit: (doc: Y.Doc) => void) => void;
+}
+
+/** Page actions shared by the assistant and agents. */
+export function registerPageActions(server: McpServer, actions: PageActions) {
+  const { pages, tasks, refuseUserOnly, databases, scope, projectById, guard } =
+    actions;
+  registerCreatePageTool(server, actions);
+  server.registerTool(
+    'rename_page',
+    {
+      title: 'Rename page',
+      description: 'Change a page title.',
+      inputSchema: { id: PageId, title: z.string().max(500) },
+    },
+    guard(({ id, title }: { id: string; title: string }) => {
+      refuseUserOnly(id);
+      const page = pages.rename(id, title, AGENT_ORIGIN);
+      return text(`Renamed to “${page.title}”.`);
+    }),
+  );
+
+  server.registerTool(
+    'duplicate_page',
+    {
+      title: 'Duplicate page',
+      description:
+        'Copy a page beside the original, including its subpages and fresh copies of the tasks mentioned in them.',
+      inputSchema: { id: PageId },
+    },
+    guard(({ id }: { id: string }) => {
+      refuseUserOnly(id);
+      const { page, undo } = pages.copies.duplicate(
+        id,
+        tasks,
+        databases?.rows,
+        AGENT_ORIGIN,
+      );
+      return text(
+        `Created “${page.title}” (id: ${page.id}), ${placeOf(pages, page.id, projectById)}. Tasks copied: ${undo.tasks.length}.`,
+      );
+    }),
+  );
+
+  server.registerTool(
+    'move_page',
+    {
+      title: 'Move page',
+      description:
+        'Move a page and its subpages. Give parent_id to nest it, or project for the top level (null for no project). A zero-based index places it among its new siblings, otherwise it goes last.',
+      inputSchema: {
+        id: PageId,
+        parent_id: PageId.optional(),
+        project: ProjectRef.nullable().optional(),
+        index: z.number().int().nonnegative().optional(),
+      },
+    },
+    guard(
+      ({
+        id,
+        parent_id,
+        project,
+        index,
+      }: {
+        id: string;
+        parent_id?: string | undefined;
+        project?: string | null | undefined;
+        index?: number | undefined;
+      }) => {
+        refuseUserOnly(id);
+        if ((parent_id === undefined) === (project === undefined))
+          return failure('Give either parent_id or project.');
+        const target =
+          project === null || project === undefined ? null : scope(project)?.id;
+        pages.move(
+          id,
+          parent_id ?? null,
+          index ?? Number.MAX_SAFE_INTEGER,
+          AGENT_ORIGIN,
+          target,
+        );
+        return text(`Page ${id} is now ${placeOf(pages, id, projectById)}.`);
+      },
+    ),
+  );
+}
+
+function registerCreatePageTool(
   server: McpServer,
   {
     pages,
@@ -114,16 +210,8 @@ export function registerCreatePageTool(
     guard,
     toBlocks,
     change,
-  }: {
-    pages: PageStore;
-    databases: Databases | undefined;
-    scope: (ref: string | undefined) => Project | undefined;
-    projectById: (id: string) => Project | undefined;
-    guard: <A>(run: (args: A) => ToolResult) => (args: A) => ToolResult;
-    toBlocks: (markdown: string) => Y.XmlElement[];
-    change: (id: string, edit: (doc: Y.Doc) => void) => void;
-  },
-): void {
+  }: PageActions,
+) {
   server.registerTool(
     'create_page',
     {

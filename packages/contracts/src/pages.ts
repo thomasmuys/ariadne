@@ -143,7 +143,38 @@ export const TrashedPage = z.object({
 });
 export type TrashedPage = z.infer<typeof TrashedPage>;
 
+/** Where to put a page back, even if moving it spread out the sort keys. */
+export function pagePlace(pages: readonly Page[], page: Page) {
+  const { parentId, projectId, position } = page;
+  const index = pages.filter(
+    (p) =>
+      p.parentId === parentId &&
+      p.projectId === projectId &&
+      p.position < position,
+  ).length;
+  return { parentId, projectId, index };
+}
+
+export const MAX_TEMPLATE_TASKS = 50;
+
+/** Only undo the branch and fresh tasks made by this duplication. */
+export const PageCopyUndo = z.object({
+  branch: z.string().length(64),
+  tasks: z
+    .array(z.object({ id: z.uuid(), updatedAt: z.iso.datetime() }))
+    .max(MAX_TEMPLATE_TASKS),
+});
+export type PageCopyUndo = z.infer<typeof PageCopyUndo>;
+
 export const PageMethods = {
+  'pages.duplicate': {
+    params: z.object({ id: PageId }),
+    result: z.object({ page: Page, undo: PageCopyUndo }),
+  },
+  'pages.undoDuplicate': {
+    params: z.object({ id: PageId, undo: PageCopyUndo }),
+    result: z.object({ deleted: z.array(PageId) }),
+  },
   /** Every page, ordered by parent then position. */
   'pages.list': {
     params: z
