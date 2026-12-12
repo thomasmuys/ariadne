@@ -13,6 +13,7 @@ import type {
   BrowserTab,
   ClipMode,
   PageClip,
+  TabActionType,
   ViewBounds,
 } from './browser-state.ts';
 import { withTimeout } from '../with-timeout.ts';
@@ -28,17 +29,13 @@ import { PageOpens } from './page-opens.ts';
 import { runShortcut, type ShortcutTabs } from './tab-keys.ts';
 import { answerBar } from './tab-bars.ts';
 import { clipTab, TabPage, type TabPageEvents } from './tab-page.ts';
+import type { MutedSites } from './muted-sites.ts';
 import { TabMenus } from './tab-menus.ts';
 import { TabReturns } from './tab-returns.ts';
 import { sessionOf, TabSession, type SessionStore } from './tab-session.ts';
 import { ASLEEP, TabSleep } from './tab-sleep.ts';
 import { TabZoom } from './tab-zoom.ts';
 import type { SiteZoom } from './zoom.ts';
-
-type TabStep = 'back' | 'forward' | 'reload' | 'stop';
-type TabMute = 'mute' | 'unmute';
-/** Shows a tab (and focuses its page for `show`), or prints its page. */
-type TabOther = 'select' | 'show' | 'print';
 
 export interface WindowTabsOptions {
   window: BrowserWindow;
@@ -72,6 +69,7 @@ export interface WindowTabsOptions {
   savePdf(contents: WebContents): void;
   /** How far each site is zoomed, shared by every window. */
   zoom: SiteZoom;
+  mutedSites: MutedSites;
   /**
    * Told what a tab shows: a new page (`navigated`) or a new title, for
    * history. Called for agents' tabs too; history leaves them out.
@@ -98,7 +96,7 @@ export class WindowTabs {
   readonly #options: WindowTabsOptions;
   /** Kept: a closed window's `webContents` getter throws. */
   readonly #windowContents: WebContents;
-  readonly #list = new TabList();
+  readonly #list: TabList;
   readonly #pages = new Map<string, TabPage>();
   #shown = false;
   #bounds: ViewBounds | undefined;
@@ -146,6 +144,11 @@ export class WindowTabs {
 
   constructor(options: WindowTabsOptions) {
     this.#options = options;
+    this.#list = new TabList({
+      sites: options.mutedSites,
+      setMuted: (id, muted) => this.#pages.get(id)?.setMuted(muted),
+      sync: () => this.#sync(),
+    });
     this.#windowContents = options.window.webContents;
     this.#windowContents.on('before-input-event', this.#onWindowKey);
     this.#zoom = new TabZoom(options.zoom, {
@@ -159,16 +162,13 @@ export class WindowTabs {
     this.#menus = new TabMenus({
       showMenu: (template, at) => options.showMenu(template, at),
       copyText: (text) => options.copyText(text),
-      tab: (id) => this.#list.get(id),
+      list: this.#list,
       page: (id) => this.#pages.get(id),
-      activeId: () => this.#list.activeId,
       shown: () => (this.#shown ? { bounds: this.#bounds } : undefined),
       savePdf: (page) => options.savePdf(page.contents),
       openBeside: (id, url, background) =>
         this.#openBeside(id, url, background),
       closeByUser: (id) => this.#returns.closeByUser(id),
-      pin: (id, pinned) => this.#list.pin(id, pinned),
-      mute: (id, muted) => this.#mute(id, muted),
       sync: () => this.#sync(),
     });
     this.#sleep = new TabSleep({
@@ -210,6 +210,10 @@ export class WindowTabs {
   }
 
   act(action: BrowserAction): void {
+    if ('site' in action) {
+      this.#list.muteSite(action.id, action.site, action.type === 'mute-site');
+      return;
+    }
     if (action.type === 'open') {
       if (!this.#open(action.text, action.profile)) {
         throw new Error(
@@ -233,7 +237,7 @@ export class WindowTabs {
       this.#list.moveBeside(action.id, action.over, action.after);
     } else if (action.type === 'tab-menu')
       this.#menus.tab(action.id, action.at);
-    else if (action.type === 'permission' || action.type === 'sign-in') {
+    else if ('prompt' in action) {
       answerBar(action, this.#pages.get(action.id), this.#prompts);
     } else this.#onTab(action.type, action.id);
     this.#sync();
@@ -349,6 +353,7 @@ export class WindowTabs {
   dispose(): void {
     this.#disposed = true;
     this.#zoom.stop();
+    this.#list.dispose();
     this.#sleep.stop();
     this.#session.stop();
     this.#prompts.dropAll();
@@ -412,19 +417,15 @@ export class WindowTabs {
     if (focus && id === this.#list.activeId) this.#focusOnShow = id;
   }
 
-  #onTab(type: TabStep | TabMute | TabOther, id: string): void {
+  #onTab(type: Exclude<TabActionType, 'close'> | 'print', id: string): void {
     if (type === 'select' || type === 'show') {
       if (this.#list.select(id) && type === 'show') this.#focusShown();
     } else if (type === 'mute' || type === 'unmute') {
-      this.#mute(id, type === 'mute');
+      this.#list.mute(id, type === 'mute');
+    } else if (type === 'toggle-tab' || type === 'select-range') {
+      this.#list.pick(id, type === 'select-range');
     } else if (type !== 'print') this.#pages.get(id)?.go(type);
     else this.#pageOf(id)?.run({ type });
-  }
-
-  /** Turns a tab's sound off or on; a page it gets later keeps that. */
-  #mute(id: string, muted: boolean): void {
-    this.#list.update(id, { muted });
-    this.#pages.get(id)?.setMuted(muted);
   }
 
   #close(id: string): void {

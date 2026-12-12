@@ -3,6 +3,7 @@ import { vi } from 'vitest';
 import type { BrowserState } from '../browser-state.ts';
 import { AGENT_PROFILE_ID } from '../profiles.ts';
 import type { SessionStore } from '../tab-session.ts';
+import { MutedSites } from '../muted-sites.ts';
 import { WindowTabs } from '../window-tabs.ts';
 import { ZoomStore } from '../zoom.ts';
 import { asView, FakeContents, FakeView } from './fake-page.ts';
@@ -15,6 +16,7 @@ export const BOUNDS = { x: 240, y: 80, width: 800, height: 600 };
 export function setUp(
   agentProfile: () => string = () => AGENT_PROFILE_ID,
   session?: SessionStore,
+  mutedSites = new MutedSites(),
 ) {
   const views: FakeView[] = [];
   const windowContents = new FakeContents();
@@ -56,6 +58,7 @@ export function setUp(
     copyText: (text) => copied.push(text),
     savePdf,
     zoom,
+    mutedSites,
     onPage: (tab, navigated) => pages.push([tab.url, tab.title, navigated]),
     now: () => time,
     agentProfile,

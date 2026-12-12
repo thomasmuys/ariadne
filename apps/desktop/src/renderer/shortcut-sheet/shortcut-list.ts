@@ -370,6 +370,14 @@ function browser(mac: boolean): ShortcutEntry[] {
     // Ctrl on macOS too, as `browserShortcut` reads it.
     press('Next or previous tab', 'Control-Tab', 'Control-Shift-Tab'),
     press('Go to tab 1 to 8, or the last tab', 'Mod-1…8', 'Mod-9'),
+    press('Select a range of tabs', 'Shift-ArrowLeft', 'Shift-ArrowRight'),
+    press('Move focus along the tabs', 'Mod-ArrowLeft', 'Mod-ArrowRight'),
+    press('Add or remove the focused tab from the selection', 'Mod-Space'),
+    press(
+      'Open the tab menu to pin, mute or close',
+      'Shift-F10',
+      'ContextMenu',
+    ),
     press('Close a tab, or open a link behind this one', 'Middle click'),
     press('Go to the address bar', 'Mod-l'),
     press('Reload', 'Mod-r', 'F5'),

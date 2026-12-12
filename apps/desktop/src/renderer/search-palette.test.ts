@@ -322,6 +322,42 @@ describe('search palette', () => {
     expect(t.browserAction).toHaveBeenCalledWith({ type: 'mute', id: 'a' });
   });
 
+  it('offers the active site even when silent and marks a site-muted tab in search', async () => {
+    const t = setUp();
+    t.answers['pages.search'] = [];
+    const radio = openTab('b', {
+      url: 'https://radio.example:8000/live',
+      title: 'Radio',
+    });
+    const other = openTab('a', { url: 'https://news.example/' });
+    t.browser.push({ version: 2, activeId: 'b', tabs: [other, radio] });
+    await t.type('mute site');
+    expect(t.rows()).toEqual(['Mute this site']);
+    t.enter();
+    await vi.runAllTimersAsync();
+    expect(t.browserAction).toHaveBeenCalledWith({
+      type: 'mute-site',
+      id: 'b',
+      site: 'radio.example',
+    });
+    t.browser.push({
+      version: 3,
+      activeId: 'b',
+      tabs: [other, { ...radio, siteMuted: true, muted: true }],
+    });
+    await t.type('radio');
+    expect(t.rows()).toContain('RadioTabradio.example:8000/live · Muted');
+    await t.type('mute site');
+    expect(t.rows()).toEqual(['Unmute this site']);
+    t.enter();
+    await vi.runAllTimersAsync();
+    expect(t.browserAction).toHaveBeenCalledWith({
+      type: 'unmute-site',
+      id: 'b',
+      site: 'radio.example',
+    });
+  });
+
   it('marks the words that matched in titles of pages and tasks', async () => {
     const t = setUp();
     t.answers['pages.search'] = [

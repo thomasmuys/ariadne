@@ -51,13 +51,15 @@ A new tab shows your **Top sites**, your newest **Bookmarks** and the tabs you *
 ## Find a tab and mute it
 
 - Press **Ctrl+K** and type part of a tab's title or address: open tabs show first among the web results, marked **Tab**. Press Enter to switch to it. Type `tab:` to list every tab open in this window.
-  ![Search over Home, with radio typed: the Lo-fi radio tab marked Tab and playing sound, then Mute tab with its title](/shots/browser-tab-search.png)
+  ![Search shows the Radio tab marked Muted and offers Unmute tab](/shots/browser-tab-search.png)
 
-- A tab playing sound shows a speaker before its **×**. Click the speaker to mute the tab; it turns into a crossed-out speaker, which you click to turn the sound on again. A pinned tab shows its speaker beside its letter.
-- You can also right-click a tab (or press the menu key or **Shift+F10** on it) and choose **Mute tab** or **Unmute tab**, or press **Ctrl+K** and type `mute`: each tab playing sound is offered as **Mute tab** with its title, wherever you are in Ariadne.
-- A muted tab stays muted while it is open, also when it goes to sleep and wakes. Agents can list which tabs play sound and mute or unmute a tab too.
+- **One tab.** Click the speaker on a tab playing sound, or right-click the tab and choose **Mute tab**. Click the crossed-out speaker or choose **Unmute tab** to hear it again. A pinned tab shows its speaker beside its letter. A tab you mute stays muted while open, even when it goes to sleep and wakes. Agents can see which tabs play sound and mute or unmute a tab too.
+- **A whole site.** Right-click a tab and choose **Mute site**. Every tab on that host goes quiet in every window and profile, including tabs you open later or after a restart. Muting `music.example.com` leaves `news.example.com` alone. Choose **Unmute site** to restore sound, except on tabs you muted separately. To hear just one tab, click its crossed-out speaker. The site rule applies again when that tab leaves the site and comes back.
+- **Several tabs.** Start on one tab and **Ctrl+click** others (⌘-click on a Mac), or **Shift+click** to select a range. Right-click any selected tab and choose **Mute tabs** or **Unmute tabs**. Click a tab without holding a key to clear the selection.
+- **From the keyboard.** With focus on a tab, hold **Shift** and press **←** or **→** to select a range. For tabs that aren’t next to each other, use **Ctrl+←** or **Ctrl+→** to move focus and **Ctrl+Space** to add or remove a tab. Press the menu key or **Shift+F10** to open the tab menu.
+- **From search.** Press **Ctrl+K** and type `mute site` to find **Mute this site** or **Unmute this site** for the current tab. Type `mute` to find **Mute tab** and **Unmute tab** by title. A muted tab says **Muted** in search.
 
-![The tab row with a tab playing music, its speaker before the close button](/shots/browser-tab-sound.png)
+![Three tabs from the same site show crossed-out speakers while the News tab is unaffected](/shots/browser-tab-sound.png)
 
 ## Tabs after a restart
 

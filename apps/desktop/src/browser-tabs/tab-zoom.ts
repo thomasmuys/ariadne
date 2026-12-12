@@ -1,7 +1,6 @@
-import type { BrowserTab } from './browser-state.ts';
+import { siteOf, type BrowserTab } from './browser-state.ts';
 import type { TabPage } from './tab-page.ts';
 import {
-  siteOf,
   zoomPercent,
   zoomStep,
   type SiteZoom,

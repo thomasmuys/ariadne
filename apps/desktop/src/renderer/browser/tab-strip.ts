@@ -12,6 +12,7 @@ export interface TabStripOptions {
   /** The id of the page area the tabs control. */
   panelId: string;
   select(id: string): void;
+  pick(id: string, range: boolean): void;
   close(id: string): void;
   /** Moves a dropped tab before or `after` tab `over`. */
   move(id: string, over: string, after: boolean): void;
@@ -56,6 +57,7 @@ export function createTabStrip(options: TabStripOptions): {
   ): void;
 } {
   const { root } = options;
+  root.setAttribute('aria-multiselectable', 'true');
   const items = new Map<string, TabItem>();
   let order: string[] = [];
   /** A redraw held back while a tab is dragged. */
@@ -82,14 +84,23 @@ export function createTabStrip(options: TabStripOptions): {
       openMenuByKey(id);
       return;
     }
+    const command = event.ctrlKey || event.metaKey;
+    if (command && event.key === ' ') {
+      event.preventDefault();
+      if (!event.repeat) options.pick(id, false);
+      return;
+    }
     const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
     if (!step) return;
     event.preventDefault();
     const at = order.indexOf(id);
-    const next = order[(at + step + order.length) % order.length];
+    const next = event.shiftKey
+      ? order[at + step]
+      : order[(at + step + order.length) % order.length];
     if (next === undefined) return;
     items.get(next)?.tab.focus();
-    options.select(next);
+    if (event.shiftKey) options.pick(next, true);
+    else if (!command) options.select(next);
   }
 
   function render(
@@ -119,7 +130,12 @@ export function createTabStrip(options: TabStripOptions): {
         });
         items.set(tab.id, entry);
       }
-      drawItem(entry, tab, tab.id === state.activeId, profileOf(tab));
+      const active = tab.id === state.activeId;
+      entry.tab.setAttribute(
+        'aria-selected',
+        String(active || !!state.selected?.includes(tab.id)),
+      );
+      drawItem(entry, tab, active, profileOf(tab));
     }
     // Moving a node ends a press on it: only reorder when the order changed.
     if (ids.join() !== order.join()) {
@@ -172,7 +188,11 @@ function makeItem(
   const label = document.createElement('span');
   label.className = 'browser-tab-label';
   tab.append(label);
-  tab.addEventListener('click', () => options.select(id));
+  tab.addEventListener('click', (event) => {
+    if (event.shiftKey || event.ctrlKey || event.metaKey)
+      options.pick(id, event.shiftKey);
+    else options.select(id);
+  });
   tab.addEventListener('keydown', parts.key);
   // A middle click closes, as in other browsers, but not a pinned tab.
   tab.addEventListener('auxclick', (event) => {
@@ -206,6 +226,7 @@ function makeItem(
 function showSound(entry: TabItem, tab: BrowserTab, label: string): string {
   entry.muted = tab.muted;
   const shown = tab.audible || tab.muted;
+  if (!shown && document.activeElement === entry.sound) entry.tab.focus();
   entry.sound.hidden = !shown;
   entry.item.classList.toggle('sounding', shown);
   if (!shown) return '';
@@ -264,7 +285,7 @@ function drawItem(
   ]
     .filter(Boolean)
     .join('\n');
-  entry.tab.setAttribute('aria-selected', String(active));
+  entry.tab.setAttribute('aria-current', String(active));
   entry.tab.tabIndex = active ? 0 : -1;
   entry.tab.setAttribute('aria-busy', String(tab.loading));
   const described = [sound, tab.asleep && ASLEEP].filter(Boolean).join('. ');
