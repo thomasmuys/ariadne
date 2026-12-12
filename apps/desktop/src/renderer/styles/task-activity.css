@@ -8,8 +8,17 @@
   display: none;
 }
 
-.task-detail .task-activity h2 {
+.task-activity-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   margin: 0 0 var(--space-2);
+}
+
+.task-detail .task-activity h2 {
+  margin: 0;
 }
 
 .task-activity-list {

@@ -4,6 +4,7 @@ import { button, el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
 import { latestAnswer } from '../latest-answer.ts';
 import type { ShowNotice } from '../notice.ts';
+import { createPicker } from '../picker/picker.ts';
 import type { MountEditor } from '../tasks/task-descriptions.ts';
 import { entryText } from './activity-text.ts';
 import { activityLine } from './activity-line.ts';
@@ -80,6 +81,24 @@ function sectionParts(
   const element = el('section', { className: 'task-activity' });
   element.hidden = true;
   const heading = el('h2', { textContent: 'Activity' });
+  // One picker per window, kept as the detail view switches tasks.
+  const filter = createPicker({
+    className: 'quiet small',
+    label: 'Filter activity by who made the change',
+    choices: [
+      { value: 'everyone', text: 'Everyone' },
+      { value: 'user', text: 'You' },
+      { value: 'assistant', text: 'Assistant' },
+      { value: 'agent', text: 'Agents' },
+    ],
+    value: 'everyone',
+  });
+  const header = el(
+    'div',
+    { className: 'task-activity-header' },
+    heading,
+    filter,
+  );
   const list = el('ol', { className: 'task-activity-list', tabIndex: -1 });
   const status = el('p', { className: 'hint task-activity-status' });
   status.setAttribute('role', 'status');
@@ -91,8 +110,8 @@ function sectionParts(
   });
   older.dataset.focusKey = 'activity:older';
   older.hidden = true;
-  element.append(heading, composer, list, status, retry, older);
-  return { element, list, status, retry, older };
+  element.append(header, composer, list, status, retry, older);
+  return { element, filter, list, status, retry, older };
 }
 
 type Parts = ReturnType<typeof sectionParts>;
@@ -136,13 +155,17 @@ function whenSeen(element: HTMLElement, seen: () => void): void {
 
 /** Draws the entries and the line under them, keeping focus where it was. */
 function drawActivity(
-  { element, list, status, retry, older }: Parts,
+  { element, filter, list, status, retry, older }: Parts,
   state: ActivityState,
 ): void {
   // A redraw must not drop focus from a run link, Show older or Try again.
   const active = document.activeElement as HTMLElement | null;
   const focused = active?.dataset.focusKey;
-  const { entries, failed } = state;
+  const { failed } = state;
+  const filtered = filter.value !== 'everyone';
+  const entries = filtered
+    ? state.entries.filter((entry) => entry.actor.kind === filter.value)
+    : state.entries;
   placeItems(
     list,
     entries.map((entry) =>
@@ -151,14 +174,19 @@ function drawActivity(
         : entryItem(entry, state),
     ),
   );
-  state.comments.keep(entries);
+  // A hidden comment may have an edit in progress.
+  state.comments.keep(state.entries);
   list.hidden = entries.length === 0;
   retry.hidden = !failed;
   older.hidden = !state.more || failed;
   older.textContent = state.loadingOlder
     ? 'Loading older activity…'
     : 'Show older activity';
-  status.textContent = statusText({ ...state, empty: entries.length === 0 });
+  status.textContent = statusText({
+    ...state,
+    filtered,
+    empty: entries.length === 0,
+  });
   status.hidden = status.textContent === '';
   const again =
     focused &&
@@ -167,7 +195,8 @@ function drawActivity(
     );
   if (again && !again.hidden) again.focus();
   // Show older or Try again went once its work was done: the list takes over.
-  else if (active && element.contains(active) && active.hidden) list.focus();
+  else if (active && element.contains(active) && active.hidden)
+    (list.hidden ? filter : list).focus();
 }
 
 /** What the line under the list says, if anything. */
@@ -176,9 +205,15 @@ function statusText(state: {
   olderFailed: boolean;
   loaded: boolean;
   empty: boolean;
+  filtered: boolean;
+  more: boolean;
 }): string {
   if (state.failed) return 'Could not load the activity.';
   if (state.olderFailed) return 'Could not load older activity.';
+  if (state.loaded && state.empty && state.filtered)
+    return state.more
+      ? 'No matches in the activity loaded so far.'
+      : 'No matching activity. Choose Everyone to see all activity.';
   if (state.loaded && state.empty)
     return 'Nothing has happened to this task since Ariadne began keeping its activity.';
   return '';
@@ -228,6 +263,8 @@ export function createTaskActivity({
 
   const draw = () =>
     drawActivity(parts, { ...shown, openRun, comments, now: now() });
+
+  parts.filter.addEventListener('change', draw);
 
   async function load(which: 'latest' | 'older'): Promise<void> {
     const id = taskId;
