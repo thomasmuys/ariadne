@@ -10,6 +10,7 @@ import { MailStore } from '../mail/store.ts';
 import { workspaceServer } from '../mcp.ts';
 import type { ProjectTextSearch } from '../project-files/mcp.ts';
 import type { RpcHandlers } from '../rpc.ts';
+import type { ReadResources } from '../resources/rpc.ts';
 import type { UsageReader } from '../usage/mcp.ts';
 import type { SharedFileTools } from '../shared-files/mcp.ts';
 import type { SharedFiles } from '../shared-files/shared-files.ts';
@@ -31,6 +32,7 @@ interface ConversationTools {
   calendars?: Pick<CalendarStore, 'list' | 'events'>;
   backlinks?: Backlinks;
   usage?: UsageReader;
+  resources?: ReadResources;
   /** A project's shared files: the chat's tools, and what undoes their changes. */
   sharedFiles?: SharedFileTools & { files: SharedFiles };
 }
@@ -47,6 +49,7 @@ export function conversationFeature(
     calendars,
     backlinks,
     usage,
+    resources,
     sharedFiles,
   }: ConversationTools = {},
 ): HostFeature<ConversationMethod | 'connections.test'> {
@@ -112,6 +115,7 @@ export function conversationFeature(
         calendars,
         backlinks,
         usage,
+        resources,
         sharedFolders: workspace.sharedFolders,
         sharedFiles,
         around,

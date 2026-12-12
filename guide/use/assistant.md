@@ -2,6 +2,8 @@
 
 The assistant answers questions about your whole workspace and changes pages and tasks for you. Every change it makes is listed under its reply with **Undo**.
 
+If Ariadne feels slow, ask “What’s using memory and CPU right now?” The assistant can check [Memory and CPU](/settings/ariadne#memory-and-cpu) and tell you which parts are using the most.
+
 ## Open it
 
 - Press **Ctrl+J** on a page to open the assistant beside it. It says **Include the page "…"**, so you can ask about that page or what you selected.

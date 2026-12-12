@@ -68,8 +68,12 @@ export function bridgeHost(bridge: Bridge): HostBridge {
     for (const contents of targets) sendTo(contents, event);
   };
   client.onEvent((event) => {
-    // Agents' requests for tabs are main's to answer (browser-tabs.ts).
-    if (event.event === 'browser.request') return;
+    // Only main answers agents' requests for tabs and resource readings.
+    if (
+      event.event === 'browser.request' ||
+      event.event === 'resources.request'
+    )
+      return;
     if (event.event === 'run.events') {
       for (const contents of runs.watch.targets(event.data.runId))
         sendTo(contents, event);

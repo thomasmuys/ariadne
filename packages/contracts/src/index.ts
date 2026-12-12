@@ -32,7 +32,7 @@ import { DatabaseLinkMethods } from './database-links.ts';
 import { DatabaseRowMethods } from './database-queries.ts';
 import { DatabaseViewEvents, DatabaseViewMethods } from './database-views.ts';
 import { DiagnosticMethods } from './diagnostics.ts';
-import { ResourceMethods } from './resources.ts';
+import { ResourceEvents, ResourceMethods } from './resources.ts';
 import { FileMethods } from './files.ts';
 import { ImproveMethods } from './improve.ts';
 import { LinkMethods } from './links.ts';
@@ -380,6 +380,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   ...ConversationEvents,
   ...RewriteEvents,
   ...BrowserEvents,
+  ...ResourceEvents,
   ...BookmarkEvents,
   ...TopSiteEvents,
   ...BackupEvents,

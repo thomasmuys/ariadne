@@ -1,25 +1,11 @@
 // Memory and CPU, read every few seconds while something shows them
 // (#1088): the Status panel or Settings › Diagnostics. Nothing is read while
 // neither shows or the window is hidden, so watching costs nothing after.
-import type {
-  ResourceLine,
-  ResourcePartId,
-  ResourceUse,
-} from '../../resources/channels.ts';
+import type { ResourcePartId, ResourceUse } from '@ariadne/contracts';
 import { latestAnswer } from '../latest-answer.ts';
 
 /** How often the numbers are read while they show. */
 const READ_EVERY_MS = 2_000;
-
-/** What each part is called. */
-const PART_LABELS: Record<ResourcePartId, string> = {
-  windows: 'Windows',
-  web: 'Web pages',
-  host: 'Background service',
-  programs: 'Agent runs and tools',
-  graphics: 'Graphics',
-  app: 'App',
-};
 
 /** What each part is, for its tooltip. */
 export const PART_HELP: Record<ResourcePartId, string> = {
@@ -52,14 +38,6 @@ export function cpuText(percent: number | null): string {
 export function summaryText(use: ResourceUse): string {
   const line = `Memory ${memoryText(use.memoryMb)} · CPU ${cpuText(use.cpuPercent)}`;
   return use.host === 'connected' ? line : `${line} (app only)`;
-}
-
-/** A part's name, with its count where it says something. */
-export function partName(line: ResourceLine): string {
-  const label = PART_LABELS[line.id];
-  return (line.id === 'web' || line.id === 'programs') && line.count
-    ? `${label} (${line.count})`
-    : label;
 }
 
 export interface ResourceFollower {

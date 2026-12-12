@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { resourceUse } from './parts.ts';
+import { resourceUse } from '@ariadne/contracts';
+import { desktopParts } from './parts.ts';
 
 const metric = (
   pid: number,
@@ -24,7 +25,7 @@ describe('resource use by part', () => {
   ];
 
   it('puts windows, web pages, graphics and the app apart, CPU as a share of the computer', () => {
-    const use = resourceUse(metrics, new Set([10]), 4, {
+    const use = resourceUse(desktopParts(metrics, new Set([10]), 4), {
       host: { memoryMb: 280, cpuPercent: 1 },
       programs: { memoryMb: 520, cpuPercent: 3, count: 2 },
     });
@@ -42,7 +43,7 @@ describe('resource use by part', () => {
   });
 
   it('leaves out the host’s parts without it, and its CPU until it can say', () => {
-    const away = resourceUse(metrics, new Set([10]), 4, undefined);
+    const away = resourceUse(desktopParts(metrics, new Set([10]), 4));
     expect(away.lines.map((line) => line.id)).toEqual([
       'windows',
       'web',
@@ -50,7 +51,7 @@ describe('resource use by part', () => {
       'app',
     ]);
     expect(away.host).toBe('not connected');
-    const first = resourceUse(metrics, new Set([10]), 4, {
+    const first = resourceUse(desktopParts(metrics, new Set([10]), 4), {
       host: { memoryMb: 280, cpuPercent: null },
       programs: null,
     });
@@ -61,10 +62,7 @@ describe('resource use by part', () => {
     expect(first.lines.some((line) => line.id === 'programs')).toBe(false);
     // Electron's CPU from a reading long ago says nothing either.
     const stale = resourceUse(
-      [{ ...metrics[0]!, cpuPercent: null }],
-      new Set(),
-      4,
-      undefined,
+      desktopParts([{ ...metrics[0]!, cpuPercent: null }], new Set(), 4),
     );
     expect(stale.cpuPercent).toBeNull();
   });
