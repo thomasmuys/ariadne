@@ -139,7 +139,7 @@ export function shownProblem(
  * Whether the last answer shown holds Retry back until a check runs: the
  * pane checks the connections then, and again when the window comes back.
  */
-export function waitsOnCheck(
+function waitsOnCheck(
   messages: readonly ConversationMessage[],
   project: ProjectOf | undefined,
 ): 'unchecked' | 'problem' | undefined {
