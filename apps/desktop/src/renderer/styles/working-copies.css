@@ -1,0 +1,60 @@
+.copy-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.copy-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--hairline);
+}
+
+.copy-row label {
+  flex: 1 1 24ch;
+  min-width: 0;
+}
+
+.copy-row,
+.review-copy,
+.copy-confirm {
+  overflow-wrap: anywhere;
+}
+
+.copy-days {
+  width: 8ch;
+}
+
+.copy-branch {
+  display: block;
+  font: var(--text-sm) var(--font-mono);
+  color: var(--text-2);
+  margin-block: var(--space-1);
+}
+
+.copy-confirm,
+.review-copy {
+  padding: var(--space-3);
+  background: var(--sunken);
+  border-radius: var(--radius);
+}
+
+.copy-warning {
+  color: var(--danger);
+}
+
+.copy-confirm .settings-actions {
+  margin-top: var(--space-2);
+}
+
+.review-copy {
+  margin-bottom: var(--space-3);
+}
+
+#working-copies .settings-status:empty {
+  display: none;
+}

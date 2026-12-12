@@ -120,8 +120,8 @@ export function mailFeature({
       'mail.folders': () => mail.folders(),
       'mail.openFolder': ({ id, more }) => folders.open(id, more),
       'mail.search': (asked) => mail.search(asked),
-      'mail.get': async ({ id }) => {
-        const message = await mail.get(id);
+      'mail.get': async ({ id, peek }) => {
+        const message = await mail.get(id, peek);
         return { ...message, reply: await outbox.current(id) };
       },
       'mail.conversation': ({ id }) => mail.conversation(id),
@@ -147,8 +147,8 @@ export function mailFeature({
       'mail.undoMove': ({ id }) => moves.undo(id),
       'mail.unsubscribeOptions': ({ id }) => unsubscriber.options(id),
       'mail.unsubscribe': ({ id }) => unsubscriber.unsubscribe(id),
-      'mail.markUnread': async ({ id }) => {
-        await moves.markUnread(id);
+      'mail.markUnread': ({ id }) => {
+        mail.markConversation(id, false);
         return null;
       },
       'mail.readAttachment': async ({ id, index, offset, length }) => {

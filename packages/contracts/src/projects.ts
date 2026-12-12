@@ -6,6 +6,13 @@ import { IdentityId } from './identities.ts';
 export const ProjectId = z.uuid();
 export type ProjectId = z.infer<typeof ProjectId>;
 
+export const MAX_PROJECT_DESCRIPTION = 500;
+export const ProjectDescription = z
+  .string()
+  .trim()
+  .max(MAX_PROJECT_DESCRIPTION)
+  .regex(/^[^\r\n]*$/, 'Give a one-line project description');
+
 export const ProjectName = z.string().trim().min(1).max(100);
 
 /** Longest project or page icon, in UTF-16 units: room for joined emoji. */
@@ -32,6 +39,16 @@ export const ProjectFolder = z.object({
   path: FolderPath,
   /** The folder was not there when the host last looked. */
   missing: z.boolean(),
+  /**
+   * Where Ariadne cloned it from (#1199): the address and the branch the
+   * server named as its default. Left out for a folder linked by hand.
+   */
+  cloned: z
+    .object({
+      url: z.string().max(2_000),
+      defaultBranch: z.string().max(300).nullable(),
+    })
+    .optional(),
 });
 export type ProjectFolder = z.infer<typeof ProjectFolder>;
 
@@ -39,6 +56,7 @@ export type ProjectFolder = z.infer<typeof ProjectFolder>;
 export const Project = z.object({
   id: ProjectId,
   name: ProjectName,
+  description: ProjectDescription.optional(),
   icon: ProjectIcon,
   /**
    * The colour of its tile in the project rail, behind its icon or first
@@ -134,6 +152,7 @@ export const ProjectMethods = {
     params: z.object({
       id: ProjectId,
       name: ProjectName.optional(),
+      description: ProjectDescription.optional(),
       icon: ProjectIcon.optional(),
       color: LabelColor.nullable().optional(),
       pinned: z.boolean().optional(),

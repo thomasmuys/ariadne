@@ -1,5 +1,6 @@
 import { MAX_INSTALL_LOG_CHARS } from '@ariadne/contracts';
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { killTree } from '../process-tree.ts';
 import type { InstallCommand } from './install-plan.ts';
 import { withPathFirst } from './install-probe.ts';
 
@@ -90,34 +91,6 @@ export function runInstaller(
 
 /** How long after the installer exits its output may stay open. */
 const EXIT_GRACE_MS = 3_000;
-
-/**
- * Stops the installer and everything it started: `curl | bash` is three
- * processes, and Windows' installer starts the tool's own setup.
- */
-function killTree(
-  pid: number | undefined,
-  unix: boolean,
-  fallback: () => void,
-): void {
-  if (pid === undefined) return fallback();
-  if (!unix) {
-    execFile(
-      'taskkill',
-      ['/T', '/F', '/PID', String(pid)],
-      { windowsHide: true },
-      (error) => {
-        if (error) fallback();
-      },
-    );
-    return;
-  }
-  try {
-    process.kill(-pid, 'SIGKILL');
-  } catch {
-    // It ended on its own in the meantime.
-  }
-}
 
 /* eslint-disable no-control-regex -- terminal codes are control characters */
 /** Colour, cursor and title codes. Each part is bounded, so it stays linear. */

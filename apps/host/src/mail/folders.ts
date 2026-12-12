@@ -1,8 +1,4 @@
-import {
-  MAIL_FOLDER_PAGE,
-  MAX_MAIL_FOLDER_MESSAGES,
-  folderKey,
-} from '@ariadne/contracts';
+import { MAIL_FOLDER_PAGE, MAX_MAIL_FOLDER_MESSAGES } from '@ariadne/contracts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { RpcError } from '../rpc.ts';
 import { MailFolderStore, type StoredFolder } from './folder-store.ts';
@@ -52,52 +48,49 @@ export class MailFolderBrowser {
       await this.#mail.sync();
       return { listed: this.#store.uids('inbox').length, total: asked.total };
     }
-    return this.#mail.act((session, current) =>
-      this.#mail.touching(folderKey(id), async (touched) => {
-        // Read again inside the queue: a check may have changed it.
-        const folder = this.#folder(id);
-        const keep = keepAfter(folder, more);
-        try {
-          const check = await checkFolder({
-            session,
-            store: this.#store,
-            folder: folder.key,
-            box: folder.path,
-            max: keep,
-            keptValidity: folder.uidValidity,
-            progress: (done, of) => {
-              if (of > 0 && current())
-                this.#mail.loading({ folder: folder.key, done, of });
-            },
+    return this.#mail.act(async (session, current) => {
+      // Read again inside the queue: a check may have changed it.
+      const folder = this.#folder(id);
+      const keep = keepAfter(folder, more);
+      try {
+        const check = await checkFolder({
+          session,
+          store: this.#store,
+          folder: folder.key,
+          box: folder.path,
+          max: keep,
+          keptValidity: folder.uidValidity,
+          progress: (done, of) => {
+            if (of > 0 && current())
+              this.#mail.loading({ folder: folder.key, done, of });
+          },
+        });
+        // The list stands without them: kept messages keep their state.
+        const seen = await session
+          .seen(folder.path, check.stillThere)
+          .catch((error: unknown) => {
+            console.warn('[mail] could not read the read flags', error);
+            return new Map<number, boolean>();
           });
-          // The list stands without them: kept messages keep their state.
-          const seen = await session
-            .seen(folder.path, check.stillThere)
-            .catch((error: unknown) => {
-              console.warn('[mail] could not read the read flags', error);
-              return new Map<number, boolean>();
-            });
-          if (!current())
-            throw new RpcError('bad_request', 'The mail account changed.');
-          this.#folders.setKeep(id, keep);
-          this.#folders.applySync({
-            id,
-            uidValidity: check.uidValidity,
-            total: check.total,
-            remove: check.remove,
-            add: check.add,
-            seen,
-            touched,
-          });
-          return {
-            listed: this.#store.uids(folder.key).length,
-            total: check.total,
-          };
-        } finally {
-          if (current()) this.#mail.loading(undefined);
-        }
-      }),
-    );
+        if (!current())
+          throw new RpcError('bad_request', 'The mail account changed.');
+        this.#folders.setKeep(id, keep);
+        this.#folders.applySync({
+          id,
+          uidValidity: check.uidValidity,
+          total: check.total,
+          remove: check.remove,
+          add: check.add,
+          seen,
+        });
+        return {
+          listed: this.#store.uids(folder.key).length,
+          total: check.total,
+        };
+      } finally {
+        if (current()) this.#mail.loading(undefined);
+      }
+    });
   }
 
   /** A folder that can be opened, or why it can't. */

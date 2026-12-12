@@ -4,7 +4,7 @@ import { RpcError } from '../rpc.ts';
 import { MailFolderStore } from './folder-store.ts';
 import type { MailSession, MovedMessage } from './imap.ts';
 import type { Mail } from './mail.ts';
-import { MailStore, type MessageRow, type StoredMessage } from './store.ts';
+import { MailStore, type MessageRow } from './store.ts';
 
 /** How long a move can be undone. The app offers it for a few seconds. */
 export const UNDO_FOR_MS = 10 * 60_000;
@@ -34,7 +34,7 @@ const GONE =
 class MovedAway extends RpcError {}
 
 /**
- * Archive, delete, move to a folder and mark unread: changes to the
+ * Archive, delete and move to a folder: changes to the
  * user's real mailbox, made to a whole conversation's messages in the
  * folder it is listed in, the inbox or a browsed one (the user's own
  * copies stay in Sent). Delete moves to the account's Trash and never
@@ -72,7 +72,7 @@ export class MailMoves {
    */
   move(id: number, to: MailMoveTarget): Promise<MailMoved> {
     return this.#mail.act(async (session, current) => {
-      const rows = this.#home(id);
+      const rows = this.#mail.messagesInFolder(id);
       const folder = await this.#target(session, to);
       const places = rows.map((row) => this.#store.where(row));
       const from = places[0]?.box;
@@ -179,38 +179,6 @@ export class MailMoves {
   #counted({ from, folder, row }: MovedRow, way: 1 | -1): void {
     this.#folders.count(from, -way as 1 | -1, !(row.serverSeen ?? row.seen));
     this.#folders.count(folder, way, !row.seen);
-  }
-
-  /**
-   * Marks the messages of `id`'s conversation in its folder unread here
-   * and on the server.
-   */
-  markUnread(id: number): Promise<void> {
-    return this.#mail.act(async (session, current) => {
-      try {
-        for (const row of this.#home(id)) {
-          const at = this.#store.where(row);
-          if (!at) throw new RpcError('bad_request', GONE);
-          await session.markUnseen(at);
-          if (current()) this.#store.markUnseen(row.id);
-        }
-      } finally {
-        // Those marked before a refusal show unread in every window too.
-        this.#mail.notify();
-      }
-    });
-  }
-
-  /**
-   * The messages of `id`'s conversation in the folder it is listed in,
-   * or why there are none.
-   */
-  #home(id: number): StoredMessage[] {
-    const found = this.#store.conversation(id);
-    const rows =
-      found?.messages.filter((message) => message.folder === found.home) ?? [];
-    if (rows.length === 0) throw new RpcError('bad_request', GONE);
-    return rows;
   }
 
   /** The path of the folder a move goes to, or why it can't go there. */

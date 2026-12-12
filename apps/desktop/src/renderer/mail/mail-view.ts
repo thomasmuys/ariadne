@@ -140,6 +140,8 @@ function draw(layout: MailLayout, state: MailState): void {
   const issue = screen === 'inbox' ? statusProblem(status) : undefined;
   layout.problem.hidden = issue === undefined;
   layout.problemText.textContent = issue ?? '';
+  layout.reconnect.hidden =
+    !!status?.readChangesWaiting && status.state !== 'error';
   layout.word.textContent = statusWord(status);
   for (const action of layout.accountButtons) action.hidden = !status?.account;
   if (screen === 'connect') layout.form.show(status?.account ?? null);
@@ -290,7 +292,7 @@ function accountData(
         state.messages.flatMap((m) => m.people),
         me(),
       ),
-    load: (id) => api.call('mail.get', { id }),
+    load: (id) => api.call('mail.get', { id, peek: true }),
   };
 }
 

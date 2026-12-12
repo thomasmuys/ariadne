@@ -12,6 +12,7 @@ import { workspaceServer } from '../mcp.ts';
 import { Memory } from '../memory.ts';
 import { addText, editPage } from '../page-edit.ts';
 import { DailyNotes } from '../daily.ts';
+import { ProjectStore } from '../projects.ts';
 import { TemplateService } from '../templates.ts';
 import { PageStore } from '../pages.ts';
 import { TaskStore } from '../tasks/store.ts';
@@ -59,6 +60,7 @@ function step(
 
 let database: OpenedDatabase;
 let pages: PageStore;
+let projects: ProjectStore;
 let tasks: TaskStore;
 let memory: Memory;
 let comments: CommentStore;
@@ -69,6 +71,7 @@ beforeEach(() => {
   database = openDatabase(':memory:');
   pages = new PageStore(database.db);
   tasks = new TaskStore(database.db);
+  projects = new ProjectStore(database.db, pages, tasks);
   memory = new Memory({ db: database.db, pages, tasks });
   comments = new CommentStore(database.db);
   changes = [];
@@ -99,6 +102,7 @@ function create(model: MockLanguageModelV4 | ModelFactory): {
   service = new Conversations({
     db: database.db,
     pages,
+    projects,
     tasks,
     artifacts,
     comments,
@@ -106,6 +110,7 @@ function create(model: MockLanguageModelV4 | ModelFactory): {
     tools: (around) =>
       workspaceServer({
         pages,
+        projects,
         tasks,
         templates,
         daily: new DailyNotes(database.db, pages, tasks, templates),
@@ -139,6 +144,171 @@ function replied(conversations: Conversations): Promise<ConversationMessage> {
 const LOCAL = { provider: 'local', model: 'qwen3:8b' } as const;
 
 describe('the assistant with a local model', () => {
+  it('sets up a project with a page and task in one reply, with separate Undo for each', async () => {
+    const model = new MockLanguageModelV4({
+      doStream: [
+        step('', [
+          { name: 'create_project', input: { name: 'Garden', color: 'green' } },
+        ]),
+        step('', [
+          { name: 'create_page', input: { project: 'Garden', title: 'Plan' } },
+          {
+            name: 'create_task',
+            input: { project: 'Garden', title: 'Buy seeds' },
+          },
+        ]),
+        step('Ready.'),
+      ],
+    });
+    const { conversations } = create(model);
+    const reply = replied(conversations);
+    conversations.send(
+      ID,
+      'Set up Garden with a plan and a task to buy seeds',
+      { ai: LOCAL },
+    );
+    const message = await reply;
+    expect(message.error).toBeNull();
+    const [garden] = projects.list();
+    expect(message.changes.map((c) => c.kind)).toEqual([
+      'project-created',
+      'page-created',
+      'task-created',
+    ]);
+    expect(message.changes[0]!.ref).toEqual({
+      kind: 'project',
+      id: garden!.id,
+      title: 'Garden',
+    });
+    expect(JSON.stringify(model.doStreamCalls[1]!.prompt)).toContain(
+      garden!.id,
+    );
+    expect(pages.list()).toMatchObject([
+      { projectId: garden!.id, title: 'Plan' },
+    ]);
+    expect(tasks.list()).toMatchObject([
+      { projectId: garden!.id, title: 'Buy seeds' },
+    ]);
+    await expect(conversations.undo(message.changes[0]!.id)).rejects.toThrow(
+      'project is in use',
+    );
+    for (const change of [...message.changes].reverse())
+      await conversations.undo(change.id);
+    expect(projects.list()).toEqual([]);
+    expect(
+      conversations
+        .get(ID)
+        .messages.at(-1)!
+        .changes.every((c) => c.undone),
+    ).toBe(true);
+  });
+
+  it('undoes a rename and a move without overwriting a later edit', async () => {
+    const a = projects.create('First');
+    const b = projects.create('Garden', '🌱');
+    const model = new MockLanguageModelV4({
+      doStream: [
+        step('', [
+          {
+            name: 'update_project',
+            input: {
+              project: 'Garden',
+              name: 'Herbs',
+              description: 'Pots',
+              icon: '🌿',
+              color: 'green',
+            },
+          },
+        ]),
+        step('', [
+          { name: 'move_project', input: { project: 'Herbs', index: 0 } },
+        ]),
+        step('', [
+          { name: 'update_project', input: { project: b.id, name: 'Herbs' } },
+        ]),
+        step('Done.'),
+      ],
+    });
+    const { conversations } = create(model);
+    const reply = replied(conversations);
+    conversations.send(ID, 'Rename and move Garden', { ai: LOCAL });
+    const message = await reply;
+    expect(message.changes.map((c) => c.kind)).toEqual([
+      'project-updated',
+      'project-moved',
+    ]);
+    expect(projects.list().map((p) => p.id)).toEqual([b.id, a.id]);
+    projects.update(b.id, { description: 'Kitchen' });
+    await conversations.undo(message.changes[0]!.id);
+    expect(projects.get(b.id)).toMatchObject({
+      name: 'Garden',
+      description: 'Kitchen',
+      icon: '🌱',
+      color: null,
+    });
+    await conversations.undo(message.changes[1]!.id);
+    expect(projects.list().map((p) => p.id)).toEqual([a.id, b.id]);
+  });
+
+  it('refuses to undo an edit or move that was overtaken', async () => {
+    const a = projects.create('A');
+    const b = projects.create('B');
+    const model = new MockLanguageModelV4({
+      doStream: [
+        step('', [
+          { name: 'update_project', input: { project: 'B', name: 'Bee' } },
+        ]),
+        step('', [
+          { name: 'move_project', input: { project: 'Bee', index: 0 } },
+        ]),
+        step('Done.'),
+      ],
+    });
+    const { conversations } = create(model);
+    const reply = replied(conversations);
+    conversations.send(ID, 'Rename and move B', { ai: LOCAL });
+    const { changes } = await reply;
+    projects.update(b.id, { name: 'Buzz' });
+    projects.move(b.id, 1);
+    await expect(conversations.undo(changes[0]!.id)).rejects.toThrow(
+      'changed since',
+    );
+    await expect(conversations.undo(changes[1]!.id)).rejects.toThrow(
+      'moved since',
+    );
+    expect(projects.get(b.id).name).toBe('Buzz');
+    expect(projects.list()[0]!.id).toBe(a.id);
+  });
+
+  it('keeps later moves and refuses to remove a project with new settings', async () => {
+    projects.create('A');
+    projects.create('B');
+    const model = new MockLanguageModelV4({
+      doStream: [
+        step('', [{ name: 'create_project', input: { name: 'Garden' } }]),
+        step('', [
+          { name: 'move_project', input: { project: 'Garden', index: 0 } },
+        ]),
+        step('Done.'),
+      ],
+    });
+    const { conversations } = create(model);
+    const reply = replied(conversations);
+    conversations.send(ID, 'Create Garden and move it first', { ai: LOCAL });
+    const { changes } = await reply;
+    const id = changes[0]!.ref.id;
+    projects.move(id, 1);
+    await expect(conversations.undo(changes[1]!.id)).rejects.toThrow(
+      'moved since',
+    );
+    expect(projects.list()[1]!.id).toBe(id);
+    projects.update(id, { pinned: true });
+    await expect(conversations.undo(changes[0]!.id)).rejects.toThrow(
+      'project is in use',
+    );
+    expect(projects.get(id).pinned).toBe(true);
+  });
+
   it('adds tasks with the workspace tools, each of which can be undone', async () => {
     const epic = tasks.add('Inventory', { kind: 'epic' });
     const model = new MockLanguageModelV4({

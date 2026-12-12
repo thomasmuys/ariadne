@@ -3,6 +3,7 @@ import type { AriadneBridge } from '../../ipc.ts';
 import { button, el } from '../dom.ts';
 import { createPicker, type Picker } from '../picker/picker.ts';
 import type { SettingsSection } from '../settings/settings-section.ts';
+import { copySettings } from './copy-settings.ts';
 import { latestAnswer } from '../latest-answer.ts';
 
 interface QueueLimitContext {
@@ -88,8 +89,23 @@ export const agentsSection: SettingsSection = {
   group: 'AI',
   description:
     'A queued run waits its turn, then works on a new Git branch in its own copy of the folder.',
-  keywords: ['queue', 'runs', 'claude code', 'parallel', 'cloud'],
+  keywords: [
+    'queue',
+    'runs',
+    'claude code',
+    'parallel',
+    'cloud',
+    'working copies',
+    'worktrees',
+    'clean up',
+  ],
   settings: [
+    {
+      label: 'Working copies',
+      help: 'Remove working copies or clean up merged runs after a number of days.',
+      keywords: ['worktrees', 'disk', 'space', 'branches'],
+      anchor: 'working-copies',
+    },
     {
       label: 'Queued runs at a time',
       help: 'How many queued agent runs work at once.',
@@ -105,6 +121,13 @@ export const agentsSection: SettingsSection = {
   ],
   mount(root, context) {
     const limit = createQueueLimit(context);
+    const copies = copySettings(context);
+    context.commands.add({
+      id: 'runs.working-copies',
+      title: 'Open working copies',
+      keywords: ['worktrees', 'disk', 'space', 'remove', 'clean up', 'agents'],
+      run: () => context.open('agents#working-copies'),
+    });
     const cloud = button(
       'Project settings',
       () => context.open('projects#project-settings-cloud'),
@@ -137,11 +160,22 @@ export const agentsSection: SettingsSection = {
           'Whether a project may send Claude Code runs to claude.ai and Codex runs to Codex Cloud is set for each project, under Cloud runs in its settings.',
       }),
       el('div', { className: 'settings-actions' }, cloud),
+      copies.element,
     );
     return {
-      show: () => limit.load(),
+      show() {
+        limit.load();
+        copies.show();
+      },
+      hide() {
+        limit.disable();
+        copies.hide();
+      },
       setConnected: (connected) => {
-        if (!connected) limit.disable();
+        if (!connected) {
+          limit.disable();
+          copies.offline();
+        }
       },
     };
   },

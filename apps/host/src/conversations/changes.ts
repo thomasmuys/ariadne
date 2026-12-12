@@ -18,6 +18,7 @@ import type { ToolHook } from '../mcp-hook.ts';
 import type { Databases } from '../databases/databases.ts';
 import { PAGE_UNDO, PAGE_WATCHERS } from './page-changes.ts';
 import type { PageStore } from '../pages.ts';
+import type { ProjectStore } from '../projects.ts';
 import type { TaskStore } from '../tasks/store.ts';
 import { TaskDiff, taskDiffs, type TrackedFields } from '../tasks/task-undo.ts';
 import {
@@ -25,6 +26,7 @@ import {
   DATABASE_WATCHERS,
   watchRows,
 } from './database-changes.ts';
+import { PROJECT_UNDO, PROJECT_WATCHERS } from './project-changes.ts';
 import { MAIL_WATCHERS } from './mail-changes.ts';
 import {
   SHARED_FILE_UNDO,
@@ -72,8 +74,9 @@ export const Undo = z.discriminatedUnion('kind', [
   }),
   /** A conversation archived or deleted; undo moves it back to the inbox. */
   z.object({ kind: z.literal('mail-moved'), id: MailMessageId }),
-  /** Messages marked unread that were read; undo marks them read again. */
+  /** Only the messages whose read state the assistant changed. */
   z.object({ kind: z.literal('mail-unread'), ids: z.array(MailMessageId) }),
+  z.object({ kind: z.literal('mail-read'), ids: z.array(MailMessageId) }),
   /** A conversation snoozed; undo puts back the snooze it had, or none. */
   z.object({
     kind: z.literal('mail-snoozed'),
@@ -94,6 +97,7 @@ export const Undo = z.discriminatedUnion('kind', [
     kind: z.literal('mail-draft-created'),
     updatedAt: z.string(),
   }),
+  ...PROJECT_UNDO,
   ...DATABASE_UNDO,
   ...SHARED_FILE_UNDO,
 ]);
@@ -108,6 +112,7 @@ export interface NewChange {
 }
 
 interface Stores {
+  projects?: ProjectStore | undefined;
   pages: PageStore;
   databases?: Databases | undefined;
   tasks: TaskStore;
@@ -205,6 +210,7 @@ type Watcher = (
 ) => () => NewChange | NewChange[] | undefined;
 
 const WATCHERS: Record<string, Watcher | undefined> = {
+  ...PROJECT_WATCHERS,
   ...PAGE_WATCHERS,
   append_to_page: (stores, args) => pageAndValues(stores, args, 'Added to'),
   restore_page_version: (stores, args) =>

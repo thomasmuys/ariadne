@@ -10,7 +10,10 @@ export function serveMail(client: HostClient): void {
     if (!target || request.method !== 'GET')
       return new Response(null, { status: 404 });
     try {
-      const message = await client.call('mail.get', { id: target.id });
+      const message = await client.call('mail.get', {
+        id: target.id,
+        peek: true,
+      });
       return new Response(mailPage(message), {
         headers: {
           'content-type': 'text/html; charset=utf-8',

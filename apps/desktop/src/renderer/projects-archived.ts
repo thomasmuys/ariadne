@@ -58,7 +58,7 @@ export function createArchivedList(options: ArchivedListOptions): ArchivedList {
     });
     remove.dataset.focusKey = `${project.id}:delete`;
     armOnce(remove, {
-      armedText: 'Delete? Pages and tasks stay',
+      armedText: 'Delete project and run copies? Uncommitted work will be lost',
       onConfirm: () => options.remove(project),
     });
     const head = el(

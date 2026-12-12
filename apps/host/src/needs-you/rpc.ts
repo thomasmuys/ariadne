@@ -21,7 +21,9 @@ export function needsYouFeature(
   { db, clients }: Pick<HostContext, 'db' | 'clients'>,
   agentRuns: AgentRuns,
   { now }: { now?: () => Date } = {},
-): HostFeature<NeedsYouMethod> {
+): HostFeature<NeedsYouMethod> & {
+  agentTools: { needsYou: NeedsYou['waiting'] };
+} {
   const clock = now ?? (() => new Date());
   const needsYou = new NeedsYou({
     db,
@@ -36,6 +38,7 @@ export function needsYouFeature(
     }),
   );
   return {
+    agentTools: { needsYou: (projectId) => needsYou.waiting(projectId) },
     handlers: {
       'needsYou.list': ({ order }) => needsYou.list(order),
       'needsYou.count': () => needsYou.counts(),

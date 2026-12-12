@@ -18,6 +18,8 @@ The agents:
 
 Every run reaches your workspace through Ariadne's own tools (pages, tasks, [mail](/use/mail#the-assistant-and-agents) and the browser), even if you never [connected Ariadne](/reference/mcp) to the agent yourself. What it changes in a task shows in that task's [activity](/use/tasks#activity) under the agent's name, which opens the run.
 
+Ask your agent to check the [agenda](/use/calendars) for a date range (`list_calendar_events`) or read one event's full details (`read_calendar_event`). It can check **Notify before meetings** with `get_meeting_alert` and change it with `set_meeting_alert`. You can switch back under [Settings › Notifications](/settings/general#notifications).
+
 If an agent is not signed in, or is set to use an API key, the run stops at once and tells you what to do. Ariadne never quietly switches to another account: if the identity's connection is signed out or removed, the run stops, names the identity and the tool, and **Sign in…** opens that connection in Settings. **Model** picks one of the models the agent lists: Claude Code's for your Claude plan (such as **Claude Fable 5.2**), Codex's, Gemini CLI's, or Copilot CLI's for your Copilot plan (Antigravity CLI uses its own default). Without one, the run's first note names the model it used; with one, the note names the model you picked, such as **Copilot CLI 1.0.124 started with gpt-5.4.** If Gemini CLI or Copilot CLI no longer offers the model a run asks for, the run stops and says so.
 
 ## Start a run
@@ -150,6 +152,10 @@ Finished runs move to **To review**. The **Changes** tab shows the agent's summa
 - **Open pull request** pushes the branch and opens a pull request (needs the [GitHub CLI](https://cli.github.com/) signed in with `gh auth login`, or, for an identity with a GitHub account, signed in from [Settings › Identities](/settings/ai#git-and-github)). The run notes which account opened it;
 - [comment on lines](#comment-on-the-changes) of the diff and send them back, or type what to change and **Send** it back through the queue;
 - **Discard**, pressed twice, removes the branch.
+
+Keeping a branch, opening a pull request or discarding a run removes its working copy automatically. **Working copy** on the review shows the folder, size, age and Git state. **Remove working copy** ends the review and keeps the branch and its commits, but loses uncommitted changes. Choose **Cancel** or press **Esc** to back out.
+
+To remove several copies or have Ariadne clean up merged runs, open [Settings › AI › Agents › Working copies](/settings/ai#working-copies).
 
 ### Comment on the changes
 

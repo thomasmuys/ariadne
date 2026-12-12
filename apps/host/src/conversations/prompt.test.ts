@@ -21,6 +21,15 @@ describe('the assistant’s system prompt', () => {
     );
   });
 
+  it('uses the new project id for pages and tasks in the same reply', () => {
+    const setup = paragraph('Create, edit or reorder projects only when asked');
+    expect(setup).toContain('use create_project first');
+    expect(setup).toContain(
+      'pass its returned id as project to create_page and create_task',
+    );
+    expect(setup).toContain('Only the user can link a folder');
+  });
+
   it('writes any new page text in one call and links to it instead of repeating it', () => {
     const pages = paragraph('Create or change pages and tasks only');
     expect(pages).toContain('give create_page all of it as its markdown');
