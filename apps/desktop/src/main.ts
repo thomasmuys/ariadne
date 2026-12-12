@@ -81,7 +81,13 @@ function run(): void {
   handleMail({ windows, client });
   const browserTabs = setUpBrowserTabs(windows, client);
   setUpHistoryButtons(windows, browserTabs.stepTab);
-  const updates = setUpUpdates({ windows, client, launcher });
+  const updates = setUpUpdates({
+    windows,
+    client,
+    launcher,
+    // An update begun in the tray comes back there.
+    inTray: () => background.inTray(),
+  });
   /** Set once the app is ready, before the first window. */
   let appMenu: { rebuild(): void } | undefined;
   const quickCapture = setUpQuickCapture({
@@ -122,7 +128,7 @@ function run(): void {
       quit: () => background.quit(),
     });
     background.start();
-    windows.create();
+    background.openFirstWindow();
     openLaunchLinks();
     app.on('activate', () => {
       if (windows.count === 0) windows.create();

@@ -196,6 +196,14 @@ describe('launches', () => {
     expect(t.focus).toHaveBeenCalledOnce();
   });
 
+  it('stays in the tray when Windows starts it again at sign-in', () => {
+    const t = setUp();
+    t.start();
+    t.second(['ariadne.exe', '--background']);
+    expect(t.focus).not.toHaveBeenCalled();
+    expect(t.create).not.toHaveBeenCalled();
+  });
+
   it('keeps links that arrive before the first window and opens them with it', () => {
     ready = false;
     const t = setUp();

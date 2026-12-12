@@ -451,3 +451,16 @@ main[data-view='settings'] > #empty {
     width: 100%;
   }
 }
+
+/* Start in the tray belongs to Start with Windows above it. */
+#settings .start-up-sub {
+  padding-left: calc(16px + var(--space-2));
+}
+
+#settings .start-up-sub:has(input:disabled) {
+  color: var(--text-2);
+}
+
+#open-startup-apps {
+  align-self: flex-start;
+}

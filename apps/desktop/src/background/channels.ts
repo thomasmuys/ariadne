@@ -12,6 +12,12 @@ export const BACKGROUND_NOW_CHANNEL = 'ariadne:background-now';
 export const QUIT_APP_CHANNEL = 'ariadne:quit-app';
 /** A window asks to hide every window in the tray. */
 export const CLOSE_TO_TRAY_CHANNEL = 'ariadne:close-to-tray';
+/** A window turns Start Ariadne when I sign in to Windows on or off (a boolean). */
+export const SET_START_WITH_WINDOWS_CHANNEL = 'ariadne:set-start-with-windows';
+/** A window changes Start in the tray, without a window (a boolean). */
+export const SET_START_IN_TRAY_CHANNEL = 'ariadne:set-start-in-tray';
+/** A window asks to open Windows' Startup apps settings. */
+export const OPEN_STARTUP_APPS_CHANNEL = 'ariadne:open-startup-apps';
 /** Main asks a window to show Settings › Background (from the tray or a notification). */
 export const OPEN_BACKGROUND_SETTINGS_CHANNEL =
   'ariadne:open-background-settings';
@@ -24,6 +30,18 @@ export interface BackgroundState {
   closeToTray: boolean;
   /** `process.platform` of the main process. */
   platform: string;
+  /** Starting at sign-in; left out where Ariadne can't (`login-system.ts`). */
+  startUp?: StartUpState;
+}
+
+/** Start Ariadne when I sign in to Windows, and how. */
+export interface StartUpState {
+  /** Windows starts Ariadne when the user signs in. */
+  on: boolean;
+  /** It starts in the tray, without a window. */
+  inTray: boolean;
+  /** On, but Windows' Startup apps turned it off, so it won't start. */
+  turnedOffInWindows: boolean;
 }
 
 /** What Ariadne is doing right now, for Settings › Background. */
@@ -40,6 +58,10 @@ export interface BackgroundNow {
 export interface BackgroundApi {
   getBackground(): Promise<BackgroundState>;
   setCloseToTray(keepRunning: boolean): Promise<void>;
+  setStartWithWindows(on: boolean): Promise<void>;
+  setStartInTray(inTray: boolean): Promise<void>;
+  /** Opens Windows' Settings › Apps › Startup. */
+  openStartupApps(): void;
   onBackground(listener: (state: BackgroundState) => void): () => void;
   backgroundNow(): Promise<BackgroundNow>;
   /** Quits Ariadne for real, asking first while agent runs work. */
@@ -55,6 +77,11 @@ export function backgroundApi(ipc: RendererIpc): BackgroundApi {
       ipc.invoke(GET_BACKGROUND_CHANNEL) as Promise<BackgroundState>,
     setCloseToTray: (keepRunning) =>
       ipc.invoke(SET_CLOSE_TO_TRAY_CHANNEL, keepRunning) as Promise<void>,
+    setStartWithWindows: (on) =>
+      ipc.invoke(SET_START_WITH_WINDOWS_CHANNEL, on) as Promise<void>,
+    setStartInTray: (inTray) =>
+      ipc.invoke(SET_START_IN_TRAY_CHANNEL, inTray) as Promise<void>,
+    openStartupApps: () => ipc.send(OPEN_STARTUP_APPS_CHANNEL),
     onBackground: (listener) => listen(ipc, BACKGROUND_CHANNEL, listener),
     backgroundNow: () =>
       ipc.invoke(BACKGROUND_NOW_CHANNEL) as Promise<BackgroundNow>,

@@ -6,12 +6,23 @@ export interface BackgroundSettings {
   closeToTray: boolean;
   /** The first close to the tray has said so in a notification. */
   toldAboutTray: boolean;
+  /** Started at sign-in, Ariadne waits in the tray without a window. */
+  startInTray: boolean;
+  /**
+   * The program the login item was last written for, so a copy installed
+   * elsewhere finds and rewrites it (`login-item.ts`).
+   */
+  loginPath?: string;
 }
 
 const DEFAULTS: BackgroundSettings = {
   closeToTray: true,
   toldAboutTray: false,
+  startInTray: true,
 };
+
+/** Longer than any Windows path: not one we wrote. */
+const MAX_PATH_CHARS = 600;
 
 /**
  * The background settings, kept as JSON in the app's data folder and read
@@ -28,14 +39,19 @@ export class BackgroundStore {
   get(): BackgroundSettings {
     const data = readJsonFile(this.#file);
     if (typeof data !== 'object' || data === null) return { ...DEFAULTS };
-    const { closeToTray, toldAboutTray } = data as Record<string, unknown>;
+    const { closeToTray, toldAboutTray, startInTray, loginPath } =
+      data as Record<string, unknown>;
+    const flag = (value: unknown, fallback: boolean) =>
+      typeof value === 'boolean' ? value : fallback;
     return {
-      closeToTray:
-        typeof closeToTray === 'boolean' ? closeToTray : DEFAULTS.closeToTray,
-      toldAboutTray:
-        typeof toldAboutTray === 'boolean'
-          ? toldAboutTray
-          : DEFAULTS.toldAboutTray,
+      closeToTray: flag(closeToTray, DEFAULTS.closeToTray),
+      toldAboutTray: flag(toldAboutTray, DEFAULTS.toldAboutTray),
+      startInTray: flag(startInTray, DEFAULTS.startInTray),
+      ...(typeof loginPath === 'string' &&
+      loginPath.length > 0 &&
+      loginPath.length <= MAX_PATH_CHARS
+        ? { loginPath }
+        : {}),
     };
   }
 

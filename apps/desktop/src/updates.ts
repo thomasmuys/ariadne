@@ -23,6 +23,7 @@ import {
   TrialGuard,
   writeTrial,
 } from './update-rollback.ts';
+import { relaunchArgs } from './background/start-mode.ts';
 import { windowsRuntimeRoot } from './host-runtime.ts';
 import { measureUpdate } from './update-fit.ts';
 import { PartialUpdates } from './partial-update.ts';
@@ -56,6 +57,9 @@ export interface Updates {
   rolledBack?: { version: string; reason: string };
 }
 
+/** The update's trial record, in the app's data folder (`update-rollback.ts`). */
+export const TRIAL_FILE = 'update-trial.json';
+
 /** How to run the rollback watchdog from outside the install folder. */
 export interface WatchdogRuntime {
   /** Electron's executable in a copy of the app, run in Node mode. */
@@ -84,12 +88,14 @@ export async function startUpdates(options: {
   onBadStart: (reason: string) => void;
   /** Why the host cannot be reached right now, if it cannot. */
   hostProblem: () => string | undefined;
+  /** No window shows, in the tray: the update comes back there. */
+  inTray: () => boolean;
 }): Promise<Updates | undefined> {
   if (!app.isPackaged || process.platform !== 'win32') return undefined;
 
   const version = app.getVersion();
   const userData = app.getPath('userData');
-  const trialFile = join(userData, 'update-trial.json');
+  const trialFile = join(userData, TRIAL_FILE);
   const localData =
     process.env.LOCALAPPDATA || join(app.getPath('home'), 'AppData', 'Local');
   const goodDir = join(localData, 'ariadne-rollback');
@@ -244,6 +250,7 @@ export async function startUpdates(options: {
         installer,
         startedAt: Date.now(),
         state: 'installing',
+        ...(options.inTray() ? { inTray: true } : {}),
       });
       const child = spawn(watchdog.nodePath, [watchdog.script, trialFile], {
         env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
@@ -260,7 +267,10 @@ export async function startUpdates(options: {
     },
     cancelTrial: () => removeTrial(trialFile),
     restart: () => {
-      app.relaunch();
+      // In the tray, as before the update started.
+      app.relaunch({
+        args: relaunchArgs(process.argv.slice(1), options.inTray()),
+      });
       app.exit(0);
     },
   });

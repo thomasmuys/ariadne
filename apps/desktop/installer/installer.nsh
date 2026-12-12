@@ -14,6 +14,10 @@
 !define ARIADNE_BROWSER_NAME "Ariadne"
 !define ARIADNE_URL_CLASS "AriadneURL"
 !define ARIADNE_BROWSER_KEY "Software\Clients\StartMenuInternet\Ariadne"
+; Start Ariadne when I sign in to Windows (background/login-item.ts).
+!define ARIADNE_LOGIN_ITEM "dev.ariadne.desktop"
+!define ARIADNE_RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
+!define ARIADNE_STARTUP_APPROVED_KEY "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 
 !macro customInstall
   ; An update rewrites the keys too, so they follow the install folder.
@@ -59,8 +63,11 @@
 ; In %APPDATA%\Ariadne, the encrypted GitHub token for updates that builds
 ; before #521 kept (an install updated but never started since may have one).
 ;
-; A real uninstall also takes Ariadne off Windows' list of browsers; an
-; update keeps it there, so a default the user chose stays.
+; A real uninstall also takes Ariadne off Windows' list of browsers and out
+; of the apps Windows starts at sign-in (Start Ariadne when I sign in to
+; Windows: the Run value and its Startup apps state, named after the app's
+; AppUserModelId as background/login-item.ts writes them; electron-builder
+; leaves them). An update keeps both, so the user's choices stay.
 ; The workspace (~/.ariadne) and the app's other settings always stay.
 !macro customUnInstall
   ; Every installer-run uninstall passes /KEEP_APP_DATA; --updated is a
@@ -102,5 +109,7 @@
     RMDir /r "$LOCALAPPDATA\@ariadnedesktop-updater"
     Delete "$APPDATA\Ariadne\update-token"
     !insertmacro removeAriadneBrowser
+    DeleteRegValue HKCU "${ARIADNE_RUN_KEY}" "${ARIADNE_LOGIN_ITEM}"
+    DeleteRegValue HKCU "${ARIADNE_STARTUP_APPROVED_KEY}" "${ARIADNE_LOGIN_ITEM}"
   ${endIf}
 !macroend

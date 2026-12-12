@@ -8,6 +8,11 @@ import type {
 } from '../settings/settings-section.ts';
 import { segmented } from '../usage-view/segmented.ts';
 import { nowLine } from './now-line.ts';
+import {
+  START_IN_TRAY_LABEL,
+  START_UP_LABEL,
+  startUpSetting,
+} from './start-up-setting.ts';
 
 type CloseChoice = 'tray' | 'quit';
 
@@ -52,12 +57,19 @@ function mountBackground(
     close.group,
   );
   const note = el('p', { className: 'settings-intro' });
+  const startUp = startUpSetting(api, {
+    commands,
+    onError,
+    reload: () => load(),
+    drop: () => states.drop(),
+  });
   const line = el('p', { className: 'settings-status', textContent: ' ' });
   line.setAttribute('aria-live', 'polite');
   const quit = button('Quit Ariadne', () => api.quitApp());
   root.append(
     closeRow,
     note,
+    startUp.part,
     el('h3', { className: 'settings-subhead', textContent: 'Right now' }),
     el(
       'div',
@@ -76,6 +88,7 @@ function mountBackground(
       : next.closeToTray
         ? 'Closing the window leaves Ariadne in the notification area, next to the clock, so reminders, scheduled agent runs, mail and send later keep going. Click its icon to come back; quit from its menu, the app menu or Ctrl+Q.'
         : 'Closing the last window quits Ariadne. Reminders and scheduled runs wait until it starts again.';
+    startUp.draw(next);
   }
 
   function choose(choice: CloseChoice): void {
@@ -150,13 +163,34 @@ export const backgroundSection: SettingsSection = {
   group: 'General',
   description:
     'Keep Ariadne running when its window is closed, so reminders and agent runs keep going.',
-  keywords: ['tray', 'notification area', 'close', 'quit', 'exit', 'minimize'],
+  keywords: [
+    'tray',
+    'notification area',
+    'close',
+    'quit',
+    'exit',
+    'minimize',
+    'startup',
+    'sign in',
+  ],
   settings: [
     {
       label: CLOSE_LABEL,
       help: 'Keep running in the tray, or quit Ariadne.',
       keywords: ['tray', 'notification area', 'close', 'background', 'quit'],
       anchor: 'close-to-tray',
+    },
+    {
+      label: START_UP_LABEL,
+      help: 'Have Windows start Ariadne when you sign in.',
+      keywords: ['startup', 'sign in', 'login', 'boot', 'launch', 'windows'],
+      anchor: 'start-with-windows',
+    },
+    {
+      label: START_IN_TRAY_LABEL,
+      help: 'Started at sign-in, Ariadne waits in the notification area.',
+      keywords: ['startup', 'tray', 'hidden', 'minimized', 'background'],
+      anchor: 'start-in-tray',
     },
     {
       label: 'Right now',

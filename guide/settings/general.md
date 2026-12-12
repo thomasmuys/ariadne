@@ -28,6 +28,14 @@ On Windows, closing Ariadne's window doesn't quit it: Ariadne keeps running in t
 
 To quit for real, choose **Quit Ariadne** in the icon's menu or the app menu (☰), press **Ctrl+Q**, or press Ctrl+K and type `quit`. If agent runs are still working, Ariadne asks first: **Keep running in the tray** (**Don’t quit** while a window is open) stays as you were, **Quit anyway** stops them, and you can resume them later from Agent runs. Ctrl+K › **Close to the tray** hides every window at once.
 
+### Start with Windows
+
+**Start Ariadne when I sign in to Windows** (off until you turn it on) has Windows start Ariadne each time you sign in, so reminders, scheduled agent runs and mail are going before you open it. With **Start in the tray, without a window** (on by default), it starts quietly in the notification area: click its icon, or press the quick capture shortcut, when you need it. Turn that off to have its window open at sign-in instead. Ctrl+K › **Turn on Start with Windows** and **Turn off Start with Windows** do the same as the first setting.
+
+Windows lists Ariadne in its own **Settings › Apps › Startup** too. If you turn it off there (or in Task Manager), Ariadne says so under the setting, with an **Open Startup apps** button to turn it back on; Ariadne never turns it on again by itself. If you move or reinstall Ariadne in another folder, the next start points Windows at the new copy. Uninstalling Ariadne takes it out of the startup apps.
+
+After an update, Ariadne comes back the way it was: in the tray if no window was open when it updated, with its window otherwise. The same holds when a new build fails to start and Ariadne goes back to the one you had.
+
 **Right now** says since when Ariadne has been running, how many agent runs are working and about how much memory Ariadne uses, with a **Quit Ariadne** button.
 
 While the window is closed, Ariadne keeps it ready for about ten minutes, so it comes back at once. After that it lets the window go to save memory, keeping your place, and opening it again takes a second. A tab that is playing sound keeps it until the sound stops. Signing out of Windows or shutting down quits Ariadne without asking.

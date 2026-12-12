@@ -20,6 +20,7 @@ describe('BackgroundStore', () => {
     expect(new BackgroundStore(file()).get()).toEqual({
       closeToTray: true,
       toldAboutTray: false,
+      startInTray: true,
     });
   });
 
@@ -28,18 +29,30 @@ describe('BackgroundStore', () => {
     const store = new BackgroundStore(path);
     store.set({ toldAboutTray: true });
     store.set({ closeToTray: false });
+    store.set({ startInTray: false, loginPath: 'C:\\Ariadne\\ariadne.exe' });
     expect(new BackgroundStore(path).get()).toEqual({
       closeToTray: false,
       toldAboutTray: true,
+      startInTray: false,
+      loginPath: 'C:\\Ariadne\\ariadne.exe',
     });
   });
 
   it('reads a broken file or a field of the wrong kind as the default', () => {
     const path = file();
-    writeFileSync(path, '{"closeToTray": "no", "toldAboutTray": true}');
+    writeFileSync(
+      path,
+      JSON.stringify({
+        closeToTray: 'no',
+        toldAboutTray: true,
+        startInTray: 0,
+        loginPath: 'x'.repeat(700),
+      }),
+    );
     expect(new BackgroundStore(path).get()).toEqual({
       closeToTray: true,
       toldAboutTray: true,
+      startInTray: true,
     });
     writeFileSync(path, '{not json');
     expect(new BackgroundStore(path).get().closeToTray).toBe(true);

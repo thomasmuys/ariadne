@@ -31,7 +31,11 @@ import {
   closeGoesToTray,
   type QuitQuestion,
 } from './rules.ts';
-import { BackgroundStore } from './store.ts';
+import { firstWindow, type StartTrial } from './start-mode.ts';
+import { setUpStartUp } from './start-up.ts';
+import { BackgroundStore, type BackgroundSettings } from './store.ts';
+import { readTrial, trialKind } from '../update-rollback.ts';
+import { TRIAL_FILE } from '../updates.ts';
 import { createTray } from './tray.ts';
 import { withTimeout } from '../with-timeout.ts';
 
@@ -63,6 +67,13 @@ export interface Background {
   start(): void;
   /** The quick capture hotkey changed: the tray's menu shows it. */
   refresh(): void;
+  /**
+   * Opens the first window, or none in the tray when Windows started
+   * Ariadne at sign-in or an update begun in the tray did. Once ready.
+   */
+  openFirstWindow(): void;
+  /** No window shows: Ariadne waits in the tray. */
+  inTray(): boolean;
 }
 
 /**
@@ -75,29 +86,24 @@ export interface Background {
  */
 export function setUpBackground(options: BackgroundOptions): Background {
   const { windows, client, capture } = options;
-  const store = new BackgroundStore(
-    join(app.getPath('userData'), 'background.json'),
-  );
+  const userData = app.getPath('userData');
   // Read before the first window, so its first close already knows.
-  let settings = store.get();
+  const { get: current, save } = keptSettings(
+    new BackgroundStore(join(userData, 'background.json')),
+  );
   const supported = backgroundSupported(process.platform, process.env);
-  const keepRunning = () => supported && settings.closeToTray;
+  // Now, before the update flow reads the trial record and removes it.
+  const first = firstWindow({
+    supported,
+    args: process.argv.slice(1),
+    trial: startTrial(join(userData, TRIAL_FILE)),
+  });
+  const keepRunning = () => supported && current().closeToTray;
   const startedAt = new Date().toISOString();
   let tray: ReturnType<typeof createTray> | undefined;
-  /** Windows the ten-minute rule closed: their close never quits. */
-  const closedFromTray = new WeakSet<BrowserWindow>();
+  const { hidden, closedFromTray } = freeHiddenWindows(windows);
   /** Set while the app quits: a window closing then must not keep it running. */
   let quitting = false;
-  const hidden = new HiddenWindows<BrowserWindow>({
-    isAudible: (window) => playsSound(window),
-    close: async (window) => {
-      closedFromTray.add(window);
-      // Shown again while it saved: it stays open.
-      const closed = await windows.closeSaved(window, { onlyHidden: true });
-      if (!closed) closedFromTray.delete(window);
-      return closed;
-    },
-  });
   const askToQuit = createQuit({
     workingRuns: () => workingRuns(client),
     ask: (question) => askFirst(windows, question),
@@ -135,10 +141,17 @@ export function setUpBackground(options: BackgroundOptions): Background {
     window.on('session-end', quitNow);
   });
 
+  const startUp = setUpStartUp({
+    windows,
+    settings: current,
+    save,
+    changed: () => windows.send(BACKGROUND_CHANNEL, state()),
+  });
   const state = (): BackgroundState => ({
     supported,
-    closeToTray: settings.closeToTray,
+    closeToTray: current().closeToTray,
     platform: process.platform,
+    ...startUp.state(),
   });
   handleBackgroundIpc({
     windows,
@@ -147,16 +160,8 @@ export function setUpBackground(options: BackgroundOptions): Background {
     startedAt,
     quit,
     supported,
-    setCloseToTray: (value) => {
-      // In force at once, and from the next start once saved. Switched to
-      // Quit while hidden, it takes effect at the next close.
-      settings = { ...settings, closeToTray: value };
-      try {
-        settings = store.set({ closeToTray: value });
-      } catch (error) {
-        console.warn('[background] could not save the setting', error);
-      }
-    },
+    // Switched to Quit while hidden, it takes effect at the next close.
+    setCloseToTray: (value) => save({ closeToTray: value }),
   });
 
   return {
@@ -167,13 +172,9 @@ export function setUpBackground(options: BackgroundOptions): Background {
           .length,
       }),
     hiddenOnClose: () => {
-      if (settings.toldAboutTray) return;
+      if (current().toldAboutTray) return;
       tellAboutTray(openSettings);
-      try {
-        settings = store.set({ toldAboutTray: true });
-      } catch (error) {
-        console.warn('[background] could not save the setting', error);
-      }
+      save({ toldAboutTray: true });
     },
     allClosed(last) {
       // Quitting already: Electron is closing every window.
@@ -193,6 +194,7 @@ export function setUpBackground(options: BackgroundOptions): Background {
     },
     quit,
     start() {
+      startUp.start();
       if (!supported) return;
       tray = createTray({
         open,
@@ -204,7 +206,70 @@ export function setUpBackground(options: BackgroundOptions): Background {
       app.on('will-quit', () => tray?.destroy());
     },
     refresh: () => tray?.refresh(),
+    openFirstWindow() {
+      if (first === 'shown') windows.create();
+      else if (first === 'hidden')
+        hidden.hidden(windows.create(undefined, { hidden: true }));
+      // No window to hear Windows' sign-out.
+      else sessionWatch.start();
+    },
+    inTray: () => supported && windows.visible().length === 0,
   };
+}
+
+/**
+ * Closes a window hidden in the tray for ten minutes, to free its memory.
+ * `closedFromTray` holds the windows it closed: their close never quits.
+ */
+function freeHiddenWindows(windows: AppWindows): {
+  hidden: HiddenWindows<BrowserWindow>;
+  closedFromTray: WeakSet<BrowserWindow>;
+} {
+  const closedFromTray = new WeakSet<BrowserWindow>();
+  const hidden = new HiddenWindows<BrowserWindow>({
+    isAudible: (window) => playsSound(window),
+    close: async (window) => {
+      closedFromTray.add(window);
+      // Shown again while it saved: it stays open.
+      const closed = await windows.closeSaved(window, { onlyHidden: true });
+      if (!closed) closedFromTray.delete(window);
+      return closed;
+    },
+  });
+  return { hidden, closedFromTray };
+}
+
+/**
+ * The settings as last read or changed. A change is in force at once, and
+ * from the next start once saved.
+ */
+function keptSettings(store: BackgroundStore): {
+  get: () => BackgroundSettings;
+  save: (change: Partial<BackgroundSettings>) => void;
+} {
+  let settings = store.get();
+  return {
+    get: () => settings,
+    save: (change) => {
+      settings = { ...settings, ...change };
+      try {
+        settings = store.set(change);
+      } catch (error) {
+        console.warn('[background] could not save the setting', error);
+      }
+    },
+  };
+}
+
+/** The update trial record as this start finds it, if there is one. */
+function startTrial(file: string): StartTrial | undefined {
+  const trial = readTrial(file);
+  return (
+    trial && {
+      kind: trialKind(trial, app.getVersion(), Date.now()),
+      inTray: trial.inTray === true,
+    }
+  );
 }
 
 /** The first-close notification, held so its click still works. */

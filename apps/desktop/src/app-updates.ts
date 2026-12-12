@@ -21,6 +21,8 @@ interface AppUpdatesOptions {
   windows: AppWindows;
   client: HostClient;
   launcher: HostLauncher;
+  /** No window shows: an update comes back in the tray. */
+  inTray: () => boolean;
 }
 
 /**
@@ -53,6 +55,7 @@ export function setUpUpdates(options: AppUpdatesOptions): {
         prepareInstall: () => prepareInstall(options),
         watchdog: watchdogRuntime,
         onBadStart: (reason) => onBadStart(options, reason),
+        inTray: options.inTray,
         hostProblem: () =>
           client.state.status === 'reconnecting'
             ? client.state.reason
