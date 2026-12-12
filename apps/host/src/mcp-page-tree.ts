@@ -1,26 +1,42 @@
 import { PageId, type Page, type Project } from '@ariadne/contracts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { failure, text, type ToolResult } from './mcp-answer.ts';
 import { ProjectRef, projectName } from './mcp-projects.ts';
 import type { PageStore } from './pages.ts';
 
 /** Most lines one answer lists; a bigger workspace is read a part at a time. */
 export const MAX_TREE_LINES = 500;
 
-type ToolResult = {
-  content: { type: 'text'; text: string }[];
-  isError?: boolean;
-};
-
-const text = (value: string, isError = false): ToolResult => ({
-  content: [{ type: 'text', text: value }],
-  ...(isError ? { isError } : {}),
-});
-
 interface TreeArgs {
   project?: string | undefined;
   parent_id?: string | undefined;
   depth?: number | undefined;
+}
+
+/**
+ * How many pages each page holds, at any depth. Counted from the leaves up
+ * without recursion, so a chain thousands of pages deep is fine.
+ */
+function subtreeSizes(
+  all: readonly Page[],
+  children: ReadonlyMap<string | null, readonly Page[]>,
+): Map<string, number> {
+  const ids = new Set(all.map((page) => page.id));
+  // Parents before their pages, starting from pages whose parent isn't listed.
+  const order = all.filter(
+    (page) => page.parentId === null || !ids.has(page.parentId),
+  );
+  for (let i = 0; i < order.length; i += 1)
+    order.push(...(children.get(order[i]!.id) ?? []));
+  const sizes = new Map<string, number>();
+  for (let i = order.length - 1; i >= 0; i -= 1) {
+    const page = order[i]!;
+    const own = sizes.get(page.id) ?? 0;
+    if (page.parentId !== null)
+      sizes.set(page.parentId, (sizes.get(page.parentId) ?? 0) + 1 + own);
+  }
+  return sizes;
 }
 
 /** The page tree as indented lines, at most `MAX_TREE_LINES` of them. */
@@ -44,11 +60,8 @@ function treeLines(
   }
   for (const siblings of children.values())
     siblings.sort((a, b) => a.position - b.position);
-  const inside = (id: string): number =>
-    (children.get(id) ?? []).reduce(
-      (sum, page) => sum + 1 + inside(page.id),
-      0,
-    );
+  const sizes = subtreeSizes(all, children);
+  const inside = (id: string) => sizes.get(id) ?? 0;
 
   const lines: string[] = [];
   let left = 0;
@@ -88,7 +101,7 @@ function answer({
   const more =
     left === 0
       ? ''
-      : `\n…and ${left} more ${left === 1 ? 'page' : 'pages'}. List the pages inside one with parent_id, or find one with search_pages.`;
+      : `\n…and ${left} more ${left === 1 ? 'page' : 'pages'}. List the pages inside one with parent_id, keep to a project with project, or find one with search_pages.`;
   const listed = `${lines.join('\n')}${more}`;
   if (parent) {
     const title = parent.title || 'Untitled';
@@ -136,10 +149,16 @@ export function registerPageTreeTool(
           ? undefined
           : all.find((page) => page.id === parent_id);
       if (parent_id !== undefined && !parent)
-        return text('No page has that id. list_pages shows them.', true);
+        return failure(
+          'No page has that id (it may be in the trash). list_pages shows them.',
+        );
+      if (project && parent && parent.projectId !== project.id)
+        return failure(
+          `That page is not in ${projectName(project)}. Leave out the project, or pick a page inside it.`,
+        );
       const { lines, left } = treeLines(all, {
         root: parent_id ?? null,
-        project: parent ? undefined : project,
+        project,
         depth,
       });
       return text(answer({ lines, left, parent, project }));

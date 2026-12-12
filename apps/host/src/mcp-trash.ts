@@ -1,12 +1,8 @@
 import { PageId, TRASH_DAYS } from '@ariadne/contracts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { AGENT_ORIGIN } from './origins.ts';
+import { failure, text } from './mcp-answer.ts';
 import { PageError, type PageStore } from './pages.ts';
-
-const text = (value: string, isError = false) => ({
-  content: [{ type: 'text' as const, text: value }],
-  ...(isError ? { isError } : {}),
-});
 
 /**
  * Lets agents move pages to the trash. Emptying it stays with the user: it
@@ -32,7 +28,7 @@ export function registerTrashTools(server: McpServer, pages: PageStore): void {
         return text(`Moved “${title || 'Untitled'}”${also} to the trash.`);
       } catch (error) {
         // A missing page, or one already in the trash, is the agent's mistake.
-        if (error instanceof PageError) return text(error.message, true);
+        if (error instanceof PageError) return failure(error.message);
         throw error;
       }
     },

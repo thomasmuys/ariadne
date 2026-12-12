@@ -6,16 +6,20 @@ import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { workspaceServer } from './mcp.ts';
 import { MAX_TREE_LINES } from './mcp-page-tree.ts';
 import { PageStore } from './pages.ts';
+import { ProjectStore } from './projects.ts';
 import { TaskStore } from './tasks/store.ts';
 
 let database: OpenedDatabase;
 let pages: PageStore;
+let projects: ProjectStore;
 let client: Client;
 
 beforeEach(async () => {
   database = openDatabase(':memory:');
   pages = new PageStore(database.db);
-  const server = workspaceServer({ pages, tasks: new TaskStore(database.db) });
+  const tasks = new TaskStore(database.db);
+  projects = new ProjectStore(database.db, pages, tasks);
+  const server = workspaceServer({ pages, tasks, projects });
   const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
   await server.connect(serverSide);
   client = new Client({ name: 'test', version: '1.0.0' });
@@ -25,6 +29,9 @@ afterEach(async () => {
   await client.close();
   database.close();
 });
+
+/** Adds many pages in one transaction, which is much quicker. */
+const seed = (add: () => void) => database.db.$client.transaction(add)();
 
 async function listPages(args: Record<string, unknown> = {}) {
   const result = (await client.callTool({
@@ -63,8 +70,17 @@ describe('list_pages', () => {
     expect((await listPages({ parent_id: empty.id })).text).toBe(
       '“Empty” has no pages inside it.',
     );
-    const gone = await listPages({ parent_id: crypto.randomUUID() });
-    expect(gone.isError).toBe(true);
+    expect(await listPages({ parent_id: crypto.randomUUID() })).toEqual({
+      text: 'No page has that id (it may be in the trash). list_pages shows them.',
+      isError: true,
+    });
+    const orbit = projects.create('Orbit', '', []);
+    expect(await listPages({ project: orbit.id, parent_id: empty.id })).toEqual(
+      {
+        text: 'That page is not in Orbit. Leave out the project, or pick a page inside it.',
+        isError: true,
+      },
+    );
   });
 
   it('lists at most a few hundred pages and says how many are left', async () => {
@@ -74,18 +90,55 @@ describe('list_pages', () => {
     const lines = text.split('\n');
     expect(lines).toHaveLength(MAX_TREE_LINES + 1);
     expect(lines.at(-1)).toBe(
-      '…and 20 more pages. List the pages inside one with parent_id, or find one with search_pages.',
+      '…and 20 more pages. List the pages inside one with parent_id, keep to a project with project, or find one with search_pages.',
     );
   });
 
-  it('stays quick in a workspace of 10,000 pages', async () => {
-    const roots = Array.from(
-      { length: 1_000 },
-      (_, i) => pages.create(null, `Area ${i}`).id,
+  it('counts each page left out once, with the pages inside it', async () => {
+    // The cap falls inside the third area.
+    seed(() => {
+      for (let area = 0; area < 3; area += 1) {
+        const top = pages.create(null, `Area ${area}`);
+        for (let note = 0; note < 200; note += 1) {
+          const page = pages.create(top.id, `Note ${note}`);
+          if (note === 199) pages.create(page.id, 'Deep');
+        }
+      }
+    });
+    // 606 pages, 202 lines per area (the area, 200 notes, one deep page).
+    // 500 shown: 404 in the first two areas, then Area 2 and 95 notes.
+    // Left: 105 notes and the deep page, 106.
+    const lines = (await listPages()).text.split('\n');
+    expect(lines).toHaveLength(MAX_TREE_LINES + 1);
+    expect(lines.at(-1)).toMatch(/^…and 106 more pages\./);
+    // With depth 1, only the three areas, each holding 201 pages.
+    expect((await listPages({ depth: 1 })).text).toMatch(
+      /^- Area 0 \(id: [^,]+, 201 more inside\)\n- Area 1 .+\n- Area 2 .+201 more inside\)$/,
     );
-    for (let i = 0; i < 9_000; i += 1)
-      pages.create(roots[i % roots.length]!, `Note ${i}`);
+  });
+
+  it('lists a chain thousands of pages deep', async () => {
+    seed(() => {
+      let parent: string | null = null;
+      for (let i = 0; i < 5_000; i += 1)
+        parent = pages.create(parent, `Level ${i}`).id;
+    });
+    const { text, isError } = await listPages({ depth: 1 });
+    expect(isError).toBe(false);
+    expect(text).toMatch(/^- Level 0 \(id: [^,]+, 4999 more inside\)$/);
+    expect((await listPages()).text.split('\n')).toHaveLength(50);
+  });
+
+  it('stays quick in a workspace of 10,000 pages', async () => {
+    seed(() => {
+      const roots = Array.from(
+        { length: 1_000 },
+        (_, i) => pages.create(null, `Area ${i}`).id,
+      );
+      for (let i = 0; i < 9_000; i += 1)
+        pages.create(roots[i % roots.length]!, `Note ${i}`);
+    });
     // It walked every page once per parent: about a second at this size.
     expect(await typicalMsAsync(() => listPages())).toBeLessThan(250);
-  }, 60_000);
+  }, 20_000);
 });

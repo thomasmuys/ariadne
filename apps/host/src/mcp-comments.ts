@@ -16,14 +16,10 @@ import {
 import { AGENT_ORIGIN } from './origins.ts';
 import { EditError } from './page-edit.ts';
 import type { PageStore } from './pages.ts';
+import { failure, text } from './mcp-answer.ts';
 
 /** Most threads one listing shows. */
 const MAX_LISTED = 100;
-
-const text = (value: string) => ({
-  content: [{ type: 'text' as const, text: value }],
-});
-const failure = (message: string) => ({ ...text(message), isError: true });
 
 /** Comment tools for agents: read the user's notes, answer and resolve them. */
 export function registerCommentTools(

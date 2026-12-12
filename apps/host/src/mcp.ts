@@ -29,8 +29,9 @@ import {
   projectName,
   registerProjectTools,
 } from './mcp-projects.ts';
-import { registerTrashTools } from './mcp-trash.ts';
+import { failure, text } from './mcp-answer.ts';
 import { registerPageTreeTool } from './mcp-page-tree.ts';
+import { registerTrashTools } from './mcp-trash.ts';
 import { registerActivityTools } from './project-activity/mcp.ts';
 import type { ProjectActivity } from './project-activity/store.ts';
 import {
@@ -150,11 +151,6 @@ export function startMcp({
 }
 
 // ── Tools ──────────────────────────────────────────────────────────────────
-
-const text = (value: string) => ({
-  content: [{ type: 'text' as const, text: value }],
-});
-const failure = (message: string) => ({ ...text(message), isError: true });
 
 export interface WorkspaceTools {
   pages: PageStore;
