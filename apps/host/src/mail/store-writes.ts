@@ -1,7 +1,12 @@
 import type { MailFolder, MailSummary } from '@ariadne/contracts';
 import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm';
 import type { WorkspaceDb } from '../db/index.ts';
-import { mailMessages, mailScheduled } from '../db/mail-schema.ts';
+import {
+  mailAccounts,
+  mailFolders,
+  mailMessages,
+  mailScheduled,
+} from '../db/mail-schema.ts';
 
 /** A message's list row before it is stored. */
 export type NewMessage = Pick<
@@ -169,10 +174,13 @@ const ACCOUNT_GONE =
   'The mail account was disconnected. Edit or Cancel it, or Send now from the account connected now.';
 
 /**
- * Holds every scheduled mail that has not gone out as the account goes,
- * so none leaves from another account by itself.
+ * Deleting the account also clears its unsubscribe history by cascade.
+ * Hold scheduled mail so none leaves from another account by itself.
  */
-export function holdScheduled(tx: Tx): void {
+export function clearAccount(tx: Tx): void {
+  tx.delete(mailMessages).run();
+  tx.delete(mailFolders).run();
+  tx.delete(mailAccounts).run();
   tx.update(mailScheduled)
     .set({ state: 'failed', error: ACCOUNT_GONE, nextTry: null })
     .where(ne(mailScheduled.state, 'sending'))

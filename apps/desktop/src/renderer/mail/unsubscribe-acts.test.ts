@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import type {
+  HostEvent,
   MailConversationSummary,
   MailMessage,
   MailStatus,
@@ -33,7 +34,13 @@ const flush = () => new Promise((resolve) => setTimeout(resolve));
 const offer = (
   via: MailUnsubscribeOffer['via'],
   target = via === 'mail' ? 'off@news.example' : 'https://news.example/u',
-): MailUnsubscribeOffer => ({ via, target, messageId: 1, from: NEWS });
+): MailUnsubscribeOffer => ({
+  via,
+  target,
+  key: 'list:weekly.example',
+  messageId: 1,
+  from: NEWS,
+});
 
 function setUp({
   unsubscribe = null,
@@ -55,10 +62,7 @@ function setUp({
   const message = (id: number): MailMessage =>
     mailMessage(id, {
       from: id === 2 ? mailRow(2).from : NEWS,
-      unsubscribe:
-        unsubscribe && id !== 2
-          ? { via: unsubscribe.via, target: unsubscribe.target }
-          : null,
+      unsubscribe: unsubscribe && id !== 2 ? { ...unsubscribe } : null,
     });
   const call = vi.fn((method: string, params?: { id: number }) => {
     const id = params?.id ?? 0;
@@ -83,7 +87,10 @@ function setUp({
       case 'mail.unsubscribe':
         return refuse
           ? Promise.reject(new Error(refuse))
-          : Promise.resolve({ via: unsubscribe?.via, from: NEWS });
+          : Promise.resolve({
+              ...unsubscribe,
+              unsubscribedAt: '2026-12-11T12:00:00Z',
+            });
       case 'mail.move':
         list = list.filter((row) => row.id !== id);
         return Promise.resolve({
@@ -106,10 +113,14 @@ function setUp({
     }
   });
   const openWebLink = vi.fn(() => Promise.resolve());
+  const listeners: ((event: HostEvent) => void)[] = [];
   const api = {
     call,
     openWebLink,
-    onHostEvent: () => () => undefined,
+    onHostEvent: (listener: (event: HostEvent) => void) => {
+      listeners.push(listener);
+      return () => undefined;
+    },
   } as unknown as MailViewOptions['api'];
   const view = createMailView({
     root,
@@ -123,7 +134,9 @@ function setUp({
     openPage: vi.fn(),
     onError: vi.fn(),
   });
-  return { root, view, call, openWebLink };
+  const emit = (event: HostEvent) =>
+    listeners.forEach((listener) => listener(event));
+  return { root, view, call, openWebLink, emit };
 }
 
 const buttonNamed = (root: HTMLElement, name: string) =>
@@ -160,8 +173,49 @@ describe('unsubscribe', () => {
     const app = setUp();
     void app.view.show(2);
     await settle();
+    expect(app.view.canAct('unsubscribe')).toBe(false);
     expect(app.root.querySelector('.mail-card-content')).not.toBeNull();
     expect(buttonNamed(app.root, 'Unsubscribe')).toBeUndefined();
+  });
+
+  it('updates the open card and command when another window unsubscribes', async () => {
+    const app = setUp({ unsubscribe: offer('mail') });
+    void app.view.show(1);
+    await settle();
+    const stopped = (key: string) =>
+      app.emit({
+        type: 'event',
+        event: 'mail.unsubscribed',
+        data: { key, unsubscribedAt: '2026-12-11T12:00:00Z' },
+      });
+    stopped('list:daily.example');
+    expect(app.view.canAct('unsubscribe')).toBe(true);
+    stopped('list:weekly.example');
+    expect(app.view.canAct('unsubscribe')).toBe(false);
+    expect(buttonNamed(app.root, 'Unsubscribe')).toBeUndefined();
+    expect(app.root.querySelector('.mail-card-content')?.textContent).toMatch(
+      /Unsubscribed on .*2026/,
+    );
+  });
+
+  it('shows the saved date without a button or command on reopening', async () => {
+    const app = setUp({
+      unsubscribe: { ...offer('mail'), unsubscribedAt: '2026-12-11T12:00:00Z' },
+    });
+    void app.view.show(1);
+    await settle();
+    expect(app.root.querySelector('.mail-card-content')?.textContent).toMatch(
+      /Unsubscribed on .*2026/,
+    );
+    expect(buttonNamed(app.root, 'Unsubscribe')).toBeUndefined();
+    expect(app.view.canAct('unsubscribe')).toBe(false);
+    app.view.act('unsubscribe');
+    await settle();
+    expect(bar(app.root)?.textContent).toContain('already unsubscribed');
+    expect(app.call).not.toHaveBeenCalledWith(
+      'mail.unsubscribe',
+      expect.anything(),
+    );
   });
 
   it('says so when Ctrl+U finds no unsubscribe link', async () => {
@@ -184,6 +238,7 @@ describe('unsubscribe', () => {
     void app.view.show(1);
     await settle();
     const unsubscribe = buttonNamed(app.root, 'Unsubscribe');
+    expect(app.view.canAct('unsubscribe')).toBe(true);
     expect(unsubscribe?.title).toContain('with one click');
     expect(unsubscribe?.title).toContain('Ctrl+U');
     unsubscribe?.click();
@@ -193,7 +248,10 @@ describe('unsubscribe', () => {
     expect(
       app.call.mock.calls.filter(([method]) => method === 'mail.unsubscribe'),
     ).toEqual([['mail.unsubscribe', { id: 1 }]]);
-    expect(unsubscribe?.textContent).toBe('Unsubscribed');
+    expect(app.view.canAct('unsubscribe')).toBe(false);
+    expect(app.root.querySelector('.mail-card-content')?.textContent).toContain(
+      'Unsubscribed',
+    );
     expect(bar(app.root)?.textContent).toContain(
       'Unsubscribed from Weekly News on their site. Archive their 2 conversations in the inbox?',
     );

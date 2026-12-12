@@ -196,3 +196,12 @@ export const mailScheduled = sqliteTable(
   },
   (table) => [index('mail_scheduled_next_try').on(table.nextTry)],
 );
+
+/** One account's successful requests, independent of the messages still in its folders. */
+export const mailUnsubscribes = sqliteTable('mail_unsubscribes', {
+  key: text('key').primaryKey(),
+  unsubscribedAt: text('unsubscribed_at').notNull(),
+  accountId: integer('account_id')
+    .notNull()
+    .references(() => mailAccounts.id, { onDelete: 'cascade' }),
+});

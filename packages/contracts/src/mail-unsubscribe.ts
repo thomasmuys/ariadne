@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { MailAddress, MailMessageId, MailUnsubscribe } from './mail.ts';
+import {
+  MailAddress,
+  MailListKey,
+  MailMessageId,
+  MailUnsubscribe,
+} from './mail.ts';
 
 /**
  * Unsubscribing from a mailing list in one step, by the List-Unsubscribe
@@ -14,9 +19,11 @@ export const MailUnsubscribeOffer = MailUnsubscribe.extend({
 });
 export type MailUnsubscribeOffer = z.infer<typeof MailUnsubscribeOffer>;
 
-/** What Unsubscribe did: sent the one-click request or the mail. */
+/** What Unsubscribe did: sent the request or found a previous success. */
 export const MailUnsubscribed = z.object({
-  via: z.enum(['one-click', 'mail']),
+  via: z.enum(['one-click', 'mail', 'already']),
+  key: MailListKey,
+  unsubscribedAt: z.iso.datetime(),
   from: MailAddress,
 });
 export type MailUnsubscribed = z.infer<typeof MailUnsubscribed>;

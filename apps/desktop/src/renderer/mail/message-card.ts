@@ -31,6 +31,7 @@ export interface MessageCard {
   setOpen(open: boolean): void;
   /** Puts the keyboard on the card's header. */
   focus(): void;
+  unsubscribed(date: string): void;
   /** The card is going: late answers change nothing. */
   dispose(): void;
 }
@@ -137,6 +138,13 @@ function answerButtons(
   ];
 }
 
+function unsubscribedNote(date: string): HTMLElement {
+  const textContent =
+    'Unsubscribed on ' +
+    new Date(date).toLocaleDateString(undefined, { dateStyle: 'medium' });
+  return el('span', { className: 'mail-meta', textContent });
+}
+
 /** How Unsubscribe will do it, for its tooltip. */
 const UNSUBSCRIBE_WAYS = {
   'one-click': 'with one click on the sender’s site',
@@ -151,9 +159,10 @@ const UNSUBSCRIBE_WAYS = {
 function unsubscribeButton(
   message: MailMessage,
   actions: CardActions,
-): HTMLButtonElement[] {
+): HTMLElement[] {
   const way = message.unsubscribe;
   if (!way) return [];
+  if (way.unsubscribedAt) return [unsubscribedNote(way.unsubscribedAt)];
   const keys = isMac() ? '⌘U' : 'Ctrl+U';
   const unsubscribe = button(
     'Unsubscribe',
@@ -171,6 +180,7 @@ function unsubscribeButton(
       title: `Stop this mail ${UNSUBSCRIBE_WAYS[way.via]} (${keys})`,
     },
   );
+  unsubscribe.classList.add('mail-unsubscribe');
   unsubscribe.setAttribute(
     'aria-keyshortcuts',
     isMac() ? 'Meta+U' : 'Control+U',
@@ -425,6 +435,11 @@ export function createMessageCard(
   return {
     element,
     setOpen,
+    unsubscribed(date) {
+      const action = content.querySelector('.mail-unsubscribe');
+      if (action === document.activeElement) head.focus();
+      action?.replaceWith(unsubscribedNote(date));
+    },
     focus: () => head.focus(),
     dispose() {
       gone = true;

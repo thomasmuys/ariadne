@@ -34,6 +34,8 @@ export function registerUnsubscribeTools(
       const offer = await mail.unsubscribeOptions(id);
       if (!offer)
         return 'Its mail names no way to unsubscribe: archive_mail or delete_mail can still clear it.';
+      if (offer.unsubscribedAt)
+        return `You already unsubscribed from ${person(offer.from)} on ${offer.unsubscribedAt.slice(0, 10)}.`;
       return `Mail from ${person(offer.from)} can be unsubscribed ${offerText(offer)}.`;
     }),
   );
@@ -53,6 +55,8 @@ export function registerUnsubscribeTools(
     },
     guard(mail, async ({ id }: { id: number }) => {
       const done = await mail.unsubscribe(id);
+      if (done.via === 'already')
+        return `You already unsubscribed from ${person(done.from)} on ${done.unsubscribedAt.slice(0, 10)}.`;
       const how =
         done.via === 'one-click'
           ? 'Sent the one-click unsubscribe request'

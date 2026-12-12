@@ -76,7 +76,7 @@ Snoozing is kept in Ariadne on this computer, not on the mail server, so Outlook
 
 Mail from a mailing list or newsletter usually says how to stop it. When it does, **Unsubscribe** shows beside **Reply** on the open message; mail that says nothing shows no button. Press it to unsubscribe at once. **Ctrl+U** on the conversation you are reading or have moved to, or **Unsubscribe from this mail** from Ctrl+K, asks first in the notice under the list: press Enter on **Unsubscribe** to go ahead, since it can't be undone.
 
-- Most newsletters stop with one press: Ariadne tells the sender's site at once, or sends the short unsubscribe mail the list asks for from your account. The button reads **Unsubscribed** when it is done.
+- Most newsletters stop with one press: Ariadne tells the sender's site at once, or sends the short unsubscribe mail the list asks for from your account. Afterward, messages from that list show **Unsubscribed** and the date in place of the button, even after you restart Ariadne. Ariadne remembers the list by its List-Id, or by the sender’s address when there’s no List-Id. **Unsubscribe from this mail** appears in Ctrl+K only when the open conversation offers an unsubscribe link you haven’t used.
 - Some lists only stop on their own web page. The notice under the list then names the site, and **Open site** opens that page in Ariadne's browser (or your usual browser, as Settings › Browser says), where you finish. Nothing opens until you press it.
 - Once you are unsubscribed, the notice offers **Archive them**, which moves every conversation from that sender in the inbox to the archive. **Undo** puts them all back.
 

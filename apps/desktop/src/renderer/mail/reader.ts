@@ -52,6 +52,9 @@ export interface Reader {
    * under the user.
    */
   grew(id: number, count: number): void;
+  /** The newest loaded newsletter the palette can act on. */
+  unsubscribeId(): number | undefined;
+  unsubscribed(change: { key: string; unsubscribedAt: string }): void;
   /** Saves the reply being typed, before the view hides. */
   flush(): void;
   /**
@@ -418,6 +421,23 @@ export function createReader(actions: ReaderActions): Reader {
 
   return {
     element,
+    unsubscribeId() {
+      if (!shown) return undefined;
+      let id: number | undefined;
+      for (const candidate of shown.cards.keys()) {
+        const offer = shown.loaded.get(candidate)?.unsubscribe;
+        if (offer && !offer.unsubscribedAt) id = candidate;
+      }
+      return id;
+    },
+    unsubscribed({ key, unsubscribedAt }) {
+      if (!shown) return;
+      for (const message of shown.loaded.values()) {
+        if (message.unsubscribe?.key !== key) continue;
+        message.unsubscribe.unsubscribedAt = unsubscribedAt;
+        shown.cards.get(message.id)?.unsubscribed(unsubscribedAt);
+      }
+    },
     flush: () => shown?.box?.flush(),
     openMenu: (menu) => shown?.openMenu(menu),
     focus() {

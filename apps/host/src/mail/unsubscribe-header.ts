@@ -29,6 +29,7 @@ export interface UnsubscribeMail {
 
 /** Where a message's list takes an unsubscribe. */
 export interface UnsubscribeOptions {
+  listId?: string;
   /** The https address, a page or the one-click endpoint. */
   web: string | undefined;
   /** The https address takes a one-click POST. */
@@ -107,8 +108,12 @@ export function unsubscribeOf(
     else if (link?.kind === 'mail' && !mail) mail = mailOf(link.url);
   }
   if (!web && !mail) return undefined;
+  const listId = /<([a-z0-9._+-]{1,255})>/i.exec(
+    valueOf(lines, 'list-id'),
+  )?.[1];
   const post = valueOf(lines, 'list-unsubscribe-post');
   return {
+    ...(listId ? { listId: listId.toLowerCase() } : {}),
     web,
     oneClick: web !== undefined && /^List-Unsubscribe=One-Click$/i.test(post),
     mail,
@@ -121,7 +126,7 @@ export function unsubscribeOf(
  */
 export function unsubscribeShown(
   options: UnsubscribeOptions | undefined,
-): MailUnsubscribe | null {
+): Pick<MailUnsubscribe, 'via' | 'target'> | null {
   if (!options) return null;
   const { web, oneClick, mail } = options;
   if (web && oneClick) return { via: 'one-click', target: web };

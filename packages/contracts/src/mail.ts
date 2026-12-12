@@ -367,6 +367,11 @@ export type MailSearchHit = z.infer<typeof MailSearchHit>;
 /** Largest message body the host fetches, in bytes. */
 export const MAX_MAIL_SOURCE_BYTES = 5_000_000;
 
+export const MailListKey = z
+  .string()
+  .min(1)
+  .max(MAX_MAIL_FIELD_CHARS + 10);
+
 /**
  * How a message offers to unsubscribe from its mailing list, by its
  * List-Unsubscribe header: a one-click request to the sender's site, a
@@ -374,6 +379,8 @@ export const MAX_MAIL_SOURCE_BYTES = 5_000_000;
  * user's browser. `target` is the address or page; the sender wrote it.
  */
 export const MailUnsubscribe = z.object({
+  key: MailListKey,
+  unsubscribedAt: z.iso.datetime().optional(),
   via: z.enum(['one-click', 'mail', 'web']),
   target: z.string().max(2_048),
 });
@@ -577,6 +584,11 @@ export const MailMethods = {
 
 /** Sent to every client. */
 export const MailEvents = [
+  z.object({
+    type: z.literal('event'),
+    event: z.literal('mail.unsubscribed'),
+    data: z.object({ key: MailListKey, unsubscribedAt: z.iso.datetime() }),
+  }),
   /** The account's state or its inbox changed. */
   z.object({
     type: z.literal('event'),
