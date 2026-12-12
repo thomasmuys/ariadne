@@ -96,9 +96,9 @@ try {
 
 /**
  * Cold start, the tours while the linked folders are first read, search
- * inside them, the host's memory and the app's, the app's memory in the
- * tray with no window, then a start with the host running and the leak
- * tour in that app.
+ * inside them, the host's memory and the app's, then a start with the host
+ * running, the leak tour in that app and its memory in the tray with no
+ * window.
  */
 async function measure(seeded) {
   let window;
@@ -136,7 +136,6 @@ async function measure(seeded) {
     );
   }
   await appMemory({ app, window, report }, BUDGETS);
-  await trayTour({ app, report }, BUDGETS);
   // Quitting stops the host the app started; the next start finds one
   // started outside it, as after a window was closed and opened again.
   await quit(app);
@@ -150,12 +149,13 @@ async function measure(seeded) {
     BUDGETS.warmStart,
   );
   await checkStartOpened(window, 'start.warm.held');
-  // In this second app, so the tray's line above is not after its rounds.
   await leakTour(
     { app, window, report, hostPid: hostInfo(dataDir).pid },
     seeded,
     BUDGETS,
   );
+  // After the leak tour's rounds, so the tray is read after heavy use.
+  await trayTour({ app, report }, BUDGETS);
   await quit(app);
   app = undefined;
 }
