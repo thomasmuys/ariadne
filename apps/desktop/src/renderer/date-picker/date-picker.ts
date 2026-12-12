@@ -14,7 +14,11 @@ export interface DatePickerOptions {
   readonly className?: string;
   /** The day set, `YYYY-MM-DD`, or `''` for none. */
   readonly value?: string;
-  /** Its accessible name, when no label names it. */
+  /**
+   * What it sets ("T-1 due date"), when no label names it. Its accessible
+   * name is the words it shows, then this, unless this already holds them;
+   * its popover takes this.
+   */
   readonly label?: string;
   /** What the button shows while no day is set. */
   readonly placeholder?: string;
@@ -45,6 +49,7 @@ export interface DatePickerOptions {
 export class DatePicker extends HTMLButtonElement {
   #value = '';
   #placeholder = '';
+  #label: string | undefined;
   #clearable = true;
   #mixed = false;
   /** A draggable card or row it sits in, kept from dragging while open. */
@@ -90,7 +95,7 @@ export class DatePicker extends HTMLButtonElement {
     picker.className = `picker date-picker${options.className ? ` ${options.className}` : ''}`;
     picker.setAttribute('aria-haspopup', 'dialog');
     picker.setAttribute('aria-expanded', 'false');
-    if (options.label) picker.setAttribute('aria-label', options.label);
+    picker.#label = options.label;
     picker.#placeholder = options.placeholder ?? 'No date';
     picker.#clearable = options.clearable ?? true;
     picker.#mixed = options.mixed ?? false;
@@ -118,6 +123,16 @@ export class DatePicker extends HTMLButtonElement {
     const next = isDay(value) ? value : '';
     if (next === this.#value) return;
     this.#value = next;
+    this.#draw();
+  }
+
+  /** What it sets, named after the words it shows; see `label` in the options. */
+  get label(): string | undefined {
+    return this.#label;
+  }
+
+  set label(label: string) {
+    this.#label = label;
     this.#draw();
   }
 
@@ -161,12 +176,24 @@ export class DatePicker extends HTMLButtonElement {
       ? this.#format(this.#value, this.#today())
       : this.#placeholder;
     this.#text.textContent = text;
+    // Voice control finds a button by the words it shows (axe's
+    // label-content-name-mismatch), so the name holds them.
+    // Shown text with no words ("—") is no name to say.
+    const label = this.#label;
+    if (label !== undefined)
+      this.setAttribute(
+        'aria-label',
+        !/[\p{L}\p{N}]/u.test(text) ||
+          label.toLowerCase().includes(text.toLowerCase())
+          ? label
+          : `${text}, ${label}`,
+      );
     this.dataset.empty = String(!this.#value);
   }
 
-  /** The name the popover takes: the button's own (`label`). */
+  /** The name the popover takes: what the button sets (`label`). */
   #name(): string {
-    return this.getAttribute('aria-label') ?? 'Choose a date';
+    return this.#label ?? this.getAttribute('aria-label') ?? 'Choose a date';
   }
 
   /** Turned off for good (`disabled`) or for now (`aria-disabled`, busy). */

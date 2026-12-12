@@ -87,12 +87,8 @@ export function createTaskControls(
     due.dataset.focusKey = `${prefix}:due`;
     const describe = () => {
       const day = due.value;
-      const when = day ? dueText(day, today()) : undefined;
       const overdue = isOverdue({ ...task, dueDate: day || null }, today());
-      due.setAttribute(
-        'aria-label',
-        `${task.key} due date${when ? `, ${when}` : ''}${overdue ? ', overdue' : ''}`,
-      );
+      due.label = `${task.key} due date${overdue ? ', overdue' : ''}`;
       due.title = day ? `Due ${dayName(day)}` : '';
       due.dataset.overdue = String(overdue);
     };

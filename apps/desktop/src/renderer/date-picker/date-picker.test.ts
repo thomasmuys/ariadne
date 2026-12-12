@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { localDay } from '@ariadne/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createDatePicker, DatePicker } from './date-picker.ts';
 import { shortDay } from './short-day.ts';
@@ -54,6 +55,33 @@ describe('date picker', () => {
     expect(picker.value).toBe('');
     expect(picker.dataset.empty).toBe('true');
     expect(picker.textContent).toBe('No date');
+  });
+
+  // Voice control finds a button by the words it shows (axe's
+  // label-content-name-mismatch); the popover is named for what it sets.
+  it('starts its name with the words it shows, then what it sets', () => {
+    const { picker } = setup({ value: '2026-12-14' });
+    picker.label = 'T-1 due date';
+    expect(picker.getAttribute('aria-label')).toBe(
+      `${shortDay('2026-12-14', TODAY)}, T-1 due date`,
+    );
+    picker.value = '';
+    expect(picker.getAttribute('aria-label')).toBe('No date, T-1 due date');
+    picker.click();
+    expect(panel()?.getAttribute('aria-label')).toBe('T-1 due date');
+    picker.close();
+    // A name that already holds the words shown is kept as it is.
+    picker.label = 'No date set for T-1';
+    expect(picker.getAttribute('aria-label')).toBe('No date set for T-1');
+  });
+
+  it('takes only its label while it shows no words', () => {
+    const picker = createDatePicker({ label: 'T-1 Launch', placeholder: '—' });
+    expect(picker.getAttribute('aria-label')).toBe('T-1 Launch');
+    picker.value = '2026-12-14';
+    expect(picker.getAttribute('aria-label')).toBe(
+      `${shortDay('2026-12-14', localDay(new Date()))}, T-1 Launch`,
+    );
   });
 
   it('opens on a click with the words field focused, and Esc goes back', () => {

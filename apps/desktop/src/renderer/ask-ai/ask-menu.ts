@@ -1,4 +1,5 @@
 import type { RewriteAsk } from '@ariadne/contracts';
+import { makeCombobox } from '../combobox/combobox.ts';
 import { button, el } from '../dom.ts';
 import { askChoices, type AskChoice, type AskLevel } from './choices.ts';
 
@@ -174,10 +175,7 @@ function comboField(listId: string): HTMLInputElement {
     autocomplete: 'off',
     spellcheck: true,
   });
-  input.setAttribute('role', 'combobox');
-  input.setAttribute('aria-autocomplete', 'list');
-  input.setAttribute('aria-expanded', 'true');
-  input.setAttribute('aria-controls', listId);
+  makeCombobox(input, listId, true);
   return input;
 }
 

@@ -114,7 +114,10 @@ describe('priority, due date and labels', () => {
     const due = row.querySelector<HTMLInputElement>('.task-due')!;
     expect(due.value).toBe('2026-12-01');
     expect(due.dataset.overdue).toBe('true');
-    expect(due.getAttribute('aria-label')).toMatch(/overdue$/);
+    // It starts with the words it shows, for voice control.
+    expect(due.getAttribute('aria-label')).toBe(
+      `${due.textContent}, ${row.querySelector('.task-key')?.textContent ?? ''} due date, overdue`,
+    );
     expect(row.querySelector('.task-labels')!.textContent).toBe('Bug');
 
     change(priority, 'urgent');

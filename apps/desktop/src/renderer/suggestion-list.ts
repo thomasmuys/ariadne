@@ -1,3 +1,4 @@
+import { makeCombobox, showComboboxOpen } from './combobox/combobox.ts';
 import { el } from './dom.ts';
 import { latestAnswer } from './latest-answer.ts';
 
@@ -45,10 +46,7 @@ export function createSuggestionList<T>(
   list.setAttribute('role', 'listbox');
   list.setAttribute('aria-label', 'Suggestions');
   list.hidden = true;
-  input.setAttribute('role', 'combobox');
-  input.setAttribute('aria-autocomplete', 'list');
-  input.setAttribute('aria-controls', list.id);
-  input.setAttribute('aria-expanded', 'false');
+  makeCombobox(input, list.id);
   let rows: readonly T[] = [];
   let active = -1;
   const searches = latestAnswer();
@@ -75,7 +73,7 @@ export function createSuggestionList<T>(
     );
     const open = rows.length > 0;
     list.hidden = !open;
-    input.setAttribute('aria-expanded', String(open));
+    showComboboxOpen(input, open);
     const current = list.children[active];
     if (current) {
       input.setAttribute('aria-activedescendant', current.id);

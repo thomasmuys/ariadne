@@ -106,7 +106,7 @@ describe('the Remind me field', () => {
   function custom(root: HTMLElement, key: string) {
     const fields = root.querySelector<HTMLElement>('.task-reminder-at')!;
     const day = fields.querySelector<DatePicker>(
-      `[aria-label="${key} reminder day"]`,
+      `[aria-label$="${key} reminder day"]`,
     )!;
     const time = fields.querySelector<TimeField>(
       `[aria-label="${key} reminder time"]`,
