@@ -9,7 +9,9 @@ A project groups pages, tasks, saved task views and agent runs around one goal, 
 1. Choose **+** (Create or edit projects) at the end of the project rail. Projects lists every project with how many folders it links, **Open** and **Settings**.
 2. Type a name, such as "Ember Run", and press Enter.
 
-Everything about a project (its name, tile, folders, AI model, identity and cloud runs) is in its settings: [Settings › General › Projects](/settings/general#projects). Right-click its tile and choose **Edit project…**, choose **Settings** next to it in Projects, choose **Edit project** on its home, or press Ctrl+K and type `project settings`.
+You can also [ask the assistant](/use/assistant#set-up-a-project) to set up a project with pages and tasks, rename it, change its description or tile, or move it in the list.
+
+You can edit the project’s name, description, tile, folders, AI model, identity and cloud runs in [Settings › General › Projects](/settings/general#projects). Right-click its tile and choose **Edit project…**, choose **Settings** next to it in Projects, choose **Edit project** on its home, or press Ctrl+K and type `project settings`.
 
 ## Give a project an icon and a colour
 

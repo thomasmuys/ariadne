@@ -206,6 +206,25 @@ describe('Settings › Projects', () => {
     expect(t.calls('projects.update')).toHaveLength(1);
   });
 
+  it('shows, edits and clears the project description', async () => {
+    const game = testProject('Game', { description: 'Explore a planet' });
+    const t = setup([game]);
+    t.part.show?.();
+    const field = () => t.q<HTMLInputElement>('#project-settings-description');
+    expect(field().value).toBe('Explore a planet');
+    field().value = '  Reach the moon ';
+    field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await t.settle();
+    expect(field().value).toBe('Reach the moon');
+    field().value = '';
+    field().dispatchEvent(new Event('blur'));
+    await t.settle();
+    expect(t.calls('projects.update')).toEqual([
+      { id: game.id, description: 'Reach the moon' },
+      { id: game.id, description: '' },
+    ]);
+  });
+
   it('holds a redraw while a name is being typed', async () => {
     const game = testProject('Game');
     const t = setup([game]);

@@ -1,4 +1,12 @@
-import { FolderPath, isArchived, type Project } from '@ariadne/contracts';
+import {
+  FolderPath,
+  isArchived,
+  LabelColor,
+  ProjectName,
+  ProjectIcon,
+  ProjectDescription,
+  type Project,
+} from '@ariadne/contracts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
@@ -12,7 +20,7 @@ import {
   type ProjectStore,
 } from './projects.ts';
 import type { TaskStore } from './tasks/store.ts';
-import { failure, text } from './mcp-answer.ts';
+import { failure, text, type ToolResult } from './mcp-answer.ts';
 
 /** How an agent names a project in the page and task tools. */
 export const ProjectRef = z
@@ -78,7 +86,7 @@ export function findProject(
 /** Where each project's shared folder is (`SharedFolders.pathOf`). */
 export type SharedFolderPaths = Pick<SharedFolders, 'pathOf'>;
 
-/** Project tools for agents: list them, and find one from a folder. */
+/** The project tools available to agents and the assistant. */
 export function registerProjectTools(
   server: McpServer,
   {
@@ -134,7 +142,8 @@ export function registerProjectTools(
     const sharedLine = shared
       ? `\n  shared folder (the user and every agent in the project read and write it): ${shared}`
       : '';
-    return `- ${projectName(project)}${archived} (id: ${project.id})\n  ${counts}; ${folders}${sharedLine}`;
+    const details = projectDetails(project);
+    return `- ${projectName(project)}${archived} (id: ${project.id})\n  ${counts}; ${folders}${sharedLine}${details}`;
   };
 
   server.registerTool(
@@ -142,7 +151,7 @@ export function registerProjectTools(
     {
       title: 'List projects',
       description:
-        'List the projects (games or products) with their ids, linked folders, shared folder and how many pages and open tasks each has. Archived projects say so: they are finished, left out of searches without a project, and agents cannot run in them. Pass a project to the page and task tools to see and create only its items.',
+        'List the projects in order with their ids, descriptions, tile colours, linked folders, shared folder and how many pages and open tasks each has. Archived projects say so: they are finished, left out of searches without a project, and agents cannot run in them. Pass a project to the page and task tools to see and create only its items.',
       annotations: { readOnlyHint: true },
     },
     () => {
@@ -194,6 +203,7 @@ export function registerProjectTools(
       );
     },
   );
+  registerProjectWrites(server, projects);
   registerArchiveTool(server, projects);
 }
 
@@ -214,9 +224,8 @@ function registerArchiveTool(server: McpServer, projects: ProjectStore): void {
       },
       annotations: { idempotentHint: true },
     },
-    ({ project: ref, archived }) => {
-      try {
-        const project = findProject(projects, ref);
+    ({ project: ref, archived }) =>
+      withProject(projects, ref, (project) => {
         if (isArchived(project) === archived)
           return text(
             `${projectName(project)} is already ${archived ? 'archived' : 'in use'}.`,
@@ -227,10 +236,122 @@ function registerArchiveTool(server: McpServer, projects: ProjectStore): void {
             ? `Archived ${projectName(project)}. Its pages and tasks stay; restore it from Projects in the app.`
             : `Restored ${projectName(project)} to where it was.`,
         );
-      } catch (error) {
-        if (error instanceof ProjectError) return failure(error.message);
-        throw error;
-      }
+      }),
+  );
+}
+
+function projectDetails(project: Project): string {
+  const tile = project.color ? `\n  colour: ${project.color}` : '';
+  const description = project.description
+    ? `\n  description: ${project.description}`
+    : '';
+  return `${tile}${description}${project.pinned ? '\n  pinned' : ''}`;
+}
+
+/** Keep folder access, identities and cloud permissions in the app. */
+function registerProjectWrites(
+  server: McpServer,
+  projects: ProjectStore,
+): void {
+  const fields = {
+    icon: ProjectIcon.optional().describe(
+      'A short icon such as an emoji, or an empty string to remove it',
+    ),
+    color: LabelColor.nullable()
+      .optional()
+      .describe('Tile colour, or null to choose from the name'),
+    description: ProjectDescription.optional().describe(
+      'One line about the project, or an empty string to clear it',
+    ),
+  };
+
+  server.registerTool(
+    'create_project',
+    {
+      title: 'Create project',
+      description:
+        'Create a project without linked folders. Pass the returned id as project to create_page and create_task to put work in it. Only the user can link a folder in Ariadne.',
+      inputSchema: z.strictObject({ name: ProjectName, ...fields }),
+    },
+    ({ name, icon, color, description }) => {
+      const project = projects.add(
+        { name, icon, color, description },
+        AGENT_ORIGIN,
+      );
+      return text(
+        `Created ${projectName(project)} (id: ${project.id}) with no linked folders.${projectDetails(project)}`,
+      );
     },
   );
+
+  server.registerTool(
+    'update_project',
+    {
+      title: 'Edit project',
+      description:
+        'Rename a project or change its description, icon or tile colour. Omitted fields stay as they are.',
+      inputSchema: z.strictObject({
+        project: ProjectRef,
+        name: ProjectName.optional(),
+        ...fields,
+      }),
+      annotations: { idempotentHint: true },
+    },
+    ({ project, name, icon, color, description }) =>
+      withProject(projects, project, ({ id }) => {
+        if (
+          [name, icon, color, description].every((value) => value === undefined)
+        )
+          return failure('Give a name, description, icon or colour to change.');
+        const saved = projects.update(
+          id,
+          { name, icon, color, description },
+          AGENT_ORIGIN,
+        );
+        return text(
+          `Project is now ${projectName(saved)} (id: ${id}).${projectDetails(saved)}`,
+        );
+      }),
+  );
+
+  server.registerTool(
+    'move_project',
+    {
+      title: 'Move project',
+      description:
+        'Move a project in list_projects order, counting only unarchived projects. Pinned projects still show first in the rail.',
+      inputSchema: z.strictObject({
+        project: ProjectRef,
+        index: z
+          .number()
+          .int()
+          .nonnegative()
+          .describe('From 0 for first, past the end for last'),
+      }),
+      annotations: { idempotentHint: true },
+    },
+    ({ project, index }) =>
+      withProject(projects, project, (found) => {
+        const active = projects
+          .move(found.id, index, AGENT_ORIGIN)
+          .filter((p) => !isArchived(p));
+        const place = active.findIndex((p) => p.id === found.id);
+        return text(
+          `${projectName(found)} (id: ${found.id}) is now at index ${place} among active projects.`,
+        );
+      }),
+  );
+}
+
+function withProject(
+  projects: ProjectStore,
+  ref: string,
+  run: (project: Project) => ToolResult,
+): ToolResult {
+  try {
+    return run(findProject(projects, ref));
+  } catch (error) {
+    if (error instanceof ProjectError) return failure(error.message);
+    throw error;
+  }
 }

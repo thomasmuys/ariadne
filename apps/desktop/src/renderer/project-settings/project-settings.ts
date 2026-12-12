@@ -119,7 +119,7 @@ export function createProjectSettings(
     label: 'Projects',
     group: 'General',
     description:
-      'Each project’s name, tile, folders, repository instructions, memory, AI model, identity and cloud runs. Create projects in the project rail’s +.',
+      'Each project’s name, description, tile, folders, repository instructions, memory, AI model, identity and cloud runs. Create projects in the project rail’s +.',
     keywords: ['project', 'edit project', 'rename', 'folders', 'archive'],
     settings: [
       {

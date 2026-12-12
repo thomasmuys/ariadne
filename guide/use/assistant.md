@@ -1,6 +1,6 @@
 # Assistant
 
-The assistant answers questions about your whole workspace and changes pages and tasks for you. Every change it makes is listed under its reply with **Undo**.
+The assistant answers questions about your whole workspace and changes projects, pages and tasks for you. Every change it makes is listed under its reply with **Undo**.
 
 ## Open it
 
@@ -9,6 +9,12 @@ The assistant answers questions about your whole workspace and changes pages and
 - To rewrite a passage right where it is, select it and press **Ctrl+Shift+J** instead: see [Rewrite with Ask AI](/use/pages#rewrite-with-ask-ai).
 
 The full view lists your **Conversations**. Rename, delete or star one from its header; starred ones show in the sidebar's Favourites, and `[[` links to them from pages. Beside its title, a conversation shows how many tokens its answers took (every answer counts, an answer you asked again too) and what they would have cost at API prices; point at it to see them by type. A model with no known price shows **Unpriced**, and a local model **Local**.
+
+## Set up a project
+
+Try “Create a green project called Garden with a Planting plan page and a Buy seeds task.” The assistant can also rename a project, edit its description, change its icon or tile colour, and move it up or down the project list. Only you can [link a folder](/start/projects#link-folders).
+
+Under **Changed**, click the project name to open its home. Each change has its own **Undo**. To undo the whole setup, undo the tasks, pages and edits first. Undo can remove the project while it’s empty and unchanged.
 
 ## Conversations in a project
 

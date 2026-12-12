@@ -4,6 +4,7 @@ import {
   MAX_PROJECT_FOLDERS,
   moveAmongActive,
   type Project,
+  type RpcParams,
 } from '@ariadne/contracts';
 import { and, asc, eq, inArray, max } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
@@ -13,6 +14,7 @@ import type { WorkspaceDb } from './db/index.ts';
 import { identities } from './db/identities-schema.ts';
 import { projectFolders, projects } from './db/schema.ts';
 import type { PageStore } from './pages.ts';
+import { projectInUse } from './project-in-use.ts';
 import { searchChoiceFor } from './project-folder-search.ts';
 import { RpcError } from './rpc.ts';
 import type { TaskStore } from './tasks/store.ts';
@@ -33,21 +35,7 @@ export interface ProjectChange {
 }
 
 /** What `update` can change; fields left out stay as they are. */
-export interface ProjectFields {
-  name?: string | undefined;
-  icon?: string | undefined;
-  color?: LabelColor | null | undefined;
-  pinned?: boolean | undefined;
-  ai?: AiChoice | null | undefined;
-  /** An identity's id; null for the default one. */
-  identityId?: string | null | undefined;
-  /** Whether its Claude Code runs may go to the cloud. */
-  cloudRuns?: boolean | undefined;
-  /** Whether its Codex runs may go to the cloud. */
-  codexCloudRuns?: boolean | undefined;
-  /** True archives it, false restores it. */
-  archived?: boolean | undefined;
-}
+type ProjectFields = Omit<RpcParams<'projects.update'>, 'id'>;
 
 const now = () => new Date().toISOString();
 
@@ -194,6 +182,23 @@ export class ProjectStore {
     folders: readonly string[] = [],
     origin?: unknown,
   ): Project {
+    return this.add({ name, icon, folders }, origin);
+  }
+
+  add(
+    fields: Pick<ProjectFields, 'icon' | 'description' | 'color'> & {
+      name: string;
+      folders?: readonly string[];
+    },
+    origin?: unknown,
+  ): Project {
+    const {
+      name,
+      icon = '',
+      description = '',
+      color = null,
+      folders = [],
+    } = fields;
     const paths = [...new Set(folders.map(normalizeFolder))];
     if (paths.length > MAX_PROJECT_FOLDERS) {
       throw new ProjectError(
@@ -209,7 +214,8 @@ export class ProjectStore {
         id: randomUUID(),
         name: name.trim(),
         icon: icon.trim(),
-        color: null,
+        description: description.trim(),
+        color,
         pinned: false,
         position: (last?.value ?? -1) + 1,
         aiProvider: null,
@@ -380,6 +386,14 @@ export class ProjectStore {
     return this.get(id);
   }
 
+  removeIfUnused(id: string, origin: unknown): void {
+    if (projectInUse(this.#db, this.get(id)))
+      throw new ProjectError(
+        'the project is in use. Undo its pages and tasks first, or manage it in Settings',
+      );
+    this.delete(id, origin);
+  }
+
   /**
    * Deletes a project. Its pages move to the end of the pages in no
    * project, and its tasks stay where they are, in no project.
@@ -444,6 +458,7 @@ export class ProjectStore {
     return {
       id: row.id,
       name: row.name,
+      description: row.description,
       icon: row.icon,
       color: colorOf(row.color),
       pinned: row.pinned,
@@ -519,10 +534,10 @@ function changedFields(
   fields: ProjectFields,
 ): Partial<ProjectRow> {
   const set: Partial<ProjectRow> = {};
-  const name = fields.name?.trim();
-  if (name !== undefined && name !== before.name) set.name = name;
-  const icon = fields.icon?.trim();
-  if (icon !== undefined && icon !== before.icon) set.icon = icon;
+  for (const key of ['name', 'icon', 'description'] as const) {
+    const value = fields[key]?.trim();
+    if (value !== undefined && value !== before[key]) set[key] = value;
+  }
   if (fields.color !== undefined && fields.color !== before.color)
     set.color = fields.color;
   for (const key of ['pinned', 'cloudRuns', 'codexCloudRuns'] as const) {

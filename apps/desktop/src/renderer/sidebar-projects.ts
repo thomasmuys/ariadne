@@ -513,6 +513,8 @@ export function createSidebarProjects(
 
   /** Chooses project `id` and shows its home. */
   function openHome(id: string): void {
+    if (!anyProject(shell, id))
+      return shell.showNotice('That project is gone.');
     run(selectProject(id));
     showHome();
   }

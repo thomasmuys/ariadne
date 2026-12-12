@@ -9,11 +9,11 @@ export interface ToolCall {
 
 /** What a write tool changes, which caps how many one reply may make. */
 export type WriteKind =
-  'page' | 'task' | 'artifact' | 'comment' | 'mail' | 'file';
+  'project' | 'page' | 'task' | 'artifact' | 'comment' | 'mail' | 'file';
 
 /**
  * Which of the agents' MCP tools the chat gets. It reads freely, and creates
- * and changes a few pages, tasks, artifacts and comments per reply, each of
+ * and changes a few projects, pages, tasks and other items per reply, each of
  * which the user can undo from the reply (see `changes.ts`).
  */
 export const TOOLS = {
@@ -54,6 +54,9 @@ export const TOOLS = {
   /** Saves nothing: the user chooses under the reply (see `memory-tool.ts`). */
   suggest: [SUGGEST_MEMORY],
   write: {
+    create_project: 'project',
+    update_project: 'project',
+    move_project: 'project',
     create_page: 'page',
     duplicate_page: 'page',
     move_page: 'page',
@@ -95,6 +98,7 @@ export const TOOLS = {
    * Ctrl+Z; tasks, artifacts and comments do not, so fewer of them.
    */
   maxWrites: {
+    project: 3,
     page: 10,
     task: 5,
     artifact: 3,
@@ -120,16 +124,17 @@ export const TOOLS = {
 
 /** Said to the model for any tool outside the assistant's own. */
 export const NOT_ALLOWED =
-  'The chat may only read the workspace and mail, create and change pages, tasks and artifacts, comment on pages and tasks, add, rename and make folders in shared files, and archive, delete, mark unread, snooze and draft mail.';
+  'The chat may only read the workspace and mail, create and change projects, pages, tasks and artifacts, comment on pages and tasks, add, rename and make folders in shared files, and archive, delete, mark unread, snooze and draft mail.';
 
 /**
  * What one reply may still do: read freely, suggest facts, and change
- * pages, tasks and artifacts up to their caps, but never a Memory page.
+ * workspace items up to their caps, but never a Memory page.
  * The same for every provider.
  */
 export class ToolGate {
   readonly #memoryPageIds: readonly string[];
   readonly #writes = {
+    project: 0,
     page: 0,
     task: 0,
     artifact: 0,
@@ -250,6 +255,9 @@ const QUOTED_STEPS: Record<string, [string, string] | undefined> = {
   search_by_meaning: ['Searching for', 'query'],
   search_project_files: ['Searching files for', 'query'],
   search_mail: ['Searching mail for', 'query'],
+  create_project: ['Creating project', 'name'],
+  update_project: ['Changing project', 'project'],
+  move_project: ['Moving project', 'project'],
   create_page: ['Creating page', 'title'],
   rename_page: ['Renaming a page to', 'title'],
   create_task: ['Creating task', 'title'],

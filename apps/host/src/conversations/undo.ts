@@ -3,6 +3,8 @@ import type { MailAgent } from '../mail/agent.ts';
 import { removeThread, type CommentStore } from '../comments.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { ActorOrigin, AGENT_ORIGIN, USER_ORIGIN } from '../origins.ts';
+import { undoProject } from './project-changes.ts';
+import type { ProjectStore } from '../projects.ts';
 import type { PageStore } from '../pages.ts';
 import { RpcError } from '../rpc.ts';
 import type { TaskStore } from '../tasks/store.ts';
@@ -24,6 +26,7 @@ import {
 export interface UndoStores {
   db: WorkspaceDb;
   pages: PageStore;
+  projects?: ProjectStore | undefined;
   /** Databases, for the chat's changes to rows and properties. */
   databases?: Databases | undefined;
   tasks: TaskStore;
@@ -107,6 +110,7 @@ function undoOne(
   undo: Exclude<Undo, DatabaseUndo | SharedFileUndo>,
 ): void | Promise<void> {
   if (isMailUndo(undo)) return undoMail(stores.mail, id, undo);
+  if (isProjectUndo(undo)) return undoProject(stores, id, undo);
   switch (undo.kind) {
     case 'page-created':
     case 'page-duplicated':
@@ -129,6 +133,12 @@ function undoOne(
       undoComment(stores, undo);
       return;
   }
+}
+
+function isProjectUndo(
+  undo: Undo,
+): undo is Extract<Undo, { kind: `project-${string}` }> {
+  return undo.kind.startsWith('project-');
 }
 
 function undoPage(
