@@ -83,6 +83,16 @@ describe('database board', () => {
     expect(t.sets().at(-1)).toEqual([STEW, STAGE, null]);
   });
 
+  it('keeps a focused card through a redraw that changes nothing on it', async () => {
+    const t = await showing({ layout: 'board', groupBy: STAGE });
+    const stew = t.card(STEW);
+    stew.focus();
+    t.views.changeElsewhere(FIRST_VIEW, { cardSize: 'large' });
+    await t.settle();
+    expect(t.card(STEW)).toBe(stew);
+    expect(document.activeElement).toBe(stew);
+  });
+
   it('goes card to card with the arrows', async () => {
     const t = await showing({ layout: 'board', groupBy: STAGE });
     t.card(STEW).focus();

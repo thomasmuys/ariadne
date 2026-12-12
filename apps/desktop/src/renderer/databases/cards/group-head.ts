@@ -29,6 +29,20 @@ function nameOf(group: CardGroup): HTMLElement {
     : el('span', { className: 'db-group-name', textContent: group.name });
 }
 
+/**
+ * What a head draws from `group`, with the cards' look `version`: a
+ * redraw that changes none of it keeps the head, and its focus.
+ */
+export const headStamp = (group: CardGroup, version: number): string =>
+  JSON.stringify([
+    version,
+    group.name,
+    group.color,
+    group.status,
+    group.rows.length,
+    group.folded,
+  ]);
+
 export function groupHead(
   group: CardGroup,
   focusKey: string,

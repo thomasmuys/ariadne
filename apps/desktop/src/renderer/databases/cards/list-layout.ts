@@ -4,9 +4,9 @@ import {
   createVirtualList,
   markPosition,
 } from '../../virtual-list/virtual-list.ts';
-import { cardElement, cardKey, type CardRef } from './card.ts';
+import { cardElement, cardKey, cardStamp, type CardRef } from './card.ts';
 import { ONE_LANE, type CardGroup } from './card-groups.ts';
-import { groupHead } from './group-head.ts';
+import { groupHead, headStamp } from './group-head.ts';
 import {
   headKey,
   type CardLayout,
@@ -88,6 +88,12 @@ export function createListLayout(hooks: LayoutHooks): CardLayout {
       return dragged?.kind === 'card' ? [cardKey(dragged.ref)] : [];
     },
     rowHeight: ROW_HEIGHT,
+    stamp: (item) => {
+      if (!model) return '';
+      if (item.kind === 'head')
+        return headStamp(item.group, model.look.version);
+      return cardStamp(item.row, model.look);
+    },
   });
 
   return {
@@ -97,7 +103,7 @@ export function createListLayout(hooks: LayoutHooks): CardLayout {
       model = next;
       const items = itemsOf(next);
       size = items.length;
-      list.setItems(items);
+      list.update(items);
     },
     reveal(key) {
       const item = list.reveal(key);

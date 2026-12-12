@@ -170,6 +170,16 @@ function ordered<G extends { key: string }>(
   return [...listed, ...groups.filter((g) => !place.has(g.key))];
 }
 
+/** The property a board groups by when none is picked: a status, or the first that can. */
+export function defaultGroupBy(
+  properties: readonly { id: string; type: PropertyType }[],
+): string | null {
+  const groupable = properties.filter((p) => canGroupBy(p.type));
+  return (
+    (groupable.find((p) => p.type === 'status') ?? groupable[0])?.id ?? null
+  );
+}
+
 /**
  * `rows` in groups by `property`, each keeping the rows' order. Options and
  * the two sides of a checkbox are groups even when empty, so a row can be

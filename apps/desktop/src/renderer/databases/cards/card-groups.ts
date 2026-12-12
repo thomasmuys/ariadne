@@ -1,5 +1,6 @@
 import {
   layoutGroups,
+  MAX_GROUP_KEYS,
   type DatabaseRow,
   type DatabaseViewSettings,
   type Property,
@@ -37,10 +38,21 @@ export interface CardGroups {
   lanes: CardLane[] | undefined;
   /** Every group's key of `by` in order, hidden empty ones too. */
   keys: string[];
+  /** Every lane's key in order, hidden empty ones too. */
+  laneKeys: string[];
 }
 
-/** The lane key of a board without lanes. */
-export const ONE_LANE = '';
+/**
+ * The lane of a board without lanes, of a list or gallery, and of a lane's
+ * own head: never a group's key, which is `''` for "No …".
+ */
+export const ONE_LANE = '~';
+
+/** The columns of `lane`: the board's own when it has no lanes. */
+export function columnsOf(groups: CardGroups, lane: string): CardGroup[] {
+  if (!groups.lanes) return groups.groups;
+  return groups.lanes.find((l) => l.key === lane)?.columns ?? [];
+}
 
 /** The view's folded-group key for `key` of `property`. */
 const foldOf = (property: string, key: string): string => `${property}:${key}`;
@@ -94,6 +106,7 @@ export function cardGroups(
       groups: [all],
       lanes: undefined,
       keys: [],
+      laneKeys: [],
     };
   }
   const every = grouped(rows, by, settings, false);
@@ -104,20 +117,25 @@ export function cardGroups(
   const subId = settings.subGroupBy === by.id ? null : settings.subGroupBy;
   const sub =
     settings.layout === 'board' ? groupable(properties, subId) : undefined;
-  if (!sub) return { by, sub: undefined, groups, lanes: undefined, keys };
-  const lanes = grouped(rows, sub, settings, settings.hideEmptyGroups).map(
-    (lane) => {
-      const mine = new Map(
-        grouped(lane.rows, by, settings, false).map((g) => [g.key, g.rows]),
-      );
-      const columns = groups.map((g) => ({
-        ...g,
-        rows: mine.get(g.key) ?? [],
-      }));
-      return { ...lane, columns };
-    },
-  );
-  return { by, sub, groups, lanes, keys };
+  if (!sub) {
+    return { by, sub: undefined, groups, lanes: undefined, keys, laneKeys: [] };
+  }
+  const everyLane = grouped(rows, sub, settings, false);
+  const laneKeys = everyLane.map((lane) => lane.key);
+  const shownLanes = settings.hideEmptyGroups
+    ? everyLane.filter((lane) => lane.rows.length > 0)
+    : everyLane;
+  const lanes = shownLanes.map((lane) => {
+    const mine = new Map(
+      grouped(lane.rows, by, settings, false).map((g) => [g.key, g.rows]),
+    );
+    const columns = groups.map((g) => ({
+      ...g,
+      rows: mine.get(g.key) ?? [],
+    }));
+    return { ...lane, columns };
+  });
+  return { by, sub, groups, lanes, keys, laneKeys };
 }
 
 /** `settings` with group `key` of `property` folded or unfolded. */
@@ -127,7 +145,9 @@ export function withFolded(
   folded: boolean,
 ): DatabaseViewSettings {
   const others = settings.folded.filter((f) => f !== fold);
-  return { ...settings, folded: folded ? [...others, fold] : others };
+  // The oldest folds give way, so the list stays within what a view keeps.
+  const kept = folded ? [...others.slice(1 - MAX_GROUP_KEYS), fold] : others;
+  return { ...settings, folded: kept };
 }
 
 /**
@@ -142,7 +162,10 @@ export function withGroupAt(
 ): DatabaseViewSettings {
   const others = keys.filter((k) => k !== key);
   const at = Math.max(0, Math.min(to, others.length));
-  const order = [...others.slice(0, at), key, ...others.slice(at)];
+  const order = [...others.slice(0, at), key, ...others.slice(at)].slice(
+    0,
+    MAX_GROUP_KEYS,
+  );
   return {
     ...settings,
     groupOrder: { ...settings.groupOrder, [property]: order },

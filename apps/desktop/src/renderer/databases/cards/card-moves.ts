@@ -8,6 +8,7 @@ import { canMoveBetween, NO_GROUP, valueForGroup } from '@ariadne/database';
 import type { CardRef } from './card.ts';
 import type { Dragged, DropTarget } from './card-drag.ts';
 import {
+  columnsOf,
   ONE_LANE,
   withGroupAt,
   type CardGroup,
@@ -22,10 +23,6 @@ import {
 
 /** A value to store: the property, the new value and the one before. */
 export type Change = [Property, PropertyValue | null, PropertyValue | null];
-
-/** The columns of `lane`: the board's own when it has no lanes. */
-export const columnsOf = (groups: CardGroups, lane: string): CardGroup[] =>
-  groups.lanes?.find((l) => l.key === lane)?.columns ?? groups.groups;
 
 /** The changes that put `row`, now at `ref`, in `target`. */
 export function changesFor(
@@ -100,6 +97,8 @@ export function accepts(
 ): boolean {
   if (!groups.by) return false;
   if (dragged.kind === 'group') return dragged.lane === target.lane;
+  // A lane's own area takes lanes only.
+  if (groups.lanes && target.lane === ONE_LANE) return false;
   const { ref } = dragged;
   if (ref.group === target.group && ref.lane === target.lane) return false;
   if (
@@ -126,7 +125,7 @@ export function groupMoved(
 ): ((s: DatabaseViewSettings) => DatabaseViewSettings) | undefined {
   const lane = isLane(groups, group);
   const property = lane ? groups.sub : groups.by;
-  const keys = lane ? (groups.lanes ?? []).map((l) => l.key) : groups.keys;
+  const keys = lane ? groups.laneKeys : groups.keys;
   if (!property || !keys.includes(group.key) || to < 0 || to >= keys.length) {
     return undefined;
   }
@@ -135,15 +134,13 @@ export function groupMoved(
 
 /** The place of `group` among its own (lanes among lanes). */
 export function placeOf(groups: CardGroups, group: CardGroup): number {
-  const keys = isLane(groups, group)
-    ? (groups.lanes ?? []).map((l) => l.key)
-    : groups.keys;
+  const keys = isLane(groups, group) ? groups.laneKeys : groups.keys;
   return keys.indexOf(group.key);
 }
 
 /**
  * The group a focus key is in, and its lane: a head's (`head|lane|key`,
- * a lane's own with lane `''` on a board with lanes) or a card's
+ * a lane's own with lane `ONE_LANE` on a board with lanes) or a card's
  * (`lane|group|row`).
  */
 export function groupAt(

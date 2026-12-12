@@ -86,21 +86,6 @@ function databaseOf(
   return parent?.isDatabase ? parent : undefined;
 }
 
-/** Sets each of `values` on row `rowId`, one after another. */
-async function setValues(
-  shell: Shell,
-  rowId: string,
-  values: readonly [Property, PropertyValue][],
-): Promise<void> {
-  for (const [property, value] of values) {
-    await shell.api.call('databases.setValue', {
-      rowId,
-      propertyId: property.id,
-      value,
-    });
-  }
-}
-
 /**
  * Databases on the page (epic #882): Turn into database and Turn into page
  * from the header's Database button and Ctrl+K, each with Undo, the rows
@@ -157,7 +142,8 @@ export function createDatabasePage(shell: Shell): DatabasePage {
     if (!shell.pages.some((p) => p.id === row.id)) shell.pages.push(row);
     shell.renderTree();
     table.focus(row.id);
-    await setValues(shell, row.id, values);
+    // Shown in its group at once, as the host stores them.
+    table.cards?.store(row.id, values);
     if (!table.cards) return table.act({ kind: 'edit' });
     table.peek.show(row.id);
     table.peek.focus();

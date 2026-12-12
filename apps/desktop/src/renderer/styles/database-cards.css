@@ -6,7 +6,7 @@
 .db-cards {
   --card-column: 272px;
   --cover-height: 140px;
-  --card-gap: 12px;
+  --card-gap: var(--space-3);
 }
 
 .db-cards[hidden],

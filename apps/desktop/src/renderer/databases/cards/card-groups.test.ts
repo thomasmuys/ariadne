@@ -5,7 +5,12 @@ import {
   type Property,
 } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
-import { cardGroups, withFolded, withGroupAt } from './card-groups.ts';
+import {
+  cardGroups,
+  ONE_LANE,
+  withFolded,
+  withGroupAt,
+} from './card-groups.ts';
 import { cardTowards } from './card-keys.ts';
 import {
   accepts,
@@ -133,6 +138,12 @@ describe('cardGroups', () => {
     const folded = withFolded(board(), 'status:todo', true);
     expect(folded.folded).toEqual(['status:todo']);
     expect(withFolded(folded, 'status:todo', false).folded).toEqual([]);
+    // A view keeps 400 folds: the oldest gives way to the newest.
+    const many = Array.from({ length: 400 }, (_, at) => `date:${at}`);
+    const full = withFolded(board({ folded: many }), 'status:todo', true);
+    expect(full.folded).toHaveLength(400);
+    expect(full.folded.at(-1)).toBe('status:todo');
+    expect(full.folded[0]).toBe('date:1');
     const moved = withGroupAt(board(), 'status', ['', 'todo', 'done'], {
       key: '',
       to: 2,
@@ -146,7 +157,7 @@ describe('cardGroups', () => {
 
 describe('cardTowards', () => {
   const groups = cardGroups(board(), PROPERTIES, ROWS);
-  const at = (row: string, group: string) => ({ row, group, lane: '' });
+  const at = (row: string, group: string) => ({ row, group, lane: ONE_LANE });
 
   it('moves in a board column, then across at the same height', () => {
     expect(
@@ -255,6 +266,23 @@ describe('moves', () => {
 
   it('reads the group a focus key is in', () => {
     expect(groupAt(groups, 'false|done|c')?.group.key).toBe('done');
-    expect(groupAt(groups, 'head||true')?.group.name).toBe('Ticked');
+    expect(groupAt(groups, `head|${ONE_LANE}|true`)?.group.name).toBe('Ticked');
+    // The "No Status" column of the "Not ticked" lane is not a lane.
+    expect(groupAt(groups, 'head|false|')?.group.name).not.toBe('Not ticked');
+  });
+
+  it('takes a lane head on another lane only', () => {
+    const lane = { kind: 'group' as const, key: 'true', lane: ONE_LANE };
+    expect(accepts(groups, lane, { group: 'false', lane: ONE_LANE })).toBe(
+      true,
+    );
+    expect(accepts(groups, lane, { group: 'done', lane: 'false' })).toBe(false);
+    const card = {
+      kind: 'card' as const,
+      ref: { row: 'b', group: 'todo', lane: 'false' },
+    };
+    expect(accepts(groups, card, { group: 'true', lane: ONE_LANE })).toBe(
+      false,
+    );
   });
 });

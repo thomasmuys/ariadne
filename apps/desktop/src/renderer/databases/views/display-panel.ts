@@ -9,7 +9,7 @@ import {
   type DatabaseViewSettings,
   type Property,
 } from '@ariadne/contracts';
-import { canGroupBy } from '@ariadne/database';
+import { canGroupBy, defaultGroupBy } from '@ariadne/database';
 import { button, el } from '../../dom.ts';
 import { createPicker } from '../../picker/picker.ts';
 import { orderedProperties, withHidden } from './view-columns.ts';
@@ -61,14 +61,6 @@ function picker(
 const DATE_NAMES = { day: 'Day', week: 'Week', month: 'Month', year: 'Year' };
 const SIZE_NAMES = { small: 'Small', medium: 'Medium', large: 'Large' };
 
-/** The property a board groups by when it has none: a status, or the first. */
-function firstGroupable(properties: readonly Property[]): string | null {
-  const groupable = properties.filter((p) => canGroupBy(p.type));
-  return (
-    (groupable.find((p) => p.type === 'status') ?? groupable[0])?.id ?? null
-  );
-}
-
 /** Shows `layout`; a board starts grouped, so it has columns. */
 const laidOut =
   (layout: DatabaseLayout, properties: readonly Property[]): Change =>
@@ -77,7 +69,7 @@ const laidOut =
     layout,
     groupBy:
       layout === 'board' && s.groupBy === null
-        ? firstGroupable(properties)
+        ? defaultGroupBy(properties)
         : s.groupBy,
   });
 

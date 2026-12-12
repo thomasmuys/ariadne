@@ -1,6 +1,11 @@
 import type { DatabaseLayout } from '@ariadne/contracts';
 import type { CardRef } from './card.ts';
-import { ONE_LANE, type CardGroup, type CardGroups } from './card-groups.ts';
+import {
+  columnsOf,
+  ONE_LANE,
+  type CardGroup,
+  type CardGroups,
+} from './card-groups.ts';
 
 /*
  * Where the arrow keys go from a card (#909), worked out from the groups
@@ -24,12 +29,6 @@ const WAYS: Partial<Record<string, Way>> = {
 
 /** The way a key goes, if it is an arrow (or J and K, as in the table). */
 export const wayOf = (key: string): Way | undefined => WAYS[key];
-
-/** The columns of the lane `ref` is in. */
-function columnsOf(groups: CardGroups, lane: string): CardGroup[] {
-  if (!groups.lanes) return groups.groups;
-  return groups.lanes.find((l) => l.key === lane)?.columns ?? [];
-}
 
 function onBoard(groups: CardGroups, ref: CardRef, way: Way) {
   const columns = columnsOf(groups, ref.lane).filter((c) => !c.folded);

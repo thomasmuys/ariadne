@@ -51,7 +51,8 @@ export type CardCover = z.infer<typeof CardCover>;
 /** A group's key: an option's id, a day, `true` or `false`; `''` for none. */
 const GroupKey = z.string().max(100);
 /** Most groups whose order or folding a view keeps. */
-const MAX_GROUP_KEYS = 400;
+/** How many groups a view keeps an order or a fold for, per property. */
+export const MAX_GROUP_KEYS = 400;
 
 export const DatabaseViewId = z.uuid();
 export type DatabaseViewId = z.infer<typeof DatabaseViewId>;

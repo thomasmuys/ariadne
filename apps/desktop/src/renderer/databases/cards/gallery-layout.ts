@@ -1,7 +1,7 @@
 import type { CardSize, DatabaseRow } from '@ariadne/contracts';
 import { el } from '../../dom.ts';
 import { createVirtualList } from '../../virtual-list/virtual-list.ts';
-import { cardElement, cardKey, type CardRef } from './card.ts';
+import { cardElement, cardKey, cardStamp, type CardRef } from './card.ts';
 import { ONE_LANE } from './card-groups.ts';
 import type { CardLayout, CardsModel, LayoutHooks } from './layout.ts';
 
@@ -11,7 +11,7 @@ import type { CardLayout, CardsModel, LayoutHooks } from './layout.ts';
  * view, and lays them out again when the width changes how many fit.
  */
 
-/** A card's narrowest width at each size, and its cover's height. */
+/** A card's narrowest width at each size, and its whole height, cover included. */
 const SIZES: Record<CardSize, { width: number; height: number }> = {
   small: { width: 180, height: 200 },
   medium: { width: 240, height: 250 },
@@ -20,6 +20,15 @@ const SIZES: Record<CardSize, { width: number; height: number }> = {
 
 /** The space between cards, as `.db-gallery-row` has it. */
 const GAP = 12;
+
+/** The room the gallery has for cards: its width less its padding. */
+function roomOf(element: HTMLElement): number {
+  const style = getComputedStyle(element);
+  const padding =
+    (parseFloat(style.paddingLeft) || 0) +
+    (parseFloat(style.paddingRight) || 0);
+  return element.clientWidth - padding;
+}
 
 /** How many cards of `width` fit across `room` pixels. */
 const cardsAcross = (room: number, width: number): number =>
@@ -62,12 +71,18 @@ export function createGalleryLayout(hooks: LayoutHooks): CardLayout {
     },
     spacer: () => el('li'),
     rowHeight: SIZES.medium.height + GAP,
+    stamp: (grid) => {
+      const look = model?.look;
+      if (!look) return '';
+      const cards = grid.rows.map((row) => cardStamp(row, look));
+      return [across, ...cards].join('\n');
+    },
   });
 
   function layOut(): void {
     if (!model) return;
     const size = SIZES[model.settings.cardSize];
-    across = cardsAcross(element.clientWidth, size.width);
+    across = cardsAcross(roomOf(element), size.width);
     const rows = model.rows;
     const grid: GridRow[] = [];
     rowOf = new Map();
@@ -78,7 +93,7 @@ export function createGalleryLayout(hooks: LayoutHooks): CardLayout {
       for (const row of chunk) rowOf.set(cardKey(refOf(row)), key);
       grid.push({ key, rows: chunk });
     }
-    list.setItems(grid);
+    list.update(grid);
   }
 
   let frame: number | undefined;
@@ -90,7 +105,7 @@ export function createGalleryLayout(hooks: LayoutHooks): CardLayout {
           frame ??= requestAnimationFrame(() => {
             frame = undefined;
             const size = model && SIZES[model.settings.cardSize];
-            if (size && cardsAcross(element.clientWidth, size.width) !== across)
+            if (size && cardsAcross(roomOf(element), size.width) !== across)
               layOut();
           });
         });

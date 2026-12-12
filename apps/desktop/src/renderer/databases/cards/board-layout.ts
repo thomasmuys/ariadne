@@ -5,9 +5,9 @@ import {
   markPosition,
   type VirtualList,
 } from '../../virtual-list/virtual-list.ts';
-import { cardElement, type CardRef } from './card.ts';
+import { cardElement, cardStamp, type CardRef } from './card.ts';
 import { ONE_LANE, type CardGroup } from './card-groups.ts';
-import { groupHead } from './group-head.ts';
+import { groupHead, headStamp } from './group-head.ts';
 import {
   headKey,
   type CardLayout,
@@ -28,6 +28,8 @@ interface Column {
   readonly cards: VirtualList<DatabaseRow>;
   /** What the column shows now, for its cards' places. */
   group: CardGroup;
+  /** What its head was drawn with: the same keeps the head, and its focus. */
+  headStamp?: string;
 }
 
 /**
@@ -75,6 +77,10 @@ function boardColumn(
         return dragged?.kind === 'card' ? [dragged.ref.row] : [];
       },
       rowHeight: CARD_HEIGHT,
+      stamp: (row) => {
+        const look = lookOf();
+        return look ? cardStamp(row, look) : '';
+      },
     }),
   };
   hooks.drag.accept(
@@ -84,6 +90,39 @@ function boardColumn(
     hooks.dropped,
   );
   return column;
+}
+
+/** Draws `column`'s head again if what it shows changed. */
+function drawHead(
+  column: Column,
+  lane: string,
+  version: number,
+  hooks: LayoutHooks,
+): void {
+  const { group, element: section, list } = column;
+  const stamp = headStamp(group, version);
+  if (column.headStamp === stamp) return;
+  column.headStamp = stamp;
+  const head = groupHead(group, headKey(lane, group), hooks.head(lane));
+  const title = `db-column-${lane}-${group.key}`;
+  head.id = title;
+  list.setAttribute('aria-labelledby', title);
+  // The list stays where it is: moving it would drop the keyboard.
+  if (section.firstElementChild) section.firstElementChild.replaceWith(head);
+  else section.append(head, list);
+}
+
+/** A lane's area, which takes another lane's head dropped on it. */
+function laneArea(key: string, hooks: LayoutHooks): HTMLElement {
+  const section = el('section', { className: 'db-lane' });
+  const target = { group: key, lane: ONE_LANE };
+  hooks.drag.accept(
+    section,
+    target,
+    (dragged) => hooks.accepts(dragged, target),
+    hooks.dropped,
+  );
+  return section;
 }
 
 export function createBoardLayout(hooks: LayoutHooks): CardLayout {
@@ -102,21 +141,29 @@ export function createBoardLayout(hooks: LayoutHooks): CardLayout {
     column.group = group;
     const { element: section, list } = column;
     section.dataset.folded = String(group.folded);
-    const head = groupHead(group, headKey(lane, group), hooks.head(lane));
-    const title = `db-column-${lane}-${group.key}`;
-    head.id = title;
-    list.setAttribute('aria-labelledby', title);
     list.hidden = group.folded;
-    // The list stays where it is: moving it would drop the keyboard.
-    if (section.firstElementChild) section.firstElementChild.replaceWith(head);
-    else section.append(head, list);
-    column.cards.setItems(group.folded ? [] : group.rows);
+    drawHead(column, lane, model?.look.version ?? 0, hooks);
+    column.cards.update(group.folded ? [] : group.rows);
     return section;
   }
 
   /** Each lane's row of columns, kept so its scroll and focus stay. */
   const rows = new Map<string, HTMLElement>();
   const lanes = new Map<string, HTMLElement>();
+  const laneHeads = new Map<string, { stamp: string; head: HTMLElement }>();
+
+  /** A lane's head, kept while what it shows is the same. */
+  function laneHead(lane: CardGroup): HTMLElement {
+    const stamp = headStamp(lane, model?.look.version ?? 0);
+    const kept = laneHeads.get(lane.key);
+    if (kept?.stamp === stamp) return kept.head;
+    const head = groupHead(lane, headKey(ONE_LANE, lane), {
+      ...hooks.head(ONE_LANE),
+      add: undefined,
+    });
+    laneHeads.set(lane.key, { stamp, head });
+    return head;
+  }
 
   function row(lane: string, groups: CardGroup[], used: Set<string>) {
     let columnsRow = rows.get(lane);
@@ -138,17 +185,13 @@ export function createBoardLayout(hooks: LayoutHooks): CardLayout {
   ) {
     let section = lanes.get(lane.key);
     if (!section) {
-      section = el('section', { className: 'db-lane' });
+      section = laneArea(lane.key, hooks);
       lanes.set(lane.key, section);
     }
     used.add(`lane|${lane.key}`);
     section.dataset.folded = String(lane.folded);
-    const head = groupHead(lane, headKey(ONE_LANE, lane), {
-      ...hooks.head(ONE_LANE),
-      add: undefined,
-    });
     setChildren(section, [
-      head,
+      laneHead(lane),
       ...(lane.folded ? [] : [row(lane.key, lane.columns, used)]),
     ]);
     return section;
@@ -172,7 +215,9 @@ export function createBoardLayout(hooks: LayoutHooks): CardLayout {
         if (!used.has(`row|${key}`)) rows.delete(key);
       }
       for (const key of lanes.keys()) {
-        if (!used.has(`lane|${key}`)) lanes.delete(key);
+        if (used.has(`lane|${key}`)) continue;
+        lanes.delete(key);
+        laneHeads.delete(key);
       }
       for (const [key, column] of columns) {
         if (used.has(key)) continue;

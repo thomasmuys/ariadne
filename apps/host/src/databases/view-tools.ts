@@ -10,7 +10,7 @@ import {
   type DatabaseView,
   type Property,
 } from '@ariadne/contracts';
-import { canGroupBy, today } from '@ariadne/database';
+import { canGroupBy, defaultGroupBy, today } from '@ariadne/database';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { AGENT_ORIGIN } from '../origins.ts';
@@ -110,13 +110,7 @@ function groupFor(
   ref: string | undefined,
   fallback: boolean,
 ): string | null {
-  if (ref === undefined) {
-    const groupable = properties.filter((p) => canGroupBy(p.type));
-    if (!fallback) return null;
-    return (
-      (groupable.find((p) => p.type === 'status') ?? groupable[0])?.id ?? null
-    );
-  }
+  if (ref === undefined) return fallback ? defaultGroupBy(properties) : null;
   const property = findProperty(properties, ref);
   if (!canGroupBy(property.type)) {
     throw new PageError(
@@ -180,6 +174,11 @@ export function createViewTool(
           groupBy: groupFor(properties, groupBy, layout === 'board'),
           subGroupBy: groupFor(properties, subGroupBy, false),
         };
+        if (grouping.subGroupBy && grouping.subGroupBy === grouping.groupBy) {
+          throw new PageError(
+            'Sub-group by another property than the one the view groups by.',
+          );
+        }
         const view = databases.views.create(
           id,
           {

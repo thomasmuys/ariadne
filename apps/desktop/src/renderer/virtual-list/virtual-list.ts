@@ -21,6 +21,11 @@ export interface VirtualListOptions<T> {
   keep?(): Iterable<string | undefined>;
   /** A row's height in pixels before it has been drawn and measured. */
   rowHeight: number;
+  /**
+   * What a row draws, for `update`: a drawn row whose stamp changed is
+   * drawn again, the others stay as they are.
+   */
+  stamp?(item: T): string;
 }
 
 export interface VirtualList<T> {
@@ -61,6 +66,9 @@ export function markPosition<R extends HTMLElement>(
  * there. The row with keyboard focus, and any row `keep` names, stays drawn
  * and untouched while the list scrolls, so focus and drags survive.
  */
+/** The stamp each drawn row was drawn with (see `stamp`). */
+const stampOf = new WeakMap<HTMLElement, string>();
+
 export function createVirtualList<T>(
   options: VirtualListOptions<T>,
 ): VirtualList<T> {
@@ -125,10 +133,7 @@ export function createVirtualList<T>(
     return undefined;
   }
 
-  /**
-   * Puts the rows to draw in place. Rows drawn already are reused unless
-   * `fresh`, and never moved: moving a node drops its focus.
-   */
+  /** Puts the rows in place, reusing drawn ones unless `fresh` (see `stamp`). */
   function draw(fresh: boolean): void {
     drawCount += 1;
     const rowHeights = heights();
@@ -137,9 +142,13 @@ export function createVirtualList<T>(
     const nodes = segments(rowHeights, span, keptRows()).map((segment) => {
       if (segment.kind === 'gap') return gap(segment.height);
       const key = keys[segment.index]!;
-      let row = fresh ? undefined : drawn.get(key);
-      row ??= options.render(items[segment.index]!, segment.index);
+      const item = items[segment.index]!;
+      const stamp = options.stamp?.(item) ?? '';
+      const old = fresh ? undefined : drawn.get(key);
+      let row = old && stampOf.get(old) === stamp ? old : undefined;
+      row ??= options.render(item, segment.index);
       next.set(key, row);
+      stampOf.set(row, stamp);
       return row;
     });
     putInPlace(container, nodes);

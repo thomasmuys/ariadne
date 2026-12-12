@@ -13,10 +13,16 @@ import { trashRow } from '../table/row-actions.ts';
 import type { TablePeek } from '../table/table-peek.ts';
 import { shownProperties } from '../views/view-columns.ts';
 import { createBoardLayout } from './board-layout.ts';
-import { cardKey, type CardHooks, type CardRef } from './card.ts';
+import {
+  cardKey,
+  type CardHooks,
+  type CardLook,
+  type CardRef,
+} from './card.ts';
 import { CardDrag, type Dragged, type DropTarget } from './card-drag.ts';
 import {
   cardGroups,
+  columnsOf,
   ONE_LANE,
   withFolded,
   type CardGroup,
@@ -27,7 +33,6 @@ import { CardMenu, type CardMenuChoice } from './card-menu.ts';
 import {
   accepts,
   changesFor,
-  columnsOf,
   groupAt,
   groupMoved,
   nudged,
@@ -99,7 +104,10 @@ const LAYOUTS = {
 export class DatabaseCards {
   readonly element = el('div', { className: 'db-cards' });
   #options: DatabaseCardsOptions;
-  #hint = el('p', { className: 'db-cards-hint', id: 'db-cards-hint' });
+  #hint = el('p', {
+    className: 'db-cards-hint visually-hidden',
+    id: 'db-cards-hint',
+  });
   #empty = el('div', { className: 'db-cards-empty' });
   #layout: { kind: CardsLayout; view: CardLayout } | undefined;
   #input: (CardsInput & { layout: CardsLayout }) | undefined;
@@ -111,6 +119,9 @@ export class DatabaseCards {
   #at: string | undefined;
   /** A card the keyboard moved: focus follows it once it is drawn. */
   #follow: string | undefined;
+  /** The look the cards were last drawn with, and its version. */
+  #look = '';
+  #lookVersion = 0;
 
   constructor(options: DatabaseCardsOptions) {
     this.#options = options;
@@ -171,19 +182,15 @@ export class DatabaseCards {
     const layout = this.#layoutFor(kind);
     this.#hint.textContent = HINTS[kind];
     this.#drawEmpty(input);
+    // Until the rows come, the empty state says so on its own.
+    layout.element.hidden = !input.loaded;
+    if (!input.loaded) return;
     const hadFocus = this.element.contains(document.activeElement);
-    const gallery = kind === 'gallery' && input.settings.cover === 'image';
     layout.draw({
       settings: input.settings,
       groups,
       rows: input.rows,
-      look: {
-        shown: shownProperties(input.properties, input.settings),
-        icon: (id) => input.page(id)?.icon ?? '',
-        cover: gallery ? (id) => this.#cover(id) : undefined,
-        hint: this.#hint.id,
-        movable: input.connected && this.grouped,
-      },
+      look: this.#lookOf(input),
     });
     // A redraw put new cards in: the keyboard goes back to its card.
     if (hadFocus && !this.element.contains(document.activeElement)) {
@@ -195,10 +202,32 @@ export class DatabaseCards {
     }
   }
 
+  /** How the cards look; its version moves when any of it changes. */
+  #lookOf(input: CardsInput & { layout: CardsLayout }): CardLook {
+    const gallery =
+      input.layout === 'gallery' && input.settings.cover === 'image';
+    const shown = shownProperties(input.properties, input.settings);
+    const movable = input.connected && this.grouped;
+    const look = JSON.stringify([shown, movable, gallery, input.connected]);
+    if (look !== this.#look) {
+      this.#look = look;
+      this.#lookVersion += 1;
+    }
+    return {
+      shown,
+      icon: (id) => input.page(id)?.icon ?? '',
+      cover: gallery ? (id) => this.#cover(id) : undefined,
+      hint: this.#hint.id,
+      movable,
+      version: this.#lookVersion,
+    };
+  }
+
   /** Follows database `id`: covers are kept per database. */
   show(id: string | undefined): void {
     this.#covers.show(id);
     this.#at = undefined;
+    this.#follow = undefined;
   }
 
   /** Takes the cards away: the table shows, or no database. */
@@ -249,6 +278,13 @@ export class DatabaseCards {
   moveFocusedGroup(step: -1 | 1): void {
     const at = this.focusedGroup;
     if (at) this.#moveGroup(at.group, at.lane, step);
+  }
+
+  /** Stores `values` on row `rowId`: a row just added to a group. */
+  store(rowId: string, values: readonly [Property, PropertyValue][]): void {
+    for (const [property, value] of values) {
+      this.#options.store(rowId, property, value);
+    }
   }
 
   /** Adds a row to the group the keyboard is in. */
@@ -394,8 +430,9 @@ export class DatabaseCards {
         this.openMenu();
         return true;
       case 'Delete':
+        // Offline the key does nothing here, as in the table.
         if (connected) this.#remove(ref.row);
-        return true;
+        return connected;
       case 'Escape':
         this.#options.leave();
         return true;
@@ -455,9 +492,14 @@ export class DatabaseCards {
       return;
     }
     const groups = this.#groups;
-    const group = groups?.groups.find((g) => g.key === dragged.key);
-    if (!groups || !group) return;
-    const change = groupMoved(groups, group, groups.keys.indexOf(target.group));
+    if (!groups) return;
+    // A lane's head drags among lanes, a column's among columns.
+    const own = groups.lanes && dragged.lane === ONE_LANE;
+    const pool = own ? (groups.lanes ?? []) : groups.groups;
+    const group = pool.find((g) => g.key === dragged.key);
+    const onto = pool.find((g) => g.key === target.group);
+    if (!group || !onto) return;
+    const change = groupMoved(groups, group, placeOf(groups, onto));
     if (change) this.#options.changeView(change);
   }
 

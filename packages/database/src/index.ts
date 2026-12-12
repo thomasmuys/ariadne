@@ -7,6 +7,7 @@ export { today } from './dates.ts';
 export { fieldOf, valueOf, type Field } from './fields.ts';
 export {
   canGroupBy,
+  defaultGroupBy,
   canMoveBetween,
   groupKeysOf,
   groupRows,

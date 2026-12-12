@@ -34,6 +34,24 @@ export interface CardLook {
   hint: string;
   /** Whether a card can be dragged to another group. */
   movable: boolean;
+  /** Changes whenever the rest of the look does, so every card redraws. */
+  version: number;
+}
+
+/**
+ * What a card draws from `row` with `look`: a redraw that changes none of
+ * it keeps the card as it is, focus and a press under way included.
+ */
+export function cardStamp(row: DatabaseRow, look: CardLook): string {
+  const values = look.shown.map((property) => row.values[property.id] ?? null);
+  return JSON.stringify([
+    look.version,
+    row.title,
+    row.editedBy,
+    look.icon(row.id),
+    look.cover?.(row.id),
+    values,
+  ]);
 }
 
 export interface CardHooks {
