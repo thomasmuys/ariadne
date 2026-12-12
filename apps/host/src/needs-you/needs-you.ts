@@ -1,5 +1,6 @@
 import {
   compareNeedsYou,
+  isSnoozed,
   MAX_NEEDS_YOU_ITEMS,
   NEEDS_YOU_HISTORY_DAYS,
   needsAnswer,
@@ -87,6 +88,18 @@ export class NeedsYou {
       items: items.slice(0, MAX_NEEDS_YOU_ITEMS),
       count: needsYouCount(items, now),
     };
+  }
+
+  /** Filter before the window's list cap so even a busy workspace can be read one project at a time. */
+  waiting(projectId?: string): NeedsYouItem[] {
+    const now = this.#now();
+    return this.#items(now)
+      .filter(
+        (item) =>
+          (projectId === undefined || item.projectId === projectId) &&
+          !isSnoozed(item, now),
+      )
+      .sort(compareNeedsYou);
   }
 
   count(): number {

@@ -136,6 +136,7 @@ describe('NeedsYou', () => {
       `review:${RUN_A}`,
       `failed:${RUN_B}:2026-12-11T07:00:00.000Z`,
     ]);
+    expect(keys(needsYou.waiting())).toEqual(keys(items));
     expect(items.map((item) => item.group)).toEqual([
       'questions',
       'plans',
@@ -144,6 +145,7 @@ describe('NeedsYou', () => {
     expect(
       items.every((item) => !item.read && item.snoozedUntil === null),
     ).toBe(true);
+    expect(needsYou.waiting()).toEqual(items);
     expect(count).toBe(3);
     expect(needsYou.count()).toBe(3);
     // Each change told listeners the count then.
@@ -187,6 +189,7 @@ describe('NeedsYou', () => {
     expect(needsYou.done([work.key, 'review:gone'])).toEqual([work.key]);
     expect(needsYou.done([work.key])).toEqual([]);
     expect(keys(needsYou.list().items)).toEqual([ask.key]);
+    expect(keys(needsYou.waiting())).toEqual([ask.key]);
     expect(needsYou.history(undefined, 10).entries).toMatchObject([
       { key: work.key, outcome: 'done', answer: null, kind: 'review' },
     ]);
@@ -356,7 +359,9 @@ describe('NeedsYou', () => {
       items: [{ key: work.key, snoozedUntil: '2026-12-14T08:00:00.000Z' }],
       count: 0,
     });
+    expect(needsYou.waiting()).toEqual([]);
     clock = new Date('2026-12-14T08:00:00.000Z');
+    expect(keys(needsYou.waiting())).toEqual([work.key]);
     expect(needsYou.count()).toBe(1);
   });
 

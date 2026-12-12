@@ -51,6 +51,7 @@ import { usageFeature } from './usage/rpc.ts';
  */
 export function startFeatures(context: HostContext) {
   const runs = runFeature(context);
+  const needsYou = needsYouFeature(context, runs.agentRuns);
   const backups = backupFeature(context);
   const projectFiles = projectFileFeature(context);
   const mail = mailFeature(context);
@@ -89,12 +90,13 @@ export function startFeatures(context: HostContext) {
     scheduleFeature(context, runs.agentRuns),
     promptFeature(context),
     // Before runs, so runs ending at shutdown are left for the next start.
-    needsYouFeature(context, runs.agentRuns),
+    needsYou,
     runs,
     runCommentFeature(context, runs.agentRuns),
     improveFeature(context, runs.agentRuns),
     agentNoteFeature(context, runs.agentRuns),
     conversationFeature(context, {
+      needsYou: needsYou.agentTools.needsYou,
       projectFiles: projectFiles.agentTools.projectFiles,
       mail: mail.agentTools.mail,
       calendars: calendars.agentTools.calendars,

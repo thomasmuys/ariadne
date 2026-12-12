@@ -53,6 +53,10 @@ Or: "Open the Vite docs in Ariadne's browser and summarise the getting started p
 
 Or leave a note for an agent: select text on a page, choose **Comment**, and write your question. Then ask the agent: "Answer my comments in Ariadne." It reads them with `list_comments` and answers in the thread; you resolve the thread when you are happy.
 
+Ask the assistant or an agent “What is waiting on me?” to have it check `needs_you`. It lists permission prompts, work to review and recent failures in the same order as **Needs you**, most urgent first. Each item names its project and run, what needs your attention and since when. Permission prompts name the tool and leave its input in the app; a failed run says only that it failed, leaving its error text in the app. Reading the list leaves items unread. Only you can answer, allow or approve in Ariadne.
+
+Pass `project` as a name, id or full path inside a linked folder to see just that project. Without it, you get the whole workspace, including runs without a project. The tool gives the total and the first 20 items. Set `limit` from 1 to 50 and use the returned `offset` to continue.
+
 ## Tools
 
 | Tool                    | What it does                                                                                                                                                         |
@@ -142,6 +146,7 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `list_working_copies`   | Lists agent runs’ working copies with project, branch, size, creation time and Git state, ten at a time                                                              |
 | `remove_working_copy`   | Removes a finished run’s clean, pushed copy after confirmation. Keeps the branch and refuses unpushed work                                                           |
 | `find_conversations`    | Conversations with the assistant by words in titles, questions and answers, and day                                                                                  |
+| `needs_you`             | What waits on you in Needs you, across all projects or in one project (read-only)                                                                                    |
 | `usage_summary`         | Tokens and cost as the Usage view shows them, by range, tool, project and account                                                                                    |
 | `usage_limits`          | How much of each Claude and Codex plan's usage windows is used, and limits reached                                                                                   |
 

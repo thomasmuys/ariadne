@@ -288,7 +288,7 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   'search.meaning': tools('search_by_meaning'),
 
   // Needs you
-  'needsYou.list': gap('see what waits on the user (#1066)'),
+  'needsYou.list': tools('needs_you'),
   'needsYou.count': SYNC,
   'needsYou.answer': userOnly('only the user answers an agent’s question'),
   'needsYou.markRead': SYNC,
