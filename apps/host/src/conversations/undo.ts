@@ -14,6 +14,12 @@ import {
   type DatabaseUndo,
 } from './database-changes.ts';
 import type { Databases } from '../databases/databases.ts';
+import {
+  isSharedFileUndo,
+  undoSharedFile,
+  type SharedFileUndo,
+  type SharedFileUndoer,
+} from './shared-file-changes.ts';
 
 export interface UndoStores {
   db: WorkspaceDb;
@@ -25,6 +31,8 @@ export interface UndoStores {
   comments: CommentStore;
   /** Mail, for the chat's mail changes; they can't be undone without it. */
   mail?: MailAgent | undefined;
+  /** Projects' shared files, for the chat's changes to them. */
+  sharedFiles?: SharedFileUndoer | undefined;
 }
 
 /** A stored change to take back: the page or task, and what undoes it. */
@@ -72,6 +80,10 @@ export function undoChange(
   try {
     const { undo } = change;
     if (isDatabaseUndo(undo)) return undoDatabase(stores, undo);
+    if (isSharedFileUndo(undo))
+      return undoSharedFile(stores.sharedFiles, change.targetId, undo).catch(
+        couldNot,
+      );
     // Only mail waits, on its server.
     return undoOne(stores, change.targetId, undo)?.catch(couldNot);
   } catch (error) {
@@ -92,7 +104,7 @@ function couldNot(error: unknown): never {
 function undoOne(
   stores: UndoStores,
   id: string,
-  undo: Exclude<Undo, DatabaseUndo>,
+  undo: Exclude<Undo, DatabaseUndo | SharedFileUndo>,
 ): void | Promise<void> {
   if (isMailUndo(undo)) return undoMail(stores.mail, id, undo);
   switch (undo.kind) {

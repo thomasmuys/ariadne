@@ -14,10 +14,15 @@ export type LinkTarget =
   | { kind: 'artifact'; id: string }
   /** A mail conversation by its id in the inbox, or a new mail draft. */
   | { kind: 'mail' | 'mail-draft'; id: string }
+  /** A file in a project's shared folder, by its full path. */
+  | { kind: 'file'; id: string }
   | { kind: 'web'; url: string };
 
-/** What a link opens in the main window; artifacts open in their own viewer. */
-export type ItemTarget = Exclude<LinkTarget, { kind: 'artifact' }>;
+/**
+ * What a link opens in the main window; artifacts open in their own viewer
+ * and shared files in their own app.
+ */
+export type ItemTarget = Exclude<LinkTarget, { kind: 'artifact' | 'file' }>;
 
 export type Inline =
   | { kind: 'text' | 'strong' | 'em' | 'code'; text: string }

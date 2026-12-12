@@ -226,6 +226,8 @@ export const ProjectFileMethods = {
     params: z.object({
       projectId: ProjectId,
       query: z.string().trim().min(1).max(MAX_FILE_QUERY),
+      /** Only the project's shared folder, as `@` in a chat looks. */
+      sharedOnly: z.boolean().optional(),
     }),
     result: z.object({
       files: z.array(FoundFile),

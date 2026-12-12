@@ -11,6 +11,8 @@ import { sentAttachments } from './sent-attachments.ts';
 
 const FILE_ID = '0b9c1f9e-8d7a-4c6b-9a5e-4f3d2c1b0a99';
 const PAGE_ID = '5d1c3a2b-7e6f-4a8b-9c0d-1e2f3a4b5c6d';
+const PROJECT_ID = '2c4e6a8b-1d3f-4a5b-8c7d-9e0f1a2b3c4d';
+const SHARED = '/docs/Ariadne/Game';
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -32,13 +34,39 @@ function fakeHost({ holdUploads = false } = {}) {
           : [];
       if (method === 'tasks.search' || method === 'conversations.search')
         return [];
+      if (method === 'projectFiles.search')
+        return {
+          files: [
+            {
+              name: 'brief.pdf',
+              path: `${SHARED}/designs/brief.pdf`,
+              folder: SHARED,
+              within: 'designs/brief.pdf',
+            },
+            {
+              name: 'tool.bin',
+              path: `${SHARED}/tool.bin`,
+              folder: SHARED,
+              within: 'tool.bin',
+            },
+          ],
+          truncated: false,
+        };
+      if (method === 'sharedFiles.attach') {
+        const { path } = params as { path: string };
+        if (path.endsWith('.bin'))
+          throw new Error(
+            "bad_request: tool.bin can't be read. Attach pictures, PDFs or text files.",
+          );
+        return { id: FILE_ID, name: 'brief.pdf', type: 'pdf', size: 900 };
+      }
       throw new Error(`unexpected ${method}`);
     },
   );
   return { api: { call: call as never }, call, release };
 }
 
-function setUp(host = fakeHost()) {
+function setUp(host = fakeHost(), projectId?: string) {
   const send = vi.fn<
     (
       text: string,
@@ -55,6 +83,8 @@ function setUp(host = fakeHost()) {
     undoing: new Set(),
     label: 'Ask',
     openConnection: () => {},
+    project: () =>
+      projectId === undefined ? undefined : { id: projectId, identityId: null },
   });
   composer.render({ answering: false, connected: true });
   document.body.replaceChildren(composer.element);
@@ -268,6 +298,69 @@ describe('attaching to a question', () => {
     sendButton.click();
     await flush();
     expect(send.mock.calls[0]?.[2]).toEqual([{ kind: 'page', id: PAGE_ID }]);
+  });
+
+  it('attaches a file of the project’s shared folder picked with @', async () => {
+    const { input, press, chips, send, sendButton, host } = setUp(
+      fakeHost(),
+      PROJECT_ID,
+    );
+    input.value = '@bri';
+    input.setSelectionRange(4, 4);
+    input.dispatchEvent(new Event('input'));
+    await flush();
+    await flush();
+    const rows = [
+      ...document.querySelectorAll<HTMLElement>('.chat-mention-menu li'),
+    ].map((row) => row.textContent);
+    expect(rows).toEqual(['Filedesigns/brief.pdf', 'Filetool.bin']);
+    press('Enter');
+    await flush();
+    await flush();
+    expect(host.call).toHaveBeenCalledWith('projectFiles.search', {
+      projectId: PROJECT_ID,
+      query: 'bri',
+      sharedOnly: true,
+    });
+    expect(host.call).toHaveBeenCalledWith('sharedFiles.attach', {
+      projectId: PROJECT_ID,
+      path: `${SHARED}/designs/brief.pdf`,
+    });
+    expect(chips()).toEqual(['PDFbrief.pdf']);
+    input.value = 'Summarise this';
+    sendButton.click();
+    await flush();
+    expect(send.mock.calls[0]?.[2]).toEqual([
+      { kind: 'file', id: FILE_ID, name: 'brief.pdf' },
+    ]);
+  });
+
+  it('says on its chip why a shared file can’t go along', async () => {
+    const { input, press, chips } = setUp(fakeHost(), PROJECT_ID);
+    input.value = '@too';
+    input.setSelectionRange(4, 4);
+    input.dispatchEvent(new Event('input'));
+    await flush();
+    press('ArrowDown');
+    press('Enter');
+    await flush();
+    await flush();
+    expect(chips()).toEqual([
+      "Filetool.bintool.bin can't be read. Attach pictures, PDFs or text files.",
+    ]);
+  });
+
+  it('offers no shared files in a chat outside a project', async () => {
+    const { input, host } = setUp();
+    input.value = '@bri';
+    input.setSelectionRange(4, 4);
+    input.dispatchEvent(new Event('input'));
+    await flush();
+    await flush();
+    expect(host.call).not.toHaveBeenCalledWith(
+      'projectFiles.search',
+      expect.anything(),
+    );
   });
 
   it('sends prose after an @ as typed when nothing matches it', async () => {

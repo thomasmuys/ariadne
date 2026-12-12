@@ -19,7 +19,7 @@ export function itemLink(
     href:
       target.kind === 'web'
         ? target.url
-        : `ariadne:${target.kind}/${target.id}`,
+        : `ariadne:${target.kind}/${target.kind === 'file' ? encodeURIComponent(target.id) : target.id}`,
   });
   link.addEventListener('click', (event) => {
     event.preventDefault();

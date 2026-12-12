@@ -42,13 +42,16 @@ export interface Attached {
   content?: string | undefined;
 }
 
-/** How a file a question carries is read, from the type its bytes have. */
-function fileTypeOf(
-  sources: AttachmentSources,
+/**
+ * How a file a question carries is read, from the type its bytes have;
+ * refused in words for the user when it is too large or can't be read.
+ */
+export function attachedFileTypeOf(
+  files: AttachmentSources['files'],
   id: string,
   name: string,
 ): { type: AttachedFileType; size: number } {
-  const info = sources.files?.info(id);
+  const info = files?.info(id);
   if (!info)
     throw new RpcError(
       'bad_request',
@@ -71,7 +74,7 @@ function fileTypeOf(
   if (info.type === 'application/octet-stream') {
     if (info.size > MAX_TEXT_FILE_BYTES)
       throw tooLarge(MAX_TEXT_FILE_BYTES, 'text files');
-    if (textOf(sources.files?.read(id, 0, info.size).data) !== undefined)
+    if (textOf(files?.read(id, 0, info.size).data) !== undefined)
       return { type: 'text', size: info.size };
   }
   throw new RpcError(
@@ -141,7 +144,11 @@ function attachOne(
     );
   switch (input.kind) {
     case 'file': {
-      const { type, size } = fileTypeOf(sources, input.id, input.name);
+      const { type, size } = attachedFileTypeOf(
+        sources.files,
+        input.id,
+        input.name,
+      );
       const leftOut = type === 'picture' && !seesPictures(ai);
       return {
         attachment: {
@@ -200,7 +207,28 @@ export async function fileText(
   const info = files?.info(id);
   if (!files || !info) return { problem: 'It is no longer stored.' };
   const bytes = files.read(id, 0, info.size).data;
-  if (type === 'pdf') {
+  return readText(bytes, type === 'pdf', signal);
+}
+
+/** Bytes that start like a PDF. */
+const isPdf = (bytes: Uint8Array): boolean =>
+  Buffer.from(bytes.subarray(0, 5)).toString('latin1') === '%PDF-';
+
+/**
+ * The text of a file's bytes, a PDF's (told by its first bytes) read in a
+ * thread of its own, cut to what a model is sent of one file.
+ */
+export const bytesText = (
+  bytes: Uint8Array,
+  signal?: AbortSignal,
+): Promise<FileText> => readText(bytes, isPdf(bytes), signal);
+
+async function readText(
+  bytes: Uint8Array,
+  pdf: boolean,
+  signal: AbortSignal | undefined,
+): Promise<FileText> {
+  if (pdf) {
     const read = await pdfText(bytes, {
       maxChars: MAX_ATTACHMENT_TEXT_CHARS,
       signal,

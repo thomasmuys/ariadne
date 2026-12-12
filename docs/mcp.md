@@ -102,6 +102,11 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `archive_project`       | A finished project archived, or an archived one restored                                                                                                |
 | `read_project_activity` | What happened in a project lately: pages changed, tasks finished, runs ended, by whom                                                                   |
 | `search_project_files`  | Lines inside the files of one project's linked folders, as `path:line: text`                                                                            |
+| `list_shared_files`     | A folder of a project's shared folder: folders, then files with size, date and whether they are new                                                     |
+| `read_shared_file`      | A shared file's text, PDFs too, cut when long                                                                                                           |
+| `add_shared_file`       | A new text file in a project's shared folder, under a free name: never over a file                                                                      |
+| `new_shared_folder`     | A folder made in a project's shared folder                                                                                                              |
+| `rename_shared_file`    | A shared file or folder renamed in its folder                                                                                                           |
 | `list_tabs`             | The web tabs open in Ariadne's browser, with ids and addresses                                                                                          |
 | `open_tab`              | A web page opened in a new browser tab, once it has loaded                                                                                              |
 | `read_tab`              | A tab's main text, or the text selected in it, as Markdown                                                                                              |
@@ -139,6 +144,8 @@ The browser tools need the desktop app open. A tab an agent opens goes behind th
 `list_pages`, `search_pages`, `search_by_meaning`, `create_page`, `list_tasks`, `search_tasks` and `create_task` take an optional `project`: its name, its id, or a full path inside one of its linked folders, such as the agent's working folder. With it, an agent sees and creates only that project's pages and tasks. Without it, they work on the whole workspace.
 
 `search_project_files` takes a `project` (the same three ways) and at least three letters, and searches inside its linked folders through the same index as **Find a file or words in files** on the project home, so it gives the same lines. The assistant gets it too, so it can quote a project's code even though it has no folder of its own.
+
+The shared file tools take a `project` the same three ways, and paths inside its shared folder written with `/` (such as `reports/summary.md`) or as full paths; nothing outside the shared folder is reached. They never overwrite or delete a file. The assistant gets them too, and the changes it makes with them show under its reply with **Undo**.
 
 Pages read and write GitHub-flavoured Markdown. Besides headings, lists, to-dos, quotes, code blocks and links:
 

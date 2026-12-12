@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { MAX_FILE_BYTES } from './files.ts';
+import { AttachedFileType } from './conversation-attachments.ts';
+import { FileId, MAX_FILE_BYTES } from './files.ts';
 import { FolderEntry } from './project-files.ts';
 import { SharedFolderState } from './project-shared-folder.ts';
 import { FolderPath, ProjectId } from './projects.ts';
@@ -15,6 +16,8 @@ import { FolderPath, ProjectId } from './projects.ts';
 export const MAX_ADDED_FILES = 100;
 /** Most files and folders one Delete takes. */
 export const MAX_DELETED_FILES = 500;
+/** Most text an agent or the chat writes into one new shared file. */
+export const MAX_SHARED_TEXT_CHARS = 200_000;
 /** Longest name a file or folder can be given. */
 export const MAX_SHARED_NAME = 255;
 const MAX_PICTURE_BASE64 = Math.ceil(MAX_FILE_BYTES / 3) * 4;
@@ -174,6 +177,21 @@ export const SharedFileMethods = {
   'sharedFiles.trashFailed': {
     params: z.object({ paths: z.array(FolderPath).max(MAX_DELETED_FILES) }),
     result: z.object({}),
+  },
+  /**
+   * Stores a shared file to go with a question, as an attached file is
+   * (`@` in a chat): a picture, a PDF or a text file, refused in words for
+   * the user when it is too large or can't be read. The question keeps the
+   * file as it was then.
+   */
+  'sharedFiles.attach': {
+    params: InShared,
+    result: z.object({
+      id: FileId,
+      name: z.string(),
+      type: AttachedFileType,
+      size: z.number().int().nonnegative(),
+    }),
   },
   /** **Search inside shared files**, on by default. */
   'sharedFiles.setSearch': {

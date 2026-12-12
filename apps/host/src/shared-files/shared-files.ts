@@ -1,18 +1,24 @@
 import {
   MAX_FOLDER_ENTRIES,
+  MAX_SHARED_TEXT_CHARS,
+  sizeLabel,
   sniffImageType,
   type SharedEntry,
   type SharedListing,
 } from '@ariadne/contracts';
+import { createHash } from 'node:crypto';
 import type { Dirent, Stats } from 'node:fs';
 import {
   cp,
   lstat,
   mkdir,
   readdir,
+  readFile,
   realpath,
   rename,
+  rmdir,
   stat,
+  unlink,
   writeFile,
 } from 'node:fs/promises';
 import {
@@ -68,6 +74,14 @@ function hidden(dirent: Dirent): boolean {
 
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
+
+/** A short hash of a file's bytes, to tell whether it changed since. */
+const bytesHash = (bytes: Uint8Array): string =>
+  createHash('sha256').update(bytes).digest('base64url');
+
+/** The error's code, such as `ENOENT`, when it has one. */
+const codeOf = (error: unknown): unknown =>
+  error instanceof Error && 'code' in error ? error.code : undefined;
 
 /** What a project's shared files feature needs to tell the windows. */
 export interface SharedFilesOptions {
@@ -325,6 +339,104 @@ export class SharedFiles {
     );
     this.#changed(projectId);
     return join(at.path, name);
+  }
+
+  /**
+   * A file's bytes, refused when it is a folder or larger than `most`
+   * bytes (`what` names the kind, such as `files`, in the refusal).
+   */
+  async read(
+    projectId: string,
+    path: string,
+    { most, what }: { most: number; what: string },
+  ): Promise<{ path: string; name: string; bytes: Uint8Array }> {
+    const at = await this.#item(projectId, path);
+    const info = await timed(stat(at.real), at.path);
+    if (!info.isFile()) throw new FolderError(`${at.path} is not a file.`);
+    if (info.size > most)
+      throw new FolderError(
+        `${basename(at.path)} is too large: ${what} up to ${sizeLabel(most)} can be read.`,
+      );
+    const bytes = await timed(readFile(at.real), at.path);
+    return { path: at.path, name: basename(at.path), bytes };
+  }
+
+  /**
+   * Writes a new text file `name` (or `name 2`…) in `folder`; never over a
+   * file that is there. Answers with where it went and its bytes' hash.
+   */
+  async addText(options: {
+    projectId: string;
+    folder: string;
+    name: string;
+    text: string;
+  }): Promise<{ path: string; hash: string }> {
+    const { projectId, text } = options;
+    const at = await this.#folder(projectId, options.folder);
+    const name = await freeName({
+      folder: at.real,
+      name: options.name,
+      isFolder: false,
+    });
+    const bytes = Buffer.from(text, 'utf8');
+    await writeFile(join(at.real, name), bytes, { flag: 'wx' }).catch(
+      (error: unknown) => {
+        throw new FolderError(`Could not write the file: ${message(error)}`);
+      },
+    );
+    this.#changed(projectId);
+    return { path: join(at.path, name), hash: bytesHash(bytes) };
+  }
+
+  /**
+   * Takes back a file `addText` wrote: deletes it while it still holds what
+   * was written. Already gone is as good as taken back.
+   */
+  async removeAdded(
+    projectId: string,
+    path: string,
+    hash: string,
+  ): Promise<void> {
+    let at: Located;
+    try {
+      at = await this.#item(projectId, path);
+    } catch {
+      return; // Gone, or no longer in the shared folder: nothing to take back.
+    }
+    const info = await stat(at.real).catch(() => undefined);
+    if (!info) return;
+    // Larger than anything written: changed, without reading it all.
+    const written =
+      info.isFile() && info.size <= MAX_SHARED_TEXT_CHARS * 4
+        ? await readFile(at.real)
+        : undefined;
+    if (!written || bytesHash(written) !== hash)
+      throw new FolderError(
+        `${basename(at.path)} was changed since. Delete it in Shared files instead`,
+      );
+    await unlink(at.real);
+    this.#changed(projectId);
+  }
+
+  /** Takes back a folder `newFolder` made, while nothing was put in it. */
+  async removeEmptyFolder(projectId: string, path: string): Promise<void> {
+    let at: Located;
+    try {
+      at = await this.#item(projectId, path);
+    } catch {
+      return; // Gone already.
+    }
+    try {
+      await rmdir(at.real);
+    } catch (error) {
+      if (codeOf(error) === 'ENOENT') return;
+      if (codeOf(error) === 'ENOTEMPTY' || codeOf(error) === 'EEXIST')
+        throw new FolderError(
+          `something was put in ${basename(at.path)} since. Delete it in Shared files instead`,
+        );
+      throw new FolderError(`Could not remove the folder: ${message(error)}`);
+    }
+    this.#changed(projectId);
   }
 
   /** Hides `paths` until main moves them to the trash; the token undoes it. */

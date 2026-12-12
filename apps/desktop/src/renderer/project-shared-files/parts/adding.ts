@@ -42,7 +42,7 @@ const carriesFiles = (event: DragEvent): boolean =>
  * on the list or pasted into it are copied in, and a pasted screenshot is
  * saved as a picture. Names already taken get ` 2`, ` 3`…
  */
-export function createAdding({ api, target, done, onError }: AddingOptions): {
+function createAdding({ api, target, done, onError }: AddingOptions): {
   /** Adds what a drop or paste brought; false when it brought no files. */
   add(files: readonly File[]): boolean;
 } {
@@ -100,14 +100,15 @@ export function createAdding({ api, target, done, onError }: AddingOptions): {
 }
 
 /**
- * Drops and pastes of files on `body` go to `adding`, while `ready` (a
- * folder is listed); `dropping` marks the body while files hover over it.
+ * Drops and pastes of files on `body` are added, while a folder is listed
+ * to add them to; `dropping` marks the body while files hover over it.
  */
 export function listenForFiles(
   body: HTMLElement,
-  adding: ReturnType<typeof createAdding>,
-  ready: () => boolean,
+  options: AddingOptions,
 ): void {
+  const adding = createAdding(options);
+  const ready = () => options.target() !== undefined;
   body.addEventListener('dragover', (event) => {
     if (!carriesFiles(event) || !ready()) return;
     event.preventDefault();

@@ -142,14 +142,21 @@ export class ProjectFiles {
     }
   }
 
+  /**
+   * Files of the project's linked and shared folders whose names match
+   * `query`; with `sharedOnly`, of its shared folder alone.
+   */
   async search(
     projectId: string,
     query: string,
+    sharedOnly = false,
   ): Promise<{ files: FoundFile[]; truncated: boolean }> {
     const project = this.#projects.get(projectId);
     const shared = this.#shared?.pathOf(projectId) ?? null;
     const folders = [
-      ...project.folders.filter((folder) => !folder.missing),
+      ...(sharedOnly
+        ? []
+        : project.folders.filter((folder) => !folder.missing)),
       ...(shared === null ? [] : [{ path: shared }]),
     ];
     const listed = await Promise.all(

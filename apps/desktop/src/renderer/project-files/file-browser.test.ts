@@ -6,7 +6,7 @@ import {
   linePrompt,
   type FileBrowserOptions,
 } from './file-browser.ts';
-import { pageChoices } from './parts/link-panel.ts';
+import { pageChoices } from './link-panel.ts';
 import { SEARCH_PAUSE_MS } from './parts/search.ts';
 
 const P1 = '00000000-0000-4000-a000-000000000001';

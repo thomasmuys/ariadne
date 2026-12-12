@@ -8,7 +8,8 @@ export interface ToolCall {
 }
 
 /** What a write tool changes, which caps how many one reply may make. */
-export type WriteKind = 'page' | 'task' | 'artifact' | 'comment' | 'mail';
+export type WriteKind =
+  'page' | 'task' | 'artifact' | 'comment' | 'mail' | 'file';
 
 /**
  * Which of the agents' MCP tools the chat gets. It reads freely, and creates
@@ -32,6 +33,8 @@ export const TOOLS = {
     'list_projects',
     'find_project',
     'search_project_files',
+    'list_shared_files',
+    'read_shared_file',
     'list_artifacts',
     'read_artifact',
     'list_mail',
@@ -81,6 +84,9 @@ export const TOOLS = {
     snooze_mail: 'mail',
     draft_mail_reply: 'mail',
     draft_new_mail: 'mail',
+    add_shared_file: 'file',
+    new_shared_folder: 'file',
+    rename_shared_file: 'file',
   } as Record<string, WriteKind | undefined>,
   /**
    * Most writes per reply. Page edits also go through the open editor's
@@ -92,6 +98,7 @@ export const TOOLS = {
     artifact: 3,
     comment: 5,
     mail: 5,
+    file: 5,
   } satisfies Record<WriteKind, number>,
   /** Most model turns in one reply, counting each round of tool use. */
   maxTurns: 16,
@@ -111,7 +118,7 @@ export const TOOLS = {
 
 /** Said to the model for any tool outside the assistant's own. */
 export const NOT_ALLOWED =
-  'The chat may only read the workspace and mail, create and change pages, tasks and artifacts, comment on pages and tasks, and archive, delete, mark unread, snooze and draft mail.';
+  'The chat may only read the workspace and mail, create and change pages, tasks and artifacts, comment on pages and tasks, add, rename and make folders in shared files, and archive, delete, mark unread, snooze and draft mail.';
 
 /**
  * What one reply may still do: read freely, suggest facts, and change
@@ -120,7 +127,14 @@ export const NOT_ALLOWED =
  */
 export class ToolGate {
   readonly #memoryPageIds: readonly string[];
-  readonly #writes = { page: 0, task: 0, artifact: 0, comment: 0, mail: 0 };
+  readonly #writes = {
+    page: 0,
+    task: 0,
+    artifact: 0,
+    comment: 0,
+    mail: 0,
+    file: 0,
+  };
 
   constructor(memoryPageIds: readonly string[] = []) {
     this.#memoryPageIds = memoryPageIds;
@@ -208,6 +222,10 @@ const STEPS: Record<string, string | undefined> = {
   list_mail_unsubscribe: 'Looking at how to unsubscribe',
   draft_mail_reply: 'Writing a reply draft',
   draft_new_mail: 'Writing a new mail draft',
+  list_shared_files: 'Looking at shared files',
+  read_shared_file: 'Reading a shared file',
+  new_shared_folder: 'Making a folder in shared files',
+  rename_shared_file: 'Renaming a shared file',
   list_databases: 'Listing databases',
   get_database: 'Reading a database',
   query_database: 'Reading a database',
@@ -236,6 +254,7 @@ const QUOTED_STEPS: Record<string, [string, string] | undefined> = {
   add_property: ['Adding property', 'name'],
   create_template: ['Adding template', 'title'],
   import_csv: ['Importing a CSV as', 'title'],
+  add_shared_file: ['Adding to shared files', 'name'],
 };
 
 /** What a tool call is doing, in words for the user while it works. */

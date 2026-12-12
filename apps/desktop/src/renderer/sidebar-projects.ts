@@ -141,6 +141,8 @@ export function createSidebarProjects(
     showNotice: shell.showNotice,
     make: (id) => run(shared.make(id)),
     choose: (id) => run(shared.choose(id)),
+    pages: (id) => shell.pages.filter((page) => page.projectId === id),
+    openPage: (id) => openFromHome(id),
     onError: shell.showError,
   });
   // Ctrl+K's Open shared files lists them on the project's home.

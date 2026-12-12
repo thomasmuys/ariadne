@@ -27,7 +27,8 @@ const carriesFiles = (event: DragEvent) =>
 /**
  * Attaching to a question: Attach (Ctrl+U) picks files, files and pictures
  * dropped on the question box or pasted into it are attached, `@`
- * picks a page, task or conversation, and Backspace in an empty box removes
+ * picks a page, task, conversation or file of the project's shared folder,
+ * and Backspace in an empty box removes
  * the last one. A paste that carries text pastes the
  * text: office apps put a picture of it beside the words.
  */
@@ -36,12 +37,15 @@ export function createComposerAttach({
   input,
   area,
   onChange,
+  projectId = () => undefined,
 }: {
   api: Pick<AriadneBridge, 'call'>;
   input: HTMLTextAreaElement;
   /** Where files can be dropped. */
   area: HTMLElement;
   onChange(): void;
+  /** The chat's project, whose shared files `@` attaches too. */
+  projectId?: () => string | undefined;
 }): ComposerAttach {
   const attachments = createDraftAttachments({
     api,
@@ -51,7 +55,15 @@ export function createComposerAttach({
   const mention = createMentionMenu({
     api,
     input,
-    pick: (hit) => attachments.addItem(hit),
+    projectId,
+    pick: (hit) => {
+      const project = projectId();
+      if (hit.kind !== 'shared') attachments.addItem(hit);
+      else if (project !== undefined)
+        attachments.addFiles([
+          { projectId: project, path: hit.id, name: hit.name },
+        ]);
+    },
   });
   const picker = el('input', { type: 'file', multiple: true, accept: ACCEPT });
   picker.hidden = true;
@@ -64,7 +76,7 @@ export function createComposerAttach({
   const keys = isMac() ? '⌘U' : 'Ctrl+U';
   const attach = button('Attach', () => picker.click(), {
     className: 'quiet small chat-attach',
-    title: `Attach files or pictures (${keys}); type @ to attach a page, task or conversation`,
+    title: `Attach files or pictures (${keys}); type @ to attach a page, task, conversation or shared file`,
   });
   attach.setAttribute('aria-keyshortcuts', isMac() ? 'Meta+U' : 'Control+U');
 

@@ -11,7 +11,7 @@ import { MemorySuggestion } from './memory.ts';
 import { MemoryScope } from './project-memory.ts';
 import { PageId, YjsUpdate } from './pages.ts';
 import { AiChoice, ModelId } from './models.ts';
-import { ProjectId } from './projects.ts';
+import { FolderPath, ProjectId } from './projects.ts';
 import { MAX_NARROWED_HITS, SearchSpan } from './search-scope.ts';
 
 /**
@@ -116,16 +116,24 @@ export const ConversationTitle = z
   .pipe(z.string().min(1));
 
 /**
- * A page, task, artifact or mail a reply read or changed, as it was titled
- * then. A mail conversation goes by its id in the inbox list, a new mail
- * draft by its uuid.
+ * A page, task, artifact, mail or shared file a reply read or changed, as
+ * it was titled then. A mail conversation goes by its id in the inbox list,
+ * a new mail draft by its uuid, a file in a project's shared folder by its
+ * full path.
  */
-export const ConversationRef = z.object({
-  kind: z.enum(['page', 'task', 'artifact', 'mail', 'mail-draft']),
-  id: z.union([z.uuid(), z.string().regex(/^[1-9]\d{0,15}$/)]),
-  /** A task's title starts with its key, such as `T-12`. */
-  title: z.string().max(600),
-});
+export const ConversationRef = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.enum(['page', 'task', 'artifact', 'mail', 'mail-draft']),
+    id: z.union([z.uuid(), z.string().regex(/^[1-9]\d{0,15}$/)]),
+    /** A task's title starts with its key, such as `T-12`. */
+    title: z.string().max(600),
+  }),
+  z.object({
+    kind: z.literal('file'),
+    id: FolderPath,
+    title: z.string().max(600),
+  }),
+]);
 export type ConversationRef = z.infer<typeof ConversationRef>;
 
 /** What kind of change a reply made, which says how undo takes it back. */
@@ -172,6 +180,12 @@ export const ReplyChangeKind = z.enum([
   'property-changed',
   /** Undo puts the property back with its values. */
   'property-deleted',
+  /** Undo deletes the file the reply wrote, unless it changed since. */
+  'shared-file-added',
+  /** Undo deletes the folder the reply made, while it is empty. */
+  'shared-folder-made',
+  /** Undo gives the file or folder its old name back. */
+  'shared-file-renamed',
 ]);
 export type ReplyChangeKind = z.infer<typeof ReplyChangeKind>;
 
