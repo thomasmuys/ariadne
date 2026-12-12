@@ -6,7 +6,8 @@
  *
  * - `tools(...)`: the MCP tools that do it (`workspaceServer`, `mcp.ts`).
  * - `gap(why)`: a user action AI can't do yet. Add a tool, or keep the gap
- *   with the issue that will close it.
+ *   and list it in the area's depth epic. A tool for one item covers the
+ *   action for many (bulk speed is tracked in issues, not here).
  * - `userOnly(why)`: kept from AI on purpose: credentials, sending mail,
  *   approving an agent's own work, steps that can't be undone, settings.
  * - `plumbing(why)`: not an action of its own (sync, events, uploads in
@@ -16,6 +17,8 @@
  * does not exist, so a new feature says from its first pull request
  * whether AI can use it.
  */
+
+import type { RpcMethods } from '@ariadne/contracts';
 
 export type Reach =
   | { kind: 'tools'; tools: readonly string[] }
@@ -36,7 +39,7 @@ const SIGN_IN = userOnly('credentials and sign-in');
 const FOR_GOOD = userOnly('deletes for good: cannot be undone');
 const SENDS = userOnly('sends mail: the user sends what AI drafts');
 
-export const AI_COVERAGE: Record<string, Reach> = {
+export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   health: plumbing('host status'),
 
   // Pages
@@ -75,8 +78,8 @@ export const AI_COVERAGE: Record<string, Reach> = {
   'shortcuts.star': gap('star a page'),
   'shortcuts.opened': SYNC,
   'sample.get': plumbing('the sample workspace'),
-  'sample.add': plumbing('the sample workspace'),
-  'sample.remove': plumbing('the sample workspace'),
+  'sample.add': SETTING,
+  'sample.remove': SETTING,
   'comments.list': tools('list_comments'),
   'comments.create': tools('add_comment'),
   'comments.reply': tools('reply_to_comment'),
@@ -91,7 +94,7 @@ export const AI_COVERAGE: Record<string, Reach> = {
   'files.cancel': plumbing('an upload in parts'),
   'files.info': SYNC,
   'files.read': gap('read a stored file’s text (a PDF in a page)'),
-  'files.archive': SYNC,
+  'files.archive': gap('browse the file archive'),
   'files.deleteForever': FOR_GOOD,
 
   // Tasks
@@ -107,9 +110,9 @@ export const AI_COVERAGE: Record<string, Reach> = {
   'tasks.load': tools('read_task'),
   'tasks.update': gap('edit a task’s description'),
   'tasks.markdown': tools('read_task'),
-  'tasks.mentions': gap('list the pages that mention a task'),
+  'tasks.mentions': tools('read_task'),
   'tasks.codeLinks': gap('list a task’s linked branches and pull requests'),
-  'tasks.changeMany': gap('change many tasks in one call'),
+  'tasks.changeMany': tools('update_task'),
   'tasks.undoMany': UNDO,
   'tasks.deleteMany': tools('delete_task'),
   'tasks.planToday': tools('plan_today', 'remove_from_today'),
@@ -152,15 +155,15 @@ export const AI_COVERAGE: Record<string, Reach> = {
   'databases.rowVersion': SYNC,
   'databases.setValue': tools('update_rows'),
   'databases.addProperty': tools('add_property'),
-  'databases.addChoice': tools('change_property'),
+  'databases.addChoice': tools('update_rows', 'add_property'),
   'databases.changeProperty': tools('change_property'),
   'databases.previewRetype': SYNC,
   'databases.duplicateProperty': gap('duplicate a property'),
   'databases.moveProperty': gap('reorder properties'),
   'databases.deleteProperty': tools('delete_property'),
   'databases.restoreProperty': UNDO,
-  'databases.table': tools('get_database'),
-  'databases.rows': tools('query_database'),
+  'databases.table': tools('get_database', 'query_database'),
+  'databases.rows': SYNC,
   'databases.setMany': tools('update_rows'),
   'databases.undoSetMany': UNDO,
   'databases.duplicateRows': gap('duplicate rows'),
@@ -177,11 +180,13 @@ export const AI_COVERAGE: Record<string, Reach> = {
   // Projects
   'projects.list': tools('list_projects', 'find_project'),
   'projects.create': gap('create a project'),
-  'projects.update': gap('rename a project or change its settings'),
+  'projects.update': gap(
+    'rename a project or change its settings; archive_project only archives',
+  ),
   'projects.move': gap('reorder projects'),
   'projects.addFolder': userOnly('grants access to a folder on disk'),
   'projects.removeFolder': SETTING,
-  'projects.delete': tools('archive_project'),
+  'projects.delete': gap('delete a project'),
   'projects.activity': tools('read_project_activity'),
   'projectFiles.list': gap('list the files in a linked folder'),
   'projectFiles.search': tools('search_project_files'),
@@ -250,7 +255,7 @@ export const AI_COVERAGE: Record<string, Reach> = {
   'conversations.saveToPage': tools('create_page'),
   'rewrite.start': AI,
   'rewrite.stop': AI,
-  'memory.open': tools('suggest_memory'),
+  'memory.open': SYNC,
   'artifacts.list': tools('list_artifacts'),
   'artifacts.get': tools('read_artifact'),
   'artifacts.setNetwork': userOnly('lets an artifact reach the network'),
@@ -265,7 +270,7 @@ export const AI_COVERAGE: Record<string, Reach> = {
   'mail.get': tools('read_mail'),
   'mail.sync': SYNC,
   'mail.triage': AI,
-  'mail.writeDraft': tools('draft_mail_reply'),
+  'mail.writeDraft': AI,
   'mail.reply': SENDS,
   'mail.saveDraft': tools('draft_mail_reply'),
   'mail.send': SENDS,
@@ -300,7 +305,7 @@ export const AI_COVERAGE: Record<string, Reach> = {
   'calendars.remove': SETTING,
   'calendars.refresh': SYNC,
   'calendars.events': tools('list_upcoming'),
-  'calendars.event': tools('list_upcoming'),
+  'calendars.event': gap('read an event’s description and organiser'),
   'calendars.meetingNote': gap('open or create an event’s meeting note'),
   'calendars.alertSetting': SETTING,
   'calendars.setAlertSetting': SETTING,
@@ -313,7 +318,7 @@ export const AI_COVERAGE: Record<string, Reach> = {
   'browserHistory.list': gap('search browsing history'),
   'browserHistory.clear': FOR_GOOD,
   'browserHistory.suggest': SYNC,
-  'browserHistory.newTab': tools('open_tab'),
+  'browserHistory.newTab': SYNC,
   'browserHistory.removeTopSite': gap('remove a top site'),
   'browserHistory.restoreTopSites': gap('restore top sites'),
   'browserHistory.recordIcon': SYNC,
@@ -349,7 +354,7 @@ export const AI_COVERAGE: Record<string, Reach> = {
   'identities.gitHubSignOut': SIGN_IN,
   'backups.status': SETTING,
   'backups.setFolder': SETTING,
-  'backups.run': SETTING,
+  'backups.run': userOnly('backs up the workspace to the user’s folder'),
   'backups.setPassphrase': SIGN_IN,
   'backups.restore': userOnly('replaces the whole workspace'),
   'diagnostics.list': tools('recent_diagnostics'),

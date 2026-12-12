@@ -60,7 +60,7 @@ Depth before breadth (Thomas, 2026-12-11): a feature is done when it is finished
 - **Safe.** Anything destructive has undo, or a confirm where undo can't work. Several items at once can be changed where people handle many.
 - **Live.** Changes show at once in other views and windows, and nothing redraws under the user.
 - **At scale.** It stays within the speed budgets with thousands of items (docs/engineering.md, Speed).
-- **AI and agents.** The assistant and agents can read and do it through the same store and MCP tools, with the same confirms. Every host method is listed in `apps/host/src/ai-coverage/coverage.ts` with the tools that do it, as a gap (filed in the area's depth epic) or as kept from AI on purpose; its test fails on a method that isn't listed, and the count of covered actions may only go up.
+- **AI and agents.** The assistant and agents can read and do it through the same store and MCP tools, with the same confirms. Every host method is listed in `apps/host/src/ai-coverage/coverage.ts` with the MCP tools that do it, or as a gap (also listed in the area's depth epic), kept from AI on purpose, or plumbing. Its test fails on a method that isn't listed or a tool that doesn't exist; covered actions only go up and gaps only down, so a pull request that adds a gap raises the limit and says why.
 - **Findable.** Its content shows in search, and its settings live in Settings.
 - **Polished.** It looks and works like Linear, the reference for look and interaction in every area: it follows docs/design.md in both themes and at 760 px, with no raw system controls, and its guide page is current.
 

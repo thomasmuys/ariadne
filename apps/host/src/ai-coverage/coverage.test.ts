@@ -2,22 +2,29 @@ import { RpcMethods } from '@ariadne/contracts';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { SUGGEST_MEMORY } from '../conversations/memory-tool.ts';
 import { AI_COVERAGE, coverage } from './coverage.ts';
 
-/** User actions AI can do today, and those it can't yet: a floor and a ceiling. */
-const COVERED = 82;
-const GAPS = 97;
+/**
+ * User actions AI can do today, and those it can't yet. Both must match:
+ * closing a gap raises COVERED and lowers GAPS here; a new gap raises GAPS
+ * in the same pull request, which says why and lists it in the depth epic.
+ */
+const COVERED = 78;
+const GAPS = 98;
 
-/** Every MCP tool the host registers, read from its sources. */
+/**
+ * Every MCP tool the host registers, read from its sources: the servers
+ * register tools only when their stores are given, so a live list would
+ * need every store.
+ */
 function registeredTools(): Set<string> {
   const root = join(import.meta.dirname, '..');
-  const names = new Set<string>([SUGGEST_MEMORY]);
+  const names = new Set<string>();
   const files = readdirSync(root, { recursive: true, encoding: 'utf8' });
   for (const file of files) {
     if (!file.endsWith('.ts') || file.endsWith('.test.ts')) continue;
     const source = readFileSync(join(root, file), 'utf8');
-    for (const match of source.matchAll(/registerTool\(\s*'([a-z_]+)'/g))
+    for (const match of source.matchAll(/registerTool\(\s*'([a-z0-9_]+)'/g))
       names.add(match[1]!);
   }
   return names;
@@ -25,13 +32,13 @@ function registeredTools(): Set<string> {
 
 describe('what AI can do of what the app can do', () => {
   it('says for every host method whether AI can use it', () => {
+    // Typecheck catches this too; the test names the methods.
+    const listed: Record<string, unknown> = AI_COVERAGE;
     const missing = Object.keys(RpcMethods).filter(
-      (method) => !(method in AI_COVERAGE),
+      (method) => !(method in listed),
     );
-    // A new method: add it to AI_COVERAGE with the tools that do it, or
-    // as a gap, userOnly or plumbing (see coverage.ts).
     expect(missing).toEqual([]);
-    const gone = Object.keys(AI_COVERAGE).filter(
+    const gone = Object.keys(listed).filter(
       (method) => !(method in RpcMethods),
     );
     expect(gone).toEqual([]);
@@ -46,10 +53,15 @@ describe('what AI can do of what the app can do', () => {
     expect(unknown).toEqual([]);
   });
 
-  it('never covers less than it did', () => {
+  it('keeps its counts current', () => {
     const { covered, gaps } = coverage();
-    // Raise these as gaps close; a pull request may never lower them.
-    expect(covered).toBeGreaterThanOrEqual(COVERED);
-    expect(gaps).toBeLessThanOrEqual(GAPS);
+    expect(
+      covered,
+      `Covered actions are now ${covered}: set COVERED to it (it may only go up).`,
+    ).toBe(COVERED);
+    expect(
+      gaps,
+      `Gaps are now ${gaps}: set GAPS to it, and list a new gap in its depth epic.`,
+    ).toBe(GAPS);
   });
 });
