@@ -34,6 +34,7 @@ import { appBlockActions, slashActions } from './slash-actions.ts';
 import { PageTable, TableTools } from './table.ts';
 import { Toggle } from './toggle.ts';
 import { FileBlock } from './file-block.ts';
+import { officeHtml, pasteOfficeText } from './office-paste.ts';
 import { linkOnlyPaste, pastedFiles, videoOnlyPaste } from './paste.ts';
 import { createPlacer } from './placing.ts';
 import { parseVideoUrl, VideoEmbed } from './video.ts';
@@ -281,7 +282,10 @@ export function createPageEditor({
           ...(name ? { 'aria-label': name } : {}),
         };
       },
-      handlePaste: (view, event) => {
+      transformPastedHTML: officeHtml,
+      handlePaste: (view, event, slice) => {
+        if (!slice.content.size && pasteOfficeText(view, event.clipboardData))
+          return true;
         const inCode = view.state.selection.$from.parent.type.spec.code;
         if (
           !inCode &&
