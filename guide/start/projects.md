@@ -30,6 +30,8 @@ To get a repository that isn't on your computer yet, choose **Add repository…*
 2. Ariadne suggests a new folder, `Code/<name>` in your home folder (`game-2` when that one already holds files). **Change…** picks another place for it. The dialog says who it clones as: the project's [identity](#choose-who-a-project-works-as) and its GitHub account, so a private repository of your work account comes down as that account.
 3. Choose **Clone** (or press Enter). The dialog shows each step with how far it is and how fast: Connecting, Preparing, Downloading, Writing files, and **Downloading large files** for a repository that keeps them in Git LFS. **Cancel clone** stops it and removes what it wrote; a folder that was there before stays, empty. You can **Close** the dialog: the clone goes on, and its progress shows under **Folders** in every window, with **Cancel**.
 
+![Add repository… after cloning Hello-World into Ember Run, with the new folder listed under Folders as cloned](/shots/clone-repository.png)
+
 When it is done, the folder is linked to the project, and **Folders** shows where it came from and its default branch, such as _Cloned from github.com/acme/game · default branch main_. **Open folder** shows it in your file manager.
 
 If it fails, nothing is left behind, and Ariadne says why in plain words with the fix:

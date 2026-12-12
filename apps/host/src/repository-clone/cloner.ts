@@ -9,7 +9,7 @@ import {
 } from '@ariadne/contracts';
 import { randomUUID } from 'node:crypto';
 import { readdir, rm } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Env } from '../ai/sign-in-folder.ts';
 import { findProgram, runProgram } from '../git.ts';
@@ -215,7 +215,8 @@ export class RepositoryCloner {
         this.#git(clone, working, { program, args, cwd, overlay }, context);
       await git(
         ['clone', '--progress', '--', clone.url, clone.folder],
-        this.#codeFolder(),
+        // The folder's parents may not be there yet: Git makes them.
+        tmpdir(),
         { ...env, GIT_LFS_SKIP_SMUDGE: '1' },
       );
       const quick = (...args: string[]) =>

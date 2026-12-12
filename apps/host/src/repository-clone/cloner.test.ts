@@ -175,6 +175,8 @@ const phasesTold = (state: Setup, id: string) => [
 describe('RepositoryCloner', () => {
   it('clones as the identity, tells each phase, and links the folder with its default branch', async () => {
     const state = setup();
+    // ~/Code may not be there yet.
+    rmSync(state.code, { recursive: true });
     const folder = join(state.code, 'game');
     const started = await state.cloner.start(
       PROJECT_ID,

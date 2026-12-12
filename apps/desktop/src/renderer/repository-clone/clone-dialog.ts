@@ -155,7 +155,13 @@ export function openCloneDialog(options: CloneDialogOptions): {
     stopFollowing();
     setOthersInert(backdrop, false);
     backdrop.remove();
-    if (opener?.isConnected) opener.focus();
+    // A redraw (the project's new folder) may have put a new button in its place.
+    const back = opener?.isConnected
+      ? opener
+      : opener?.id
+        ? document.getElementById(opener.id)
+        : null;
+    back?.focus();
     options.onClose?.();
   }
 

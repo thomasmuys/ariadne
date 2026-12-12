@@ -130,9 +130,14 @@ describe('Add repository…', () => {
     expect(t.box().textContent).toContain('Its default branch is main.');
     expect(t.box().textContent).toContain('No Git LFS.');
     expect(document.activeElement?.textContent).toBe('Done');
+    // Settings drew a new Add repository… meanwhile.
+    const drawn = document.createElement('button');
+    drawn.id = 'project-settings-add-repository';
+    t.opener.id = drawn.id;
+    t.opener.replaceWith(drawn);
     t.press('Done');
     expect(document.querySelector('.clone-dialog')).toBeNull();
-    expect(document.activeElement).toBe(t.opener);
+    expect(document.activeElement).toBe(drawn);
   });
 
   it('closes while cloning without stopping it, and Cancel clone stops it', async () => {
