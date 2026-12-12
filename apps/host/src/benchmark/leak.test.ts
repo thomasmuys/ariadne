@@ -105,7 +105,8 @@ async function heapAfterCollecting(): Promise<number> {
 async function round(at: number) {
   const window = await connectClient(host.url, token);
   const other = await connectClient(host.url, token);
-  await other.call('pages.watch', { ids: [pageId] });
+  const watch = await other.call('pages.watch', { ids: [pageId] });
+  expect('result' in watch, 'pages.watch').toBe(true);
   for (const [method, params] of [
     ['pages.list', undefined],
     ['tasks.list', undefined],
@@ -172,7 +173,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await host?.close();
-  rmSync(root, { recursive: true, force: true });
+  if (root) rmSync(root, { recursive: true, force: true });
 });
 
 describe('host memory over many rounds of the same work', () => {

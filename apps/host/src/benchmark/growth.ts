@@ -31,7 +31,7 @@ const median = (values: readonly number[]): number => {
 function rate(stretch: readonly number[]): number {
   const start = median(stretch.slice(0, ENDS));
   const end = median(stretch.slice(-ENDS));
-  // The medians sit at the middle of each end, ENDS - 1 rounds in from the ends.
+  // Each median sits (ENDS - 1) / 2 readings in from its end.
   return (end - start) / (stretch.length - ENDS);
 }
 

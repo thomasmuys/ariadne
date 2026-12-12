@@ -3,7 +3,8 @@
 // each round. Memory that keeps growing round after round is a leak.
 import { setTimeout as wait } from 'node:timers/promises';
 import { steadyGrowth } from '../../apps/host/src/benchmark/growth.ts';
-import { hostMemoryMb } from './app.mjs';
+import { hostMemoryMb, noteProcessMemory, processMemoryKb } from './app.mjs';
+import { ROWS } from './database.mjs';
 import { EDITOR, goHome, openPage, step } from './steps.mjs';
 import { shown } from './window.mjs';
 
@@ -36,27 +37,16 @@ async function windowHeap(session) {
  */
 export async function appMemory({ app, window, report }, budgets) {
   await step(report, 'app.memory', 'app memory after the tour', async () => {
-    const metrics = await app.evaluate(({ app: electronApp }) =>
-      electronApp.getAppMetrics().map((metric) => ({
-        type: metric.type,
-        kb: metric.memory.workingSetSize,
-      })),
+    const total = noteProcessMemory(
+      report,
+      await processMemoryKb(app),
+      'app.memory',
+      '',
     );
-    const byType = new Map();
-    for (const { type, kb } of metrics)
-      byType.set(type, (byType.get(type) ?? 0) + kb);
-    for (const [type, kb] of [...byType].sort(([a], [b]) => a.localeCompare(b)))
-      report.note(
-        `app.memory.${type}`,
-        `${type} process memory`,
-        kb / 1024,
-        'MB',
-      );
-    const total = metrics.reduce((sum, { kb }) => sum + kb, 0);
     report.amount(
       'app.memory',
       'app memory after the tour, every process but the host',
-      total / 1024,
+      total,
       budgets.appMemoryMb,
       'MB',
     );
@@ -75,16 +65,7 @@ export async function appMemory({ app, window, report }, budgets) {
   });
 }
 
-/** The main process's working set in KB. */
-const mainMemoryKb = (app) =>
-  app.evaluate(({ app: electronApp }) =>
-    electronApp
-      .getAppMetrics()
-      .filter((metric) => metric.type === 'Browser')
-      .reduce((sum, metric) => sum + metric.memory.workingSetSize, 0),
-  );
-
-/** One round: every view, two pages, the long page, then Home. */
+/** One round: every view, two pages, the long page, the database, then Home. */
 async function round(window, seeded) {
   for (const [click, ready] of VIEWS) {
     await window.click(click);
@@ -92,6 +73,7 @@ async function round(window, seeded) {
   }
   await openPage(window, seeded.pageTitles[0]);
   await openPage(window, seeded.titles.longPage);
+  await openPage(window, seeded.titles.database, { ready: ROWS });
   await openPage(window, seeded.pageTitles[1]);
   await shown(window, EDITOR);
   await goHome(window);
@@ -122,12 +104,12 @@ export async function leakTour(
         await wait(200);
         heap.push(await windowHeap(session));
         host.push(hostMemoryMb(hostPid));
-        main.push(await mainMemoryKb(app));
+        main.push((await processMemoryKb(app)).get('Browser') ?? 0);
       }
       const growth = steadyGrowth(heap, WARM_UP);
       report.amount(
         'leak.window',
-        `window heap growth per round of every view and three pages, over ${ROUNDS} rounds`,
+        `window heap growth per round of every view, three pages and the database, over ${ROUNDS} rounds`,
         growth.perRound / 1024,
         budgets.windowLeakKbPerRound,
         'KB',

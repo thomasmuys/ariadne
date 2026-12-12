@@ -23,8 +23,8 @@ export const BUDGETS = {
   // plan's 300 MB for app and host together is for a small workspace.
   trayMemoryMb: 450,
   trayCpuPercent: 1,
-  // #1087, measured on a 4-core Linux container: app 765 MB (Linux counts
-  // shared libraries), window heap 93 MB, leak tour 17 KB a round. Speed
+  // #1087, measured on a 4-core Linux container: app 721 MB (Linux counts
+  // shared libraries), window heap 64 MB, leak tour 36 KB a round. Speed
   // wins over memory when they trade off: these catch memory that grows
   // without bound, not a cache that keeps a view within its budget.
   appMemoryMb: 1024,
@@ -244,6 +244,15 @@ function differences(results, earlier) {
       typeof result.value !== 'number'
     )
       continue;
+    // Growth per round wobbles around zero, so a share of it means nothing;
+    // its budget says when it is a leak.
+    if (result.id.startsWith('leak.')) {
+      if (old.pass === true && result.pass === false)
+        lines.push(
+          `now over budget ${result.id}: ${old.value} → ${result.value}`,
+        );
+      continue;
+    }
     if (old.value > 0 && result.value > old.value * (1 + SLOWER_BY)) {
       const percent = Math.round((result.value / old.value - 1) * 100);
       const word = MEMORY_UNITS.has(result.unit) ? 'bigger' : 'slower';
