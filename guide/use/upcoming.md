@@ -2,7 +2,7 @@
 
 **Upcoming** in the sidebar, under Today, shows what is coming at a glance: each of the next seven days with its meetings and the tasks due that day, then the tasks due later, a week at a time. It shows the project chosen in the sidebar, or every project under **All projects**, where each task also names its project.
 
-![Upcoming, with tasks and meetings on each of the next seven days](/shots/upcoming.png)
+![Upcoming with a plus beside each day and a menu on each task](/shots/upcoming.png)
 
 ## What it lists
 
@@ -12,10 +12,12 @@
 
 Tasks without a due date don't show here: give one a due date in [Tasks](/use/tasks) to plan it on a day. Changes made anywhere else, in another window or by an agent, show at once.
 
-From anywhere, press **Ctrl+K**, type **upcoming** and choose **Open Upcoming**.
+Press **Ctrl+Shift+D** to open Upcoming from anywhere. You can also press **Ctrl+K**, type **upcoming** and choose **Open Upcoming**.
 
 ## Plan your week
 
+- Choose **+** beside any of the seven days and type a task title. Press **Enter** to save or **Escape** to cancel. The task is due that day and belongs to the project shown in the sidebar. Under **All projects**, it starts without a project.
+- To work on a task today, open its **⋯** menu and choose **Add to Today**, or focus the task and press **Ctrl+T**. Its due date stays the same. Press **Ctrl+T** again to take it out of [Today](/use/home#today).
 - Drag a task onto another day to change its due date. Drop it on a week under **Later** to make it due on that week's first day, or on another task to give it the same day.
 - With the keyboard, press **Alt+←** or **Alt+→** on a task to move it a day, or **Alt+↑** or **Alt+↓** for a week. An overdue task moves from today.
 - After a move, **Undo** in the message at the bottom puts the task back.

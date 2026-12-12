@@ -16,7 +16,15 @@ main[data-view='upcoming'] > #empty {
   list-style: none;
 }
 
+.upcoming-menu {
+  position: fixed;
+  z-index: 30;
+}
+
 .upcoming-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   padding-top: var(--space-5);
   border-bottom: 1px solid var(--hairline);
   margin-bottom: var(--space-1);
