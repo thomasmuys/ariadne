@@ -21,7 +21,7 @@ If the calendar drops the event while its details are open (it was moved or canc
 
 The Agenda shows **Join** next to the meeting under way, or the next one, when it has a call. From anywhere, press **Ctrl+K** and choose **Join the meeting under way or next**: Ariadne opens the call of the meeting that is on now, or else the next one today.
 
-The [assistant](/use/assistant) and agents see each meeting's call link in Upcoming too.
+The [assistant](/use/assistant) and [agents](/use/agent-runs) can read your agenda for a range of dates and look up a meeting's organiser, guests, location, description and call link. They see only calendars you show. Try asking “Who's coming to tomorrow's review and where are we meeting?”
 
 ## Before a meeting
 
@@ -32,7 +32,7 @@ Five minutes before each meeting, Ariadne shows a desktop notification with its 
 - If Ariadne was closed or your computer asleep at the time, the notification comes when it is back, as long as the meeting began less than 10 minutes ago.
 - Ariadne notifies only while it is open.
 
-Pick how long before (**1**, **5**, **10** or **15 minutes**, or **Off**) under **Notify before meetings** in [Settings › Notifications](/settings/general#notifications). Turning all notifications off there turns these off too, and your system's Do Not Disturb or Focus hides them like any other.
+Pick how long before (**1**, **5**, **10** or **15 minutes**, or **Off**) under **Notify before meetings** in [Settings › Notifications](/settings/general#notifications). You can also ask an agent to check or change this setting, for example “Notify me 10 minutes before meetings.” The assistant can check it. Turning all notifications off there turns these off too, and your system's Do Not Disturb or Focus hides them like any other.
 
 ## Add a calendar
 

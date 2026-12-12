@@ -402,11 +402,11 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   'calendars.update': SETTING,
   'calendars.remove': SETTING,
   'calendars.refresh': SYNC,
-  'calendars.events': tools('list_upcoming'),
-  'calendars.event': gap('read an event’s description and organiser'),
+  'calendars.events': tools('list_upcoming', 'list_calendar_events'),
+  'calendars.event': tools('read_calendar_event'),
   'calendars.meetingNote': gap('open or create an event’s meeting note'),
-  'calendars.alertSetting': SETTING,
-  'calendars.setAlertSetting': SETTING,
+  'calendars.alertSetting': tools('get_meeting_alert'),
+  'calendars.setAlertSetting': tools('set_meeting_alert'),
   'calendars.takeAlerts': SYNC,
 
   // Browser

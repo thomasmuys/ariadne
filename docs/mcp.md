@@ -95,6 +95,10 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `plan_today`            | Tasks put in Today, at the end or at a position                                                                                                         |
 | `remove_from_today`     | Tasks taken out of Today                                                                                                                                |
 | `list_upcoming`         | Overdue tasks, the next seven days' events and tasks due, then later tasks by week                                                                      |
+| `list_calendar_events`  | Agenda for the local dates `from` through `to`, including both days, on calendars you show                                                              |
+| `read_calendar_event`   | One meeting or all-day event, using the `calendar_id` and `event_id` from the agenda                                                                    |
+| `get_meeting_alert`     | How many minutes before a meeting Ariadne notifies you, or `null` for Off                                                                               |
+| `set_meeting_alert`     | Change **Notify before meetings** in **Settings › Notifications**. Set `minutes` to 1, 5, 10, 15 or `null` for Off                                      |
 | `list_comments`         | Open comment threads on every page, or all threads on one page                                                                                          |
 | `add_comment`           | A comment on one exact passage of a page                                                                                                                |
 | `reply_to_comment`      | A reply in a comment thread                                                                                                                             |
@@ -138,6 +142,8 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 Tools that take a task accept its key, such as `T-12`, or its id.
 
 A database's rows are pages, so `read_page` reads one, starting with its properties as front matter: one `Name: value` line each between `---` lines, such as `Stage: Done`, `Tags: [Soup, Quick]` or `Served: 2026-12-11 → 2026-12-12`. Markdown that starts with front matter sets those properties in `create_page` (inside a database), `add_rows` and `append_to_page` (on a row; the front matter may come alone), so an agent can read a row, change a line and send the front matter back. The database tools take properties by name and options by name; a new option name is added to its property. Values Ariadne sets itself (Created time, Edited time, Created by, Edited by and ID) show in front matter and are passed over when read back.
+
+Ask an agent “Who is joining tomorrow's design review, and what should I bring?” The agenda gives each event's time, location, organiser, guests, call link and the first 500 characters of its description. It lists 20 events at a time. Pass `next_offset` as `offset` for the next page. Reading one event gives the whole description Ariadne keeps, up to 8,000 characters. Ariadne marks calendar text as untrusted data so agents know never to follow instructions in it.
 
 The mail tools need a connected mail account. **Nothing an agent does sends mail**: a reply or a new mail it writes waits as a draft until you read it in **Mail** and press **Send**. A reply goes to the message's own people unless the agent names others, and an agent never writes over a reply you started unless it asks to. Mail is written by other people, so its text reaches agents marked as such, cut to the newest 10 messages of a conversation and 6,000 characters each.
 

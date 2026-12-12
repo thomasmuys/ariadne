@@ -80,7 +80,7 @@ async function subscribe(
   name = 'Work',
   url = 'https://example.com/work.ics',
 ): Promise<string> {
-  const store = feature.agentTools.calendars;
+  const store = feature.agentTools.calendars.store;
   const id = store.list().find((c) => c.name === name)?.id ?? store.add(url).id;
   await refetch(id, events, name);
   return id;
@@ -114,7 +114,7 @@ async function refetch(
     from: new Date('2026-12-01T00:00:00Z'),
     to: new Date('2027-01-01T00:00:00Z'),
   });
-  feature.agentTools.calendars.saveFetch(id, parsed);
+  feature.agentTools.calendars.store.saveFetch(id, parsed);
 }
 
 const review: FeedEvent = {

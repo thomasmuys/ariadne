@@ -29,6 +29,9 @@ export const TOOLS = {
     'read_task_activity',
     'list_today',
     'list_upcoming',
+    'list_calendar_events',
+    'read_calendar_event',
+    'get_meeting_alert',
     'list_comments',
     'list_projects',
     'find_project',
@@ -106,6 +109,7 @@ export const TOOLS = {
   maxTurns: 16,
   /** Kept out of the model's sight altogether: no undo for these yet. */
   hidden: [
+    'set_meeting_alert',
     'delete_page',
     'delete_task',
     'resolve_comment',
@@ -195,6 +199,9 @@ const quote = (value: string | undefined) =>
 /** Steps in words for tools whose input says nothing worth showing. */
 const STEPS: Record<string, string | undefined> = {
   list_pages: 'Listing pages',
+  list_calendar_events: 'Reading the agenda',
+  read_calendar_event: 'Reading an event',
+  get_meeting_alert: 'Checking meeting notifications',
   duplicate_page: 'Duplicating a page',
   move_page: 'Moving a page',
   list_tasks: 'Listing tasks',
