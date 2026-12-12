@@ -14,6 +14,11 @@ const HEIGHT = 104;
 /** Tallest the window grows, for the list `>` opens. */
 const MAX_HEIGHT = 420;
 
+/** The window's height for `height` pixels of content, within its bounds. */
+function clampHeight(height: number): number {
+  return Math.round(Math.min(MAX_HEIGHT, Math.max(HEIGHT, height)));
+}
+
 /**
  * The small always-on-top window that captures a note or a task from any app,
  * opened by the global hotkey (`CaptureShortcut`) or the sidebar's button.
@@ -46,15 +51,22 @@ export class CaptureWindow {
 
   /**
    * Grows or shrinks the window to `height` pixels of content, within its
-   * bounds, keeping its top where it is.
+   * bounds, keeping its top left corner where it is.
+   *
+   * The size it sets is always its own (`WIDTH` and the height it last set),
+   * never one read back from the window: on Windows at 125 % or 150 %
+   * scaling a frameless, non-resizable window comes out a little larger
+   * than asked, and writing that size back made the box grow wider each time
+   * the page's `ResizeObserver` answered the new width.
    */
   setHeight(height: number): void {
     const window = this.#window;
     if (!Number.isFinite(height) || !window || window.isDestroyed()) return;
-    this.#height = Math.round(Math.min(MAX_HEIGHT, Math.max(HEIGHT, height)));
-    const bounds = window.getBounds();
-    if (bounds.height !== this.#height)
-      window.setBounds({ ...bounds, height: this.#height });
+    const next = clampHeight(height);
+    if (next === this.#height) return;
+    this.#height = next;
+    const { x, y } = window.getBounds();
+    window.setBounds({ x, y, width: WIDTH, height: next });
   }
 
   show(): void {
