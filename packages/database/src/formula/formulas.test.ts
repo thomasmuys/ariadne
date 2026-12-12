@@ -1,3 +1,4 @@
+import type { DatabaseRow, Property } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import { calculate } from '../calculate.ts';
 import { fieldOf } from '../fields.ts';

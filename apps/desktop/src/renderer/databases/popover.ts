@@ -24,14 +24,21 @@ export function openPopover(
   panel.popover = 'manual';
   panel.classList.add('menu', 'property-popover');
   anchor.after(panel);
+  let open = true;
   panel.showPopover();
   place();
+  // Fields that come and go (a rollup's, a formula's suggestions) change its
+  // size: place it again so it stays in the window.
+  const resizes = new ResizeObserver(() => {
+    if (open) place();
+  });
+  resizes.observe(panel);
 
-  let open = true;
   function close(focusAnchor = false): void {
     if (!open) return;
     open = false;
     const hadFocus = panel.contains(document.activeElement);
+    resizes.disconnect();
     panel.remove();
     document.removeEventListener('pointerdown', pressOutside, true);
     document.removeEventListener('scroll', scrolled, true);
@@ -42,6 +49,8 @@ export function openPopover(
   }
 
   function place(): void {
+    // Its full height, not the one the last placing capped it to.
+    panel.style.maxHeight = '';
     const { left, top, maxHeight } = placeMenu(
       anchor.getBoundingClientRect(),
       { width: panel.offsetWidth, height: panel.scrollHeight },

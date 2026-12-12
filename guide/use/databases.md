@@ -159,7 +159,7 @@ With your keyboard on a cell, Ctrl+K has **Hide column**, **Move column left**, 
 
 Each row of a database has the database's **properties**, shown as the table's columns and under the row's title when you open it, such as a recipe's Stage, Minutes and Tags. Every row has the same properties, each with its own value.
 
-![A recipe row with its properties under the title](/shots/row-properties.png)
+![An order row with its properties under the title, a formula's total among them](/shots/row-properties.png)
 
 - **Add a property** at the end of the list asks for a name and a type: **Text**, **Number**, **Select** (one option), **Multi-select** (several), **Status** (Not started, In progress, Done), **Date** (a day or a range, with a time if you like), **Checkbox**, **URL**, **Email**, **Phone**, **Relation** or **Person** (see [Link rows](#link-rows-tasks-and-pages)). Ariadne fills in seven more types itself: **Rollup** (see [Sum up linked rows](#sum-up-linked-rows)), **Formula** (see [Work values out with formulas](#work-values-out-with-formulas)), **Created time**, **Edited time**, **Created by**, **Edited by** (you, the assistant or an agent) and **ID** (a number per row, in row order).
 - On a row page, click a value to change it. From the keyboard, Tab from the title to the properties, move with Up and Down, and press Enter to edit. Typing on a text or number value starts editing it; Enter saves and Escape leaves it as it was. Delete takes a value off, and **Undo** in the notice puts it back. Escape leaves the properties for the page.
@@ -173,7 +173,7 @@ Each row of a database has the database's **properties**, shown as the table's c
 
 Click a property's name (a column's heading in the table), or press Shift+F10 on its value, to open its menu. Every change applies to all rows of the database, and **Undo** in the notice takes it back.
 
-![A property's menu with its name, type and actions](/shots/property-menu.png)
+![A formula property's menu with its name, type, format, formula and actions](/shots/property-menu.png)
 
 - **Rename**: type the new name at the top and press Enter.
 - **Type** changes what the property holds. Values are carried over where they fit: text becomes options (a multi-select splits it at commas) and options become text, numbers become text and text that reads as a number becomes one, and a select's option is kept by a multi-select. When some values can't be kept, Ariadne says how many first and asks before it goes on; **Undo** brings them back. Created time, Edited time, Created by and Edited by keep their type, and so do a relation, a person, a rollup and a formula: nothing else turns into one, so add a new property instead.
@@ -219,7 +219,7 @@ A rollup reads like what it comes to: a sum of prices shows in euros, a percent 
 
 A **Formula** works each row's value out from the row's other properties: a price times a quantity, how many days are left until a due date, or a word that says whether a row is late. When you add one, type the formula under **Formula**. It reads a property with `prop("Name")`, such as `prop("Price") * prop("Quantity")`.
 
-![A Formula property working out each row's total, with its menu open](/shots/database-formula.png)
+![A Formula property's menu: its formula, what it gives and its format](/shots/database-formula.png)
 
 - As you type, Ariadne offers the functions and properties that match: Up and Down pick one, and Tab or Enter puts it in. **Ctrl+Space** lists everything you can use.
 - The line under the formula says what it gives (a number, text, a checkbox or a date), or in plain words what is wrong, such as _This database has no property “Prise”. Did you mean Price?_ A formula with a mistake isn't saved.
