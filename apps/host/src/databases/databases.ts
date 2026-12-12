@@ -6,6 +6,7 @@ import {
   type DatabaseTable,
   type LinkWords,
   type Person,
+  type Property,
   type RowValues,
 } from '@ariadne/contracts';
 import { and, asc, eq, inArray } from 'drizzle-orm';
@@ -20,6 +21,7 @@ import { listPeople } from './people.ts';
 import { PropertyChangeStore } from './property-changes.ts';
 import { RowPropertyStore, type DatabaseChange } from './properties.ts';
 import { readRows, readTable } from './query.ts';
+import { changedIds, rollupsToRead, type Related } from './rollup-changes.ts';
 import {
   databaseOfRows,
   liveRowIds,
@@ -28,6 +30,7 @@ import {
 } from './row-values.ts';
 import type { InputValue } from './row-input.ts';
 import { rowIdsOf } from './row-text.ts';
+import { databasesAmong } from './store.ts';
 import { DatabaseViewStore, type ViewsChange } from './views.ts';
 
 /** A row to add: its title, values by property name, and its blocks. */
@@ -54,7 +57,11 @@ export class Databases {
   #db: WorkspaceDb;
   #pages: PageStore;
 
-  constructor(db: WorkspaceDb, pages: PageStore) {
+  constructor(
+    db: WorkspaceDb,
+    pages: PageStore,
+    tasks?: { onChange(listener: (change: { kind: string }) => void): unknown },
+  ) {
     this.#db = db;
     this.#pages = pages;
     const changed = (change: DatabaseChange) => {
@@ -66,8 +73,38 @@ export class Databases {
       } catch (error) {
         console.error('[host] could not index database rows', error);
       }
-      for (const listener of this.#listeners) listener(change);
+      // Rows of the same database whose rollups read the changed rows go
+      // out in the same event, so a view hears of one change once.
+      const found = this.#toReadAgain({
+        to: 'database',
+        databaseId: change.databaseId,
+        ids: change.rows,
+      });
+      const same = found.get(change.databaseId);
+      found.delete(change.databaseId);
+      const rows =
+        same === undefined || change.rows === null
+          ? change.rows
+          : same === null
+            ? null
+            : [...new Set([...change.rows, ...same])];
+      for (const listener of this.#listeners) listener({ ...change, rows });
+      this.#tell(found, change.origin);
     };
+    const pagesChanged = changedIds(db, 'pages');
+    pages.onChange((change) => {
+      if (change.kind === 'tree') {
+        this.#rollUp({ to: 'pages', ids: pagesChanged() }, change.origin);
+      }
+    });
+    if (tasks) {
+      const tasksChanged = changedIds(db, 'tasks');
+      tasks.onChange((change) => {
+        if (change.kind === 'list') {
+          this.#rollUp({ to: 'tasks', ids: tasksChanged() }, undefined);
+        }
+      });
+    }
     this.rows = new RowPropertyStore(db, changed, pages.rowHistory);
     this.properties = new PropertyChangeStore(db, changed);
     this.views = new DatabaseViewStore(db, (change) => {
@@ -83,9 +120,45 @@ export class Databases {
     });
   }
 
+  /**
+   * Tells views of the rows whose rollups read what `related` names
+   * (#1140): they hold nothing new themselves, so search has nothing to
+   * index and no rollup reads a rollup (`canBeRolledUp`), which ends the chain here.
+   */
+  #rollUp(related: Related, origin: unknown): void {
+    this.#tell(this.#toReadAgain(related), origin);
+  }
+
+  #toReadAgain(related: Related): Map<string, string[] | null> {
+    try {
+      return this.#db.transaction((tx) => rollupsToRead(tx, related));
+    } catch (error) {
+      console.error('[host] could not find rollups to read again', error);
+      return new Map();
+    }
+  }
+
+  #tell(found: Map<string, string[] | null>, origin: unknown): void {
+    for (const [databaseId, rows] of found) {
+      for (const listener of this.#listeners) {
+        listener({ databaseId, rows, origin });
+      }
+    }
+  }
+
   /** Database `id`'s properties and live rows, in order. */
   table(id: string): DatabaseTable {
     return readTable(this.#db, id);
+  }
+
+  /** Database `id`'s properties, in order, without its rows. */
+  propertiesOf(id: string): Property[] {
+    return this.#db.transaction((tx) => {
+      if (!databasesAmong(tx, [id]).has(id)) {
+        throw new PageError('That page is not a database.');
+      }
+      return propertiesOf(tx, id);
+    });
   }
 
   /** People a person property can name, best first (#1139). */

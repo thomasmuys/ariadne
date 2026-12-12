@@ -11,7 +11,8 @@ import { PageId, PageVersionAuthor, PageVersionId } from './pages.ts';
 
 /**
  * What a property holds. Tasks' custom fields use the first four (a choice
- * field is a select). The last five are set by Ariadne, never typed in.
+ * field is a select). The last six are set by Ariadne, never typed in: a
+ * rollup sums up what related rows hold (#1140).
  */
 export const PROPERTY_TYPES = [
   'text',
@@ -26,6 +27,7 @@ export const PROPERTY_TYPES = [
   'phone',
   'relation',
   'person',
+  'rollup',
   'createdTime',
   'editedTime',
   'createdBy',
@@ -49,6 +51,7 @@ export const PROPERTY_TYPE_NAMES: Record<PropertyType, string> = {
   phone: 'Phone',
   relation: 'Relation',
   person: 'Person',
+  rollup: 'Rollup',
   createdTime: 'Created time',
   editedTime: 'Edited time',
   createdBy: 'Created by',
@@ -57,6 +60,7 @@ export const PROPERTY_TYPE_NAMES: Record<PropertyType, string> = {
 };
 
 const SET_BY_ARIADNE: ReadonlySet<PropertyType> = new Set([
+  'rollup',
   'createdTime',
   'editedTime',
   'createdBy',
@@ -126,6 +130,77 @@ export const PropertyChoice = FieldChoice.extend({
 });
 export type PropertyChoice = z.infer<typeof PropertyChoice>;
 
+/**
+ * What a rollup does with the related rows' values (#1140): shows them,
+ * counts the rows or the values, or sums them up as a column's footer does.
+ */
+export const ROLLUP_FUNCTIONS = [
+  'show',
+  'count',
+  'filled',
+  'sum',
+  'average',
+  'min',
+  'max',
+  'range',
+  'percent_checked',
+] as const;
+export const RollupFunction = z.enum(ROLLUP_FUNCTIONS);
+export type RollupFunction = z.infer<typeof RollupFunction>;
+
+/** Each rollup function's name in the app. */
+export const ROLLUP_FUNCTION_NAMES: Record<RollupFunction, string> = {
+  show: 'Show values',
+  count: 'Count all',
+  filled: 'Count values',
+  sum: 'Sum',
+  average: 'Average',
+  min: 'Min',
+  max: 'Max',
+  range: 'Range',
+  percent_checked: 'Percent checked',
+};
+
+/**
+ * A rollup's set-up: which relation of its own database it reads through,
+ * which property of the related rows (an id, or `title`) and what it does
+ * with their values.
+ */
+export const RollupInput = z.object({
+  relationId: z.uuid(),
+  propertyId: z.string().max(100),
+  function: RollupFunction,
+});
+export type RollupInput = z.infer<typeof RollupInput>;
+
+/**
+ * What a rollup's values are, as views filter, sort and total them: a
+ * number (with the format it reads in), a date or words. The host works it
+ * out from the related property each time it reads the rollup.
+ */
+export const RollupResult = z.object({
+  type: z.enum(['number', 'date', 'text']),
+  numberFormat: NumberFormat.optional(),
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .optional(),
+});
+export type RollupResult = z.infer<typeof RollupResult>;
+
+/** A rollup's set-up as stored, with what its values are when known. */
+export const RollupOptions = RollupInput.extend({
+  result: RollupResult.optional(),
+});
+export type RollupOptions = z.infer<typeof RollupOptions>;
+
+/** A rollup's set-up alone: what its values are is worked out, never kept. */
+export const rollupSetUp = (set: RollupInput): RollupInput => ({
+  relationId: set.relationId,
+  propertyId: set.propertyId,
+  function: set.function,
+});
+
 /** What a property's type needs besides its name. */
 export const PropertyOptions = z.object({
   /** A select's, multi-select's or status's options, in order. */
@@ -141,6 +216,8 @@ export const PropertyOptions = z.object({
   idPrefix: z.string().max(10).optional(),
   /** What a relation links to. */
   relation: RelationTarget.optional(),
+  /** A rollup's relation, related property and function (#1140). */
+  rollup: RollupOptions.optional(),
 });
 export type PropertyOptions = z.infer<typeof PropertyOptions>;
 
@@ -301,6 +378,8 @@ export const DatabaseMethods = {
       options: NumberOptionsInput.optional(),
       /** What a relation links to; a relation needs it. */
       relation: RelationInput.optional(),
+      /** What a rollup reads and does; a rollup needs it (#1140). */
+      rollup: RollupInput.optional(),
     }),
     result: Property,
   },
@@ -321,6 +400,8 @@ export const DatabaseMethods = {
       type: PropertyType.optional(),
       /** A number's format; with a type, the new number's. */
       options: NumberOptionsInput.optional(),
+      /** A rollup's new relation, related property or function. */
+      rollup: RollupInput.optional(),
     }),
     result: z.object({
       property: Property,

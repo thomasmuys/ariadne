@@ -77,6 +77,12 @@ export function createColumnMenus(options: ColumnMenusOptions): ColumnMenus {
       previewRetype: (type) => actions.previewRetype(named, type),
       retype: (type) => actions.retype(named, type),
       setFormat: (format) => actions.setFormat(named, format),
+      rollup: {
+        own: all,
+        related: (databaseId) =>
+          api.call('databases.properties', { id: databaseId }),
+        set: (input, was) => actions.setRollup(named, input, was),
+      },
       duplicate() {
         done();
         actions.duplicate(named);
@@ -99,7 +105,7 @@ export function createColumnMenus(options: ColumnMenusOptions): ColumnMenus {
     anchor.setAttribute('aria-expanded', 'true');
     const mine: OpenPopover = openPopover(anchor, menu.element, () => {
       // A name typed and not saved yet is kept however the menu closes.
-      menu.saveName();
+      menu.close();
       anchor.setAttribute('aria-expanded', 'false');
       if (popover === mine) popover = undefined;
       options.closed();

@@ -6,8 +6,9 @@ import { wordAt } from './words.ts';
 
 /*
  * A big database for the speed checks (#995): `rows` rows with values in
- * `properties` properties of every type people set, cycled, all through
- * the stores, as a bulk edit sets them (#998).
+ * `properties` properties: of every type people set, cycled, all through
+ * the stores, as a bulk edit sets them (#998), and the last two a relation
+ * from each row to three others with a rollup over it (#1140).
  */
 
 /** The title the speed checks find the database by. */
@@ -64,7 +65,10 @@ export function seedDatabase(
 ): string {
   const id = pages.create(null, BIG_DATABASE).id;
   pages.setDatabase(id, true);
-  const added = Array.from({ length: properties }, (_, at) => {
+  // Two of them link the rows, once there is a number to roll up.
+  const linked = properties > TYPES.indexOf('number') + 2;
+  const typed = linked ? properties - 2 : properties;
+  const added = Array.from({ length: typed }, (_, at) => {
     const type = TYPES[at % TYPES.length] ?? 'text';
     const choices = type === 'status' ? OPTIONS.slice(0, 3) : OPTIONS;
     return databases.rows.addProperty(id, {
@@ -92,5 +96,41 @@ export function seedDatabase(
       ),
     })),
   );
+  if (linked) linkRows(databases, id, ids, added);
   return id;
+}
+
+/**
+ * Links each row to the next three through a relation to the database
+ * itself, rolled up as a sum (#1140): every read works the rollups out,
+ * and every change tells the rows linking the changed ones.
+ */
+function linkRows(
+  databases: Databases,
+  id: string,
+  ids: readonly string[],
+  added: readonly Property[],
+): void {
+  const number = added.find((p) => p.type === 'number');
+  if (!number || ids.length === 0) return;
+  const related = databases.rows.addProperty(id, {
+    name: 'Related',
+    type: 'relation',
+    relation: { to: 'database', databaseId: id },
+  });
+  databases.rows.setValues(
+    ids.map((rowId, at) => ({
+      rowId,
+      values: {
+        [related.id]: [1, 2, 3].map(
+          (step) => ids[(at + step) % ids.length] ?? rowId,
+        ),
+      },
+    })),
+  );
+  databases.rows.addProperty(id, {
+    name: 'Related total',
+    type: 'rollup',
+    rollup: { relationId: related.id, propertyId: number.id, function: 'sum' },
+  });
 }

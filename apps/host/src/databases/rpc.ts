@@ -40,6 +40,7 @@ export function databaseFeature({
     handlers: {
       'databases.row': ({ id }) => rows.row(id),
       'databases.table': ({ id }) => workspace.databases.table(id),
+      'databases.properties': ({ id }) => workspace.databases.propertiesOf(id),
       'databases.rows': ({ databaseId, ids }) =>
         workspace.databases.rowsOf(databaseId, ids),
       'databases.covers': ({ databaseId, ids }) =>

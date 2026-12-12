@@ -164,6 +164,7 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   'databases.deleteProperty': tools('delete_property'),
   'databases.restoreProperty': UNDO,
   'databases.table': tools('get_database', 'query_database'),
+  'databases.properties': tools('get_database'),
   'databases.rows': SYNC,
   'databases.setMany': tools('update_rows'),
   'databases.undoSetMany': UNDO,

@@ -1,10 +1,9 @@
 import type { DatabaseRow, DatabaseTable } from '@ariadne/contracts';
-import { and, asc, eq, inArray } from 'drizzle-orm';
-import { pageAuthors, pagePropertyValues } from '../db/databases-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
-import { pages } from '../db/schema.ts';
-import { live, PageError, SLICE, sliced } from '../page-rows.ts';
+import { PageError, type Tx } from '../page-rows.ts';
+import { liveRows } from './live-rows.ts';
 import { showLinks } from './relations.ts';
+import { showRollups } from './rollups.ts';
 import { giveIds, propertiesOf } from './row-values.ts';
 import { databasesAmong } from './store.ts';
 
@@ -13,65 +12,6 @@ import { databasesAmong } from './store.ts';
  * whole in a few statements, then filtered, sorted and totalled by the
  * rules in `@ariadne/database`, the same the app applies.
  */
-
-type Tx = Parameters<Parameters<WorkspaceDb['transaction']>[0]>[0];
-
-/** Each row's values and authors, filled in from their tables. */
-function fillRows(tx: Tx, rows: DatabaseRow[]): DatabaseRow[] {
-  const byId = new Map(rows.map((row) => [row.id, row]));
-  for (let at = 0; at < rows.length; at += SLICE) {
-    const ids = rows.slice(at, at + SLICE).map((row) => row.id);
-    for (const value of tx
-      .select()
-      .from(pagePropertyValues)
-      .where(inArray(pagePropertyValues.pageId, ids))
-      .all()) {
-      const row = byId.get(value.pageId);
-      if (row) row.values[value.propertyId] = value.value;
-    }
-    for (const author of tx
-      .select()
-      .from(pageAuthors)
-      .where(inArray(pageAuthors.pageId, ids))
-      .all()) {
-      const row = byId.get(author.pageId);
-      if (!row) continue;
-      row.createdBy = author.createdBy;
-      row.editedBy = author.editedBy;
-    }
-  }
-  return rows;
-}
-
-/** Database `id`'s live rows among `ids` (all when left out), in order. */
-function liveRows(tx: Tx, id: string, ids?: readonly string[]): DatabaseRow[] {
-  const where = and(eq(pages.parentId, id), live);
-  const found =
-    ids === undefined
-      ? tx.select().from(pages).where(where).orderBy(asc(pages.position)).all()
-      : sliced(ids)
-          .flatMap((slice) =>
-            tx
-              .select()
-              .from(pages)
-              .where(and(where, inArray(pages.id, slice)))
-              .all(),
-          )
-          .sort((a, b) => a.position - b.position);
-  return fillRows(
-    tx,
-    found.map((page) => ({
-      id: page.id,
-      title: page.title,
-      values: {},
-      createdAt: page.createdAt,
-      updatedAt: page.updatedAt,
-      // Pages made before authors were kept read as yours.
-      createdBy: 'user',
-      editedBy: 'user',
-    })),
-  );
-}
 
 function checkDatabase(tx: Tx, id: string): void {
   if (!databasesAmong(tx, [id]).has(id)) {
@@ -87,6 +27,7 @@ export function readTable(db: WorkspaceDb, id: string): DatabaseTable {
     const properties = propertiesOf(tx, id);
     const rows = liveRows(tx, id);
     showLinks(tx, properties, rows);
+    showRollups(tx, properties, rows);
     return { properties, rows };
   });
 }
@@ -113,6 +54,7 @@ export function readRows(
     );
     const read = lacking && giveIds(tx, id) ? liveRows(tx, id, ids) : rows;
     showLinks(tx, properties, read);
+    showRollups(tx, properties, read);
     return read;
   });
 }

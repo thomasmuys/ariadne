@@ -11,10 +11,12 @@ import {
   MAX_SNAPSHOT_ROWS,
   PropertyName,
   propertyValueProblem,
+  rollupSetUp,
   type Property,
   type PropertyOptions,
   type PropertySnapshot,
   type PropertyType,
+  type RollupInput,
   type RowValue,
 } from '@ariadne/contracts';
 import { eq } from 'drizzle-orm';
@@ -28,6 +30,7 @@ import type { WorkspaceDb } from '../db/index.ts';
 import { now, PageError, type Tx } from '../page-rows.ts';
 import type { DatabaseChange } from './properties.ts';
 import { oneWay, repair, unpair } from './relations.ts';
+import { rollupOptions } from './rollups.ts';
 import { giveIds, propertiesOf, requireProperty } from './row-values.ts';
 import { sameName } from './row-input.ts';
 import { rowIdsOf } from './row-text.ts';
@@ -45,6 +48,8 @@ export interface PropertyChange {
   name?: string | undefined;
   type?: PropertyType | undefined;
   options?: NumberOptions | undefined;
+  /** A rollup's new relation, related property or function (#1140). */
+  rollup?: RollupInput | undefined;
 }
 
 export interface ChangedProperty {
@@ -192,14 +197,13 @@ export class PropertyChangeStore {
   /** Renames property `id`, retypes it or sets a number's format. */
   change(
     id: string,
-    { name, type, options }: PropertyChange,
+    { name, type, options, rollup }: PropertyChange,
     origin?: unknown,
   ): ChangedProperty {
     const { result, changed } = this.#db.transaction((tx) => {
       const property = requireProperty(tx, id);
-      const others = propertiesOf(tx, property.databaseId).filter(
-        (p) => p.id !== id,
-      );
+      const own = propertiesOf(tx, property.databaseId);
+      const others = own.filter((p) => p.id !== id);
       if (name !== undefined && name !== property.name) {
         if (others.some((p) => sameName(p.name, name))) {
           throw new PageError(`This database already has ${name}.`);
@@ -210,6 +214,12 @@ export class PropertyChangeStore {
         ...result.property,
         name: name ?? property.name,
       };
+      if (rollup) {
+        if (next.type !== 'rollup') {
+          throw new PageError(`${property.name} is no rollup.`);
+        }
+        next.options = rollupOptions(tx, own, rollup);
+      }
       tx.update(properties)
         .set({ name: next.name, type: next.type, options: next.options })
         .where(eq(properties.id, id))
@@ -221,7 +231,12 @@ export class PropertyChangeStore {
       };
     });
     if (changed) this.#tell(result.property.databaseId, origin);
-    return result;
+    if (result.property.type !== 'rollup') return result;
+    // Answers with what the rollup's values are now.
+    const known = this.#db.transaction((tx) =>
+      propertiesOf(tx, result.property.databaseId).find((p) => p.id === id),
+    );
+    return { ...result, property: known ?? result.property };
   }
 
   /** Copies property `id` and its values, right after it, as `Name 2`. */
@@ -329,6 +344,11 @@ export class PropertyChangeStore {
     if (problem) throw new PageError(problem);
     const { restored, partner } = this.#db.transaction((tx) => {
       const property = { ...snapshot.property };
+      const set = property.options.rollup;
+      if (set) {
+        // What a rollup comes to is worked out when read, never kept.
+        property.options = { ...property.options, rollup: rollupSetUp(set) };
+      }
       // A two-way relation pairs up again if its other side is still free.
       const partner = repair(tx, property);
       if (!partner) property.options = oneWay(property.options);

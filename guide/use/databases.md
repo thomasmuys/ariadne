@@ -161,7 +161,7 @@ Each row of a database has the database's **properties**, shown as the table's c
 
 ![A recipe row with its properties under the title](/shots/row-properties.png)
 
-- **Add a property** at the end of the list asks for a name and a type: **Text**, **Number**, **Select** (one option), **Multi-select** (several), **Status** (Not started, In progress, Done), **Date** (a day or a range, with a time if you like), **Checkbox**, **URL**, **Email**, **Phone**, **Relation** or **Person** (see [Link rows](#link-rows-tasks-and-pages)). Ariadne fills in five more types itself: **Created time**, **Edited time**, **Created by**, **Edited by** (you, the assistant or an agent) and **ID** (a number per row, in row order).
+- **Add a property** at the end of the list asks for a name and a type: **Text**, **Number**, **Select** (one option), **Multi-select** (several), **Status** (Not started, In progress, Done), **Date** (a day or a range, with a time if you like), **Checkbox**, **URL**, **Email**, **Phone**, **Relation** or **Person** (see [Link rows](#link-rows-tasks-and-pages)). Ariadne fills in six more types itself: **Rollup** (see [Sum up linked rows](#sum-up-linked-rows)), **Created time**, **Edited time**, **Created by**, **Edited by** (you, the assistant or an agent) and **ID** (a number per row, in row order).
 - On a row page, click a value to change it. From the keyboard, Tab from the title to the properties, move with Up and Down, and press Enter to edit. Typing on a text or number value starts editing it; Enter saves and Escape leaves it as it was. Delete takes a value off, and **Undo** in the notice puts it back. Escape leaves the properties for the page.
 - A select, multi-select or status opens a list of its options: type to find one, or type a new name and choose **Create** to add it. A multi-select stays open so you can pick several.
 - A date opens a small editor with the start day, **End date** for a range, **Include time** and **Clear**. Days can be typed in words, as in the date picker (`fri`, `14 dec`).
@@ -176,7 +176,7 @@ Click a property's name (a column's heading in the table), or press Shift+F10 on
 ![A property's menu with its name, type and actions](/shots/property-menu.png)
 
 - **Rename**: type the new name at the top and press Enter.
-- **Type** changes what the property holds. Values are carried over where they fit: text becomes options (a multi-select splits it at commas) and options become text, numbers become text and text that reads as a number becomes one, and a select's option is kept by a multi-select. When some values can't be kept, Ariadne says how many first and asks before it goes on; **Undo** brings them back. Created time, Edited time, Created by and Edited by keep their type, and so do a relation and a person: nothing else turns into one, so add a new property instead.
+- **Type** changes what the property holds. Values are carried over where they fit: text becomes options (a multi-select splits it at commas) and options become text, numbers become text and text that reads as a number becomes one, and a select's option is kept by a multi-select. When some values can't be kept, Ariadne says how many first and asks before it goes on; **Undo** brings them back. Created time, Edited time, Created by and Edited by keep their type, and so do a relation, a person and a rollup: nothing else turns into one, so add a new property instead.
 - **Format** (for a number) picks plain, with commas, percent, a currency or a progress bar.
 - **Duplicate** adds a copy with every row's value right after it.
 - **Move up** and **Move down** (**Move left** and **Move right** in the table), or Alt+Up and Alt+Down on a row page's value, change the order. You can also drag a property by its name on a row page.
@@ -201,6 +201,20 @@ A **Person** names people a row is about: **You**, your [identities](/settings/a
 
 In a view's **Filter**, a relation or person **contains** or **does not contain** someone or something, or **is empty**. **Sort** orders people by name and a relation by how many it links.
 
+### Sum up linked rows
+
+A **Rollup** shows what the rows a relation links hold, summed up: a project's total cost from its items, how many of its tasks there are, or the share of its items that are done. When you add one, pick:
+
+- **Relation**: which of the database's relations it reads through. A database needs a relation first.
+- **Property**: what it reads on the linked rows, their **Title** or one of their properties (not a relation, another rollup, Edited time or Edited by). Over tasks or pages it reads their title.
+- **Calculate**: **Show values** (the values in words, joined by commas), **Count all** (the linked rows), **Count values** (linked rows with a value, or ticked for a checkbox), and for numbers **Sum**, **Average**, **Min**, **Max** and **Range**, for dates **Min** and **Max** (the earliest and latest day) and **Range** (the days between), and for a checkbox **Percent checked**.
+
+![A project's rollup summing its items' costs, with its menu open](/shots/database-rollup.png)
+
+A rollup reads like what it comes to: a sum of prices shows in euros, a percent with %, the earliest date as a date. It changes at once when a linked row changes, is renamed, goes to the trash or comes back, in every window. You can't type in a rollup; to change what it reads, open its menu and pick another **Relation**, **Property** or **Calculate**, and **Undo** in the notice puts it back. A rollup whose relation or property was deleted stays empty until you pick another.
+
+**Filter**, **Sort** and the totals under a column treat a rollup like the number, date or words it shows: a total cost can be **greater than** 500, the earliest date **before** today.
+
 [Search](/use/search) finds a row by its properties' words too: its options, text, web addresses, emails, phone numbers and people.
 
-Agents and the [assistant](/use/assistant) work with databases too: they list a database's views and read its rows through one, save a new view with its filters, sorts and layout (a calendar or timeline by a date too), add rows, change many rows at once, link rows by title, and add, change or delete properties, relations included. A row reads to them as Markdown that starts with its properties, one `Name: value` line each between `---` lines, and they can change a row by sending those lines back. A database inside a page reads to them as a link line, `[Reading list](ariadne:database?id=…&view=…)`, and they can show a database in a page by writing that line. See [Connect agents over MCP](/reference/mcp) for the tools.
+Agents and the [assistant](/use/assistant) work with databases too: they list a database's views and read its rows through one, save a new view with its filters, sorts and layout (a calendar or timeline by a date too), add rows, change many rows at once, link rows by title, and add, change or delete properties, relations and rollups included. A row reads to them as Markdown that starts with its properties, one `Name: value` line each between `---` lines, and they can change a row by sending those lines back. A database inside a page reads to them as a link line, `[Reading list](ariadne:database?id=…&view=…)`, and they can show a database in a page by writing that line. See [Connect agents over MCP](/reference/mcp) for the tools.

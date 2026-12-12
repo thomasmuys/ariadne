@@ -105,19 +105,22 @@ function later(): {
 
 /** Add a property's form; its answer acts on its own popover only. */
 function addForm(
-  { api, added }: EditorsContext,
+  { api, added, current, showError }: EditorsContext,
   databaseId: string,
   panel: ReturnType<typeof later>,
 ) {
   return createAddPropertyForm({
     databaseId,
-    add: async (name, type, options, relation) => {
+    own: () => current()?.properties ?? [],
+    related: (id) => api.call('databases.properties', { id }),
+    showError,
+    add: async (name, type, options, linked) => {
       const property = await api.call('databases.addProperty', {
         databaseId,
         name,
         type,
         ...(Object.keys(options).length > 0 ? { options } : {}),
-        ...(relation ? { relation } : {}),
+        ...linked,
       });
       // Closed meanwhile: the change event shows it, the focus stays.
       const focus = !panel.closed;
@@ -284,7 +287,7 @@ export function createEditors(context: EditorsContext): Editors {
       if (!databaseId || this.open) return;
       const panel = later();
       const form = addForm(context, databaseId, panel);
-      panel.set(openPanel(anchor, form.element));
+      panel.set(openPanel(anchor, form.element, () => form.close()));
       form.focus();
     },
     menu(property, make, focus) {
@@ -293,7 +296,7 @@ export function createEditors(context: EditorsContext): Editors {
       const panel = later();
       const menu = make(() => panel.close(true));
       // A name typed and not saved yet is kept however the menu closes.
-      panel.set(openPanel(anchor, menu.element, () => menu.saveName()));
+      panel.set(openPanel(anchor, menu.element, () => menu.close()));
       menu.focus(focus);
     },
     close() {

@@ -1,0 +1,121 @@
+import { rollupSetUp, type Property } from '@ariadne/contracts';
+import {
+  canBeRolledUp,
+  canRollUp,
+  fieldOf,
+  rollupResult,
+} from '@ariadne/database';
+import { asc, eq } from 'drizzle-orm';
+import { properties } from '../db/databases-schema.ts';
+import type { WorkspaceDb } from '../db/index.ts';
+import { PageError } from '../page-rows.ts';
+
+/*
+ * Reading a database's properties as stored (#933), each rollup with what
+ * its values come to (#1140), which follows the property it reads.
+ */
+
+type PropertyRow = typeof properties.$inferSelect;
+type Reader = Pick<WorkspaceDb, 'select'>;
+
+function toProperty(row: PropertyRow): Property {
+  if (row.databaseId === null) {
+    // Callers read a database's properties only.
+    throw new Error(`Property ${row.id} belongs to tasks, not a database`);
+  }
+  return {
+    id: row.id,
+    databaseId: row.databaseId,
+    name: row.name,
+    type: row.type,
+    options: row.options,
+  };
+}
+
+/** Database `databaseId`'s properties as stored, in order. */
+function storedProperties(tx: Reader, databaseId: string): Property[] {
+  return tx
+    .select()
+    .from(properties)
+    .where(eq(properties.databaseId, databaseId))
+    .orderBy(asc(properties.position))
+    .all()
+    .map(toProperty);
+}
+
+/** Property `id` of database `databaseId` as stored, if it has it. */
+export function storedProperty(
+  tx: Reader,
+  databaseId: string,
+  id: string,
+): Property | undefined {
+  return storedProperties(tx, databaseId).find((p) => p.id === id);
+}
+
+/**
+ * The property a rollup among `own` reads on the related rows, and the
+ * relation it reads through: undefined when either is gone or changed.
+ * Rows of a database read any property; tasks and pages only their title.
+ */
+export function rollupTarget(
+  tx: Reader,
+  own: readonly Property[],
+  rollup: Property,
+  read: (databaseId: string) => readonly Property[] = (id) =>
+    storedProperties(tx, id),
+) {
+  const set = rollup.options.rollup;
+  if (rollup.type !== 'rollup' || !set) return undefined;
+  const relation = own.find(
+    (p) => p.id === set.relationId && p.type === 'relation',
+  );
+  const links = relation?.options.relation;
+  if (!relation || !links) return undefined;
+  const stored = links.to === 'database' ? read(links.databaseId) : [];
+  const raw = stored.find((p) => p.id === set.propertyId);
+  // A rollup never reads another: its values aren't worked out there.
+  if (raw && !canBeRolledUp(raw)) return undefined;
+  const related = fieldOf(stored, set.propertyId);
+  return related && { relation, links, related, fn: set.function };
+}
+
+/** `list` with each rollup's result filled in, when it can be worked out. */
+function withResults(tx: Reader, list: Property[]): Property[] {
+  if (!list.some((p) => p.type === 'rollup')) return list;
+  const read = new Map<string, readonly Property[]>();
+  const related = (id: string) => {
+    const known = read.get(id) ?? storedProperties(tx, id);
+    read.set(id, known);
+    return known;
+  };
+  return list.map((property) => {
+    const set = property.options.rollup;
+    if (!set) return property;
+    const stored = rollupSetUp(set);
+    const target = rollupTarget(tx, list, property, related);
+    const result =
+      target && canRollUp(target.related, set.function)
+        ? rollupResult(target.related, set.function)
+        : undefined;
+    return {
+      ...property,
+      options: {
+        ...property.options,
+        rollup: result ? { ...stored, result } : stored,
+      },
+    };
+  });
+}
+
+/** Database `databaseId`'s properties, in order, rollups' results known. */
+export function propertiesOf(tx: Reader, databaseId: string): Property[] {
+  return withResults(tx, storedProperties(tx, databaseId));
+}
+
+export function requireProperty(tx: Reader, id: string): Property {
+  const row = tx.select().from(properties).where(eq(properties.id, id)).get();
+  if (row?.databaseId == null) {
+    throw new PageError('Property not found');
+  }
+  return toProperty(row);
+}

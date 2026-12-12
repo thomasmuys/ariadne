@@ -111,6 +111,7 @@ export function createPropertyControls(
           reorder,
           roving,
           showError: context.showError,
+          related: (id) => context.api.call('databases.properties', { id }),
         }),
       focus,
     );
@@ -204,12 +205,23 @@ interface MenuContext {
   /** Gives the tab stop to property `id`, or the first one (undefined). */
   roving(id: string | undefined): void;
   showError(error: unknown): void;
+  /** The properties of a database a relation links, for a rollup's menu. */
+  related(databaseId: string): Promise<Property[]>;
 }
 
 /** `property`'s menu, acting through the block's actions. */
 function menuOf(
   property: Property,
-  { row, state, actions, done, reorder, roving, showError }: MenuContext,
+  {
+    row,
+    state,
+    actions,
+    done,
+    reorder,
+    roving,
+    showError,
+    related,
+  }: MenuContext,
 ) {
   const can = (step: -1 | 1) =>
     moveTarget(row, state, property.id, step) !== undefined;
@@ -228,6 +240,11 @@ function menuOf(
     previewRetype: (type) => actions.previewRetype(named, type),
     retype: (type) => actions.retype(named, type),
     setFormat: (format) => actions.setFormat(named, format),
+    rollup: {
+      own: row.properties,
+      related,
+      set: (input, was) => actions.setRollup(named, input, was),
+    },
     duplicate() {
       done();
       actions.duplicate(named);

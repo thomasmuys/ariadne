@@ -88,7 +88,7 @@ export function openWorkspace(
   });
   return {
     pages,
-    databases: new Databases(db, pages),
+    databases: new Databases(db, pages, tasks),
     tasks,
     comments,
     semantic,

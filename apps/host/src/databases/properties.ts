@@ -14,6 +14,7 @@ import {
   type PropertyType,
   type PropertyValue,
   type RelationInput,
+  type RollupInput,
   type RowAuthor,
   type RowProperties,
   type RowValueBefore,
@@ -47,6 +48,7 @@ import {
 } from './row-values.ts';
 import { linkInput } from './link-input.ts';
 import { newRelation } from './relations.ts';
+import { rollupOptions } from './rollups.ts';
 import { writeLinks } from './row-links.ts';
 import { databasesAmong } from './store.ts';
 
@@ -289,12 +291,14 @@ export class RowPropertyStore {
       type,
       options,
       relation,
+      rollup,
       choices = [],
     }: {
       name: string;
       type: PropertyType;
       options?: NumberOptions | undefined;
       relation?: RelationInput | undefined;
+      rollup?: RollupInput | undefined;
       choices?: readonly string[] | undefined;
     },
     origin?: unknown,
@@ -315,6 +319,9 @@ export class RowPropertyStore {
       if (relation && type !== 'relation') {
         throw new PageError('Only a relation links to something.');
       }
+      if (rollup && type !== 'rollup') {
+        throw new PageError('Only a rollup reads through a relation.');
+      }
       const id = randomUUID();
       let starting = startingOptions(type, options);
       if (type === 'relation') {
@@ -327,6 +334,7 @@ export class RowPropertyStore {
         starting = made.options;
         partnerDatabase = made.partnerDatabase;
       }
+      if (type === 'rollup') starting = rollupOptions(tx, siblings, rollup);
       const row: PropertyRow = {
         id,
         projectId: null,
@@ -342,7 +350,8 @@ export class RowPropertyStore {
       for (const choice of choices) {
         addChoiceIn(tx, requireProperty(tx, row.id), choice);
       }
-      return requireProperty(tx, row.id);
+      const made = propertiesOf(tx, databaseId).find((p) => p.id === id);
+      return made ?? requireProperty(tx, id);
     });
     this.#changed({ databaseId, rows: null, origin });
     if (partnerDatabase && partnerDatabase !== databaseId) {

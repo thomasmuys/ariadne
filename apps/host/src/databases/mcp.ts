@@ -26,11 +26,12 @@ import {
   registerPeopleTool,
   RelationShape,
   relationFrom,
-  relationSummary,
   searchWords,
 } from './link-tools.ts';
 import { QueryShape, totalsText, type QueryInput } from './query-input.ts';
 import { findProperty, type InputValue } from './row-input.ts';
+import { describe } from './property-words.ts';
+import { rollupFrom, RollupShape, type RollupArgs } from './rollup-tools.ts';
 import { createViewTool, queryFor, viewLine } from './view-tools.ts';
 
 /*
@@ -69,20 +70,6 @@ export interface DatabaseToolsOptions {
   guard: <A>(
     run: (args: A) => ReturnType<typeof text>,
   ) => (args: A) => ReturnType<typeof text>;
-}
-
-/** A property in words: its name, type, options and what it links to. */
-function describe(property: Property, titleOf: (id: string) => string): string {
-  const type = PROPERTY_TYPE_NAMES[property.type];
-  const choices = hasChoices(property.type)
-    ? `; options: ${(property.options.choices ?? []).map((c) => c.name).join(', ') || 'none yet'}`
-    : '';
-  const format =
-    property.type === 'number' && property.options.numberFormat
-      ? `; format: ${property.options.numberFormat}`
-      : '';
-  const links = relationSummary(property, titleOf);
-  return `- ${property.name} (${type}${choices}${format}${links}) id: ${property.id}`;
 }
 
 /** A row in one line: its title, id and the values it has. */
@@ -230,7 +217,7 @@ function getDatabase(
       // Makes the first view if it has none, as opening the database would.
       const views = databases.views.list(id);
       return text(
-        `# ${titleOf(id)}\n\n${rows.length} rows.\n\nProperties:\n${properties.map((p) => describe(p, titleOf)).join('\n') || 'None yet; add one with add_property.'}\n\nViews:\n${views.map((view) => viewLine(view, properties)).join('\n')}`,
+        `# ${titleOf(id)}\n\n${rows.length} rows.\n\nProperties:\n${properties.map((p) => describe(p, titleOf, properties, databases)).join('\n') || 'None yet; add one with add_property.'}\n\nViews:\n${views.map((view) => viewLine(view, properties)).join('\n')}`,
       );
     }),
   );
@@ -418,7 +405,7 @@ function addProperty(
     {
       title: 'Add property',
       description:
-        'Add a property at the end of a database’s properties. Types: text, number, select, multiSelect, status, date, checkbox, url, email, phone, relation, person, createdTime, editedTime, createdBy, editedBy, id. A select or multi-select can start with options; a number can have a format; a relation needs links_to, and to a database can be two_way.',
+        'Add a property at the end of a database’s properties. Types: text, number, select, multiSelect, status, date, checkbox, url, email, phone, relation, person, rollup, createdTime, editedTime, createdBy, editedBy, id. A select or multi-select can start with options; a number can have a format; a relation needs links_to, and to a database can be two_way; a rollup sums up what a relation links and needs rollup_relation, rollup_property and rollup_function.',
       inputSchema: {
         database_id: PageId,
         name: PropertyName,
@@ -430,6 +417,7 @@ function addProperty(
           .regex(/^[A-Z]{3}$/)
           .optional(),
         ...RelationShape,
+        ...RollupShape,
       },
     },
     guard(
@@ -442,7 +430,8 @@ function addProperty(
         currency,
         links_to,
         two_way,
-      }: {
+        ...rollup
+      }: RollupArgs & {
         links_to?: string | undefined;
         two_way?: boolean | undefined;
         database_id: string;
@@ -471,6 +460,11 @@ function addProperty(
             },
             choices: options,
             relation: relationFrom(links_to, two_way),
+            rollup: rollupFrom(
+              rollup,
+              databases.propertiesOf(database_id),
+              (id) => databases.propertiesOf(id),
+            ),
           },
           AGENT_ORIGIN,
         );
@@ -491,7 +485,7 @@ function changeProperty(
     {
       title: 'Change property',
       description:
-        'Rename a database’s property, change its type (values that fit carry over; the answer says how many could not) or a number’s format. Name the property by its name or id.',
+        'Rename a database’s property, change its type (values that fit carry over; the answer says how many could not), a number’s format, or what a rollup reads and does. Name the property by its name or id.',
       inputSchema: {
         database_id: PageId,
         property: z.string().max(100),
@@ -502,6 +496,7 @@ function changeProperty(
           .string()
           .regex(/^[A-Z]{3}$/)
           .optional(),
+        ...RollupShape,
       },
     },
     guard(
@@ -512,7 +507,8 @@ function changeProperty(
         type,
         number_format,
         currency,
-      }: {
+        ...rollup
+      }: RollupArgs & {
         database_id: string;
         property: string;
         name?: string | undefined;
@@ -520,9 +516,15 @@ function changeProperty(
         number_format?: (typeof NUMBER_FORMATS)[number] | undefined;
         currency?: string | undefined;
       }) => {
-        const { properties } = databases.table(database_id);
+        const properties = databases.propertiesOf(database_id);
         const property = findProperty(properties, ref);
         const format = number_format || currency;
+        const set = rollupFrom(
+          rollup,
+          properties,
+          (id) => databases.propertiesOf(id),
+          property.options.rollup,
+        );
         const { property: changed, lost } = databases.properties.change(
           property.id,
           {
@@ -536,6 +538,7 @@ function changeProperty(
                   },
                 }
               : {}),
+            ...(set ? { rollup: set } : {}),
           },
           AGENT_ORIGIN,
         );
@@ -544,7 +547,7 @@ function changeProperty(
             ? ` ${lost} ${lost === 1 ? 'row’s value' : 'rows’ values'} did not fit the new type and were cleared.`
             : '';
         return text(
-          `Changed ${property.name}: now ${describe(changed, titleOf).slice(2)}.${losing}`,
+          `Changed ${property.name}: now ${describe(changed, titleOf, properties, databases).slice(2)}.${losing}`,
         );
       },
     ),

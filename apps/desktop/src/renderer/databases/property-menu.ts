@@ -7,6 +7,7 @@ import {
   PROPERTY_TYPES,
   type Property,
   type PropertyType,
+  type RollupInput,
 } from '@ariadne/contracts';
 import { armOnce } from '../armed-button.ts';
 import { button, el } from '../dom.ts';
@@ -20,6 +21,7 @@ import {
   type NumberOptions,
 } from './add-property.ts';
 import { relationWords } from './link-names.ts';
+import { createRollupFields, type RollupFields } from './rollup-fields.ts';
 
 /*
  * A property's menu (#934), from its name or Shift+F10 on its value: its
@@ -45,6 +47,16 @@ export interface PropertyMenuOptions {
   previewRetype(type: PropertyType): Promise<number>;
   retype(type: PropertyType): Promise<void>;
   setFormat(options: NumberOptions): Promise<void>;
+  /**
+   * For a rollup (#1140): the database's properties, the properties of a
+   * database a relation links, and storing a new set-up.
+   */
+  rollup?: {
+    own: readonly Property[];
+    related(databaseId: string): Promise<Property[]>;
+    /** Stores `input`; Undo then goes back to `was`. */
+    set(input: RollupInput, was: RollupInput | undefined): Promise<void>;
+  };
   duplicate(): void;
   move(step: -1 | 1): void;
   /** Hides the property in a view (a table's column); left out elsewhere. */
@@ -59,8 +71,11 @@ export interface PropertyMenuOptions {
 export interface PropertyMenu {
   readonly element: HTMLElement;
   focus(where: MenuFocus): void;
-  /** Saves a name typed and not yet saved, if it can be one. */
-  saveName(): void;
+  /**
+   * The menu closed: saves a name typed and not yet saved, if it can be
+   * one, and drops answers still on their way.
+   */
+  close(): void;
 }
 
 /** "1 value", "3 values". */
@@ -162,6 +177,7 @@ export function createPropertyMenu(options: PropertyMenuOptions): PropertyMenu {
   );
 
   const format = numberFormat(property, options, say);
+  const rollup = rollupFields(property, options, say);
   const actions = actionList(options);
   const element = el(
     'div',
@@ -180,6 +196,7 @@ export function createPropertyMenu(options: PropertyMenuOptions): PropertyMenu {
           ),
         ]
       : []),
+    ...(rollup ? [rollup.element] : []),
     confirm.element,
     problem,
     actions.element,
@@ -196,8 +213,38 @@ export function createPropertyMenu(options: PropertyMenuOptions): PropertyMenu {
         name.select();
       }
     },
-    saveName,
+    close() {
+      saveName();
+      rollup?.close();
+    },
   };
+}
+
+/** What a rollup reads and does, stored as it is picked; none for others. */
+function rollupFields(
+  property: Property,
+  options: PropertyMenuOptions,
+  say: (error: unknown) => void,
+): RollupFields | undefined {
+  const set = options.rollup;
+  if (property.type !== 'rollup' || !set) return undefined;
+  const fields = createRollupFields({
+    own: set.own,
+    related: (id) => set.related(id),
+    value: property.options.rollup,
+    showError: say,
+  });
+  // Undo goes one step back: to what this menu stored last.
+  let stored = property.options.rollup;
+  fields.onChange((input) => {
+    const was = stored;
+    stored = input;
+    set.set(input, was).catch((error: unknown) => {
+      stored = was;
+      say(error);
+    });
+  });
+  return fields;
 }
 
 /** The confirm under the type: what a change loses, and Change type or Cancel. */

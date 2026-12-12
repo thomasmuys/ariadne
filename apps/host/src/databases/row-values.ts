@@ -8,17 +8,17 @@ import {
   type RowProperties,
 } from '@ariadne/contracts';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
-import {
-  pageAuthors,
-  pagePropertyValues,
-  properties,
-} from '../db/databases-schema.ts';
+import { pageAuthors, pagePropertyValues } from '../db/databases-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { pages } from '../db/schema.ts';
 import { live, now, PageError, sliced, type Tx } from '../page-rows.ts';
 import { noteAuthors } from './authors.ts';
+import { propertiesOf, requireProperty } from './property-reads.ts';
 import { showLinks } from './relations.ts';
+import { showRollups } from './rollups.ts';
 import { databasesAmong } from './store.ts';
+
+export { propertiesOf, requireProperty } from './property-reads.ts';
 
 /*
  * Rows' values as stored (#933): reading a database's properties, and
@@ -26,22 +26,7 @@ import { databasesAmong } from './store.ts';
  * so a change to a thousand rows costs about what one did.
  */
 
-type PropertyRow = typeof properties.$inferSelect;
 type Reader = Pick<WorkspaceDb, 'select'>;
-
-function toProperty(row: PropertyRow): Property {
-  if (row.databaseId === null) {
-    // Callers read a database's properties only.
-    throw new Error(`Property ${row.id} belongs to tasks, not a database`);
-  }
-  return {
-    id: row.id,
-    databaseId: row.databaseId,
-    name: row.name,
-    type: row.type,
-    options: row.options,
-  };
-}
 
 /** One row's new values, by property id; null takes a value off. */
 export interface RowChange {
@@ -68,24 +53,6 @@ export function databaseOf(tx: Reader, id: string): string | undefined {
   const parentId = page?.parentId;
   if (parentId === null || parentId === undefined) return undefined;
   return databasesAmong(tx, [parentId]).has(parentId) ? parentId : undefined;
-}
-
-export function propertiesOf(tx: Reader, databaseId: string): Property[] {
-  return tx
-    .select()
-    .from(properties)
-    .where(eq(properties.databaseId, databaseId))
-    .orderBy(asc(properties.position))
-    .all()
-    .map(toProperty);
-}
-
-export function requireProperty(tx: Tx, id: string): Property {
-  const row = tx.select().from(properties).where(eq(properties.id, id)).get();
-  if (row?.databaseId == null) {
-    throw new PageError('Property not found');
-  }
-  return toProperty(row);
 }
 
 /** Stores a row's value, or takes it off for null. Returns whether it changed. */
@@ -406,6 +373,7 @@ export function readRowsOf(
     }
   }
   showLinks(tx, own, [...read.values()]);
+  showRollups(tx, own, [...read.values()]);
   return ids.map((id) => {
     const row = read.get(id);
     if (!row) throw new PageError('Page not found');

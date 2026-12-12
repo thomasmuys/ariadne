@@ -25,7 +25,18 @@ export function fieldOf(
   ref: string,
 ): Field | undefined {
   if (ref === TITLE_FIELD) return TITLE;
-  return properties.find((property) => property.id === ref);
+  const property = properties.find((p) => p.id === ref);
+  return property && asRead(property);
+}
+
+/**
+ * `property` as filters, sorts and totals read it: a rollup (#1140) as the
+ * number, date or words its values are, words while that is not known.
+ */
+export function asRead(property: Field): Field {
+  if (property.type !== 'rollup') return property;
+  const { type = 'text', ...format } = property.options.rollup?.result ?? {};
+  return { id: property.id, name: property.name, type, options: format };
 }
 
 /**

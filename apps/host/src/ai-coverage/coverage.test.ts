@@ -9,7 +9,7 @@ import { AI_COVERAGE, coverage } from './coverage.ts';
  * closing a gap raises COVERED and lowers GAPS here; a new gap raises GAPS
  * in the same pull request, which says why and lists it in the depth epic.
  */
-const COVERED = 84;
+const COVERED = 85;
 const GAPS = 97;
 
 /**
