@@ -1,0 +1,45 @@
+name: Security alerts
+# Files an issue for each open code scanning alert that has no open issue yet
+# (docs/quality-review.md, "Security alerts"). The daily quality review ranks
+# what it files and reads Dependabot alerts itself. No pull request trigger:
+# a branch's own copy of the script would run with code scanning read access
+# and could print every alert into a public log. Try a change with Run
+# workflow on its branch and "Only list" ticked.
+on:
+  schedule:
+    - cron: '17 8 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only list what it would file
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  # One run at a time, so two runs never file the same alert twice.
+  group: security-alerts
+  cancel-in-progress: false
+jobs:
+  alerts:
+    name: File issues for code scanning alerts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      security-events: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts
+            .node-version
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: node .github/scripts/security-alerts.mjs ${{ inputs.dry_run && '--dry-run' || '' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
