@@ -25,6 +25,10 @@ overrides:
   # electron-chrome-web-store 0.13 still asks for 0.5, which has eight advisories
   # (issue #955). Drop this line once it asks for ^0.6.1 itself.
   electron-chrome-web-store>adm-zip: ^0.6.1
+  # drizzle-kit 0.31 still lists @esbuild-kit/esm-loader, whose core-utils asks
+  # for esbuild 0.18 (dev server advisory GHSA-67mh-4wv8-2f99). drizzle-kit
+  # never loads it; drop this line once drizzle-kit stops listing it.
+  '@esbuild-kit/core-utils>esbuild': ^0.25.0
 
 # Extensions from the Chrome Web Store are untrusted downloads: the patch caps
 # a package's files and unpacked size, accepts only a version Chrome would
