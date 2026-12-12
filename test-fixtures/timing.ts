@@ -50,7 +50,8 @@ function checkTimes(times: number): void {
     throw new RangeError(`times must be a whole number from 1: ${times}`);
 }
 
-function median(samples: number[]): number {
+/** The middle of `samples`, the higher of the two middles for an even count. */
+export function median(samples: readonly number[]): number {
   const sorted = [...samples].sort((a, b) => a - b);
   return sorted[Math.floor(sorted.length / 2)] ?? 0;
 }

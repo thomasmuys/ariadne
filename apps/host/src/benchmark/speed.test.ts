@@ -29,6 +29,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { queryRows } from '@ariadne/database';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { median, typicalMsAsync } from '../../../../test-fixtures/timing.ts';
 import { openDatabase } from '../db/index.ts';
 import type { Embedder } from '../embeddings.ts';
 import { startHost, type RunningHost } from '../server.ts';
@@ -67,6 +68,11 @@ const LIMIT_MS = {
 
 /** Rows one bulk edit changes, as the full benchmark's does. */
 const BULK_ROWS = 1_000;
+/**
+ * Longest a bulk test may take: its rounds take 2 to 4 s on a quiet
+ * machine, and a busy CI runner is 3 to 5 times slower.
+ */
+const BULK_TIMEOUT_MS = 30_000;
 /** Most bytes the answer and event of a bulk edit take per row changed. */
 const BULK_ROW_BYTES = 200;
 
@@ -80,7 +86,13 @@ const CHANGE_BYTES = 4_096;
  */
 const CHANGE_ROWS = 1;
 
+/** Timed calls of a read, after one warm-up call. */
 const TIMES = 5;
+/**
+ * Timed rounds of a change, after one warm-up round. Each round makes the
+ * change and puts the data back (see `typicalChanges`).
+ */
+const CHANGE_TIMES = 3;
 
 /** Most bytes one database row takes with its 20 values. */
 const DATABASE_ROW_BYTES = 2_048;
@@ -175,25 +187,21 @@ function answer<T>(response: RpcResponse): T {
 }
 
 /**
- * The answer to a call and the median time of `TIMES` calls, in ms. The
- * median leaves out a first call that fills a cache (task search reads new
- * descriptions into its index once).
+ * The answer to a call and the median time of `TIMES` calls after a
+ * warm-up call, in ms (#1145). The warm-up fills what a first call fills
+ * (task search reads new descriptions into its index once).
  */
 async function timed<T>(
   method: string,
   params?: unknown,
 ): Promise<{ result: T; ms: number; bytes: number }> {
-  const samples: number[] = [];
   let result: T | undefined;
-  for (let at = 0; at < TIMES; at++) {
-    const started = performance.now();
+  const ms = await typicalMsAsync(async () => {
     result = answer<T>(await app.call(method, params));
-    samples.push(performance.now() - started);
-  }
-  samples.sort((a, b) => a - b);
+  }, TIMES);
   return {
     result: result as T,
-    ms: samples[Math.floor(TIMES / 2)] ?? 0,
+    ms,
     // The answer to the last call: the newest message the app got.
     bytes: app.received.at(-1) ?? 0,
   };
@@ -233,21 +241,14 @@ async function readAtLeast(projectId: string, files: number): Promise<void> {
 async function changeSeenElsewhere(
   method: string,
   params: unknown,
-): Promise<{
-  ms: number;
-  answerBytes: number;
-  eventBytes: number;
-  events: string[];
-  /** Rows the list change events named, or undefined when one named none. */
-  rows: number | undefined;
-}> {
+): Promise<Change> {
   await other.call('health');
   const from = other.received.length;
   const fromEvent = other.events.length;
   const started = performance.now();
   const response = await app.call(method, params);
   const ms = performance.now() - started;
-  answer(response);
+  const result = answer(response);
   await other.call('health');
   // The last message is the answer to the second `health`.
   const events = other.received.slice(from, -1);
@@ -263,12 +264,66 @@ async function changeSeenElsewhere(
         : undefined;
   }
   return {
+    method,
+    result,
     ms,
     answerBytes: app.received.at(-1) ?? 0,
     eventBytes: events.reduce((sum, bytes) => sum + bytes, 0),
     events: heard.map((event) => event.event),
     rows,
   };
+}
+
+/** One change made from the app, as the other client heard of it. */
+type Change = {
+  method: string;
+  /** The change's answer. */
+  result: unknown;
+  /** Milliseconds the call took: the median of the timed rounds. */
+  ms: number;
+  answerBytes: number;
+  eventBytes: number;
+  events: string[];
+  /** Rows the list change events named, or undefined when one named none. */
+  rows: number | undefined;
+};
+
+/**
+ * Makes the changes `steps` in turn, once to warm up and `CHANGE_TIMES`
+ * more, and returns each step's last change with the median time of its
+ * timed rounds (#1145). One timed change failed CI whenever the shared
+ * runner paused the host. The steps must leave the data as the first step
+ * found it, so every round does the same work: the second half of the
+ * steps undoes the first.
+ */
+async function typicalChanges(
+  steps: readonly (readonly [method: string, params: unknown])[],
+): Promise<Change[]> {
+  const samples: number[][] = steps.map(() => []);
+  let last: Change[] = [];
+  for (let round = 0; round <= CHANGE_TIMES; round++) {
+    last = [];
+    for (const [at, [method, params]] of steps.entries()) {
+      const change = await changeSeenElsewhere(method, params);
+      if (round > 0) samples[at]?.push(change.ms);
+      last.push(change);
+    }
+  }
+  return last.map((change, at) => ({
+    ...change,
+    ms: median(samples[at] ?? []),
+  }));
+}
+
+/** Checks a change to one task or page against its budgets. */
+function expectSmallChange(change: Change, event: string): void {
+  const { method } = change;
+  expect.soft(change.events, method).toContain(event);
+  expect.soft(change.rows, method).toBeDefined();
+  expect.soft(change.rows, method).toBeLessThanOrEqual(CHANGE_ROWS);
+  expect.soft(change.eventBytes, method).toBeLessThan(CHANGE_BYTES);
+  expect.soft(change.answerBytes, method).toBeLessThan(CHANGE_BYTES);
+  expect.soft(change.ms, method).toBeLessThan(LIMIT_MS.change);
 }
 
 /**
@@ -484,17 +539,12 @@ describe('host speed in a large workspace', () => {
       { timeout: 10_000, interval: 50 },
     );
     for (const query of ['harbour', 'harbuor']) {
-      const samples: number[] = [];
-      for (let at = 0; at < TIMES; at++) {
-        const started = performance.now();
+      const ms = await typicalMsAsync(async () => {
         const [, pages, , , mail] = await keystroke(query);
-        samples.push(performance.now() - started);
         expect(pages?.length).toBeGreaterThan(0);
         // Mail finds whole words only, not one with a typo.
         if (query === 'harbour') expect(mail?.length).toBeGreaterThan(0);
-      }
-      samples.sort((a, b) => a - b);
-      const ms = samples[Math.floor(TIMES / 2)] ?? 0;
+      }, TIMES);
       expect(ms).toBeLessThan(LIMIT_MS.keystroke);
     }
   });
@@ -589,21 +639,20 @@ describe('host speed in a large workspace', () => {
     const tasks = answer<Task[]>(await app.call('tasks.list'));
     // A task from the middle of To do, moved to its top: the move writes
     // and sends that one task, not the column (#764).
+    // Each change is undone by the one three steps on, so every timed
+    // round renames, moves and sets the priority of the same task again.
     const todo = tasks.filter((each) => each.status === 'todo');
-    const task = todo[Math.floor(todo.length / 2)]!;
-    for (const [method, params] of [
-      ['tasks.rename', { id: task.id, title: 'Renamed in the speed check' }],
-      ['tasks.move', { id: task.id, status: 'todo', index: 0 }],
-      ['tasks.setFields', { id: task.id, priority: 'high' }],
-    ] as const) {
-      const change = await changeSeenElsewhere(method, params);
-      expect.soft(change.events, method).toContain(event);
-      expect.soft(change.rows, method).toBeDefined();
-      expect.soft(change.rows, method).toBeLessThanOrEqual(CHANGE_ROWS);
-      expect.soft(change.eventBytes, method).toBeLessThan(CHANGE_BYTES);
-      expect.soft(change.answerBytes, method).toBeLessThan(CHANGE_BYTES);
-      expect.soft(change.ms, method).toBeLessThan(LIMIT_MS.change);
-    }
+    const index = Math.floor(todo.length / 2);
+    const { id } = todo[index]!;
+    const changes = await typicalChanges([
+      ['tasks.rename', { id, title: 'Renamed in the speed check' }],
+      ['tasks.move', { id, status: 'todo', index: 0 }],
+      ['tasks.setFields', { id, priority: 'high' }],
+      ['tasks.rename', { id, title: 'Renamed back in the speed check' }],
+      ['tasks.move', { id, status: 'todo', index }],
+      ['tasks.setFields', { id, priority: 'low' }],
+    ]);
+    for (const change of changes) expectSmallChange(change, event);
   });
 
   it('tells other windows of a page change in a small event', async () => {
@@ -612,19 +661,23 @@ describe('host speed in a large workspace', () => {
     const all = answer<Page[]>(await app.call('pages.list'));
     const big = all.find((each) => each.title === BIG_DATABASE)?.id;
     const pages = all.filter((each) => each.parentId !== big);
-    const page = pages[Math.floor(pages.length / 2)];
-    for (const [method, params] of [
-      ['pages.rename', { id: page?.id, title: 'Renamed in the speed check' }],
-      ['pages.move', { id: page?.id, parentId: null, index: 0 }],
-    ] as const) {
-      const change = await changeSeenElsewhere(method, params);
-      expect.soft(change.events, method).toContain(event);
-      expect.soft(change.rows, method).toBeDefined();
-      expect.soft(change.rows, method).toBeLessThanOrEqual(CHANGE_ROWS);
-      expect.soft(change.eventBytes, method).toBeLessThan(CHANGE_BYTES);
-      expect.soft(change.answerBytes, method).toBeLessThan(CHANGE_BYTES);
-      expect.soft(change.ms, method).toBeLessThan(LIMIT_MS.change);
-    }
+    const { id, parentId, projectId } = pages[Math.floor(pages.length / 2)]!;
+    // Its place among its siblings, to move it back to. At the top level,
+    // only the pages of its own project are its siblings.
+    const index = all
+      .filter(
+        (each) =>
+          each.parentId === parentId &&
+          (parentId !== null || each.projectId === projectId),
+      )
+      .findIndex((each) => each.id === id);
+    const changes = await typicalChanges([
+      ['pages.rename', { id, title: 'Renamed in the speed check' }],
+      ['pages.move', { id, parentId: null, index: 0 }],
+      ['pages.rename', { id, title: 'Renamed back in the speed check' }],
+      ['pages.move', { id, parentId, index, projectId }],
+    ]);
+    for (const change of changes) expectSmallChange(change, event);
   });
 
   it('reads a big database and filters, sorts and searches it', async () => {
@@ -674,8 +727,12 @@ describe('host speed in a large workspace', () => {
       propertyId: properties[1]!.id,
       value: 4_242,
     };
-    const change = await changeSeenElsewhere('databases.setValue', params);
-    expect(change.events).toContain('databases.changed');
+    // Two values in turn, so every timed round changes the row.
+    const [, change] = await typicalChanges([
+      ['databases.setValue', { ...params, value: 4_241 }],
+      ['databases.setValue', params],
+    ]);
+    expect(change?.events).toContain('databases.changed');
     const heard = other.events.findLast(
       (event) => event.event === 'databases.changed',
     );
@@ -685,11 +742,11 @@ describe('host speed in a large workspace', () => {
     expect(named.databaseId).toBe(databaseId);
     expect(named.rows[0]).toBe(row.id);
     expect(named.rows.length).toBeLessThanOrEqual(4);
-    expect(change.eventBytes).toBeLessThan(CHANGE_BYTES);
+    expect(change?.eventBytes).toBeLessThan(CHANGE_BYTES);
     // The answer is the row with its database's properties (#933): one
     // row's worth, however many rows the database has.
-    expect(change.answerBytes).toBeLessThan(ROW_ANSWER_BYTES);
-    expect(change.ms).toBeLessThan(LIMIT_MS.change);
+    expect(change?.answerBytes).toBeLessThan(ROW_ANSWER_BYTES);
+    expect(change?.ms).toBeLessThan(LIMIT_MS.change);
     const again = await timed<DatabaseRow[]>('databases.rows', {
       databaseId,
       ids: [row.id],
@@ -701,76 +758,83 @@ describe('host speed in a large workspace', () => {
     expect(again.ms).toBeLessThan(LIMIT_MS.change);
   });
 
-  it('sets a value on many database rows in one call and names only those', async () => {
-    const pages = answer<Page[]>(await app.call('pages.list'));
-    const databaseId = pages.find((page) => page.title === BIG_DATABASE)?.id;
-    const { properties, rows } = answer<DatabaseTable>(
-      await app.call('databases.table', { id: databaseId }),
-    );
-    const rowIds = rows.slice(0, BULK_ROWS).map((row) => row.id);
-    const propertyId = properties[1]!.id;
-    // Out of the seeded numbers' range, so every row changes but the
-    // tenth that hold it already, which the event leaves out.
-    const params = { databaseId, rowIds, propertyId, value: 4_243 };
-    const held = BULK_ROWS / 10;
-    answer(
-      await app.call('databases.setMany', {
-        ...params,
-        rowIds: rowIds.slice(0, held),
-      }),
-    );
-    const change = await changeSeenElsewhere('databases.setMany', params);
-    const heard = other.events.findLast(
-      (event) => event.event === 'databases.changed',
-    );
-    // The changed rows, then the few before them whose rollup reads them.
-    const named = heard?.data as { databaseId: string; rows: string[] };
-    const changed = rowIds.slice(held);
-    expect(named.databaseId).toBe(databaseId);
-    expect(named.rows.slice(0, changed.length)).toEqual(changed);
-    expect(named.rows.length).toBeLessThanOrEqual(changed.length + 3);
-    // One event for the whole change, naming the rows, never their values.
-    expect(change.events.filter((e) => e === 'databases.changed')).toHaveLength(
-      1,
-    );
-    expect(change.eventBytes / BULK_ROWS).toBeLessThan(BULK_ROW_BYTES);
-    expect(change.answerBytes / BULK_ROWS).toBeLessThan(BULK_ROW_BYTES);
-    expect(change.ms).toBeLessThan(LIMIT_MS.bulkChange);
-    const again = await timed<DatabaseRow[]>('databases.rows', {
-      databaseId,
-      ids: rowIds,
-    });
-    expect(new Set(again.result.map((row) => row.values[propertyId]))).toEqual(
-      new Set([4_243]),
-    );
-    expect(again.bytes / BULK_ROWS).toBeLessThan(DATABASE_ROW_BYTES);
-    expect(again.ms).toBeLessThan(LIMIT_MS.list);
-  });
-
-  it('moves many database rows to the trash and back in one call each', async () => {
-    const pages = answer<Page[]>(await app.call('pages.list'));
-    const databaseId = pages.find((page) => page.title === BIG_DATABASE)?.id;
-    const { rows } = answer<DatabaseTable>(
-      await app.call('databases.table', { id: databaseId }),
-    );
-    const ids = rows.slice(-BULK_ROWS).map((row) => row.id);
-    const count = async () =>
-      answer<DatabaseTable>(
+  it(
+    'sets a value on many database rows in one call and names only those',
+    async () => {
+      const pages = answer<Page[]>(await app.call('pages.list'));
+      const databaseId = pages.find((page) => page.title === BIG_DATABASE)?.id;
+      const { properties, rows } = answer<DatabaseTable>(
         await app.call('databases.table', { id: databaseId }),
-      ).rows.length;
-    const gone = await changeSeenElsewhere('databases.trashRows', {
-      databaseId,
-      ids,
-    });
-    expect(await count()).toBe(rows.length - BULK_ROWS);
-    expect(gone.ms).toBeLessThan(LIMIT_MS.bulkChange);
-    const back = await changeSeenElsewhere('databases.restoreRows', {
-      databaseId,
-      ids,
-    });
-    expect(await count()).toBe(rows.length);
-    expect(back.ms).toBeLessThan(LIMIT_MS.bulkChange);
-  });
+      );
+      const rowIds = rows.slice(0, BULK_ROWS).map((row) => row.id);
+      const propertyId = properties[1]!.id;
+      // Out of the seeded numbers' range, so every row changes but the
+      // tenth that hold it already, which the event leaves out. Each round
+      // first sets every row to another value, so it does the same work.
+      const params = { databaseId, rowIds, propertyId, value: 4_243 };
+      const held = BULK_ROWS / 10;
+      const changes = await typicalChanges([
+        ['databases.setMany', { ...params, value: 4_244 }],
+        ['databases.setMany', { ...params, rowIds: rowIds.slice(0, held) }],
+        ['databases.setMany', params],
+      ]);
+      const change = changes.at(-1)!;
+      const heard = other.events.findLast(
+        (event) => event.event === 'databases.changed',
+      );
+      // The changed rows, then the few before them whose rollup reads them.
+      const named = heard?.data as { databaseId: string; rows: string[] };
+      const changed = rowIds.slice(held);
+      expect(named.databaseId).toBe(databaseId);
+      expect(named.rows.slice(0, changed.length)).toEqual(changed);
+      expect(named.rows.length).toBeLessThanOrEqual(changed.length + 3);
+      // One event for the whole change, naming the rows, never their values.
+      expect(
+        change.events.filter((e) => e === 'databases.changed'),
+      ).toHaveLength(1);
+      expect(change.eventBytes / BULK_ROWS).toBeLessThan(BULK_ROW_BYTES);
+      expect(change.answerBytes / BULK_ROWS).toBeLessThan(BULK_ROW_BYTES);
+      for (const [at, each] of changes.entries())
+        expect
+          .soft(each.ms, `databases.setMany step ${at + 1}`)
+          .toBeLessThan(LIMIT_MS.bulkChange);
+      const again = await timed<DatabaseRow[]>('databases.rows', {
+        databaseId,
+        ids: rowIds,
+      });
+      expect(
+        new Set(again.result.map((row) => row.values[propertyId])),
+      ).toEqual(new Set([4_243]));
+      expect(again.bytes / BULK_ROWS).toBeLessThan(DATABASE_ROW_BYTES);
+      expect(again.ms).toBeLessThan(LIMIT_MS.list);
+    },
+    BULK_TIMEOUT_MS,
+  );
+
+  it(
+    'moves many database rows to the trash and back in one call each',
+    async () => {
+      const pages = answer<Page[]>(await app.call('pages.list'));
+      const databaseId = pages.find((page) => page.title === BIG_DATABASE)?.id;
+      const { rows } = answer<DatabaseTable>(
+        await app.call('databases.table', { id: databaseId }),
+      );
+      const ids = rows.slice(-BULK_ROWS).map((row) => row.id);
+      const [gone, back] = await typicalChanges([
+        ['databases.trashRows', { databaseId, ids }],
+        ['databases.restoreRows', { databaseId, ids }],
+      ]);
+      expect(gone?.result).toEqual({ deleted: ids });
+      expect(back?.result).toEqual({ restored: ids });
+      const { rows: after } = answer<DatabaseTable>(
+        await app.call('databases.table', { id: databaseId }),
+      );
+      expect(after).toHaveLength(rows.length);
+      expect(gone?.ms).toBeLessThan(LIMIT_MS.bulkChange);
+      expect(back?.ms).toBeLessThan(LIMIT_MS.bulkChange);
+    },
+    BULK_TIMEOUT_MS,
+  );
 
   it('lists a page’s backlinks and the pages that mention it, in time', async () => {
     // Every seeded page ends a paragraph with “what to try next”, so the
