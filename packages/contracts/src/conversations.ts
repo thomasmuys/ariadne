@@ -116,12 +116,17 @@ export const ConversationTitle = z
   .pipe(z.string().min(1));
 
 /**
- * A page, task, artifact, mail or shared file a reply read or changed, as
+ * A project, page, task, artifact, mail or shared file a reply read or changed, as
  * it was titled then. A mail conversation goes by its id in the inbox list,
  * a new mail draft by its uuid, a file in a project's shared folder by its
  * full path.
  */
 export const ConversationRef = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('project'),
+    id: ProjectId,
+    title: z.string().max(600),
+  }),
   z.object({
     kind: z.enum(['page', 'task', 'artifact', 'mail', 'mail-draft']),
     id: z.union([z.uuid(), z.string().regex(/^[1-9]\d{0,15}$/)]),
@@ -138,6 +143,9 @@ export type ConversationRef = z.infer<typeof ConversationRef>;
 
 /** What kind of change a reply made, which says how undo takes it back. */
 export const ReplyChangeKind = z.enum([
+  'project-created',
+  'project-updated',
+  'project-moved',
   /** Undo moves the page to the trash. */
   'page-created',
   /** Content added or replaced; undo reverses that Yjs update. */

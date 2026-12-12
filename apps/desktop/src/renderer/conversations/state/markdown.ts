@@ -8,6 +8,7 @@
 
 /** Where a link goes: an item in the workspace or the web. */
 export type LinkTarget =
+  | { kind: 'project'; id: string }
   | { kind: 'page'; id: string }
   | { kind: 'task'; id: string }
   | { kind: 'conversation'; id: string }
@@ -35,7 +36,7 @@ export type Block =
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const ITEM_LINK = new RegExp(
-  `^ariadne:(page|task|conversation|artifact)/(${UUID})$`,
+  `^ariadne:(project|page|task|conversation|artifact)/(${UUID})$`,
   'i',
 );
 
@@ -45,7 +46,7 @@ export function linkTarget(href: string): LinkTarget | undefined {
   if (item)
     return {
       kind: item[1]!.toLowerCase() as
-        'page' | 'task' | 'conversation' | 'artifact',
+        'project' | 'page' | 'task' | 'conversation' | 'artifact',
       id: item[2]!.toLowerCase(),
     };
   if (/^https?:\/\/\S+$/i.test(href.trim()))

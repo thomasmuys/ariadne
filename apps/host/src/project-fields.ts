@@ -16,6 +16,7 @@ const now = () => new Date().toISOString();
 export interface ProjectFields {
   name?: string | undefined;
   icon?: string | undefined;
+  description?: string | undefined;
   color?: LabelColor | null | undefined;
   pinned?: boolean | undefined;
   ai?: AiChoice | null | undefined;
@@ -35,10 +36,10 @@ export function changedFields(
   fields: ProjectFields,
 ): Partial<ProjectRow> {
   const set: Partial<ProjectRow> = {};
-  const name = fields.name?.trim();
-  if (name !== undefined && name !== before.name) set.name = name;
-  const icon = fields.icon?.trim();
-  if (icon !== undefined && icon !== before.icon) set.icon = icon;
+  for (const key of ['name', 'icon', 'description'] as const) {
+    const value = fields[key]?.trim();
+    if (value !== undefined && value !== before[key]) set[key] = value;
+  }
   if (fields.color !== undefined && fields.color !== before.color)
     set.color = fields.color;
   for (const key of ['pinned', 'cloudRuns', 'codexCloudRuns'] as const) {
