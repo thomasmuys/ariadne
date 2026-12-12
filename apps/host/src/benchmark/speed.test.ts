@@ -431,6 +431,25 @@ describe('host speed in a large workspace', () => {
       expect(pages.result).toHaveLength(limit);
       expect(pages.ms).toBeLessThan(LIMIT_MS.search);
     }
+    // Every task title has `fix the … step`: `s` and `tep` (inside `step`)
+    // find all of them, and `lanturn` (for `lantern`) waits on the words.
+    await vi.waitFor(
+      async () => {
+        const found = answer<unknown[]>(
+          await app.call('tasks.search', { query: 'lanturn', limit }),
+        );
+        expect(found).toHaveLength(limit);
+      },
+      { timeout: 10_000, interval: 50 },
+    );
+    for (const query of ['s', 'tep', 'lanturn']) {
+      const tasks = await timed<{ id: string }[]>('tasks.search', {
+        query,
+        limit,
+      });
+      expect(tasks.result).toHaveLength(limit);
+      expect(tasks.ms).toBeLessThan(LIMIT_MS.search);
+    }
   });
 
   it('searches by meaning, a page of hits at a time', async () => {

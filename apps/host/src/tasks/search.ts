@@ -144,14 +144,18 @@ export class TaskSearch {
       project: 't.project_id',
       changed: 't.updated_at',
     });
-    // `bm25` with only the title weighed is 0 when no title word matched.
+    // Title matches are the rows the query's words find in the title, read
+    // once as a set: `bm25` with only the title weighed tells the same but
+    // reads each match's word counts, which made a broad search (`spoo`
+    // among 10,000 tasks) a fifth slower.
     return this.#db.$client
       .prepare(
         `SELECT t.id, t.number, t.title, t.status,
            highlight(task_search, 1, ?, ?) AS marked
          FROM task_search s JOIN tasks t ON t.number = s.rowid
          WHERE task_search MATCH ? AND t.id IS NOT ? ${inScope.sql}
-         ORDER BY t.status = 'done', bm25(task_search, 0, 1, 0) = 0,
+         ORDER BY t.status = 'done',
+           s.rowid NOT IN (SELECT rowid FROM task_search WHERE task_search MATCH ?),
            t.updated_at DESC, t.number DESC
          LIMIT ?`,
       )
@@ -161,6 +165,7 @@ export class TaskSearch {
         query,
         skip,
         ...inScope.args,
+        inTitle(query),
         limit,
       ) as HitRow[];
   }
@@ -214,6 +219,18 @@ export class TaskSearch {
     })();
     return ids.length;
   }
+}
+
+/**
+ * An FTS5 query for the rows where any word of `query` is in the title: its
+ * phrases (`"word"*`, `"near"`) joined by OR under a title filter. It reads
+ * the queries `matchQuery` and `widerQuery` build, quoted phrases joined by
+ * AND, OR and brackets; a query with NEAR or a column filter of its own
+ * would need its phrases passed in instead.
+ */
+export function inTitle(query: string): string {
+  const phrases = query.match(/"(?:[^"]|"")*"\*?/g) ?? [];
+  return `{title} : (${phrases.join(' OR ')})`;
 }
 
 /** What search reads of a task: its description, then each comment. */
