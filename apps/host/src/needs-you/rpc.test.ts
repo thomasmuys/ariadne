@@ -181,6 +181,7 @@ describe('Needs you over agent runs', () => {
     expect(item.error).toContain('claude auth login');
     expect(await call('needsYou.done', { keys: [item.key] })).toEqual({
       done: 1,
+      keys: [item.key],
     });
     expect(await call('needsYou.list')).toEqual({ items: [], count: 0 });
     // Undo brings it back, without the history entry Done wrote.
@@ -191,6 +192,7 @@ describe('Needs you over agent runs', () => {
     expect((await call('needsYou.history')).entries).toEqual([]);
     expect(await call('needsYou.done', { keys: [item.key] })).toEqual({
       done: 1,
+      keys: [item.key],
     });
     // Home no longer lists it as waiting; it ended long after this time.
     expect(

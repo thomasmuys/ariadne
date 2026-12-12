@@ -24,8 +24,11 @@ export interface Picks {
   click(key: string, keys: ClickKeys): void;
   /** X: selects the item, or unselects it. */
   toggle(key: string): void;
-  /** Ctrl+A: selects every item listed (up to what one change takes). */
-  all(): void;
+  /**
+   * Ctrl+A: selects every item listed (up to what one change takes);
+   * false when none is.
+   */
+  all(): boolean;
   /** Escape: selects nothing; false when nothing was. */
   clear(): boolean;
   /**
@@ -119,10 +122,11 @@ export function createPicks(options: PicksOptions): Picks {
     },
     all() {
       const order = options.order();
-      if (order.length === 0) return;
+      if (order.length === 0) return false;
       const taken = order.slice(0, MAX_NEEDS_YOU_KEYS);
       select({ ids: new Set(taken), anchor: undefined });
       options.announce(`${itemsWord(taken.length)} selected.`);
+      return true;
     },
     clear() {
       if (state.ids.size === 0) return false;

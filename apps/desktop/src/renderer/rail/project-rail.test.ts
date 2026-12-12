@@ -75,7 +75,10 @@ describe('project rail', () => {
 
   it('marks a project with a dot while something in it waits, its count in its name', () => {
     const t = setup(projects);
+    const weave = t.tile('Weave');
     t.rail.setWaiting({ Weave: 2, Loom: 1 });
+    // Changed in place: nothing redraws under the pointer.
+    expect(t.tile('Weave')).toBe(weave);
     expect(t.tile('Weave').querySelector('.rail-tile-dot')).not.toBeNull();
     expect(t.tile('Weave').getAttribute('aria-label')).toBe(
       'Weave, 2 things need you',

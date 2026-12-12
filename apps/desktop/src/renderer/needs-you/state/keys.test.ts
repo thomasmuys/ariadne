@@ -52,12 +52,16 @@ describe('needsYouKeyOf', () => {
 
   it('reads Ctrl+A as selecting every item, but not in a field', () => {
     expect(
-      needsYouKeyOf(press('a', document.body, { ctrlKey: true }), false),
+      needsYouKeyOf(press('a', document.body, { ctrlKey: true }), true),
     ).toBe('pickAll');
+    // Outside the list it selects text, such as a review's summary.
+    expect(
+      needsYouKeyOf(press('a', document.body, { ctrlKey: true }), false),
+    ).toBeUndefined();
     const note = document.createElement('textarea');
     document.body.append(note);
     expect(
-      needsYouKeyOf(press('a', note, { ctrlKey: true }), false),
+      needsYouKeyOf(press('a', note, { ctrlKey: true }), true),
     ).toBeUndefined();
   });
 });

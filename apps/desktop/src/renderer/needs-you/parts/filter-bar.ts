@@ -77,7 +77,9 @@ export function createFilterBar({
     );
 
   function render(): void {
-    fillProjects(pickers.project, filters.project, projects());
+    // An open menu keeps its choices until it closes.
+    if (!pickers.project.open)
+      fillProjects(pickers.project, filters.project, projects());
     for (const key of Object.keys(pickers) as NeedsYouFilterKey[])
       pickers[key].value = filters[key];
     menu.render(filters);

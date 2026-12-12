@@ -184,8 +184,8 @@ describe('NeedsYou', () => {
     );
     expect(needsYou.count()).toBe(2);
 
-    expect(needsYou.done([work.key, 'review:gone'])).toBe(1);
-    expect(needsYou.done([work.key])).toBe(0);
+    expect(needsYou.done([work.key, 'review:gone'])).toEqual([work.key]);
+    expect(needsYou.done([work.key])).toEqual([]);
     expect(keys(needsYou.list().items)).toEqual([ask.key]);
     expect(needsYou.history(undefined, 10).entries).toMatchObject([
       { key: work.key, outcome: 'done', answer: null, kind: 'review' },

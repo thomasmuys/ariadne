@@ -45,7 +45,10 @@ export function needsYouFeature(
       'needsYou.markRead': (params) => ({
         changed: needsYou.markRead(params, params.read),
       }),
-      'needsYou.done': ({ keys }) => ({ done: needsYou.done(keys) }),
+      'needsYou.done': ({ keys }) => {
+        const done = needsYou.done(keys);
+        return { done: done.length, keys: done };
+      },
       'needsYou.undone': ({ keys }) => ({ undone: needsYou.undone(keys) }),
       'needsYou.history': ({ before, limit }) =>
         needsYou.history(before, limit),

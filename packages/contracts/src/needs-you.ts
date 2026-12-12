@@ -354,13 +354,17 @@ export const NeedsYouMethods = {
   },
   /**
    * Marks items done: they leave Needs you for its history. Refuses items
-   * that wait for an answer (`needsAnswer`); skips those no longer waiting.
+   * that wait for an answer (`needsAnswer`); skips those no longer waiting
+   * or done already. `keys` are those it marked, for Undo.
    */
   'needsYou.done': {
     params: z.object({
       keys: z.array(NeedsYouKey).min(1).max(MAX_NEEDS_YOU_KEYS),
     }),
-    result: z.object({ done: z.number().int().nonnegative() }),
+    result: z.object({
+      done: z.number().int().nonnegative(),
+      keys: z.array(NeedsYouKey).max(MAX_NEEDS_YOU_KEYS),
+    }),
   },
   /**
    * Undoes Done: items marked done that still wait come back, and their

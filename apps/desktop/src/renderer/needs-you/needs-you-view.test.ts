@@ -34,7 +34,7 @@ function setup(start: NeedsYouItem[]) {
           items = items.filter((item) => !keys.includes(item.key));
           return Promise.resolve(
             method === 'needsYou.done'
-              ? { done: removed.length }
+              ? { done: removed.length, keys: removed.map((item) => item.key) }
               : { answered: true },
           );
         }
@@ -453,6 +453,22 @@ describe('Needs you', () => {
       keys: [permission().key, second.key],
       read: false,
     });
+  });
+
+  it('keeps the keyboard on the list when the selected rows it was on leave', async () => {
+    const { rows, key } = await opened([permission(), review(), failed()]);
+    rows()[0]!.click();
+    rows()[1]!.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, ctrlKey: true }),
+    );
+    rows()[2]!.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, ctrlKey: true }),
+    );
+    expect(document.activeElement).toBe(rows()[2]);
+    key('e');
+    await settle();
+    expect(rows().map((row) => row.dataset.key)).toEqual([permission().key]);
+    expect(document.activeElement).toBe(rows()[0]);
   });
 
   it('offers Undo after marking one item done from its pane', async () => {

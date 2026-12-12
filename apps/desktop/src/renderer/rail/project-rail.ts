@@ -46,10 +46,41 @@ export interface ProjectRail {
 const MOVE_KEYS = ['ArrowUp', 'ArrowDown', 'Home', 'End'];
 
 /**
- * A project's tile in the rail, in its list item; a click chooses it. A dot
- * marks it while something in it waits on the user, and its name says how
- * many.
+ * Marks a tile with a dot while something in its project waits on the user,
+ * and says how many in its tooltip and name. Changed in place, so a count
+ * that moves never redraws the rail under the pointer.
  */
+function markWaiting(
+  tile: HTMLButtonElement,
+  project: Project,
+  waiting: number,
+): void {
+  const name =
+    waiting > 0 ? `${project.name}, ${countWords(waiting)}` : project.name;
+  tile.title = name;
+  tile.setAttribute('aria-label', name);
+  const dot = tile.querySelector('.rail-tile-dot');
+  if (waiting === 0) dot?.remove();
+  else if (!dot) {
+    const mark = el('span', { className: 'rail-tile-dot' });
+    mark.setAttribute('aria-hidden', 'true');
+    tile.append(mark);
+  }
+}
+
+/** Marks every tile on screen with what waits in its project. */
+function markTiles(
+  tiles: readonly HTMLButtonElement[],
+  projects: readonly Project[],
+  waiting: Readonly<Record<string, number>>,
+): void {
+  for (const tile of tiles) {
+    const project = projects.find((each) => each.id === tile.dataset.id);
+    if (project) markWaiting(tile, project, waiting[project.id] ?? 0);
+  }
+}
+
+/** A project's tile in the rail, in its list item; a click chooses it. */
 function projectTile(
   project: Project,
   state: {
@@ -59,23 +90,13 @@ function projectTile(
     select(): void;
   },
 ): HTMLLIElement {
-  const name =
-    state.waiting > 0
-      ? `${project.name}, ${countWords(state.waiting)}`
-      : project.name;
   const element = button('', state.select, {
-    title: name,
     disabled: !state.connected,
     draggable: state.connected,
   });
   paintTile(element, project);
-  if (state.waiting > 0) {
-    const dot = el('span', { className: 'rail-tile-dot' });
-    dot.setAttribute('aria-hidden', 'true');
-    element.append(dot);
-  }
   element.dataset.id = project.id;
-  element.setAttribute('aria-label', name);
+  markWaiting(element, project, state.waiting);
   element.setAttribute('aria-haspopup', 'menu');
   element.setAttribute('aria-expanded', 'false');
   if (state.selected) element.setAttribute('aria-current', 'true');
@@ -178,7 +199,6 @@ export function createProjectRail(options: ProjectRailOptions): ProjectRail {
         p.color,
         p.pinned,
         p.position,
-        waiting[p.id] ?? 0,
       ]),
     ]);
     if (state === drawn) return;
@@ -228,7 +248,7 @@ export function createProjectRail(options: ProjectRailOptions): ProjectRail {
     },
     setWaiting(byProject) {
       waiting = byProject;
-      render();
+      markTiles(tiles(), options.projects(), waiting);
     },
   };
 }

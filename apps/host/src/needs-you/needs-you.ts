@@ -154,9 +154,10 @@ export class NeedsYou {
 
   /**
    * Marks items done: they leave for the history. Refuses an item that
-   * waits for an answer; skips those no longer waiting.
+   * waits for an answer; skips those no longer waiting or done already.
+   * Returns the keys it marked.
    */
-  done(keys: readonly string[]): number {
+  done(keys: readonly string[]): string[] {
     const rows = this.#rows(keys).filter((row) => row.doneAt === null);
     const blocking = rows.find((row) => needsAnswer(row.kind));
     if (blocking)
@@ -176,7 +177,7 @@ export class NeedsYou {
       }
     });
     if (rows.length > 0) this.#emit();
-    return rows.length;
+    return rows.map((row) => row.key);
   }
 
   /**

@@ -14,7 +14,7 @@ import { createPicks, type Picks } from './parts/picks.ts';
 import { createSelection, narrow, type Selection } from './parts/selection.ts';
 import { filterItems } from './state/filters.ts';
 import { listenForKeys, type NeedsYouKey } from './state/keys.ts';
-import { itemKeys, listRows } from './state/rows.ts';
+import { itemKeys, listRows, nextAfter } from './state/rows.ts';
 import { createWaitingList, type WaitingList } from './state/waiting-list.ts';
 
 /** How often the waits' ages move on while the view shows. */
@@ -61,10 +61,7 @@ function keyHandlers({
       picks.toggle(key);
       return true;
     },
-    pickAll() {
-      picks.all();
-      return true;
-    },
+    pickAll: () => picks.all(),
     back: () => picks.clear() || selection.back(),
   };
 }
@@ -353,10 +350,18 @@ export function createNeedsYouView(options: NeedsYouViewOptions): NeedsYouView {
   /** Takes `keys` out of the list at once, after an answer or Done here. */
   function leave(keys: readonly string[]): void {
     const before = keysShown();
+    const focused = list.focusedKey();
     waiting.leave(keys);
     if (selection.key !== undefined && keys.includes(selection.key))
       selection.moveOn(before);
-    else render();
+    else {
+      render();
+      // A selected row with the keyboard left: the next row takes it.
+      if (focused !== undefined && keys.includes(focused)) {
+        const next = nextAfter(before, focused, keysShown());
+        if (next === undefined || !list.focusRow(next)) selection.focus();
+      }
+    }
     load();
   }
 

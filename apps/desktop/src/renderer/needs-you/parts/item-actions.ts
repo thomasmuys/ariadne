@@ -77,7 +77,8 @@ export function createItemActions(options: ItemActionsOptions): ItemActions {
   }
 
   /** Says what was marked done, and offers to bring it back. */
-  function doneNotice(keys: readonly string[], done: number, asking: number) {
+  function doneNotice(keys: readonly string[], asking: number) {
+    const done = keys.length;
     const words =
       done === 1 ? 'Marked done.' : `Marked ${plural(done, 'item')} done.`;
     const left =
@@ -90,7 +91,11 @@ export function createItemActions(options: ItemActionsOptions): ItemActions {
       run: () => {
         api
           .call('needsYou.undone', { keys: [...keys] })
-          .then(() => options.back(keys))
+          .then(({ undone }) => {
+            if (undone === 0)
+              options.showNotice('Nothing to bring back: it no longer waits.');
+            options.back(keys);
+          })
           .catch(options.onError);
       },
     });
@@ -122,9 +127,9 @@ export function createItemActions(options: ItemActionsOptions): ItemActions {
       }
       act(
         keys,
-        api.call('needsYou.done', { keys }).then(({ done }) => {
-          if (done > 0) doneNotice(keys, done, asking);
-          return done > 0;
+        api.call('needsYou.done', { keys }).then((answer) => {
+          if (answer.done > 0) doneNotice(answer.keys, asking);
+          return answer.done > 0;
         }),
         'That no longer waited on you.',
       );
