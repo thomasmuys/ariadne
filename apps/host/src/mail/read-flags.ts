@@ -29,12 +29,40 @@ export class ReadFlags {
     this.#store = store;
   }
 
-  mark(ids: readonly number[], seen: boolean): void {
-    this.#db
-      .update(messages)
-      .set({ seen, pendingSeen: seen })
+  /**
+   * Records the request on the messages it changes and says whether any
+   * changed. A message already read here and on the server is left alone,
+   * so reopening one never writes over a newer change made elsewhere.
+   */
+  mark(ids: readonly number[], seen: boolean): boolean {
+    if (!ids.length) return false;
+    const rows = this.#db
+      .select({
+        id: messages.id,
+        seen: messages.seen,
+        serverSeen: messages.serverSeen,
+      })
+      .from(messages)
       .where(and(inArray(messages.id, ids), ne(messages.folder, 'sent')))
-      .run();
+      .all();
+    // A row from before read flags synced was last counted as it stood here.
+    const changed = rows.filter(
+      (row) =>
+        row.seen !== seen || (row.serverSeen !== null && row.serverSeen !== seen),
+    );
+    if (!changed.length) return false;
+    this.#db.transaction((tx) => {
+      for (const row of changed)
+        tx.update(messages)
+          .set({
+            seen,
+            pendingSeen: seen,
+            serverSeen: row.serverSeen ?? row.seen,
+          })
+          .where(eq(messages.id, row.id))
+          .run();
+    });
+    return true;
   }
 
   /** Flush one snapshot. A newer request made during STORE gets its own turn. */

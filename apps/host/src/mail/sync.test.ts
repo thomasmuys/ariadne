@@ -120,19 +120,16 @@ describe('read state from the server', () => {
   });
 
   it('never marks unread a message opened while the check runs', async () => {
-    const id = idOf('Read');
-    // Opened once, so its body is kept and opening again needs no server.
-    await mail.get(id);
-    server.setSeen(2, false);
+    const id = idOf('Unread');
     duringCheck = async () => {
       await mail.get(id);
     };
     await mail.sync();
     expect(duringCheck).toBeUndefined();
-    expect(seenBySubject().Read).toBe(true);
+    expect(seenBySubject().Unread).toBe(true);
     // The server's change is noted, so the next check doesn't undo it either.
     await mail.sync();
-    expect(seenBySubject().Read).toBe(true);
+    expect(seenBySubject().Unread).toBe(true);
   });
 
   it('keeps the latest local choice while STORE is stalled and still loads the body', async () => {
@@ -201,5 +198,35 @@ describe('read state from the server', () => {
     server.setSeen(1, false);
     await mail.sync();
     expect(seenBySubject()).toEqual({ Unread: false, Read: true, New: false });
+  });
+
+  it('writes nothing when a read conversation is opened again', async () => {
+    const id = idOf('Read');
+    mail.markConversation(id, true);
+    await mail.sync();
+    // Another app marks it unread; opening it again here must not undo that.
+    server.setSeen(2, false);
+    const stores = server.stores.length;
+    mail.conversation(id);
+    await mail.sync();
+    expect(server.stores.length).toBe(stores);
+    expect(server.messages()[1]?.seen).toBe(false);
+  });
+
+  it('keeps the message unread when its body cannot be fetched', async () => {
+    const id = idOf('Unread');
+    server.remove(1);
+    await expect(mail.get(id)).rejects.toBeDefined();
+    expect(seenBySubject().Unread).toBe(false);
+  });
+
+  it('moves the unread count for a message kept from before it took flags', async () => {
+    database.db.$client
+      .prepare('UPDATE mail_messages SET server_seen = NULL')
+      .run();
+    const before = mail.status().unread;
+    await mail.get(idOf('Unread'));
+    await mail.sync();
+    expect(mail.status().unread).toBe(before - 1);
   });
 });

@@ -239,10 +239,10 @@ export class Mail {
 
   /** Fetches a message's body (or takes the one kept) and marks it seen. */
   async get(id: number, peek = false): Promise<Omit<MailMessage, 'reply'>> {
-    if (!peek && this.#found(id).folder !== 'sent')
-      this.markMessages([id], true);
     const { row, body } = await this.open(id);
-    return { ...summaryOf(row), ...body };
+    if (peek || row.folder === 'sent') return { ...summaryOf(row), ...body };
+    this.markMessages([id], true);
+    return { ...summaryOf(this.#found(id)), ...body };
   }
 
   /**
@@ -298,7 +298,7 @@ export class Mail {
 
   /** Commit and notify before trying the network. Undo uses the original IDs. */
   markMessages(ids: readonly number[], seen: boolean): void {
-    this.#flags.mark(ids, seen);
+    if (!this.#flags.mark(ids, seen)) return;
     this.notify();
     if (
       !this.canSend() ||
