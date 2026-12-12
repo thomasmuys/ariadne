@@ -1,0 +1,232 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Plan view mockups (epic #902)</title><style>
+/* Mockups for epic #902. Made-up data. Query: ?tab=backlog|ideas|roadmap|pace  &dark=1  &narrow=1  &park=1 */
+:root{--font:'Inter',system-ui,sans-serif;--canvas:#f4f4f3;--surface:#fff;--raised:#fff;--text:#1c1d1f;--text-2:#5f6368;--text-3:#8d9196;--border:#e6e6e4;--hair:#eeeeec;--selected:#ebebea;--hover:#f1f1f0;--track:rgb(0 0 0/5%);--accent:#2b2f33;--on-accent:#fff;--danger:#c0392b;--warn:#b26b00;--ok:#2a9b4f;--doing:#b77b00;--done:#757bef;--epic:#6f3e9d;
+--p1:#d9734f;--p2:#4f7cf0;--p3:#9b7bf0;--p4:#c06bb8;
+--panel-shadow:0 0 0 1px rgb(0 0 0/5%),0 1px 2px rgb(0 0 0/4%),0 4px 16px rgb(0 0 0/4%);--menu-shadow:0 0 0 1px rgb(0 0 0/7%),0 8px 28px rgb(0 0 0/14%)}
+.dark{--canvas:#0e0e0f;--surface:#161617;--raised:#1d1d1f;--text:#ebeced;--text-2:#a3a6aa;--text-3:#74777c;--border:#2c2d2f;--hair:#212224;--selected:#242526;--hover:#1f2021;--track:rgb(255 255 255/6%);--accent:#e6e7e8;--on-accent:#141415;--danger:#ef7b6c;--warn:#e3a23b;--ok:#67d283;--doing:#f2a618;--done:#a6b0ff;--epic:#d6b3ff;
+--panel-shadow:0 0 0 1px rgb(255 255 255/5%),0 1px 0 rgb(255 255 255/4%) inset,0 8px 30px rgb(0 0 0/45%);--menu-shadow:0 0 0 1px rgb(255 255 255/8%),0 12px 36px rgb(0 0 0/60%)}
+*{box-sizing:border-box}body{margin:0;font:13px/1.45 var(--font);background:var(--canvas);color:var(--text);-webkit-font-smoothing:antialiased;font-feature-settings:'cv11','ss01'}
+svg.i{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.titlebar{height:36px;display:flex;align-items:center;gap:6px;padding:0 10px;color:var(--text-2)}
+.search{margin:0 auto;width:320px;height:24px;border-radius:7px;background:var(--track);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--text-3);font-size:12px}
+.search kbd{margin-left:auto;font:11px var(--font);color:var(--text-3)}
+.win{display:flex;gap:18px;color:var(--text-3)}
+.shell{display:flex;height:calc(100vh - 36px);position:relative}
+.rail{width:44px;display:flex;flex-direction:column;align-items:center;gap:12px;padding-top:8px;color:var(--text-2);flex:none}
+.rb{position:relative;width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center}
+.sep{width:20px;height:1px;background:var(--border)}
+.tile{position:relative;width:26px;height:26px;border-radius:8px;color:#fff;font-weight:600;font-size:12px;display:flex;align-items:center;justify-content:center}
+.tile.on{box-shadow:0 0 0 2px var(--canvas),0 0 0 3.5px var(--text-2)}
+.side{width:204px;padding:8px;color:var(--text-2);flex:none}
+.side .pname{font-weight:600;color:var(--text);padding:4px 8px 10px;display:flex;gap:8px;align-items:center}
+.side .pname .tile{width:20px;height:20px;font-size:10px;border-radius:6px}
+.row{display:flex;align-items:center;gap:9px;height:28px;padding:0 8px;border-radius:6px;font-weight:500}
+.row.on{background:var(--selected);color:var(--text)}
+.row .b{margin-left:auto;color:var(--text-3);font-size:12px;font-weight:500}
+.sh{font-size:12px;color:var(--text-3);padding:12px 8px 4px;font-weight:500}
+main{flex:1;min-width:0;margin:0 8px 8px 0;border-radius:12px;background:var(--surface);box-shadow:var(--panel-shadow);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.head{padding:18px 24px 0;display:flex;align-items:center;gap:10px}
+h1{font:600 20px/1.25 var(--font);letter-spacing:-.012em;margin:0 10px 0 0}
+.seg{display:inline-flex;background:var(--track);padding:2px;border-radius:9px;gap:2px}
+.seg span{height:24px;display:inline-flex;align-items:center;gap:6px;padding:0 11px;border-radius:7px;color:var(--text-2);font-size:12px;font-weight:500;white-space:nowrap}
+.seg span.on{background:var(--surface);color:var(--text);box-shadow:0 0 0 1px rgb(0 0 0/6%),0 1px 2px rgb(0 0 0/8%)}
+.dark .seg span.on{background:#2a2b2d;box-shadow:none}
+.seg small{color:var(--text-3);font-size:11px}
+.sp{flex:1}
+.q{height:26px;display:inline-flex;align-items:center;gap:6px;padding:0 9px;border-radius:7px;color:var(--text-2);font-size:12px;font-weight:500;white-space:nowrap}
+.pill{height:26px;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border-radius:7px;box-shadow:0 0 0 1px var(--border) inset;color:var(--text-2);font-size:12px;font-weight:500;white-space:nowrap}
+.pill b{color:var(--text);font-weight:500}
+.pill.on{background:var(--accent);color:var(--on-accent);box-shadow:none}
+.bar2{padding:12px 24px;display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--hair);flex-wrap:wrap}
+.sum{color:var(--text-2);font-size:12px;display:flex;gap:14px}.sum b{color:var(--text);font-weight:600}
+.body{flex:1;overflow:hidden}
+.add{display:flex;gap:10px;align-items:center;height:40px;padding:0 24px;border-bottom:1px solid var(--hair);color:var(--text-3)}
+.add kbd,.kb{font:11px var(--font);color:var(--text-3);border:1px solid var(--border);border-radius:4px;padding:0 4px;line-height:16px}
+.grp{display:flex;align-items:center;gap:8px;height:34px;padding:0 24px;background:var(--track);font-size:12px;font-weight:600;color:var(--text-2);border-bottom:1px solid var(--hair)}
+.grp small{color:var(--text-3);font-weight:500}.grp .r{margin-left:auto;font-weight:500;color:var(--text-3)}
+.tr{display:flex;align-items:center;gap:10px;height:40px;padding:0 20px 0 10px;border-bottom:1px solid var(--hair);white-space:nowrap}
+.tr.sel{background:var(--selected)}
+.tr .grip{color:var(--text-3);opacity:.0;width:12px}.tr.sel .grip{opacity:1}
+.rk{width:22px;text-align:right;color:var(--text-3);font-size:12px;font-variant-numeric:tabular-nums;flex:none}
+.key{color:var(--text-3);font-size:12px;width:44px;flex:none;font-variant-numeric:tabular-nums}
+.tt{font-weight:500;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
+.ch{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px;border-radius:10px;box-shadow:0 0 0 1px var(--border) inset;font-size:11.5px;color:var(--text-2);flex:none}
+.ch.ep i{width:7px;height:7px;border-radius:2px;background:var(--epic)}
+.ch.ready{color:var(--ok);box-shadow:0 0 0 1px color-mix(in srgb,var(--ok) 45%,transparent) inset}
+.ch.wait{border-style:dashed;box-shadow:none;border:1px dashed var(--border)}
+.ch.warn{color:var(--warn);box-shadow:0 0 0 1px color-mix(in srgb,var(--warn) 45%,transparent) inset}
+.ch.next{background:var(--accent);color:var(--on-accent);box-shadow:none;font-weight:600}
+.size{font-size:11.5px;font-weight:600;color:var(--text-2);width:22px;text-align:center;flex:none;border-radius:4px;background:var(--track);height:18px;line-height:18px}
+.area{color:var(--text-3);font-size:12px;flex:none}
+.right{margin-left:auto;display:flex;gap:8px;align-items:center;flex:none;color:var(--text-3);font-size:12px}
+.st{width:14px;height:14px;border-radius:50%;border:1.6px solid var(--text-3);flex:none}
+.st.doing{border-color:var(--doing);background:conic-gradient(var(--doing) 0 50%,transparent 0);}
+.st.todo-dash{border-style:dashed}
+.more{padding:8px 24px 12px 94px;border-bottom:1px solid var(--hair);background:var(--selected);color:var(--text-2);font-size:12.5px}
+.more p{margin:0 0 8px}.more b{color:var(--text);font-weight:500}
+.acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{height:28px;display:inline-flex;align-items:center;gap:6px;padding:0 11px;border-radius:6px;border:1px solid var(--border);background:var(--surface);font-weight:500;font-size:12.5px;color:var(--text);white-space:nowrap}
+.btn.p{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.btn.qb{border-color:transparent;background:none;color:var(--text-2)}
+.btn kbd{font:11px var(--font);color:inherit;opacity:.6}
+.menu{position:absolute;width:300px;background:var(--raised);border-radius:10px;box-shadow:var(--menu-shadow);padding:6px;z-index:5}
+.mh{font-size:11px;color:var(--text-3);padding:6px 8px 4px;font-weight:600}
+.mi{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border-radius:5px}
+.mi.on{background:var(--selected)}.mi span{margin-left:auto;color:var(--text-3);font-size:12px}
+.field{margin:2px 6px 6px;height:30px;border:1px solid var(--field,var(--border));border-radius:6px;display:flex;align-items:center;padding:0 10px;color:var(--text)}
+.field.ph{color:var(--text-3)}
+.msep{height:1px;background:var(--hair);margin:4px 0}
+.toast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:var(--accent);color:var(--on-accent);border-radius:8px;padding:8px 12px;display:flex;gap:14px;align-items:center;font-size:12.5px;box-shadow:var(--menu-shadow);white-space:nowrap}
+.toast u{text-decoration:none;font-weight:600}
+/* roadmap */
+.band{display:flex;align-items:center;gap:8px;height:38px;padding:0 24px;background:var(--track);border-bottom:1px solid var(--hair);font-weight:600}
+.band small{color:var(--text-3);font-weight:500}.band .r{margin-left:auto;color:var(--text-3);font-weight:500;font-size:12px}
+.er{display:flex;align-items:center;gap:12px;min-height:50px;padding:8px 24px;border-bottom:1px solid var(--hair)}
+.er.sel{background:var(--selected)}
+.ring{width:18px;height:18px;flex:none}
+.er .tt{font-weight:600}
+.er .sub{color:var(--text-2);font-size:12px}
+.stage{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;flex:none;width:118px}
+.stage i{width:8px;height:8px;border-radius:50%}
+.prog{width:120px;height:4px;border-radius:2px;background:var(--track);overflow:hidden;flex:none}.prog i{display:block;height:100%;background:var(--text-2)}
+.num{width:150px;color:var(--text-2);font-size:12px;flex:none;font-variant-numeric:tabular-nums}
+.parts{padding:2px 24px 12px 54px;border-bottom:1px solid var(--hair);background:var(--selected)}
+.pt{display:flex;align-items:center;gap:10px;height:28px;font-size:12.5px;color:var(--text)}
+.pt .key{width:40px}.pt.d{color:var(--text-3)}.pt.d .tt{text-decoration:line-through;text-decoration-color:var(--text-3)}
+/* ideas */
+.split{display:flex;height:100%}
+.il{width:440px;border-right:1px solid var(--hair);flex:none}
+.it{display:grid;grid-template-columns:18px 1fr auto;gap:2px 10px;padding:10px 20px;border-bottom:1px solid var(--hair)}
+.it.sel{background:var(--selected)}
+.it .t{font-weight:500}.it .m{grid-column:2/4;color:var(--text-2);font-size:12px}.it .age{color:var(--text-3);font-size:12px}
+.idet{flex:1;padding:22px 28px;position:relative}
+.idet h2{font:600 18px/1.3 var(--font);margin:6px 0 6px}
+.idet .meta{color:var(--text-2);font-size:12px;display:flex;gap:12px}
+.idet .txt{margin:14px 0;line-height:1.6;max-width:560px}
+.sim{margin:14px 0;border:1px solid var(--border);border-radius:8px;padding:10px 12px;max-width:560px}
+.sim h4{margin:0 0 6px;font-size:12px;color:var(--text-3);font-weight:600}
+/* pace */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--hair)}
+.stat{padding:16px 24px;border-right:1px solid var(--hair)}.stat:last-child{border-right:0}
+.stat b{display:block;font-size:24px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--text-2)}
+.chart{padding:16px 24px;border-bottom:1px solid var(--hair)}
+.cols{display:flex;align-items:flex-end;gap:6px;height:120px}
+.col{flex:1;display:flex;gap:2px;align-items:flex-end;height:100%}
+.col i{flex:1;border-radius:2px 2px 0 0;background:var(--text-2)}.col i.a{background:color-mix(in srgb,var(--text-2) 30%,transparent)}
+.days{display:flex;gap:6px;margin-top:6px}.days span{flex:1;text-align:center;font-size:11px;color:var(--text-3)}
+.cap{display:flex;gap:16px;align-items:center;font-size:12px;color:var(--text-2);margin-bottom:12px}
+.cap b{color:var(--text)}.lg{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.fc{display:flex;align-items:center;gap:12px;height:40px;padding:0 24px;border-bottom:1px solid var(--hair)}
+/* narrow */
+.narrow .side{display:none}
+.narrow .hide-n{display:none!important}
+.narrow .tr{height:auto;min-height:44px;flex-wrap:wrap;row-gap:4px;padding:8px 14px 8px 8px;white-space:normal}
+.narrow .right{margin-left:62px;width:100%}
+</style></head><body>
+<div class="titlebar"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg><svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg><svg class="i" viewBox="0 0 24 24" style="opacity:.4"><path d="m9 18 6-6-6-6"/></svg>
+<div class="search"><svg class="i" viewBox="0 0 24 24" style="width:13px"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Search or run a command<kbd>Ctrl K</kbd></div>
+<div class="win"><span>—</span><span>☐</span><span>✕</span></div></div>
+<div class="shell" id="shell"></div>
+<script>
+const P=new URLSearchParams(location.search);
+if(P.get('dark'))document.documentElement.classList.add('dark');
+const N=!!P.get('narrow');if(N)document.body.classList.add('narrow');
+const TAB=P.get('tab')||'backlog';
+const ic={home:'<path d="M3 10.5 12 3l9 7.5V21H3z"/>',inbox:'<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+grid:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',plus:'<path d="M12 5v14M5 12h14"/>',
+check:'<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',bot:'<rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M9 14h.01M15 14h.01"/>',page:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>',
+map:'<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/>',folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+filter:'<path d="M3 5h18M6 12h12M10 19h4"/>',grip:'<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>',
+pin:'<path d="M12 17v5M9 3h6l-1 5 4 4H6l4-4z"/>',bulb:'<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6M10 22h4"/>',
+pause:'<circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/>',link:'<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+chev:'<path d="m9 18 6-6-6-6"/>',down:'<path d="m6 9 6 6 6-6"/>',mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',spark:'<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>'};
+const I=(n,s='')=>`<svg class="i" viewBox="0 0 24 24" ${s}>${ic[n]}</svg>`;
+const rail=`<div class="rail"><div class="rb">${I('home')}</div><div class="rb">${I('inbox')}</div><div class="rb">${I('grid')}</div><div class="sep"></div>
+<div class="tile" style="background:var(--p1)">A</div><div class="tile on" style="background:var(--p2)">L</div><div class="tile" style="background:var(--p3)">W</div><div class="rb">${I('plus')}</div></div>`;
+const side=`<div class="side"><div class="pname"><span class="tile" style="background:var(--p2)">L</span>Lantern Keeper</div>
+<div class="row">${I('home')}Home</div><div class="row">${I('page')}Pages</div><div class="row">${I('check')}Tasks<span class="b">47</span></div><div class="row on">${I('map')}Plan<span class="b">3 ideas</span></div><div class="row">${I('bot')}Agent runs<span class="b">2</span></div><div class="row">${I('folder')}Files</div>
+<div class="sh">Epics</div><div class="row">${I('map','style="opacity:.6"')}Night and weather</div><div class="row">${I('map','style="opacity:.6"')}Android release</div><div class="row">${I('map','style="opacity:.6"')}Save system</div></div>`;
+const tabs=(t)=>`<div class="seg"><span class="${t==='backlog'?'on':''}">Backlog <small>38</small></span><span class="${t==='ideas'?'on':''}">Ideas <small>3</small></span><span class="${t==='roadmap'?'on':''}">Roadmap</span>${N?'':`<span class="${t==='pace'?'on':''}">Pace</span>`}</div>`;
+const head=(t,extra='')=>`<div class="head"><h1>Plan</h1>${tabs(t)}<span class="sp"></span>${extra}</div>`;
+const ep=(n)=>`<span class="ch ep"><i></i>${n}</span>`;
+function tr(o){return `<div class="tr ${o.sel?'sel':''}"><span class="grip">${I('grip','style="width:12px"')}</span><span class="rk">${o.rk??''}</span><span class="st ${o.st||''}"></span><span class="key">${o.k}</span><span class="tt">${o.t}</span>${o.pin?`<span title="Pinned" style="color:var(--text-2)">${I('pin','style="width:13px"')}</span>`:''}
+<span class="right">${o.chips||''}${o.ep?ep(o.ep):''}<span class="area hide-n">${o.a||''}</span><span class="size">${o.s||'–'}</span></span></div>`}
+function backlog(){
+ const ready='<span class="ch ready">Ready</span>';
+ const rows=[
+  {rk:1,k:'T-131',t:'Light the lighthouse from the shore switch',s:'M',ep:'Night and weather',a:'World, Lighting',chips:'<span class="ch next">Up next</span>'+ready,pin:1},
+  {rk:2,k:'T-118',t:'Fog that thickens after midnight',s:'S',ep:'Night and weather',a:'Lighting',chips:ready},
+  {rk:3,k:'T-140',t:'Save the game when the app goes to the background',s:'M',ep:'Save system',a:'Saves',chips:'<span class="ch warn">After T-127 · same area: Saves</span>',sel:1},
+  {rk:4,k:'T-122',t:'Rain sounds that follow the camera',s:'S',ep:'Night and weather',a:'Audio',chips:ready},
+  {rk:5,k:'T-135',t:'Sign the Android build for the store',s:'L',ep:'Android release',a:'Build',chips:'<span class="ch wait">Waits on T-133</span>'},
+  {rk:6,k:'T-133',t:'Pick the app icon and splash screen',s:'S',ep:'Android release',a:'Art',chips:ready},
+  {rk:7,k:'T-109',t:'Fix the lantern flicker on Android',s:'M',a:'Lighting',chips:ready},
+  {rk:8,k:'T-142',t:'Cloud saves across phone and laptop',s:'L',ep:'Save system',a:'Saves, Online',chips:'<span class="ch wait">Waits on T-140</span>'},
+  {rk:9,k:'T-126',t:'Tutorial for the first night',s:'M',a:'UI',chips:ready}];
+ const more=N?'':`<div class="more"><p><b>Why it waits:</b> T-127 “Move saves to one file per slot” is in progress and also touches <b>Saves</b>. It is ready once T-127 is done, or press <b>Start anyway</b>.</p>
+ <div class="acts"><span class="btn">Move to top <kbd>Alt Shift ↑</kbd></span><span class="btn">Pin <kbd>Shift P</kbd></span><span class="btn">Park… <kbd>H</kbd></span><span class="btn">Size <kbd>E</kbd></span><span class="btn">Start a run <kbd>R</kbd></span><span class="btn qb">Start anyway</span></div></div>`;
+ let h=`${rail}${side}<main>${head('backlog',`<span class="pill on hide-n">Ready only</span><span class="q hide-n">${I('filter','style="width:13px"')}Filter</span><span class="q">Display ▾</span>`)}
+ <div class="bar2"><span class="sum"><span><b>12</b> ready</span><span><b>9</b> waiting</span><span class="hide-n"><b>2</b> in progress</span><span class="hide-n"><b>58</b> points left</span></span><span class="sp"></span><span class="pill hide-n">Epic <b>All</b> ▾</span><span class="pill hide-n">Size <b>Any</b> ▾</span></div>
+ <div class="body"><div class="add">${I('plus','style="width:14px"')}<span>Add a task to the top of the backlog</span><span class="sp"></span><kbd>C</kbd></div>
+ <div class="grp">In progress <small>2</small><span class="r hide-n">Claude Code · Codex</span></div>
+ ${tr({k:'T-127',t:'Move saves to one file per slot',s:'M',ep:'Save system',a:'Saves',st:'doing',chips:'<span class="ch">'+I('bot','style="width:12px"')+'Claude Code · 18 min</span>'})}
+ ${tr({k:'T-112',t:'Storm clouds over the bay',s:'M',ep:'Night and weather',a:'Lighting, World',st:'doing',chips:'<span class="ch">'+I('bot','style="width:12px"')+'Codex · review ready</span>'})}
+ <div class="grp">Backlog <small>36</small><span class="r hide-n">Manual order · drag or Alt+↑ ↓</span></div>`;
+ rows.forEach(r=>{h+=tr(r);if(r.sel)h+=more});
+ h+=`<div class="grp" style="border-top:1px solid var(--hair)">${I('chev','style="width:12px"')}Parked <small>6</small></div></div>`;
+ if(P.get('park'))h+=`<div class="menu" style="left:${N?20:420}px;top:${N?250:330}px"><div class="mh">Park T-140</div><div class="field ph">Why? (optional)</div>
+ <div class="mh">Bring it back</div><div class="mi on">Never, until I unpark it<span>H</span></div><div class="mi">When T-127 is done</div><div class="mi">In a month<span>12 Jan</span></div><div class="mi">Pick a date…<span>“after launch”</span></div>
+ <div class="msep"></div><div class="acts" style="padding:4px 6px;justify-content:flex-end"><span class="btn qb">Cancel</span><span class="btn p">Park</span></div></div>`;
+ if(P.get('toast'))h+=`<div class="toast">T-126 moved up to 9 of 36<u>Undo</u></div>`;
+ return h+'</main>'}
+function ring(p,c){const r=7,C=2*Math.PI*r;return `<svg class="ring" viewBox="0 0 18 18"><circle cx="9" cy="9" r="${r}" fill="none" stroke="var(--track)" stroke-width="2.4"/><circle cx="9" cy="9" r="${r}" fill="none" stroke="${c}" stroke-width="2.4" stroke-dasharray="${C*p} ${C}" transform="rotate(-90 9 9)" stroke-linecap="round"/></svg>`}
+function er(o){return `<div class="er ${o.sel?'sel':''}">${I(o.sel?'down':'chev','style="width:13px;color:var(--text-3)"')}${ring(o.p,o.c)}<div style="min-width:0;flex:1"><div class="tt">${o.t}</div><div class="sub">${o.sub}</div></div>
+<span class="stage"><i style="background:${o.c}"></i>${o.stage}</span>${N?'':`<span class="prog"><i style="width:${o.p*100}%"></i></span>`}<span class="num">${o.num}</span></div>`}
+function roadmap(){const B='var(--doing)',W='var(--warn)',G='var(--text-3)',D='var(--done)';
+ let h=`${rail}${side}<main>${head('roadmap',`<span class="q">${I('filter','style="width:13px"')}Filter</span><span class="q">Display ▾</span>`)}<div class="body">
+ <div class="band">Now <small>3</small><span class="r">Built first · 41 points left · at this pace about 9 days</span></div>
+ ${er({t:'Night and weather',sub:'Nights that feel alive: fog, rain, storms and a lighthouse you light',p:.45,c:B,stage:'Building',num:'5 of 11 · 3 ready',sel:1})}
+ <div class="parts">
+ ${[['d','T-104','Day and night cycle','M'],['d','T-106','Moonlight on the water','S'],['d','T-111','Street lamps that turn on at dusk','S'],['d','T-117','Wind in the grass','S'],['d','T-120','Night sky with stars','M'],['doing','T-112','Storm clouds over the bay','M','Codex · review ready'],['','T-131','Light the lighthouse from the shore switch','M','Up next'],['','T-118','Fog that thickens after midnight','S','Ready'],['','T-122','Rain sounds that follow the camera','S','Ready'],['','T-138','Lightning that lights the scene','M','Waits on T-112'],['','T-139','Thunder delay by distance','S','Waits on T-138']].map(x=>`<div class="pt ${x[0]==='d'?'d':''}"><span class="st ${x[0]==='doing'?'doing':''}" style="${x[0]==='d'?'background:var(--done);border-color:var(--done)':''}"></span><span class="key">${x[1]}</span><span class="tt">${x[2]}</span><span class="size" style="margin-left:6px">${x[3]}</span><span style="color:var(--text-3);font-size:12px">${x[4]||''}</span></div>`).join('')}
+ </div>
+ ${er({t:'Save system',sub:'Never lose progress: slots, autosave, cloud saves',p:.2,c:B,stage:'Building',num:'1 of 5 · 1 ready'})}
+ ${er({t:'Android release',sub:'The game in the Play Store, signed and tested on three phones',p:0,c:W,stage:'Waiting on you',num:'Plan ready · 7 parts'})}
+ <div class="band">Next <small>2</small><span class="r">Planned next; parts queue after Now</span></div>
+ ${er({t:'Fishing',sub:'Catch fish at night by lantern light',p:0,c:G,stage:'Planning',num:'Claude is writing the plan'})}
+ ${er({t:'Ship log and story',sub:'',p:0,c:G,stage:'Idea',num:'Not planned yet'})}
+ <div class="band">Later <small>4</small><span class="r">${I('chev','style="width:12px;vertical-align:-2px"')}Show</span></div>
+ <div class="band" style="background:none;color:var(--text-2);font-weight:500">${I('chev','style="width:12px"')}Parked <small>1</small><span class="r">Done <small>3</small></span></div>
+ </div></main>`;return h}
+function ideas(){
+ const it=(o)=>`<div class="it ${o.sel?'sel':''}">${I(o.i,'style="width:14px;color:var(--text-3);margin-top:2px"')}<span class="t">${o.t}</span><span class="age">${o.age}</span><span class="m">${o.m}</span></div>`;
+ return `${rail}${side}<main>${head('ideas',`<span class="q">Accept all as tasks…</span>`)}<div class="bar2"><span class="sum"><span><b>3</b> new ideas</span><span>Typed by you, captured, or suggested by the assistant and agents</span></span></div>
+ <div class="body"><div class="split"><div class="il"><div class="add" style="padding:0 20px">${I('bulb','style="width:14px"')}<span>Add an idea</span><span class="sp"></span><kbd>C</kbd></div>
+ ${it({i:'bulb',t:'A photo mode at night',age:'2 h',m:'You · typed here',sel:1})}
+ ${it({i:'mail',t:'Controller support for the Android version',age:'1 d',m:'From mail · Ines, “Feedback on the beta”'})}
+ ${it({i:'spark',t:'Split “Night and weather” lighting into its own module',age:'2 d',m:'Suggested by Claude Code in run “Storm clouds over the bay”'})}
+ </div><div class="idet"><div class="meta"><span>Idea · typed by you · 2 h ago</span></div><h2>A photo mode at night</h2>
+ <div class="txt">Pause the game, hide the interface, move the camera freely and save a picture. Maybe filters for fog and grain.</div>
+ <div class="sim"><h4>Looks like</h4><div class="pt"><span class="st"></span><span class="key">T-96</span><span class="tt">Hide the interface with a key</span><span style="color:var(--text-3);font-size:12px">Parked · 3 weeks ago</span></div></div>
+ <div class="acts" style="margin-top:18px"><span class="btn p">Make it a task <kbd>Enter</kbd></span><span class="btn">Make it an epic <kbd>Shift Enter</kbd></span><span class="btn">Merge into… <kbd>G</kbd></span><span class="btn qb">Decline <kbd>Del</kbd></span></div>
+ <div class="menu" style="left:28px;top:300px;width:330px"><div class="mh">Make it a task</div><div class="field">A photo mode at night</div>
+ <div class="mi">Size<span>M ▾</span></div><div class="mi">Epic<span>None ▾</span></div><div class="mi">Areas<span>Camera, UI ▾</span></div>
+ <div class="mh">Put it in the backlog</div><div class="mi">At the top</div><div class="mi on">After Now's epics<span>14 of 37</span></div><div class="mi">At the end</div>
+ <div class="msep"></div><div class="acts" style="padding:4px 6px;justify-content:flex-end"><span class="btn qb">Cancel</span><span class="btn p">Make task <kbd>Enter</kbd></span></div></div>
+ </div></div></div></main>`}
+function pace(){const a=[3,5,2,4,6,1,0,4,7,3,5,2,6,4],f=[2,4,3,5,4,1,0,3,5,4,6,3,5,3];
+ const d=['M','T','W','T','F','S','S','M','T','W','T','F','S','S'];
+ const fc=(t,p,date,note)=>`<div class="fc">${ring(p,'var(--doing)')}<span class="tt" style="width:220px">${t}</span><span class="prog"><i style="width:${p*100}%"></i></span><span class="num" style="width:auto">${note}</span><span class="sp"></span><b style="font-weight:600">${date}</b></div>`;
+ return `${rail}${side}<main>${head('pace',`<span class="pill">Last <b>2 weeks</b> ▾</span>`)}<div class="body">
+ <div class="stats"><div class="stat"><b>48</b><span>finished in 2 weeks</span></div><div class="stat"><b>52</b><span>added (ideas and tasks)</span></div><div class="stat"><b>1.6 days</b><span>typical time from start to done</span></div><div class="stat"><b>12</b><span>ready to start now</span></div></div>
+ <div class="chart"><div class="cap"><span><span class="lg" style="background:var(--text-2)"></span>Finished</span><span><span class="lg" style="background:color-mix(in srgb,var(--text-2) 30%,transparent)"></span>Added</span><span class="sp"></span><span>Backlog grew by <b>4</b></span></div>
+ <div class="cols">${a.map((x,i)=>`<div class="col"><i style="height:${f[i]*14}%"></i><i class="a" style="height:${x*14}%"></i></div>`).join('')}</div><div class="days">${d.map(x=>`<span>${x}</span>`).join('')}</div></div>
+ <div class="grp">When Now's epics may be done <small>at the last 2 weeks' pace</small></div>
+ ${fc('Night and weather',.45,'about 18 Dec','6 parts, 17 points left')}
+ ${fc('Save system',.2,'about 23 Dec','4 parts, 15 points left')}
+ ${fc('Android release',0,'not planned yet','plan waits on you')}
+ <div class="grp">Sizes <small>planned against finished</small></div>
+ <div class="fc"><span style="width:240px">S took</span><b>0.7 days</b><span class="sp"></span><span style="color:var(--text-2)">M took <b style="color:var(--text)">1.9 days</b> · L took <b style="color:var(--text)">4.2 days</b></span></div>
+ </div></main>`}
+document.getElementById('shell').innerHTML=TAB==='roadmap'?roadmap():TAB==='ideas'?ideas():TAB==='pace'?pace():backlog();
+</script></body></html>
