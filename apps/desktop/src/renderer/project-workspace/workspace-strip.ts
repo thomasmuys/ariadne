@@ -4,10 +4,13 @@ import { el, keepingFocus } from '../dom.ts';
 import { errorText } from '../error-text.ts';
 import { drawnState, holdRedraws } from '../hold-redraws.ts';
 import { latestAnswer } from '../latest-answer.ts';
+import type { InstructionsFollower } from '../project-instructions/follow-instructions.ts';
 import { stripContent, type StripActions } from './parts/draw.ts';
 
 export interface WorkspaceStripOptions extends Omit<StripActions, 'retry'> {
   api: Pick<AriadneBridge, 'call'>;
+  /** Each project's instructions, as the host tells them. */
+  instructions: Pick<InstructionsFollower, 'get' | 'load' | 'onChange'>;
   onError(error: unknown): void;
 }
 
@@ -32,6 +35,7 @@ export interface WorkspaceStrip {
  */
 export function createWorkspaceStrip({
   api,
+  instructions,
   onError,
   ...actions
 }: WorkspaceStripOptions): WorkspaceStrip {
@@ -45,6 +49,10 @@ export function createWorkspaceStrip({
   let looking = false;
   const loads = latestAnswer(() => shown);
   const drawn = drawnState();
+  const told = instructionLoads(instructions, {
+    current: () => project?.id,
+    draw: () => draw(),
+  });
 
   const heading = el('h2', { textContent: 'Workspace', tabIndex: -1 });
   heading.id = 'workspace-title';
@@ -97,17 +105,31 @@ export function createWorkspaceStrip({
 
   const stripActions = {
     ...actions,
-    retry: () => load().catch(onError),
+    retry: () => {
+      load().catch(onError);
+      if (project) told.load(project.id);
+    },
   };
 
   function draw(): void {
     const p = project;
     if (!shown || !p || held()) return;
-    if (!drawn.changed([p, found, failed])) return;
+    const known = instructions.get(p.id);
+    const instructionsFailed = told.failed();
+    if (!drawn.changed([p, found, failed, known, instructionsFailed])) return;
     const hadFocus = content.contains(document.activeElement);
     keepingFocus(content, () => {
       content.replaceChildren(
-        ...stripContent({ project: p, found, failed }, stripActions),
+        ...stripContent(
+          {
+            project: p,
+            found,
+            failed,
+            instructions: known,
+            instructionsFailed,
+          },
+          stripActions,
+        ),
       );
     });
     // A fix that did its job is gone: keep the keyboard in the strip.
@@ -118,13 +140,16 @@ export function createWorkspaceStrip({
     element,
     show(next) {
       if (!shown) window.addEventListener('focus', onFocus);
+      if (!shown) told.follow();
       shown = true;
       take(next);
       draw();
       load().catch(onError);
+      told.load(next.id);
     },
     update(next) {
       if (!shown) return;
+      if (project?.id !== next.id) told.load(next.id);
       take(next);
       if (foldersKey(next) !== lookedAt) load().catch(onError);
       draw();
@@ -133,10 +158,58 @@ export function createWorkspaceStrip({
       shown = false;
       looking = false;
       window.removeEventListener('focus', onFocus);
+      told.unfollow();
       loads.drop();
     },
     async refresh() {
-      if (shown) await load();
+      if (!shown) return;
+      if (project) told.load(project.id);
+      await load();
     },
+  };
+}
+
+/**
+ * Loads of the shown project's instructions, keeping why the last one
+ * failed so the tile can say so instead of Checking… for ever.
+ */
+function instructionLoads(
+  instructions: Pick<InstructionsFollower, 'load' | 'onChange'>,
+  { current, draw }: { current: () => string | undefined; draw: () => void },
+): {
+  load(projectId: string): void;
+  failed(): string | undefined;
+  /** Draws on each change to the shown project's, until `unfollow`. */
+  follow(): void;
+  unfollow(): void;
+} {
+  let failed: { projectId: string; why: string } | undefined;
+  let stop: (() => void) | undefined;
+  return {
+    follow() {
+      stop ??= instructions.onChange((state) => {
+        if (state.projectId === current()) draw();
+      });
+    },
+    unfollow() {
+      stop?.();
+      stop = undefined;
+    },
+    load(projectId) {
+      instructions.load(projectId).then(
+        () => {
+          if (failed?.projectId === projectId) failed = undefined;
+          draw();
+        },
+        (error: unknown) => {
+          failed = { projectId, why: errorText(error) };
+          draw();
+        },
+      );
+    },
+    failed: () =>
+      failed !== undefined && failed.projectId === current()
+        ? failed.why
+        : undefined,
   };
 }

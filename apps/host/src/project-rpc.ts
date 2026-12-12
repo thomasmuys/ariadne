@@ -3,7 +3,10 @@ import type { HostContext, HostFeature } from './host-feature.ts';
 
 type ProjectMethod = Exclude<
   Extract<RpcMethodName, `projects.${string}`>,
-  'projects.activity' | 'projects.workspace'
+  | 'projects.activity'
+  | 'projects.workspace'
+  | 'projects.instructions'
+  | 'projects.openInstructions'
 >;
 
 /** Projects and their linked folders. */

@@ -19,6 +19,14 @@ import {
   thrownText,
 } from '../records/text.ts';
 import type { Runs } from '../tracker.ts';
+import {
+  CUT_TEXT,
+  type InstructionsOf,
+  refused,
+  REMOVED_CONNECTION_TEXT,
+  signedOutText,
+  within,
+} from './session-text.ts';
 import type { LimitReport } from '../../usage/limit-reports.ts';
 import type { UsageBatch } from '../../usage/reports.ts';
 import type { UsageStore } from '../../usage/store.ts';
@@ -29,55 +37,6 @@ const SHUTDOWN_WAIT_MS = 3_000;
 const STOP_WAIT_MS = 5_000;
 const INTERRUPTED_TEXT =
   'Ariadne stopped while this run was working. Reply to resume it.';
-
-/** Waits for `promise`, but no longer than `ms`. */
-async function within(promise: Promise<unknown>, ms: number): Promise<void> {
-  let timer: NodeJS.Timeout | undefined;
-  await Promise.race([
-    promise.then(
-      () => {},
-      () => {},
-    ),
-    new Promise((resolve) => {
-      timer = setTimeout(resolve, ms);
-    }),
-  ]);
-  clearTimeout(timer);
-}
-
-const REMOVED_CONNECTION_TEXT =
-  'The connection this run signs in with was removed in Settings › AI. Pick another one for its identity in Settings › Identities, then start a new run.';
-
-/**
- * A signed-out tool, in words that name who the run works as once the user
- * has more than one identity (`named`). An added connection signs in from
- * its own folder, so the tool's own command would sign in the wrong
- * account: Settings shows the right one. With one identity the tool's own
- * words stay, so nothing changes for a user who added none.
- */
-function signedOutText(
-  error: string,
-  row: { identityName: string | null; connection: string | null },
-  tool: string,
-  named: boolean,
-): string {
-  const who = row.identityName;
-  if (!who || !/\bnot signed in\b/i.test(error)) return error;
-  if (row.connection !== null)
-    return `${who} is not signed in to ${tool} on this connection. Choose Sign in… to sign it in from Settings, then reply to try again.`;
-  return named ? `Working as ${who}: ${error}` : error;
-}
-
-/** A run that cannot start: it fails with `text` and has nothing to stop. */
-function refused(sink: HarnessSink, text: string): HarnessProcess {
-  sink.fail(text);
-  return {
-    send: () => false,
-    end: () => {},
-    abort: () => {},
-    done: Promise.resolve(),
-  };
-}
 
 interface PendingRequest {
   request: RunPermissionRequest;
@@ -126,6 +85,7 @@ export class Sessions {
   readonly #mcpOf: (row: RunRow) => AgentEndpoint | undefined;
   readonly #shutdownWaitMs: number;
   readonly #usage: UsageStore | undefined;
+  readonly #instructionsOf: InstructionsOf;
 
   constructor(options: {
     records: RunRecords;
@@ -153,6 +113,8 @@ export class Sessions {
     shutdownWaitMs?: number | undefined;
     /** Where the tokens runs spend are kept. */
     usage?: UsageStore | undefined;
+    /** The instructions of each run's project, read at each start. */
+    instructions?: InstructionsOf | undefined;
   }) {
     this.#records = options.records;
     this.#tracker = options.tracker;
@@ -165,6 +127,7 @@ export class Sessions {
     this.#mcpOf = options.mcpOf ?? (() => undefined);
     this.#shutdownWaitMs = options.shutdownWaitMs ?? SHUTDOWN_WAIT_MS;
     this.#usage = options.usage;
+    this.#instructionsOf = options.instructions ?? (() => undefined);
   }
 
   /** Whether the run's agent is working now. */
@@ -199,6 +162,12 @@ export class Sessions {
     this.#live.set(row.id, live);
     const env = this.#envOf(row);
     const mcp = env === undefined ? undefined : this.#mcpOf(row);
+    const instructions =
+      env === undefined || row.projectId === null
+        ? undefined
+        : this.#instructionsOf(row.projectId);
+    if (instructions?.cut && sessionId === undefined)
+      this.#records.note(row.id, CUT_TEXT);
     live.process =
       env === undefined
         ? refused(this.#sink(live), REMOVED_CONNECTION_TEXT)
@@ -209,6 +178,7 @@ export class Sessions {
                 model: row.model,
                 permissionMode: row.permissionMode,
                 text,
+                instructions: instructions?.text,
                 resume: sessionId,
                 cloudBranch: askedBranch(row),
                 env,

@@ -5,11 +5,12 @@ import { readCodexSignIn } from '../../codex/codex-account.ts';
 import { NO_CODEX_TEXT } from '../../codex/codex-program.ts';
 import { lineSplitter } from '../../line-rpc.ts';
 import { cap, MAX_ERROR_CHARS } from '../records/text.ts';
-import type {
-  Harness,
-  HarnessProcess,
-  HarnessSink,
-  HarnessStart,
+import {
+  type Harness,
+  type HarnessProcess,
+  type HarnessSink,
+  type HarnessStart,
+  withInstructions,
 } from './harness.ts';
 
 /**
@@ -100,9 +101,13 @@ export class CodexCloudHarness implements Harness {
       sink.fail(problem);
       return;
     }
+    // A resumed session got the instructions when it started.
+    const asked = params.resume
+      ? params.text
+      : withInstructions(params.text, params.instructions);
     const text = params.cloudBranch
-      ? withBranchAsk(params.text, params.cloudBranch)
-      : params.text;
+      ? withBranchAsk(asked, params.cloudBranch)
+      : asked;
     const args = params.resume
       ? ['exec', 'resume', '--cloud', params.resume, '--json', '-']
       : ['exec', '--cloud', '--json', '-'];

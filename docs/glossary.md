@@ -253,6 +253,12 @@ instructions, memory, shared files and repositories (`ProjectWorkspace`,
 agents from working there, each with its fix. Always said with the project:
 the workspace alone is all of Ariadne's data.
 
+**Project instructions**: How work is done in a project, on its
+**Instructions** page, which every chat and agent run in the project
+follows (`ProjectInstructionsStore` in the host, `projects.instructions` in
+code). The user writes them; agents get them through their own channel.
+_Avoid_: Rules, system prompt, project prompt
+
 **Project's AI model**: The provider and model a project starts the
 assistant and Mail with (`AiChoice` in code). In the assistant, a Claude
 model runs on the user's Claude sign-in. The user can still pick another

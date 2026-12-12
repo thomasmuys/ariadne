@@ -66,8 +66,9 @@ With a project chosen, **Project home** in the sidebar shows what agents work wi
 
 **Workspace**, under the project's name, has a tile for each part of what you and your agents work with in the project:
 
+- **Instructions** is how work is done in the project, written once on a page that every chat and every agent run in the project follows. With none yet, the tile says **Write how work is done here, for every chat and run**: click it to make the page (see [Instructions](#instructions) below). Once there is one, the tile says how long it is, and clicking it opens the page.
 - **Repositories** lists the project's linked folders: for each, its name and the Git branch checked out in it, or **Folder** when it isn't a Git repository, or **Not found** when it isn't there any more. The first line counts them, such as _2 repositories, 1 folder_. Two linked folders in the same repository count as one repository. Ariadne looks again whenever you come back to the window, so a branch you switched in a terminal shows at once. Click the tile to link, unlink or change folders in the project's settings; with no folder linked yet, the tile says **Link a folder or repository** and clicking it takes you there. If Ariadne can't check the folders (for example while it is reconnecting), the strip says why, with **Try again**.
-- **Instructions**, **Memory** and **Shared files** are marked **Coming soon**: they light up as each arrives in an update.
+- **Memory** and **Shared files** are marked **Coming soon**: they light up as each arrives in an update.
 
 While something stops agents from working in the project, **Ready to work** above the tiles says how many things are left and lists each with a button that fixes it:
 
@@ -76,6 +77,18 @@ While something stops agents from working in the project, **Ready to work** abov
 - **This project is archived**: **Restore project** brings it back, with **Undo**.
 
 Once nothing is missing, **Ready to work** goes away.
+
+### Instructions
+
+A project's **Instructions** page says how work is done in it: what the project is, how to work, what to avoid. You write it once, and every chat asked in the project and every agent run started in it follows it, whichever tool answers: Claude Code, Codex, Gemini CLI or another agent, on this computer or in the cloud.
+
+To start one, click the **Instructions** tile on the project's home, or choose **Edit instructions** in Ctrl+K. Ariadne makes a page called _Instructions_ at the top of the project's pages, with three headings to fill in: **What this project is**, **How to work** and **What to avoid**. Nothing is sent until you write something under them. Write it like any other page, with lists and links to other pages: an agent gets the linked page's title and can read it with Ariadne's tools.
+
+- **Who sees it.** Each chat in the project gets the page with every question, and each run gets it when its agent starts. A run that is working keeps what it got. When you reply to a Claude Code or Codex run that has stopped working, its agent starts again with the page as it is then; other agents, and cloud runs, keep what they got first. A cloud run started with very long instructions starts without them and says so.
+- **Only you write it.** The assistant and agents can read the page but not change it, since every later chat and run would follow what they wrote.
+- **Repository files.** If the project's repository has its own `AGENTS.md` or `CLAUDE.md`, agents still read it; where the two disagree, the Instructions page wins.
+- **How long.** The note at the top of the page says it is followed and how many characters it has. Past 8,000 characters an amber mark says it is longer than advised: shorter instructions cost less and are followed better. Past 32 KB the line turns red, and chats and runs get only the first 32 KB; a run says so in its conversation.
+- **Undo and history.** Every change is in the page's **History**, so **Undo** and **Restore version** work as on any page. Moving the page to the trash stops chats and runs from getting it; **Edit instructions** then starts a new page, and restoring the old one from the trash leaves it an ordinary page.
 
 ### Progress
 

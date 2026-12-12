@@ -45,7 +45,10 @@ describe('a project workspace', () => {
   });
 
   function read(projectId: string) {
-    const feature = projectContextFeature({ workspace });
+    const feature = projectContextFeature({
+      workspace,
+      clients: { broadcast: () => {} },
+    });
     // The handler reads no connection.
     return feature.handlers['projects.workspace'](
       { projectId },

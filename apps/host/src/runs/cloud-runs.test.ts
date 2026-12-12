@@ -69,6 +69,55 @@ describe.skipIf(process.platform === 'win32')('cloud runs', () => {
     );
   });
 
+  it('starts the cloud session with the project’s instructions before the prompt', async () => {
+    const claude = standIn(SIGNED_IN);
+    const runs = create(
+      fakeClaude(() => []),
+      {
+        claudePath: claude.path,
+        instructions: () => ({ text: 'Use British English.', cut: false }),
+      },
+    );
+    const started = await runs.start({
+      projectId,
+      prompt: 'Make the jump higher',
+      permissionMode: 'acceptEdits',
+      where: 'cloud',
+    });
+    await until(runs, () => runs.get(started.id).status === 'cloud');
+    expect(claude.calls()[0]?.args).toEqual([
+      "--cloud=Use British English.\n\nThe user's message:\n\nMake the jump higher",
+    ]);
+  });
+
+  it('starts without instructions too long for a command line, and says so', async () => {
+    const claude = standIn(SIGNED_IN);
+    const runs = create(
+      fakeClaude(() => []),
+      {
+        claudePath: claude.path,
+        instructions: () => ({ text: 'x'.repeat(9_000), cut: false }),
+      },
+    );
+    const started = await runs.start({
+      projectId,
+      prompt: 'Make the jump higher',
+      permissionMode: 'acceptEdits',
+      where: 'cloud',
+    });
+    await until(runs, () => runs.get(started.id).status === 'cloud');
+    expect(claude.calls()[0]?.args).toEqual(['--cloud=Make the jump higher']);
+    expect(
+      runs
+        .read(started.id)
+        .events.some(
+          (event) =>
+            event.kind === 'note' &&
+            event.text.includes('started without the instructions'),
+        ),
+    ).toBe(true);
+  });
+
   it('sends a reply to the cloud session and stays in the cloud', async () => {
     const claude = standIn(SIGNED_IN);
     const runs = create(

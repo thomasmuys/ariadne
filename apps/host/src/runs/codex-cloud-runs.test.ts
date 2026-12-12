@@ -62,6 +62,30 @@ describe.skipIf(process.platform === 'win32')('Codex cloud runs', () => {
     harness: 'codex' as const,
   });
 
+  it('starts the thread with the project’s instructions before the prompt', async () => {
+    const codex = codexStandIn();
+    const appServer = fakeCodex(() => {});
+    const runs = create(
+      fakeClaude(() => []),
+      {
+        codex: {
+          path: () => Promise.resolve(codex.path),
+          spawn: appServer.spawn,
+        },
+        instructions: () => ({ text: 'Use British English.', cut: false }),
+      },
+    );
+    const started = await runs.start(start());
+    await until(runs, () => runs.get(started.id).status === 'cloud');
+    expect(
+      codex
+        .calls()[0]!
+        .input!.startsWith(
+          "Use British English.\n\nThe user's message:\n\nMake the jump higher\n",
+        ),
+    ).toBe(true);
+  });
+
   it('starts a Codex Cloud thread from the folder and lets it work on', async () => {
     const codex = codexStandIn();
     const { runs } = codexRuns(codex.path);

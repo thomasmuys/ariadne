@@ -86,6 +86,8 @@ export interface McpOptions {
   activity?: ProjectActivity;
   /** Search by meaning, when the host has a model. */
   semantic?: MeaningSearch | undefined;
+  /** Why a page is the user's alone to change (`WorkspaceTools.userOnly`). */
+  userOnly?: ((id: string) => string | undefined) | undefined;
   /** The token, or a function that reads it once the port is bound. */
   token: string | (() => string);
   port?: number;
@@ -196,6 +198,11 @@ export interface WorkspaceTools {
   usage?: UsageReader | undefined;
   /** Who calls: task activity names them. An agent of the user's own by default. */
   actor?: TaskActor | undefined;
+  /**
+   * Why page `id` is the user's alone to change (a project's Instructions
+   * page), or undefined when agents may change it.
+   */
+  userOnly?: ((id: string) => string | undefined) | undefined;
 }
 
 /** The tools an agent gets. Writes go through the stores like the app's own. */
@@ -224,6 +231,7 @@ export function workspaceServer({
   backlinks,
   usage,
   actor = { kind: 'agent', name: null, runId: null },
+  userOnly = () => undefined,
 }: WorkspaceTools): McpServer {
   const server = new McpServer({ name: 'ariadne', version: '0.1.0' });
   if (around) hookTools(server, around);
@@ -237,8 +245,16 @@ export function workspaceServer({
 
   /** Runs a change on a page's document and stores it as one update. */
   // Marked as an agent's change: open editors can undo it.
-  const change = (id: string, edit: (doc: Y.Doc) => void) =>
+  const change = (id: string, edit: (doc: Y.Doc) => void) => {
+    refuseUserOnly(id);
     editPage(pages, id, edit, AGENT_ORIGIN);
+  };
+
+  /** Refuses a change to a page only the user changes. */
+  const refuseUserOnly = (id: string) => {
+    const why = userOnly(id);
+    if (why !== undefined) throw new EditError(why);
+  };
 
   const toBlocks = (markdown: string) =>
     fromMarkdown(markdown, { labels: labelNames(tasks), files });
@@ -450,6 +466,7 @@ export function workspaceServer({
       inputSchema: { id: PageId, title: z.string().max(500) },
     },
     guard(({ id, title }: { id: string; title: string }) => {
+      refuseUserOnly(id);
       const page = pages.rename(id, title, AGENT_ORIGIN);
       return text(`Renamed to “${page.title}”.`);
     }),

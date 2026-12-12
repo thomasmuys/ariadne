@@ -150,3 +150,33 @@ main[data-view='projects'] > #empty {
   font-weight: 600;
   line-height: 1;
 }
+
+/*
+ * The Instructions page's size note (`project-instructions/`): who follows
+ * it and how long it is, with an amber mark past the advised size and in
+ * the danger colour once chats and runs get only its start.
+ */
+.instructions-size {
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.instructions-size[hidden] {
+  display: none;
+}
+
+.instructions-size[data-level='long']::before {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: var(--space-1);
+  vertical-align: middle;
+  content: '';
+  background: var(--status-doing);
+  border-radius: var(--radius-full);
+}
+
+.instructions-size[data-level='cut'] {
+  color: var(--danger);
+}

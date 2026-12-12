@@ -16,6 +16,7 @@ export default defineConfig({
     './src/db/task-trash-schema.ts',
     './src/db/task-activity-schema.ts',
     './src/db/usage-schema.ts',
+    './src/db/project-context-schema.ts',
   ],
   out: './drizzle',
 });

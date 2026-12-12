@@ -109,7 +109,11 @@ class ClaudeProcess implements HarnessProcess {
       // The user's and the folder's settings, CLAUDE.md and MCP servers
       // load as they do in a terminal.
       settingSources: ['user', 'project', 'local'],
-      systemPrompt: { type: 'preset', preset: 'claude_code' },
+      systemPrompt: {
+        type: 'preset',
+        preset: 'claude_code',
+        ...(params.instructions ? { append: params.instructions } : {}),
+      },
       env: { ...harness.env, ...params.env },
       // Named as the user's own Ariadne server, so the agent sees it once.
       ...(params.mcp

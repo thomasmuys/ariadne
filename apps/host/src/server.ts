@@ -265,6 +265,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
         activity,
         semantic,
         files: (id) => files.info(id),
+        userOnly: (id) => workspace.instructions.userOnly(id),
         runs,
         keys: agentKeys,
         ...collectAgentTools(features),

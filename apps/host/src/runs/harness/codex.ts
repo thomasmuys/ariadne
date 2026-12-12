@@ -290,10 +290,16 @@ class CodexProcess implements HarnessProcess {
       this.#sink.fail(problem);
       return;
     }
-    const { cwd, model, permissionMode, resume, mcp } = this.#params;
+    const { cwd, model, permissionMode, resume, mcp, instructions } =
+      this.#params;
+    const mode = MODES[permissionMode];
+    const developerInstructions = [instructions, mode.developerInstructions]
+      .filter(Boolean)
+      .join('\n\n');
     const settings = {
       cwd,
-      ...MODES[permissionMode],
+      ...mode,
+      ...(developerInstructions ? { developerInstructions } : {}),
       ...(model ? { model } : {}),
       ...(mcp ? { config: mcpConfig(mcp) } : {}),
     };

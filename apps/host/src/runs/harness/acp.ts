@@ -19,12 +19,13 @@ import { listAcpModels } from '../../acp/acp-session-check.ts';
 import { openSession, outcome, RunEnds } from './acp-session.ts';
 import { acpUsage } from '../../usage/reports.ts';
 import { record } from './record.ts';
-import type {
-  Harness,
-  HarnessProcess,
-  HarnessSink,
-  HarnessStart,
-  ToolAnswer,
+import {
+  type Harness,
+  type HarnessProcess,
+  type HarnessSink,
+  type HarnessStart,
+  type ToolAnswer,
+  withInstructions,
 } from './harness.ts';
 
 /**
@@ -120,7 +121,12 @@ class AcpProcess implements HarnessProcess {
     this.#params = params;
     this.#sink = sink;
     this.#name = options.agent.name;
-    this.#queue.push(params.text);
+    // A resumed session got the instructions when it started.
+    this.#queue.push(
+      params.resume
+        ? params.text
+        : withInstructions(params.text, params.instructions),
+    );
     this.done = this.#run();
   }
 
