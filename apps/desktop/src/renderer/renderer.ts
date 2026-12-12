@@ -579,6 +579,7 @@ const chat = createChatSwitch({
   beforeSend: () => sessions.saveNow(),
   connected: () => shell.connected,
   projectAi: () => projectAi(anyProjects(shell), shell.selectedProject),
+  projects: () => anyProjects(shell),
   openSettings,
   shell,
   run,

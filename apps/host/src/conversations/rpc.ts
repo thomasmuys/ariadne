@@ -88,6 +88,8 @@ export function conversationFeature(
         files: (id) => files.info(id),
         conversationTitle: (id) => conversations.title(id),
         conversationSearch: search,
+        // No move_conversation: the chat's changes all have Undo under the
+        // reply, and the user moves conversations from their header.
         mailSubject: (messageId) => mail.subjectOf(messageId),
         projectFiles,
         mail: mailAgent,
@@ -126,7 +128,10 @@ export function conversationFeature(
           id,
         ),
     },
-    agentTools: { conversationSearch: search },
+    agentTools: {
+      conversationSearch: search,
+      conversationMoves: conversations,
+    },
     // Replies on their way keep what they got so far.
     close: () => {
       closing.abort();
@@ -170,6 +175,8 @@ function conversationHandlers<C>(
       conversations.showAnswer(answerId),
     'conversations.stop': ({ id }) => conversations.stop(id),
     'conversations.rename': ({ id, title }) => conversations.rename(id, title),
+    'conversations.move': ({ id, projectId }) =>
+      conversations.move(id, projectId),
     'conversations.delete': ({ id }) => ({
       deleted: conversations.delete(id),
     }),

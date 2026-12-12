@@ -14,6 +14,7 @@ const conversation = (at: number): Conversation =>
     title: `Conversation ${at}`,
     status: 'idle',
     ai: null,
+    projectId: null,
     createdAt: '2026-12-10T09:00:00.000Z',
     updatedAt: '2026-12-10T09:00:00.000Z',
   });
@@ -48,6 +49,7 @@ const hit = (at: number, snippet = ''): ConversationSearchHit => ({
   title: `Conversation ${at}`,
   snippet,
   messageId: snippet ? at * 10 : null,
+  projectId: null,
   updatedAt: '2026-12-10T09:00:00.000Z',
 });
 

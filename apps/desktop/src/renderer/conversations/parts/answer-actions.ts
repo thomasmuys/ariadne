@@ -34,6 +34,7 @@ export function answerActions(
     /** Loads the open conversation's messages again, after a refused flip. */
     reload: () => Promise<void>;
     composer: () => Composer;
+    /** The chosen project, which the host falls back on. */
     project?: ProjectOf | undefined;
     onError: (error: unknown) => void;
   },

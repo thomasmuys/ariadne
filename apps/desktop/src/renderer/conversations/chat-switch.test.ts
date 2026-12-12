@@ -72,6 +72,7 @@ function setUp() {
     connected: () => true,
     openSettings: () => {},
     shell: { current: undefined, pages: [], showNotice: () => {} },
+    projects: () => [],
     projectAi: () => ({
       key: `${state.project}|${state.choice?.model}`,
       project: undefined,

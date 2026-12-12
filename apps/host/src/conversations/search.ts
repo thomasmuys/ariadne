@@ -12,6 +12,8 @@ import { scopeTerms } from '../search-scope.ts';
 export interface ConversationQuery extends SearchSpan {
   query: string;
   limit: number;
+  /** Only this project's conversations; undefined searches them all. */
+  projectId?: string | undefined;
 }
 
 /** Most words a search matches; the rest of a long paste is left out. */
@@ -79,18 +81,24 @@ export class ConversationSearch {
    * a word of their title or messages, title matches first, then the most
    * recently active. With no words, the most recently active.
    */
-  search({ query: input, limit, ...span }: ConversationQuery) {
+  search({ query: input, limit, ...scope }: ConversationQuery) {
     const sqlite = this.#db.$client;
-    const inSpan = scopeTerms(span, { changed: 'c.updated_at' });
+    // Without a project every conversation is searched, archived projects' too.
+    const inScope = scopeTerms(
+      scope,
+      scope.projectId === undefined
+        ? { changed: 'c.updated_at' }
+        : { project: 'c.project_id', changed: 'c.updated_at' },
+    );
     if (!input.trim()) {
       return (
         sqlite
           .prepare(
-            `SELECT c.id, c.title, c.updated_at AS updatedAt
-             FROM conversations c WHERE 1 = 1 ${inSpan.sql}
+            `SELECT c.id, c.title, c.project_id AS projectId, c.updated_at AS updatedAt
+             FROM conversations c WHERE 1 = 1 ${inScope.sql}
              ORDER BY c.updated_at DESC, c.rowid DESC LIMIT ?`,
           )
-          .all(...inSpan.args, limit) as HitRow[]
+          .all(...inScope.args, limit) as HitRow[]
       ).map((row) => ({ ...row, snippet: '', messageId: null }));
     }
     const words = matchWords(input).slice(0, MAX_WORDS);
@@ -101,16 +109,16 @@ export class ConversationSearch {
     const any = words.join(' OR ');
     const rows = sqlite
       .prepare(
-        `SELECT c.id, c.title, c.updated_at AS updatedAt
+        `SELECT c.id, c.title, c.project_id AS projectId, c.updated_at AS updatedAt
          FROM conversations c
-         WHERE 1 = 1 ${terms.join(' ')} ${inSpan.sql}
+         WHERE 1 = 1 ${terms.join(' ')} ${inScope.sql}
          ORDER BY c.id IN (${TITLE_MATCH}) DESC,
            c.updated_at DESC, c.rowid DESC
          LIMIT ?`,
       )
       .all(
         ...words.flatMap((word) => [word, word]),
-        ...inSpan.args,
+        ...inScope.args,
         any,
         limit,
       ) as HitRow[];

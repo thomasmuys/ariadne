@@ -1,4 +1,4 @@
-import type { ConnectionId } from '@ariadne/contracts';
+import type { ConnectionId, Project } from '@ariadne/contracts';
 import { refreshConversationLinks, type Editor } from '@ariadne/editor';
 import type { AriadneBridge } from '../../ipc.ts';
 import { createArtifacts, type Artifacts } from '../artifacts/artifacts.ts';
@@ -26,6 +26,8 @@ import {
   type ConversationsViewOptions,
 } from './conversations-view.ts';
 import { onFindKey } from '../find-key.ts';
+import type { ChatProjects } from './state/chat-projects.ts';
+import type { ShowNotice } from '../notice.ts';
 import { latestAnswer, latestAnswerPer } from '../latest-answer.ts';
 
 export type { ItemTarget } from './state/markdown.ts';
@@ -73,6 +75,8 @@ export interface ChatSwitchOptions {
    * Claude Code's default when it has none.
    */
   projectAi(): ProjectAi;
+  /** Every project, archived ones too, for Move to project. */
+  projects(): readonly Project[];
   /** Opens Settings, on a section or a part of one (`assistant#…`). */
   openSettings(target: string): void;
   /**
@@ -112,6 +116,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
   const openConnection = (id: ConnectionId) =>
     options.openSettings(connectionSettings(id));
   const artifacts = createArtifacts(options);
+  const shared = projectOptions(options);
   const openFile = (file: { id: string; name: string }) =>
     options.run(options.api.openFile(file));
   const chatSwitch = options.views.add(
@@ -130,7 +135,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
         openFile,
         // One conversation on screen at a time: the view takes the panel's.
         onOpen: () => panel.hide(),
-        project: () => options.projectAi().project,
+        ...shared,
         saveTo: saveToPage(options),
         onShown: (id) => {
           shortcuts.setCurrent(id ? { kind: 'conversation', id } : undefined);
@@ -157,7 +162,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
         : options.open(target),
     page: options.pageInFront,
     beforeSend: options.beforeSend,
-    project: () => options.projectAi().project,
+    ...shared,
     saveTo: saveToPage(options),
     openFullScreen(id, draft) {
       chatSwitch.show(id);
@@ -186,11 +191,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
       }
     },
   });
-  const projectChanged = followProjectAi(options.projectAi, (choice) => {
-    // A project's model is who the assistant starts with; none is Claude Code's default.
-    view.useDefault(choice ?? undefined);
-    panel.useDefault(choice ?? undefined);
-  });
+  const projectChanged = followProjects(options, [view, panel]);
   const loadModels = modelLoader(options, [view, panel]);
   options.views.commands.add(...answerCommands(view, panel));
   searchConversations(options, view, () => chatSwitch.show());
@@ -222,6 +223,37 @@ export function createChatSwitch(options: ChatSwitchOptions): {
     },
     hide: () => chatSwitch.hide(),
     toggle,
+  };
+}
+
+/** The projects the view and the panel know of, and the notice Move to project uses. */
+function projectOptions(
+  options: Pick<ChatSwitchOptions, 'projectAi' | 'projects' | 'shell'>,
+): { projects: ChatProjects; showNotice: ShowNotice } {
+  return {
+    projects: {
+      chosen: () => options.projectAi().project,
+      all: options.projects,
+    },
+    showNotice: options.shell.showNotice,
+  };
+}
+
+/**
+ * Tells `panes` that the chosen project or the projects changed: each
+ * redraws its list, and starts new conversations with the project's model
+ * once that changed (none is Claude Code's default).
+ */
+function followProjects(
+  options: Pick<ChatSwitchOptions, 'projectAi'>,
+  panes: readonly Pick<ConversationsView, 'useDefault' | 'projectsChanged'>[],
+): () => void {
+  const followAi = followProjectAi(options.projectAi, (choice) => {
+    for (const pane of panes) pane.useDefault(choice ?? undefined);
+  });
+  return () => {
+    followAi();
+    for (const pane of panes) pane.projectsChanged();
   };
 }
 
@@ -286,6 +318,13 @@ function answerCommands(
       keywords: ['assistant', 'retry', 'regenerate', 'answer', 'chat'],
       enabled: can,
       run: () => void shown()?.retryLast(),
+    },
+    {
+      id: 'assistant.moveToProject',
+      title: 'Move this conversation to another project',
+      keywords: ['assistant', 'chat', 'conversation', 'project', 'move'],
+      enabled: () => shown()?.canMove() ?? false,
+      run: () => void shown()?.moveToProject(),
     },
     {
       id: 'assistant.saveLast',

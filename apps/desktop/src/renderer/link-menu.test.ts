@@ -71,6 +71,7 @@ describe('linkChoices with conversations', () => {
     title,
     status: 'idle',
     ai: null,
+    projectId: null,
     createdAt: updatedAt,
     updatedAt,
   });

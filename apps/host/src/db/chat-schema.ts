@@ -1,4 +1,5 @@
 import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { projects } from './projects-schema.ts';
 
 /*
  * Tables of the chat with the AI (conversations, their messages and the
@@ -8,7 +9,9 @@ import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 /**
  * Conversations with the AI about the whole workspace, from the Chat view.
- * Kept until the user deletes them.
+ * Kept until the user deletes them. `project_id` is the project a
+ * conversation belongs to: the one chosen when it started, or where it was
+ * moved; null for none, and once that project is deleted.
  */
 export const conversations = sqliteTable(
   'conversations',
@@ -17,10 +20,16 @@ export const conversations = sqliteTable(
     title: text('title').notNull(),
     /** Who answered last, as a JSON `AssistantChoice`; null until then. */
     ai: text('ai'),
+    projectId: text('project_id').references(() => projects.id, {
+      onDelete: 'set null',
+    }),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
-  (table) => [index('conversations_updated').on(table.updatedAt)],
+  (table) => [
+    index('conversations_updated').on(table.updatedAt),
+    index('conversations_project').on(table.projectId),
+  ],
 );
 
 /**

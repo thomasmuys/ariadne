@@ -11,6 +11,7 @@ import type { WorkspaceDb } from '../db/index.ts';
 import {
   conversationMessages,
   conversations,
+  projects,
   replyChanges,
 } from '../db/schema.ts';
 import { RpcError } from '../rpc.ts';
@@ -133,9 +134,24 @@ export class ConversationStore {
     return row;
   }
 
-  create(id: string, title: string): ConversationRow {
+  /**
+   * Starts conversation `id` in project `projectId`, or in none when null
+   * or when that project is gone.
+   */
+  create(
+    id: string,
+    title: string,
+    projectId: string | null = null,
+  ): ConversationRow {
     const now = this.#now().toISOString();
-    const row = { id, title, ai: null, createdAt: now, updatedAt: now };
+    const row = {
+      id,
+      title,
+      ai: null,
+      projectId: projectId && this.project(projectId) ? projectId : null,
+      createdAt: now,
+      updatedAt: now,
+    };
     this.#db.insert(conversations).values(row).run();
     return row;
   }
@@ -147,6 +163,31 @@ export class ConversationStore {
       .set({ ai: JSON.stringify(ai) })
       .where(eq(conversations.id, id))
       .run();
+  }
+
+  /** Project `id`'s name and icon, or undefined once it is deleted. */
+  project(id: string): { id: string; name: string; icon: string } | undefined {
+    return this.#db
+      .select({ id: projects.id, name: projects.name, icon: projects.icon })
+      .from(projects)
+      .where(eq(projects.id, id))
+      .get();
+  }
+
+  /**
+   * Puts conversation `id` in project `projectId`, or in none with null.
+   * Its place in the list, by when it was last active, stays.
+   */
+  move(id: string, projectId: string | null): ConversationRow {
+    this.require(id);
+    if (projectId !== null && !this.project(projectId))
+      throw new RpcError('bad_request', 'That project is gone');
+    this.#db
+      .update(conversations)
+      .set({ projectId })
+      .where(eq(conversations.id, id))
+      .run();
+    return this.require(id);
   }
 
   rename(id: string, title: string): ConversationRow {
