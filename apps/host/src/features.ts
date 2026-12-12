@@ -1,5 +1,6 @@
 import { aiFeature } from './ai/rpc.ts';
 import { artifactFeature } from './artifacts/rpc.ts';
+import { backlinkFeature } from './backlinks/rpc.ts';
 import { backupFeature } from './backups/rpc.ts';
 import { browserHistoryFeature } from './browser/history-rpc.ts';
 import { browserFeature } from './browser/rpc.ts';
@@ -46,8 +47,10 @@ export function startFeatures(context: HostContext) {
   const projectFiles = projectFileFeature(context);
   const mail = mailFeature(context);
   const calendars = calendarFeature(context);
+  const backlinks = backlinkFeature(context);
   return [
     pageFeature(context),
+    backlinks,
     databaseFeature(context),
     searchFeature(context),
     taskFeature(context),
@@ -77,6 +80,7 @@ export function startFeatures(context: HostContext) {
       projectFiles: projectFiles.agentTools.projectFiles,
       mail: mail.agentTools.mail,
       calendars: calendars.agentTools.calendars,
+      backlinks: backlinks.agentTools.backlinks,
     }),
     rewriteFeature(context),
     memoryFeature(context),

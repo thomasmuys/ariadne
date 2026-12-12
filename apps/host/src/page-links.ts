@@ -3,16 +3,20 @@ import {
   PageId,
   TaskId,
   type PageRef,
+  type Passage,
 } from '@ariadne/contracts';
 import * as Y from 'yjs';
+import { linkPassages } from './backlinks/passages.ts';
+import { PAGE_LINK_NODE } from './backlinks/text-blocks.ts';
 import type { WorkspaceDb } from './db/index.ts';
 
-/** Bumped when the way links are read from pages changes, to rebuild them. */
-const LINK_INDEX_VERSION = '2';
+/**
+ * Bumped when the way links are read from pages changes, to rebuild them.
+ * 3: the passages links sit in (#825).
+ */
+const LINK_INDEX_VERSION = '3';
 const LINK_INDEX_KEY = 'links.version';
 
-/** Name of the Tiptap node for a link to another page. */
-const PAGE_LINK_NODE = 'pageLink';
 /** Name of the Tiptap node for a task chip. */
 export const TASK_MENTION_NODE = 'taskMention';
 
@@ -80,17 +84,17 @@ export class PageLinkIndex {
 
   /**
    * Stores the links and task chips in a page. Call inside the transaction
-   * that saved it. Returns the pages and tasks whose lists changed.
+   * that saved it. Returns the pages and tasks whose lists changed, a
+   * page's when the passages its links sit in changed too.
    */
   index(id: string, doc: Y.Doc): IndexChange {
+    const passages = linkPassages(doc);
     // A page linking to itself is no backlink worth showing.
-    const pages = this.#sync(
-      'page_links',
-      'source_id',
-      'target_id',
-      id,
-      linkTargets(doc).filter((target) => target !== id),
-    );
+    for (const target of passages.keys()) {
+      if (target === id || !PageId.safeParse(target).success)
+        passages.delete(target);
+    }
+    const pages = this.#syncLinks(id, passages);
     const tasks = this.#sync(
       'task_mentions',
       'page_id',
@@ -101,9 +105,43 @@ export class PageLinkIndex {
     return { pages, tasks };
   }
 
+  /** Makes `page_links` hold `passages` by target for page `id`. */
+  #syncLinks(id: string, passages: Map<string, Passage[]>): string[] {
+    const sqlite = this.#db.$client;
+    const before = new Map(
+      (
+        sqlite
+          .prepare(
+            'SELECT target_id AS target, passages FROM page_links WHERE source_id = ?',
+          )
+          .all(id) as { target: string; passages: string }[]
+      ).map((row) => [row.target, row.passages]),
+    );
+    const changed: string[] = [];
+    const write = sqlite.prepare(
+      `INSERT INTO page_links (source_id, target_id, passages) VALUES (?, ?, ?)
+       ON CONFLICT (source_id, target_id) DO UPDATE SET passages = excluded.passages`,
+    );
+    for (const [target, list] of passages) {
+      const json = JSON.stringify(list);
+      if (before.get(target) === json) continue;
+      write.run(id, target, json);
+      changed.push(target);
+    }
+    const remove = sqlite.prepare(
+      'DELETE FROM page_links WHERE source_id = ? AND target_id = ?',
+    );
+    for (const target of before.keys()) {
+      if (passages.has(target)) continue;
+      remove.run(id, target);
+      changed.push(target);
+    }
+    return changed;
+  }
+
   /** Makes `table` hold exactly `targets` for `id`. Returns what changed. */
   #sync(
-    table: 'page_links' | 'task_mentions',
+    table: 'task_mentions',
     source: string,
     target: string,
     id: string,

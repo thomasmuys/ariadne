@@ -565,14 +565,12 @@ main {
   display: none;
 }
 
-#backlinks,
 .task-mentions {
   margin-top: 48px;
   padding-top: 16px;
   border-top: 1px solid var(--border);
 }
 
-#backlinks h2,
 .task-detail .task-mentions h2 {
   margin: 0 0 8px;
   font-size: 13px;
@@ -580,14 +578,12 @@ main {
   color: var(--text-2);
 }
 
-#backlinks ul,
 .task-mentions ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-#backlinks button,
 .task-mentions button {
   padding: 4px 0;
   border: none;
@@ -597,7 +593,6 @@ main {
   cursor: pointer;
 }
 
-#backlinks button:hover,
 .task-mentions button:hover {
   text-decoration: underline;
 }

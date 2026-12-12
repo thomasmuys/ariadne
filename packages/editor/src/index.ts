@@ -496,6 +496,7 @@ export { default as Highlight } from '@tiptap/extension-highlight';
 /** The selection toolbar's marks, links and Turn into. */
 export * from './formatting.ts';
 export * from './find.ts';
+export { linkSpot, mentionSpot, revealSpot } from './backlink-spots.ts';
 export * from './outline.ts';
 export {
   beginComment,

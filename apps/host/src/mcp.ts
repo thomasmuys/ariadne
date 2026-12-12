@@ -12,6 +12,8 @@ import type { AgentKeys } from './agent-keys.ts';
 import { ActorOrigin, AGENT_ORIGIN } from './origins.ts';
 import { fromMarkdown, MarkdownError } from './markdown/parse.ts';
 import { registerArtifactTools } from './artifacts/mcp.ts';
+import type { Backlinks } from './backlinks/backlinks.ts';
+import { registerBacklinkTools } from './backlinks/mcp.ts';
 import type { ArtifactStore } from './artifacts/store.ts';
 import type { FileLookup } from './files/markdown.ts';
 import type { BrowserTabs } from './browser/bridge.ts';
@@ -113,6 +115,8 @@ export interface McpOptions {
   conversationSearch?: ConversationFinder;
   /** The user's calendars; Upcoming lists their events when given. */
   calendars?: Pick<CalendarStore, 'list' | 'events'>;
+  /** Backlinks' passages and unlinked mentions; agents get tools for them when given. */
+  backlinks?: Backlinks;
 }
 
 /**
@@ -187,6 +191,8 @@ export interface WorkspaceTools {
   conversationSearch?: ConversationFinder | undefined;
   /** The user's calendars, for the events Upcoming lists. */
   calendars?: Pick<CalendarStore, 'list' | 'events'> | undefined;
+  /** Backlinks' passages and unlinked mentions, for agents and the chat. */
+  backlinks?: Backlinks | undefined;
   /** Who calls: task activity names them. An agent of the user's own by default. */
   actor?: TaskActor | undefined;
 }
@@ -213,6 +219,7 @@ export function workspaceServer({
   runSearch,
   conversationSearch,
   calendars,
+  backlinks,
   actor = { kind: 'agent', name: null, runId: null },
 }: WorkspaceTools): McpServer {
   const server = new McpServer({ name: 'ariadne', version: '0.1.0' });
@@ -558,6 +565,7 @@ export function workspaceServer({
   if (projectFiles) registerProjectFileTools(server, projects, projectFiles);
   if (browser) registerBrowserTools(server, browser, browserProfile);
   if (artifacts) registerArtifactTools(server, artifacts);
+  if (backlinks) registerBacklinkTools(server, backlinks);
   if (diagnostics) registerDiagnosticsTools(server, diagnostics);
   if (mail) registerMailTools(server, mail, actor);
   registerPastWork(server, { runSearch, conversationSearch, projects });

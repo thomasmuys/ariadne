@@ -334,7 +334,8 @@ export const timeEntries = sqliteTable(
 /**
  * Which pages each page links to, read from its page-link chips. Kept by the
  * host whenever a page is saved, so backlinks are one query. The target may
- * be a deleted page: queries join `pages` to leave those out.
+ * be a deleted page: queries join `pages` to leave those out. `passages`
+ * holds the sentences the links sit in, as JSON `Passage`s (#825).
  */
 export const pageLinks = sqliteTable(
   'page_links',
@@ -343,6 +344,7 @@ export const pageLinks = sqliteTable(
       .notNull()
       .references(() => pages.id, { onDelete: 'cascade' }),
     targetId: text('target_id').notNull(),
+    passages: text('passages').notNull().default('[]'),
   },
   (table) => [
     primaryKey({ columns: [table.sourceId, table.targetId] }),

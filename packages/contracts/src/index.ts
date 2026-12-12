@@ -6,6 +6,7 @@ import { MailAttachmentMethods } from './mail-attachments.ts';
 import { MailDraftMethods } from './mail-drafts.ts';
 import { MailFolderMethods } from './mail-folders.ts';
 import { MailLaterEvents, MailLaterMethods } from './mail-later.ts';
+import { BacklinkEvents, BacklinkMethods } from './backlinks.ts';
 import { BackupEvents, BackupMethods } from './backups.ts';
 import { BrowserEvents, BrowserMethods } from './browser.ts';
 import { BookmarkEvents, BrowserHistoryMethods } from './browser-history.ts';
@@ -66,6 +67,7 @@ import { UsagePlanEvents, UsagePlanMethods } from './usage-plans.ts';
 
 export * from './ai.ts';
 export * from './artifacts.ts';
+export * from './backlinks.ts';
 export * from './backups.ts';
 export * from './browser.ts';
 export * from './browser-history.ts';
@@ -313,6 +315,7 @@ export const HostEvent = z.discriminatedUnion('event', [
     event: z.literal('page.versions'),
     data: z.object({ id: PageId }),
   }),
+  ...BacklinkEvents,
   ...TaskEvents,
   ...DatabaseEvents,
   ...DatabaseViewEvents,
@@ -356,6 +359,7 @@ export type HostEvent = z.infer<typeof HostEvent>;
 export const RpcMethods = {
   health: { params: NoParams, result: HealthResponse },
   ...PageMethods,
+  ...BacklinkMethods,
   ...SearchMethods,
   ...TaskMethods,
   ...TaskBulkMethods,
