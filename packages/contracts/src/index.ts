@@ -69,6 +69,10 @@ import {
   RepositoryInstructionsEvents,
   RepositoryInstructionsMethods,
 } from './repository-instructions.ts';
+import {
+  RepositoryCloneEvents,
+  RepositoryCloneMethods,
+} from './repository-clone.ts';
 import { RunSearchMethods } from './run-filters.ts';
 import { RunPlanMethods } from './run-plan.ts';
 import { SavedViewEvents, SavedViewMethods } from './saved-views.ts';
@@ -159,6 +163,7 @@ export * from './runs.ts';
 export * from './run-cloud.ts';
 export * from './agent-told.ts';
 export * from './repository-instructions.ts';
+export * from './repository-clone.ts';
 export * from './run-attention.ts';
 export * from './needs-you.ts';
 export * from './run-filters.ts';
@@ -369,6 +374,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   ...SharedFileEvents,
   ...AgentNoteEvents,
   ...RepositoryInstructionsEvents,
+  ...RepositoryCloneEvents,
   ...SampleEvents,
   ...ShortcutEvents,
   ...CommentEvents,
@@ -450,6 +456,7 @@ export const RpcMethods = {
   ...NeedsYouMethods,
   ...AgentToldMethods,
   ...RepositoryInstructionsMethods,
+  ...RepositoryCloneMethods,
   ...RunSearchMethods,
   ...RunPlanMethods,
   ...RunCommentMethods,

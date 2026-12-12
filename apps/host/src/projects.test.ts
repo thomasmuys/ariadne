@@ -82,6 +82,28 @@ describe('ProjectStore', () => {
     expect(projects.removeFolder(a.id, '/nowhere').folders).toHaveLength(1);
   });
 
+  it('links a cloned folder with where it came from, and keeps that for one linked already', () => {
+    const a = projects.create('A');
+    const linked = projects.linkClone(a.id, folder, {
+      url: 'https://github.com/acme/game',
+      defaultBranch: 'main',
+    });
+    expect(linked.folders).toEqual([
+      {
+        path: folder,
+        missing: false,
+        cloned: { url: 'https://github.com/acme/game', defaultBranch: 'main' },
+      },
+    ]);
+    const other = join(folder, 'other');
+    projects.addFolder(a.id, other);
+    expect(
+      projects.linkClone(a.id, other, { url: 'git@x:y/z', defaultBranch: null })
+        .folders[1],
+    ).toMatchObject({ cloned: { url: 'git@x:y/z', defaultBranch: null } });
+    expect(projects.get(a.id).folders).toHaveLength(2);
+  });
+
   it('renames and changes icons, telling listeners only of real changes', () => {
     const a = projects.create('A');
     const heard: unknown[] = [];

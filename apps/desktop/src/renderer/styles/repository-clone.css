@@ -1,0 +1,113 @@
+/* Add repository… (#1199): the clone dialog, and each clone's row in
+   Settings › Projects › Folders while it works or after it failed. */
+
+.dialog.clone-dialog {
+  width: min(520px, 100%);
+}
+
+.clone-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.clone-dialog-body p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.clone-label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.clone-folder {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+}
+
+.clone-problem {
+  color: var(--danger);
+}
+
+.clone-problem[hidden] {
+  display: none;
+}
+
+.clone-warning {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--sunken);
+}
+
+.clone-phase {
+  font-weight: 600;
+}
+
+.clone-dialog progress,
+.project-clones progress {
+  width: 100%;
+  height: 6px;
+  appearance: none;
+  border: none;
+  border-radius: var(--radius-full);
+  background: var(--border);
+  overflow: hidden;
+}
+
+.clone-dialog progress::-webkit-progress-bar,
+.project-clones progress::-webkit-progress-bar {
+  background: var(--border);
+  border-radius: var(--radius-full);
+}
+
+.clone-dialog progress::-webkit-progress-value,
+.project-clones progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: var(--radius-full);
+}
+
+.project-clones {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.project-clones[hidden] {
+  display: none;
+}
+
+.project-clones .clone-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+  padding: var(--space-1) 0;
+}
+
+.clone-row .clone-status {
+  flex: 1 1 16em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+}
+
+.clone-row[data-state='failed'] .clone-status {
+  color: var(--danger);
+}
+
+.clone-row progress {
+  order: 3;
+  flex-basis: 100%;
+}
+
+.folder-cloned {
+  display: block;
+  color: var(--text-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+}

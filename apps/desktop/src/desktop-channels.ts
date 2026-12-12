@@ -22,7 +22,8 @@ export interface DesktopApi {
   openExternal(url: string): Promise<void>;
   /**
    * Asks the user to choose folders to link; with `'shared'`, one folder
-   * to share with a project's agents. Resolves to [] when they cancel.
+   * to share with a project's agents; with `'clone'`, one folder to clone
+   * a repository into. Resolves to [] when they cancel.
    */
   pickFolders(purpose?: FolderPurpose): Promise<string[]>;
   /** Shows a folder some project links or shares in the system file manager. */
@@ -31,8 +32,8 @@ export interface DesktopApi {
   copyText(text: string): Promise<void>;
 }
 
-/** What a folder is chosen for: linking to a project, or sharing with its agents. */
-type FolderPurpose = 'link' | 'shared';
+/** What a folder is chosen for: linking to a project, sharing with its agents, or cloning into. */
+type FolderPurpose = 'link' | 'shared' | 'clone';
 
 export function desktopApi(ipc: RendererIpc): DesktopApi {
   return {

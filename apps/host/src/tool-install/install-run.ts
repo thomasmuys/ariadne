@@ -95,7 +95,7 @@ const EXIT_GRACE_MS = 3_000;
  * Stops the installer and everything it started: `curl | bash` is three
  * processes, and Windows' installer starts the tool's own setup.
  */
-function killTree(
+export function killTree(
   pid: number | undefined,
   unix: boolean,
   fallback: () => void,

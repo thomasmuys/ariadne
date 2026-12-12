@@ -28,6 +28,8 @@ export interface ProjectSettingsLink {
   readonly memory: ProjectSettingsContext['memory'];
   /** Each project's shared folder. */
   readonly shared: ProjectSettingsContext['shared'];
+  /** Repositories being cloned, and **Add repository…**. */
+  readonly clones: ProjectSettingsContext['clones'];
   /** The projects in use, as last loaded. */
   projects(): readonly Project[];
   /** The archived projects, as last loaded. */
@@ -206,6 +208,7 @@ function mountSection(
     instructions: link.instructions.follower,
     memory: link.memory,
     shared: link.shared,
+    clones: link.clones,
     repositories: link.instructions.repositories,
     save: (id, changes) =>
       link.api.call('projects.update', { id, ...changes }).then((saved) => {
