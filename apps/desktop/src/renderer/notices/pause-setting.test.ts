@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { pauseEnd, type PauseState } from '../../notices/pause-rules.ts';
 import { createPauseSetting, pauseHelp } from './pause-setting.ts';
 
@@ -36,6 +36,10 @@ function setup(stored: PauseState) {
 
 describe('Pause notifications setting', () => {
   it('shows the pause in force and pauses or resumes from the picker', async () => {
+    // An hour from 07:00 is the morning choice, so the clock is fixed.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 10, 14));
+    onTestFinished(() => void vi.useRealTimers());
     const { api, picker, element, fromMain } = setup({ paused: false });
     await settle();
     expect(picker.value).toBe('off');
