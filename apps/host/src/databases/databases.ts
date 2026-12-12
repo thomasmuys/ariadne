@@ -17,6 +17,7 @@ import { copyContent, editPage } from '../page-edit.ts';
 import { live, PageError, sliced } from '../page-rows.ts';
 import type { PageStore } from '../pages.ts';
 import { linkWords } from './link-input.ts';
+import { formulaRowsAmong } from './formulas.ts';
 import { listPeople } from './people.ts';
 import { PropertyChangeStore } from './property-changes.ts';
 import { RowPropertyStore, type DatabaseChange } from './properties.ts';
@@ -93,9 +94,20 @@ export class Databases {
     };
     const pagesChanged = changedIds(db, 'pages');
     pages.onChange((change) => {
-      if (change.kind === 'tree') {
-        this.#rollUp({ to: 'pages', ids: pagesChanged() }, change.origin);
+      if (change.kind !== 'tree') return;
+      const ids = pagesChanged();
+      const found = this.#toReadAgain({ to: 'pages', ids });
+      // A renamed row's formulas may read its title (#913).
+      for (const [databaseId, rows] of this.#formulaRows(ids)) {
+        const known = found.get(databaseId);
+        found.set(
+          databaseId,
+          rows === null || known === null
+            ? null
+            : [...new Set([...(known ?? []), ...rows])],
+        );
       }
+      this.#tell(found, change.origin);
     });
     if (tasks) {
       const tasksChanged = changedIds(db, 'tasks');
@@ -134,6 +146,15 @@ export class Databases {
       return this.#db.transaction((tx) => rollupsToRead(tx, related));
     } catch (error) {
       console.error('[host] could not find rollups to read again', error);
+      return new Map();
+    }
+  }
+
+  #formulaRows(ids: readonly string[] | null): Map<string, string[] | null> {
+    try {
+      return this.#db.transaction((tx) => formulaRowsAmong(tx, ids));
+    } catch (error) {
+      console.error('[host] could not find formulas to read again', error);
       return new Map();
     }
   }

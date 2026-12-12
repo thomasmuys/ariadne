@@ -11,8 +11,9 @@ import { PageId, PageVersionAuthor, PageVersionId } from './pages.ts';
 
 /**
  * What a property holds. Tasks' custom fields use the first four (a choice
- * field is a select). The last six are set by Ariadne, never typed in: a
- * rollup sums up what related rows hold (#1140).
+ * field is a select). The last seven are set by Ariadne, never typed in: a
+ * rollup sums up what related rows hold (#1140), a formula works its value
+ * out from the row's other properties (#913).
  */
 export const PROPERTY_TYPES = [
   'text',
@@ -28,6 +29,7 @@ export const PROPERTY_TYPES = [
   'relation',
   'person',
   'rollup',
+  'formula',
   'createdTime',
   'editedTime',
   'createdBy',
@@ -52,6 +54,7 @@ export const PROPERTY_TYPE_NAMES: Record<PropertyType, string> = {
   relation: 'Relation',
   person: 'Person',
   rollup: 'Rollup',
+  formula: 'Formula',
   createdTime: 'Created time',
   editedTime: 'Edited time',
   createdBy: 'Created by',
@@ -61,6 +64,7 @@ export const PROPERTY_TYPE_NAMES: Record<PropertyType, string> = {
 
 const SET_BY_ARIADNE: ReadonlySet<PropertyType> = new Set([
   'rollup',
+  'formula',
   'createdTime',
   'editedTime',
   'createdBy',
@@ -201,6 +205,39 @@ export const rollupSetUp = (set: RollupInput): RollupInput => ({
   function: set.function,
 });
 
+/** Longest formula, in characters (#913). */
+export const MAX_FORMULA_LENGTH = 2000;
+
+/** A formula's words, as typed: `prop("Price") * prop("Quantity")`. */
+export const FormulaExpression = z
+  .string()
+  .max(
+    MAX_FORMULA_LENGTH,
+    `A formula has at most ${MAX_FORMULA_LENGTH} characters.`,
+  );
+
+/**
+ * What a formula's values are (#913), as views filter, sort and total
+ * them. The host works it out from the formula and the properties it
+ * reads each time it reads the formula.
+ */
+export const FormulaResult = z.object({
+  type: z.enum(['number', 'text', 'checkbox', 'date']),
+});
+export type FormulaResult = z.infer<typeof FormulaResult>;
+
+/**
+ * A formula as stored: its words alone. When read, also what its values
+ * are, or in plain words why it can't be worked out now (a property it
+ * reads was deleted or retyped).
+ */
+export const FormulaOptions = z.object({
+  expression: FormulaExpression,
+  result: FormulaResult.optional(),
+  problem: z.string().max(500).optional(),
+});
+export type FormulaOptions = z.infer<typeof FormulaOptions>;
+
 /** What a property's type needs besides its name. */
 export const PropertyOptions = z.object({
   /** A select's, multi-select's or status's options, in order. */
@@ -218,6 +255,11 @@ export const PropertyOptions = z.object({
   relation: RelationTarget.optional(),
   /** A rollup's relation, related property and function (#1140). */
   rollup: RollupOptions.optional(),
+  /**
+   * A formula's words (#913). A formula that comes to a number takes a
+   * number's format too.
+   */
+  formula: FormulaOptions.optional(),
 });
 export type PropertyOptions = z.infer<typeof PropertyOptions>;
 
@@ -380,6 +422,8 @@ export const DatabaseMethods = {
       relation: RelationInput.optional(),
       /** What a rollup reads and does; a rollup needs it (#1140). */
       rollup: RollupInput.optional(),
+      /** A formula's words; a formula needs them (#913). */
+      formula: FormulaExpression.optional(),
     }),
     result: Property,
   },
@@ -402,6 +446,8 @@ export const DatabaseMethods = {
       options: NumberOptionsInput.optional(),
       /** A rollup's new relation, related property or function. */
       rollup: RollupInput.optional(),
+      /** A formula's new words (#913). */
+      formula: FormulaExpression.optional(),
     }),
     result: z.object({
       property: Property,

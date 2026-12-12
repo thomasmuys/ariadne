@@ -167,8 +167,9 @@ export function cellOf(
   property: Property,
   value: PropertyValue | undefined,
 ): Cell {
-  // A rollup shows as what it comes to: a sum of prices in euros (#1140).
-  if (property.type === 'rollup') {
+  // A rollup or formula shows as what it comes to: a sum of prices in
+  // euros (#1140), a tick (#913).
+  if (property.type === 'rollup' || property.type === 'formula') {
     return cellOf({ ...property, ...asRead(property) }, value);
   }
   if (property.type === 'checkbox') {

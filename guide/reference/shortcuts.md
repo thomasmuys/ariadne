@@ -252,6 +252,18 @@ On a [row page's properties](/use/databases#properties):
 | Shift+F10 or Menu   | Open the property's menu: rename, change the type, duplicate, move, delete      |
 | Alt+↑ ↓             | Move the property up or down                                                    |
 
+## Formula field
+
+When you write a [formula](/use/databases#work-values-out-with-formulas), when adding the property or in its menu:
+
+| Keys       | What it does                                                       |
+| ---------- | ------------------------------------------------------------------ |
+| ↑ ↓        | Move between the functions and properties offered                  |
+| Tab        | Put the one picked in                                              |
+| Enter      | Put the one picked in, or save the formula when nothing is offered |
+| Ctrl+Space | List every function and property you can use                       |
+| Esc        | Close the list; with no list open, leave the formula as it was     |
+
 ## Tasks
 
 | Keys           | What it does                                                                              |

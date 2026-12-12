@@ -3,6 +3,7 @@ import {
   canBeRolledUp,
   canRollUp,
   fieldOf,
+  formulaResults,
   rollupResult,
 } from '@ariadne/database';
 import { asc, eq } from 'drizzle-orm';
@@ -12,7 +13,8 @@ import { PageError } from '../page-rows.ts';
 
 /*
  * Reading a database's properties as stored (#933), each rollup with what
- * its values come to (#1140), which follows the property it reads.
+ * its values come to (#1140), which follows the property it reads, and
+ * each formula with what it comes to or why it can't be worked out (#913).
  */
 
 type PropertyRow = typeof properties.$inferSelect;
@@ -107,9 +109,30 @@ function withResults(tx: Reader, list: Property[]): Property[] {
   });
 }
 
-/** Database `databaseId`'s properties, in order, rollups' results known. */
+/** `list` with each formula's result or problem filled in, after rollups'. */
+function withFormulas(list: Property[]): Property[] {
+  if (!list.some((p) => p.type === 'formula')) return list;
+  const found = formulaResults(list);
+  return list.map((property) => {
+    const set = property.options.formula;
+    const known = found.get(property.id);
+    if (!set || !known) return property;
+    return {
+      ...property,
+      options: {
+        ...property.options,
+        formula: { expression: set.expression, ...known },
+      },
+    };
+  });
+}
+
+/**
+ * Database `databaseId`'s properties, in order, rollups' and formulas'
+ * results known.
+ */
 export function propertiesOf(tx: Reader, databaseId: string): Property[] {
-  return withResults(tx, storedProperties(tx, databaseId));
+  return withFormulas(withResults(tx, storedProperties(tx, databaseId)));
 }
 
 export function requireProperty(tx: Reader, id: string): Property {

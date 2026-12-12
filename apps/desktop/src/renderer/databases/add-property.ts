@@ -13,6 +13,7 @@ import { button, el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
 import { createPicker } from '../picker/picker.ts';
 import { relationTargets } from './link-names.ts';
+import { createFormulaField, type FormulaField } from './formula-field.ts';
 import { createRollupFields, type RollupFields } from './rollup-fields.ts';
 
 /*
@@ -23,10 +24,11 @@ import { createRollupFields, type RollupFields } from './rollup-fields.ts';
 /** A number's format as Add a property picks it. */
 export type NumberOptions = Pick<PropertyOptions, 'numberFormat' | 'currency'>;
 
-/** What a relation links to, or what a rollup reads and does. */
+/** What a relation links to, what a rollup reads and does, or a formula's words. */
 interface Linked {
   relation?: RelationInput;
   rollup?: RollupInput;
+  formula?: string;
 }
 
 export interface AddPropertyOptions {
@@ -39,7 +41,10 @@ export interface AddPropertyOptions {
   ): Promise<void>;
   /** The database the property goes on, which a relation may link to. */
   databaseId?: string | undefined;
-  /** The database's properties, whose relations a rollup reads (#1140). */
+  /**
+   * The database's properties, whose relations a rollup reads (#1140) and
+   * which a formula reads (#913).
+   */
   own?: () => readonly Property[];
   /** The properties of a database a relation links. */
   related?: (databaseId: string) => Promise<Property[]>;
@@ -132,6 +137,81 @@ function relationFields(databaseId: string | undefined) {
   };
 }
 
+/** What each type asks for besides a name, shown for that type only. */
+function typeFields(
+  type: HTMLElement & { value: string },
+  {
+    databaseId,
+    own,
+    related,
+    showError,
+    name,
+    send,
+  }: Required<Pick<AddPropertyOptions, 'own' | 'related' | 'showError'>> & {
+    databaseId: string | undefined;
+    name: () => string;
+    send: () => void;
+  },
+) {
+  const format = createPicker({
+    className: 'field small',
+    label: 'Format',
+    value: 'plain',
+    choices: formatChoices(),
+  });
+  format.hidden = true;
+  const relation = relationFields(databaseId);
+  relation.box.hidden = true;
+  const rollupBox = el('div', { className: 'add-property-rollup' });
+  rollupBox.hidden = true;
+  let rollup: RollupFields | undefined;
+  const formulaBox = el('div', { className: 'add-property-formula' });
+  formulaBox.hidden = true;
+  let formula: FormulaField | undefined;
+  type.addEventListener('change', () => {
+    format.hidden = type.value !== 'number';
+    relation.box.hidden = type.value !== 'relation';
+    rollupBox.hidden = type.value !== 'rollup';
+    formulaBox.hidden = type.value !== 'formula';
+    // Made when first picked, from the relations the database has then.
+    if (type.value === 'rollup' && !rollup) {
+      rollup = createRollupFields({ own: own(), related, showError });
+      rollupBox.append(rollup.element);
+    }
+    if (type.value === 'formula' && !formula) {
+      formula = createFormulaField({
+        own,
+        self: () => ({ id: '', name: name() }),
+        submit: send,
+      });
+      formulaBox.append(formula.element);
+    }
+  });
+  return {
+    elements: [format, relation.box, rollupBox, formulaBox],
+    /** What is wrong with a formula's words, its field then focused. */
+    problem(kind: PropertyType): string | undefined {
+      const words = kind === 'formula' ? formula?.check() : undefined;
+      if (words) formula?.focus();
+      return words;
+    },
+    options: (kind: PropertyType): NumberOptions =>
+      kind === 'number' ? (NUMBER_FORMATS[format.value]?.options ?? {}) : {},
+    linked(kind: PropertyType): Linked {
+      const set = kind === 'rollup' ? rollup?.input() : undefined;
+      return {
+        ...(kind === 'relation' ? { relation: relation.input() } : {}),
+        ...(set ? { rollup: set } : {}),
+        ...(kind === 'formula' && formula ? { formula: formula.value() } : {}),
+      };
+    },
+    close() {
+      rollup?.close();
+      formula?.close();
+    },
+  };
+}
+
 export function createAddPropertyForm({
   add,
   databaseId,
@@ -155,27 +235,13 @@ export function createAddPropertyForm({
       group: isSetByAriadne(value) ? 'Set by Ariadne' : 'Filled in',
     })),
   });
-  const format = createPicker({
-    className: 'field small',
-    label: 'Format',
-    value: 'plain',
-    choices: formatChoices(),
-  });
-  format.hidden = true;
-  const relation = relationFields(databaseId);
-  relation.box.hidden = true;
-  const rollupBox = el('div', { className: 'add-property-rollup' });
-  rollupBox.hidden = true;
-  let rollup: RollupFields | undefined;
-  type.addEventListener('change', () => {
-    format.hidden = type.value !== 'number';
-    relation.box.hidden = type.value !== 'relation';
-    rollupBox.hidden = type.value !== 'rollup';
-    // Made when first picked, from the relations the database has then.
-    if (type.value === 'rollup' && !rollup) {
-      rollup = createRollupFields({ own: own(), related, showError });
-      rollupBox.append(rollup.element);
-    }
+  const fields = typeFields(type, {
+    databaseId,
+    own,
+    related,
+    showError,
+    name: () => name.value.trim(),
+    send: () => void send(),
   });
   const problem = el('p', { className: 'property-problem' });
   problem.setAttribute('role', 'alert');
@@ -184,26 +250,27 @@ export function createAddPropertyForm({
 
   async function send(): Promise<void> {
     if (busy) return;
+    const kind = type.value as PropertyType;
     const wrong = propertyNameProblem(name.value);
     if (wrong) {
       problem.textContent = wrong;
       name.focus();
       return;
     }
+    const words = fields.problem(kind);
+    if (words) {
+      problem.textContent = words;
+      return;
+    }
     busy = true;
     submit.textContent = 'Adding…';
     submit.setAttribute('aria-disabled', 'true');
     try {
-      const kind = type.value as PropertyType;
-      const set = kind === 'rollup' ? rollup?.input() : undefined;
       await add(
         name.value.replace(/\s+/g, ' ').trim(),
         kind,
-        kind === 'number' ? (NUMBER_FORMATS[format.value]?.options ?? {}) : {},
-        {
-          ...(kind === 'relation' ? { relation: relation.input() } : {}),
-          ...(set ? { rollup: set } : {}),
-        },
+        fields.options(kind),
+        fields.linked(kind),
       );
     } catch (error) {
       problem.textContent = errorText(error);
@@ -229,9 +296,7 @@ export function createAddPropertyForm({
     'div',
     { className: 'add-property' },
     el('div', { className: 'add-property-fields' }, name, type, submit),
-    format,
-    relation.box,
-    rollupBox,
+    ...fields.elements,
     problem,
   );
   element.setAttribute('role', 'dialog');
@@ -239,6 +304,6 @@ export function createAddPropertyForm({
   return {
     element,
     focus: () => name.focus(),
-    close: () => rollup?.close(),
+    close: () => fields.close(),
   };
 }

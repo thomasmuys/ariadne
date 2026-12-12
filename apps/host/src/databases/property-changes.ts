@@ -30,6 +30,7 @@ import type { WorkspaceDb } from '../db/index.ts';
 import { now, PageError, type Tx } from '../page-rows.ts';
 import type { DatabaseChange } from './properties.ts';
 import { oneWay, repair, unpair } from './relations.ts';
+import { formulaOptions, formulaSetUp, renameInFormulas } from './formulas.ts';
 import { rollupOptions } from './rollups.ts';
 import { giveIds, propertiesOf, requireProperty } from './row-values.ts';
 import { sameName } from './row-input.ts';
@@ -50,6 +51,8 @@ export interface PropertyChange {
   options?: NumberOptions | undefined;
   /** A rollup's new relation, related property or function (#1140). */
   rollup?: RollupInput | undefined;
+  /** A formula's new words (#913). */
+  formula?: string | undefined;
 }
 
 export interface ChangedProperty {
@@ -197,7 +200,7 @@ export class PropertyChangeStore {
   /** Renames property `id`, retypes it or sets a number's format. */
   change(
     id: string,
-    { name, type, options, rollup }: PropertyChange,
+    { name, type, options, rollup, formula }: PropertyChange,
     origin?: unknown,
   ): ChangedProperty {
     const { result, changed } = this.#db.transaction((tx) => {
@@ -220,6 +223,16 @@ export class PropertyChangeStore {
         }
         next.options = rollupOptions(tx, own, rollup);
       }
+      if (formula !== undefined) {
+        if (next.type !== 'formula') {
+          throw new PageError(`${property.name} is no formula.`);
+        }
+        next.options = formulaOptions(own, formula, next, next.options);
+      }
+      if (next.name !== property.name) {
+        // Formulas that read it by name keep reading it.
+        renameInFormulas(tx, own, { id, from: property.name, to: next.name });
+      }
       tx.update(properties)
         .set({ name: next.name, type: next.type, options: next.options })
         .where(eq(properties.id, id))
@@ -231,8 +244,9 @@ export class PropertyChangeStore {
       };
     });
     if (changed) this.#tell(result.property.databaseId, origin);
-    if (result.property.type !== 'rollup') return result;
-    // Answers with what the rollup's values are now.
+    const { type: now } = result.property;
+    if (now !== 'rollup' && now !== 'formula') return result;
+    // Answers with what the rollup's or formula's values are now.
     const known = this.#db.transaction((tx) =>
       propertiesOf(tx, result.property.databaseId).find((p) => p.id === id),
     );
@@ -349,6 +363,7 @@ export class PropertyChangeStore {
         // What a rollup comes to is worked out when read, never kept.
         property.options = { ...property.options, rollup: rollupSetUp(set) };
       }
+      property.options = formulaSetUp(property.options);
       // A two-way relation pairs up again if its other side is still free.
       const partner = repair(tx, property);
       if (!partner) property.options = oneWay(property.options);
@@ -438,12 +453,17 @@ function retype(
   { type, options }: Pick<PropertyChange, 'type' | 'options'>,
 ): { property: Property; before: PropertySnapshot | null; lost: number } {
   const target = type ?? property.type;
-  if (options && target !== 'number') {
+  if (options && target !== 'number' && target !== 'formula') {
     throw new PageError(`Only a number has a format.`);
   }
   if (target === property.type) {
-    // A number's options are its format alone: plain is none at all.
-    const next = options ? { ...property, options: { ...options } } : property;
+    // A number's options are its format alone: plain is none at all. A
+    // formula that comes to a number keeps its words beside its format.
+    const { formula } = property.options;
+    const kept = formula ? { formula: { expression: formula.expression } } : {};
+    const next = options
+      ? { ...property, options: { ...kept, ...options } }
+      : property;
     return { property: next, before: null, lost: 0 };
   }
   requireRetypable(property, target);

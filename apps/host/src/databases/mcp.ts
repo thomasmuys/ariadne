@@ -1,10 +1,5 @@
 import {
-  hasChoices,
-  NUMBER_FORMATS,
   PageId,
-  PROPERTY_TYPE_NAMES,
-  PropertyName,
-  PropertyType,
   propertyValueText,
   type DatabaseRow,
   type LinkWords,
@@ -17,21 +12,22 @@ import type * as Y from 'yjs';
 import { z } from 'zod';
 import { ProjectRef } from '../mcp-projects.ts';
 import { AGENT_ORIGIN } from '../origins.ts';
-import { PageError } from '../page-rows.ts';
 import type { PageStore } from '../pages.ts';
 import type { Databases, NewRow } from './databases.ts';
 import { readFrontMatter } from './front-matter.ts';
 import {
   LINK_VALUES_HELP,
   registerPeopleTool,
-  RelationShape,
-  relationFrom,
   searchWords,
 } from './link-tools.ts';
 import { QueryShape, totalsText, type QueryInput } from './query-input.ts';
-import { findProperty, type InputValue } from './row-input.ts';
+import type { InputValue } from './row-input.ts';
 import { describe } from './property-words.ts';
-import { rollupFrom, RollupShape, type RollupArgs } from './rollup-tools.ts';
+import {
+  addProperty,
+  changeProperty,
+  deleteProperty,
+} from './property-tools.ts';
 import { createViewTool, queryFor, viewLine } from './view-tools.ts';
 
 /*
@@ -390,199 +386,6 @@ function updateRows(
         }
         return text(
           `Updated ${rows.length} ${rows.length === 1 ? 'row' : 'rows'}.`,
-        );
-      },
-    ),
-  );
-}
-
-function addProperty(
-  server: McpServer,
-  { databases, guard, titleOf }: ToolContext,
-): void {
-  server.registerTool(
-    'add_property',
-    {
-      title: 'Add property',
-      description:
-        'Add a property at the end of a database’s properties. Types: text, number, select, multiSelect, status, date, checkbox, url, email, phone, relation, person, rollup, createdTime, editedTime, createdBy, editedBy, id. A select or multi-select can start with options; a number can have a format; a relation needs links_to, and to a database can be two_way; a rollup sums up what a relation links and needs rollup_relation, rollup_property and rollup_function.',
-      inputSchema: {
-        database_id: PageId,
-        name: PropertyName,
-        type: PropertyType,
-        options: z.array(z.string().max(100)).max(100).optional(),
-        number_format: z.enum(NUMBER_FORMATS).optional(),
-        currency: z
-          .string()
-          .regex(/^[A-Z]{3}$/)
-          .optional(),
-        ...RelationShape,
-        ...RollupShape,
-      },
-    },
-    guard(
-      ({
-        database_id,
-        name,
-        type,
-        options,
-        number_format,
-        currency,
-        links_to,
-        two_way,
-        ...rollup
-      }: RollupArgs & {
-        links_to?: string | undefined;
-        two_way?: boolean | undefined;
-        database_id: string;
-        name: string;
-        type: PropertyType;
-        options?: string[] | undefined;
-        number_format?: (typeof NUMBER_FORMATS)[number] | undefined;
-        currency?: string | undefined;
-      }) => {
-        if ((number_format || currency) && type !== 'number') {
-          throw new PageError('Only a number has a format.');
-        }
-        if (options?.length && !hasChoices(type)) {
-          throw new PageError(
-            `A ${PROPERTY_TYPE_NAMES[type]} property has no options.`,
-          );
-        }
-        const property = databases.rows.addProperty(
-          database_id,
-          {
-            name,
-            type,
-            options: {
-              ...(number_format ? { numberFormat: number_format } : {}),
-              ...(currency ? { currency } : {}),
-            },
-            choices: options,
-            relation: relationFrom(links_to, two_way),
-            rollup: rollupFrom(
-              rollup,
-              databases.propertiesOf(database_id),
-              (id) => databases.propertiesOf(id),
-            ),
-          },
-          AGENT_ORIGIN,
-        );
-        return text(
-          `Added ${property.name} to ${titleOf(database_id)} (id: ${property.id}).`,
-        );
-      },
-    ),
-  );
-}
-
-function changeProperty(
-  server: McpServer,
-  { databases, guard, titleOf }: ToolContext,
-): void {
-  server.registerTool(
-    'change_property',
-    {
-      title: 'Change property',
-      description:
-        'Rename a database’s property, change its type (values that fit carry over; the answer says how many could not), a number’s format, or what a rollup reads and does. Name the property by its name or id.',
-      inputSchema: {
-        database_id: PageId,
-        property: z.string().max(100),
-        name: PropertyName.optional(),
-        type: PropertyType.optional(),
-        number_format: z.enum(NUMBER_FORMATS).optional(),
-        currency: z
-          .string()
-          .regex(/^[A-Z]{3}$/)
-          .optional(),
-        ...RollupShape,
-      },
-    },
-    guard(
-      ({
-        database_id,
-        property: ref,
-        name,
-        type,
-        number_format,
-        currency,
-        ...rollup
-      }: RollupArgs & {
-        database_id: string;
-        property: string;
-        name?: string | undefined;
-        type?: PropertyType | undefined;
-        number_format?: (typeof NUMBER_FORMATS)[number] | undefined;
-        currency?: string | undefined;
-      }) => {
-        const properties = databases.propertiesOf(database_id);
-        const property = findProperty(properties, ref);
-        const format = number_format || currency;
-        const set = rollupFrom(
-          rollup,
-          properties,
-          (id) => databases.propertiesOf(id),
-          property.options.rollup,
-        );
-        const { property: changed, lost } = databases.properties.change(
-          property.id,
-          {
-            name,
-            type,
-            ...(format
-              ? {
-                  options: {
-                    ...(number_format ? { numberFormat: number_format } : {}),
-                    ...(currency ? { currency } : {}),
-                  },
-                }
-              : {}),
-            ...(set ? { rollup: set } : {}),
-          },
-          AGENT_ORIGIN,
-        );
-        const losing =
-          lost > 0
-            ? ` ${lost} ${lost === 1 ? 'row’s value' : 'rows’ values'} did not fit the new type and were cleared.`
-            : '';
-        return text(
-          `Changed ${property.name}: now ${describe(changed, titleOf, properties, databases).slice(2)}.${losing}`,
-        );
-      },
-    ),
-  );
-}
-
-function deleteProperty(
-  server: McpServer,
-  { databases, guard, titleOf }: ToolContext,
-): void {
-  server.registerTool(
-    'delete_property',
-    {
-      title: 'Delete property',
-      description:
-        'Delete a property from a database and its value from every row. Name it by its name or id.',
-      inputSchema: { database_id: PageId, property: z.string().max(100) },
-      annotations: { destructiveHint: true, idempotentHint: false },
-    },
-    guard(
-      ({
-        database_id,
-        property: ref,
-      }: {
-        database_id: string;
-        property: string;
-      }) => {
-        const { properties } = databases.table(database_id);
-        const property = findProperty(properties, ref);
-        const { values } = databases.properties.delete(
-          property.id,
-          AGENT_ORIGIN,
-        );
-        return text(
-          `Deleted ${property.name} from ${titleOf(database_id)}, with its values in ${values.length} ${values.length === 1 ? 'row' : 'rows'}.`,
         );
       },
     ),

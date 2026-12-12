@@ -48,6 +48,7 @@ import {
 } from './row-values.ts';
 import { linkInput } from './link-input.ts';
 import { newRelation } from './relations.ts';
+import { formulaOptions } from './formulas.ts';
 import { rollupOptions } from './rollups.ts';
 import { writeLinks } from './row-links.ts';
 import { databasesAmong } from './store.ts';
@@ -85,6 +86,22 @@ function startingOptions(
   if (type === 'status') return { choices: statusChoices() };
   if (type === 'number') return { ...given };
   return hasChoices(type) ? { choices: [] } : {};
+}
+
+/** Refuses a set-up that belongs to another type: a relation's target on a text. */
+function requireFitting(
+  type: PropertyType,
+  given: { relation?: unknown; rollup?: unknown; formula?: unknown },
+): void {
+  if (given.relation && type !== 'relation') {
+    throw new PageError('Only a relation links to something.');
+  }
+  if (given.rollup && type !== 'rollup') {
+    throw new PageError('Only a rollup reads through a relation.');
+  }
+  if (given.formula !== undefined && type !== 'formula') {
+    throw new PageError('Only a formula has a formula.');
+  }
 }
 
 /**
@@ -292,6 +309,7 @@ export class RowPropertyStore {
       options,
       relation,
       rollup,
+      formula,
       choices = [],
     }: {
       name: string;
@@ -299,6 +317,8 @@ export class RowPropertyStore {
       options?: NumberOptions | undefined;
       relation?: RelationInput | undefined;
       rollup?: RollupInput | undefined;
+      /** A formula's words (#913). */
+      formula?: string | undefined;
       choices?: readonly string[] | undefined;
     },
     origin?: unknown,
@@ -316,12 +336,7 @@ export class RowPropertyStore {
       if (siblings.some((p) => sameName(p.name, name))) {
         throw new PageError(`This database already has ${name}.`);
       }
-      if (relation && type !== 'relation') {
-        throw new PageError('Only a relation links to something.');
-      }
-      if (rollup && type !== 'rollup') {
-        throw new PageError('Only a rollup reads through a relation.');
-      }
+      requireFitting(type, { relation, rollup, formula });
       const id = randomUUID();
       let starting = startingOptions(type, options);
       if (type === 'relation') {
@@ -335,6 +350,9 @@ export class RowPropertyStore {
         partnerDatabase = made.partnerDatabase;
       }
       if (type === 'rollup') starting = rollupOptions(tx, siblings, rollup);
+      if (type === 'formula') {
+        starting = formulaOptions(siblings, formula, { id, name }, options);
+      }
       const row: PropertyRow = {
         id,
         projectId: null,

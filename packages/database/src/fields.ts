@@ -30,10 +30,23 @@ export function fieldOf(
 }
 
 /**
- * `property` as filters, sorts and totals read it: a rollup (#1140) as the
- * number, date or words its values are, words while that is not known.
+ * `property` as filters, sorts, groups and totals read it: a rollup
+ * (#1140) or a formula (#913) as the number, date, words or tick its
+ * values are, words while that is not known.
  */
 export function asRead(property: Field): Field {
+  if (property.type === 'formula') {
+    const type = property.options.formula?.result?.type ?? 'text';
+    const { numberFormat, currency } = property.options;
+    const format =
+      type === 'number'
+        ? {
+            ...(numberFormat ? { numberFormat } : {}),
+            ...(currency ? { currency } : {}),
+          }
+        : {};
+    return { id: property.id, name: property.name, type, options: format };
+  }
   if (property.type !== 'rollup') return property;
   const { type = 'text', ...format } = property.options.rollup?.result ?? {};
   return { id: property.id, name: property.name, type, options: format };

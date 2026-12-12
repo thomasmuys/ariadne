@@ -7,8 +7,9 @@ import { wordAt } from './words.ts';
 /*
  * A big database for the speed checks (#995): `rows` rows with values in
  * `properties` properties: of every type people set, cycled, all through
- * the stores, as a bulk edit sets them (#998), and the last two a relation
- * from each row to three others with a rollup over it (#1140).
+ * the stores, as a bulk edit sets them (#998), and the last three a
+ * relation from each row to three others with a rollup over it (#1140)
+ * and a formula (#913).
  */
 
 /** The title the speed checks find the database by. */
@@ -65,9 +66,9 @@ export function seedDatabase(
 ): string {
   const id = pages.create(null, BIG_DATABASE).id;
   pages.setDatabase(id, true);
-  // Two of them link the rows, once there is a number to roll up.
-  const linked = properties > TYPES.indexOf('number') + 2;
-  const typed = linked ? properties - 2 : properties;
+  // Three of them link the rows, once there is a number to roll up.
+  const linked = properties > TYPES.indexOf('number') + 3;
+  const typed = linked ? properties - 3 : properties;
   const added = Array.from({ length: typed }, (_, at) => {
     const type = TYPES[at % TYPES.length] ?? 'text';
     const choices = type === 'status' ? OPTIONS.slice(0, 3) : OPTIONS;
@@ -102,8 +103,9 @@ export function seedDatabase(
 
 /**
  * Links each row to the next three through a relation to the database
- * itself, rolled up as a sum (#1140): every read works the rollups out,
- * and every change tells the rows linking the changed ones.
+ * itself, rolled up as a sum (#1140), and a formula over it (#913): every
+ * read works the rollups and formulas out, and every change tells the
+ * rows linking the changed ones.
  */
 function linkRows(
   databases: Databases,
@@ -132,5 +134,12 @@ function linkRows(
     name: 'Related total',
     type: 'rollup',
     rollup: { relationId: related.id, propertyId: number.id, function: 'sum' },
+  });
+  // A formula over the row's own number, its title and the rollup (#913):
+  // every read works it out too.
+  databases.rows.addProperty(id, {
+    name: 'Score',
+    type: 'formula',
+    formula: `if(prop("Related total") > prop("${number.name}"), round(prop("Related total") / 3, 1), length(prop("Title")))`,
   });
 }

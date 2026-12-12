@@ -245,6 +245,10 @@ function menuOf(
       related,
       set: (input, was) => actions.setRollup(named, input, was),
     },
+    formula: {
+      own: row.properties,
+      set: (expression, was) => actions.setFormula(named, expression, was),
+    },
     duplicate() {
       done();
       actions.duplicate(named);

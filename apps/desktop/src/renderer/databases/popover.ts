@@ -24,14 +24,23 @@ export function openPopover(
   panel.popover = 'manual';
   panel.classList.add('menu', 'property-popover');
   anchor.after(panel);
-  panel.showPopover();
-  place();
-
   let open = true;
+  panel.showPopover();
+  // Which side of the anchor it opened on: it stays there when it grows.
+  const below = place() >= anchor.getBoundingClientRect().bottom;
+  // Fields that come and go (a rollup's, a formula's suggestions) change its
+  // size: place it again so it stays in the window, keeping its side and
+  // where it was scrolled to, so what the user types never jumps away.
+  const resizes = new ResizeObserver(() => {
+    if (open) place(below);
+  });
+  resizes.observe(panel);
+
   function close(focusAnchor = false): void {
     if (!open) return;
     open = false;
     const hadFocus = panel.contains(document.activeElement);
+    resizes.disconnect();
     panel.remove();
     document.removeEventListener('pointerdown', pressOutside, true);
     document.removeEventListener('scroll', scrolled, true);
@@ -41,15 +50,25 @@ export function openPopover(
     closed();
   }
 
-  function place(): void {
+  /** Places it, under the anchor when `stayBelow`; answers its top. */
+  function place(stayBelow = false): number {
+    const scrolledTo = panel.scrollTop;
+    // Its full height, not the one the last placing capped it to.
+    panel.style.maxHeight = '';
+    const box = anchor.getBoundingClientRect();
+    const viewport = { width: innerWidth, height: innerHeight };
+    const size = { width: panel.offsetWidth, height: panel.scrollHeight };
+    // Asked for no more room than there is below, it always goes there.
     const { left, top, maxHeight } = placeMenu(
-      anchor.getBoundingClientRect(),
-      { width: panel.offsetWidth, height: panel.scrollHeight },
-      { width: innerWidth, height: innerHeight },
+      box,
+      stayBelow ? { ...size, height: 0 } : size,
+      viewport,
     );
     panel.style.left = `${left}px`;
     panel.style.top = `${top}px`;
     panel.style.maxHeight = `${maxHeight}px`;
+    panel.scrollTop = scrolledTo;
+    return top;
   }
 
   const pressOutside = (event: Event) => {

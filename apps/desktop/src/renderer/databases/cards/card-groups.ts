@@ -5,7 +5,7 @@ import {
   type DatabaseViewSettings,
   type Property,
 } from '@ariadne/contracts';
-import { canGroupBy, groupRows, type RowGroup } from '@ariadne/database';
+import { groupRows, groupsBy, type RowGroup } from '@ariadne/database';
 
 /*
  * How a board or list groups the rows it shows (#909): its columns or
@@ -63,7 +63,7 @@ function groupable(
   id: string | null,
 ): Property | undefined {
   const property = properties.find((p) => p.id === id);
-  return property && canGroupBy(property.type) ? property : undefined;
+  return property && groupsBy(property) ? property : undefined;
 }
 
 function grouped(

@@ -36,6 +36,7 @@ const KINDS: Record<PropertyType, ValueKind> = {
   person: 'links',
   // Read as what it comes to (`asRead`); words until that is known.
   rollup: 'text',
+  formula: 'text',
   checkbox: 'checkbox',
   date: 'date',
   createdTime: 'date',

@@ -104,7 +104,7 @@ Above the table, each **view** of the database is a tab: the same rows, filtered
 
 - **Layout** is **Table**, **Board**, **List**, **Gallery**, **Calendar** or **Timeline**. See [Board, list and gallery](#board-list-and-gallery) and [Calendar and timeline](#calendar-and-timeline).
 - **Calendar by** or **Timeline by** (calendar and timeline) is the date that places each row: a Date property, or Created time or Edited time. A calendar or timeline starts with the database's first Date property.
-- **Grouping** (board and list) puts the rows in a group per option of a select, multi-select or status, ticked and not ticked for a checkbox, or per day, week, month or year of a date (**Dates by**), or per person for Created by and Edited by. A board can split its columns again with **Sub-grouping**. **Hide empty groups** leaves out groups with no rows.
+- **Grouping** (board and list) puts the rows in a group per option of a select, multi-select or status, ticked and not ticked for a checkbox, or per day, week, month or year of a date (**Dates by**), or per person for Created by and Edited by. A formula or rollup that gives a checkbox or a date groups like one. A board can split its columns again with **Sub-grouping**. **Hide empty groups** leaves out groups with no rows.
 - **Card size** (board and gallery) is **Small**, **Medium** or **Large**, and **Card cover** (gallery) shows each row's **First image** on top of its card, or **None**.
 - **Ordering** is the first sort, picked here in one go.
 - **Wrap long text** shows long values on several lines instead of cutting them off. It is in Ctrl+K as **Wrap long text** too.
@@ -159,9 +159,9 @@ With your keyboard on a cell, Ctrl+K has **Hide column**, **Move column left**, 
 
 Each row of a database has the database's **properties**, shown as the table's columns and under the row's title when you open it, such as a recipe's Stage, Minutes and Tags. Every row has the same properties, each with its own value.
 
-![A recipe row with its properties under the title](/shots/row-properties.png)
+![An order row with its properties under the title, a formula's total among them](/shots/row-properties.png)
 
-- **Add a property** at the end of the list asks for a name and a type: **Text**, **Number**, **Select** (one option), **Multi-select** (several), **Status** (Not started, In progress, Done), **Date** (a day or a range, with a time if you like), **Checkbox**, **URL**, **Email**, **Phone**, **Relation** or **Person** (see [Link rows](#link-rows-tasks-and-pages)). Ariadne fills in six more types itself: **Rollup** (see [Sum up linked rows](#sum-up-linked-rows)), **Created time**, **Edited time**, **Created by**, **Edited by** (you, the assistant or an agent) and **ID** (a number per row, in row order).
+- **Add a property** at the end of the list asks for a name and a type: **Text**, **Number**, **Select** (one option), **Multi-select** (several), **Status** (Not started, In progress, Done), **Date** (a day or a range, with a time if you like), **Checkbox**, **URL**, **Email**, **Phone**, **Relation** or **Person** (see [Link rows](#link-rows-tasks-and-pages)). Ariadne fills in seven more types itself: **Rollup** (see [Sum up linked rows](#sum-up-linked-rows)), **Formula** (see [Work values out with formulas](#work-values-out-with-formulas)), **Created time**, **Edited time**, **Created by**, **Edited by** (you, the assistant or an agent) and **ID** (a number per row, in row order).
 - On a row page, click a value to change it. From the keyboard, Tab from the title to the properties, move with Up and Down, and press Enter to edit. Typing on a text or number value starts editing it; Enter saves and Escape leaves it as it was. Delete takes a value off, and **Undo** in the notice puts it back. Escape leaves the properties for the page.
 - A select, multi-select or status opens a list of its options: type to find one, or type a new name and choose **Create** to add it. A multi-select stays open so you can pick several.
 - A date opens a small editor with the start day, **End date** for a range, **Include time** and **Clear**. Days can be typed in words, as in the date picker (`fri`, `14 dec`).
@@ -173,10 +173,10 @@ Each row of a database has the database's **properties**, shown as the table's c
 
 Click a property's name (a column's heading in the table), or press Shift+F10 on its value, to open its menu. Every change applies to all rows of the database, and **Undo** in the notice takes it back.
 
-![A property's menu with its name, type and actions](/shots/property-menu.png)
+![A formula property's menu with its name, type, format, formula and actions](/shots/property-menu.png)
 
 - **Rename**: type the new name at the top and press Enter.
-- **Type** changes what the property holds. Values are carried over where they fit: text becomes options (a multi-select splits it at commas) and options become text, numbers become text and text that reads as a number becomes one, and a select's option is kept by a multi-select. When some values can't be kept, Ariadne says how many first and asks before it goes on; **Undo** brings them back. Created time, Edited time, Created by and Edited by keep their type, and so do a relation, a person and a rollup: nothing else turns into one, so add a new property instead.
+- **Type** changes what the property holds. Values are carried over where they fit: text becomes options (a multi-select splits it at commas) and options become text, numbers become text and text that reads as a number becomes one, and a select's option is kept by a multi-select. When some values can't be kept, Ariadne says how many first and asks before it goes on; **Undo** brings them back. Created time, Edited time, Created by and Edited by keep their type, and so do a relation, a person, a rollup and a formula: nothing else turns into one, so add a new property instead.
 - **Format** (for a number) picks plain, with commas, percent, a currency or a progress bar.
 - **Duplicate** adds a copy with every row's value right after it.
 - **Move up** and **Move down** (**Move left** and **Move right** in the table), or Alt+Up and Alt+Down on a row page's value, change the order. You can also drag a property by its name on a row page.
@@ -206,7 +206,7 @@ In a view's **Filter**, a relation or person **contains** or **does not contain*
 A **Rollup** shows what the rows a relation links hold, summed up: a project's total cost from its items, how many of its tasks there are, or the share of its items that are done. When you add one, pick:
 
 - **Relation**: which of the database's relations it reads through. A database needs a relation first.
-- **Property**: what it reads on the linked rows, their **Title** or one of their properties (not a relation, another rollup, Edited time or Edited by). Over tasks or pages it reads their title.
+- **Property**: what it reads on the linked rows, their **Title** or one of their properties (not a relation, another rollup, a formula, Edited time or Edited by). Over tasks or pages it reads their title.
 - **Calculate**: **Show values** (the values in words, joined by commas), **Count all** (the linked rows), **Count values** (linked rows with a value, or ticked for a checkbox), and for numbers **Sum**, **Average**, **Min**, **Max** and **Range**, for dates **Min** and **Max** (the earliest and latest day) and **Range** (the days between), and for a checkbox **Percent checked**.
 
 ![A project's rollup summing its items' costs, with its menu open](/shots/database-rollup.png)
@@ -215,6 +215,21 @@ A rollup reads like what it comes to: a sum of prices shows in euros, a percent 
 
 **Filter**, **Sort** and the totals under a column treat a rollup like the number, date or words it shows: a total cost can be **greater than** 500, the earliest date **before** today.
 
+### Work values out with formulas
+
+A **Formula** works each row's value out from the row's other properties: a price times a quantity, how many days are left until a due date, or a word that says whether a row is late. When you add one, type the formula under **Formula**. It reads a property with `prop("Name")`, such as `prop("Price") * prop("Quantity")`.
+
+![A Formula property's menu: its formula, what it gives and its format](/shots/database-formula.png)
+
+- As you type, Ariadne offers the functions and properties that match: Up and Down pick one, and Tab or Enter puts it in. **Ctrl+Space** lists everything you can use.
+- The line under the formula says what it gives (a number, text, a checkbox or a date), or in plain words what is wrong, such as _This database has no property “Prise”. Did you mean Price?_ A formula with a mistake isn't saved.
+- **Operators**: `+ - * / %` and `^` for a power, `+` also joins text; `== != < <= > >=` compare; `and`, `or` and `not` join tests; `test ? this : that` picks one of two.
+- **Functions**: `if`, `and`, `or`, `not` and `empty` for logic; `round`, `floor`, `ceil`, `abs`, `sqrt`, `pow`, `mod`, `min`, `max`, `sum` and `toNumber` for numbers; `length`, `concat`, `format`, `lower`, `upper`, `trim`, `contains`, `startsWith`, `endsWith`, `replace` and `slice` for text; `now`, `today`, `dateAdd`, `dateSubtract`, `dateBetween`, `dateRange`, `start`, `end`, `parseDate`, `year`, `month`, `day`, `weekday`, `hour` and `minute` for dates. Date units are `"years"`, `"months"`, `"weeks"`, `"days"`, `"hours"` and `"minutes"`.
+- A formula can read the title (`prop("Title")`), text, numbers, options (by name), checkboxes, dates, the created and edited times and authors, rollups and other formulas. To use a relation, add a rollup over it and read the rollup.
+- An empty value stays empty: a price times an empty quantity shows nothing, and so does a division by zero.
+
+A formula reads like what it gives and changes at once when the row changes, in every window. **Filter**, **Sort**, **Grouping** and the totals under a column treat it like that number, text, checkbox or date. To change the formula, open its menu and edit it there: Enter or closing the menu saves it, Esc leaves it as it was, and **Undo** in the notice puts the old one back. The keys are under [Formula field](/reference/shortcuts#formula-field). A formula that gives a number has a **Format** too, such as Euro or Percent. Renaming a property keeps the formulas that read it working; a formula that reads a deleted property stays empty, and its menu says why, until the property comes back or you change the formula.
+
 [Search](/use/search) finds a row by its properties' words too: its options, text, web addresses, emails, phone numbers and people.
 
-Agents and the [assistant](/use/assistant) work with databases too: they list a database's views and read its rows through one, save a new view with its filters, sorts and layout (a calendar or timeline by a date too), add rows, change many rows at once, link rows by title, and add, change or delete properties, relations and rollups included. A row reads to them as Markdown that starts with its properties, one `Name: value` line each between `---` lines, and they can change a row by sending those lines back. A database inside a page reads to them as a link line, `[Reading list](ariadne:database?id=…&view=…)`, and they can show a database in a page by writing that line. See [Connect agents over MCP](/reference/mcp) for the tools.
+Agents and the [assistant](/use/assistant) work with databases too: they list a database's views and read its rows through one, save a new view with its filters, sorts and layout (a calendar or timeline by a date too), add rows, change many rows at once, link rows by title, and add, change or delete properties, relations, rollups and formulas included. A row reads to them as Markdown that starts with its properties, one `Name: value` line each between `---` lines, and they can change a row by sending those lines back. A database inside a page reads to them as a link line, `[Reading list](ariadne:database?id=…&view=…)`, and they can show a database in a page by writing that line. See [Connect agents over MCP](/reference/mcp) for the tools.

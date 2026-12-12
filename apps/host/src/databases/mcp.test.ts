@@ -678,4 +678,52 @@ describe('relations and people (#1139)', () => {
     });
     expect(overTasks.text).toContain('reads their title');
   });
+
+  it('adds a formula, reads its values and changes it (#913)', async () => {
+    await shape();
+    await call('add_rows', {
+      database_id: recipes,
+      rows: [
+        { title: 'Soup', properties: { Minutes: 20, Vegan: true } },
+        { title: 'Pie', properties: { Minutes: 45 } },
+      ],
+    });
+    const added = await call('add_property', {
+      database_id: recipes,
+      name: 'Hours',
+      type: 'formula',
+      formula: 'round(prop("Minutes") / 60, 2)',
+    });
+    expect(added.isError).toBe(false);
+    expect((await call('get_database', { id: recipes })).text).toContain(
+      '- Hours (Formula; formula: round(prop("Minutes") / 60, 2); gives number) id: ',
+    );
+    const rows = (await call('query_database', { id: recipes })).text;
+    expect(rows).toContain('Hours: 0.33');
+    expect(rows).toContain('Hours: 0.75');
+    const changed = await call('change_property', {
+      database_id: recipes,
+      property: 'Hours',
+      formula: 'if(prop("Vegan"), "Vegan", "Not vegan")',
+    });
+    expect(changed.text).toContain('gives text');
+    const filtered = await call('query_database', {
+      id: recipes,
+      filter: {
+        join: 'and',
+        items: [{ property: 'Hours', operator: 'is', value: 'Vegan' }],
+      },
+    });
+    expect(filtered.text).toContain('Soup');
+    expect(filtered.text).not.toContain('Pie');
+    const refused = await call('add_property', {
+      database_id: recipes,
+      name: 'Bad',
+      type: 'formula',
+      formula: 'prop("Minuts") * 2',
+    });
+    expect(refused.text).toBe(
+      'This database has no property “Minuts”. Did you mean Minutes?',
+    );
+  });
 });

@@ -17,13 +17,14 @@ import { kindOf } from './operators.ts';
  */
 
 /**
- * Types a rollup can't read: what links and rollups hold needs another
- * lookup, and a page's edited time and author change with every edit to
+ * Types a rollup can't read: what links, rollups and formulas (#913) hold
+ * needs another lookup, and a page's edited time and author change with every edit to
  * its text, which tells no rollup to read again.
  */
 const UNREAD = new Set<Field['type']>([
   'relation',
   'rollup',
+  'formula',
   'editedTime',
   'editedBy',
 ]);

@@ -20,6 +20,7 @@ import {
   propertyNameProblem,
   type NumberOptions,
 } from './add-property.ts';
+import { createFormulaField, type FormulaField } from './formula-field.ts';
 import { relationWords } from './link-names.ts';
 import { createRollupFields, type RollupFields } from './rollup-fields.ts';
 
@@ -56,6 +57,14 @@ export interface PropertyMenuOptions {
     related(databaseId: string): Promise<Property[]>;
     /** Stores `input`; Undo then goes back to `was`. */
     set(input: RollupInput, was: RollupInput | undefined): Promise<void>;
+  };
+  /**
+   * For a formula (#913): the database's properties, which it reads, and
+   * storing new words; Undo then goes back to `was`.
+   */
+  formula?: {
+    own: readonly Property[];
+    set(expression: string, was: string): Promise<void>;
   };
   duplicate(): void;
   move(step: -1 | 1): void;
@@ -178,6 +187,7 @@ export function createPropertyMenu(options: PropertyMenuOptions): PropertyMenu {
 
   const format = numberFormat(property, options, say);
   const rollup = rollupFields(property, options, say);
+  const formula = formulaField(property, options, say);
   const actions = actionList(options);
   const element = el(
     'div',
@@ -197,6 +207,7 @@ export function createPropertyMenu(options: PropertyMenuOptions): PropertyMenu {
         ]
       : []),
     ...(rollup ? [rollup.element] : []),
+    ...(formula ? [line('Formula', formula.field.element)] : []),
     confirm.element,
     problem,
     actions.element,
@@ -216,6 +227,7 @@ export function createPropertyMenu(options: PropertyMenuOptions): PropertyMenu {
     close() {
       saveName();
       rollup?.close();
+      formula?.close();
     },
   };
 }
@@ -245,6 +257,58 @@ function rollupFields(
     });
   });
   return fields;
+}
+
+/**
+ * A formula's words, stored on Enter or when the menu closes, if they
+ * changed and have no mistake; none for other properties.
+ */
+function formulaField(
+  property: Property,
+  options: PropertyMenuOptions,
+  say: (error: unknown) => void,
+): { field: FormulaField; close(): void } | undefined {
+  const set = options.formula;
+  if (property.type !== 'formula' || !set) return undefined;
+  let stored = property.options.formula?.expression ?? '';
+  const save = (): boolean => {
+    const words = field.value();
+    if (words === stored) return true;
+    const problem = field.check();
+    if (problem) {
+      say(new Error(`The formula wasn't changed: ${problem}`));
+      return false;
+    }
+    const was = stored;
+    stored = words;
+    set.set(words, was).catch((error: unknown) => {
+      stored = was;
+      say(error);
+    });
+    return true;
+  };
+  const field = createFormulaField({
+    own: () => set.own,
+    self: () => ({ id: property.id, name: property.name }),
+    value: stored,
+    submit: () => {
+      if (save()) options.done();
+    },
+  });
+  // Escape (with no suggestions open) leaves the formula as it was, as it
+  // does a name; the popover then closes.
+  field.input.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    field.input.value = stored;
+    field.check();
+  });
+  return {
+    field,
+    close() {
+      field.close();
+      save();
+    },
+  };
 }
 
 /** The confirm under the type: what a change loses, and Change type or Cancel. */
@@ -331,7 +395,12 @@ function numberFormat(
   options: PropertyMenuOptions,
   say: (error: unknown) => void,
 ): HTMLElement | undefined {
-  if (property.type !== 'number') return undefined;
+  // A formula takes a number's format when it comes to a number (#913).
+  const numeric =
+    property.type === 'number' ||
+    (property.type === 'formula' &&
+      property.options.formula?.result?.type === 'number');
+  if (!numeric) return undefined;
   const picker = createPicker({
     className: 'field small',
     label: 'Format',

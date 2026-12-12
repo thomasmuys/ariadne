@@ -12,9 +12,9 @@ import {
 } from '@ariadne/contracts';
 import {
   canDateBy,
-  canGroupBy,
   defaultDateBy,
   defaultGroupBy,
+  groupsBy,
 } from '@ariadne/database';
 import { button, el } from '../../dom.ts';
 import { createPicker } from '../../picker/picker.ts';
@@ -208,9 +208,7 @@ export class DisplayPanel {
   /** Grouping and sub-grouping, how dates group, and empty groups. */
   #grouping(settings: DatabaseViewSettings): HTMLElement[] {
     if (!layoutGroups(settings.layout)) return [];
-    const groupable = this.#options
-      .properties()
-      .filter((p) => canGroupBy(p.type));
+    const groupable = this.#options.properties().filter((p) => groupsBy(p));
     const choices = (none: string) => [
       { value: '', text: none },
       ...groupable.map((p) => ({ value: p.id, text: p.name })),

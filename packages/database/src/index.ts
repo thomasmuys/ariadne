@@ -11,10 +11,25 @@ export {
   canMoveBetween,
   groupKeysOf,
   groupRows,
+  groupsBy,
   NO_GROUP,
   valueForGroup,
   type RowGroup,
 } from './groups.ts';
+export {
+  checkFormula,
+  compileFormulas,
+  computeFormulas,
+  formulaResults,
+  renameInFormula,
+  type FormulaCheck,
+} from './formula/formulas.ts';
+export {
+  formulaSuggestions,
+  type FormulaSuggestion,
+  type FormulaSuggestions,
+} from './formula/suggest.ts';
+export { FORMULA_FUNCTIONS } from './formula/functions.ts';
 export { filterProblem, operatorsFor } from './operators.ts';
 export { queryRows, type RowSource } from './query.ts';
 export {
