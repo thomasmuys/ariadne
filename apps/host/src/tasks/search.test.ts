@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { typicalMs } from '../../../../test-fixtures/timing.ts';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
+import { matchQuery } from '../search.ts';
+import { termsOf, widerQuery } from '../search-terms/near-words.ts';
 import { migrationsBefore } from '../test-migrations.ts';
 import { PageStore } from '../pages.ts';
 import { ProjectStore } from '../projects.ts';
@@ -290,13 +292,15 @@ describe('TaskSearch', () => {
 });
 
 describe('inTitle', () => {
-  it('looks for any phrase of a query in the title', () => {
-    expect(inTitle('"write"* "intro"*')).toBe(
-      '{title} : ("write"* OR "intro"*)',
+  it('looks for any phrase of the queries search builds in the title', () => {
+    expect(inTitle(matchQuery('Write intro') ?? '')).toBe(
+      '{title} : ("Write"* OR "intro"*)',
     );
-    expect(inTitle('("lan"* OR "lantern" OR "plan""s") AND "t 3"')).toBe(
-      '{title} : ("lan"* OR "lantern" OR "plan""s" OR "t 3")',
+    const words = termsOf(['lantern', 'plan"s'], Uint32Array.from([2, 1]));
+    expect(inTitle(widerQuery('lan 42', words) ?? '')).toBe(
+      '{title} : ("lan"* OR "plan""s" OR "42"*)',
     );
+    expect(inTitle('"t 3"')).toBe('{title} : ("t 3")');
   });
 });
 

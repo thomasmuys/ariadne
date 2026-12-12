@@ -223,8 +223,10 @@ export class TaskSearch {
 
 /**
  * An FTS5 query for the rows where any word of `query` is in the title: its
- * phrases (`"word"*`, `"near"`), as the search functions here write them,
- * joined by OR under a title filter.
+ * phrases (`"word"*`, `"near"`) joined by OR under a title filter. It reads
+ * the queries `matchQuery` and `widerQuery` build, quoted phrases joined by
+ * AND, OR and brackets; a query with NEAR or a column filter of its own
+ * would need its phrases passed in instead.
  */
 export function inTitle(query: string): string {
   const phrases = query.match(/"(?:[^"]|"")*"\*?/g) ?? [];
