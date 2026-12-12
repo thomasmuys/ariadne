@@ -64,7 +64,6 @@ declare global {
 }
 
 // The main window: makes its parts (each in its own module), shares `shell`, switches views.
-
 const { api, ...start } = createStartQueue(window.ariadne);
 watchWindow(api);
 const { showNotice, showError, run } = createNotice($('#notice'));

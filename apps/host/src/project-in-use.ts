@@ -39,15 +39,15 @@ export function projectInUse(db: WorkspaceDb, project: Project): boolean {
 
 /** Every table with a project_id; a test fails when one is missing here. */
 export const PROJECT_TABLES = [
-    livePages,
-    tasks,
-    conversations,
-    agentRuns,
-    projectContext,
-    projectRepositories,
-    agentNotes,
-    runSchedules,
-    savedPrompts,
-    properties,
-    views,
+  livePages,
+  tasks,
+  conversations,
+  agentRuns,
+  projectContext,
+  projectRepositories,
+  agentNotes,
+  runSchedules,
+  savedPrompts,
+  properties,
+  views,
 ] as const;
