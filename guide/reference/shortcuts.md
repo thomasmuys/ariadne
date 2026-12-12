@@ -211,6 +211,22 @@ On a card of a [board, list or gallery](/use/databases#board-list-and-gallery):
 | Esc                   | Leave the cards                                                     |
 | Alt+arrow on a header | Move the group earlier or later                                     |
 
+## Database calendars and timelines
+
+On a row of a [calendar or timeline](/use/databases#calendar-and-timeline):
+
+| Keys                    | What it does                                                  |
+| ----------------------- | ------------------------------------------------------------- |
+| ← → ↑ ↓                 | Move between rows: in the day, to the next day, or row to row |
+| Enter                   | Open the row as a page                                        |
+| Space                   | Open the row beside the view                                  |
+| Alt+← Alt+→             | Move the row a day earlier or later                           |
+| Alt+↑ Alt+↓             | Move the row a week earlier or later                          |
+| Alt+Shift+← Alt+Shift+→ | Timeline: move the row's end a day earlier or later           |
+| Shift+F10 or Menu       | Open the row's menu: open, remove the date, delete            |
+| Delete                  | Move the row to the trash; Undo in the notice brings it back  |
+| Esc                     | Leave the calendar or timeline                                |
+
 On a [view's tab](/use/databases#views):
 
 | Keys                            | What it does                   |

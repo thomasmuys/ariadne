@@ -28,6 +28,8 @@ export const STAGE = uuid(1);
 export const MINUTES = uuid(2);
 export const TRIED = uuid(3);
 export const COOKING = uuid(10);
+/** A date property, in a window set up `dated` (#910). */
+export const SERVED = uuid(4);
 
 const property = (
   id: string,
@@ -173,8 +175,9 @@ function fakeViews(listeners: () => readonly ((event: HostEvent) => void)[]) {
 /**
  * A window showing the Recipes database (Soup, Stew), and a host that keeps
  * its properties and values and answers at once, or when `hold` says.
+ * `dated` adds a Served date: Soup from 14 to 16 December 2026, Stew none.
  */
-export function setup() {
+export function setup({ dated = false } = {}) {
   document.body.innerHTML = `
     <article id="page">
       <button id="page-database" aria-pressed="true">Database</button>
@@ -190,9 +193,18 @@ export function setup() {
     }),
     property(MINUTES, 'Minutes', 'number'),
     property(TRIED, 'Tried', 'checkbox'),
+    ...(dated ? [property(SERVED, 'Served', 'date')] : []),
   ];
+  const served = { start: '2026-12-14', end: '2026-12-16' };
   const values = new Map<string, DatabaseRow['values']>([
-    [SOUP, { [STAGE]: COOKING, [MINUTES]: 25 }],
+    [
+      SOUP,
+      {
+        [STAGE]: COOKING,
+        [MINUTES]: 25,
+        ...(dated ? { [SERVED]: served } : {}),
+      },
+    ],
     [STEW, { [MINUTES]: 90 }],
   ]);
   const listeners: ((event: HostEvent) => void)[] = [];

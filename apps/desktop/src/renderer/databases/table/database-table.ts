@@ -12,11 +12,11 @@ import {
 } from '@ariadne/contracts';
 import { el } from '../../dom.ts';
 import type { Shell } from '../../shell.ts';
-import { DatabaseCards } from '../cards/database-cards.ts';
 import type { ShownRows } from '../cards/layout.ts';
 import { clearWithUndo } from '../property-block.ts';
 import type { Editors } from '../property-editors.ts';
 import { editInPlace, type TextEdit } from '../property-line.ts';
+import { RowLayouts } from '../row-layouts.ts';
 import { rowsOf } from '../rows.ts';
 import { DatabaseViews } from '../views/database-views.ts';
 import { PinnedRows } from '../views/shown-rows.ts';
@@ -79,7 +79,7 @@ export class DatabaseTable {
   #peek: TablePeek;
   #selection: RowSelection;
   #gridRoot = el('div', { className: 'db-grid' });
-  #cards: DatabaseCards;
+  #layouts: RowLayouts;
   #database: Page | undefined;
   #connected = true;
   /** The keyboard was last in the table, its menus or the palette. */
@@ -130,18 +130,18 @@ export class DatabaseTable {
       database: () => this.#database,
       closed: (byKey, row) => {
         const at = this.#grid.roving;
-        if (byKey && this.#cardsShown()) this.#cards.focus(row);
+        if (byKey && this.#layouts.shown) this.#layouts.focus(row);
         else if (byKey && at) this.#grid.focus(at.row, at.column);
       },
     });
     this.#editors = this.#makeEditors();
     this.#columns = this.#makeColumnMenus();
     this.#selection = this.#makeSelection();
-    this.#cards = this.#makeCards();
+    this.#layouts = this.#makeLayouts();
     options.root.replaceChildren(
       this.#toolbar.element,
       this.#gridRoot,
-      this.#cards.element,
+      ...this.#layouts.elements,
       ...this.#selection.elements,
     );
     this.#grid = new TableGrid(this.#gridRoot, {
@@ -176,7 +176,7 @@ export class DatabaseTable {
     this.#database = next;
     this.#options.root.hidden = !next;
     this.#views.show(next?.id);
-    this.#cards.show(next?.id);
+    this.#layouts.show(next?.id);
     this.#rows.show(next, this.#shell.pages);
     this.#peek.follows(next);
     this.#draw();
@@ -201,12 +201,12 @@ export class DatabaseTable {
 
   /** The cell with the tab stop while the keyboard was last in the table. */
   get focused(): CellRef | undefined {
-    return this.#active && !this.#cardsShown() ? this.#grid.roving : undefined;
+    return this.#active && !this.#layouts.shown ? this.#grid.roving : undefined;
   }
 
-  /** The board, list or gallery, for the commands on cards. */
-  get cards(): DatabaseCards | undefined {
-    return this.#cardsShown() ? this.#cards : undefined;
+  /** The layouts besides the table, for their commands. */
+  get layouts(): RowLayouts {
+    return this.#layouts;
   }
 
   /** The row beside the table or cards. */
@@ -304,7 +304,7 @@ export class DatabaseTable {
   focus(id?: string): void {
     // A row just added stays in sight whatever the filter says.
     if (id) this.#pinned.pin(id);
-    if (this.#cardsShown()) return this.#cards.focus(id);
+    if (this.#layouts.shown) return this.#layouts.focus(id);
     const row = id ?? this.#shownRows()[0]?.id;
     if (row) this.#grid.focus(row, TITLE_FIELD);
     else this.#grid.newRowButton.focus();
@@ -318,7 +318,7 @@ export class DatabaseTable {
     this.#toolbar.close();
     this.#peek.close();
     this.#selection.close();
-    this.#cards.close();
+    this.#layouts.close();
   }
 
   /**
@@ -368,7 +368,8 @@ export class DatabaseTable {
     const database = this.#database;
     if (!database) return;
     // Never under the keys: a field, menu, popover or drag waits.
-    const busy = this.#editors.open || this.#columns.isOpen || this.#cards.busy;
+    const busy =
+      this.#editors.open || this.#columns.isOpen || this.#layouts.busy;
     this.#held = busy || this.#titleEdit !== undefined;
     if (this.#held) return;
     this.#toolbar.draw();
@@ -381,15 +382,13 @@ export class DatabaseTable {
       loaded: this.#rows.loaded && this.#views.loaded,
     };
     const properties = this.shownProperties();
-    const cards = this.#cardsShown();
-    this.#gridRoot.hidden = cards;
-    this.#cards.element.hidden = !cards;
-    if (cards) {
+    this.#layouts.laidOut(settings.layout);
+    this.#gridRoot.hidden = this.#layouts.shown;
+    if (this.#layouts.shown) {
       const all = this.#rows.properties();
       const page = (id: string) => this.#pageOf(id);
-      return this.#cards.draw({ ...shown, settings, properties: all, page });
+      return this.#layouts.draw({ ...shown, settings, properties: all, page });
     }
-    this.#cards.hide();
     const pages = rowsOf(database.id, this.#shell.pages);
     this.#grid.draw({
       ...shown,
@@ -402,10 +401,6 @@ export class DatabaseTable {
     });
     this.#selection.render();
     this.#revealColumn(properties);
-  }
-
-  #cardsShown(): boolean {
-    return (this.#views.current()?.settings.layout ?? 'table') !== 'table';
   }
 
   /** Moves the keys to the column a new property made, once it shows. */
@@ -527,8 +522,8 @@ export class DatabaseTable {
     });
   }
 
-  #makeCards(): DatabaseCards {
-    return new DatabaseCards({
+  #makeLayouts(): RowLayouts {
+    return new RowLayouts({
       shell: this.#shell,
       peek: this.#peek,
       store: (row, property, value) => {

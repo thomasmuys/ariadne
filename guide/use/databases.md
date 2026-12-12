@@ -88,7 +88,8 @@ Above the table, each **view** of the database is a tab: the same rows, filtered
 
 **Display** (or **Display options** in Ctrl+K) sets how the view shows its rows:
 
-- **Layout** is **Table**, **Board**, **List** or **Gallery**. See [Board, list and gallery](#board-list-and-gallery).
+- **Layout** is **Table**, **Board**, **List**, **Gallery**, **Calendar** or **Timeline**. See [Board, list and gallery](#board-list-and-gallery) and [Calendar and timeline](#calendar-and-timeline).
+- **Calendar by** or **Timeline by** (calendar and timeline) is the date that places each row: a Date property, or Created time or Edited time. A calendar or timeline starts with the database's first Date property.
 - **Grouping** (board and list) puts the rows in a group per option of a select, multi-select or status, ticked and not ticked for a checkbox, or per day, week, month or year of a date (**Dates by**), or per person for Created by and Edited by. A board can split its columns again with **Sub-grouping**. **Hide empty groups** leaves out groups with no rows.
 - **Card size** (board and gallery) is **Small**, **Medium** or **Large**, and **Card cover** (gallery) shows each row's **First image** on top of its card, or **None**.
 - **Ordering** is the first sort, picked here in one go.
@@ -113,6 +114,24 @@ Pick **Board**, **List** or **Gallery** under **Layout** in **Display** to see t
 - Ctrl+K has **Open card as page**, **Open card beside the view**, **Move card to group…**, **Move card to the next group**, **Move card to the previous group**, **Delete card**, **Fold or unfold group**, **Move group earlier**, **Move group later** and **New row in this group**. All keys are listed under [Database boards, lists and galleries](/reference/shortcuts#database-boards-lists-and-galleries).
 
 Cards can't be moved between groups of Created time, Edited time, Created by or Edited by, which Ariadne fills in.
+
+### Calendar and timeline
+
+Pick **Calendar** or **Timeline** under **Layout** in **Display** to see the rows by a date. Each view keeps its own layout and date, so a database can have a calendar of when recipes are served beside its table.
+
+![A Recipes database as a calendar, with the rows without a date beside it](/shots/database-calendar.png)
+
+- A **calendar** shows a month or a week, Monday first, with each row on its day. A row with a date range shows on every day it covers. A day of a month shows a few rows and **+N more**, which opens that week. **Month** and **Week** at the top switch between them, and the view keeps your choice.
+- A **timeline** shows a row per dated row, its title on the left and a bar from its first day to its last. **Days**, **Weeks** and **Months** at the top zoom in and out, and the view keeps the zoom. The red line is today.
+- **Previous**, **Today** and **Next** turn the calendar or timeline.
+- Rows without a date are listed under **No date** on the right. Drag one onto a day, or onto the timeline where you want it to start, or give it a day with its date field.
+- **Drag a row** to another day to move it; a range keeps its length. On the timeline, drag a bar to move it, or drag either end of a bar to change when it starts or ends. Drop a row on **No date** to take its date off. The notice says what changed, with **Undo**.
+- From the keyboard, Alt+Left and Alt+Right move a row a day earlier or later, and Alt+Up and Alt+Down a week. On the timeline, Alt+Shift+Left and Alt+Shift+Right move the row's end; its start moves from Ctrl+K (**Start row a day earlier**, **Start row a day later**). The arrow keys alone move between rows.
+- Click a row, or press Enter on it, to open it as a page. Space opens it beside the view. Shift+F10 opens its menu: **Open as page**, **Open beside the view**, **Remove the date** and **Delete**. Delete moves it to the trash, with **Undo**, and Escape leaves the calendar or timeline.
+- The **+** on a day of the calendar adds a row on that day.
+- Ctrl+K has **Show earlier dates**, **Show later dates**, **Show today on the calendar or timeline**, **Move row a day later** and **earlier**, **Move row a week later** and **earlier**, **End row a day later** and **earlier**, **Start row a day earlier** and **later**, **Remove the row’s date**, **New row on this day**, **Open the row as page**, **Open the row beside the view** and **Open the row’s menu**. All keys are listed under [Database calendars and timelines](/reference/shortcuts#database-calendars-and-timelines).
+
+Rows placed by Created time or Edited time can't be moved, since Ariadne fills those in.
 
 ### Search
 
@@ -153,6 +172,4 @@ A database can have up to 100 properties; Ariadne says so when you try to add on
 
 [Search](/use/search) finds a row by its properties' words too: its options, text, web addresses, emails and phone numbers.
 
-Agents and the [assistant](/use/assistant) work with databases too: they list a database's views and read its rows through one, save a new view with its filters and sorts, add rows, change many rows at once and add, change or delete properties. A row reads to them as Markdown that starts with its properties, one `Name: value` line each between `---` lines, and they can change a row by sending those lines back. See [Connect agents over MCP](/reference/mcp) for the tools.
-
-Board, gallery and calendar layouts of a view, and grouping, are on their way.
+Agents and the [assistant](/use/assistant) work with databases too: they list a database's views and read its rows through one, save a new view with its filters, sorts and layout (a calendar or timeline by a date too), add rows, change many rows at once and add, change or delete properties. A row reads to them as Markdown that starts with its properties, one `Name: value` line each between `---` lines, and they can change a row by sending those lines back. See [Connect agents over MCP](/reference/mcp) for the tools.

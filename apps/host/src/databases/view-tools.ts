@@ -1,16 +1,27 @@
 import {
+  CALENDAR_RANGES,
   DATABASE_LAYOUTS,
   DatabaseViewName,
   DEFAULT_VIEW_SETTINGS,
+  layoutDates,
   layoutGroups,
   PageId,
+  TIMELINE_ZOOMS,
   TITLE_FIELD,
+  type CalendarRange,
   type DatabaseLayout,
   type DatabaseQuery,
   type DatabaseView,
+  type TimelineZoom,
   type Property,
 } from '@ariadne/contracts';
-import { canGroupBy, defaultGroupBy, today } from '@ariadne/database';
+import {
+  canDateBy,
+  canGroupBy,
+  defaultDateBy,
+  defaultGroupBy,
+  today,
+} from '@ariadne/database';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { AGENT_ORIGIN } from '../origins.ts';
@@ -40,7 +51,8 @@ export function viewLine(
   view: DatabaseView,
   properties: readonly Property[],
 ): string {
-  const { filter, sorts, hidden, layout, groupBy, subGroupBy } = view.settings;
+  const { filter, sorts, hidden, layout, groupBy, subGroupBy, dateBy } =
+    view.settings;
   const conditions = filter.items.reduce(
     (count, item) =>
       count + ('conditions' in item ? item.conditions.length : 1),
@@ -49,8 +61,10 @@ export function viewLine(
   const by = [groupBy, subGroupBy].flatMap((id) =>
     id && layoutGroups(layout) ? (nameOf(properties, id) ?? []) : [],
   );
+  const dated =
+    layoutDates(layout) && dateBy ? nameOf(properties, dateBy) : undefined;
   const parts = [
-    `${layout}${by.length > 0 ? ` grouped by ${by.join(', then ')}` : ''}`,
+    `${layout}${by.length > 0 ? ` grouped by ${by.join(', then ')}` : ''}${dated ? ` by ${dated}` : ''}`,
     conditions > 0
       ? `${conditions} filter${conditions === 1 ? '' : 's'} (${filter.join})`
       : 'every row',
@@ -102,6 +116,26 @@ export function queryFor(
 }
 
 /**
+ * The date property `ref` names, for a calendar or timeline; its first
+ * date (or created or edited time) when left out.
+ */
+function dateFor(
+  properties: readonly Property[],
+  ref: string | undefined,
+  layout: DatabaseLayout,
+): string | null {
+  if (!layoutDates(layout)) return null;
+  if (ref === undefined) return defaultDateBy(properties);
+  const property = findProperty(properties, ref);
+  if (!canDateBy(property.type)) {
+    throw new PageError(
+      `${property.name} can't place rows in time: pick a date, created time or edited time property.`,
+    );
+  }
+  return property.id;
+}
+
+/**
  * The property `ref` names, if rows can be grouped by it; for a board with
  * none named (`fallback`), its first status or else groupable property.
  */
@@ -137,7 +171,7 @@ export function createViewTool(
     {
       title: 'Create view',
       description:
-        'Save a view of a database: a tab above its rows with its own filter and sorts, as query_database takes them, and the properties it hides. It shows as a table, or as a board, list or gallery of cards; a board or list can group its rows by a select, multi-select, status, checkbox, date or person property (a board needs one; it takes the first status or select when left out), and a board can split its columns again into lanes. Returns its id; read its rows with query_database and `view`.',
+        'Save a view of a database: a tab above its rows with its own filter and sorts, as query_database takes them, and the properties it hides. It shows as a table, as a board, list or gallery of cards, or by a date as a calendar or timeline; a board or list can group its rows by a select, multi-select, status, checkbox, date or person property (a board needs one; it takes the first status or select when left out), and a board can split its columns again into lanes. A calendar or timeline places rows by `date_by`, a date, created time or edited time property (the first date when left out); a timeline draws a date range as a bar. A calendar shows a `calendar_range` of a month or a week, a timeline a `timeline_zoom` of days, weeks or months. Returns its id; read its rows with query_database and `view`.',
       inputSchema: {
         database_id: PageId,
         name: z.string().max(60),
@@ -147,6 +181,9 @@ export function createViewTool(
         layout: z.enum(DATABASE_LAYOUTS).optional(),
         group_by: z.string().max(100).optional(),
         sub_group_by: z.string().max(100).optional(),
+        date_by: z.string().max(100).optional(),
+        calendar_range: z.enum(CALENDAR_RANGES).optional(),
+        timeline_zoom: z.enum(TIMELINE_ZOOMS).optional(),
       },
     },
     guard(
@@ -157,6 +194,9 @@ export function createViewTool(
         layout = 'table',
         group_by: groupBy,
         sub_group_by: subGroupBy,
+        date_by: dateBy,
+        calendar_range: calendarRange = DEFAULT_VIEW_SETTINGS.calendarRange,
+        timeline_zoom: timelineZoom = DEFAULT_VIEW_SETTINGS.timelineZoom,
         ...input
       }: Pick<QueryInput, 'filter' | 'sorts'> & {
         database_id: string;
@@ -165,6 +205,9 @@ export function createViewTool(
         layout?: DatabaseLayout | undefined;
         group_by?: string | undefined;
         sub_group_by?: string | undefined;
+        date_by?: string | undefined;
+        calendar_range?: CalendarRange | undefined;
+        timeline_zoom?: TimelineZoom | undefined;
       }) => {
         const named = DatabaseViewName.safeParse(name);
         if (!named.success) throw new PageError('Give the view a name.');
@@ -190,6 +233,9 @@ export function createViewTool(
               hidden: hide.map((ref) => findProperty(properties, ref).id),
               layout,
               ...grouping,
+              dateBy: dateFor(properties, dateBy, layout),
+              calendarRange,
+              timelineZoom,
             },
           },
           AGENT_ORIGIN,

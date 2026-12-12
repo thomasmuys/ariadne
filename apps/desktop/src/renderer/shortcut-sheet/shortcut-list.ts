@@ -61,6 +61,7 @@ export function shortcutGroups({
     { title: 'Page tree', entries: PAGE_TREE },
     { title: 'Database tables', entries: DATABASE_TABLES },
     { title: 'Database boards, lists and galleries', entries: DATABASE_CARDS },
+    { title: 'Database calendars and timelines', entries: DATABASE_DATES },
     { title: 'Database views', entries: DATABASE_VIEWS },
     { title: 'Database row properties', entries: ROW_PROPERTIES },
     { title: 'Tasks', entries: TASKS },
@@ -257,6 +258,36 @@ const DATABASE_CARDS: readonly ShortcutEntry[] = [
   ),
   press('Move the row to the trash', 'Delete'),
   press('Leave the cards', 'Escape'),
+];
+
+const DATABASE_DATES: readonly ShortcutEntry[] = [
+  press(
+    'Move between rows: in the day, to the next day, or row to row',
+    'ArrowUp',
+    'ArrowDown',
+    'ArrowLeft',
+    'ArrowRight',
+  ),
+  press('Open the row as a page', 'Enter'),
+  press('Open the row beside the view', 'Space'),
+  press(
+    'Move the row a day earlier or later',
+    'Alt-ArrowLeft',
+    'Alt-ArrowRight',
+  ),
+  press('Move the row a week earlier or later', 'Alt-ArrowUp', 'Alt-ArrowDown'),
+  press(
+    'Timeline: move the row’s end a day earlier or later',
+    'Alt-Shift-ArrowLeft',
+    'Alt-Shift-ArrowRight',
+  ),
+  press(
+    'Open the row’s menu: open, remove the date, delete',
+    'Shift-F10',
+    'ContextMenu',
+  ),
+  press('Move the row to the trash', 'Delete'),
+  press('Leave the calendar or timeline', 'Escape'),
 ];
 
 const DATABASE_VIEWS: readonly ShortcutEntry[] = [
