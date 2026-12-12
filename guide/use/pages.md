@@ -54,8 +54,8 @@ Put blocks side by side, for a short list beside a picture or two plans to compa
 
 ![A page with two columns: a packing list beside a budget](/shots/page-columns.png)
 
-- Type `/columns` and pick **2 columns** or **3 columns**. The line you were on goes in the first column, and the cursor stays in it.
-- Drag a block's **⋮⋮** grip to the right or left edge of another block: a blue upright line shows where it lands, and the two become columns. Drop it beside a block that is already in a column to add a column there (up to five). Dropped on the middle of a block, it moves up or down as usual, into a column too.
+- On a top-level line outside a list or column, type `/columns` and pick **2 columns** or **3 columns**. The line you were on goes in the first column, and the cursor stays in it.
+- Drag a block's **⋮⋮** grip to the right or left edge of another block: a blue upright line shows where it lands, and the two become columns. Drop it beside a block that is already in a column to add a column there. A row holds up to five columns. If you try to add a sixth, a note appears where you dropped the block and the block stays where it was. Dropped on the middle of a block, it moves up or down as usual, into a column too.
 - Columns hold any block: text, lists, images, tables, callouts and more.
 - Drag the gap between two columns to make one wider. With the keyboard, press **Tab** to reach the gap's handle and use **←** and **→**; **Esc** goes back to your text.
 - **Alt+Shift+→** and **Alt+Shift+←** move the block the cursor is in to the next column. In the first or last column, the block gets a column of its own at that edge. On a block that is not in a column, they put it beside the block above it.

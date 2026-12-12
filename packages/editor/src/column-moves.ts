@@ -232,24 +232,24 @@ function canPlaceBeside(
  * Whether a drop beside the block at `pos` can go there, cheaply enough
  * to ask on every move of a drag: `placeBesideTr` has the final word.
  */
-export function canDropBeside(
+export function besideAvailability(
   state: EditorState,
   range: BlockRange,
   pos: number,
-): boolean {
-  if (!canPlaceBeside(state, range, pos)) return false;
+): 'allowed' | 'full' | undefined {
+  if (!canPlaceBeside(state, range, pos)) return undefined;
   const $pos = state.doc.resolve(pos);
-  if ($pos.depth === 0) return true;
+  if ($pos.depth === 0) return 'allowed';
   // A full row takes no more, unless the move empties one of its columns.
   const list = $pos.node($pos.depth - 1);
-  if (list.childCount < MAX_COLUMNS) return true;
+  if (list.childCount < MAX_COLUMNS) return 'allowed';
   const $from = state.doc.resolve(range.from);
-  return (
+  const freesColumn =
     $from.parent.type.name === COLUMN_NODE &&
     $from.node($from.depth - 1) === list &&
     range.from === $from.start() &&
-    range.to === $from.end()
-  );
+    range.to === $from.end();
+  return freesColumn ? 'allowed' : 'full';
 }
 
 /**

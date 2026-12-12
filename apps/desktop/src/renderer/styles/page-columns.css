@@ -102,3 +102,19 @@
 .drop-beside > .prosemirror-dropcursor-block {
   display: none;
 }
+
+.column-drop-note:not(:empty) {
+  position: absolute;
+  z-index: 6;
+  transform: translateY(-50%);
+  pointer-events: none;
+  width: max-content;
+  max-width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: var(--text-base) / 1.4 var(--font-ui);
+  box-shadow: var(--elevation-2);
+}
