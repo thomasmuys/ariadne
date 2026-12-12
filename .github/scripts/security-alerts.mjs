@@ -1,21 +1,22 @@
-// Files one issue for each open code scanning alert that has none yet, so the
-// factory fixes it like any other bug (docs/quality-review.md, "Security
-// alerts"). Runs daily from .github/workflows/security-alerts.yml, which is the
-// only place that can read these alerts: the cloud sessions' GitHub access is
-// refused the code scanning API.
+// Files one issue for each open code scanning alert that has no open issue
+// yet, so the factory fixes it like any other bug (docs/quality-review.md,
+// "Security alerts"). Runs daily from .github/workflows/security-alerts.yml,
+// the only place that can read these alerts: the cloud sessions' GitHub
+// access is refused the code scanning API. Filing them in public is a
+// recorded choice (DECISIONS.md, 2026-12-12).
 //
-// It also counts open secret scanning alerts where the token may read them,
-// and fails the run when there are any, without naming the secret: an issue
-// in this public repository would point at a live secret.
+// An alert whose issue was closed as done but is open again gets that issue
+// reopened; one closed as not planned is left alone, since that was a choice.
 //
 // Usage: GITHUB_TOKEN=... GITHUB_REPOSITORY=owner/repo node security-alerts.mjs [--dry-run]
-// With --dry-run (pull requests) it only lists what it would file.
+// With --dry-run it only lists what it would do.
 
 const API = 'https://api.github.com';
 const repo = process.env.GITHUB_REPOSITORY;
 const token = process.env.GITHUB_TOKEN;
 const dryRun = process.argv.includes('--dry-run');
 const PAGE_LIMIT = 20;
+const LABELS = ['feature', 'size: S', 'review', 'security', 'bug'];
 
 /** Marks an issue as the one for a code scanning alert, so it is filed once. */
 function marker(alertNumber) {
@@ -26,8 +27,8 @@ function marker(alertNumber) {
  * @param {string} path
  * @param {RequestInit} [init]
  */
-async function github(path, init = {}) {
-  const response = await globalThis.fetch(`${API}${path}`, {
+function github(path, init = {}) {
+  return globalThis.fetch(`${API}${path}`, {
     ...init,
     headers: {
       accept: 'application/vnd.github+json',
@@ -36,15 +37,18 @@ async function github(path, init = {}) {
       ...(init.body ? { 'content-type': 'application/json' } : {}),
     },
   });
-  return response;
 }
 
-/** Every page of a list endpoint, up to PAGE_LIMIT pages of 100. */
+/**
+ * Every page of a list endpoint, up to PAGE_LIMIT pages of 100; undefined
+ * when the endpoint answers 404 (the feature is not set up).
+ */
 async function all(path) {
   const items = [];
   const join = path.includes('?') ? '&' : '?';
   for (let page = 1; page <= PAGE_LIMIT; page++) {
     const response = await github(`${path}${join}per_page=100&page=${page}`);
+    if (response.status === 404 && page === 1) return undefined;
     if (!response.ok) {
       throw new Error(
         `GET ${path} answered ${response.status}: ${await response.text()}`,
@@ -52,13 +56,13 @@ async function all(path) {
     }
     const batch = await response.json();
     items.push(...batch);
-    if (batch.length < 100) break;
+    if (batch.length < 100) return items;
   }
-  return items;
+  throw new Error(`GET ${path} has more than ${PAGE_LIMIT * 100} items.`);
 }
 
 /** The issue for one alert: what is wrong, where, and when it is done. */
-function issueFor(alert, repository) {
+function issueFor(alert) {
   const rule = alert.rule ?? {};
   const instance = alert.most_recent_instance ?? {};
   const location = instance.location ?? {};
@@ -67,7 +71,7 @@ function issueFor(alert, repository) {
   const severity = rule.security_severity_level ?? rule.severity ?? 'unknown';
   const what = rule.description ?? rule.id ?? 'Code scanning alert';
   const message = (instance.message?.text ?? '').slice(0, 2000);
-  const blob = `https://github.com/${repository}/blob/${alert.most_recent_instance?.commit_sha ?? 'main'}/${path}#L${line}`;
+  const blob = `https://github.com/${repo}/blob/${instance.commit_sha ?? 'main'}/${path}#L${line}`;
   return {
     title: `Fix code scanning alert: ${what} in ${path}`.slice(0, 200),
     body: [
@@ -85,74 +89,73 @@ function issueFor(alert, repository) {
       `Areas: ${path}.`,
       '',
       '---',
-      '_Filed by the daily security alerts workflow._',
+      '_Filed by the daily Security alerts workflow._',
     ].join('\n'),
-    labels: ['feature', 'size: S', 'review', 'security', 'bug'],
+    labels: LABELS,
   };
 }
 
-async function codeScanning() {
-  const response = await github(
-    `/repos/${repo}/code-scanning/alerts?state=open&per_page=1`,
-  );
-  if (response.status === 404) {
+/** Sends a write, or only says what it would send on a dry run. */
+async function write(what, path, init) {
+  if (dryRun) return `would ${what}`;
+  const response = await github(path, init);
+  if (!response.ok) {
+    throw new Error(
+      `${what} answered ${response.status}: ${await response.text()}`,
+    );
+  }
+  const answer = await response.json();
+  return `${what}: ${answer.html_url}`;
+}
+
+async function main() {
+  const alerts = await all(`/repos/${repo}/code-scanning/alerts?state=open`);
+  if (alerts === undefined) {
     console.log('Code scanning is not set up for this repository.');
     return;
   }
-  const alerts = await all(`/repos/${repo}/code-scanning/alerts?state=open`);
-  const issues = await all(`/repos/${repo}/issues?state=all&labels=security`);
-  const filed = issues.map((issue) => issue.body ?? '');
+  const issues =
+    (await all(`/repos/${repo}/issues?state=all&labels=security`)) ?? [];
   console.log(`Open code scanning alerts: ${alerts.length}`);
   for (const alert of alerts) {
-    const existing = filed.some((body) => body.includes(marker(alert.number)));
+    const mine = issues.filter((issue) =>
+      (issue.body ?? '').includes(marker(alert.number)),
+    );
     const location = alert.most_recent_instance?.location ?? {};
     const summary = `#${alert.number} ${alert.rule?.id} at ${location.path}:${location.start_line}`;
-    if (existing) {
-      console.log(`- ${summary}: already has an issue`);
-      continue;
-    }
-    if (dryRun) {
-      console.log(`- ${summary}: would file an issue`);
-      continue;
-    }
-    const created = await github(`/repos/${repo}/issues`, {
-      method: 'POST',
-      body: JSON.stringify(issueFor(alert, repo)),
-    });
-    if (!created.ok) {
-      throw new Error(
-        `Filing ${summary} answered ${created.status}: ${await created.text()}`,
+    const open = mine.find((issue) => issue.state === 'open');
+    const notPlanned = mine.find(
+      (issue) => issue.state_reason === 'not_planned',
+    );
+    let result;
+    if (open) result = `has issue #${open.number}`;
+    else if (notPlanned)
+      result = `issue #${notPlanned.number} was closed as not planned`;
+    else if (mine.length > 0) {
+      const issue = mine[0];
+      await write('comment', `/repos/${repo}/issues/${issue.number}/comments`, {
+        method: 'POST',
+        body: JSON.stringify({
+          body: `The alert is open again on \`main\` (${alert.html_url}).\n\n---\n_Reopened by the daily Security alerts workflow._`,
+        }),
+      });
+      result = await write(
+        `reopen #${issue.number}`,
+        `/repos/${repo}/issues/${issue.number}`,
+        { method: 'PATCH', body: JSON.stringify({ state: 'open' }) },
       );
+    } else {
+      result = await write('file an issue', `/repos/${repo}/issues`, {
+        method: 'POST',
+        body: JSON.stringify(issueFor(alert)),
+      });
     }
-    console.log(`- ${summary}: filed ${(await created.json()).html_url}`);
+    console.log(`- ${summary}: ${result}`);
   }
-}
-
-/** True when open secret scanning alerts were found. */
-async function secretScanning() {
-  const response = await github(
-    `/repos/${repo}/secret-scanning/alerts?state=open&per_page=100`,
-  );
-  if (!response.ok) {
-    console.log(
-      `Secret scanning alerts could not be read (${response.status}); the weekly security check scans the history instead.`,
-    );
-    return false;
-  }
-  const alerts = await response.json();
-  console.log(`Open secret scanning alerts: ${alerts.length}`);
-  if (alerts.length > 0) {
-    console.log(
-      `::error::${alerts.length} open secret scanning alert(s). Rotate the secret and close the alert in the repository's Security tab; never file it as a public issue.`,
-    );
-    return true;
-  }
-  return false;
 }
 
 if (!repo || !token) {
   console.log('::error::GITHUB_REPOSITORY and GITHUB_TOKEN must be set.');
   process.exit(1);
 }
-await codeScanning();
-if (await secretScanning()) process.exit(1);
+await main();

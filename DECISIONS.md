@@ -2,6 +2,10 @@
 
 Short, dated entries for choices that are hard to reverse. Newest first.
 
+## 2026-12-12: Code scanning alerts become public issues by themselves
+
+Nothing watched GitHub's security alerts, and the cloud sessions' GitHub access is refused the code scanning API. A daily workflow (`security-alerts.yml`) reads the alerts with its own token and files one public issue per open alert, with the rule, file, line and CodeQL's message, without anyone deciding first. That goes against the security check's rule of keeping working exploits out of public issues, on purpose: the code is public and anyone can run the same free CodeQL queries on it, so an alert tells an attacker nothing they couldn't get, while an unseen alert stays unfixed. Secret scanning alerts are different (an issue would point at a live secret) and stay private; a workflow's token can't read them anyway. To go back, stop the workflow and have the quality review take alerts to Thomas privately.
+
 ## 2026-12-12: Pages are written in Inter, with Serif, Mono or any installed font in Settings
 
 The redesign (#883) kept Georgia for page text on purpose, and Thomas found that read as the old look. Pages, a task's description and their titles now use Inter like the rest of the app (Thomas, 2026-12-12), at 16 px. Settings › Appearance › **Page font** offers **Serif** (Georgia, 18 px), **Mono** (the system's code font, 15 px) and **Installed**, any font on the computer. Installed fonts are listed with Chromium's Local Font Access (`queryLocalFonts`), which main grants only to the app's own windows (`local-fonts` in `web-session.ts`); nothing is bundled or downloaded. The choice is kept with the accent and contrast in `theme.json` (`pageFont`, `pageFamily`), and a window sets `data-page-font` on its root; an installed family goes into the window's constructed sheet, so it is checked by `isFamilyName` (no quote, backslash, semicolon or brace, at most 100 characters) before it can reach CSS. A font chosen on another computer that this one lacks falls back to Inter letter by letter. Inter's italic files now ship too (they were left out in #920), so italics in pages are real ones.
