@@ -20,18 +20,19 @@ export function projectContextFeature(
 ): HostFeature<
   'projects.workspace' | 'projects.instructions' | 'projects.openInstructions'
 > {
-  /** A telling waiting per project, put off by each change: once per pause. */
-  const waiting = new Map<string, NodeJS.Timeout>();
   /**
    * What clients last heard per project, so a tree change elsewhere (any
    * page made or moved) tells nobody. One entry per project with a page.
    */
   const told = new Map<string, string>();
+  /** Pages edited since the last sweep; cleared by every sweep. */
+  const edited = new Set<string>();
+  let treeChanged = false;
+  let sweep: NodeJS.Timeout | undefined;
 
-  const tell = (projectId: string) => {
-    waiting.delete(projectId);
+  const tell = (projectId: string, live: ReadonlySet<string>) => {
     // Deleted meanwhile: its project_context row went with it.
-    if (!projects.list().some((project) => project.id === projectId)) {
+    if (!live.has(projectId)) {
       told.delete(projectId);
       return;
     }
@@ -42,22 +43,30 @@ export function projectContextFeature(
     clients.broadcast({ type: 'event', event: 'projects.instructions', data });
   };
 
-  const tellSoon = (projectId: string) => {
-    clearTimeout(waiting.get(projectId));
-    const timer = setTimeout(() => tell(projectId), tellAfterMs);
-    timer.unref();
-    waiting.set(projectId, timer);
+  /** One pass per pause, however many pages changed: bulk edits stay cheap. */
+  const tellChanged = () => {
+    sweep = undefined;
+    const projectIds = new Set<string>();
+    for (const { projectId, pageId } of instructions.projectsWithPages())
+      if (treeChanged || edited.has(pageId)) projectIds.add(projectId);
+    if (treeChanged)
+      for (const projectId of told.keys()) projectIds.add(projectId);
+    edited.clear();
+    treeChanged = false;
+    if (projectIds.size === 0) return;
+    const live = new Set(projects.list().map((project) => project.id));
+    for (const projectId of projectIds) tell(projectId, live);
   };
 
+  // The listener only notes what changed, so a bulk change costs no queries.
   const stop = pages.onChange((change) => {
-    if (change.kind === 'update') {
-      const projectId = instructions.projectOfPage(change.id);
-      if (projectId !== undefined) tellSoon(projectId);
-    } else if (change.kind === 'tree') {
-      // Made, renamed, trashed or restored: the tree doesn't say which page.
-      for (const { projectId } of instructions.projectsWithPages())
-        tellSoon(projectId);
-    }
+    if (change.kind === 'update') edited.add(change.id);
+    // Made, renamed, trashed or restored: the tree doesn't say which page.
+    else if (change.kind === 'tree') treeChanged = true;
+    else return;
+    clearTimeout(sweep);
+    sweep = setTimeout(tellChanged, tellAfterMs);
+    sweep.unref();
   });
 
   return {
@@ -76,8 +85,8 @@ export function projectContextFeature(
     },
     close() {
       stop();
-      for (const timer of waiting.values()) clearTimeout(timer);
-      waiting.clear();
+      clearTimeout(sweep);
+      edited.clear();
       told.clear();
       return Promise.resolve();
     },
