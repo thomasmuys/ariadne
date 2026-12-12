@@ -9,8 +9,8 @@ export const OPEN_FOLDER_CHANNEL = 'ariadne:open-folder';
 /** Puts text on the clipboard, which a window's own page may not do. */
 export const COPY_TEXT_CHANNEL = 'ariadne:copy-text';
 
-/** Longest text a window may put on the clipboard. */
-export const MAX_COPY_CHARS = 20_000;
+/** Allow a whole Assistant answer, even when it is one code block. */
+export const MAX_COPY_CHARS = 50_000;
 
 /** What windows ask of the computer: links, folders. */
 export interface DesktopApi {

@@ -67,6 +67,7 @@ function setup(stored: Conversation[], chosen: Project | undefined) {
     root,
     api: {
       call: call as never,
+      copyText: () => Promise.resolve(),
       onHostEvent: (listener) => {
         listeners.add(listener);
         return () => listeners.delete(listener);

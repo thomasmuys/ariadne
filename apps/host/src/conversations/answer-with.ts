@@ -46,6 +46,7 @@ export interface CommonRequest {
   refOf(call: ToolCall): ConversationRef | undefined;
   onText(text: string): void;
   onStep(step: string): void;
+  onTool?(call: ToolCall, failed: boolean): void;
 }
 
 /**

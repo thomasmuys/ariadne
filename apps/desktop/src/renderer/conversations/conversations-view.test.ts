@@ -123,6 +123,9 @@ function setup(
         return conversation();
     }
   });
+  const copyText = vi
+    .fn<(text: string) => Promise<void>>()
+    .mockResolvedValue(undefined);
   const open = vi.fn();
   const root = document.createElement('section');
   document.body.replaceChildren(root);
@@ -130,6 +133,7 @@ function setup(
     root,
     api: {
       call: call as never,
+      copyText,
       onHostEvent: (listener) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
@@ -145,7 +149,7 @@ function setup(
   const emit = (event: HostEvent) => {
     for (const listener of listeners) listener(event);
   };
-  return { root, view, call, open, emit };
+  return { root, view, call, open, emit, copyText };
 }
 
 const texts = (root: HTMLElement, selector: string) =>
@@ -418,6 +422,80 @@ describe('the Assistant view', () => {
     model.blur();
     expect(model.choices.map((c) => c.value)).toContain('local:qwen3:8b');
     expect(model.value).toBe('local:gemma3:4b');
+  });
+
+  it('copies just the chosen code block and lets a failed copy be retried', async () => {
+    const code = '  <a>& *literal*  \r\n\n\tend\n';
+    const { view, root, copyText } = setup(
+      [conversation()],
+      [
+        message(1),
+        message(2, {
+          role: 'assistant',
+          text: 'Inline `x`\n```js\nfirst\n```\n```html\n' + code + '\n```',
+        }),
+      ],
+    );
+    await view.show(ID);
+    await flush();
+    expect(root.querySelectorAll('pre')).toHaveLength(2);
+    const copies =
+      root.querySelectorAll<HTMLButtonElement>('.chat-code button');
+    expect(copies).toHaveLength(2);
+    const copy = copies[1]!;
+    copyText.mockRejectedValueOnce(new Error('Busy'));
+    copy.click();
+    await flush();
+    expect(copy.textContent).toContain('Retry');
+    copy.click();
+    await flush();
+    expect(copyText.mock.calls).toEqual([[code], [code]]);
+    expect(copy.textContent).toBe('Copied');
+    expect(copies[0]!.textContent).toBe('Copy');
+  });
+
+  it('folds runs separately and leaves failed calls visible across redraws', async () => {
+    const tool = { label: 'Reading a page', failed: false, newGroup: false };
+    const answer = message(2, {
+      role: 'assistant',
+      text: 'Done',
+      tools: [
+        tool,
+        tool,
+        tool,
+        tool,
+        { ...tool, failed: true, label: 'Editing a page' },
+        tool,
+        { ...tool, newGroup: true },
+      ],
+    });
+    const { view, root, emit } = setup([conversation()], [message(1), answer]);
+    await view.show(ID);
+    await flush();
+    expect(texts(root, '.chat-tools summary')).toEqual([
+      'Used 4 tools',
+      'Used 1 tool',
+      'Used 1 tool',
+    ]);
+    expect(texts(root, '.chat-answer > .chat-error')).toEqual([
+      'Failed: Editing a page',
+    ]);
+    const first = () => root.querySelector('details')!;
+    expect(first().open).toBe(false);
+    const summary = first().querySelector('summary')!;
+    summary.focus();
+    summary.click();
+    expect(first().open).toBe(true);
+    expect(first().querySelectorAll('li')).toHaveLength(4);
+    emit({
+      type: 'event',
+      event: 'conversation.message',
+      data: { conversationId: ID, message: { ...answer, text: 'Updated' } },
+    });
+    expect(root.textContent).toContain('Updated');
+    expect(first().open).toBe(true);
+    first().querySelector('summary')!.click();
+    expect(first().open).toBe(false);
   });
 
   it('streams a reply, then shows it with links to what it read', async () => {

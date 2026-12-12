@@ -54,7 +54,7 @@ export function linkTarget(href: string): LinkTarget | undefined {
   return undefined;
 }
 
-const LINE_END = /\r\n|\r|\n|\u2028|\u2029/;
+const LINE_END = /\r\n|\r|\n|\u2028|\u2029/g;
 const HEADING = /^#{1,6}\s+/;
 const BULLET = /^\s{0,3}[-*+]\s+/;
 const NUMBERED = /^\s{0,3}\d{1,9}[.)]\s+/;
@@ -69,9 +69,21 @@ function startsBlock(line: string): boolean {
   );
 }
 
+/** Keep the original line breaks between code lines for Copy. */
+function fencedCode(lines: string[], endings: string[], start: number) {
+  const body: string[] = [];
+  let i = start;
+  while (i < lines.length && !FENCE.test(lines[i]!)) {
+    if (i > start) body.push(endings[i - 1]!);
+    body.push(lines[i++]!);
+  }
+  return { text: body.join(''), next: i + 1 };
+}
+
 /** Reads a reply into blocks. */
 export function parseMarkdown(text: string): Block[] {
   const lines = text.split(LINE_END);
+  let endings: string[] | undefined;
   const blocks: Block[] = [];
   let i = 0;
   while (i < lines.length) {
@@ -79,11 +91,10 @@ export function parseMarkdown(text: string): Block[] {
     if (!line.trim()) {
       i += 1;
     } else if (FENCE.test(line)) {
-      const body: string[] = [];
-      i += 1;
-      while (i < lines.length && !FENCE.test(lines[i]!)) body.push(lines[i++]!);
-      i += 1; // The closing fence, if there is one.
-      blocks.push({ kind: 'code', text: body.join('\n') });
+      endings ??= text.match(LINE_END) ?? [];
+      const code = fencedCode(lines, endings, i + 1);
+      blocks.push({ kind: 'code', text: code.text });
+      i = code.next;
     } else if (HEADING.test(line)) {
       blocks.push({
         kind: 'heading',

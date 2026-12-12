@@ -55,6 +55,7 @@ export const conversationMessages = sqliteTable(
     hidden: integer('hidden', { mode: 'boolean' }).notNull().default(false),
     /** On a reply: what it was told, as a JSON `Told`. */
     told: text('told'),
+    tools: text('tools'),
     at: text('at').notNull(),
   },
   (table) => [

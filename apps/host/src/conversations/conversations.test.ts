@@ -300,6 +300,28 @@ describe('Conversations', () => {
     ]);
   });
 
+  it('keeps completed calls, failures and breaks between runs when reopened', async () => {
+    const conversations = create(
+      fakeClaude(() => [
+        assistant(toolUse('a', 'read_page', {})),
+        toolResult('a', 'page body'),
+        messageStart,
+        delta('Next'),
+        assistant(toolUse('b', 'read_task', {})),
+        toolResult('b', 'private failure', true),
+        assistant({ type: 'text', text: 'Done' }),
+      ]),
+    );
+    const reply = replied(conversations);
+    conversations.send(ID, 'Check');
+    await reply;
+    await idle(conversations);
+    expect(conversations.get(ID).messages[1]?.tools).toEqual([
+      { label: 'Reading a page', failed: false, newGroup: false },
+      { label: 'Reading a task', failed: true, newGroup: true },
+    ]);
+  });
+
   it('starts Claude Code with only the workspace tools and no API key', async () => {
     const query = fakeClaude(() => [assistant({ type: 'text', text: 'Hi' })]);
     const conversations = create(query);

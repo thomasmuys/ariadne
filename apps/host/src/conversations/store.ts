@@ -1,6 +1,7 @@
 import {
   AssistantChoice,
   ConversationRef,
+  ReplyToolsUsed,
   type ConversationAttachment,
   MemorySuggestion,
   type MemoryScope,
@@ -228,6 +229,9 @@ export class ConversationStore {
       role: row.role,
       text: row.text,
       reads: refs(row.reads),
+      ...(row.tools && {
+        tools: ReplyToolsUsed.safeParse(parsed(row.tools)).data,
+      }),
       changes: changes.get(row.id) ?? [],
       memory: suggestions(row.memory),
       attachments: attachments.get(row.id) ?? [],
@@ -404,6 +408,7 @@ export class ConversationStore {
           role: message.role,
           text: message.text,
           reads: JSON.stringify(message.reads),
+          tools: message.tools ? JSON.stringify(message.tools) : null,
           memory: JSON.stringify(message.memory),
           error: message.error,
           ai: message.ai ? JSON.stringify(message.ai) : null,

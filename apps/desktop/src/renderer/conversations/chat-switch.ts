@@ -68,7 +68,7 @@ export interface ChatSwitchOptions {
   views: MainViews;
   api: Pick<
     AriadneBridge,
-    'call' | 'onHostEvent' | 'openFile' | 'openProjectFile'
+    'call' | 'onHostEvent' | 'copyText' | 'openFile' | 'openProjectFile'
   >;
   shortcuts: Pick<ShortcutsView, 'starButton' | 'setCurrent' | 'opened'>;
   /** Opens a page, task or web link from a reply. */

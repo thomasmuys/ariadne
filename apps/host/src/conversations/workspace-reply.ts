@@ -1,7 +1,8 @@
-import type { AssistantChoice, Told } from '@ariadne/contracts';
+import type { AssistantChoice, ReplyToolsUsed, Told } from '@ariadne/contracts';
 import type { InstructionsPrompt } from '../project-context/instructions.ts';
 import type { MemoriesPrompt } from '../project-context/memory.ts';
 import type { RepositoryPrompt } from '../project-context/repositories.ts';
+import { MAX_CALLS } from './reply-tools.ts';
 import { answerWith } from './answer-with.ts';
 import type { Picture } from './attachments.ts';
 import { recordChanges, type NewChange } from './changes.ts';
@@ -11,7 +12,7 @@ import { addMemoryTool, type SuggestedFact } from './memory-tool.ts';
 import { systemPrompt, type ReplyProject } from './prompt.ts';
 import type { Reply } from './reply.ts';
 import { recordReplyUsage, type ReplySpender } from './reply-usage.ts';
-import { refOf, type ToolCall } from './tools.ts';
+import { refOf, toolStep, type ToolCall } from './tools.ts';
 
 export interface WorkspaceReplyRequest {
   abort: AbortController;
@@ -63,6 +64,8 @@ export async function replyWithTools(
     addMemoryTool(server, suggested, {
       inProject: request.project !== undefined,
     });
+  const tools: ReplyToolsUsed = [];
+  let newGroup = false;
   const result = await answerWith(deps, ai, {
     server,
     system: systemPrompt(deps.now(), {
@@ -79,7 +82,16 @@ export async function replyWithTools(
     abort,
     refOf: (call: ToolCall) =>
       refOf({ pages: () => pages.list(), tasks: () => tasks.list() }, call),
-    onText: (text: string) => progress({ text }),
+    onText(text) {
+      if (tools.length && text.trim()) newGroup = true;
+      progress({ text });
+    },
+    onTool(call, failed) {
+      if (tools.length >= MAX_CALLS) return;
+      const label = (toolStep(call) ?? call.name).slice(0, 200);
+      tools.push({ label, failed, newGroup });
+      newGroup = false;
+    },
     onStep: (step: string) => progress({ step }),
   });
   // Spent even when the conversation was deleted meanwhile.
@@ -87,6 +99,7 @@ export async function replyWithTools(
   if (testing) return result;
   return {
     ...result,
+    tools,
     told: toldOf(deps.now(), { instructions, repositoryFiles }, memories),
   };
 }

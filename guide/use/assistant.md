@@ -10,6 +10,12 @@ The assistant answers questions about your whole workspace and changes projects,
 
 The full view lists your **Conversations**. Rename, delete or star one from its header; starred ones show in the sidebar's Favourites, and `[[` links to them from pages. Beside its title, a conversation shows how many tokens its answers took (every answer counts, an answer you asked again too) and what they would have cost at API prices; point at it to see them by type. A model with no known price shows **Unpriced**, and a local model **Local**.
 
+## Code and tools in answers
+
+In the side panel or the full view, press **Copy** above a code block. **Copied** means you can paste just that code, with its spacing and line breaks intact.
+
+Click **Used 4 tools** to see what the assistant did, or Tab to the line and press Enter. Do the same again to fold the list. Failed calls stay visible even when the list is folded.
+
 ## Set up a project
 
 Try “Create a green project called Garden with a Planting plan page and a Buy seeds task.” The assistant can also rename a project, edit its description, change its icon or tile colour, and move it up or down the project list. Only you can [link a folder](/start/projects#link-folders).

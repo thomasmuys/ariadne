@@ -21,6 +21,7 @@ import {
   replyChanges,
   type ReplyChangesOptions,
 } from './reply-changes.ts';
+import { toolHistory } from './tool-history.ts';
 import { itemLink, richText, type OpenLink } from './rich-text.ts';
 import {
   answerBar,
@@ -94,6 +95,7 @@ type TranscriptOptions = ReplyChangesOptions &
   MemoryRowOptions &
   AnswerActions &
   SignInProblemOptions & {
+    copyText(text: string): Promise<void>;
     /** Save to page under answers; left out, answers have none. */
     saveTo?: SaveToPage | undefined;
     /** Opens an attached file with the computer's own app. */
@@ -162,7 +164,14 @@ function answerItem(
   return messageItem(
     message,
     'chat-answer',
-    ...(message.text ? [rememberable(richText(message.text, open))] : []),
+    ...toolHistory(message),
+    ...(message.text
+      ? [
+          rememberable(
+            richText(message.text, open, options.copyText, message.id),
+          ),
+        ]
+      : []),
     ...refs('Read', message.reads, open),
     ...usedLine(message, options.openVersion),
     ...replyChanges(message.changes, options),
@@ -316,7 +325,9 @@ export function createTranscript(options: TranscriptOptions): Transcript {
     const step = live?.step ?? 'Thinking…';
     return [
       el('p', { className: 'chat-step', textContent: step }),
-      ...(live?.text ? [richText(live.text, open)] : []),
+      ...(live?.text
+        ? [richText(live.text, open, options.copyText, 'live')]
+        : []),
     ];
   }
 
@@ -354,6 +365,11 @@ export function createTranscript(options: TranscriptOptions): Transcript {
       );
       return;
     }
+    const expanded = new Set(
+      [...list.querySelectorAll('details[open] > summary')].map((summary) =>
+        summary.getAttribute('data-focus-key'),
+      ),
+    );
     const groups = answerGroups(conversation.messages());
     const items = groups.flatMap((group, index) =>
       groupItems(group, index === groups.length - 1, state),
@@ -369,6 +385,14 @@ export function createTranscript(options: TranscriptOptions): Transcript {
     keepingChangeFocus(list, () =>
       keepingFocus(list, () => {
         list.replaceChildren(...items);
+        for (const details of list.querySelectorAll('details')) {
+          if (
+            expanded.has(
+              details.firstElementChild?.getAttribute('data-focus-key') ?? '',
+            )
+          )
+            details.open = true;
+        }
         found.mark();
       }),
     );
@@ -381,9 +405,12 @@ export function createTranscript(options: TranscriptOptions): Transcript {
     if (!liveItem || liveFrame !== undefined) return;
     liveFrame = requestAnimationFrame(() => {
       liveFrame = undefined;
-      if (!liveItem) return;
+      if (!liveItem || guard.held()) return;
       const follow = atEnd();
-      liveItem.replaceChildren(...liveContent(conversation.live));
+      const row = liveItem;
+      keepingFocus(row, () =>
+        row.replaceChildren(...liveContent(conversation.live)),
+      );
       if (follow) element.scrollTop = element.scrollHeight;
     });
   }
