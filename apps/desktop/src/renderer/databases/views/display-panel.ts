@@ -3,13 +3,19 @@ import {
   DATABASE_LAYOUT_NAMES,
   DATABASE_LAYOUTS,
   DATE_GROUPINGS,
+  layoutDates,
   layoutGroups,
   TITLE_FIELD,
   type DatabaseLayout,
   type DatabaseViewSettings,
   type Property,
 } from '@ariadne/contracts';
-import { canGroupBy, defaultGroupBy } from '@ariadne/database';
+import {
+  canDateBy,
+  canGroupBy,
+  defaultDateBy,
+  defaultGroupBy,
+} from '@ariadne/database';
 import { button, el } from '../../dom.ts';
 import { createPicker } from '../../picker/picker.ts';
 import { orderedProperties, withHidden } from './view-columns.ts';
@@ -61,7 +67,10 @@ function picker(
 const DATE_NAMES = { day: 'Day', week: 'Week', month: 'Month', year: 'Year' };
 const SIZE_NAMES = { small: 'Small', medium: 'Medium', large: 'Large' };
 
-/** Shows `layout`; a board starts grouped, so it has columns. */
+/**
+ * Shows `layout`; a board starts grouped, so it has columns, and a
+ * calendar or timeline by a date, so it has days.
+ */
 const laidOut =
   (layout: DatabaseLayout, properties: readonly Property[]): Change =>
   (s) => ({
@@ -71,6 +80,10 @@ const laidOut =
       layout === 'board' && s.groupBy === null
         ? defaultGroupBy(properties)
         : s.groupBy,
+    dateBy:
+      layoutDates(layout) && s.dateBy === null
+        ? defaultDateBy(properties)
+        : s.dateBy,
   });
 
 /** Sorts led by `property` (none for Manual), the others kept after it. */
@@ -112,6 +125,7 @@ export class DisplayPanel {
     }
     this.element.replaceChildren(
       line('Layout', this.#layout(settings)),
+      ...this.#dates(settings),
       ...this.#grouping(settings),
       ...this.#cards(settings),
       line('Ordering', this.#ordering(settings)),
@@ -168,6 +182,27 @@ export class DisplayPanel {
           properties,
         ),
     );
+  }
+
+  /** The date a calendar or timeline places rows by. */
+  #dates(settings: DatabaseViewSettings): HTMLElement[] {
+    if (!layoutDates(settings.layout)) return [];
+    const dated = this.#options.properties().filter((p) => canDateBy(p.type));
+    if (dated.length === 0) return [];
+    const by =
+      dated.find((p) => p.id === settings.dateBy) ??
+      dated.find((p) => p.id === defaultDateBy(dated));
+    const name = `${DATABASE_LAYOUT_NAMES[settings.layout]} by`;
+    const choices = dated.map((p) => ({ value: p.id, text: p.name }));
+    return [
+      line(
+        name,
+        this.#picker(
+          picker(name, 'date-by', by?.id ?? '', choices),
+          (value) => (s) => ({ ...s, dateBy: value || null }),
+        ),
+      ),
+    ];
   }
 
   /** Grouping and sub-grouping, how dates group, and empty groups. */

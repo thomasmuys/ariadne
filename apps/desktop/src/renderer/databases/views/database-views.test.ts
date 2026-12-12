@@ -6,6 +6,7 @@ import {
   DB,
   FIRST_VIEW,
   MINUTES,
+  SERVED,
   setup,
   SOUP,
   STAGE,
@@ -222,6 +223,21 @@ describe('views of a database', () => {
     pick(panel(t, 'db-display-panel'), 'Layout', 'gallery');
     pick(panel(t, 'db-display-panel'), 'Card cover', 'none');
     expect(settings(t)).toMatchObject({ layout: 'gallery', cover: 'none' });
+  });
+
+  it('lays the view out as a calendar by its date, from the Display menu', async () => {
+    const t = setup({ dated: true });
+    await t.settle();
+    toggle(t, 'Display').click();
+    pick(panel(t, 'db-display-panel'), 'Layout', 'calendar');
+    expect(settings(t)).toMatchObject({ layout: 'calendar', dateBy: SERVED });
+    const display = panel(t, 'db-display-panel');
+    expect(display.querySelector('[aria-label="Calendar by"]')).not.toBeNull();
+    pick(panel(t, 'db-display-panel'), 'Layout', 'timeline');
+    expect(settings(t)).toMatchObject({ layout: 'timeline', dateBy: SERVED });
+    expect(
+      panel(t, 'db-display-panel').querySelector('[aria-label="Timeline by"]'),
+    ).not.toBeNull();
   });
 
   it('moves and hides a column in the view only', async () => {

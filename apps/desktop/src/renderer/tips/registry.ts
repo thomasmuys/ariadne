@@ -213,6 +213,14 @@ export const TIPS: readonly Tip[] = [
     guide: { page: 'use/databases', anchor: 'board-list-and-gallery' },
     where: ['page'],
   },
+  {
+    id: 'database-date-keys',
+    when: { action: 'database-date-dragged', count: 3 },
+    learnedBy: 'database-date-moved-by-key',
+    text: 'Press Alt and an arrow key on a row of a calendar or timeline to move it by a day or a week, with Undo.',
+    guide: { page: 'use/databases', anchor: 'calendar-and-timeline' },
+    where: ['page'],
+  },
 ];
 
 /** A tip's words with its keys written for this computer. */

@@ -7,6 +7,7 @@ import { rowCount, rowsOf } from './rows.ts';
 import { tableCommands } from './table/table-commands.ts';
 import { DatabaseTable } from './table/database-table.ts';
 import { cardCommands } from './cards/card-commands.ts';
+import { dateCommands } from './dates/date-commands.ts';
 import { viewCommands } from './views/view-commands.ts';
 
 /**
@@ -142,9 +143,9 @@ export function createDatabasePage(shell: Shell): DatabasePage {
     if (!shell.pages.some((p) => p.id === row.id)) shell.pages.push(row);
     shell.renderTree();
     table.focus(row.id);
-    // Shown in its group at once, as the host stores them.
-    table.cards?.store(row.id, values);
-    if (!table.cards) return table.act({ kind: 'edit' });
+    // Shown in its group or on its day at once, as the host stores them.
+    table.layouts.store(row.id, values);
+    if (!table.layouts.shown) return table.act({ kind: 'edit' });
     table.peek.show(row.id);
     table.peek.focus();
   }
@@ -206,6 +207,7 @@ export function createDatabasePage(shell: Shell): DatabasePage {
     },
     ...tableCommands(shell, table),
     ...cardCommands(shell, table),
+    ...dateCommands(shell, table),
     ...viewCommands(shell, table),
   );
 

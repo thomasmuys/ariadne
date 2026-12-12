@@ -148,7 +148,7 @@ describe('views of a database', () => {
       .update(viewTable)
       .set({
         settings: {
-          layout: 'timeline',
+          layout: 'map',
           filter: {
             join: 'or',
             items: [
@@ -169,6 +169,9 @@ describe('views of a database', () => {
           cardSize: 'large',
           cover: 'big',
           swimlanes: 'big',
+          dateBy: 3,
+          calendarRange: 'year',
+          timelineZoom: 'day',
         } as unknown as DatabaseViewSettings,
       })
       .where(eq(viewTable.id, id))
@@ -187,6 +190,7 @@ describe('views of a database', () => {
       groupOrder: { p2: ['a', 'b'] },
       folded: ['p2:a'],
       cardSize: 'large',
+      timelineZoom: 'day',
     });
 
     views.update(id, { settings: filtered });

@@ -77,6 +77,10 @@ export type TipAction =
   | 'database-card-dragged'
   /** A card moved to another group with Alt and an arrow key (#909). */
   | 'database-card-moved-by-key'
+  /** A row dragged to another day on a database's calendar or timeline (#910). */
+  | 'database-date-dragged'
+  /** The same with Alt and an arrow key, or from Ctrl+K. */
+  | 'database-date-moved-by-key'
   /** A command run by its key: `key:today.open`; `key:search` for Ctrl+K. */
   | `key:${string}`
   /** A sidebar row clicked: `row:chat`, `row:today`. */

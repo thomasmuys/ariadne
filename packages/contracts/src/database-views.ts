@@ -16,8 +16,15 @@ import { PageId } from './pages.ts';
  * totals. They live in the `views` table, beside the task views.
  */
 
-/** How a view lays the rows out: cells, or cards (#909). */
-export const DATABASE_LAYOUTS = ['table', 'board', 'list', 'gallery'] as const;
+/** How a view lays the rows out: cells, cards (#909), or by date (#910). */
+export const DATABASE_LAYOUTS = [
+  'table',
+  'board',
+  'list',
+  'gallery',
+  'calendar',
+  'timeline',
+] as const;
 export const DatabaseLayout = z.enum(DATABASE_LAYOUTS);
 export type DatabaseLayout = z.infer<typeof DatabaseLayout>;
 
@@ -27,11 +34,27 @@ export const DATABASE_LAYOUT_NAMES: Record<DatabaseLayout, string> = {
   board: 'Board',
   list: 'List',
   gallery: 'Gallery',
+  calendar: 'Calendar',
+  timeline: 'Timeline',
 };
 
 /** Layouts that group their rows: a board's columns, a list's sections. */
 export const layoutGroups = (layout: DatabaseLayout): boolean =>
   layout === 'board' || layout === 'list';
+
+/** Layouts that place their rows by a date: on days, or along a line. */
+export const layoutDates = (layout: DatabaseLayout): boolean =>
+  layout === 'calendar' || layout === 'timeline';
+
+/** How much a calendar shows at once: a month, or one week. */
+export const CALENDAR_RANGES = ['month', 'week'] as const;
+export const CalendarRange = z.enum(CALENDAR_RANGES);
+export type CalendarRange = z.infer<typeof CalendarRange>;
+
+/** How close a timeline looks: a column per day, or days to fit weeks or months. */
+export const TIMELINE_ZOOMS = ['day', 'week', 'month'] as const;
+export const TimelineZoom = z.enum(TIMELINE_ZOOMS);
+export type TimelineZoom = z.infer<typeof TimelineZoom>;
 
 /** How rows grouped by a date go together: by the day, week, month or year. */
 export const DATE_GROUPINGS = ['day', 'week', 'month', 'year'] as const;
@@ -107,6 +130,10 @@ export const DatabaseViewSettings = z.object({
   folded: z.array(z.string().max(200)).max(MAX_GROUP_KEYS),
   cardSize: CardSize,
   cover: CardCover,
+  /** The date a calendar or timeline places rows by, if any. */
+  dateBy: ColumnId.nullable(),
+  calendarRange: CalendarRange,
+  timelineZoom: TimelineZoom,
 });
 export type DatabaseViewSettings = z.infer<typeof DatabaseViewSettings>;
 
@@ -128,6 +155,9 @@ export const DEFAULT_VIEW_SETTINGS: DatabaseViewSettings = {
   folded: [],
   cardSize: 'medium',
   cover: 'image',
+  dateBy: null,
+  calendarRange: 'month',
+  timelineZoom: 'week',
 };
 
 /** The name of the view a database starts with. */
@@ -214,7 +244,7 @@ const oneOf = <T>(schema: z.ZodType<T>, raw: unknown, fallback: T): T => {
   return parsed.success ? parsed.data : fallback;
 };
 
-/** A view's grouping and cards as stored, each read on its own. */
+/** A view's grouping, cards and dates as stored, each read on its own. */
 function readGrouping(stored: Record<string, unknown>) {
   const d = DEFAULT_VIEW_SETTINGS;
   const keys = z.array(GroupKey).max(MAX_GROUP_KEYS);
@@ -227,6 +257,9 @@ function readGrouping(stored: Record<string, unknown>) {
     folded: each(stored.folded, z.string().max(200), MAX_GROUP_KEYS),
     cardSize: oneOf(CardSize, stored.cardSize, d.cardSize),
     cover: oneOf(CardCover, stored.cover, d.cover),
+    dateBy: oneOf(ColumnId.nullable(), stored.dateBy, d.dateBy),
+    calendarRange: oneOf(CalendarRange, stored.calendarRange, d.calendarRange),
+    timelineZoom: oneOf(TimelineZoom, stored.timelineZoom, d.timelineZoom),
   };
 }
 

@@ -17,3 +17,13 @@ export {
 } from './groups.ts';
 export { filterProblem, operatorsFor } from './operators.ts';
 export { queryRows, type RowSource } from './query.ts';
+export {
+  canDateBy,
+  canReschedule,
+  daysBetween,
+  defaultDateBy,
+  movedDate,
+  resizedDate,
+  spanOf,
+  type DaySpan,
+} from './spans.ts';

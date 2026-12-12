@@ -11,6 +11,7 @@ import {
   type StatusGroup,
 } from '@ariadne/contracts';
 import { daysOf, shiftDay } from './dates.ts';
+import { movedDate } from './spans.ts';
 import { valueOf } from './fields.ts';
 
 /*
@@ -212,22 +213,6 @@ export function groupRows(
     ? groups.filter((group) => group.rows.length > 0)
     : groups;
   return ordered(shown, options.order ?? []);
-}
-
-/** A date moved to start on `day`, its end and time of day kept with it. */
-function movedDate(value: PropertyValue | undefined, day: string) {
-  if (typeof value !== 'object' || Array.isArray(value)) return { start: day };
-  const [from = day, time] = value.start.split('T');
-  const at = (d: string, t: string | undefined) => (t ? `${d}T${t}` : d);
-  if (value.end === undefined) return { start: at(day, time) };
-  const [end = from, endTime] = value.end.split('T');
-  const [y1 = 0, m1 = 1, d1 = 1] = from.split('-').map(Number);
-  const [y2 = 0, m2 = 1, d2 = 1] = end.split('-').map(Number);
-  const length = (Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 864e5;
-  return {
-    start: at(day, time),
-    end: at(shiftDay(day, { days: length }), endTime),
-  };
 }
 
 /**

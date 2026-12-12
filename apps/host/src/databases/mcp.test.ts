@@ -505,4 +505,28 @@ describe('database tools', () => {
     });
     expect(refused.text).toMatch(/^Minutes can't group rows/);
   });
+
+  it('saves a calendar or timeline by a date, or by the first it can', async () => {
+    await shape();
+    const calendar = await call('create_view', {
+      database_id: recipes,
+      name: 'Served',
+      layout: 'calendar',
+    });
+    expect(calendar.text).toMatch(/: calendar by Served; every row$/);
+    const timeline = await call('create_view', {
+      database_id: recipes,
+      name: 'Plan',
+      layout: 'timeline',
+      date_by: 'served',
+    });
+    expect(timeline.text).toMatch(/: timeline by Served; every row$/);
+    const refused = await call('create_view', {
+      database_id: recipes,
+      name: 'Odd',
+      layout: 'calendar',
+      date_by: 'Minutes',
+    });
+    expect(refused.text).toMatch(/^Minutes can't place rows in time/);
+  });
 });

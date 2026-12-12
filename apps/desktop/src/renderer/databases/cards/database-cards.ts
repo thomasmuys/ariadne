@@ -67,7 +67,7 @@ export interface CardsInput extends ShownRows {
   page(id: string): Page | undefined;
 }
 
-type CardsLayout = Exclude<DatabaseLayout, 'table'>;
+type CardsLayout = Exclude<DatabaseLayout, 'table' | 'calendar' | 'timeline'>;
 
 /** Where the keyboard can go and still count as on the cards. */
 const BESIDE = '.property-popover, .menu-floating, #palette, #notice';
@@ -174,7 +174,7 @@ export class DatabaseCards {
   /** Draws the rows as the view's board, list or gallery. */
   draw(shown: CardsInput): void {
     const kind = shown.settings.layout;
-    if (kind === 'table') return;
+    if (kind === 'table' || kind === 'calendar' || kind === 'timeline') return;
     const input = { ...shown, layout: kind };
     this.#input = input;
     const groups = cardGroups(input.settings, input.properties, input.rows);
