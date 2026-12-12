@@ -60,25 +60,30 @@ export class TopSites {
     this.#now = now;
   }
 
-  /** The tiles, the newest bookmarks and how many sites were removed. */
-  newTab(profile: string): NewTabSites {
+  /** Look up icons for all three sections together, even for sites off the tiles. */
+  newTab(profile: string, closedOrigins: readonly string[] = []): NewTabSites {
     const sites = this.#top(profile, MAX_TOP_SITES);
     const bookmarks = this.#bookmarks.matching('', NEW_TAB_BOOKMARKS);
     const icons = this.#icons([
       ...sites.map((site) => site.origin),
       ...bookmarks.map((bookmark) => siteOf(bookmark.url)),
+      ...closedOrigins,
     ]);
     const removed = this.#db.$client
       .prepare<[], { count: number }>(
         'SELECT COUNT(*) AS count FROM browser_hidden_sites',
       )
       .get()!.count;
+    const closedIcons = Object.fromEntries(
+      [...icons].filter(([origin]) => closedOrigins.includes(origin)),
+    );
     return {
       topSites: sites.map((site) => withIcon(site, icons.get(site.origin))),
       removed,
       bookmarks: bookmarks.map((bookmark) =>
         withIcon(bookmark, icons.get(siteOf(bookmark.url))),
       ),
+      closedIcons,
     };
   }
 

@@ -14,7 +14,9 @@ import { WebUrl } from './links.ts';
 export const MAX_TOP_SITES = 8;
 /** Most bookmarks a new tab lists; the Bookmarks list has the rest. */
 export const NEW_TAB_BOOKMARKS = 8;
-/** Largest site icon kept, in bytes: a new tab sends up to 16 of them each time. */
+/** Most recently closed tabs a new tab lists. */
+export const NEW_TAB_CLOSED = 8;
+/** Largest site icon kept, in bytes: a new tab sends up to 24 of them each time. */
 export const MAX_SITE_ICON_BYTES = 16 * 1024;
 /** Most site icons the workspace keeps; the ones updated longest ago go first. */
 export const MAX_SITE_ICONS = 2_000;
@@ -64,13 +66,18 @@ export const NewTabSites = z.object({
   /** How many sites were removed from the tiles, to offer restoring them. */
   removed: z.number().int().min(0),
   bookmarks: z.array(NewTabBookmark).max(NEW_TAB_BOOKMARKS),
+  /** Known icons by origin for the window's recently closed tabs. */
+  closedIcons: z.record(WebUrl, SiteIcon).optional(),
 });
 export type NewTabSites = z.infer<typeof NewTabSites>;
 
 export const TopSiteMethods = {
   /** A profile's top sites, the newest bookmarks, and how many sites were removed. */
   'browserHistory.newTab': {
-    params: z.object({ profile: BrowserProfileId }),
+    params: z.object({
+      profile: BrowserProfileId,
+      closedOrigins: z.array(WebUrl).max(NEW_TAB_CLOSED).optional(),
+    }),
     result: NewTabSites,
   },
   /** Takes the site of `url` off the tiles, in every profile, until restored. */
