@@ -28,7 +28,15 @@ function makeRun(fields: Partial<AgentRun> = {}): AgentRun {
     sessionId: null,
     error: null,
     costUsd: null,
-    pending: [],
+    // Read only while it waits, as a waiting run always asks something.
+    pending: [
+      {
+        requestId: '00000000-0000-4000-8000-0000000000f1',
+        tool: 'Bash',
+        input: '{}',
+        at: '2026-12-09T10:00:00.000Z',
+      },
+    ],
     branch: null,
     review: null,
     pullRequestUrl: null,
@@ -78,7 +86,7 @@ function setup(lists: AgentRun[][], limit?: number) {
     [...links.element.querySelectorAll('.run-link-title')].map(
       (e) => e.textContent,
     );
-  return { links, api, openRun, changed, answer, titles };
+  return { links, api, openRun, changed, answer, titles, listeners };
 }
 
 describe('run links', () => {
@@ -138,6 +146,31 @@ describe('run links', () => {
     t.answer(1);
     await refreshed;
     expect(t.titles()).toEqual(['Still asks', 'Asks during the refresh']);
+  });
+
+  it('asks again when what waits changes, so a run marked done leaves', async () => {
+    const since = '2026-12-09T20:00:00.000Z';
+    const review = makeRun({
+      title: 'Review',
+      status: 'done',
+      review: 'pending',
+      endedAt: '2026-12-09T12:00:00.000Z',
+    });
+    const t = setup([[review], []]);
+    const shown = t.links.show({ attentionSince: since });
+    t.answer(0);
+    await shown;
+    expect(t.titles()).toEqual(['Review']);
+    for (const listener of t.listeners)
+      listener({
+        type: 'event',
+        event: 'needsYou.changed',
+        data: { count: 0 },
+      });
+    expect(t.api.call).toHaveBeenCalledTimes(2);
+    t.answer(1);
+    await flush();
+    expect(t.titles()).toEqual([]);
   });
 
   it('follows runs as they come to need a look and stop needing one', async () => {

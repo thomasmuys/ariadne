@@ -181,7 +181,7 @@ Each schedule shows when it runs next. **Pause** stops it until you press **Resu
 
 ## Notifications
 
-When a run needs your answer or finishes while you are elsewhere, Ariadne shows a desktop notification and a count on **Agent runs**. Click the notification to open that run. Turn this off in [Settings › General › Notifications](/settings/general#notifications).
+When a run needs your answer or finishes while you are elsewhere, Ariadne shows a desktop notification. Click the notification to open that run. The count on **Agent runs** is how many things in your runs wait on you: a permission prompt to answer, work to review, or a run that failed in the last 7 days. It is the same in every window, and it goes down once you answer, decide or reply, not when you only open the run. Opening a run closes its notification. Turn this off in [Settings › General › Notifications](/settings/general#notifications).
 
 ## Improve Ariadne
 

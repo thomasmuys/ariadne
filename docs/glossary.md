@@ -323,6 +323,14 @@ its changes. A **cloud run** works in a Claude Code session on claude.ai
 instead of on this computer (`where: 'cloud'`).
 _Avoid_: Job, session (that is the agent's own), remote run
 
+**Needs you**: Everything that waits on the user across all projects:
+permission prompts, runs ready for review and runs that failed, each an
+**item** in a group (questions, plans and reviews, problems, your turn) with
+one count every view shows (`NeedsYouItem`, `needsYouCount` in code). Items
+come from **sources** (runs today); the host keeps only whether the user read,
+snoozed or marked each one done, and a history of what left.
+_Avoid_: Inbox (mail has one), notifications, attention (in the UI)
+
 **Review comment**: A note the user leaves on lines of a queued run's
 changes while it waits for review (`RunComment` in code). Comments stay as
 drafts until **Send review** sends them all to the agent as one message,

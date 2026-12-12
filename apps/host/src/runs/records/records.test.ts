@@ -1,12 +1,14 @@
 import {
-  attentionRuns,
-  MAX_ATTENTION_RUNS,
+  FAILED_RUN_DAYS,
+  failedSince,
+  runNeedsYou,
   type AgentRun,
 } from '@ariadne/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase, type OpenedDatabase } from '../../db/index.ts';
 import { RunRecords } from './records.ts';
 
+const NOW = new Date('2026-12-10T12:00:00.000Z');
 let database: OpenedDatabase;
 let records: RunRecords;
 let n = 0;
@@ -15,8 +17,16 @@ beforeEach(() => {
   database = openDatabase(':memory:');
   records = new RunRecords({
     db: database.db,
-    now: () => new Date('2026-12-10T12:00:00.000Z'),
-    pendingOf: () => [],
+    now: () => NOW,
+    // A waiting run asks something; others never read it.
+    pendingOf: () => [
+      {
+        requestId: '00000000-0000-4000-8000-00000000aaaa',
+        tool: 'Bash',
+        input: '{}',
+        at: '2026-12-10T00:00:00.000Z',
+      },
+    ],
   });
 });
 
@@ -54,28 +64,22 @@ function store(
 
 const titles = (runs: AgentRun[]) => runs.map((run) => run.title);
 
-describe('RunRecords.attention', () => {
-  it('returns the runs that wait, oldest ask first, then those that ended since, latest first', () => {
-    store('late ask', 'waiting', { updated: 300 });
+describe('RunRecords.needingUser', () => {
+  it('returns the runs that ask, wait for review or failed after the cutoff', () => {
+    store('asks', 'waiting', { updated: 300 });
     store('review', 'done', { updated: 60, ended: 60, review: 'pending' });
     store('accepted', 'done', { ended: 400, review: 'accepted' });
-    store('before', 'done', { ended: 100 });
-    store('failed', 'failed', { ended: 500 });
-    store('working', 'running', { updated: 600 });
+    store('failed late', 'failed', { ended: 500 });
+    store('failed early', 'failed', { ended: 50 });
+    store('working', 'running', { updated: 600, review: 'pending' });
     store('requeued', 'queued', { ended: 450, review: 'pending' });
-    store('stopped', 'stopped', { ended: 200 });
 
-    expect(titles(records.attention('2026-12-10T02:00:00.000Z'))).toEqual([
-      'review',
-      'late ask',
-      'failed',
-      'requeued',
-      'accepted',
-      'stopped',
-    ]);
+    expect(
+      titles(records.needingUser('2026-12-10T02:00:00.000Z')).sort(),
+    ).toEqual(['asks', 'failed late', 'review']);
   });
 
-  it('agrees with attentionRuns over every run', () => {
+  it('agrees with runNeedsYou over every run', () => {
     const statuses: AgentRun['status'][] = [
       'queued',
       'running',
@@ -92,8 +96,8 @@ describe('RunRecords.attention', () => {
       'discarded',
     ];
     let minute = 0;
-    for (const status of statuses) {
-      for (const review of reviews) {
+    for (const status of statuses)
+      for (const review of reviews)
         for (const ended of [undefined, 30, 90]) {
           minute += 1;
           store(`${status} ${review} ${ended}`, status, {
@@ -102,31 +106,44 @@ describe('RunRecords.attention', () => {
             ...(ended === undefined ? {} : { ended: ended + minute }),
           });
         }
-      }
-    }
-    const since = '2026-12-10T01:00:00.000Z';
-    expect(titles(records.attention(since))).toEqual(
-      titles(attentionRuns(records.list(), since).slice(0, MAX_ATTENTION_RUNS)),
+    // Failures in the last FAILED_RUN_DAYS of a clock two hours on.
+    const now = new Date(
+      new Date('2026-12-10T02:00:00.000Z').getTime() +
+        FAILED_RUN_DAYS * 24 * 60 * 60 * 1000,
+    );
+    const expected = records
+      .list()
+      .filter((run) => runNeedsYou(run, now).length > 0);
+    expect(titles(records.needingUser(failedSince(now))).sort()).toEqual(
+      titles(expected).sort(),
     );
   });
+});
 
-  it('caps the answer and keeps the runs that wait first', () => {
-    for (let i = 0; i < MAX_ATTENTION_RUNS + 10; i++) {
-      store(`ended ${i}`, 'done', { ended: 100 + i });
-    }
-    store('asks', 'waiting', { updated: 5 });
-    const runs = records.attention('2026-12-10T00:00:00.000Z');
-    expect(runs).toHaveLength(MAX_ATTENTION_RUNS);
-    expect(runs[0]!.title).toBe('asks');
-    expect(runs[1]!.title).toBe(`ended ${MAX_ATTENTION_RUNS + 9}`);
+describe('RunRecords.endedSince', () => {
+  it('returns runs that stopped working after a time, latest first, capped', () => {
+    store('before', 'done', { ended: 100 });
+    store('stopped', 'stopped', { ended: 200 });
+    store('failed', 'failed', { ended: 500 });
+    store('requeued', 'queued', { ended: 450, review: 'pending' });
+    store('asks', 'waiting', { ended: 300 });
+    expect(titles(records.endedSince('2026-12-10T02:00:00.000Z', 10))).toEqual([
+      'failed',
+      'requeued',
+      'stopped',
+    ]);
+    expect(titles(records.endedSince('2026-12-10T02:00:00.000Z', 2))).toEqual([
+      'failed',
+      'requeued',
+    ]);
   });
 
   it('reads a time without milliseconds as the same moment', () => {
     store("one o'clock", 'done', { ended: 60 });
     // `…01:00:00Z` sorts after `…01:00:00.000Z` as text, but is not later.
-    expect(titles(records.attention('2026-12-10T00:59:59Z'))).toEqual([
+    expect(titles(records.endedSince('2026-12-10T00:59:59Z', 5))).toEqual([
       "one o'clock",
     ]);
-    expect(records.attention('2026-12-10T01:00:00Z')).toEqual([]);
+    expect(records.endedSince('2026-12-10T01:00:00Z', 5)).toEqual([]);
   });
 });

@@ -64,7 +64,15 @@ function run(title: string, fields: Partial<AgentRun>): AgentRun {
     sessionId: null,
     error: null,
     costUsd: null,
-    pending: [],
+    // Read only while it waits, as a waiting run always asks something.
+    pending: [
+      {
+        requestId: '00000000-0000-4000-8000-0000000000f1',
+        tool: 'Bash',
+        input: '{}',
+        at: '2026-12-09T10:00:00.000Z',
+      },
+    ],
     branch: null,
     review: null,
     pullRequestUrl: null,

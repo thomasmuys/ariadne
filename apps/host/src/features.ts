@@ -22,6 +22,7 @@ import { captureFeature } from './capture/rpc.ts';
 import { linkFeature } from './links.ts';
 import { mailFeature } from './mail/rpc.ts';
 import { memoryFeature } from './memory.ts';
+import { needsYouFeature } from './needs-you/rpc.ts';
 import { pageFeature } from './page-rpc.ts';
 import { projectFileFeature } from './project-files/rpc.ts';
 import { projectActivityFeature } from './project-activity/rpc.ts';
@@ -77,6 +78,8 @@ export function startFeatures(context: HostContext) {
     // Before runs, so it stops starting runs before they close.
     scheduleFeature(context, runs.agentRuns),
     promptFeature(context),
+    // Before runs, so runs ending at shutdown are left for the next start.
+    needsYouFeature(context, runs.agentRuns),
     runs,
     runCommentFeature(context, runs.agentRuns),
     improveFeature(context, runs.agentRuns),
