@@ -337,11 +337,12 @@ describe('staying live', () => {
   });
 });
 
-// 5,000 rows, with a rollup over a relation, are timed in `pnpm check:slow`.
+// 5,000 rows, with a rollup over a relation, are timed in `pnpm check:slow`;
+// here 1,000 keep the setup quick on a busy CI runner (docs/lessons.md).
 describe('at scale', () => {
-  it('reads 2,000 rows, each rolling up three of 2,000, in budget', () => {
+  it('reads 1,000 rows, each rolling up three of 1,000, in budget', () => {
     const blank = (title: string) => ({ title, values: {}, blocks: [] });
-    const count = 2_000;
+    const count = 1_000;
     const titles = Array.from({ length: count }, (_, at) => `Row ${at}`);
     const added = databases.addRows(items, titles.map(blank), undefined);
     databases.rows.setValues(
@@ -362,7 +363,7 @@ describe('at scale', () => {
     const ms = typicalMs(() => databases.table(projects), 3);
     const last = databases.table(projects).rows.at(-1);
     expect(last?.values[total.id]).toBe(count - 1 + 0 + 1);
-    expect(ms).toBeLessThan(250);
+    expect(ms).toBeLessThan(150);
     // One related row changed reads again only the rows linking it.
     changes = [];
     databases.rows.setValue(added[5] ?? '', hours.id, 1);
