@@ -60,6 +60,7 @@ export function shortcutGroups({
     { title: 'Tables', entries: tables() },
     { title: 'Page tree', entries: PAGE_TREE },
     { title: 'Database tables', entries: DATABASE_TABLES },
+    { title: 'Database boards, lists and galleries', entries: DATABASE_CARDS },
     { title: 'Database views', entries: DATABASE_VIEWS },
     { title: 'Database row properties', entries: ROW_PROPERTIES },
     { title: 'Tasks', entries: TASKS },
@@ -225,6 +226,37 @@ const DATABASE_TABLES: readonly ShortcutEntry[] = [
     'Clear the selection, close the row beside the table, then leave the table',
     'Escape',
   ),
+];
+
+const DATABASE_CARDS: readonly ShortcutEntry[] = [
+  press(
+    'Move between cards',
+    'ArrowUp',
+    'ArrowDown',
+    'ArrowLeft',
+    'ArrowRight',
+    'j',
+    'k',
+  ),
+  press('Open the row as a page', 'Enter'),
+  press('Open the row beside the view', 'Space'),
+  press(
+    'Move the card to the previous or next column of a board',
+    'Alt-ArrowLeft',
+    'Alt-ArrowRight',
+  ),
+  press(
+    'Move the card to the previous or next group of a list, or board row',
+    'Alt-ArrowUp',
+    'Alt-ArrowDown',
+  ),
+  press(
+    'Open the card’s menu: open, move to a group, delete',
+    'Shift-F10',
+    'ContextMenu',
+  ),
+  press('Move the row to the trash', 'Delete'),
+  press('Leave the cards', 'Escape'),
 ];
 
 const DATABASE_VIEWS: readonly ShortcutEntry[] = [

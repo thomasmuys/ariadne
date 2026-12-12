@@ -88,10 +88,31 @@ Above the table, each **view** of the database is a tab: the same rows, filtered
 
 **Display** (or **Display options** in Ctrl+K) sets how the view shows its rows:
 
-- **Layout** is **Table** for now; board, list and gallery layouts are on their way, as is **Grouping**.
+- **Layout** is **Table**, **Board**, **List** or **Gallery**. See [Board, list and gallery](#board-list-and-gallery).
+- **Grouping** (board and list) puts the rows in a group per option of a select, multi-select or status, ticked and not ticked for a checkbox, or per day, week, month or year of a date (**Dates by**), or per person for Created by and Edited by. A board can split its columns again with **Sub-grouping**. **Hide empty groups** leaves out groups with no rows.
+- **Card size** (board and gallery) is **Small**, **Medium** or **Large**, and **Card cover** (gallery) shows each row's **First image** on top of its card, or **None**.
 - **Ordering** is the first sort, picked here in one go.
 - **Wrap long text** shows long values on several lines instead of cutting them off. It is in Ctrl+K as **Wrap long text** too.
 - **Properties shown** ticks the columns this view shows; **Show all** and **Hide all** do them at once. A hidden column stays in the database and on every row page.
+
+### Board, list and gallery
+
+Pick **Board**, **List** or **Gallery** under **Layout** in **Display** to see the rows as cards instead of a table. Each view keeps its own layout, so a database can have a table, a board by status and a gallery side by side as tabs.
+
+![A Recipes database as a board, a column per stage](/shots/database-board.png)
+
+- A **board** has a column per group, side by side; it starts grouped by the first status or select. With **Sub-grouping**, each group of the second property gets its own row of the same columns.
+- A **list** has a row per row, its title first and its values after it, under a heading per group when it is grouped.
+- A **gallery** shows cards in a grid, as many across as fit, each with the row's first image on top.
+- A card shows the row's icon and title, then the properties the view shows that hold a value. Pick which in **Properties shown**.
+- Click a card, or press Enter on it, to open the row as a page. Space opens it beside the view, as in the table.
+- **Drag a card** to another column (or list group) to change its property: dropped in **Done**, its status becomes Done; in a multi-select group, it swaps that option for the new one; in a date group, the date moves to the group's first day. The notice says where it went, with **Undo**. From the keyboard, press Alt+Left or Alt+Right on a board card (Alt+Up or Alt+Down moves it to the next row of a sub-grouped board, or the next group of a list).
+- Each card's **…** (or Shift+F10) has **Open as page**, **Open beside the view**, **Move to** each other group, and **Delete**, with **Undo**.
+- A group's heading folds it (Enter or a click) and shows how many rows it holds; its **+** adds a row already in that group. Drag a heading to move the group, or press Alt with an arrow key on it. Folds and the groups' order are kept in the view.
+- Arrow keys, and J and K, move from card to card. Delete moves the card's row to the trash, with **Undo**, and Escape leaves the cards.
+- Ctrl+K has **Open card as page**, **Open card beside the view**, **Move card to group…**, **Move card to the next group**, **Move card to the previous group**, **Delete card**, **Fold or unfold group**, **Move group earlier**, **Move group later** and **New row in this group**. All keys are listed under [Database boards, lists and galleries](/reference/shortcuts#database-boards-lists-and-galleries).
+
+Cards can't be moved between groups of Created time, Edited time, Created by or Edited by, which Ariadne fills in.
 
 ### Search
 

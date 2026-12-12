@@ -195,6 +195,22 @@ In a [database's table](/use/databases#from-the-keyboard):
 | Ctrl+Z                       | Undo the last change to selected rows                                     |
 | Esc                          | Clear the selection, close the row beside the table, then leave the table |
 
+## Database boards, lists and galleries
+
+On a card of a [board, list or gallery](/use/databases#board-list-and-gallery):
+
+| Keys                  | What it does                                                        |
+| --------------------- | ------------------------------------------------------------------- |
+| ← → ↑ ↓, J K          | Move between cards                                                  |
+| Enter                 | Open the row as a page                                              |
+| Space                 | Open the row beside the view                                        |
+| Alt+← Alt+→           | Move the card to the previous or next column of a board             |
+| Alt+↑ Alt+↓           | Move the card to the previous or next group of a list, or board row |
+| Shift+F10 or Menu     | Open the card's menu: open, move to a group, delete                 |
+| Delete                | Move the row to the trash; Undo in the notice brings it back        |
+| Esc                   | Leave the cards                                                     |
+| Alt+arrow on a header | Move the group earlier or later                                     |
+
 On a [view's tab](/use/databases#views):
 
 | Keys                            | What it does                   |

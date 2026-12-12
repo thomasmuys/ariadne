@@ -25,7 +25,7 @@ export function localDay(iso: string): string {
 export const today = (now = new Date()): string => localDay(now.toISOString());
 
 /** `day` moved by whole days, months or years; a month end stays in its month. */
-function shiftDay(
+export function shiftDay(
   day: string,
   by: { days?: number; months?: number; years?: number },
 ): string {

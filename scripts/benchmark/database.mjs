@@ -1,6 +1,6 @@
 // The benchmark's walk through the big database (#998): open its table,
-// filter, sort and scroll it, and set a property on 1,000 rows at once,
-// each against its budget.
+// filter, sort and scroll it, set a property on 1,000 rows at once, and
+// show it as a board (#909), each against its budget.
 /* global document, performance, requestAnimationFrame -- the functions handed to `evaluate` run in the app's window */
 import { BUDGETS } from './report.mjs';
 import { openPage, REPEATS, SLOW_MS, step, times } from './steps.mjs';
@@ -12,6 +12,10 @@ const ROWS = `${TABLE} tbody tr[data-id]`;
 const GRID = `${TABLE} [role="grid"]`;
 /** Its number property: row `at` holds `(at × 37) mod 1000`. */
 const NUMBER = 'Property 2';
+/** Its status property, which the board groups by. */
+const STATUS = 'Property 5';
+/** A card on the board, drawn once the board shows the rows. */
+const CARD = `${TABLE} .db-board .db-card`;
 /** Its checkbox property, which the bulk edit ticks and unticks. */
 const CHECKBOX = 'Property 7';
 /** Below this, the number keeps 1 row in 5: 1,000 of the 5,000. */
@@ -53,6 +57,29 @@ async function viewTime({ window, agent }, view, settings, ready) {
         check();
       }),
     { grid: GRID, rows: ROWS, ready, wait: SLOW_MS },
+  );
+  await asked;
+  return time;
+}
+
+/**
+ * Milliseconds from asking the host to show the view as a board grouped by
+ * `status` until its first cards are drawn.
+ */
+async function boardTime({ window, agent }, view, status) {
+  await window.evaluate(() => {
+    globalThis.benchmarkAsked = performance.now();
+  });
+  const settings = { ...view.settings, layout: 'board', groupBy: status.id };
+  const asked = agent.call('databases.updateView', { id: view.id, settings });
+  await shown(window, CARD);
+  const time = await window.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() =>
+          resolve(performance.now() - globalThis.benchmarkAsked),
+        ),
+      ),
   );
   await asked;
   return time;
@@ -184,7 +211,20 @@ async function bulkEdit(context, checkbox) {
   });
 }
 
-/** Opens the big database, filters, sorts and scrolls it, and changes many rows. */
+/** Shows the database as a board grouped by its status, from its table. */
+async function board(context, view, status) {
+  const { report, rows } = context;
+  const name = `show the database's ${rows} rows as a board`;
+  await step(report, 'database.board', name, async () => {
+    const samples = await times(REPEATS, async () => {
+      await viewTime(context, view, view.settings, showsRows(rows));
+      return boardTime(context, view, status);
+    });
+    report.time('database.board', name, samples, BUDGETS.openView);
+  });
+}
+
+/** Opens the big database, filters, sorts and scrolls it, changes many rows and shows it as a board. */
 export async function databaseTour(context, seeded) {
   const { agent, window } = context;
   const rows = seeded.sizes.databaseRows;
@@ -194,6 +234,7 @@ export async function databaseTour(context, seeded) {
   });
   const number = properties.find((p) => p.name === NUMBER);
   const checkbox = properties.find((p) => p.name === CHECKBOX);
+  const status = properties.find((p) => p.name === STATUS);
   let [view] = await agent.call('databases.views', {
     databaseId: seeded.databaseId,
   });
@@ -208,5 +249,6 @@ export async function databaseTour(context, seeded) {
   }
   await filterAndSort(tour, view, number);
   await bulkEdit(tour, checkbox);
+  await board(tour, view, status);
   await viewTime(tour, view, view.settings, showsRows(rows));
 }

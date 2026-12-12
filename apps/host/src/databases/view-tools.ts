@@ -1,13 +1,16 @@
 import {
+  DATABASE_LAYOUTS,
   DatabaseViewName,
   DEFAULT_VIEW_SETTINGS,
+  layoutGroups,
   PageId,
   TITLE_FIELD,
+  type DatabaseLayout,
   type DatabaseQuery,
   type DatabaseView,
   type Property,
 } from '@ariadne/contracts';
-import { today } from '@ariadne/database';
+import { canGroupBy, today } from '@ariadne/database';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { AGENT_ORIGIN } from '../origins.ts';
@@ -37,13 +40,17 @@ export function viewLine(
   view: DatabaseView,
   properties: readonly Property[],
 ): string {
-  const { filter, sorts, hidden } = view.settings;
+  const { filter, sorts, hidden, layout, groupBy, subGroupBy } = view.settings;
   const conditions = filter.items.reduce(
     (count, item) =>
       count + ('conditions' in item ? item.conditions.length : 1),
     0,
   );
+  const by = [groupBy, subGroupBy].flatMap((id) =>
+    id && layoutGroups(layout) ? (nameOf(properties, id) ?? []) : [],
+  );
   const parts = [
+    `${layout}${by.length > 0 ? ` grouped by ${by.join(', then ')}` : ''}`,
     conditions > 0
       ? `${conditions} filter${conditions === 1 ? '' : 's'} (${filter.join})`
       : 'every row',
@@ -94,6 +101,31 @@ export function queryFor(
   };
 }
 
+/**
+ * The property `ref` names, if rows can be grouped by it; for a board with
+ * none named (`fallback`), its first status or else groupable property.
+ */
+function groupFor(
+  properties: readonly Property[],
+  ref: string | undefined,
+  fallback: boolean,
+): string | null {
+  if (ref === undefined) {
+    const groupable = properties.filter((p) => canGroupBy(p.type));
+    if (!fallback) return null;
+    return (
+      (groupable.find((p) => p.type === 'status') ?? groupable[0])?.id ?? null
+    );
+  }
+  const property = findProperty(properties, ref);
+  if (!canGroupBy(property.type)) {
+    throw new PageError(
+      `${property.name} can't group rows: pick a select, multi-select, status, checkbox, date or person property.`,
+    );
+  }
+  return property.id;
+}
+
 export function createViewTool(
   server: McpServer,
   {
@@ -111,13 +143,16 @@ export function createViewTool(
     {
       title: 'Create view',
       description:
-        'Save a view of a database: a tab above its rows with its own filter and sorts, as query_database takes them, and the properties it hides. The view shows as a table. Returns its id; read its rows with query_database and `view`.',
+        'Save a view of a database: a tab above its rows with its own filter and sorts, as query_database takes them, and the properties it hides. It shows as a table, or as a board, list or gallery of cards; a board or list can group its rows by a select, multi-select, status, checkbox, date or person property (a board needs one; it takes the first status or select when left out), and a board can split its columns again into lanes. Returns its id; read its rows with query_database and `view`.',
       inputSchema: {
         database_id: PageId,
         name: z.string().max(60),
         filter: QueryShape.filter,
         sorts: QueryShape.sorts,
         hide: z.array(z.string().max(100)).max(100).optional(),
+        layout: z.enum(DATABASE_LAYOUTS).optional(),
+        group_by: z.string().max(100).optional(),
+        sub_group_by: z.string().max(100).optional(),
       },
     },
     guard(
@@ -125,16 +160,26 @@ export function createViewTool(
         database_id: id,
         name,
         hide = [],
+        layout = 'table',
+        group_by: groupBy,
+        sub_group_by: subGroupBy,
         ...input
       }: Pick<QueryInput, 'filter' | 'sorts'> & {
         database_id: string;
         name: string;
         hide?: string[] | undefined;
+        layout?: DatabaseLayout | undefined;
+        group_by?: string | undefined;
+        sub_group_by?: string | undefined;
       }) => {
         const named = DatabaseViewName.safeParse(name);
         if (!named.success) throw new PageError('Give the view a name.');
         const { properties } = databases.table(id);
         const query = resolveQuery(properties, input, today());
+        const grouping = {
+          groupBy: groupFor(properties, groupBy, layout === 'board'),
+          subGroupBy: groupFor(properties, subGroupBy, false),
+        };
         const view = databases.views.create(
           id,
           {
@@ -144,6 +189,8 @@ export function createViewTool(
               filter: query.filter ?? DEFAULT_VIEW_SETTINGS.filter,
               sorts: query.sorts ?? [],
               hidden: hide.map((ref) => findProperty(properties, ref).id),
+              layout,
+              ...grouping,
             },
           },
           AGENT_ORIGIN,

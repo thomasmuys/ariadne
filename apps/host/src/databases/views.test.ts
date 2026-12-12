@@ -160,7 +160,15 @@ describe('views of a database', () => {
           sorts: [{ property: 'title', direction: 'sideways' }],
           widths: { title: 300, p1: 5 },
           calculations: { title: 'count', p1: 'mode' },
+          groupBy: 'p2',
+          subGroupBy: 7,
+          dateGrouping: 'decade',
+          hideEmptyGroups: 'yes',
+          groupOrder: { p2: ['a', 'b'], p3: 'a' },
+          folded: ['p2:a', 9],
+          cardSize: 'large',
           cover: 'big',
+          swimlanes: 'big',
         } as unknown as DatabaseViewSettings,
       })
       .where(eq(viewTable.id, id))
@@ -175,6 +183,10 @@ describe('views of a database', () => {
       },
       widths: { title: 300 },
       calculations: { title: 'count' },
+      groupBy: 'p2',
+      groupOrder: { p2: ['a', 'b'] },
+      folded: ['p2:a'],
+      cardSize: 'large',
     });
 
     views.update(id, { settings: filtered });
@@ -183,7 +195,7 @@ describe('views of a database', () => {
       .from(viewTable)
       .where(eq(viewTable.id, id))
       .all();
-    expect(stored?.settings).toMatchObject({ cover: 'big', wrap: true });
+    expect(stored?.settings).toMatchObject({ swimlanes: 'big', wrap: true });
   });
 
   it('leaves task views alone, and task views leave these', () => {

@@ -1,4 +1,4 @@
-import type { Page } from '@ariadne/contracts';
+import type { Page, Property, PropertyValue } from '@ariadne/contracts';
 import { createPageFlag } from '../page-flags.ts';
 import { $, type Shell } from '../shell.ts';
 import type { Command } from '../commands/registry.ts';
@@ -6,6 +6,7 @@ import { createPropertyBlock, type PropertyBlock } from './property-block.ts';
 import { rowCount, rowsOf } from './rows.ts';
 import { tableCommands } from './table/table-commands.ts';
 import { DatabaseTable } from './table/database-table.ts';
+import { cardCommands } from './cards/card-commands.ts';
 import { viewCommands } from './views/view-commands.ts';
 
 /**
@@ -85,6 +86,21 @@ function databaseOf(
   return parent?.isDatabase ? parent : undefined;
 }
 
+/** Sets each of `values` on row `rowId`, one after another. */
+async function setValues(
+  shell: Shell,
+  rowId: string,
+  values: readonly [Property, PropertyValue][],
+): Promise<void> {
+  for (const [property, value] of values) {
+    await shell.api.call('databases.setValue', {
+      rowId,
+      propertyId: property.id,
+      value,
+    });
+  }
+}
+
 /**
  * Databases on the page (epic #882): Turn into database and Turn into page
  * from the header's Database button and Ctrl+K, each with Undo, the rows
@@ -127,8 +143,13 @@ export function createDatabasePage(shell: Shell): DatabasePage {
     );
   }
 
-  /** Adds a row at the end, its title ready to type in its cell. */
-  async function newRow(): Promise<void> {
+  /**
+   * Adds a row at the end holding `values` (a board group's), its title
+   * ready to type: in its cell, or beside the cards.
+   */
+  async function newRow(
+    values: readonly [Property, PropertyValue][] = [],
+  ): Promise<void> {
     const database = openPage();
     if (!database?.isDatabase) return;
     const row = await api.call('pages.create', { parentId: database.id });
@@ -136,14 +157,17 @@ export function createDatabasePage(shell: Shell): DatabasePage {
     if (!shell.pages.some((p) => p.id === row.id)) shell.pages.push(row);
     shell.renderTree();
     table.focus(row.id);
-    table.act({ kind: 'edit' });
+    await setValues(shell, row.id, values);
+    if (!table.cards) return table.act({ kind: 'edit' });
+    table.peek.show(row.id);
+    table.peek.focus();
   }
 
   const table = new DatabaseTable({
     shell,
     root: $('#database-table'),
     peekRoot: $('#row-peek'),
-    newRow: () => run(newRow()),
+    newRow: (values) => run(newRow(values)),
     onLeave: () => shell.current?.editor.commands.focus('start'),
   });
 
@@ -195,6 +219,7 @@ export function createDatabasePage(shell: Shell): DatabasePage {
       run: () => run(newRow()),
     },
     ...tableCommands(shell, table),
+    ...cardCommands(shell, table),
     ...viewCommands(shell, table),
   );
 

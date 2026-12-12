@@ -1,18 +1,23 @@
 import {
+  CARD_SIZES,
   DATABASE_LAYOUT_NAMES,
   DATABASE_LAYOUTS,
+  DATE_GROUPINGS,
+  layoutGroups,
   TITLE_FIELD,
+  type DatabaseLayout,
   type DatabaseViewSettings,
   type Property,
 } from '@ariadne/contracts';
+import { canGroupBy } from '@ariadne/database';
 import { button, el } from '../../dom.ts';
 import { createPicker } from '../../picker/picker.ts';
 import { orderedProperties, withHidden } from './view-columns.ts';
 
 /*
  * The Display menu of a database view (#997), as in Linear: the layout,
- * grouping (with the board, #909), the ordering, whether long text wraps,
- * and which properties show. Each change applies to the view at once.
+ * grouping and cards (#909), the ordering, whether long text wraps, and
+ * which properties show. Each change applies to the view at once.
  */
 
 export interface DisplayPanelOptions {
@@ -40,40 +45,41 @@ const keyed = <E extends HTMLElement>(element: E, key: string): E => {
 const direction = (value: string) =>
   value === 'descending' ? 'descending' : 'ascending';
 
-function layoutPicker(settings: DatabaseViewSettings): HTMLElement {
+/** A picker of `choices` keyed `key`, with `label` for its name. */
+function picker(
+  label: string,
+  key: string,
+  value: string,
+  choices: { value: string; text: string }[],
+): HTMLButtonElement {
   return keyed(
-    createPicker({
-      className: 'field small',
-      label: 'Layout',
-      value: settings.layout,
-      choices: [
-        ...DATABASE_LAYOUTS.map((value) => ({
-          value,
-          text: DATABASE_LAYOUT_NAMES[value],
-        })),
-        ...['Board', 'List', 'Gallery'].map((text) => ({
-          value: text.toLowerCase(),
-          text,
-          disabled: true,
-          title: 'Coming soon.',
-        })),
-      ],
-    }),
-    'layout',
+    createPicker({ className: 'field small', label, value, choices }),
+    key,
   );
 }
 
-function groupingPicker(): HTMLElement {
-  const picker = createPicker({
-    className: 'field small',
-    label: 'Grouping',
-    value: 'none',
-    choices: [{ value: 'none', text: 'No grouping' }],
-  });
-  picker.disabled = true;
-  picker.title = 'Grouping comes with the board and list layouts.';
-  return picker;
+const DATE_NAMES = { day: 'Day', week: 'Week', month: 'Month', year: 'Year' };
+const SIZE_NAMES = { small: 'Small', medium: 'Medium', large: 'Large' };
+
+/** The property a board groups by when it has none: a status, or the first. */
+function firstGroupable(properties: readonly Property[]): string | null {
+  const groupable = properties.filter((p) => canGroupBy(p.type));
+  return (
+    (groupable.find((p) => p.type === 'status') ?? groupable[0])?.id ?? null
+  );
 }
+
+/** Shows `layout`; a board starts grouped, so it has columns. */
+const laidOut =
+  (layout: DatabaseLayout, properties: readonly Property[]): Change =>
+  (s) => ({
+    ...s,
+    layout,
+    groupBy:
+      layout === 'board' && s.groupBy === null
+        ? firstGroupable(properties)
+        : s.groupBy,
+  });
 
 /** Sorts led by `property` (none for Manual), the others kept after it. */
 const orderedBy =
@@ -113,8 +119,9 @@ export class DisplayPanel {
       return;
     }
     this.element.replaceChildren(
-      line('Layout', layoutPicker(settings)),
-      line('Grouping', groupingPicker()),
+      line('Layout', this.#layout(settings)),
+      ...this.#grouping(settings),
+      ...this.#cards(settings),
       line('Ordering', this.#ordering(settings)),
       this.#check('Wrap long text', settings.wrap, 'wrap', (on) => (s) => ({
         ...s,
@@ -143,6 +150,141 @@ export class DisplayPanel {
     const box = keyed(el('input', { type: 'checkbox', checked: on }), key);
     box.addEventListener('change', () => this.#apply(change(box.checked), key));
     return el('label', { className: 'db-display-check' }, box, text);
+  }
+
+  /** A picker that applies `change` with the value picked. */
+  #picker(
+    made: HTMLButtonElement,
+    change: (value: string) => Change,
+  ): HTMLButtonElement {
+    const key = made.dataset.focusKey ?? '';
+    made.addEventListener('change', () => this.#apply(change(made.value), key));
+    return made;
+  }
+
+  #layout(settings: DatabaseViewSettings): HTMLElement {
+    const choices = DATABASE_LAYOUTS.map((value) => ({
+      value,
+      text: DATABASE_LAYOUT_NAMES[value],
+    }));
+    const properties = this.#options.properties();
+    return this.#picker(
+      picker('Layout', 'layout', settings.layout, choices),
+      (value) =>
+        laidOut(
+          DATABASE_LAYOUTS.find((l) => l === value) ?? 'table',
+          properties,
+        ),
+    );
+  }
+
+  /** Grouping and sub-grouping, how dates group, and empty groups. */
+  #grouping(settings: DatabaseViewSettings): HTMLElement[] {
+    if (!layoutGroups(settings.layout)) return [];
+    const groupable = this.#options
+      .properties()
+      .filter((p) => canGroupBy(p.type));
+    const choices = (none: string) => [
+      { value: '', text: none },
+      ...groupable.map((p) => ({ value: p.id, text: p.name })),
+    ];
+    const by = groupable.find((p) => p.id === settings.groupBy);
+    const lines: HTMLElement[] = [
+      line(
+        'Grouping',
+        this.#picker(
+          picker('Grouping', 'group', by?.id ?? '', choices('No grouping')),
+          (value) => (s) => ({ ...s, groupBy: value || null }),
+        ),
+      ),
+    ];
+    if (by && settings.layout === 'board') {
+      const sub = groupable.find((p) => p.id === settings.subGroupBy);
+      const others = choices('No sub-grouping').filter(
+        (c) => c.value !== by.id,
+      );
+      lines.push(
+        line(
+          'Sub-grouping',
+          this.#picker(
+            picker('Sub-grouping', 'sub', sub?.id ?? '', others),
+            (value) => (s) => ({ ...s, subGroupBy: value || null }),
+          ),
+        ),
+      );
+    }
+    const dates = [by, groupable.find((p) => p.id === settings.subGroupBy)];
+    if (dates.some((p) => p?.type === 'date' || p?.type.endsWith('Time'))) {
+      const days = DATE_GROUPINGS.map((value) => ({
+        value,
+        text: DATE_NAMES[value],
+      }));
+      lines.push(
+        line(
+          'Dates by',
+          this.#picker(
+            picker('Group dates by', 'dates', settings.dateGrouping, days),
+            (value) => (s) => ({
+              ...s,
+              dateGrouping:
+                DATE_GROUPINGS.find((d) => d === value) ?? s.dateGrouping,
+            }),
+          ),
+        ),
+      );
+    }
+    if (by) {
+      lines.push(
+        this.#check(
+          'Hide empty groups',
+          settings.hideEmptyGroups,
+          'hide-empty',
+          (on) => (s) => ({ ...s, hideEmptyGroups: on }),
+        ),
+      );
+    }
+    return lines;
+  }
+
+  /** A board's or gallery's card size, and a gallery's covers. */
+  #cards(settings: DatabaseViewSettings): HTMLElement[] {
+    const { layout } = settings;
+    if (layout !== 'board' && layout !== 'gallery') return [];
+    const sizes = CARD_SIZES.map((value) => ({
+      value,
+      text: SIZE_NAMES[value],
+    }));
+    const lines: HTMLElement[] = [
+      line(
+        'Card size',
+        this.#picker(
+          picker('Card size', 'size', settings.cardSize, sizes),
+          (value) => (s) => ({
+            ...s,
+            cardSize: CARD_SIZES.find((c) => c === value) ?? s.cardSize,
+          }),
+        ),
+      ),
+    ];
+    if (layout === 'gallery') {
+      const covers = [
+        { value: 'image', text: 'First image' },
+        { value: 'none', text: 'None' },
+      ];
+      lines.push(
+        line(
+          'Card cover',
+          this.#picker(
+            picker('Card cover', 'cover', settings.cover, covers),
+            (value) => (s) => ({
+              ...s,
+              cover: value === 'none' ? 'none' : 'image',
+            }),
+          ),
+        ),
+      );
+    }
+    return lines;
   }
 
   #ordering(settings: DatabaseViewSettings): HTMLElement {

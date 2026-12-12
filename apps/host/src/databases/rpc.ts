@@ -1,5 +1,6 @@
 import type { RpcMethodName } from '@ariadne/contracts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
+import { coversOf } from './covers.ts';
 import { rowVersion } from './row-versions.ts';
 
 type DatabaseMethod = Extract<RpcMethodName, `databases.${string}`>;
@@ -41,6 +42,8 @@ export function databaseFeature({
       'databases.table': ({ id }) => workspace.databases.table(id),
       'databases.rows': ({ databaseId, ids }) =>
         workspace.databases.rowsOf(databaseId, ids),
+      'databases.covers': ({ databaseId, ids }) =>
+        coversOf(db, databaseId, ids),
       'databases.rowVersion': ({ id, versionId }) =>
         rowVersion(db, id, versionId),
       'databases.setValue': ({ rowId, propertyId, value }, connection) =>

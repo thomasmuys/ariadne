@@ -446,11 +446,11 @@ describe('database tools', () => {
     });
     expect(created.isError).toBe(false);
     expect(created.text).toMatch(
-      /^Created view “Done first” \(id: [0-9a-f-]+\)\.\n- Done first \(id: [0-9a-f-]+\): 1 filter \(and\); sorted by Minutes descending; hides Tags$/,
+      /^Created view “Done first” \(id: [0-9a-f-]+\)\.\n- Done first \(id: [0-9a-f-]+\): table; 1 filter \(and\); sorted by Minutes descending; hides Tags$/,
     );
     const read = (await call('get_database', { id: recipes })).text;
     expect(read).toMatch(
-      /Views:\n- Table \(id: [0-9a-f-]+\): every row\n- Done first /,
+      /Views:\n- Table \(id: [0-9a-f-]+\): table; every row\n- Done first /,
     );
 
     const through = await call('query_database', {
@@ -477,5 +477,29 @@ describe('database tools', () => {
         })
       ).text,
     ).toMatch(/^This database has no property Colour\./);
+  });
+
+  it('saves a board grouped by a property, or by the first it can', async () => {
+    await shape();
+    const board = await call('create_view', {
+      database_id: recipes,
+      name: 'By stage',
+      layout: 'board',
+    });
+    expect(board.text).toMatch(/: board grouped by Stage; every row$/);
+    const list = await call('create_view', {
+      database_id: recipes,
+      name: 'List',
+      layout: 'list',
+      group_by: 'Stage',
+    });
+    expect(list.text).toMatch(/: list grouped by Stage; every row$/);
+    const refused = await call('create_view', {
+      database_id: recipes,
+      name: 'Odd',
+      layout: 'board',
+      group_by: 'Minutes',
+    });
+    expect(refused.text).toMatch(/^Minutes can't group rows/);
   });
 });
