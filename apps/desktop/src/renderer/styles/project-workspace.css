@@ -165,3 +165,14 @@ button.workspace-tile:hover {
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-full);
 }
+
+.workspace-failed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  margin: var(--space-2) 0 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}

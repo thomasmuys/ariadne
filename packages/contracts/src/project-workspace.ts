@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { FolderPath, ProjectId } from './projects.ts';
+import { FolderPath, MAX_PROJECT_FOLDERS, ProjectId } from './projects.ts';
 
 /*
  * A project's workspace, as the Workspace strip on its home shows it: what
@@ -17,7 +17,8 @@ export const MAX_BRANCH_CHARS = 300;
  * - `folder`: there, but not in a Git repository with a commit, or Git is
  *   not installed.
  * - `repository`: in a Git repository. `root` is the repository's top
- *   folder (the linked folder itself, or one above it), and `branch` the
+ *   folder (the linked folder itself, or one above it) as Git prints it,
+ *   which on Windows has `/` where `path` has `\`; `branch` is the
  *   branch checked out there, or null when HEAD is detached.
  */
 export const LinkedFolderState = z.discriminatedUnion('state', [
@@ -35,7 +36,7 @@ export type LinkedFolderState = z.infer<typeof LinkedFolderState>;
 export const ProjectWorkspace = z.object({
   projectId: ProjectId,
   /** Each linked folder, in the order the project lists them. */
-  folders: z.array(LinkedFolderState),
+  folders: z.array(LinkedFolderState).max(MAX_PROJECT_FOLDERS),
   /** Whether Git is installed: without it every folder reads as a folder. */
   git: z.boolean(),
 });

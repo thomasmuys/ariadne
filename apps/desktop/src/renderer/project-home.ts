@@ -270,7 +270,7 @@ export function createProjectHome({
     if (isArchived(p)) {
       // The host refuses runs in an archived project: say so first.
       start.disabled = true;
-      s.append(hint('Restore this project in Projects to start a run in it.'));
+      s.append(hint('Restore this project to start a run in it.'));
     } else if (p.folders.length === 0) {
       // Agents work in a linked folder: say so instead of failing.
       start.disabled = true;

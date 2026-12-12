@@ -193,14 +193,46 @@ describe('the Workspace strip', () => {
     expect(document.activeElement).toBe(strip.element.querySelector('h2'));
   });
 
-  it('says when the folders could not be checked', async () => {
-    const { host, strip, tile } = setup();
+  it('says when the folders could not be checked, and tries again', async () => {
+    const { host, strip, tile, texts } = setup();
     strip.show(project(['/work/game']));
     host.waiting[0]!.reject(new Error('The host is not running.'));
     await settle();
     expect(tile().querySelector('.workspace-tile-status')?.textContent).toBe(
-      'Couldn’t check the folders: The host is not running.',
+      'Couldn’t check the folders',
     );
+    expect(texts('.workspace-failed span')).toEqual([
+      'Couldn’t check the folders: The host is not running.',
+    ]);
+    strip.element
+      .querySelector<HTMLButtonElement>('.workspace-failed button')!
+      .click();
+    expect(host.call).toHaveBeenCalledTimes(2);
+    host.waiting[1]!.resolve({
+      projectId: ID,
+      git: true,
+      folders: [repository('/work/game')],
+    });
+    await settle();
+    expect(strip.element.querySelector('.workspace-failed')).toBeNull();
+    expect(tile().getAttribute('aria-label')).toBe(
+      'Repositories: 1 repository. Change linked folders',
+    );
+  });
+
+  it('shows no failure of another project', async () => {
+    const { host, strip, tile } = setup();
+    strip.show(project(['/work/game']));
+    host.waiting[0]!.reject(new Error('Offline'));
+    await settle();
+    strip.update({
+      ...project(['/work/novel']),
+      id: '00000000-0000-4000-a000-000000000009',
+    });
+    expect(tile().querySelector('.workspace-tile-status')?.textContent).toBe(
+      'Checking…',
+    );
+    expect(strip.element.querySelector('.workspace-failed')).toBeNull();
   });
 
   it('looks again only when the folders change, or the window comes back', async () => {
@@ -211,8 +243,15 @@ describe('the Workspace strip', () => {
     expect(host.call).toHaveBeenCalledTimes(1);
     strip.update(project(['/work/game', '/work/art']));
     expect(host.call).toHaveBeenCalledTimes(2);
+    // A look is on its way: focus starts no other.
+    window.dispatchEvent(new Event('focus'));
+    expect(host.call).toHaveBeenCalledTimes(2);
+    host.waiting[1]!.resolve({ projectId: ID, git: true, folders: [] });
+    await settle();
     window.dispatchEvent(new Event('focus'));
     expect(host.call).toHaveBeenCalledTimes(3);
+    host.waiting[2]!.resolve({ projectId: ID, git: true, folders: [] });
+    await settle();
     strip.hide();
     window.dispatchEvent(new Event('focus'));
     expect(host.call).toHaveBeenCalledTimes(3);

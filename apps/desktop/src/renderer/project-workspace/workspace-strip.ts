@@ -6,7 +6,7 @@ import { drawnState, holdRedraws } from '../hold-redraws.ts';
 import { latestAnswer } from '../latest-answer.ts';
 import { stripContent, type StripActions } from './parts/draw.ts';
 
-export interface WorkspaceStripOptions extends StripActions {
+export interface WorkspaceStripOptions extends Omit<StripActions, 'retry'> {
   api: Pick<AriadneBridge, 'call'>;
   onError(error: unknown): void;
 }
@@ -41,6 +41,8 @@ export function createWorkspaceStrip({
   /** The folders last looked at, to look again only when they change. */
   let lookedAt = '';
   let shown = false;
+  /** A look on its way, which a window focus meanwhile doesn't repeat. */
+  let looking = false;
   const loads = latestAnswer(() => shown);
   const drawn = drawnState();
 
@@ -60,6 +62,7 @@ export function createWorkspaceStrip({
     if (!p) return;
     lookedAt = foldersKey(p);
     const asked = loads.ask();
+    looking = true;
     try {
       const answer = await api.call('projects.workspace', { projectId: p.id });
       if (asked.stale()) return;
@@ -68,12 +71,34 @@ export function createWorkspaceStrip({
     } catch (error) {
       if (asked.stale()) return;
       failed = errorText(error);
+    } finally {
+      if (!asked.stale()) looking = false;
     }
     draw();
   }
 
-  /** Looks again when the window comes back: a branch may have changed. */
-  const onFocus = () => void load();
+  /**
+   * Looks again when the window comes back: a branch may have changed. Each
+   * look starts Git per folder, so focus moving back and forth while one is
+   * on its way starts no more.
+   */
+  const onFocus = () => {
+    if (!looking) load().catch(onError);
+  };
+
+  /** Shows `next`, forgetting what was found for another project. */
+  function take(next: Project): void {
+    if (project?.id !== next.id) {
+      found = undefined;
+      failed = undefined;
+    }
+    project = next;
+  }
+
+  const stripActions = {
+    ...actions,
+    retry: () => load().catch(onError),
+  };
 
   function draw(): void {
     const p = project;
@@ -82,7 +107,7 @@ export function createWorkspaceStrip({
     const hadFocus = content.contains(document.activeElement);
     keepingFocus(content, () => {
       content.replaceChildren(
-        ...stripContent({ project: p, found, failed }, actions),
+        ...stripContent({ project: p, found, failed }, stripActions),
       );
     });
     // A fix that did its job is gone: keep the keyboard in the strip.
@@ -94,22 +119,19 @@ export function createWorkspaceStrip({
     show(next) {
       if (!shown) window.addEventListener('focus', onFocus);
       shown = true;
-      project = next;
+      take(next);
       draw();
       load().catch(onError);
     },
     update(next) {
       if (!shown) return;
-      project = next;
-      if (foldersKey(next) !== lookedAt) {
-        // Another project's answer, or old folders, must not show meanwhile.
-        if (found?.projectId !== next.id) found = undefined;
-        load().catch(onError);
-      }
+      take(next);
+      if (foldersKey(next) !== lookedAt) load().catch(onError);
       draw();
     },
     hide() {
       shown = false;
+      looking = false;
       window.removeEventListener('focus', onFocus);
       loads.drop();
     },

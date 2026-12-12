@@ -14,6 +14,8 @@ export interface StripActions {
   editFolders(): void;
   /** Restores an archived project, with Undo. */
   restore(project: Project): void;
+  /** Looks at the folders again after a look failed. */
+  retry(): void;
 }
 
 /** What the strip draws: the project, and what the host last found. */
@@ -128,8 +130,12 @@ function repositoriesButton(
   b.dataset.focusKey = 'tile:repositories';
   const status = el('span', {
     className: 'workspace-tile-status',
-    textContent: failed ? `Couldn’t check the folders: ${failed}` : tile.status,
+    textContent: failed ? 'Couldn’t check the folders' : tile.status,
   });
+  b.setAttribute(
+    'aria-label',
+    `Repositories: ${status.textContent}. Change linked folders`,
+  );
   b.append(tileHead('Repositories', 'repository'), status);
   const lines = tile.lines.slice(0, TILE_LINES).map((line) =>
     el(
@@ -161,6 +167,20 @@ function repositoriesButton(
   return el('li', {}, b);
 }
 
+/** Why the folders couldn't be checked, and a way to try again. */
+function failedRow(why: string, actions: StripActions): HTMLElement {
+  const again = button('Try again', () => actions.retry(), {
+    className: 'small',
+  });
+  again.dataset.focusKey = 'retry';
+  return el(
+    'p',
+    { className: 'workspace-failed' },
+    el('span', { textContent: `Couldn’t check the folders: ${why}` }),
+    again,
+  );
+}
+
 /** The strip's content: Ready to work, if anything is missing, then the tiles. */
 export function stripContent(
   state: StripState,
@@ -170,5 +190,9 @@ export function stripContent(
   const tiles = el('ul', { className: 'workspace-tiles' });
   tiles.setAttribute('aria-label', 'Workspace');
   tiles.append(...COMING.map(comingTile), repositoriesButton(state, actions));
-  return [...(ready ? [ready] : []), tiles];
+  return [
+    ...(ready ? [ready] : []),
+    tiles,
+    ...(state.failed ? [failedRow(state.failed, actions)] : []),
+  ];
 }
