@@ -11,6 +11,9 @@ export const INBOX_TITLE = 'Inbox';
 /** Longest note one capture adds. */
 export const MAX_CAPTURE_TEXT = 10_000;
 
+/** A whole selection saved as plain text. Even escaped JSON must fit the 8 MiB host message. */
+export const MAX_CAPTURE_SELECTION = 1_000_000;
+
 /** Most pictures one note can carry. */
 export const MAX_CAPTURE_PICTURES = 10;
 
@@ -19,10 +22,14 @@ export const MAX_CAPTURE_LINK_CARDS = 5;
 
 /**
  * Where a captured note goes: the Inbox, a page (a database gets it as a
- * new row), or a project's own Inbox.
+ * new row), a project's own Inbox, or a new page for a whole selection.
  */
 export const CaptureTarget = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('inbox') }),
+  z.object({
+    kind: z.literal('newPage'),
+    selection: z.string().min(1).max(MAX_CAPTURE_SELECTION),
+  }),
   z.object({ kind: z.literal('page'), pageId: PageId }),
   z.object({ kind: z.literal('project'), projectId: ProjectId }),
 ]);
@@ -49,6 +56,10 @@ const CaptureNote = z
   .refine(
     (note) => note.text || note.pictures.length > 0 || note.webPage,
     'There is nothing to add.',
+  )
+  .refine(
+    (note) => note.target.kind !== 'newPage' || note.webPage?.selection === '',
+    'A new selection page needs its source instead of a clip.',
   );
 
 export const CaptureMethods = {
@@ -58,7 +69,8 @@ export const CaptureMethods = {
    * then the web page as a link card and its selected text. The Inbox is
    * the first top-level page titled "Inbox" of the workspace, or of the
    * project, made first if there is none. A database gets a new row
-   * titled with the note's first line instead.
+   * titled with the note's first line instead. A new page keeps the whole
+   * selection as plain text under the source card.
    */
   'capture.note': {
     params: CaptureNote,

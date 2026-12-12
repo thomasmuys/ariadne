@@ -1,3 +1,4 @@
+import { MAX_CAPTURE_SELECTION } from '@ariadne/contracts';
 import type { ClipMode } from './browser-state.ts';
 
 /**
@@ -15,6 +16,8 @@ import type { ClipMode } from './browser-state.ts';
 export interface ClipLimits {
   /** Longest Markdown returned. */
   chars: number;
+  /** Most plain text quick capture can save as a separate page. */
+  selection: number;
   /**
    * Most blocks, counted as the host counts them: each list item, table
    * cell and quoted block counts too. The host takes 2000 at most.
@@ -35,6 +38,7 @@ export interface ClipText {
   markdown: string;
   /** Some of the content was left out to stay within the limits. */
   truncated: boolean;
+  fullSelection?: string;
 }
 
 /** Collects blocks of Markdown while walking a page, within the limits. */
@@ -60,9 +64,18 @@ export function readClip(mode: ClipMode, limits: ClipLimits): ClipText {
     truncated: false,
     article: mode === 'article',
   };
-  const root = mode === 'selection' ? clipSelection() : clipArticle();
+  const root = writer.article ? clipArticle() : clipSelection();
   if (root) clipBlocks(root, writer, 0);
-  return { markdown: writer.blocks.join('\n\n'), truncated: writer.truncated };
+  const clip: ClipText = {
+    markdown: writer.blocks.join('\n\n'),
+    truncated: writer.truncated,
+  };
+  // Snapshot the visible text now. The selection can change before Save.
+  if (mode === 'capture' && clip.truncated) {
+    const text = window.getSelection()?.toString();
+    if (text && text.length <= limits.selection) clip.fullSelection = text;
+  }
+  return clip;
 }
 
 /**
@@ -440,6 +453,7 @@ function clipEscapeStart(line: string): string {
 /** Most of each limit one clip reads. */
 export const CLIP_LIMITS: ClipLimits = {
   chars: 190_000,
+  selection: MAX_CAPTURE_SELECTION,
   blocks: 1500,
   paragraph: 4000,
   nodes: 50_000,
@@ -483,11 +497,24 @@ export function parseClipText(
   maxLength: number,
 ): ClipText | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
-  const { markdown, truncated } = value as Record<string, unknown>;
+  const { markdown, truncated, fullSelection } = value as Record<
+    string,
+    unknown
+  >;
   if (typeof markdown !== 'string' || typeof truncated !== 'boolean') {
     return undefined;
   }
-  return markdown.length > maxLength
-    ? { markdown: markdown.slice(0, maxLength), truncated: true }
-    : { markdown, truncated };
+  const clip: ClipText = {
+    markdown: markdown.slice(0, maxLength),
+    truncated: truncated || markdown.length > maxLength,
+  };
+  if (
+    clip.truncated &&
+    typeof fullSelection === 'string' &&
+    fullSelection.length <= MAX_CAPTURE_SELECTION &&
+    fullSelection.trim()
+  ) {
+    clip.fullSelection = fullSelection;
+  }
+  return clip;
 }

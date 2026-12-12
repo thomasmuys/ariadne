@@ -214,13 +214,14 @@ export function createCapture(
     words.update();
   }
   const reset = () => {
+    webPages.drop();
     box.clear();
     setKind('note');
     showError(null);
   };
   const close = () => api.closeCapture();
 
-  const save = async () => {
+  const save = async (pageSelection?: string) => {
     if (saving) return;
     saving = true;
     input.readOnly = true;
@@ -228,7 +229,7 @@ export function createCapture(
     words.busy(true);
     showError(null);
     try {
-      const saved = await box.save();
+      const saved = await box.save(pageSelection);
       if (saved.outcome === 'refused') showError(saved.message);
       else if (saved.outcome === 'saved') {
         reset();
@@ -267,7 +268,7 @@ export function createCapture(
     const asked = webPages.ask();
     const page = await api.captureWebPage().catch(() => null);
     if (asked.stale()) return;
-    box.extras.offer(page);
+    box.extras.offer(page, save);
   }
 
   return {

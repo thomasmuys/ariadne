@@ -33,6 +33,19 @@ body {
   margin-top: var(--space-2);
 }
 
+.capture-selection {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.capture-selection button.capture-chip {
+  padding-inline: var(--space-2);
+}
+
 .task-word-chips:not([hidden]) + .capture-hint {
   display: none;
 }

@@ -76,7 +76,9 @@ A `>` before a space, as in `5 > 3`, stays text.
 - Paste a copied picture (**Ctrl+V**) to add it to the note; it shows as a chip with a small preview, and the text can stay empty. A note holds up to 10 pictures. If a picture can't be added, the note isn't saved until you paste it again or remove its chip.
 - When Ariadne's browser is in front as you open quick capture, the box offers that web page as a dashed chip. Press it, or **Ctrl+L**, to add the page as a link card; text you selected on the page comes along under it. The note can be just the page.
 
-![Quick capture with a page picked and the web page added](/shots/quick-capture.png)
+If the selection is too long for one clip, the box tells you how much fits before you save. **Enter** keeps just that part in the note. Choose **Save as a page** to keep all the selected text as plain text on a new page named after the web page, along with your note and the link card. If even a page can’t hold the selection, the box asks you to select a smaller part. Saving as a page leaves your usual note destination unchanged.
+
+![Quick capture showing how many words fit and the Save as a page button](/shots/quick-capture.png)
 
 You can also open it from **Settings › General › Quick capture**, where you change or turn off the shortcut. If another app already holds the shortcut, Ariadne says so there and keeps the old one.
 

@@ -228,6 +228,25 @@ describe('NoteCapture', () => {
     ]);
   });
 
+  it('saves the entire selection as plain text in a new page with the note and its source', async () => {
+    const selection =
+      'first **literal** line\n' + 'word '.repeat(45_000) + 'last words';
+    const original = pages.create(null, 'A post');
+    const saved = await add({
+      text: 'Worth a look',
+      target: { kind: 'newPage', selection },
+      webPage: { url: 'https://example.com/post', title: 'A post' },
+    });
+    expect(saved).toMatchObject({ title: 'A post', created: true });
+    expect(saved.pageId).not.toBe(original.id);
+    expect(blocks(saved.pageId)).toEqual([
+      'Worth a look',
+      'linkCard https://example.com/post',
+      selection,
+    ]);
+    expect(blocks(original.id)).toEqual([]);
+  });
+
   it('names a database row after the web page when there is no text', async () => {
     const reading = pages.create(null, 'Reading');
     pages.setDatabase(reading.id, true);

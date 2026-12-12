@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { CapturedWebPage } from '@ariadne/contracts';
+import type { OfferedWebPage } from '../../capture-web-page.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createCapture } from './quick-capture.ts';
 
@@ -28,7 +28,7 @@ const PAGES = [
   },
 ];
 
-function setup(fail?: Error, webPage: CapturedWebPage | null = null) {
+function setup(fail?: Error, webPage: OfferedWebPage | null = null) {
   document.body.innerHTML = '<main id="root"></main>';
   const calls: { method: string; params: unknown }[] = [];
   let release: () => void = () => {};
@@ -344,7 +344,7 @@ describe('quick capture pictures that fail', () => {
 });
 
 describe('quick capture targets', () => {
-  async function shown(webPage: CapturedWebPage | null = null) {
+  async function shown(webPage: OfferedWebPage | null = null) {
     const t = setup(undefined, webPage);
     t.capture.focus();
     await vi.waitFor(() =>
@@ -451,6 +451,8 @@ describe('quick capture targets', () => {
       }),
     );
     expect(document.querySelector('.capture-chip.offer')).toBeNull();
+    expect(document.body.textContent).not.toContain('Save as a page');
+    expect(document.body.textContent).not.toContain('Only the first');
     // A note may be only the page.
     await t.submit();
     expect(t.calls[0]!.params).toEqual({
@@ -459,6 +461,85 @@ describe('quick capture targets', () => {
       pictures: [],
       webPage: page,
     });
+  });
+
+  const cut = {
+    title: 'A post',
+    url: 'https://example.com/post',
+    selection: 'First **two**',
+    fullSelection: 'First two and the rest',
+  };
+  const pageButton = () =>
+    [...document.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Save as a page',
+    );
+
+  it('warns before saving and Enter still adds just the clip', async () => {
+    const t = await shown(cut);
+    document.querySelector<HTMLButtonElement>('.capture-chip.offer')!.click();
+    expect(document.body.textContent).toContain('Only the first 2 words fit');
+    expect(pageButton()).toBeDefined();
+    expect(t.calls).toEqual([]);
+    document.querySelector<HTMLButtonElement>('.capture-chip')!.click();
+    expect(pageButton()).toBeUndefined();
+    document.querySelector<HTMLButtonElement>('.capture-chip.offer')!.click();
+    await t.submit();
+    expect(t.calls[0]?.params).toEqual({
+      text: '',
+      pictures: [],
+      target: { kind: 'inbox' },
+      webPage: { title: cut.title, url: cut.url, selection: cut.selection },
+    });
+  });
+
+  it('saves the whole selection once with the typed note, even when no block fit', async () => {
+    const t = await shown({ ...cut, selection: '' });
+    t.type('My note');
+    document.querySelector<HTMLButtonElement>('.capture-chip.offer')!.click();
+    expect(document.body.textContent).toContain(
+      'None of the selected text fits',
+    );
+    t.hold();
+    pageButton()!.click();
+    t.form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await vi.waitFor(() => expect(t.calls).toHaveLength(1));
+    expect(t.calls[0]).toEqual({
+      method: 'capture.note',
+      params: {
+        text: 'My note',
+        pictures: [],
+        target: { kind: 'newPage', selection: cut.fullSelection },
+        webPage: { title: cut.title, url: cut.url, selection: '' },
+      },
+    });
+    t.release();
+    await vi.waitFor(() => expect(t.api.closeCapture).toHaveBeenCalledOnce());
+    expect(pageButton()).toBeUndefined();
+  });
+
+  it('keeps the selection and note for another try if creating the page fails', async () => {
+    const t = setup(new Error('Host is not connected'), cut);
+    t.capture.focus();
+    await vi.waitFor(() =>
+      expect(document.querySelector('.capture-chip.offer')).not.toBeNull(),
+    );
+    t.type('My note');
+    document.querySelector<HTMLButtonElement>('.capture-chip.offer')!.click();
+    pageButton()!.click();
+    await vi.waitFor(() =>
+      expect(t.error.textContent).toContain('Host is not connected'),
+    );
+    expect(t.input.value).toBe('My note');
+    expect(pageButton()).toBeDefined();
+    expect(t.api.closeCapture).not.toHaveBeenCalled();
+  });
+
+  it('warns without promising a whole page if even that would be cut', async () => {
+    const t = await shown({ ...cut, fullSelection: null });
+    document.querySelector<HTMLButtonElement>('.capture-chip.offer')!.click();
+    expect(document.body.textContent).toContain('Select a smaller part');
+    expect(pageButton()).toBeUndefined();
+    expect(t.calls).toEqual([]);
   });
 
   it('turns a pasted picture into a stored picture on the note', async () => {

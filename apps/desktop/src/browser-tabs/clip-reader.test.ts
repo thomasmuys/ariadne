@@ -202,6 +202,44 @@ describe('readClip, selection', () => {
     );
   });
 
+  it('keeps the whole selection only for a cut quick capture', () => {
+    const text = 'first words ' + 'more '.repeat(40_000) + 'last words';
+    page(`<p>${text}</p>`);
+    select(document.querySelector('p')!);
+    const clip = readClip('selection', CLIP_LIMITS);
+    expect(clip.truncated).toBe(true);
+    expect(clip.markdown).not.toContain('last words');
+    expect(clip).not.toHaveProperty('fullSelection');
+    expect(readClip('capture', CLIP_LIMITS)).toEqual({
+      ...clip,
+      fullSelection: text,
+    });
+  });
+
+  it('keeps text even if the first block cannot fit, and leaves short captures alone', () => {
+    page('<pre>Too long for one block</pre>');
+    select(document.querySelector('pre')!);
+    expect(readClip('capture', { ...CLIP_LIMITS, chars: 10 })).toEqual({
+      markdown: '',
+      truncated: true,
+      fullSelection: 'Too long for one block',
+    });
+    expect(readClip('capture', CLIP_LIMITS)).toEqual(
+      readClip('selection', CLIP_LIMITS),
+    );
+  });
+
+  it('reports the cut without sending a second partial copy if the selection exceeds the page limit', () => {
+    page('<p>First</p><p>Second</p>');
+    select(document.body.firstChild!, document.body.lastChild!);
+    expect(
+      readClip('capture', { ...CLIP_LIMITS, blocks: 1, selection: 10 }),
+    ).toEqual({
+      markdown: 'First',
+      truncated: true,
+    });
+  });
+
   it('keeps the kind of block the selection sits in', () => {
     page(
       `<pre>line one\nline two</pre><ul><li>A</li><li>B</li><li>C</li></ul>`,

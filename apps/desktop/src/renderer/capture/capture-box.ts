@@ -49,7 +49,7 @@ export interface CaptureBox {
   /** Shows the kind and the note's place in the empty box. */
   showKind(): void;
   /** Saves what the box holds; throws when the host refuses it. */
-  save(): Promise<SaveOutcome>;
+  save(pageSelection?: string): Promise<SaveOutcome>;
   /** Empties the box after a save or a cancel; the note's place stays. */
   clear(): void;
 }
@@ -105,7 +105,7 @@ export function createCaptureBox(options: CaptureBoxOptions): CaptureBox {
     extras,
     picker,
     showKind,
-    async save() {
+    async save(pageSelection) {
       const read = chips.read();
       const text = read.title;
       const savedKind = kind();
@@ -115,10 +115,16 @@ export function createCaptureBox(options: CaptureBoxOptions): CaptureBox {
       if (problem) return { outcome: 'refused', message: problem };
       const note = savedKind === 'note' ? await extras.read() : {};
       const target = noteTarget(read, extras.target);
-      const capture = { kind: savedKind, text, fields: read.fields, target };
+      const capture = {
+        kind: savedKind,
+        text,
+        fields: read.fields,
+        target,
+        pageSelection,
+      };
       const page = await saveCapture(api, { ...capture, ...note }, storage);
       // The next note goes where this one went.
-      if (savedKind === 'note') extras.target = target;
+      if (savedKind === 'note' && !pageSelection) extras.target = target;
       return { outcome: 'saved', kind: savedKind, page };
     },
     clear() {

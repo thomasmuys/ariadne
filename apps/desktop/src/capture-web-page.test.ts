@@ -25,12 +25,26 @@ describe('offeredWebPage', () => {
     expect(offeredWebPage(page('chrome://settings'))).toBeNull();
   });
 
-  it('cuts a long title and drops a selection too long to send', () => {
+  it('keeps the clip and the full text separately when the browser stopped early', () => {
+    expect(
+      offeredWebPage({
+        ...page('https://example.com/', 'First **words**'),
+        truncated: true,
+        fullSelection: 'First words and the rest',
+      }),
+    ).toMatchObject({
+      selection: 'First **words**',
+      fullSelection: 'First words and the rest',
+    });
+  });
+
+  it('flags an oversized answer even if the browser did not', () => {
     const offer = offeredWebPage({
       ...page('https://example.com/', 'x'.repeat(200_001)),
       title: 't'.repeat(600),
     });
     expect(offer?.title).toHaveLength(500);
-    expect(offer?.selection).toBe('');
+    expect(offer?.selection).toHaveLength(200_000);
+    expect(offer?.fullSelection).toBeNull();
   });
 });
