@@ -7,14 +7,15 @@ import type {
   WebContentsView,
 } from 'electron';
 import { addressUrl, webUrl } from './address.ts';
-import type {
-  BrowserAction,
-  BrowserState,
-  BrowserTab,
-  ClipMode,
-  PageClip,
-  TabActionType,
-  ViewBounds,
+import {
+  isSiteMute,
+  type BrowserAction,
+  type BrowserState,
+  type BrowserTab,
+  type ClipMode,
+  type PageClip,
+  type TabActionType,
+  type ViewBounds,
 } from './browser-state.ts';
 import { withTimeout } from '../with-timeout.ts';
 import type { TabHistory } from './closed-tabs.ts';
@@ -596,11 +597,4 @@ export class WindowTabs {
     this.#session.changed();
     this.#options.send(this.state());
   }
-}
-
-/** A site mute names its host; no other action does. */
-function isSiteMute(
-  action: BrowserAction,
-): action is Extract<BrowserAction, { type: 'mute-site' | 'unmute-site' }> {
-  return action.type === 'mute-site' || action.type === 'unmute-site';
 }

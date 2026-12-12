@@ -362,3 +362,10 @@ export function parseClipRequest(value: unknown): ClipRequest | undefined {
   const { id, mode } = value;
   return mode === 'selection' || mode === 'article' ? { id, mode } : undefined;
 }
+
+/** A site mute names its host; no other action does. */
+export function isSiteMute(
+  action: BrowserAction,
+): action is Extract<BrowserAction, { type: 'mute-site' | 'unmute-site' }> {
+  return action.type === 'mute-site' || action.type === 'unmute-site';
+}
