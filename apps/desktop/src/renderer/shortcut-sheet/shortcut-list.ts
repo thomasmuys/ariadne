@@ -447,6 +447,7 @@ const MAIL: readonly ShortcutEntry[] = [
   press('Move the conversation to another folder', 'v'),
   press('Mark the conversation unread', 'u'),
   press('Snooze the conversation until later', 'h'),
+  press('Unsubscribe from the conversation’s mailing list', 'Mod-u'),
   press('Next or previous folder, in the folder list', 'ArrowUp', 'ArrowDown'),
 ];
 

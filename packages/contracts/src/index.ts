@@ -6,6 +6,7 @@ import { MailAttachmentMethods } from './mail-attachments.ts';
 import { MailDraftMethods } from './mail-drafts.ts';
 import { MailFolderMethods } from './mail-folders.ts';
 import { MailLaterEvents, MailLaterMethods } from './mail-later.ts';
+import { MailUnsubscribeMethods } from './mail-unsubscribe.ts';
 import { BacklinkEvents, BacklinkMethods } from './backlinks.ts';
 import { BackupEvents, BackupMethods } from './backups.ts';
 import { BrowserEvents, BrowserMethods } from './browser.ts';
@@ -112,6 +113,7 @@ export * from './mail-drafts.ts';
 export * from './mail-folders.ts';
 export * from './mail-folder-key.ts';
 export * from './mail-later.ts';
+export * from './mail-unsubscribe.ts';
 export * from './mail-urls.ts';
 export * from './memory.ts';
 export * from './models.ts';
@@ -414,6 +416,7 @@ export const RpcMethods = {
   ...MailDraftMethods,
   ...MailFolderMethods,
   ...MailLaterMethods,
+  ...MailUnsubscribeMethods,
   ...DiagnosticMethods,
   ...ResourceMethods,
   ...UsageMethods,

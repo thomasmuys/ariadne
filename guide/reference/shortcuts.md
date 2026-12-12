@@ -362,23 +362,24 @@ On a [row page's properties](/use/databases#properties):
 
 ## Mail
 
-| Keys    | What it does                                |
-| ------- | ------------------------------------------- |
-| J K     | Next or previous conversation               |
-| ↓ ↑     | In the list: next or previous conversation  |
-| Enter O | Open the conversation                       |
-| Esc     | Back to the list                            |
-| C       | Write a new mail                            |
-| /       | Search mail                                 |
-| R       | Reply to the message                        |
-| A       | Reply to everyone on the message            |
-| F       | Forward the message                         |
-| E       | Archive the conversation                    |
-| Delete  | Delete the conversation (moves it to Trash) |
-| V       | Move the conversation to another folder     |
-| U       | Mark the conversation unread                |
-| H       | Snooze the conversation until later         |
-| ↑ ↓     | In the folder list: next or previous folder |
+| Keys    | What it does                                     |
+| ------- | ------------------------------------------------ |
+| J K     | Next or previous conversation                    |
+| ↓ ↑     | In the list: next or previous conversation       |
+| Enter O | Open the conversation                            |
+| Esc     | Back to the list                                 |
+| C       | Write a new mail                                 |
+| /       | Search mail                                      |
+| R       | Reply to the message                             |
+| A       | Reply to everyone on the message                 |
+| F       | Forward the message                              |
+| E       | Archive the conversation                         |
+| Delete  | Delete the conversation (moves it to Trash)      |
+| V       | Move the conversation to another folder          |
+| U       | Mark the conversation unread                     |
+| H       | Snooze the conversation until later              |
+| Ctrl+U  | Unsubscribe from the conversation's mailing list |
+| ↑ ↓     | In the folder list: next or previous folder      |
 
 ## Settings
 

@@ -75,7 +75,9 @@ function fakeMail(): Pick<Mail, 'open' | 'status'> {
           remoteImages: false,
           truncated: false,
           attachments: [],
+          unsubscribe: null,
         },
+        unsubscribe: undefined,
         thread: {
           replyTo: undefined,
           to: [],

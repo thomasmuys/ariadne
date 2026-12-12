@@ -10,6 +10,8 @@ import type {
   MailReplyKind,
   MailScheduled,
   MailSearchHit,
+  MailUnsubscribed,
+  MailUnsubscribeOffer,
 } from '@ariadne/contracts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { RpcError } from '../rpc.ts';
@@ -22,6 +24,7 @@ import type { MailSchedule } from './scheduled.ts';
 import type { MailQuery } from './search.ts';
 import type { MailSnoozes } from './snoozes.ts';
 import { MailStore, type StoredMessage } from './store.ts';
+import type { MailUnsubscriber } from './unsubscribe.ts';
 
 /** Most messages of one conversation whose text an agent gets, the newest. */
 export const MAX_READ_MESSAGES = 10;
@@ -90,6 +93,8 @@ export class MailAgent {
   readonly #folders: Pick<MailFolderBrowser, 'open'> | undefined;
   readonly #snoozes: Pick<MailSnoozes, 'snooze' | 'unsnooze'> | undefined;
   readonly #schedule: Pick<MailSchedule, 'list'> | undefined;
+  readonly #unsubscriber:
+    Pick<MailUnsubscriber, 'options' | 'unsubscribe'> | undefined;
 
   constructor(options: {
     db: WorkspaceDb;
@@ -103,7 +108,10 @@ export class MailAgent {
     snoozes?: Pick<MailSnoozes, 'snooze' | 'unsnooze'>;
     /** The scheduled mail, which agents read but never send. */
     schedule?: Pick<MailSchedule, 'list'>;
+    /** Unsubscribing, as the Mail view's Unsubscribe does. */
+    unsubscriber?: Pick<MailUnsubscriber, 'options' | 'unsubscribe'>;
   }) {
+    this.#unsubscriber = options.unsubscriber;
     this.#snoozes = options.snoozes;
     this.#schedule = options.schedule;
     this.#folders = options.folders;
@@ -239,6 +247,22 @@ export class MailAgent {
   /** Takes a move back, for the assistant's Undo. */
   async undoMove(id: number): Promise<void> {
     await this.#moves.undo(id);
+  }
+
+  /** How a conversation's mail offers to unsubscribe, or null. */
+  unsubscribeOptions(id: number): Promise<MailUnsubscribeOffer | null> {
+    return this.#unsubscribing().options(id);
+  }
+
+  /** Unsubscribes by a conversation's header, as Unsubscribe does. */
+  unsubscribe(id: number): Promise<MailUnsubscribed> {
+    return this.#unsubscribing().unsubscribe(id);
+  }
+
+  #unsubscribing(): Pick<MailUnsubscriber, 'options' | 'unsubscribe'> {
+    if (!this.#unsubscriber)
+      throw new RpcError('bad_request', 'Unsubscribing is not available here.');
+    return this.#unsubscriber;
   }
 
   /** Marks a conversation's inbox messages unread here and on the server. */

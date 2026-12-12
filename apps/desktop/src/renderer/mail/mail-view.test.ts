@@ -70,6 +70,7 @@ const message = (
   html: null,
   remoteImages: false,
   truncated: false,
+  unsubscribe: null,
   attachments: [],
   reply: {
     kind: 'reply',

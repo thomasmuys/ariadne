@@ -43,6 +43,7 @@ import { draftActions } from './view-drafts.ts';
 import type { LaterList, MailList } from './folder-list.ts';
 import { laterLoads, type LaterState } from './view-later.ts';
 import { inboxLoads } from './inbox-loads.ts';
+import { createUnsubscribe } from './unsubscribe-acts.ts';
 
 export interface MailViewOptions {
   /** The empty `<section>` the view is drawn in. */
@@ -57,6 +58,7 @@ export interface MailViewOptions {
     | 'disconnectMail'
     | 'openMailAttachment'
     | 'saveMailAttachment'
+    | 'openWebLink'
   >;
   openTask(taskId: string): void;
   /** Every page, as the sidebar shows them, for Add to page…. */
@@ -509,7 +511,9 @@ export function createMailView(options: MailViewOptions): MailView {
   const drafts = draftActions({ api, ...parts });
 
   const listOrder = () => answers.list.last().order;
-  const acts = { ...parts, api, listOrder, open, loadList, onError };
+  const moves = { ...parts, api, listOrder, open, loadList, onError };
+  const unsubscribe = createUnsubscribe(moves);
+  const acts = { ...moves, unsubscribe };
   const act = createMessageActs(acts);
   const later = laterLoads({
     acts,
@@ -534,6 +538,7 @@ export function createMailView(options: MailViewOptions): MailView {
     open,
     reopen: open,
     act,
+    unsubscribe,
     ...later.actions,
     compose,
     composed,

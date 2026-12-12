@@ -68,6 +68,7 @@ export function mailMessage(
     html: null,
     remoteImages: false,
     truncated: false,
+    unsubscribe: null,
     attachments: [],
     reply: {
       kind: 'reply',

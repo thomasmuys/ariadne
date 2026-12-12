@@ -14,6 +14,11 @@ import { Mail } from './mail.ts';
 import { MailMoves } from './moves.ts';
 import { MailOutbox } from './outbox.ts';
 import { sendWithSmtp } from './smtp.ts';
+import { MailUnsubscriber } from './unsubscribe.ts';
+import { WebFetcher } from '../web-fetch.ts';
+
+/** How one-click unsubscribes name themselves to the sender's site. */
+const USER_AGENT = 'Mozilla/5.0 (compatible; AriadneMail/1.0)';
 
 type MailMethod = Extract<RpcMethodName, `mail.${string}`>;
 
@@ -52,6 +57,15 @@ function mailAssistant(
     changed,
   });
 }
+
+/** Unsubscribing, by SMTP and one-click requests to the open web only. */
+const mailUnsubscriber = (db: HostContext['db'], mail: Mail) =>
+  new MailUnsubscriber({
+    db,
+    mail,
+    send: sendWithSmtp,
+    web: new WebFetcher({ userAgent: USER_AGENT }),
+  });
 
 /**
  * Mail: one IMAP account's inbox, triage and replies. Every client hears
@@ -92,6 +106,7 @@ export function mailFeature({
     files: (id) => attachments.all(id),
     drafts,
   });
+  const unsubscriber = mailUnsubscriber(db, mail);
   const later = mailLater({ db, mail, outbox, drafts, clients });
   const assistant = mailAssistant(
     { db, workspace, aiModel, claude },
@@ -130,6 +145,8 @@ export function mailFeature({
       'mail.makeTask': ({ id }) => mail.makeTask(id),
       'mail.move': ({ id, to }) => moves.move(id, to),
       'mail.undoMove': ({ id }) => moves.undo(id),
+      'mail.unsubscribeOptions': ({ id }) => unsubscriber.options(id),
+      'mail.unsubscribe': ({ id }) => unsubscriber.unsubscribe(id),
       'mail.markUnread': async ({ id }) => {
         await moves.markUnread(id);
         return null;
@@ -160,6 +177,7 @@ export function mailFeature({
         folders,
         snoozes: later.snoozes,
         schedule: later.schedule,
+        unsubscriber,
       }),
     },
     close: async () => {
