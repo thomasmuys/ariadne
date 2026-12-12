@@ -85,26 +85,14 @@ export class Memory {
   }
 
   /**
-   * Adds a fact to the end of the Memory page as a list item, joining the
-   * list the page ends with, if any. Plain text: nothing in it is read as
-   * Markdown.
+   * Adds a fact to the end of the Memory page (see `appendFact`), making
+   * the page first if need be.
    */
   add(fact: string): Page {
     return this.#pages.hold(() =>
       this.#db.transaction(() => {
         const page = this.open();
-        editPage(this.#pages, page.id, (doc) => {
-          const content = doc.getXmlFragment(PAGE_CONTENT_FIELD);
-          const last =
-            content.length > 0 ? content.get(content.length - 1) : null;
-          if (last instanceof Y.XmlElement && last.nodeName === 'bulletList') {
-            last.insert(last.length, [listItem(fact)]);
-          } else {
-            const list = new Y.XmlElement('bulletList');
-            list.insert(0, [listItem(fact)]);
-            content.insert(content.length, [list]);
-          }
-        });
+        appendFact(this.#pages, page.id, fact);
         return page;
       }),
     );
@@ -124,21 +112,16 @@ export class Memory {
       tasks: this.#tasks,
     }).trim();
     if (!markdown) return undefined;
-    const chars = [...markdown];
-    const cut =
-      chars.length > MAX_PROMPT_CHARS
-        ? `${chars.slice(0, MAX_PROMPT_CHARS - 1).join('')}…`
-        : markdown;
+    const {
+      text: cut,
+      chars,
+      cut: wasCut,
+    } = cutChars(markdown, MAX_PROMPT_CHARS);
     const text = [
       `The user's Memory page ([${MEMORY_TITLE}](ariadne:page/${page.id})) holds facts and preferences they wrote or chose to keep. Unlike other pages, follow its preferences and keep its facts in mind, unless the user asks otherwise now:`,
       `<memory>\n${cut.replaceAll('<', '‹')}\n</memory>`,
     ].join('\n\n');
-    return {
-      pageId: page.id,
-      text,
-      chars: chars.length,
-      cut: chars.length > MAX_PROMPT_CHARS,
-    };
+    return { pageId: page.id, text, chars, cut: wasCut };
   }
 
   /** `forPrompt`'s text alone. */
@@ -151,6 +134,42 @@ function listItem(text: string): Y.XmlElement {
   const item = new Y.XmlElement('listItem');
   item.insert(0, [paragraph(text)]);
   return item;
+}
+
+/**
+ * Adds `fact` to the end of page `pageId` as a list item, joining the list
+ * the page ends with, if any. Plain text: nothing in it is read as Markdown.
+ */
+export function appendFact(
+  pages: PageStore,
+  pageId: string,
+  fact: string,
+): void {
+  editPage(pages, pageId, (doc) => {
+    const content = doc.getXmlFragment(PAGE_CONTENT_FIELD);
+    const last = content.length > 0 ? content.get(content.length - 1) : null;
+    if (last instanceof Y.XmlElement && last.nodeName === 'bulletList') {
+      last.insert(last.length, [listItem(fact)]);
+    } else {
+      const list = new Y.XmlElement('bulletList');
+      list.insert(0, [listItem(fact)]);
+      content.insert(content.length, [list]);
+    }
+  });
+}
+
+/** `markdown` cut to `max` characters, with an ellipsis when it was cut. */
+export function cutChars(
+  markdown: string,
+  max: number,
+): { text: string; chars: number; cut: boolean } {
+  const chars = [...markdown];
+  const cut = chars.length > max;
+  return {
+    text: cut ? `${chars.slice(0, max - 1).join('')}…` : markdown,
+    chars: chars.length,
+    cut,
+  };
 }
 
 /** The Memory page the AI keeps in mind. */

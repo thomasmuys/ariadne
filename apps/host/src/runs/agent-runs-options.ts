@@ -11,7 +11,7 @@ import type { ProjectStore } from '../projects.ts';
 import type { TaskStore } from '../tasks/store.ts';
 import type { UsageStore } from '../usage/store.ts';
 import type { OpenTerminal } from './harness/terminal.ts';
-import type { InstructionsOf } from './session/session-text.ts';
+import type { InstructionsOf, MemoriesOf } from './session/session-text.ts';
 import type { Runs } from './tracker.ts';
 
 /** Stand-ins for how cloud runs start Claude Code, in tests. */
@@ -60,4 +60,6 @@ export interface AgentRunsOptions {
   usage?: UsageStore | undefined;
   /** A project's instructions, which every run in it follows. */
   instructions?: InstructionsOf | undefined;
+  /** Both Memory pages, which every run gets (see `ProjectMemoryStore`). */
+  memories?: MemoriesOf | undefined;
 }

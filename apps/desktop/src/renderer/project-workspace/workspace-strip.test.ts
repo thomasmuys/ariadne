@@ -2,6 +2,7 @@
 import type { Project, ProjectWorkspace } from '@ariadne/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { TILE_LINES } from './parts/draw.ts';
+import { fakeMemory } from '../project-memory/fake-memory.ts';
 import { fakeInstructions } from '../project-instructions/fake-instructions.ts';
 import { createWorkspaceStrip } from './workspace-strip.ts';
 
@@ -50,9 +51,13 @@ function setup() {
   const errors: unknown[] = [];
   const instructions = fakeInstructions();
   const openInstructions = vi.fn();
+  const memory = fakeMemory();
+  const openMemory = vi.fn();
   const strip = createWorkspaceStrip({
     api: { call: host.call } as never,
     instructions: instructions.follower,
+    memory: memory.follower,
+    openMemory,
     repositories: instructions.repositories,
     editFolders,
     restore,
@@ -75,6 +80,8 @@ function setup() {
     texts,
     tile,
     instructions,
+    memory,
+    openMemory,
     openInstructions,
   };
 }
@@ -101,7 +108,7 @@ describe('the Workspace strip', () => {
       'Shared files',
       'Repositories',
     ]);
-    expect(texts('.workspace-soon')).toEqual(['Coming soon', 'Coming soon']);
+    expect(texts('.workspace-soon')).toEqual(['Coming soon']);
     expect(tile().querySelector('.workspace-tile-status')?.textContent).toBe(
       'Checking…',
     );
@@ -119,6 +126,45 @@ describe('the Workspace strip', () => {
     );
     expect(texts('.workspace-line')).toEqual(['gamemain', 'serverdevelop']);
     expect(strip.element.querySelector('.workspace-ready')).toBeNull();
+  });
+
+  it('offers to start the project’s memory, then counts its lines as the host tells it', () => {
+    const { strip, tile, memory, openMemory } = setup();
+    const game = project(['/work/game']);
+    strip.show(game);
+    const memoryTile = () => tile('memory');
+    const status = () =>
+      memoryTile().querySelector('.workspace-tile-status')?.textContent;
+    expect(status()).toBe('Checking…');
+    const state = {
+      projectId: ID,
+      pageId: null,
+      chars: 0,
+      lines: 0,
+      cut: false,
+      usePersonal: true,
+    };
+    memory.tell(state);
+    expect(status()).toBe('Keep what you and agents learn about the project');
+    expect(memoryTile().classList.contains('empty')).toBe(true);
+    memoryTile().click();
+    expect(openMemory).toHaveBeenCalledWith(game);
+
+    memory.tell({ ...state, pageId: 'p1' });
+    expect(status()).toBe('Nothing yet: add notes, or Remember in project');
+    memory.tell({ ...state, pageId: 'p1', lines: 12, chars: 400 });
+    expect(status()).toBe('12 lines, kept in mind in every chat and run');
+    expect(memoryTile().getAttribute('aria-label')).toBe(
+      'Memory: 12 lines, kept in mind in every chat and run. Open memory',
+    );
+    memory.tell({ ...state, pageId: 'p1', lines: 300, chars: 9000, cut: true });
+    expect(status()).toBe(
+      '300 lines: chats and runs get the first 8,000 characters',
+    );
+    expect(memoryTile().classList.contains('warn')).toBe(true);
+    // Another project's memory leaves the strip as it is.
+    memory.tell({ ...state, projectId: 'other', lines: 1 });
+    expect(status()).toContain('300 lines');
   });
 
   it('offers to write instructions, then shows their size as the host tells it', () => {

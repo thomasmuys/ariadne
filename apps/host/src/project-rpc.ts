@@ -13,6 +13,10 @@ type ProjectMethod = Exclude<
   | 'projects.instructionsFile'
   | 'projects.saveInstructionsFile'
   | 'projects.undoInstructionsFile'
+  | 'projects.memory'
+  | 'projects.openMemory'
+  | 'projects.useMyMemory'
+  | 'projects.remember'
 >;
 
 /** Projects and their linked folders. */

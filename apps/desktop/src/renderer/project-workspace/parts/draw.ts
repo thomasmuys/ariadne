@@ -1,6 +1,7 @@
 import type {
   Project,
   ProjectInstructions,
+  ProjectMemory,
   ProjectRepositoryInstructions,
   ProjectWorkspace,
 } from '@ariadne/contracts';
@@ -8,6 +9,7 @@ import { button, el } from '../../dom.ts';
 import { icon, type IconName } from '../../icons.ts';
 import { plural } from '../../plural.ts';
 import { instructionsTile } from '../../project-instructions/instructions-text.ts';
+import { memoryTile } from '../../project-memory/memory-text.ts';
 import { askRepositories, type AskActions } from './ask-repository.ts';
 import {
   readyProblems,
@@ -25,6 +27,8 @@ export interface StripActions extends AskActions {
   retry(): void;
   /** Opens the project's Instructions page, making it first if need be. */
   openInstructions(project: Project): void;
+  /** Opens the project's Memory page, making it first if need be. */
+  openMemory(project: Project): void;
 }
 
 /** What the strip draws: the project, and what the host last found. */
@@ -37,6 +41,10 @@ export interface StripState {
   instructions: ProjectInstructions | undefined;
   /** Why the instructions couldn't be read, if they couldn't. */
   instructionsFailed?: string | undefined;
+  /** Its memory as the host last told, or undefined until it did. */
+  memory?: ProjectMemory | undefined;
+  /** Why the memory couldn't be read, if it couldn't. */
+  memoryFailed?: string | undefined;
   /** Its repositories' own instruction files, once the host told. */
   repositories?: ProjectRepositoryInstructions | undefined;
 }
@@ -53,11 +61,6 @@ interface ComingTile {
 
 /** The tiles that light up as their parts land, in the strip's order. */
 const COMING: readonly ComingTile[] = [
-  {
-    title: 'Memory',
-    icon: 'memory',
-    about: 'What you and agents learn about the project.',
-  },
   {
     title: 'Shared files',
     icon: 'sharedFiles',
@@ -106,6 +109,36 @@ function instructionsButton(
   );
   b.append(
     tileHead('Instructions', 'instructions'),
+    el('span', {
+      className: 'workspace-tile-status',
+      textContent: tile.status,
+    }),
+  );
+  return el('li', {}, b);
+}
+
+function memoryButton(
+  { project, memory, memoryFailed }: StripState,
+  actions: StripActions,
+): HTMLElement {
+  const tile = memoryTile(memory, memoryFailed);
+  const b = button('', () => actions.openMemory(project), {
+    className: [
+      'workspace-tile',
+      ...(tile.empty ? ['empty'] : []),
+      ...(tile.warn ? ['warn'] : []),
+    ].join(' '),
+    title: tile.empty
+      ? 'Start the project’s Memory page'
+      : 'Open the project’s Memory page',
+  });
+  b.dataset['focusKey'] = 'tile:memory';
+  b.setAttribute(
+    'aria-label',
+    `Memory: ${tile.status}. ${tile.empty ? 'Start memory' : 'Open memory'}`,
+  );
+  b.append(
+    tileHead('Memory', 'memory'),
     el('span', {
       className: 'workspace-tile-status',
       textContent: tile.status,
@@ -234,6 +267,7 @@ export function stripContent(
   tiles.setAttribute('aria-label', 'Workspace');
   tiles.append(
     instructionsButton(state, actions),
+    memoryButton(state, actions),
     ...COMING.map(comingTile),
     repositoriesButton(state, actions),
   );

@@ -739,6 +739,74 @@ describe('the Assistant view', () => {
     dismissAnswer = false;
   });
 
+  it('asks This project or Everywhere in a project’s chat, the likely one picked', async () => {
+    const PROJECT = '0b5e1f4a-2c3d-4e5f-8a9b-0c1d2e3f4a5b';
+    const inProject = (
+      status: 'suggested' | 'saved',
+      scope: 'project' | 'everywhere',
+    ) =>
+      message(2, {
+        role: 'assistant',
+        text: 'Noted.',
+        memory: [{ text: 'The jam ends on Sunday.', status, scope }],
+      });
+    const { root, view, call, open } = setup(
+      [conversation({ projectId: PROJECT })],
+      [message(1), inProject('suggested', 'project')],
+    );
+    await view.show(ID);
+    await flush();
+    expect(texts(root, '.chat-change button')).toEqual([
+      'This project',
+      'Everywhere',
+      'Save to memory',
+      'Dismiss',
+    ]);
+    const place = (name: string) =>
+      [
+        ...root.querySelectorAll<HTMLButtonElement>('.memory-place button'),
+      ].find((b) => b.textContent === name)!;
+    expect(place('This project').getAttribute('aria-pressed')).toBe('true');
+    place('Everywhere').focus();
+    place('Everywhere').click();
+    expect(place('Everywhere').getAttribute('aria-pressed')).toBe('true');
+    expect(place('This project').getAttribute('aria-pressed')).toBe('false');
+    // The keyboard stays on the choice through the redraw.
+    expect(document.activeElement).toBe(place('Everywhere'));
+    root.querySelector<HTMLButtonElement>('[data-change$=":save"]')!.click();
+    expect(call).toHaveBeenCalledWith('conversations.answerMemory', {
+      messageId: 2,
+      index: 0,
+      save: true,
+      scope: 'everywhere',
+    });
+    // Answers given selection in the transcript go to this project.
+    expect(
+      root.querySelector<HTMLElement>('.chat-transcript')?.dataset['projectId'],
+    ).toBe(PROJECT);
+    expect(
+      root.querySelector('.chat-answer [data-remember]')?.textContent,
+    ).toBe('Noted.');
+
+    // Saved to the project, Open Memory opens the project's page.
+    view.hide();
+    const saved = setup(
+      [conversation({ projectId: PROJECT })],
+      [message(1), inProject('saved', 'project')],
+    );
+    await saved.view.show(ID);
+    await flush();
+    expect(texts(saved.root, '.chat-change-state')).toEqual([
+      'Saved to project memory',
+    ]);
+    saved.root.querySelector<HTMLButtonElement>('.chat-change button')!.click();
+    await flush();
+    expect(saved.call).toHaveBeenCalledWith('projects.openMemory', {
+      projectId: PROJECT,
+    });
+    expect(open).not.toHaveBeenCalled();
+  });
+
   it('opens a conversation at the message a search found, and marks it', async () => {
     const { root, view } = setup([conversation()], [message(1), reply()]);
     await view.show({ id: ID, messageId: 2 });

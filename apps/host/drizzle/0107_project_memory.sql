@@ -1,0 +1,2 @@
+ALTER TABLE `project_context` ADD `memory_page_id` text REFERENCES pages(id) ON DELETE set null;--> statement-breakpoint
+ALTER TABLE `project_context` ADD `use_personal_memory` integer DEFAULT true NOT NULL;

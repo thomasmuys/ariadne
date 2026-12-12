@@ -22,6 +22,7 @@ import { createRunLinks, type RunLinks } from './runs/run-links.ts';
 import { createViewHead } from './view-head.ts';
 import { createWorkspaceStrip } from './project-workspace/workspace-strip.ts';
 import type { InstructionsUi } from './project-instructions/instructions-ui.ts';
+import type { MemoryUi } from './project-memory/memory-ui.ts';
 import { duePill, statusIcon } from './task-marks/task-marks.ts';
 import { STATUS_LABELS } from './tasks/task-moves.ts';
 import {
@@ -73,6 +74,8 @@ export interface ProjectHomeOptions {
   restoreProject: (project: Project) => void;
   /** Each project's instructions, and a way to open their page. */
   instructions: Pick<InstructionsUi, 'follower' | 'repositories' | 'open'>;
+  /** Each project's memory, and a way to open its page. */
+  memory: Pick<MemoryUi, 'follower' | 'open'>;
   /** Lists the project's runs and starts new ones. Left out, no runs show. */
   runs?: ProjectHomeRuns;
   /** Left out, the home offers no Improve Ariadne. */
@@ -130,6 +133,7 @@ export function createProjectHome({
   editProjects,
   restoreProject,
   instructions,
+  memory,
   runs,
   improve,
   activity,
@@ -318,12 +322,16 @@ export function createProjectHome({
   const workspace = createWorkspaceStrip({
     api: files,
     instructions: instructions.follower,
+    memory: memory.follower,
     repositories: instructions.repositories,
     editFolders: () => editProjects('folders'),
     restore: restoreProject,
     openInstructions: (p) => {
       // The tile is gone once the page opens: Ctrl+K's way in, the same.
       instructions.open(p.id).catch(onError);
+    },
+    openMemory: (p) => {
+      memory.open(p.id).catch(onError);
     },
     onError,
   });

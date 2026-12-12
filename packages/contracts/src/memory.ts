@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Page } from './pages.ts';
+import { MemoryScope } from './project-memory.ts';
 
 /**
  * Memory: facts and preferences the AI keeps in mind in every chat. They
@@ -18,6 +19,12 @@ export const MemorySuggestion = z.object({
   text: z.string().max(MAX_MEMORY_FACT_CHARS),
   /** `suggested` until the user saves it to the Memory page or dismisses it. */
   status: z.enum(['suggested', 'saved', 'dismissed']),
+  /**
+   * In a project's chat: where the reply suggested keeping it until the
+   * user answers, then where it was saved. Missing outside projects and in
+   * replies from before, which go to the user's own Memory page.
+   */
+  scope: MemoryScope.optional(),
 });
 export type MemorySuggestion = z.infer<typeof MemorySuggestion>;
 

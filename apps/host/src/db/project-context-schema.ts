@@ -12,8 +12,8 @@ import { pages } from './schema.ts';
 
 /**
  * What a project gives its chats and agent runs (epic #896), one row per
- * project that has any. For now the page its instructions are on; memory,
- * the shared folder and per-repository settings join it as they are built.
+ * project that has any: the pages its instructions and memory are on, and
+ * how they are sent. The shared folder joins it as it is built.
  */
 export const projectContext = sqliteTable('project_context', {
   projectId: text('project_id')
@@ -33,6 +33,20 @@ export const projectContext = sqliteTable('project_context', {
   repositoryFileOnly: integer('repository_file_only', { mode: 'boolean' })
     .notNull()
     .default(false),
+  /**
+   * Its Memory page (#1075): what has been learned about the project. It
+   * may be in the trash, as the Instructions page may.
+   */
+  memoryPageId: text('memory_page_id').references(() => pages.id, {
+    onDelete: 'set null',
+  }),
+  /**
+   * Whether chats and runs in the project also get the user's own Memory
+   * page (**Use my Memory in this project**).
+   */
+  usePersonalMemory: integer('use_personal_memory', { mode: 'boolean' })
+    .notNull()
+    .default(true),
 });
 
 /**

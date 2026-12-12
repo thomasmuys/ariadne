@@ -180,3 +180,17 @@ main[data-view='projects'] > #empty {
 .instructions-size[data-level='cut'] {
   color: var(--danger);
 }
+
+/*
+ * Remember in project (`project-memory/remember-selection.ts`): a raised
+ * button under text selected in a chat's answer or a run's reply.
+ */
+.remember-selection {
+  position: fixed;
+  z-index: 20;
+  box-shadow: var(--elevation-2);
+}
+
+.remember-selection[hidden] {
+  display: none;
+}

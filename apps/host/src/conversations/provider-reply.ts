@@ -17,8 +17,8 @@ export interface ProviderReplyRequest {
   server: McpServer;
   system: string;
   prompt: string;
-  /** The Memory page, which the model may suggest additions to but not change. */
-  memoryPageId?: string | undefined;
+  /** The Memory pages, which the model may suggest additions to but not change. */
+  memoryPageIds?: readonly string[] | undefined;
   abort: AbortController;
   /** Names the page or task a finished tool call read. */
   refOf(call: ToolCall): ConversationRef | undefined;

@@ -76,6 +76,35 @@ describe('what an agent was told, in words', () => {
     ).toBe('As it was then · 1 character · only its start went');
   });
 
+  it('names both Memory pages a run got, and says when it got none', () => {
+    const page = { ...told().instructions!, digest: undefined };
+    const rows = runToldRows(
+      told({ memory: page, projectMemory: { ...page, cut: true } }),
+      NOW,
+    );
+    expect(rows.map((row) => row.label)).toEqual([
+      'Project instructions',
+      'Your memory',
+      'Project memory',
+      'Repository files',
+    ]);
+    expect(rows[2]!.detail).toContain('only its start went');
+    expect(rows[2]!.open).toEqual({ pageId: PAGE, versionId: 4 });
+    const none = runToldRows(told({ memory: null, projectMemory: null }), NOW);
+    expect(none[1]!.detail).toContain('this project doesn’t use it');
+    expect(none[2]!.detail).toBe('None: the project’s Memory page was empty.');
+    // Runs from before got neither.
+    expect(runToldRows(told(), NOW)[1]).toEqual({
+      label: 'Memory',
+      detail: 'Not sent: this run started before runs got Memory pages.',
+    });
+    expect(
+      usedLinks(told({ memory: page, projectMemory: page }), NOW).map(
+        (link) => link.text,
+      ),
+    ).toEqual(['Instructions', 'Memory', 'Project memory']);
+  });
+
   it('says what changed since the run got its instructions', () => {
     expect(changedText(told(), 'b')).toBe(
       'Instructions changed since this run started.',

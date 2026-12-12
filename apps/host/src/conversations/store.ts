@@ -3,6 +3,7 @@ import {
   ConversationRef,
   type ConversationAttachment,
   MemorySuggestion,
+  type MemoryScope,
   type ConversationMessage,
   type ReplyChange,
   type Told,
@@ -346,13 +347,14 @@ export class ConversationStore {
   }
 
   /**
-   * Marks a fact a reply suggested as saved or dismissed. Answers with the
-   * suggestion as it was, or undefined when there is none at `index`.
+   * Marks a fact a reply suggested as saved or dismissed, and where it was
+   * saved (`scope`, in a project). Answers with the suggestion as it was, or undefined when there is none at `index`.
    */
   answerMemory(
     messageId: number,
     index: number,
     status: 'saved' | 'dismissed',
+    scope?: MemoryScope,
   ): MemorySuggestion | undefined {
     return this.#db.transaction((tx) => {
       const row = tx
@@ -365,7 +367,7 @@ export class ConversationStore {
       const found = list[index];
       if (!found) return undefined;
       if (found.status === 'suggested') {
-        list[index] = { ...found, status };
+        list[index] = { ...found, status, ...(scope ? { scope } : {}) };
         tx.update(conversationMessages)
           .set({ memory: JSON.stringify(list) })
           .where(eq(conversationMessages.id, messageId))

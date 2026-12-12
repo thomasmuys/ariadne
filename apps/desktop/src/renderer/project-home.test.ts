@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { AgentRun, Page, Project, Task } from '@ariadne/contracts';
 import { describe, expect, it, vi } from 'vitest';
+import { fakeMemory } from './project-memory/fake-memory.ts';
 import { fakeInstructions } from './project-instructions/fake-instructions.ts';
 import {
   createProjectHome,
@@ -132,6 +133,7 @@ function setup(runs?: ProjectHomeRuns, improve?: ProjectHomeImprove) {
     editProjects,
     restoreProject: vi.fn(),
     instructions: fakeInstructions(),
+    memory: fakeMemory(),
     ...(runs ? { runs } : {}),
     ...(improve ? { improve } : {}),
     onError: (error) => errors.push(error),
@@ -397,6 +399,7 @@ describe('project home activity', () => {
       editProjects: vi.fn(),
       restoreProject: vi.fn(),
       instructions: fakeInstructions(),
+      memory: fakeMemory(),
       activity: api as unknown as NonNullable<ProjectHomeOptions['activity']>,
       onError: vi.fn(),
     });

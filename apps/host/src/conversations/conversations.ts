@@ -7,6 +7,7 @@ import {
   type AttachmentInput,
   type ConversationMessage,
   type ConversationPage,
+  type MemoryScope,
 } from '@ariadne/contracts';
 import { RpcError } from '../rpc.ts';
 import type { NewChange } from './changes.ts';
@@ -34,6 +35,7 @@ import {
 } from './deps.ts';
 import type { ReplySpender } from './reply-usage.ts';
 import { replyWithTools } from './workspace-reply.ts';
+import type { SuggestedFact } from './memory-tool.ts';
 import type { ReplyProject } from './prompt.ts';
 import {
   answersAround,
@@ -343,25 +345,38 @@ export class Conversations {
   }
 
   /**
-   * Saves a fact a reply suggested to the Memory page, or dismisses it, and
-   * tells clients about the reply as it is now. One already answered stays
-   * as it is.
+   * Saves a fact a reply suggested to a Memory page, or dismisses it, and
+   * tells clients about the reply as it is now. In a project's chat the
+   * fact goes where `scope` says (or the reply suggested): the project's
+   * page or the user's own. One already answered stays as it is.
    */
   answerMemory(
     messageId: number,
     index: number,
     save: boolean,
+    scope?: MemoryScope,
   ): { conversationId: string; message: ConversationMessage } {
-    const { db, pages, memory } = this.#deps;
+    const { db, pages, memory, projectMemory } = this.#deps;
+    const { conversationId } = this.#store.message(messageId);
+    const projectId = this.#store.require(conversationId).projectId;
     // Clients hear of the page's change only once both writes commit.
     pages.hold(() =>
       db.transaction(() => {
+        const suggestion = this.#store.message(messageId).message.memory[index];
+        const where =
+          projectId === null
+            ? undefined
+            : (scope ?? suggestion?.scope ?? 'project');
         const before = this.#store.answerMemory(
           messageId,
           index,
           save ? 'saved' : 'dismissed',
+          save ? where : undefined,
         );
-        if (save && before?.status === 'suggested') memory.add(before.text);
+        if (!save || before?.status !== 'suggested') return;
+        if (where === 'project' && projectId !== null)
+          projectMemory.add(projectId, before.text);
+        else memory.add(before.text);
       }),
     );
     const found = this.#store.message(messageId);
@@ -473,7 +488,7 @@ export class Conversations {
   ): Promise<void> {
     const id = row.id;
     const changes: NewChange[] = [];
-    const suggested: string[] = [];
+    const suggested: SuggestedFact[] = [];
     const { prompt, pictures, changed } = await askingFor(this.#sources(), {
       ...asking,
       conversationId: id,
@@ -513,7 +528,10 @@ export class Conversations {
       text: result.text,
       reads: result.reads,
       changes,
-      memory: suggested.map((text) => ({ text, status: 'suggested' as const })),
+      memory: suggested.map((fact) => ({
+        ...fact,
+        status: 'suggested' as const,
+      })),
       error: error ?? null,
       ai: asked,
       told: result.told,

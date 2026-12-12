@@ -22,6 +22,7 @@ import type { TasksView } from './tasks/tasks-view.ts';
 import { setIcon } from './icons.ts';
 import { createPicker } from './picker/picker.ts';
 import { createInstructionsUi } from './project-instructions/instructions-ui.ts';
+import { createMemoryUi } from './project-memory/memory-ui.ts';
 import type { InstructionsFollower } from './project-instructions/follow-instructions.ts';
 import { movedProjects } from './rail/rail-moves.ts';
 import { createProjectRail } from './rail/project-rail.ts';
@@ -117,6 +118,7 @@ export function createSidebarProjects(
     openPage: openFromHome,
     openRepositorySettings: (id) => projectSettings.open(id, 'repositories'),
   });
+  const memory = createMemoryUi(shell, { openPage: openFromHome });
 
   const projectLists = latestAnswer();
   /** Whether the host's list came once, so Settings stops saying Loading. */
@@ -271,6 +273,7 @@ export function createSidebarProjects(
       ? `In ${projectLabel(project)}, with its top page`
       : '';
     instructions.render();
+    memory.render();
   }
 
   async function movePageToProject(projectId: string | null): Promise<void> {
@@ -405,6 +408,7 @@ export function createSidebarProjects(
   const projectSettings = createProjectSettings({
     api,
     instructions,
+    memory: memory.follower,
     projects: () => shell.projects,
     archived: () => shell.archivedProjects,
     loaded: () => loaded,
@@ -498,6 +502,7 @@ export function createSidebarProjects(
     tasksReady: () => shell.tasksReady,
     openPage: openFromHome,
     instructions,
+    memory,
     openTask: (id) => shell.showTasks(id),
     files: api,
     editProjects: (field = 'name') =>

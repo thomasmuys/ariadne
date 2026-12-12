@@ -1,38 +1,74 @@
-import type { ConversationMessage } from '@ariadne/contracts';
+import type { ConversationMessage, MemoryScope } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../../ipc.ts';
 import { el } from '../../dom.ts';
 import type { OpenConversation } from '../state/conversation-state.ts';
 
 export interface MemoryAnswers {
-  /** Saves a suggested fact to the Memory page, or dismisses it. */
-  answerMemory(messageId: number, index: number, save: boolean): void;
+  /**
+   * Saves a suggested fact to a Memory page (in a project's chat, where
+   * `scope` says), or dismisses it.
+   */
+  answerMemory(
+    messageId: number,
+    index: number,
+    save: boolean,
+    scope?: MemoryScope,
+  ): void;
   /**
    * Suggestions whose answer is on its way, by `messageId:index`: true
    * while saving, false while dismissing.
    */
   readonly answeringMemory: ReadonlyMap<string, boolean>;
-  /** Opens the Memory page. */
-  openMemory(): void;
+  /** Where the user chose to save a suggestion, by `messageId:index`. */
+  readonly memoryScopes: ReadonlyMap<string, MemoryScope>;
+  /** Picks **This project** or **Everywhere** for a suggestion. */
+  chooseScope(messageId: number, index: number, scope: MemoryScope): void;
+  /**
+   * Opens a Memory page: project `projectId`'s for `project`, or else the
+   * user's own.
+   */
+  openMemory(scope?: MemoryScope, projectId?: string | null): void;
 }
+
+/** What the rows need: the answers, and the conversation's own project. */
+export type MemoryRowOptions = MemoryAnswers & {
+  projectId?: (() => string | null) | undefined;
+};
 
 const key = (messageId: number, index: number) => `${messageId}:${index}`;
 
+/** The two places a fact in a project's chat can go. */
+const PLACES: readonly { scope: MemoryScope; text: string; about: string }[] = [
+  {
+    scope: 'project',
+    text: 'This project',
+    about: 'Save to the project’s Memory page, for its chats and runs',
+  },
+  {
+    scope: 'everywhere',
+    text: 'Everywhere',
+    about: 'Save to your own Memory page, for every chat',
+  },
+];
+
 /**
- * Facts a reply suggested remembering, one row each: the fact, then Save to
- * memory and Dismiss, or what the user chose. Each control carries
- * `data-change`, ending in the answer it gives or shows, so a redraw puts
- * focus back where it was: on Open Memory after Save, on "Not saved" after
- * Dismiss.
+ * Facts a reply suggested remembering, one row each: the fact, then (in a
+ * project's chat) **This project** or **Everywhere**, the likely one picked,
+ * then Save to memory and Dismiss, or what the user chose. Each control
+ * carries `data-change`, ending in the answer it gives or shows, so a
+ * redraw puts focus back where it was: on Open Memory after Save, on "Not
+ * saved" after Dismiss.
  */
 export function memorySuggestions(
   message: ConversationMessage,
-  { answerMemory, answeringMemory, openMemory }: MemoryAnswers,
+  answers: MemoryRowOptions,
 ): HTMLElement[] {
   if (message.memory.length === 0) return [];
   const rows = message.memory.map((suggestion, index) => {
     const id = `memory:${key(message.id, index)}`;
-    const pending = answeringMemory.get(key(message.id, index));
-    const busy = pending !== undefined;
+    const scope =
+      suggestion.scope &&
+      (answers.memoryScopes.get(key(message.id, index)) ?? suggestion.scope);
     const fact = el('span', {
       className: 'chat-change-what',
       textContent: suggestion.text,
@@ -42,26 +78,20 @@ export function memorySuggestions(
         ? [
             el('span', {
               className: 'chat-change-state',
-              textContent: 'Saved',
+              textContent: savedText(suggestion.scope),
             }),
-            rowButton('Open Memory', `${id}:save`, openMemory),
+            rowButton('Open Memory', `${id}:save`, () =>
+              answers.openMemory(suggestion.scope, answers.projectId?.()),
+            ),
           ]
         : suggestion.status === 'dismissed'
           ? [notSaved(`${id}:dismiss`)]
-          : [
-              rowButton(
-                pending === true ? 'Saving…' : 'Save to memory',
-                `${id}:save`,
-                () => answerMemory(message.id, index, true),
-                { busy, about: suggestion.text },
-              ),
-              rowButton(
-                pending === false ? 'Dismissing…' : 'Dismiss',
-                `${id}:dismiss`,
-                () => answerMemory(message.id, index, false),
-                { busy, about: suggestion.text },
-              ),
-            ];
+          : suggestedActions(message.id, index, {
+              answers,
+              id,
+              scope,
+              about: suggestion.text,
+            });
     return el(
       'li',
       {
@@ -84,6 +114,81 @@ export function memorySuggestions(
       list,
     ),
   ];
+}
+
+/** What a saved row says: where it went. */
+const savedText = (scope: MemoryScope | undefined) =>
+  scope === 'project'
+    ? 'Saved to project memory'
+    : scope === 'everywhere'
+      ? 'Saved to your memory'
+      : 'Saved';
+
+/** Where to save, if the reply was in a project, then Save and Dismiss. */
+function suggestedActions(
+  messageId: number,
+  index: number,
+  {
+    answers,
+    id,
+    scope,
+    about,
+  }: {
+    answers: MemoryAnswers;
+    id: string;
+    scope: MemoryScope | undefined;
+    about: string;
+  },
+): HTMLElement[] {
+  const pending = answers.answeringMemory.get(key(messageId, index));
+  const busy = pending !== undefined;
+  const where = scope
+    ? [placeChoice(messageId, index, { answers, id, scope, busy })]
+    : [];
+  return [
+    ...where,
+    rowButton(
+      pending === true ? 'Saving…' : 'Save to memory',
+      `${id}:save`,
+      () => answers.answerMemory(messageId, index, true, scope),
+      { busy, about },
+    ),
+    rowButton(
+      pending === false ? 'Dismissing…' : 'Dismiss',
+      `${id}:dismiss`,
+      () => answers.answerMemory(messageId, index, false),
+      { busy, about },
+    ),
+  ];
+}
+
+/** **This project** or **Everywhere**, as two buttons of which one is pressed. */
+function placeChoice(
+  messageId: number,
+  index: number,
+  {
+    answers,
+    id,
+    scope,
+    busy,
+  }: { answers: MemoryAnswers; id: string; scope: MemoryScope; busy: boolean },
+): HTMLElement {
+  const group = el('span', { className: 'segmented memory-place' });
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-label', 'Where to remember it');
+  for (const place of PLACES) {
+    const b = rowButton(
+      place.text,
+      `${id}:place:${place.scope}`,
+      () => answers.chooseScope(messageId, index, place.scope),
+      { busy },
+    );
+    b.className = 'small';
+    b.title = place.about;
+    b.setAttribute('aria-pressed', String(place.scope === scope));
+    group.append(b);
+  }
+  return group;
 }
 
 /**
@@ -141,18 +246,30 @@ export function createMemoryAnswers({
   redraw(): void;
 }): MemoryAnswers {
   const answeringMemory = new Map<string, boolean>();
+  const memoryScopes = new Map<string, MemoryScope>();
   let opening = false;
   return {
     answeringMemory,
-    answerMemory(messageId, index, save) {
+    memoryScopes,
+    chooseScope(messageId, index, scope) {
+      memoryScopes.set(key(messageId, index), scope);
+      redraw();
+    },
+    answerMemory(messageId, index, save, scope) {
       const busy = key(messageId, index);
       if (answeringMemory.has(busy)) return;
       answeringMemory.set(busy, save);
       const target = open();
       redraw();
       api
-        .call('conversations.answerMemory', { messageId, index, save })
+        .call('conversations.answerMemory', {
+          messageId,
+          index,
+          save,
+          ...(scope ? { scope } : {}),
+        })
         .then(({ conversationId, message }) => {
+          memoryScopes.delete(busy);
           // The host's event may come first or after: either fills it in.
           if (conversationId === target.id) target.add(message);
         })
@@ -162,11 +279,13 @@ export function createMemoryAnswers({
           redraw();
         });
     },
-    openMemory() {
+    openMemory(scope, project) {
       if (opening) return;
       opening = true;
-      api
-        .call('memory.open')
+      (scope === 'project' && project
+        ? api.call('projects.openMemory', { projectId: project })
+        : api.call('memory.open')
+      )
         .then((page) => {
           // Left the conversation meanwhile: the user has moved on.
           if (visible()) openPage(page.id);

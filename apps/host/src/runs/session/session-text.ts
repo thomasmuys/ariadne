@@ -2,6 +2,7 @@ import {
   MAX_INSTRUCTIONS_BYTES,
   type ToldInstructions,
 } from '@ariadne/contracts';
+import type { MemoriesPrompt } from '../../project-context/memory.ts';
 import type { HarnessProcess, HarnessSink } from '../harness/harness.ts';
 
 /*
@@ -40,6 +41,12 @@ export interface RunInstructions {
 
 /** Project `projectId`'s instructions for its runs, if it has any. */
 export type InstructionsOf = (projectId: string) => RunInstructions | undefined;
+
+/**
+ * Both Memory pages for a run in project `projectId` (null: outside one):
+ * see `ProjectMemoryStore.forPrompt`.
+ */
+export type MemoriesOf = (projectId: string | null) => MemoriesPrompt;
 
 export const REMOVED_CONNECTION_TEXT =
   'The connection this run signs in with was removed in Settings › AI. Pick another one for its identity in Settings › Identities, then start a new run.';

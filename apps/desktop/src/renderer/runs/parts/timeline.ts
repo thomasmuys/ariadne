@@ -132,11 +132,14 @@ function addResults(target: HTMLElement, row: ToolRow): void {
 }
 
 function said(className: string, who: string, text: string): HTMLElement {
+  const words = el('p', { textContent: text });
+  // An agent's words can be saved with Remember in project.
+  if (className === 'run-text') words.dataset['remember'] = '';
   return el(
     'li',
     { className: `run-event ${className}` },
     el('span', { className: 'run-who', textContent: who }),
-    el('p', { textContent: text }),
+    words,
   );
 }
 

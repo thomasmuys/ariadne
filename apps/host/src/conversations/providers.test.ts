@@ -245,7 +245,7 @@ describe('the assistant with a local model', () => {
     ]);
     expect(message.changes).toEqual([]);
     expect(JSON.stringify(model.doStreamCalls[1]!.prompt)).toContain(
-      'Only the user changes their Memory page',
+      'Only the user changes a Memory page',
     );
   });
 

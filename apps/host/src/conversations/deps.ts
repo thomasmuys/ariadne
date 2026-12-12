@@ -24,6 +24,10 @@ import type { WorkspaceDb } from '../db/index.ts';
 import type { ToolHook } from '../mcp-hook.ts';
 import type { Memory } from '../memory.ts';
 import type { ProjectInstructionsStore } from '../project-context/instructions.ts';
+import {
+  personalMemoryOnly,
+  type ProjectMemoryStore,
+} from '../project-context/memory.ts';
 import type { RepositoryInstructionsStore } from '../project-context/repositories.ts';
 import type { Databases } from '../databases/databases.ts';
 import type { PageStore } from '../pages.ts';
@@ -39,6 +43,9 @@ type ReplyIdentity = Pick<Identity, 'connections'> &
 
 /** A project's instructions as chats get them. */
 type ChatInstructions = Pick<ProjectInstructionsStore, 'forChat'>;
+
+/** Both Memory pages as chats get them, and a project's to add to. */
+type ChatMemory = Pick<ProjectMemoryStore, 'forPrompt' | 'add'>;
 
 /** A project's repositories' own instruction files as chats get them. */
 type ChatRepositories = Pick<RepositoryInstructionsStore, 'forChat'>;
@@ -57,6 +64,12 @@ export interface ConversationOptions {
   files?: Pick<FileStore, 'info' | 'read'> | undefined;
   /** Sent with every question; saves the facts replies suggest. */
   memory: Memory;
+  /**
+   * Both Memory pages a reply gets (the project's, and the user's own
+   * unless the project turned it off), and where facts saved to a project
+   * go. Left out, replies get the user's own page only.
+   */
+  projectMemory?: ChatMemory | undefined;
   /** Each project's instructions, sent with every question asked in it. */
   instructions?: ChatInstructions | undefined;
   /** The project's followed repositories' files, read for every question. */
@@ -95,6 +108,7 @@ export interface ConversationOptions {
 export type ConversationDeps = UndoStores & {
   files: Pick<FileStore, 'info' | 'read'> | undefined;
   memory: Memory;
+  projectMemory: ChatMemory;
   instructions: ChatInstructions;
   repositories: ChatRepositories;
   tools: (around: ToolHook) => McpServer;
@@ -113,33 +127,36 @@ export type ConversationDeps = UndoStores & {
 };
 
 /** The options with their defaults: the user's own tools, found as needed. */
-export function conversationDeps({
-  db,
-  pages,
-  databases,
-  tasks,
-  artifacts,
-  comments,
-  files,
-  memory,
-  instructions = { forChat: () => undefined },
-  repositories = { forChat: () => Promise.resolve(undefined) },
-  mail,
-  tools,
-  ai,
-  query = defaultQuery,
-  claudePath = process.env['ARIADNE_CLAUDE_PATH'] || undefined,
-  findClaudePath = findClaude,
-  env = claudeEnv(process.env),
-  codex = codexAccess(),
-  acp = {},
-  connections = { find: () => undefined },
-  identityOf = () => ({ connections: OWN_CONNECTIONS }),
-  usage,
-  cwd = tmpdir(),
-  tracker,
-  now = () => new Date(),
-}: ConversationOptions): ConversationDeps {
+export function conversationDeps(
+  options: ConversationOptions,
+): ConversationDeps {
+  const {
+    db,
+    pages,
+    databases,
+    tasks,
+    artifacts,
+    comments,
+    files,
+    memory,
+    instructions = { forChat: () => undefined },
+    repositories = { forChat: () => Promise.resolve(undefined) },
+    mail,
+    tools,
+    ai,
+    query = defaultQuery,
+    claudePath = process.env['ARIADNE_CLAUDE_PATH'] || undefined,
+    findClaudePath = findClaude,
+    env = claudeEnv(process.env),
+    codex = codexAccess(),
+    acp = {},
+    connections = { find: () => undefined },
+    identityOf = () => ({ connections: OWN_CONNECTIONS }),
+    usage,
+    cwd = tmpdir(),
+    tracker,
+    now = () => new Date(),
+  } = options;
   return {
     db,
     pages,
@@ -149,6 +166,7 @@ export function conversationDeps({
     comments,
     files,
     memory,
+    projectMemory: chatMemory(options),
     instructions,
     repositories,
     mail,
@@ -172,3 +190,11 @@ export function conversationDeps({
     now,
   };
 }
+
+/** Both Memory pages for replies: the project's when given, else the user's own only. */
+const chatMemory = ({
+  projectMemory,
+  memory,
+  pages,
+}: ConversationOptions): ChatMemory =>
+  projectMemory ?? personalMemoryOnly(memory, pages);

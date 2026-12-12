@@ -225,6 +225,15 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
     'agents edit AGENTS.md with their own tools; this saves the user’s page there',
   ),
   'projects.undoInstructionsFile': plumbing('Undo after Save as AGENTS.md…'),
+  // Chats and runs get both Memory pages in their prompts, and agents read
+  // the page with read_page. The chat suggests facts (suggest_memory); the
+  // remember tool for agents in runs is #1076.
+  'projects.memory': plumbing('the Memory tile and Settings › Projects'),
+  'projects.openMemory': plumbing('opens the project’s Memory page'),
+  'projects.useMyMemory': SETTING,
+  'projects.remember': gap(
+    "save a note to a project's Memory page from a run: the remember tool (#1076)",
+  ),
   'projectFiles.list': gap('list the files in a linked folder'),
   'projectFiles.search': tools('search_project_files'),
   'projectFiles.searchText': tools('search_project_files'),

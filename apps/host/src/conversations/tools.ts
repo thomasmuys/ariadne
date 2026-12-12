@@ -115,15 +115,15 @@ export const NOT_ALLOWED =
 
 /**
  * What one reply may still do: read freely, suggest facts, and change
- * pages, tasks and artifacts up to their caps, but never the Memory page.
+ * pages, tasks and artifacts up to their caps, but never a Memory page.
  * The same for every provider.
  */
 export class ToolGate {
-  readonly #memoryPageId: string | undefined;
+  readonly #memoryPageIds: readonly string[];
   readonly #writes = { page: 0, task: 0, artifact: 0, comment: 0, mail: 0 };
 
-  constructor(memoryPageId: string | undefined) {
-    this.#memoryPageId = memoryPageId;
+  constructor(memoryPageIds: readonly string[] = []) {
+    this.#memoryPageIds = memoryPageIds;
   }
 
   /**
@@ -136,9 +136,9 @@ export class ToolGate {
       return undefined;
     const kind = TOOLS.write[name];
     if (!kind) return NOT_ALLOWED;
-    const memory = this.#memoryPageId;
-    if (memory && pageOf(kind, input) === memory)
-      return 'Only the user changes their Memory page. Suggest a fact with suggest_memory instead.';
+    const page = pageOf(kind, input);
+    if (page !== undefined && this.#memoryPageIds.includes(page))
+      return 'Only the user changes a Memory page. Suggest a fact with suggest_memory instead.';
     if (this.#writes[kind] >= TOOLS.maxWrites[kind])
       return `That is the most changes to ${kind}s one reply may make. Tell the user what else you would change.`;
     this.#writes[kind] += 1;

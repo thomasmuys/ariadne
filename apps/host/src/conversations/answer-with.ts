@@ -39,7 +39,7 @@ export interface AnswerDeps {
 export interface CommonRequest {
   server: McpServer;
   system: string;
-  memoryPageId: string | undefined;
+  memoryPageIds: readonly string[];
   prompt: string;
   pictures: Picture[];
   abort: AbortController;

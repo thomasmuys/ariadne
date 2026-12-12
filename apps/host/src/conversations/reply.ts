@@ -40,8 +40,8 @@ export interface ReplyRequest {
   pictures?: readonly Picture[] | undefined;
   /** A Claude model; undefined for Claude Code's own default. */
   model?: string | undefined;
-  /** The Memory page, which the model may suggest additions to but not change. */
-  memoryPageId?: string | undefined;
+  /** The Memory pages, which the model may suggest additions to but not change. */
+  memoryPageIds?: readonly string[] | undefined;
   abort: AbortController;
   /** Names the page or task a finished tool call read. */
   refOf(call: ToolCall): ConversationRef | undefined;
@@ -154,7 +154,7 @@ class ReplyState {
 
   constructor(request: ReplyRequest) {
     this.#request = request;
-    this.#gate = new ToolGate(request.memoryPageId);
+    this.#gate = new ToolGate(request.memoryPageIds);
   }
 
   /** Allows what `ToolGate` allows of Ariadne's own tools; nothing else. */

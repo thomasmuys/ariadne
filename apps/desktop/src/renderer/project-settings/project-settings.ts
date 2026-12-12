@@ -24,6 +24,8 @@ export interface ProjectSettingsLink {
     readonly follower: ProjectSettingsContext['instructions'];
     readonly repositories: ProjectSettingsContext['repositories'];
   };
+  /** Each project's memory. */
+  readonly memory: ProjectSettingsContext['memory'];
   /** The projects in use, as last loaded. */
   projects(): readonly Project[];
   /** The archived projects, as last loaded. */
@@ -114,7 +116,7 @@ export function createProjectSettings(
     label: 'Projects',
     group: 'General',
     description:
-      'Each project’s name, tile, folders, repository instructions, AI model, identity and cloud runs. Create projects in the project rail’s +.',
+      'Each project’s name, tile, folders, repository instructions, memory, AI model, identity and cloud runs. Create projects in the project rail’s +.',
     keywords: ['project', 'edit project', 'rename', 'folders', 'archive'],
     settings: [
       {
@@ -199,6 +201,7 @@ function mountSection(
   const groupContext: ProjectSettingsContext = {
     api: link.api,
     instructions: link.instructions.follower,
+    memory: link.memory,
     repositories: link.instructions.repositories,
     save: (id, changes) =>
       link.api.call('projects.update', { id, ...changes }).then((saved) => {

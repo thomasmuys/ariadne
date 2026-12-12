@@ -2,6 +2,7 @@ import type { Project, RpcInput } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import type { InstructionsFollower } from '../project-instructions/follow-instructions.ts';
 import type { RepositoryFollower } from '../project-instructions/follow-repositories.ts';
+import type { MemoryFollower } from '../project-memory/follow-memory.ts';
 import type { ShowNotice } from '../notice.ts';
 import type { SettingEntry } from '../settings/settings-section.ts';
 
@@ -18,6 +19,11 @@ export interface ProjectSettingsContext {
   readonly instructions: Pick<
     InstructionsFollower,
     'get' | 'load' | 'onChange'
+  >;
+  /** Each project's memory, and **Use my Memory in this project**. */
+  readonly memory: Pick<
+    MemoryFollower,
+    'get' | 'load' | 'onChange' | 'usePersonal'
   >;
   /** Each project's repositories' own instruction files. */
   readonly repositories: Pick<

@@ -51,6 +51,7 @@ export function conversationFeature(
     projects,
     activity,
     memory,
+    projectMemory,
     instructions,
     repositories,
     artifacts,
@@ -76,6 +77,7 @@ export function conversationFeature(
     comments,
     files,
     memory,
+    projectMemory,
     instructions,
     repositories,
     mail: mailAgent,
@@ -186,8 +188,8 @@ function conversationHandlers<C>(
       deleted: conversations.delete(id),
     }),
     'conversations.undo': ({ changeId }) => conversations.undo(changeId),
-    'conversations.answerMemory': ({ messageId, index, save }) =>
-      conversations.answerMemory(messageId, index, save),
+    'conversations.answerMemory': ({ messageId, index, save, scope }) =>
+      conversations.answerMemory(messageId, index, save, scope),
     'conversations.saveToPage': (asked) => saveAnswer(saving, asked),
   };
 }
