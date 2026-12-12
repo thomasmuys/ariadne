@@ -58,6 +58,8 @@ export const Calendar = z.object({
   syncedAt: z.iso.datetime().nullable(),
   /** Why the last fetch failed, in words for the user; null when it worked. */
   problem: z.string().nullable(),
+  /** Consecutive failed fetches of this link. Older hosts omit it. */
+  failures: z.number().int().nonnegative().optional(),
 });
 export type Calendar = z.infer<typeof Calendar>;
 
@@ -131,8 +133,11 @@ export const CalendarMethods = {
     params: z.object({ id: CalendarId }),
     result: z.null(),
   },
-  /** Fetches every calendar's events now. Resolves once all are done. */
-  'calendars.refresh': { params: NoParams, result: z.array(Calendar) },
+  /** Fetches one calendar or all of them, then returns the full list. */
+  'calendars.refresh': {
+    params: z.union([NoParams, z.strictObject({ id: CalendarId })]),
+    result: z.array(Calendar),
+  },
   /**
    * The events of every calendar, shown or not, that may fall on the days
    * `from` to `to` in the client's time zone: a day more on each side, so

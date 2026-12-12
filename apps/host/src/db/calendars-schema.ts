@@ -30,6 +30,7 @@ export const calendars = sqliteTable('calendars', {
   createdAt: text('created_at').notNull(),
   syncedAt: text('synced_at'),
   problem: text('problem'),
+  failures: integer('failures').notNull().default(0),
 });
 
 /**
