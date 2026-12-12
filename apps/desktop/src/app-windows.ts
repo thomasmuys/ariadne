@@ -267,8 +267,15 @@ export class AppWindows {
     return this.create(from ? this.#state.placeBeside(from) : undefined);
   }
 
-  /** Opens a window at `place`, else where the last one was left. */
-  create(place: WindowState = this.#state.place()): BrowserWindow {
+  /**
+   * Opens a window at `place`, else where the last one was left. A `hidden`
+   * one loads without showing, in the tray (`background/`): it is placed,
+   * maximized and remembered once it first shows.
+   */
+  create(
+    place: WindowState = this.#state.place(),
+    { hidden = false } = {},
+  ): BrowserWindow {
     const dark = nativeTheme.shouldUseDarkColors;
     const window = new BrowserWindow({
       ...place.bounds,
@@ -305,11 +312,20 @@ export class AppWindows {
     // The app menu stays set, so its keys work, but never shows as a bar:
     // the title bar's menu button draws it.
     window.setMenuBarVisibility(false);
-    this.#state.track(window, place.bounds);
-    // Maximized first, so leaving full screen goes back to maximized.
-    if (place.maximized) window.maximize();
-    if (place.fullScreen) window.setFullScreen(true);
-    window.show();
+    const arrange = () => {
+      this.#state.track(window, place.bounds);
+      // Maximized first, so leaving full screen goes back to maximized.
+      if (place.maximized) window.maximize();
+      if (place.fullScreen) window.setFullScreen(true);
+    };
+    if (hidden) {
+      // Maximizing would show it, and tracking a window never seen would
+      // save its unmaximized size over the one the user left.
+      window.once('show', arrange);
+    } else {
+      arrange();
+      window.show();
+    }
     this.#windows.add(window);
     if (!this.#firstCreated) {
       this.#firstCreated = true;

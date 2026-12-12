@@ -31,6 +31,11 @@ export interface Trial {
   state: TrialState;
   /** Why the new build failed, in words for the user. */
   reason?: string;
+  /**
+   * The update started with no window open, in the tray: the new build, or
+   * the one a rollback puts back, starts there too.
+   */
+  inTray?: boolean;
 }
 
 /**
@@ -56,6 +61,9 @@ const STATES: readonly TrialState[] = [
   'rolled-back',
   'rollback-failed',
 ];
+
+/** The trial record's name in the app's data folder. */
+export const TRIAL_FILE = 'update-trial.json';
 
 /** Trial records are tiny; anything bigger is not ours. */
 const MAX_TRIAL_BYTES = 8 * 1024;
@@ -91,28 +99,37 @@ export function parseTrial(value: unknown): Trial | undefined {
   const from = text('from');
   const to = text('to');
   const installer = text('installer');
-  const { startedAt, pid, state, aliveAt } = record;
+  const { startedAt, state } = record;
   if (!from || !to || !installer) return undefined;
   if (typeof startedAt !== 'number' || !Number.isFinite(startedAt)) {
     return undefined;
   }
   if (!STATES.includes(state as TrialState)) return undefined;
-  const trial: Trial = {
+  return {
     from,
     to,
     installer,
     startedAt,
     state: state as TrialState,
+    ...optionalFields(record, text('reason')),
   };
+}
+
+/** The fields a record may leave out, kept only when well formed. */
+function optionalFields(
+  { pid, aliveAt, inTray }: Record<string, unknown>,
+  reason: string | undefined,
+): Pick<Trial, 'pid' | 'aliveAt' | 'reason' | 'inTray'> {
+  const fields: Pick<Trial, 'pid' | 'aliveAt' | 'reason' | 'inTray'> = {};
   if (typeof pid === 'number' && Number.isInteger(pid) && pid > 0) {
-    trial.pid = pid;
+    fields.pid = pid;
   }
   if (typeof aliveAt === 'number' && Number.isFinite(aliveAt)) {
-    trial.aliveAt = aliveAt;
+    fields.aliveAt = aliveAt;
   }
-  const reason = text('reason');
-  if (reason) trial.reason = reason;
-  return trial;
+  if (reason) fields.reason = reason;
+  if (inTray === true) fields.inTray = true;
+  return fields;
 }
 
 /** Writes the record whole: a reader never sees half of it. */
@@ -279,14 +296,8 @@ export function beginTrial(options: {
     removeTrial(file);
     return { kind: 'none' };
   }
-  const fresh = options.now - trial.startedAt < STALE_MS;
-  if (
-    fresh &&
-    trial.to === version &&
-    (trial.state === 'installing' ||
-      trial.state === 'started' ||
-      trial.state === 'paused')
-  ) {
+  const kind = trialKind(trial, version, options.now);
+  if (kind === 'trial') {
     const started: Trial = {
       ...trial,
       state: 'started',
@@ -306,21 +317,41 @@ export function beginTrial(options: {
   }
   // This build failed and is started again while the watchdog puts the old
   // one back: leave the record to the watchdog.
-  if (fresh && trial.to === version && trial.state === 'bad') {
-    return { kind: 'none' };
-  }
+  if (kind === 'failed') return { kind: 'none' };
   // Anything else is over: a rollback this build came back from, an update
   // whose installer never ran (this is still the old build), or a record
   // from long ago. Removing it also stops a watchdog that still waits.
   removeTrial(file);
-  if (
-    fresh &&
-    trial.to !== version &&
-    (trial.state === 'rolled-back' || trial.state === 'bad')
-  ) {
-    return { kind: 'rolled-back', trial };
+  return kind === 'rolled-back'
+    ? { kind: 'rolled-back', trial }
+    : { kind: 'none' };
+}
+
+/**
+ * What a trial record means to the build `version` starting at `now`:
+ * `trial`, this build is on trial; `failed`, this build failed it and the
+ * watchdog is putting the old one back; `rolled-back`, this is the build
+ * the watchdog put back; `over`, nothing that concerns this start.
+ */
+export function trialKind(
+  trial: Trial,
+  version: string,
+  now: number,
+): 'trial' | 'failed' | 'rolled-back' | 'over' {
+  if (now - trial.startedAt >= STALE_MS) return 'over';
+  if (trial.to === version) {
+    if (
+      trial.state === 'installing' ||
+      trial.state === 'started' ||
+      trial.state === 'paused'
+    )
+      return 'trial';
+    if (trial.state === 'bad') return 'failed';
+    return 'over';
   }
-  return { kind: 'none' };
+  return trial.state === 'rolled-back' || trial.state === 'bad'
+    ? 'rolled-back'
+    : 'over';
 }
 
 /** Which host the build on trial reaches. */

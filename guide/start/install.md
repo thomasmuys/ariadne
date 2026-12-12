@@ -10,13 +10,15 @@ Ariadne is a desktop app. Each change that is merged produces a new Windows buil
 
 You install by hand only once. After that, Ariadne updates itself.
 
+To have Ariadne start each time you sign in to Windows, ready in the notification area next to the clock, turn on **Start Ariadne when I sign in to Windows** in [Settings › General › Background](/settings/general#start-with-windows).
+
 ## Updates
 
 Ariadne checks for a newer build every 30 minutes while it runs, and when you come back to its window if the last check was more than 10 minutes ago. When one is available:
 
 1. Open **Settings › Ariadne › Updates**.
 2. Check the line under the new build: it says how large the update is (usually a few MB, since only what changed downloads) and whether your drive has room for it. Below it, **New since build N** lists what each build since yours changed.
-3. Choose **Update now**. Ariadne saves your work, closes, installs the new build and opens again, with its window the size and place you left it, maximized or full screen if it was.
+3. Choose **Update now**. Ariadne saves your work, closes, installs the new build and opens again, with its window the size and place you left it, maximized or full screen if it was. If no window was open, it comes back in the notification area instead.
 
 Agent runs keep working during an update: their work finishes on the old build in the background. If a new build fails to start, Ariadne goes back to the build you had within a few minutes and says so in **Updates**.
 
@@ -37,7 +39,7 @@ This needs Node 24 and pnpm 10, and puts the app for your system, as a folder yo
 
 ## Uninstall
 
-Uninstall Ariadne from **Windows Settings › Apps**. This removes the app, its background service and its update files. Your workspace in `%USERPROFILE%\.ariadne` is kept, so a reinstall finds all your pages again. See [Where your data lives](/reference/data).
+Uninstall Ariadne from **Windows Settings › Apps**. This removes the app, its background service and its update files, and takes Ariadne out of the apps Windows starts when you sign in. Your workspace in `%USERPROFILE%\.ariadne` is kept, so a reinstall finds all your pages again. See [Where your data lives](/reference/data).
 
 ## Next
 

@@ -1,4 +1,5 @@
 import { app, type BrowserWindow } from 'electron';
+import { onlyBackground } from '../background/start-mode.ts';
 import { isWebUrl } from '../web-links.ts';
 import { MAX_ADDRESS_LENGTH } from './browser-state.ts';
 import { SHOW_BROWSER_CHANNEL } from './channels.ts';
@@ -123,6 +124,8 @@ export function handleLaunchLinks(options: {
   let started = false;
   app.on('second-instance', (_event, argv) => {
     const links = linksFromArgs(argv);
+    // Windows starting Ariadne at sign-in while it already runs.
+    if (links.length === 0 && onlyBackground(argv)) return;
     if (links.length > 0 && started) {
       options.open(links);
       return;

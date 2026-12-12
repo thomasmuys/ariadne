@@ -20,9 +20,11 @@ import {
   recallRollback,
   rememberRollback,
   removeTrial,
+  TRIAL_FILE,
   TrialGuard,
   writeTrial,
 } from './update-rollback.ts';
+import { relaunchArgs } from './background/start-mode.ts';
 import { windowsRuntimeRoot } from './host-runtime.ts';
 import { measureUpdate } from './update-fit.ts';
 import { PartialUpdates } from './partial-update.ts';
@@ -84,12 +86,14 @@ export async function startUpdates(options: {
   onBadStart: (reason: string) => void;
   /** Why the host cannot be reached right now, if it cannot. */
   hostProblem: () => string | undefined;
+  /** No window shows, in the tray: the update comes back there. */
+  inTray: () => boolean;
 }): Promise<Updates | undefined> {
   if (!app.isPackaged || process.platform !== 'win32') return undefined;
 
   const version = app.getVersion();
   const userData = app.getPath('userData');
-  const trialFile = join(userData, 'update-trial.json');
+  const trialFile = join(userData, TRIAL_FILE);
   const localData =
     process.env.LOCALAPPDATA || join(app.getPath('home'), 'AppData', 'Local');
   const goodDir = join(localData, 'ariadne-rollback');
@@ -198,6 +202,8 @@ export async function startUpdates(options: {
   // The next build takes about as much room as this one: measure it once.
   const installDir = dirname(process.execPath);
   let installedBytes: Promise<number | undefined> | undefined;
+  /** No window showed when the user started the install: it comes back in the tray. */
+  let installInTray = false;
   const controller: UpdateController = new UpdateController({
     updater: autoUpdater,
     current: version,
@@ -231,7 +237,11 @@ export async function startUpdates(options: {
         .installerPath;
       return path != null && existsSync(path);
     },
-    prepareInstall: options.prepareInstall,
+    prepareInstall: () => {
+      // Before the windows close for the install: whether one showed.
+      installInTray = options.inTray();
+      return options.prepareInstall();
+    },
     startTrial: async (to) => {
       const installer = findGoodInstaller(goodDir, version);
       if (!installer)
@@ -244,6 +254,7 @@ export async function startUpdates(options: {
         installer,
         startedAt: Date.now(),
         state: 'installing',
+        ...(installInTray ? { inTray: true } : {}),
       });
       const child = spawn(watchdog.nodePath, [watchdog.script, trialFile], {
         env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
@@ -260,7 +271,10 @@ export async function startUpdates(options: {
     },
     cancelTrial: () => removeTrial(trialFile),
     restart: () => {
-      app.relaunch();
+      // In the tray, as before the update started.
+      app.relaunch({
+        args: relaunchArgs(process.argv.slice(1), installInTray),
+      });
       app.exit(0);
     },
   });

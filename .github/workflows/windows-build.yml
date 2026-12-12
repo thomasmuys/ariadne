@@ -121,8 +121,10 @@ jobs:
       # An update (the installer run with --updated, which runs the old
       # uninstaller with /KEEP_APP_DATA) keeps the folders the app keeps in
       # %LOCALAPPDATA% and the update token builds before #521 kept. A real uninstall stops the host,
-      # removes them and Ariadne's registration as a web browser, and keeps
-      # the workspace and the other settings.
+      # removes them, Ariadne's registration as a web browser and its login
+      # item, and keeps the workspace and the other settings. Started with
+      # --background, as the login item does, the app waits in the tray with
+      # no window; starting it again brings the window.
       - name: Check uninstalling cleans up
         working-directory: apps/desktop/dist
         run: |
@@ -157,11 +159,25 @@ jobs:
               MSYS_NO_PATHCONV=1 reg query 'HKCU\Software\Classes\AriadneURL\shell\open\command' /ve |
                 grep -F 'ariadne.exe" -- "%1"'
           }
+          # Start Ariadne when I sign in to Windows, as Electron writes it
+          # (background/login-item.ts), and turned off in Startup apps.
+          run_key='HKCU\Software\Microsoft\Windows\CurrentVersion\Run'
+          approved_key='HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
+          login_item=dev.ariadne.desktop
+          MSYS_NO_PATHCONV=1 reg add "$run_key" /v "$login_item" /t REG_SZ /d '"C:\ariadne.exe" --background' /f
+          MSYS_NO_PATHCONV=1 reg add "$approved_key" /v "$login_item" /t REG_BINARY /d 030000000000000000000000 /f
           kept() {
             for folder in "${folders[@]}"; do
               test -f "$folder/pending/leftover"
             done
             test -f "$token"
+            reg_has "$run_key" /v "$login_item"
+            reg_has "$approved_key" /v "$login_item"
+          }
+          # Ariadne's processes with a window that shows (.NET's
+          # MainWindowHandle is only ever a visible one).
+          windows_shown() {
+            powershell -NoProfile -Command '@(Get-Process ariadne -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }).Count' | tr -d '\r'
           }
           # MSYS_NO_PATHCONV passes /S as written (see the rollback step).
           MSYS_NO_PATHCONV=1 timeout 300 "$setup" --updated /S
@@ -182,10 +198,24 @@ jobs:
           mv "$hostcopy/ariadne.exe" "$hostcopy/ariadne-host.exe"
           ELECTRON_RUN_AS_NODE=1 "$hostcopy/ariadne-host.exe" -e 'setInterval(() => {}, 1e9)' &
           wait_for 'running ariadne-host.exe'
-          # And the app as a user leaves it open, with its own host.
-          "$exe" &
+          # Started at sign-in: in the tray, with its own host and no window.
+          # A silent install may have started the app already: stop it first.
+          taskkill //IM ariadne.exe //F || true
+          wait_for '! running ariadne.exe' 30
+          "$exe" --background &
           wait_for 'test "$(tasklist | grep -ci "^ariadne-host.exe")" -ge 2' 90 ||
             echo "The app started no host of its own; going on with the stand-in."
+          running ariadne.exe
+          # No window shows, then or in the next 15 s.
+          for _ in $(seq 1 15); do
+            test "$(windows_shown)" = 0
+            sleep 1
+          done
+          echo "Started with --background, Ariadne waits in the tray with no window."
+          # Started again from the Start menu, as a user leaves it open.
+          "$exe" &
+          wait_for 'test "$(windows_shown)" -ge 1' 60
+          echo "Starting it again brought its window."
           tasklist | grep -iE '^ariadne' || true
           uninstaller=$(find "$installed" -maxdepth 1 -iname 'Uninstall*.exe' | head -1)
           test -n "$uninstaller"
@@ -213,7 +243,9 @@ jobs:
           for key in "${browser_keys[@]}"; do
             if reg_has "$key"; then exit 1; fi
           done
-          echo "Uninstalling stopped the host, removed the update and host folders and the browser registration, and kept the workspace."
+          if reg_has "$run_key" /v "$login_item"; then exit 1; fi
+          if reg_has "$approved_key" /v "$login_item"; then exit 1; fi
+          echo "Uninstalling stopped the host, removed the update and host folders, the browser registration and the login item, and kept the workspace."
       - name: Check the packaged host starts
         working-directory: apps/desktop/dist/win-unpacked
         run: |

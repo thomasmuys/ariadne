@@ -17,6 +17,7 @@ import {
   recallRollback,
   rememberRollback,
   TrialGuard,
+  trialKind,
   watchTrial,
   writeTrial,
   type Trial,
@@ -123,6 +124,33 @@ describe('beginTrial', () => {
       kind: 'none',
     });
     expect(existsSync(file)).toBe(false);
+  });
+});
+
+describe('trialKind', () => {
+  const now = base.startedAt + 1000;
+
+  it('says what a record means to the build that starts', () => {
+    expect(trialKind(base, '0.1.92', now)).toBe('trial');
+    expect(trialKind({ ...base, state: 'paused' }, '0.1.92', now)).toBe(
+      'trial',
+    );
+    expect(trialKind({ ...base, state: 'bad' }, '0.1.92', now)).toBe('failed');
+    expect(trialKind({ ...base, state: 'rolled-back' }, '0.1.89', now)).toBe(
+      'rolled-back',
+    );
+    expect(trialKind(base, '0.1.89', now)).toBe('over');
+    expect(trialKind(base, '0.1.92', base.startedAt + 25 * 60 * 60_000)).toBe(
+      'over',
+    );
+  });
+
+  it('keeps an update begun in the tray through the trial', () => {
+    writeTrial(file, { ...base, inTray: true });
+    expect(readTrial(file)?.inTray).toBe(true);
+    beginTrial({ file, version: '0.1.92', pid: 77, now });
+    expect(readTrial(file)?.inTray).toBe(true);
+    expect(parseTrial({ ...base, inTray: 'yes' })?.inTray).toBeUndefined();
   });
 });
 
