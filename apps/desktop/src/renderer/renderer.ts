@@ -44,7 +44,6 @@ import { createShortcuts } from './shortcuts.ts';
 import { createAppRail } from './rail/app-rail.ts';
 import { addSettings } from './settings/settings-view.ts';
 import { SETTINGS_SECTIONS } from './settings/sections.ts';
-import { projectAi } from './project-ai.ts';
 import { createSidebarProjects } from './sidebar-projects.ts';
 import {
   anyProjects,
@@ -578,7 +577,7 @@ const chat = createChatSwitch({
       : undefined,
   beforeSend: () => sessions.saveNow(),
   connected: () => shell.connected,
-  projectAi: () => projectAi(anyProjects(shell), shell.selectedProject),
+  projects: () => anyProjects(shell),
   openSettings,
   shell,
   run,

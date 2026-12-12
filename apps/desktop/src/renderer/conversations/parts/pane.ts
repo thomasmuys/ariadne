@@ -1,7 +1,6 @@
 import {
   lastQuestion,
   type AssistantChoice,
-  type AttachmentInput,
   type ConnectionId,
   type Conversation,
   type ConversationPage,
@@ -17,7 +16,10 @@ import {
 import { answerActions, createLastAnswer } from './answer-actions.ts';
 import { createComposer, type Composer } from './composer.ts';
 import { replacingOf } from './edit-bar.ts';
-import type { ProjectOf } from './connection-note.ts';
+import { projectById, type ChatProjects } from '../state/chat-projects.ts';
+import { createMoveToProject } from './move-to-project.ts';
+import { hostActions } from './host-actions.ts';
+import type { ShowNotice } from '../../notice.ts';
 import {
   createConversationHead,
   type ConversationStar,
@@ -53,8 +55,14 @@ export interface ConversationPaneOptions {
   renderList(list: Conversation[], openId: string | undefined): void;
   /** Each redraw, with the saved conversation shown (none for a new one). */
   onRender?(openId: string | undefined): void;
-  /** The chosen project: replies sign in as its identity. */
-  project?: ProjectOf | undefined;
+  /**
+   * The chosen project, where new conversations start, and every project,
+   * for Move to project. A conversation's replies sign in as its own
+   * project's identity, or the chosen one's while it has none.
+   */
+  projects?: ChatProjects | undefined;
+  /** Says what Move to project did, with Undo. */
+  showNotice?: ShowNotice | undefined;
   /** Save to page under answers; left out, answers have none. */
   saveTo?: SaveToPageOptions | undefined;
   onError(error: unknown): void;
@@ -72,6 +80,10 @@ export interface LastAnswer {
   saveLast(): boolean;
   /** Whether an answer on screen can be saved to a page. */
   canSave(): boolean;
+  /** Opens Move to project for the open conversation; false when there is none. */
+  moveToProject(): boolean;
+  /** Whether a saved conversation is open, to move. */
+  canMove(): boolean;
 }
 
 /** One conversation on screen and the list it belongs to, kept with the host. */
@@ -97,6 +109,11 @@ export interface ConversationPane extends LastAnswer {
   catchUp(): Promise<void>;
   /** Opens the Memory page. */
   openMemory(): void;
+  /**
+   * The chosen project or the projects changed: redraws the list, and the
+   * header and model picker, which name the open conversation's project.
+   */
+  projectsChanged(): void;
   /**
    * Who answers in conversations that have not asked anyone yet (the
    * project's model); undefined for Claude Code's default. A conversation
@@ -137,12 +154,12 @@ export function createConversationPane(
     changeable: () =>
       !current.isNew && connected && stored()?.status !== 'answering',
   });
-  const parts = paneParts(options, actions, redraw);
-  const { head, usage, transcript, composer, element, saveTo } = parts;
+  const stored = () => list.get(current.id);
+  const parts = paneParts(options, actions, { redraw, stored });
+  const { head, usage, transcript, composer, element, saveTo, asked } = parts;
   const choice = createChoice(composer);
   const found = foundMessage(transcript);
 
-  const stored = () => list.get(current.id);
   const openId = () => (current.isNew ? undefined : current.id);
   const renderList = () => options.renderList(list.shown(), openId());
 
@@ -150,6 +167,7 @@ export function createConversationPane(
     options.onRender?.(openId());
     renderList();
     const answering = stored()?.status === 'answering';
+    if (asked.changed()) composer.rename();
     endStaleEdit(composer, current);
     const editing = composer.editing;
     head.render(stored());
@@ -198,13 +216,8 @@ export function createConversationPane(
     void loadMessages().catch(onError);
   }
 
-  function took(conversation: Conversation): void {
-    // The host also sends every change as an event, which may come before
-    // or after this answer: an answer only fills in what no event has.
-    if (!list.get(conversation.id)) list.put(conversation);
-    if (conversation.id === current.id) choice.asked(conversation);
-    redraw();
-  }
+  const took = (conversation: Conversation) =>
+    tookAnswer(conversation, { list, choice, openId: current.id, redraw });
 
   api.onHostEvent((event) => {
     const change = applyEvent(event, list, current);
@@ -241,10 +254,61 @@ export function createConversationPane(
       await Promise.all([loadList(), loadMessages()]);
     },
     openMemory: () => actions.openMemory(),
-    ...lastAnswerOf(actions, parts.transcript.element),
+    projectsChanged() {
+      composer.rename();
+      redraw();
+    },
+    ...lastAnswerOf(actions, parts.transcript.element, parts.move),
     useDefault: (ai) => {
       composer.rename();
       choice.useDefault(ai, current.id, stored());
+    },
+  };
+}
+
+/**
+ * Takes the host's answer about `conversation`. The host also sends every
+ * change as an event, which may come before or after this answer: an
+ * answer only fills in what no event has.
+ */
+function tookAnswer(
+  conversation: Conversation,
+  {
+    list,
+    choice,
+    openId,
+    redraw,
+  }: {
+    list: ConversationList;
+    choice: Pick<ReturnType<typeof createChoice>, 'asked'>;
+    openId: string;
+    redraw: () => void;
+  },
+): void {
+  if (!list.get(conversation.id)) list.put(conversation);
+  if (conversation.id === openId) choice.asked(conversation);
+  redraw();
+}
+
+/**
+ * The project the open conversation's replies sign in as: its own, or the
+ * chosen one while it has none. `changed` says when that is another one
+ * than at its last call, so the model picker names its connections anew.
+ */
+function askedProject(
+  projects: ChatProjects | undefined,
+  stored: () => Conversation | undefined,
+) {
+  const project = () =>
+    projectById(projects, stored()?.projectId) ?? projects?.chosen();
+  let named: string | undefined;
+  return {
+    project,
+    changed(): boolean {
+      const id = project()?.id;
+      if (id === named) return false;
+      named = id;
+      return true;
     },
   };
 }
@@ -260,10 +324,13 @@ const lastSaveButton = (transcript: HTMLElement) =>
 const lastAnswerOf = (
   { editLast, retryLast, canChange }: ReturnType<typeof paneActions>,
   transcript: HTMLElement,
+  move: { open(): boolean; canOpen(): boolean } | undefined,
 ): LastAnswer => ({
   editLast,
   retryLast,
   canChange,
+  moveToProject: () => move?.open() ?? false,
+  canMove: () => move?.canOpen() ?? false,
   saveLast() {
     const last = lastSaveButton(transcript);
     last?.click();
@@ -361,77 +428,24 @@ function memoryAnswers(
   });
 }
 
-/**
- * Asking, stopping a reply, renaming and deleting a conversation, and
- * opening a file a question carried.
- */
-function hostActions(
-  api: Pick<AriadneBridge, 'call'>,
-  {
-    open,
-    took,
-    onError,
-    aboutPage,
-    project,
-    openFile = () => {},
-  }: {
-    open: () => OpenConversation;
-    took: (conversation: Conversation) => void;
-    onError: (error: unknown) => void;
-    aboutPage?: (() => Promise<ConversationPage | undefined>) | undefined;
-    project?: ProjectOf | undefined;
-    openFile?: ((file: { id: string; name: string }) => void) | undefined;
-  },
-) {
-  return {
-    openFile,
-    async send(
-      text: string,
-      ai: AssistantChoice | undefined,
-      attachments: AttachmentInput[],
-      replaces: number | undefined,
-    ): Promise<boolean> {
-      const target = open();
-      const sent = await (aboutPage?.() ?? Promise.resolve(undefined))
-        .then((page) =>
-          api.call('conversations.send', {
-            id: target.id,
-            text,
-            ...(ai ? { ai } : {}),
-            ...(page ? { page } : {}),
-            attachments,
-            projectId: project?.()?.id ?? null,
-            ...(replaces === undefined ? {} : { replaces }),
-          }),
-        )
-        .catch((error: unknown) => void onError(error));
-      if (!sent) return false;
-      target.isNew = false;
-      took(sent);
-      return true;
-    },
-    stop: () =>
-      void api
-        .call('conversations.stop', { id: open().id })
-        .then(took)
-        .catch(onError),
-    rename: (id: string, title: string) =>
-      void api
-        .call('conversations.rename', { id, title })
-        .then(took)
-        .catch(onError),
-    // The host's event takes the conversation away.
-    remove: (id: string) =>
-      void api.call('conversations.delete', { id }).catch(onError),
-  };
-}
-
 /** The header, the messages and the question box, in a section. */
 function paneParts(
   options: ConversationPaneOptions,
   actions: ReturnType<typeof paneActions>,
-  redraw: () => void,
+  {
+    redraw,
+    stored,
+  }: {
+    redraw: () => void;
+    /** The open conversation as the list has it. */
+    stored: () => Conversation | undefined;
+  },
 ) {
+  const { projects } = options;
+  const asked = askedProject(projects, stored);
+  const move =
+    projects &&
+    createMoveToProject({ projects: () => projects.all(), move: actions.move });
   const usage = createUsageLine({
     api: options.api,
     kind: 'conversation',
@@ -442,6 +456,7 @@ function paneParts(
     ...actions,
     star: options.star,
     usage,
+    move,
   });
   const saveTo =
     options.saveTo &&
@@ -455,7 +470,7 @@ function paneParts(
     ...actions,
     api: options.api,
     label: options.askLabel,
-    project: options.project,
+    project: asked.project,
     editChanged: redraw,
   });
   const element = el(
@@ -466,7 +481,7 @@ function paneParts(
     composer.element,
   );
   element.setAttribute('aria-label', 'Conversation');
-  return { head, usage, transcript, composer, element, saveTo };
+  return { head, usage, transcript, composer, element, saveTo, move, asked };
 }
 
 /**
@@ -488,7 +503,11 @@ function paneActions(
 ) {
   const { api, onError } = options;
   const { open, redraw } = pane;
-  const answers = answerActions(api, { ...options, ...pane });
+  const answers = answerActions(api, {
+    ...options,
+    ...pane,
+    project: () => options.projects?.chosen(),
+  });
   return {
     openConnection: options.openConnection,
     open: (target: LinkTarget) =>

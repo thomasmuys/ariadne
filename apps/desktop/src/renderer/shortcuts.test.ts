@@ -112,6 +112,7 @@ describe('shortcuts', () => {
           title,
           status: 'answering',
           ai: null,
+          projectId: null,
           createdAt: '2026-12-09T09:00:00.000Z',
           updatedAt: '2026-12-09T09:00:00.000Z',
         },

@@ -5,6 +5,7 @@ import { resetConnectionChecks } from '../connection-checks.ts';
 import type { Picker } from '../picker/picker.ts';
 import type { MainViews } from '../main-view.ts';
 import type { OpenPage } from './assistant-panel.ts';
+import { testProject } from '../project-settings/fake-projects-host.ts';
 import { createChatSwitch } from './chat-switch.ts';
 
 function setUp() {
@@ -71,12 +72,17 @@ function setUp() {
     beforeSend: () => Promise.resolve(),
     connected: () => true,
     openSettings: () => {},
-    shell: { current: undefined, pages: [], showNotice: () => {} },
-    projectAi: () => ({
-      key: `${state.project}|${state.choice?.model}`,
-      project: undefined,
-      choice: state.choice,
-    }),
+    shell: {
+      current: undefined,
+      pages: [],
+      showNotice: () => {},
+      get selectedProject() {
+        return state.project;
+      },
+    },
+    projects: () => [
+      testProject(state.project, { id: state.project, ai: state.choice }),
+    ],
     run: () => {},
     onError: (error) => {
       throw error;

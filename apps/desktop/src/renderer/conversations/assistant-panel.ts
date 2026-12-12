@@ -13,7 +13,8 @@ import { createListPane } from './parts/list-pane.ts';
 import type { SaveToPageOptions } from './parts/save-to-page.ts';
 import { createConversationPane, type LastAnswer } from './parts/pane.ts';
 import type { LinkTarget } from './state/markdown.ts';
-import type { ProjectOf } from './parts/connection-note.ts';
+import type { ChatProjects } from './state/chat-projects.ts';
+import type { ShowNotice } from '../notice.ts';
 
 /** The page open in front, as the side panel offers it to a question. */
 export interface OpenPage {
@@ -42,8 +43,13 @@ export interface AssistantPanelOptions {
   openConnection(id: ConnectionId): void;
   /** Opens an attached file with the computer's own app. */
   openFile?(file: { id: string; name: string }): void;
-  /** The chosen project: replies sign in as its identity. */
-  project?: ProjectOf;
+  /**
+   * The chosen project, whose conversations the list shows first and where
+   * new ones start, and every project, for Move to project.
+   */
+  projects?: ChatProjects;
+  /** Says what Move to project did, with Undo. */
+  showNotice?: ShowNotice;
   /** Save to page under answers. */
   saveTo?: SaveToPageOptions;
   onError(error: unknown): void;
@@ -60,6 +66,8 @@ export interface AssistantPanel {
   catchUp(): Promise<void>;
   /** Who answers in conversations that have not asked anyone yet. */
   useDefault(choice: AssistantChoice | undefined): void;
+  /** The chosen project or the projects changed: redraws the list and header. */
+  projectsChanged(): void;
   /** The models the local server lists. */
   setLocalModels(models: readonly string[]): void;
   /** The models Codex or Copilot CLI lists. */
@@ -79,24 +87,20 @@ export function createAssistantPanel(
   root.replaceChildren();
   const head = createPanelHead(root, 'Assistant', 'Close assistant', hide);
   const about = createPageToggle(options.page);
+  // Opening links and files, projects and Save to page as the options say.
   const pane = createConversationPane({
-    api,
-    open: options.open,
+    ...options,
     aboutPage: () => about.ask(options.beforeSend),
     askLabel: 'Ask the assistant',
-    openConnection: options.openConnection,
-    openFile: options.openFile,
     visible: () => !root.hidden,
     renderList: (list, openId) => listPane.render(list, openId),
-    project: options.project,
-    saveTo: options.saveTo,
-    onError,
   });
   const listButton = listToggle(() => showList(!listOpen));
   const listPane = createListPane({
     area: root,
     api,
     visible: () => !root.hidden && listOpen,
+    projects: options.projects,
     select: (id, messageId) => {
       showList(false);
       pane.composer.input.focus();
@@ -197,6 +201,7 @@ export function createAssistantPanel(
     setConnected: (connected) => pane.setConnected(connected),
     catchUp: () => pane.catchUp(),
     useDefault: (choice) => pane.useDefault(choice),
+    projectsChanged: () => pane.projectsChanged(),
     setLocalModels: (models) => pane.composer.setLocalModels(models),
     setToolModels: (tool, models) => pane.composer.setToolModels(tool, models),
   };

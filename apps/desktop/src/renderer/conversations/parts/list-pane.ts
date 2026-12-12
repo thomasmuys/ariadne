@@ -1,14 +1,20 @@
-import type { Conversation } from '@ariadne/contracts';
+import type { Conversation, Project } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../../ipc.ts';
 import { el, keepingFocus } from '../../dom.ts';
 import { holdWhilePressed } from '../../press-guard.ts';
 import { runTime } from '../../runs/run-time.ts';
 import { isMac } from '../../shell.ts';
 import {
+  chatListRows,
+  projectById,
+  type ChatListRow,
+  type ChatProjects,
+} from '../state/chat-projects.ts';
+import {
   createVirtualList,
   markPosition,
 } from '../../virtual-list/virtual-list.ts';
-import { foundRows, foundText, type FoundAt } from './list-results.ts';
+import { foundRows, foundText, rowMeta, type FoundAt } from './list-results.ts';
 import { createListSearch } from './list-search.ts';
 
 export interface ListPane {
@@ -23,15 +29,17 @@ export interface ListPane {
 }
 
 /**
- * The side list of saved conversations, most recently active first, with
- * a box above it that finds conversations by words in their titles and
- * messages. A conversation found opens at the message that matched.
+ * The side list of saved conversations, most recently active first, the
+ * chosen project's first (see `chatListRows`), with a box above it that
+ * finds conversations by words in their titles and messages. A
+ * conversation found opens at the message that matched.
  */
 export function createListPane({
   area,
   api,
   visible,
   select,
+  projects,
 }: {
   /** Where a pressed button holds back redraws: the whole view. */
   area: HTMLElement;
@@ -40,6 +48,8 @@ export function createListPane({
   visible(): boolean;
   /** Opens conversation `id`, at message `messageId` when given. */
   select(id: string, messageId?: number): void;
+  /** The chosen project, whose conversations come first, and every project. */
+  projects?: ChatProjects | undefined;
 }): ListPane {
   const search = createListSearch({ api, open: visible, found: () => draw() });
   const { box, status, found, list, empty, element } = listDom();
@@ -51,16 +61,17 @@ export function createListPane({
   let searched = '';
   const guard = holdWhilePressed(area, () => draw());
   // A long history draws only the rows in view.
-  const rows = createVirtualList<Conversation>({
+  const rows = createVirtualList<ChatListRow>({
     container: list,
-    key: (conversation) => conversation.id,
-    render: (conversation, index) => {
-      return markPosition(
-        item(conversation, last.openId, select),
-        index,
-        last.list.length,
-      );
-    },
+    key: (row) => row.key,
+    render: (row) =>
+      row.kind === 'conversation'
+        ? markPosition(
+            item(row.conversation, row.project, last.openId, select),
+            row.position,
+            last.list.length,
+          )
+        : groupRow(row),
     spacer: () => el('li'),
     // A row of title and time, in conversations.css.
     rowHeight: 59,
@@ -81,6 +92,7 @@ export function createListPane({
         found.replaceChildren(
           ...foundRows(state, {
             openId: last.openId,
+            projectOf: (id) => projectById(projects, id),
             choose,
             retry: () => void search.searchNow().catch(() => {}),
           }),
@@ -93,7 +105,7 @@ export function createListPane({
     const focused = (document.activeElement as HTMLElement | null)?.dataset[
       'conversationId'
     ];
-    rows.setItems(last.list);
+    rows.setItems(chatListRows(last.list, projects));
     empty.hidden = last.list.length > 0;
     if (focused)
       list
@@ -148,9 +160,20 @@ export function createListPane({
   };
 }
 
-/** A saved conversation's row: its title, and when it was active or that it is answering. */
+/** A group's label above its conversations, or the note that it has none. */
+function groupRow(
+  row: Exclude<ChatListRow, { kind: 'conversation' }>,
+): HTMLLIElement {
+  return el('li', {
+    className: row.kind === 'label' ? 'chat-list-label' : 'chat-list-empty',
+    textContent: row.text,
+  });
+}
+
+/** A saved conversation's row: its title, its project and when it was active or that it is answering. */
 function item(
   conversation: Conversation,
+  project: Project | undefined,
   openId: string | undefined,
   select: (id: string) => void,
 ): HTMLLIElement {
@@ -161,13 +184,12 @@ function item(
       className: 'chat-item-title',
       textContent: conversation.title,
     }),
-    el('span', {
-      className: 'chat-item-meta',
-      textContent:
-        conversation.status === 'answering'
-          ? 'Answering…'
-          : runTime(conversation.updatedAt),
-    }),
+    rowMeta(
+      project,
+      conversation.status === 'answering'
+        ? 'Answering…'
+        : runTime(conversation.updatedAt),
+    ),
   );
   button.dataset['conversationId'] = conversation.id;
   button.setAttribute('aria-current', String(conversation.id === openId));
