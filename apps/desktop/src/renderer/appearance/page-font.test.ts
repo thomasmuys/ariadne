@@ -107,6 +107,7 @@ describe('createPageFontChoice', () => {
     });
     const picker = part.row.querySelector<HTMLButtonElement>('#page-family')!;
     expect(picker.textContent).toContain('Gone Sans');
+    expect(picker.textContent).not.toContain('not installed');
     picker.click();
     await tick();
     expect(options()[0]).toBe('Gone Sans (not installed)');

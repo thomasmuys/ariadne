@@ -54,6 +54,21 @@ export function familiesOf(fonts: readonly LocalFont[]): string[] {
   );
 }
 
+function fontChoices(installed: readonly string[] | undefined, value: string) {
+  const families = installed ?? [];
+  const choices: PickerChoice[] = families.map((name) => ({
+    value: name,
+    text: name,
+  }));
+  // A font chosen on another computer may be missing here; keep it shown.
+  if (value && !families.includes(value))
+    choices.unshift({
+      value,
+      text: installed ? `${value} (not installed)` : value,
+    });
+  return choices;
+}
+
 /**
  * Settings › Appearance › Page font: Sans (Inter, the default), Serif, Mono,
  * or Installed with a picker of the fonts on this computer. The list is read
@@ -72,6 +87,7 @@ export function createPageFontChoice(options: {
   const { current, choose, listFonts = listLocalFonts } = options;
   /** The installed family last chosen here, to go back to from Sans. */
   let remembered = current().pageFamily;
+  let installed: readonly string[] | undefined;
   let loading: Promise<void> | undefined;
 
   const buttons = choiceRow({
@@ -112,16 +128,9 @@ export function createPageFontChoice(options: {
     note,
   );
 
-  const setChoices = (families: readonly string[]) => {
+  const setChoices = () => {
     const value = current().pageFamily || remembered;
-    const choices: PickerChoice[] = families.map((name) => ({
-      value: name,
-      text: name,
-    }));
-    // A font chosen on another computer may be missing here; keep it shown.
-    if (value && !families.includes(value))
-      choices.unshift({ value, text: `${value} (not installed)` });
-    picker.setChoices(choices);
+    picker.setChoices(fontChoices(installed, value));
     picker.value = value;
   };
 
@@ -131,7 +140,8 @@ export function createPageFontChoice(options: {
     loading = listFonts()
       .then((families) => {
         note.textContent = families.length ? '' : 'No fonts found.';
-        setChoices(families);
+        installed = families;
+        setChoices();
       })
       .catch(() => {
         // Let a later press try again.
@@ -170,7 +180,7 @@ export function createPageFontChoice(options: {
     remembered = appearance.pageFamily;
     family.hidden = false;
     if (!picker.choices.some((choice) => choice.value === remembered))
-      setChoices(picker.choices.map((choice) => choice.value));
+      setChoices();
     picker.value = remembered;
   };
 

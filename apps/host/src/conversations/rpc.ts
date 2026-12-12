@@ -1,3 +1,4 @@
+import type { Settings } from '../settings/store.ts';
 import type { HostEvent, RpcMethodName } from '@ariadne/contracts';
 import { AiService } from '../ai/ai.ts';
 import { claudeAccess } from '../claude-code/claude-complete.ts';
@@ -27,6 +28,7 @@ type ConversationMethod = Extract<RpcMethodName, `conversations.${string}`>;
 
 /** The tools of other features the chat gets, when the host has them. */
 interface ConversationTools {
+  settings?: Settings;
   needsYou?: NeedsYou['waiting'];
   projectFiles?: ProjectTextSearch;
   mail?: MailAgent;
@@ -44,6 +46,7 @@ interface ConversationTools {
 export function conversationFeature(
   { db, workspace, clients, tracker, claude, aiModel }: HostContext,
   {
+    settings,
     needsYou,
     projectFiles,
     mail: mailAgent,
@@ -81,6 +84,7 @@ export function conversationFeature(
   });
   const conversations: Conversations = new Conversations({
     db,
+    settings,
     projects,
     pages,
     databases,
@@ -111,6 +115,7 @@ export function conversationFeature(
         // No move_conversation: the chat's changes all have Undo under the
         // reply, and the user moves conversations from their header.
         mailSubject: (messageId) => mail.subjectOf(messageId),
+        settings,
         needsYou,
         projectFiles,
         mail: mailAgent,

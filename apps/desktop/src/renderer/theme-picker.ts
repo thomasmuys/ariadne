@@ -127,6 +127,12 @@ export const appearanceSection: SettingsSection = {
       anchor: 'contrast-setting',
     },
     {
+      label: 'Text size',
+      help: 'Small, Standard or Large for pages and task descriptions.',
+      anchor: 'text-size-setting',
+      keywords: ['font size', 'reading'],
+    },
+    {
       label: 'Page font',
       help: 'Sans, Serif, Mono or a font installed on this computer, for pages and task descriptions.',
       keywords: ['font', 'typeface', 'writing', 'Inter', 'Georgia', 'serif'],

@@ -12,6 +12,10 @@
 
 Accent, contrast and page font change every open window and the quick capture box at once, and stay after you restart Ariadne. To switch from the keyboard, press Ctrl+K (Cmd+K on macOS) and type `accent` or `contrast`: **Switch accent to Indigo** and **Turn on high contrast** are there too.
 
+**Text size** sets the body text of pages and task descriptions to **Small**, **Standard** or **Large**. Standard follows the page font. Press Ctrl+K and type `page text size` to switch.
+
+You can ask the assistant or an agent to check or change your theme, accent, contrast, text size, page font or [meeting notifications](#notifications). Try “Switch to dark mode and make page text large.” Every window updates at once. Choose **Undo** under the assistant’s reply to take back one change. If you’ve since made a different choice for that setting, Ariadne keeps it.
+
 **Page font** is the typeface of what you write: a page's title and text, and a task's description. **Sans**, the default, is Inter, the same typeface as the rest of Ariadne. **Serif** is Georgia, a classic reading face, a little larger. **Mono** is your computer's code font, where every letter takes the same width. **Installed** opens a list of every font on your computer: pick one and pages use it at once, in every window. Choosing **Installed** again later goes back to the font you picked last. If you choose a font on one computer and open Ariadne on another that doesn't have it, pages show Inter until you install it. Press Ctrl+K and type `write pages` for **Write pages in Serif** and the others.
 
 The greys behind everything are calm and warm in both themes. The interface uses the Inter typeface, which comes with Ariadne, so it looks the same on every computer.

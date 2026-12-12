@@ -1,3 +1,4 @@
+import { TextSize } from '@ariadne/contracts';
 import {
   type Accent,
   ACCENT_IDS,
@@ -112,6 +113,24 @@ export function createColourChoices(
     labels: CONTRAST_LABELS,
     pick: (level) => choose({ contrast: level }),
   });
+  const sizes = { small: 'Small', standard: 'Standard', large: 'Large' };
+  const textSize = choiceRow({
+    id: 'text-size-setting',
+    label: 'Text size',
+    values: TextSize.options,
+    labels: sizes,
+    pick: (size) => choose({ textSize: size }),
+  });
+  commands.addSource(() =>
+    TextSize.options
+      .filter((size) => size !== (colours.current().textSize ?? 'standard'))
+      .map((size) => ({
+        id: 'appearance.size.' + size,
+        title: 'Set page text size to ' + sizes[size],
+        keywords: ['appearance', 'writing', 'font size'],
+        run: () => choose({ textSize: size }),
+      })),
+  );
   const pageFont = createPageFontChoice({
     current: colours.current,
     choose,
@@ -120,9 +139,9 @@ export function createColourChoices(
   const hint = el('p', {
     className: 'appearance-hint',
     textContent:
-      'The accent marks links, focus and the main button. High contrast makes text and lines stand out more. The page font is for what you write: pages and task descriptions.',
+      'The accent marks links, focus and the main button. High contrast makes text and lines stand out more. Page font and text size are for what you write: pages and task descriptions.',
   });
-  root.append(accent.row, contrast.row, pageFont.row, hint);
+  root.append(accent.row, contrast.row, textSize.row, pageFont.row, hint);
 
   /** Answers to older requests must not undo a newer choice. */
   const answers = latestAnswer();
@@ -130,11 +149,12 @@ export function createColourChoices(
   const show = (appearance: Appearance) => {
     accent.mark(appearance.accent);
     contrast.mark(appearance.contrast);
+    textSize.mark(appearance.textSize ?? 'standard');
     pageFont.show(appearance);
   };
 
   function choose(change: Partial<Appearance>): void {
-    const next = { ...colours.current(), ...change };
+    const next = readAppearance({ ...colours.current(), ...change });
     colours.paint(next);
     const sent = answers.ask();
     api.setAppearance(next).catch(() => {

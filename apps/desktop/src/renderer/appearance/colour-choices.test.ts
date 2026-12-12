@@ -82,7 +82,7 @@ describe('createColourChoices', () => {
           document.getElementById(group.getAttribute('aria-labelledby')!)
             ?.textContent,
       ),
-    ).toEqual(['Accent', 'Contrast', 'Page font']);
+    ).toEqual(['Accent', 'Contrast', 'Text size', 'Page font']);
     const words = (row: string) =>
       [...root.querySelectorAll(`#${row} button`)].map(
         (button) => button.textContent,
@@ -105,6 +105,21 @@ describe('createColourChoices', () => {
       'Installed',
     ]);
     expect(pressed(root, 'page-font-setting')).toEqual(['sans']);
+  });
+
+  it('shows text size changes from the host, buttons and palette', () => {
+    const { root, colours, pick, commands, api } = setup();
+    colours.paint({ ...colours.current(), textSize: 'large' });
+    expect(pressed(root, 'text-size-setting')).toEqual(['large']);
+    pick('text-size-setting', 'small');
+    expect(api.setAppearance).toHaveBeenCalledWith(
+      expect.objectContaining({ textSize: 'small' }),
+    );
+    commands
+      .list()
+      .find((command) => command.title === 'Set page text size to Standard')
+      ?.run();
+    expect(pressed(root, 'text-size-setting')).toEqual(['standard']);
   });
 
   it('switches the page font from the row and from Ctrl+K', () => {

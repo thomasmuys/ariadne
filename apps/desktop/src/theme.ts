@@ -1,3 +1,4 @@
+import { ThemeSource as ThemeChoice } from '@ariadne/contracts';
 import {
   DEFAULT_THEME,
   type ThemeInput,
@@ -5,7 +6,7 @@ import {
 } from './theme-palette.ts';
 
 /** The user's colour theme: Follow system, Light or Dark. */
-export const THEME_SOURCES = ['system', 'light', 'dark'] as const;
+export const THEME_SOURCES = ThemeChoice.options;
 export type ThemeSource = (typeof THEME_SOURCES)[number];
 
 export function isThemeSource(value: unknown): value is ThemeSource {

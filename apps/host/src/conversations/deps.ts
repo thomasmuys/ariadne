@@ -55,6 +55,7 @@ export interface ConversationOptions {
   db: WorkspaceDb;
   /** Names what a reply read, and records and undoes what it changed. */
   pages: PageStore;
+  settings?: UndoStores['settings'];
   projects?: UndoStores['projects'];
   /** Databases' rows and properties, whose changes the chat records and undoes. */
   databases?: Databases | undefined;
@@ -135,6 +136,7 @@ export function conversationDeps(
 ): ConversationDeps {
   const {
     db,
+    settings,
     projects,
     pages,
     databases,
@@ -164,6 +166,7 @@ export function conversationDeps(
   } = options;
   return {
     db,
+    settings,
     projects,
     pages,
     databases,

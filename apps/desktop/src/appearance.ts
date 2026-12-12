@@ -1,3 +1,4 @@
+import { FontFamily, TextSize, type DisplaySettings } from '@ariadne/contracts';
 import { DEFAULT_THEME, type ThemeInput } from './theme-palette.ts';
 
 /**
@@ -17,7 +18,7 @@ export const ACCENTS = {
   violet: '#8e4ec6',
   orange: '#ef6c1a',
   rose: '#e2366f',
-} as const;
+} as const satisfies Record<DisplaySettings['accent'], string>;
 export type Accent = keyof typeof ACCENTS;
 export const ACCENT_IDS = Object.keys(ACCENTS) as Accent[];
 
@@ -25,7 +26,7 @@ export const ACCENT_IDS = Object.keys(ACCENTS) as Accent[];
 const CONTRASTS = {
   standard: DEFAULT_THEME.contrast,
   high: 100,
-} as const;
+} as const satisfies Record<DisplaySettings['contrast'], number>;
 export type Contrast = keyof typeof CONTRASTS;
 export const CONTRAST_IDS = Object.keys(CONTRASTS) as Contrast[];
 
@@ -39,6 +40,7 @@ export const PAGE_FONT_IDS = ['sans', 'serif', 'mono', 'installed'] as const;
 export type PageFont = (typeof PAGE_FONT_IDS)[number];
 
 export interface Appearance {
+  textSize?: DisplaySettings['textSize'];
   accent: Accent;
   contrast: Contrast;
   pageFont: PageFont;
@@ -59,11 +61,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
  * quote, backslash, semicolon or brace, and at most 100 characters.
  */
 export function isFamilyName(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    value.length <= 100 &&
-    /^[\p{L}\p{N}][\p{L}\p{N} ._&+'()-]*$/u.test(value)
-  );
+  return FontFamily.safeParse(value).success;
 }
 
 function isAccent(value: unknown): value is Accent {
@@ -83,11 +81,12 @@ function isPageFont(value: unknown): value is PageFont {
  * damaged file or a newer build) falls back to its default alone.
  */
 export function readAppearance(value: unknown): Appearance {
-  const { accent, contrast, pageFont, pageFamily } =
+  const { accent, contrast, pageFont, pageFamily, textSize } =
     typeof value === 'object' && value !== null
       ? (value as Partial<Record<string, unknown>>)
       : {};
   return {
+    ...(textSize === 'large' || textSize === 'small' ? { textSize } : {}),
     accent: isAccent(accent) ? accent : DEFAULT_APPEARANCE.accent,
     contrast: isContrast(contrast) ? contrast : DEFAULT_APPEARANCE.contrast,
     ...readPageFont(pageFont, pageFamily),
@@ -111,10 +110,11 @@ function readPageFont(
 
 export function isAppearance(value: unknown): value is Appearance {
   if (typeof value !== 'object' || value === null) return false;
-  const { accent, contrast, pageFont, pageFamily } = value as Partial<
+  const { accent, contrast, pageFont, pageFamily, textSize } = value as Partial<
     Record<string, unknown>
   >;
   return (
+    (textSize === undefined || TextSize.safeParse(textSize).success) &&
     isAccent(accent) &&
     isContrast(contrast) &&
     isPageFont(pageFont) &&
@@ -132,6 +132,7 @@ export function hasDefaultColours(appearance: Appearance): boolean {
 
 export function sameAppearance(a: Appearance, b: Appearance): boolean {
   return (
+    (a.textSize ?? 'standard') === (b.textSize ?? 'standard') &&
     a.accent === b.accent &&
     a.contrast === b.contrast &&
     a.pageFont === b.pageFont &&

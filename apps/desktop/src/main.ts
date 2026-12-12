@@ -118,7 +118,7 @@ function run(): void {
     updates,
     pause,
   });
-  setUpTheme({ windows, capture });
+  setUpTheme({ windows, capture, client });
 
   // A second launch focuses this instance instead, opening the links it
   // carries (Ariadne as the default browser) in new tabs.

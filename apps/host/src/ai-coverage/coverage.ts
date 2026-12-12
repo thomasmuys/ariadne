@@ -42,6 +42,8 @@ const SENDS = userOnly('sends mail: the user sends what AI drafts');
 export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   health: plumbing('host status'),
 
+  'settings.get': tools('get_settings'),
+  'settings.change': tools('change_setting'),
   // Pages
   'pages.list': tools('list_pages'),
   'pages.create': tools('create_page'),

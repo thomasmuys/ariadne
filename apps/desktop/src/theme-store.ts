@@ -31,7 +31,13 @@ export class ThemeStore {
   setAppearance(appearance: Appearance): void {
     if (!isAppearance(appearance)) throw new Error('Not an appearance');
     const { accent, contrast, pageFont, pageFamily } = appearance;
-    this.#write({ accent, contrast, pageFont, pageFamily });
+    this.#write({
+      accent,
+      contrast,
+      pageFont,
+      pageFamily,
+      textSize: appearance.textSize,
+    });
   }
 
   #read(): Record<string, unknown> {

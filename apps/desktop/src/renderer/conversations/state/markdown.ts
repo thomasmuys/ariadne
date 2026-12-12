@@ -8,6 +8,7 @@
 
 /** Where a link goes: an item in the workspace or the web. */
 export type LinkTarget =
+  | { kind: 'settings'; id: string }
   | { kind: 'project'; id: string }
   | { kind: 'page'; id: string }
   | { kind: 'task'; id: string }
@@ -23,7 +24,10 @@ export type LinkTarget =
  * What a link opens in the main window; artifacts open in their own viewer
  * and shared files in their own app.
  */
-export type ItemTarget = Exclude<LinkTarget, { kind: 'artifact' | 'file' }>;
+export type ItemTarget = Exclude<
+  LinkTarget,
+  { kind: 'artifact' | 'file' | 'settings' }
+>;
 
 export type Inline =
   | { kind: 'text' | 'strong' | 'em' | 'code'; text: string }

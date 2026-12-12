@@ -3,7 +3,9 @@ import type { MailAgent } from '../mail/agent.ts';
 import { removeThread, type CommentStore } from '../comments.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { ActorOrigin, AGENT_ORIGIN, USER_ORIGIN } from '../origins.ts';
+import { undoSetting } from './setting-changes.ts';
 import { isProjectUndo, undoProject } from './project-changes.ts';
+import type { Settings } from '../settings/store.ts';
 import type { ProjectStore } from '../projects.ts';
 import type { PageStore } from '../pages.ts';
 import { RpcError } from '../rpc.ts';
@@ -26,6 +28,7 @@ import {
 export interface UndoStores {
   db: WorkspaceDb;
   pages: PageStore;
+  settings?: Settings | undefined;
   projects?: ProjectStore | undefined;
   /** Databases, for the chat's changes to rows and properties. */
   databases?: Databases | undefined;
@@ -82,6 +85,8 @@ export function undoChange(
 ): void | Promise<void> {
   try {
     const { undo } = change;
+    if (undo.kind === 'setting-changed')
+      return undoSetting(stores.settings, undo);
     if (isDatabaseUndo(undo)) return undoDatabase(stores, undo);
     if (isSharedFileUndo(undo))
       return undoSharedFile(stores.sharedFiles, change.targetId, undo).catch(
@@ -107,7 +112,10 @@ function couldNot(error: unknown): never {
 function undoOne(
   stores: UndoStores,
   id: string,
-  undo: Exclude<Undo, DatabaseUndo | SharedFileUndo>,
+  undo: Exclude<
+    Undo,
+    DatabaseUndo | SharedFileUndo | { kind: 'setting-changed' }
+  >,
 ): void | Promise<void> {
   if (isMailUndo(undo)) return undoMail(stores.mail, id, undo);
   if (isProjectUndo(undo)) return undoProject(stores, id, undo);

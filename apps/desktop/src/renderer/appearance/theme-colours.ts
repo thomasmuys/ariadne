@@ -53,6 +53,7 @@ export function followThemeColours(
   const paint = (appearance: Appearance) => {
     const same = sameAppearance(appearance, painted);
     painted = appearance;
+    doc.documentElement.dataset.textSize = appearance.textSize ?? 'standard';
     doc.documentElement.dataset.pageFont = appearance.pageFont;
     const others = doc.adoptedStyleSheets.filter((each) => each !== sheet);
     const css = appearanceCss(appearance);

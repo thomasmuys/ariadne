@@ -2,7 +2,14 @@ import { app, ipcMain, nativeTheme } from 'electron';
 import { join } from 'node:path';
 import type { AppWindows } from './app-windows.ts';
 import type { CaptureWindow } from './capture-window.ts';
-import { isAppearance, themeInputOf } from './appearance.ts';
+import { displaySettings, syncTheme } from './theme-sync.ts';
+import type { HostClient } from './host-client.ts';
+import {
+  isAppearance,
+  readAppearance,
+  sameAppearance,
+  themeInputOf,
+} from './appearance.ts';
 import {
   APPEARANCE_CHANNEL,
   GET_APPEARANCE_CHANNEL,
@@ -26,7 +33,9 @@ import { ThemeStore } from './theme-store.ts';
 export function setUpTheme({
   windows,
   capture,
+  client,
 }: {
+  client: HostClient;
   windows: AppWindows;
   capture: CaptureWindow;
 }): void {
@@ -44,6 +53,11 @@ export function setUpTheme({
   windows.handle(GET_THEME_CHANNEL, () => nativeTheme.themeSource);
   windows.handle(SET_THEME_CHANNEL, (_event, theme) => {
     if (!isThemeSource(theme)) throw new Error('Not a theme');
+    const before = current();
+    setTheme(theme);
+    save(before);
+  });
+  function setTheme(theme: typeof nativeTheme.themeSource) {
     nativeTheme.themeSource = theme;
     // The window keeps the theme even if saving fails; it is only lost at restart.
     try {
@@ -53,7 +67,7 @@ export function setUpTheme({
     }
     // Other windows show the choice too.
     windows.send(THEME_CHANNEL, theme);
-  });
+  }
 
   // The quick capture window paints the accent too, so it may ask.
   ipcMain.handle(GET_APPEARANCE_CHANNEL, (event) => {
@@ -66,12 +80,26 @@ export function setUpTheme({
   });
   windows.handle(SET_APPEARANCE_CHANNEL, (_event, chosen) => {
     if (!isAppearance(chosen)) throw new Error('Not an appearance');
-    appearance = {
-      accent: chosen.accent,
-      contrast: chosen.contrast,
-      pageFont: chosen.pageFont,
-      pageFamily: chosen.pageFamily,
-    };
+    const before = current();
+    paint(readAppearance(chosen));
+    save(before);
+  });
+  const current = () => displaySettings(nativeTheme.themeSource, appearance);
+  const save = syncTheme(
+    client,
+    current,
+    ({ theme, accent, contrast, textSize, pageFont }) => {
+      if (theme !== nativeTheme.themeSource) setTheme(theme);
+      const font =
+        typeof pageFont === 'string'
+          ? { pageFont }
+          : { pageFont: 'installed', pageFamily: pageFont.installed };
+      const next = readAppearance({ accent, contrast, textSize, ...font });
+      if (!sameAppearance(next, appearance)) paint(next);
+    },
+  );
+  function paint(next: typeof appearance) {
+    appearance = next;
     windows.syncBackgrounds(themeInputOf(appearance));
     capture.syncTheme(themeInputOf(appearance));
     // Like the theme, kept in the windows even if saving fails.
@@ -83,5 +111,5 @@ export function setUpTheme({
     // Every window, the one that chose included: they all paint from this.
     windows.send(APPEARANCE_CHANNEL, appearance);
     capture.send(APPEARANCE_CHANNEL, appearance);
-  });
+  }
 }

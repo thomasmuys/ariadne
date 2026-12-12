@@ -2,17 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { offered, ToolGate, toolStep } from './tools.ts';
 
 describe('the chat’s tools', () => {
-  it('can read the agenda and meeting alert but leaves setting changes to agents and Settings', () => {
+  it('can read the agenda and meeting alert and uses change_setting for undoable changes', () => {
     const gate = new ToolGate();
     for (const name of [
       'list_calendar_events',
       'read_calendar_event',
+      'get_settings',
       'get_meeting_alert',
     ]) {
       expect(offered(name)).toBe(true);
       expect(gate.refusal(name, {})).toBeUndefined();
       expect(toolStep({ name, input: {} })).toBeDefined();
     }
+    expect(offered('change_setting')).toBe(true);
     expect(offered('set_meeting_alert')).toBe(false);
     expect(gate.refusal('set_meeting_alert', { minutes: null })).toBeDefined();
   });

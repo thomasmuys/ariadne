@@ -93,6 +93,7 @@ export type AgentTools = Pick<
   | 'conversationMoves'
   | 'calendars'
   | 'backlinks'
+  | 'settings'
   | 'usage'
   | 'memory'
   | 'sharedFiles'

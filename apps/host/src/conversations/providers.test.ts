@@ -8,6 +8,7 @@ import { AiService, type ModelFactory } from '../ai/ai.ts';
 import { ArtifactStore } from '../artifacts/store.ts';
 import { CommentStore } from '../comments.ts';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
+import { Settings } from '../settings/store.ts';
 import { workspaceServer } from '../mcp.ts';
 import { Memory } from '../memory.ts';
 import { addText, editPage } from '../page-edit.ts';
@@ -82,7 +83,10 @@ afterEach(async () => {
 });
 
 /** Conversations that answer with `model` for every provider. */
-function create(model: MockLanguageModelV4 | ModelFactory): {
+function create(
+  model: MockLanguageModelV4 | ModelFactory,
+  settings?: Settings,
+): {
   conversations: Conversations;
   ai: AiService;
   asked: { model: string; url: string }[];
@@ -97,6 +101,7 @@ function create(model: MockLanguageModelV4 | ModelFactory): {
   });
   const artifacts = new ArtifactStore(database.db);
   service = new Conversations({
+    settings,
     db: database.db,
     pages,
     projects,
@@ -105,7 +110,15 @@ function create(model: MockLanguageModelV4 | ModelFactory): {
     comments,
     memory,
     tools: (around) =>
-      workspaceServer({ pages, projects, tasks, artifacts, comments, around }),
+      workspaceServer({
+        settings,
+        pages,
+        projects,
+        tasks,
+        artifacts,
+        comments,
+        around,
+      }),
     ai,
     query: () => {
       throw new Error('Claude Code is not used for providers');
@@ -131,6 +144,59 @@ function replied(conversations: Conversations): Promise<ConversationMessage> {
 const LOCAL = { provider: 'local', model: 'qwen3:8b' } as const;
 
 describe('the assistant with a local model', () => {
+  it('lists only real settings changes and undoes each without overwriting later choices', async () => {
+    const settings = new Settings(
+      undefined,
+      {
+        alertSetting: () => ({ minutes: 5 }),
+        setAlertSetting: (setting) => setting,
+      },
+      () => {},
+    );
+    const model = new MockLanguageModelV4({
+      doStream: [
+        step('', [{ name: 'get_settings', input: {} }]),
+        step('', [
+          {
+            name: 'change_setting',
+            input: { setting: 'theme', value: 'dark' },
+          },
+          {
+            name: 'change_setting',
+            input: { setting: 'accent', value: 'blue' },
+          },
+          {
+            name: 'change_setting',
+            input: { setting: 'contrast', value: 'standard' },
+          },
+        ]),
+        step('Done.'),
+      ],
+    });
+    const { conversations } = create(model, settings);
+    const reply = replied(conversations);
+    conversations.send(ID, 'Use dark mode, blue and standard contrast', {
+      ai: LOCAL,
+    });
+    const message = await reply;
+    expect(message.error).toBeNull();
+    expect(message.changes.map((c) => c.kind)).toEqual([
+      'setting-changed',
+      'setting-changed',
+    ]);
+    expect(message.changes[0]?.ref).toMatchObject({
+      kind: 'settings',
+      id: 'appearance',
+    });
+    expect(settings.get()).toMatchObject({ theme: 'dark', accent: 'blue' });
+    settings.change({ setting: 'accent', value: 'rose' });
+    await conversations.undo(message.changes[0]!.id);
+    await expect(conversations.undo(message.changes[1]!.id)).rejects.toThrow(
+      'changed since',
+    );
+    expect(settings.get()).toMatchObject({ theme: 'system', accent: 'rose' });
+  });
+
   it('sets up a project with a page and task in one reply, with separate Undo for each', async () => {
     const model = new MockLanguageModelV4({
       doStream: [

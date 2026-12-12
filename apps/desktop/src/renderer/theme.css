@@ -84,6 +84,13 @@
   --writing-size: 15px;
 }
 
+:root[data-text-size='small'] {
+  --writing-size: 14px;
+}
+:root[data-text-size='large'] {
+  --writing-size: 20px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --duration-fast: 0ms;

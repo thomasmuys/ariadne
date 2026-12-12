@@ -8,6 +8,8 @@ import {
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as Y from 'yjs';
 import { z } from 'zod';
+import type { Settings } from './settings/store.ts';
+import { registerSettingsTools } from './settings/mcp.ts';
 import type { AgentKeys } from './agent-keys.ts';
 import { ActorOrigin, AGENT_ORIGIN } from './origins.ts';
 import { fromMarkdown, MarkdownError } from './markdown/parse.ts';
@@ -85,6 +87,7 @@ export const DEFAULT_MCP_PORT = 47701;
 type TitleLookup = (id: string) => string | undefined;
 
 export interface McpOptions {
+  settings?: Settings | undefined;
   pages: PageStore;
   tasks: TaskStore;
   /** Databases' rows and properties; agents get database tools when given. */
@@ -174,6 +177,7 @@ export function startMcp({
 // ── Tools ──────────────────────────────────────────────────────────────────
 
 export interface WorkspaceTools {
+  settings?: Settings | undefined;
   pages: PageStore;
   tasks: TaskStore;
   /** Databases' rows and properties, for database tools and rows' front matter. */
@@ -233,6 +237,7 @@ export interface WorkspaceTools {
 
 /** The tools an agent gets. Writes go through the stores like the app's own. */
 export function workspaceServer({
+  settings,
   pages,
   tasks,
   databases,
@@ -513,7 +518,7 @@ export function workspaceServer({
   if (browser) registerBrowserTools(server, browser, browserProfile);
   if (artifacts) registerArtifactTools(server, artifacts);
   if (backlinks) registerBacklinkTools(server, backlinks);
-  registerAboutAriadne(server, { diagnostics, usage, projects });
+  registerAboutAriadne(server, { diagnostics, usage, projects, settings });
   if (mail) registerMailTools(server, mail, actor);
   registerRememberTool(server, { memory, actor, guard });
   registerWorkTools(server, { ...work, projects });
@@ -566,11 +571,13 @@ function registerAboutAriadne(
   server: McpServer,
   {
     diagnostics,
+    settings,
     usage,
     projects,
-  }: Pick<WorkspaceTools, 'diagnostics' | 'usage' | 'projects'>,
+  }: Pick<WorkspaceTools, 'diagnostics' | 'settings' | 'usage' | 'projects'>,
 ): void {
   if (diagnostics) registerDiagnosticsTools(server, diagnostics);
+  if (settings) registerSettingsTools(server, settings);
   if (usage) registerUsageTools(server, usage, projects);
 }
 

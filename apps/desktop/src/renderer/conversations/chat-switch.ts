@@ -54,7 +54,8 @@ function linkOpener(
   artifacts: Pick<ReturnType<typeof createArtifacts>, 'open'>,
 ): ConversationsViewOptions['open'] {
   return (target) => {
-    if (target.kind === 'artifact') artifacts.open(target.id);
+    if (target.kind === 'settings') options.openSettings(target.id);
+    else if (target.kind === 'artifact') artifacts.open(target.id);
     else if (target.kind === 'file')
       options.run(
         options.api.openProjectFile({ path: target.id, show: false }),
@@ -75,7 +76,7 @@ export interface ChatSwitchOptions {
   open(
     target: Exclude<
       Parameters<ConversationsViewOptions['open']>[0],
-      { kind: 'artifact' | 'file' }
+      { kind: 'artifact' | 'file' | 'settings' }
     >,
   ): void;
   /** The editors whose conversation chips follow renames and deletes. */

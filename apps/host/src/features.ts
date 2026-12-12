@@ -43,6 +43,7 @@ import { savedViewFeature } from './tasks/saved-views.ts';
 import { searchFeature } from './search-rpc.ts';
 import { shortcutFeature } from './shortcut-rpc.ts';
 import { taskFeature } from './tasks/rpc.ts';
+import { settingsFeature } from './settings/rpc.ts';
 import { usageFeature } from './usage/rpc.ts';
 
 /**
@@ -57,9 +58,11 @@ export function startFeatures(context: HostContext) {
   const mail = mailFeature(context);
   const calendars = calendarFeature(context);
   const backlinks = backlinkFeature(context);
+  const settings = settingsFeature(context, calendars.agentTools.calendars);
   const usage = usageFeature(context);
   const sharedFiles = sharedFileFeature(context);
   return [
+    settings,
     pageFeature(context),
     backlinks,
     databaseFeature(context),
@@ -101,6 +104,7 @@ export function startFeatures(context: HostContext) {
       mail: mail.agentTools.mail,
       calendars: calendars.agentTools.calendars,
       backlinks: backlinks.agentTools.backlinks,
+      settings: settings.agentTools.settings,
       usage: usage.agentTools.usage,
       sharedFiles: sharedFiles.agentTools.sharedFiles,
     }),
