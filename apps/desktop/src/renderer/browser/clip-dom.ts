@@ -1,3 +1,4 @@
+import { makeCombobox } from '../combobox/combobox.ts';
 import { el } from '../dom.ts';
 import { createPanelHead } from '../view-head.ts';
 import type { ClipTarget } from './clip-targets.ts';
@@ -30,10 +31,7 @@ export function createClipDom(
   const list = el('ul', { id: `${panel.id}-pages`, className: 'clip-pages' });
   list.setAttribute('role', 'listbox');
   list.setAttribute('aria-label', 'Pages');
-  find.setAttribute('role', 'combobox');
-  find.setAttribute('aria-autocomplete', 'list');
-  find.setAttribute('aria-expanded', 'true');
-  find.setAttribute('aria-controls', list.id);
+  makeCombobox(find, list.id, true);
   const label = el('label', {
     className: 'clip-label',
     htmlFor: find.id,

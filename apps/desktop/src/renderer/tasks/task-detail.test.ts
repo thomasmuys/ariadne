@@ -58,6 +58,21 @@ describe('epics and subtasks', () => {
     expect(t.cardOf('Hit boxes').querySelector('.task-parent')).not.toBeNull();
   });
 
+  // Voice control finds the button by the words it shows (axe's
+  // label-content-name-mismatch), so its name starts with them.
+  it('names the open task’s due button by the words it shows', async () => {
+    const { all, epic } = tree();
+    const t = setup(all);
+    await t.view.show(epic.id);
+    const due = t.root.querySelector<HTMLButtonElement>(
+      '[data-focus-key="detail:due"]',
+    )!;
+    expect(due.textContent).toBe('No date');
+    expect(due.getAttribute('aria-label')).toBe(
+      `No date, ${epic.key} due date`,
+    );
+  });
+
   it('lists subtasks in the open task, adds one and fills the progress', async () => {
     const { all, epic } = tree();
     const t = setup(all);

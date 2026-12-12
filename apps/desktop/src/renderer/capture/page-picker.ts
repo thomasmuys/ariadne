@@ -1,4 +1,5 @@
 import type { Page } from '@ariadne/contracts';
+import { makeCombobox, showComboboxOpen } from '../combobox/combobox.ts';
 import { el } from '../dom.ts';
 import { latestAnswer } from '../latest-answer.ts';
 import {
@@ -119,9 +120,7 @@ function listFor(input: HTMLInputElement): HTMLUListElement {
   element.setAttribute('role', 'listbox');
   element.setAttribute('aria-label', 'Pages');
   element.hidden = true;
-  input.setAttribute('aria-autocomplete', 'list');
-  input.setAttribute('aria-controls', id);
-  input.setAttribute('aria-expanded', 'false');
+  makeCombobox(input, id);
   return element;
 }
 
@@ -182,7 +181,7 @@ export function createPagePicker(options: PagePickerOptions): PagePicker {
     if (choices.map((choice) => choice.id).join() !== before) active = 0;
     draw(found.query);
     element.hidden = false;
-    input.setAttribute('aria-expanded', 'true');
+    showComboboxOpen(input, true);
   }
 
   function close(): void {
@@ -190,7 +189,7 @@ export function createPagePicker(options: PagePickerOptions): PagePicker {
     element.hidden = true;
     element.replaceChildren();
     choices = [];
-    input.setAttribute('aria-expanded', 'false');
+    showComboboxOpen(input, false);
     input.removeAttribute('aria-activedescendant');
     // The next `>` asks again: pages may have been added or renamed.
     pages.reset();

@@ -56,6 +56,24 @@ describe('date picker', () => {
     expect(picker.textContent).toBe('No date');
   });
 
+  // Voice control finds a button by the words it shows (axe's
+  // label-content-name-mismatch); the popover is named for what it sets.
+  it('starts its name with the words it shows, then what it sets', () => {
+    const { picker } = setup({ value: '2026-12-14' });
+    picker.label = 'T-1 due date';
+    expect(picker.getAttribute('aria-label')).toBe(
+      `${shortDay('2026-12-14', TODAY)}, T-1 due date`,
+    );
+    picker.value = '';
+    expect(picker.getAttribute('aria-label')).toBe('No date, T-1 due date');
+    picker.click();
+    expect(panel()?.getAttribute('aria-label')).toBe('T-1 due date');
+    picker.close();
+    // A name that already holds the words shown is kept as it is.
+    picker.label = 'No date set for T-1';
+    expect(picker.getAttribute('aria-label')).toBe('No date set for T-1');
+  });
+
   it('opens on a click with the words field focused, and Esc goes back', () => {
     const { picker, changes } = setup();
     picker.click();

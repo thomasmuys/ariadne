@@ -461,6 +461,17 @@ describe('Home', () => {
     expect(document.activeElement).not.toBe(row);
   });
 
+  it('makes the capture box a combobox for its page list', () => {
+    const t = setup();
+    void t.home.show();
+    const input = t.root.querySelector<HTMLInputElement>('.home-capture-text')!;
+    expect(input.getAttribute('role')).toBe('combobox');
+    expect(input.getAttribute('aria-label')).toBe('Capture');
+    expect(input.getAttribute('aria-expanded')).toBe('false');
+    const list = document.getElementById(input.getAttribute('aria-controls')!);
+    expect(list?.getAttribute('role')).toBe('listbox');
+  });
+
   it('adds a task from the capture box and loads the tasks again', async () => {
     const t = setup();
     void t.home.show();

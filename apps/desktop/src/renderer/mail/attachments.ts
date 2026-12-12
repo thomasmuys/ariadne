@@ -6,6 +6,7 @@ import {
 import type { NamedAttachment } from '../../mail/channels.ts';
 import { drawTargets, nextTarget, targetKey } from '../browser/clip-dom.ts';
 import { pageName, type ClipTarget } from '../browser/clip-targets.ts';
+import { makeCombobox, showComboboxOpen } from '../combobox/combobox.ts';
 import { button, el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
 import { isBusy, setBusy } from './busy.ts';
@@ -74,9 +75,7 @@ function createPageFinder(
   const list = el('ul', { id: `${id}-pages`, className: 'clip-pages' });
   list.setAttribute('role', 'listbox');
   list.setAttribute('aria-label', 'Pages');
-  find.setAttribute('role', 'combobox');
-  find.setAttribute('aria-autocomplete', 'list');
-  find.setAttribute('aria-controls', list.id);
+  makeCombobox(find, list.id);
   const label = el('label', { className: 'mail-meta', htmlFor: find.id });
   const element = el(
     'div',
@@ -102,7 +101,7 @@ function createPageFinder(
     if (!targets.some((target) => targetKey(target) === chosen))
       chosen = targets[0] && targetKey(targets[0]);
     drawTargets({ find, list }, targets, chosen, pick);
-    find.setAttribute('aria-expanded', String(targets.length > 0));
+    showComboboxOpen(find, targets.length > 0);
   }
   function hide(): void {
     const wasIn = element.contains(document.activeElement);

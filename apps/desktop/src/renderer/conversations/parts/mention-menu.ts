@@ -1,5 +1,6 @@
 import type { AttachedItemKind } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../../ipc.ts';
+import { makeCombobox, showComboboxOpen } from '../../combobox/combobox.ts';
 import { el } from '../../dom.ts';
 import { latestAnswer } from '../../latest-answer.ts';
 
@@ -109,9 +110,7 @@ export function createMentionMenu({
   list.setAttribute('role', 'listbox');
   list.setAttribute('aria-label', 'Attach a page, task or conversation');
   list.hidden = true;
-  input.setAttribute('aria-controls', list.id);
-  input.setAttribute('aria-autocomplete', 'list');
-  input.setAttribute('aria-expanded', 'false');
+  makeCombobox(input, list.id);
   const searches = latestAnswer();
   let hits: MentionHit[] = [];
   let active = 0;
@@ -245,7 +244,7 @@ function drawHits(
   },
 ): void {
   list.hidden = !open;
-  input.setAttribute('aria-expanded', String(open));
+  showComboboxOpen(input, open);
   input.removeAttribute('aria-activedescendant');
   if (!open) return;
   if (hits.length === 0) {

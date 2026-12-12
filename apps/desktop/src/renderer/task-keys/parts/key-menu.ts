@@ -1,5 +1,6 @@
 import { el } from '../../dom.ts';
 import { icon } from '../../icons.ts';
+import { makeCombobox, showComboboxOpen } from '../../combobox/combobox.ts';
 import { choiceIcon } from '../../picker/picker.ts';
 import { placeMenu } from '../../menu-button.ts';
 import type { KeyChoice } from './key-choices.ts';
@@ -120,10 +121,7 @@ export function createKeyMenu(): KeyMenu {
     className: 'picker-list task-key-menu-list',
   });
   list.setAttribute('role', 'listbox');
-  input.setAttribute('role', 'combobox');
-  input.setAttribute('aria-autocomplete', 'list');
-  input.setAttribute('aria-controls', list.id);
-  input.setAttribute('aria-expanded', 'false');
+  makeCombobox(input, list.id);
   const element = el('div', { className: 'menu task-key-menu', hidden: true });
   element.setAttribute('role', 'dialog');
   element.append(input, list);
@@ -137,7 +135,7 @@ export function createKeyMenu(): KeyMenu {
     shown = request.choices(input.value);
     active = Math.min(active, Math.max(0, shown.length - 1));
     list.replaceChildren(...rows(list.id, shown, active, pick));
-    input.setAttribute('aria-expanded', String(shown.length > 0));
+    showComboboxOpen(input, shown.length > 0);
     if (shown.length > 0) {
       input.setAttribute('aria-activedescendant', `${list.id}-${active}`);
       list
@@ -151,7 +149,7 @@ export function createKeyMenu(): KeyMenu {
     const was = request;
     request = undefined;
     element.hidden = true;
-    input.setAttribute('aria-expanded', 'false');
+    showComboboxOpen(input, false);
     list.replaceChildren();
     return was;
   }

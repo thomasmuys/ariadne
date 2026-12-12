@@ -6,6 +6,7 @@ import {
   pageName,
   type ClipTarget,
 } from '../../browser/clip-targets.ts';
+import { makeCombobox } from '../../combobox/combobox.ts';
 import { button, el } from '../../dom.ts';
 import type { ShowNotice } from '../../notice.ts';
 import { placeMenu } from '../../picker/place.ts';
@@ -177,10 +178,7 @@ function chooserDom() {
   const list = el('ul', { id: `${id}-pages`, className: 'clip-pages' });
   list.setAttribute('role', 'listbox');
   list.setAttribute('aria-label', 'Pages');
-  find.setAttribute('role', 'combobox');
-  find.setAttribute('aria-autocomplete', 'list');
-  find.setAttribute('aria-expanded', 'true');
-  find.setAttribute('aria-controls', list.id);
+  makeCombobox(find, list.id, true);
   find.setAttribute('aria-label', 'Page to save the answer to');
   const popover = el(
     'div',

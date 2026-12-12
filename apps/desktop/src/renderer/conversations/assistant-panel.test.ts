@@ -115,6 +115,24 @@ function setUp({ stored = [] as Conversation[] } = {}) {
 }
 
 describe('the assistant panel', () => {
+  // A textarea takes no combobox role, so it may not say it is expanded
+  // (axe's aria-allowed-attr); it points at the list it suggests from.
+  it('names the question box and ties it to its mention list', () => {
+    const t = setUp();
+    t.panel.show();
+    const box = t.root.querySelector<HTMLTextAreaElement>('.chat-input')!;
+    expect(box.getAttribute('aria-label')).toBe('Ask the assistant');
+    expect(box.hasAttribute('role')).toBe(false);
+    expect(box.hasAttribute('aria-expanded')).toBe(false);
+    expect(box.getAttribute('aria-autocomplete')).toBe('list');
+    const list = document.getElementById(box.getAttribute('aria-controls')!);
+    expect(list?.getAttribute('role')).toBe('listbox');
+    box.value = '@lev';
+    box.setSelectionRange(4, 4);
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(box.hasAttribute('aria-expanded')).toBe(false);
+  });
+
   it('asks about the open page after saving it, as a conversation', async () => {
     const t = setUp();
     t.before.focus();
