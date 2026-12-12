@@ -192,6 +192,47 @@ describe('calendars', () => {
     expect(events.map((e) => e.calendarId)).toEqual([id, id]);
   });
 
+  it('counts consecutive failures per link and recovers only the retried calendar', async () => {
+    pages['/work'] = { status: 200, body: feed('Work', 'Original') };
+    pages['/home'] = { status: 200, body: feed('Home', 'Dinner') };
+    const { id, syncedAt } = await call('calendars.add', {
+      url: base + '/work',
+    });
+    const home = await call('calendars.add', { url: base + '/home' });
+    const retry = async () => {
+      const list = await call('calendars.refresh', { id });
+      expect(list.find((c) => c.id === home.id)).toEqual(home);
+      return list.find((c) => c.id === id);
+    };
+    const titles = async () =>
+      (await call('calendars.events', { from: day(1).date, to: day(1).date }))
+        .filter((e) => e.calendarId === id)
+        .map((e) => e.title);
+    pages = {};
+    expect(await retry()).toMatchObject({
+      problem: expect.stringContaining('404'),
+      syncedAt,
+      failures: 1,
+    });
+    pages['/work'] = { status: 200, body: 'bad file' };
+    expect(await retry()).toMatchObject({
+      problem: 'The link did not return a calendar.',
+      syncedAt,
+      failures: 2,
+    });
+    expect(await retry()).toMatchObject({ syncedAt, failures: 3 });
+    expect(await titles()).toEqual(['Original']);
+
+    pages['/work'] = { status: 200, body: feed('Work', 'Changed') };
+    expect(await retry()).toMatchObject({ problem: null, failures: 0 });
+    expect(await titles()).toEqual(['Changed']);
+    pages = {};
+    expect(await retry()).toMatchObject({ failures: 1 });
+    expect(
+      await call('calendars.update', { id, url: base + '/new' }),
+    ).toMatchObject({ failures: 1 });
+  });
+
   it('says so when the link returns a web page instead of a calendar', async () => {
     pages['/login'] = { status: 200, body: '<html>Sign in</html>' };
     const added = await call('calendars.add', {

@@ -33,17 +33,21 @@ interface DialogScope {
   tell(text: string, problem?: boolean): void;
 }
 
-/** When a calendar was last fetched, or why that failed. */
+/** Last successful fetch and any problem since then. */
 export function syncText(calendar: Calendar): string {
   if (!calendar.hasLink)
     return 'Backups leave calendar links out. Paste this one again to fetch new events.';
-  if (calendar.problem) return calendar.problem;
-  if (!calendar.syncedAt) return 'Not fetched yet.';
+  if (!calendar.syncedAt)
+    return calendar.problem
+      ? 'Not updated yet. ' + calendar.problem
+      : 'Not fetched yet.';
   const at = new Date(calendar.syncedAt).toLocaleString(undefined, {
     dateStyle: 'medium',
     timeStyle: 'short',
   });
-  return `Updated ${at}.`;
+  return calendar.problem
+    ? `Last updated ${at}. ${calendar.problem}`
+    : `Updated ${at}.`;
 }
 
 /** Dialogs made so far, for each one's own title id. */

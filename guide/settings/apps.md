@@ -33,3 +33,7 @@ Shows which account [Mail](/use/mail) reads and opens Mail, where you connect, r
 ## Calendars
 
 Shows your [calendar subscriptions](/use/calendars). **Add a calendar** (or **Manage calendars**, once you have one) opens the calendars dialog, where you add, rename, recolour and remove them.
+
+Each calendar shows when it last updated successfully. If an update fails, Ariadne keeps the last good copy of your events and tells you what went wrong. Press **Try again** beside the calendar to check it now. Otherwise Ariadne checks every 30 minutes.
+
+After three failed attempts in a row, **Status** lists **Calendars** once under **Needs you**. Select it to open these settings. The warning clears when the calendar updates again.

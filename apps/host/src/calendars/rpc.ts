@@ -93,7 +93,11 @@ export function calendarFeature(
         changed();
         return null;
       },
-      'calendars.refresh': () => sync.syncAll(),
+      'calendars.refresh': async (params) => {
+        if (!params) return sync.syncAll();
+        await sync.sync(params.id);
+        return store.list();
+      },
       // A day more on each side: the client's zone may be up to 14 hours
       // off UTC, and it places the events on its own days.
       'calendars.events': ({ from, to }) =>
