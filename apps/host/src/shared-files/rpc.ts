@@ -3,6 +3,9 @@ import type { Connection, HostContext, HostFeature } from '../host-feature.ts';
 import { SharedFiles } from './shared-files.ts';
 import { SharedWatch } from './watch.ts';
 
+/** Least time between two counts of one folder after outside changes. */
+const COUNT_EVERY_MS = 2000;
+
 type SharedFileMethod = Extract<RpcMethodName, `sharedFiles.${string}`>;
 
 /**
@@ -33,6 +36,23 @@ export function sharedFileFeature(
       () => {},
     );
   };
+  /**
+   * A count walks the whole folder, so while an agent keeps writing it runs
+   * at most once per `COUNT_EVERY_MS` a project, with the last change.
+   */
+  const waiting = new Map<string, ReturnType<typeof setTimeout>>();
+  const counted = new Map<string, number>();
+  const tellCountSoon = (projectId: string) => {
+    if (waiting.has(projectId)) return;
+    const wait = (counted.get(projectId) ?? 0) + COUNT_EVERY_MS - Date.now();
+    const run = () => {
+      waiting.delete(projectId);
+      counted.set(projectId, Date.now());
+      tellCount(projectId);
+    };
+    if (wait <= 0) run();
+    else waiting.set(projectId, setTimeout(run, wait));
+  };
   /** Tells every window; those that don't show the project's list ignore it. */
   const tellChanged = (projectId: string, error?: string) =>
     clients.broadcast({
@@ -44,7 +64,7 @@ export function sharedFileFeature(
     ...(settleMs === undefined ? {} : { settleMs }),
     changed: (projectId) => {
       tellChanged(projectId);
-      tellCount(projectId);
+      tellCountSoon(projectId);
     },
   });
   const files = new SharedFiles({
@@ -65,7 +85,7 @@ export function sharedFileFeature(
       'sharedFiles.list': ({ projectId, path }) => files.list(projectId, path),
       'sharedFiles.seen': ({ projectId }) => {
         sharedFolders.seen(projectId, now());
-        tellCount(projectId);
+        tellCountSoon(projectId);
         return {};
       },
       'sharedFiles.watch': ({ projectId, on }, connection) => {
@@ -93,8 +113,8 @@ export function sharedFileFeature(
         files.undoDelete(token);
         return {};
       },
-      'sharedFiles.takeDeleted': ({ token }) => ({
-        paths: files.takeDeleted(token),
+      'sharedFiles.takeDeleted': async ({ token }) => ({
+        paths: await files.takeDeleted(token),
       }),
       'sharedFiles.trashFailed': ({ paths }) => {
         files.trashFailed(paths);
@@ -113,6 +133,8 @@ export function sharedFileFeature(
     },
     disconnect: (connection) => watch.leave(connection),
     close: async () => {
+      for (const timer of waiting.values()) clearTimeout(timer);
+      waiting.clear();
       watch.close();
       await files.close();
     },

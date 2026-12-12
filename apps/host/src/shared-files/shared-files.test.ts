@@ -10,7 +10,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import type { Connection } from '../host-feature.ts';
 import { PageStore } from '../pages.ts';
@@ -150,6 +150,15 @@ describe('changing shared files', () => {
     );
   });
 
+  it('renames a link, not what it leads to', async () => {
+    writeFileSync(join(root, 'real.md'), 'r');
+    symlinkSync(join(root, 'real.md'), join(root, 'link.md'));
+    expect(await files.rename(game, join(root, 'link.md'), 'other.md')).toBe(
+      join(root, 'other.md'),
+    );
+    expect(await names()).toEqual(['other.md', 'real.md']);
+  });
+
   it('copies files and folders in under free names, and tells when they landed', async () => {
     const outside = join(dir, 'Downloads');
     mkdirSync(join(outside, 'scans'), { recursive: true });
@@ -161,7 +170,7 @@ describe('changing shared files', () => {
       join(outside, 'scans'),
     ]);
     expect(added).toEqual([join(root, 'report 2.pdf'), join(root, 'scans')]);
-    await files.close();
+    await vi.waitFor(() => expect(changes).toHaveLength(1));
     expect(readFileSync(join(root, 'report 2.pdf'), 'utf8')).toBe('pdf');
     expect(readFileSync(join(root, 'report.pdf'), 'utf8')).toBe('mine');
     expect(existsSync(join(root, 'scans', 'one.png'))).toBe(true);
@@ -212,8 +221,8 @@ describe('deleting shared files', () => {
 
   it('hands their paths to the trash once, and no Undo after', async () => {
     const token = await files.delete(game, [join(root, 'notes.md')]);
-    expect(files.takeDeleted(token)).toEqual([join(root, 'notes.md')]);
-    expect(files.takeDeleted(token)).toEqual([]);
+    expect(await files.takeDeleted(token)).toEqual([join(root, 'notes.md')]);
+    await expect(files.takeDeleted(token)).rejects.toThrow('restarted');
     expect(() => files.undoDelete(token)).toThrow();
     // Hidden while the trash works, though the file is still there.
     expect(await names()).toEqual(['shots']);
@@ -221,16 +230,22 @@ describe('deleting shared files', () => {
 
   it('shows them again when the trash refuses them', async () => {
     const token = await files.delete(game, [join(root, 'notes.md')]);
-    files.takeDeleted(token);
+    await files.takeDeleted(token);
     changes = [];
     files.trashFailed([join(root, 'notes.md')]);
     expect(await names()).toEqual(['shots', 'notes.md']);
-    expect(changes).toEqual([
-      {
-        projectId: game,
-        error: 'The system trash refused some files, so they stay.',
-      },
-    ]);
+    // The window that asked says why; the others only list them again.
+    expect(changes).toEqual([{ projectId: game }]);
+  });
+
+  it('keeps out of the trash a file whose folder became a link out meanwhile', async () => {
+    const outside = join(dir, 'outside');
+    mkdirSync(outside);
+    writeFileSync(join(outside, 'one.png'), 'x');
+    const token = await files.delete(game, [join(root, 'shots', 'one.png')]);
+    rmSync(join(root, 'shots'), { recursive: true });
+    symlinkSync(outside, join(root, 'shots'));
+    expect(await files.takeDeleted(token)).toEqual([]);
   });
 
   it('shows them again when nobody took them for the trash in time', async () => {

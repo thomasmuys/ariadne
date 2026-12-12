@@ -32,7 +32,7 @@ import {
   type ListKey,
   type Picked,
 } from './list-state.ts';
-import { carriesFiles, createAdding } from './parts/adding.ts';
+import { createAdding, listenForFiles } from './parts/adding.ts';
 import { FolderWatch } from './parts/folder-watch.ts';
 import {
   buildListDom,
@@ -164,6 +164,8 @@ class SharedListView implements SharedList {
   }
 
   refresh(): Promise<void> {
+    // A host that started again watches nothing yet.
+    this.#watcher.forget();
     return this.#load();
   }
 
@@ -228,8 +230,7 @@ class SharedListView implements SharedList {
       });
       if (asked.stale()) return;
       this.#took(answer);
-      if (document.visibilityState === 'visible')
-        await this.#options.api.call('sharedFiles.seen', { projectId: id });
+      await this.#markSeen();
     } catch (error) {
       if (asked.stale()) return;
       this.#failed = errorText(error);
@@ -241,6 +242,18 @@ class SharedListView implements SharedList {
       }
       this.#draw();
     }
+  }
+
+  /**
+   * Tells the host the user saw the folder, while the list is open in view
+   * and something in it (as `shared` counts, when given) is new.
+   */
+  async #markSeen(shared?: SharedFolderState): Promise<void> {
+    const id = this.#projectId;
+    if (id === undefined || !this.#shown || !this.#expanded) return;
+    if (document.visibilityState !== 'visible') return;
+    if (shared && !(shared.state === 'ready' && shared.newFiles > 0)) return;
+    await this.#options.api.call('sharedFiles.seen', { projectId: id });
   }
 
   #took(answer: SharedListing): void {
@@ -546,31 +559,14 @@ class SharedListView implements SharedList {
       },
       onError,
     });
-    body.addEventListener('dragover', (event) => {
-      if (!carriesFiles(event) || !this.#listing) return;
-      event.preventDefault();
-      body.classList.add('dropping');
-    });
-    body.addEventListener('dragleave', (event) => {
-      if (!body.contains(event.relatedTarget as Node | null))
-        body.classList.remove('dropping');
-    });
-    body.addEventListener('drop', (event) => {
-      body.classList.remove('dropping');
-      if (!carriesFiles(event)) return;
-      event.preventDefault();
-      adding.add([...(event.dataTransfer?.files ?? [])]);
-    });
-    body.addEventListener('paste', (event) => {
-      if ((event.target as HTMLElement).closest('input')) return;
-      if (adding.add([...(event.clipboardData?.files ?? [])]))
-        event.preventDefault();
-    });
+    listenForFiles(body, adding, () => this.#listing !== undefined);
   }
 
   /** Changes to the folder, from Ariadne or outside it, and to which folder it is. */
   #listenToHost(): void {
     const { api, follower, onError } = this.#options;
+    // A window closing or loading again lets its watch go.
+    window.addEventListener('pagehide', () => this.#watcher.stop());
     // The home lives as long as the window, and its list with it.
     api.onHostEvent((event) => {
       if (event.event !== 'sharedFiles.changed') return;
@@ -589,6 +585,8 @@ class SharedListView implements SharedList {
         this.#reset();
       if (!this.#listing) void this.#load();
       else this.#draw();
+      // New files in a folder below the one shown.
+      this.#markSeen(changed).catch(() => {});
     });
   }
 }

@@ -89,6 +89,16 @@ export class PendingDeletes {
     return false;
   }
 
+  /** The paths a project's Deletes hide, for a listing to leave out. */
+  hiddenIn(projectId: string): Set<string> {
+    this.#expire();
+    const paths = new Set<string>();
+    for (const pending of this.#byToken.values())
+      if (pending.projectId === projectId)
+        for (const path of pending.paths) paths.add(path);
+    return paths;
+  }
+
   /** Drops Deletes past their time: their files show again. */
   #expire(): void {
     const now = this.#now();

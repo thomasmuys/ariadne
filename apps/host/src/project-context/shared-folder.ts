@@ -54,7 +54,10 @@ export interface RunSharedFolder {
   present: boolean;
 }
 
-/** When a file came into the folder: made, or copied or moved in. */
+/**
+ * When a file came into the folder: made or copied in. A file moved in
+ * from the same disk keeps its birth time, so it doesn't count as new.
+ */
 export function addedAt(info: {
   birthtimeMs: number;
   ctimeMs: number;
@@ -63,6 +66,9 @@ export function addedAt(info: {
   // the best there is.
   return info.birthtimeMs > 0 ? info.birthtimeMs : info.ctimeMs;
 }
+
+/** Files stated side by side while counting new ones. */
+const STAT_BATCH = 64;
 
 interface Counted {
   files: number;
@@ -85,6 +91,14 @@ async function countFiles(options: {
 }): Promise<Counted | undefined> {
   const { max, until, since, skip } = options;
   const counted: Counted = { files: 0, more: false, newFiles: 0 };
+  // Files to stat for their birth, a batch at a time side by side.
+  let batch: string[] = [];
+  const statBatch = async () => {
+    if (since === null || batch.length === 0) return;
+    const fresh = await Promise.all(batch.map((path) => isNew(path, since)));
+    counted.newFiles += fresh.filter(Boolean).length;
+    batch = [];
+  };
   const folders = [options.folder];
   for (let next = folders.pop(); next !== undefined; next = folders.pop()) {
     let dir;
@@ -103,14 +117,17 @@ async function countFiles(options: {
       if (entry.isDirectory()) folders.push(path);
       else if (entry.isFile()) {
         counted.files++;
-        if (since !== null && (await isNew(path, since))) counted.newFiles++;
+        batch.push(path);
+        if (batch.length >= STAT_BATCH) await statBatch();
         if (counted.files >= max) {
           await dir.close().catch(() => {});
+          await statBatch();
           return { ...counted, more: true };
         }
       }
     }
   }
+  await statBatch();
   return counted;
 }
 

@@ -36,6 +36,8 @@ import { freeName } from './names.ts';
 
 /** Files a file manager keeps for itself, never listed. */
 const SYSTEM_FILES = new Set(['.ds_store', 'desktop.ini', 'thumbs.db']);
+/** Most files and folders one drop copies in. */
+const MAX_COPIED_ITEMS = 20_000;
 /** Version-control folders: never listed. */
 const HIDDEN_FOLDERS = new Set(['.git', '.hg', '.svn']);
 
@@ -47,6 +49,12 @@ const byName = new Intl.Collator(undefined, {
 /** Folders first, then files, each by name as people sort them. */
 function compare(a: SharedEntry, b: SharedEntry): number {
   if (a.kind !== b.kind) return a.kind === 'folder' ? -1 : 1;
+  return byName.compare(a.name, b.name);
+}
+
+/** As `compare`, before a stat: a link counts as a file until then. */
+function compareDirents(a: Dirent, b: Dirent): number {
+  if (a.isDirectory() !== b.isDirectory()) return a.isDirectory() ? -1 : 1;
   return byName.compare(a.name, b.name);
 }
 
@@ -81,6 +89,7 @@ export class SharedFiles {
   readonly #changed: SharedFilesOptions['changed'];
   /** Copies still running, so the host can let them end before it stops. */
   readonly #copies = new Set<Promise<void>>();
+  #closing = false;
 
   constructor({ folders, changed }: SharedFilesOptions) {
     this.#folders = folders;
@@ -125,13 +134,17 @@ export class SharedFiles {
       readdir(at.real, { withFileTypes: true }),
       at.path,
     );
-    const shown = dirents.filter(
-      (dirent) =>
-        !hidden(dirent) &&
-        !this.#folders.deletes.hides(join(at.path, dirent.name)),
-    );
+    const hides = this.#folders.deletes.hiddenIn(projectId);
+    // Sorted and cut before any stat, so a huge folder costs one read.
+    const shown = dirents
+      .filter(
+        (dirent) => !hidden(dirent) && !hides.has(join(at.path, dirent.name)),
+      )
+      .sort(compareDirents);
     const found = await Promise.all(
-      shown.map((dirent) => this.#entry(at, dirent, since)),
+      shown
+        .slice(0, MAX_FOLDER_ENTRIES)
+        .map((dirent) => this.#entry(at, dirent, since)),
     );
     const entries = found
       .filter((entry): entry is SharedEntry => entry !== undefined)
@@ -140,8 +153,8 @@ export class SharedFiles {
       projectId,
       root: at.folder,
       path: at.path,
-      entries: entries.slice(0, MAX_FOLDER_ENTRIES),
-      truncated: entries.length > MAX_FOLDER_ENTRIES,
+      entries,
+      truncated: shown.length > MAX_FOLDER_ENTRIES,
     };
   }
 
@@ -197,15 +210,17 @@ export class SharedFiles {
 
   async rename(projectId: string, path: string, name: string): Promise<string> {
     const at = await this.#item(projectId, path);
-    const parent = dirname(at.real);
+    // The entry itself, so a link is renamed rather than what it leads to.
+    const parent = (await this.#locate(projectId, dirname(at.path))).real;
+    const from = join(parent, basename(at.path));
     const target = join(parent, name);
-    if (basename(at.real) === name) return at.path;
+    if (basename(at.path) === name) return at.path;
     const there = await lstat(target).catch(() => undefined);
     // A case-only rename on a disk that ignores case finds the file itself.
-    const self = await lstat(at.real);
+    const self = await lstat(from);
     if (there && !(there.ino === self.ino && there.dev === self.dev))
       throw new FolderError(`There is already a “${name}” in that folder.`);
-    await rename(at.real, target).catch((error: unknown) => {
+    await rename(from, target).catch((error: unknown) => {
       throw new FolderError(`Could not rename it: ${message(error)}`);
     });
     this.#changed(projectId);
@@ -248,6 +263,15 @@ export class SharedFiles {
         shown: join(at.path, name),
       });
     }
+    let copied = 0;
+    const filter = () => {
+      if (this.#closing) throw new FolderError('Ariadne stopped.');
+      if ((copied += 1) > MAX_COPIED_ITEMS)
+        throw new FolderError(
+          `That is more than ${MAX_COPIED_ITEMS.toLocaleString('en')} files; copy it in your file manager.`,
+        );
+      return true;
+    };
     const copying = Promise.all(
       planned.map(({ source, target }) =>
         cp(source, target, {
@@ -256,6 +280,7 @@ export class SharedFiles {
           force: false,
           // A link copied as a link could lead out of the shared folder.
           dereference: true,
+          filter,
         }),
       ),
     ).then(
@@ -322,20 +347,41 @@ export class SharedFiles {
     this.#changed(projectId);
   }
 
-  takeDeleted(token: string): string[] {
-    return this.#folders.deletes.take(token)?.paths ?? [];
+  /**
+   * A Delete's files, for main to move to the trash. Each one's folder is
+   * checked again, since a link may have taken a folder's place since.
+   */
+  async takeDeleted(token: string): Promise<string[]> {
+    const taken = this.#folders.deletes.take(token);
+    if (!taken)
+      throw new FolderError(
+        'Ariadne restarted before the files went to the trash, so they stayed.',
+      );
+    const root = this.#folders.pathOf(taken.projectId);
+    if (root === null) return [];
+    const inside = await Promise.all(
+      taken.paths.map((path) =>
+        locateInside(dirname(path), [root]).then(
+          () => true,
+          () => false,
+        ),
+      ),
+    );
+    const paths = taken.paths.filter((_, at) => inside[at]);
+    const left = taken.paths.filter((_, at) => !inside[at]);
+    if (left.length > 0) this.#folders.deletes.release(left);
+    return paths;
   }
 
   trashFailed(paths: readonly string[]): void {
+    // The window that asked says why; the others only show them again.
     for (const projectId of this.#folders.deletes.release(paths))
-      this.#changed(
-        projectId,
-        'The system trash refused some files, so they stay.',
-      );
+      this.#changed(projectId);
   }
 
-  /** Lets copies under way end, before the host stops. */
+  /** Stops copies under way at their next file, before the host stops. */
   async close(): Promise<void> {
+    this.#closing = true;
     await Promise.allSettled([...this.#copies]);
   }
 }

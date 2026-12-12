@@ -134,9 +134,9 @@ A project's **shared folder** is a real folder on your computer for the files yo
 
 **Shared files** on the project's home lists what is in the folder, one folder at a time: folders first, then files, each with its size and when it came in. Click **Shared files** to open or close the list; Ariadne remembers which. It follows the folder as it changes, so a report an agent writes or a file you save from another app shows up without opening the list again.
 
-![A project's home with Shared files open, listing a folder of screenshots and reports, one marked New](/shots/project-shared-files.png)
+![A project's home with Shared files open, listing folders and files, some marked New](/shots/project-shared-files.png)
 
-- **New files.** Files that came in since you last opened the list are marked **New**, and the Shared files tile counts them until you open it.
+- **New files.** Files made, saved or copied into the folder since you last had the list open are marked **New**, and the Shared files tile counts them until you open it. A file you move in from elsewhere on the same disk keeps its old date, so it isn't marked.
 - **Open.** Double-click a file, or press Enter, to open it in its usual app; a program or script is only shown in its folder. Double-click a folder, or press Enter, to go into it; the path above the list takes you back, as does **Up a level** or Backspace.
 - **Show in folder** (Shift+Enter) shows the picked file or folder in your file manager.
 - **Add files.** Drop files or folders from your computer onto the open list, or copy them and press Ctrl+V in it: they are copied into the folder shown. A screenshot on the clipboard is saved as a picture named like _Screenshot 2026-12-12 at 13.04.05.png_. A name that is taken gets a number after it.

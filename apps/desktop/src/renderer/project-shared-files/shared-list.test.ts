@@ -324,6 +324,25 @@ describe('the shared files list', () => {
     expect(focused().dataset.path).toBe(`${ROOT}/notes.md`);
   });
 
+  it('asks the host to watch again after a reconnect, and lets go when the window goes', async () => {
+    const { list } = setup();
+    list.open();
+    await vi.waitFor(() => expect(names()).toHaveLength(3));
+    calls = [];
+    await list.refresh();
+    expect(calls.map((c) => [c.method, c.params['on']])).toContainEqual([
+      'sharedFiles.watch',
+      true,
+    ]);
+    calls = [];
+    window.dispatchEvent(new Event('pagehide'));
+    // Lists of earlier tests hear it too, in this one window.
+    expect(calls.map((c) => [c.method, c.params['on']])).toContainEqual([
+      'sharedFiles.watch',
+      false,
+    ]);
+  });
+
   it('offers to make a shared folder when the project has none', () => {
     const { list, made } = setup({ projectId: ID, state: 'none' });
     list.open();

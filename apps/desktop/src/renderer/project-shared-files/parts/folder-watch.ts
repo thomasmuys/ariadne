@@ -22,6 +22,11 @@ export class FolderWatch {
       .catch(() => {});
   }
 
+  /** Asks again on the next `watch`, as after the host restarted. */
+  forget(): void {
+    this.#watching = undefined;
+  }
+
   stop(): void {
     const was = this.#watching;
     if (was === undefined) return;

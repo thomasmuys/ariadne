@@ -34,7 +34,7 @@ function sort(
 }
 
 /** Whether a drag carries files from outside the window. */
-export const carriesFiles = (event: DragEvent): boolean =>
+const carriesFiles = (event: DragEvent): boolean =>
   event.dataTransfer?.types.includes('Files') === true;
 
 /**
@@ -97,4 +97,35 @@ export function createAdding({ api, target, done, onError }: AddingOptions): {
       return true;
     },
   };
+}
+
+/**
+ * Drops and pastes of files on `body` go to `adding`, while `ready` (a
+ * folder is listed); `dropping` marks the body while files hover over it.
+ */
+export function listenForFiles(
+  body: HTMLElement,
+  adding: ReturnType<typeof createAdding>,
+  ready: () => boolean,
+): void {
+  body.addEventListener('dragover', (event) => {
+    if (!carriesFiles(event) || !ready()) return;
+    event.preventDefault();
+    body.classList.add('dropping');
+  });
+  body.addEventListener('dragleave', (event) => {
+    if (!body.contains(event.relatedTarget as Node | null))
+      body.classList.remove('dropping');
+  });
+  body.addEventListener('drop', (event) => {
+    body.classList.remove('dropping');
+    if (!carriesFiles(event)) return;
+    event.preventDefault();
+    adding.add([...(event.dataTransfer?.files ?? [])]);
+  });
+  body.addEventListener('paste', (event) => {
+    if ((event.target as HTMLElement).closest('input')) return;
+    if (adding.add([...(event.clipboardData?.files ?? [])]))
+      event.preventDefault();
+  });
 }
