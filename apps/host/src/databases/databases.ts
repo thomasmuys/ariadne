@@ -1,6 +1,8 @@
 import {
   PAGE_CONTENT_FIELD,
   positionBetween,
+  type CsvImported,
+  type CsvPreview,
   type DatabaseRow,
   type DatabaseTable,
   type LinkWords,
@@ -30,6 +32,8 @@ import type { InputValue } from './row-input.ts';
 import { rowIdsOf } from './row-text.ts';
 import { databasesAmong } from './store.ts';
 import { RowTemplateStore } from './templates.ts';
+import { exportCsv } from './csv/csv-export.ts';
+import { importCsv, previewCsv } from './csv/csv-import.ts';
 import { duplicateDatabase } from './duplicate.ts';
 import { DatabaseViewStore, type ViewsChange } from './views.ts';
 
@@ -351,6 +355,38 @@ export class Databases {
       withRows,
       origin,
     );
+  }
+
+  /** What CSV text holds, read before an import (#914). */
+  previewCsv(text: string): CsvPreview {
+    return previewCsv(text);
+  }
+
+  /**
+   * Makes a new database from CSV text (#914): its first column the rows'
+   * titles, each other column a property of the type in `types` (guessed
+   * when left out; null skips it). All or none.
+   */
+  importCsv(
+    input: Parameters<typeof importCsv>[1],
+    origin: unknown,
+  ): CsvImported {
+    return importCsv(
+      { db: this.#db, pages: this.#pages, databases: this },
+      input,
+      origin,
+    );
+  }
+
+  /** Database `databaseId`'s rows as CSV, as view `viewId` shows them. */
+  exportCsv(input: { databaseId: string; viewId?: string | undefined }): {
+    fileName: string;
+    text: string;
+  } {
+    const title = this.#pages
+      .list()
+      .find((page) => page.id === input.databaseId)?.title;
+    return exportCsv(this, input, title ?? '');
   }
 
   /** Calls `listener` after views change. Returns an unsubscribe. */

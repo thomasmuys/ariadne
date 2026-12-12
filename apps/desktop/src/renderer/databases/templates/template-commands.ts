@@ -5,6 +5,7 @@ import {
   attachDatabaseMenu,
   duplicateDatabase,
 } from '../database-menu/database-menu.ts';
+import { exportCsv } from '../csv/export-csv.ts';
 import type { DatabaseTable } from '../table/database-table.ts';
 import { attachNewMenu } from './new-menu.ts';
 
@@ -51,6 +52,16 @@ export function toolbarCommands(
       keywords: ['database', 'copy', 'clone'],
       enabled: can,
       run: copy(false),
+    },
+    {
+      id: 'database.exportCsv',
+      title: 'Export view as CSV',
+      keywords: ['database', 'csv', 'spreadsheet', 'download', 'save'],
+      enabled: can,
+      run: () => {
+        const page = database();
+        if (page) shell.run(exportCsv(shell, page, table.views.current()?.id));
+      },
     },
     {
       id: 'database.duplicateWithRows',

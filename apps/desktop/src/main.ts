@@ -6,6 +6,7 @@ import { setUpUpdates } from './app-updates.ts';
 import { AppWindows } from './app-windows.ts';
 import { handleBackups } from './backups.ts';
 import { handleFiles } from './files/handlers.ts';
+import { handleCsv } from './csv/setup.ts';
 import { setUpBrowserTabs } from './browser-tabs/browser-tabs.ts';
 import { handleLaunchLinks } from './browser-tabs/outside-links.ts';
 import { setUpHistoryButtons } from './app-history/history-buttons.ts';
@@ -81,6 +82,7 @@ function run(): void {
   handleDesktopActions({ windows, client });
   handleBackups({ windows, client });
   handleFiles({ windows, client });
+  handleCsv(windows);
   handleHelp(windows);
   handleProjectFiles({ windows, client });
   handleMail({ windows, client });

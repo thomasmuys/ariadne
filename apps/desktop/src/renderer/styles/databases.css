@@ -274,3 +274,52 @@ textarea.row-peek-title {
   color: var(--text-2);
   font-size: var(--text-sm);
 }
+
+/* Import CSV (#914): the new database's name, then a line per column. */
+.csv-import-dialog {
+  width: min(560px, 100%);
+  max-height: calc(100vh - 2 * var(--space-5));
+  overflow-y: auto;
+}
+
+.csv-import-name {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-weight: 500;
+}
+
+.csv-import-summary,
+.csv-import-samples {
+  color: var(--text-2);
+}
+
+.csv-import-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.4fr);
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.csv-import-columns[hidden] {
+  display: none;
+}
+
+.csv-import-column {
+  display: contents;
+}
+
+.csv-import-column-name,
+.csv-import-samples {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.csv-import-problem {
+  color: var(--danger);
+}
+
+.csv-import-problem[hidden] {
+  display: none;
+}

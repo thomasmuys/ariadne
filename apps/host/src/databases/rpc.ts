@@ -89,6 +89,11 @@ export function databaseFeature({
         templates.setDefault(databaseId, id),
       'databases.duplicate': ({ id, withRows }, connection) =>
         workspace.databases.duplicate(id, withRows, connection),
+      'databases.previewCsv': ({ text }) =>
+        workspace.databases.previewCsv(text),
+      'databases.importCsv': (input, connection) =>
+        workspace.databases.importCsv(input, connection),
+      'databases.exportCsv': (input) => workspace.databases.exportCsv(input),
       'databases.views': ({ databaseId }) => views.list(databaseId),
       'databases.createView': ({ databaseId, ...view }, connection) =>
         views.create(databaseId, view, connection),

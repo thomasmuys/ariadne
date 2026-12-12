@@ -211,28 +211,39 @@ const watchDefault: Watcher = ({ pages, databases }, args) => {
   };
 };
 
+/** Watches for a database a call makes: a copy or an import. */
+function madeDatabase(
+  summary: (pages: PageStore, args: unknown) => string,
+): Watcher {
+  return ({ pages }, args) => {
+    const before = new Set(pages.list().map((p) => p.id));
+    const said = summary(pages, args);
+    return () => {
+      const made = pages.list().filter((p) => !before.has(p.id));
+      // The database is the one new page whose parent is not new too.
+      const database = made.find(
+        (p) => p.isDatabase && !made.some((q) => q.id === p.parentId),
+      );
+      if (!database) return undefined;
+      return {
+        ref: ref(pages, database.id),
+        summary: said,
+        undo: { kind: 'rows-added', ids: [database.id] },
+      };
+    };
+  };
+}
+
 export const DATABASE_WATCHERS: Record<string, Watcher | undefined> = {
   add_rows: added((count) => `Added ${plural(count, 'row')} to`),
   add_row_from_template: added((count) => `Added ${plural(count, 'row')} to`),
   create_template: added(() => 'Added a row template to'),
   set_default_template: watchDefault,
-  duplicate_database: ({ pages }, args) => {
-    const id = field(args, 'id') ?? '';
-    const before = new Set(pages.list().map((p) => p.id));
-    return () => {
-      const made = pages.list().filter((p) => !before.has(p.id));
-      // The copy is the one new page whose parent is not new too.
-      const copy = made.find(
-        (p) => p.isDatabase && !made.some((q) => q.id === p.parentId),
-      );
-      if (!copy) return undefined;
-      return {
-        ref: ref(pages, copy.id),
-        summary: `Duplicated ${ref(pages, id).title} as`,
-        undo: { kind: 'rows-added', ids: [copy.id] },
-      };
-    };
-  },
+  duplicate_database: madeDatabase(
+    (pages, args) =>
+      `Duplicated ${ref(pages, field(args, 'id') ?? '').title} as`,
+  ),
+  import_csv: madeDatabase(() => 'Imported a CSV as'),
   update_rows: (stores, args) => watchRows(stores, rowIds(args)),
   add_property: ({ pages, databases }, args) => {
     const databaseId = field(args, 'database_id') ?? '';

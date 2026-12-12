@@ -3,6 +3,7 @@
  * the app so both filter, sort and total rows alike: no DOM, no Node.
  */
 export { calculate, calculationsFor } from './calculate.ts';
+export { orderedProperties, shownProperties } from './columns.ts';
 export { localDay, today } from './dates.ts';
 export { asRead, fieldOf, valueOf, type Field } from './fields.ts';
 export {

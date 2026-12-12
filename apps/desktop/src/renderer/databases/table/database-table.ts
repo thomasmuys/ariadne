@@ -12,6 +12,7 @@ import {
 } from '@ariadne/contracts';
 import { el } from '../../dom.ts';
 import type { Shell } from '../../shell.ts';
+import { shownProperties } from '@ariadne/database';
 import type { ShownRows } from '../cards/layout.ts';
 import { clearWithUndo } from '../property-block.ts';
 import type { Editors } from '../property-editors.ts';
@@ -20,12 +21,7 @@ import { RowLayouts } from '../row-layouts.ts';
 import { rowsOf } from '../rows.ts';
 import { DatabaseViews, type ShownView } from '../views/database-views.ts';
 import { PinnedRows } from '../views/shown-rows.ts';
-import {
-  shownProperties,
-  withColumnAt,
-  withHidden,
-  withWidth,
-} from '../views/view-columns.ts';
+import { withColumnAt, withHidden, withWidth } from '../views/view-columns.ts';
 import { ViewToolbar } from '../views/view-toolbar.ts';
 import { createCellEditors } from './cell-editors.ts';
 import { createColumnMenus, type ColumnMenus } from './column-menu.ts';

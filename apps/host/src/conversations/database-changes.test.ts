@@ -82,6 +82,8 @@ describe('the assistant’s database changes', () => {
       'add_row_from_template',
       'set_default_template',
       'duplicate_database',
+      'import_csv',
+      'export_csv',
     ]) {
       expect(offered(name)).toBe(true);
       expect(gate.refusal(name, {})).toBeUndefined();
@@ -141,6 +143,28 @@ describe('the assistant’s database changes', () => {
     undoLast();
     expect(idOf('Recipes copy')).toBe('');
     expect(databases.table(recipes).rows.map((r) => r.title)).toEqual(['Soup']);
+  });
+
+  it('imports a CSV as a database, reads it back, and takes it back', async () => {
+    const answer = await call('import_csv', {
+      title: 'Teas',
+      csv: 'Tea,Minutes,Kind\nSencha,2,Green\nAssam,4,Black\nGyokuro,2,Green\nDarjeeling,3,Black\n',
+    });
+    expect(JSON.stringify(answer)).toContain(
+      'with 4 rows. Columns: Minutes (number), Kind (select).',
+    );
+    const teas = idOf('Teas');
+    expect(recorded.at(-1)).toMatchObject({
+      summary: 'Imported a CSV as',
+      ref: { id: teas, title: 'Teas' },
+    });
+    const csv = await call('export_csv', { id: teas });
+    expect(JSON.stringify(csv)).toContain(
+      'Title,Minutes,Kind\\r\\nSencha,2,Green',
+    );
+
+    undoLast();
+    expect(idOf('Teas')).toBe('');
   });
 
   it('takes back values it set, but not those changed since', async () => {

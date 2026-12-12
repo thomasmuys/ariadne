@@ -62,7 +62,7 @@ describe('createMenuButton', () => {
           document.getElementById(group.getAttribute('aria-labelledby')!)
             ?.textContent,
       ),
-    ).toEqual(['Your templates', 'Starters']);
+    ).toEqual(['Your templates', 'Starters', 'Import']);
     expect(groups[1]?.querySelectorAll('[role=menuitem]')).toHaveLength(4);
 
     items()

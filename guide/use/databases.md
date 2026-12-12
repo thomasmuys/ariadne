@@ -19,6 +19,17 @@ The **⋯** button at the right end of the database's toolbar (**Database option
 - With its rows, every row comes along with its text and values. A relation between rows of the database links the copies; one to another database links the same rows there, one way only, since the other database already shows the first.
 - The notice has **Undo**, which moves the copy to the trash.
 
+### Import and export CSV
+
+To bring a spreadsheet in, save it as a CSV file, then choose **CSV file as a database…** under **Import** in the **▾** beside **New page** in the sidebar, or **Import CSV as a database** in Ctrl+K.
+
+![Import CSV with each column's type](/shots/database-import.png)
+
+- **Import CSV** shows the file's columns. The first column becomes the rows' titles. Each other column gets the type its values suggest: **Number**, **Checkbox** (yes, no, true, false, x), **Date** (2026-12-31, with a time or a range if you like), **Email**, **URL** (web addresses), **Select** when the same few words come back, **Multi-select** when they come with commas between, and **Text** otherwise. Change a type with its picker, or choose **Leave out** to skip a column. Name the database and press **Import**.
+- The new database goes at the top of the sidebar, in the project shown, and opens. The notice says how many rows it has, with **Undo**. A value that doesn't fit its column's type (words in a Number column) is left empty, and the notice says how many were.
+- Comma, semicolon and tab separated files all work. A file can hold about 5 MB of text and up to 5,000 rows; the dialog says when rows are left out.
+- To take a view out, choose **Export view as CSV** in **Database options** (**⋯**) or Ctrl+K, and pick where to save it. The file has the rows the view's filters keep, in its sort order, with the title and the columns it shows. Numbers are written plain, options and linked rows by name, dates as 2026-12-31, ticks as Yes or No, so a spreadsheet opens it and **Import** reads it back the same.
+
 ## Databases inside a page
 
 A database can also live inside a page, between its paragraphs, like a table in a document. It shows the same views, filters, sorts and layouts as a database page, and changes made in it, in the database's own page or by an agent show in both at once.
@@ -252,4 +263,4 @@ A formula reads like what it gives and changes at once when the row changes, in 
 
 [Search](/use/search) finds a row by its properties' words too: its options, text, web addresses, emails, phone numbers and people.
 
-Agents and the [assistant](/use/assistant) work with databases too: they list a database's views and read its rows through one, save a new view with its filters, sorts and layout (a calendar or timeline by a date too), add rows, start rows from a template, make templates and choose the default, duplicate a database, change many rows at once, link rows by title, and add, change or delete properties, relations, rollups and formulas included. A row reads to them as Markdown that starts with its properties, one `Name: value` line each between `---` lines, and they can change a row by sending those lines back. A database inside a page reads to them as a link line, `[Reading list](ariadne:database?id=…&view=…)`, and they can show a database in a page by writing that line. See [Connect agents over MCP](/reference/mcp) for the tools.
+Agents and the [assistant](/use/assistant) work with databases too: they list a database's views and read its rows through one, save a new view with its filters, sorts and layout (a calendar or timeline by a date too), add rows, start rows from a template, make templates and choose the default, duplicate a database, import a CSV as a new database and read one out as CSV, change many rows at once, link rows by title, and add, change or delete properties, relations, rollups and formulas included. A row reads to them as Markdown that starts with its properties, one `Name: value` line each between `---` lines, and they can change a row by sending those lines back. A database inside a page reads to them as a link line, `[Reading list](ariadne:database?id=…&view=…)`, and they can show a database in a page by writing that line. See [Connect agents over MCP](/reference/mcp) for the tools.

@@ -15,10 +15,11 @@ import {
   defaultDateBy,
   defaultGroupBy,
   groupsBy,
+  orderedProperties,
 } from '@ariadne/database';
 import { button, el } from '../../dom.ts';
 import { createPicker } from '../../picker/picker.ts';
-import { orderedProperties, withHidden } from './view-columns.ts';
+import { withHidden } from './view-columns.ts';
 
 /*
  * The Display menu of a database view (#997), as in Linear: the layout,

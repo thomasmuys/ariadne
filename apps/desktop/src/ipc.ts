@@ -12,6 +12,7 @@ import { captureApi } from './capture-channels.ts';
 import { desktopApi } from './desktop-channels.ts';
 import { diagnosticsApi } from './diagnostics/channels.ts';
 import { filesApi } from './files/channels.ts';
+import { csvApi } from './csv/channels.ts';
 import { helpApi } from './help/guide-channels.ts';
 import { projectFilesApi } from './project-files/channels.ts';
 import { hostApi } from './host-channels.ts';
@@ -46,6 +47,9 @@ export const RENDERER_METHODS = [
   'databases.createTemplate',
   'databases.setDefaultTemplate',
   'databases.duplicate',
+  'databases.previewCsv',
+  'databases.importCsv',
+  'databases.exportCsv',
   'databases.trashRows',
   'databases.restoreRows',
   'databases.addProperty',
@@ -393,6 +397,7 @@ const BRIDGE_PARTS = [
   extensionsApi,
   backupApi,
   filesApi,
+  csvApi,
   projectFilesApi,
   mailApi,
   runNoticesApi,

@@ -13,13 +13,8 @@ import {
 } from './filter-words.ts';
 import { movedSort, sortText } from './sorts.ts';
 import { shownRows } from './shown-rows.ts';
-import {
-  orderedProperties,
-  shownProperties,
-  withColumnAt,
-  withHidden,
-  withWidth,
-} from './view-columns.ts';
+import { orderedProperties, shownProperties } from '@ariadne/database';
+import { withColumnAt, withHidden, withWidth } from './view-columns.ts';
 
 const property = (
   id: string,
