@@ -196,6 +196,8 @@ export function setup({
         case 'runs.discard':
           state.run = makeRun({ ...state.run, review: 'discarded' });
           return state.run;
+        case 'projects.runNotes':
+          return [];
         default:
           throw new Error(`unexpected ${method}`);
       }

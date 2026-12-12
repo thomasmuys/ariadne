@@ -41,6 +41,8 @@ export interface AskAiOptions {
 export interface AskAi {
   /** Opens Ask AI for the text selected in `editor`. */
   open(editor: Editor): void;
+  /** Opens it for the text selected in `editor` and asks for `ask` at once. */
+  ask(editor: Editor, ask: RewriteAsk): void;
   /** Closes it, stopping a suggestion on its way, as Discard does. */
   close(): void;
 }
@@ -206,6 +208,10 @@ export function createAskAi(options: AskAiOptions): AskAi {
 
   return {
     open,
+    ask(editor, ask) {
+      open(editor);
+      if (session?.editor === editor) start(ask, undefined);
+    },
     close: () => end({ focus: false }),
   };
 }

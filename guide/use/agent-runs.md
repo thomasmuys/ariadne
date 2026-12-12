@@ -53,6 +53,10 @@ When you change the project's instructions while a run is working (here or in th
 
 ![A working run's header: Instructions changed since this run started, with Send the new version, and What it was told open](/shots/run-told.png)
 
+### What it remembered
+
+An agent in a project's run can save a note to the project's [Memory page](/start/projects#memory), under **From agents**, for later chats and runs. The run shows each one as a **Remembered** row with the note's words: **Edit** changes them on the page (**Enter** saves, **Esc** cancels), and **Undo** takes the note off the page, after which the row says **Removed from memory**. If you changed the note on the page in the meantime, **Edit** says so and leaves the page alone, and **Undo** keeps your changed line as it is. Runs outside a project have no project memory to save to.
+
 A run opens at its latest messages, however long it is. Scroll up to read what came before: older messages load as you go. A tool call you opened stays open while you scroll.
 
 You can also start a run from a task (**Start run…** under **Agent runs** in the open task, with the task as the prompt), from a project's home, or from a line found inside a file (**Ask an agent…** next to the line under [Files](/start/projects#files), with the file and line as the prompt). Agents can search inside a project's files themselves too, with the same search as **Files**.

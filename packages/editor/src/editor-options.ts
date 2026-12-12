@@ -70,6 +70,12 @@ export interface PageEditorOptions {
   mailReady?: () => boolean;
   /** Opens a file in a project's folder when its chip is clicked. */
   openProjectFile?: (path: string) => void;
+  /** A run's current title for its chips, or undefined once it is gone. */
+  runTitle?: (id: string) => string | undefined;
+  /** Opens a run in the Agent runs view when its chip is clicked. */
+  openRun?: (id: string) => void;
+  /** False until runs have loaded, so run chips don't look deleted. */
+  runsReady?: () => boolean;
   /** Shows the pages to link to after `[[`. Without it, `[[` is just text. */
   linkMenu?: PageLinkMenu;
   /** A task as task chips show it, or undefined once it is gone. */

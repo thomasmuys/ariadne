@@ -9,6 +9,9 @@ import {
   messageLinkHref,
   PAGE_LINK_PREFIX,
   PageId,
+  RUN_LINK_NODE,
+  RUN_LINK_PREFIX,
+  RunId,
   TASK_LINK_PREFIX,
   TaskId,
 } from '@ariadne/contracts';
@@ -18,8 +21,8 @@ import * as Y from 'yjs';
 import type { LabelNames } from './tasks-block.ts';
 
 /*
- * Chips inside text, both ways: links to pages, conversations and mail
- * messages, and task chips. In Markdown each is a link with an
+ * Chips inside text, both ways: links to pages, conversations, mail
+ * messages and agent runs, and task chips. In Markdown each is a link with an
  * `ariadne:<kind>/<id>` address. A chip that opens a file in a project's
  * folder is a `file:` link.
  */
@@ -84,6 +87,8 @@ export function chipMarkdown(node: Y.XmlElement, chips: Chips): string {
         stored('title'),
         fileLineOf(node.getAttribute('line')),
       );
+    case RUN_LINK_NODE:
+      return runLinkMarkdown(stored('runId'), stored('title'));
     case 'taskMention': {
       const id = stored('taskId');
       if (!TaskId.safeParse(id).success) return '';
@@ -128,6 +133,13 @@ export function conversationLinkMarkdown(id: string, title: string): string {
   return linkMarkdown(CONVERSATION_LINK_PREFIX, id, title);
 }
 
+/** `[Title](ariadne:run/<id>)`, or nothing for an id that isn't a run's. */
+function runLinkMarkdown(id: string, title: string): string {
+  return RunId.safeParse(id).success
+    ? linkMarkdown(RUN_LINK_PREFIX, id, title)
+    : '';
+}
+
 /** `[T-12 Title](ariadne:task/<id>)`, a task chip as agents write it. */
 export function taskLinkMarkdown(
   id: string,
@@ -163,6 +175,8 @@ export function chipFromLink(
       title: text,
     });
   }
+  const run = linkedId(href, RUN_LINK_PREFIX, RunId);
+  if (run) return chip(RUN_LINK_NODE, { runId: run, title: text });
   const file = filePath(href);
   if (file) {
     const at = file.line === undefined ? '' : `:${file.line}`;

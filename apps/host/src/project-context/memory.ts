@@ -7,10 +7,10 @@ import {
   type ProjectMemory,
   type ToldPage,
 } from '@ariadne/contracts';
-import { and, eq, isNotNull, isNull } from 'drizzle-orm';
+import { and, count, eq, gt, isNotNull, isNull } from 'drizzle-orm';
 import { inside } from '../ai/prompt-blocks.ts';
 import type { WorkspaceDb } from '../db/index.ts';
-import { projectContext } from '../db/project-context-schema.ts';
+import { agentNotes, projectContext } from '../db/project-context-schema.ts';
 import { pages as pageRows } from '../db/schema.ts';
 import { appendFact, cutChars, type Memory } from '../memory.ts';
 import { editPage, paragraph } from '../page-edit.ts';
@@ -98,6 +98,7 @@ export class ProjectMemoryStore {
       .select({
         pageId: projectContext.memoryPageId,
         usePersonal: projectContext.usePersonalMemory,
+        seenAt: projectContext.memorySeenAt,
       })
       .from(projectContext)
       .where(eq(projectContext.projectId, projectId))
@@ -250,6 +251,40 @@ export class ProjectMemoryStore {
     return this.read(projectId);
   }
 
+  /**
+   * Notes agents saved (`AgentNotes`) and still on the page since the user
+   * last opened it, for the Memory tile.
+   */
+  newNotes(projectId: string): number {
+    const seenAt = this.#row(projectId)?.seenAt ?? null;
+    return (
+      this.#db
+        .select({ n: count() })
+        .from(agentNotes)
+        .where(
+          and(
+            eq(agentNotes.projectId, projectId),
+            isNull(agentNotes.removedAt),
+            seenAt === null ? undefined : gt(agentNotes.createdAt, seenAt),
+          ),
+        )
+        .get()?.n ?? 0
+    );
+  }
+
+  /** The user opened the Memory page: no note from agents is new now. */
+  seen(projectId: string, at: string): ProjectMemory {
+    this.#db
+      .insert(projectContext)
+      .values({ projectId, memorySeenAt: at })
+      .onConflictDoUpdate({
+        target: projectContext.projectId,
+        set: { memorySeenAt: at },
+      })
+      .run();
+    return this.read(projectId);
+  }
+
   /** Whether chats and runs in the project get the user's own Memory page. */
   usesPersonal(projectId: string): boolean {
     return this.#row(projectId)?.usePersonal ?? true;
@@ -277,6 +312,7 @@ export class ProjectMemoryStore {
         lines: 0,
         cut: false,
         usePersonal,
+        newNotes: 0,
       };
     const markdown = this.#markdown(pageId);
     const chars = [...markdown].length;
@@ -287,6 +323,7 @@ export class ProjectMemoryStore {
       lines: linesOf(markdown),
       cut: chars > MAX_PROJECT_MEMORY_CHARS,
       usePersonal,
+      newNotes: this.newNotes(projectId),
     };
   }
 

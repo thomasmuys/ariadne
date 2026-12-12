@@ -1,4 +1,9 @@
-import type { ListChange, ListRows, Task } from '@ariadne/contracts';
+import type {
+  ListChange,
+  ListRows,
+  RewriteAsk,
+  Task,
+} from '@ariadne/contracts';
 import {
   applyAiUpdate,
   createPageEditor,
@@ -94,6 +99,8 @@ export interface TaskChips {
   hideFormatBar(): void;
   /** The task the task view shows now, whose description Ask AI rewrites. */
   taskShown(id: string | undefined): void;
+  /** Asks AI for `ask` over the text selected in `editor`, as Tidy memory does. */
+  rewrite(editor: Editor, ask: RewriteAsk): void;
 }
 
 /**
@@ -443,5 +450,6 @@ export function createTaskChips(
     taskShown: (id) => {
       shownTask = id;
     },
+    rewrite: (editor, ask) => askAi.ask(editor, ask),
   };
 }

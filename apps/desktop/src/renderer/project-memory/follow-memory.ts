@@ -27,6 +27,8 @@ export interface MemoryFollower extends Omit<
     projectId: string,
     text: string,
   ): Promise<{ pageId: string; undo: string }>;
+  /** The user sees the Memory page: agents' notes on it are no longer new. */
+  seen(projectId: string): Promise<void>;
 }
 
 export function followMemory(
@@ -62,6 +64,9 @@ export function followMemory(
       });
       follower.take(memory);
       return { pageId, undo };
+    },
+    async seen(projectId) {
+      follower.take(await api.call('projects.memorySeen', { projectId }));
     },
   };
 }

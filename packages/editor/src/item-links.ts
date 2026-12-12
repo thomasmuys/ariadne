@@ -4,8 +4,9 @@ import type { PageEditorOptions } from './editor-options.ts';
 import { FileLink } from './file-link.ts';
 import { MailLink } from './mail-link.ts';
 import { PageLink } from './page-link.ts';
+import { RunLink } from './run-link.ts';
 
-/** What the chips that link to pages, conversations, mail and files take. */
+/** What the chips that link to pages, conversations, mail, files and runs take. */
 export type ItemLinkOptions = Pick<
   PageEditorOptions,
   | 'pageTitle'
@@ -18,6 +19,9 @@ export type ItemLinkOptions = Pick<
   | 'openMail'
   | 'mailReady'
   | 'openProjectFile'
+  | 'runTitle'
+  | 'openRun'
+  | 'runsReady'
 >;
 
 const unknown = () => undefined;
@@ -41,6 +45,12 @@ export function itemLinks(options: ItemLinkOptions) {
       titleOf: options.mailSubject ?? unknown,
       open: options.openMail ?? nothing,
       ready: options.mailReady ?? loaded,
+    }),
+    RunLink.configure({
+      titleOf: options.runTitle ?? unknown,
+      open: options.openRun ?? nothing,
+      // Without run titles, chips show the title they were linked with.
+      ready: options.runsReady ?? (() => false),
     }),
     FileLink.configure({
       // A file's name comes from its path, so a chip never looks gone.

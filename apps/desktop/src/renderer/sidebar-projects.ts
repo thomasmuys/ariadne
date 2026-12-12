@@ -20,9 +20,12 @@ import type { SettingsSection } from './settings/settings-section.ts';
 import { $, PROJECT_KEY, type Shell } from './shell.ts';
 import type { TasksView } from './tasks/tasks-view.ts';
 import { setIcon } from './icons.ts';
-import { createPicker } from './picker/picker.ts';
+import { createPageProject } from './page-project.ts';
 import { createInstructionsUi } from './project-instructions/instructions-ui.ts';
-import { createMemoryUi } from './project-memory/memory-ui.ts';
+import {
+  createMemoryUi,
+  type MemoryUiOptions,
+} from './project-memory/memory-ui.ts';
 import type { InstructionsFollower } from './project-instructions/follow-instructions.ts';
 import { movedProjects } from './rail/rail-moves.ts';
 import { createProjectRail } from './rail/project-rail.ts';
@@ -52,6 +55,8 @@ export interface SidebarProjectsOptions {
   improve: ProjectHomeImprove;
   /** Opens Settings on a section, as `section#anchor`. */
   openSettings(target: string): void;
+  /** Ask AI over selected text, for Tidy memory. */
+  rewrite: MemoryUiOptions['rewrite'];
 }
 
 export interface SidebarProjects {
@@ -101,6 +106,7 @@ export function createSidebarProjects(
     runs,
     improve,
     openSettings,
+    rewrite,
   }: SidebarProjectsOptions,
 ): SidebarProjects {
   const { api, run } = shell;
@@ -109,17 +115,12 @@ export function createSidebarProjects(
   const projectsButton = $<HTMLButtonElement>('#open-projects');
   setIcon(projectsButton, 'plus', 'Create or edit projects');
   const homeButton = $<HTMLButtonElement>('#open-project-home');
-  const pageProjectNote = $('#page-project-note');
-  const pageProject = createPicker({ className: 'field small' });
-  pageProject.id = 'page-project';
-  pageProject.setAttribute('aria-label', 'Page project');
-  pageProject.title = 'Move this page and its subpages to a project';
-  pageProjectNote.before(pageProject);
+  const pageProject = createPageProject(shell, movePage);
   const instructions = createInstructionsUi(shell, {
     openPage: openFromHome,
     openRepositorySettings: (id) => projectSettings.open(id, 'repositories'),
   });
-  const memory = createMemoryUi(shell, { openPage: openFromHome });
+  const memory = createMemoryUi(shell, { openPage: showPage, rewrite });
 
   const projectLists = latestAnswer();
   /** Whether the host's list came once, so Settings stops saying Loading. */
@@ -242,77 +243,11 @@ export function createSidebarProjects(
   });
   followNeedsYouCount(api, ({ byProject }) => rail.setWaiting(byProject));
 
-  const isSubpage = () =>
-    shell.pages.find((p) => p.id === shell.current?.id)?.parentId != null;
-  let pageProjectBusy = false;
-
   function renderPageProject(): void {
-    const { projects } = shell;
-    const page = shell.pages.find((p) => p.id === shell.current?.id);
-    if (!page) return;
-    const choices = [
-      { value: '', text: 'No project' },
-      ...projects.map((p) => ({ value: p.id, text: projectLabel(p) })),
-    ];
-    const archived = shell.archivedProjects.find(
-      (p) => p.id === page.projectId,
-    );
-    if (page.projectId && !projects.some((p) => p.id === page.projectId)) {
-      const text = archived ? projectLabel(archived) : 'Project';
-      choices.push({ value: page.projectId, text });
-    }
-    if (document.activeElement !== pageProject) {
-      pageProject.setChoices(choices);
-      pageProject.value = page.projectId ?? '';
-    }
-    pageProject.disabled = !shell.connected || pageProjectBusy;
-    // A subpage is in its top page's project: say so instead of a menu.
-    const subpage = isSubpage();
-    pageProject.hidden = subpage;
-    pageProjectNote.hidden = !subpage || page.projectId === null;
-    const project = projects.find((p) => p.id === page.projectId) ?? archived;
-    pageProjectNote.textContent = project
-      ? `In ${projectLabel(project)}, with its top page`
-      : '';
+    if (!pageProject.render()) return;
     instructions.render();
     memory.render();
   }
-
-  async function movePageToProject(projectId: string | null): Promise<void> {
-    const page = shell.pages.find((p) => p.id === shell.current?.id);
-    if (!page) return;
-    // Only top-level pages move between projects.
-    if (page.parentId !== null || page.projectId === projectId) return;
-    pageProjectBusy = true;
-    pageProject.disabled = true;
-    try {
-      // Last among the project's top-level pages.
-      await movePage(page.id, {
-        parentId: null,
-        index: Number.MAX_SAFE_INTEGER,
-        projectId,
-      });
-    } catch (error) {
-      pageProject.value = page.projectId ?? '';
-      throw error;
-    } finally {
-      pageProjectBusy = false;
-      renderPageProject();
-    }
-    if (
-      shell.selectedProject !== undefined &&
-      projectId !== shell.selectedProject
-    ) {
-      const to = shell.projects.find((p) => p.id === projectId);
-      shell.showNotice(
-        `Moved to ${to ? to.name : 'no project'}. It stays open here; choose All projects to find it in the list.`,
-      );
-    }
-  }
-
-  pageProject.addEventListener('change', () =>
-    run(movePageToProject(pageProject.value || null)),
-  );
 
   /** Shows a project this window created or changed, as the host answered. */
   function takeProject(project: Project): void {
@@ -483,15 +418,17 @@ export function createSidebarProjects(
 
   /** Opens page `id` from the home or Ctrl+K, the keyboard in it. */
   function openFromHome(id: string): void {
+    run(showPage(id));
+  }
+
+  /** Shows page `id`; settles once it is open, its editor focused. */
+  async function showPage(id: string): Promise<void> {
     shell.focusedId = id;
     shell.renderTree();
     shell.showPages(id);
+    await shell.openPage(id);
     // The clicked button is hidden now: keep the keyboard in the page.
-    run(
-      shell
-        .openPage(id)
-        .then(() => shell.current?.editor.commands.focus('start')),
-    );
+    shell.current?.editor.commands.focus('start');
   }
 
   const projectHome = createProjectHome({
@@ -594,7 +531,7 @@ export function createSidebarProjects(
       rail.setConnected(connected);
       projectsButton.disabled = !connected;
       renderHomeButton();
-      pageProject.disabled = !connected || pageProjectBusy;
+      pageProject.setConnected(connected);
     },
   };
 }

@@ -8,6 +8,7 @@ import {
 } from '../state/timeline-rows.ts';
 import { el } from '../../dom.ts';
 import { createVirtualList } from '../../virtual-list/virtual-list.ts';
+import type { RunNotes } from '../../project-memory/run-notes.ts';
 
 export interface Timeline {
   readonly element: HTMLOListElement;
@@ -23,11 +24,14 @@ const ROW_HEIGHT = 40;
 
 /**
  * What happened in a run: messages, tool calls and their results, notes.
- * `speaker` names who wrote the agent's messages (Claude, Codex). Long runs
- * draw only the rows in view, so twenty thousand events open as fast as
- * twenty.
+ * `speaker` names who wrote the agent's messages (Claude, Codex); `notes`
+ * draws the notes it saved to project memory. Long runs draw only the rows
+ * in view, so twenty thousand events open as fast as twenty.
  */
-export function createTimeline(speaker: () => string): Timeline {
+export function createTimeline(
+  speaker: () => string,
+  notes: Pick<RunNotes, 'row'>,
+): Timeline {
   const element = el('ol', { className: 'run-timeline' });
   element.setAttribute('aria-label', 'What happened');
   let rows = new TimelineRows();
@@ -84,6 +88,8 @@ export function createTimeline(speaker: () => string): Timeline {
         );
       case 'note':
         return note(event.text);
+      case 'remembered':
+        return notes.row(event);
       case 'result':
         return result(event);
     }

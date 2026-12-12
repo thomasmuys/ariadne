@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Told } from './agent-told.ts';
+import { CloudReadiness, RunWhere } from './run-cloud.ts';
 import { ConnectionId, RunHarness } from './connection-ids.ts';
 import { IdentityId } from './identities.ts';
 import { ModelId } from './models.ts';
@@ -16,6 +17,16 @@ import { TaskId } from './tasks.ts';
 
 export const RunId = z.uuid();
 export type RunId = z.infer<typeof RunId>;
+
+/** How a page links to a run: `[Title](ariadne:run/<id>)`. */
+export const RUN_LINK_PREFIX = 'ariadne:run/';
+
+/** The editor's node for a link to a run, as pages store it. */
+export const RUN_LINK_NODE = 'runLink';
+
+/** A note an agent saved to a project's memory (`agent-notes.ts`). */
+export const AgentNoteId = z.uuid();
+export type AgentNoteId = z.infer<typeof AgentNoteId>;
 
 /** What the user sees of each harness, and how they differ. */
 export const RUN_HARNESSES: Record<
@@ -162,53 +173,6 @@ export type RunReview = z.infer<typeof RunReview>;
 export const MAX_RUN_QUEUE_LIMIT = 5;
 export const RunQueueLimit = z.number().int().min(1).max(MAX_RUN_QUEUE_LIMIT);
 
-/**
- * Where a run's agent works: on this computer, or in a cloud session that
- * keeps going with the computer off (Claude Code or Codex, for a folder whose
- * repository is on GitHub).
- */
-export const RunWhere = z.enum(['computer', 'cloud']);
-export type RunWhere = z.infer<typeof RunWhere>;
-
-/** The agents whose runs can work in the cloud: on claude.ai, on Codex Cloud. */
-export type CloudHarness = Extract<RunHarness, 'claude' | 'codex'>;
-
-/** Whether runs of `harness` can work in the cloud. */
-export function hasCloud(harness: RunHarness): harness is CloudHarness {
-  return harness === 'claude' || harness === 'codex';
-}
-
-/**
- * Whether the project lets runs of `harness` go to the cloud: each agent's
- * company (Anthropic, OpenAI) is agreed to on its own.
- */
-export function cloudAllowed(
-  project: { cloudRuns: boolean; codexCloudRuns: boolean },
-  harness: CloudHarness,
-): boolean {
-  return harness === 'codex' ? project.codexCloudRuns : project.cloudRuns;
-}
-
-/**
- * Whether a folder can send a run to the cloud, and what the cloud will
- * start from:
- * - `ready`: its repository is on GitHub. `branch` is the branch checked
- *   out (null when HEAD is detached); `unpushed` counts its commits that are
- *   not on GitHub as far as Git last heard, and is null when the branch was
- *   never pushed. The cloud clones GitHub's copy, so those are left out.
- * - `unavailable`: it can't, and `reason` says why in words for the user.
- */
-export const CloudReadiness = z.discriminatedUnion('state', [
-  z.object({
-    state: z.literal('ready'),
-    repository: z.string(),
-    branch: z.string().nullable(),
-    unpushed: z.number().int().nonnegative().nullable(),
-  }),
-  z.object({ state: z.literal('unavailable'), reason: z.string() }),
-]);
-export type CloudReadiness = z.infer<typeof CloudReadiness>;
-
 /** A tool call waiting for the user's yes or no. */
 export const RunPermissionRequest = z.object({
   requestId: z.uuid(),
@@ -333,6 +297,13 @@ export const RunEvent = z.discriminatedUnion('kind', [
   }),
   /** Something about the run itself: started, stopped, interrupted. */
   z.object({ ...EventBase, kind: z.literal('note'), text: z.string() }),
+  /** The agent saved a note to the project's memory with `remember`. */
+  z.object({
+    ...EventBase,
+    kind: z.literal('remembered'),
+    noteId: AgentNoteId,
+    text: z.string(),
+  }),
   /** The end of a turn, with the agent's summary or the error. */
   z.object({
     ...EventBase,

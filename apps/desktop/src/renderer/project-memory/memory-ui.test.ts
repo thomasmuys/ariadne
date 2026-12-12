@@ -1,5 +1,10 @@
 // @vitest-environment happy-dom
-import type { HostEvent, Page, ProjectMemory } from '@ariadne/contracts';
+import {
+  MAX_REWRITE_CHARS,
+  type HostEvent,
+  type Page,
+  type ProjectMemory,
+} from '@ariadne/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { createCommandRegistry } from '../commands/registry.ts';
 import type { Shell } from '../shell.ts';
@@ -19,11 +24,12 @@ const memory = (lines: number, cut = false): ProjectMemory => ({
   lines,
   cut,
   usePersonal: true,
+  newNotes: 0,
 });
 
 function setup() {
   document.body.innerHTML = `
-    <span id="page-project-note"></span>
+    <main><span id="page-project-note"></span></main>
     <div id="palette" hidden></div>
     <ol data-project-id="${GAME}"><li><p data-remember>Tests need xvfb-run.</p></li></ol>`;
   const listeners: ((event: HostEvent) => void)[] = [];
@@ -32,7 +38,9 @@ function setup() {
       ? Promise.resolve(page(PAGE, GAME))
       : method === 'projects.remember'
         ? Promise.resolve({ memory: memory(2), pageId: PAGE, undo: 'AAA=' })
-        : Promise.resolve(memory(1)),
+        : method === 'projects.memorySeen'
+          ? Promise.resolve(memory(4))
+          : Promise.resolve(memory(1)),
   );
   const showNotice = vi.fn();
   const shell = {
@@ -57,13 +65,41 @@ function setup() {
     showNotice,
   } as unknown as Shell;
   const opened: string[] = [];
-  const ui = createMemoryUi(shell, { openPage: (id) => opened.push(id) });
+  const selectAll = vi.fn();
+  const text = { words: 'Tests need xvfb-run.' };
+  const editor = {
+    commands: { selectAll },
+    state: {
+      doc: { content: { size: 1 }, textBetween: () => text.words },
+    },
+  };
+  Object.assign(shell.current!, { editor });
+  const rewrite = vi.fn();
+  const ui = createMemoryUi(shell, {
+    openPage: (id) => {
+      opened.push(id);
+      return Promise.resolve();
+    },
+    rewrite,
+  });
   const note = document.querySelector<HTMLElement>('#page-memory-note')!;
   const tell = (state: ProjectMemory) => {
     for (const listener of listeners)
       listener({ type: 'event', event: 'projects.memory', data: state });
   };
-  return { ui, shell, note, tell, call, opened, showNotice };
+  return {
+    ui,
+    shell,
+    note,
+    tell,
+    call,
+    opened,
+    showNotice,
+    rewrite,
+    selectAll,
+    editor,
+    text,
+  };
 }
 
 /** Selects the answer's words and lets the button look at them. */
@@ -89,6 +125,73 @@ describe('the project’s Memory page note, Remember and Ctrl+K', () => {
     expect(note.dataset.level).toBe('cut');
     tell({ ...memory(3), pageId: '00000000-0000-4000-a000-000000000003' });
     expect(note.hidden).toBe(true);
+  });
+
+  it('marks notes from agents seen while the Memory page is open, once at a time', async () => {
+    const { tell, call } = setup();
+    tell({ ...memory(3), newNotes: 2 });
+    tell({ ...memory(4), newNotes: 3 });
+    await vi.waitFor(() =>
+      expect(call).toHaveBeenCalledWith('projects.memorySeen', {
+        projectId: GAME,
+      }),
+    );
+    expect(
+      call.mock.calls.filter(([method]) => method === 'projects.memorySeen'),
+    ).toHaveLength(1);
+    // On another page, nothing is seen.
+    call.mockClear();
+    tell({ ...memory(3), pageId: OLD, newNotes: 1 });
+    await Promise.resolve();
+    expect(call).not.toHaveBeenCalledWith('projects.memorySeen', {
+      projectId: GAME,
+    });
+  });
+
+  it('waits to mark notes seen while another view hides the page', async () => {
+    const { tell, call } = setup();
+    const main = document.querySelector('main')!;
+    main.dataset['view'] = 'runs';
+    tell({ ...memory(3), newNotes: 2 });
+    await Promise.resolve();
+    expect(call).not.toHaveBeenCalledWith('projects.memorySeen', {
+      projectId: GAME,
+    });
+    delete main.dataset['view'];
+    await vi.waitFor(() =>
+      expect(call).toHaveBeenCalledWith('projects.memorySeen', {
+        projectId: GAME,
+      }),
+    );
+  });
+
+  it('tidies the memory from Ctrl+K: the whole page, through Ask AI', async () => {
+    const { shell, tell, rewrite, selectAll, editor, opened } = setup();
+    tell(memory(0));
+    expect(shell.commands.run('projects.tidyMemory')).toBe(false);
+    tell(memory(40, true));
+    expect(shell.commands.run('projects.tidyMemory')).toBe(true);
+    await vi.waitFor(() =>
+      expect(rewrite).toHaveBeenCalledWith(editor, { action: 'tidyMemory' }),
+    );
+    expect(opened).toEqual([PAGE]);
+    expect(selectAll).toHaveBeenCalled();
+  });
+
+  it('says when the page is too long to tidy at once', async () => {
+    const { shell, tell, rewrite, text } = setup();
+    const showError = vi.spyOn(shell, 'showError');
+    text.words = 'x'.repeat(MAX_REWRITE_CHARS + 1);
+    tell(memory(400, true));
+    shell.commands.run('projects.tidyMemory');
+    await vi.waitFor(() =>
+      expect(showError).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: expect.stringContaining('too long to tidy at once'),
+        }),
+      ),
+    );
+    expect(rewrite).not.toHaveBeenCalled();
   });
 
   it('opens the chosen project’s memory from Ctrl+K, not an archived one’s', async () => {

@@ -33,6 +33,14 @@ const TONES: Record<RewriteTone, string> = {
   confident: 'confident: direct and assured, without hedging',
 };
 
+/** What **Tidy memory** asks of a project's Memory page. */
+const TIDY_MEMORY = [
+  "The passage is a project's Memory page: facts that every chat and agent in the project keeps in mind. Make it shorter without losing anything that still holds.",
+  'Merge facts that say the same thing into one line. Keep the newest where two disagree, and move the older, outdated ones into a list under a heading "Older" at the end.',
+  'Keep its first line, which says what the page is for, and the headings it has, such as From agents, and keep every ariadne: link and the date beside a note as they are.',
+  'Never invent facts or drop one that still holds.',
+].join(' ');
+
 /** What the model is asked to do, in words. */
 export function askText(ask: RewriteAsk): string {
   switch (ask.action) {
@@ -46,6 +54,8 @@ export function askText(ask: RewriteAsk): string {
       return 'Make it longer: develop the ideas it has, without padding or inventing facts.';
     case 'simplify':
       return 'Simplify the language: short sentences and plain, everyday words.';
+    case 'tidyMemory':
+      return TIDY_MEMORY;
     case 'tone':
       return `Change the tone to ${TONES[ask.tone]}. Keep the meaning.`;
     case 'translate':

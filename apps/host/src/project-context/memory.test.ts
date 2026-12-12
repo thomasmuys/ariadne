@@ -49,6 +49,7 @@ describe('a project’s memory', () => {
       lines: 0,
       cut: false,
       usePersonal: true,
+      newNotes: 0,
     });
 
     // With no Instructions page it goes first.

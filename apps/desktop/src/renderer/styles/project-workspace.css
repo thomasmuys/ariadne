@@ -105,6 +105,29 @@ button.workspace-tile:hover {
   overflow-wrap: anywhere;
 }
 
+/* Notes agents saved since the user last opened the Memory page. */
+.workspace-tile-news {
+  align-self: flex-start;
+  padding: 0 var(--space-2);
+  color: var(--on-accent);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 18px;
+  background: var(--accent);
+  border-radius: var(--radius-full);
+}
+
+/* A tile with an action of its own (Tidy memory), in its top corner. */
+.workspace-tiles > li.workspace-tile-with-action {
+  position: relative;
+}
+
+.workspace-tile-action {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-2);
+}
+
 /* No folder linked yet: the status is the tile's action. */
 .workspace-tile.empty .workspace-tile-status {
   color: var(--accent);

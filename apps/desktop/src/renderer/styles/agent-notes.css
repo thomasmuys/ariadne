@@ -1,0 +1,43 @@
+/*
+ * Notes agents saved to a project's memory (#1076): the Remembered row in
+ * a run's timeline, with Edit and Undo.
+ */
+
+.run-remembered {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  background: var(--sunken);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+}
+
+.run-remembered:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.run-remembered > p {
+  flex: 1 1 16rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.run-remembered > .field {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.run-remembered-actions {
+  display: flex;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+/* Taken off the Memory page: quiet, and its words struck through. */
+.run-remembered-removed > p {
+  color: var(--text-2);
+  text-decoration: line-through;
+}
