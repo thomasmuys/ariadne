@@ -220,6 +220,14 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   'projectFiles.locate': plumbing('shows a file in the system’s file manager'),
   'search.meaning': tools('search_by_meaning'),
 
+  // Needs you
+  'needsYou.list': gap('see what waits on the user (#1066)'),
+  'needsYou.count': SYNC,
+  'needsYou.answer': userOnly('only the user answers an agent’s question'),
+  'needsYou.markRead': SYNC,
+  'needsYou.done': userOnly('the user’s own list of what waits on them'),
+  'needsYou.history': SYNC,
+
   // Agent runs
   'runs.list': tools('find_runs'),
   'runs.attention': SYNC,

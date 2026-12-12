@@ -77,6 +77,16 @@ function fetchRuns(
   );
 }
 
+/** Calls `reload` when what waits on the user changes, in any window. */
+function onNeedsYouChanged(
+  api: RunLinksOptions['api'],
+  reload: () => void,
+): void {
+  api.onHostEvent((event) => {
+    if (event.event === 'needsYou.changed') reload();
+  });
+}
+
 function sameFilter(a: RunFilter | undefined, b: RunFilter | undefined) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
@@ -215,6 +225,12 @@ export function createRunLinks({
     return fetching;
   }
 
+  // Something was marked done: ask again (older answers go stale).
+  onNeedsYouChanged(api, () => {
+    if (!filter || !('attentionSince' in filter) || !loaded) return;
+    pending = undefined;
+    load().catch(() => undefined);
+  });
   api.onHostEvent((event) => {
     if (event.event !== 'runs.changed' || !filter) return;
     const { run } = event.data;

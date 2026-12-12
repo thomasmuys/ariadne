@@ -47,23 +47,52 @@ describe('toReview', () => {
   });
 });
 
+const NOW = new Date('2026-12-10T08:00:00.000Z');
+const ASK = {
+  requestId: '00000000-0000-4000-8000-00000000aaaa',
+  tool: 'Bash',
+  input: '{"command":"ls"}',
+  at: '2026-12-10T07:00:00.000Z',
+};
+
 describe('needsUser', () => {
-  it('is true for a question waiting and for work to review', () => {
-    expect(needsUser(run({ status: 'waiting' }))).toBe(true);
-    expect(needsUser(run({ status: 'done', review: 'pending' }))).toBe(true);
-    expect(needsUser(run({ status: 'running', review: 'pending' }))).toBe(
+  it('is true for a question, work to review and a recent failure', () => {
+    expect(needsUser(run({ status: 'waiting', pending: [ASK] }), NOW)).toBe(
+      true,
+    );
+    expect(needsUser(run({ status: 'done', review: 'pending' }), NOW)).toBe(
+      true,
+    );
+    expect(
+      needsUser(
+        run({ status: 'failed', endedAt: '2026-12-09T08:00:00.000Z' }),
+        NOW,
+      ),
+    ).toBe(true);
+    expect(
+      needsUser(
+        run({ status: 'failed', endedAt: '2026-12-01T08:00:00.000Z' }),
+        NOW,
+      ),
+    ).toBe(false);
+    expect(needsUser(run({ status: 'running', review: 'pending' }), NOW)).toBe(
       false,
     );
-    expect(needsUser(run({ status: 'queued', review: 'pending' }))).toBe(false);
-    expect(needsUser(run({ status: 'done', review: 'accepted' }))).toBe(false);
+    expect(needsUser(run({ status: 'queued', review: 'pending' }), NOW)).toBe(
+      false,
+    );
+    expect(needsUser(run({ status: 'done', review: 'accepted' }), NOW)).toBe(
+      false,
+    );
   });
 });
 
 describe('attentionRuns', () => {
-  it('lists runs that wait first, then runs that ended since, latest first', () => {
+  it('lists runs that wait by Needs you’s order, then runs that ended since, latest first', () => {
     const asking = run({
       title: 'asking',
       status: 'waiting',
+      pending: [ASK],
       updatedAt: '2026-12-10T07:00:00.000Z',
     });
     const review = run({
@@ -83,6 +112,11 @@ describe('attentionRuns', () => {
       status: 'failed',
       endedAt: '2026-12-10T05:00:00.000Z',
     });
+    const oldFailure = run({
+      title: 'old failure',
+      status: 'failed',
+      endedAt: '2026-12-01T05:00:00.000Z',
+    });
     const before = run({
       title: 'before',
       status: 'done',
@@ -91,9 +125,11 @@ describe('attentionRuns', () => {
     const working = run({ title: 'working', status: 'running' });
     const queued = run({ title: 'queued', status: 'queued' });
     const titles = attentionRuns(
-      [overnight, before, working, asking, queued, failed, review],
+      [overnight, before, working, asking, queued, failed, review, oldFailure],
       SINCE,
+      NOW,
     ).map((r) => r.title);
-    expect(titles).toEqual(['review', 'asking', 'failed', 'overnight']);
+    // Questions, then reviews, then problems; then what ended since.
+    expect(titles).toEqual(['asking', 'review', 'failed', 'overnight']);
   });
 });

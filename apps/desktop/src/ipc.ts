@@ -219,6 +219,8 @@ export const RENDERER_METHODS = [
   'runs.list',
   'runs.search',
   'runs.attention',
+  'needsYou.count',
+  'needsYou.markRead',
   'runs.get',
   'runs.models',
   'runs.cloudReadiness',

@@ -1,6 +1,5 @@
 import {
   isAddedConnection,
-  MAX_ATTENTION_RUNS,
   MAX_RUN_EVENTS_PAGE,
   type AgentRun,
   type ConnectionId,
@@ -15,9 +14,7 @@ import {
   eq,
   gt,
   inArray,
-  isNull,
   lt,
-  ne,
   notInArray,
   or,
   sql,
@@ -53,6 +50,11 @@ export function runConnection(
   return row.connection !== null && isAddedConnection(row.connection)
     ? row.connection
     : row.harness;
+}
+
+/** `time` as stored times are written: `…:00Z` would sort after `…:00.5Z`. */
+function storedTime(time: string): string {
+  return new Date(time).toISOString();
 }
 
 /** Something about runs changed, for the server to tell clients. */
@@ -136,43 +138,50 @@ export class RunRecords {
   }
 
   /**
-   * The runs that need a look, in `attentionRuns`' order and capped: the
-   * database picks them, so a workspace with thousands of runs reads only
-   * these. The conditions spell out `needsUser` from contracts. Runs past
-   * the cap show on the next load, once others left the list.
+   * The runs that wait on the user, as `runNeedsYou` in contracts spells it
+   * out: asking for permission, work to review, or failed after
+   * `failedAfter` (an ISO time). The database picks them, so a workspace
+   * with thousands of runs reads only these.
    */
-  attention(since: string): AgentRun[] {
-    // Stored times are `toISOString`; `…:00Z` would sort after `…:00.5Z`.
-    const after = new Date(since).toISOString();
-    const reviewing = and(
-      eq(agentRuns.review, 'pending'),
-      notInArray(agentRuns.status, ['queued', 'running', 'waiting']),
-    );
-    const waiting = this.#db
+  needingUser(failedAfter: string): AgentRun[] {
+    return this.#db
       .select()
       .from(agentRuns)
-      .where(or(eq(agentRuns.status, 'waiting'), reviewing))
-      .orderBy(asc(agentRuns.updatedAt), asc(agentRuns.id))
-      .limit(MAX_ATTENTION_RUNS)
-      .all();
-    const ended = this.#db
+      .where(
+        or(
+          eq(agentRuns.status, 'waiting'),
+          and(
+            eq(agentRuns.review, 'pending'),
+            notInArray(agentRuns.status, ['queued', 'running', 'waiting']),
+          ),
+          and(
+            eq(agentRuns.status, 'failed'),
+            gt(agentRuns.endedAt, storedTime(failedAfter)),
+          ),
+        ),
+      )
+      .all()
+      .map((row) => this.#toRun(row));
+  }
+
+  /**
+   * Up to `limit` runs that stopped working after `since` (an ISO time),
+   * latest first, ties by id: the second part of `attentionRuns`.
+   */
+  endedSince(since: string, limit: number): AgentRun[] {
+    return this.#db
       .select()
       .from(agentRuns)
       .where(
         and(
-          gt(agentRuns.endedAt, after),
+          gt(agentRuns.endedAt, storedTime(since)),
           notInArray(agentRuns.status, ['running', 'waiting']),
-          or(
-            isNull(agentRuns.review),
-            ne(agentRuns.review, 'pending'),
-            eq(agentRuns.status, 'queued'),
-          ),
         ),
       )
       .orderBy(desc(agentRuns.endedAt), desc(agentRuns.id))
-      .limit(MAX_ATTENTION_RUNS - waiting.length)
-      .all();
-    return [...waiting, ...ended].map((row) => this.#toRun(row));
+      .limit(limit)
+      .all()
+      .map((row) => this.#toRun(row));
   }
 
   get(id: string): AgentRun {

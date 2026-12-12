@@ -10,14 +10,13 @@ import type { AppWindows } from '../app-windows.ts';
 import type { HostClient } from '../host-client.ts';
 import {
   GET_RUN_NOTICES_CHANNEL,
-  GET_SEEN_QUESTIONS_CHANNEL,
   OPEN_RUN_CHANNEL,
   RUN_NOTICES_CHANNEL,
   RUN_SEEN_CHANNEL,
   SET_RUN_NOTICES_CHANNEL,
 } from './channels.ts';
 import { RunNotices } from './notices.ts';
-import { parseRunSeen, SeenQuestions } from './seen.ts';
+import { parseRunSeen } from './seen.ts';
 import { ShownNotices, type Notifier } from '../notices/shown.ts';
 import { RunNoticeStore } from './store.ts';
 import { HeldNoticeStore } from '../notices/held-store.ts';
@@ -46,8 +45,7 @@ export interface RunNoticesSetup {
  * window forward on that run. The user can turn them off in Settings, which
  * other features' notifications (task reminders) follow too, through the
  * `Notifier` this returns. While notifications are paused they wait, and
- * show when the pause ends. Main also shares which waiting runs the user has
- * seen, for every window's badge.
+ * show when the pause ends. A run a window shows closes its notification.
  */
 export function setUpRunNotices({
   windows,
@@ -127,16 +125,11 @@ export function setUpRunNotices({
     windows.send(RUN_NOTICES_CHANNEL, value);
   });
 
-  const seen = new SeenQuestions();
-  windows.handle(GET_SEEN_QUESTIONS_CHANNEL, () => seen.all());
   ipcMain.on(RUN_SEEN_CHANNEL, (event, value: unknown) => {
     if (!windows.isOwnFrame(event.senderFrame)) return;
     const run = parseRunSeen(value);
-    if (!run) return;
-    seen.add(run.questions);
     // Its notification has done its job.
-    shown.close(run.runId);
-    windows.send(RUN_SEEN_CHANNEL, run);
+    if (run) shown.close(run.runId);
   });
 
   return {

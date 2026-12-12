@@ -21,7 +21,9 @@ export function runFeature({
   agentKeys,
   claude,
   dataFolder,
-}: HostContext): HostFeature<RunMethod> & { agentRuns: AgentRuns } {
+}: HostContext): HostFeature<Exclude<RunMethod, 'runs.attention'>> & {
+  agentRuns: AgentRuns;
+} {
   // Found at start, so a run's credential helper names `gh` by its path:
   // an app opened from a desktop may not have it on PATH.
   void findProgram('gh');
@@ -95,10 +97,11 @@ export function runFeature({
 /**
  * `runs.watch` keeps state on the connection, `runs.search` reads the
  * index and `runs.makeTasks` makes tasks, so `runFeature` answers them.
+ * `runs.attention` follows Needs you, which answers it.
  */
 type RunStoreMethod = Exclude<
   RunMethod,
-  'runs.watch' | 'runs.search' | 'runs.makeTasks'
+  'runs.watch' | 'runs.search' | 'runs.makeTasks' | 'runs.attention'
 >;
 
 /** The `runs.*` RPC methods: thin adapters over agent runs. */
@@ -107,7 +110,6 @@ function runHandlers<C>(
 ): Pick<RpcHandlers<C>, RunStoreMethod> {
   return {
     'runs.list': (filter) => agentRuns.list(filter),
-    'runs.attention': ({ since }) => agentRuns.attention(since),
     'runs.get': ({ id, after, before }) => agentRuns.read(id, after, before),
     'runs.models': async ({ harness }) => ({
       models: await agentRuns.models(harness),

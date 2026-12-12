@@ -230,9 +230,14 @@ export class AgentRuns {
     return this.#records.list(filter);
   }
 
-  /** The runs that need a look: waiting on the user, or ended after `since`. */
-  attention(since: string): AgentRun[] {
-    return this.#records.attention(since);
+  /** The runs that wait on the user; failures only after `failedAfter`. */
+  needingUser(failedAfter: string): AgentRun[] {
+    return this.#records.needingUser(failedAfter);
+  }
+
+  /** Up to `limit` runs that stopped working after `since`, latest first. */
+  endedSince(since: string, limit: number): AgentRun[] {
+    return this.#records.endedSince(since, limit);
   }
 
   get(id: string): AgentRun {
