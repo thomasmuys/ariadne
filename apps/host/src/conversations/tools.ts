@@ -39,6 +39,7 @@ export const TOOLS = {
     'search_mail',
     'read_mail',
     'list_mail_for_later',
+    'list_mail_unsubscribe',
     'list_databases',
     'get_database',
     'query_database',
@@ -96,6 +97,9 @@ export const TOOLS = {
     'edit_task_comment',
     'delete_task_comment',
     'archive_project',
+    // Sends a request or a mail for the user that can't be taken back:
+    // the user presses Unsubscribe in the Mail view.
+    'unsubscribe_mail',
   ],
 };
 
@@ -195,6 +199,7 @@ const STEPS: Record<string, string | undefined> = {
   mark_mail_unread: 'Marking mail unread',
   snooze_mail: 'Snoozing mail',
   list_mail_for_later: 'Looking at snoozed and scheduled mail',
+  list_mail_unsubscribe: 'Looking at how to unsubscribe',
   draft_mail_reply: 'Writing a reply draft',
   draft_new_mail: 'Writing a new mail draft',
   list_databases: 'Listing databases',

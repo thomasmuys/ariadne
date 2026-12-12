@@ -155,6 +155,11 @@ export function createMailSwitch({
           'Move conversation to folder…',
           ['mail', 'message', 'folder', 'file', 'label'],
         ],
+        [
+          'unsubscribe',
+          'Unsubscribe from this mail',
+          ['mail', 'newsletter', 'list', 'stop', 'marketing', 'spam'],
+        ],
       ] as const
     ).map(([act, title, keywords]) => ({
       id: `mail.${act}`,

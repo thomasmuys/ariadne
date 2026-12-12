@@ -7,6 +7,7 @@ import {
 import { button, el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
 import { runTime } from '../runs/run-time.ts';
+import { isMac } from '../shell.ts';
 import { didAction } from '../tips/actions.ts';
 import { createAttachmentList, type AttachmentActions } from './attachments.ts';
 import { senderLine, senderName, subjectLine } from './sender.ts';
@@ -20,6 +21,8 @@ export interface CardActions extends AttachmentActions {
   answer(message: MailMessage, kind: MailReplyKind): void;
   openTask(taskId: string): void;
   onError(error: unknown): void;
+  /** Unsubscribes from the list message `id` came from; true once done. */
+  unsubscribe(id: number): Promise<boolean>;
 }
 
 export interface MessageCard {
@@ -132,6 +135,47 @@ function answerButtons(
     ),
     make('Forward', 'forward', 'Forward the message with its files (F)'),
   ];
+}
+
+/** How Unsubscribe will do it, for its tooltip. */
+const UNSUBSCRIBE_WAYS = {
+  'one-click': 'with one click on the sender’s site',
+  mail: 'by sending the list an unsubscribe mail',
+  web: 'on the sender’s web page, after you say so',
+} as const;
+
+/**
+ * Unsubscribe, for a message whose header names a way: busy while it
+ * runs, and Unsubscribed once done.
+ */
+function unsubscribeButton(
+  message: MailMessage,
+  actions: CardActions,
+): HTMLButtonElement[] {
+  const way = message.unsubscribe;
+  if (!way) return [];
+  const keys = isMac() ? '⌘U' : 'Ctrl+U';
+  const unsubscribe = button(
+    'Unsubscribe',
+    () => {
+      if (unsubscribe.getAttribute('aria-disabled') === 'true') return;
+      unsubscribe.setAttribute('aria-disabled', 'true');
+      unsubscribe.textContent = 'Unsubscribing…';
+      void actions.unsubscribe(message.id).then((done) => {
+        unsubscribe.textContent = done ? 'Unsubscribed' : 'Unsubscribe';
+        if (!done) unsubscribe.removeAttribute('aria-disabled');
+      });
+    },
+    {
+      className: 'quiet small',
+      title: `Stop this mail ${UNSUBSCRIBE_WAYS[way.via]} (${keys})`,
+    },
+  );
+  unsubscribe.setAttribute(
+    'aria-keyshortcuts',
+    isMac() ? 'Meta+U' : 'Control+U',
+  );
+  return [unsubscribe];
 }
 
 /** When the user answered the message from Ariadne, as notes under it. */
@@ -251,6 +295,7 @@ function openedParts(
       ...answerButtons(message, actions),
       taskButton(message, actions, made),
       ...(message.html === null ? [] : formatButtons(shown)),
+      ...unsubscribeButton(message, actions),
     ),
     made,
     ...notes(shown),

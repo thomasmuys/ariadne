@@ -83,6 +83,9 @@ export interface WebRequest {
   truncate?: boolean;
 }
 
+/** What a POST got: done, or the status it was refused with. */
+export type PostAnswer = { ok: true } | { ok: false; status: number };
+
 /** What a fetch got: the body, or why it was refused. */
 export type WebAnswer =
   | { ok: true; url: string; body: Uint8Array }
@@ -118,7 +121,8 @@ export class WebFetcher {
       'accept-encoding': 'identity',
     };
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-      const response = await get(url, {
+      const response = await send(url, {
+        method: 'GET',
         lookup: this.#lookup,
         signal,
         headers,
@@ -147,6 +151,39 @@ export class WebFetcher {
         : { ok: false, refused: 'size' };
     }
     return { ok: false, refused: 'redirects' };
+  }
+
+  /**
+   * POSTs a form to an https address, once and with nothing of the user's
+   * (no cookies or sign-in), as a one-click unsubscribe asks (RFC 8058).
+   * Redirects are not followed: only a 2xx answer counts as done. Throws
+   * when it cannot connect.
+   */
+  async post(
+    url: string,
+    { form, timeoutMs }: { form: string; timeoutMs: number },
+  ): Promise<PostAnswer> {
+    const target = new URL(url);
+    if (target.protocol !== 'https:') throw new Error('Not an https link');
+    const body = Buffer.from(form);
+    const response = await send(target, {
+      method: 'POST',
+      lookup: this.#lookup,
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: {
+        'user-agent': this.#userAgent,
+        'content-type': 'application/x-www-form-urlencoded',
+        'content-length': String(body.length),
+      },
+      body,
+    });
+    // Only the status counts: a reset socket must not crash the host.
+    response.on('error', () => {});
+    response.resume();
+    const { statusCode = 0 } = response;
+    return statusCode >= 200 && statusCode < 300
+      ? { ok: true }
+      : { ok: false, status: statusCode };
   }
 }
 
@@ -208,17 +245,21 @@ function guardedLookup(
 const httpAgent = new HttpAgent({ keepAlive: false });
 const httpsAgent = new HttpsAgent({ keepAlive: false });
 
-/** One GET over http or https, connecting only through `lookup`. */
-async function get(
+/** One request over http or https, connecting only through `lookup`. */
+async function send(
   url: URL,
   {
+    method,
     lookup,
     signal,
     headers,
+    body,
   }: {
+    method: 'GET' | 'POST';
     lookup: LookupFunction;
     signal: AbortSignal;
     headers: Record<string, string>;
+    body?: Buffer;
   },
 ): Promise<IncomingMessage> {
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
@@ -237,7 +278,7 @@ async function get(
   return new Promise((resolve, reject) => {
     const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
     const request = send(url, {
-      method: 'GET',
+      method,
       agent: url.protocol === 'https:' ? httpsAgent : httpAgent,
       signal,
       lookup,
@@ -245,7 +286,7 @@ async function get(
     });
     request.on('response', resolve);
     request.on('error', reject);
-    request.end();
+    request.end(body);
   });
 }
 

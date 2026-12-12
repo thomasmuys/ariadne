@@ -25,6 +25,7 @@ const message = (attachments: MailMessage['attachments']): MailMessage => ({
   html: null,
   remoteImages: false,
   truncated: false,
+  unsubscribe: null,
   attachments,
   reply: {
     kind: 'reply',

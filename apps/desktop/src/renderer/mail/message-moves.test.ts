@@ -117,7 +117,7 @@ const undoBar = (root: HTMLElement) =>
 describe('message moves', () => {
   beforeEach(() => document.body.replaceChildren());
 
-  it('reads E, Delete and U, but not in a field or with Ctrl', () => {
+  it('reads E, Delete, U and Ctrl+U, but not in a field or with Ctrl otherwise', () => {
     const key = (init: KeyboardEventInit, target?: HTMLElement) => {
       const event = new KeyboardEvent('keydown', init);
       if (target) Object.defineProperty(event, 'target', { value: target });
@@ -130,6 +130,10 @@ describe('message moves', () => {
     expect(key({ key: 'x' })).toBeUndefined();
     expect(key({ key: 'constructor' })).toBeUndefined();
     expect(key({ key: 'e', ctrlKey: true })).toBeUndefined();
+    expect(key({ key: 'u', ctrlKey: true })).toBe('unsubscribe');
+    expect(key({ key: 'u', metaKey: true })).toBe('unsubscribe');
+    expect(key({ key: 'U', ctrlKey: true, shiftKey: true })).toBeUndefined();
+    expect(key({ key: 'u', ctrlKey: true, altKey: true })).toBeUndefined();
     expect(
       key({ key: 'e' }, document.createElement('textarea')),
     ).toBeUndefined();

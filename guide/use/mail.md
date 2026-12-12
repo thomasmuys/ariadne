@@ -68,6 +68,18 @@ Snoozing is kept in Ariadne on this computer, not on the mail server, so Outlook
 
 ![Snooze open on a conversation, with Tomorrow, Next week and Pick a date and time…](/shots/mail-snooze.png)
 
+## Unsubscribe from a newsletter
+
+Mail from a mailing list or newsletter usually says how to stop it. When it does, **Unsubscribe** shows beside **Reply** on the open message; mail that says nothing shows no button. Press it, or **Ctrl+U** on the conversation you are reading or have moved to, or run **Unsubscribe from this mail** from Ctrl+K.
+
+- Most newsletters stop with one press: Ariadne tells the sender's site at once, or sends the short unsubscribe mail the list asks for from your account. The button reads **Unsubscribed** when it is done.
+- Some lists only stop on their own web page. The notice under the list then names the site, and **Open site** opens that page in Ariadne's browser (or your usual browser, as Settings › Browser says), where you finish. Nothing opens until you press it.
+- Once you are unsubscribed, the notice offers **Archive them**, which moves every conversation from that sender in the inbox to the archive. **Undo** puts them all back.
+
+If it doesn't go through, the notice says why, such as the site refusing or the mail server not sending, and you can press **Unsubscribe** again. Mail that already came stays where it is unless you archive it; new mail may take a few days to stop.
+
+![Unsubscribed from a newsletter, with Archive them in the notice under the list](/shots/mail-unsubscribe.png)
+
 ## Send later
 
 **Send later**, beside **Send** on a reply, a forward or a new mail, offers the same times as Snooze. The mail waits under **Scheduled**, under **Inbox** in the folder list, and goes out at that time. Each row there says whom it goes to and when, with:
@@ -131,12 +143,15 @@ Mail works without the mouse. The keys do nothing while you type in a field, so 
 | V       | Move to another folder                                                                                                                         |
 | H       | Snooze                                                                                                                                         |
 | U       | Mark unread                                                                                                                                    |
+| Ctrl+U  | Unsubscribe from the conversation's mailing list                                                                                               |
 
 A held J or K runs along the list; in an open conversation it opens one conversation per press. In a reply or a new mail, only Esc counts, and only on its buttons. After a click inside an HTML message, click beside it to use the keys again. Press **Ctrl+/** for every key in the app.
 
 ## The assistant and agents
 
-The [assistant](/use/assistant) and [agents](/use/agent-runs) can read and search your inbox and folders, archive, delete and move conversations to another folder, mark them unread, snooze them and list what is snoozed and scheduled, and write replies and new mail for you. They never send: what they write waits for you.
+The [assistant](/use/assistant) and [agents](/use/agent-runs) can read and search your inbox and folders, archive, delete and move conversations to another folder, mark them unread, snooze them and list what is snoozed and scheduled, see how a newsletter can be unsubscribed from, and write replies and new mail for you. They never send what they write: it waits for you.
+
+- Agents can also unsubscribe you from a list when you ask, the same way the button does. A list that only stops on its web page is left to you. The assistant only says how to unsubscribe, since it can't undo it: press **Unsubscribe** yourself.
 
 - A reply they write is the conversation's reply draft: open the conversation, and a line under it says who wrote it. Check who it goes to, read it, change it if you like and press **Send**. They don't write over a reply you started unless you ask them to.
 - A new mail they write shows under **Drafts** above the inbox, marked with who wrote it, such as **By Claude Code** or **By Assistant**. Press it, read it through, and press **Send**, then **Send now?**.

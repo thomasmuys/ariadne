@@ -299,6 +299,8 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   'mail.scheduleNew': SENDS,
   'mail.sendScheduled': SENDS,
   'mail.unschedule': gap('cancel a scheduled mail'),
+  'mail.unsubscribeOptions': tools('list_mail_unsubscribe'),
+  'mail.unsubscribe': tools('unsubscribe_mail'),
 
   // Calendar
   'calendars.list': gap('list the user’s calendars'),

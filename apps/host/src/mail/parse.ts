@@ -9,6 +9,10 @@ import {
 } from '@ariadne/contracts';
 import { simpleParser, type AddressObject, type ParsedMail } from 'mailparser';
 import sanitizeHtml from 'sanitize-html';
+import {
+  unsubscribeOf,
+  type UnsubscribeOptions,
+} from './unsubscribe-header.ts';
 
 /*
  * Everything in a message is untrusted: the sender writes every header and
@@ -163,6 +167,8 @@ export interface MailBody {
   html: string | null;
   remoteImages: boolean;
   thread: MailThread;
+  /** Where its List-Unsubscribe header says to unsubscribe, if anywhere. */
+  unsubscribe: UnsubscribeOptions | undefined;
 }
 
 /** A Message-ID as it goes in a header: one `<…>` without spaces. */
@@ -211,6 +217,7 @@ export async function parseBody(source: Buffer): Promise<MailBody> {
     html: safe && safe.html.length <= MAX_MAIL_HTML_CHARS ? safe.html : null,
     remoteImages: safe?.remoteImages ?? false,
     thread: thread(parsed),
+    unsubscribe: unsubscribeOf(parsed.headerLines),
   };
 }
 

@@ -19,6 +19,10 @@ import type { TaskStore } from '../tasks/store.ts';
 import { MailRefused, type MailSession, type OpenMailSession } from './imap.ts';
 import { parseBody, type MailThread } from './parse.ts';
 import { attachmentList } from './parts.ts';
+import {
+  unsubscribeShown,
+  type UnsubscribeOptions,
+} from './unsubscribe-header.ts';
 import { searchMail, type MailQuery } from './search.ts';
 import type { SendMail } from './smtp.ts';
 import { summaryOf } from './rows.ts';
@@ -44,6 +48,8 @@ export interface OpenedMessage {
   row: StoredMessage;
   body: FetchedBody;
   thread: MailThread;
+  /** Where its List-Unsubscribe header says to unsubscribe, if anywhere. */
+  unsubscribe: UnsubscribeOptions | undefined;
 }
 
 export interface MailOptions {
@@ -538,9 +544,18 @@ export class Mail {
     // to read in full still lists every one.
     const attachments = await attachmentList(session, at, structure);
     const truncated = source.length > MAX_MAIL_SOURCE_BYTES;
-    const { thread, ...body } = await parseBody(
+    const { thread, unsubscribe, ...body } = await parseBody(
       source.subarray(0, MAX_MAIL_SOURCE_BYTES),
     );
-    return { body: { ...body, attachments, truncated }, thread };
+    return {
+      body: {
+        ...body,
+        attachments,
+        truncated,
+        unsubscribe: unsubscribeShown(unsubscribe),
+      },
+      thread,
+      unsubscribe,
+    };
   }
 }

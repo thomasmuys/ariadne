@@ -16,7 +16,8 @@ import type { ReadMarks } from './read-marks.ts';
  * What the user can do to a message from the list or the reader: move it,
  * open Move to… or Snooze for it, or mark it unread.
  */
-export type MailAct = MailMoveTarget | 'move' | 'snooze' | 'unread';
+export type MailAct =
+  MailMoveTarget | 'move' | 'snooze' | 'unread' | 'unsubscribe';
 
 /** The keys that act on a message, as the Ctrl+/ sheet lists them. */
 const MAIL_KEYS: Record<string, MailAct> = {
@@ -29,13 +30,16 @@ const MAIL_KEYS: Record<string, MailAct> = {
 
 /**
  * What a key press in the inbox or the reader does, or undefined. Keys
- * typed in a field, or held with Ctrl, Alt or Cmd, are left alone.
+ * typed in a field, or held with Alt, are left alone; Ctrl or Cmd counts
+ * only with U, which unsubscribes.
  */
 export function mailKeyAct(event: KeyboardEvent): MailAct | undefined {
-  if (event.ctrlKey || event.altKey || event.metaKey) return undefined;
+  if (event.altKey) return undefined;
   const target = event.target as HTMLElement | null;
   if (isTextField(target) || target?.isContentEditable) return undefined;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  if (event.ctrlKey || event.metaKey)
+    return key === 'u' && !event.shiftKey ? 'unsubscribe' : undefined;
   return Object.hasOwn(MAIL_KEYS, key) ? MAIL_KEYS[key] : undefined;
 }
 
@@ -95,8 +99,11 @@ const UNDO_BAR_MS = 8000;
 
 export interface UndoBar {
   readonly element: HTMLElement;
-  /** Says what moved and offers Undo for a few seconds; none for no `undo`. */
-  show(text: string, undo?: () => void): void;
+  /**
+   * Says what moved and offers Undo, or the action `label` names, for a
+   * few seconds; no button for no `undo`.
+   */
+  show(text: string, undo?: () => void, label?: string): void;
   hide(): void;
 }
 
@@ -140,11 +147,12 @@ export function createUndoBar(returnFocus: () => void): UndoBar {
     if (hadFocus) returnFocus();
   }
 
-  function show(words: string, action?: () => void): void {
+  function show(words: string, action?: () => void, label = 'Undo'): void {
     clearTimeout(timer);
     clearTimeout(speak);
     text.textContent = words;
     undo = action;
+    undoButton.textContent = label;
     undoButton.hidden = action === undefined;
     box.hidden = false;
     // A status line changed in the same moment it appears is often not read.
@@ -190,6 +198,8 @@ export interface MessageActsOptions {
   listOrder(): number;
   layout(): MailLayout;
   onError(error: unknown): void;
+  /** Unsubscribes from the list conversation `id` came from. */
+  unsubscribe(id: number): Promise<boolean>;
 }
 
 /**
@@ -274,6 +284,7 @@ export function createMessageActs(
 
   return (act, id) => {
     if (act === 'unread') markUnread(id);
+    else if (act === 'unsubscribe') void options.unsubscribe(id);
     else if (act === 'move' || act === 'snooze') openMenu(act, id);
     else move(act, id);
   };

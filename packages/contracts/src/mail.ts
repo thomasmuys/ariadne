@@ -365,6 +365,18 @@ export type MailSearchHit = z.infer<typeof MailSearchHit>;
 /** Largest message body the host fetches, in bytes. */
 export const MAX_MAIL_SOURCE_BYTES = 5_000_000;
 
+/**
+ * How a message offers to unsubscribe from its mailing list, by its
+ * List-Unsubscribe header: a one-click request to the sender's site, a
+ * mail to the list, or the sender's web page, the only way that needs the
+ * user's browser. `target` is the address or page; the sender wrote it.
+ */
+export const MailUnsubscribe = z.object({
+  via: z.enum(['one-click', 'mail', 'web']),
+  target: z.string().max(2_048),
+});
+export type MailUnsubscribe = z.infer<typeof MailUnsubscribe>;
+
 /** A message opened: its text, and its HTML made safe to show in a sandbox. */
 export const MailMessage = MailSummary.extend({
   /** To and Cc, each on one line as the headers have them. */
@@ -379,6 +391,8 @@ export const MailMessage = MailSummary.extend({
   /** The message was too large to fetch in full. */
   truncated: z.boolean(),
   attachments: z.array(z.object({ name: z.string(), size: z.number() })),
+  /** How to unsubscribe from the list it came from; null when it names none. */
+  unsubscribe: MailUnsubscribe.nullable(),
   reply: MailReply,
 });
 export type MailMessage = z.infer<typeof MailMessage>;
