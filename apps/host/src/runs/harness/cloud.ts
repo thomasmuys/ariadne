@@ -104,13 +104,19 @@ export class CloudHarness implements Harness {
       await sendTo({ path, env }, params, sink, signal);
       return;
     }
+    const instructed = withInstructions(params.text, params.instructions);
+    // The prompt goes on the command line, which Windows caps (8,191
+    // characters through an npm `.cmd` shim): past that, start without the
+    // instructions and say so, rather than fail.
+    const fits = instructed.length <= MAX_COMMAND_LINE_CHARS;
+    if (!fits) sink.note(TOO_LONG_FOR_CLOUD_TEXT);
     await startSession(
       this.#options.terminal ?? openTerminal,
       {
         path,
         cwd: params.cwd,
         env,
-        text: withInstructions(params.text, params.instructions),
+        text: fits ? instructed : params.text,
         afterLinkMs: this.#options.afterLinkMs ?? AFTER_LINK_MS,
       },
       sink,
@@ -118,6 +124,12 @@ export class CloudHarness implements Harness {
     );
   }
 }
+
+/** Most of a new cloud session's prompt with instructions, in characters. */
+const MAX_COMMAND_LINE_CHARS = 8_000;
+
+const TOO_LONG_FOR_CLOUD_TEXT =
+  'The project’s instructions and this prompt together are too long for Claude Code to start a cloud session with, so it started without the instructions. Shorten the Instructions page to send them.';
 
 /**
  * Starts a new cloud session from the run's folder and reports its link

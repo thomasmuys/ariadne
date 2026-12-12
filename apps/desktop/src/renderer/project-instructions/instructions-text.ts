@@ -23,7 +23,15 @@ export interface InstructionsTile {
 
 export function instructionsTile(
   state: ProjectInstructions | undefined,
+  /** Why they couldn't be read, when they couldn't. */
+  failed?: string,
 ): InstructionsTile {
+  if (failed !== undefined && !state)
+    return {
+      status: `Couldn’t check the instructions: ${failed}`,
+      empty: false,
+      warn: true,
+    };
   if (!state) return { status: 'Checking…', empty: false, warn: false };
   if (state.pageId === null)
     return {

@@ -195,11 +195,11 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   'projects.workspace': gap(
     "see a project's workspace: its folders, repositories and branches (#1085)",
   ),
-  // Chats and runs get the instructions in their prompts; agents read the
-  // page itself with read_page and change it with append_to_page.
+  // Chats and runs get the instructions in their prompts, and agents read
+  // the page with read_page; only the user writes it (`userOnly` in mcp.ts).
   'projects.instructions': plumbing('the Instructions page’s size counter'),
-  'projects.openInstructions': plumbing(
-    'opens the Instructions page, as memory.open opens Memory',
+  'projects.openInstructions': userOnly(
+    'every later chat and run follows the Instructions page: only the user writes it',
   ),
   'projectFiles.list': gap('list the files in a linked folder'),
   'projectFiles.search': tools('search_project_files'),

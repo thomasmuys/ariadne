@@ -9,11 +9,12 @@ import {
   type Page,
   type ProjectInstructions,
 } from '@ariadne/contracts';
-import { eq, isNotNull } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import * as Y from 'yjs';
 import { inside } from '../ai/prompt-blocks.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { projectContext } from '../db/project-context-schema.ts';
+import { pages as pageRows } from '../db/schema.ts';
 import { editPage } from '../page-edit.ts';
 import type { PageStore } from '../pages.ts';
 import type { ProjectStore } from '../projects.ts';
@@ -35,7 +36,8 @@ const CUT_NOTE = `[…cut at ${MAX_INSTRUCTIONS_BYTES / 1024} KB: the page goes 
 /** A heading of `level` with `text`, as the editor stores it. */
 function heading(text: string, level: number): Y.XmlElement {
   const element = new Y.XmlElement('heading');
-  // The editor keeps the level as a number, as Markdown import does.
+  // y-prosemirror keeps node attributes as they are, and Tiptap's heading
+  // reads `level` as a number, as `markdown/parse.ts` stores it.
   element.setAttribute('level', level as unknown as string);
   element.insert(0, [new Y.XmlText(text)]);
   return element;
@@ -92,6 +94,25 @@ export class ProjectInstructionsStore {
     return id === undefined
       ? undefined
       : this.#pages.list().find((page) => page.id === id);
+  }
+
+  /**
+   * The id of the project's Instructions page while it is out of the trash:
+   * one lookup, so each chat and run start stays cheap however many pages
+   * the workspace has.
+   */
+  #liveId(projectId: string): string | undefined {
+    return this.#db
+      .select({ id: pageRows.id })
+      .from(projectContext)
+      .innerJoin(pageRows, eq(pageRows.id, projectContext.instructionsPageId))
+      .where(
+        and(
+          eq(projectContext.projectId, projectId),
+          isNull(pageRows.trashedAt),
+        ),
+      )
+      .get()?.id;
   }
 
   /** Every project that keeps an Instructions page, trashed or not. */
@@ -184,13 +205,13 @@ export class ProjectInstructionsStore {
   #text(
     projectId: string,
   ): { pageId: string; text: string; cut: boolean } | undefined {
-    const page = this.page(projectId);
-    if (!page) return undefined;
-    const markdown = this.#markdown(page.id);
+    const pageId = this.#liveId(projectId);
+    if (pageId === undefined) return undefined;
+    const markdown = this.#markdown(pageId);
     if (!saysSomething(markdown)) return undefined;
     const { text, cut } = cutInstructions(markdown);
     return {
-      pageId: page.id,
+      pageId,
       text: inside(
         'project-instructions',
         cut ? `${text}\n\n${CUT_NOTE}` : text,
@@ -234,6 +255,17 @@ export class ProjectInstructionsStore {
       text: `${intro}\n\n<project-instructions>\n${found.text}\n</project-instructions>`,
       cut: found.cut,
     };
+  }
+
+  /**
+   * Why agents and the chat may not change page `pageId`, when it is a
+   * project's Instructions page: every later chat and run follows it, so
+   * text an agent read (a mail, a web page) must not make its way there.
+   */
+  userOnly(pageId: string): string | undefined {
+    return this.projectOfPage(pageId) === undefined
+      ? undefined
+      : `Only the user changes a project's ${INSTRUCTIONS_TITLE} page. Tell them what you would change instead.`;
   }
 
   /** The project whose Instructions page `pageId` is, if any. */

@@ -1,7 +1,9 @@
+import { isArchived } from '@ariadne/contracts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
+import { RpcError } from '../rpc.ts';
 import { projectWorkspace } from './workspace.ts';
 
-/** How long after a change to an Instructions page clients hear its size. */
+/** How long after the last change to an Instructions page clients hear of it. */
 const TELL_AFTER_MS = 300;
 
 /**
@@ -18,22 +20,30 @@ export function projectContextFeature(
 ): HostFeature<
   'projects.workspace' | 'projects.instructions' | 'projects.openInstructions'
 > {
-  /** A telling waiting per project, so typing tells once per pause. */
+  /** A telling waiting per project, put off by each change: once per pause. */
   const waiting = new Map<string, NodeJS.Timeout>();
+  /**
+   * What clients last heard per project, so a tree change elsewhere (any
+   * page made or moved) tells nobody. One entry per project with a page.
+   */
+  const told = new Map<string, string>();
 
   const tell = (projectId: string) => {
     waiting.delete(projectId);
     // Deleted meanwhile: its project_context row went with it.
-    if (!projects.list().some((project) => project.id === projectId)) return;
-    clients.broadcast({
-      type: 'event',
-      event: 'projects.instructions',
-      data: instructions.read(projectId),
-    });
+    if (!projects.list().some((project) => project.id === projectId)) {
+      told.delete(projectId);
+      return;
+    }
+    const data = instructions.read(projectId);
+    const key = JSON.stringify(data);
+    if (told.get(projectId) === key) return;
+    told.set(projectId, key);
+    clients.broadcast({ type: 'event', event: 'projects.instructions', data });
   };
 
   const tellSoon = (projectId: string) => {
-    if (waiting.has(projectId)) return;
+    clearTimeout(waiting.get(projectId));
     const timer = setTimeout(() => tell(projectId), tellAfterMs);
     timer.unref();
     waiting.set(projectId, timer);
@@ -58,13 +68,17 @@ export function projectContextFeature(
         projects.get(projectId);
         return instructions.read(projectId);
       },
-      'projects.openInstructions': ({ projectId }) =>
-        instructions.open(projectId),
+      'projects.openInstructions': ({ projectId }) => {
+        if (isArchived(projects.get(projectId)))
+          throw new RpcError('bad_request', 'Restore the project first');
+        return instructions.open(projectId);
+      },
     },
     close() {
       stop();
       for (const timer of waiting.values()) clearTimeout(timer);
       waiting.clear();
+      told.clear();
       return Promise.resolve();
     },
   };

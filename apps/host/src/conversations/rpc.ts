@@ -79,6 +79,7 @@ export function conversationFeature(
     mail: mailAgent,
     tools: (around) =>
       workspaceServer({
+        userOnly: (id) => instructions.userOnly(id),
         pages,
         databases,
         tasks,

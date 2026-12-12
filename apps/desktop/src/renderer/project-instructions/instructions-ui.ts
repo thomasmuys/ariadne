@@ -29,6 +29,9 @@ export function createInstructionsUi(
   note.hidden = true;
   $('#page-project-note').after(note);
 
+  /** Projects whose instructions this note asked for. */
+  const asked = new Set<string>();
+
   const openPageRow = () =>
     shell.current && shell.pagesById.get(shell.current.id);
 
@@ -36,10 +39,14 @@ export function createInstructionsUi(
     const page = openPageRow();
     const projectId = page?.projectId ?? null;
     const state = projectId === null ? undefined : follower.get(projectId);
-    if (projectId !== null && !state)
+    if (projectId !== null && !state && !asked.has(projectId)) {
+      // Asked once per project: one that can't answer isn't asked again
+      // on every render; a reconnect asks again through the follower.
+      asked.add(projectId);
       follower.load(projectId).catch(() => {
-        // Archived or deleted meanwhile: no note.
+        // Deleted meanwhile: no note.
       });
+    }
     if (!page || state?.pageId !== page.id) {
       note.hidden = true;
       return;
@@ -73,9 +80,13 @@ export function createInstructionsUi(
     },
   });
 
-  /** The chosen project, or else the open page's. */
+  /**
+   * The chosen project, or else the open page's, while in use: an archived
+   * project is kept as it was.
+   */
   function chosenProject(): string | undefined {
-    return shell.selectedProject ?? openPageRow()?.projectId ?? undefined;
+    const id = shell.selectedProject ?? openPageRow()?.projectId ?? undefined;
+    return shell.projects.some((p) => p.id === id) ? id : undefined;
   }
 
   return { follower, render, open };

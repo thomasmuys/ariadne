@@ -33,6 +33,8 @@ export interface StripState {
   failed: string | undefined;
   /** Its instructions as the host last told, or undefined until it did. */
   instructions: ProjectInstructions | undefined;
+  /** Why the instructions couldn't be read, if they couldn't. */
+  instructionsFailed?: string | undefined;
 }
 
 /** How many linked folders the Repositories tile lists before `N more`. */
@@ -79,10 +81,10 @@ function comingTile({ title, icon: name, about }: ComingTile): HTMLElement {
 }
 
 function instructionsButton(
-  { project, instructions }: StripState,
+  { project, instructions, instructionsFailed }: StripState,
   actions: StripActions,
 ): HTMLElement {
-  const tile = instructionsTile(instructions);
+  const tile = instructionsTile(instructions, instructionsFailed);
   const b = button('', () => actions.openInstructions(project), {
     className: [
       'workspace-tile',
