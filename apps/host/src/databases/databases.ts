@@ -73,15 +73,23 @@ export class Databases {
       } catch (error) {
         console.error('[host] could not index database rows', error);
       }
-      for (const listener of this.#listeners) listener(change);
-      this.#rollUp(
-        {
-          to: 'database',
-          databaseId: change.databaseId,
-          ids: change.rows,
-        },
-        change.origin,
-      );
+      // Rows of the same database whose rollups read the changed rows go
+      // out in the same event, so a view hears of one change once.
+      const found = this.#toReadAgain({
+        to: 'database',
+        databaseId: change.databaseId,
+        ids: change.rows,
+      });
+      const same = found.get(change.databaseId);
+      found.delete(change.databaseId);
+      const rows =
+        same === undefined || change.rows === null
+          ? change.rows
+          : same === null
+            ? null
+            : [...new Set([...change.rows, ...same])];
+      for (const listener of this.#listeners) listener({ ...change, rows });
+      this.#tell(found, change.origin);
     };
     const pagesChanged = changedIds(db, 'pages');
     pages.onChange((change) => {
@@ -115,16 +123,22 @@ export class Databases {
   /**
    * Tells views of the rows whose rollups read what `related` names
    * (#1140): they hold nothing new themselves, so search has nothing to
-   * index and no rollup reads a rollup, which ends the chain here.
+   * index and no rollup reads a rollup (`canBeRolledUp`), which ends the chain here.
    */
   #rollUp(related: Related, origin: unknown): void {
-    let found: Map<string, string[] | null>;
+    this.#tell(this.#toReadAgain(related), origin);
+  }
+
+  #toReadAgain(related: Related): Map<string, string[] | null> {
     try {
-      found = this.#db.transaction((tx) => rollupsToRead(tx, related));
+      return this.#db.transaction((tx) => rollupsToRead(tx, related));
     } catch (error) {
       console.error('[host] could not find rollups to read again', error);
-      return;
+      return new Map();
     }
+  }
+
+  #tell(found: Map<string, string[] | null>, origin: unknown): void {
     for (const [databaseId, rows] of found) {
       for (const listener of this.#listeners) {
         listener({ databaseId, rows, origin });

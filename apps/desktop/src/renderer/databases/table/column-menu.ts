@@ -81,7 +81,7 @@ export function createColumnMenus(options: ColumnMenusOptions): ColumnMenus {
         own: all,
         related: (databaseId) =>
           api.call('databases.properties', { id: databaseId }),
-        set: (input) => actions.setRollup(named, input),
+        set: (input, was) => actions.setRollup(named, input, was),
       },
       duplicate() {
         done();

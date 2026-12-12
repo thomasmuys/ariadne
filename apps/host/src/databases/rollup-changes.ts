@@ -95,7 +95,7 @@ function linking(
       .where(
         and(
           eq(pagePropertyValues.propertyId, relationId),
-          sql`exists (select 1 from json_each(${pagePropertyValues.value}) where json_each.value in ${slice})`,
+          sql`json_valid(${pagePropertyValues.value}) and exists (select 1 from json_each(${pagePropertyValues.value}) where json_each.value in ${slice})`,
         ),
       )
       .all()) {

@@ -29,8 +29,15 @@ export interface PropertyActions {
   rename(property: Property, name: string): Promise<void>;
   retype(property: Property, type: PropertyType): Promise<void>;
   setFormat(property: Property, options: NumberOptions): Promise<void>;
-  /** Sets what a rollup reads and does, with Undo to what it was. */
-  setRollup(property: Property, input: RollupInput): Promise<void>;
+  /**
+   * Sets what a rollup reads and does, with Undo back to `was`, what the
+   * menu last stored (the property's set-up as it opened, at first).
+   */
+  setRollup(
+    property: Property,
+    input: RollupInput,
+    was: RollupInput | undefined,
+  ): Promise<void>;
   duplicate(property: Property): void;
   remove(property: Property): void;
 }
@@ -102,12 +109,11 @@ export function createPropertyActions({
         options,
       });
     },
-    async setRollup(property, input) {
+    async setRollup(property, input, was) {
       await api.call('databases.changeProperty', {
         propertyId: property.id,
         rollup: input,
       });
-      const was = property.options.rollup;
       if (!was) return;
       const back = rollupSetUp(was);
       notify(`${property.name} rolls up something else now.`, {

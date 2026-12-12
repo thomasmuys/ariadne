@@ -13,6 +13,7 @@ import {
   type RowValues,
 } from '@ariadne/contracts';
 import {
+  canBeRolledUp,
   canRollUp,
   localDay,
   rollUp,
@@ -24,7 +25,7 @@ import { pages, tasks } from '../db/schema.ts';
 import { live, PageError, sliced } from '../page-rows.ts';
 import { liveRows } from './live-rows.ts';
 import { identityNames } from './people.ts';
-import { rollupTarget } from './property-reads.ts';
+import { rollupTarget, storedProperty } from './property-reads.ts';
 
 /*
  * Rollups (#1140): each row's rollup is worked out when rows are read, from
@@ -158,6 +159,16 @@ export function rollupOptions(
     options: { rollup: input },
   };
   const target = rollupTarget(tx, own, probe);
+  const links = relation.options.relation;
+  const raw =
+    links?.to === 'database'
+      ? storedProperty(tx, links.databaseId, input.propertyId)
+      : undefined;
+  if (raw && !canBeRolledUp(raw)) {
+    throw new PageError(
+      `A rollup can't read ${raw.name}: it is a ${PROPERTY_TYPE_NAMES[raw.type]}.`,
+    );
+  }
   if (!target) {
     throw new PageError(
       relation.options.relation?.to === 'database'

@@ -679,7 +679,12 @@ describe('host speed in a large workspace', () => {
     const heard = other.events.findLast(
       (event) => event.event === 'databases.changed',
     );
-    expect(heard?.data).toEqual({ databaseId, rows: [row.id] });
+    // The row, then the rows whose rollup reads it: the seed links each
+    // row to the next three (#1140), so at most three more.
+    const named = heard?.data as { databaseId: string; rows: string[] };
+    expect(named.databaseId).toBe(databaseId);
+    expect(named.rows[0]).toBe(row.id);
+    expect(named.rows.length).toBeLessThanOrEqual(4);
     expect(change.eventBytes).toBeLessThan(CHANGE_BYTES);
     // The answer is the row with its database's properties (#933): one
     // row's worth, however many rows the database has.
@@ -718,7 +723,12 @@ describe('host speed in a large workspace', () => {
     const heard = other.events.findLast(
       (event) => event.event === 'databases.changed',
     );
-    expect(heard?.data).toEqual({ databaseId, rows: rowIds.slice(held) });
+    // The changed rows, then the few before them whose rollup reads them.
+    const named = heard?.data as { databaseId: string; rows: string[] };
+    const changed = rowIds.slice(held);
+    expect(named.databaseId).toBe(databaseId);
+    expect(named.rows.slice(0, changed.length)).toEqual(changed);
+    expect(named.rows.length).toBeLessThanOrEqual(changed.length + 3);
     // One event for the whole change, naming the rows, never their values.
     expect(change.events.filter((e) => e === 'databases.changed')).toHaveLength(
       1,

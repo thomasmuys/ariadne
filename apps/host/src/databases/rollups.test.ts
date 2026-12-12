@@ -208,6 +208,27 @@ describe('setting a rollup up', () => {
     expect(() =>
       databases.rows.addProperty(projects, { name: 'Bad', type: 'rollup' }),
     ).toThrow('Say which relation');
+    // A rollup over a rollup would read values never worked out there.
+    const back = databases.rows.addProperty(items, {
+      name: 'Up',
+      type: 'relation',
+      relation: { to: 'database', databaseId: projects },
+    });
+    const inner = databases.rows.addProperty(items, {
+      name: 'Inner',
+      type: 'rollup',
+      rollup: { relationId: back.id, propertyId: 'title', function: 'count' },
+    });
+    expect(() => rollup('Bad', inner.id, 'count')).toThrow(
+      "A rollup can't read Inner",
+    );
+    const edited = databases.rows.addProperty(items, {
+      name: 'Edited',
+      type: 'editedTime',
+    });
+    expect(() => rollup('Bad', edited.id, 'max')).toThrow(
+      "A rollup can't read Edited",
+    );
   });
 
   it('changes what it reads, and refuses a retype into one', () => {
@@ -316,6 +337,7 @@ describe('staying live', () => {
   });
 });
 
+// 5,000 rows, with a rollup over a relation, are timed in `pnpm check:slow`.
 describe('at scale', () => {
   it('reads 2,000 rows, each rolling up three of 2,000, in budget', () => {
     const blank = (title: string) => ({ title, values: {}, blocks: [] });
@@ -348,5 +370,15 @@ describe('at scale', () => {
       databaseId: projects,
       rows: expect.arrayContaining([owners[3], owners[4], owners[5]]),
     });
+    let cost = 0;
+    const setOne = typicalMs(() =>
+      databases.rows.setValue(added[7] ?? '', hours.id, (cost += 1)),
+    );
+    let name = 0;
+    const rename = typicalMs(() =>
+      pages.rename(added[7] ?? '', `Renamed ${(name += 1)}`),
+    );
+    expect(setOne).toBeLessThan(150);
+    expect(rename).toBeLessThan(150);
   });
 });

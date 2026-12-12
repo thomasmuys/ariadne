@@ -206,7 +206,7 @@ In a view's **Filter**, a relation or person **contains** or **does not contain*
 A **Rollup** shows what the rows a relation links hold, summed up: a project's total cost from its items, how many of its tasks there are, or the share of its items that are done. When you add one, pick:
 
 - **Relation**: which of the database's relations it reads through. A database needs a relation first.
-- **Property**: what it reads on the linked rows, their **Title** or any of their properties. Over tasks or pages it reads their title.
+- **Property**: what it reads on the linked rows, their **Title** or one of their properties (not a relation, another rollup, Edited time or Edited by). Over tasks or pages it reads their title.
 - **Calculate**: **Show values** (the values in words, joined by commas), **Count all** (the linked rows), **Count values** (linked rows with a value, or ticked for a checkbox), and for numbers **Sum**, **Average**, **Min**, **Max** and **Range**, for dates **Min** and **Max** (the earliest and latest day) and **Range** (the days between), and for a checkbox **Percent checked**.
 
 ![A project's rollup summing its items' costs, with its menu open](/shots/database-rollup.png)

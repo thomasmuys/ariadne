@@ -5,7 +5,12 @@ import {
   type RollupFunction,
   type RollupInput,
 } from '@ariadne/contracts';
-import { fieldOf, rollupFunctionsFor, type Field } from '@ariadne/database';
+import {
+  canBeRolledUp,
+  fieldOf,
+  rollupFunctionsFor,
+  type Field,
+} from '@ariadne/database';
 import { el } from '../dom.ts';
 import { latestAnswer } from '../latest-answer.ts';
 import { createPicker } from '../picker/picker.ts';
@@ -45,8 +50,31 @@ const TITLE: Field = {
   options: {},
 };
 
+/** Says the property a rollup read was deleted or changed. */
+const GONE =
+  'The property this rollup read is gone. Pick another to show values again.';
+
 /** Says a rollup needs a relation first. */
 const NO_RELATION = 'Add a relation first: a rollup sums up the rows it links.';
+
+const line = (label: string, control: HTMLElement) =>
+  el(
+    'label',
+    { className: 'property-menu-line' },
+    el('span', { className: 'property-menu-label', textContent: label }),
+    control,
+  );
+
+/** The title, then the related properties a rollup can read. */
+function readable(read: readonly Property[]): Field[] {
+  return [
+    TITLE,
+    ...read.flatMap((p) => {
+      const field = canBeRolledUp(p) && fieldOf(read, p.id);
+      return field && rollupFunctionsFor(field).length > 0 ? [field] : [];
+    }),
+  ];
+}
 
 export function createRollupFields(options: RollupFieldsOptions): RollupFields {
   const relations = options.own.filter((p) => p.type === 'relation');
@@ -80,14 +108,6 @@ export function createRollupFields(options: RollupFieldsOptions): RollupFields {
   let wanted = options.value;
   const listeners = new Set<(input: RollupInput) => void>();
 
-  const line = (label: string, control: HTMLElement) =>
-    el(
-      'label',
-      { className: 'property-menu-line' },
-      el('span', { className: 'property-menu-label', textContent: label }),
-      control,
-    );
-
   function fillFunctions(): void {
     const target = fields.find((f) => f.id === property.value) ?? TITLE;
     fn.setChoices(
@@ -115,17 +135,14 @@ export function createRollupFields(options: RollupFieldsOptions): RollupFields {
       }
     }
     if (asked.stale()) return;
-    fields = [
-      TITLE,
-      ...read.flatMap((p) => {
-        const field = fieldOf(read, p.id);
-        return field && rollupFunctionsFor(field).length > 0 ? [field] : [];
-      }),
-    ];
+    fields = readable(read);
     property.setChoices(fields.map((f) => ({ value: f.id, text: f.name })));
-    if (wanted) property.value = wanted.propertyId;
+    const gone = wanted && !fields.some((f) => f.id === wanted?.propertyId);
+    if (wanted && !gone) property.value = wanted.propertyId;
     fillFunctions();
-    if (wanted) fn.value = wanted.function;
+    if (wanted && !gone) fn.value = wanted.function;
+    note.textContent = gone ? GONE : NO_RELATION;
+    note.hidden = !gone && relations.length > 0;
     wanted = undefined;
   }
 
@@ -147,10 +164,14 @@ export function createRollupFields(options: RollupFieldsOptions): RollupFields {
     void fillProperties().then(changed);
   });
   property.addEventListener('change', () => {
+    wanted = undefined;
     fillFunctions();
     changed();
   });
-  fn.addEventListener('change', changed);
+  fn.addEventListener('change', () => {
+    wanted = undefined;
+    changed();
+  });
   fillFunctions();
   void fillProperties();
 

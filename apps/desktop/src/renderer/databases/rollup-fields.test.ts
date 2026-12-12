@@ -37,6 +37,14 @@ const RELATED = [
   property(uuid(8), ITEMS, 'Back', 'relation', {
     relation: { to: 'pages' },
   }),
+  property(uuid(11), ITEMS, 'Inner', 'rollup', {
+    rollup: {
+      relationId: uuid(8),
+      propertyId: 'title',
+      function: 'count',
+      result: { type: 'number' },
+    },
+  }),
 ];
 
 const picker = (root: HTMLElement, label: string) => {
@@ -70,7 +78,7 @@ describe('rollup fields', () => {
       'Todo',
     ]);
     expect(related).toHaveBeenCalledWith(ITEMS);
-    // A relation of the related rows is left out: a rollup can't read it.
+    // A relation or rollup of the related rows is left out: a rollup can't read it.
     expect(picker(root, 'Property').choices.map((c) => c.text)).toEqual([
       'Title',
       'Cost',
@@ -117,6 +125,35 @@ describe('rollup fields', () => {
       propertyId: DONE,
       function: 'percent_checked',
     });
+  });
+
+  it('says when the property it read is gone, and starts from Title', async () => {
+    const fields = createRollupFields({
+      own: OWN,
+      related: () => Promise.resolve(RELATED),
+      value: { relationId: LINKED, propertyId: uuid(99), function: 'sum' },
+      showError: () => undefined,
+    });
+    await settle();
+    expect(fields.element.textContent).toContain('is gone');
+    expect(fields.input()).toMatchObject({ propertyId: 'title' });
+  });
+
+  it('keeps a pick made before the related properties are in', async () => {
+    let answer: (value: Property[]) => void = () => undefined;
+    const fields = createRollupFields({
+      own: OWN,
+      related: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      value: { relationId: LINKED, propertyId: 'title', function: 'count' },
+      showError: () => undefined,
+    });
+    pick(picker(fields.element, 'Calculate'), 'show');
+    answer(RELATED);
+    await settle();
+    expect(fields.input()?.function).toBe('show');
   });
 
   it('says to add a relation first when the database has none', () => {

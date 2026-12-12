@@ -243,7 +243,7 @@ function menuOf(
     rollup: {
       own: row.properties,
       related,
-      set: (input) => actions.setRollup(named, input),
+      set: (input, was) => actions.setRollup(named, input, was),
     },
     duplicate() {
       done();

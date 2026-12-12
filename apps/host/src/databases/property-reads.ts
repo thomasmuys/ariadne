@@ -1,5 +1,10 @@
 import { rollupSetUp, type Property } from '@ariadne/contracts';
-import { canRollUp, fieldOf, rollupResult } from '@ariadne/database';
+import {
+  canBeRolledUp,
+  canRollUp,
+  fieldOf,
+  rollupResult,
+} from '@ariadne/database';
 import { asc, eq } from 'drizzle-orm';
 import { properties } from '../db/databases-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
@@ -38,6 +43,15 @@ function storedProperties(tx: Reader, databaseId: string): Property[] {
     .map(toProperty);
 }
 
+/** Property `id` of database `databaseId` as stored, if it has it. */
+export function storedProperty(
+  tx: Reader,
+  databaseId: string,
+  id: string,
+): Property | undefined {
+  return storedProperties(tx, databaseId).find((p) => p.id === id);
+}
+
 /**
  * The property a rollup among `own` reads on the related rows, and the
  * relation it reads through: undefined when either is gone or changed.
@@ -57,10 +71,11 @@ export function rollupTarget(
   );
   const links = relation?.options.relation;
   if (!relation || !links) return undefined;
-  const related =
-    links.to === 'database'
-      ? fieldOf(read(links.databaseId), set.propertyId)
-      : fieldOf([], set.propertyId);
+  const stored = links.to === 'database' ? read(links.databaseId) : [];
+  const raw = stored.find((p) => p.id === set.propertyId);
+  // A rollup never reads another: its values aren't worked out there.
+  if (raw && !canBeRolledUp(raw)) return undefined;
+  const related = fieldOf(stored, set.propertyId);
   return related && { relation, links, related, fn: set.function };
 }
 

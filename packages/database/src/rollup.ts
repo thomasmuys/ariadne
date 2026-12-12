@@ -16,8 +16,17 @@ import { kindOf } from './operators.ts';
  * total it as the number, date or words it comes to.
  */
 
-/** Types a rollup can't read: what they hold needs another lookup. */
-const UNREAD = new Set<Field['type']>(['relation', 'rollup']);
+/**
+ * Types a rollup can't read: what links and rollups hold needs another
+ * lookup, and a page's edited time and author change with every edit to
+ * its text, which tells no rollup to read again.
+ */
+const UNREAD = new Set<Field['type']>([
+  'relation',
+  'rollup',
+  'editedTime',
+  'editedBy',
+]);
 
 /**
  * The functions a rollup over `target` (a property of the related rows,
@@ -34,6 +43,14 @@ export function rollupFunctionsFor(target: Field): readonly RollupFunction[] {
   const numeric = ['sum', 'average', 'min', 'max', 'range'] as const;
   return [...counted, ...numeric.filter((f) => sums.includes(f))];
 }
+
+/**
+ * Whether a rollup can read `property` of the related rows at all, by its
+ * stored type: a rollup over a rollup reads as a number or words through
+ * `asRead`, but its values are never worked out on the related rows.
+ */
+export const canBeRolledUp = (property: Pick<Field, 'type'>): boolean =>
+  !UNREAD.has(property.type);
 
 /** Whether a rollup can read `target` with `fn`. */
 export const canRollUp = (target: Field, fn: RollupFunction): boolean =>

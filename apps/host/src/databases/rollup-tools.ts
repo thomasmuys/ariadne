@@ -69,9 +69,11 @@ export function rollupFrom(
     );
   }
   const links = own.find((p) => p.id === relationId)?.options.relation;
+  // Another relation reads other rows: their title unless told otherwise.
+  const kept = relationId === was?.relationId ? was.propertyId : TITLE_FIELD;
   const propertyId =
     rollup_property === undefined
-      ? (was?.propertyId ?? TITLE_FIELD)
+      ? kept
       : relatedId(rollup_property, links, related);
   return { relationId, propertyId, function: fn };
 }
@@ -82,7 +84,12 @@ function relatedId(
   links: RelationTarget | undefined,
   related: (databaseId: string) => readonly Property[],
 ): string {
-  if (sameName(ref, 'title') || links?.to !== 'database') return TITLE_FIELD;
+  if (sameName(ref, 'title') || ref === TITLE_FIELD) return TITLE_FIELD;
+  if (links?.to !== 'database') {
+    throw new PageError(
+      `A rollup over ${links?.to ?? 'that relation'} reads their title: give rollup_property title.`,
+    );
+  }
   return findProperty(related(links.databaseId), ref).id;
 }
 

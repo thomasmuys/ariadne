@@ -54,7 +54,8 @@ export interface PropertyMenuOptions {
   rollup?: {
     own: readonly Property[];
     related(databaseId: string): Promise<Property[]>;
-    set(input: RollupInput): Promise<void>;
+    /** Stores `input`; Undo then goes back to `was`. */
+    set(input: RollupInput, was: RollupInput | undefined): Promise<void>;
   };
   duplicate(): void;
   move(step: -1 | 1): void;
@@ -233,7 +234,16 @@ function rollupFields(
     value: property.options.rollup,
     showError: say,
   });
-  fields.onChange((input) => void set.set(input).catch(say));
+  // Undo goes one step back: to what this menu stored last.
+  let stored = property.options.rollup;
+  fields.onChange((input) => {
+    const was = stored;
+    stored = input;
+    set.set(input, was).catch((error: unknown) => {
+      stored = was;
+      say(error);
+    });
+  });
   return fields;
 }
 

@@ -9,6 +9,15 @@ import { rollupSummary } from './rollup-tools.ts';
 
 /* A database's property in words, as agents read it (#935). */
 
+/** The properties of a database a rollup reads; none once it is no database. */
+function relatedOf(databases: Databases | undefined, id: string): Property[] {
+  try {
+    return databases?.propertiesOf(id) ?? [];
+  } catch {
+    return [];
+  }
+}
+
 /** A property in words: its name, type, options and what it links to. */
 export function describe(
   property: Property,
@@ -26,6 +35,6 @@ export function describe(
       : '';
   const links =
     relationSummary(property, titleOf) +
-    rollupSummary(property, own, (id) => databases?.propertiesOf(id) ?? []);
+    rollupSummary(property, own, (id) => relatedOf(databases, id));
   return `- ${property.name} (${type}${choices}${format}${links}) id: ${property.id}`;
 }

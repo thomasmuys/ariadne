@@ -662,5 +662,20 @@ describe('relations and people (#1139)', () => {
       rollup_function: 'sum',
     });
     expect(refused.text).toContain("Sum can't sum up Stage");
+    await call('add_property', {
+      database_id: menus,
+      name: 'Todo',
+      type: 'relation',
+      links_to: 'tasks',
+    });
+    const overTasks = await call('add_property', {
+      database_id: menus,
+      name: 'Bad',
+      type: 'rollup',
+      rollup_relation: 'Todo',
+      rollup_property: 'Status',
+      rollup_function: 'count',
+    });
+    expect(overTasks.text).toContain('reads their title');
   });
 });
