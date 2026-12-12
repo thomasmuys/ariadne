@@ -6,6 +6,7 @@ import {
   type ConversationMessage,
   type ConversationPage,
 } from '@ariadne/contracts';
+import { promptLibrary } from '../prompt-library.ts';
 import type { AriadneBridge } from '../../../ipc.ts';
 import { el } from '../../dom.ts';
 import type { LinkTarget } from '../state/markdown.ts';
@@ -104,6 +105,8 @@ export interface ConversationPane extends LastAnswer {
    * `messageId` once it shows, when given.
    */
   select(id: string, messageId?: number): void;
+  /** Ask without touching the current draft or including its attachments. */
+  sendPrompt(text: string, ai: AssistantChoice | undefined): void;
   /** Shows a new, empty conversation. */
   startNew(): void;
   render(): void;
@@ -154,7 +157,8 @@ export function createConversationPane(
   const actions = paneActions(options, {
     open: () => current,
     select: (id) => select(id),
-    took: (conversation) => took(conversation),
+    took: (conversation) =>
+      tookAnswer(conversation, { list, choice, openId: current.id, redraw }),
     redraw,
     reload: () => loadMessages(),
     composer: () => composer,
@@ -225,9 +229,6 @@ export function createConversationPane(
     void loadMessages().catch(onError);
   }
 
-  const took = (conversation: Conversation) =>
-    tookAnswer(conversation, { list, choice, openId: current.id, redraw });
-
   api.onHostEvent((event) => {
     const change = applyEvent(event, list, current);
     if (change === 'gone') startNew();
@@ -246,10 +247,12 @@ export function createConversationPane(
     },
     select,
     startNew,
+    sendPrompt: (text, ai) => void actions.send(text, ai, [], undefined),
     render,
     loadList,
     loadMessages,
-    leave: () => void (messageLoads.drop(), saveTo?.close()),
+    leave: () =>
+      void (messageLoads.drop(), composer.closeMenu(), saveTo?.close()),
     setConnected(value) {
       connected = value;
       redraw();
@@ -260,11 +263,8 @@ export function createConversationPane(
       usage.refresh();
       await Promise.all([loadList(), loadMessages()]);
     },
-    openMemory: () => actions.openMemory(),
-    projectsChanged() {
-      composer.rename();
-      redraw();
-    },
+    openMemory: actions.openMemory,
+    projectsChanged: () => void (composer.rename(), redraw()),
     ...lastAnswerOf(actions, parts.transcript.element, parts.move),
     useDefault: (ai) => {
       composer.rename();
@@ -542,6 +542,7 @@ function paneActions(
     project: () => options.projects?.chosen(),
   });
   return {
+    prompts: promptLibrary(api),
     openConnection: options.openConnection,
     openVersion: options.openVersion,
     open: (target: LinkTarget) =>

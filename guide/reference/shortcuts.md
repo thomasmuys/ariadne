@@ -349,6 +349,7 @@ When you write a [formula](/use/databases#work-values-out-with-formulas), when a
 | Enter       | Send to the assistant                                                                               |
 | Shift+Enter | New line in the assistant                                                                           |
 | Ctrl+U      | [Attach files](/use/assistant#attach-files-pictures-and-pages) to a question                        |
+| /           | [Insert a saved prompt](/use/assistant#saved-prompts) in the question box                           |
 | @           | Attach a page, task or conversation to a question                                                   |
 | ↑           | In an empty question box: [edit your last question](/use/assistant#edit-retry-or-ask-another-model) |
 | Esc         | Stop editing a question, and get back what you were typing                                          |

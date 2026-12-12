@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+  AssistantPromptMethods,
+  AssistantPromptsChanged,
+} from './assistant-prompts.ts';
 import { AiMethods } from './ai.ts';
 import { ArtifactEvents, ArtifactMethods } from './artifacts.ts';
 import { MailEvents, MailMethods } from './mail.ts';
@@ -89,6 +93,7 @@ import { UsageLimitsEvents, UsageLimitsMethods } from './usage-limits.ts';
 import { UsagePlanEvents, UsagePlanMethods } from './usage-plans.ts';
 
 export * from './ai.ts';
+export * from './assistant-prompts.ts';
 export * from './artifacts.ts';
 export * from './backlinks.ts';
 export * from './backups.ts';
@@ -378,6 +383,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   ...ScheduleEvents,
   ...PromptEvents,
   ...ConversationEvents,
+  AssistantPromptsChanged,
   ...RewriteEvents,
   ...BrowserEvents,
   ...BookmarkEvents,
@@ -442,6 +448,7 @@ export const RpcMethods = {
   ...ClipMethods,
   ...ProjectFileMethods,
   ...AiMethods,
+  ...AssistantPromptMethods,
   ...ConnectionMethods,
   ...IdentityMethods,
   ...ToolInstallMethods,

@@ -210,7 +210,9 @@ describe('the Assistant view', () => {
       data: { conversationId: id, message: message(1) },
     });
     expect(texts(root, '.chat-item-title')).toEqual(['Inventory']);
-    expect(texts(root, '.chat-question')).toEqual(['What did I decide?']);
+    expect(texts(root, '.chat-question .chat-text')).toEqual([
+      'What did I decide?',
+    ]);
     expect(texts(root, '.chat-live .chat-step')).toEqual(['Thinking…']);
     expect(root.querySelector('button[type=submit]')!.textContent).toBe('Stop');
   });
@@ -876,7 +878,9 @@ describe('Edit, Retry and the answers to flip between', () => {
       question(3, 'Second'),
       answer(4),
     ]);
-    const edits = root.querySelectorAll('.chat-question-bar button');
+    const edits = root.querySelectorAll(
+      '.chat-question-bar [data-focus-key="edit"]',
+    );
     expect(edits).toHaveLength(1);
     expect(edits[0]!.closest('li')!.textContent).toContain('Second');
     expect(root.querySelectorAll('.chat-retry')).toHaveLength(1);
@@ -889,8 +893,29 @@ describe('Edit, Retry and the answers to flip between', () => {
       event: 'conversations.changed',
       data: { conversation: conversation({ status: 'answering' }) },
     });
-    expect(root.querySelector('.chat-question-bar')).toBeNull();
+    expect(
+      root.querySelector('.chat-question-bar [data-focus-key="edit"]'),
+    ).toBeNull();
+    expect(root.querySelectorAll('.chat-question-bar')).toHaveLength(2);
     expect(root.querySelector('.chat-retry')).toBeNull();
+  });
+
+  it('offers the full text of an earlier question as a prompt and restores focus on Escape', async () => {
+    const { root } = await opened([
+      question(1, 'First\nquestion'),
+      answer(2),
+      question(3, 'Next'),
+      answer(4),
+    ]);
+    const save = buttonNamed(root, 'Save as prompt')!;
+    save.click();
+    const form = document.querySelector('.assistant-prompt-form')!;
+    expect(form.querySelector('textarea')!.value).toBe('First\nquestion');
+    expect(form.querySelector('input')!.value).toBe('First');
+    form.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    expect(document.activeElement).toBe(save);
   });
 
   it('edits the last question in the box and sends it in its place', async () => {

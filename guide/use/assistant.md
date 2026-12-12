@@ -30,6 +30,18 @@ You can also find conversations from anywhere with **Ctrl+K** (type `chat:` to s
 
 ![The Assistant view with a search for “loop”, each conversation found with the line that matched](/shots/assistant-search.png)
 
+## Saved prompts
+
+Press **Save as prompt** under a question you sent. Give it a name, edit the words and optionally pick a model. Only the question text is saved with the prompt. Attachments and page context stay in the conversation.
+
+In either question box, type **/** and part of the name. Use **↑** and **↓** to choose, then **Enter** or **Tab** to insert. **Esc** closes the list. If the prompt has a model, the box switches to it. Type at the `{cursor}` mark, or at the end if there isn't one. **Ctrl+Z** undoes the insertion. Press **Enter** again to send.
+
+![The question box with two saved prompts to choose from](/shots/assistant-prompts.png)
+
+To run a prompt right away, open a page, select a passage if you like, press **Ctrl+K** and search for the prompt's name. Choose **Run prompt on this page**. The assistant starts a new conversation beside the page and sends the question without the `{cursor}` mark, along with the page and selection. Your draft stays in the box.
+
+[Manage saved prompts](/settings/ai#saved-prompts) in Settings. Agents can read the list with `list_saved_prompts` over MCP.
+
 ## Save an answer to a page
 
 To keep an answer, press **Save to page** under it. Type to find a page by its title, or type a new name to make a page, then press **Enter** or click it. The page open behind the assistant, and the page you saved to last, come first. The answer goes at the end of the page, under a line **From** with a link back to the conversation. A notice says where it went, with **Undo**, which takes the answer out again (or moves a page it made to the trash). **Esc** closes the list without saving. From the keyboard, **Save the last answer to a page** in Ctrl+K opens the same list under the last answer.

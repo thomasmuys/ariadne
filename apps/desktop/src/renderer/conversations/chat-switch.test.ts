@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import type { AiChoice } from '@ariadne/contracts';
+import type { AiChoice, HostEvent, AssistantPrompt } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createCommandRegistry } from '../commands/registry.ts';
 import { resetConnectionChecks } from '../connection-checks.ts';
 import type { Picker } from '../picker/picker.ts';
 import type { MainViews } from '../main-view.ts';
@@ -29,6 +30,7 @@ function setUp() {
   document.body.replaceChildren(viewRoot, panelRoot);
   let viewShown = false;
   const showView = vi.fn(() => (viewShown = true));
+  const commands = createCommandRegistry(() => {});
   const views = {
     add: (
       _spec: unknown,
@@ -48,13 +50,21 @@ function setUp() {
         hide: () => (viewShown = false),
       };
     },
-    commands: { add: () => {} },
+    commands,
   } as unknown as MainViews;
+  const listeners = new Set<(event: HostEvent) => void>();
+  const emit = (data: AssistantPrompt[]) => {
+    for (const listener of listeners)
+      listener({ type: 'event', event: 'assistantPrompts.changed', data });
+  };
   const chat = createChatSwitch({
     views,
     api: {
       call: call,
-      onHostEvent: () => () => {},
+      onHostEvent: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
       openFile: () => Promise.resolve(),
       openProjectFile: () => Promise.resolve(),
     },
@@ -74,6 +84,7 @@ function setUp() {
     connected: () => true,
     openSettings: () => {},
     shell: {
+      commands,
       current: undefined,
       pages: [],
       showNotice: () => {},
@@ -90,7 +101,7 @@ function setUp() {
       throw error;
     },
   });
-  return { state, chat, panelRoot, viewRoot, showView, call };
+  return { state, chat, panelRoot, viewRoot, showView, call, commands, emit };
 }
 
 afterEach(() => resetConnectionChecks());
@@ -196,5 +207,84 @@ describe('the assistant switch', () => {
         .filter((c) => c.group === 'Copilot CLI')
         .map((c) => c.value),
     ).toEqual(['copilot:', 'copilot:gpt-5.4']);
+  });
+});
+
+const prompt: AssistantPrompt = {
+  id: crypto.randomUUID(),
+  revision: crypto.randomUUID(),
+  name: 'Explain',
+  text: 'Explain {cursor} briefly.',
+  ai: { provider: 'codex', model: 'gpt-5.4' },
+};
+
+describe('saved Assistant questions', () => {
+  it('inserts in either box, with the saved model and the cursor in the middle of a draft', () => {
+    document.execCommand = () => false;
+    const { chat, emit, viewRoot, panelRoot, call } = setUp();
+    chat.setConnected(true);
+    emit([{ ...prompt, name: 'Other', ai: null }, prompt]);
+    for (const root of [viewRoot, panelRoot]) {
+      const input = root.querySelector('textarea')!;
+      input.focus();
+      input.value = 'Please / Thanks';
+      input.setSelectionRange(8, 8);
+      input.dispatchEvent(new Event('input'));
+      const key = (key: string) =>
+        input.dispatchEvent(new KeyboardEvent('keydown', { key }));
+      expect(
+        root.querySelectorAll('.chat-mention-menu [role=option]'),
+      ).toHaveLength(2);
+      key('ArrowDown');
+      key('Enter');
+      expect(input.value).toBe('Please Explain  briefly. Thanks');
+      expect(input.selectionStart).toBe(15);
+      expect(input.selectionEnd).toBe(15);
+      const picker = root.querySelector<Picker>('.chat-model')!;
+      expect(picker.value).toBe('codex:gpt-5.4');
+      input.value = '/oth';
+      input.setSelectionRange(4, 4);
+      input.dispatchEvent(new Event('input'));
+      emit([{ ...prompt, name: 'Other', text: 'Latest', ai: null }]);
+      key('Enter');
+      expect(input.value).toBe('Latest');
+      expect(input.selectionStart).toBe(6);
+      expect(picker.value).toBe('codex:gpt-5.4');
+      emit([{ ...prompt, name: 'Other', ai: null }, prompt]);
+    }
+    expect(call.mock.calls.some(([m]) => m === 'conversations.send')).toBe(
+      false,
+    );
+  });
+
+  it('runs on the open page and selection without sending a draft or a cursor mark', async () => {
+    const { chat, emit, commands, panelRoot, state, call } = setUp();
+    chat.setConnected(true);
+    emit([prompt]);
+    const command = () =>
+      commands.list().find((c) => c.title.includes('Explain'));
+    expect(command()).toBeUndefined();
+    state.page = { id: 'page', title: 'Notes', selection: 'A passage' };
+    const input = panelRoot.querySelector('textarea')!;
+    input.value = 'Unsent';
+    const run = command()!;
+    run.run();
+    await vi.waitFor(() =>
+      expect(call).toHaveBeenCalledWith(
+        'conversations.send',
+        expect.objectContaining({
+          text: 'Explain  briefly.',
+          ai: prompt.ai,
+          page: { id: 'page', selection: 'A passage' },
+          attachments: [],
+          projectId: 'site',
+        }),
+      ),
+    );
+    expect(input.value).toBe('Unsent');
+    expect(panelRoot.hidden).toBe(false);
+    emit([]);
+    expect(command()).toBeUndefined();
+    expect(commands.run(run.id)).toBe(false);
   });
 });

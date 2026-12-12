@@ -1,5 +1,7 @@
 import {
   MAX_SELECTION_CHARS,
+  PROMPT_CURSOR,
+  type AssistantPrompt,
   type AssistantChoice,
   type ConnectionId,
   type ConversationPage,
@@ -8,10 +10,15 @@ import {
 import type { AriadneBridge } from '../../ipc.ts';
 import { button, el } from '../dom.ts';
 import { createPanelHead } from '../view-head.ts';
+import { promptLibrary } from './prompt-library.ts';
 import type { ListingTool } from './parts/composer.ts';
 import { createListPane } from './parts/list-pane.ts';
 import type { SaveToPageOptions } from './parts/save-to-page.ts';
-import { createConversationPane, type LastAnswer } from './parts/pane.ts';
+import {
+  createConversationPane,
+  type ConversationPane,
+  type LastAnswer,
+} from './parts/pane.ts';
 import type { LinkTarget } from './state/markdown.ts';
 import type { ChatProjects } from './state/chat-projects.ts';
 import type { ShowNotice } from '../notice.ts';
@@ -62,6 +69,10 @@ export interface AssistantPanel {
   readonly visible: boolean;
   /** Edit and Retry on the last question, for their commands. */
   readonly answers: LastAnswer;
+  runPrompt(
+    prompt: AssistantPrompt,
+    fallback: AssistantChoice | undefined,
+  ): void;
   show(): void;
   hide(): void;
   toggle(): void;
@@ -98,6 +109,7 @@ export function createAssistantPanel(
     visible: () => !root.hidden,
     renderList: (list, openId) => listPane.render(list, openId),
   });
+  promptLibrary(api).models = pane.composer.choices;
   const listButton = listToggle(() => showList(!listOpen));
   const listPane = createListPane({
     area: root,
@@ -112,34 +124,11 @@ export function createAssistantPanel(
   });
   const list = listPane.element;
   list.hidden = true;
-  const toolbar = el(
-    'div',
-    { className: 'assistant-toolbar' },
-    listButton,
-    button(
-      'New',
-      () => {
-        pane.startNew();
-        showList(false);
-        pane.composer.input.focus();
-      },
-      { className: 'quiet small', title: 'Start a new conversation' },
-    ),
-    button(
-      'Full screen',
-      () => {
-        // An edit stays here: the view gets what was being typed before it.
-        pane.composer.cancelEdit();
-        const draft = pane.composer.input.value;
-        hide();
-        options.openFullScreen(pane.openId, draft);
-      },
-      {
-        className: 'quiet small',
-        title: 'Open this conversation in the Assistant view',
-      },
-    ),
-  );
+  const toolbar = panelToolbar(pane, listButton, {
+    closeList: () => showList(false),
+    hide,
+    openFullScreen: options.openFullScreen,
+  });
   root.append(head.element, toolbar, list, about.element, pane.element);
 
   let listOpen = false;
@@ -195,6 +184,23 @@ export function createAssistantPanel(
 
   return {
     answers: pane,
+    runPrompt(prompt, fallback) {
+      if (pane.composer.editing !== undefined) {
+        options.showNotice?.(
+          'Finish editing your question before running a prompt.',
+        );
+        show();
+        return;
+      }
+      show();
+      showList(false);
+      pane.startNew();
+      const ai = prompt.ai ?? fallback;
+      if (ai) pane.composer.useChoice(ai);
+      pane.composer.input.focus();
+      about.includeOnce();
+      pane.sendPrompt(prompt.text.replace(PROMPT_CURSOR, '').trim(), ai);
+    },
     get visible() {
       return !root.hidden;
     },
@@ -224,6 +230,7 @@ function listToggle(toggle: () => void): HTMLButtonElement {
  * the page, hides when none is open, and stays as the user set it.
  */
 function createPageToggle(page: () => OpenPage | undefined) {
+  let includeNext = false;
   const checkbox = el('input', { type: 'checkbox', checked: true });
   const name = el('span', { className: 'assistant-page-title' });
   const element = el(
@@ -242,6 +249,9 @@ function createPageToggle(page: () => OpenPage | undefined) {
   return {
     element,
     render,
+    includeOnce: () => {
+      includeNext = true;
+    },
     /** The page to send with a question, after saving its edits. */
     async ask(
       beforeSend: () => Promise<unknown>,
@@ -249,11 +259,52 @@ function createPageToggle(page: () => OpenPage | undefined) {
       render();
       // The page as asked about, even if another opens during the save.
       const open = page();
-      if (!checkbox.checked || !open) return undefined;
+      const include = includeNext || checkbox.checked;
+      includeNext = false;
+      if (!include || !open) return undefined;
       // A failed save still asks, about the text the host has.
       await beforeSend().catch(() => undefined);
       const selection = open.selection?.slice(0, MAX_SELECTION_CHARS);
       return { id: open.id, ...(selection?.trim() ? { selection } : {}) };
     },
   };
+}
+
+function panelToolbar(
+  pane: ConversationPane,
+  listButton: HTMLElement,
+  actions: {
+    closeList(): void;
+    hide(): void;
+    openFullScreen: AssistantPanelOptions['openFullScreen'];
+  },
+) {
+  return el(
+    'div',
+    { className: 'assistant-toolbar' },
+    listButton,
+    button(
+      'New',
+      () => {
+        pane.startNew();
+        actions.closeList();
+        pane.composer.input.focus();
+      },
+      { className: 'quiet small', title: 'Start a new conversation' },
+    ),
+    button(
+      'Full screen',
+      () => {
+        // An edit stays here: the view gets what was being typed before it.
+        pane.composer.cancelEdit();
+        const draft = pane.composer.input.value;
+        actions.hide();
+        actions.openFullScreen(pane.openId, draft);
+      },
+      {
+        className: 'quiet small',
+        title: 'Open this conversation in the Assistant view',
+      },
+    ),
+  );
 }

@@ -3,6 +3,7 @@ import {
   createAiSubscriptions,
   type SubscriptionsApi,
 } from './ai-subscriptions.ts';
+import { promptSettings } from './conversations/prompt-settings.ts';
 import { createLocalServerForm } from './ai-local-server.ts';
 import { claudeModelList } from './claude-models.ts';
 import { nameOf, onConnectionNames } from './connection-names.ts';
@@ -199,6 +200,7 @@ export const assistantSection: SettingsSection = {
     'gemini',
     'api key',
     'model',
+    'saved prompts',
     'ollama',
     'local',
     'connection',
@@ -230,6 +232,12 @@ export const assistantSection: SettingsSection = {
       anchor: 'ai-connections',
     },
     {
+      label: 'Saved prompts',
+      help: 'Save a question to use again in the assistant.',
+      keywords: ['question', 'slash'],
+      anchor: 'add-assistant-prompt',
+    },
+    {
       label: 'Default model',
       help: 'Which tool and model the assistant runs on.',
       keywords: ['provider', 'runs on'],
@@ -242,11 +250,19 @@ export const assistantSection: SettingsSection = {
       anchor: 'ai-provider',
     },
   ],
-  mount(root, { api }) {
+  mount(root, context) {
+    const { api } = context;
     const holder = el('div', { id: 'ai-settings' });
     root.append(holder);
     const ai = createAiSettings({ root: holder, api });
+    const prompts = promptSettings(holder, context);
     // Sign-ins can change in a terminal at any time: ask on every showing.
-    return { show: () => void ai.refresh(), hide: () => ai.hide() };
+    return {
+      show: () => void ai.refresh(),
+      hide: () => {
+        ai.hide();
+        prompts.hide();
+      },
+    };
   },
 };
