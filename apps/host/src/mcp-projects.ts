@@ -6,11 +6,7 @@ import { AGENT_ORIGIN } from './origins.ts';
 import type { PageStore } from './pages.ts';
 import { ProjectError, type ProjectStore } from './projects.ts';
 import type { TaskStore } from './tasks/store.ts';
-
-const text = (value: string) => ({
-  content: [{ type: 'text' as const, text: value }],
-});
-const failure = (message: string) => ({ ...text(message), isError: true });
+import { failure, text } from './mcp-answer.ts';
 
 /** How an agent names a project in the page and task tools. */
 export const ProjectRef = z

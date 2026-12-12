@@ -29,6 +29,8 @@ import {
   projectName,
   registerProjectTools,
 } from './mcp-projects.ts';
+import { failure, text } from './mcp-answer.ts';
+import { registerPageTreeTool } from './mcp-page-tree.ts';
 import { registerTrashTools } from './mcp-trash.ts';
 import { registerActivityTools } from './project-activity/mcp.ts';
 import type { ProjectActivity } from './project-activity/store.ts';
@@ -150,11 +152,6 @@ export function startMcp({
 
 // ── Tools ──────────────────────────────────────────────────────────────────
 
-const text = (value: string) => ({
-  content: [{ type: 'text' as const, text: value }],
-});
-const failure = (message: string) => ({ ...text(message), isError: true });
-
 export interface WorkspaceTools {
   pages: PageStore;
   tasks: TaskStore;
@@ -258,45 +255,7 @@ export function workspaceServer({
       }
     };
 
-  server.registerTool(
-    'list_pages',
-    {
-      title: 'List pages',
-      description:
-        'List every page in the Ariadne workspace as an indented tree, with each page id. Give a project to list only its pages.',
-      inputSchema: { project: ProjectRef.optional() },
-      annotations: { readOnlyHint: true },
-    },
-    guard(({ project: ref }: { project?: string | undefined }) => {
-      const project = scope(ref);
-      const all = pages.list();
-      const lines: string[] = [];
-      const walk = (parent: string | null, depth: number) => {
-        for (const page of all
-          .filter(
-            (p) =>
-              p.parentId === parent &&
-              // Pages inside another always share its project.
-              (parent !== null || !project || p.projectId === project.id),
-          )
-          .sort((a, b) => a.position - b.position)) {
-          lines.push(
-            `${'  '.repeat(depth)}- ${page.title || 'Untitled'} (id: ${page.id})`,
-          );
-          walk(page.id, depth + 1);
-        }
-      };
-      walk(null, 0);
-      if (!project) {
-        return text(lines.join('\n') || 'The workspace has no pages yet.');
-      }
-      return text(
-        lines.length === 0
-          ? `${projectName(project)} has no pages yet.`
-          : `Pages in ${projectName(project)}:\n${lines.join('\n')}`,
-      );
-    }),
-  );
+  registerPageTreeTool(server, { pages, scope, guard });
 
   server.registerTool(
     'search_pages',

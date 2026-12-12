@@ -7,11 +7,7 @@ import { DaySpanInput } from './search-scope.ts';
 import type { MeaningFilter, MeaningSearch } from './semantic.ts';
 import { meaningHitsText } from './semantic-text.ts';
 import type { TaskStore } from './tasks/store.ts';
-
-const text = (value: string) => ({
-  content: [{ type: 'text' as const, text: value }],
-});
-const failure = (message: string) => ({ ...text(message), isError: true });
+import { failure, text } from './mcp-answer.ts';
 
 /** True for an error whose words are for the caller. */
 const isBadRequest = (error: unknown): boolean =>

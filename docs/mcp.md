@@ -57,7 +57,7 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 
 | Tool                    | What it does                                                                          |
 | ----------------------- | ------------------------------------------------------------------------------------- |
-| `list_pages`            | The page tree with ids                                                                |
+| `list_pages`            | The page tree with ids, or the pages inside one, to a depth, up to 500 at once        |
 | `search_pages`          | Pages matching words in their title or text                                           |
 | `search_by_meaning`     | Pages and tasks about a topic, even in other words or languages                       |
 | `read_page`             | A page as Markdown                                                                    |
