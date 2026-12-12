@@ -1,14 +1,31 @@
-import type { TaskStore } from './tasks/store.ts';
-import { PageId, type Page, type Project } from '@ariadne/contracts';
+import {
+  DailyDate,
+  dailyTitle,
+  localDay,
+  PageIcon,
+  PageId,
+  PageTitle,
+  StarterTemplateId,
+  STARTER_TEMPLATES,
+  type Page,
+  type Project,
+  type TemplateRef,
+} from '@ariadne/contracts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type * as Y from 'yjs';
 import { z } from 'zod';
+import type { CommentStore } from './comments.ts';
+import type { DailyNotes } from './daily.ts';
 import type { Databases } from './databases/databases.ts';
 import { createRow, rowContent } from './databases/mcp.ts';
 import { failure, text, type ToolResult } from './mcp-answer.ts';
+import { placeOf } from './mcp-page-place.ts';
+import { registerMovePage } from './mcp-page-move.ts';
 import { ProjectRef, projectName } from './mcp-projects.ts';
-import { AGENT_ORIGIN } from './origins.ts';
+import { AGENT_ORIGIN, type ActorOrigin } from './origins.ts';
 import type { PageStore } from './pages.ts';
+import type { TaskStore } from './tasks/store.ts';
+import type { TemplateService } from './templates.ts';
 
 /** Most Markdown one call may add to a page. */
 export const MAX_MARKDOWN = 200_000;
@@ -72,39 +89,20 @@ function findPage(
   };
 }
 
-/**
- * Where a page is, as the store has it now, for answers that confirm a
- * change: the model reads this rather than assume its request was followed.
- */
-function placeOf(
-  pages: PageStore,
-  id: string,
-  project: (id: string) => Project | undefined,
-): string {
-  const all = pages.list();
-  const page = all.find((p) => p.id === id);
-  if (!page) return 'nowhere: it is gone';
-  if (page.parentId !== null) {
-    const parent = all.find((p) => p.id === page.parentId);
-    const title = parent?.title || 'Untitled';
-    return pages.databases.is(page.parentId)
-      ? `as a row of the database “${title}” (id: ${page.parentId})`
-      : `inside “${title}” (id: ${page.parentId})`;
-  }
-  const home = page.projectId === null ? undefined : project(page.projectId);
-  return home
-    ? `at the top level of ${projectName(home)}`
-    : 'at the top level of the workspace';
-}
-
 interface CreateArgs {
-  title: string;
+  title?: string | undefined;
+  template?: string | undefined;
   parent_id?: string | undefined;
   markdown?: string | undefined;
   project?: string | undefined;
 }
 
-interface PageActions {
+export interface PageActions {
+  origin: ActorOrigin;
+  templates: TemplateService | undefined;
+  daily: DailyNotes | undefined;
+  comments: CommentStore | undefined;
+  markdown: (state: Uint8Array) => string;
   pages: PageStore;
   tasks: TaskStore;
   refuseUserOnly: (id: string) => void;
@@ -118,7 +116,7 @@ interface PageActions {
 
 /** Page actions shared by the assistant and agents. */
 export function registerPageActions(server: McpServer, actions: PageActions) {
-  const { pages, tasks, refuseUserOnly, databases, scope, projectById, guard } =
+  const { pages, tasks, refuseUserOnly, databases, daily, projectById, guard } =
     actions;
   registerCreatePageTool(server, actions);
   server.registerTool(
@@ -157,53 +155,99 @@ export function registerPageActions(server: McpServer, actions: PageActions) {
     }),
   );
 
+  registerMovePage(server, actions);
   server.registerTool(
-    'move_page',
+    'set_page_icon',
     {
-      title: 'Move page',
+      title: 'Set page icon',
       description:
-        'Move a page and its subpages. Give parent_id to nest it, or project for the top level (null for no project). A zero-based index places it among its new siblings, otherwise it goes last.',
-      inputSchema: {
-        id: PageId,
-        parent_id: PageId.optional(),
-        project: ProjectRef.nullable().optional(),
-        index: z.number().int().nonnegative().optional(),
-      },
+        'Set the short mark before a page title, usually one emoji. Give an empty string to remove it.',
+      inputSchema: { id: PageId, icon: PageIcon },
     },
-    guard(
-      ({
-        id,
-        parent_id,
-        project,
-        index,
-      }: {
-        id: string;
-        parent_id?: string | undefined;
-        project?: string | null | undefined;
-        index?: number | undefined;
-      }) => {
-        refuseUserOnly(id);
-        if ((parent_id === undefined) === (project === undefined))
-          return failure('Give either parent_id or project.');
-        const target =
-          project === null || project === undefined ? null : scope(project)?.id;
-        pages.move(
-          id,
-          parent_id ?? null,
-          index ?? Number.MAX_SAFE_INTEGER,
-          AGENT_ORIGIN,
-          target,
-        );
-        return text(`Page ${id} is now ${placeOf(pages, id, projectById)}.`);
-      },
-    ),
+    guard(({ id, icon }: { id: string; icon: string }) => {
+      refuseUserOnly(id);
+      const page = pages.setIcon(id, icon, actions.origin);
+      return text(
+        `“${page.title || 'Untitled'}” now has ${page.icon ? 'the icon ' + page.icon : 'no icon'}.`,
+      );
+    }),
   );
+
+  if (daily)
+    server.registerTool(
+      'daily_note',
+      {
+        title: 'Open daily note',
+        description:
+          'Get the page for a local calendar date (YYYY-MM-DD), today by default. Creates it from the daily note template if missing. Use read_page to read it.',
+        inputSchema: { date: DailyDate.optional() },
+        annotations: { destructiveHint: false, idempotentHint: true },
+      },
+      guard(({ date = localDay() }: { date?: string | undefined }) => {
+        const { page, created } = daily.open(
+          date,
+          dailyTitle(date),
+          actions.origin,
+        );
+        return text(
+          `${created ? 'Created' : 'Opened'} the daily note for ${date}: “${page.title || 'Untitled'}” (id: ${page.id}).`,
+        );
+      }),
+    );
+}
+
+/** A starter's id, or a marked page by id or unambiguous title. */
+function resolveTemplate(
+  pages: PageStore,
+  ref: string,
+): TemplateRef | { error: string } {
+  const starter = StarterTemplateId.safeParse(ref);
+  if (starter.success) return { kind: 'starter', id: starter.data };
+  const matches = pages.list().filter((p) => p.isTemplate);
+  const own = matches.find((p) => p.id === ref);
+  if (own) return { kind: 'page', id: own.id };
+  const lower = ref.toLowerCase();
+  const named = matches.filter((p) => p.title.trim().toLowerCase() === lower);
+  if (named.length === 1) return { kind: 'page', id: named[0]!.id };
+  if (named.length > 1)
+    return {
+      error:
+        'Several templates have that title. Give a template page id from list_pages.',
+    };
+  const builtIn = STARTER_TEMPLATES.find(
+    (t) => t.title.toLowerCase() === lower,
+  );
+  if (builtIn) return { kind: 'starter', id: builtIn.id };
+  return {
+    error:
+      'No such template. Use a starter id or a page marked as a template in list_pages.',
+  };
+}
+
+function destination(
+  pages: PageStore,
+  parent_id: string | undefined,
+  project: Project | undefined,
+) {
+  if (parent_id === undefined)
+    return { parentId: null, projectId: project?.id ?? null };
+  const found = findPage(pages.list(), parent_id, (id) =>
+    pages.databases.is(id),
+  );
+  if ('error' in found) return found;
+  if (project && found.page.projectId !== project.id)
+    return {
+      error: `That parent page is not in ${projectName(project)}. Leave out the project, or pick a parent inside it.`,
+    };
+  return { parentId: found.page.id, projectId: found.page.projectId };
 }
 
 function registerCreatePageTool(
   server: McpServer,
   {
     pages,
+    origin,
+    templates,
     databases,
     scope,
     projectById,
@@ -219,46 +263,72 @@ function registerCreatePageTool(
       description:
         "Create a page, at the top level or inside a parent page, optionally with Markdown content (the same Markdown as append_to_page). To put it inside another page, give parent_id that page's id (or its title); without parent_id it goes at the top level. Give a project to put a top-level page in it; a page inside another joins the parent's project. Link to another page with [Title](ariadne:page/<id>). Inside a database the page is a row, and its Markdown may start with front matter setting its properties, as read_page shows it. Returns the new id and where the page now is: check that before telling the user where it went.",
       inputSchema: {
-        title: z.string().max(500),
+        title: PageTitle.optional().describe(
+          'Required unless using a template, whose title is used by default.',
+        ),
+        template: z
+          .string()
+          .trim()
+          .min(1)
+          .max(500)
+          .optional()
+          .describe(
+            `A template page id or title from list_pages, or a starter (${StarterTemplateId.options.join(', ')}). Use instead of markdown. Copies the template’s tasks.`,
+          ),
         parent_id: ParentRef.optional(),
         markdown: z.string().max(MAX_MARKDOWN).optional(),
         project: ProjectRef.optional(),
       },
     },
-    guard(({ title, parent_id, markdown, project: ref }: CreateArgs) => {
-      const project = scope(ref);
-      let parent: Page | undefined;
-      if (parent_id !== undefined) {
-        const found = findPage(pages.list(), parent_id, (id) =>
-          pages.databases.is(id),
-        );
-        if ('error' in found) return failure(found.error);
-        parent = found.page;
-        if (project && parent.projectId !== project.id) {
-          return failure(
-            `That parent page is not in ${projectName(project)}. Leave out the project, or pick a parent inside it.`,
+    guard(
+      ({ title, template, parent_id, markdown, project: ref }: CreateArgs) => {
+        const project = scope(ref);
+        const parent = destination(pages, parent_id, project);
+        if ('error' in parent) return failure(parent.error);
+        const { parentId, projectId } = parent;
+        if (template !== undefined) {
+          if (!templates) return failure('Page templates are unavailable.');
+          if (markdown !== undefined)
+            return failure(
+              'Give either template or markdown. Add text afterwards with append_to_page.',
+            );
+          if (parentId !== null && pages.databases.is(parentId))
+            return failure(
+              'Templates make pages, not database rows. Create the row with a title or markdown instead.',
+            );
+          const source = resolveTemplate(pages, template);
+          if ('error' in source) return failure(source.error);
+          const { page, tasksCreated } = templates.create(
+            source,
+            parentId,
+            title,
+            { projectId, origin },
+          );
+          return text(
+            `Created “${page.title || 'Untitled'}” (id: ${page.id}), ${placeOf(pages, page.id, projectById)}. Tasks copied: ${tasksCreated}.`,
           );
         }
-      }
-      const id =
-        createRow(databases && { pages, databases }, {
-          parentId: parent?.id,
-          title,
-          content: () => rowContent(markdown, undefined, toBlocks),
-        }) ??
-        createPage(
-          { pages, toBlocks, change },
-          {
-            parentId: parent?.id ?? null,
+        if (title === undefined) return failure('Give a title or a template.');
+        const id =
+          createRow(databases && { pages, databases }, {
+            parentId: parentId ?? undefined,
             title,
-            markdown,
-            projectId: project?.id ?? null,
-          },
+            content: () => rowContent(markdown, undefined, toBlocks),
+          }) ??
+          createPage(
+            { pages, toBlocks, change },
+            {
+              parentId,
+              title,
+              markdown,
+              projectId,
+            },
+          );
+        return text(
+          `Created “${title || 'Untitled'}” (id: ${id}), ${placeOf(pages, id, projectById)}.`,
         );
-      return text(
-        `Created “${title || 'Untitled'}” (id: ${id}), ${placeOf(pages, id, projectById)}.`,
-      );
-    }),
+      },
+    ),
   );
 }
 

@@ -1,3 +1,4 @@
+import { DailyNotes } from './daily.ts';
 import { AddedConnections } from './ai/added-connections.ts';
 import { ArtifactStore } from './artifacts/store.ts';
 import { CommentStore } from './comments.ts';
@@ -37,6 +38,7 @@ export interface Workspace {
   /** Who each project works as, which picks its connections and Git identity. */
   identities: IdentityStore;
   templates: TemplateService;
+  daily: DailyNotes;
   files: FileStore;
   linkPreviewer: LinkPreviewer;
   /** What the AI keeps in mind about the user: the Memory page. */
@@ -106,6 +108,7 @@ export function openWorkspace(
     tasks,
     projects,
   });
+  const templates = new TemplateService(db, pages, tasks);
   const memory = new Memory({ db, pages, tasks });
   return {
     pages,
@@ -117,7 +120,8 @@ export function openWorkspace(
     activity: new ProjectActivity(db),
     connections,
     identities: new IdentityStore({ db, connections }),
-    templates: new TemplateService(db, pages, tasks),
+    templates,
+    daily: new DailyNotes(db, pages, tasks, templates),
     files,
     linkPreviewer: new LinkPreviewer({ db, files }),
     memory,

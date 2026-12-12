@@ -7,18 +7,7 @@ export function localDay(date: Date = new Date()): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-/** A daily note's title, such as `Wednesday 9 December 2026`. */
-export function dailyTitle(day: string): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  })
-    .format(new Date(`${day}T00:00:00Z`))
-    .replace(',', '');
-}
+export { dailyTitle } from '@ariadne/contracts';
 
 /** The notes just before and just after `day`, if there are any. */
 export function neighbours(

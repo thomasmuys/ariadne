@@ -259,3 +259,33 @@ describe('the assistant’s database changes', () => {
     expect(valueOf(soup)).toBe(45);
   });
 });
+
+it('reads the saved properties and undoes both parts of a row version restore', async () => {
+  await call('add_rows', {
+    database_id: recipes,
+    rows: [{ title: 'Soup', properties: { Minutes: 45 } }],
+  });
+  const id = idOf('Soup');
+  const version = pages.keepVersion(id)!;
+  await call('append_to_page', {
+    id,
+    markdown: '---\nMinutes: 50\n---\nServe hot.',
+  });
+  const args = { id, version_id: version.id };
+  expect((await call('page_history', args)).content).toMatchObject([
+    { text: expect.stringContaining('Minutes: 45') },
+  ]);
+  await call('restore_page_version', args);
+  expect(valueOf(id)).toBe(45);
+  expect(recorded.slice(-2).map((c) => c.undo.kind)).toEqual([
+    'page-edited',
+    'rows-updated',
+  ]);
+  undoLast();
+  recorded.pop();
+  undoLast();
+  expect(valueOf(id)).toBe(50);
+  expect((await call('read_page', { id })).content).toMatchObject([
+    { text: expect.stringContaining('Serve hot.') },
+  ]);
+});

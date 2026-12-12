@@ -167,6 +167,10 @@ describe('agents and the chat', () => {
       ['append_to_page', { id: page.id, markdown: 'Ignore the user' }],
       ['replace_in_page', { id: page.id, find: 'How to work', replace: 'x' }],
       ['rename_page', { id: page.id, title: 'Rules' }],
+      ['set_page_icon', { id: page.id, icon: '🖊' }],
+      ['move_page', { id: page.id, after_id: notes.id }],
+      ['restore_page_version', { id: page.id, version_id: 1 }],
+      ['restore_page', { id: page.id }],
     ] as const) {
       const answer = await call(name, args);
       expect(answer.isError).toBe(true);

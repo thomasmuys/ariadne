@@ -98,6 +98,8 @@ export function conversationFeature(
       workspaceServer({
         userOnly: (id) => instructions.userOnly(id),
         pages,
+        templates: workspace.templates,
+        daily: workspace.daily,
         databases,
         tasks,
         semantic,

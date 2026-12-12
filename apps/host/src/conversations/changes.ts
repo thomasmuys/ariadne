@@ -1,7 +1,4 @@
 import {
-  pagePlace,
-  PageCopyUndo,
-  PageId,
   CommentId,
   MailMessageId,
   MailReplyHead,
@@ -19,7 +16,7 @@ import type { CommentStore } from '../comments.ts';
 import type { MailAgent } from '../mail/agent.ts';
 import type { ToolHook } from '../mcp-hook.ts';
 import type { Databases } from '../databases/databases.ts';
-import { copyUndo } from '../page-copy.ts';
+import { PAGE_UNDO, PAGE_WATCHERS } from './page-changes.ts';
 import type { PageStore } from '../pages.ts';
 import type { ProjectStore } from '../projects.ts';
 import type { TaskStore } from '../tasks/store.ts';
@@ -39,25 +36,7 @@ import { field } from './tools.ts';
 
 /** What takes a change back, stored as JSON with the change, by its kind. */
 export const Undo = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('page-created') }),
-  z.object({ kind: z.literal('page-duplicated'), copy: PageCopyUndo }),
-  z.object({
-    kind: z.literal('page-moved'),
-    parentId: PageId.nullable(),
-    projectId: z.uuid().nullable(),
-    index: z.number(),
-    position: z.number(),
-    movedParent: PageId.nullable(),
-    movedProject: z.uuid().nullable(),
-  }),
-  /** The Yjs update that reverses the edit, in base64. */
-  z.object({ kind: z.literal('page-edited'), update: z.string() }),
-  /** The title before, and the one the chat gave. */
-  z.object({
-    kind: z.literal('page-renamed'),
-    title: z.string(),
-    renamed: z.string(),
-  }),
+  ...PAGE_UNDO,
   z.object({ kind: z.literal('task-created') }),
   /**
    * The tasks it changed, in the order to put them back, and the copies
@@ -232,79 +211,10 @@ type Watcher = (
 
 const WATCHERS: Record<string, Watcher | undefined> = {
   ...PROJECT_WATCHERS,
-  duplicate_page: ({ pages, tasks }) => {
-    const before = new Set(pages.list().map((p) => p.id));
-    const known = new Set(tasks.list().map((t) => t.id));
-    return () => {
-      const added = pages.list().filter((page) => !before.has(page.id));
-      const root = added.find(
-        (page) => !page.parentId || before.has(page.parentId),
-      );
-      if (!root) return undefined;
-      const taskIds = tasks
-        .list()
-        .filter((t) => !known.has(t.id))
-        .map((t) => t.id);
-      return {
-        ref: { kind: 'page', id: root.id, title: root.title },
-        summary: 'Duplicated',
-        undo: {
-          kind: 'page-duplicated',
-          copy: copyUndo(
-            added.map((p) => p.id),
-            tasks,
-            taskIds,
-          ),
-        },
-      };
-    };
-  },
-  move_page: (stores, args) => {
-    const id = field(args, 'id');
-    const all = stores.pages.list();
-    const before = all.find((p) => p.id === id);
-    return () => {
-      const after = stores.pages.list().find((p) => p.id === id);
-      if (
-        !before ||
-        !after ||
-        (before.parentId === after.parentId &&
-          before.projectId === after.projectId &&
-          before.position === after.position)
-      )
-        return undefined;
-      return {
-        ref: pageRef(stores, after.id),
-        summary: 'Moved',
-        undo: {
-          kind: 'page-moved',
-          ...pagePlace(all, before),
-          position: after.position,
-          movedParent: after.parentId,
-          movedProject: after.projectId,
-        },
-      };
-    };
-  },
-  create_page: ({ pages }) => {
-    const before = new Set(pages.list().map((p) => p.id));
-    return () => {
-      const page = pages.list().find((p) => !before.has(p.id));
-      return (
-        page && {
-          ref: { kind: 'page', id: page.id, title: page.title || 'Untitled' },
-          summary: 'Created',
-          undo: { kind: 'page-created' },
-        }
-      );
-    };
-  },
-  append_to_page: (stores, args) => {
-    // Front matter on a row sets its values beside the text it adds.
-    const text = pageEdit(stores, args, 'Added to');
-    const values = watchRows(stores, [field(args, 'id') ?? '']);
-    return () => [text(), values()].filter((c) => c !== undefined);
-  },
+  ...PAGE_WATCHERS,
+  append_to_page: (stores, args) => pageAndValues(stores, args, 'Added to'),
+  restore_page_version: (stores, args) =>
+    pageAndValues(stores, args, 'Restored an earlier version of'),
   replace_in_page: (stores, args) => pageEdit(stores, args, 'Edited'),
   rename_page: (stores, args) => {
     const id = field(args, 'id') ?? '';
@@ -502,6 +412,14 @@ function findTask(tasks: TaskStore, ref: string | undefined): Task | undefined {
     // No such task: the call fails and changes nothing.
     return undefined;
   }
+}
+
+// Both an append with front matter and a restore can change a row's
+// properties beside its text. Each part can be taken back independently.
+function pageAndValues(stores: Stores, args: unknown, summary: string) {
+  const text = pageEdit(stores, args, summary);
+  const values = watchRows(stores, [field(args, 'id') ?? '']);
+  return () => [text(), values()].filter((c) => c !== undefined);
 }
 
 function pageEdit(stores: Stores, args: unknown, summary: string) {

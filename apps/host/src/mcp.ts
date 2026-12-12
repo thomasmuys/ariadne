@@ -32,8 +32,15 @@ import {
 } from './mcp-projects.ts';
 import { failure, text } from './mcp-answer.ts';
 import { registerPageTreeTool } from './mcp-page-tree.ts';
-import { MAX_MARKDOWN, registerPageActions } from './mcp-page-create.ts';
 import { registerTrashTools } from './mcp-trash.ts';
+import { registerPageHistory } from './mcp-page-history.ts';
+import {
+  MAX_MARKDOWN,
+  registerPageActions,
+  type PageActions,
+} from './mcp-page-create.ts';
+import type { TemplateService } from './templates.ts';
+import type { DailyNotes } from './daily.ts';
 import {
   registerSharedFileTools,
   type SharedFileTools,
@@ -59,7 +66,7 @@ import type { MeaningSearch } from './semantic.ts';
 import { registerMeaningTool } from './mcp-meaning.ts';
 import type { Databases } from './databases/databases.ts';
 import { registerDatabaseTools } from './databases/mcp.ts';
-import { readFrontMatter, writeFrontMatter } from './databases/front-matter.ts';
+import { readFrontMatter } from './databases/front-matter.ts';
 import type { Runs } from './runs/tracker.ts';
 import { registerRunTools, type RunFinder } from './runs/mcp.ts';
 import {
@@ -86,6 +93,8 @@ type TitleLookup = (id: string) => string | undefined;
 
 export interface McpOptions {
   pages: PageStore;
+  templates?: TemplateService;
+  daily?: DailyNotes;
   tasks: TaskStore;
   /** Databases' rows and properties; agents get database tools when given. */
   databases?: Databases | undefined;
@@ -175,6 +184,8 @@ export function startMcp({
 
 export interface WorkspaceTools {
   pages: PageStore;
+  templates?: TemplateService;
+  daily?: DailyNotes;
   tasks: TaskStore;
   /** Databases' rows and properties, for database tools and rows' front matter. */
   databases?: Databases | undefined;
@@ -234,6 +245,8 @@ export interface WorkspaceTools {
 /** The tools an agent gets. Writes go through the stores like the app's own. */
 export function workspaceServer({
   pages,
+  templates,
+  daily,
   tasks,
   databases,
   semantic,
@@ -364,35 +377,6 @@ export function workspaceServer({
   if (semantic) registerMeaningTool(server, { semantic, pages, tasks, scope });
 
   server.registerTool(
-    'read_page',
-    {
-      title: 'Read page',
-      description:
-        'Read a page as Markdown, with its title as a heading. Links to other pages read as [Title](ariadne:page/<id>), links to chat conversations as [Title](ariadne:conversation/<id>), links to mail messages as [Subject](ariadne:mail/<Message-ID>) and task chips as [T-12 Title](ariadne:task/<id>). Tables are GitHub tables, equations are TeX between $$ lines (a block) or $…$ (inside a line), diagrams are ```mermaid code blocks, callouts are GitHub alerts (> [!WARNING]), toggles are <details> with a <summary>, and blocks side by side read in order between <!-- columns -->, <!-- column --> before each column (<!-- column 40% --> once the user set its width) and <!-- /columns -->. A live task list reads as [Task list](ariadne:tasks?<filter>), with its label by name (label=Bug). A file in the page (a PDF, audio, video or any other file) reads as [name](ariadne-file://files/<id>) alone in its paragraph. A database row starts with its properties as front matter: Name: value lines between --- lines.',
-      inputSchema: { id: PageId },
-      annotations: { readOnlyHint: true },
-    },
-    guard(({ id }: { id: string }) => {
-      const markdown = storedMarkdown(pages.load(id), {
-        pages,
-        tasks,
-        conversationTitle,
-        mailSubject,
-      });
-      const row = databases?.rows.row(id);
-      const front = row ? writeFrontMatter(row) : '';
-      const title = pages.list().find((page) => page.id === id)?.title;
-      const open =
-        comments?.list(id).filter((thread) => !thread.resolvedAt).length ?? 0;
-      const note =
-        open > 0
-          ? `\n\n---\n${open === 1 ? 'One open comment thread is' : `${open} open comment threads are`} on this page; read them with list_comments.`
-          : '';
-      return text(`${front}# ${title || 'Untitled'}\n\n${markdown}${note}`);
-    }),
-  );
-
-  server.registerTool(
     'page_links',
     {
       title: 'Page links',
@@ -415,8 +399,15 @@ export function workspaceServer({
     }),
   );
 
-  registerPageActions(server, {
+  const origin = new ActorOrigin(actor);
+  const pageActions: PageActions = {
+    origin,
     tasks,
+    templates,
+    daily,
+    comments,
+    markdown: (state) =>
+      storedMarkdown(state, { pages, tasks, conversationTitle, mailSubject }),
     refuseUserOnly,
     pages,
     databases,
@@ -425,7 +416,10 @@ export function workspaceServer({
     guard,
     toBlocks,
     change,
-  });
+  };
+  registerPageActions(server, pageActions);
+  registerPageHistory(server, pageActions);
+  registerTrashTools(server, pageActions);
 
   server.registerTool(
     'append_to_page',
@@ -494,13 +488,12 @@ export function workspaceServer({
       scope,
     );
   }
-  registerTrashTools(server, pages);
   registerTaskTools(server, {
     tasks,
     pages,
     scope,
     files,
-    origin: new ActorOrigin(actor),
+    origin,
     calendars: calendars?.store,
     projects: projects && (() => projects.list()),
   });
