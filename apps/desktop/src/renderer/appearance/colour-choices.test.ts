@@ -29,7 +29,12 @@ function fakeColours(start: Appearance) {
 }
 
 function setup(
-  start: Appearance = { accent: 'monochrome', contrast: 'standard' },
+  start: Appearance = {
+    accent: 'monochrome',
+    contrast: 'standard',
+    pageFont: 'sans',
+    pageFamily: '',
+  },
   setAppearance = vi.fn<(appearance: Appearance) => Promise<void>>(
     async () => undefined,
   ),
@@ -64,7 +69,12 @@ const pressed = (root: HTMLElement, row: string) =>
 
 describe('createColourChoices', () => {
   it('offers the accents and contrast levels as labelled segmented controls', () => {
-    const { root } = setup({ accent: 'violet', contrast: 'high' });
+    const { root } = setup({
+      accent: 'violet',
+      contrast: 'high',
+      pageFont: 'sans',
+      pageFamily: '',
+    });
     const groups = [...root.querySelectorAll('.segmented[role="group"]')];
     expect(
       groups.map(
@@ -72,7 +82,7 @@ describe('createColourChoices', () => {
           document.getElementById(group.getAttribute('aria-labelledby')!)
             ?.textContent,
       ),
-    ).toEqual(['Accent', 'Contrast']);
+    ).toEqual(['Accent', 'Contrast', 'Page font']);
     const words = (row: string) =>
       [...root.querySelectorAll(`#${row} button`)].map(
         (button) => button.textContent,
@@ -88,6 +98,30 @@ describe('createColourChoices', () => {
     expect(words('contrast-setting')).toEqual(['Standard', 'High']);
     expect(pressed(root, 'accent-setting')).toEqual(['violet']);
     expect(pressed(root, 'contrast-setting')).toEqual(['high']);
+    expect(words('page-font-setting')).toEqual([
+      'Sans',
+      'Serif',
+      'Mono',
+      'Installed',
+    ]);
+    expect(pressed(root, 'page-font-setting')).toEqual(['sans']);
+  });
+
+  it('switches the page font from the row and from Ctrl+K', () => {
+    const { root, api, commands, pick } = setup();
+    pick('page-font-setting', 'serif');
+    expect(api.setAppearance).toHaveBeenLastCalledWith({
+      accent: 'monochrome',
+      contrast: 'standard',
+      pageFont: 'serif',
+      pageFamily: '',
+    });
+    expect(pressed(root, 'page-font-setting')).toEqual(['serif']);
+    commands
+      .list()
+      .find((command) => command.title === 'Write pages in Sans')
+      ?.run();
+    expect(pressed(root, 'page-font-setting')).toEqual(['sans']);
   });
 
   it('colours the swatches only once the section shows', () => {
@@ -104,26 +138,39 @@ describe('createColourChoices', () => {
     const { root, api, colours, pick } = setup({
       accent: 'monochrome',
       contrast: 'high',
+      pageFont: 'sans',
+      pageFamily: '',
     });
     pick('accent-setting', 'indigo');
     expect(colours.paint).toHaveBeenLastCalledWith({
       accent: 'indigo',
       contrast: 'high',
+      pageFont: 'sans',
+      pageFamily: '',
     });
     expect(api.setAppearance).toHaveBeenLastCalledWith({
       accent: 'indigo',
       contrast: 'high',
+      pageFont: 'sans',
+      pageFamily: '',
     });
     expect(pressed(root, 'accent-setting')).toEqual(['indigo']);
     pick('contrast-setting', 'standard');
     expect(api.setAppearance).toHaveBeenLastCalledWith({
       accent: 'indigo',
       contrast: 'standard',
+      pageFont: 'sans',
+      pageFamily: '',
     });
   });
 
   it('paints what is in force again when saving fails', async () => {
-    const start: Appearance = { accent: 'blue', contrast: 'standard' };
+    const start: Appearance = {
+      accent: 'blue',
+      contrast: 'standard',
+      pageFont: 'sans',
+      pageFamily: '',
+    };
     const { root, colours, pick } = setup(
       start,
       vi.fn(async () => {
@@ -143,7 +190,12 @@ describe('createColourChoices', () => {
       '#accent-setting button[data-value="monochrome"]',
     )!;
     focused.focus();
-    colours.paint({ accent: 'orange', contrast: 'standard' });
+    colours.paint({
+      accent: 'orange',
+      contrast: 'standard',
+      pageFont: 'sans',
+      pageFamily: '',
+    });
     expect(pressed(root, 'accent-setting')).toEqual(['orange']);
     expect(document.activeElement).toBe(focused);
   });

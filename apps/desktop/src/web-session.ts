@@ -1,4 +1,4 @@
-import { protocol, session } from 'electron';
+import { protocol, session, type WebContents } from 'electron';
 import {
   ARTIFACT_URL_SCHEME,
   FILE_URL_SCHEME,
@@ -33,15 +33,22 @@ export function registerAppSchemes(): void {
 
 /**
  * What the windows' web session allows: video players may go fullscreen and
- * get a Referer, stored files come from the host, and artifacts and web
- * embeds run in sessions of their own. Call once the app is ready.
+ * get a Referer, the app's own windows may list the computer's fonts (for
+ * Settings › Appearance › Page font), stored files come from the host, and
+ * artifacts and web embeds run in sessions of their own. Call once the app
+ * is ready.
  */
-export function setUpSession(client: HostClient): void {
-  // The only permission granted: video players may go fullscreen.
+export function setUpSession(
+  client: HostClient,
+  isAppWindow: (contents: WebContents) => boolean,
+): void {
   session.defaultSession.setPermissionRequestHandler(
-    (_contents, permission, callback, details) =>
+    (contents, permission, callback, details) =>
       callback(
-        permission === 'fullscreen' && isPlayerUrl(details.requestingUrl),
+        (permission === 'fullscreen' && isPlayerUrl(details.requestingUrl)) ||
+          (permission === 'local-fonts' &&
+            details.isMainFrame &&
+            isAppWindow(contents)),
       ),
   );
   // Pages load from disk, so players get no Referer. YouTube refuses to play

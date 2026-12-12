@@ -15,7 +15,7 @@ import { isThemeSource } from './theme.ts';
 import { ThemeStore } from './theme-store.ts';
 
 /**
- * Light, Dark or Follow system, and the accent and contrast.
+ * Light, Dark or Follow system, and the accent, contrast and page font.
  * `nativeTheme.themeSource` switches every window's `prefers-color-scheme`,
  * which theme.css follows, so windows need no code to repaint for it. The
  * accent and contrast go to every window, the quick capture one too, which
@@ -66,7 +66,12 @@ export function setUpTheme({
   });
   windows.handle(SET_APPEARANCE_CHANNEL, (_event, chosen) => {
     if (!isAppearance(chosen)) throw new Error('Not an appearance');
-    appearance = { accent: chosen.accent, contrast: chosen.contrast };
+    appearance = {
+      accent: chosen.accent,
+      contrast: chosen.contrast,
+      pageFont: chosen.pageFont,
+      pageFamily: chosen.pageFamily,
+    };
     windows.syncBackgrounds(themeInputOf(appearance));
     capture.syncTheme(themeInputOf(appearance));
     // Like the theme, kept in the windows even if saving fails.

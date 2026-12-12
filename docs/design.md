@@ -4,7 +4,7 @@ How Ariadne looks and feels, and the rules every view follows. Read this before 
 
 ## Reference
 
-**Linear is the reference for how Ariadne looks and works** (Thomas, 2026-12-11; epic #883): its layered planes, its calm chrome that steps back so the work stands forward, structure that is felt rather than seen, icon and word on every property, quick quiet motion, and every action a keystroke away. Each feature area also has its own reference for what it does ([maturity.md](maturity.md)); Linear sets the bar for how it looks and feels everywhere. It is a reference, not a skin to copy: Ariadne keeps its own serif reading column for pages, and no green (Thomas, 2026-12-11).
+**Linear is the reference for how Ariadne looks and works** (Thomas, 2026-12-11; epic #883): its layered planes, its calm chrome that steps back so the work stands forward, structure that is felt rather than seen, icon and word on every property, quick quiet motion, and every action a keystroke away. Each feature area also has its own reference for what it does ([maturity.md](maturity.md)); Linear sets the bar for how it looks and feels everywhere. It is a reference, not a skin to copy: pages are written in Inter like the rest of the app, with a page font of your own in Settings (Thomas, 2026-12-12), and no green (Thomas, 2026-12-11).
 
 ## Status
 
@@ -20,7 +20,7 @@ Don't restyle another view as a side effect: move a view to the target only in a
 
 ## Principles
 
-- **Calm and readable first.** Writing is the main job, so the page is quiet: one serif reading column, few borders, and controls that stay out of the way until you need them.
+- **Calm and readable first.** Writing is the main job, so the page is quiet: one reading column, few borders, and controls that stay out of the way until you need them.
 - **Layers, not lines.** The chrome (title bar, rail, sidebar) is one dim plane; the work sits on a raised panel above it. Group things by surface tone and space, and draw a hairline only where rows need dividing.
 - **Don't compete for attention you haven't earned.** Navigation, inactive rows, key hints and secondary actions are muted until the pointer or the keys reach them; the current place and the content are bright.
 - **Structure is felt, not seen.** Fewer separators and softer borders; lists run edge to edge on hairlines; a border only where a boundary matters (fields, cards, panels).
@@ -73,7 +73,7 @@ The default theme (`DEFAULT_THEME`) is warm grey with a monochrome accent: near-
 | `--writing-code` | 14 px | Code blocks in a page                              |
 
 - `--font-ui` (Inter, bundled with the app as a variable font, so every machine draws it with no network request) is for everything in the interface. `--font-display` is the same family at Inter Display's optical size (`font-variation-settings: 'opsz' 32`), for view titles.
-- `--font-writing` (Georgia) is for document content only: a page's title and body, and a task's description.
+- `--font-writing` is for document content only: a page's title and body, and a task's description. It is Inter by default, and Settings › Appearance › Page font sets it to Georgia, the system's mono font or any installed font (`data-page-font` on the root, `theme.css`). Never name a font for writing yourself: use the token, so the user's choice reaches it. `--writing-size` follows the choice too (16 px for Inter).
 - `--font-mono` is for code, keys like `T-12` and run output.
 - Weights: 400 for text, 600 for titles, section labels and the selected nav row. Don't use other weights.
 - A page's title is always larger than any heading inside the page: headings in a page are `--writing-h1`, `--writing-h2` and `--writing-size`, and code in a page is `--writing-code` (14 px).

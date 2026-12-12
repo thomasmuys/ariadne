@@ -98,15 +98,15 @@ export function createThemePicker(
 }
 
 /**
- * Settings > Appearance: the theme, the accent and the contrast. Mounted
- * once as the window starts, so it also starts painting the chosen accent
- * and contrast.
+ * Settings > Appearance: the theme, the accent, the contrast and the page
+ * font. Mounted once as the window starts, so it also starts painting the
+ * chosen accent, contrast and page font.
  */
 export const appearanceSection: SettingsSection = {
   id: 'appearance',
   label: 'Appearance',
   group: 'General',
-  keywords: ['theme', 'dark', 'light', 'accent', 'contrast'],
+  keywords: ['theme', 'dark', 'light', 'accent', 'contrast', 'font'],
   settings: [
     {
       label: 'Theme',
@@ -125,6 +125,12 @@ export const appearanceSection: SettingsSection = {
       help: 'Standard or High, for text and lines that stand out more.',
       keywords: ['high contrast', 'accessibility', 'readable', 'legible'],
       anchor: 'contrast-setting',
+    },
+    {
+      label: 'Page font',
+      help: 'Sans, Serif, Mono or a font installed on this computer, for pages and task descriptions.',
+      keywords: ['font', 'typeface', 'writing', 'Inter', 'Georgia', 'serif'],
+      anchor: 'page-font-setting',
     },
   ],
   mount(root, { api, commands }) {

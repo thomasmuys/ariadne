@@ -355,14 +355,18 @@ writeFileSync(
 );
 // Inter, from the app's own files (no network, CSP font-src 'self'): every
 // script's subset with the optical size axis, so large sizes draw as Inter
-// Display. Each window links fonts.css before theme.css.
+// Display, upright and italic (pages are written in Inter, and their italics
+// must be real ones). Each window links fonts.css before theme.css.
 const inter = packageRoot(
   createRequire(import.meta.url),
   '@fontsource-variable/inter',
 );
 mkdirSync(`${out}/fonts`, { recursive: true });
 for (const file of readdirSync(join(inter, 'files'))) {
-  if (file.endsWith('-opsz-normal.woff2'))
+  if (
+    file.endsWith('-opsz-normal.woff2') ||
+    file.endsWith('-opsz-italic.woff2')
+  )
     copyFileSync(join(inter, 'files', file), `${out}/fonts/${file}`);
 }
 copyFileSync(join(inter, 'LICENSE'), `${out}/fonts/LICENSE-Inter.txt`);
@@ -393,7 +397,9 @@ writeFileSync(
 copyFileSync('licenses/LICENSE-Lucide.txt', `${out}/LICENSE-Lucide.txt`);
 writeFileSync(
   `${out}/fonts.css`,
-  readFileSync(join(inter, 'opsz.css'), 'utf8')
+  ['opsz.css', 'opsz-italic.css']
+    .map((sheet) => readFileSync(join(inter, sheet), 'utf8'))
+    .join('\n')
     .replaceAll('url(./files/', 'url(fonts/')
     // A local file loads at once: draw nothing until it has, rather than
     // flash the fallback font.

@@ -112,7 +112,7 @@ function run(): void {
   });
 
   void app.whenReady().then(() => {
-    setUpSession(client);
+    setUpSession(client, (contents) => windows.isOwnContents(contents));
     client.start();
     quickCapture.start();
     appMenu = setUpAppMenu({

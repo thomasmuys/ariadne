@@ -4,7 +4,8 @@ import {
   ACCENTS,
   DEFAULT_APPEARANCE,
   isAppearance,
-  isDefaultAppearance,
+  isFamilyName,
+  hasDefaultColours,
   readAppearance,
   themeInputOf,
 } from './appearance.ts';
@@ -13,9 +14,18 @@ import { DEFAULT_THEME, themeColours } from './theme-palette.ts';
 
 describe('readAppearance', () => {
   it('reads a saved appearance', () => {
-    expect(readAppearance({ accent: 'indigo', contrast: 'high' })).toEqual({
+    expect(
+      readAppearance({
+        accent: 'indigo',
+        contrast: 'high',
+        pageFont: 'serif',
+        pageFamily: '',
+      }),
+    ).toEqual({
       accent: 'indigo',
       contrast: 'high',
+      pageFont: 'serif',
+      pageFamily: '',
     });
   });
 
@@ -23,11 +33,28 @@ describe('readAppearance', () => {
     expect(readAppearance({ accent: 'green', contrast: 'high' })).toEqual({
       accent: 'monochrome',
       contrast: 'high',
+      pageFont: 'sans',
+      pageFamily: '',
     });
+    // A file saved before the page font existed opens in Sans.
     expect(readAppearance({ accent: 'rose' })).toEqual({
       accent: 'rose',
       contrast: 'standard',
+      pageFont: 'sans',
+      pageFamily: '',
     });
+    expect(readAppearance({ pageFont: 'comic' }).pageFont).toBe('sans');
+    expect(
+      readAppearance({ pageFont: 'installed', pageFamily: 'Fira Sans' }),
+    ).toMatchObject({ pageFont: 'installed', pageFamily: 'Fira Sans' });
+    // An installed font needs a name the app can use; a preset needs none.
+    for (const pageFamily of [undefined, '', 'Evil"; } body {', 3])
+      expect(
+        readAppearance({ pageFont: 'installed', pageFamily }),
+      ).toMatchObject({ pageFont: 'sans', pageFamily: '' });
+    expect(
+      readAppearance({ pageFont: 'serif', pageFamily: 'Fira Sans' }).pageFamily,
+    ).toBe('');
     for (const value of [undefined, null, 'indigo', 3, [], {}]) {
       expect(readAppearance(value)).toEqual(DEFAULT_APPEARANCE);
     }
@@ -37,8 +64,29 @@ describe('readAppearance', () => {
 });
 
 describe('isAppearance', () => {
-  it('accepts only a known accent with a known contrast', () => {
-    expect(isAppearance({ accent: 'blue', contrast: 'standard' })).toBe(true);
+  it('accepts only a known accent, contrast and page font', () => {
+    expect(
+      isAppearance({
+        accent: 'blue',
+        contrast: 'standard',
+        pageFont: 'serif',
+        pageFamily: '',
+      }),
+    ).toBe(true);
+    expect(isAppearance({ accent: 'blue', contrast: 'standard' })).toBe(false);
+    const blue = { accent: 'blue', contrast: 'standard' };
+    expect(
+      isAppearance({ ...blue, pageFont: 'installed', pageFamily: 'Calibri' }),
+    ).toBe(true);
+    expect(
+      isAppearance({ ...blue, pageFont: 'installed', pageFamily: '' }),
+    ).toBe(false);
+    expect(
+      isAppearance({ ...blue, pageFont: 'mono', pageFamily: 'Calibri' }),
+    ).toBe(false);
+    expect(
+      isAppearance({ accent: 'blue', contrast: 'high', pageFont: 'mono' }),
+    ).toBe(false);
     expect(isAppearance({ accent: 'blue' })).toBe(false);
     expect(isAppearance({ accent: 'teal', contrast: 'high' })).toBe(false);
     expect(isAppearance({ accent: 'blue', contrast: 50 })).toBe(false);
@@ -46,9 +94,43 @@ describe('isAppearance', () => {
   });
 });
 
+describe('isFamilyName', () => {
+  it('takes what systems name fonts, and nothing that could end a CSS string', () => {
+    for (const name of [
+      'Calibri',
+      'Segoe UI Variable',
+      'Noto Sans CJK JP',
+      'Source Code Pro',
+      'M+ 1p',
+      'Gill Sans MT (Bold)',
+      'メイリオ',
+    ])
+      expect(isFamilyName(name), name).toBe(true);
+    for (const name of [
+      '',
+      ' Arial',
+      'a"b',
+      'a\\b',
+      'a;b',
+      'a{b}',
+      'a\nb',
+      'x'.repeat(101),
+      3,
+    ])
+      expect(isFamilyName(name), String(name)).toBe(false);
+  });
+});
+
 describe('themeInputOf', () => {
   it('gives the default theme for the default appearance', () => {
-    expect(isDefaultAppearance(DEFAULT_APPEARANCE)).toBe(true);
+    expect(hasDefaultColours(DEFAULT_APPEARANCE)).toBe(true);
+    expect(
+      hasDefaultColours({
+        ...DEFAULT_APPEARANCE,
+        pageFont: 'serif',
+        pageFamily: '',
+      }),
+    ).toBe(true);
     expect(themeInputOf(DEFAULT_APPEARANCE)).toEqual(DEFAULT_THEME);
   });
 
