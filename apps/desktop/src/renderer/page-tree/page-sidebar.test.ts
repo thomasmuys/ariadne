@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import type { ListChange, Page, Project } from '@ariadne/contracts';
+import { createPageEditor } from '@ariadne/editor';
+import * as Y from 'yjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createCommandRegistry } from '../commands/registry.ts';
 import type { NoticeAction } from '../notice.ts';
@@ -310,6 +312,49 @@ describe('page sidebar', () => {
     t.key(GAME, 'Enter');
     await t.settle();
     expect(t.opened.at(-1)).toBe(GAME);
+  });
+
+  it('counts the body or selection only while Page actions is open', async () => {
+    const t = setup();
+    await t.sidebar.refresh();
+    const doc = new Y.Doc();
+    const editor = createPageEditor({
+      element: document.createElement('div'),
+      doc,
+    });
+    t.shell.current = { id: GAME, editor };
+    const button = document.querySelector<HTMLButtonElement>('#page-actions')!;
+    const counts = () => document.querySelector('.page-counts')?.textContent;
+    vi.useFakeTimers();
+    try {
+      button.click();
+      expect(counts()).toBe('Page body\n0 words · 0 characters\n0 min read');
+      editor.commands.setContent(
+        '<h1>One</h1><p>t<strong>wo</strong><br>👋🏽!</p>',
+      );
+      vi.advanceTimersByTime(250);
+      expect(counts()).toBe('Page body\n2 words · 10 characters\n1 min read');
+      editor.commands.setTextSelection({ from: 1, to: 2 });
+      vi.advanceTimersByTime(150);
+      editor.commands.setTextSelection({ from: 1, to: 4 });
+      vi.advanceTimersByTime(100);
+      expect(counts()).toContain('Page body');
+      vi.advanceTimersByTime(150);
+      expect(counts()).toBe('Selection\n1 word · 3 characters\n1 min read');
+      editor.commands.setTextSelection(1);
+      button.click();
+      editor.commands.setContent('<p>' + 'word '.repeat(231) + '</p>');
+      vi.advanceTimersByTime(300);
+      expect(counts()).toContain('Selection');
+      button.click();
+      expect(counts()).toContain('231 words');
+      expect(counts()).toContain('2 min read');
+      button.click();
+    } finally {
+      editor.destroy();
+      doc.destroy();
+      vi.useRealTimers();
+    }
   });
 
   it('offers the same actions for the open page and a different tree row, restoring focus', async () => {

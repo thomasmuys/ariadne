@@ -4,6 +4,8 @@ Pages hold your notes, documents and plans. They save as you type: the header sa
 
 ![A page with the Page actions menu open](/shots/page.png)
 
+Open **⋯** (Page actions) above the title to see the word count, character count and estimated reading time for the page body. Select text first to count just that passage. Spaces and line breaks count as characters. Reading time assumes about 230 words a minute.
+
 ## Create and organise pages
 
 - Choose **New page**, type a title and press Enter to start writing.

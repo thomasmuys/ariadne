@@ -660,6 +660,15 @@ li[role='treeitem']:focus-visible > .row .icon {
   min-width: 160px;
 }
 
+.page-counts {
+  margin-top: var(--space-1);
+  border-top: 1px solid var(--border);
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  white-space: pre-line;
+}
+
 .page-destinations {
   list-style: none;
   padding: 0;
