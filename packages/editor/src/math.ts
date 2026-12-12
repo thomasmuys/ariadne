@@ -1,11 +1,17 @@
-import { MATH_BLOCK_NODE, MATH_INLINE_NODE } from '@ariadne/contracts';
+import {
+  DIAGRAM_LANGUAGE,
+  MATH_BLOCK_NODE,
+  MATH_INLINE_NODE,
+} from '@ariadne/contracts';
 import { Extension, InputRule, Node, type Editor } from '@tiptap/core';
 import type { NodeType } from '@tiptap/pm/model';
 import {
   NodeSelection,
+  TextSelection,
   type EditorState,
   type Transaction,
 } from '@tiptap/pm/state';
+import { canSplit } from '@tiptap/pm/transform';
 import { createMathView, MATH_EDIT_EVENT } from './math-view.ts';
 
 /*
@@ -215,6 +221,56 @@ function canInsertInline(state: EditorState, type: NodeType): boolean {
   const { $from, $to } = state.selection;
   if ($from.parent !== $to.parent || $from.parent.type.spec.code) return false;
   return $from.parent.canReplaceWith($from.index(), $to.index(), type);
+}
+
+type MathCommand = 'math' | 'inlineMath' | 'diagram';
+
+/** Only offer commands that fit the current line and its container. */
+export function canInsertMath(editor: Editor, kind: MathCommand): boolean {
+  if (editor.isDestroyed || !editor.isEditable) return false;
+  const { state } = editor;
+  const { $from, from } = state.selection;
+  const line = $from.parent;
+  if (!line.isTextblock || line.type.spec.code) return false;
+  if (kind === 'inlineMath') {
+    return canInsertInline(state, state.schema.nodes[MATH_INLINE_NODE]!);
+  }
+  const type =
+    state.schema.nodes[kind === 'math' ? MATH_BLOCK_NODE : 'codeBlock']!;
+  const offset = $from.parentOffset;
+  if (offset > 0 && offset < line.content.size && !canSplit(state.doc, from))
+    return false;
+  const index = $from.index(-1) + (offset === 0 ? 0 : 1);
+  const end = line.content.size === 0 ? index + 1 : index;
+  return $from.node(-1).canReplaceWith(index, end, type);
+}
+
+/** Keep both halves of a line split by a block equation or diagram. */
+export function insertMath(editor: Editor, kind: MathCommand): boolean {
+  if (!canInsertMath(editor, kind)) return false;
+  if (kind === 'inlineMath') return insertInlineMath(editor);
+  const { state } = editor;
+  const { $from, from } = state.selection;
+  const block =
+    kind === 'math'
+      ? state.schema.node(MATH_BLOCK_NODE)
+      : state.schema.node('codeBlock', { language: DIAGRAM_LANGUAGE });
+  const tr = state.tr;
+  const size = $from.parent.content.size;
+  let pos = $from.parentOffset === 0 ? $from.before() : $from.after();
+  if ($from.parentOffset > 0 && $from.parentOffset < size) {
+    tr.split(from);
+    pos = from + 1;
+  }
+  tr.replaceWith(pos, size === 0 ? $from.after() : pos, block);
+  if (kind === 'math') {
+    tr.setSelection(NodeSelection.create(tr.doc, pos));
+    openMathAfter(tr, pos);
+  } else {
+    tr.setSelection(TextSelection.create(tr.doc, pos + 1));
+  }
+  editor.view.dispatch(tr.scrollIntoView());
+  return true;
 }
 
 /** Both kinds of equation and their keys, for the page's extensions. */

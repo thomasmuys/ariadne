@@ -21,8 +21,9 @@ import { TermList } from './search-terms/term-list.ts';
 /**
  * Bumped when the way page text is extracted changes, to rebuild bodies.
  * 3: rows' property text (#935).
+ * 4: inline equations stay in their surrounding text (#1256).
  */
-const BODY_INDEX_VERSION = '3';
+const BODY_INDEX_VERSION = '4';
 const BODY_INDEX_KEY = 'search.body_version';
 
 const MATH_NODES = new Set([MATH_BLOCK_NODE, MATH_INLINE_NODE]);
@@ -49,21 +50,30 @@ function attributeText(node: Y.XmlElement): string {
 /** The plain text of a page, one line per block. */
 export function pageText(doc: Y.Doc): string {
   const lines: string[] = [];
+  let line = '';
+  const endLine = () => {
+    if (line.trim()) lines.push(line);
+    line = '';
+  };
   const walk = (node: Y.XmlElement | Y.XmlFragment | Y.XmlText): void => {
     if (node instanceof Y.XmlText) {
       const delta = node.toDelta() as { insert?: unknown }[];
-      let line = '';
       for (const op of delta) {
         if (typeof op.insert === 'string') line += op.insert;
       }
-      if (line.trim()) lines.push(line);
       return;
     }
     if (node instanceof Y.XmlElement && ATTRIBUTE_TEXT.has(node.nodeName)) {
       const text = attributeText(node);
-      if (text) lines.push(text);
+      if (node.nodeName === MATH_INLINE_NODE) {
+        line += text;
+      } else {
+        endLine();
+        if (text) lines.push(text);
+      }
       return;
     }
+    endLine();
     for (const child of node.toArray()) {
       if (
         child instanceof Y.XmlElement ||
@@ -73,6 +83,7 @@ export function pageText(doc: Y.Doc): string {
         walk(child);
       }
     }
+    endLine();
   };
   walk(doc.getXmlFragment(PAGE_CONTENT_FIELD));
   return lines.join('\n');

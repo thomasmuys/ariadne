@@ -34,6 +34,8 @@ Type **/** for the block menu: headings, to-do lists, quotes, dividers, tables (
 
 ## Equations and diagrams
 
+Place the cursor in a page or task description, press **Ctrl+K** and choose **Insert block equation**, **Insert inline equation** or **Insert diagram**. A block equation or diagram splits the line at the cursor. An inline equation stays in the sentence.
+
 Write maths in TeX, the notation LaTeX uses, and Ariadne draws it as you go.
 
 ![A page with equations in a line and on their own line, and a flowchart drawn from Mermaid](/shots/page-math.png)

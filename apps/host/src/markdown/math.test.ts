@@ -206,9 +206,9 @@ describe('equations in Markdown', () => {
     ).toBeLessThan(1000);
   });
 
-  it('search finds equations by their TeX', () => {
-    expect(pageText(pageFrom('Rate $p^n$\n\n$$\n\\lambda\n$$'))).toBe(
-      'Rate \np^n\n\\lambda',
+  it('keeps inline TeX in its sentence and block TeX on its own line', () => {
+    expect(pageText(pageFrom('Rate $p^n$ per year\n\n$$\n\\lambda\n$$'))).toBe(
+      'Rate p^n per year\n\\lambda',
     );
   });
 });
