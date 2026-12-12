@@ -5,6 +5,7 @@ import {
   UsageTool,
   usageToolName,
   type ConnectionId,
+  type ProjectId,
   type UsageFilter,
   type UsageLimits,
   type UsageSummary,
@@ -30,7 +31,10 @@ export interface UsageReader {
   limits(range: UsageRange): UsageLimits;
 }
 
-/** Says “none” for work outside any project or by an unrecorded account. */
+/**
+ * Picks work outside any project or by an unrecorded account, unless a
+ * project or account has that name.
+ */
 const NONE = 'none';
 const DEFAULT_ROWS = 20;
 const MAX_ROWS = 100;
@@ -57,16 +61,38 @@ function findAccount(
   ref: string,
   choices: UsageSummary['choices']['accounts'],
 ): { id: ConnectionId | null; name: string } {
-  const wanted = ref.trim().toLowerCase();
-  if (wanted === NONE) return { id: null, name: 'no recorded account' };
-  const found =
-    choices.find((choice) => choice.id === ref.trim()) ??
-    choices.find((choice) => choice.name.toLowerCase() === wanted);
-  if (found) return found;
+  const wanted = ref.trim();
+  const byId = choices.find((choice) => choice.id === wanted);
+  if (byId) return byId;
+  const named = choices.filter(
+    (choice) => choice.name.toLowerCase() === wanted.toLowerCase(),
+  );
+  if (named.length === 1) return named[0]!;
+  if (named.length > 1)
+    throw new UsageInputError(
+      `${named.length} accounts are called “${wanted}” (${named.map((choice) => `id: ${choice.id ?? NONE}`).join(', ')}); pass the id of the one you mean.`,
+    );
+  if (wanted.toLowerCase() === NONE)
+    return { id: null, name: 'no recorded account' };
   const names = choices.map((choice) => choice.name).join(', ');
   throw new UsageInputError(
     `No account called “${ref}” spent anything in this range.${names ? ` Accounts that did: ${names}.` : ''}`,
   );
+}
+
+/** A project by name, id or path; "none" (when no project has that name) for none. */
+function findProjectFilter(
+  projects: ProjectStore | undefined,
+  ref: string,
+): { id: ProjectId | null; name: string } {
+  try {
+    const found = findProject(projects, ref);
+    return { id: found.id, name: found.name };
+  } catch (error) {
+    if (error instanceof ProjectError && ref.trim().toLowerCase() === NONE)
+      return { id: null, name: 'no project' };
+    throw error;
+  }
 }
 
 /**
@@ -136,14 +162,9 @@ export function registerUsageTools(
           words.tool = usageToolName(filter.tool);
         }
         if (project !== undefined) {
-          if (project.trim().toLowerCase() === NONE) {
-            filter.project = null;
-            words.project = 'no project';
-          } else {
-            const found = findProject(projects, project);
-            filter.project = found.id;
-            words.project = found.name;
-          }
+          const found = findProjectFilter(projects, project);
+          filter.project = found.id;
+          words.project = found.name;
         }
         let summary = usage.summary({ range, filter, by });
         if (account !== undefined) {

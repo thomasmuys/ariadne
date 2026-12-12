@@ -2,6 +2,7 @@ import { NO_TOKENS, type UsageTool } from '@ariadne/contracts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ConnectionNameStore } from '../ai/connections.ts';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { workspaceServer } from '../mcp.ts';
 import { openWorkspace, type Workspace } from '../workspace.ts';
@@ -139,7 +140,9 @@ describe('usage_summary', () => {
     const inGame = await call('usage_summary', { project: 'game', by: 'day' });
     expect(inGame.text).toContain('AI usage in the last 7 days (in Game).');
     expect(inGame.text).toContain('$5.50 at API prices');
-    expect(inGame.text).toContain('By day:\n- 2026-12-11: 40,000 tokens');
+    expect(inGame.text).toContain(
+      'By day (this computer’s time):\n- 2026-12-11: 40,000 tokens',
+    );
     const outsideProjects = await call('usage_summary', { project: 'none' });
     expect(outsideProjects.text).toContain('(in no project)');
     expect(outsideProjects.text).toContain('Total: 3,000 tokens');
@@ -218,6 +221,46 @@ describe('usage_summary', () => {
     const answer = await call('usage_summary', { account: name.toUpperCase() });
     expect(answer.text).toContain(`(on ${name})`);
     expect(answer.text).toContain('Total: 20 tokens');
+  });
+
+  it('counts only work in Ariadne or only outside it', async () => {
+    spend('2026-12-11T08:00:00.000Z', { input: 10, usd: 0.01 });
+    vi.setSystemTime(new Date('2026-12-11T10:20:00.000Z'));
+    const ours = await call('usage_summary', { source: 'ariadne' });
+    expect(ours.text).toContain('(only work done in Ariadne)');
+    expect(ours.text).toContain('Total: 10 tokens');
+    expect(await call('usage_summary', { source: 'outside' })).toEqual({
+      error: false,
+      text: 'AI usage in the last 7 days (only use outside Ariadne).\nNothing was spent.',
+    });
+  });
+
+  it('asks which account when two share a name, and lets a project called none be picked', async () => {
+    spend('2026-12-11T08:00:00.000Z', { input: 10, usd: 0.01 });
+    spend('2026-12-11T08:00:00.000Z', { tool: 'codex', input: 20, usd: 0.02 });
+    vi.setSystemTime(new Date('2026-12-11T10:20:00.000Z'));
+    const names = new ConnectionNameStore(database.db);
+    names.rename('claude', 'Work');
+    names.rename('codex', 'Work');
+    const answer = await call('usage_summary', { account: 'work' });
+    expect(answer).toEqual({
+      error: true,
+      text: '2 accounts are called “work” (id: claude, id: codex); pass the id of the one you mean.',
+    });
+    expect((await call('usage_summary', { account: 'codex' })).text).toContain(
+      'Total: 20 tokens',
+    );
+    const named = workspace.projects.create('None', '', []);
+    spend('2026-12-11T09:00:00.000Z', {
+      projectId: named.id,
+      session: 's9',
+      input: 7,
+      usd: 0.01,
+    });
+    vi.setSystemTime(new Date('2026-12-11T10:20:00.000Z'));
+    const inNone = await call('usage_summary', { project: 'none' });
+    expect(inNone.text).toContain('(in None)');
+    expect(inNone.text).toContain('Total: 7 tokens');
   });
 
   it('caps its input', async () => {

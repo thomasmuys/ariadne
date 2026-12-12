@@ -17,7 +17,8 @@ import {
 /*
  * Usage in words for the assistant and agents: the Usage view's numbers
  * (its total, a row per tool, its breakdown and the plans' comparison) and
- * its Limits tab, exact rather than rounded, with times in UTC.
+ * its Limits tab, exact rather than rounded. Days and hours are in this
+ * computer's time, as the chart shows them; other times are in UTC.
  */
 
 const RANGE_WORDS: Record<UsageRange, string> = {
@@ -32,7 +33,7 @@ const BY_WORDS: Record<UsageBreakdownBy, string> = {
   project: 'By project',
   tool: 'By tool',
   account: 'By account',
-  day: 'By day',
+  day: 'By day (this computer’s time)',
   top: 'Runs and chats that used most',
 };
 
