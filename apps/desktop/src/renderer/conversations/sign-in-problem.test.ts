@@ -208,6 +208,20 @@ describe('a sign-in problem under an answer', () => {
     expect(t.named('Retry')).toBeDefined();
   });
 
+  it('marks a partial answer with the reason and Retry', async () => {
+    const t = await opened(
+      failed('Connection lost.', { text: 'Halfway' }),
+      READY,
+    );
+    expect(t.root.textContent).toContain('Halfway');
+    expect(t.errors()).toEqual(['Stopped before the end. Connection lost.']);
+    t.named('Retry')!.click();
+    expect(t.call).toHaveBeenCalledWith(
+      'conversations.retry',
+      expect.objectContaining({ answerId: 2 }),
+    );
+  });
+
   it('shows any other error as the host words it, with Retry', async () => {
     const t = await opened(failed('Claude is overloaded right now.'));
     expect(t.errors()).toEqual(['Claude is overloaded right now.']);

@@ -39,6 +39,38 @@ const SIGN_IN_ERRORS = new Set<string>([
 /** Longest reply kept, in characters. */
 export const MAX_REPLY_CHARS = 50_000;
 
+/**
+ * Claude and Codex stream a message, then send its final text again.
+ * Keep the unfinished part only until its replacement arrives.
+ */
+export class ReplyText {
+  #complete = '';
+  #pending = '';
+
+  stream(delta: string): void {
+    const room = MAX_REPLY_CHARS - this.#complete.length - this.#pending.length;
+    if (room > 0) this.#pending += delta.slice(0, room);
+  }
+
+  confirm(text: string): void {
+    this.#pending = '';
+    this.#complete = this.#with(text);
+  }
+
+  value(): string {
+    return this.#with(this.#pending);
+  }
+
+  #with(text: string): string {
+    const words = text.trim();
+    if (!words) return this.#complete;
+    return (this.#complete ? this.#complete + '\n\n' + words : words).slice(
+      0,
+      MAX_REPLY_CHARS,
+    );
+  }
+}
+
 export interface ReplyRequest {
   query: RunQuery;
   claudePath: string;
@@ -115,7 +147,11 @@ export async function reply(request: ReplyRequest): Promise<Reply> {
   try {
     for await (const message of request.query({ prompt: input, options })) {
       state.handle(message);
-      if (message.type === 'result' || state.error !== undefined) break;
+      if (message.type === 'result' || state.error !== undefined)
+        return state.result();
+    }
+    if (!request.abort.signal.aborted) {
+      state.error = 'Claude Code closed before finishing the reply.';
     }
   } catch (error) {
     if (!request.abort.signal.aborted && state.error === undefined)
@@ -156,7 +192,7 @@ class ReplyState {
   /** The latest report of each window Claude Code sent. */
   readonly #limits = new Map<string, LimitReport>();
   readonly #request: ReplyRequest;
-  readonly #texts: string[] = [];
+  readonly #text = new ReplyText();
   readonly #calls = new Map<string, ToolCall>();
   readonly #reads = new Map<string, ConversationRef>();
   /** Text streamed since the model's last message started. */
@@ -216,7 +252,7 @@ class ReplyState {
 
   result(): Reply {
     return {
-      text: this.#texts.join('\n\n').slice(0, MAX_REPLY_CHARS),
+      text: this.#text.value(),
       reads: [...this.#reads.values()],
       error: this.error,
       usage: this.usage,
@@ -236,6 +272,7 @@ class ReplyState {
       const gap = this.#wrote && !this.#streamed ? '\n\n' : '';
       this.#streamed = true;
       this.#wrote = true;
+      this.#text.stream(event.delta.text);
       this.#request.onText(gap + event.delta.text);
     }
   }
@@ -257,7 +294,7 @@ class ReplyState {
     }
     for (const block of message.message.content) {
       if (block.type === 'text' && block.text.trim()) {
-        this.#texts.push(block.text.trim());
+        this.#text.confirm(block.text);
       } else if (block.type === 'tool_use') {
         const call = {
           name: block.name.replace(/^mcp__ariadne__/, ''),

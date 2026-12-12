@@ -432,6 +432,17 @@ describe('the assistant through Gemini CLI and Antigravity CLI', () => {
     expect(stuck.agent.sent('session/prompt')).toEqual([]);
   });
 
+  it('marks a reply cancelled by the agent itself', async () => {
+    const { conversations } = create((_text, tools) => {
+      says(tools, 'Halfway');
+      return 'cancelled';
+    });
+    expect(await ask(conversations)).toMatchObject({
+      text: 'Halfway',
+      error: 'Gemini CLI cancelled the reply.',
+    });
+  });
+
   it('says why when the agent stops or exits', async () => {
     const limit = create(() => 'max_tokens');
     expect((await ask(limit.conversations)).error).toBe(
@@ -439,12 +450,16 @@ describe('the assistant through Gemini CLI and Antigravity CLI', () => {
     );
     await limit.conversations.close();
 
-    const crashed = create((_text, tools) =>
-      tools.crash(3, 'boom\nout of memory'),
-    );
-    expect((await ask(crashed.conversations)).error).toBe(
-      'Gemini CLI stopped with code 3: out of memory.',
-    );
+    const crashed = create(async (_text, tools) => {
+      says(tools, 'Half');
+      // The stand-in delivers notifications on the next turn.
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      tools.crash(3, 'boom\nout of memory');
+    });
+    expect(await ask(crashed.conversations)).toMatchObject({
+      text: 'Half',
+      error: 'Gemini CLI stopped with code 3: out of memory.',
+    });
   });
 
   it('cancels and stops the agent when the user stops the reply', async () => {

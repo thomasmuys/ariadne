@@ -56,6 +56,7 @@ When an answer misses, you don't have to start over.
 
 - **Edit** under your last question puts it back in the question box, with what it carried. Change it and send: it replaces that question and its answer. You can also press **↑** in an empty question box, or choose **Edit your last question** in Ctrl+K. **Esc** or **Cancel** stops editing and puts back what you were typing.
 - While you edit, the box lists what the answer changed in your workspace, such as a page it added to. Those changes stay when the answer goes, so press **Undo** on any you don't want before you send.
+- If a reply breaks off, Ariadne keeps the words you received, even after you reopen the app. **Stopped before the end** tells you why. Choose **Retry** under the last answer to replace it with a fresh reply.
 - **Retry** under the last answer asks the same question again with the same model. The **▾** beside it (**Ask another model**) lists every model, to ask the question of another one instead, such as Codex after Claude. What the earlier answer changed stays, and a note under Retry says so: undo those changes first if the new answer should make them again.
 - The earlier answers stay. **‹** and **›** under the answer flip between them, with **1 of 2** and the model that gave each one. The answer you leave showing is the one the assistant reads when you ask a follow-up.
 

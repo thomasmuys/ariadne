@@ -333,14 +333,18 @@ describe('the assistant through Codex', () => {
     expect((await reply).error).toContain('Codex is not signed in');
     await failed.conversations.close();
 
-    const crashed = create((_text, tools) =>
-      tools.crash(3, 'boom\nout of memory'),
-    );
+    const crashed = create(async (_text, tools) => {
+      tools.notify('item/agentMessage/delta', { itemId: 'm1', delta: 'Half' });
+      // The stand-in delivers notifications on the next turn.
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      tools.crash(3, 'boom\nout of memory');
+    });
     reply = replied(crashed.conversations);
     crashed.conversations.send(ID, 'Hello again', { ai: CODEX });
-    expect((await reply).error).toBe(
-      'Codex stopped with code 3: out of memory.',
-    );
+    expect(await reply).toMatchObject({
+      text: 'Half',
+      error: 'Codex stopped with code 3: out of memory.',
+    });
   });
 
   it('stops answering tool calls past the cap', async () => {
