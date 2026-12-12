@@ -1,7 +1,12 @@
-import type { Project, ProjectWorkspace } from '@ariadne/contracts';
+import type {
+  Project,
+  ProjectInstructions,
+  ProjectWorkspace,
+} from '@ariadne/contracts';
 import { button, el } from '../../dom.ts';
 import { icon, type IconName } from '../../icons.ts';
 import { plural } from '../../plural.ts';
+import { instructionsTile } from '../../project-instructions/instructions-text.ts';
 import {
   readyProblems,
   repositoriesTile,
@@ -16,6 +21,8 @@ export interface StripActions {
   restore(project: Project): void;
   /** Looks at the folders again after a look failed. */
   retry(): void;
+  /** Opens the project's Instructions page, making it first if need be. */
+  openInstructions(project: Project): void;
 }
 
 /** What the strip draws: the project, and what the host last found. */
@@ -24,6 +31,8 @@ export interface StripState {
   found: ProjectWorkspace | undefined;
   /** Why the last look failed, if it did. */
   failed: string | undefined;
+  /** Its instructions as the host last told, or undefined until it did. */
+  instructions: ProjectInstructions | undefined;
 }
 
 /** How many linked folders the Repositories tile lists before `N more`. */
@@ -38,11 +47,6 @@ interface ComingTile {
 
 /** The tiles that light up as their parts land, in the strip's order. */
 const COMING: readonly ComingTile[] = [
-  {
-    title: 'Instructions',
-    icon: 'instructions',
-    about: 'How work is done here, for every chat and run.',
-  },
   {
     title: 'Memory',
     icon: 'memory',
@@ -72,6 +76,36 @@ function comingTile({ title, icon: name, about }: ComingTile): HTMLElement {
     el('span', { className: 'workspace-soon', textContent: 'Coming soon' }),
   );
   return el('li', {}, tile);
+}
+
+function instructionsButton(
+  { project, instructions }: StripState,
+  actions: StripActions,
+): HTMLElement {
+  const tile = instructionsTile(instructions);
+  const b = button('', () => actions.openInstructions(project), {
+    className: [
+      'workspace-tile',
+      ...(tile.empty ? ['empty'] : []),
+      ...(tile.warn ? ['warn'] : []),
+    ].join(' '),
+    title: tile.empty
+      ? 'Make the project’s Instructions page'
+      : 'Open the project’s Instructions page',
+  });
+  b.dataset.focusKey = 'tile:instructions';
+  b.setAttribute(
+    'aria-label',
+    `Instructions: ${tile.status}. ${tile.empty ? 'Write instructions' : 'Edit instructions'}`,
+  );
+  b.append(
+    tileHead('Instructions', 'instructions'),
+    el('span', {
+      className: 'workspace-tile-status',
+      textContent: tile.status,
+    }),
+  );
+  return el('li', {}, b);
 }
 
 function fix(
@@ -189,7 +223,11 @@ export function stripContent(
   const ready = readyBlock(state, actions);
   const tiles = el('ul', { className: 'workspace-tiles' });
   tiles.setAttribute('aria-label', 'Workspace');
-  tiles.append(...COMING.map(comingTile), repositoriesButton(state, actions));
+  tiles.append(
+    instructionsButton(state, actions),
+    ...COMING.map(comingTile),
+    repositoriesButton(state, actions),
+  );
   return [
     ...(ready ? [ready] : []),
     tiles,

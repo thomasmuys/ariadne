@@ -120,6 +120,8 @@ export const RENDERER_METHODS = [
   'tasks.update',
   'projects.activity',
   'projects.workspace',
+  'projects.instructions',
+  'projects.openInstructions',
   'projects.list',
   'projects.create',
   'projects.update',

@@ -13,11 +13,12 @@ import {
   sessionIn,
   startProblem,
 } from './cloud-output.ts';
-import type {
-  Harness,
-  HarnessProcess,
-  HarnessSink,
-  HarnessStart,
+import {
+  type Harness,
+  type HarnessProcess,
+  type HarnessSink,
+  type HarnessStart,
+  withInstructions,
 } from './harness.ts';
 import { openTerminal, type OpenTerminal } from './terminal.ts';
 
@@ -109,7 +110,7 @@ export class CloudHarness implements Harness {
         path,
         cwd: params.cwd,
         env,
-        text: params.text,
+        text: withInstructions(params.text, params.instructions),
         afterLinkMs: this.#options.afterLinkMs ?? AFTER_LINK_MS,
       },
       sink,

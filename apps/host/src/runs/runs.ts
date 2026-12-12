@@ -14,8 +14,6 @@ import {
   type RunWhere,
 } from '@ariadne/contracts';
 import { randomUUID } from 'node:crypto';
-import type { UsageStore } from '../usage/store.ts';
-import type { WorkspaceDb } from '../db/index.ts';
 import { branchName } from '../git.ts';
 import type { ProjectStore } from '../projects.ts';
 import type { TaskStore } from '../tasks/store.ts';
@@ -30,15 +28,11 @@ import { runTitle } from './records/text.ts';
 import { RunReview } from './review/review.ts';
 import { RunError } from './run-error.ts';
 import { findClaude } from '../claude-code/claude-program.ts';
-import { codexAccess, type CodexAccess } from '../codex/codex.ts';
-import type { AcpStart } from '../acp/acp-access.ts';
+import { codexAccess } from '../codex/codex.ts';
 import { computerHarnesses } from './harness/computer.ts';
 import { ClaudeHarness } from './harness/claude.ts';
-import type { AskClaudeModels } from '../claude-code/claude-models.ts';
 import { CloudHarness } from './harness/cloud.ts';
 import { CodexCloudHarness } from './harness/codex-cloud.ts';
-import type { OpenTerminal } from './harness/terminal.ts';
-import type { RunStatus as AuthStatusRun } from '../claude-code/claude-sign-in.ts';
 import { CloudReturns } from './cloud/returns.ts';
 import { ModelLists } from './harness/model-lists.ts';
 import {
@@ -51,7 +45,7 @@ import {
 import type { Harness } from './harness/harness.ts';
 import { checkFolder, folderFor, refuseArchived } from './folders/folders.ts';
 import { Sessions } from './session/session.ts';
-import type { Runs } from './tracker.ts';
+import type { AgentRunsOptions } from './agent-runs-options.ts';
 import type { AgentKeys } from '../agent-keys.ts';
 import { projectIdentity, type IdentityStore } from '../identities/store.ts';
 import { runKey } from './run-key.ts';
@@ -85,14 +79,6 @@ export interface StartRun {
   alsoRun?: { harness: RunHarness; model?: string | undefined } | undefined;
   /** Works in a cloud session instead of on this computer. */
   where?: RunWhere | undefined;
-}
-
-/** Stand-ins for how cloud runs start Claude Code, in tests. */
-export interface CloudStandIns {
-  terminal?: OpenTerminal;
-  authStatus?: AuthStatusRun;
-  /** How long Claude Code may go on once it showed the link. */
-  afterLinkMs?: number;
 }
 
 /**
@@ -142,42 +128,8 @@ export class AgentRuns {
     cloud = {},
     shutdownWaitMs,
     usage,
-  }: {
-    db: WorkspaceDb;
-    projects: ProjectStore;
-    tasks: TaskStore;
-    /** Counts runs as agent work, so an update waits for them. */
-    tracker?: Runs | undefined;
-    query?: RunQuery;
-    /** Asks Claude Code for its models: a stand-in in tests. */
-    askClaudeModels?: AskClaudeModels | undefined;
-    /** Claude Code to start, instead of looking for one. */
-    claudePath?: string | undefined;
-    /** Looks for an installed Claude Code before each start. */
-    findClaudePath?: () => Promise<string | undefined>;
-    env?: Record<string, string | undefined>;
-    /** How Codex starts: a stand-in program or process in tests. */
-    codex?: Partial<Pick<CodexAccess, 'path' | 'spawn'>>;
-    /** How ACP agents start: stand-ins in tests. */
-    acp?: AcpStart;
-    now?: () => Date;
-    /** The folder queued runs' worktrees go in. Without it, nothing queues. */
-    worktrees?: string | undefined;
-    /** The connections the user added, each with its own sign-in folder. */
-    connections: ConnectionFinder;
-    /** Who each project works as, which picks a run's connection. */
-    identities: IdentityStore;
-    /** Ariadne's data folder, where each identity's `gh` folder is. */
-    dataFolder?: string | undefined;
-    /** Keys to the MCP server for runs whose identity has its own browser. */
-    agentKeys?: AgentKeys | undefined;
-    /** How cloud runs start Claude Code and ask how it is signed in: stand-ins in tests. */
-    cloud?: CloudStandIns;
-    /** How long closing waits for working runs to stop; tests shorten it. */
-    shutdownWaitMs?: number;
-    /** Where the tokens runs spend are kept. */
-    usage?: UsageStore | undefined;
-  }) {
+    instructions,
+  }: AgentRunsOptions) {
     this.#dataFolder = dataFolder;
     this.#agentKeys = agentKeys;
     this.#connections = connections;
@@ -225,6 +177,7 @@ export class AgentRuns {
         runKey({ keys: this.#agentKeys, identities: this.#identities }, row),
       shutdownWaitMs,
       usage,
+      instructions,
     });
     this.#queue = new RunQueue({
       db,

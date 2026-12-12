@@ -6,7 +6,8 @@ export type PromptBlock =
   | 'passage'
   | 'after'
   | 'suggestion'
-  | 'attachment';
+  | 'attachment'
+  | 'project-instructions';
 
 /**
  * `text` with every closing `tag` broken, so page text cannot end the

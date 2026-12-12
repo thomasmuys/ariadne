@@ -44,6 +44,10 @@ export async function replyWithTools(
   // refused, since nothing would show or undo what it changed.
   const testing = changes === undefined;
   const memory = testing ? undefined : deps.memory.forPrompt();
+  const instructions =
+    testing || !request.project
+      ? undefined
+      : deps.instructions.forChat(request.project.id);
   const server = deps.tools(
     testing
       ? refuseTools
@@ -52,7 +56,11 @@ export async function replyWithTools(
   if (suggested) addMemoryTool(server, suggested);
   const result = await answerWith(deps, ai, {
     server,
-    system: systemPrompt(deps.now(), memory?.text, request.project),
+    system: systemPrompt(deps.now(), {
+      memory: memory?.text,
+      project: request.project,
+      instructions: instructions?.text,
+    }),
     memoryPageId: memory?.pageId,
     prompt,
     pictures,

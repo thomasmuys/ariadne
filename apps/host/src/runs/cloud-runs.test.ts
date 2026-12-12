@@ -69,6 +69,27 @@ describe.skipIf(process.platform === 'win32')('cloud runs', () => {
     );
   });
 
+  it('starts the cloud session with the project’s instructions before the prompt', async () => {
+    const claude = standIn(SIGNED_IN);
+    const runs = create(
+      fakeClaude(() => []),
+      {
+        claudePath: claude.path,
+        instructions: () => ({ text: 'Use British English.', cut: false }),
+      },
+    );
+    const started = await runs.start({
+      projectId,
+      prompt: 'Make the jump higher',
+      permissionMode: 'acceptEdits',
+      where: 'cloud',
+    });
+    await until(runs, () => runs.get(started.id).status === 'cloud');
+    expect(claude.calls()[0]?.args).toEqual([
+      "--cloud=Use British English.\n\nThe user's message:\n\nMake the jump higher",
+    ]);
+  });
+
   it('sends a reply to the cloud session and stays in the cloud', async () => {
     const claude = standIn(SIGNED_IN);
     const runs = create(

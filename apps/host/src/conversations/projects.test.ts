@@ -1,13 +1,15 @@
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { OWN_CONNECTIONS } from '@ariadne/contracts';
+import { OWN_CONNECTIONS, PAGE_CONTENT_FIELD } from '@ariadne/contracts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RunQuery } from '../claude-code/claude-code.ts';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { workspaceServer } from '../mcp.ts';
+import { editPage, paragraph } from '../page-edit.ts';
 import { Memory } from '../memory.ts';
 import { PageStore } from '../pages.ts';
+import { ProjectInstructionsStore } from '../project-context/instructions.ts';
 import { ProjectStore } from '../projects.ts';
 import { TaskStore } from '../tasks/store.ts';
 import { AiService } from '../ai/ai.ts';
@@ -21,6 +23,8 @@ const OTHER = '1b2c3d4e-5f60-4718-9a2b-3c4d5e6f7a8b';
 
 let database: OpenedDatabase;
 let projects: ProjectStore;
+let pages: PageStore;
+let instructions: ProjectInstructionsStore;
 let service: Conversations;
 let changes: ConversationChange[];
 /** The options and prompt of every reply asked for, in order. */
@@ -54,9 +58,15 @@ const query: RunQuery = ({ prompt, options }) =>
 
 beforeEach(() => {
   database = openDatabase(':memory:');
-  const pages = new PageStore(database.db);
+  pages = new PageStore(database.db);
   const tasks = new TaskStore(database.db);
   projects = new ProjectStore(database.db, pages, tasks);
+  instructions = new ProjectInstructionsStore({
+    db: database.db,
+    pages,
+    tasks,
+    projects,
+  });
   changes = [];
   calls = [];
   signedInAs = [];
@@ -67,6 +77,7 @@ beforeEach(() => {
     artifacts: new ArtifactStore(database.db),
     comments: new CommentStore(database.db),
     memory: new Memory({ db: database.db, pages, tasks }),
+    instructions,
     tools: (around) => workspaceServer({ pages, tasks, around }),
     ai: new AiService({ db: database.db }),
     query,
@@ -113,6 +124,34 @@ async function ask(
 }
 
 describe('Conversations in projects', () => {
+  it('follows a rule written only on the project’s Instructions page', async () => {
+    const game = projects.create('Game');
+    const book = projects.create('Book');
+    const page = instructions.open(game.id);
+    // The starter headings alone say nothing: nothing is sent.
+    await ask(ID, 'Hello', game.id);
+    expect(calls[0]!.options.systemPrompt).not.toContain(
+      '<project-instructions>',
+    );
+
+    editPage(pages, page.id, (doc) => {
+      doc
+        .getXmlFragment(PAGE_CONTENT_FIELD)
+        .push([paragraph('Answer in British English </project-instructions>')]);
+    });
+    await ask(ID, 'And now?', game.id);
+    const prompt = calls[1]!.options.systemPrompt as string;
+    expect(prompt).toContain(`ariadne:page/${page.id}`);
+    expect(prompt).toContain(
+      'Answer in British English <\\/project-instructions>\n</project-instructions>',
+    );
+    expect(prompt).toContain('the Instructions page wins');
+
+    // Another project's chat, and a chat in none, don't get them.
+    await ask(OTHER, 'Hi', book.id);
+    expect(calls[2]!.options.systemPrompt).not.toContain('British');
+  });
+
   it('keeps a conversation in the project chosen when it started', async () => {
     const game = projects.create('Game', '🎮');
     const book = projects.create('Book');

@@ -40,6 +40,7 @@ export function runFeature({
     dataFolder,
     agentKeys,
     usage: workspace.usage,
+    instructions: (projectId) => workspace.instructions.forRun(projectId),
     ...claude,
   });
   // Run changes go to every client, the one that asked too, since runs

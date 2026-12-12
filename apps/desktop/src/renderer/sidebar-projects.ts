@@ -17,6 +17,7 @@ import { $, PROJECT_KEY, type Shell } from './shell.ts';
 import type { TasksView } from './tasks/tasks-view.ts';
 import { setIcon } from './icons.ts';
 import { createPicker } from './picker/picker.ts';
+import { createInstructionsUi } from './project-instructions/instructions-ui.ts';
 import { movedProjects } from './rail/rail-moves.ts';
 import { createProjectRail } from './rail/project-rail.ts';
 import { saveFromRail, type RailSaveOptions } from './rail/rail-save.ts';
@@ -105,6 +106,7 @@ export function createSidebarProjects(
   pageProject.setAttribute('aria-label', 'Page project');
   pageProject.title = 'Move this page and its subpages to a project';
   pageProjectNote.before(pageProject);
+  const instructions = createInstructionsUi(shell, { openPage: openFromHome });
 
   const projectLists = latestAnswer();
   /** Whether the host's list came once, so Settings stops saying Loading. */
@@ -258,6 +260,7 @@ export function createSidebarProjects(
     pageProjectNote.textContent = project
       ? `In ${projectLabel(project)}, with its top page`
       : '';
+    instructions.render();
   }
 
   async function movePageToProject(projectId: string | null): Promise<void> {
@@ -475,6 +478,19 @@ export function createSidebarProjects(
       : [],
   );
 
+  /** Opens page `id` from the home or Ctrl+K, the keyboard in it. */
+  function openFromHome(id: string): void {
+    shell.focusedId = id;
+    shell.renderTree();
+    shell.showPages(id);
+    // The clicked button is hidden now: keep the keyboard in the page.
+    run(
+      shell
+        .openPage(id)
+        .then(() => shell.current?.editor.commands.focus('start')),
+    );
+  }
+
   const projectHome = createProjectHome({
     root: $('#project-home'),
     // An archived project's home too: it is how its pages and tasks are read.
@@ -483,17 +499,8 @@ export function createSidebarProjects(
     pages: () => shell.pages.map((page) => withLocalTitle(shell, page)),
     tasks: () => shell.taskList,
     tasksReady: () => shell.tasksReady,
-    openPage: (id) => {
-      shell.focusedId = id;
-      shell.renderTree();
-      shell.showPages(id);
-      // The clicked button is hidden now: keep the keyboard in the page.
-      run(
-        shell
-          .openPage(id)
-          .then(() => shell.current?.editor.commands.focus('start')),
-      );
-    },
+    openPage: openFromHome,
+    instructions,
     openTask: (id) => shell.showTasks(id),
     files: api,
     editProjects: (field = 'name') =>

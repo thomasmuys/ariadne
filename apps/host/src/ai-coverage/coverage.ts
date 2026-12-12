@@ -195,6 +195,12 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   'projects.workspace': gap(
     "see a project's workspace: its folders, repositories and branches (#1085)",
   ),
+  // Chats and runs get the instructions in their prompts; agents read the
+  // page itself with read_page and change it with append_to_page.
+  'projects.instructions': plumbing('the Instructions page’s size counter'),
+  'projects.openInstructions': plumbing(
+    'opens the Instructions page, as memory.open opens Memory',
+  ),
   'projectFiles.list': gap('list the files in a linked folder'),
   'projectFiles.search': tools('search_project_files'),
   'projectFiles.searchText': tools('search_project_files'),

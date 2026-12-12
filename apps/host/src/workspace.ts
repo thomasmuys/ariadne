@@ -10,6 +10,7 @@ import { LinkPreviewer } from './links.ts';
 import { Memory } from './memory.ts';
 import { PageStore } from './pages.ts';
 import { ProjectActivity } from './project-activity/store.ts';
+import { ProjectInstructionsStore } from './project-context/instructions.ts';
 import { ProjectStore } from './projects.ts';
 import { SemanticIndex } from './semantic.ts';
 import { TaskStore } from './tasks/store.ts';
@@ -37,6 +38,8 @@ export interface Workspace {
   linkPreviewer: LinkPreviewer;
   /** What the AI keeps in mind about the user: the Memory page. */
   memory: Memory;
+  /** How work is done in each project: its Instructions page. */
+  instructions: ProjectInstructionsStore;
   /** Small HTML pages the chat and agents make, which pages embed. */
   artifacts: ArtifactStore;
   /** The tokens agent runs and assistant answers spent. */
@@ -100,6 +103,7 @@ export function openWorkspace(
     files,
     linkPreviewer: new LinkPreviewer({ db, files }),
     memory: new Memory({ db, pages, tasks }),
+    instructions: new ProjectInstructionsStore({ db, pages, tasks, projects }),
     artifacts: new ArtifactStore(db),
     usage: new UsageStore(db),
   };

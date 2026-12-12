@@ -97,6 +97,13 @@ export interface HarnessStart {
   permissionMode: RunPermissionMode;
   /** The first message. */
   text: string;
+  /**
+   * The project's instructions (`ProjectInstructionsStore.forRun`), which
+   * the agent gets through its own channel: Claude Code's system prompt,
+   * Codex's developer instructions, or before the first message of a new
+   * session for agents with neither.
+   */
+  instructions?: string | undefined;
   /** The agent's session to resume, if any. */
   resume?: string | undefined;
   /**
@@ -153,4 +160,17 @@ export function startedNote(
   return named.success
     ? `${program} started with ${named.data}${suffix}.`
     : `${program} started.`;
+}
+
+/**
+ * `text` with the project's `instructions` before it, for an agent that
+ * gets them in its first message.
+ */
+export function withInstructions(
+  text: string,
+  instructions: string | undefined,
+): string {
+  return instructions
+    ? `${instructions}\n\nThe user's message:\n\n${text}`
+    : text;
 }

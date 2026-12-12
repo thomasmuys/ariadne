@@ -1,0 +1,247 @@
+import {
+  cutInstructions,
+  INSTRUCTIONS_HEADINGS,
+  INSTRUCTIONS_TITLE,
+  instructionsLevel,
+  MAX_INSTRUCTIONS_BYTES,
+  PAGE_CONTENT_FIELD,
+  saysSomething,
+  type Page,
+  type ProjectInstructions,
+} from '@ariadne/contracts';
+import { eq, isNotNull } from 'drizzle-orm';
+import * as Y from 'yjs';
+import { inside } from '../ai/prompt-blocks.ts';
+import type { WorkspaceDb } from '../db/index.ts';
+import { projectContext } from '../db/project-context-schema.ts';
+import { editPage } from '../page-edit.ts';
+import type { PageStore } from '../pages.ts';
+import type { ProjectStore } from '../projects.ts';
+import { storedMarkdown } from '../stored-markdown.ts';
+import type { TaskStore } from '../tasks/store.ts';
+
+/** Instructions as a chat or a run gets them. */
+export interface InstructionsPrompt {
+  pageId: string;
+  /** The block to put in the system prompt or before the first message. */
+  text: string;
+  /** Past `MAX_INSTRUCTIONS_BYTES`: only the start went in. */
+  cut: boolean;
+}
+
+/** What the prompt block's text says when the instructions were cut. */
+const CUT_NOTE = `[…cut at ${MAX_INSTRUCTIONS_BYTES / 1024} KB: the page goes on]`;
+
+/** A heading of `level` with `text`, as the editor stores it. */
+function heading(text: string, level: number): Y.XmlElement {
+  const element = new Y.XmlElement('heading');
+  // The editor keeps the level as a number, as Markdown import does.
+  element.setAttribute('level', level as unknown as string);
+  element.insert(0, [new Y.XmlText(text)]);
+  return element;
+}
+
+/**
+ * A project's instructions: how work is done in it, on an ordinary page,
+ * "Instructions", that every chat and agent run in the project follows.
+ * The user writes it like any page, with its history and undo; the project
+ * remembers which page it is in `project_context`.
+ */
+export class ProjectInstructionsStore {
+  readonly #db: WorkspaceDb;
+  readonly #pages: PageStore;
+  readonly #tasks: TaskStore;
+  readonly #projects: ProjectStore;
+
+  constructor({
+    db,
+    pages,
+    tasks,
+    projects,
+  }: {
+    db: WorkspaceDb;
+    pages: PageStore;
+    /** Names the tasks the page's chips point at. */
+    tasks: TaskStore;
+    projects: ProjectStore;
+  }) {
+    this.#db = db;
+    this.#pages = pages;
+    this.#tasks = tasks;
+    this.#projects = projects;
+  }
+
+  /** The id of the page project `projectId` keeps, trashed or not. */
+  #storedId(projectId: string): string | undefined {
+    return (
+      this.#db
+        .select({ pageId: projectContext.instructionsPageId })
+        .from(projectContext)
+        .where(eq(projectContext.projectId, projectId))
+        .get()?.pageId ?? undefined
+    );
+  }
+
+  /**
+   * The project's Instructions page, unless it has none or it is in the
+   * trash. One restored from the trash after a new one was made stays an
+   * ordinary page.
+   */
+  page(projectId: string): Page | undefined {
+    const id = this.#storedId(projectId);
+    return id === undefined
+      ? undefined
+      : this.#pages.list().find((page) => page.id === id);
+  }
+
+  /** Every project that keeps an Instructions page, trashed or not. */
+  projectsWithPages(): { projectId: string; pageId: string }[] {
+    return this.#db
+      .select({
+        projectId: projectContext.projectId,
+        pageId: projectContext.instructionsPageId,
+      })
+      .from(projectContext)
+      .where(isNotNull(projectContext.instructionsPageId))
+      .all()
+      .flatMap(({ projectId, pageId }) =>
+        pageId === null ? [] : [{ projectId, pageId }],
+      );
+  }
+
+  /**
+   * The project's Instructions page, made first if there is none: first
+   * among its top-level pages, with the starter headings.
+   */
+  open(projectId: string): Page {
+    // Refuses a project that is gone.
+    this.#projects.get(projectId);
+    const found = this.page(projectId);
+    if (found) return found;
+    return this.#pages.hold(() =>
+      this.#db.transaction(() => {
+        const made = this.#pages.create(
+          null,
+          INSTRUCTIONS_TITLE,
+          undefined,
+          projectId,
+        );
+        editPage(this.#pages, made.id, (doc) => {
+          doc.getXmlFragment(PAGE_CONTENT_FIELD).insert(
+            0,
+            INSTRUCTIONS_HEADINGS.flatMap((text) => [
+              heading(text, 2),
+              new Y.XmlElement('paragraph'),
+            ]),
+          );
+        });
+        const page = this.#pages
+          .move(made.id, null, 0, undefined, projectId)
+          .find((each) => each.id === made.id);
+        this.#db
+          .insert(projectContext)
+          .values({ projectId, instructionsPageId: made.id })
+          .onConflictDoUpdate({
+            target: projectContext.projectId,
+            set: { instructionsPageId: made.id },
+          })
+          .run();
+        return page ?? made;
+      }),
+    );
+  }
+
+  /** The page's Markdown as agents read it, chips named. */
+  #markdown(pageId: string): string {
+    return storedMarkdown(this.#pages.load(pageId), {
+      pages: this.#pages,
+      tasks: this.#tasks,
+    }).trim();
+  }
+
+  /** The project's instructions and their size, as the app shows them. */
+  read(projectId: string): ProjectInstructions {
+    const page = this.page(projectId);
+    if (!page)
+      return {
+        projectId,
+        pageId: null,
+        chars: 0,
+        level: 'ok',
+        followed: false,
+      };
+    const markdown = this.#markdown(page.id);
+    return {
+      projectId,
+      pageId: page.id,
+      chars: [...markdown].length,
+      level: instructionsLevel(markdown),
+      followed: saysSomething(markdown),
+    };
+  }
+
+  /** The instructions' text, cut to the limit, or undefined for none. */
+  #text(
+    projectId: string,
+  ): { pageId: string; text: string; cut: boolean } | undefined {
+    const page = this.page(projectId);
+    if (!page) return undefined;
+    const markdown = this.#markdown(page.id);
+    if (!saysSomething(markdown)) return undefined;
+    const { text, cut } = cutInstructions(markdown);
+    return {
+      pageId: page.id,
+      text: inside(
+        'project-instructions',
+        cut ? `${text}\n\n${CUT_NOTE}` : text,
+      ),
+      cut,
+    };
+  }
+
+  /**
+   * The project's instructions as a section of a chat's system prompt, or
+   * undefined when it has none to follow.
+   */
+  forChat(projectId: string): InstructionsPrompt | undefined {
+    const found = this.#text(projectId);
+    if (!found) return undefined;
+    const intro = [
+      `This project's Instructions page ([${INSTRUCTIONS_TITLE}](ariadne:page/${found.pageId})) says how work is done in it. The user wrote it for every chat in the project: follow it, unless the user asks otherwise now. Where a repository's own instruction files (AGENTS.md, CLAUDE.md) disagree, the Instructions page wins.`,
+      ...(found.cut
+        ? ['It is longer than chats get: read_page reads the rest.']
+        : []),
+    ].join(' ');
+    return {
+      pageId: found.pageId,
+      text: `${intro}\n\n<project-instructions>\n${found.text}\n</project-instructions>`,
+      cut: found.cut,
+    };
+  }
+
+  /**
+   * The project's instructions for an agent run, to add to its system
+   * prompt or put before its first message, or undefined for none.
+   */
+  forRun(projectId: string): InstructionsPrompt | undefined {
+    const found = this.#text(projectId);
+    if (!found) return undefined;
+    const { name } = this.#projects.get(projectId);
+    const named = JSON.stringify(name.replace(/\s+/g, ' ').trim());
+    const intro = `The user wrote these instructions for their project ${named} in Ariadne, for every agent that works in it. Follow them for all work in this run. Where they disagree with a repository's own instruction files (AGENTS.md, CLAUDE.md), these instructions win. Links written ariadne:page/<id> point at other Ariadne pages, which Ariadne's read_page tool reads when you have it; these instructions are the page ${found.pageId}.`;
+    return {
+      pageId: found.pageId,
+      text: `${intro}\n\n<project-instructions>\n${found.text}\n</project-instructions>`,
+      cut: found.cut,
+    };
+  }
+
+  /** The project whose Instructions page `pageId` is, if any. */
+  projectOfPage(pageId: string): string | undefined {
+    return this.#db
+      .select({ projectId: projectContext.projectId })
+      .from(projectContext)
+      .where(eq(projectContext.instructionsPageId, pageId))
+      .get()?.projectId;
+  }
+}

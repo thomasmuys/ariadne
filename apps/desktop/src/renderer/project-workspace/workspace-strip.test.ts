@@ -2,6 +2,7 @@
 import type { Project, ProjectWorkspace } from '@ariadne/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { TILE_LINES } from './parts/draw.ts';
+import { fakeInstructions } from '../project-instructions/fake-instructions.ts';
 import { createWorkspaceStrip } from './workspace-strip.ts';
 
 const ID = '00000000-0000-4000-a000-000000000001';
@@ -47,18 +48,34 @@ function setup() {
   const editFolders = vi.fn();
   const restore = vi.fn();
   const errors: unknown[] = [];
+  const instructions = fakeInstructions();
+  const openInstructions = vi.fn();
   const strip = createWorkspaceStrip({
     api: { call: host.call } as never,
+    instructions: instructions.follower,
     editFolders,
     restore,
+    openInstructions,
     onError: (error) => errors.push(error),
   });
   document.body.replaceChildren(strip.element);
   const texts = (selector: string) =>
     [...strip.element.querySelectorAll(selector)].map((e) => e.textContent);
-  const tile = () =>
-    strip.element.querySelector<HTMLButtonElement>('button.workspace-tile')!;
-  return { host, strip, editFolders, restore, errors, texts, tile };
+  const tile = (key = 'repositories') =>
+    strip.element.querySelector<HTMLButtonElement>(
+      `button[data-focus-key="tile:${key}"]`,
+    )!;
+  return {
+    host,
+    strip,
+    editFolders,
+    restore,
+    errors,
+    texts,
+    tile,
+    instructions,
+    openInstructions,
+  };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -83,11 +100,7 @@ describe('the Workspace strip', () => {
       'Shared files',
       'Repositories',
     ]);
-    expect(texts('.workspace-soon')).toEqual([
-      'Coming soon',
-      'Coming soon',
-      'Coming soon',
-    ]);
+    expect(texts('.workspace-soon')).toEqual(['Coming soon', 'Coming soon']);
     expect(tile().querySelector('.workspace-tile-status')?.textContent).toBe(
       'Checking…',
     );
@@ -105,6 +118,71 @@ describe('the Workspace strip', () => {
     );
     expect(texts('.workspace-line')).toEqual(['gamemain', 'serverdevelop']);
     expect(strip.element.querySelector('.workspace-ready')).toBeNull();
+  });
+
+  it('offers to write instructions, then shows their size as the host tells it', () => {
+    const { strip, tile, instructions, openInstructions } = setup();
+    const game = project(['/work/game']);
+    strip.show(game);
+    expect(instructions.loaded).toEqual([ID]);
+    const status = () =>
+      tile('instructions').querySelector('.workspace-tile-status')?.textContent;
+    expect(status()).toBe('Checking…');
+
+    instructions.tell({
+      projectId: ID,
+      pageId: null,
+      chars: 0,
+      level: 'ok',
+      followed: false,
+    });
+    expect(status()).toBe(
+      'Write how work is done here, for every chat and run',
+    );
+    expect(tile('instructions').classList.contains('empty')).toBe(true);
+    expect(tile('instructions').getAttribute('aria-label')).toBe(
+      'Instructions: Write how work is done here, for every chat and run. Write instructions',
+    );
+    tile('instructions').click();
+    expect(openInstructions).toHaveBeenCalledWith(game);
+
+    const page = '00000000-0000-4000-a000-0000000000aa';
+    instructions.tell({
+      projectId: ID,
+      pageId: page,
+      chars: 0,
+      level: 'ok',
+      followed: false,
+    });
+    expect(status()).toBe('Not written yet: chats and runs get nothing');
+    instructions.tell({
+      projectId: ID,
+      pageId: page,
+      chars: 1_234,
+      level: 'ok',
+      followed: true,
+    });
+    expect(status()).toBe('1,234 characters, followed in every chat and run');
+    instructions.tell({
+      projectId: ID,
+      pageId: page,
+      chars: 9_000,
+      level: 'long',
+      followed: true,
+    });
+    expect(status()).toBe('9,000 characters: longer than advised');
+    expect(tile('instructions').classList.contains('warn')).toBe(true);
+
+    // Hidden, it stops following; another project's change draws nothing.
+    strip.hide();
+    instructions.tell({
+      projectId: ID,
+      pageId: page,
+      chars: 40_000,
+      level: 'cut',
+      followed: true,
+    });
+    expect(status()).toBe('9,000 characters: longer than advised');
   });
 
   it('lists a few folders and counts the rest', async () => {

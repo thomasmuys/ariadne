@@ -4,10 +4,13 @@ import { el, keepingFocus } from '../dom.ts';
 import { errorText } from '../error-text.ts';
 import { drawnState, holdRedraws } from '../hold-redraws.ts';
 import { latestAnswer } from '../latest-answer.ts';
+import type { InstructionsFollower } from '../project-instructions/follow-instructions.ts';
 import { stripContent, type StripActions } from './parts/draw.ts';
 
 export interface WorkspaceStripOptions extends Omit<StripActions, 'retry'> {
   api: Pick<AriadneBridge, 'call'>;
+  /** Each project's instructions, as the host tells them. */
+  instructions: Pick<InstructionsFollower, 'get' | 'load' | 'onChange'>;
   onError(error: unknown): void;
 }
 
@@ -32,6 +35,7 @@ export interface WorkspaceStrip {
  */
 export function createWorkspaceStrip({
   api,
+  instructions,
   onError,
   ...actions
 }: WorkspaceStripOptions): WorkspaceStrip {
@@ -45,6 +49,8 @@ export function createWorkspaceStrip({
   let looking = false;
   const loads = latestAnswer(() => shown);
   const drawn = drawnState();
+  /** Stops following instructions while hidden. */
+  let unfollow: (() => void) | undefined;
 
   const heading = el('h2', { textContent: 'Workspace', tabIndex: -1 });
   heading.id = 'workspace-title';
@@ -103,11 +109,15 @@ export function createWorkspaceStrip({
   function draw(): void {
     const p = project;
     if (!shown || !p || held()) return;
-    if (!drawn.changed([p, found, failed])) return;
+    const told = instructions.get(p.id);
+    if (!drawn.changed([p, found, failed, told])) return;
     const hadFocus = content.contains(document.activeElement);
     keepingFocus(content, () => {
       content.replaceChildren(
-        ...stripContent({ project: p, found, failed }, stripActions),
+        ...stripContent(
+          { project: p, found, failed, instructions: told },
+          stripActions,
+        ),
       );
     });
     // A fix that did its job is gone: keep the keyboard in the strip.
@@ -117,14 +127,21 @@ export function createWorkspaceStrip({
   return {
     element,
     show(next) {
-      if (!shown) window.addEventListener('focus', onFocus);
+      if (!shown) {
+        window.addEventListener('focus', onFocus);
+        unfollow = instructions.onChange((state) => {
+          if (state.projectId === project?.id) draw();
+        });
+      }
       shown = true;
       take(next);
       draw();
       load().catch(onError);
+      instructions.load(next.id).catch(onError);
     },
     update(next) {
       if (!shown) return;
+      if (project?.id !== next.id) instructions.load(next.id).catch(onError);
       take(next);
       if (foldersKey(next) !== lookedAt) load().catch(onError);
       draw();
@@ -133,6 +150,8 @@ export function createWorkspaceStrip({
       shown = false;
       looking = false;
       window.removeEventListener('focus', onFocus);
+      unfollow?.();
+      unfollow = undefined;
       loads.drop();
     },
     async refresh() {

@@ -176,3 +176,18 @@ button.workspace-tile:hover {
   color: var(--text-2);
   overflow-wrap: anywhere;
 }
+
+/*
+ * Instructions longer than advised: an amber mark before the status (the
+ * amber of task states, a mark and never text, docs/design.md).
+ */
+.workspace-tile.warn .workspace-tile-status::before {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: var(--space-1);
+  vertical-align: middle;
+  content: '';
+  background: var(--status-doing);
+  border-radius: var(--radius-full);
+}

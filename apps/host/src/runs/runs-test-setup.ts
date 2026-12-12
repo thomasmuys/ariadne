@@ -185,6 +185,7 @@ export function create(
     dataFolder?: string;
     agentKeys?: AgentKeys;
     cloud?: NonNullable<ConstructorParameters<typeof AgentRuns>[0]['cloud']>;
+    instructions?: ConstructorParameters<typeof AgentRuns>[0]['instructions'];
   } = {},
 ) {
   const connections = extra.connections ?? { find: () => undefined };
