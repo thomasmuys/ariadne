@@ -1,8 +1,10 @@
 import {
   type Appearance,
   DEFAULT_APPEARANCE,
-  isDefaultAppearance,
+  hasDefaultColours,
+  isFamilyName,
   readAppearance,
+  sameAppearance,
   themeInputOf,
 } from '../../appearance.ts';
 import type { AriadneBridge } from '../../ipc.ts';
@@ -30,10 +32,12 @@ export interface ThemeColours {
 
 /**
  * Paints the chosen accent and contrast over theme.css's default colours, in
- * a constructed sheet (the window's policy refuses inline styles), and keeps
- * them in step with main. The last choice is kept in `localStorage`, so a
- * window opens in it without a flash of the default; the default itself
- * needs no sheet, since theme.css already has it.
+ * a constructed sheet (the window's policy refuses inline styles), sets the
+ * page font as `data-page-font` on the root (theme.css picks the family; the
+ * sheet names an installed one), and keeps both in step with main. The
+ * last choice is kept in `localStorage`, so a window opens in it without a
+ * flash of the default; the default itself needs no sheet, since theme.css
+ * already has it.
  */
 export function followThemeColours(
   api: AppearanceApi,
@@ -49,12 +53,14 @@ export function followThemeColours(
   const paint = (appearance: Appearance) => {
     const same = sameAppearance(appearance, painted);
     painted = appearance;
+    doc.documentElement.dataset.pageFont = appearance.pageFont;
     const others = doc.adoptedStyleSheets.filter((each) => each !== sheet);
-    if (isDefaultAppearance(appearance)) {
+    const css = appearanceCss(appearance);
+    if (!css) {
       doc.adoptedStyleSheets = others;
     } else {
       if (!same || !doc.adoptedStyleSheets.includes(sheet))
-        sheet.replaceSync(themeCss(themeInputOf(appearance)));
+        sheet.replaceSync(css);
       doc.adoptedStyleSheets = [...others, sheet];
     }
     try {
@@ -108,14 +114,30 @@ export function followThemeColours(
   };
 }
 
-function sameAppearance(a: Appearance, b: Appearance): boolean {
-  return a.accent === b.accent && a.contrast === b.contrast;
+/**
+ * The sheet an appearance needs over theme.css: generated colours unless
+ * they are the default, and an installed page font's family, with Inter
+ * behind it for any letter the font lacks. Empty when theme.css has it all.
+ */
+function appearanceCss(appearance: Appearance): string {
+  const parts: string[] = [];
+  if (!hasDefaultColours(appearance))
+    parts.push(themeCss(themeInputOf(appearance)));
+  // isFamilyName allows no quote or backslash, so the name can't end the string.
+  if (
+    appearance.pageFont === 'installed' &&
+    isFamilyName(appearance.pageFamily)
+  )
+    parts.push(
+      `:root[data-page-font='installed'] { --font-writing: "${appearance.pageFamily}", var(--font-ui); }`,
+    );
+  return parts.join('\n');
 }
 
 function cached(storage: Pick<Storage, 'getItem'>): unknown {
   try {
     const text = storage.getItem(CACHE_KEY);
-    return text === null || text.length > 200 ? undefined : JSON.parse(text);
+    return text === null || text.length > 400 ? undefined : JSON.parse(text);
   } catch {
     return undefined;
   }

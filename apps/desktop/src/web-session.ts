@@ -1,4 +1,4 @@
-import { protocol, session } from 'electron';
+import { protocol, session, type WebContents } from 'electron';
 import {
   ARTIFACT_URL_SCHEME,
   FILE_URL_SCHEME,
@@ -8,7 +8,8 @@ import { setUpEmbeddedViews } from './embedded-views.ts';
 import { serveFiles } from './files/handlers.ts';
 import type { HostClient } from './host-client.ts';
 import { serveMail } from './mail/scheme.ts';
-import { APP_REFERER, isPlayerUrl, PLAYER_URLS } from './web-links.ts';
+import { APP_REFERER, PLAYER_URLS } from './web-links.ts';
+import { grantsWindowPermission } from './window-permissions.ts';
 
 /**
  * Pages show stored files from ariadne-file:// URLs, artifacts from
@@ -33,15 +34,19 @@ export function registerAppSchemes(): void {
 
 /**
  * What the windows' web session allows: video players may go fullscreen and
- * get a Referer, stored files come from the host, and artifacts and web
- * embeds run in sessions of their own. Call once the app is ready.
+ * get a Referer, the app's own windows may list the computer's fonts (for
+ * Settings › Appearance › Page font), stored files come from the host, and
+ * artifacts and web embeds run in sessions of their own. Call once the app
+ * is ready.
  */
-export function setUpSession(client: HostClient): void {
-  // The only permission granted: video players may go fullscreen.
+export function setUpSession(
+  client: HostClient,
+  isAppWindow: (contents: WebContents) => boolean,
+): void {
   session.defaultSession.setPermissionRequestHandler(
-    (_contents, permission, callback, details) =>
+    (contents, permission, callback, details) =>
       callback(
-        permission === 'fullscreen' && isPlayerUrl(details.requestingUrl),
+        grantsWindowPermission(permission, details, isAppWindow(contents)),
       ),
   );
   // Pages load from disk, so players get no Referer. YouTube refuses to play

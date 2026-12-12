@@ -11,6 +11,8 @@ import type { AriadneBridge } from '../../ipc.ts';
 import { themeColours } from '../../theme-palette.ts';
 import type { Command, CommandRegistry } from '../commands/registry.ts';
 import { el } from '../dom.ts';
+import { choiceRow } from './choice-row.ts';
+import { createPageFontChoice, type ListFonts } from './page-font.ts';
 import { latestAnswer } from '../latest-answer.ts';
 import type { ThemeColours } from './theme-colours.ts';
 
@@ -29,58 +31,6 @@ export const CONTRAST_LABELS: Record<Contrast, string> = {
   standard: 'Standard',
   high: 'High',
 };
-
-interface ChoiceRow<T extends string> {
-  row: HTMLElement;
-  /** Marks `value` as the one chosen. */
-  mark(value: T): void;
-}
-
-/**
- * One row of choices: a label, then the options as a segmented control
- * (docs/design.md). `pick` hears the option pressed.
- */
-function choiceRow<T extends string>(options: {
-  id: string;
-  label: string;
-  values: readonly T[];
-  labels: Record<T, string>;
-  pick: (value: T) => void;
-  /** Draws more before an option's words, such as a colour swatch. */
-  decorate?: (value: T) => Node;
-}): ChoiceRow<T> {
-  const { id, label, values, labels, pick, decorate } = options;
-  const title = el('span', {
-    id: `${id}-label`,
-    className: 'appearance-label',
-    textContent: label,
-  });
-  const group = el('div', { className: 'segmented' });
-  group.setAttribute('role', 'group');
-  group.setAttribute('aria-labelledby', title.id);
-  const buttons = values.map((value) => {
-    const button = el('button', { type: 'button' });
-    button.dataset.value = value;
-    if (decorate) {
-      button.classList.add('with-swatch');
-      button.append(decorate(value));
-    }
-    button.append(labels[value]);
-    button.addEventListener('click', () => pick(value));
-    return button;
-  });
-  group.append(...buttons);
-  return {
-    row: el('div', { id, className: 'appearance-setting' }, title, group),
-    mark(value) {
-      for (const button of buttons)
-        button.setAttribute(
-          'aria-pressed',
-          String(button.dataset.value === value),
-        );
-    },
-  };
-}
 
 /**
  * Colours each dot in its accent, as the generator makes it in each scheme;
@@ -125,10 +75,10 @@ function colourCommands(
 }
 
 /**
- * Settings › Appearance: the accent and the contrast. A choice repaints the
- * window at once, which is its preview, and main sends it to every other
- * window and keeps it. Palette commands switch to each accent and turn high
- * contrast on or off.
+ * Settings › Appearance: the accent, the contrast and the page font. A choice
+ * repaints the window at once, which is its preview, and main sends it to
+ * every other window and keeps it. Palette commands switch to each accent,
+ * turn high contrast on or off and switch the page font.
  */
 export function createColourChoices(
   root: HTMLElement,
@@ -136,9 +86,11 @@ export function createColourChoices(
     api: AppearanceApi;
     colours: ThemeColours;
     commands: CommandRegistry;
+    /** Lists the computer's fonts; Chromium's own unless a test gives one. */
+    listFonts?: ListFonts;
   },
 ): { show(): void } {
-  const { api, colours, commands } = options;
+  const { api, colours, commands, listFonts } = options;
   const dots = new Map<Accent, HTMLElement>();
   const accent = choiceRow({
     id: 'accent-setting',
@@ -160,12 +112,17 @@ export function createColourChoices(
     labels: CONTRAST_LABELS,
     pick: (level) => choose({ contrast: level }),
   });
+  const pageFont = createPageFontChoice({
+    current: colours.current,
+    choose,
+    listFonts,
+  });
   const hint = el('p', {
     className: 'appearance-hint',
     textContent:
-      'The accent marks links, focus and the main button. High contrast makes text and lines stand out more.',
+      'The accent marks links, focus and the main button. High contrast makes text and lines stand out more. The page font is for what you write: pages and task descriptions.',
   });
-  root.append(accent.row, contrast.row, hint);
+  root.append(accent.row, contrast.row, pageFont.row, hint);
 
   /** Answers to older requests must not undo a newer choice. */
   const answers = latestAnswer();
@@ -173,6 +130,7 @@ export function createColourChoices(
   const show = (appearance: Appearance) => {
     accent.mark(appearance.accent);
     contrast.mark(appearance.contrast);
+    pageFont.show(appearance);
   };
 
   function choose(change: Partial<Appearance>): void {
@@ -199,6 +157,7 @@ export function createColourChoices(
     show(appearance);
   });
   commands.addSource(colourCommands(colours.current, choose));
+  commands.addSource(pageFont.commands);
 
   let filled = false;
   return {

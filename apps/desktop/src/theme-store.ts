@@ -3,9 +3,9 @@ import { readJsonFile, writeJsonFile } from './json-file.ts';
 import { isThemeSource, type ThemeSource } from './theme.ts';
 
 /**
- * The chosen theme, accent and contrast, kept as JSON in the app's data
+ * The chosen theme, accent, contrast and page font, kept as JSON in the app's data
  * folder. A missing or unreadable value means its default: Follow system,
- * Monochrome, Standard.
+ * Monochrome, Standard, Sans.
  */
 export class ThemeStore {
   readonly #file: string;
@@ -30,8 +30,8 @@ export class ThemeStore {
 
   setAppearance(appearance: Appearance): void {
     if (!isAppearance(appearance)) throw new Error('Not an appearance');
-    const { accent, contrast } = appearance;
-    this.#write({ accent, contrast });
+    const { accent, contrast, pageFont, pageFamily } = appearance;
+    this.#write({ accent, contrast, pageFont, pageFamily });
   }
 
   #read(): Record<string, unknown> {

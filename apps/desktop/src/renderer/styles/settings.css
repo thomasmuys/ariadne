@@ -286,9 +286,10 @@ main[data-view='settings'] > #empty {
   max-width: 180px;
 }
 
-/* Accent and contrast (appearance/colour-choices.ts): a label, then a
-   segmented control (base.css). */
-.appearance-colours {
+/* Accent, contrast and page font (appearance/colour-choices.ts): a label,
+   then a segmented control (base.css). */
+.appearance-colours,
+.page-font {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -303,10 +304,25 @@ main[data-view='settings'] > #empty {
   font-size: var(--text-base);
 }
 
-/* The labels line up, so the three controls start in one column. */
+/* The labels line up, so the controls start in one column. */
 #theme > label,
 .appearance-label {
   min-width: 64px;
+}
+
+.appearance-setting[hidden] {
+  display: none;
+}
+
+/* The installed fonts: a picker wide enough for most names. */
+#page-family {
+  min-width: 220px;
+  max-width: 100%;
+}
+
+.appearance-note {
+  color: var(--text-2);
+  font-size: var(--text-sm);
 }
 
 .segmented button.with-swatch {

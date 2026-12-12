@@ -36,9 +36,24 @@ function paintedAccent(): string | undefined {
   return /--accent:\s*(#[0-9a-f]{6})/.exec(text)?.[1];
 }
 
-const indigo: Appearance = { accent: 'indigo', contrast: 'standard' };
-const rose: Appearance = { accent: 'rose', contrast: 'high' };
-const plain: Appearance = { accent: 'monochrome', contrast: 'standard' };
+const indigo: Appearance = {
+  accent: 'indigo',
+  contrast: 'standard',
+  pageFont: 'sans',
+  pageFamily: '',
+};
+const rose: Appearance = {
+  accent: 'rose',
+  contrast: 'high',
+  pageFont: 'sans',
+  pageFamily: '',
+};
+const plain: Appearance = {
+  accent: 'monochrome',
+  contrast: 'standard',
+  pageFont: 'sans',
+  pageFamily: '',
+};
 
 afterEach(() => {
   document.adoptedStyleSheets = [];
@@ -127,6 +142,19 @@ describe('followThemeColours', () => {
     colours.settle(indigo);
     push(plain);
     expect(colours.current()).toEqual(plain);
+  });
+
+  it('sets the page font on the root, with no sheet for default colours', () => {
+    const { colours, push } = setup(new Promise(() => undefined));
+    expect(document.documentElement.dataset.pageFont).toBe('sans');
+    push({ ...plain, pageFont: 'serif', pageFamily: '' });
+    expect(document.documentElement.dataset.pageFont).toBe('serif');
+    expect(document.adoptedStyleSheets).toHaveLength(0);
+    colours.paint({ ...rose, pageFont: 'serif', pageFamily: '' });
+    expect(document.documentElement.dataset.pageFont).toBe('serif');
+    expect(paintedAccent()).toMatch(/^#/);
+    colours.paint(rose);
+    expect(document.documentElement.dataset.pageFont).toBe('sans');
   });
 
   it('keeps other adopted sheets', () => {

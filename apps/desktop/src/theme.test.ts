@@ -49,13 +49,25 @@ describe('ThemeStore', () => {
     expect(new ThemeStore(path).appearance()).toEqual({
       accent: 'monochrome',
       contrast: 'standard',
+      pageFont: 'sans',
+      pageFamily: '',
     });
     new ThemeStore(path).set('dark');
-    new ThemeStore(path).setAppearance({ accent: 'indigo', contrast: 'high' });
+    new ThemeStore(path).setAppearance({
+      accent: 'indigo',
+      contrast: 'high',
+      pageFont: 'installed',
+      pageFamily: 'Fira Sans',
+    });
     new ThemeStore(path).set('light');
     const store = new ThemeStore(path);
     expect(store.get()).toBe('light');
-    expect(store.appearance()).toEqual({ accent: 'indigo', contrast: 'high' });
+    expect(store.appearance()).toEqual({
+      accent: 'indigo',
+      contrast: 'high',
+      pageFont: 'installed',
+      pageFamily: 'Fira Sans',
+    });
   });
 
   it('keeps fields a newer build saved, and reads past unknown values', () => {
@@ -74,6 +86,8 @@ describe('ThemeStore', () => {
     expect(store.appearance()).toEqual({
       accent: 'monochrome',
       contrast: 'high',
+      pageFont: 'sans',
+      pageFamily: '',
     });
     store.set('light');
     expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({

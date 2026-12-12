@@ -17,6 +17,8 @@ function fakeThemeApi() {
       Promise.resolve<Appearance>({
         accent: 'monochrome',
         contrast: 'standard',
+        pageFont: 'sans',
+        pageFamily: '',
       }),
     ),
     onTheme(listener: (theme: ThemeSource) => void) {
@@ -208,7 +210,12 @@ describe('the component gallery', () => {
     await expect
       .poll(() => line.textContent)
       .toBe('Light theme · Monochrome accent · Standard contrast');
-    api.sendAppearance({ accent: 'indigo', contrast: 'high' });
+    api.sendAppearance({
+      accent: 'indigo',
+      contrast: 'high',
+      pageFont: 'sans',
+      pageFamily: '',
+    });
     api.sendTheme('dark');
     expect(line.textContent).toBe('Dark theme · Indigo accent · High contrast');
     view.hide();

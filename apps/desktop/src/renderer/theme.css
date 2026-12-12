@@ -11,7 +11,9 @@
      it; at display sizes its optical size is Inter Display. */
   --font-ui: 'Inter Variable', 'Segoe UI', system-ui, sans-serif;
   --font-display: var(--font-ui);
-  --font-writing: Georgia, serif;
+  /* What you write (a page, a task's description) is in Inter too, unless
+     Settings › Appearance › Page font says Serif (data-page-font). */
+  --font-writing: var(--font-ui);
   --font-mono: ui-monospace, Consolas, 'Cascadia Mono', monospace;
 
   --text-xs: 11px;
@@ -22,7 +24,7 @@
   --text-xl: 20px;
   --text-display: 32px;
   /* A page keeps its reading sizes, whatever the interface's scale. */
-  --writing-size: 18px;
+  --writing-size: 16px;
   --writing-h1: 24px;
   --writing-h2: 20px;
   --writing-code: 14px;
@@ -67,6 +69,19 @@
   --measure: 68ch;
   --view-wide: 960px;
   --view-full: 1200px;
+}
+
+/* Settings › Appearance › Page font: Serif. Georgia draws smaller than Inter
+   at the same size, so its text is a step larger. */
+:root[data-page-font='serif'] {
+  --font-writing: Georgia, serif;
+  --writing-size: 18px;
+}
+
+/* Page font: Mono, and Installed (its family comes from theme-colours.ts). */
+:root[data-page-font='mono'] {
+  --font-writing: var(--font-mono);
+  --writing-size: 15px;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -552,7 +552,7 @@ button.picker > .icon-glyph {
   margin-bottom: var(--space-4);
 }
 
-/* A page's or task's title: display serif, wrapping onto more lines. */
+/* A page's or task's title, in the page font, wrapping onto more lines. */
 textarea.doc-title {
   display: block;
   width: 100%;

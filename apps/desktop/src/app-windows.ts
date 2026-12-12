@@ -92,6 +92,13 @@ export class AppWindows {
     this.#onCreate.push(listener);
   }
 
+  /** Whether `contents` is the page of one of these windows. */
+  isOwnContents(contents: WebContents): boolean {
+    for (const window of this.#windows)
+      if (!window.isDestroyed() && window.webContents === contents) return true;
+    return false;
+  }
+
   /** Whether `frame` is the main frame of one of these windows. */
   isOwnFrame(frame: WebFrameMain | null): boolean {
     if (!frame) return false;
