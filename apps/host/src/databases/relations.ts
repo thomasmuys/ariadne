@@ -449,11 +449,19 @@ export function mirrorOf(
     for (const [rowId, { add, drop }] of byRow) {
       if (!kept.has(rowId)) continue;
       const had = stored.get(rowId) ?? [];
+      // Sets: one row can hold thousands of links back (#1139).
+      const dropped = new Set(drop);
+      const held = new Set(had);
       const next = [
-        ...had.filter((id) => !drop.includes(id)),
-        ...add.filter((id) => !had.includes(id)),
+        ...had.filter((id) => !dropped.has(id)),
+        ...add.filter((id) => !held.has(id)),
       ];
-      if (JSON.stringify(next) === JSON.stringify(had)) continue;
+      if (
+        next.length === had.length &&
+        next.every((id, at) => id === had[at])
+      ) {
+        continue;
+      }
       values.set(rowId, next.length > 0 ? next : null);
     }
     if (values.size > 0) mirrored.set(partner, values);
