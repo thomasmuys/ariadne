@@ -68,9 +68,11 @@ export function memorySuggestions(
     const id = `memory:${key(message.id, index)}`;
     // Where is asked only while the chat is in a project.
     const scope =
-      answers.projectId?.() &&
-      suggestion.scope &&
-      (answers.memoryScopes.get(key(message.id, index)) ?? suggestion.scope);
+      answers.projectId?.() == null
+        ? undefined
+        : suggestion.scope &&
+          (answers.memoryScopes.get(key(message.id, index)) ??
+            suggestion.scope);
     const fact = el('span', {
       className: 'chat-change-what',
       textContent: suggestion.text,

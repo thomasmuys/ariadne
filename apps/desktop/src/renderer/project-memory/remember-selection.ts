@@ -18,6 +18,14 @@ export interface Rememberable {
 const elementOf = (node: Node): Element | null =>
   node instanceof Element ? node : node.parentElement;
 
+/** The project of a chat or run on screen that `element` lies in. */
+function projectOf(element: Element): string | undefined {
+  const owner = element.closest<HTMLElement>('[data-project-id]');
+  // A view left by a shortcut keeps its selection, out of sight.
+  if (!owner?.isConnected || owner.closest('[hidden]')) return undefined;
+  return owner.dataset['projectId'];
+}
+
 /**
  * The selected text, when it lies inside text marked `data-remember` of one
  * project's chat or run (`live` says which projects are in use), cut to
@@ -34,10 +42,7 @@ export function rememberable(
   const end = elementOf(range.endContainer)?.closest('[data-remember]');
   // One answer or reply: across two, the text would take the controls between.
   if (!start || start !== end) return undefined;
-  const owner = start.closest<HTMLElement>('[data-project-id]');
-  // A view left by a shortcut keeps its selection, out of sight.
-  if (!owner?.isConnected || owner.closest('[hidden]')) return undefined;
-  const projectId = owner.dataset['projectId'];
+  const projectId = projectOf(start);
   if (!projectId || !live(projectId)) return undefined;
   const text = selection.toString().replace(/\s+/g, ' ').trim();
   if (!text) return undefined;
