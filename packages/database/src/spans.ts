@@ -92,7 +92,7 @@ export function resizedDate(
   const next =
     edge === 'start'
       ? { start: onDay(start, min(day, end.slice(0, 10))), end }
-      : { start, end: onDay(value.end, max(day, start.slice(0, 10))) };
+      : { start, end: onDay(end, max(day, start.slice(0, 10))) };
   if (next.start === next.end) return { start: next.start };
   return next;
 }

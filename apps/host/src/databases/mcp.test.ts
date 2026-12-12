@@ -519,8 +519,13 @@ describe('database tools', () => {
       name: 'Plan',
       layout: 'timeline',
       date_by: 'served',
+      timeline_zoom: 'month',
     });
     expect(timeline.text).toMatch(/: timeline by Served; every row$/);
+    const id = /\(id: ([^)]+)\)/.exec(timeline.text)?.[1];
+    const saved = databases.views.list(recipes).find((v) => v.id === id);
+    expect(saved?.settings.timelineZoom).toBe('month');
+    expect(saved?.settings.calendarRange).toBe('month');
     const refused = await call('create_view', {
       database_id: recipes,
       name: 'Odd',

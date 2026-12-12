@@ -26,6 +26,8 @@ const ZOOM_NAMES: Record<TimelineZoom, string> = {
 export interface DatesHead {
   readonly elements: HTMLElement[];
   render(shown: ShownDays): void;
+  /** Nothing to step through yet (loading, no Date property). */
+  hide(): void;
 }
 
 export function createDatesHead(options: {
@@ -57,6 +59,10 @@ export function createDatesHead(options: {
       if (layout === 'calendar') {
         calendar.render(shownTitle(shown), settings.calendarRange);
       } else timeline.render(shownTitle(shown), settings.timelineZoom);
+    },
+    hide() {
+      calendar.element.hidden = true;
+      timeline.element.hidden = true;
     },
   };
 }

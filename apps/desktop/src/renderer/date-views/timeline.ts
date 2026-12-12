@@ -100,6 +100,19 @@ export class DateTimeline {
       rows,
     );
     this.element.append(this.#canvas);
+    // Anywhere along the days takes a row without a date, even below the
+    // last row or on a timeline with none yet.
+    this.#drag.accept(this.element, (dragged, event) => {
+      const model = this.#model;
+      if (!model?.look.movable) return;
+      const names = parseFloat(
+        getComputedStyle(this.element).getPropertyValue('--tl-names'),
+      );
+      const x =
+        event.clientX - this.#canvas.getBoundingClientRect().left - names;
+      if (x < 0) return;
+      this.#hooks.move(dragged.id, dayAt(model.start, x, model.zoom), false);
+    });
     this.#list = createVirtualList<PlacedItem>({
       container: rows,
       key: (item) => item.id,
@@ -112,7 +125,8 @@ export class DateTimeline {
       spacer: () => el('li'),
       // One line, its hairline included (database-dates.css).
       rowHeight: 36,
-      stamp: (item) => `${this.#frame}|${item.title}|${item.icon}`,
+      stamp: (item) =>
+        `${this.#frame}|${item.title}|${item.icon}|${item.start}|${item.end}`,
     });
   }
 
@@ -219,14 +233,6 @@ export class DateTimeline {
     name.addEventListener('click', () => this.#hooks.open(item.id));
     name.addEventListener('keydown', (event) => this.#nameKey(item.id, event));
     const track = el('div', { className: 'db-tl-track' });
-    if (look?.movable) {
-      this.#drag.accept(track, (dragged, event) => {
-        const model = this.#model;
-        if (!model) return;
-        const x = event.clientX - track.getBoundingClientRect().left;
-        this.#hooks.move(dragged.id, dayAt(model.start, x, model.zoom), false);
-      });
-    }
     const row = el('li', { className: 'db-tl-row' }, name, track);
     row.dataset.id = item.id;
     this.#placeBar(row, item);

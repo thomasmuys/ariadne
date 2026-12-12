@@ -1,7 +1,8 @@
-import type {
-  DatabaseLayout,
-  Property,
-  PropertyValue,
+import {
+  layoutDates as isDates,
+  type DatabaseLayout,
+  type Property,
+  type PropertyValue,
 } from '@ariadne/contracts';
 import {
   DatabaseCards,
@@ -16,9 +17,6 @@ import { DatabaseDates } from './dates/database-dates.ts';
  * for one of them by the view's layout, and the commands reach each kind
  * through `cards` and `dates` while it shows.
  */
-
-const isDates = (layout: DatabaseLayout) =>
-  layout === 'calendar' || layout === 'timeline';
 
 export class RowLayouts {
   #cards: DatabaseCards;

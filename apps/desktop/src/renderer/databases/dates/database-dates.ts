@@ -193,6 +193,7 @@ export class DatabaseDates {
     this.#body.hidden = !ready;
     if (!ready) {
       this.#items = [];
+      this.#head.hide();
       return;
     }
     const hadFocus = this.element.contains(document.activeElement);
@@ -483,8 +484,30 @@ export class DatabaseDates {
 
   #remove(id: string): void {
     const { shell, peek } = this.#options;
+    this.#at = this.#neighbour(id) ?? this.#at;
     if (peek.rowId === id) peek.close();
     shell.run(trashRow(shell, id));
+  }
+
+  /**
+   * The focus key of the item after `id`'s, or before it at the end, for
+   * focus to land on once `id` is gone.
+   */
+  #neighbour(id: string): string | undefined {
+    const keys = [
+      ...this.element.querySelectorAll<HTMLElement>(
+        '.db-date-open[data-focus-key], .db-tl-name[data-focus-key]',
+      ),
+    ]
+      .filter((node) => !node.closest('[hidden]'))
+      .map((node) => node.dataset.focusKey ?? '');
+    const mine = (key: string) => key.endsWith(`|${id}`);
+    const at = keys.findIndex(mine);
+    if (at < 0) return undefined;
+    return (
+      keys.slice(at + 1).find((key) => !mine(key)) ??
+      keys.slice(0, at).findLast((key) => !mine(key))
+    );
   }
 
   #openMenu(item: DatedItem, opener: HTMLElement): void {

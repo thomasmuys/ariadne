@@ -17,6 +17,8 @@ interface Pressed {
   width: number;
   days: number;
   moved: boolean;
+  /** The bar's own width before the drag, put back when it ends. */
+  widthStyle: string;
 }
 
 export class BarDrag {
@@ -46,13 +48,26 @@ export class BarDrag {
     area.addEventListener('pointercancel', (event) =>
       this.#release(event, true),
     );
-    area.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape' || !this.#pressed) return;
-      event.preventDefault();
-      event.stopPropagation();
-      this.#pressed = undefined;
-      this.#ended();
-    });
+  }
+
+  /** Escape, wherever focus is, drops the drag where it began. */
+  #escape = (event: KeyboardEvent): void => {
+    const now = this.#pressed;
+    if (event.key !== 'Escape' || !now) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.#stop(now);
+    this.#ended();
+  };
+
+  /** Ends the drag; the bar goes back where it was unless it is `kept`. */
+  #stop(now: Pressed, kept = false): void {
+    this.#pressed = undefined;
+    document.removeEventListener('keydown', this.#escape, true);
+    if (kept) return;
+    delete now.bar.dataset.dragging;
+    now.bar.style.translate = '';
+    now.bar.style.width = now.widthStyle;
   }
 
   /** A bar is being dragged: redraws wait. */
@@ -73,8 +88,10 @@ export class BarDrag {
       width: bar.getBoundingClientRect().width,
       days: 0,
       moved: false,
+      widthStyle: bar.style.width,
     };
     bar.setPointerCapture(event.pointerId);
+    document.addEventListener('keydown', this.#escape, true);
     event.preventDefault();
   }
 
@@ -109,14 +126,16 @@ export class BarDrag {
   #release(event: PointerEvent, cancelled: boolean): void {
     const now = this.#pressed;
     if (!now) return;
-    this.#pressed = undefined;
+    const stored = !cancelled && now.moved && now.days !== 0 && this.#movable();
+    // A stored change keeps the bar where it was let go until it redraws.
+    this.#stop(now, stored);
     if (now.bar.hasPointerCapture(event.pointerId)) {
       now.bar.releasePointerCapture(event.pointerId);
     }
     const { item, days, what } = now;
     const hooks = this.#hooks;
     if (!cancelled && !now.moved) hooks.open(item.id);
-    else if (!cancelled && days !== 0 && this.#movable()) {
+    else if (stored) {
       if (what === 'move') {
         hooks.move(item.id, addDays(item.start, days), false);
       } else hooks.resize(item.id, what, addDays(item[what], days), false);
