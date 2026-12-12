@@ -45,21 +45,30 @@ const moved =
         : undefined;
   };
 
+const marked =
+  (seen: boolean): MailWatcher =>
+  ({ mail }, args) => {
+    const id = idOf(args);
+    if (!mail || id === undefined) return () => undefined;
+    const ref = conversationRef(mail, id);
+    const ids = mail.changedByMark(id, seen);
+    return (worked) =>
+      worked && ref && ids.length > 0
+        ? {
+            ref,
+            summary: seen ? 'Marked read' : 'Marked unread',
+            undo: { kind: seen ? 'mail-read' : 'mail-unread', ids },
+          }
+        : undefined;
+  };
+
 /** What the chat's mail tools change, with what takes it back. */
 export const MAIL_WATCHERS: Record<string, MailWatcher | undefined> = {
   archive_mail: moved('Archived'),
   delete_mail: moved('Moved to the trash'),
   move_mail: moved('Moved to another folder'),
-  mark_mail_unread: ({ mail }, args) => {
-    const id = idOf(args);
-    if (!mail || id === undefined) return () => undefined;
-    const ref = conversationRef(mail, id);
-    const ids = mail.readInbox(id);
-    return (worked) =>
-      worked && ref && ids.length > 0
-        ? { ref, summary: 'Marked unread', undo: { kind: 'mail-unread', ids } }
-        : undefined;
-  },
+  mark_mail_read: marked(true),
+  mark_mail_unread: marked(false),
   snooze_mail: ({ mail }, args) => {
     const id = idOf(args);
     if (!mail || id === undefined) return () => undefined;

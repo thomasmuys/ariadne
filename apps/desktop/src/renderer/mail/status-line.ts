@@ -48,6 +48,8 @@ export function statusProblem(
     return status.account?.signIn === 'microsoft'
       ? 'Waiting for the Microsoft sign-in. If this stays, sign in with Microsoft again.'
       : 'Ariadne needs this account’s app password on this computer.';
+  if (status?.readChangesWaiting)
+    return 'Read and unread changes are saved here. Ariadne will try again at the next check, or press Check now.';
   // Accounts connected before replies could be sent have no SMTP server.
   if (status?.account && !status.account.smtp)
     return 'Add the SMTP server to send replies from Ariadne.';

@@ -245,7 +245,8 @@ describe('MailMoves', () => {
     });
     const id = idOf('Read');
     expect(mail.list()[0]?.seen).toBe(true);
-    await moves.markUnread(id);
+    mail.markConversation(id, false);
+    await mail.sync();
     expect(mail.list()[0]?.seen).toBe(false);
     expect(server.messages()[0]?.seen).toBe(false);
   });
@@ -255,6 +256,6 @@ describe('MailMoves', () => {
     await expect(moves.move(9999, 'archive')).rejects.toThrow(
       'no longer there',
     );
-    await expect(moves.markUnread(9999)).rejects.toThrow('no longer there');
+    expect(() => mail.markConversation(9999, false)).toThrow('no longer there');
   });
 });

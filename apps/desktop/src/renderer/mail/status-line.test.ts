@@ -52,6 +52,12 @@ describe('statusProblem', () => {
     expect(statusProblem(status({ state: 'ready' }))).toBeUndefined();
   });
 
+  it('explains how to retry a queued read change even when mail still arrives', () => {
+    expect(statusProblem(status({ readChangesWaiting: true }))).toMatch(
+      /saved here.*Check now/,
+    );
+  });
+
   it('asks for the password again when this computer has none', () => {
     expect(statusProblem(status({ state: 'locked' }))).toMatch(/app password/);
     expect(
