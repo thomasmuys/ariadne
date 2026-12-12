@@ -44,6 +44,7 @@ export function databaseFeature({
         workspace.databases.rowsOf(databaseId, ids),
       'databases.covers': ({ databaseId, ids }) =>
         coversOf(db, databaseId, ids),
+      'databases.people': ({ search }) => workspace.databases.people(search),
       'databases.rowVersion': ({ id, versionId }) =>
         rowVersion(db, id, versionId),
       'databases.setValue': ({ rowId, propertyId, value }, connection) =>

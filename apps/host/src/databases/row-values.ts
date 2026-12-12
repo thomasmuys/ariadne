@@ -17,6 +17,7 @@ import type { WorkspaceDb } from '../db/index.ts';
 import { pages } from '../db/schema.ts';
 import { live, now, PageError, sliced, type Tx } from '../page-rows.ts';
 import { noteAuthors } from './authors.ts';
+import { showLinks } from './relations.ts';
 import { databasesAmong } from './store.ts';
 
 /*
@@ -404,6 +405,7 @@ export function readRowsOf(
       row.editedBy = author.editedBy;
     }
   }
+  showLinks(tx, own, [...read.values()]);
   return ids.map((id) => {
     const row = read.get(id);
     if (!row) throw new PageError('Page not found');

@@ -2,6 +2,7 @@ import {
   chosen,
   hasChoices,
   isEmptyValue,
+  isLinkType,
   formatNumber,
   localDay,
   progressFill,
@@ -15,6 +16,8 @@ import {
 import { shortDay } from '../date-picker/short-day.ts';
 import { el } from '../dom.ts';
 import { icon } from '../icons.ts';
+import { prependIcon } from '../page-icons/icon-label.ts';
+import { linkChips, personWords, type LinkChip } from './link-names.ts';
 
 /*
  * How a property's value shows in its cell (#933): pills for options, a bar
@@ -85,6 +88,37 @@ export interface Cell {
 
 const text = (words: string): Cell => ({ nodes: [words], words });
 
+/** A chip for something a relation links: clicking it opens that. */
+function linkChip(chip: LinkChip): HTMLElement {
+  const pill = el(
+    'span',
+    { className: 'property-pill property-chip' },
+    el('span', { className: 'property-pill-text', textContent: chip.title }),
+  );
+  prependIcon(pill, chip.icon ?? '');
+  pill.dataset.openKind = chip.kind;
+  pill.dataset.openId = chip.id;
+  pill.title = `Open ${chip.title}`;
+  return pill;
+}
+
+/** A relation's linked titles, or a person property's people, as chips. */
+function linksCell(property: Property, value: readonly string[]): Cell {
+  if (property.type === 'person') {
+    const names = value.map(personWords);
+    return {
+      nodes: names.map((name) => choicePill(name, 'gray')),
+      words: names.join(', '),
+    };
+  }
+  const chips = linkChips(property, value);
+  if (chips.length === 0) return text('Empty');
+  return {
+    nodes: chips.map(linkChip),
+    words: chips.map((chip) => chip.title).join(', '),
+  };
+}
+
 const choiceCell = (property: Property, value: PropertyValue): Cell => {
   const picked = chosen(property.options, value);
   return {
@@ -141,6 +175,9 @@ export function cellOf(
   }
   if (value === undefined || isEmptyValue(value)) return text('Empty');
   if (hasChoices(property.type)) return choiceCell(property, value);
+  if (isLinkType(property.type) && Array.isArray(value)) {
+    return linksCell(property, value);
+  }
   if (typeof value === 'number') return numberCell(property, value);
   if (typeof value === 'string') return textCell(property.type, value);
   if (typeof value === 'object' && !Array.isArray(value)) {

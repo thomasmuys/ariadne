@@ -3,6 +3,7 @@ import {
   FieldChoiceName,
   hasChoices,
   isEmptyValue,
+  isLinkType,
   isSetByAriadne,
   MAX_DATABASE_PROPERTIES,
   MAX_PROPERTY_CHOICES,
@@ -12,6 +13,7 @@ import {
   type PropertyOptions,
   type PropertyType,
   type PropertyValue,
+  type RelationInput,
   type RowAuthor,
   type RowProperties,
   type RowValueBefore,
@@ -43,6 +45,9 @@ import {
   writeRows,
   type RowChange,
 } from './row-values.ts';
+import { linkInput } from './link-input.ts';
+import { newRelation } from './relations.ts';
+import { writeLinks } from './row-links.ts';
 import { databasesAmong } from './store.ts';
 
 type PropertyRow = typeof properties.$inferSelect;
@@ -222,6 +227,8 @@ export class RowPropertyStore {
     const author = authorOf(origin);
     const nothing: RowsWritten = { changed: [], before: new Map() };
     let changes: readonly RowChange[] = [];
+    // The other sides of two-way relations, by database: rows changed there.
+    let mirrored = new Map<string, string[]>();
     const { rows, databaseId, written, versioned } = this.#db.transaction(
       (tx) => {
         changes = typeof given === 'function' ? given(tx) : given;
@@ -245,6 +252,7 @@ export class RowPropertyStore {
           if (this.#history?.before(tx, rowId, author)) versioned.add(rowId);
         }
         const written = writeRows(tx, databaseId, changes, author);
+        mirrored = writeLinks(tx, { databaseId, changes, written, author });
         const rows = read
           ? readRowsOf(
               tx,
@@ -264,6 +272,9 @@ export class RowPropertyStore {
     if (changed.size > 0) {
       this.#changed({ databaseId, rows: written.changed, origin });
     }
+    for (const [other, rows] of mirrored) {
+      this.#changed({ databaseId: other, rows, origin });
+    }
     return { rows, written };
   }
 
@@ -277,15 +288,18 @@ export class RowPropertyStore {
       name,
       type,
       options,
+      relation,
       choices = [],
     }: {
       name: string;
       type: PropertyType;
       options?: NumberOptions | undefined;
+      relation?: RelationInput | undefined;
       choices?: readonly string[] | undefined;
     },
     origin?: unknown,
   ): Property {
+    let partnerDatabase: string | undefined;
     const added = this.#db.transaction((tx) => {
       requireLive(tx, databaseId);
       if (!databasesAmong(tx, [databaseId]).has(databaseId)) {
@@ -298,13 +312,28 @@ export class RowPropertyStore {
       if (siblings.some((p) => sameName(p.name, name))) {
         throw new PageError(`This database already has ${name}.`);
       }
+      if (relation && type !== 'relation') {
+        throw new PageError('Only a relation links to something.');
+      }
+      const id = randomUUID();
+      let starting = startingOptions(type, options);
+      if (type === 'relation') {
+        const made = newRelation(tx, {
+          databaseId,
+          id,
+          name,
+          input: relation,
+        });
+        starting = made.options;
+        partnerDatabase = made.partnerDatabase;
+      }
       const row: PropertyRow = {
-        id: randomUUID(),
+        id,
         projectId: null,
         databaseId,
         name,
         type,
-        options: startingOptions(type, options),
+        options: starting,
         position: siblings.length,
         createdAt: now(),
       };
@@ -316,6 +345,9 @@ export class RowPropertyStore {
       return requireProperty(tx, row.id);
     });
     this.#changed({ databaseId, rows: null, origin });
+    if (partnerDatabase && partnerDatabase !== databaseId) {
+      this.#changed({ databaseId: partnerDatabase, rows: null, origin });
+    }
     return added;
   }
 
@@ -380,7 +412,9 @@ export class RowPropertyStore {
             )
             .map(([property, input]) => [
               property.id,
-              inputValue(property, input),
+              isLinkType(property.type)
+                ? linkInput(tx, property, input)
+                : inputValue(property, input),
             ]),
         ),
       }));

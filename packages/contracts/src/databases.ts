@@ -24,6 +24,8 @@ export const PROPERTY_TYPES = [
   'url',
   'email',
   'phone',
+  'relation',
+  'person',
   'createdTime',
   'editedTime',
   'createdBy',
@@ -45,6 +47,8 @@ export const PROPERTY_TYPE_NAMES: Record<PropertyType, string> = {
   url: 'URL',
   email: 'Email',
   phone: 'Phone',
+  relation: 'Relation',
+  person: 'Person',
   createdTime: 'Created time',
   editedTime: 'Edited time',
   createdBy: 'Created by',
@@ -67,6 +71,33 @@ export const isSetByAriadne = (type: PropertyType): boolean =>
 /** Types whose values are choices from the property's list. */
 export const hasChoices = (type: PropertyType): boolean =>
   type === 'select' || type === 'multiSelect' || type === 'status';
+
+/**
+ * Types whose values link to other things (#1139): a relation's rows, tasks
+ * or pages, and a person's people. Each value is a list of their ids.
+ */
+export const isLinkType = (type: PropertyType): boolean =>
+  type === 'relation' || type === 'person';
+
+/** Most rows, tasks or pages one relation value links, and people one person value names. */
+export const MAX_LINKS = 500;
+
+/**
+ * What a relation links to: rows of a database, tasks, or any page. A
+ * relation to a database can have a partner, the property on the other
+ * side that shows the link back (two-way); both are kept in step.
+ */
+export const RelationTarget = z.discriminatedUnion('to', [
+  z.object({
+    to: z.literal('database'),
+    databaseId: z.uuid(),
+    /** The other side's property, for a two-way relation. */
+    partnerId: z.uuid().optional(),
+  }),
+  z.object({ to: z.literal('tasks') }),
+  z.object({ to: z.literal('pages') }),
+]);
+export type RelationTarget = z.infer<typeof RelationTarget>;
 
 /** How a number property shows its values. */
 export const NUMBER_FORMATS = [
@@ -104,6 +135,8 @@ export const PropertyOptions = z.object({
     .optional(),
   /** What an ID shows before its number, such as `ROW` in ROW-12. */
   idPrefix: z.string().max(10).optional(),
+  /** What a relation links to. */
+  relation: RelationTarget.optional(),
 });
 export type PropertyOptions = z.infer<typeof PropertyOptions>;
 
@@ -147,13 +180,14 @@ export type DateValue = z.infer<typeof DateValue>;
 /**
  * A row's value for a property: text (also a URL, email, phone, or a
  * select's or status's choice id), a number, a checkbox's tick, a
- * multi-select's choice ids or a date. A row without a value has no entry.
+ * multi-select's choice ids, a relation's or person's ids, or a date. A row
+ * without a value has no entry.
  */
 export const PropertyValue = z.union([
   z.string().max(MAX_PROPERTY_TEXT),
   z.number(),
   z.boolean(),
-  z.array(z.string()).max(MAX_PROPERTY_CHOICES),
+  z.array(z.string().max(MAX_PROPERTY_TEXT)).max(MAX_LINKS),
   DateValue,
 ]);
 export type PropertyValue = z.infer<typeof PropertyValue>;
@@ -203,6 +237,21 @@ const NumberOptionsInput = PropertyOptions.pick({
   currency: true,
 }).strict();
 
+/**
+ * What a new relation links to, as Add a property and agents give it:
+ * `twoWay` adds a property to the other database that shows the link back.
+ */
+export const RelationInput = z.discriminatedUnion('to', [
+  z.object({
+    to: z.literal('database'),
+    databaseId: PageId,
+    twoWay: z.boolean().optional(),
+  }),
+  z.object({ to: z.literal('tasks') }),
+  z.object({ to: z.literal('pages') }),
+]);
+export type RelationInput = z.infer<typeof RelationInput>;
+
 export const DatabaseMethods = {
   /**
    * A row page's properties and values, or null when the page is not a row
@@ -246,6 +295,8 @@ export const DatabaseMethods = {
       type: PropertyType,
       /** A number's format and currency; other types take none. */
       options: NumberOptionsInput.optional(),
+      /** What a relation links to; a relation needs it. */
+      relation: RelationInput.optional(),
     }),
     result: Property,
   },

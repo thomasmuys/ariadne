@@ -152,6 +152,7 @@ function conditionTest(
       return numberTest(field, condition);
     case 'choice':
     case 'choices':
+    case 'links':
     case 'author':
       return choiceTest(field, condition);
     case 'checkbox':

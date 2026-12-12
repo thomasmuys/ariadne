@@ -4,14 +4,20 @@ import {
   positionBetween,
   type DatabaseRow,
   type DatabaseTable,
+  type LinkWords,
+  type Person,
+  type RowValues,
 } from '@ariadne/contracts';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import * as Y from 'yjs';
+import { identities } from '../db/identities-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { pages as pageRows } from '../db/schema.ts';
 import { copyContent, editPage } from '../page-edit.ts';
 import { live, PageError, sliced } from '../page-rows.ts';
 import type { PageStore } from '../pages.ts';
+import { linkWords } from './link-input.ts';
+import { listPeople } from './people.ts';
 import { PropertyChangeStore } from './property-changes.ts';
 import { RowPropertyStore, type DatabaseChange } from './properties.ts';
 import { readRows, readTable } from './query.ts';
@@ -81,6 +87,20 @@ export class Databases {
   /** Database `id`'s properties and live rows, in order. */
   table(id: string): DatabaseTable {
     return readTable(this.#db, id);
+  }
+
+  /** People a person property can name, best first (#1139). */
+  people(search?: string): Person[] {
+    const own = this.#db
+      .select({ id: identities.id, name: identities.name })
+      .from(identities)
+      .all();
+    return listPeople(this.#db, own, search);
+  }
+
+  /** Names for the rows, tasks, pages and identities `rows` link. */
+  linkWords(rows: readonly { values: RowValues }[]): Required<LinkWords> {
+    return linkWords(this.#db, rows);
   }
 
   /** The live rows of database `id` among `ids`, in order. */

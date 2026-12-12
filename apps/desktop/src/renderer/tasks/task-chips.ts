@@ -33,6 +33,7 @@ import { createPicker } from '../picker/picker.ts';
 import { icon } from '../icons.ts';
 import { isCommentKey } from '../comment-key.ts';
 import { latestAnswer, type Asked } from '../latest-answer.ts';
+import { linkNamesChanged } from '../databases/link-names.ts';
 
 export interface TaskChipsOptions {
   /** Opens a task in the task view. */
@@ -174,6 +175,7 @@ export function createTaskChips(
     if (descriptionEditor) refreshTaskMentions(descriptionEditor);
     for (const editor of commentEditors) refreshTaskMentions(editor);
     blocks.refresh();
+    linkNamesChanged();
     shell.renderDaily();
     shell.renderHome();
   }

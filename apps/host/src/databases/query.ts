@@ -4,6 +4,7 @@ import { pageAuthors, pagePropertyValues } from '../db/databases-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { pages } from '../db/schema.ts';
 import { live, PageError, SLICE, sliced } from '../page-rows.ts';
+import { showLinks } from './relations.ts';
 import { giveIds, propertiesOf } from './row-values.ts';
 import { databasesAmong } from './store.ts';
 
@@ -83,7 +84,10 @@ export function readTable(db: WorkspaceDb, id: string): DatabaseTable {
   return db.transaction((tx) => {
     checkDatabase(tx, id);
     giveIds(tx, id);
-    return { properties: propertiesOf(tx, id), rows: liveRows(tx, id) };
+    const properties = propertiesOf(tx, id);
+    const rows = liveRows(tx, id);
+    showLinks(tx, properties, rows);
+    return { properties, rows };
   });
 }
 
@@ -102,10 +106,13 @@ export function readRows(
     // A new row gets its ID here as it does in a whole read, but the whole
     // database is read only when one of these rows lacks it.
     const rows = liveRows(tx, id, ids);
-    const numbered = propertiesOf(tx, id).filter((p) => p.type === 'id');
+    const properties = propertiesOf(tx, id);
+    const numbered = properties.filter((p) => p.type === 'id');
     const lacking = rows.some((row) =>
       numbered.some((p) => row.values[p.id] === undefined),
     );
-    return lacking && giveIds(tx, id) ? liveRows(tx, id, ids) : rows;
+    const read = lacking && giveIds(tx, id) ? liveRows(tx, id, ids) : rows;
+    showLinks(tx, properties, read);
+    return read;
   });
 }

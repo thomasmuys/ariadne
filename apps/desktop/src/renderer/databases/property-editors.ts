@@ -1,5 +1,6 @@
 import {
   hasChoices,
+  isLinkType,
   isSetByAriadne,
   type DateValue,
   type PropertyChoice,
@@ -11,6 +12,8 @@ import type { AriadneBridge } from '../../ipc.ts';
 import { createAddPropertyForm } from './add-property.ts';
 import { createChoiceMenu } from './choice-menu.ts';
 import { createDateEditor } from './date-editor.ts';
+import { createLinkMenu } from './link-menu.ts';
+import { openLink } from './link-names.ts';
 import { openPopover, type OpenPopover } from './popover.ts';
 import type { MenuFocus, PropertyMenu } from './property-menu.ts';
 import { editInPlace, type TextEdit } from './property-line.ts';
@@ -107,18 +110,73 @@ function addForm(
   panel: ReturnType<typeof later>,
 ) {
   return createAddPropertyForm({
-    add: async (name, type, options) => {
+    databaseId,
+    add: async (name, type, options, relation) => {
       const property = await api.call('databases.addProperty', {
         databaseId,
         name,
         type,
         ...(Object.keys(options).length > 0 ? { options } : {}),
+        ...(relation ? { relation } : {}),
       });
       // Closed meanwhile: the change event shows it, the focus stays.
       const focus = !panel.closed;
       panel.close();
       added(property, focus);
     },
+  });
+}
+
+type Panel = ReturnType<typeof later>;
+
+/** A menu that opens on a value: what it shows, and what closing it ends. */
+interface Menu {
+  readonly element: HTMLElement;
+  focus(): void;
+  close?(): void;
+}
+
+/** Where a menu stores: on `forRow`, while its own `panel` is open. */
+interface MenuPlace {
+  property: Property;
+  value: PropertyValue | undefined;
+  forRow: string;
+  panel: Panel;
+}
+
+/** The option menu of a select, multi-select or status. */
+function choiceMenu(
+  context: EditorsContext,
+  { property, value, forRow, panel }: MenuPlace,
+): Menu {
+  return createChoiceMenu({
+    property,
+    value,
+    pick: (next) => {
+      if (!panel.closed) context.store(property, next, forRow);
+    },
+    create: (name) => addChoice(context, property.id, name),
+    done: () => panel.close(true),
+  });
+}
+
+/** The menu of a relation's links or a person property's people (#1139). */
+function linkMenu(
+  context: EditorsContext,
+  { property, value, forRow, panel }: MenuPlace,
+): Menu {
+  return createLinkMenu({
+    property,
+    value,
+    pick: (next) => {
+      if (!panel.closed) context.store(property, next, forRow);
+    },
+    people: (search) => context.api.call('databases.people', { search }),
+    open: (kind, id) => {
+      panel.close();
+      openLink(kind, id);
+    },
+    showError: context.showError,
   });
 }
 
@@ -164,26 +222,17 @@ export function createEditors(context: EditorsContext): Editors {
     return mine;
   }
 
-  function openChoices(
-    property: Property,
-    value: PropertyValue | undefined,
-    forRow: string,
-  ): void {
+  /**
+   * Opens the menu `make` builds under the value of `property`. A menu's
+   * answer that comes after it closed (Escape, another row) stores
+   * nothing and closes nothing else.
+   */
+  function openMenu(property: Property, make: (panel: Panel) => Menu): void {
     const anchor = cell(property.id);
     if (!anchor) return;
-    // A Create answered after the menu closed (Escape, another row) stores
-    // nothing and closes nothing else.
     const panel = later();
-    const menu = createChoiceMenu({
-      property,
-      value,
-      pick: (next) => {
-        if (!panel.closed) store(property, next, forRow);
-      },
-      create: (name) => addChoice(context, property.id, name),
-      done: () => panel.close(true),
-    });
-    panel.set(openPanel(anchor, menu.element));
+    const menu = make(panel);
+    panel.set(openPanel(anchor, menu.element, menu.close));
     menu.focus();
   }
 
@@ -219,7 +268,13 @@ export function createEditors(context: EditorsContext): Editors {
       } else if (TYPED.has(property.type)) {
         editText(property, typed ?? textOf(value), forRow);
       } else if (hasChoices(property.type)) {
-        openChoices(property, value, forRow);
+        openMenu(property, (panel) =>
+          choiceMenu(context, { property, value, forRow, panel }),
+        );
+      } else if (isLinkType(property.type)) {
+        openMenu(property, (panel) =>
+          linkMenu(context, { property, value, forRow, panel }),
+        );
       } else {
         openDate(property, value as DateValue | undefined, forRow);
       }

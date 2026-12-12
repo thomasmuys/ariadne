@@ -26,6 +26,7 @@ import { CustomFieldMethods } from './custom-fields.ts';
 import { DailyMethods } from './daily.ts';
 import { DatabaseEvents, DatabaseMethods } from './databases.ts';
 import { DatabaseBulkMethods } from './database-bulk.ts';
+import { DatabaseLinkMethods } from './database-links.ts';
 import { DatabaseRowMethods } from './database-queries.ts';
 import { DatabaseViewEvents, DatabaseViewMethods } from './database-views.ts';
 import { DiagnosticMethods } from './diagnostics.ts';
@@ -92,6 +93,7 @@ export * from './conversation-attachments.ts';
 export * from './conversation-answers.ts';
 export * from './custom-fields.ts';
 export * from './databases.ts';
+export * from './database-links.ts';
 export * from './database-bulk.ts';
 export * from './database-queries.ts';
 export * from './database-views.ts';
@@ -379,6 +381,7 @@ export const RpcMethods = {
   ...DatabaseMethods,
   ...DatabaseRowMethods,
   ...DatabaseBulkMethods,
+  ...DatabaseLinkMethods,
   ...DatabaseViewMethods,
   ...SavedViewMethods,
   ...TimeMethods,

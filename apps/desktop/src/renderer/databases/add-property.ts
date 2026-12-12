@@ -5,10 +5,12 @@ import {
   PropertyName,
   type PropertyOptions,
   type PropertyType,
+  type RelationInput,
 } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
 import { createPicker } from '../picker/picker.ts';
+import { relationTargets } from './link-names.ts';
 
 /*
  * The form behind Add a property (#933): a name and a type. It opens in a
@@ -20,7 +22,14 @@ export type NumberOptions = Pick<PropertyOptions, 'numberFormat' | 'currency'>;
 
 export interface AddPropertyOptions {
   /** Adds the property; rejects with words to show when it can't. */
-  add(name: string, type: PropertyType, options: NumberOptions): Promise<void>;
+  add(
+    name: string,
+    type: PropertyType,
+    options: NumberOptions,
+    relation?: RelationInput,
+  ): Promise<void>;
+  /** The database the property goes on, which a relation may link to. */
+  databaseId?: string | undefined;
 }
 
 /** The formats a number can take, by picker value. */
@@ -69,8 +78,46 @@ export function propertyNameProblem(name: string): string | undefined {
   return parsed.success ? undefined : parsed.error.issues[0]?.message;
 }
 
+/** The relation's target and two-way box, shown for a relation only. */
+function relationFields(databaseId: string | undefined) {
+  const choices = relationTargets(databaseId);
+  const target = createPicker({
+    className: 'field small',
+    label: 'Links to',
+    value: choices[0]?.value ?? 'tasks',
+    choices,
+  });
+  const twoWay = el('input', { type: 'checkbox' });
+  const label = el(
+    'label',
+    { className: 'add-property-two-way' },
+    twoWay,
+    'Show on the other database too',
+  );
+  const sync = () => {
+    label.hidden = !target.value.startsWith('database:');
+  };
+  target.addEventListener('change', sync);
+  sync();
+  const box = el('div', { className: 'add-property-relation' }, target, label);
+  return {
+    box,
+    /** What the relation links to, as picked. */
+    input(): RelationInput {
+      const value = target.value;
+      if (value === 'tasks' || value === 'pages') return { to: value };
+      return {
+        to: 'database',
+        databaseId: value.slice('database:'.length),
+        twoWay: twoWay.checked,
+      };
+    },
+  };
+}
+
 export function createAddPropertyForm({
   add,
+  databaseId,
 }: AddPropertyOptions): AddPropertyForm {
   const name = el('input', {
     className: 'field small',
@@ -95,8 +142,11 @@ export function createAddPropertyForm({
     choices: formatChoices(),
   });
   format.hidden = true;
+  const relation = relationFields(databaseId);
+  relation.box.hidden = true;
   type.addEventListener('change', () => {
     format.hidden = type.value !== 'number';
+    relation.box.hidden = type.value !== 'relation';
   });
   const problem = el('p', { className: 'property-problem' });
   problem.setAttribute('role', 'alert');
@@ -120,6 +170,7 @@ export function createAddPropertyForm({
         name.value.replace(/\s+/g, ' ').trim(),
         kind,
         kind === 'number' ? (NUMBER_FORMATS[format.value]?.options ?? {}) : {},
+        kind === 'relation' ? relation.input() : undefined,
       );
     } catch (error) {
       problem.textContent = errorText(error);
@@ -146,6 +197,7 @@ export function createAddPropertyForm({
     { className: 'add-property' },
     el('div', { className: 'add-property-fields' }, name, type, submit),
     format,
+    relation.box,
     problem,
   );
   element.setAttribute('role', 'dialog');

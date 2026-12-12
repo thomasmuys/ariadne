@@ -7,6 +7,7 @@ import {
 import { valueOf } from '@ariadne/database';
 import { el } from '../../dom.ts';
 import { prependIcon } from '../../page-icons/icon-label.ts';
+import { linkStamp } from '../link-names.ts';
 import { cellOf } from '../property-display.ts';
 import { markRole } from '../property-line.ts';
 
@@ -32,7 +33,7 @@ export interface CellLook {
 export function cellKey(column: Column, { row, icon, connected }: CellLook) {
   if (isTitle(column)) return `${icon}\n${row.title}`;
   const value = valueOf(row, column);
-  return `${connected}\n${JSON.stringify(value)}`;
+  return `${connected}\n${JSON.stringify(value)}\n${linkStamp(column, value)}`;
 }
 
 const TITLE_HINT =

@@ -12,6 +12,7 @@ import {
   type VirtualList,
 } from '../../virtual-list/virtual-list.ts';
 import { rowCount } from '../rows.ts';
+import { openChip } from '../link-names.ts';
 import type { ColumnCalculations } from './calculations.ts';
 import {
   cellKey,
@@ -505,6 +506,8 @@ export class TableGrid {
         this.#actions.select(at.row, keysOf(event, false));
         return;
       }
+      // A relation's chip opens what it links.
+      if (openChip(event)) return;
       const kind = at.column === TITLE_FIELD ? 'open' : 'edit';
       this.#actions.act(at.row, at.column, { kind });
     });

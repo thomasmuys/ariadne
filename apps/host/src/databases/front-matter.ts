@@ -3,6 +3,7 @@ import {
   propertyValueText,
   ROW_AUTHOR_NAMES,
   type Property,
+  type PropertyType,
   type PropertyValue,
   type RowProperties,
 } from '@ariadne/contracts';
@@ -44,12 +45,36 @@ function scalar(text: string, pattern = PLAIN): string {
   return bare ? text : JSON.stringify(text);
 }
 
+/** Types whose values are lists: `[One, Two]`. */
+const LISTS: ReadonlySet<PropertyType> = new Set([
+  'multiSelect',
+  'relation',
+  'person',
+]);
+
+/**
+ * A list as front matter writes it: a multi-select's option names, a
+ * relation's ids and a person property's people as stored, so they read
+ * back as they were.
+ */
+function listText(property: Property, value: PropertyValue | undefined) {
+  const items =
+    property.type === 'multiSelect'
+      ? chosen(property.options, value).map((c) => c.name)
+      : Array.isArray(value)
+        ? value
+        : [];
+  const written = items.map((item) => scalar(item, PLAIN_ITEM));
+  return written.length > 0 ? `[${written.join(', ')}]` : '';
+}
+
 /** One property's value as its front matter line writes it. */
 function valueText(
   property: Property,
   value: PropertyValue | undefined,
   row: RowProperties,
 ): string {
+  if (LISTS.has(property.type)) return listText(property, value);
   switch (property.type) {
     case 'checkbox':
       return value === true ? 'true' : 'false';
@@ -63,12 +88,6 @@ function valueText(
       return ROW_AUTHOR_NAMES[row.editedBy];
     case 'number':
       return typeof value === 'number' ? String(value) : '';
-    case 'multiSelect': {
-      const names = chosen(property.options, value).map((c) =>
-        scalar(c.name, PLAIN_ITEM),
-      );
-      return names.length > 0 ? `[${names.join(', ')}]` : '';
-    }
     default: {
       const text = propertyValueText(property, value);
       return text === '' ? '' : scalar(text);

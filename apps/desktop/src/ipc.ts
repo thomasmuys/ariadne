@@ -34,6 +34,7 @@ export const RENDERER_METHODS = [
   'databases.table',
   'databases.rows',
   'databases.covers',
+  'databases.people',
   'databases.rowVersion',
   'databases.setValue',
   'databases.setMany',

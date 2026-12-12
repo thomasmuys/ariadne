@@ -6,7 +6,7 @@ import type {
 import { describe, expect, it } from 'vitest';
 import { filterProblem, operatorsFor } from './operators.ts';
 import { queryRows } from './query.ts';
-import { P, TABLE, titles } from './test-fixtures/table.ts';
+import { AUTHOR, P, TABLE, titles } from './test-fixtures/table.ts';
 
 const NOW = '2026-12-11';
 
@@ -24,6 +24,14 @@ function kept(property: string, operator: string, value?: FilterValue) {
 // by hand from test-fixtures/table.ts (Dune, Essais, odes and a blank one).
 const CASES: [string, string, FilterValue | undefined, string[]][] = [
   ['title', 'is', 'DUNE', ['Dune']],
+  [P.authors.id, 'contains', AUTHOR.michel, ['Essais']],
+  [P.authors.id, 'does_not_contain', AUTHOR.frank, ['odes', '  ']],
+  [P.authors.id, 'is_empty', undefined, ['odes', '  ']],
+  [P.authors.id, 'is_not_empty', undefined, ['Dune', 'Essais']],
+  [P.who.id, 'contains', 'me', ['Dune', 'Essais']],
+  [P.who.id, 'does_not_contain', 'me', ['odes', '  ']],
+  [P.who.id, 'is_empty', undefined, ['  ']],
+  [P.who.id, 'is_not_empty', undefined, ['Dune', 'Essais', 'odes']],
   ['title', 'is_not', 'dune', ['Essais', 'odes', '  ']],
   ['title', 'contains', 'S', ['Essais', 'odes']],
   ['title', 'does_not_contain', 's', ['Dune', '  ']],
@@ -371,5 +379,19 @@ describe('search', () => {
         }),
       ),
     ).toEqual(['Essais', 'Dune']);
+  });
+});
+
+describe('relations and people', () => {
+  it('sort people by name and relations by how many they link', () => {
+    const by = (property: string) =>
+      titles(
+        queryRows(TABLE, {
+          sorts: [{ property, direction: 'ascending' }],
+        }),
+      );
+    // Ann Lee, then You (Dune), then Zoe Ray, You; the empty one last.
+    expect(by(P.who.id)).toEqual(['odes', 'Dune', 'Essais', '  ']);
+    expect(by(P.authors.id)).toEqual(['Dune', 'Essais', 'odes', '  ']);
   });
 });

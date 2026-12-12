@@ -1,5 +1,7 @@
 import {
   canRetypeFrom,
+  canRetypeTo,
+  isLinkType,
   isSetByAriadne,
   PROPERTY_TYPE_NAMES,
   PROPERTY_TYPES,
@@ -17,6 +19,7 @@ import {
   propertyNameProblem,
   type NumberOptions,
 } from './add-property.ts';
+import { relationWords } from './link-names.ts';
 
 /*
  * A property's menu (#934), from its name or Shift+F10 on its value: its
@@ -76,7 +79,10 @@ function typePicker(property: Property): HTMLElement & { value: string } {
     className: 'field small',
     label: 'Type',
     value: property.type,
-    choices: PROPERTY_TYPES.map((value) => ({
+    // A relation or person can't come from another type (#1139).
+    choices: PROPERTY_TYPES.filter(
+      (value) => value === property.type || canRetypeTo(value),
+    ).map((value) => ({
       value,
       text: PROPERTY_TYPE_NAMES[value],
       group: isSetByAriadne(value) ? 'Set by Ariadne' : 'Filled in',
@@ -84,8 +90,9 @@ function typePicker(property: Property): HTMLElement & { value: string } {
   });
   if (stays) {
     picker.setAttribute('disabled', '');
-    picker.title =
-      'Set by Ariadne, so its type stays. Add a new property instead.';
+    picker.title = isLinkType(property.type)
+      ? 'A relation or person keeps its type. Add a new property instead.'
+      : 'Set by Ariadne, so its type stays. Add a new property instead.';
   }
   return picker;
 }
@@ -162,6 +169,17 @@ export function createPropertyMenu(options: PropertyMenuOptions): PropertyMenu {
     name,
     line('Type', type),
     ...(format ? [line('Format', format)] : []),
+    ...(property.type === 'relation'
+      ? [
+          line(
+            'Links to',
+            el('span', {
+              className: 'property-menu-value',
+              textContent: relationWords(property),
+            }),
+          ),
+        ]
+      : []),
     confirm.element,
     problem,
     actions.element,
