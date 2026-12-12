@@ -1,6 +1,10 @@
+import { keyLabel } from '../commands/registry.ts';
+import { isMac } from '../shell.ts';
 import { outsideArchived } from '../archived-projects.ts';
 import type { MainViewPlugin } from '../main-view.ts';
 import { createUpcomingView } from './upcoming-view.ts';
+
+const OPEN_KEY = 'shift+d';
 
 /** The Upcoming view in the main window, with its sidebar row after Today. */
 export const upcomingView: MainViewPlugin = {
@@ -8,6 +12,8 @@ export const upcomingView: MainViewPlugin = {
     name: 'upcoming',
     label: 'Upcoming',
     icon: 'upcoming',
+    key: OPEN_KEY,
+    shortcut: keyLabel(OPEN_KEY, isMac()),
     title: 'See the next seven days of tasks and events, then what comes later',
     after: 'open-today',
     region: 'Upcoming',

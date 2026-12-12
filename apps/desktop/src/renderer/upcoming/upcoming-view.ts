@@ -27,6 +27,7 @@ import {
   createVirtualList,
   type VirtualList,
 } from '../virtual-list/virtual-list.ts';
+import { upcomingActions } from './upcoming-actions.ts';
 import { drawRow, MOVE_HINT_ID, type RowScope } from './upcoming-row-dom.ts';
 import { upcomingRows, type UpcomingRow } from './upcoming-rows.ts';
 
@@ -87,11 +88,7 @@ export function createUpcomingView(options: UpcomingViewOptions): UpcomingView {
     changed: () => render(),
   });
   const frame = createFrame(root, source, options);
-  const drag = createTaskDrag(root, () => {
-    for (const target of root.querySelectorAll('.drop-target'))
-      target.classList.remove('drop-target');
-    render();
-  });
+  const drag = upcomingDrag(root, render);
   const guard = holdWhilePressed(frame.list, () => render());
   const dues = createTaskDues({
     save: saveWithHost(api, (task) => options.takeTasks([task])),
@@ -108,6 +105,11 @@ export function createUpcomingView(options: UpcomingViewOptions): UpcomingView {
     reload: options.loadTasks,
     redraw: () => render(),
     onError: options.onError,
+  });
+
+  const actions = upcomingActions(options, frame.list, changes, {
+    today,
+    render,
   });
 
   /** Every task of the project shown, with changes on their way. */
@@ -144,7 +146,7 @@ export function createUpcomingView(options: UpcomingViewOptions): UpcomingView {
   });
 
   function render(): void {
-    if (!visible || drag.id || guard.held()) return;
+    if (!visible || drag.id || guard.held() || actions.menuOpen) return;
     const day = today();
     const days = upcomingDays(day);
     source.want(day, days.at(-1) ?? day);
@@ -187,6 +189,7 @@ export function createUpcomingView(options: UpcomingViewOptions): UpcomingView {
     },
     hide() {
       visible = false;
+      actions.close();
       root.hidden = true;
       clearInterval(timer);
       drag.endStray();
@@ -197,6 +200,14 @@ export function createUpcomingView(options: UpcomingViewOptions): UpcomingView {
     render,
     dataChanged: render,
   };
+}
+
+function upcomingDrag(root: HTMLElement, render: () => void) {
+  return createTaskDrag(root, () => {
+    for (const target of root.querySelectorAll('.drop-target'))
+      target.classList.remove('drop-target');
+    render();
+  });
 }
 
 /** Ids kept for one day: asked for another day, the set starts empty. */
@@ -286,7 +297,7 @@ function drawKeepingFocus(
     : undefined;
   keepingFocus(container, () => list.setItems(rows));
   if (!focused || container.contains(document.activeElement)) return;
-  const rowKey = focused.replace(/:done$/, '');
+  const rowKey = focused.replace(/:(done|more)$/, '');
   if (!rows.some((row) => row.key === rowKey)) return;
   list
     .reveal(rowKey)
@@ -359,7 +370,7 @@ function createFrame(
     hidden: true,
   });
   const nothing = createEmptyState({
-    text: 'Nothing is due in the next seven days. Give a task a due date to see it here.',
+    text: 'Nothing is due in the next seven days. Use + beside a day to add a task.',
     compact: true,
     hidden: true,
   });
@@ -371,7 +382,8 @@ function createFrame(
   const hint = el('p', {
     id: MOVE_HINT_ID,
     className: 'visually-hidden',
-    textContent: TASK_MOVE_HINT,
+    textContent:
+      TASK_MOVE_HINT + ' Press Ctrl+T to add to Today or remove from Today.',
   });
   const list = el('ul', { className: 'upcoming-list' });
   list.setAttribute('aria-label', 'Upcoming');

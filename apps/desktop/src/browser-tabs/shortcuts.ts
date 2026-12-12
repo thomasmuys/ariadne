@@ -85,8 +85,8 @@ export interface KeyInput {
  * passes them on (`windowKey`).
  */
 const WINDOW_KEYS = ['k', 'j', 'd', '/', '\\'] as const;
-/** Keys the window takes with Ctrl+Shift (Cmd+Shift): U opens Needs you. */
-const SHIFT_WINDOW_KEYS = ['u'] as const;
+/** Keys the window takes with Ctrl+Shift (Cmd+Shift): U opens Needs you, D opens Upcoming. */
+const SHIFT_WINDOW_KEYS = ['u', 'd'] as const;
 export type WindowKey =
   (typeof WINDOW_KEYS)[number] | `shift+${(typeof SHIFT_WINDOW_KEYS)[number]}`;
 

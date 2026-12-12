@@ -1,6 +1,7 @@
 import { addDays, type Task } from '@ariadne/contracts';
 import { describeEvent } from '../calendars/day-events.ts';
 import { eventItem } from '../calendars/calendar-layer.ts';
+import { iconButton } from '../icons.ts';
 import { el } from '../dom.ts';
 import { nudgedDate } from '../tasks/task-calendar.ts';
 import { acceptTaskDrops, type TaskDrag } from '../tasks/task-drag.ts';
@@ -61,6 +62,15 @@ function headItem(row: HeadRow): HTMLLIElement {
   );
   const item = el('li', { className: 'upcoming-head' }, heading);
   item.dataset.part = row.part;
+  if (row.part === 'day') {
+    const add = iconButton(
+      'plus',
+      `Add a task for ${row.title}, ${row.detail}`,
+    );
+    add.classList.add('small', 'upcoming-add');
+    add.dataset.focusKey = row.key;
+    item.append(add);
+  }
   item.dataset.level = String(row.level);
   return item;
 }
@@ -103,7 +113,7 @@ function openButton(row: TaskRow, scope: RowScope): HTMLButtonElement {
   open.setAttribute('aria-describedby', MOVE_HINT_ID);
   open.setAttribute(
     'aria-keyshortcuts',
-    'Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown',
+    'Control+T Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown',
   );
   open.addEventListener('keydown', (event) => {
     if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
@@ -127,11 +137,16 @@ function taskItem(row: TaskRow, scope: RowScope): HTMLLIElement {
   const done = task.status === 'done';
   const box = statusToggle(task, (finish) => scope.finish(task, finish));
   box.dataset.focusKey = `${row.key}:done`;
+  const more = iconButton('more', `Task actions for ${task.key}`);
+  more.classList.add('small', 'upcoming-more');
+  more.dataset.focusKey = `${row.key}:more`;
+  more.setAttribute('aria-haspopup', 'menu');
   const item = el(
     'li',
     { className: 'upcoming-task' },
     box,
     openButton(row, scope),
+    more,
   );
   item.dataset.id = task.id;
   item.dataset.part = row.part;

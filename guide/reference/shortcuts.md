@@ -10,6 +10,7 @@ Press **Ctrl+/** in Ariadne for the full list, which always matches your build. 
 | Ctrl+J          | Open or close the assistant                                                                                                                   |
 | Ctrl+D          | Open today's note                                                                                                                             |
 | Ctrl+/          | Show every shortcut                                                                                                                           |
+| Ctrl+Shift+D    | Open [Upcoming](/use/upcoming) (⇧⌘D on macOS)                                                                                                 |
 | Ctrl+Shift+U    | Open [Needs you](/use/needs-you) (⇧⌘U on macOS)                                                                                               |
 | Ctrl+\\         | Hide or show the sidebar                                                                                                                      |
 | Alt+← →         | [Go back, go forward](/start/first-start#go-back-and-forward) between places, as the mouse's back and forward buttons do (⌘[ and ⌘] on macOS) |
@@ -376,11 +377,13 @@ When you write a [formula](/use/databases#work-values-out-with-formulas), when a
 
 ## Upcoming
 
-| Keys    | What it does              |
-| ------- | ------------------------- |
-| ↑ ↓     | Previous or next task     |
-| Alt+← → | On a task: move it a day  |
-| Alt+↑ ↓ | On a task: move it a week |
+| Keys           | What it does                                                     |
+| -------------- | ---------------------------------------------------------------- |
+| ↑ ↓            | Previous or next task or meeting                                 |
+| Enter / Escape | Save or cancel a task after choosing + beside a day              |
+| Ctrl+T         | Add the focused task to Today or remove it, keeping its due date |
+| Alt+← →        | On a task: move it a day                                         |
+| Alt+↑ ↓        | On a task: move it a week                                        |
 
 ## Usage
 

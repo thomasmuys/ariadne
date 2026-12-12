@@ -36,7 +36,7 @@ Tasks you chose on an earlier day and didn't finish wait under **From yesterday*
 
 The [assistant](/use/assistant) and agents can read Today and put tasks in it or take them out, too.
 
-To see the rest of the week, open [Upcoming](/use/upcoming), right under Today in the sidebar.
+To see the rest of the week, press **Ctrl+Shift+D** or open [Upcoming](/use/upcoming) under Today in the sidebar. Use **+** beside a day to add a task due that day, or **Ctrl+T** on a task to put it in Today.
 
 ## Today's daily note
 

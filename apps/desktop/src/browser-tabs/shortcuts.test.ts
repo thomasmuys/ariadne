@@ -165,6 +165,16 @@ describe('windowKey', () => {
     ).toBeUndefined();
   });
 
+  it('opens Upcoming with Shift+D and the command key, leaving D for Today', () => {
+    expect(windowKey(key('D', { control: true, shift: true }), false)).toBe(
+      'shift+d',
+    );
+    expect(windowKey(key('D', { meta: true, shift: true }), true)).toBe(
+      'shift+d',
+    );
+    expect(windowKey(key('d', { control: true }), false)).toBe('d');
+  });
+
   it('reads Ctrl+Shift+U, which opens Needs you', () => {
     expect(windowKey(key('U', { control: true, shift: true }), false)).toBe(
       'shift+u',

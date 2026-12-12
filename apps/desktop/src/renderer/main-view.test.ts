@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
+import { upcomingView } from './upcoming/upcoming-switch.ts';
+import { shortcutGroups } from './shortcut-sheet/shortcut-list.ts';
 import { createCommandRegistry } from './commands/registry.ts';
 import { watchSlowWindow } from './diagnostics/slow-window.ts';
 import { createMainViews, type MainViewSpec } from './main-view.ts';
@@ -70,6 +72,26 @@ function setUp() {
 }
 
 describe('createMainViews', () => {
+  it('shows the Upcoming key on its row, command and shortcut sheet', () => {
+    const t = setUp();
+    const view = fakeView();
+    t.views.add(upcomingView.spec, () => view);
+    expect(
+      t.nav.querySelector('#open-upcoming')?.getAttribute('title'),
+    ).toContain('Ctrl Shift D');
+    const commands = t.commands.list();
+    expect(commands.find((c) => c.title === 'Open Upcoming')?.key).toBe(
+      'shift+d',
+    );
+    expect(
+      shortcutGroups({ commands, mac: false, capture: undefined }).flatMap(
+        (group) => group.entries,
+      ),
+    ).toContainEqual({ what: 'Open Upcoming', keys: ['Mod-Shift-d'] });
+    t.commands.run('view.upcoming');
+    expect(view.show).toHaveBeenCalled();
+  });
+
   it('adds the sidebar row and the root a view draws in', () => {
     const t = setUp();
     expect(t.row.textContent).toBe('Claude Code');
