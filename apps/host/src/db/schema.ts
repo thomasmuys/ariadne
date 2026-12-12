@@ -353,33 +353,6 @@ export const pageLinks = sqliteTable(
 );
 
 /**
- * Pages, tasks and conversations starred for the sidebar, in the order they
- * were starred. `itemId` points at `pages`, `tasks` or `conversations`
- * depending on `kind`, so it has no foreign key. Reads leave out deleted items; the next change clears them.
- */
-export const favourites = sqliteTable(
-  'favourites',
-  {
-    kind: text('kind', { enum: ['page', 'task', 'conversation'] }).notNull(),
-    itemId: text('item_id').notNull(),
-    position: integer('position').notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.kind, table.itemId] })],
-);
-
-/** Pages, tasks and conversations the user opened, newest last; trimmed to the latest few. */
-export const recentItems = sqliteTable(
-  'recent_items',
-  {
-    kind: text('kind', { enum: ['page', 'task', 'conversation'] }).notNull(),
-    itemId: text('item_id').notNull(),
-    /** Grows with every open, so order never depends on the clock. */
-    sequence: integer('sequence').notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.kind, table.itemId] })],
-);
-
-/**
  * Which tasks each page mentions, read from its task chips. Kept by the host
  * whenever a page is saved, so a task's pages are one query. The task may be
  * deleted: queries start from the task's id, so those rows are never read.
@@ -598,3 +571,6 @@ export * from './chat-schema.ts';
 
 // The search-by-meaning index.
 export * from './semantic-schema.ts';
+
+// The sidebar's Favourites and Recent.
+export * from './shortcuts-schema.ts';

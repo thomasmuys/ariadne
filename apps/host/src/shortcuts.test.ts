@@ -1,4 +1,4 @@
-import { MAX_RECENT } from '@ariadne/contracts';
+import { MAX_RECENT, RecentTarget } from '@ariadne/contracts';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -24,6 +24,31 @@ beforeEach(() => {
 afterEach(() => database.close());
 
 const titles = (list: { title: string }[]) => list.map((item) => item.title);
+
+/** A message in the inbox, as a sync stores it; returns its id as text. */
+function addMessage(subject: string, uid: number): string {
+  const { lastInsertRowid } = database.db.$client
+    .prepare(
+      `INSERT INTO mail_messages (uid, from_name, from_address, subject, date, seen)
+       VALUES (?, 'Ann', 'ann@example.com', ?, '2026-12-01T09:00:00.000Z', 0)`,
+    )
+    .run(uid, subject);
+  return String(lastInsertRowid);
+}
+
+/** An agent run, as starting one stores it; returns its id. */
+function addRun(title: string): string {
+  const id = crypto.randomUUID();
+  const now = '2026-12-01T09:00:00.000Z';
+  database.db.$client
+    .prepare(
+      `INSERT INTO agent_runs
+         (id, folder, title, permission_mode, status, created_at, updated_at)
+       VALUES (?, '/tmp', ?, 'ask', 'done', ?, ?)`,
+    )
+    .run(id, title, now, now);
+  return id;
+}
 
 describe('ShortcutStore', () => {
   it('keeps favourites in the order they were starred, pages and tasks alike', () => {
@@ -85,6 +110,52 @@ describe('ShortcutStore', () => {
     expect(store.list().favourites).toEqual([]);
     expect(titles(store.list().recent)).toEqual(['Page']);
     expect(() => store.opened({ kind: 'conversation', id })).toThrow(RpcError);
+  });
+
+  it('lists opened mail and runs by subject and title, and drops deleted ones', () => {
+    const page = pages.create(null, 'Page');
+    const message = addMessage('Invoice for March', 7);
+    const run = addRun('Fix the login form');
+    store.opened({ kind: 'page', id: page.id });
+    store.opened({ kind: 'mail', id: message });
+    const result = store.opened({ kind: 'run', id: run });
+    expect(result.recent).toEqual([
+      { kind: 'run', id: run, title: 'Fix the login form' },
+      { kind: 'mail', id: message, title: 'Invoice for March' },
+      { kind: 'page', id: page.id, title: 'Page' },
+    ]);
+
+    database.db.$client
+      .prepare('DELETE FROM mail_messages WHERE id = ?')
+      .run(Number(message));
+    database.db.$client.prepare('DELETE FROM agent_runs WHERE id = ?').run(run);
+    expect(store.list().recent).toEqual([
+      { kind: 'page', id: page.id, title: 'Page' },
+    ]);
+    // The next open clears their rows.
+    store.opened({ kind: 'page', id: pages.create(null, 'Other').id });
+    const kinds = database.db.$client
+      .prepare('SELECT kind FROM recent_items ORDER BY kind')
+      .all();
+    expect(kinds).toEqual([{ kind: 'page' }, { kind: 'page' }]);
+    expect(() => store.opened({ kind: 'mail', id: message })).toThrow(
+      'No such mail',
+    );
+    expect(() => store.opened({ kind: 'run', id: run })).toThrow('No such run');
+  });
+
+  it('takes a message by its number and a run by its UUID', () => {
+    const run = crypto.randomUUID();
+    expect(RecentTarget.safeParse({ kind: 'mail', id: '12' }).success).toBe(
+      true,
+    );
+    for (const id of ['0', '012', '1.5', 'x', '12 ', '1'.repeat(17), run]) {
+      expect(RecentTarget.safeParse({ kind: 'mail', id }).success).toBe(false);
+    }
+    expect(RecentTarget.safeParse({ kind: 'run', id: run }).success).toBe(true);
+    expect(RecentTarget.safeParse({ kind: 'run', id: '12' }).success).toBe(
+      false,
+    );
   });
 
   it('lists the latest opened items first and keeps only the last ten', () => {

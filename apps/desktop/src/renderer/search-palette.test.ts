@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCommandRegistry } from './commands/registry.ts';
 import { createSearchPalette } from './search-palette.ts';
 import type { Shell } from './shell.ts';
-import type { Shortcut, ShortcutTarget } from '@ariadne/contracts';
+import type { RecentItem, RecentTarget } from '@ariadne/contracts';
 import type {
   BrowserState,
   BrowserTab,
@@ -21,8 +21,8 @@ const openTab = (id: string, change: Partial<BrowserTab>) =>
   }) as BrowserTab;
 
 interface StartState {
-  opened: Shortcut[];
-  openNow: ShortcutTarget | undefined;
+  opened: RecentItem[];
+  openNow: RecentTarget | undefined;
   assistantOpen: boolean;
 }
 
@@ -696,7 +696,7 @@ describe('search palette filters', () => {
 });
 
 describe('search palette before anything is typed', () => {
-  const opened: Shortcut[] = [
+  const opened: RecentItem[] = [
     { kind: 'page', id: 'p-now', title: 'Level ideas' },
     { kind: 'task', id: 't-1', title: 'Fix the jump', key: 'T-4' },
     { kind: 'conversation', id: 'c-1', title: 'Boss fight' },
@@ -751,6 +751,27 @@ describe('search palette before anything is typed', () => {
     await t.type('');
     t.enter();
     expect(t.openConversation).toHaveBeenCalledWith('c-1', undefined);
+  });
+
+  it('opens a recent message in Mail and a recent run in Agent runs, less the one in front', async () => {
+    const run = '00000000-0000-4000-8000-000000000009';
+    const t = setUp({
+      opened: [
+        { kind: 'mail', id: '7', title: 'Invoice' },
+        { kind: 'run', id: run, title: 'Fix login' },
+      ],
+    });
+    await t.type('');
+    expect(t.rows().slice(0, 2)).toEqual(['InvoiceMail', 'Fix loginRun']);
+    t.enter();
+    expect(t.openMail).toHaveBeenCalledWith(7);
+
+    document.body.insertAdjacentHTML('beforeend', '<main data-view="mail">');
+    t.state.openNow = { kind: 'mail', id: '7' };
+    await t.type('');
+    expect(t.rows()[0]).toBe('Fix loginRun');
+    t.enter();
+    expect(t.openRun).toHaveBeenCalledWith(run);
   });
 
   it('leaves out items of archived projects', async () => {

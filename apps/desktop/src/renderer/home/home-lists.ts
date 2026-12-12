@@ -1,4 +1,9 @@
-import type { Shortcut, ShortcutTarget, Task } from '@ariadne/contracts';
+import type {
+  RecentItem,
+  Shortcut,
+  ShortcutTarget,
+  Task,
+} from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
 import { createEmptyState } from '../empty-state.ts';
 import { duePill, statusIcon } from '../task-marks/task-marks.ts';
@@ -7,9 +12,17 @@ import { STATUS_LABELS } from '../tasks/task-moves.ts';
 /** Most recent items Home lists. */
 const HOME_RECENT = 8;
 
-/** The pages and conversations of Recent that Home lists, latest first. */
-export function recentItems(recent: readonly Shortcut[]): Shortcut[] {
-  return recent.filter((item) => item.kind !== 'task').slice(0, HOME_RECENT);
+/**
+ * The pages and conversations of Recent that Home lists, latest first; its
+ * other sections have the tasks, mail and runs.
+ */
+export function recentItems(recent: readonly RecentItem[]): Shortcut[] {
+  return recent
+    .filter(
+      (item): item is Shortcut =>
+        item.kind === 'page' || item.kind === 'conversation',
+    )
+    .slice(0, HOME_RECENT);
 }
 
 /** A section of Home: an upper-case label and what it holds. */
@@ -132,7 +145,7 @@ export function taskSections({
  * Undefined while Recent has not arrived yet.
  */
 export function recentSection(
-  recent: readonly Shortcut[] | undefined,
+  recent: readonly RecentItem[] | undefined,
   open: (target: ShortcutTarget) => void,
 ): HTMLElement {
   if (!recent) return homeSection('Recent', hint('Loading…'));

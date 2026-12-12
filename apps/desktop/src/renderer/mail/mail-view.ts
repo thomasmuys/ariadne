@@ -42,7 +42,7 @@ import {
 import { draftActions } from './view-drafts.ts';
 import type { LaterList, MailList } from './folder-list.ts';
 import { laterLoads, type LaterState } from './view-later.ts';
-import { inboxLoads } from './inbox-loads.ts';
+import { catchUp, inboxLoads, loadOnShow } from './inbox-loads.ts';
 import { createUnsubscribe } from './unsubscribe-acts.ts';
 
 export interface MailViewOptions {
@@ -72,6 +72,8 @@ export interface MailViewOptions {
   aiChoice(): AiChoice;
   /** Opens Ctrl+K search narrowed to mail. */
   search(): void;
+  /** The view shows conversation `id` (the id of one of its messages). */
+  onShown?(id: number): void;
   onError(error: unknown): void;
 }
 
@@ -170,6 +172,7 @@ function openConversation(
     render,
     showFolder,
     foldersKnown,
+    onShown,
   }: {
     api: Pick<AriadneBridge, 'call'>;
     state: MailState;
@@ -180,7 +183,7 @@ function openConversation(
     showFolder(folder: MailList): void;
     /** Settles once the folders are known, which the reader's buttons need. */
     foldersKnown(): Promise<void>;
-  },
+  } & Pick<MailViewOptions, 'onShown'>,
 ): void {
   const asked = answers.message.ask();
   state.openId = id;
@@ -210,6 +213,7 @@ function openConversation(
         m.id === key ? { ...m, seen: true, unread: 0 } : m,
       );
       layout.reader.show({ kind: 'conversation', conversation });
+      onShown?.(key);
       const keys = document.activeElement;
       if (hold && (keys === hold || keys === document.body))
         layout.reader.focus();
@@ -356,61 +360,6 @@ function moveKeys({
   };
 }
 
-/** What the view loads as it shows and after the host comes back. */
-interface Loads {
-  state: MailState;
-  layout: MailLayout;
-  loadStatus(): Promise<void>;
-  loadList(): Promise<void>;
-  sync(): Promise<void>;
-  folders: Pick<ReturnType<typeof folderLoads>, 'loadFolders' | 'read'>;
-  drafts: Pick<ReturnType<typeof draftActions>, 'loadDrafts'>;
-  later: Pick<ReturnType<typeof laterLoads>, 'loadLater'>;
-}
-
-/** Loads everything again after the host comes back, if the view shows. */
-async function catchUp(loads: Omit<Loads, 'layout' | 'sync'>): Promise<void> {
-  if (!loads.state.visible) return;
-  await Promise.all([
-    loads.loadStatus(),
-    loads.loadList(),
-    loads.drafts.loadDrafts(),
-    loads.later.loadLater(),
-  ]);
-  await loads.folders.loadFolders();
-}
-
-/**
- * Loads what Ariadne keeps as the view shows, then checks the server.
- * Settles once the kept mail shows: diagnostics times the view until
- * then, not the check.
- */
-function loadOnShow({
-  state,
-  layout,
-  loadStatus,
-  loadList,
-  sync,
-  folders,
-  drafts,
-  later,
-  onError,
-}: Loads & { onError(error: unknown): void }): Promise<void> {
-  const loaded = Promise.all([loadStatus(), loadList(), folders.loadFolders()]);
-  void drafts.loadDrafts().catch(onError);
-  void later.loadLater().catch(onError);
-  void loaded
-    .then(() => {
-      const now = state.status?.state;
-      if (now === 'ready' || now === 'error')
-        return Promise.all([sync(), folders.read()]);
-      if (now === 'none') layout.form.focus();
-      return undefined;
-    })
-    .catch(onError);
-  return loaded.then(() => undefined).catch(() => undefined);
-}
-
 /** Saves what is typed and drops every answer on its way as the view hides. */
 function hideView({
   root,
@@ -469,6 +418,7 @@ export function createMailView(options: MailViewOptions): MailView {
   const state = hiddenState();
   const answers = mailAnswers(state);
   const render = () => draw(layout, state);
+  const parts = { state, answers, render, layout: () => layout };
 
   const { apply, loadStatus, loadList, sync } = inboxLoads({
     api,
@@ -485,18 +435,11 @@ export function createMailView(options: MailViewOptions): MailView {
     onError,
   });
 
-  const folders = folderLoads({
-    api,
-    state,
-    answers,
-    layout: () => layout,
-    render,
-    loadList,
-  });
+  const folders = folderLoads({ ...parts, api, loadList });
 
   const open = (id: number, hold?: HTMLElement) =>
     openConversation(id, hold, {
-      api,
+      ...options,
       state,
       answers,
       layout,
@@ -506,7 +449,6 @@ export function createMailView(options: MailViewOptions): MailView {
       foldersKnown: () => folders.known(),
     });
 
-  const parts = { state, answers, render, layout: () => layout };
   const { compose, composed } = composeActions(parts);
   const drafts = draftActions({ api, ...parts });
 
@@ -587,6 +529,7 @@ export function createMailView(options: MailViewOptions): MailView {
       render();
       layout.title.focus();
       if (id !== undefined) open(id);
+      else if (state.openId !== undefined) options.onShown?.(state.openId);
       return loadOnShow({ ...loads, onError });
     },
     hide: () => hideView({ root, layout, state, answers }),

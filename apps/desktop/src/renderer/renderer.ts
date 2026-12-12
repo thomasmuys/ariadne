@@ -332,7 +332,8 @@ const backlinks = createBacklinks(shell);
 const shortcuts = createShortcuts({
   root: $('#shortcuts'),
   api,
-  open: openItem,
+  open: (item) =>
+    item.kind === 'run' ? showRuns({ run: item.id }) : openItem(item),
   onChange: (lists) => homeSwitch.view.setRecent(lists.recent),
   localTitle: (target) =>
     target.kind === 'page' ? shell.pendingRenames.get(target.id) : undefined,
@@ -474,8 +475,8 @@ const projects = createSidebarProjects(shell, {
   movePage: (id, target) => sidebar.movePage(id, target),
   hideComments: () => commentsPanel.hide(),
   projectChanged: () => chat.projectChanged(),
-  switched: () => runsView.setProject(),
-  changedElsewhere: () => runsView.projectsChanged(),
+  switched: () => agentRuns.view.setProject(),
+  changedElsewhere: () => agentRuns.view.projectsChanged(),
   runs: {
     start: (projectId, prompt = '') =>
       showRuns({ start: { projectId, prompt } }),
@@ -551,9 +552,9 @@ const agentRuns = createAgentRuns({
   improve: () => improve.open(),
   saveTasks: () => tasksView.saveNow(),
   onNotice: showNotice,
+  recent: shortcuts.follow('run', () => shell.current?.id),
   onError: showError,
 });
-const runsView = agentRuns.view;
 const showRuns: typeof agentRuns.show = (target) => agentRuns.show(target);
 addWindowCommands(shell, {
   toggleAssistant: () => chat.toggle(),
@@ -593,6 +594,7 @@ const mail = createMailSwitch({
   views,
   shell,
   editors: () => [shell.current?.editor, chips.descriptionEditor],
+  recent: shortcuts.follow('mail', () => shell.current?.id),
 });
 
 createCalendarSwitch({ views, shell });

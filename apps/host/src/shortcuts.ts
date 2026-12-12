@@ -1,7 +1,9 @@
 import {
   MAX_FAVOURITES,
   MAX_RECENT,
-  type Shortcut,
+  type RecentItem,
+  type RecentKind,
+  type RecentTarget,
   type ShortcutKind,
   type Shortcuts,
   type ShortcutTarget,
@@ -14,33 +16,43 @@ export interface ShortcutChange {
   origin: unknown;
 }
 
-interface Row {
-  kind: ShortcutKind;
+interface Row<Kind extends RecentKind = RecentKind> {
+  kind: Kind;
   id: string;
   title: string;
   number: number | null;
 }
 
-/** The table each kind of shortcut points into; trashed pages don't count. */
-const TABLE: Record<ShortcutKind, string> = {
+/**
+ * The table each kind of item points into; trashed pages don't count. A
+ * message's id is its number in `mail_messages`, kept as text.
+ */
+const TABLE: Record<RecentKind, string> = {
   page: 'live_pages',
   task: 'tasks',
   conversation: 'conversations',
+  mail: 'mail_messages',
+  run: 'agent_runs',
 };
 
 /**
- * Joins a list with its pages, tasks and conversations; rows for deleted
- * items and things in the trash drop out. A trashed page or task keeps its
- * rows, for when it comes back.
+ * Joins a list with its pages, tasks, conversations, messages and runs; rows
+ * for deleted items and things in the trash drop out. A trashed page or task
+ * keeps its rows, for when it comes back.
  */
 const resolved = (table: 'favourites' | 'recent_items', order: string) => `
   SELECT s.kind AS kind, s.item_id AS id,
-         COALESCE(p.title, t.title, c.title) AS title, t.number AS number
+         COALESCE(p.title, t.title, c.title, m.subject, r.title) AS title,
+         t.number AS number
   FROM ${table} s
   LEFT JOIN live_pages p ON s.kind = 'page' AND p.id = s.item_id
   LEFT JOIN tasks t ON s.kind = 'task' AND t.id = s.item_id
   LEFT JOIN conversations c ON s.kind = 'conversation' AND c.id = s.item_id
+  LEFT JOIN mail_messages m
+    ON s.kind = 'mail' AND m.id = CAST(s.item_id AS INTEGER)
+  LEFT JOIN agent_runs r ON s.kind = 'run' AND r.id = s.item_id
   WHERE p.id IS NOT NULL OR t.id IS NOT NULL OR c.id IS NOT NULL
+     OR m.id IS NOT NULL OR r.id IS NOT NULL
   ORDER BY ${order}`;
 
 const orphans = (table: 'favourites' | 'recent_items') => `
@@ -50,9 +62,14 @@ const orphans = (table: 'favourites' | 'recent_items') => `
          AND item_id NOT IN
            (SELECT value FROM task_trash, json_each(task_trash.task_ids)))
      OR (kind = 'conversation'
-         AND item_id NOT IN (SELECT id FROM conversations))`;
+         AND item_id NOT IN (SELECT id FROM conversations))
+     OR (kind = 'mail'
+         AND item_id NOT IN (SELECT CAST(id AS TEXT) FROM mail_messages))
+     OR (kind = 'run' AND item_id NOT IN (SELECT id FROM agent_runs))`;
 
-function toShortcut(row: Row): Shortcut {
+function toItem<Kind extends RecentKind>(
+  row: Row<Kind>,
+): RecentItem & { kind: Kind } {
   return {
     kind: row.kind,
     id: row.id,
@@ -93,14 +110,15 @@ export class ShortcutStore {
     const sqlite = this.#db.$client;
     return {
       favourites: sqlite
-        .prepare<[], Row>(resolved('favourites', 's.position'))
+        // Favourites hold only what can be starred.
+        .prepare<[], Row<ShortcutKind>>(resolved('favourites', 's.position'))
         .all()
-        .map(toShortcut),
+        .map(toItem),
       recent: sqlite
         .prepare<[], Row>(resolved('recent_items', 's.sequence DESC'))
         .all()
         .slice(0, MAX_RECENT)
-        .map(toShortcut),
+        .map(toItem),
     };
   }
 
@@ -149,7 +167,7 @@ export class ShortcutStore {
   }
 
   /** Puts an item at the top of Recent and drops the oldest beyond the limit. */
-  opened(target: ShortcutTarget, origin?: unknown): Shortcuts {
+  opened(target: RecentTarget, origin?: unknown): Shortcuts {
     const sqlite = this.#db.$client;
     const changed = sqlite.transaction(() => {
       this.#mustExist(target);
@@ -180,7 +198,7 @@ export class ShortcutStore {
     return this.list();
   }
 
-  #mustExist({ kind, id }: ShortcutTarget): void {
+  #mustExist({ kind, id }: RecentTarget): void {
     const found = this.#db.$client
       .prepare(`SELECT 1 FROM ${TABLE[kind]} WHERE id = ?`)
       .get(id);
