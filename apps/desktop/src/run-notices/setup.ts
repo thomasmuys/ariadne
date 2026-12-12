@@ -20,6 +20,7 @@ import { RunNotices } from './notices.ts';
 import { parseRunSeen, SeenQuestions } from './seen.ts';
 import { ShownNotices, type Notifier } from '../notices/shown.ts';
 import { RunNoticeStore } from './store.ts';
+import { HeldNoticeStore } from '../notices/held-store.ts';
 import type { NoticePauseSetup } from '../notices/pause-setup.ts';
 
 /**
@@ -62,10 +63,23 @@ export function setUpRunNotices({
   );
   let enabled = store.get();
   const notices = new RunNotices();
-  const shown = new ShownNotices(windows, () => pause.paused);
-  pause.onChange((_state, ended) => {
-    if (ended) shown.release();
+  const shown = new ShownNotices(windows, {
+    paused: () => pause.paused,
+    store: new HeldNoticeStore(
+      join(app.getPath('userData'), 'held-notifications.json'),
+    ),
   });
+  /** Whether the focused window shows run `key` already. */
+  const inView = (key: string) => {
+    const focused = BrowserWindow.getFocusedWindow()?.webContents;
+    return focused !== undefined && showing(key).includes(focused);
+  };
+  const release = () => shown.release(new Date(), inView);
+  pause.onChange((_state, ended) => {
+    if (ended) release();
+  });
+  // A pause that ran out while Ariadne was closed: what it held shows now.
+  if (!pause.paused) release();
 
   let seedTimer: ReturnType<typeof setTimeout> | undefined;
   let everConnected = false;
@@ -92,8 +106,7 @@ export function setUpRunNotices({
       shown.forgetHeld(run.id);
     const notice = notices.next(run);
     if (!notice || !enabled || !Notification.isSupported()) return;
-    const focused = BrowserWindow.getFocusedWindow()?.webContents;
-    if (focused && showing(notice.runId).includes(focused)) return;
+    if (inView(notice.runId)) return;
     shown.show(notice.runId, notice, {
       channel: OPEN_RUN_CHANNEL,
       id: notice.runId,

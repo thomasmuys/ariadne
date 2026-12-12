@@ -11,7 +11,7 @@ const time = (date: Date) =>
   `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 
 const quiet: TrayInputs = {
-  hostConnected: true,
+  host: 'connected',
   waiting: [],
   working: 0,
   nextReminder: null,
@@ -88,8 +88,11 @@ describe('trayStatus', () => {
   });
 
   it('greys the icon and hides runs while the service restarts', () => {
+    expect(status({ host: 'starting' }).activity).toBe(
+      'Starting the background service…',
+    );
     const away = status({
-      hostConnected: false,
+      host: 'restarting',
       waiting: [run(1)],
       working: 3,
     });

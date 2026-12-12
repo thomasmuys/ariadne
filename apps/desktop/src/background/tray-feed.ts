@@ -42,8 +42,9 @@ export function trayFeed(options: TrayFeedOptions): {
   const { client, now = () => new Date() } = options;
   const runs = new Map<string, KnownRun>();
   let nextReminder: string | null = null;
-  /** Only the answer to the latest reminder question counts. */
+  /** Only the answer to the latest question of each kind counts. */
   let reminderAsk = 0;
+  let runsAsk = 0;
   let reminderTimer: ReturnType<typeof setTimeout> | undefined;
   let dayTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -54,7 +55,12 @@ export function trayFeed(options: TrayFeedOptions): {
       .sort(([, a], [, b]) => b.updatedAt.localeCompare(a.updatedAt))
       .map(([id, run]) => ({ id, title: run.title }));
     return {
-      hostConnected: client.state.status === 'connected',
+      host:
+        client.state.status === 'connected'
+          ? 'connected'
+          : client.state.status === 'connecting'
+            ? 'starting'
+            : 'restarting',
       waiting,
       working: all.filter(([, run]) => run.status === 'running').length,
       nextReminder,
@@ -97,10 +103,15 @@ export function trayFeed(options: TrayFeedOptions): {
 
   /** Lists the runs anew and asks for the next reminder. */
   const connected = () => {
+    const asked = ++runsAsk;
+    const askedAt = now().toISOString();
     client.call('runs.list', {}).then(
       (list) => {
+        if (asked !== runsAsk) return;
         const listed = new Set(list.map((run) => run.id));
-        for (const id of runs.keys()) if (!listed.has(id)) runs.delete(id);
+        // A run heard of since asking may be newer than the list.
+        for (const [id, run] of runs)
+          if (!listed.has(id) && run.updatedAt < askedAt) runs.delete(id);
         for (const run of list) learn(run);
         changed();
       },

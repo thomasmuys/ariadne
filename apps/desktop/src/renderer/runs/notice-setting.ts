@@ -114,7 +114,10 @@ export const notificationsSection: SettingsSection = {
     );
     createNoticeSetting(holder, context.api);
     return {
-      show: () => meetings.load(),
+      show: () => {
+        meetings.load();
+        pause.show();
+      },
       hide: () => meetings.hide(),
       setConnected: (connected) => meetings.setConnected(connected),
     };

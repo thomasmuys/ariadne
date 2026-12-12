@@ -143,7 +143,7 @@ function tellRolledBack(
     'update-rolled-back',
     {
       title: 'Ariadne went back to the build you had',
-      body: `${capitalize(buildLabel(rolledBack.version))} did not start (${rolledBack.reason}). Click to see Updates.`,
+      body: `${capitalize(buildLabel(rolledBack.version))} had a problem: ${rolledBack.reason}. Click to see Updates.`,
     },
     { channel: OPEN_SETTINGS_CHANNEL, id: 'about' },
   );

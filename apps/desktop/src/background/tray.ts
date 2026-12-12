@@ -65,7 +65,7 @@ export function createTray(actions: TrayActions): {
   tray.on('click', () => actions.open());
 
   const refresh = () => {
-    tray.setContextMenu(Menu.buildFromTemplate(menu(status, actions)));
+    tray.setContextMenu(Menu.buildFromTemplate(trayMenu(status, actions)));
   };
   const followTheme = () => tray.setImage(iconFile(status.icon));
   nativeTheme.on('updated', followTheme);
@@ -91,7 +91,7 @@ export function createTray(actions: TrayActions): {
   };
 }
 
-function menu(
+export function trayMenu(
   status: TrayStatus,
   actions: TrayActions,
 ): MenuItemConstructorOptions[] {

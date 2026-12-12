@@ -97,7 +97,7 @@ describe('trayFeed', () => {
     client.setState(connected);
     await vi.waitFor(() => expect(feed.inputs().working).toBe(1));
     expect(feed.inputs()).toMatchObject({
-      hostConnected: true,
+      host: 'connected',
       waiting: [{ id: 'a', title: 'Run a' }],
       nextReminder: '2026-12-10T15:00:00.000Z',
     });
@@ -149,7 +149,7 @@ describe('trayFeed', () => {
       retryInMs: 500,
       reason: 'gone',
     });
-    expect(heard.at(-1)?.hostConnected).toBe(false);
+    expect(heard.at(-1)?.host).toBe('restarting');
     update = {
       current: '0.1.1',
       status: 'ready',
@@ -157,5 +157,30 @@ describe('trayFeed', () => {
     };
     updateListener();
     expect(heard.at(-1)?.update).toEqual({ status: 'ready', version: '0.1.2' });
+  });
+
+  it('keeps a run heard of while the list was on its way', async () => {
+    let answer: (runs: AgentRun[]) => void = () => undefined;
+    client.call.mockImplementation((method: string) =>
+      method === 'runs.list'
+        ? new Promise((resolve) => {
+            answer = resolve;
+          })
+        : Promise.resolve(null),
+    );
+    client.setState(connected);
+    client.emit({
+      type: 'event',
+      event: 'runs.changed',
+      data: {
+        run: {
+          ...run('new', 'waiting', 0),
+          updatedAt: '2026-12-10T10:00:05.000Z',
+        },
+      },
+    });
+    answer([run('old', 'running', 1)]);
+    await vi.waitFor(() => expect(feed.inputs().working).toBe(1));
+    expect(feed.inputs().waiting.map((r) => r.id)).toEqual(['new']);
   });
 });

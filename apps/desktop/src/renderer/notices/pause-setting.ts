@@ -51,7 +51,7 @@ export function createPauseSetting(
   api: NoticePauseApi,
   commands: Pick<CommandRegistry, 'add'>,
   onError: (error: unknown) => void,
-): { element: HTMLElement } {
+): { element: HTMLElement; show(): void } {
   const picker = createPicker({ className: 'field' });
   picker.id = NOTICE_PAUSE_ID;
   const help = el('p', { className: 'settings-intro' });
@@ -116,11 +116,14 @@ export function createPauseSetting(
     answers.drop();
     hold.show(next);
   });
-  // The morning choice's words change at 08:00: draw anew when Settings shows.
-  const asked = answers.ask();
-  void api.getNoticePause().then((initial) => {
-    if (!asked.stale()) draw(initial);
-  });
+  /** Asks main again; the morning choice's words change at 08:00. */
+  const load = () => {
+    const asked = answers.ask();
+    void api.getNoticePause().then((current) => {
+      if (!asked.stale()) hold.show(current);
+    });
+  };
+  load();
   draw(state);
 
   const keywords = ['do not disturb', 'quiet', 'mute', 'snooze', 'focus'];
@@ -140,5 +143,6 @@ export function createPauseSetting(
     },
   );
 
-  return { element };
+  // Each time Settings shows the section, the words follow the clock.
+  return { element, show: load };
 }

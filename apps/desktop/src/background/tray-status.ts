@@ -21,8 +21,8 @@ export interface TrayUpdate {
 
 /** Everything the tray follows, as it stands. */
 export interface TrayInputs {
-  /** Whether the background service answers; false while it restarts. */
-  hostConnected: boolean;
+  /** Whether the background service answers, starts or restarts. */
+  host: 'connected' | 'starting' | 'restarting';
   /** Runs waiting on the user, newest first. */
   waiting: readonly WaitingRun[];
   /** Runs at work that need nothing. */
@@ -70,8 +70,8 @@ export function trayStatus(
   inputs: TrayInputs,
   time: TimeFormat = clockTime,
 ): TrayStatus {
-  const { hostConnected, waiting, update } = inputs;
-  const away = !hostConnected;
+  const { waiting, update } = inputs;
+  const away = inputs.host !== 'connected';
   const needs: TrayLine[] = away
     ? []
     : waiting.slice(0, NAMED_RUNS).map((run) => ({
@@ -84,15 +84,14 @@ export function trayStatus(
       label: `${waiting.length - NAMED_RUNS} more need you`,
       runId: rest.id,
     });
-  const activity = away
-    ? 'Restarting the background service…'
-    : activityLine(inputs, time);
+  const activity =
+    inputs.host === 'starting'
+      ? 'Starting the background service…'
+      : inputs.host === 'restarting'
+        ? 'Restarting the background service…'
+        : activityLine(inputs, time);
   const updateLine = update && updateItem(update);
-  const paused = inputs.pause.paused
-    ? inputs.pause.until === null
-      ? 'Notifications paused'
-      : `Notifications paused until ${when(new Date(inputs.pause.until), inputs.now, time)}`
-    : null;
+  const paused = pausedLine(inputs, time);
   const offered = update?.status === 'available' || update?.status === 'ready';
   return {
     icon: away
@@ -106,6 +105,14 @@ export function trayStatus(
     update: updateLine,
     paused,
   };
+}
+
+function pausedLine(inputs: TrayInputs, time: TimeFormat): string | null {
+  const { pause } = inputs;
+  if (!pause.paused) return null;
+  return pause.until === null
+    ? 'Notifications paused'
+    : `Notifications paused until ${when(new Date(pause.until), inputs.now, time)}`;
 }
 
 function activityLine(inputs: TrayInputs, time: TimeFormat): string | null {
@@ -142,9 +149,10 @@ function tooltip(
 ): string {
   const parts = ['Ariadne'];
   const { waiting } = inputs;
-  if (inputs.hostConnected && waiting.length === 1 && waiting[0])
+  const away = inputs.host !== 'connected';
+  if (!away && waiting.length === 1 && waiting[0])
     parts.push(`${shorten(waiting[0].title)} needs you`);
-  else if (inputs.hostConnected && waiting.length > 1)
+  else if (!away && waiting.length > 1)
     parts.push(`${waiting.length} agent runs need you`);
   if (lines.activity) parts.push(lines.activity);
   if (lines.update?.enabled) parts.push('update ready');
