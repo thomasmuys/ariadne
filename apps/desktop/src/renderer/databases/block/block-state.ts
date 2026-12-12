@@ -56,7 +56,7 @@ export function stateText(state: BlockState): string {
     case 'loading':
       return 'Loading…';
     case 'page':
-      return `“${state.page.title || 'Untitled'}” is a page now, not a database.`;
+      return `“${state.page.title || 'Untitled'}” isn’t a database.`;
     case 'trashed':
       return `“${state.title}” is in the trash.`;
     case 'deleted':

@@ -109,24 +109,26 @@ export function blockTable(options: {
   /** Escape left the rows: back to the page. */
   leave(): void;
   shown: ShownView;
-}): { table: DatabaseTable; destroy(): void } {
+}): { table: DatabaseTable; newRow(): void; destroy(): void } {
   const { shell } = options;
   const peekRoot = el('aside', { className: 'side-panel row-peek' });
   peekRoot.hidden = true;
   document.body.append(peekRoot);
+  const newRow = (values?: Parameters<typeof addRow>[3]) => {
+    const database = options.database();
+    if (database) shell.run(addRow(shell, table, database, values));
+  };
   const table: DatabaseTable = new DatabaseTable({
     shell,
     root: options.rows,
     peekRoot,
-    newRow: (values) => {
-      const database = options.database();
-      if (database) shell.run(addRow(shell, table, database, values));
-    },
+    newRow,
     onLeave: options.leave,
     shown: options.shown,
   });
   return {
     table,
+    newRow: () => newRow(),
     destroy() {
       table.destroy();
       peekRoot.remove();

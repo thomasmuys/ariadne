@@ -20,10 +20,15 @@ export interface DatabaseBlocksHandle {
   setConnected(connected: boolean): void;
   /** The block table the keyboard was last in, for the table's commands. */
   active(): DatabaseTable | undefined;
+  /** Adds a row to that block's database; false when no block is active. */
+  newRow(): boolean;
 }
 
 /** Longest view name (`DatabaseViewName`). */
 const MAX_VIEW_NAME = 60;
+
+const OFFLINE_TEXT =
+  'Ariadne’s background service isn’t answering, so the database wasn’t made. Try again in a moment.';
 
 const NESTED_TEXT =
   'A database’s subpages are its rows, so it can’t hold another database. Add it to a page instead.';
@@ -41,8 +46,8 @@ export function createDatabaseBlocks(shell: Shell): DatabaseBlocksHandle {
   const drawAll = () => views.forEach((view) => view.refresh());
 
   /** Reads the trash once per page count, for blocks whose database went. */
-  function readTrash(): void {
-    if (trashAt === shell.pages.length) return;
+  function readTrash(force = false): void {
+    if (!force && trashAt === shell.pages.length) return;
     trashAt = shell.pages.length;
     const asked = trashReads.ask();
     api.call('pages.listTrash').then(
@@ -70,12 +75,19 @@ export function createDatabaseBlocks(shell: Shell): DatabaseBlocksHandle {
 
   async function createInline(): Promise<DatabaseBlockAttrs | undefined> {
     const parentId = hostPage();
-    if (!parentId || !shell.connected) return undefined;
+    if (!parentId) return undefined;
+    if (!shell.connected) {
+      shell.showNotice(OFFLINE_TEXT);
+      return undefined;
+    }
     const page = await api.call('pages.create', { parentId });
-    const database = await api.call('pages.setDatabase', {
-      id: page.id,
-      isDatabase: true,
-    });
+    const database = await api
+      .call('pages.setDatabase', { id: page.id, isDatabase: true })
+      .catch((error: unknown) => {
+        // No empty subpage left behind.
+        void api.call('pages.delete', { id: page.id }).catch(() => {});
+        throw error;
+      });
     shell.pages = [
       ...shell.pages.filter((p) => p.id !== database.id),
       database,
@@ -98,6 +110,8 @@ export function createDatabaseBlocks(shell: Shell): DatabaseBlocksHandle {
       return undefined;
     }
   }
+
+  const activeView = () => [...views].find((view) => view.table?.active);
 
   const editor: DatabaseBlocks = {
     mount(dom, attrs, actions) {
@@ -140,6 +154,11 @@ export function createDatabaseBlocks(shell: Shell): DatabaseBlocksHandle {
     setConnected(connected) {
       views.forEach((view) => view.setConnected(connected));
     },
-    active: () => [...views].find((view) => view.table?.active)?.table,
+    active: () => activeView()?.table,
+    newRow() {
+      const view = activeView();
+      view?.newRow();
+      return view !== undefined;
+    },
   };
 }

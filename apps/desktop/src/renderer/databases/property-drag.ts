@@ -19,8 +19,12 @@ const lineOf = (target: EventTarget | null) =>
     ? (target.closest<HTMLElement>('[data-line]') ?? undefined)
     : undefined;
 
-/** Follows drags of property names inside `list`, for the window's life. */
-export function followDrags(list: HTMLElement, context: DragContext): void {
+/** Follows drags of property names inside `list` until `signal` aborts. */
+export function followDrags(
+  list: HTMLElement,
+  context: DragContext,
+  signal: AbortSignal,
+): void {
   let dragged: string | undefined;
   let marked: HTMLElement | undefined;
 
@@ -78,5 +82,5 @@ export function followDrags(list: HTMLElement, context: DragContext): void {
   });
   // The name redraws during a drag, so its own dragend may never come:
   // listen on the document too (docs/lessons.md).
-  document.addEventListener('dragend', end, true);
+  document.addEventListener('dragend', end, { capture: true, signal });
 }

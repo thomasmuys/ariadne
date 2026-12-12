@@ -2,6 +2,7 @@ import type { DatabaseBlockAttrs } from '@ariadne/contracts';
 import type { DatabaseBlockActions, DatabaseBlockView } from '@ariadne/editor';
 import type { DatabaseTable } from '../table/database-table.ts';
 import { renameRow } from '../table/row-actions.ts';
+import { latestAnswer } from '../../latest-answer.ts';
 import { createMenuButton } from '../../menu-button.ts';
 import type { Shell } from '../../shell.ts';
 import { blockState, stateText, type BlockState } from './block-state.ts';
@@ -29,8 +30,8 @@ export interface BlockViewOptions {
   pageId(): string | undefined;
   /** Trashed pages' titles by id, once read; undefined until then. */
   trash(): ReadonlyMap<string, string> | undefined;
-  /** Reads the trash, after which every block draws again. */
-  readTrash(): void;
+  /** Reads the trash, after which every block draws again; `force` reads it even if the pages look the same. */
+  readTrash(force?: boolean): void;
   /** Makes a view of `databaseId` for a linked view; its id, if made. */
   newView(databaseId: string): Promise<string | undefined>;
   /** Its database was just made: the keyboard goes to its name. */
@@ -44,12 +45,14 @@ export interface BlockView extends DatabaseBlockView {
   refresh(): void;
   setConnected(connected: boolean): void;
   readonly table: DatabaseTable | undefined;
+  /** Adds a row to the database shown, as New row does. */
+  newRow(): void;
 }
 
 /** What the button under a note does, by the block's state. */
 const FIXES: Partial<Record<BlockState['kind'], string>> = {
   trashed: 'Restore',
-  page: 'Turn back into a database',
+  page: 'Turn into a database',
   deleted: 'Remove block',
 };
 
@@ -60,7 +63,11 @@ export function createBlockView(options: BlockViewOptions): BlockView {
   /** A view chosen in a page that can't keep it, shown for this visit. */
   let chosen: string | undefined;
   let table: ReturnType<typeof blockTable> | undefined;
+  /** The block left the page: late answers and queued draws do nothing. */
+  let destroyed = false;
+  const links = latestAnswer();
 
+  const remove = () => removeBlock(shell, state, actions);
   const parts = blockParts(dom);
   const { name, picker } = parts;
   const menuButton = createMenuButton<Choice>({
@@ -73,20 +80,19 @@ export function createBlockView(options: BlockViewOptions): BlockView {
   });
   parts.open.addEventListener('click', () => openDatabase());
   parts.fix.addEventListener('click', () => {
-    if (!putBack(shell, state, attrs.databaseId)) remove();
+    const back = putBack(shell, state, attrs.databaseId);
+    if (!back) remove();
+    // Deleted for good meanwhile: read the trash again to say so.
+    else back.catch(() => options.readTrash(true));
   });
-  name.addEventListener('input', () => {
-    if (state.kind !== 'database') return;
-    renameRow(shell, state.page.id, name.value, { soon: true });
-  });
-  name.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' || event.key === 'ArrowDown') {
-      event.preventDefault();
-      table?.table.focus();
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      actions.leave();
-    }
+  followName(name, {
+    rename(value) {
+      if (state.kind === 'database') {
+        renameRow(shell, state.page.id, value, { soon: true });
+      }
+    },
+    toRows: () => table?.table.focus(),
+    leave: () => actions.leave(),
   });
   picker.addEventListener('change', () => {
     if (picker.value) shell.run(link(picker.value));
@@ -98,21 +104,14 @@ export function createBlockView(options: BlockViewOptions): BlockView {
     }
   }
 
-  /** Takes the block out; an inline database stays as a subpage. */
-  function remove(): void {
-    const inline = state.kind === 'database' && state.inline;
-    const title = (state.kind === 'database' && state.page.title) || 'Untitled';
-    actions.remove();
-    shell.showNotice(
-      inline
-        ? `Removed the block. “${title}” is still a subpage here.`
-        : 'Removed the block. Ctrl+Z puts it back.',
-    );
-  }
-
   /** Shows database `id` in a view of its own, as a linked view. */
   async function link(id: string): Promise<void> {
+    const asked = links.ask();
+    picker.disabled = true;
+    // newView says what went wrong itself and never throws.
     const viewId = await options.newView(id);
+    if (asked.stale()) return;
+    picker.disabled = false;
     actions.setAttrs({ databaseId: id, viewId: viewId ?? '' });
     table?.table.focus();
   }
@@ -133,6 +132,7 @@ export function createBlockView(options: BlockViewOptions): BlockView {
     });
 
   function draw(): void {
+    if (destroyed) return;
     state = blockState({
       attrs,
       pages: shell.pages,
@@ -158,6 +158,7 @@ export function createBlockView(options: BlockViewOptions): BlockView {
     get table() {
       return table?.table;
     },
+    newRow: () => table?.newRow(),
     update(next) {
       attrs = next;
       chosen = undefined;
@@ -170,12 +171,17 @@ export function createBlockView(options: BlockViewOptions): BlockView {
     },
     refresh: draw,
     setConnected(connected) {
+      if (destroyed) return;
       table?.table.setConnected(connected);
       draw();
     },
     destroy() {
+      destroyed = true;
+      links.drop();
       menuButton.close();
+      picker.close();
       table?.destroy();
+      table = undefined;
       options.gone();
     },
   };
@@ -183,17 +189,23 @@ export function createBlockView(options: BlockViewOptions): BlockView {
 
 /**
  * The button under a note: puts a trashed database back, or turns its page
- * back into one. False when there is nothing to put back.
+ * into one. Undefined when there is nothing to put back.
  */
-function putBack(shell: Shell, state: BlockState, id: string): boolean {
+function putBack(
+  shell: Shell,
+  state: BlockState,
+  id: string,
+): Promise<void> | undefined {
   const back =
     state.kind === 'trashed'
       ? shell.api.call('pages.untrash', { id })
       : state.kind === 'page'
         ? shell.api.call('pages.setDatabase', { id, isDatabase: true })
         : undefined;
-  if (back) shell.run(back.then(() => shell.refresh()));
-  return back !== undefined;
+  if (!back) return undefined;
+  const done = back.then(() => shell.refresh());
+  shell.run(done);
+  return done;
 }
 
 /** The head: the database's name, editable for an inline one. */
@@ -249,4 +261,37 @@ function drawState(
     })),
   ]);
   picker.disabled = !input.editable || !input.connected;
+}
+
+/** The name field: typing renames, Enter or Down goes to the rows, Esc leaves. */
+function followName(
+  name: HTMLInputElement,
+  to: { rename(value: string): void; toRows(): void; leave(): void },
+): void {
+  name.addEventListener('input', () => to.rename(name.value));
+  name.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      to.toRows();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      to.leave();
+    }
+  });
+}
+
+/** Takes the block out; an inline database stays as a subpage. */
+function removeBlock(
+  shell: Shell,
+  state: BlockState,
+  actions: DatabaseBlockActions,
+): void {
+  const inline = state.kind === 'database' && state.inline;
+  const title = (state.kind === 'database' && state.page.title) || 'Untitled';
+  actions.remove();
+  shell.showNotice(
+    inline
+      ? `Removed the block. “${title}” is still a subpage here.`
+      : 'Removed the block. Ctrl+Z puts it back.',
+  );
 }

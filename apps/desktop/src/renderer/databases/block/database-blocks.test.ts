@@ -180,8 +180,8 @@ describe('database blocks', () => {
       p.id === DB ? { ...p, isDatabase: false } : p,
     );
     const m = mount(b, { databaseId: DB, viewId: '' });
-    expect(note(m.dom)).toBe('“Recipes” is a page now, not a database.');
-    m.button('Turn back into a database')!.click();
+    expect(note(m.dom)).toBe('“Recipes” isn’t a database.');
+    m.button('Turn into a database')!.click();
     await b.t.settle();
     expect(
       b.t.calls.find((c) => c.method === 'pages.setDatabase')?.params,
@@ -222,5 +222,73 @@ describe('database blocks', () => {
     m.view.destroy();
     expect(b.t.listeners.length).toBe(before);
     expect(peeks()).toBe(0);
+  });
+
+  it('leaves nothing behind when it goes, peek and drags included', async () => {
+    const b = blocks();
+    const before = b.t.listeners.length;
+    // Document drag listeners the block adds: each goes with its signal
+    // or is taken off by hand.
+    const signals: AbortSignal[] = [];
+    const unsignalled = new Set<unknown>();
+    const add = document.addEventListener.bind(document);
+    const remove = document.removeEventListener.bind(document);
+    document.addEventListener = ((
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: AddEventListenerOptions | boolean,
+    ) => {
+      const signal = typeof options === 'object' ? options.signal : undefined;
+      if (type === 'dragend' && signal) signals.push(signal);
+      else if (type === 'dragend') unsignalled.add(listener);
+      add(type, listener, options);
+    }) as typeof document.addEventListener;
+    document.removeEventListener = ((
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: EventListenerOptions | boolean,
+    ) => {
+      unsignalled.delete(listener);
+      remove(type, listener, options);
+    }) as typeof document.removeEventListener;
+    try {
+      const m = mount(b, { databaseId: DB, viewId: '' });
+      await b.t.settle();
+      const soup = m.dom.querySelector<HTMLButtonElement>('tbody .db-title')!;
+      soup.focus();
+      b.t.key(soup, ' ');
+      await b.t.settle();
+      expect(document.querySelectorAll('.row-peek:not([hidden])')).toHaveLength(
+        1,
+      );
+      m.view.destroy();
+      await b.t.settle();
+      expect(document.querySelectorAll('body > .row-peek')).toHaveLength(0);
+      expect(signals.length).toBeGreaterThan(0);
+      expect(signals.every((signal) => signal.aborted)).toBe(true);
+      expect(unsignalled.size).toBe(0);
+      expect(b.t.listeners.length).toBe(before);
+    } finally {
+      document.addEventListener = add;
+      document.removeEventListener = remove;
+    }
+  });
+
+  it('draws nothing once gone, even from a draw it queued', async () => {
+    const b = blocks();
+    const m = mount(b, { databaseId: DB, viewId: '' });
+    m.view.destroy();
+    await b.t.settle();
+    expect(document.querySelectorAll('body > .row-peek')).toHaveLength(0);
+    b.t.shell.renderTree();
+    expect(document.querySelectorAll('body > .row-peek')).toHaveLength(0);
+  });
+
+  it('says why /database does nothing while the host is away', async () => {
+    const b = blocks();
+    b.t.shell.connected = false;
+    expect(await b.editor.createInline()).toBeUndefined();
+    expect(b.t.notices.at(-1)?.text).toMatch(/isn’t answering/);
+    expect(b.t.calls.map((c) => c.method)).not.toContain('pages.create');
   });
 });

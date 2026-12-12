@@ -73,18 +73,22 @@ export function createPropertyControls(
     state.roving = property.id;
     source.move(property.id, to);
   };
-  followDrags(context.list, {
-    order: () => source.current()?.properties.map((p) => p.id) ?? [],
-    move(id, to) {
-      if (!state.connected) return;
-      state.roving = id;
-      source.move(id, to);
+  followDrags(
+    context.list,
+    {
+      order: () => source.current()?.properties.map((p) => p.id) ?? [],
+      move(id, to) {
+        if (!state.connected) return;
+        state.roving = id;
+        source.move(id, to);
+      },
+      dragging(on) {
+        state.dragging = on;
+        if (!on && state.held) context.draw();
+      },
     },
-    dragging(on) {
-      state.dragging = on;
-      if (!on && state.held) context.draw();
-    },
-  });
+    context.signal,
+  );
   followActive(context.list, state, context.signal);
   const focused = () =>
     state.active

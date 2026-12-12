@@ -22,7 +22,7 @@ A database can also live inside a page, between its paragraphs, like a table in 
 - Click a view's tab in the block to show another view there; the page keeps the choice.
 - **Open as page** (the link button in the block's head) opens the database itself.
 - The **⋯** menu in the head has **Turn into page**, for a database made in this page: the block becomes a link to the database's page, which stays a subpage. **Remove block** takes the block out of the page and leaves the database where it is; Ctrl+Z puts the block back.
-- Deleting the block never deletes the database. To delete it, open it and move it to the trash. If its database is in the trash, the block says so, with **Restore**; if it was turned back into a page, with **Turn back into a database**.
+- Deleting the block never deletes the database. To delete it, open it and move it to the trash. If its database is in the trash, the block says so, with **Restore**; if it is an ordinary page now, with **Turn into a database**.
 - From the keyboard: click the block (or move onto it with the arrow keys) and press **Enter** to step into its rows; **Escape** in the rows goes back to the page with the block selected. Ctrl+K's table, card and view commands act on the block's rows while your keyboard is in them.
 
 ## The table

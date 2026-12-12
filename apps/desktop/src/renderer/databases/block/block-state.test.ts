@@ -43,9 +43,7 @@ describe('what a database block shows', () => {
 
   it('says why a database can’t show', () => {
     const plain = page({ isDatabase: false, title: '' });
-    expect(stateText(state([plain]))).toBe(
-      '“Untitled” is a page now, not a database.',
-    );
+    expect(stateText(state([plain]))).toBe('“Untitled” isn’t a database.');
     expect(stateText(state([]))).toBe('Loading…');
     expect(stateText(state([], new Map([[DB, 'Recipes']])))).toBe(
       '“Recipes” is in the trash.',

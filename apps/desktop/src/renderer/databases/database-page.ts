@@ -195,8 +195,11 @@ export function createDatabasePage(shell: Shell): DatabasePage {
       id: 'database.newRow',
       title: 'New row',
       keywords: ['database', 'add', 'create', 'page'],
-      enabled: can(true),
-      run: () => newRow(),
+      enabled: () =>
+        can(true)() || (shell.connected && blocks.active() !== undefined),
+      run: () => {
+        if (!blocks.newRow()) newRow();
+      },
     },
     ...tableCommands(shell, active),
     ...cardCommands(shell, active),
