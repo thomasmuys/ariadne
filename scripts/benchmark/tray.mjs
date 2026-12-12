@@ -34,11 +34,23 @@ export async function trayTour({ app, report }, budgets) {
   const metrics = () =>
     app.evaluate(({ app: electronApp }) =>
       electronApp.getAppMetrics().map((metric) => ({
+        type: metric.type,
         kb: metric.memory.workingSetSize,
         cpu: metric.cpu.percentCPUUsage,
       })),
     );
-  const memory = (await metrics()).reduce((sum, each) => sum + each.kb, 0);
+  const settled = await metrics();
+  const memory = settled.reduce((sum, each) => sum + each.kb, 0);
+  const byType = new Map();
+  for (const { type, kb } of settled)
+    byType.set(type, (byType.get(type) ?? 0) + kb);
+  for (const [type, kb] of byType)
+    report.note(
+      `tray.memory.${type}`,
+      `${type} process memory in the tray`,
+      kb / 1024,
+      'MB',
+    );
   report.amount(
     'tray.memory',
     'app memory in the tray, no window (host not counted)',

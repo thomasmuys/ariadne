@@ -23,9 +23,19 @@ export const BUDGETS = {
   // plan's 300 MB for app and host together is for a small workspace.
   trayMemoryMb: 450,
   trayCpuPercent: 1,
+  // #1087, measured on a 4-core Linux container: app 765 MB (Linux counts
+  // shared libraries), window heap 93 MB, leak tour 17 KB a round. Speed
+  // wins over memory when they trade off: these catch memory that grows
+  // without bound, not a cache that keeps a view within its budget.
+  appMemoryMb: 1024,
+  windowHeapMb: 192,
+  windowLeakKbPerRound: 128,
 };
 
-/** A time this much worse than the report compared with is called out. */
+/** Units of memory: a comparison calls a rise in one "bigger", not "slower". */
+const MEMORY_UNITS = new Set(['MB', 'KB']);
+
+/** A time or memory this much worse than the report compared with is called out. */
 const SLOWER_BY = 0.25;
 
 /** The middle of a list of numbers. */
@@ -92,6 +102,7 @@ export function createReport() {
         id,
         text: `${name}: ${round(value)} ${unit} (budget ${budget} ${unit})`,
         value: round(value),
+        unit,
         budget,
         pass: value <= budget,
       });
@@ -116,6 +127,7 @@ export function createReport() {
         id,
         text: `${name}: ${round(value)} ${unit}`,
         value: round(value),
+        unit,
         pass: null,
         note: true,
       });
@@ -234,8 +246,9 @@ function differences(results, earlier) {
       continue;
     if (old.value > 0 && result.value > old.value * (1 + SLOWER_BY)) {
       const percent = Math.round((result.value / old.value - 1) * 100);
+      const word = MEMORY_UNITS.has(result.unit) ? 'bigger' : 'slower';
       lines.push(
-        `slower ${result.id}: ${old.value} → ${result.value} (+${percent}%)`,
+        `${word} ${result.id}: ${old.value} → ${result.value} (+${percent}%)`,
       );
     } else if (old.pass === true && result.pass === false) {
       lines.push(

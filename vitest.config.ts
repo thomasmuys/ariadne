@@ -23,6 +23,7 @@ const TESTS = ['apps/*/src/**/*.test.ts', 'packages/*/src/**/*.test.ts'];
 const SLOW = [
   'apps/host/src/benchmark/speed.test.ts',
   'apps/host/src/benchmark/seed.test.ts',
+  'apps/host/src/benchmark/leak.test.ts',
 ];
 
 /** Calls that only work when the file has modules of its own. */
