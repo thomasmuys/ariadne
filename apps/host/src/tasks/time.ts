@@ -4,6 +4,7 @@ import {
   type TimeEntry,
 } from '@ariadne/contracts';
 import { and, desc, eq, isNull } from 'drizzle-orm';
+import { isDeepStrictEqual } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import type { WorkspaceDb } from '../db/index.ts';
 import { tasks, timeEntries } from '../db/schema.ts';
@@ -194,6 +195,33 @@ export class TimeEntryStore {
     if (!row) throw new TaskError('Time entry not found');
     this.#emit([row.taskId]);
     return id;
+  }
+
+  /** Undo a log, start, stop or switch without disturbing a later timer. */
+  undo(added: TimeEntry | null, stopped: TimeEntry | null): void {
+    const changed = this.#db.transaction((tx) => {
+      const ids: string[] = [];
+      if (added) {
+        const row = requireEntry(tx, added.id);
+        if (!isDeepStrictEqual(toEntry(row), added))
+          throw new TaskError('That time entry has changed since.');
+        tx.delete(timeEntries).where(eq(timeEntries.id, added.id)).run();
+        ids.push(added.taskId);
+      }
+      if (stopped) {
+        const row = requireEntry(tx, stopped.id);
+        if (!isDeepStrictEqual(toEntry(row), stopped))
+          throw new TaskError('That time entry has changed since.');
+        if (runningRow(tx)) throw new TaskError('Another timer is running.');
+        tx.update(timeEntries)
+          .set({ endedAt: null })
+          .where(eq(timeEntries.id, stopped.id))
+          .run();
+        ids.push(stopped.taskId);
+      }
+      return ids;
+    });
+    this.#emit(changed);
   }
 
   #check(times: { startedAt: string; endedAt: string | null }): void {

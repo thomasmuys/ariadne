@@ -11,6 +11,7 @@ import {
 } from 'vitest';
 import * as Y from 'yjs';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
+import { Databases } from '../databases/databases.ts';
 import { workspaceServer } from '../mcp.ts';
 import { PageStore } from '../pages.ts';
 import { ProjectStore } from '../projects.ts';
@@ -20,12 +21,13 @@ import { commentPassages, CommentStore } from '../comments.ts';
 import { FileStore } from '../files/store.ts';
 import { AI_ORIGIN } from '../origins.ts';
 import {
+  Undo,
   recordChanges,
   recordedTools,
   reverseUpdate,
   type NewChange,
 } from './changes.ts';
-import { TOOLS } from './tools.ts';
+import { offered, ToolGate, TOOLS } from './tools.ts';
 import { undoChange } from './undo.ts';
 import { POSITION_STEP as STEP } from '@ariadne/contracts';
 
@@ -47,6 +49,8 @@ beforeEach(async () => {
   files = new FileStore(database.db);
   recorded = [];
   const server = workspaceServer({
+    actor: { kind: 'assistant' },
+    projects: new ProjectStore(database.db, pages, tasks),
     pages,
     tasks,
     artifacts,
@@ -77,7 +81,10 @@ function undoLast(): void {
   // Changes to pages, tasks, artifacts and comments undo at once.
   void undoChange(
     { db: database.db, pages, tasks, artifacts, comments },
-    { targetId: change.ref.id, undo: change.undo },
+    {
+      targetId: change.ref.id,
+      undo: Undo.parse(JSON.parse(JSON.stringify(change.undo))),
+    },
   );
 }
 
@@ -655,5 +662,164 @@ describe('recordChanges and undoChange', () => {
     doc.getXmlFragment('content').insert(0, [new Y.XmlElement('paragraph')]);
     const state = Y.encodeStateAsUpdate(doc);
     expect(reverseUpdate(state, state)).toBeUndefined();
+  });
+});
+
+describe('planning in the assistant', () => {
+  it('offers the planning tools, counts writes and keeps deletes off the server', async () => {
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    const gate = new ToolGate();
+    for (const name of [
+      'list_task_fields',
+      'list_sprints',
+      'read_time',
+      'list_saved_views',
+      'list_labels',
+      'create_label',
+      'update_label',
+      'create_sprint',
+      'update_sprint',
+      'close_sprint',
+      'create_task_field',
+      'update_task_field',
+      'start_timer',
+      'stop_timer',
+      'log_time',
+      'create_saved_view',
+    ]) {
+      expect(names).toContain(name);
+      expect(offered(name)).toBe(true);
+    }
+    for (const name of ['delete_sprint', 'delete_label', 'delete_task_field']) {
+      expect(names).not.toContain(name);
+      expect(offered(name)).toBe(false);
+      expect(gate.refusal(name, {})).toBeDefined();
+    }
+    for (let i = 0; i < 5; i++)
+      expect(gate.refusal('log_time', {})).toBeUndefined();
+    expect(gate.refusal('create_label', {})).toContain('most changes');
+    expect(gate.refusal('read_time', {})).toBeUndefined();
+  });
+
+  it('undoes a label edit and a saved view but protects later changes', async () => {
+    await call('create_label', { name: 'Bug', color: 'red' });
+    const label = tasks.labels()[0]!;
+    await call('create_label', { name: 'Bug' });
+    expect(recorded).toHaveLength(1);
+    await call('update_label', { id: label.id, name: 'Fix' });
+    undoLast();
+    expect(tasks.labels()).toEqual([label]);
+    recorded.pop();
+    tasks.updateLabel(label.id, { color: 'teal' });
+    expect(undoLast).toThrow(/changed since/);
+    await call('create_saved_view', { name: 'Now', layout: 'board' });
+    expect(tasks.views.list()).toHaveLength(1);
+    undoLast();
+    expect(tasks.views.list()).toEqual([]);
+  });
+
+  it('undoes sprint membership and closure, leaving a later move alone', async () => {
+    const a = tasks.create('Build');
+    const b = tasks.create('Ship');
+    const dates = { start_date: '2026-03-01', end_date: '2026-03-10' };
+    await call('create_sprint', { name: 'A', ...dates, tasks: [a.key] });
+    const id = tasks.sprints.list()[0]!.id;
+    const later = tasks.sprints.create({
+      name: 'B',
+      startDate: '2026-03-11',
+      endDate: '2026-03-20',
+    });
+    await call('update_sprint', { id, tasks: [b.key] });
+    expect(tasks.get(b.id).sprintId).toBe(id);
+    await call('close_sprint', { id });
+    expect(tasks.get(a.id).sprintId).toBeNull();
+    tasks.setFields(b.id, { sprintId: later.id });
+    undoLast();
+    expect(tasks.get(a.id).sprintId).toBe(id);
+    expect(tasks.get(b.id).sprintId).toBe(later.id);
+    expect(tasks.sprints.list()[0]!.closedAt).toBeNull();
+    recorded.pop();
+    undoLast();
+    expect(tasks.get(b.id).sprintId).toBe(later.id);
+    recorded.pop();
+    undoLast();
+    expect(tasks.sprints.list()).toEqual([later]);
+    expect(tasks.get(a.id).sprintId).toBeNull();
+  });
+
+  it('keeps task property colours across a choice rename and undo', async () => {
+    const project = new ProjectStore(database.db, pages, tasks).create('Game');
+    const databases = new Databases(database.db, pages, tasks);
+    databases.rows.addProperty(project.id, {
+      name: 'Platform',
+      type: 'select',
+      choices: ['Mac'],
+    });
+    const options = () =>
+      databases.propertiesOf(project.id)[0]!.options.choices!;
+    const original = options()[0]!;
+    expect(original.color).toBeDefined();
+    await call('update_task_field', {
+      id: tasks.fields.list()[0]!.id,
+      choices: [{ id: original.id, name: 'MacOS' }],
+    });
+    expect(options()).toEqual([{ ...original, name: 'MacOS' }]);
+    undoLast();
+    expect(options()).toEqual([original]);
+  });
+
+  it('restores deleted choices and their values without replacing a later choice', async () => {
+    const project = new ProjectStore(database.db, pages, tasks).create('Game');
+    await call('create_task_field', {
+      project: 'Game',
+      name: 'Platform',
+      type: 'choice',
+      choices: ['Mac', 'PC'],
+    });
+    const old = tasks.fields.list()[0]!;
+    const [mac, pc] = old.choices;
+    const add = (name: string) => {
+      const task = tasks.add(name, { projectId: project.id });
+      return tasks.setFields(task.id, { fieldValues: { [old.id]: mac!.id } });
+    };
+    const a = add('Build'),
+      b = add('Ship');
+    await call('update_task_field', {
+      id: old.id,
+      name: 'Target',
+      choices: [{ name: 'PC' }],
+    });
+    expect(tasks.get(a.id).fieldValues).toEqual({});
+    tasks.setFields(b.id, { fieldValues: { [old.id]: pc!.id } });
+    undoLast();
+    expect(tasks.fields.list()).toEqual([old]);
+    expect(tasks.get(a.id).fieldValues).toEqual(a.fieldValues);
+    expect(tasks.get(b.id).fieldValues).toEqual({ [old.id]: pc!.id });
+    recorded.pop();
+    expect(undoLast).toThrow(/in use/);
+  });
+
+  it('undoes a log, a timer switch and a stop without replacing a newer timer', async () => {
+    const a = tasks.create('Build');
+    const b = tasks.create('Ship');
+    await call('log_time', { task: a.key, minutes: 120 });
+    expect(tasks.time.list(a.id)).toHaveLength(1);
+    undoLast();
+    expect(tasks.time.list(a.id)).toEqual([]);
+    const original = tasks.time.start(a.id);
+    await call('start_timer', { task: b.key });
+    await call('start_timer', { task: b.key });
+    expect(recorded).toHaveLength(2);
+    undoLast();
+    expect(tasks.time.running()?.entry).toEqual(original);
+    expect(tasks.time.list(b.id)).toEqual([]);
+    await call('stop_timer', {});
+    expect(tasks.time.running()).toBeNull();
+    const newer = tasks.time.start(b.id);
+    expect(undoLast).toThrow(/Another timer/);
+    expect(tasks.time.running()?.entry).toEqual(newer);
+    tasks.time.stop(newer.id);
+    undoLast();
+    expect(tasks.time.running()?.entry).toEqual(original);
   });
 });

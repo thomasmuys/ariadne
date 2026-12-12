@@ -1,4 +1,5 @@
 import type { ArtifactStore } from '../artifacts/store.ts';
+import { undoPlanning } from './planning-changes.ts';
 import type { MailAgent } from '../mail/agent.ts';
 import { removeThread, type CommentStore } from '../comments.ts';
 import type { WorkspaceDb } from '../db/index.ts';
@@ -116,6 +117,7 @@ function undoOne(
       undoPage(stores, id, undo);
       return;
     case 'task-created':
+    case 'task-planned':
     case 'task-updated':
     case 'task-comment-added':
       undoTask(stores, id, undo);
@@ -175,6 +177,9 @@ function undoTask(
   switch (undo.kind) {
     case 'task-created':
       if (tasks.list().some((t) => t.id === id)) tasks.delete(id, USER_ORIGIN);
+      return;
+    case 'task-planned':
+      undoPlanning(tasks, undo.change);
       return;
     case 'task-updated':
       // The user takes it back: their task activity says so.

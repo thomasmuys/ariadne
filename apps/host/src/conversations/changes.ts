@@ -11,6 +11,7 @@ import {
   type ConversationRef,
   type Task,
 } from '@ariadne/contracts';
+import { PlanningUndo, PLANNING_WATCHERS } from './planning-changes.ts';
 import { createHash } from 'node:crypto';
 import * as Y from 'yjs';
 import { z } from 'zod';
@@ -116,6 +117,7 @@ export const Undo = z.discriminatedUnion('kind', [
     updatedAt: z.string(),
   }),
   ...DATABASE_UNDO,
+  PlanningUndo,
   ...SHARED_FILE_UNDO,
 ]);
 export type Undo = z.infer<typeof Undo>;
@@ -174,7 +176,8 @@ export function recordChanges(
   return (name, args, run) => {
     const later = MAIL_WATCHERS[name] ?? SHARED_FILE_WATCHERS[name];
     if (later) return watchLater(later(stores, args), run, record);
-    const watch = WATCHERS[name] ?? DATABASE_WATCHERS[name];
+    const watch =
+      WATCHERS[name] ?? DATABASE_WATCHERS[name] ?? PLANNING_WATCHERS[name];
     if (!watch) return run();
     const finish = watch(stores, args);
     const result = run();
@@ -215,6 +218,7 @@ const isErrorAnswer = (answer: unknown): boolean =>
 export const recordedTools = (): string[] => [
   ...Object.keys(WATCHERS),
   ...Object.keys(DATABASE_WATCHERS),
+  ...Object.keys(PLANNING_WATCHERS),
   ...Object.keys(MAIL_WATCHERS),
   ...Object.keys(SHARED_FILE_WATCHERS),
 ];

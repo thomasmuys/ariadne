@@ -123,7 +123,7 @@ export const ConversationTitle = z
  */
 export const ConversationRef = z.discriminatedUnion('kind', [
   z.object({
-    kind: z.enum(['page', 'task', 'artifact', 'mail', 'mail-draft']),
+    kind: z.enum(['page', 'task', 'tasks', 'artifact', 'mail', 'mail-draft']),
     id: z.union([z.uuid(), z.string().regex(/^[1-9]\d{0,15}$/)]),
     /** A task's title starts with its key, such as `T-12`. */
     title: z.string().max(600),
@@ -150,6 +150,8 @@ export const ReplyChangeKind = z.enum([
   'task-created',
   /** Undo puts back the fields, title and place the update changed. */
   'task-updated',
+  /** Undo a label, sprint, custom field, saved view or time change. */
+  'task-planned',
   /** Undo deletes the artifact; pages that embed it say it is gone. */
   'artifact-created',
   /** Undo puts back its title and HTML, unless it changed again since. */

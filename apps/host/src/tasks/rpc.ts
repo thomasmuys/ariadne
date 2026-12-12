@@ -9,7 +9,7 @@ import { BulkTaskChanges } from './bulk.ts';
 import { DueClock } from '../due-clock.ts';
 import { catchUpInBackground } from './search.ts';
 import type { TaskStore } from './store.ts';
-import { TimeEntryStore } from './time.ts';
+import type { TimeEntryStore } from './time.ts';
 
 type TaskMethod = Extract<
   RpcMethodName,
@@ -37,7 +37,7 @@ export function taskFeature(
   { now = () => new Date(), timers = true }: TaskFeatureOptions = {},
 ): HostFeature<TaskMethod> & { reminders: DueClock } {
   const { tasks, pages, projects } = workspace;
-  const time = new TimeEntryStore(db);
+  const { time } = tasks;
   time.follow(tasks);
   tasks.onChange((change) => {
     if (change.kind === 'list') {

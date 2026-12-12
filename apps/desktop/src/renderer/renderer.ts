@@ -389,16 +389,14 @@ tasksView.setProject(shell.selectedProject);
 function openItem(target: ItemTarget | { kind: 'run'; id: string }) {
   if (target.kind === 'run') return agentRuns.show({ run: target.id });
   if (isMailTarget(target)) return mail.openTarget(target);
+  if (target.kind === 'tasks') return showTasks();
   if (target.kind === 'task') return showTasks(target.id);
   if (target.kind === 'conversation') return chat.show(target.id);
   if (target.kind === 'web') return run(api.openWebLink(target.url));
   leaveForPage(target.id);
 }
 
-/**
- * Shows the task list in place of the page, or one task when `taskId` is
- * given (its title or comment box focused for `focus`); the page stays open.
- */
+/** Shows the task list or one task, keeping the page open. */
 function showTasks(taskId?: string, focus?: 'title' | 'comment'): void {
   historyView.hide();
   views.hideAll();
