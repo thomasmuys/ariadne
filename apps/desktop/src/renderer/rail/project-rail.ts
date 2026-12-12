@@ -2,6 +2,7 @@ import type { Project } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
 import { setIcon } from '../icons.ts';
 import { createMenu, placeMenu, type Menu } from '../menu-button.ts';
+import { countWords } from '../needs-you/count.ts';
 import { attachRailDrag } from './rail-drag.ts';
 import {
   stepIndex,
@@ -38,23 +39,43 @@ export interface ProjectRail {
   /** Draws the tiles again if what they show changed. */
   render(): void;
   setConnected(connected: boolean): void;
+  /** How many things wait on the user in each project, for the tiles' dots. */
+  setWaiting(byProject: Readonly<Record<string, number>>): void;
 }
 
 const MOVE_KEYS = ['ArrowUp', 'ArrowDown', 'Home', 'End'];
 
-/** A project's tile in the rail, in its list item; a click chooses it. */
+/**
+ * A project's tile in the rail, in its list item; a click chooses it. A dot
+ * marks it while something in it waits on the user, and its name says how
+ * many.
+ */
 function projectTile(
   project: Project,
-  state: { selected: boolean; connected: boolean; select(): void },
+  state: {
+    selected: boolean;
+    connected: boolean;
+    waiting: number;
+    select(): void;
+  },
 ): HTMLLIElement {
+  const name =
+    state.waiting > 0
+      ? `${project.name}, ${countWords(state.waiting)}`
+      : project.name;
   const element = button('', state.select, {
-    title: project.name,
+    title: name,
     disabled: !state.connected,
     draggable: state.connected,
   });
   paintTile(element, project);
+  if (state.waiting > 0) {
+    const dot = el('span', { className: 'rail-tile-dot' });
+    dot.setAttribute('aria-hidden', 'true');
+    element.append(dot);
+  }
   element.dataset.id = project.id;
-  element.setAttribute('aria-label', project.name);
+  element.setAttribute('aria-label', name);
   element.setAttribute('aria-haspopup', 'menu');
   element.setAttribute('aria-expanded', 'false');
   if (state.selected) element.setAttribute('aria-current', 'true');
@@ -84,6 +105,7 @@ function keyTarget(key: string, at: number, count: number): number | undefined {
 export function createProjectRail(options: ProjectRailOptions): ProjectRail {
   const { pinnedList, pinnedDivider, list, allProjects } = options;
   let connected = false;
+  let waiting: Readonly<Record<string, number>> = {};
   /** What the tiles on screen show; a redraw that changes nothing is skipped. */
   let drawn = '';
   let renderLater = false;
@@ -156,6 +178,7 @@ export function createProjectRail(options: ProjectRailOptions): ProjectRail {
         p.color,
         p.pinned,
         p.position,
+        waiting[p.id] ?? 0,
       ]),
     ]);
     if (state === drawn) return;
@@ -166,6 +189,7 @@ export function createProjectRail(options: ProjectRailOptions): ProjectRail {
       projectTile(project, {
         selected: project.id === selected,
         connected,
+        waiting: waiting[project.id] ?? 0,
         select: () => options.select(project.id),
       });
     pinnedList.replaceChildren(...pinned.map(tile));
@@ -200,6 +224,10 @@ export function createProjectRail(options: ProjectRailOptions): ProjectRail {
       connected = value;
       allProjects.disabled = !value;
       if (!value) menu.close(false);
+      render();
+    },
+    setWaiting(byProject) {
+      waiting = byProject;
       render();
     },
   };

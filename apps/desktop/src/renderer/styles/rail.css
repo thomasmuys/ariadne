@@ -143,6 +143,20 @@ button.rail-tile[aria-current='true'] {
   border-color: var(--accent);
 }
 
+/* Something in the project waits on the user (Needs you): a dot on the
+   tile's corner, ringed so it reads on every tile colour. */
+.rail-tile-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--chrome);
+  pointer-events: none;
+}
+
 /* Where a dragged tile will land. */
 button.rail-tile[data-drop='before'] {
   box-shadow: 0 -3px 0 var(--accent);

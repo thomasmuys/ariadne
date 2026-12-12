@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   compareNeedsYou,
   needsAnswer,
+  needsYouByProject,
   needsYouCount,
   needsYouGroup,
   runNeedsYou,
@@ -196,6 +197,22 @@ describe('the group, order and count rule', () => {
         NOW,
       ),
     ).toBe(2);
+  });
+
+  it('counts what waits per project, leaving out snoozed items and those of no project', () => {
+    const A = '00000000-0000-4000-8000-0000000000aa';
+    const B = '00000000-0000-4000-8000-0000000000bb';
+    expect(
+      needsYouByProject(
+        [
+          { projectId: A, snoozedUntil: null },
+          { projectId: A, snoozedUntil: null },
+          { projectId: B, snoozedUntil: '2026-12-14T08:00:00.000Z' },
+          { projectId: null, snoozedUntil: null },
+        ],
+        NOW,
+      ),
+    ).toEqual({ [A]: 2 });
   });
 
   it('lets only items that need no answer be marked done', () => {

@@ -28,17 +28,17 @@ export function needsYouFeature(
     sources: [new RunSource(agentRuns, clock)],
     now: clock,
   });
-  needsYou.onChange((count) =>
+  needsYou.onChange((counts) =>
     clients.broadcast({
       type: 'event',
       event: 'needsYou.changed',
-      data: { count },
+      data: counts,
     }),
   );
   return {
     handlers: {
       'needsYou.list': ({ order }) => needsYou.list(order),
-      'needsYou.count': () => ({ count: needsYou.count() }),
+      'needsYou.count': () => needsYou.counts(),
       'needsYou.answer': ({ key, answer }) => ({
         answered: needsYou.answer(key, answer),
       }),
@@ -46,6 +46,7 @@ export function needsYouFeature(
         changed: needsYou.markRead(params, params.read),
       }),
       'needsYou.done': ({ keys }) => ({ done: needsYou.done(keys) }),
+      'needsYou.undone': ({ keys }) => ({ undone: needsYou.undone(keys) }),
       'needsYou.history': ({ before, limit }) =>
         needsYou.history(before, limit),
       'runs.attention': ({ since }) =>

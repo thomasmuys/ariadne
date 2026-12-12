@@ -18,10 +18,12 @@ export interface WaitingList {
   load(order: NeedsYouOrder, then: () => void): void;
   /** Drops answers on their way: the view closed. */
   drop(): void;
-  /** Takes an item out at once: it was answered or done here. */
-  leave(key: string): void;
-  /** Marks everything shown read (up to `MAX_NEEDS_YOU_KEYS`). */
-  markAllRead(now: Date): void;
+  /** Takes items out at once: they were answered or done here. */
+  leave(keys: readonly string[]): void;
+  /** Shows items taken out here again: Done was undone. */
+  restore(keys: readonly string[]): void;
+  /** Marks `items` read (up to `MAX_NEEDS_YOU_KEYS`). */
+  markAllRead(items: readonly NeedsYouItem[]): void;
   /** Marks a shown item unread when read, or read; false if not shown. */
   toggleRead(key: string, now: Date): boolean;
   /** Marks items read or unread here and on the host. */
@@ -82,8 +84,12 @@ export function createWaitingList({
     drop() {
       loads.drop();
     },
-    leave(key) {
-      gone.add(key);
+    leave(keys) {
+      for (const key of keys) gone.add(key);
+      loads.drop();
+    },
+    restore(keys) {
+      for (const key of keys) gone.delete(key);
       loads.drop();
     },
     toggleRead(key, now) {
@@ -92,10 +98,8 @@ export function createWaitingList({
       this.markRead([key], !item.read);
       return true;
     },
-    markAllRead(now) {
-      const keys = this.shown(now)
-        .filter((item) => !item.read)
-        .map((item) => item.key);
+    markAllRead(shown) {
+      const keys = shown.filter((item) => !item.read).map((item) => item.key);
       this.markRead(keys.slice(0, MAX_NEEDS_YOU_KEYS), true);
     },
     markRead(keys, read) {

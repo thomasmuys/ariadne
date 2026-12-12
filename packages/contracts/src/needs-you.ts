@@ -240,6 +240,28 @@ export function needsYouCount(
   return items.filter((item) => !isSnoozed(item, now)).length;
 }
 
+/**
+ * The same count for each project that has something waiting, for the
+ * dots on the rail's project tiles. Items of no project are left out.
+ */
+export function needsYouByProject(
+  items: readonly Pick<NeedsYouItem, 'snoozedUntil' | 'projectId'>[],
+  now: Date,
+): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const item of items)
+    if (item.projectId !== null && !isSnoozed(item, now))
+      counts[item.projectId] = (counts[item.projectId] ?? 0) + 1;
+  return counts;
+}
+
+/** What waits on the user, in all and per project (`needsYouByProject`). */
+export const NeedsYouCounts = z.object({
+  count: z.number().int().nonnegative(),
+  byProject: z.record(ProjectId, z.number().int().positive()),
+});
+export type NeedsYouCounts = z.infer<typeof NeedsYouCounts>;
+
 /** Most items `needsYou.list` returns; the count still counts them all. */
 export const MAX_NEEDS_YOU_ITEMS = 5000;
 
@@ -303,10 +325,10 @@ export const NeedsYouMethods = {
       count: z.number().int().nonnegative(),
     }),
   },
-  /** Only the count, for a badge. */
+  /** Only the counts, for the rail's badge and its project tiles' dots. */
   'needsYou.count': {
     params: NoParams,
-    result: z.object({ count: z.number().int().nonnegative() }),
+    result: NeedsYouCounts,
   },
   /**
    * Answers an item through the same code as answering in its run. False
@@ -340,6 +362,16 @@ export const NeedsYouMethods = {
     }),
     result: z.object({ done: z.number().int().nonnegative() }),
   },
+  /**
+   * Undoes Done: items marked done that still wait come back, and their
+   * history entries go. Skips items not done or no longer waiting.
+   */
+  'needsYou.undone': {
+    params: z.object({
+      keys: z.array(NeedsYouKey).min(1).max(MAX_NEEDS_YOU_KEYS),
+    }),
+    result: z.object({ undone: z.number().int().nonnegative() }),
+  },
   /** What left Needs you, newest first; `before` (an id) pages back. */
   'needsYou.history': {
     params: z
@@ -360,11 +392,11 @@ export const NeedsYouEvents = [
   /**
    * What waits on the user changed: an item came or left, or was read,
    * snoozed or done, here or in another window. Sent to every client with
-   * the new count; a list loads again.
+   * the new counts; a list loads again.
    */
   z.object({
     type: z.literal('event'),
     event: z.literal('needsYou.changed'),
-    data: z.object({ count: z.number().int().nonnegative() }),
+    data: NeedsYouCounts,
   }),
 ] as const;

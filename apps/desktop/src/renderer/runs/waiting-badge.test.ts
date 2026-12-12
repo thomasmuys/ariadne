@@ -42,7 +42,11 @@ function setup(counted: number, shown?: string) {
     shownRun: () => state.shown,
   });
   const changed = (count: number) =>
-    hostEvent({ type: 'event', event: 'needsYou.changed', data: { count } });
+    hostEvent({
+      type: 'event',
+      event: 'needsYou.changed',
+      data: { count, byProject: {} },
+    });
   const count = () => {
     const element = row.querySelector<HTMLElement>('.nav-badge')!;
     return element.hidden ? 0 : Number(element.textContent);

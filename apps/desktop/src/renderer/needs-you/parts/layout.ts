@@ -23,6 +23,10 @@ export interface NeedsYouLayout {
   columns: HTMLElement;
   loading: HTMLElement;
   empty: EmptyState;
+  /** Says the filters hide everything that waits, with Clear filters. */
+  filteredEmpty: EmptyState;
+  /** Tells screen readers what changed, such as how many are selected. */
+  announce(text: string): void;
   /** Says the host is away, or why the list didn't load, with Try again. */
   showStatus(connected: boolean, error: string | undefined): void;
 }
@@ -37,15 +41,20 @@ export interface LayoutOptions {
   markAllRead(): void;
   retry(): void;
   openRuns(): void;
+  clearFilters(): void;
+  /** The Filter button, its chips and Clear, under the header. */
+  filters: HTMLElement;
+  /** The bar that acts on the items selected, above the list. */
+  pickBar: HTMLElement;
   /** The list and the chosen item, side by side. */
   list: HTMLElement;
   pane: HTMLElement;
 }
 
 /**
- * The view's frame: its header with Mark all read and the order menu, a
- * line for the host's state, and the list beside the item, which the view
- * fills.
+ * The view's frame: its header with Mark all read and the order menu, the
+ * filters, a line for the host's state, and the list beside the item, which
+ * the view fills.
  */
 export function createLayout(options: LayoutOptions): NeedsYouLayout {
   let order: NeedsYouOrder =
@@ -105,10 +114,18 @@ export function createLayout(options: LayoutOptions): NeedsYouLayout {
     action: { label: 'Open Agent runs', run: options.openRuns },
     hidden: true,
   });
+  const filteredEmpty = createEmptyState({
+    text: 'Nothing matches these filters.',
+    action: { label: 'Clear filters', run: options.clearFilters },
+    hidden: true,
+  });
+  const announcer = el('div', { className: 'visually-hidden' });
+  announcer.setAttribute('role', 'status');
   const side = el(
     'nav',
     { className: 'needs-you-side' },
     loading,
+    options.pickBar,
     options.list,
   );
   side.setAttribute('aria-label', 'Needs you');
@@ -118,7 +135,15 @@ export function createLayout(options: LayoutOptions): NeedsYouLayout {
     side,
     options.pane,
   );
-  options.root.append(head.element, status, empty.element, columns);
+  options.root.append(
+    head.element,
+    el('div', { className: 'needs-you-filters' }, options.filters),
+    status,
+    empty.element,
+    filteredEmpty.element,
+    columns,
+    announcer,
+  );
   function showOrder(): void {
     orderButton.replaceChildren(ORDER_NAMES[order], icon('chevronDown'));
     orderButton.setAttribute('aria-label', `Order: ${ORDER_NAMES[order]}`);
@@ -133,6 +158,10 @@ export function createLayout(options: LayoutOptions): NeedsYouLayout {
     columns,
     loading,
     empty,
+    filteredEmpty,
+    announce(text) {
+      announcer.textContent = text;
+    },
     showStatus(connected, error) {
       const text = !connected
         ? 'Reconnecting… The list stays as it was; answers wait until Ariadne is back.'

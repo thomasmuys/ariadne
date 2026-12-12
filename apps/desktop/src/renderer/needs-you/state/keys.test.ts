@@ -27,6 +27,7 @@ describe('needsYouKeyOf', () => {
     expect(needsYouKeyOf(press('o'), false)).toBe('open');
     expect(needsYouKeyOf(press('e'), false)).toBe('done');
     expect(needsYouKeyOf(press('u'), false)).toBe('unread');
+    expect(needsYouKeyOf(press('x'), false)).toBe('pick');
     expect(needsYouKeyOf(press('Escape'), false)).toBe('back');
   });
 
@@ -41,11 +42,22 @@ describe('needsYouKeyOf', () => {
     document.body.append(note);
     expect(needsYouKeyOf(press('a', note), false)).toBeUndefined();
     expect(
-      needsYouKeyOf(press('a', document.body, { ctrlKey: true }), false),
+      needsYouKeyOf(press('j', document.body, { ctrlKey: true }), false),
     ).toBeUndefined();
     expect(
       needsYouKeyOf(press('A', document.body, { shiftKey: true }), false),
     ).toBeUndefined();
-    expect(needsYouKeyOf(press('x'), false)).toBeUndefined();
+    expect(needsYouKeyOf(press('w'), false)).toBeUndefined();
+  });
+
+  it('reads Ctrl+A as selecting every item, but not in a field', () => {
+    expect(
+      needsYouKeyOf(press('a', document.body, { ctrlKey: true }), false),
+    ).toBe('pickAll');
+    const note = document.createElement('textarea');
+    document.body.append(note);
+    expect(
+      needsYouKeyOf(press('a', note, { ctrlKey: true }), false),
+    ).toBeUndefined();
   });
 });

@@ -3,9 +3,11 @@ import {
   MAX_NEEDS_YOU_ITEMS,
   NEEDS_YOU_HISTORY_DAYS,
   needsAnswer,
+  needsYouByProject,
   needsYouCount,
   needsYouGroup,
   type NeedsYouAnswer,
+  type NeedsYouCounts,
   type NeedsYouDraft,
   type NeedsYouHistoryEntry,
   type NeedsYouItem,
@@ -45,14 +47,14 @@ export interface NeedsYouOptions {
  * Everything that waits on the user, across all projects (epic #898): it
  * gathers items from its sources and keeps only the user's own state of
  * them (read, snoozed until, done) and a history of what left. Every count
- * comes from `needsYouCount`, so views agree. Listeners hear the new count
+ * comes from `needsYouCount`, so views agree. Listeners hear the new counts
  * whenever an item comes or leaves, or its state changes.
  */
 export class NeedsYou {
   readonly #db: WorkspaceDb;
   readonly #sources: readonly NeedsYouSource[];
   readonly #now: () => Date;
-  readonly #listeners = new Set<(count: number) => void>();
+  readonly #listeners = new Set<(counts: NeedsYouCounts) => void>();
   /** Items being answered here, with the answer in words, for their history. */
   readonly #answering = new Map<string, string>();
   #prunedAt = 0;
@@ -68,8 +70,8 @@ export class NeedsYou {
     this.#reconcileAll();
   }
 
-  /** Calls `listener` with the new count after every change. */
-  onChange(listener: (count: number) => void): () => void {
+  /** Calls `listener` with the new counts after every change. */
+  onChange(listener: (counts: NeedsYouCounts) => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
   }
@@ -88,8 +90,17 @@ export class NeedsYou {
   }
 
   count(): number {
+    return this.counts().count;
+  }
+
+  /** The count, and the same per project for the rail's tiles. */
+  counts(): NeedsYouCounts {
     const now = this.#now();
-    return needsYouCount(this.#items(now), now);
+    const items = this.#items(now);
+    return {
+      count: needsYouCount(items, now),
+      byProject: needsYouByProject(items, now),
+    };
   }
 
   /**
@@ -162,6 +173,42 @@ export class NeedsYou {
           .where(eq(needsYouState.key, row.key))
           .run();
         this.#remember(row, 'done', null);
+      }
+    });
+    if (rows.length > 0) this.#emit();
+    return rows.length;
+  }
+
+  /**
+   * Undoes Done: items marked done that still wait come back, and the
+   * history entry Done wrote goes. Returns how many came back.
+   */
+  undone(keys: readonly string[]): number {
+    const rows = this.#rows(keys).filter((row) => row.doneAt !== null);
+    this.#db.transaction(() => {
+      for (const row of rows) {
+        this.#db
+          .update(needsYouState)
+          .set({ doneAt: null })
+          .where(eq(needsYouState.key, row.key))
+          .run();
+        const [entry] = this.#db
+          .select({ id: needsYouHistory.id })
+          .from(needsYouHistory)
+          .where(
+            and(
+              eq(needsYouHistory.key, row.key),
+              eq(needsYouHistory.outcome, 'done'),
+            ),
+          )
+          .orderBy(desc(needsYouHistory.id))
+          .limit(1)
+          .all();
+        if (entry)
+          this.#db
+            .delete(needsYouHistory)
+            .where(eq(needsYouHistory.id, entry.id))
+            .run();
       }
     });
     if (rows.length > 0) this.#emit();
@@ -360,8 +407,8 @@ export class NeedsYou {
 
   #emit(): void {
     if (this.#listeners.size === 0) return;
-    const count = this.count();
-    for (const listener of this.#listeners) listener(count);
+    const counts = this.counts();
+    for (const listener of this.#listeners) listener(counts);
   }
 
   /** Stops the sources' timers. */

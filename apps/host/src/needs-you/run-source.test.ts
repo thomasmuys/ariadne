@@ -71,7 +71,7 @@ describe('RunSource', () => {
     const source = new RunSource(runs(), clock);
     const needsYou = new NeedsYou({ db: database.db, sources: [source] });
     const counts: number[] = [];
-    needsYou.onChange((count) => counts.push(count));
+    needsYou.onChange(({ count }) => counts.push(count));
     expect(needsYou.count()).toBe(1);
 
     vi.advanceTimersByTime(60_001);

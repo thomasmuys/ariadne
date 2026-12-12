@@ -3,7 +3,16 @@ import { didAction } from '../../tips/actions.ts';
 
 /** What a key does in Needs you. */
 export type NeedsYouKey =
-  'next' | 'previous' | 'allow' | 'deny' | 'open' | 'done' | 'unread' | 'back';
+  | 'next'
+  | 'previous'
+  | 'allow'
+  | 'deny'
+  | 'open'
+  | 'done'
+  | 'unread'
+  | 'pick'
+  | 'pickAll'
+  | 'back';
 
 /** The keys, as the Ctrl+/ sheet lists them. */
 const KEYS: Record<string, NeedsYouKey> = {
@@ -16,6 +25,7 @@ const KEYS: Record<string, NeedsYouKey> = {
   o: 'open',
   e: 'done',
   u: 'unread',
+  x: 'pick',
   Escape: 'back',
 };
 
@@ -34,11 +44,21 @@ function takesKeys(node: HTMLElement): boolean {
   );
 }
 
+/** The one key held with a modifier: Ctrl+A (Cmd+A) selects every item. */
+function withModifier(
+  event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'shiftKey'>,
+): NeedsYouKey | undefined {
+  const command = event.ctrlKey || event.metaKey;
+  return command && !event.shiftKey && event.key.toLowerCase() === 'a'
+    ? 'pickAll'
+    : undefined;
+}
+
 /**
  * What a key press in Needs you does, or undefined: keys typed in a field,
- * held with Ctrl, Alt, Cmd or Shift, or taken by another control are left
- * alone. The arrows move only from the list, where they don't scroll
- * anything else.
+ * held with Ctrl, Alt, Cmd or Shift (but Ctrl+A, Cmd+A on macOS), or taken
+ * by another control are left alone. The arrows move only from the list,
+ * where they don't scroll anything else.
  */
 export function needsYouKeyOf(
   event: Pick<
@@ -47,16 +67,11 @@ export function needsYouKeyOf(
   > & { target: EventTarget | null },
   inList: boolean,
 ): NeedsYouKey | undefined {
-  if (
-    event.ctrlKey ||
-    event.altKey ||
-    event.metaKey ||
-    event.shiftKey ||
-    event.defaultPrevented
-  )
-    return undefined;
   const target = event.target;
   if (target instanceof HTMLElement && takesKeys(target)) return undefined;
+  if (event.defaultPrevented || event.altKey) return undefined;
+  if (event.ctrlKey || event.metaKey || event.shiftKey)
+    return withModifier(event);
   if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !inList)
     return undefined;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;

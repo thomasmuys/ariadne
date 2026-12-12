@@ -254,6 +254,7 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   'needsYou.answer': userOnly('only the user answers an agent’s question'),
   'needsYou.markRead': SYNC,
   'needsYou.done': userOnly('the user’s own list of what waits on them'),
+  'needsYou.undone': userOnly('the user’s own list of what waits on them'),
   'needsYou.history': SYNC,
 
   // Agent runs

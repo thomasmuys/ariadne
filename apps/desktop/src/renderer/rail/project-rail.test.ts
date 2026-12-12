@@ -73,6 +73,25 @@ describe('project rail', () => {
     project('Spindle', 2),
   ];
 
+  it('marks a project with a dot while something in it waits, its count in its name', () => {
+    const t = setup(projects);
+    t.rail.setWaiting({ Weave: 2, Loom: 1 });
+    expect(t.tile('Weave').querySelector('.rail-tile-dot')).not.toBeNull();
+    expect(t.tile('Weave').getAttribute('aria-label')).toBe(
+      'Weave, 2 things need you',
+    );
+    expect(t.tile('Weave').title).toBe('Weave, 2 things need you');
+    expect(t.tile('Loom').getAttribute('aria-label')).toBe(
+      'Loom, 1 thing needs you',
+    );
+    expect(t.tile('Spindle').querySelector('.rail-tile-dot')).toBeNull();
+    expect(t.tile('Spindle').getAttribute('aria-label')).toBe('Spindle');
+
+    t.rail.setWaiting({});
+    expect(t.tile('Weave').querySelector('.rail-tile-dot')).toBeNull();
+    expect(t.tile('Weave').getAttribute('aria-label')).toBe('Weave');
+  });
+
   it('lists pinned projects first, each named and showing its icon or letter', () => {
     const t = setup(projects);
     expect(t.names('pinned')).toEqual(['Loom']);

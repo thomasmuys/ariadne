@@ -18,6 +18,7 @@ function setup(start: NeedsYouItem[]) {
   document.body.innerHTML = '<section id="needs-you" hidden></section>';
   const root = document.querySelector<HTMLElement>('#needs-you')!;
   let items = start;
+  let removed: NeedsYouItem[] = [];
   const api = {
     call: vi.fn((method: string, params?: unknown): Promise<unknown> => {
       switch (method) {
@@ -29,11 +30,17 @@ function setup(start: NeedsYouItem[]) {
             method === 'needsYou.done'
               ? (params as { keys: string[] }).keys
               : [(params as { key: string }).key];
+          removed = items.filter((item) => keys.includes(item.key));
           items = items.filter((item) => !keys.includes(item.key));
           return Promise.resolve(
-            method === 'needsYou.done' ? { done: 1 } : { answered: true },
+            method === 'needsYou.done'
+              ? { done: removed.length }
+              : { answered: true },
           );
         }
+        case 'needsYou.undone':
+          items = [...items, ...removed];
+          return Promise.resolve({ undone: removed.length });
         case 'needsYou.markRead':
           return Promise.resolve({ changed: 1 });
         case 'runs.review':
@@ -50,13 +57,14 @@ function setup(start: NeedsYouItem[]) {
     }),
   };
   const openRun = vi.fn();
+  const showNotice = vi.fn();
   const view = createNeedsYouView({
     root,
     api: api as never,
     projects: () => [LANTERN],
     openRun,
     openRuns: vi.fn(),
-    showNotice: vi.fn(),
+    showNotice,
     onError: (error) => {
       throw error;
     },
@@ -71,15 +79,16 @@ function setup(start: NeedsYouItem[]) {
     [...root.querySelectorAll<HTMLButtonElement>('button')].find(
       (candidate) => candidate.textContent === text,
     );
-  const key = (name: string) =>
+  const key = (name: string, init: KeyboardEventInit = {}) =>
     (document.activeElement ?? root).dispatchEvent(
-      new KeyboardEvent('keydown', { key: name, bubbles: true }),
+      new KeyboardEvent('keydown', { key: name, bubbles: true, ...init }),
     );
   return {
     root,
     view,
     api,
     openRun,
+    showNotice,
     calls,
     rows,
     button,
@@ -286,5 +295,177 @@ describe('Needs you', () => {
     expect(
       root.querySelector<HTMLElement>('.needs-you-placeholder')!.hidden,
     ).toBe(false);
+  });
+
+  it('filters by project, kind and agent, kept for the next launch', async () => {
+    const { root, rows, view } = await opened([
+      permission(),
+      review(),
+      failed(),
+    ]);
+    const filters = root.querySelector('.needs-you-filters')!;
+    expect(filters.textContent).toContain('Filter');
+    const pick = (label: string, value: string) => {
+      const picker = root.querySelector<HTMLElement & { value: string }>(
+        `[aria-label="${label}"]`,
+      )!;
+      picker.value = value;
+      picker.dispatchEvent(new Event('change'));
+    };
+    pick('Filter by agent', 'claude');
+    expect(rows().map((row) => row.dataset.key)).toEqual([
+      permission().key,
+      failed().key,
+    ]);
+    pick('Filter by project', 'none');
+    expect(rows().map((row) => row.dataset.key)).toEqual([failed().key]);
+    // Group counts follow the filters.
+    expect(root.querySelector('.needs-you-group-name')?.textContent).toBe(
+      'Problems1',
+    );
+    expect(
+      JSON.parse(localStorage.getItem('ariadne:needs-you-filters')!),
+    ).toEqual({ project: 'none', kind: 'any', agent: 'claude' });
+
+    // A new window starts with them on.
+    view.hide();
+    const again = await opened([permission(), review(), failed()]);
+    expect(again.rows().map((row) => row.dataset.key)).toEqual([failed().key]);
+  });
+
+  it('says when the filters hide everything, and clears them', async () => {
+    localStorage.setItem(
+      'ariadne:needs-you-filters',
+      JSON.stringify({ kind: 'review' }),
+    );
+    const { root, rows, button } = await opened([permission(), failed()]);
+    expect(rows()).toHaveLength(0);
+    const hidden = [...root.querySelectorAll<HTMLElement>('.empty-state')].find(
+      (state) => !state.hidden,
+    )!;
+    expect(hidden.textContent).toContain(
+      'Nothing matches these filters. 2 items that wait on you are hidden.',
+    );
+    button('Clear filters')!.click();
+    expect(rows()).toHaveLength(2);
+    expect(localStorage.getItem('ariadne:needs-you-filters')).toBe(
+      JSON.stringify({ project: 'any', kind: 'any', agent: 'any' }),
+    );
+  });
+
+  it('selects with X, Ctrl-click and Shift-click, and Escape clears it first', async () => {
+    const { root, rows, key } = await opened([
+      permission(),
+      review(),
+      failed(),
+    ]);
+    const bar = root.querySelector<HTMLElement>('.needs-you-pick-bar')!;
+    expect(bar.hidden).toBe(true);
+    rows()[0]!.focus();
+    key('x');
+    expect(rows()[0]!.dataset.picked).toBe('true');
+    expect(rows()[0]!.getAttribute('aria-description')).toBe('Selected');
+    expect(bar.hidden).toBe(false);
+    expect(bar.textContent).toContain('1 item selected');
+    // X didn't open it: nothing is shown in the pane yet.
+    expect(rows()[0]!.getAttribute('aria-current')).toBe('false');
+
+    rows()[2]!.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, shiftKey: true }),
+    );
+    expect(rows().map((row) => row.dataset.picked)).toEqual([
+      'true',
+      'true',
+      'true',
+    ]);
+    rows()[1]!.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, ctrlKey: true }),
+    );
+    expect(rows()[1]!.dataset.picked).toBe('false');
+    expect(bar.textContent).toContain('2 items selected');
+
+    rows()[0]!.focus();
+    key('Escape');
+    expect(bar.hidden).toBe(true);
+    expect(rows().every((row) => row.dataset.picked === 'false')).toBe(true);
+  });
+
+  it('marks everything selected done with E, leaving permission prompts, with Undo', async () => {
+    const { rows, key, calls, showNotice } = await opened([
+      permission(),
+      review(),
+      failed(),
+    ]);
+    rows()[0]!.focus();
+    key('a', { ctrlKey: true });
+    expect(rows().every((row) => row.dataset.picked === 'true')).toBe(true);
+    key('e');
+    await settle();
+    expect(calls('needsYou.done')[0]?.[1]).toEqual({
+      keys: [review().key, failed().key],
+    });
+    expect(calls('needsYou.answer')).toHaveLength(0);
+    expect(rows().map((row) => row.dataset.key)).toEqual([permission().key]);
+    const [text, action] = showNotice.mock.calls.at(-1) as [
+      string,
+      { label: string; run(): void },
+    ];
+    expect(text).toBe(
+      'Marked 2 items done. 1 permission prompt still waits for your answer.',
+    );
+    expect(action.label).toBe('Undo');
+    action.run();
+    await settle();
+    expect(calls('needsYou.undone')[0]?.[1]).toEqual({
+      keys: [review().key, failed().key],
+    });
+    expect(rows()).toHaveLength(3);
+  });
+
+  it('refuses Mark done for permission prompts alone, and marks them read or unread with U', async () => {
+    const second = permission({
+      key: 'permission:other',
+      title: 'Run the tests',
+    });
+    const { root, rows, key, calls, button } = await opened([
+      permission(),
+      second,
+    ]);
+    rows()[0]!.focus();
+    key('a', { ctrlKey: true });
+    const done = button('Mark done')!;
+    expect(done.getAttribute('aria-disabled')).toBe('true');
+    expect(done.title).toContain('wait for your answer');
+    done.click();
+    expect(calls('needsYou.done')).toHaveLength(0);
+
+    expect(button('Mark read')!.title).toBe('Mark read (U)');
+    key('u');
+    expect(calls('needsYou.markRead').at(-1)?.[1]).toEqual({
+      keys: [permission().key, second.key],
+      read: true,
+    });
+    expect(root.querySelector('.needs-you-pick-bar')?.textContent).toContain(
+      'Mark unread',
+    );
+    key('u');
+    expect(calls('needsYou.markRead').at(-1)?.[1]).toEqual({
+      keys: [permission().key, second.key],
+      read: false,
+    });
+  });
+
+  it('offers Undo after marking one item done from its pane', async () => {
+    const { root, rows, calls, showNotice } = await opened([failed()]);
+    rows()[0]!.click();
+    [...root.querySelectorAll<HTMLButtonElement>('.needs-you-pane button')]
+      .find((each) => each.textContent === 'Mark done')!
+      .click();
+    await settle();
+    expect(calls('needsYou.done')[0]?.[1]).toEqual({ keys: [failed().key] });
+    expect(showNotice).toHaveBeenLastCalledWith(
+      'Marked done.',
+      expect.objectContaining({ label: 'Undo' }),
+    );
   });
 });
