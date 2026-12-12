@@ -222,7 +222,7 @@ describe('reply box', () => {
     expect(app.calls.send).toHaveBeenCalledWith({
       id: 7,
       kind: 'forward',
-      to: ['zed@example.com', 'ann@example.com'],
+      to: ['Zed <zed@example.com>', 'ann@example.com'],
       cc: [],
       bcc: ['me2@example.com'],
       text: '',
@@ -364,7 +364,11 @@ describe('reply box', () => {
     tomorrow?.click();
     await flush();
     const [asked, sendAt] = scheduleReply.mock.calls[0]!;
-    expect(asked).toMatchObject({ kind: 'reply', text: 'Friday works.' });
+    expect(asked).toMatchObject({
+      kind: 'reply',
+      to: ['Ann Lee <ann@example.com>'],
+      text: 'Friday works.',
+    });
     const at = new Date(sendAt);
     expect(at.getHours()).toBe(9);
     expect(at.getTime()).toBeGreaterThan(Date.now());

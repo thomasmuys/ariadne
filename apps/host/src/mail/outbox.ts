@@ -1,3 +1,4 @@
+import { parseMailRecipient } from '@ariadne/contracts';
 import type {
   MailNew,
   MailReply,
@@ -36,7 +37,15 @@ function recipientsOf({ to, cc, bcc }: Pick<MailNew, 'to' | 'cc' | 'bcc'>) {
   const taken = new Set<string>();
   const once = (addresses: readonly string[]) =>
     onceEach(
-      addresses.map((address) => ({ name: '', address })),
+      addresses.map((entry) => {
+        const recipient = parseMailRecipient(entry);
+        if (!recipient)
+          throw new RpcError(
+            'bad_request',
+            'Check the mail address before sending.',
+          );
+        return recipient;
+      }),
       taken,
     );
   return { to: once(to), cc: once(cc), bcc: once(bcc) };

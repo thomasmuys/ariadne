@@ -45,12 +45,25 @@ describe('address book', () => {
       readRecipients(
         'Ann Lee <ann@example.com>, bo@example.com; ann@EXAMPLE.com, ',
       ),
-    ).toEqual({ addresses: ['ann@example.com', 'bo@example.com'], bad: [] });
+    ).toEqual({
+      addresses: ['Ann Lee <ann@example.com>', 'bo@example.com'],
+      bad: [],
+    });
     expect(readRecipients('ann, bo@example.com')).toEqual({
       addresses: ['bo@example.com'],
       bad: ['ann'],
     });
     expect(readRecipients('  ')).toEqual({ addresses: [], bad: [] });
+  });
+
+  it('keeps separators inside a quoted name and excludes the address from suggestions', () => {
+    const entry = '"Lee, Ann; Team" <ann@example.com>';
+    const { addresses, bad } = readRecipients(
+      entry + ', ANN@example.com; bo@example.com',
+    );
+    expect(bad).toEqual([]);
+    expect(addresses).toEqual([entry, 'bo@example.com']);
+    expect(suggestAddresses([ann], 'an', addresses)).toEqual([]);
   });
 
   it('puts a picked address in place of what is typed', () => {

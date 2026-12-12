@@ -111,6 +111,19 @@ function sentHeaders(): string {
 const nobody = { cc: [], bcc: [] };
 
 describe('replies', () => {
+  it('keeps the original sender name in the delivered reply', async () => {
+    const id = await idOf('Report');
+    const { to } = await outbox.reply(id, 'reply');
+    await outbox.send({
+      id,
+      kind: 'reply',
+      to: [to],
+      ...nobody,
+      text: 'Thanks',
+    });
+    expect(sentHeaders()).toContain('To: Dee <dee@example.com>');
+  });
+
   it('answers the Reply-To address and keeps the thread', async () => {
     const id = await idOf('Lunch?');
     expect(await outbox.reply(id, 'reply')).toMatchObject({
@@ -141,11 +154,11 @@ describe('replies', () => {
     expect(mail.list().find((m) => m.id === id)?.replied).toBe(true);
   });
 
-  it('replies to all but the user, names cut of what would split them', async () => {
+  it('replies to all but the user, quoting names with commas', async () => {
     const id = await idOf('Lunch?');
     expect(await outbox.reply(id, 'replyAll')).toMatchObject({
       kind: 'replyAll',
-      to: 'Ann at work <ann@work.example>, Bo the planner <bo@example.com>',
+      to: 'Ann at work <ann@work.example>, "Bo, the planner" <bo@example.com>',
       cc: 'Cy <cy@example.com>',
       bcc: '',
     });
@@ -275,6 +288,26 @@ describe('forwards', () => {
 });
 
 describe('new mail', () => {
+  it('encodes names, quotes commas and keeps blind copies private', async () => {
+    await mail.connect(login());
+    await outbox.sendNew({
+      to: ['"Ruiz, Ana" <ana@example.com>'],
+      cc: ['Léa <lea@example.com>'],
+      bcc: ['Private Person <secret@example.com>'],
+      subject: 'Plans',
+      text: 'Hello',
+    });
+    expect(smtp.received[0]?.to).toEqual([
+      'ana@example.com',
+      'lea@example.com',
+      'secret@example.com',
+    ]);
+    const headers = sentHeaders();
+    expect(headers).toContain('To: "Ruiz, Ana" <ana@example.com>');
+    expect(headers).toContain('Cc: =?UTF-8?Q?L=C3=A9a?= <lea@example.com>');
+    expect(headers).not.toMatch(/Private Person|secret@example.com|^Bcc:/im);
+  });
+
   it('goes to the given addresses only, each once', async () => {
     await mail.connect(login());
     const { sentAt } = await outbox.sendNew({

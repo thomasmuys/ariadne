@@ -1,4 +1,9 @@
-import { isMailAddress, type MailAddress } from '@ariadne/contracts';
+import {
+  formatMailRecipient,
+  parseMailRecipient,
+  isMailAddress,
+  type MailAddress,
+} from '@ariadne/contracts';
 
 /** Letters typed before To suggests addresses. */
 const SUGGEST_AFTER_CHARS = 2;
@@ -51,7 +56,9 @@ export function suggestAddresses(
 ): MailAddress[] {
   const query = fold(typed.trim());
   if (query.length < SUGGEST_AFTER_CHARS) return [];
-  const taken = new Set(exclude.map((address) => address.toLowerCase()));
+  const taken = new Set(
+    exclude.map((entry) => parseMailRecipient(entry)?.address.toLowerCase()),
+  );
   return book
     .filter(
       (entry) =>
@@ -66,18 +73,24 @@ export function splitRecipients(text: string): {
   done: string[];
   typing: string;
 } {
-  const parts = text.split(/[,;]/);
+  const parts: string[] = [];
+  let quoted = false;
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (quoted && char === '\\') i++;
+    else if (char === '"') quoted = !quoted;
+    else if (!quoted && (char === ',' || char === ';')) {
+      parts.push(text.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(text.slice(start));
   const typing = parts.pop() ?? '';
   return {
     done: parts.map((part) => part.trim()).filter(Boolean),
     typing: typing.trim(),
   };
-}
-
-/** One entry as an address: `Ann <ann@example.com>` gives the part in brackets. */
-function addressOf(entry: string): string {
-  const bracket = /<([^<>]*)>\s*$/.exec(entry);
-  return (bracket?.[1] ?? entry).trim();
 }
 
 /**
@@ -92,13 +105,17 @@ export function readRecipients(text: string): {
   const entries = typing ? [...done, typing] : done;
   const addresses: string[] = [];
   const bad: string[] = [];
+  const seen = new Set<string>();
   for (const entry of entries) {
-    const address = addressOf(entry);
-    if (!isMailAddress(address)) bad.push(entry);
-    else if (
-      !addresses.some((other) => other.toLowerCase() === address.toLowerCase())
-    )
-      addresses.push(address);
+    const person = parseMailRecipient(entry);
+    if (!person) {
+      bad.push(entry);
+      continue;
+    }
+    const key = person.address.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    addresses.push(formatMailRecipient(person));
   }
   return { addresses, bad };
 }

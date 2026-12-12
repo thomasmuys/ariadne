@@ -699,7 +699,7 @@ describe('New mail', () => {
     expect(list?.textContent).toBe('Ann Leeann@example.com');
     key(to, 'ArrowDown');
     key(to, 'Enter');
-    expect(to.value).toBe('ann@example.com, ');
+    expect(to.value).toBe('Ann Lee <ann@example.com>, ');
 
     field(app.root, 'mail-compose-subject').value = 'Friday';
     press(app.root, 'Send');
@@ -727,14 +727,14 @@ describe('New mail', () => {
     await suggestionsShown();
     key(cc, 'ArrowDown');
     key(cc, 'Enter');
-    expect(cc.value).toBe('bo@example.com, ');
+    expect(cc.value).toBe('Bo Park <bo@example.com>, ');
     press(app.root, 'Send');
     press(app.root, 'Send now?');
     await flush();
     // Kept as a draft first, which goes once sent.
     expect(app.call).toHaveBeenCalledWith('mail.sendNew', {
-      to: ['ann@example.com'],
-      cc: ['bo@example.com'],
+      to: ['Ann Lee <ann@example.com>'],
+      cc: ['Bo Park <bo@example.com>'],
       bcc: [],
       subject: 'Friday',
       text: 'Lunch on Friday?',
@@ -773,7 +773,7 @@ describe('New mail', () => {
     press(app.root, 'Send now?');
     await flush();
     expect(app.call).toHaveBeenCalledWith('mail.sendNew', {
-      to: ['ann@example.com', 'bo@example.com'],
+      to: ['Ann Lee <ann@example.com>', 'bo@example.com'],
       cc: [],
       bcc: [],
       subject: '',
