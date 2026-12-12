@@ -65,7 +65,7 @@ export function withInstructions(
   before: string | null,
   markdown: string,
 ): { text: string; how: InstructionsFileSave['how'] } {
-  const body = markdown.trim();
+  const body = markdown.trim().replace(/\n{3,}/g, '\n\n');
   if (before === null || before.trim() === '')
     return { text: `${START}\n${body}\n${END}\n`, how: 'create' };
   const start = before.indexOf(START);

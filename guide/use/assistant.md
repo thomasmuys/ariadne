@@ -20,7 +20,7 @@ To move a conversation, open it and press **Move to project** in its header, or 
 
 ![The Assistant view with a project chosen: its conversations first, then Other conversations, each with its project](/shots/assistant-projects.png)
 
-A reply in a project with [Instructions](/start/projects#instructions), or while your [Memory](#memory) page has something on it, says under it what it followed: **Used: Instructions, Memory**. Point at a name to see the version it got and how long it was; click it to open that page's **History** at that version, so you can check whether a rule was there when it answered.
+A reply in a project with [Instructions](/start/projects#instructions), or while your [Memory](#memory) page has something on it, says under it what it followed: **Used: Instructions, Memory**, followed by the repository files it was sent when the project [follows a repository's instructions](/start/projects#repository-instructions), such as `CLAUDE.md, AGENTS.md`. Point at a name to see the version it got and how long it was; click it to open that page's **History** at that version, so you can check whether a rule was there when it answered.
 
 ## Find a past conversation
 

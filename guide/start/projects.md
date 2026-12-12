@@ -78,6 +78,8 @@ While something stops agents from working in the project, **Ready to work** abov
 
 Once nothing is missing, **Ready to work** goes away.
 
+When a linked repository has its own instruction files (`CLAUDE.md` or `AGENTS.md`) that you haven't answered for, the strip asks **Follow _its name_'s instructions?** above the tiles, once per repository, with the first lines of its file. **Follow** makes chats in the project follow them; **Don't follow** leaves them out. See [Repository instructions](#repository-instructions).
+
 ### Instructions
 
 A project's **Instructions** page says how work is done in it: what the project is, how to work, what to avoid. You write it once, and every chat asked in the project and every agent run started in it follows it, whichever tool answers: Claude Code, Codex, Gemini CLI or another agent, on this computer or in the cloud.
@@ -87,9 +89,22 @@ To start one, click the **Instructions** tile on the project's home, or choose *
 - **Who sees it.** Each chat in the project gets the page with every question, and each run gets it when its agent starts. A run that is working keeps what it got, and its header says **Instructions changed since this run started** once you change the page, with **Send the new version** (it goes to the agent as a message) and **Dismiss**. When you reply to a run that has stopped working, its agent gets the page as it is then, and the run says so. A cloud run started with very long instructions starts without them and says so.
 - **What it was told.** Every run has **What it was told** in its header, and every chat reply in a project a **Used** line, so when an agent didn't follow a rule you can see whether it had it. See [What it was told](/use/agent-runs#what-it-was-told).
 - **Only you write it.** The assistant and agents can read the page but not change it, since every later chat and run would follow what they wrote.
-- **Repository files.** If the project's repository has its own `AGENTS.md` or `CLAUDE.md`, agents still read it; where the two disagree, the Instructions page wins.
+- **Repository files.** If the project's repository has its own `AGENTS.md` or `CLAUDE.md`, agents still read it, and chats follow it once you say so (see [Repository instructions](#repository-instructions)); where the two disagree, the Instructions page wins.
 - **How long.** The note at the top of the page says it is followed and how many characters it has. Past 8,000 characters an amber mark says it is longer than advised: shorter instructions cost less and are followed better. Past 32 KB the line turns red, and chats and runs get only the first 32 KB; a run says so in its conversation.
 - **Undo and history.** Every change is in the page's **History**, so **Undo** and **Restore version** work as on any page. Moving the page to the trash stops chats and runs from getting it; **Edit instructions** then starts a new page, and restoring the old one from the trash leaves it an ordinary page.
+
+### Repository instructions
+
+Many repositories carry their own instructions for anyone working on their code: an `AGENTS.md`, a `CLAUDE.md`, or both. Ariadne makes every chat and agent follow them, whichever tool answers.
+
+![Ember Run's home asking Follow ember-run's instructions?, with the start of its AGENTS.md and Don't follow and Follow](/shots/project-repository-ask.png)
+
+- **Agent runs** read them by themselves, as they would in a terminal: Claude Code reads `CLAUDE.md` (or `AGENTS.md` when there is no `CLAUDE.md`), Codex, Antigravity CLI and Copilot CLI read `AGENTS.md`, and Gemini CLI reads `GEMINI.md` and, in Ariadne, `AGENTS.md` too. Your own Gemini CLI settings are left as they are.
+- **Chats** follow a repository's files once you say so. A file in a repository someone else wrote could ask anything, so the project's home asks **Follow _its name_'s instructions?** once per repository, showing how the file starts; until you answer, chats don't get it. Chats read `CLAUDE.md` first and then `AGENTS.md`, in the linked folder and every folder above it up to the repository's top, with the files they import (written `@docs/style.md`); a file imported by another is read once, so a `CLAUDE.md` that only says `@AGENTS.md` sends `AGENTS.md` once. Files are read afresh for every question, so a change you save to `AGENTS.md` shows in the next reply. A reply's **Used** line lists the files it was sent.
+- **Several repositories.** Each repository is asked about on its own. Chats get at most 32 KB of repository files in all: smaller repositories go first, and a repository that doesn't fit is left out, which the reply's **Used** line says when you point at it.
+- **Change your answer** in [Settings › Projects](/settings/general#projects), under **Repository instructions**: tick or untick **Follow in chats** for each repository, with a notice that says what changed.
+- **Save as AGENTS.md…** writes the project's Instructions page into the repository's `AGENTS.md`, to share your instructions with others who work on it: a new file, or a section **Project instructions** at the end of the file there, which a later save replaces. A box says what will happen before anything is written. The change is left uncommitted, for you to review and commit in Git, and **Undo** in the notice puts the file back (unless it changed since). Press Ctrl+K and type `save instructions as AGENTS.md` to get there from anywhere.
+- **Use the repository's file only.** Once the repository's `AGENTS.md` holds your instructions, this stops sending the Instructions page to chats and runs, so they don't get the same rules twice; the Save box ticks it for you, and follows that repository in chats. The Instructions page and its tile then say **Not sent**. Untick it, or press **Undo**, to send the page again.
 
 ### Progress
 

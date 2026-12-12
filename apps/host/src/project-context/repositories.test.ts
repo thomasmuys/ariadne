@@ -45,7 +45,10 @@ describe('a project’s repositories', () => {
   it('asks once per repository, and chats follow only those the user said yes to', async () => {
     const { projects, repositories } = workspace;
     const client = repository('client', { 'AGENTS.md': '# Client\nUse tabs.' });
-    const server = repository('server', { 'CLAUDE.md': 'Use Go.' });
+    const server = repository('server', {
+      'CLAUDE.md': '@AGENTS.md\n',
+      'AGENTS.md': 'Use Go.',
+    });
     const game = projects.create('Game', '', [
       client,
       server,
@@ -62,7 +65,13 @@ describe('a project’s repositories', () => {
         preview: '# Client\nUse tabs.',
         follow: 'ask',
       },
-      expect.objectContaining({ root: server, follow: 'ask' }),
+      // A CLAUDE.md that only imports shows the file it imports.
+      expect.objectContaining({
+        root: server,
+        files: ['CLAUDE.md', 'AGENTS.md'],
+        preview: 'Use Go.',
+        follow: 'ask',
+      }),
     ]);
     expect(await repositories.forChat(game.id)).toBeUndefined();
 

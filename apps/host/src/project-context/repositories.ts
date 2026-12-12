@@ -317,9 +317,26 @@ function described(
     name: read.name.slice(0, 300),
     files: read.files.slice(0, 20).map((file) => file.path),
     chars: read.files.reduce((sum, file) => sum + [...file.text].length, 0),
-    preview: preview(read.files[0]?.text ?? ''),
+    preview: preview(previewed(read)?.text ?? ''),
     follow: answer === undefined ? 'ask' : answer ? 'yes' : 'no',
   };
+}
+
+/**
+ * The file whose start the app shows: the first that says more than which
+ * files it imports (a CLAUDE.md of only `@AGENTS.md` shows AGENTS.md).
+ */
+function previewed(
+  read: RepositoryRead,
+): RepositoryRead['files'][number] | undefined {
+  return (
+    read.files.find((file) =>
+      file.text.split('\n').some((line) => {
+        const said = line.trim();
+        return said !== '' && !/^@\S+$/.test(said);
+      }),
+    ) ?? read.files[0]
+  );
 }
 
 /** The first lines of `text`, ended at a line within the preview's size. */
