@@ -159,8 +159,10 @@ export const ReplyChangeKind = z.enum([
   'mail-reply-drafted',
   /** Undo throws the new mail draft away. */
   'mail-draft-created',
-  /** Undo moves the rows the reply added to the trash. */
+  /** Undo moves the rows, row templates or database copy the reply added to the trash. */
   'rows-added',
+  /** Undo puts back the template new rows started from. */
+  'default-template-set',
   /** Undo puts back the values and titles the reply changed. */
   'rows-updated',
   /** Undo deletes the property. */

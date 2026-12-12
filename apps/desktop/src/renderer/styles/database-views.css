@@ -37,7 +37,16 @@
   padding-bottom: var(--space-1);
 }
 
-/* The menus open under their buttons, kept inside the window's right edge. */
+/* The menus open under the actions' row, at its right edge, so New and the
+   database's menu after Search (#914) never push them past the left. */
+.db-view-actions {
+  position: relative;
+}
+
+.db-view-actions .task-filter-group {
+  position: static;
+}
+
 .db-view-actions .task-filter-panel.db-view-panel:not([hidden]) {
   right: 0;
   left: auto;
@@ -231,4 +240,54 @@ input.db-filter-text {
 
 .db-table[data-wrap='true'] .db-title-text {
   text-overflow: clip;
+}
+
+/* New and its templates (#914): New, then ▾ listing the templates. */
+.db-new {
+  display: inline-flex;
+  align-items: center;
+}
+
+.db-new .db-new-toggle {
+  width: var(--control-height-sm);
+}
+
+.db-new-menu {
+  width: min(300px, calc(100vw - 2 * var(--space-6)));
+  padding: var(--space-1);
+}
+
+.db-new-menu .menu-group:first-child {
+  margin-top: 0;
+  border-top: none;
+}
+
+.db-new-line {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.db-new-line .db-new-template {
+  flex: 1;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.db-new-default {
+  margin-left: auto;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.db-new-note {
+  margin: 0;
+  padding: 6px 10px;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  white-space: normal;
+}
+
+.db-new-menu .with-icon {
+  gap: var(--space-1);
 }

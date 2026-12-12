@@ -13,6 +13,7 @@ import type { WorkspaceDb } from '../db/index.ts';
 import { pages } from '../db/schema.ts';
 import { live, now, PageError, sliced, type Tx } from '../page-rows.ts';
 import { noteAuthors } from './authors.ts';
+import { rowsUnder } from './row-pages.ts';
 import { propertiesOf, requireProperty } from './property-reads.ts';
 import { showLinks } from './relations.ts';
 import { showComputed } from './formulas.ts';
@@ -101,10 +102,11 @@ export function giveIds(tx: Tx, databaseId: string, rowId?: string): boolean {
       p.type === 'id' && (rowId === undefined || !hasValue(tx, rowId, p.id)),
   );
   if (ids.length === 0) return false;
+  let gave = false;
   const rows = tx
     .select({ id: pages.id })
     .from(pages)
-    .where(and(eq(pages.parentId, databaseId), live))
+    .where(rowsUnder(databaseId))
     .orderBy(asc(pages.position))
     .all()
     .map((row) => row.id);
@@ -117,6 +119,7 @@ export function giveIds(tx: Tx, databaseId: string, rowId?: string): boolean {
     const has = new Set(numbered.map((row) => row.pageId));
     const missing = rows.filter((id) => !has.has(id));
     if (missing.length === 0) continue;
+    gave = true;
     let next = highestId(tx, property.id) + 1;
     for (const pageId of missing) {
       tx.insert(pagePropertyValues)
@@ -124,7 +127,7 @@ export function giveIds(tx: Tx, databaseId: string, rowId?: string): boolean {
         .run();
     }
   }
-  return true;
+  return gave;
 }
 
 function hasValue(tx: Tx, rowId: string, propertyId: string): boolean {
@@ -400,9 +403,7 @@ export function liveRowIds(
     for (const row of tx
       .select({ id: pages.id })
       .from(pages)
-      .where(
-        and(eq(pages.parentId, databaseId), live, inArray(pages.id, slice)),
-      )
+      .where(and(rowsUnder(databaseId), inArray(pages.id, slice)))
       .all()) {
       found.add(row.id);
     }

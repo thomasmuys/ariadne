@@ -22,6 +22,7 @@ import {
   sliced,
   type Tx,
 } from '../page-rows.ts';
+import { rowsUnder } from './row-pages.ts';
 import { sameName } from './row-input.ts';
 import { databasesAmong } from './store.ts';
 
@@ -204,7 +205,7 @@ function livePages(tx: Reader, ids: readonly string[], parentId?: string) {
     const where = and(
       inArray(pages.id, slice),
       live,
-      parentId === undefined ? undefined : eq(pages.parentId, parentId),
+      parentId === undefined ? undefined : rowsUnder(parentId),
     );
     for (const row of tx
       .select({ id: pages.id })

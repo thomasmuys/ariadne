@@ -225,7 +225,9 @@ export function linkCandidates(
   const pages = source.pages();
   const kept =
     target?.to === 'database'
-      ? pages.filter((page) => page.parentId === target.databaseId)
+      ? pages.filter(
+          (page) => page.parentId === target.databaseId && !page.isTemplate,
+        )
       : pages.filter((page) => !page.isTemplate);
   return kept.map((page) => ({
     kind: 'page',

@@ -47,4 +47,14 @@ describe('templateChoices', () => {
     );
     expect(groups).toEqual(['Starters']);
   });
+
+  it('leaves out a database’s row templates, which its New offers', () => {
+    const bugs = { ...page('Bugs', false), isDatabase: true };
+    const crash = { ...page('Crash', true), parentId: bugs.id };
+    const labels = templateChoices([bugs, crash, page('Review', true)]).map(
+      (c) => c.label,
+    );
+    expect(labels).toContain('Review');
+    expect(labels).not.toContain('Crash');
+  });
 });

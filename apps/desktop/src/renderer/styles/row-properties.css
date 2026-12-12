@@ -2,6 +2,14 @@
    #933): a name column and a value column on quiet lines, values edited in
    place. Pills keep a slot for an icon in front. Tokens only (#883). */
 
+/* Whose row template the page is (#914), over its properties. */
+.row-template-note {
+  margin: var(--space-2) 0 0;
+  color: var(--text-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+}
+
 .row-properties {
   margin: var(--space-2) 0 var(--space-4);
   font-family: var(--font-ui);

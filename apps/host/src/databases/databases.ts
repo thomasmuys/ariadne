@@ -1,20 +1,20 @@
 import {
-  isSetByAriadne,
   PAGE_CONTENT_FIELD,
   positionBetween,
   type DatabaseRow,
   type DatabaseTable,
   type LinkWords,
+  type Page,
   type Person,
   type Property,
   type RowValues,
 } from '@ariadne/contracts';
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import * as Y from 'yjs';
+import type * as Y from 'yjs';
 import type { WorkspaceDb } from '../db/index.ts';
 import { pages as pageRows } from '../db/schema.ts';
-import { copyContent, editPage } from '../page-edit.ts';
-import { live, PageError, sliced } from '../page-rows.ts';
+import { editPage } from '../page-edit.ts';
+import { PageError, sliced } from '../page-rows.ts';
 import type { PageStore } from '../pages.ts';
 import { linkWords } from './link-input.ts';
 import { formulaRowsAmong } from './formulas.ts';
@@ -22,16 +22,15 @@ import { listPeople } from './people.ts';
 import { PropertyChangeStore } from './property-changes.ts';
 import { RowPropertyStore, type DatabaseChange } from './properties.ts';
 import { readRows, readTable } from './query.ts';
+import { copiedValues, copyBody } from './row-copy.ts';
+import { rowsUnder } from './row-pages.ts';
 import { changedIds, rollupsToRead, type Related } from './rollup-changes.ts';
-import {
-  databaseOfRows,
-  liveRowIds,
-  propertiesOf,
-  readRowsOf,
-} from './row-values.ts';
+import { databaseOfRows, liveRowIds, propertiesOf } from './row-values.ts';
 import type { InputValue } from './row-input.ts';
 import { rowIdsOf } from './row-text.ts';
 import { databasesAmong } from './store.ts';
+import { RowTemplateStore } from './templates.ts';
+import { duplicateDatabase } from './duplicate.ts';
 import { DatabaseViewStore, type ViewsChange } from './views.ts';
 
 /** A row to add: its title, values by property name, and its blocks. */
@@ -53,6 +52,8 @@ export class Databases {
   readonly properties: PropertyChangeStore;
   /** Views: tabs with their own filters, sorts and columns (#997). */
   readonly views: DatabaseViewStore;
+  /** Row templates and the default one New starts from (#914). */
+  readonly templates: RowTemplateStore;
   #viewListeners = new Set<(change: ViewsChange) => void>();
   #listeners = new Set<(change: DatabaseChange) => void>();
   #db: WorkspaceDb;
@@ -119,6 +120,7 @@ export class Databases {
     }
     this.rows = new RowPropertyStore(db, changed, pages.rowHistory);
     this.properties = new PropertyChangeStore(db, changed);
+    this.templates = new RowTemplateStore(db, pages, this.rows);
     this.views = new DatabaseViewStore(db, (change) => {
       for (const listener of this.#viewListeners) listener(change);
     });
@@ -199,12 +201,14 @@ export class Databases {
 
   /**
    * Adds rows at the end of database `databaseId`, each with its values and
-   * blocks, all or none: a bad value adds no row. Returns their ids.
+   * blocks, all or none: a bad value adds no row. With `asTemplate`, they
+   * are row templates (#914). Returns their ids.
    */
   addRows(
     databaseId: string,
     rows: readonly NewRow[],
     origin: unknown,
+    { asTemplate = false }: { asTemplate?: boolean } = {},
   ): string[] {
     const pages = this.#pages;
     if (!pages.databases.is(databaseId)) {
@@ -215,6 +219,7 @@ export class Databases {
       this.#db.transaction(() => {
         const ids = rows.map(({ title, blocks }) => {
           const { id } = pages.create(databaseId, title, origin);
+          if (asTemplate) pages.setTemplate(id, true, origin);
           if (blocks.length > 0) {
             editPage(
               pages,
@@ -253,16 +258,12 @@ export class Databases {
     return pages.hold(() =>
       this.#db.transaction((tx) => {
         this.#ownRows(databaseId, unique);
-        const copied = propertiesOf(tx, databaseId).filter(
-          (p) => !isSetByAriadne(p.type),
-        );
-        const values = readRowsOf(tx, databaseId, unique);
         // The rows in order, read once: each copy goes between its
         // original and the row after it, which no other copy takes.
         const order = tx
           .select()
           .from(pageRows)
-          .where(and(eq(pageRows.parentId, databaseId), live))
+          .where(rowsUnder(databaseId))
           .orderBy(asc(pageRows.position))
           .all();
         const at = new Map(order.map((row, index) => [row.id, index]));
@@ -271,15 +272,7 @@ export class Databases {
           const original = order[index];
           if (!original) throw new PageError('Page not found');
           const copy = pages.create(databaseId, original.title, origin);
-          if (original.icon) pages.setIcon(copy.id, original.icon, origin);
-          const doc = copyContent(pages.load(id));
-          try {
-            if (doc.getXmlFragment(PAGE_CONTENT_FIELD).length > 0) {
-              pages.applyUpdate(copy.id, Y.encodeStateAsUpdate(doc), origin);
-            }
-          } finally {
-            doc.destroy();
-          }
+          copyBody(pages, original, copy.id, origin);
           const position = positionBetween(
             original.position,
             order[index + 1]?.position,
@@ -294,20 +287,7 @@ export class Databases {
           }
           return copy.id;
         });
-        const changes = created
-          .map((rowId, at) => {
-            const from = values[at]?.values ?? {};
-            return {
-              rowId,
-              values: Object.fromEntries(
-                copied.flatMap((p) => {
-                  const value = from[p.id];
-                  return value === undefined ? [] : [[p.id, value]];
-                }),
-              ),
-            };
-          })
-          .filter((change) => Object.keys(change.values).length > 0);
+        const changes = copiedValues(tx, databaseId, unique, created);
         // Last, so nothing after it can roll back what it told views.
         if (changes.length > 0) this.rows.setValues(changes, origin);
         return created;
@@ -358,6 +338,19 @@ export class Databases {
     if (databaseOfRows(this.#db, ids) !== databaseId) {
       throw new PageError('Those rows are in another database.');
     }
+  }
+
+  /**
+   * Copies database `id` right after it, with its rows when `withRows`
+   * (#914). Answers with the copy.
+   */
+  duplicate(id: string, withRows: boolean, origin: unknown): Page {
+    return duplicateDatabase(
+      { db: this.#db, pages: this.#pages, rows: this.rows },
+      id,
+      withRows,
+      origin,
+    );
   }
 
   /** Calls `listener` after views change. Returns an unsubscribe. */

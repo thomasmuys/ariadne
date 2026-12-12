@@ -118,6 +118,13 @@ export function subtreeIn(
   return found;
 }
 
+/** Refuses page `id` unless it is a database in use. */
+export function requireDatabase(tx: Tx, id: string): void {
+  if (!databasesAmong(tx, [id]).has(id)) {
+    throw new PageError('That page is not a database.');
+  }
+}
+
 /** The page, unless it is missing or in the trash. */
 export function requireLive(
   tx: Pick<WorkspaceDb, 'select'>,

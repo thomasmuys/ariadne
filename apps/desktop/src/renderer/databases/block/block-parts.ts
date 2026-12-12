@@ -1,7 +1,8 @@
-import type { Page } from '@ariadne/contracts';
+import type { Page, Property, PropertyValue } from '@ariadne/contracts';
 import type { DatabaseBlockActions } from '@ariadne/editor';
 import { DatabaseTable } from '../table/database-table.ts';
 import { addRow } from '../table/new-row.ts';
+import { attachNewMenu } from '../templates/new-menu.ts';
 import type { ShownView } from '../views/database-views.ts';
 import { button, el } from '../../dom.ts';
 import { icon, iconButton } from '../../icons.ts';
@@ -114,9 +115,9 @@ export function blockTable(options: {
   const peekRoot = el('aside', { className: 'side-panel row-peek' });
   peekRoot.hidden = true;
   document.body.append(peekRoot);
-  const newRow = (values?: Parameters<typeof addRow>[3]) => {
+  const newRow = (values?: readonly [Property, PropertyValue][]) => {
     const database = options.database();
-    if (database) shell.run(addRow(shell, table, database, values));
+    if (database) shell.run(addRow(shell, table, database, { values }));
   };
   const table: DatabaseTable = new DatabaseTable({
     shell,
@@ -126,10 +127,12 @@ export function blockTable(options: {
     onLeave: options.leave,
     shown: options.shown,
   });
+  const menu = attachNewMenu({ shell, table, database: options.database });
   return {
     table,
     newRow: () => newRow(),
     destroy() {
+      menu.close();
       table.destroy();
       peekRoot.remove();
     },

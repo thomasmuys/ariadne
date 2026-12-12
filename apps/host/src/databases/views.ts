@@ -7,11 +7,11 @@ import {
   type DatabaseViewSettings,
   type DatabaseViewSnapshot,
 } from '@ariadne/contracts';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
-import { databases, views } from '../db/databases-schema.ts';
+import { views } from '../db/databases-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
-import { now, PageError, type Tx } from '../page-rows.ts';
+import { now, PageError, requireDatabase, type Tx } from '../page-rows.ts';
 
 /*
  * Views of a database (#997): named tabs above its rows, each keeping its
@@ -56,15 +56,6 @@ function requireView(tx: Tx, id: string): ViewRow {
   const [row] = tx.select().from(views).where(eq(views.id, id)).all();
   if (!row?.databaseId) throw new PageError('That view is gone.');
   return row;
-}
-
-function requireDatabase(tx: Tx, id: string): void {
-  const [row] = tx
-    .select({ id: databases.pageId })
-    .from(databases)
-    .where(and(eq(databases.pageId, id), isNull(databases.turnedOffAt)))
-    .all();
-  if (!row) throw new PageError('That page is not a database.');
 }
 
 /** Writes positions 0, 1, 2… in `rows`' order where they differ. */

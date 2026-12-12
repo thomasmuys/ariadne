@@ -25,7 +25,8 @@ import { pages, projects, tasks } from './schema.ts';
  * Pages that are databases: their subpages are its rows (epic #882). A page
  * turned back into a page keeps its row here, with `turnedOffAt` set, so its
  * properties and views come back with Undo; `DatabaseStore` deletes it
- * hourly once `TRASH_DAYS` have passed.
+ * hourly once `TRASH_DAYS` have passed. `defaultTemplateId` is the row
+ * template New starts from (#914): one of its subpages marked a template.
  */
 export const databases = sqliteTable(
   'databases',
@@ -35,6 +36,9 @@ export const databases = sqliteTable(
       .references(() => pages.id, { onDelete: 'cascade' }),
     createdAt: text('created_at').notNull(),
     turnedOffAt: text('turned_off_at'),
+    defaultTemplateId: text('default_template_id').references(() => pages.id, {
+      onDelete: 'set null',
+    }),
   },
   (table) => [index('databases_turned_off').on(table.turnedOffAt)],
 );

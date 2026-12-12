@@ -52,6 +52,7 @@ export class ViewToolbar {
   #chips: FilterChips;
   #clear: HTMLButtonElement;
   #filters: HTMLElement;
+  #actions: HTMLElement;
   /** The view whose settings the menus show. */
   #drawnView: string | undefined;
 
@@ -89,14 +90,14 @@ export class ViewToolbar {
       this.#chips.element,
       this.#clear,
     );
-    const actions = el(
+    const actions = (this.#actions = el(
       'div',
       { className: 'db-view-actions' },
       this.#toggles.filter.group,
       this.#toggles.sort.group,
       this.#toggles.display.group,
       this.#searchBox(),
-    );
+    ));
     const row = el(
       'div',
       { className: 'db-view-bar' },
@@ -111,6 +112,11 @@ export class ViewToolbar {
     );
     this.element.setAttribute('role', 'toolbar');
     this.element.setAttribute('aria-label', 'Views');
+  }
+
+  /** Adds `elements` (New and its templates, #914) after the search. */
+  addActions(...elements: HTMLElement[]): void {
+    this.#actions.append(...elements);
   }
 
   /** Whether a popover, menu or rename field is open. */
