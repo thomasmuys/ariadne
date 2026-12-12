@@ -50,6 +50,8 @@ export type {
   ArchivedFileChoice,
   ChosenArtifact,
   CreatePicker,
+  DrawIcon,
+  EditorIcon,
   EmbedKind,
   LinkCardDetails,
   PageEditorOptions,
@@ -174,6 +176,7 @@ export function createPageEditor({
   setArtifactNetwork,
   tasksBlocks,
   createPicker,
+  drawIcon,
   renderDiagram,
   label,
   ...links
@@ -299,7 +302,13 @@ export function createPageEditor({
       LinkCard,
       ...itemLinks(links),
       PageLinkSuggest.configure({ menu: linkMenu }),
-      TaskMention.configure({ task, taskByKey, openTask, tasksReady }),
+      TaskMention.configure({
+        task,
+        taskByKey,
+        openTask,
+        tasksReady,
+        drawIcon,
+      }),
       TaskMentionSuggest.configure({ menu: taskMenu }),
       TaskList,
       TaskItem.configure({

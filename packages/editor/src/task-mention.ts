@@ -1,4 +1,5 @@
 import { TaskId, type TaskStatus } from '@ariadne/contracts';
+import type { DrawIcon, EditorIcon } from './editor-options.ts';
 import {
   Extension,
   InputRule,
@@ -43,7 +44,17 @@ export interface TaskMentionOptions {
    * instead of calling their task deleted.
    */
   tasksReady: () => boolean;
+  /** Draws the status mark as the app's icon; without it, a text mark. */
+  drawIcon: DrawIcon | undefined;
 }
+
+/** Each status's icon, and the text mark used without `drawIcon`. */
+const MARKS: Record<TaskStatus | 'deleted', [EditorIcon, string]> = {
+  todo: ['statusTodo', '○'],
+  doing: ['statusDoing', '◐'],
+  done: ['statusDone', '✓'],
+  deleted: ['close', '×'],
+};
 
 interface TaskMentionStorage {
   /** Draws every chip again, after tasks changed. */
@@ -85,6 +96,7 @@ export const TaskMention = Node.create<TaskMentionOptions, TaskMentionStorage>({
       taskByKey: () => undefined,
       openTask: () => {},
       tasksReady: () => true,
+      drawIcon: undefined,
     };
   },
 
@@ -149,6 +161,14 @@ export const TaskMention = Node.create<TaskMentionOptions, TaskMentionStorage>({
       const title = document.createElement('span');
       title.className = 'task-mention-title';
       dom.append(mark, key, title);
+      const { drawIcon } = this.options;
+      const setMark = (kind: keyof typeof MARKS) => {
+        if (mark.dataset.mark === kind) return;
+        mark.dataset.mark = kind;
+        const [name, text] = MARKS[kind];
+        if (drawIcon) mark.replaceChildren(drawIcon(name));
+        else mark.textContent = text;
+      };
       const draw = () => {
         const id = String(node.attrs.taskId);
         dom.dataset.taskMention = id;
@@ -161,7 +181,7 @@ export const TaskMention = Node.create<TaskMentionOptions, TaskMentionStorage>({
           shown.title.replace(/\s+/g, ' ').trim() || 'Untitled';
         if (task) {
           dom.dataset.status = task.status;
-          mark.textContent = { todo: '○', doing: '◐', done: '✓' }[task.status];
+          setMark(task.status);
           dom.title = `${STATUS_WORDS[task.status]}. Open task`;
           dom.setAttribute(
             'aria-label',
@@ -169,12 +189,12 @@ export const TaskMention = Node.create<TaskMentionOptions, TaskMentionStorage>({
           );
         } else if (loading) {
           delete dom.dataset.status;
-          mark.textContent = '○';
+          setMark('todo');
           dom.title = 'Open task';
           dom.setAttribute('aria-label', label(shown));
         } else {
           delete dom.dataset.status;
-          mark.textContent = '×';
+          setMark('deleted');
           dom.title = 'This task was deleted';
           dom.setAttribute('aria-label', `${label(shown)}, deleted task`);
         }

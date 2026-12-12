@@ -37,7 +37,7 @@ Each kind is read once, from the first words that fit. Press a chip to take it o
 
 ## Delete and restore tasks
 
-Press × on a task's row, then **Delete?** to confirm, to move it and its subtasks to the **Trash** at the bottom of the sidebar. Right after, a notice offers **Undo**, and **Ctrl+Z** in the task view does the same while it shows: the task comes back where it was. Trashed tasks stay 30 days, listed with their key next to deleted pages. **Restore** puts a task back in its status at its old place, under its parent if that still exists, with its description, labels, custom fields, blocking links and time entries; a label, field or blocking task you deleted meanwhile stays gone. **Delete forever** and **Empty trash** ask once more before removing them for good. Agents can move tasks to the trash too, but only you can empty it.
+Press the trash icon on a task's row (it shows when you point at the row), then **Delete?** to confirm, to move it and its subtasks to the **Trash** at the bottom of the sidebar. Right after, a notice offers **Undo**, and **Ctrl+Z** in the task view does the same while it shows: the task comes back where it was. Trashed tasks stay 30 days, listed with their key next to deleted pages. **Restore** puts a task back in its status at its old place, under its parent if that still exists, with its description, labels, custom fields, blocking links and time entries; a label, field or blocking task you deleted meanwhile stays gone. **Delete forever** and **Empty trash** ask once more before removing them for good. Agents can move tasks to the trash too, but only you can empty it.
 
 ## Layouts
 

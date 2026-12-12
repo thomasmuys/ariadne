@@ -212,6 +212,21 @@ describe('tasks view', () => {
     expect(t.rows('todo')).toEqual(['Two lines']);
   });
 
+  it('puts the trash icon back when Delete? is not pressed again', async () => {
+    const t = setup([task('A', 'todo', 0)]);
+    await t.view.show();
+    vi.useFakeTimers();
+    const del = t.rowOf('A').querySelector<HTMLButtonElement>('button.icon')!;
+    del.click();
+    expect(del.textContent).toBe('Delete?');
+    expect(del.title).toMatch(/^Press again to delete T-\d+$/);
+    vi.advanceTimersByTime(3000);
+    expect(del.dataset.armed).toBe('false');
+    expect(del.querySelector('[data-icon="trash"]')).not.toBeNull();
+    expect(del.getAttribute('aria-label')).toMatch(/^Delete T-\d+$/);
+    expect(t.calls.some((c) => c.method === 'tasks.delete')).toBe(false);
+  });
+
   it('changes status from the menu and deletes after a second press', async () => {
     const t = setup([task('A', 'todo', 0), task('B', 'todo', 1)]);
     await t.view.show();
@@ -226,6 +241,8 @@ describe('tasks view', () => {
     expect(t.rows('doing')).toEqual(['A']);
 
     const del = t.rowOf('B').querySelector<HTMLButtonElement>('button.icon')!;
+    expect(del.querySelector('[data-icon="trash"]')).not.toBeNull();
+    expect(del.getAttribute('aria-label')).toMatch(/^Delete T-\d+$/);
     del.click();
     await t.settle();
     expect(t.calls.some((c) => c.method === 'tasks.delete')).toBe(false);

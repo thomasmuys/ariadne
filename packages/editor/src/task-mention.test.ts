@@ -4,6 +4,7 @@ import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SuggestQuery } from './suggest.ts';
+import type { DrawIcon } from './editor-options.ts';
 import {
   dismissTaskMenu,
   findTaskQuery,
@@ -26,7 +27,7 @@ afterEach(() => {
   for (const editor of editors.splice(0)) editor.destroy();
 });
 
-function setup(tasks: TaskChipInfo[]) {
+function setup(tasks: TaskChipInfo[], drawIcon?: DrawIcon) {
   const queries: (SuggestQuery | undefined)[] = [];
   const openTask = vi.fn();
   const element = document.createElement('div');
@@ -39,6 +40,7 @@ function setup(tasks: TaskChipInfo[]) {
         task: (id) => tasks.find((t) => t.id === id),
         taskByKey: (key) => tasks.find((t) => t.key === key),
         openTask,
+        ...(drawIcon ? { drawIcon } : {}),
       }),
       TaskMentionSuggest.configure({
         menu: { onQuery: (q) => queries.push(q), onKey: () => false },
@@ -110,6 +112,32 @@ describe('TaskMention', () => {
     expect(chip.classList.contains('missing')).toBe(true);
     // A deleted task keeps the key and title it was mentioned with.
     expect(chip.textContent).toBe('×T-12Ship the beta');
+  });
+
+  it("draws the app's icon for each status when it is given one", () => {
+    const tasks = [{ ...ship }];
+    const drawIcon = vi.fn((name: string) => {
+      const glyph = document.createElement('i');
+      glyph.dataset.icon = name;
+      return glyph;
+    });
+    const { editor, element } = setup(tasks, drawIcon);
+    insertTaskMention(editor, { from: 1, to: 1 }, ship);
+    const chip = element.querySelector<HTMLElement>('.task-mention')!;
+    const glyph = () =>
+      chip.querySelector<HTMLElement>('.task-mention-status [data-icon]');
+    expect(glyph()?.dataset.icon).toBe('statusTodo');
+    expect(chip.textContent).toBe('T-12Ship the beta');
+    tasks[0] = { ...ship, status: 'doing' };
+    refreshTaskMentions(editor);
+    expect(glyph()?.dataset.icon).toBe('statusDoing');
+    // Drawing the same status again keeps the icon it has.
+    const calls = drawIcon.mock.calls.length;
+    refreshTaskMentions(editor);
+    expect(drawIcon.mock.calls.length).toBe(calls);
+    tasks.pop();
+    refreshTaskMentions(editor);
+    expect(glyph()?.dataset.icon).toBe('close');
   });
 
   it('opens the task on click and with Enter, but not a deleted one', () => {

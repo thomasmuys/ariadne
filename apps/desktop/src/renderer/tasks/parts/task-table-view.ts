@@ -1,3 +1,4 @@
+import { icon, iconButton } from '../../icons.ts';
 import type { CustomField, Task } from '@ariadne/contracts';
 import { blockedMark } from './task-blocks.ts';
 import { repeatMark } from './task-repeat.ts';
@@ -47,7 +48,7 @@ export function createTaskTableView(
 
   // The table's columns: which show, and in what order.
   const columnsMenu = el('details', { className: 'table-columns' });
-  const columnsToggle = el('summary', { textContent: 'Columns' });
+  const columnsToggle = el('summary', {}, 'Columns', icon('chevronDown'));
   const columnsList = el('ul', { className: 'menu' });
   columnsList.setAttribute('aria-label', 'Table columns');
   columnsMenu.append(columnsToggle, columnsList);
@@ -194,7 +195,8 @@ export function createTaskTableView(
     const arrow = el('span');
     arrow.className = 'task-table-arrow';
     arrow.setAttribute('aria-hidden', 'true');
-    arrow.textContent = sorted === 'asc' ? '▲' : sorted === 'desc' ? '▼' : '';
+    if (sorted === 'asc') arrow.append(icon('chevronUp'));
+    else if (sorted === 'desc') arrow.append(icon('chevronDown'));
     button.append(name, arrow);
     button.addEventListener('click', () => {
       const sort = nextSort(context.table.sort, column);
@@ -343,16 +345,12 @@ export function createTaskTableView(
         name.append(box, ` ${label(column)}`);
         item.append(name);
         const at = shown.indexOf(column);
-        for (const [delta, text, word] of [
-          [-1, '↑', 'up'],
-          [1, '↓', 'down'],
+        for (const [delta, glyph, word] of [
+          [-1, 'chevronUp', 'up'],
+          [1, 'chevronDown', 'down'],
         ] as const) {
-          const button = el('button');
-          button.type = 'button';
-          button.className = 'icon';
-          button.textContent = text;
+          const button = iconButton(glyph, `Move ${label(column)} ${word}`);
           button.dataset.focusKey = `columns:${column}:${word}`;
-          button.setAttribute('aria-label', `Move ${label(column)} ${word}`);
           // Only shown columns move; there must be one to pass.
           button.disabled = at < 0 || !shown[at + delta];
           button.addEventListener('click', () => {

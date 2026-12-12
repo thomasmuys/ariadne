@@ -139,10 +139,12 @@ describe('saved views', () => {
 
     tab(t.root, 'Writing').click();
     expect(t.root.dataset.layout).toBe('table');
+    // The sorted column shows an arrow up icon after its name.
     const headings = [...t.root.querySelectorAll('.task-table th')].map(
-      (th) => th.textContent,
+      (th) =>
+        `${th.textContent}${th.querySelector('.task-table-arrow [data-icon="chevronUp"]') ? '↑' : ''}`,
     );
-    expect(headings.slice(0, 3)).toEqual(['Title▲', 'Key', 'Status']);
+    expect(headings.slice(0, 3)).toEqual(['Title↑', 'Key', 'Status']);
     expect([...t.root.querySelectorAll('.task-table tbody tr')].length).toBe(2);
 
     // The keyboard moves between tabs too.

@@ -9,6 +9,7 @@ import {
   refreshTaskMentions,
   replaceSelectionWithTask,
   selectedTitle,
+  type DrawIcon,
   type Editor,
   type PageEditorOptions,
   type SuggestQuery,
@@ -29,6 +30,7 @@ import { followList, withRows } from '../list-changes.ts';
 import { boardOrder } from './task-moves.ts';
 import { renderDiagram } from '../diagrams/diagram-renderer.ts';
 import { createPicker } from '../picker/picker.ts';
+import { icon } from '../icons.ts';
 import { isCommentKey } from '../comment-key.ts';
 import { latestAnswer, type Asked } from '../latest-answer.ts';
 
@@ -46,6 +48,7 @@ export interface TaskChips {
     taskByKey(key: string): TaskChipInfo | undefined;
     openTask(id: string): void;
     tasksReady(): boolean;
+    drawIcon: DrawIcon;
   };
   /** The `/task` menu. */
   readonly taskMenu: ReturnType<typeof createTaskMenu>;
@@ -226,6 +229,7 @@ export function createTaskChips(
     taskByKey: (key: string): TaskChipInfo | undefined => tasksByKey.get(key),
     openTask: (id: string) => openTask(id),
     tasksReady: () => shell.tasksReady,
+    drawIcon: icon,
   };
 
   const blocks = createTasksBlocks({
