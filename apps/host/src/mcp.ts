@@ -31,6 +31,7 @@ import {
 } from './mcp-projects.ts';
 import { failure, text } from './mcp-answer.ts';
 import { registerPageTreeTool } from './mcp-page-tree.ts';
+import { MAX_MARKDOWN, registerCreatePageTool } from './mcp-page-create.ts';
 import { registerTrashTools } from './mcp-trash.ts';
 import { registerActivityTools } from './project-activity/mcp.ts';
 import type { ProjectActivity } from './project-activity/store.ts';
@@ -50,11 +51,7 @@ import type { ProjectStore } from './projects.ts';
 import type { MeaningSearch } from './semantic.ts';
 import { registerMeaningTool } from './mcp-meaning.ts';
 import type { Databases } from './databases/databases.ts';
-import {
-  createRow,
-  registerDatabaseTools,
-  rowContent,
-} from './databases/mcp.ts';
+import { registerDatabaseTools } from './databases/mcp.ts';
 import { readFrontMatter, writeFrontMatter } from './databases/front-matter.ts';
 import type { Runs } from './runs/tracker.ts';
 import { registerRunTools, type RunFinder } from './runs/mcp.ts';
@@ -70,9 +67,6 @@ export type { RunningMcp } from './mcp-http.ts';
 
 /** Port the MCP server listens on by default, next to the host's own. */
 export const DEFAULT_MCP_PORT = 47701;
-
-/** Largest Markdown one call may write. */
-const MAX_MARKDOWN = 200_000;
 
 /** An item's current title by its id, or undefined once it is gone. */
 type TitleLookup = (id: string) => string | undefined;
@@ -366,67 +360,15 @@ export function workspaceServer({
     }),
   );
 
-  server.registerTool(
-    'create_page',
-    {
-      title: 'Create page',
-      description:
-        "Create a page, at the top level or inside a parent page, optionally with Markdown content (the same Markdown as append_to_page). Give a project to put a top-level page in it; a page inside another joins the parent's project. Link to another page with [Title](ariadne:page/<id>). Inside a database the page is a row, and its Markdown may start with front matter setting its properties, as read_page shows it. Returns the new id.",
-      inputSchema: {
-        title: z.string().max(500),
-        parent_id: PageId.optional(),
-        markdown: z.string().max(MAX_MARKDOWN).optional(),
-        project: ProjectRef.optional(),
-      },
-    },
-    guard(
-      ({
-        title,
-        parent_id,
-        markdown,
-        project: ref,
-      }: {
-        title: string;
-        parent_id?: string | undefined;
-        markdown?: string | undefined;
-        project?: string | undefined;
-      }) => {
-        const project = scope(ref);
-        if (project && parent_id !== undefined) {
-          const parent = pages.list().find((page) => page.id === parent_id);
-          if (parent && parent.projectId !== project.id) {
-            return failure(
-              `That parent page is not in ${projectName(project)}. Leave out the project, or pick a parent inside it.`,
-            );
-          }
-        }
-        const row = createRow(databases && { pages, databases }, {
-          parentId: parent_id,
-          title,
-          content: () => rowContent(markdown, undefined, toBlocks),
-        });
-        if (row) return text(row);
-        // Convert first, so bad Markdown leaves no empty page behind.
-        const blocks = markdown ? toBlocks(markdown) : [];
-        const page = pages.create(
-          parent_id ?? null,
-          title,
-          AGENT_ORIGIN,
-          project?.id ?? null,
-        );
-        if (blocks.length > 0) {
-          change(page.id, (doc) =>
-            doc.getXmlFragment('content').insert(0, blocks),
-          );
-        }
-        return text(
-          `Created “${page.title || 'Untitled'}”${
-            project ? ` in ${projectName(project)}` : ''
-          } (id: ${page.id}).`,
-        );
-      },
-    ),
-  );
+  registerCreatePageTool(server, {
+    pages,
+    databases,
+    scope,
+    projectById: (id) => projects?.list().find((project) => project.id === id),
+    guard,
+    toBlocks,
+    change,
+  });
 
   server.registerTool(
     'append_to_page',

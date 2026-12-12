@@ -61,7 +61,7 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `search_pages`          | Pages matching words in their title or text                                           |
 | `search_by_meaning`     | Pages and tasks about a topic, even in other words or languages                       |
 | `read_page`             | A page as Markdown                                                                    |
-| `create_page`           | A new page, optionally inside another and with Markdown content                       |
+| `create_page`           | A new page, optionally inside another (id or title) with Markdown; says where it went |
 | `append_to_page`        | Markdown added to the end of a page                                                   |
 | `replace_in_page`       | One exact piece of text replaced, keeping its formatting                              |
 | `rename_page`           | A new title                                                                           |

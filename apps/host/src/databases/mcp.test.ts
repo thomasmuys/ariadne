@@ -177,7 +177,10 @@ describe('database tools', () => {
       parent_id: recipes,
       markdown: '---\nMinutes: 90\n---\nSlow.',
     });
-    expect(made.isError).toBe(false);
+    expect(made).toEqual({
+      text: `Created “Stew” (id: ${idOf('Stew')}), as a row of the database “Recipes” (id: ${recipes}).`,
+      isError: false,
+    });
     const stew = databases.rows.row(idOf('Stew'));
     expect(Object.values(stew?.values ?? {})).toEqual([90]);
     // Outside a database, a dividing line stays as it is.
