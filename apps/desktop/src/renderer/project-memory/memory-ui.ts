@@ -78,11 +78,7 @@ export function createMemoryUi(
   }
   follower.onChange(() => render());
   // Back on the page from another view: its notes are seen now.
-  const main = document.querySelector('main');
-  if (main)
-    new MutationObserver(() => render()).observe(main, {
-      attributeFilter: ['data-view'],
-    });
+  onViewChange(render);
 
   /** The page is open: its notes from agents are seen. */
   function markSeen(projectId: string): void {
@@ -176,4 +172,13 @@ export function createMemoryUi(
   }
 
   return { follower, render, open, tidy };
+}
+
+/** Calls `listener` when the window shows another view, or the page again. */
+function onViewChange(listener: () => void): void {
+  const main = document.querySelector('main');
+  if (main)
+    new MutationObserver(listener).observe(main, {
+      attributeFilter: ['data-view'],
+    });
 }
