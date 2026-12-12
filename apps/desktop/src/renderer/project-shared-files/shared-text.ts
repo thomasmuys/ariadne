@@ -20,15 +20,22 @@ export interface SharedTile {
   warn: boolean;
 }
 
-/** `24 files`, `More than 10,000 files`, or `Too many to count quickly`. */
+/**
+ * `24 files`, `24 files, 3 new`, `More than 10,000 files`, or `Too many to
+ * count quickly`.
+ */
 export function filesText(
   state: SharedFolderState & { state: 'ready' },
 ): string {
   if (state.files === null) return 'Too many to count quickly';
-  if (state.more) return `More than ${plural(state.files, 'file')}`;
-  return state.files === 0
-    ? 'Empty, ready for files'
-    : plural(state.files, 'file');
+  const files = state.more
+    ? `More than ${plural(state.files, 'file')}`
+    : state.files === 0
+      ? 'Empty, ready for files'
+      : plural(state.files, 'file');
+  return state.newFiles > 0
+    ? `${files}, ${state.newFiles.toLocaleString('en')} new`
+    : files;
 }
 
 export function sharedTile(

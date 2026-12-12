@@ -11,6 +11,11 @@ export interface NoticeAction {
   /** What the button says to screen readers, if more than `label`. */
   name?: string;
   run(): void;
+  /**
+   * The notice went without its button being pressed: its time ran out or
+   * another notice took its place. A Delete finishes here.
+   */
+  expire?(): void;
 }
 
 export type ShowNotice = (text: string, action?: NoticeAction) => void;
@@ -23,6 +28,14 @@ export function createNotice(element: HTMLElement): {
   run(work: Promise<unknown>): void;
 } {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** The shown notice's action, until it runs or expires. */
+  let pending: NoticeAction | undefined;
+  /** Its action is over: it expires unless it ran. */
+  function settle(): void {
+    const action = pending;
+    pending = undefined;
+    action?.expire?.();
+  }
   /** Hides the notice, unless the user is on its button: then once they leave. */
   function hide(): void {
     if (element.contains(document.activeElement)) {
@@ -30,13 +43,24 @@ export function createNotice(element: HTMLElement): {
       return;
     }
     element.hidden = true;
+    settle();
   }
+  // A window that closes ends what its notice waited for.
+  window.addEventListener('pagehide', settle);
   function showNotice(text: string, action?: NoticeAction): void {
     element.removeEventListener('focusout', hide);
+    settle();
+    pending = action;
     const words = document.createElement('span');
     words.textContent = text;
     element.replaceChildren(words);
-    if (action) element.append(' ', actionButton(action, element));
+    if (action)
+      element.append(
+        ' ',
+        actionButton(action, element, () => {
+          pending = undefined;
+        }),
+      );
     element.hidden = false;
     clearTimeout(timer);
     timer = setTimeout(hide, action ? ACTION_NOTICE_MS : NOTICE_MS);
@@ -53,6 +77,8 @@ export function createNotice(element: HTMLElement): {
 function actionButton(
   action: NoticeAction,
   element: HTMLElement,
+  /** Called before it runs: the action no longer expires. */
+  ran: () => void,
 ): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
@@ -63,6 +89,7 @@ function actionButton(
     'click',
     () => {
       element.hidden = true;
+      ran();
       action.run();
     },
     { once: true },

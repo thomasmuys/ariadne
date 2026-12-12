@@ -77,6 +77,14 @@ const ICONS = [
   ['memory', 'brain', "A project's memory."],
   ['sharedFiles', 'folder-open', "A project's shared files."],
   ['repository', 'git-branch', 'A Git repository and its branch.'],
+  ['file', 'file', 'A file in a folder.'],
+  ['folderPlus', 'folder-plus', 'Make a new folder.'],
+  ['up', 'arrow-up', 'Up a level, to the folder that holds this one.'],
+  [
+    'reveal',
+    'folder-search',
+    'Show a file or folder in the system file manager.',
+  ],
 ];
 
 const OUT = 'apps/desktop/src/renderer/icon-paths.ts';

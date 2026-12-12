@@ -3,7 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCommandRegistry } from './commands/registry.ts';
 import { createSearchPalette } from './search-palette.ts';
 import type { Shell } from './shell.ts';
-import type { RecentItem, RecentTarget } from '@ariadne/contracts';
+import type {
+  RecentItem,
+  RecentTarget,
+  SharedFolderState,
+} from '@ariadne/contracts';
 import type {
   BrowserState,
   BrowserTab,
@@ -100,10 +104,14 @@ function setUp(start: Partial<StartState> = {}) {
     assistantOpen: false,
     ...start,
   };
+  const sharedFolders = new Map<string, SharedFolderState>([
+    ['empty', { projectId: 'empty', state: 'none' }],
+  ]);
   createSearchPalette(shell, [button], {
     openMail,
     openConversation,
     openRun,
+    sharedFolder: (id) => sharedFolders.get(id),
     shortcuts: () => ({
       recent: () => state.opened,
       current: () => state.openNow,
@@ -124,6 +132,7 @@ function setUp(start: Partial<StartState> = {}) {
   const enter = () =>
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
   return {
+    sharedFolders,
     call,
     newTask,
     type,
@@ -469,6 +478,25 @@ describe('search palette', () => {
       'projectFiles.searchText',
       expect.anything(),
     );
+  });
+
+  it('looks inside the shared files of a project without linked folders', async () => {
+    const t = setUp();
+    t.sharedFolders.set('empty', {
+      projectId: 'empty',
+      state: 'ready',
+      path: '/docs/Ariadne/Notes',
+      files: 2,
+      more: false,
+      newFiles: 0,
+      searchInside: true,
+    });
+    t.shell.selectedProject = 'empty';
+    await t.type('spawn');
+    expect(t.call).toHaveBeenCalledWith('projectFiles.searchText', {
+      projectId: 'empty',
+      query: 'spawn',
+    });
   });
 
   it('shows pages without waiting for files', async () => {

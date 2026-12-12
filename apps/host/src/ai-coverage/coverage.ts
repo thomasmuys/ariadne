@@ -242,6 +242,25 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   'projects.sharedFolder': tools('list_projects', 'find_project'),
   'projects.makeSharedFolder': SETTING,
   'projects.setSharedFolder': SETTING,
+  // Runs read and write the folder itself; chats get tools in #1183.
+  'sharedFiles.list': gap('list the files in a project’s shared folder'),
+  'sharedFiles.seen': SYNC,
+  'sharedFiles.watch': SYNC,
+  'sharedFiles.newFolder': gap('make a folder in shared files'),
+  'sharedFiles.rename': gap('rename a shared file'),
+  'sharedFiles.copyIn': gap('add files to shared files'),
+  'sharedFiles.savePicture': plumbing(
+    'a pasted picture, added as copyIn adds files',
+  ),
+  'sharedFiles.delete': gap('move shared files to the trash'),
+  'sharedFiles.undoDelete': UNDO,
+  'sharedFiles.takeDeleted': plumbing(
+    'main moving a delete to the system trash',
+  ),
+  'sharedFiles.trashFailed': plumbing(
+    'main moving a delete to the system trash',
+  ),
+  'sharedFiles.setSearch': SETTING,
   'projectFiles.list': gap('list the files in a linked folder'),
   'projectFiles.search': tools('search_project_files'),
   'projectFiles.searchText': tools('search_project_files'),

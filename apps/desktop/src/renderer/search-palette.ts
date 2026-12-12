@@ -1,4 +1,8 @@
-import { MAX_NARROWED_HITS } from '@ariadne/contracts';
+import {
+  MAX_NARROWED_HITS,
+  type Project,
+  type SharedFolderState,
+} from '@ariadne/contracts';
 import type { BrowserState } from '../browser-tabs/browser-state.ts';
 import {
   findTabs,
@@ -52,6 +56,11 @@ export interface SearchPaletteOptions {
   shortcuts(): Pick<ShortcutsView, 'recent' | 'current'>;
   /** Shows an agent run in Agent runs. */
   openRun(id: string): void;
+  /**
+   * A project's shared folder as the window last heard of it, searched
+   * like a linked folder; undefined while unknown.
+   */
+  sharedFolder(projectId: string): SharedFolderState | undefined;
 }
 
 /** The command that opens search narrowed to mail (`/` in Mail). */
@@ -103,6 +112,16 @@ export function createSearchPalette(
   /** The project whose files a query looks in: its own, or the chosen one. */
   const filesProject = ({ filters: { project } }: FilteredQuery) =>
     anyProject(shell, project?.id ?? shell.selectedProject);
+  /**
+   * Whether a project has files to search: linked folders, or a shared
+   * folder (asked about while the window hasn't heard whether it has one).
+   */
+  const hasFiles = (project: Project | undefined, unknown: boolean) => {
+    if (!project) return false;
+    if (project.folders.length > 0) return true;
+    const shared = options.sharedFolder(project.id);
+    return shared ? shared.state === 'ready' : unknown;
+  };
   const palette = createPalette({
     root: $('#palette'),
     input,
@@ -135,14 +154,14 @@ export function createSearchPalette(
       if ((kind && kind !== 'file') || after || before) return undefined;
       // Only one project's folders; All projects looks in none.
       const project = filesProject(query);
-      if (!project?.folders.length || !wantsFiles(query.words))
+      if (!project || !hasFiles(project, true) || !wantsFiles(query.words))
         return undefined;
       const most = kind ? MAX_NARROWED_HITS : MAX_FILE_HITS;
       return searchFiles({ projectId: project.id, query: query.words, most });
     },
     emptyText: (query) =>
       narrowedEmptyText(query, {
-        hasFolders: !!filesProject(query)?.folders.length,
+        hasFolders: hasFiles(filesProject(query), false),
       }) ?? tabsEmptyText(openTabs(), query, mac),
     most: ({ filters }) => (hasFilters(filters) ? MAX_NARROWED_HITS : MAX_HITS),
     start: () => startHits(shell, options, mac),

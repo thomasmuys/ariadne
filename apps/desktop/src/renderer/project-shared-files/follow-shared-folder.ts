@@ -19,6 +19,8 @@ export interface SharedFolderFollower extends Omit<
   make(projectId: string): Promise<SharedFolderState>;
   /** Shares `path`, or none (`null`): **Choose a folder…**, **Stop sharing**. */
   set(projectId: string, path: string | null): Promise<SharedFolderState>;
+  /** **Search inside shared files**. */
+  setSearch(projectId: string, on: boolean): Promise<SharedFolderState>;
 }
 
 export function followSharedFolder(
@@ -45,6 +47,11 @@ export function followSharedFolder(
         projectId,
         path,
       });
+      follower.take(state);
+      return state;
+    },
+    async setSearch(projectId, on) {
+      const state = await api.call('sharedFiles.setSearch', { projectId, on });
       follower.take(state);
       return state;
     },

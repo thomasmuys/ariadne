@@ -288,6 +288,7 @@ createSearchPalette(shell, [searchButton, rail.titleBar.search], {
   shortcuts: () => shortcuts,
   ...viewLinks,
   openConversation: (id, messageId) => chat.show({ id, messageId }),
+  sharedFolder: (id) => projects.sharedFolders.get(id), // read once projects exist
 });
 
 // ── Comments ───────────────────────────────────────────────────────────────

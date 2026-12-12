@@ -200,7 +200,11 @@ describe('ProjectFiles.locate', () => {
       path: join(repo, 'tools', 'build'),
       executable: process.platform !== 'win32',
     });
-    await expect(files.locate(join(repo, 'src'))).rejects.toThrow('not a file');
+    // A folder is found as a program: shown in its parent, never opened.
+    expect(await files.locate(join(repo, 'src'))).toEqual({
+      path: join(repo, 'src'),
+      executable: true,
+    });
     await expect(files.locate(join(repo, 'gone.txt'))).rejects.toThrow(
       'not on this computer',
     );
@@ -208,6 +212,37 @@ describe('ProjectFiles.locate', () => {
     await expect(files.locate(join(scratch, 'other.txt'))).rejects.toThrow(
       'not in this project',
     );
+  });
+});
+
+describe('a project’s shared folder', () => {
+  it('is browsed, found by name and opened like a linked folder', async () => {
+    const shared = join(scratch, 'Shared');
+    write(join(shared, 'reports', 'weekly-report.md'));
+    const withShared = new ProjectFiles({
+      projects,
+      pages,
+      index: { search: () => Promise.reject(new Error('Not searched here')) },
+      searched: () => new Set(),
+      now: () => clock,
+      shared: {
+        pathOf: (id) => (id === projectId ? shared : null),
+        allPaths: () => [shared],
+      },
+    });
+    const found = await withShared.search(projectId, 'weekly');
+    expect(found.files.map((file) => file.path)).toEqual([
+      join(shared, 'reports', 'weekly-report.md'),
+    ]);
+    expect(
+      (await withShared.list(projectId, shared)).entries.map((e) => e.name),
+    ).toEqual(['reports']);
+    expect(
+      await withShared.locate(join(shared, 'reports', 'weekly-report.md')),
+    ).toMatchObject({ executable: false });
+    await expect(
+      files.locate(join(shared, 'reports', 'weekly-report.md')),
+    ).rejects.toThrow('not in this project');
   });
 });
 

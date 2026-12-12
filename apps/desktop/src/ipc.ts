@@ -15,6 +15,7 @@ import { filesApi } from './files/channels.ts';
 import { csvApi } from './csv/channels.ts';
 import { helpApi } from './help/guide-channels.ts';
 import { projectFilesApi } from './project-files/channels.ts';
+import { sharedFilesApi } from './shared-files/channels.ts';
 import { hostApi } from './host-channels.ts';
 import { mailApi } from './mail/channels.ts';
 import { meetingAlertsApi } from './meeting-alerts/channels.ts';
@@ -207,6 +208,16 @@ export const RENDERER_METHODS = [
   'projectFiles.setLeftOut',
   'projectFiles.setGeneratedSearch',
   'projectFiles.leaveOut',
+  'sharedFiles.list',
+  'sharedFiles.seen',
+  'sharedFiles.watch',
+  'sharedFiles.newFolder',
+  'sharedFiles.rename',
+  'sharedFiles.copyIn',
+  'sharedFiles.savePicture',
+  'sharedFiles.delete',
+  'sharedFiles.undoDelete',
+  'sharedFiles.setSearch',
   'ai.localServer',
   'ai.setLocalServer',
   'ai.removedKeys',
@@ -422,6 +433,7 @@ const BRIDGE_PARTS = [
   filesApi,
   csvApi,
   projectFilesApi,
+  sharedFilesApi,
   mailApi,
   runNoticesApi,
   noticePauseApi,

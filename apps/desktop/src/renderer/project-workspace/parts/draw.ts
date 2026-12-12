@@ -164,7 +164,7 @@ function memoryButton(
 function sharedWords(tile: SharedTile): { title: string; verb: string } {
   if (tile.empty)
     return {
-      title: 'Make a shared folder in Documents › Ariadne and open it',
+      title: 'Make a shared folder in Documents › Ariadne and list its files',
       verb: 'Make a shared folder',
     };
   if (tile.missing)
@@ -172,7 +172,7 @@ function sharedWords(tile: SharedTile): { title: string; verb: string } {
       title: 'Make it again or find it in the project’s settings',
       verb: 'Fix in settings',
     };
-  return { title: 'Open the shared folder', verb: 'Open folder' };
+  return { title: 'List the shared files below', verb: 'Show files' };
 }
 
 /** The shared folder's name under the tile's status, marked when it went. */

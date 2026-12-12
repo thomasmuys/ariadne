@@ -24,6 +24,7 @@ import { createWorkspaceStrip } from './project-workspace/workspace-strip.ts';
 import type { InstructionsUi } from './project-instructions/instructions-ui.ts';
 import type { MemoryUi } from './project-memory/memory-ui.ts';
 import type { SharedFilesUi } from './project-shared-files/shared-ui.ts';
+import type { SharedList } from './project-shared-files/shared-list.ts';
 import { duePill, statusIcon } from './task-marks/task-marks.ts';
 import { STATUS_LABELS } from './tasks/task-moves.ts';
 import {
@@ -77,8 +78,10 @@ export interface ProjectHomeOptions {
   instructions: Pick<InstructionsUi, 'follower' | 'repositories' | 'open'>;
   /** Each project's memory, and a way to open its page. */
   memory: Pick<MemoryUi, 'follower' | 'open' | 'tidy'>;
-  /** Each project's shared folder, and ways to open and make it. */
-  shared: Pick<SharedFilesUi, 'follower' | 'open' | 'make' | 'choose'>;
+  /** Each project's shared folder, and ways to make and choose it. */
+  shared: Pick<SharedFilesUi, 'follower' | 'make' | 'choose'>;
+  /** The Shared files section: the folder's files, to handle. */
+  sharedList: SharedList;
   /** Lists the project's runs and starts new ones. Left out, no runs show. */
   runs?: ProjectHomeRuns;
   /** Left out, the home offers no Improve Ariadne. */
@@ -138,6 +141,7 @@ export function createProjectHome({
   instructions,
   memory,
   shared,
+  sharedList,
   runs,
   improve,
   activity,
@@ -342,7 +346,12 @@ export function createProjectHome({
       memory.tidy(p.id).catch(onError);
     },
     openShared: (p) => {
-      shared.open(p.id).catch(onError);
+      // With none yet, the tile makes one first, as it says.
+      const made =
+        shared.follower.get(p.id)?.state === 'none'
+          ? shared.make(p.id)
+          : Promise.resolve();
+      made.then(() => sharedList.open(), onError);
     },
     remakeShared: (p) => {
       shared.make(p.id).catch(onError);
@@ -357,6 +366,7 @@ export function createProjectHome({
     head.element,
     workspace.element,
     body,
+    sharedList.element,
     fileBrowser.element,
   );
   onIdentities(() => render());
@@ -373,6 +383,7 @@ export function createProjectHome({
       heading.textContent = 'Project';
       body.replaceChildren(hint('Choose a project to see its home.'));
       workspace.element.hidden = true;
+      sharedList.element.hidden = true;
       fileBrowser.element.hidden = true;
       return;
     }
@@ -399,6 +410,7 @@ export function createProjectHome({
     );
     workspace.element.hidden = false;
     workspace.update(p);
+    sharedList.element.hidden = false;
     fileBrowser.element.hidden = false;
     fileBrowser.update(p);
     // A failed load shows nothing new; a reconnect loads again.
@@ -420,6 +432,7 @@ export function createProjectHome({
       const p = project();
       if (p) {
         workspace.show(p);
+        sharedList.show(p);
         fileBrowser.show(p);
       }
       render();
@@ -428,6 +441,7 @@ export function createProjectHome({
     hide() {
       root.hidden = true;
       workspace.hide();
+      sharedList.hide();
       fileBrowser.hide();
       pressing = false;
       renderLater = false;
@@ -442,6 +456,7 @@ export function createProjectHome({
       if (root.hidden) return;
       await Promise.all([
         workspace.refresh(),
+        sharedList.refresh(),
         runLinks?.refresh(),
         feed?.refresh(),
       ]);

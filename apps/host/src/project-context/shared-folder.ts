@@ -3,12 +3,13 @@ import {
   SHARED_FOLDERS_PARENT,
   type SharedFolderState,
 } from '@ariadne/contracts';
-import { eq, isNotNull } from 'drizzle-orm';
+import { and, eq, isNotNull } from 'drizzle-orm';
 import { mkdir, opendir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import type { WorkspaceDb } from '../db/index.ts';
 import { projectContext } from '../db/project-context-schema.ts';
+import { PendingDeletes } from '../shared-files/pending-deletes.ts';
 import {
   folderExists,
   isInside,
@@ -53,14 +54,52 @@ export interface RunSharedFolder {
   present: boolean;
 }
 
-/** How many files `folder` holds, links not followed, up to `max`. */
-async function countFiles(
-  folder: string,
-  max: number,
-  until: number,
-): Promise<{ files: number; more: boolean } | undefined> {
-  let files = 0;
-  const folders = [folder];
+/**
+ * When a file came into the folder: made or copied in. A file moved in
+ * from the same disk keeps its birth time, so it doesn't count as new.
+ */
+export function addedAt(info: {
+  birthtimeMs: number;
+  ctimeMs: number;
+}): number {
+  // Linux file systems without a birth time report 0: the last change is
+  // the best there is.
+  return info.birthtimeMs > 0 ? info.birthtimeMs : info.ctimeMs;
+}
+
+/** Files stated side by side while counting new ones. */
+const STAT_BATCH = 64;
+
+interface Counted {
+  files: number;
+  more: boolean;
+  /** Files added after `since`. */
+  newFiles: number;
+}
+
+/**
+ * How many files `folder` holds, links not followed, up to `max`, and how
+ * many came in after `since` (none counted when null). Paths `skip` names
+ * (deletes waiting for the trash) are left out.
+ */
+async function countFiles(options: {
+  folder: string;
+  max: number;
+  until: number;
+  since: number | null;
+  skip: (path: string) => boolean;
+}): Promise<Counted | undefined> {
+  const { max, until, since, skip } = options;
+  const counted: Counted = { files: 0, more: false, newFiles: 0 };
+  // Files to stat for their birth, a batch at a time side by side.
+  let batch: string[] = [];
+  const statBatch = async () => {
+    if (since === null || batch.length === 0) return;
+    const fresh = await Promise.all(batch.map((path) => isNew(path, since)));
+    counted.newFiles += fresh.filter(Boolean).length;
+    batch = [];
+  };
+  const folders = [options.folder];
   for (let next = folders.pop(); next !== undefined; next = folders.pop()) {
     let dir;
     try {
@@ -73,14 +112,28 @@ async function countFiles(
         await dir.close().catch(() => {});
         return undefined;
       }
-      if (entry.isDirectory()) folders.push(join(next, entry.name));
-      else if (entry.isFile() && ++files >= max) {
-        await dir.close().catch(() => {});
-        return { files, more: true };
+      const path = join(next, entry.name);
+      if (skip(path)) continue;
+      if (entry.isDirectory()) folders.push(path);
+      else if (entry.isFile()) {
+        counted.files++;
+        batch.push(path);
+        if (batch.length >= STAT_BATCH) await statBatch();
+        if (counted.files >= max) {
+          await dir.close().catch(() => {});
+          await statBatch();
+          return { ...counted, more: true };
+        }
       }
     }
   }
-  return { files, more: false };
+  await statBatch();
+  return counted;
+}
+
+async function isNew(path: string, since: number): Promise<boolean> {
+  const info = await stat(path).catch(() => undefined);
+  return info !== undefined && addedAt(info) > since;
 }
 
 /**
@@ -97,6 +150,10 @@ export class SharedFolders {
   readonly #countMs: number;
   /** Whether each shared folder was there when last looked at, by path. */
   readonly #present = new Map<string, boolean>();
+  /** Deletes still in their Undo time, hidden from lists and counts. */
+  readonly deletes: PendingDeletes;
+  /** Called when a shared folder or its search changes. */
+  readonly #listeners = new Set<() => void>();
 
   constructor({
     db,
@@ -104,6 +161,7 @@ export class SharedFolders {
     documentsFolder = join(homedir(), 'Documents'),
     dataFolder,
     countMs = COUNT_MS,
+    now = Date.now,
   }: {
     db: WorkspaceDb;
     projects: Pick<ProjectStore, 'get'>;
@@ -112,23 +170,108 @@ export class SharedFolders {
     /** The host's own data, which no agent may write to. */
     dataFolder?: string | undefined;
     countMs?: number;
+    now?: () => number;
   }) {
     this.#db = db;
     this.#projects = projects;
     this.#documents = documentsFolder;
     this.#data = dataFolder;
     this.#countMs = countMs;
+    this.deletes = new PendingDeletes(now);
   }
 
   /** Project `projectId`'s shared folder, whether it is there or not. */
   pathOf(projectId: string): string | null {
-    return (
-      this.#db
-        .select({ path: projectContext.sharedFolder })
-        .from(projectContext)
-        .where(eq(projectContext.projectId, projectId))
-        .get()?.path ?? null
-    );
+    return this.#row(projectId)?.path ?? null;
+  }
+
+  #row(projectId: string) {
+    return this.#db
+      .select({
+        path: projectContext.sharedFolder,
+        seenAt: projectContext.sharedSeenAt,
+        search: projectContext.sharedSearch,
+      })
+      .from(projectContext)
+      .where(eq(projectContext.projectId, projectId))
+      .get();
+  }
+
+  /**
+   * When the user last opened the project's shared files list, in ms; null
+   * before the first time, when nothing counts as new.
+   */
+  seenAt(projectId: string): number | null {
+    const at = this.#row(projectId)?.seenAt;
+    return at ? Date.parse(at) : null;
+  }
+
+  /** The user opened the list at `at`: files after it count as new. */
+  seen(projectId: string, at: Date): void {
+    this.#projects.get(projectId);
+    const sharedSeenAt = at.toISOString();
+    this.#db
+      .insert(projectContext)
+      .values({ projectId, sharedSeenAt })
+      .onConflictDoUpdate({
+        target: projectContext.projectId,
+        set: { sharedSeenAt },
+      })
+      .run();
+  }
+
+  /** Calls `listener` after a shared folder or its search changes, until the returned function is called. */
+  onChange(listener: () => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  #tell(): void {
+    for (const listener of this.#listeners) listener();
+  }
+
+  /** **Search inside shared files**. */
+  setSearch(projectId: string, on: boolean): void {
+    this.#projects.get(projectId);
+    this.#db
+      .insert(projectContext)
+      .values({ projectId, sharedSearch: on })
+      .onConflictDoUpdate({
+        target: projectContext.projectId,
+        set: { sharedSearch: on },
+      })
+      .run();
+    this.#tell();
+  }
+
+  /** Every shared folder whose text search reads, with its project. */
+  searched(): { projectId: string; path: string }[] {
+    return this.#db
+      .select({
+        projectId: projectContext.projectId,
+        path: projectContext.sharedFolder,
+      })
+      .from(projectContext)
+      .where(
+        and(
+          isNotNull(projectContext.sharedFolder),
+          eq(projectContext.sharedSearch, true),
+        ),
+      )
+      .all()
+      .flatMap(({ projectId, path }) =>
+        path === null ? [] : [{ projectId, path }],
+      );
+  }
+
+  /** Every project's shared folder path, for opening its files. */
+  allPaths(): string[] {
+    return this.#db
+      .select({ path: projectContext.sharedFolder })
+      .from(projectContext)
+      .where(isNotNull(projectContext.sharedFolder))
+      .all()
+      .flatMap(({ path }) => (path === null ? [] : [path]));
   }
 
   /**
@@ -137,15 +280,20 @@ export class SharedFolders {
    */
   async state(projectId: string, count = true): Promise<SharedFolderState> {
     this.#projects.get(projectId);
-    const path = this.pathOf(projectId);
-    if (path === null) return { projectId, state: 'none' };
-    if (!(await this.#look(path))) return { projectId, state: 'missing', path };
+    const row = this.#row(projectId);
+    const path = row?.path ?? null;
+    if (!row || path === null) return { projectId, state: 'none' };
+    const searchInside = row.search;
+    if (!(await this.#look(path)))
+      return { projectId, state: 'missing', path, searchInside };
     const counted = count
-      ? await countFiles(
-          path,
-          MAX_COUNTED_SHARED_FILES,
-          Date.now() + this.#countMs,
-        )
+      ? await countFiles({
+          folder: path,
+          max: MAX_COUNTED_SHARED_FILES,
+          until: Date.now() + this.#countMs,
+          since: this.seenAt(projectId),
+          skip: (each) => this.deletes.hides(each),
+        })
       : undefined;
     return {
       projectId,
@@ -153,6 +301,8 @@ export class SharedFolders {
       path,
       files: counted?.files ?? null,
       more: counted?.more ?? false,
+      newFiles: counted?.newFiles ?? 0,
+      searchInside,
     };
   }
 
@@ -302,6 +452,7 @@ export class SharedFolders {
         set: { sharedFolder: path },
       })
       .run();
+    this.#tell();
   }
 
   /** Every other project's shared folder. */

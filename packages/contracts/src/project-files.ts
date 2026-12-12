@@ -320,9 +320,10 @@ export const ProjectFileMethods = {
     result: z.object({ pageId: PageId }),
   },
   /**
-   * Where a file some project's linked folder holds really is, with links
-   * followed, so the app can open it, and whether it has an execute bit
-   * (it would run when opened). Refused for anything else.
+   * Where a file or folder some project's linked or shared folder holds
+   * really is, with links followed, so the app can open or show it, and
+   * whether it has an execute bit (it would run when opened). A folder
+   * counts as executable, so it is only ever shown. Refused for anything else.
    */
   'projectFiles.locate': {
     params: z.object({ path: FolderPath }),
