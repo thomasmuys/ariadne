@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import type { AiChoice, Project } from '@ariadne/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
-import { useConnectionNames } from './connection-names.ts';
-import type { Picker } from './picker/picker.ts';
-import { projectAiField } from './project-ai-field.ts';
+import { useConnectionNames } from '../../connection-names.ts';
+import type { Picker } from '../../picker/picker.ts';
+import { projectAiField } from './ai-field.ts';
 
 const GAME = '00000000-0000-4000-a000-000000000001';
 

@@ -7,7 +7,12 @@ import {
   type ProjectHomeRuns,
 } from './project-home.ts';
 import { createProjectsView } from './projects-view.ts';
-import type { Command } from './commands/registry.ts';
+import { archiveCommands, switchCommands } from './project-commands.ts';
+import {
+  createProjectSettings,
+  type ProjectSettingsField,
+} from './project-settings/project-settings.ts';
+import type { SettingsSection } from './settings/settings-section.ts';
 import { $, PROJECT_KEY, type Shell } from './shell.ts';
 import type { TasksView } from './tasks/tasks-view.ts';
 import { setIcon } from './icons.ts';
@@ -37,6 +42,8 @@ export interface SidebarProjectsOptions {
   runs: Omit<ProjectHomeRuns, 'api'>;
   /** Improve Ariadne on the Ariadne project's home. */
   improve: ProjectHomeImprove;
+  /** Opens Settings on a section, as `section#anchor`. */
+  openSettings(target: string): void;
 }
 
 export interface SidebarProjects {
@@ -48,6 +55,13 @@ export interface SidebarProjects {
   catchUpHome(): Promise<void>;
   showProjects(): void;
   hideProjects(): void;
+  /** Settings › Projects, for the Settings page. */
+  readonly settingsSection: SettingsSection;
+  /**
+   * Opens Settings › Projects on project `id` (the chosen one when left
+   * out), with the keyboard on `field` when given.
+   */
+  openSettings(id?: string, field?: ProjectSettingsField): void;
   /** Chooses project `id` and shows its home. */
   openHome(id: string): void;
   /** Shows the chosen project's home. */
@@ -58,61 +72,6 @@ export interface SidebarProjects {
   readonly projectsVisible: boolean;
   /** Enables the project controls while the host is connected. */
   setConnected(connected: boolean): void;
-}
-
-/**
- * Commands to switch to each project but `selected`, and to all of them when
- * one is chosen. `pick` takes a project's id, or `''` for all.
- */
-export function switchCommands(
-  projects: readonly Project[],
-  selected: string | undefined,
-  pick: (id: string) => void,
-): Command[] {
-  const all: Command = {
-    id: 'project.all',
-    title: 'Show all projects',
-    keywords: ['switch', 'every'],
-    run: () => pick(''),
-  };
-  return [
-    ...(selected === undefined ? [] : [all]),
-    ...projects
-      .filter((project) => project.id !== selected)
-      .map((project) => ({
-        id: `project.${project.id}`,
-        title: `Switch to project ${projectLabel(project)}`,
-        run: () => pick(project.id),
-      })),
-  ];
-}
-
-/**
- * Commands to archive the chosen project, and to restore each archived one.
- */
-export function archiveCommands(
-  { projects, archivedProjects, selectedProject }: Shell,
-  set: (project: Project, archived: boolean) => void,
-): Command[] {
-  const chosen = projects.find((p) => p.id === selectedProject);
-  return [
-    ...(chosen
-      ? [
-          {
-            id: 'project.archive',
-            title: `Archive project ${projectLabel(chosen)}`,
-            keywords: ['finish', 'hide', 'done'],
-            run: () => set(chosen, true),
-          },
-        ]
-      : []),
-    ...archivedProjects.map((project) => ({
-      id: `project.restore.${project.id}`,
-      title: `Restore project ${projectLabel({ ...project, archivedAt: null })}`,
-      keywords: ['archived', 'unarchive', 'bring back'],
-      run: () => set(project, false),
-    })),
-  ];
 }
 
 /**
@@ -131,6 +90,7 @@ export function createSidebarProjects(
     changedElsewhere,
     runs,
     improve,
+    openSettings,
   }: SidebarProjectsOptions,
 ): SidebarProjects {
   const { api, run } = shell;
@@ -147,6 +107,8 @@ export function createSidebarProjects(
   pageProjectNote.before(pageProject);
 
   const projectLists = latestAnswer();
+  /** Whether the host's list came once, so Settings stops saying Loading. */
+  let loaded = false;
 
   /** Loads the projects, and shows all of them if the chosen one is gone. */
   async function loadProjects(): Promise<void> {
@@ -162,6 +124,7 @@ export function createSidebarProjects(
   /** Takes the host's list of every project, archived ones too. */
   function setProjects(list: readonly Project[]): void {
     const { active, archived } = splitArchived(list);
+    loaded = true;
     shell.projects = active;
     shell.archivedProjects = archived;
     renderChosen();
@@ -176,6 +139,7 @@ export function createSidebarProjects(
       shell.showEmpty();
     }
     projectsView.render();
+    projectSettings.render();
     // Home, the project home and the daily note leave archived tasks out.
     shell.renderHome();
     shell.renderDaily();
@@ -258,7 +222,7 @@ export function createSidebarProjects(
           () => api.call('projects.move', { id: project.id, index }),
         ),
       ),
-    edit: (project) => showProjects(project.id),
+    edit: (project) => projectSettings.open(project.id, 'name'),
     archive: (project) => run(setArchived(project, true)),
   });
 
@@ -416,6 +380,30 @@ export function createSidebarProjects(
     }, 100);
   });
 
+  /** Project `id` was deleted: its pages and tasks are now in no project. */
+  function deleted(id: string): void {
+    projectLists.drop();
+    setProjects(allProjects().filter((p) => p.id !== id));
+    run(shell.refresh());
+    if (tasksView.visible) run(tasksView.refresh());
+    else run(shell.loadTasks());
+  }
+
+  const projectSettings = createProjectSettings({
+    api,
+    projects: () => shell.projects,
+    archived: () => shell.archivedProjects,
+    loaded: () => loaded,
+    chosen: () => shell.selectedProject,
+    take: takeProject,
+    setArchived,
+    deleted,
+    openProjects: () => showProjects(),
+    openSettings,
+    showNotice: shell.showNotice,
+    onError: shell.showError,
+  });
+
   const projectsView = createProjectsView({
     root: $('#projects'),
     api,
@@ -423,29 +411,20 @@ export function createSidebarProjects(
     archived: () => shell.archivedProjects,
     onArchive: setArchived,
     onProject: takeProject,
-    onDeleted: (id) => {
-      projectLists.drop();
-      setProjects(allProjects().filter((p) => p.id !== id));
-      // Its pages and tasks are now in no project.
-      run(shell.refresh());
-      if (tasksView.visible) run(tasksView.refresh());
-      else run(shell.loadTasks());
-    },
+    onDeleted: deleted,
     onSelect: openHome,
+    openSettings: (id) => projectSettings.open(id),
     onError: shell.showError,
   });
 
-  /**
-   * Shows the Projects view, on project `id`'s name (or its `field`) when
-   * given.
-   */
-  function showProjects(id?: string, field?: 'identity'): void {
+  /** Shows the Projects view, where projects are created. */
+  function showProjects(): void {
     if (!shell.connected) return;
     shell.showPages();
     hideComments();
     mainArea.dataset.view = 'projects';
     projectsButton.setAttribute('aria-pressed', 'true');
-    projectsView.show(id, field);
+    projectsView.show();
   }
 
   function hideProjects(): void {
@@ -465,6 +444,23 @@ export function createSidebarProjects(
     keywords: ['go', 'show', 'view', 'manage', 'folders'],
     enabled: () => shell.connected,
     run: () => showProjects(),
+  });
+  shell.commands.add({
+    id: 'projects.settings',
+    title: 'Project settings',
+    keywords: [
+      'edit project',
+      'rename',
+      'icon',
+      'colour',
+      'folders',
+      'model',
+      'identity',
+    ],
+    enabled: () =>
+      shell.connected &&
+      shell.projects.length + shell.archivedProjects.length > 0,
+    run: () => projectSettings.open(),
   });
   shell.commands.addSource(() =>
     shell.connected
@@ -500,7 +496,8 @@ export function createSidebarProjects(
     },
     openTask: (id) => shell.showTasks(id),
     files: api,
-    editProjects: (field) => showProjects(shell.selectedProject, field),
+    editProjects: (field = 'name') =>
+      projectSettings.open(shell.selectedProject, field),
     runs: { api, ...runs },
     improve,
     activity: api,
@@ -571,6 +568,8 @@ export function createSidebarProjects(
     catchUpHome: () => projectHome.catchUp(),
     showProjects,
     hideProjects,
+    settingsSection: projectSettings.section,
+    openSettings: (id, field) => projectSettings.open(id, field),
     openHome,
     showHome,
     hideHome,

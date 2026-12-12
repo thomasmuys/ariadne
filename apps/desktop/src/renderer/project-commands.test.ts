@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { Project } from '@ariadne/contracts';
 import { describe, expect, it, vi } from 'vitest';
-import { archiveCommands, switchCommands } from './sidebar-projects.ts';
+import { archiveCommands, switchCommands } from './project-commands.ts';
 import type { Shell } from './shell.ts';
 
 const project = (id: string, name: string, icon = '') =>

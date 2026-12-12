@@ -63,10 +63,10 @@ export interface ProjectHomeOptions {
   /** Reads the linked folders and opens their files, for the Files section. */
   files: FileBrowserOptions['api'];
   /**
-   * Opens the projects list, to rename the project or link folders; on its
-   * identity field with `identity`.
+   * Opens the project's settings, on its name (the default) or its
+   * identity field.
    */
-  editProjects: (field?: 'identity') => void;
+  editProjects: (field?: 'name' | 'identity') => void;
   /** Lists the project's runs and starts new ones. Left out, no runs show. */
   runs?: ProjectHomeRuns;
   /** Left out, the home offers no Improve Ariadne. */

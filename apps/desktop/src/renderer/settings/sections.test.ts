@@ -34,7 +34,7 @@ function mount(
     openView: vi.fn(),
   };
   const part: SettingsPart = section.mount(root, context) ?? {};
-  return { root, part, errors };
+  return { root, part, errors, context };
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve));
@@ -85,23 +85,9 @@ describe('each setting the Settings search finds', () => {
 });
 
 describe('Agents', () => {
-  it('loads the queue limit when shown, and asks nothing while offline', async () => {
+  it('loads the queue limit when shown, asks nothing while offline, and links to cloud runs', async () => {
     const online = { value: false };
-    const call = vi.fn((method: string) =>
-      Promise.resolve(
-        method === 'runs.queueLimit'
-          ? { limit: 2 }
-          : [
-              {
-                id: 'p1',
-                name: 'Game',
-                cloudRuns: true,
-                codexCloudRuns: false,
-                archivedAt: null,
-              },
-            ],
-      ),
-    );
+    const call = vi.fn(() => Promise.resolve({ limit: 2 }));
     const t = mount(agentsSection, call, online);
     const select = t.root.querySelector<Picker>('#queue-limit')!;
     t.part.show?.();
@@ -112,34 +98,12 @@ describe('Agents', () => {
     await flush();
     expect(select.value).toBe('2');
     expect(select.disabled).toBe(false);
-    const cloud = t.root.querySelector<HTMLInputElement>(
-      '.cloud-runs-list input',
-    )!;
-    expect(cloud.checked).toBe(true);
-    expect(cloud.getAttribute('aria-label')).toBe('Game: Claude Code');
-    const codex = t.root.querySelectorAll<HTMLInputElement>(
-      '.cloud-runs-list input',
-    )[1]!;
-    expect(codex.checked).toBe(false);
-    expect(codex.getAttribute('aria-label')).toBe('Game: Codex');
-    cloud.checked = false;
-    cloud.dispatchEvent(new Event('change'));
-    expect(call).toHaveBeenCalledWith('projects.update', {
-      id: 'p1',
-      cloudRuns: false,
-    });
-    codex.checked = true;
-    codex.dispatchEvent(new Event('change'));
-    expect(call).toHaveBeenCalledWith('projects.update', {
-      id: 'p1',
-      codexCloudRuns: true,
-    });
+    t.root.querySelector<HTMLButtonElement>('#settings-cloud-runs')!.click();
+    expect(t.context.open).toHaveBeenCalledWith(
+      'projects#project-settings-cloud',
+    );
     t.part.setConnected?.(false);
     expect(select.disabled).toBe(true);
-    expect(
-      t.root.querySelector<HTMLInputElement>('.cloud-runs-list input')!
-        .disabled,
-    ).toBe(true);
   });
 });
 

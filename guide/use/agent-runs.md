@@ -81,7 +81,7 @@ A Claude Code or Codex run can work in the cloud instead of on this computer, so
 
 1. In **New run**, pick **Claude Code** or **Codex**, then **The cloud** under **Where**. **Where** shows only when the folder's Git repository is on GitHub; otherwise a line says why.
 2. Type what to do and press **Start in the cloud**. The cloud picks the model and permission mode, so those fields step aside.
-3. The first time in a project, Ariadne asks once for each company (once for Claude Code runs, once for Codex runs): the prompt, the project's GitHub repository and the run's conversation go to Anthropic (Claude Code) or OpenAI (Codex) and are kept there. Your pages, tasks, mail and the rest of the workspace stay on this computer. Choose **Send to the cloud** to go on, or **Not now**. Change it later in [Settings › AI › Agents](/settings/ai#agents).
+3. The first time in a project, Ariadne asks once for each company (once for Claude Code runs, once for Codex runs): the prompt, the project's GitHub repository and the run's conversation go to Anthropic (Claude Code) or OpenAI (Codex) and are kept there. Your pages, tasks, mail and the rest of the workspace stay on this computer. Choose **Send to the cloud** to go on, or **Not now**. Change it later under **Cloud runs** in the project's settings ([Settings › General › Projects](/settings/general#projects)).
 
 ![New run with Where set to The cloud](/shots/run-cloud.png)
 
