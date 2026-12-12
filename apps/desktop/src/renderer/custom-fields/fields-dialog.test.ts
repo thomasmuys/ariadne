@@ -177,6 +177,19 @@ describe('custom fields in the task view', () => {
     expect(
       t.calls.find((c) => c.method === 'databases.setValue')?.params,
     ).toEqual({ rowId: t.tasks[0]!.id, propertyId: points, value: 5 });
+
+    // Ctrl+K reaches the block; while the host is away it can't change it.
+    const ids = () => t.view.commands().map((c) => c.id);
+    expect(ids()).toContain('tasks.addProperty');
+    const add = () =>
+      t.view.commands().find((c) => c.id === 'tasks.addProperty')!;
+    expect(add().enabled?.()).toBe(true);
+    t.view.setConnected(false);
+    expect(add().enabled?.()).toBe(false);
+    expect(
+      block.querySelector('.property-add')!.getAttribute('aria-disabled'),
+    ).toBe('true');
+    t.view.setConnected(true);
   });
 
   it('sorts the list by a field and drops a filter whose field was deleted', async () => {

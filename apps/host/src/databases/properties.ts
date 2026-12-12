@@ -155,8 +155,13 @@ export class RowPropertyStore {
     value: PropertyValue | null,
     origin?: unknown,
   ): RowProperties {
-    const task = this.#db.transaction((tx) => taskDatabaseOf(tx, rowId));
-    if (task !== undefined) {
+    // A row page first, as row() reads; then a task of a project.
+    const isTask = this.#db.transaction(
+      (tx) =>
+        databaseOf(tx, rowId) === undefined &&
+        taskDatabaseOf(tx, rowId) !== undefined,
+    );
+    if (isTask) {
       return this.#setTaskValue(rowId, { [propertyId]: value }, origin);
     }
     const [row] = this.setValues(

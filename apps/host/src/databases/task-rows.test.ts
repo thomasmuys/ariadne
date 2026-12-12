@@ -39,6 +39,22 @@ const addTask = (title: string, projectId: string | null = game) =>
   tasks.create(title, 'todo', undefined, { projectId });
 
 describe('tasks as a database', () => {
+  it('tells the open task when the Fields dialog changes a property', () => {
+    const field = tasks.fields.create({
+      projectId: game,
+      name: 'Engine',
+      type: 'choice',
+      choices: ['Unity', 'Godot'],
+    });
+    expect(changes).toEqual([{ databaseId: game, rows: null }]);
+    changes = [];
+    tasks.fields.update(field.id, { name: 'Runtime' });
+    expect(changes).toEqual([{ databaseId: game, rows: null }]);
+    changes = [];
+    tasks.fields.delete(field.id);
+    expect(changes).toEqual([{ databaseId: game, rows: null }]);
+  });
+
   it('gives tasks properties of every type a person sets, read as a row', () => {
     const task = addTask('Port the renderer');
     const tags = databases.rows.addProperty(game, {

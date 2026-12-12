@@ -32,6 +32,7 @@ import { followTasks, sendFields, type TasksContext } from './tasks-context.ts';
 import { createTasksEmpty } from './parts/tasks-empty.ts';
 import { createTasksList } from './parts/tasks-list.ts';
 import { createDisplayCommands } from './parts/display-commands.ts';
+import { keepFocus } from './parts/keep-focus.ts';
 import { editingField } from './parts/editing-field.ts';
 import { createTaskSelection } from '../task-selection/task-selection.ts';
 import { followTaskKeys } from '../task-keys/task-keys.ts';
@@ -39,7 +40,7 @@ import type { CommandSource } from '../commands/registry.ts';
 import { followTodayKey, type TodayKey } from '../today/today-toggle.ts';
 import { createNewTaskBox } from '../new-task.ts';
 import { createViewHead, createViewToolbar } from '../view-head.ts';
-import { el, isTextField } from '../dom.ts';
+import { el } from '../dom.ts';
 import { everyMidnight } from '../midnight.ts';
 import { createDeleteUndo } from './parts/task-delete-undo.ts';
 import { latestAnswer, type Asked } from '../latest-answer.ts';
@@ -64,6 +65,8 @@ export interface TasksView {
   readonly visible: boolean;
   /** Fetches the tasks again, for example after a reconnect. */
   refresh(): Promise<void>;
+  /** The host connected or went away. */
+  setConnected(connected: boolean): void;
   /** Sends pending description edits now. Resolves false if any failed. */
   saveNow(): Promise<boolean>;
   /** After a reconnect, merges in description changes made while away. */
@@ -497,13 +500,7 @@ export function createTasksView({
     }
     detail.renderHead();
     // Keep the caret where it was if the user is typing in a row.
-    const active = document.activeElement as HTMLElement | null;
-    const focus = root.contains(active) ? active?.dataset.focusKey : undefined;
-    // Only text fields have a caret; a checkbox throws on setSelectionRange.
-    const caret =
-      isTextField(active) && active.selectionStart !== null
-        ? [active.selectionStart, active.selectionEnd]
-        : undefined;
+    const restoreFocus = keepFocus(root, focusKey, () => add.focus());
 
     root.dataset.layout = context.layout;
     viewTabs.render();
@@ -519,16 +516,8 @@ export function createTasksView({
     picker.render();
     sprints.render();
     fieldsDialog.render();
-
-    if (focus) restoreFocus(focus, caret);
-  }
-
-  /** Puts the keyboard back on `focus`, else on Add (its row is folded away). */
-  function restoreFocus(focus: string, caret?: (number | null)[]): void {
-    const target = focusKey(focus) ? document.activeElement : null;
-    if (isTextField(target) && caret) {
-      target.setSelectionRange(caret[0] ?? null, caret[1] ?? null);
-    } else if (document.activeElement === document.body) add.focus();
+    // Else on Add: its row is folded away.
+    restoreFocus();
   }
 
   return {
@@ -564,7 +553,12 @@ export function createTasksView({
     get openId() {
       return root.hidden ? undefined : context.openId;
     },
-    commands: () => [...keys.commands(), ...displayCommands()],
+    commands: () => [
+      ...keys.commands(),
+      ...displayCommands(),
+      ...detail.properties.commands(),
+    ],
+    setConnected: (connected) => detail.properties.setConnected(connected),
     today: {
       toggle,
       ready: () => context.selected.size > 0 || context.openId !== undefined,

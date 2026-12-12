@@ -117,6 +117,12 @@ export class Databases {
       this.#tell(found, change.origin);
     });
     if (tasks) {
+      // Fields changed in the task store: the open task's block reads again.
+      tasks.fields.onProperties((databaseId, origin) => {
+        for (const listener of this.#listeners) {
+          listener({ databaseId, rows: null, origin });
+        }
+      });
       const tasksChanged = changedIds(db, 'tasks');
       tasks.onChange((change) => {
         if (change.kind === 'list') {

@@ -138,9 +138,9 @@ function showHostState(state: HostConnectionState): void {
     $<HTMLButtonElement>(`#open-${row}`).disabled = !connected;
   commentsButton.disabled = !connected;
   views.setConnected(connected);
-  chat.setConnected(connected);
-  mail.setConnected(connected);
-  projects.setConnected(connected);
+  for (const part of [chat, mail, projects, tasksView]) {
+    part.setConnected(connected);
+  }
   if (!connected) connectLoads.disconnected();
   if (connected && !wasConnected) {
     // First connection, or back after a host restart: retry saves, refresh.

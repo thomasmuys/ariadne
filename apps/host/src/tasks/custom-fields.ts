@@ -58,6 +58,7 @@ export class CustomFieldStore {
   #changed: (origin: unknown) => void;
 
   #activity: TaskActivityLog;
+  #propertyListeners = new Set<(projectId: string, origin: unknown) => void>();
 
   constructor(
     db: WorkspaceDb,
@@ -138,6 +139,22 @@ export class CustomFieldStore {
     this.#changed(origin);
   }
 
+  /**
+   * Calls `listener` with the project whose properties changed here, so the
+   * databases module tells the open task's properties (#1162).
+   */
+  onProperties(
+    listener: (projectId: string, origin: unknown) => void,
+  ): () => void {
+    this.#propertyListeners.add(listener);
+    return () => this.#propertyListeners.delete(listener);
+  }
+
+  #tell(projectId: string, origin: unknown): void {
+    this.#changed(origin);
+    for (const listener of this.#propertyListeners) listener(projectId, origin);
+  }
+
   /** Adds a field at the end of its project's fields. */
   create(field: NewCustomField, origin?: unknown): CustomField {
     const created = this.#db.transaction((tx) => {
@@ -168,7 +185,7 @@ export class CustomFieldStore {
       tx.insert(properties).values(row).run();
       return requireField(tx, row.id);
     });
-    this.#changed(origin);
+    this.#tell(created.projectId, origin);
     return created;
   }
 
@@ -213,19 +230,20 @@ export class CustomFieldStore {
         .run();
       return { ...before, name, choices };
     });
-    this.#changed(origin);
+    this.#tell(updated.projectId, origin);
     return updated;
   }
 
   /** Deletes a field; every task's value for it goes too. */
   delete(id: string, origin?: unknown): string {
-    this.#db.transaction((tx) => {
-      requireField(tx, id);
+    const { projectId } = this.#db.transaction((tx) => {
+      const field = requireField(tx, id);
       this.#activity.around(tx, withField(tx, id), origin, () =>
         tx.delete(properties).where(eq(properties.id, id)).run(),
       );
+      return field;
     });
-    this.#changed(origin);
+    this.#tell(projectId, origin);
     return id;
   }
 }

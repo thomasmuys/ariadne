@@ -4,6 +4,8 @@ import {
   createPropertyBlock,
   type PropertyBlock,
 } from '../../databases/property-block.ts';
+import { propertyCommands } from '../../databases/property-commands.ts';
+import type { Command } from '../../commands/registry.ts';
 import { el } from '../../dom.ts';
 import type { ShowNotice } from '../../notice.ts';
 
@@ -24,7 +26,6 @@ export interface TaskPropertiesOptions {
 
 export interface TaskProperties {
   readonly element: HTMLElement;
-  readonly block: PropertyBlock;
   /**
    * Shows `task`'s properties, reading them again when it changed since
    * (a value set in the table or by an agent); hides them for none.
@@ -32,6 +33,10 @@ export interface TaskProperties {
   show(task: Task | undefined): void;
   /** Reads the shown task's properties again, after a reconnect. */
   refresh(): void;
+  /** While the host is away, values and properties can't be changed. */
+  setConnected(connected: boolean): void;
+  /** Ctrl+K's actions on the open task's properties. */
+  commands(): Command[];
 }
 
 export function createTaskProperties(
@@ -51,10 +56,10 @@ export function createTaskProperties(
   });
   /** The task shown and when it last changed, as last drawn. */
   let seen: { id: string; updatedAt: string } | undefined;
+  let connected = true;
 
   return {
     element,
-    block,
     show(task) {
       // A task in no project has no properties; its block stays hidden.
       const row =
@@ -70,5 +75,35 @@ export function createTaskProperties(
       if (changed && row) block.reload();
     },
     refresh: () => block.reload(),
+    setConnected(next) {
+      connected = next;
+      block.setConnected(next);
+    },
+    commands: () => blockCommands(block, () => connected),
   };
+}
+
+/** Add a property, the empty ones, and the focused property's actions. */
+function blockCommands(
+  block: PropertyBlock,
+  connected: () => boolean,
+): Command[] {
+  const keywords = ['task', 'property', 'field'];
+  return [
+    {
+      id: 'tasks.addProperty',
+      title: 'Add a property',
+      keywords: [...keywords, 'column'],
+      enabled: () => connected() && block.showing,
+      run: () => block.add(),
+    },
+    {
+      id: 'tasks.toggleEmptyProperties',
+      title: 'Show or hide empty properties',
+      keywords: [...keywords, 'empty', 'fold'],
+      enabled: () => block.showing,
+      run: () => block.toggleEmpty(),
+    },
+    ...propertyCommands(connected, block, 'tasks'),
+  ];
 }

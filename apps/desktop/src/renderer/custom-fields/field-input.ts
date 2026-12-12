@@ -4,6 +4,7 @@ import type {
   PropertyValue,
   Task,
 } from '@ariadne/contracts';
+import { movedDate } from '@ariadne/database';
 import {
   createDatePicker,
   type DatePicker,
@@ -38,12 +39,18 @@ function parse(
   return text;
 }
 
-/** A value as a task stores it: a day as a date (#1162). */
+/**
+ * A value as a task stores it (#1162): a day as a date, which moves a
+ * stored range or time to that day rather than dropping them.
+ */
 const toStored = (
   field: CustomField,
   value: CustomFieldValue | null,
+  before: PropertyValue | undefined,
 ): PropertyValue | null =>
-  field.type === 'date' && typeof value === 'string' ? { start: value } : value;
+  field.type === 'date' && typeof value === 'string'
+    ? movedDate(before, value)
+    : value;
 
 /**
  * Controls for custom field values, in the task detail and the table. A
@@ -74,7 +81,8 @@ export function createFieldInputs(context: TasksContext): FieldInputs {
       if (final || value !== undefined) typing.delete(key);
       return;
     }
-    const fieldValues = { [field.id]: toStored(field, value) };
+    const before = current.fieldValues[field.id];
+    const fieldValues = { [field.id]: toStored(field, value, before) };
     context.setFields(current, { fieldValues }, () => {
       if (typing.get(key) === typed) typing.delete(key);
     });

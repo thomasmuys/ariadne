@@ -24,8 +24,14 @@ export interface TaskRows {
     fields: { fieldValues: Record<string, PropertyValue | null> },
     origin?: unknown,
   ): unknown;
-  /** Task properties changed here: the task views read them again. */
-  fields: { told(origin: unknown): void };
+  fields: {
+    /** Task properties changed here: the task views read them again. */
+    told(origin: unknown): void;
+    /** Task properties changed in the task store (the Fields dialog). */
+    onProperties(
+      listener: (projectId: string, origin: unknown) => void,
+    ): unknown;
+  };
 }
 
 /**

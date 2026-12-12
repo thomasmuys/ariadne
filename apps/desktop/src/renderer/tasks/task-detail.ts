@@ -13,7 +13,10 @@ import { createTaskBlocks } from './parts/task-blocks.ts';
 import { createReminderField, reminderDrafts } from './task-reminder.ts';
 import { createRepeatField, type PendingRepeats } from './parts/task-repeat.ts';
 import { createTaskCodeLinks } from './parts/task-code-links.ts';
-import { createTaskProperties } from './parts/task-properties.ts';
+import {
+  createTaskProperties,
+  type TaskProperties,
+} from './parts/task-properties.ts';
 import type { StarButton } from '../shortcuts.ts';
 import {
   createTaskDescriptions,
@@ -80,6 +83,8 @@ export interface TaskDetail {
   loadMentions(): Promise<void>;
   /** Fetches the open task's runs and time again, after a reconnect. */
   catchUp(): Promise<void>;
+  /** The open task's properties, for Ctrl+K and the host's coming and going. */
+  readonly properties: Pick<TaskProperties, 'commands' | 'setConnected'>;
 }
 
 /** True when a new task could go inside `task`. */
@@ -581,6 +586,7 @@ export function createTaskDetail({
     renderHead: renderDetail,
     renderFields: renderDetailFields,
     loadMentions,
+    properties,
     catchUp: async () => {
       properties.refresh();
       await time.refresh();
