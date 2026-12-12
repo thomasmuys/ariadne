@@ -188,6 +188,7 @@ export function create(
     cloud?: NonNullable<ConstructorParameters<typeof AgentRuns>[0]['cloud']>;
     instructions?: ConstructorParameters<typeof AgentRuns>[0]['instructions'];
     memories?: ConstructorParameters<typeof AgentRuns>[0]['memories'];
+    sharedFolders?: ConstructorParameters<typeof AgentRuns>[0]['sharedFolders'];
   } = {},
 ) {
   const connections = extra.connections ?? { find: () => undefined };

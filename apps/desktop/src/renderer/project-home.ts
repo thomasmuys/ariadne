@@ -23,6 +23,7 @@ import { createViewHead } from './view-head.ts';
 import { createWorkspaceStrip } from './project-workspace/workspace-strip.ts';
 import type { InstructionsUi } from './project-instructions/instructions-ui.ts';
 import type { MemoryUi } from './project-memory/memory-ui.ts';
+import type { SharedFilesUi } from './project-shared-files/shared-ui.ts';
 import { duePill, statusIcon } from './task-marks/task-marks.ts';
 import { STATUS_LABELS } from './tasks/task-moves.ts';
 import {
@@ -69,13 +70,15 @@ export interface ProjectHomeOptions {
    * Opens the project's settings, on its name (the default) or its
    * identity field.
    */
-  editProjects: (field?: 'name' | 'folders' | 'identity') => void;
+  editProjects: (field?: 'name' | 'folders' | 'identity' | 'shared') => void;
   /** Restores an archived project, with Undo. */
   restoreProject: (project: Project) => void;
   /** Each project's instructions, and a way to open their page. */
   instructions: Pick<InstructionsUi, 'follower' | 'repositories' | 'open'>;
   /** Each project's memory, and a way to open its page. */
   memory: Pick<MemoryUi, 'follower' | 'open' | 'tidy'>;
+  /** Each project's shared folder, and ways to open and make it. */
+  shared: Pick<SharedFilesUi, 'follower' | 'open' | 'make' | 'choose'>;
   /** Lists the project's runs and starts new ones. Left out, no runs show. */
   runs?: ProjectHomeRuns;
   /** Left out, the home offers no Improve Ariadne. */
@@ -134,6 +137,7 @@ export function createProjectHome({
   restoreProject,
   instructions,
   memory,
+  shared,
   runs,
   improve,
   activity,
@@ -323,6 +327,7 @@ export function createProjectHome({
     api: files,
     instructions: instructions.follower,
     memory: memory.follower,
+    shared: shared.follower,
     repositories: instructions.repositories,
     editFolders: () => editProjects('folders'),
     restore: restoreProject,
@@ -335,6 +340,16 @@ export function createProjectHome({
     },
     tidyMemory: (p) => {
       memory.tidy(p.id).catch(onError);
+    },
+    openShared: (p) => {
+      shared.open(p.id).catch(onError);
+    },
+    remakeShared: (p) => {
+      shared.make(p.id).catch(onError);
+    },
+    editShared: () => editProjects('shared'),
+    chooseShared: (p) => {
+      shared.choose(p.id).catch(onError);
     },
     onError,
   });

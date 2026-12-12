@@ -4,6 +4,7 @@ import {
   type RunPermissionMode,
 } from '@ariadne/contracts';
 import type { Env } from '../../ai/sign-in-folder.ts';
+import { isInside } from '../../projects.ts';
 import type { LimitReport } from '../../usage/limit-reports.ts';
 import type { UsageBatch, UsageReport } from '../../usage/reports.ts';
 import type { NewEvent, NewFile } from '../records/records.ts';
@@ -104,6 +105,12 @@ export interface HarnessStart {
    * session for agents with neither.
    */
   instructions?: string | undefined;
+  /**
+   * The project's shared folder (#1181), which the agent may read and
+   * write beside `cwd`: Claude Code's added directories, a Codex writable
+   * root, or an ACP agent's additional directories when it takes them.
+   */
+  sharedFolder?: string | undefined;
   /** The agent's session to resume, if any. */
   resume?: string | undefined;
   /**
@@ -129,6 +136,19 @@ export interface RunMcp {
   url: string;
   /** Sent as a bearer token. */
   token: string;
+}
+
+/**
+ * The shared folder as an extra folder for an agent working in `cwd`: none
+ * when it works inside it already.
+ */
+export function extraFolders({
+  cwd,
+  sharedFolder,
+}: Pick<HarnessStart, 'cwd' | 'sharedFolder'>): string[] {
+  return sharedFolder === undefined || isInside(cwd, sharedFolder)
+    ? []
+    : [sharedFolder];
 }
 
 /** The name agents know Ariadne's MCP server by, as `docs/mcp.md` sets it up. */

@@ -8,6 +8,8 @@ const FOLDER_CHECK_MS = 3000;
 export interface OpenFolderDeps {
   /** The projects as the host has them now. */
   listProjects: () => Promise<readonly Project[]>;
+  /** Project `projectId`'s shared folder, or null for none. */
+  sharedFolder: (projectId: string) => Promise<string | null>;
   /** Whether `path` is a folder; rejects when it is not there. */
   isDirectory: (path: string) => Promise<boolean>;
   /** Where `path` really is, with links followed. */
@@ -49,9 +51,10 @@ export function isBundle(path: string): boolean {
 }
 
 /**
- * Opens a project's linked folder in the system file manager. Only folders
- * some project links can be opened, and only while they are folders: a
- * window must not be able to open (and so run) any file on disk.
+ * Opens a project's linked or shared folder in the system file manager.
+ * Only folders some project links or shares can be opened, and only while
+ * they are folders: a window must not be able to open (and so run) any
+ * file on disk.
  */
 export async function openLinkedFolder(
   path: unknown,
@@ -61,9 +64,15 @@ export async function openLinkedFolder(
     throw new Error('Not a linked folder');
   }
   const projects = await deps.listProjects();
-  const linked = projects.some((project) =>
-    project.folders.some((folder) => folder.path === path),
-  );
+  const linked =
+    projects.some((project) =>
+      project.folders.some((folder) => folder.path === path),
+    ) ||
+    // Linked folders need no host call; one project's failing answer (one
+    // deleted meanwhile) must not stop another's folder from opening.
+    (
+      await Promise.allSettled(projects.map(({ id }) => deps.sharedFolder(id)))
+    ).some((shared) => shared.status === 'fulfilled' && shared.value === path);
   if (!linked) throw new Error('Not a linked folder');
   // Opens where a link really points, so a link to an app is caught too.
   const real = await withTimeout(

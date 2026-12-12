@@ -11,6 +11,7 @@ import { sessionModel, useModel } from '../../acp/acp-models.ts';
 import { modelName } from '../../usage/counts.ts';
 import { LineRpcError, type LineRpc } from '../../line-rpc.ts';
 import {
+  extraFolders,
   MCP_SERVER_NAME,
   startedNote,
   type HarnessSink,
@@ -96,6 +97,7 @@ async function newOrResumed(
   const base = {
     cwd: params.cwd,
     mcpServers: mcpServers(params, capabilities),
+    ...additionalDirectories(params, capabilities),
   };
   try {
     if (params.resume) {
@@ -149,12 +151,34 @@ function mcpServers(
   ];
 }
 
+/**
+ * The project's shared folder as an extra root of the session, for an
+ * agent that says it takes them (ACP's `additionalDirectories`, stable
+ * since June 2026). It goes with every new, loaded and resumed session,
+ * since a resume without it drops it. Others only get its path in words.
+ */
+function additionalDirectories(
+  params: HarnessStart,
+  capabilities: Record<string, unknown>,
+): { additionalDirectories?: string[] } {
+  const folders = extraFolders(params);
+  const said = record(capabilities['sessionCapabilities'])[
+    'additionalDirectories'
+  ];
+  const takes = said !== undefined && said !== null && said !== false;
+  return takes && folders.length > 0 ? { additionalDirectories: folders } : {};
+}
+
 /** Resumes a session the way the agent can; undefined when it cannot. */
 async function resume(
   start: SessionStart,
   capabilities: Record<string, unknown>,
   sessionId: string,
-  base: { cwd: string; mcpServers: AcpMcpServer[] },
+  base: {
+    cwd: string;
+    mcpServers: AcpMcpServer[];
+    additionalDirectories?: string[];
+  },
 ): Promise<Record<string, unknown> | undefined> {
   const canResume =
     record(capabilities['sessionCapabilities'])['resume'] !== undefined;

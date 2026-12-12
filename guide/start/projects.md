@@ -69,12 +69,13 @@ With a project chosen, **Project home** in the sidebar shows what agents work wi
 - **Instructions** is how work is done in the project, written once on a page that every chat and every agent run in the project follows. With none yet, the tile says **Write how work is done here, for every chat and run**: click it to make the page (see [Instructions](#instructions) below). Once there is one, the tile says how long it is, and clicking it opens the page.
 - **Repositories** lists the project's linked folders: for each, its name and the Git branch checked out in it, or **Folder** when it isn't a Git repository, or **Not found** when it isn't there any more. The first line counts them, such as _2 repositories, 1 folder_. Two linked folders in the same repository count as one repository. Ariadne looks again whenever you come back to the window, so a branch you switched in a terminal shows at once. Click the tile to link, unlink or change folders in the project's settings; with no folder linked yet, the tile says **Link a folder or repository** and clicking it takes you there. If Ariadne can't check the folders (for example while it is reconnecting), the strip says why, with **Try again**.
 - **Memory** is what you and your agents learned about the project, kept on a page that every chat and run in the project keeps in mind. With none yet, the tile says **Keep what you and agents learn about the project**: click it to start the page (see [Memory](#memory) below). Once there is one, the tile counts its lines, and clicking it opens the page.
-- **Shared files** is marked **Coming soon**: it lights up when it arrives in an update.
+- **Shared files** is a folder on your computer that you and every agent in the project read and write (see [Shared files](#shared-files) below). With none yet, the tile says **A folder you and agents both read and write**: click it to make one in _Documents › Ariadne_ and open it. Once there is one, the tile counts its files and names the folder, and clicking it opens the folder in your file manager. A folder that isn't there any more says **Folder not found**, with **Make it again** beside the tile; clicking the tile opens its settings.
 
 While something stops agents from working in the project, **Ready to work** above the tiles says how many things are left and lists each with a button that fixes it:
 
-- **Agents need a folder to work in**: **Link a folder…** opens the project's settings at its folders.
+- **Agents need a folder to work in**: **Link a folder…** opens the project's settings at its folders, and **Choose a shared folder…** picks a folder to share instead. A project with a [shared folder](#shared-files) and no linked folder runs its agents in the shared folder, so making one on the Shared files tile fixes this too.
 - A linked folder **wasn't found**: **Change folders…** opens the same place, to unlink it or link where it is now.
+- The **shared folder wasn't found**: **Make it again** makes it where it was.
 - **This project is archived**: **Restore project** brings it back, with **Undo**.
 
 Once nothing is missing, **Ready to work** goes away.
@@ -112,6 +113,21 @@ To start one, click the **Memory** tile on the project's home, or choose **Open 
 - **Tidy memory.** Once the page is longer than chats and runs can take, the tile shows **Tidy memory**, also in Ctrl+K as **Tidy project memory**. It opens the page and asks the AI to merge repeated notes and move old ones under an **Older** heading, keeping every fact and link. As with any [Ask AI](/use/pages#rewrite-with-ask-ai) rewrite, you see the result first and keep it with **Replace**; **Ctrl+Z** puts the page back. A page over 20,000 characters is too long to tidy at once: select a part and use Ask AI on it, or move older notes to a page of their own.
 - **How long.** Chats and runs get the first 8,000 characters of the page; past that the tile and the note at the top of the page say so.
 - **Undo and history.** Every change is in the page's **History**. Moving the page to the trash stops chats and runs from getting it; **Open project memory** then starts a new page.
+
+### Shared files
+
+A project's **shared folder** is a real folder on your computer for the files you and your agents pass to each other: designs, notes, interviews, screenshots, reports and hand-offs. Every agent run in the project can read and write it, whichever agent works in it, and is told where it is. Other apps can open and save into it like any folder.
+
+![Settings › Projects › Shared files on Ember Run, with its folder, its file count, and Open folder, Change… and Stop sharing](/shots/settings-project-shared-files.png)
+
+- **Make one.** Click the **Shared files** tile on the project's home, or **Make a shared folder** in [Settings › Projects](/settings/general#projects) under **Shared files**. Ariadne makes a folder named after the project in _Documents › Ariadne_ (with a number after the name when that is taken) and a notice offers **Open folder**.
+- **Or choose one.** **Choose a folder…** shares a folder you already have, such as one in OneDrive or Dropbox. **Change…** shares another one instead, with **Undo** in the notice.
+- **Open it.** Click the tile, **Open folder** in Settings, or choose **Open shared files** in Ctrl+K. With no shared folder yet, **Open shared files** makes one first.
+- **What agents get.** Each run's agent may read and write the folder beside the folder it works in: Claude Code gets it as an added folder, Codex as a folder its sandbox may write, and other agents (Gemini CLI and the like) as an added folder when they take one; every agent is told its path. A run's [What it was told](/use/agent-runs#what-it-was-told) shows it under **Shared files**. Cloud runs can't reach a folder on your computer, so they don't get it. Your own agents see each project's shared folder in Ariadne's project tools too.
+- **A project with no code.** A project with no linked folder, such as a book or a piece of research, runs its agents in its shared folder: ask for a summary of the interviews there, and the report lands next to them.
+- **Folder not found.** If the folder was moved, deleted or is on a drive that isn't connected, the tile and Settings say **Folder not found**. Runs start without it and say so. **Make it again** makes it where it was; **Find it…** shares the folder where it is now.
+- **Stop sharing.** Agents stop getting the folder; the folder and its files stay where they are. The notice has **Undo**.
+- **Nothing is deleted.** Ariadne only remembers where the folder is. Deleting or archiving the project leaves the folder and its files alone.
 
 ### Repository instructions
 

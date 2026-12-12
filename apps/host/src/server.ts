@@ -75,6 +75,8 @@ export interface HostOptions {
   semanticDelayMs?: number;
   /** How long after the host starts search by meaning begins its first pass. For tests. */
   semanticStartMs?: number;
+  /** The user's Documents folder, where new shared folders go; `~/Documents` when left out. */
+  documentsFolder?: string;
   /** How long after the host starts the first read of linked folders begins. For tests. */
   folderReadDelayMs?: number;
   /** Tracks agent work in progress. Defaults to a new tracker. */
@@ -266,6 +268,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
         semantic,
         files: (id) => files.info(id),
         userOnly: (id) => workspace.instructions.userOnly(id),
+        sharedFolders: workspace.sharedFolders,
         runs,
         keys: agentKeys,
         ...collectAgentTools(features),

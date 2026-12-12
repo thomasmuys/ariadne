@@ -4,12 +4,18 @@ import type {
   ProjectMemory,
   ProjectRepositoryInstructions,
   ProjectWorkspace,
+  SharedFolderState,
 } from '@ariadne/contracts';
+import { isArchived } from '@ariadne/contracts';
 import { button, el } from '../../dom.ts';
 import { icon, type IconName } from '../../icons.ts';
 import { plural } from '../../plural.ts';
 import { instructionsTile } from '../../project-instructions/instructions-text.ts';
 import { memoryTile } from '../../project-memory/memory-text.ts';
+import {
+  sharedTile,
+  type SharedTile,
+} from '../../project-shared-files/shared-text.ts';
 import { askRepositories, type AskActions } from './ask-repository.ts';
 import {
   readyProblems,
@@ -31,6 +37,17 @@ export interface StripActions extends AskActions {
   openMemory(project: Project): void;
   /** Opens the Memory page and asks AI for a shorter one (**Tidy memory**). */
   tidyMemory(project: Project): void;
+  /**
+   * Opens the shared folder in the system file manager, making it first
+   * when there is none.
+   */
+  openShared(project: Project): void;
+  /** **Make it again**: makes a shared folder that went, where it was. */
+  remakeShared(project: Project): void;
+  /** Opens the project's settings at Shared files. */
+  editShared(): void;
+  /** **Choose a shared folder…**: picks a folder to share. */
+  chooseShared(project: Project): void;
 }
 
 /** What the strip draws: the project, and what the host last found. */
@@ -49,26 +66,14 @@ export interface StripState {
   memoryFailed?: string | undefined;
   /** Its repositories' own instruction files, once the host told. */
   repositories?: ProjectRepositoryInstructions | undefined;
+  /** Its shared folder as the host last told, or undefined until it did. */
+  shared?: SharedFolderState | undefined;
+  /** Why the shared folder couldn't be read, if it couldn't. */
+  sharedFailed?: string | undefined;
 }
 
 /** How many linked folders the Repositories tile lists before `N more`. */
 export const TILE_LINES = 3;
-
-/** A tile of a later part of epic #896: what it will hold. */
-interface ComingTile {
-  title: string;
-  icon: IconName;
-  about: string;
-}
-
-/** The tiles that light up as their parts land, in the strip's order. */
-const COMING: readonly ComingTile[] = [
-  {
-    title: 'Shared files',
-    icon: 'sharedFiles',
-    about: 'A folder you and agents both read and write.',
-  },
-];
 
 function tileHead(title: string, name: IconName): HTMLElement {
   return el(
@@ -77,16 +82,6 @@ function tileHead(title: string, name: IconName): HTMLElement {
     icon(name),
     el('span', { className: 'workspace-tile-title', textContent: title }),
   );
-}
-
-function comingTile({ title, icon: name, about }: ComingTile): HTMLElement {
-  const tile = el('div', { className: 'workspace-tile coming' });
-  tile.append(
-    tileHead(title, name),
-    el('span', { className: 'workspace-tile-status', textContent: about }),
-    el('span', { className: 'workspace-soon', textContent: 'Coming soon' }),
-  );
-  return el('li', {}, tile);
 }
 
 function instructionsButton(
@@ -165,6 +160,77 @@ function memoryButton(
   return el('li', { className: 'workspace-tile-with-action' }, b, tidy);
 }
 
+/** What the Shared files tile says it does when clicked, in its title and name. */
+function sharedWords(tile: SharedTile): { title: string; verb: string } {
+  if (tile.empty)
+    return {
+      title: 'Make a shared folder in Documents › Ariadne and open it',
+      verb: 'Make a shared folder',
+    };
+  if (tile.missing)
+    return {
+      title: 'Make it again or find it in the project’s settings',
+      verb: 'Fix in settings',
+    };
+  return { title: 'Open the shared folder', verb: 'Open folder' };
+}
+
+/** The shared folder's name under the tile's status, marked when it went. */
+function sharedLine(
+  tile: SharedTile,
+  shared: SharedFolderState | undefined,
+): HTMLElement[] {
+  if (!tile.name || !shared || shared.state === 'none') return [];
+  const line = el(
+    'span',
+    {
+      className: tile.missing ? 'workspace-line missing' : 'workspace-line',
+      title: shared.path,
+    },
+    el('span', { className: 'workspace-line-name', textContent: tile.name }),
+  );
+  return [el('span', { className: 'workspace-lines' }, line)];
+}
+
+function sharedButton(
+  { project, shared, sharedFailed }: StripState,
+  actions: StripActions,
+): HTMLElement {
+  const tile = sharedTile(shared, sharedFailed);
+  const archived = isArchived(project);
+  const settings = tile.missing || (tile.empty && archived);
+  const words = sharedWords(tile);
+  const b = button(
+    '',
+    () => (settings ? actions.editShared() : actions.openShared(project)),
+    {
+      className: [
+        'workspace-tile',
+        ...(tile.empty ? ['empty'] : []),
+        ...(tile.warn ? ['warn'] : []),
+      ].join(' '),
+      title: words.title,
+    },
+  );
+  b.dataset['focusKey'] = 'tile:shared';
+  b.setAttribute('aria-label', `Shared files: ${tile.status}. ${words.verb}`);
+  b.append(
+    tileHead('Shared files', 'sharedFiles'),
+    el('span', {
+      className: 'workspace-tile-status',
+      textContent: tile.status,
+    }),
+    ...sharedLine(tile, shared),
+  );
+  if (!tile.missing || archived) return el('li', {}, b);
+  const remake = button('Make it again', () => actions.remakeShared(project), {
+    className: 'quiet small workspace-tile-action',
+    title: 'Make the shared folder again where it was',
+  });
+  remake.dataset['focusKey'] = 'tile:remake-shared';
+  return el('li', { className: 'workspace-tile-with-action' }, b, remake);
+}
+
 function fix(
   problem: ReadyProblem,
   project: Project,
@@ -172,6 +238,7 @@ function fix(
 ): HTMLElement {
   const text = el('span', { className: 'workspace-ready-text' });
   let action: HTMLButtonElement;
+  let second: HTMLButtonElement | undefined;
   switch (problem.kind) {
     case 'archived':
       text.textContent =
@@ -179,25 +246,48 @@ function fix(
       action = button('Restore project', () => actions.restore(project));
       break;
     case 'noFolder':
-      text.textContent = 'Agents need a folder to work in.';
+      text.textContent =
+        'Agents need a folder to work in: link one, or give the project a shared folder.';
       action = button('Link a folder…', () => actions.editFolders());
+      second = button('Choose a shared folder…', () =>
+        actions.chooseShared(project),
+      );
+      break;
+    case 'sharedMissing':
+      text.textContent = `The shared folder ${problem.path} wasn’t found.`;
+      action = button('Make it again', () => actions.remakeShared(project));
       break;
     case 'folderMissing':
       text.textContent = `${problem.path} wasn’t found.`;
       action = button('Change folders…', () => actions.editFolders());
       break;
   }
+  const key = `fix:${problem.kind}:${'path' in problem ? problem.path : ''}`;
   action.className = 'small';
-  action.dataset.focusKey = `fix:${problem.kind}:${'path' in problem ? problem.path : ''}`;
-  return el('li', { className: 'workspace-ready-item' }, text, action);
+  action.dataset.focusKey = key;
+  if (!second)
+    return el('li', { className: 'workspace-ready-item' }, text, action);
+  second.className = 'small';
+  second.dataset.focusKey = `${key}:shared`;
+  return el(
+    'li',
+    { className: 'workspace-ready-item' },
+    text,
+    el('span', { className: 'workspace-ready-actions' }, action, second),
+  );
 }
 
 /** **Ready to work** with each fix, or undefined when nothing is missing. */
 function readyBlock(
-  { project, found }: StripState,
+  { project, found, shared, sharedFailed }: StripState,
   actions: StripActions,
 ): HTMLElement | undefined {
-  const problems = readyProblems(project, found);
+  const problems = readyProblems(
+    project,
+    found,
+    shared,
+    sharedFailed !== undefined,
+  );
   if (problems.length === 0) return undefined;
   const title = el('h3', {
     textContent: `Ready to work: ${plural(problems.length, 'thing')} left`,
@@ -286,7 +376,7 @@ export function stripContent(
   tiles.append(
     instructionsButton(state, actions),
     memoryButton(state, actions),
-    ...COMING.map(comingTile),
+    sharedButton(state, actions),
     repositoriesButton(state, actions),
   );
   return [

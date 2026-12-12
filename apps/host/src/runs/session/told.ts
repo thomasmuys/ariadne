@@ -1,4 +1,8 @@
-import type { Told, ToldInstructions } from '@ariadne/contracts';
+import type {
+  Told,
+  ToldInstructions,
+  ToldSharedFolder,
+} from '@ariadne/contracts';
 import { agentFiles } from '../../project-context/agent-files.ts';
 import type { MemoriesPrompt } from '../../project-context/memory.ts';
 import { withInstructions, type Harness } from '../harness/harness.ts';
@@ -9,6 +13,10 @@ import {
   type InstructionsOf,
   type MemoriesOf,
   type RunInstructions,
+  sharedChangeText,
+  sharedFolderText,
+  sharedMissingText,
+  type SharedOf,
 } from './session-text.ts';
 
 /*
@@ -59,6 +67,12 @@ export interface Telling {
   told: Told | null;
   /** Notes for the run's stream. */
   notes: string[];
+  /**
+   * The project's shared folder for the agent to read and write beside
+   * its own (see `HarnessStart.sharedFolder`); undefined when it has none
+   * there, or the run is in the cloud.
+   */
+  sharedFolder: string | undefined;
 }
 
 /** One start or resume of a run's agent. */
@@ -71,18 +85,27 @@ interface Start {
   cwd: string;
 }
 
-/** What a run is told of its project: its instructions and both Memory pages. */
+/**
+ * What a run is told of its project: its instructions, both Memory pages
+ * and its shared folder's words, when sent.
+ */
 interface Context {
   instructions: RunInstructions | undefined;
   memories: MemoriesPrompt;
+  shared: string | undefined;
 }
 
 /** The context as one block for the agent's own channel, or undefined for none. */
-function contextText({ instructions, memories }: Context): string | undefined {
+function contextText({
+  instructions,
+  memories,
+  shared,
+}: Context): string | undefined {
   const parts = [
     instructions?.text,
     memories.personal?.text,
     memories.project?.text,
+    shared,
   ].filter((part): part is string => part !== undefined);
   return parts.length > 0 ? parts.join('\n\n') : undefined;
 }
@@ -99,7 +122,13 @@ function anew(
   if (resume !== undefined && changed)
     notes.push(current ? CHANGED_TEXT : REMOVED_SINCE_TEXT);
   if (current?.cut && (resume === undefined || changed)) notes.push(CUT_TEXT);
-  return { text, instructions: contextText(context), told, notes };
+  return {
+    text,
+    instructions: contextText(context),
+    told,
+    notes,
+    sharedFolder: undefined,
+  };
 }
 
 /**
@@ -114,10 +143,44 @@ function fits({ text, harness }: Start, context: Context): boolean {
   );
 }
 
-/** What run sources: each project's instructions and Memory pages. */
+/** What run sources: each project's instructions, Memory pages and shared folder. */
 export interface RunSources {
   instructionsOf: InstructionsOf;
   memoriesOf: MemoriesOf;
+  sharedOf: SharedOf;
+}
+
+/** What run `row` gets of its project's shared folder, if it has one. */
+function sharedFor(
+  row: RunRow,
+  sharedOf: SharedOf,
+): ToldSharedFolder | undefined {
+  const shared = sharedOf(row.projectId);
+  if (!shared) return undefined;
+  const { path } = shared;
+  if (row.where === 'cloud') return { path, state: 'cloud' };
+  return { path, state: shared.present ? 'sent' : 'missing' };
+}
+
+/**
+ * The run's shared folder in what it gets and says: the folder to give
+ * the agent, and a note when the folder is gone and the run did not
+ * already say so.
+ */
+function withShared(
+  telling: Telling,
+  shared: ToldSharedFolder | undefined,
+  before: Told | null,
+): Telling {
+  const missing =
+    shared?.state === 'missing' && before?.sharedFolder?.state !== 'missing';
+  return {
+    ...telling,
+    notes: missing
+      ? [...telling.notes, sharedMissingText(shared.path)]
+      : telling.notes,
+    sharedFolder: shared?.state === 'sent' ? shared.path : undefined,
+  };
 }
 
 /**
@@ -128,28 +191,94 @@ export interface RunSources {
  * last got them, the new instructions as an update before the message.
  */
 export function tell(start: Start, sources: RunSources, now: Date): Telling {
+  const { row } = start;
+  const before = readTold(row.told);
+  const shared = sharedFor(row, sources.sharedOf);
+  return withShared(
+    told(start, sources, { before, shared, now }),
+    shared,
+    before,
+  );
+}
+
+/** `tell` before the shared folder's note and folder are added. */
+function told(
+  start: Start,
+  sources: RunSources,
+  {
+    before,
+    shared,
+    now,
+  }: {
+    before: Told | null;
+    shared: ToldSharedFolder | undefined;
+    now: Date;
+  },
+): Telling {
   const { row, text } = start;
   const current =
     row.projectId === null ? undefined : sources.instructionsOf(row.projectId);
-  const before = readTold(row.told);
   const changed =
     before !== null &&
     (before.instructions?.digest ?? null) !== (current?.told.digest ?? null);
   if (start.resume === undefined || start.harness.freshInstructions)
-    return startAnew(start, sources, { current, changed, now });
-  if (!changed)
-    return { text, instructions: undefined, told: before, notes: [] };
-  const update = instructionsUpdate(current);
+    return startAnew(start, sources, { current, changed, now, shared });
+  if (before === null)
+    return {
+      text,
+      instructions: undefined,
+      told: null,
+      notes: [],
+      sharedFolder: undefined,
+    };
+  return resumed(start, { before, current, changed, shared, now });
+}
+
+/** The shared folder the agent can use, from what it was or will be told. */
+const usable = (shared: ToldSharedFolder | null | undefined) =>
+  shared?.state === 'sent' ? shared.path : undefined;
+
+/**
+ * A resumed session that keeps what it was told: the instructions and the
+ * shared folder as an update before the message, each only if it changed.
+ */
+function resumed(
+  { row, text, cwd }: Start,
+  {
+    before,
+    current,
+    changed,
+    shared,
+    now,
+  }: {
+    before: Told;
+    current: RunInstructions | undefined;
+    changed: boolean;
+    shared: ToldSharedFolder | undefined;
+    now: Date;
+  },
+): Telling {
+  const sharedChanged = usable(shared) !== usable(before.sharedFolder);
+  const update = changed ? instructionsUpdate(current) : undefined;
+  const updates = [
+    update?.text,
+    sharedChanged ? sharedChangeText(usable(shared), cwd) : undefined,
+  ].filter((part): part is string => part !== undefined);
   return {
-    text: withInstructions(text, update.text),
+    text:
+      updates.length > 0 ? withInstructions(text, updates.join('\n\n')) : text,
     instructions: undefined,
     told: {
       ...before,
-      at: now.toISOString(),
-      instructions: update.told,
-      files: agentFiles(row.harness, start.cwd),
+      ...(updates.length > 0 && { at: now.toISOString() }),
+      ...(update && {
+        instructions: update.told,
+        files: agentFiles(row.harness, cwd),
+      }),
+      sharedFolder: shared ?? null,
     },
-    notes: [CHANGED_TEXT, ...(current?.cut ? [CUT_TEXT] : [])],
+    notes: update ? [CHANGED_TEXT, ...(current?.cut ? [CUT_TEXT] : [])] : [],
+    sharedFolder: undefined,
   };
 }
 
@@ -165,11 +294,21 @@ function startAnew(
     current,
     changed,
     now,
-  }: { current: RunInstructions | undefined; changed: boolean; now: Date },
+    shared,
+  }: {
+    current: RunInstructions | undefined;
+    changed: boolean;
+    now: Date;
+    shared: ToldSharedFolder | undefined;
+  },
 ): Telling {
   const context = {
     instructions: current,
     memories: memoriesOf(start.row.projectId),
+    shared:
+      shared?.state === 'sent'
+        ? sharedFolderText(shared.path, start.cwd)
+        : undefined,
   };
   const sent = fits(start, context);
   const { personal, project } = context.memories;
@@ -179,5 +318,7 @@ function startAnew(
     memory: sent ? (personal?.told ?? null) : null,
     projectMemory: sent ? (project?.told ?? null) : null,
     files: agentFiles(start.row.harness, start.cwd),
+    // A folder it could not be told of is still shown, with why.
+    sharedFolder: shared && (shared.state !== 'sent' || sent) ? shared : null,
   });
 }

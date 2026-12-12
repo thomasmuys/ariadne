@@ -10,7 +10,7 @@ import { RpcError } from '../../rpc.ts';
 import type { RunRecords, RunRow } from '../records/records.ts';
 import { cap, MAX_ERROR_CHARS, thrownText } from '../records/text.ts';
 import { RunError } from '../run-error.ts';
-import { checkFolder } from '../folders/folders.ts';
+import { checkFolder, type RunShared } from '../folders/folders.ts';
 import type { Sessions } from '../session/session.ts';
 import { gitWork, repositoryFor } from '../git/git-work.ts';
 
@@ -34,6 +34,7 @@ export class RunQueue {
   /** Queued runs whose worktree is being set up. */
   readonly #starting = new Set<string>();
   readonly #assignIdentity: (id: string) => void;
+  readonly #shared: RunShared;
 
   constructor(options: {
     db: WorkspaceDb;
@@ -44,6 +45,8 @@ export class RunQueue {
     /** True once the host is shutting down: nothing more starts. */
     closed: () => boolean;
     worktrees: string | undefined;
+    /** Each project's shared folder, which a run starting is told of. */
+    shared: RunShared;
     /** Records who a run works as, as it first starts. */
     assignIdentity: (id: string) => void;
   }) {
@@ -55,6 +58,7 @@ export class RunQueue {
     this.#now = options.now;
     this.#closed = options.closed;
     this.#worktrees = options.worktrees;
+    this.#shared = options.shared;
   }
 
   /** How many queued runs work at the same time. */
@@ -168,7 +172,7 @@ export class RunQueue {
     try {
       const row = this.#records.require(id);
       if (row.status !== 'queued') return;
-      await checkFolder(this.#projects, row);
+      await checkFolder(this.#projects, row, this.#shared);
       await this.#prepareWorktree(row, worktrees);
       this.#launch(id);
     } catch (error) {

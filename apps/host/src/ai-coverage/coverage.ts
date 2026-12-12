@@ -236,6 +236,11 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   'projects.removeNote': UNDO,
   'projects.editNote': tools('replace_in_page'),
   'projects.memorySeen': plumbing('marks agents’ notes as seen'),
+  // Agents see the path in list_projects and work in it; making or
+  // choosing a folder on the user's disk is theirs to decide.
+  'projects.sharedFolder': tools('list_projects', 'find_project'),
+  'projects.makeSharedFolder': SETTING,
+  'projects.setSharedFolder': SETTING,
   'projectFiles.list': gap('list the files in a linked folder'),
   'projectFiles.search': tools('search_project_files'),
   'projectFiles.searchText': tools('search_project_files'),

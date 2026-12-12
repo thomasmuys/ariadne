@@ -14,7 +14,7 @@ import { agentRuns, pages } from './schema.ts';
 /**
  * What a project gives its chats and agent runs (epic #896), one row per
  * project that has any: the pages its instructions and memory are on, and
- * how they are sent. The shared folder joins it as it is built.
+ * how they are sent, and its shared folder.
  */
 export const projectContext = sqliteTable('project_context', {
   projectId: text('project_id')
@@ -53,6 +53,12 @@ export const projectContext = sqliteTable('project_context', {
    * saved after it count as new. Null until the first time.
    */
   memorySeenAt: text('memory_seen_at'),
+  /**
+   * Its shared folder (#1181): a folder the user and every run in the
+   * project read and write, as an absolute path. Null when it has none;
+   * the folder itself may have gone since.
+   */
+  sharedFolder: text('shared_folder'),
 });
 
 /**

@@ -1,0 +1,1 @@
+ALTER TABLE `project_context` ADD `shared_folder` text;

@@ -10,6 +10,7 @@ import { createCommandRegistry } from '../commands/registry.ts';
 import type { NoticeAction } from '../notice.ts';
 import type { Picker } from '../picker/picker.ts';
 import type { SettingsPart } from '../settings/settings-section.ts';
+import { fakeShared } from '../project-shared-files/fake-shared.ts';
 import { fakeMemory } from '../project-memory/fake-memory.ts';
 import { fakeInstructions } from '../project-instructions/fake-instructions.ts';
 import { fakeProjectsHost, testProject } from './fake-projects-host.ts';
@@ -46,9 +47,11 @@ function setup(
   const deleted = vi.fn();
   const instructions = fakeInstructions();
   const memory = fakeMemory();
+  const shared = fakeShared();
   const settings = createProjectSettings({
     instructions,
     memory: memory.follower,
+    shared,
     api: {
       call: (method: string, params?: unknown) =>
         method === 'identities.suggest'
@@ -140,6 +143,7 @@ describe('Settings › Projects', () => {
       'Folders',
       'Repository instructions',
       'Memory',
+      'Shared files',
       'AI and identity',
       'Cloud runs',
       'Archive or delete',

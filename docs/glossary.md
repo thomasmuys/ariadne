@@ -471,6 +471,13 @@ link to the run (`AgentNote`, table `agent_notes`). The run shows it as a
 ones the user hasn't seen.
 _Avoid_: Agent memory, learning
 
+**Shared folder**: A real folder on the user's computer that the user and every
+agent run in a project read and write, for designs, notes, screenshots, reports
+and hand-offs (`SharedFolders`, `project_context.shared_folder`). Shown as the
+**Shared files** tile and Settings group. Ariadne keeps only its path; a project
+with no linked folder runs its agents there.
+_Avoid_: Project files (those are the linked folders' files), attachments, drive
+
 **Browser tab**: A web page open inside Ariadne, in the Browser view. Tabs
 belong to a window, browse in their own session apart from the app, and close
 with the window. Agents can list, open and read tabs through MCP; a tab an

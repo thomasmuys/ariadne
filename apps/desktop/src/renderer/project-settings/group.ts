@@ -4,6 +4,7 @@ import type { InstructionsFollower } from '../project-instructions/follow-instru
 import type { RepositoryFollower } from '../project-instructions/follow-repositories.ts';
 import type { MemoryFollower } from '../project-memory/follow-memory.ts';
 import type { ShowNotice } from '../notice.ts';
+import type { SharedFilesUi } from '../project-shared-files/shared-ui.ts';
 import type { SettingEntry } from '../settings/settings-section.ts';
 
 /** The fields of a project `projects.update` changes, less its id. */
@@ -24,6 +25,11 @@ export interface ProjectSettingsContext {
   readonly memory: Pick<
     MemoryFollower,
     'get' | 'load' | 'onChange' | 'usePersonal'
+  >;
+  /** Each project's shared folder, and making, choosing and stopping it. */
+  readonly shared: Pick<
+    SharedFilesUi,
+    'follower' | 'open' | 'make' | 'choose' | 'stop'
   >;
   /** Each project's repositories' own instruction files. */
   readonly repositories: Pick<

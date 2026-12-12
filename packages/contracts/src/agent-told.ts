@@ -4,8 +4,7 @@ import { PageId, PageVersionId } from './pages.ts';
 /*
  * What an agent was told: the project's context a run or a chat reply got
  * (epic #896, part #1073), so when an agent did not follow a rule the user
- * can see whether it had it. The shared folder joins it as its part is
- * built.
+ * can see whether it had it.
  */
 
 /** A page an agent got, as it was then. */
@@ -31,6 +30,18 @@ export const ToldInstructions = ToldPage.extend({
   digest: z.string().max(64),
 });
 export type ToldInstructions = z.infer<typeof ToldInstructions>;
+
+/**
+ * The project's shared folder as a run's agent got it (#1181):
+ * - `sent`: it was told the path and may read and write there.
+ * - `missing`: the folder was not there, so it started without it.
+ * - `cloud`: a cloud run can't reach a folder on this computer.
+ */
+export const ToldSharedFolder = z.object({
+  path: z.string().min(1).max(4096),
+  state: z.enum(['sent', 'missing', 'cloud']),
+});
+export type ToldSharedFolder = z.infer<typeof ToldSharedFolder>;
 
 /** Most repository instruction files listed. */
 export const MAX_TOLD_FILES = 20;
@@ -60,6 +71,11 @@ export const Told = z.object({
    * name; missing in records from before.
    */
   leftOut: z.array(z.string().max(300)).max(MAX_TOLD_FILES).optional(),
+  /**
+   * The project's shared folder; null or missing when the project has
+   * none, for chat replies, and in records from before.
+   */
+  sharedFolder: ToldSharedFolder.nullable().optional(),
 });
 export type Told = z.infer<typeof Told>;
 

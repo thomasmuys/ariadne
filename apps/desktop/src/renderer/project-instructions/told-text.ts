@@ -2,6 +2,7 @@ import {
   MAX_INSTRUCTIONS_BYTES,
   type Told,
   type ToldPage,
+  type ToldSharedFolder,
 } from '@ariadne/contracts';
 import { versionTime } from '../history.ts';
 import { plural } from '../plural.ts';
@@ -83,6 +84,18 @@ function memoryRows(told: Told, now: Date): ToldRow[] {
   ];
 }
 
+/** What a run was told of its project's shared folder, if it has one. */
+function sharedRow(shared: ToldSharedFolder | null | undefined): ToldRow[] {
+  // A project with none, or a run from before, shows no row.
+  if (!shared) return [];
+  const detail = {
+    sent: `${shared.path}: it may read and write there.`,
+    missing: `${shared.path} wasn’t there, so it started without it.`,
+    cloud: 'Not sent: a cloud run can’t reach a folder on this computer.',
+  }[shared.state];
+  return [{ label: 'Shared files', detail }];
+}
+
 const NOT_RECORDED_TEXT =
   'Ariadne has no record of what this run’s agent was told: it started before Ariadne kept one, or never started.';
 
@@ -102,6 +115,7 @@ export function runToldRows(told: Told | null, now = new Date()): ToldRow[] {
           detail: 'None: the project had no instructions to follow.',
         },
     ...memoryRows(told, now),
+    ...sharedRow(told.sharedFolder),
     {
       label: 'Repository files',
       detail:

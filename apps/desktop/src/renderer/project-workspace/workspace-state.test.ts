@@ -42,8 +42,13 @@ describe('readyProblems', () => {
     ]);
   });
 
-  it('asks for a folder when none is linked', () => {
-    expect(readyProblems(project([]), undefined)).toEqual([
+  it('asks for a folder when none is linked and none is shared', () => {
+    const p = project([]);
+    const none = { projectId: p.id, state: 'none' as const };
+    expect(readyProblems(p, undefined, none)).toEqual([{ kind: 'noFolder' }]);
+    // Not before the shared folder is known, unless it can't be.
+    expect(readyProblems(p, undefined)).toEqual([]);
+    expect(readyProblems(p, undefined, undefined, true)).toEqual([
       { kind: 'noFolder' },
     ]);
   });

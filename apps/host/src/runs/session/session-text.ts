@@ -3,6 +3,7 @@ import {
   type ToldInstructions,
 } from '@ariadne/contracts';
 import type { MemoriesPrompt } from '../../project-context/memory.ts';
+import type { RunSharedFolder } from '../../project-context/shared-folder.ts';
 import type { HarnessProcess, HarnessSink } from '../harness/harness.ts';
 
 /*
@@ -48,6 +49,36 @@ export type InstructionsOf = (projectId: string) => RunInstructions | undefined;
  */
 export type MemoriesOf = (projectId: string | null) => MemoriesPrompt;
 
+/** No Memory pages: what runs get in a workspace that keeps none. */
+export const NO_MEMORIES: MemoriesOf = () => ({
+  personal: undefined,
+  project: undefined,
+});
+
+/**
+ * Project `projectId`'s shared folder for a run (null: outside one), see
+ * `SharedFolders.forRun`.
+ */
+export type SharedOf = (
+  projectId: string | null,
+) => RunSharedFolder | undefined;
+
+/** What a run's stream says when its project's shared folder is gone. */
+export const sharedMissingText = (path: string): string =>
+  `The project’s shared folder ${path} is not there, so the agent started without it. Make it again or find it in Settings › Projects.`;
+
+/**
+ * What a run's agent is told of its project's shared folder, with the
+ * same words whichever agent it is.
+ */
+export function sharedFolderText(path: string, cwd: string): string {
+  const where =
+    path === cwd
+      ? 'It is the folder you work in.'
+      : 'You can read and write it as well as the folder you work in.';
+  return `## Shared files\n\nThis project has a shared folder at \`${path}\` that the user and every agent working in the project can read and write. ${where} Look there for files the user or other agents left for this work, and save files meant for them there: reports, screenshots, exports and hand-offs. Do not delete files you did not make there unless asked.`;
+}
+
 export const REMOVED_CONNECTION_TEXT =
   'The connection this run signs in with was removed in Settings › AI. Pick another one for its identity in Settings › Identities, then start a new run.';
 
@@ -80,4 +111,17 @@ export function refused(sink: HarnessSink, text: string): HarnessProcess {
     abort: () => {},
     done: Promise.resolve(),
   };
+}
+
+/**
+ * What a resumed run's agent is told when its project's shared folder
+ * changed since it last heard: the new one, or that it has none now.
+ */
+export function sharedChangeText(
+  path: string | undefined,
+  cwd: string,
+): string {
+  if (path === undefined)
+    return 'The user changed this project’s shared folder in Ariadne: you have none now. Do not use the shared folder you were told of earlier.';
+  return `The user changed this project’s shared folder in Ariadne. From now on, use this one in place of any you were told of earlier.\n\n${sharedFolderText(path, cwd)}`;
 }

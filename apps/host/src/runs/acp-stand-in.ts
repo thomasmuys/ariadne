@@ -49,6 +49,8 @@ export interface FakeAcpOptions {
   mcpHttp?: boolean;
   /** Whether it takes pictures in a prompt; it does not when left out. */
   images?: boolean;
+  /** Whether it takes `additionalDirectories`; it does not when left out. */
+  additionalDirectories?: boolean;
   /** What it says it is and how it signs in; Gemini CLI's when left out. */
   identity?: { agentInfo: Json; authMethods: Json[] };
   /** Its session settings (ACP config options) and their values, by id. */
@@ -170,10 +172,12 @@ function initialized(options: FakeAcpOptions): Json {
     protocolVersion: options.protocolVersion ?? 1,
     agentCapabilities: {
       loadSession: options.resume === 'load',
-      sessionCapabilities:
-        options.resume === 'resume' || options.resume === undefined
+      sessionCapabilities: {
+        ...(options.resume === 'resume' || options.resume === undefined
           ? { resume: {} }
-          : {},
+          : {}),
+        ...(options.additionalDirectories ? { additionalDirectories: {} } : {}),
+      },
       mcpCapabilities: { http: options.mcpHttp ?? true, sse: false },
       promptCapabilities: { image: options.images ?? false },
     },
