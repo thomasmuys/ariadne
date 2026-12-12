@@ -27,6 +27,8 @@ From anywhere, press **Ctrl+K** and type **calendar**: **Show today in the calen
 
 ## Open a meeting
 
+To find a meeting by title, place or description, press **Ctrl+K** and choose **Events**. Press **Enter** on a result to open the meeting on its day. See [Find a calendar event](/use/search#find-a-calendar-event).
+
 Click a meeting, or Tab to it and press Enter, to see its time, place, organiser, attendees and description, with **Join** for its call and **Meeting note**. See [Open an event](/use/calendars#open-an-event).
 
 ## Tasks on the calendar

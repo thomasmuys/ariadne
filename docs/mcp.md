@@ -104,6 +104,7 @@ Pass `project` as a name, id or full path inside a linked folder to see just tha
 | `list_today`            | Today's planned tasks in order, then the unfinished ones from earlier days                                                                                           |
 | `plan_today`            | Tasks put in Today, at the end or at a position                                                                                                                      |
 | `remove_from_today`     | Tasks taken out of Today                                                                                                                                             |
+| `search_events`         | Find calendar events by title, location and description, one match per series, upcoming first (20 by default). Pass `after` or `before` to narrow by start day.      |
 | `list_upcoming`         | Overdue tasks, the next seven days' events and tasks due, then later tasks by week                                                                                   |
 | `list_calendar_events`  | Agenda for the local dates `from` through `to`, including both days, on calendars you show                                                                           |
 | `read_calendar_event`   | One meeting or all-day event, using the `calendar_id` and `event_id` from the agenda                                                                                 |

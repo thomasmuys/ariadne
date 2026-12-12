@@ -1,4 +1,5 @@
 import {
+  type EventSearchHit,
   type MailSearchHit,
   type MeaningHit,
   type MeaningResult,
@@ -13,7 +14,7 @@ import { rankCommands, type CommandMatch } from './commands/rank.ts';
 import { keyLabel, type Command } from './commands/registry.ts';
 import { latestAnswer, type Asked } from './latest-answer.ts';
 import { subjectLine } from './mail/sender.ts';
-import { hitItem } from './palette-rows.ts';
+import { renderResults } from './palette-rows.ts';
 import type { FilterBar, FilteredQuery } from './search-filters/filter-bar.ts';
 import type { SearchFilters } from './search-filters/read-search-filters.ts';
 import { hasFilters } from './search-filters/filter-words.ts';
@@ -30,7 +31,7 @@ const SLOW_SOURCES_AFTER_MS = 60;
 /**
  * One row in the palette: a page, a task with its key, a command, a tab open
  * in the browser, a site from the browser's bookmarks or history, a message
- * in the inbox, a chat conversation, an agent run, or a line inside a file of
+ * in the inbox, a calendar event, a chat conversation, an agent run, or a line inside a file of
  * a project's linked folders.
  */
 export interface PaletteHit {
@@ -40,6 +41,7 @@ export interface PaletteHit {
     | 'command'
     | 'tab'
     | 'site'
+    | 'event'
     | 'mail'
     | 'chat'
     | 'run'
@@ -59,6 +61,7 @@ export interface PaletteHit {
   /** A site's or open tab's address; the profile a site was last visited in. */
   url?: string;
   profile?: string;
+  event?: EventSearchHit;
   /** A file's path, for a line found inside it. */
   path?: string;
   /** The message a conversation opens at: the one its words matched in. */
@@ -270,46 +273,6 @@ export function recentPages(pages: Page[], count = 8): PaletteHit[] {
     .map((page) => pageHit({ id: page.id, title: page.title, snippet: '' }));
 }
 
-/**
- * Rows as the list holds them: those under a heading (Recent, Suggested)
- * in a group named by it, so screen readers say it too; others as they are.
- */
-function grouped(
-  hits: readonly PaletteHit[],
-  rows: readonly HTMLLIElement[],
-): HTMLLIElement[] {
-  const items: HTMLLIElement[] = [];
-  let group: HTMLUListElement | undefined;
-  hits.forEach((hit, index) => {
-    const row = rows[index]!;
-    const { section } = hit;
-    if (!section) {
-      group = undefined;
-      items.push(row);
-      return;
-    }
-    if (!group || hits[index - 1]?.section !== section) {
-      const id = `palette-section-${items.length}`;
-      const item = document.createElement('li');
-      item.className = 'palette-section';
-      item.setAttribute('role', 'group');
-      item.setAttribute('aria-labelledby', id);
-      const heading = document.createElement('div');
-      heading.id = id;
-      heading.className = 'palette-heading';
-      // The group says its name; the text alone would say it twice.
-      heading.setAttribute('aria-hidden', 'true');
-      heading.textContent = section;
-      group = document.createElement('ul');
-      group.setAttribute('role', 'presentation');
-      item.append(heading, group);
-      items.push(item);
-    }
-    group.append(row);
-  });
-  return items;
-}
-
 /** What the palette says when nothing matches `query`. */
 function emptyText({ words, filters }: FilteredQuery): string {
   if (commandQuery(words) !== undefined) return 'No commands match';
@@ -350,6 +313,9 @@ export interface PaletteOptions {
   /** A page's icon, shown before its title; empty for none. */
   pageIcon(id: string): string;
   open(hit: PaletteHit): void;
+  join?(event: EventSearchHit): void;
+  /** Calendar events alone for a query, to refresh just those rows. */
+  events?(query: FilteredQuery): Promise<PaletteHit[]>;
   onError(error: unknown): void;
 }
 
@@ -358,55 +324,35 @@ export function createPalette(options: PaletteOptions): {
   /** Opens empty, or narrowed by `filters` (`mail:` for `/` in Mail). */
   show(filters?: SearchFilters): void;
   hide(): void;
+  refreshEvents(): void;
 } {
-  const { root, input, list } = options;
+  const { root, input } = options;
   let hits: PaletteHit[] = [];
   let active = 0;
   /** Each keystroke asks anew; closing drops every search on its way. */
   const searches = latestAnswer();
+  /** Refreshing only the event rows asks apart from the main search. */
+  const eventAnswers = latestAnswer();
+  /** The query the rows on screen answer, once its search has arrived. */
+  let displayed: FilteredQuery | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let returnFocus: HTMLElement | null = null;
   /** Said under the results, such as that Related ones are still coming. */
   let note = '';
+  /** Said about the last key (no call to join); lasts until the next change. */
+  let notice = '';
   /** What the box asks for now, read when it changes. */
   let asked: FilteredQuery = wordsOnly('');
   /** Reads the box, moving filters typed in full into chips. */
   const read = () => options.filters?.read() ?? wordsOnly(input.value);
 
-  const render = () => {
-    const rows = hits.map((hit, index) =>
-      hitItem(
-        hit,
-        { index, active: index === active },
-        options.pageIcon,
-        choose,
-      ),
+  const render = () =>
+    renderResults(
+      options,
+      { hits, active, note: notice || note },
+      () => options.emptyText?.(asked) ?? emptyText(asked),
+      choose,
     );
-    list.replaceChildren(...grouped(hits, rows));
-    const empty = document.createElement('li');
-    empty.className = 'palette-empty';
-    empty.setAttribute('role', 'presentation');
-    if (hits.length === 0) {
-      empty.textContent = options.emptyText?.(asked) ?? emptyText(asked);
-      list.append(empty);
-    }
-    if (note) {
-      const item = document.createElement('li');
-      item.className = 'palette-note';
-      item.setAttribute('role', 'presentation');
-      item.textContent = note;
-      list.append(item);
-    }
-    input.setAttribute('aria-expanded', String(hits.length > 0));
-    if (hits.length > 0) {
-      input.setAttribute('aria-activedescendant', `palette-hit-${active}`);
-      list
-        .querySelector(`#palette-hit-${active}`)
-        ?.scrollIntoView({ block: 'nearest' });
-    } else {
-      input.removeAttribute('aria-activedescendant');
-    }
-  };
 
   /** The search for the current text, once it has been started. */
   let running: Promise<boolean> | undefined;
@@ -420,6 +366,7 @@ export function createPalette(options: PaletteOptions): {
         hits = found;
         active = 0;
         note = '';
+        displayed = query;
         render();
         // The slower sources wait for a pause in typing, not every key.
         setTimeout(() => {
@@ -477,6 +424,9 @@ export function createPalette(options: PaletteOptions): {
   const update = () => {
     clearTimeout(timer);
     running = undefined;
+    displayed = undefined;
+    notice = '';
+    eventAnswers.drop();
     const query = read();
     asked = query;
     const mine = searches.ask();
@@ -494,7 +444,7 @@ export function createPalette(options: PaletteOptions): {
   };
 
   /** Opens the active hit, waiting for results of what was just typed. */
-  const chooseActive = () => {
+  const chooseActive = (join: boolean) => {
     const mine = searches.last();
     if (timer !== undefined) {
       clearTimeout(timer);
@@ -502,17 +452,28 @@ export function createPalette(options: PaletteOptions): {
       running = runSearch(asked, mine);
     }
     if (!running) {
-      choose(active);
+      choose(active, join);
       return;
     }
     void running.then((fresh) => {
-      if (fresh && !mine.stale() && !root.hidden) choose(active);
+      if (fresh && !mine.stale() && !root.hidden) choose(active, join);
     });
   };
 
-  const choose = (index: number) => {
+  const choose = (index: number, join = false) => {
     const hit = hits[index];
     if (!hit) return;
+    if (join) {
+      if (!hit.event?.callUrl) {
+        // Nothing to join: say so and keep the results.
+        notice = 'This event has no call link.';
+        render();
+        return;
+      }
+      hide();
+      options.join?.(hit.event);
+      return;
+    }
     // A command that opens nothing (a theme) leaves focus where it was.
     hide(hit.kind === 'command');
     options.open(hit);
@@ -536,7 +497,9 @@ export function createPalette(options: PaletteOptions): {
     clearTimeout(timer);
     timer = undefined;
     running = undefined;
+    notice = '';
     searches.drop();
+    eventAnswers.drop();
     // It fades out (styles/motion.css): its field must not keep the keys.
     if (root.contains(document.activeElement)) input.blur();
     root.hidden = true;
@@ -554,10 +517,11 @@ export function createPalette(options: PaletteOptions): {
       if (hits.length === 0) return;
       const step = event.key === 'ArrowDown' ? 1 : -1;
       active = (active + step + hits.length) % hits.length;
+      notice = '';
       render();
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      chooseActive();
+      chooseActive(event.altKey);
     } else if (event.key === 'Escape') {
       event.preventDefault();
       hide();
@@ -573,5 +537,54 @@ export function createPalette(options: PaletteOptions): {
     });
   });
 
-  return { show, hide };
+  /**
+   * Re-asks only for calendar events (a calendar was added, synced or
+   * removed). The other rows, the active one and the typing stay as they
+   * are; a first search still on its way is simply asked again.
+   */
+  function refreshEvents(): void {
+    const { kind, project } = asked.filters;
+    if (
+      root.hidden ||
+      !options.events ||
+      project ||
+      (kind && kind !== 'event') ||
+      commandQuery(asked.words) !== undefined
+    )
+      return;
+    if (displayed !== asked) {
+      if (running) running = runSearch(asked, searches.ask());
+      return;
+    }
+    const query = asked;
+    const mine = eventAnswers.ask();
+    options.events(query).then(
+      (events) => {
+        if (mine.stale() || root.hidden || displayed !== query) return;
+        const keep = hits[active];
+        const rest = hits.filter((hit) => hit.kind !== 'event');
+        const first = hits.findIndex((hit) => hit.kind === 'event');
+        const at =
+          first >= 0
+            ? first
+            : rest.findIndex(
+                (hit) =>
+                  hit.kind === 'site' || hit.kind === 'file' || hit.related,
+              );
+        rest.splice(at < 0 ? rest.length : at, 0, ...events);
+        hits = rest;
+        active = Math.max(
+          0,
+          hits.findIndex(
+            (hit) => hit.kind === keep?.kind && hit.id === keep.id,
+          ),
+        );
+        render();
+      },
+      // The rows on screen are still right enough; say nothing.
+      () => {},
+    );
+  }
+
+  return { show, hide, refreshEvents };
 }

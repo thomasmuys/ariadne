@@ -118,16 +118,18 @@ A reminder's time, a time entry's **From** and **To** and a schedule's **Time** 
 
 ## Search and commands
 
-| Keys                                                | What it does                                           |
-| --------------------------------------------------- | ------------------------------------------------------ |
-| `>`                                                 | Show only commands                                     |
-| `T-12`                                              | Find a task by its key                                 |
-| `page:`, `task:`, `mail:`, `chat:`, `file:`, `web:` | [Narrow](/use/search#narrow-a-search) to one kind      |
-| `#Project`                                          | Narrow to one project; Tab takes the first one offered |
-| `after:monday`, `before:1 dec`                      | Narrow to a span of days                               |
-| Backspace at the start                              | Take off the last filter; Ctrl+Z puts it back          |
-| ↑ ↓                                                 | Move through the results                               |
-| Enter                                               | Open or run the highlighted one                        |
+| Keys                                                | What it does                                              |
+| --------------------------------------------------- | --------------------------------------------------------- |
+| `>`                                                 | Show only commands                                        |
+| `T-12`                                              | Find a task by its key                                    |
+| `page:`, `task:`, `mail:`, `chat:`, `file:`, `web:` | [Narrow](/use/search#narrow-a-search) to one kind         |
+| `event:`                                            | Find [calendar events](/use/search#find-a-calendar-event) |
+| Alt+Enter                                           | Join the highlighted event’s call                         |
+| `#Project`                                          | Narrow to one project; Tab takes the first one offered    |
+| `after:monday`, `before:1 dec`                      | Narrow to a span of days                                  |
+| Backspace at the start                              | Take off the last filter; Ctrl+Z puts it back             |
+| ↑ ↓                                                 | Move through the results                                  |
+| Enter                                               | Open or run the highlighted one                           |
 
 ## Writing in a page
 

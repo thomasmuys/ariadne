@@ -2,10 +2,12 @@ import {
   daySpan,
   MAX_NARROWED_HITS,
   type ConversationSearchHit,
+  type EventSearchHit,
   type RunSearchHit,
   type SearchKind,
   type SearchSpan,
 } from '@ariadne/contracts';
+import { whenText } from './calendars/event-facts.ts';
 import type { AriadneBridge } from '../ipc.ts';
 import {
   mailHit,
@@ -37,6 +39,32 @@ const chatHit = (hit: ConversationSearchHit): PaletteHit => ({
   ...(hit.messageId === null ? {} : { messageId: hit.messageId }),
 });
 
+const MAX_EVENT_HITS = 5;
+
+const eventHit = (event: EventSearchHit): PaletteHit => ({
+  kind: 'event',
+  id: `${event.calendarId}/${event.id}`,
+  event,
+  title: event.title || 'Busy',
+  snippet: [whenText(event), event.location].filter(Boolean).join(' · '),
+  tag: 'Event',
+});
+
+/** Only the calendar events a search of every kind would list. */
+export async function searchEventHits(
+  api: Api,
+  { words, filters }: FilteredQuery,
+): Promise<PaletteHit[]> {
+  const limit = sourceLimits(filters).event;
+  if (limit <= 0) return [];
+  const found = await api.call('calendars.search', {
+    query: words,
+    ...hostSpan(filters),
+    limit,
+  });
+  return found.map(eventHit);
+}
+
 /** Most agent runs the palette lists for one search of every kind. */
 const MAX_RUN_HITS = 5;
 
@@ -64,7 +92,7 @@ type SourceLimits = Record<HostKind, number>;
 /**
  * How many rows of each kind a search with `filters` lists: one kind up to
  * `MAX_NARROWED_HITS`, or the usual mix, with up to `MAX_HITS` tasks once
- * a project or span narrows it. Mail, chats and sites belong to no
+ * a project or span narrows it. Mail, events, chats and sites belong to no
  * project, so a project leaves them out.
  */
 function sourceLimits(filters: SearchFilters): SourceLimits {
@@ -77,6 +105,7 @@ function sourceLimits(filters: SearchFilters): SourceLimits {
     task: narrowed ? MAX_HITS : MAX_TASK_HITS,
     chat: project ? 0 : MAX_CHAT_HITS,
     run: MAX_RUN_HITS,
+    event: project ? 0 : MAX_EVENT_HITS,
     mail: project ? 0 : MAX_MAIL_HITS,
     web: project ? 0 : MAX_SITE_HITS,
   };
@@ -86,6 +115,7 @@ function sourceLimits(filters: SearchFilters): SourceLimits {
     task: 0,
     chat: 0,
     run: 0,
+    event: 0,
     mail: 0,
     web: 0,
     ...(kind === 'file' || kind === 'tab' || mix[kind] === 0
@@ -102,7 +132,7 @@ type Api = Pick<AriadneBridge, 'call'>;
 
 /**
  * Asks the host for every kind `query` lists, at once, and puts them in
- * the palette's order: tasks, pages, conversations, runs, mail, sites. One
+ * the palette's order: tasks, pages, conversations, runs, mail, events, sites. One
  * failing kind must not hide the others: it is reported, and only when
  * every kind asked for failed does the search fail.
  */
@@ -145,11 +175,14 @@ export async function searchHost(
     ask(limits.mail, () =>
       api.call('mail.search', { ...scoped, limit: limits.mail }),
     ),
+    ask(limits.event, () =>
+      api.call('calendars.search', { ...scoped, limit: limits.event }),
+    ),
     ask(limits.web, () =>
       api.call('browserHistory.suggest', { ...scoped, limit: limits.web }),
     ),
   ]);
-  const [tasks, pages, chats, runs, mail, sites] = answers;
+  const [tasks, pages, chats, runs, mail, events, sites] = answers;
   const failed = answers.flatMap((answer) =>
     answer.status === 'rejected' ? [answer.reason as unknown] : [],
   );
@@ -163,6 +196,7 @@ export async function searchHost(
     ...value(chats).map(chatHit),
     ...value(runs).map(runHit),
     ...value(mail).map(mailHit),
+    ...value(events).map(eventHit),
     ...value(sites).map(siteHit),
   ];
 }

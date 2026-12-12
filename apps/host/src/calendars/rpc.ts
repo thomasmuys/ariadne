@@ -39,7 +39,7 @@ export function calendarFeature(
   agentTools: { calendars: CalendarTools };
   alerts: DueClock;
 } {
-  const store = new CalendarStore(db);
+  const store = new CalendarStore(db, now);
   const changed = () =>
     clients.broadcast({ type: 'event', event: 'calendars.changed', data: {} });
   const notes = new MeetingNotes({ db, store, ...workspace });
@@ -98,6 +98,7 @@ export function calendarFeature(
       // off UTC, and it places the events on its own days.
       'calendars.events': ({ from, to }) =>
         store.events(shiftDay(from, -1), shiftDay(to, 2)),
+      'calendars.search': (params) => store.search(params),
       'calendars.event': ({ calendarId, eventId }) =>
         store.details(calendarId, eventId) ?? null,
       'calendars.meetingNote': ({ calendarId, eventId, timeZone }) => {

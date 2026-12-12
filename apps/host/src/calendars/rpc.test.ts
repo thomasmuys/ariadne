@@ -109,6 +109,88 @@ afterEach(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
+describe('calendars.search', () => {
+  it('matches word prefixes across the invitation and tracks refreshes and removal', async () => {
+    pages['/work'] = { status: 200, body: feed('Work', 'Café review') };
+    const { id } = await call('calendars.add', { url: base + '/work' });
+    const search = (query: string) => call('calendars.search', { query });
+    const hits = await search('cafe zoo bri');
+    expect(hits).toEqual([
+      {
+        calendarId: id,
+        id: 'review',
+        title: 'Café review',
+        location: 'https://zoom.us/j/123456789',
+        callUrl: 'https://zoom.us/j/123456789',
+        start: day(1).date + 'T09:00:00.000Z',
+        end: day(1).date + 'T10:00:00.000Z',
+        allDay: false,
+      },
+    ]);
+    expect(await search('cafe missing')).toEqual([]);
+    expect(await search('***')).toEqual([]);
+    pages['/work'] = { status: 500, body: '' };
+    await call('calendars.refresh');
+    expect(await search('review')).toEqual(hits);
+    pages['/work'] = { status: 200, body: feed('Work', 'Planning') };
+    await call('calendars.refresh');
+    expect(await search('review')).toEqual([]);
+    expect(await search('plan')).toHaveLength(1);
+    await call('calendars.remove', { id });
+    expect(await search('plan')).toEqual([]);
+  });
+
+  it('chooses the next match per series and calendar before limiting, then the most recent past', async () => {
+    const body = feed('Work', 'Review')
+      .replace(
+        'UID:review',
+        'UID:team/review\r\nRRULE:FREQ=DAILY;INTERVAL=3;COUNT=4',
+      )
+      .replaceAll(day(1).ics, day(-4).ics);
+    pages['/a'] = pages['/b'] = { status: 200, body };
+    await call('calendars.add', { url: base + '/a' });
+    const other = await call('calendars.add', { url: base + '/b' });
+    const hits = await call('calendars.search', { query: 'review' });
+    expect(hits.map((hit) => hit.start)).toEqual(
+      Array(2).fill(day(2).date + 'T09:00:00.000Z'),
+    );
+    expect(new Set(hits.map((hit) => hit.calendarId)).size).toBe(2);
+    await call('calendars.remove', { id: other.id });
+    pages['/past'] = {
+      status: 200,
+      body: feed('Old', 'Previous')
+        .replaceAll(day(1).ics, day(-3).ics)
+        .replaceAll(day(3).ics, day(-8).ics)
+        .replaceAll(day(5).ics, day(-7).ics),
+    };
+    await call('calendars.add', { url: base + '/past' });
+    const all = await call('calendars.search', { query: '', limit: 3 });
+    expect(all.map((e) => e.title)).toEqual(['Review', 'Trip', 'Previous']);
+    const past = await call('calendars.search', {
+      query: 'review',
+      before: day(0).date + 'T00:00:00Z',
+    });
+    expect(past.map((e) => e.start)).toEqual([day(-1).date + 'T09:00:00.000Z']);
+    const later = await call('calendars.search', {
+      query: 'review',
+      after: day(3).date + 'T00:00:00Z',
+    });
+    expect(later.map((e) => e.start)).toEqual([day(5).date + 'T09:00:00.000Z']);
+  });
+
+  it('treats a whole day as local and keeps the lower date bound only', async () => {
+    pages['/work'] = { status: 200, body: feed('Work', 'Review') };
+    await call('calendars.add', { url: base + '/work' });
+    const midnight = new Date(day(3).date + 'T00:00:00').toISOString();
+    expect(
+      await call('calendars.search', { query: 'trip', before: midnight }),
+    ).toEqual([]);
+    expect(
+      await call('calendars.search', { query: 'trip', after: midnight }),
+    ).toMatchObject([{ allDay: true, start: day(3).date }]);
+  });
+});
+
 describe('calendars', () => {
   it("adds an Outlook link, names it from the feed and lists this week's events", async () => {
     pages['/work.ics'] = { status: 200, body: feed('Work', 'Design review') };

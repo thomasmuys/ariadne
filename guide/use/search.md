@@ -11,7 +11,7 @@ Search opens on two short lists, so you can often press Enter right away:
 
 Use ↑ and ↓ to move and Enter to open or run. Start typing to search instead.
 
-![Search opened over a page, before anything is typed: an agent run, a mail message and a page under Recent, then Ask the assistant about this page, New task, Open Today and New page under Suggested](/shots/search-start.png)
+![Search over a page with recent agent runs and pages above the suggested commands](/shots/search-start.png)
 
 ## Search
 
@@ -23,6 +23,14 @@ When a project is chosen in the sidebar and it has linked folders, lines inside 
 
 Search also works **by meaning**: a page about "the director sends bigger waves of monsters" shows up, marked **Related**, when you search for "enemy spawning", even across languages. The first start downloads the model for this (about 120 MB) in the background. After each start, Ariadne waits a few seconds before it loads the model, so the window is ready first, and then reads again only the pages and tasks that changed since it last looked; until then, words search works as usual and **Related** results may be missing.
 
+## Find a calendar event
+
+Type words from the title, location or description of an event on a [linked calendar](/use/calendars). Choose **Events** under the box or type `event: review` to see only events. The day and time appear below each title. Meetings in progress and upcoming events come first, followed by past events, newest first. A repeating meeting appears once, at its next matching date or its last match if none are coming up.
+
+Press **Enter** to see the details in [Calendar](/use/calendar) on that day. If the event has a call link, choose **Join** or press **Alt+Enter** to open it directly.
+
+![Search narrowed to Events with times, places and the Join action](/shots/search-events.png)
+
 ## Narrow a search
 
 Every search lists a mix of everything. To keep to one kind, one project or a span of days, pick a chip under the box or type a filter in it:
@@ -30,6 +38,7 @@ Every search lists a mix of everything. To keep to one kind, one project or a sp
 | Type                                                                  | To find only                                                                                                 |
 | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `page:`, `task:`, `mail:`, `chat:`, `run:`, `file:`, `tab:` or `web:` | Pages, tasks, messages, conversations, agent runs, lines in files, open tabs, or bookmarks and visited sites |
+| `event:`                                                              | Calendar events, with `after:` and `before:` applied to the start of each occurrence                         |
 | `#` and a project's name, such as `#Cave Game`                        | That project's pages, tasks and runs, and lines in its files                                                 |
 | `after:` and a day, such as `after:monday`                            | What last changed (or arrived, was visited or started) on that day or later                                  |
 | `before:` and a day, such as `before:1 dec`                           | What last changed before that day                                                                            |
@@ -42,7 +51,7 @@ When search is narrowed to one kind, it lists up to 50 results instead of five, 
 
 To take a filter off, click its chip, or press **Backspace** at the start of the box to take off the last one. **Ctrl+Z** (**Cmd+Z** on a Mac) puts it back. Each time you open search it starts without filters.
 
-Mail, chats, open tabs and sites belong to no project, so a project filter leaves them out. Lines in files and open tabs have no date, so a date filter leaves them out; `file:` searches the project you name with `#`, or else the project chosen in the sidebar.
+Mail, events, chats, open tabs and sites belong to no project, so a project filter leaves them out. Lines in files and open tabs have no date, so a date filter leaves them out; `file:` searches the project you name with `#`, or else the project chosen in the sidebar.
 
 ## Commands
 

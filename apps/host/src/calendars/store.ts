@@ -6,6 +6,7 @@ import {
   type CalendarEvent,
   type CalendarEventDetails,
   type LabelColor,
+  type RpcParams,
 } from '@ariadne/contracts';
 import { and, asc, eq, gt, gte, isNull, lt, or, type SQL } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
@@ -18,6 +19,7 @@ import {
 import type { WorkspaceDb } from '../db/index.ts';
 import { pages } from '../db/schema.ts';
 import { RpcError } from '../rpc.ts';
+import { searchEvents } from './search.ts';
 import type { ParsedCalendar } from './ics.ts';
 
 const EVENT_FIELDS = {
@@ -204,6 +206,10 @@ export class CalendarStore {
     return this.#events(
       and(lt(calendarEvents.start, before), gt(calendarEvents.end, after)),
     );
+  }
+
+  search(params: RpcParams<'calendars.search'>) {
+    return searchEvents(this.#db, params, this.#now());
   }
 
   /**

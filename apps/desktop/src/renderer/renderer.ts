@@ -284,6 +284,7 @@ const viewLinks: Omit<MainViewLinks, 'openSettings'> = {
 };
 createSearchPalette(shell, [searchButton, rail.titleBar.search], {
   openMail: (id) => mail.open(id),
+  openEvent: (ref) => openCalendarEvent(ref),
   shortcuts: () => shortcuts,
   ...viewLinks,
   openConversation: (id, messageId) => chat.show({ id, messageId }),
@@ -595,6 +596,5 @@ const mail = createMailSwitch({
   recent: shortcuts.follow('mail', () => shell.current?.id),
 });
 
-createCalendarSwitch({ views, shell });
-// Views that need only the shell, and links to the others.
+const openCalendarEvent = createCalendarSwitch({ views, shell });
 mountViewPlugins(views, shell, { ...viewLinks, openSettings });

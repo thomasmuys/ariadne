@@ -52,7 +52,7 @@ export interface CalendarSwitchOptions {
 export function createCalendarSwitch({
   views,
   shell,
-}: CalendarSwitchOptions): CalendarView {
+}: CalendarSwitchOptions): CalendarView['openEvent'] {
   const calendar = views.add(CALENDAR_VIEW, (root) =>
     createCalendarView({
       root,
@@ -87,13 +87,15 @@ export function createCalendarSwitch({
       run: () => open((view) => view.showRange(range)),
     })),
   );
+  const openEvent: CalendarView['openEvent'] = (ref) =>
+    open((view) => view.openEvent(ref));
   // A click on a meeting's notification shows its details.
   openWhenConnected<string>(
     shell.api,
     (listener) => shell.api.onOpenEvent(listener),
     (asked) => {
       const ref = openedEvent(asked);
-      if (ref) open((view) => view.openEvent(ref));
+      if (ref) openEvent(ref);
       else shell.showNotice('That meeting is no longer in your calendars.');
     },
   );
@@ -104,5 +106,5 @@ export function createCalendarSwitch({
     showNotice: shell.showNotice,
     onError: (error) => shell.showError(error),
   });
-  return calendar.view;
+  return openEvent;
 }

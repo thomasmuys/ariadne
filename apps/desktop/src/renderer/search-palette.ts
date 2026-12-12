@@ -16,11 +16,13 @@ import {
   inArchivedProject,
   outsideArchived,
 } from './archived-projects.ts';
+import type { CalendarView } from './calendar-view/calendar-view.ts';
+import { joinCall } from './calendars/event-details.ts';
 import type { Command } from './commands/registry.ts';
 import { currentView } from './current-view.ts';
 import { didAction } from './tips/actions.ts';
 import { MAX_FILE_HITS, queueFileSearch, wantsFiles } from './palette-files.ts';
-import { hostSpan, searchHost } from './palette-sources.ts';
+import { hostSpan, searchEventHits, searchHost } from './palette-sources.ts';
 import { recentHits, startOrder, suggestedHits } from './palette-start.ts';
 import { withLocalTitle } from './page-tree/local-title.ts';
 import {
@@ -45,6 +47,7 @@ import type { ShortcutsView } from './shortcuts.ts';
 import { $, isMac, onCommandKey, type Shell } from './shell.ts';
 
 export interface SearchPaletteOptions {
+  openEvent: CalendarView['openEvent'];
   /** Shows a message in Mail. */
   openMail(id: number): void;
   /** Shows a chat conversation in the Assistant, at a message when given. */
@@ -80,7 +83,7 @@ const SHOWS_ITEM = new Map([
 
 /**
  * The search palette (Ctrl K): pages by words and meaning, tasks, chat
- * conversations, agent runs, mail, the window's open tabs, sites, lines
+ * conversations, agent runs, mail, calendar events, the window's open tabs, sites, lines
  * inside a project's linked files, and the window's commands (only those
  * after `>`). Chips under the box, or
  * `page:`, `#Project`, `after:` and `before:` typed in it, narrow the
@@ -166,6 +169,8 @@ export function createSearchPalette(
     most: ({ filters }) => (hasFilters(filters) ? MAX_NARROWED_HITS : MAX_HITS),
     start: () => startHits(shell, options, mac),
     pageIcon: (id) => shell.pagesById.get(id)?.icon ?? '',
+    events: (query) => searchEventHits(api, query),
+    join: (event) => joinCall(api, event, shell.showError),
     open: (hit) => openHit(shell, options, hit, openTabs()),
     onError: shell.showError,
   });
@@ -177,6 +182,9 @@ export function createSearchPalette(
     palette.show(filters);
   }
 
+  api.onHostEvent(({ event }) => {
+    if (event === 'calendars.changed') palette.refreshEvents();
+  });
   // Nothing can be found while the host is away.
   api.onHostState((state) => {
     if (state.status !== 'connected') palette.hide();
@@ -189,7 +197,7 @@ export function createSearchPalette(
     openSearch();
   });
   commands.add(searchMailCommand(shell, openSearch));
-  return { show: openSearch, hide: palette.hide };
+  return { ...palette, show: openSearch };
 }
 
 /** Search mail, which `/` in Mail runs: the palette with Mail chosen. */
@@ -330,6 +338,9 @@ function openHit(
         void api
           .openProjectFile({ path: hit.path, show: false })
           .catch(shell.showError);
+      return;
+    case 'event':
+      if (hit.event) options.openEvent(hit.event);
       return;
     case 'mail':
       openMail(Number(hit.id));

@@ -163,6 +163,7 @@ button.palette-suggestion:hover {
 #palette-results li[data-kind='tab'],
 #palette-results li[data-kind='site'],
 #palette-results li[data-kind='mail'],
+#palette-results li[data-kind='event'],
 #palette-results li[data-kind='chat'],
 #palette-results li[data-kind='run'],
 #palette-results li[data-kind='file'] {
@@ -176,6 +177,28 @@ button.palette-suggestion:hover {
   right: 10px;
   color: var(--text-2);
   font-size: var(--text-xs);
+}
+
+#palette-results li[data-kind='event'] .hit-title {
+  overflow-wrap: anywhere;
+}
+
+#palette-results li[data-kind='event']:has(.hit-join) {
+  padding-right: 9em;
+}
+
+.hit-join {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-1);
+  padding: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--accent);
+  border-radius: var(--radius-sm);
+}
+
+.hit-join:hover {
+  background: var(--hover-strong);
 }
 
 /* A line inside a file reads as code. */

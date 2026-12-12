@@ -5,6 +5,7 @@ import { descriptionText } from './event-text.ts';
 /** An event occurrence as the store keeps it (see `CalendarEvent`). */
 interface ParsedEvent {
   id: string;
+  seriesId?: string;
   title: string;
   location: string;
   /** Who is invited, by name or else address; at most `MAX_ATTENDEES`. */
@@ -178,6 +179,7 @@ class Expander {
           start: details.startDate,
           end: details.endDate,
         },
+        main.uid,
       );
     }
     return kept;
@@ -197,10 +199,15 @@ class Expander {
       const was = change.recurrenceId.toString();
       if (kept.has(was) || cancelled(change.component)) continue;
       if (change.recurrenceId.compare(to) <= 0) continue;
-      this.#keep(`${main.uid}/${was}`, change, {
-        start: change.startDate,
-        end: change.endDate,
-      });
+      this.#keep(
+        `${main.uid}/${was}`,
+        change,
+        {
+          start: change.startDate,
+          end: change.endDate,
+        },
+        main.uid,
+      );
     }
   }
 
@@ -215,6 +222,7 @@ class Expander {
     id: string,
     item: ICAL.Event,
     times: { start: ICAL.Time; end: ICAL.Time },
+    seriesId?: string,
   ): void {
     const allDay = times.start.isDate;
     const zone = tzidOf(item.component, 'dtstart');
@@ -228,6 +236,7 @@ class Expander {
     if (start >= spanTo || end <= spanFrom) return;
     this.events.push({
       id: this.#unique(id),
+      ...(seriesId ? { seriesId } : {}),
       title: textOf(item.summary, MAX_TITLE),
       location: textOf(item.location, MAX_LOCATION),
       attendees: attendeesOf(item.component),

@@ -44,6 +44,8 @@ export const calendarEvents = sqliteTable(
       .notNull()
       .references(() => calendars.id, { onDelete: 'cascade' }),
     id: text('id').notNull(),
+    /** The feed UID shared by a series, null for a single event. */
+    seriesId: text('series_id'),
     title: text('title').notNull(),
     location: text('location').notNull(),
     /** Who is invited, by name or address, as a JSON array of strings. */
@@ -54,7 +56,7 @@ export const calendarEvents = sqliteTable(
     allDay: integer('all_day', { mode: 'boolean' }).notNull(),
     start: text('start').notNull(),
     end: text('end').notNull(),
-    /** Plain text, read only when the event's details open. */
+    /** Plain text for word search and the event’s details. */
     description: text('description').notNull().default(''),
     organizer: text('organizer').notNull().default(''),
     /** Its Teams, Meet, Zoom or Webex link, which Join opens. */

@@ -512,6 +512,18 @@ describe('host speed in a large workspace', () => {
     }
   });
 
+  it('finds events by a word in all 5,000 descriptions within a keystroke', async () => {
+    const hits = await timed<RpcResult<'calendars.search'>>(
+      'calendars.search',
+      {
+        query: 'agenda',
+        limit: 50,
+      },
+    );
+    expect(hits.result).toHaveLength(50);
+    expect(hits.ms).toBeLessThan(LIMIT_MS.keystroke);
+  });
+
   it('answers a keystroke in the search palette in time', async () => {
     // What the palette asks for on each keystroke, all at once (#891), as
     // `searchHost` in the app's `palette-sources.ts` does.
@@ -524,6 +536,7 @@ describe('host speed in a large workspace', () => {
             ['conversations.search', { query, limit: 5 }],
             ['runs.search', { query, limit: 5 }],
             ['mail.search', { query, limit: 5 }],
+            ['calendars.search', { query, limit: 5 }],
             ['browserHistory.suggest', { query, limit: 5 }],
           ] as const
         ).map(async ([method, params]) =>
@@ -540,10 +553,13 @@ describe('host speed in a large workspace', () => {
     );
     for (const query of ['harbour', 'harbuor']) {
       const ms = await typicalMsAsync(async () => {
-        const [, pages, , , mail] = await keystroke(query);
+        const [, pages, , , mail, events] = await keystroke(query);
         expect(pages?.length).toBeGreaterThan(0);
         // Mail finds whole words only, not one with a typo.
-        if (query === 'harbour') expect(mail?.length).toBeGreaterThan(0);
+        if (query === 'harbour') {
+          expect(mail?.length).toBeGreaterThan(0);
+          expect(events).toHaveLength(5);
+        }
       }, TIMES);
       expect(ms).toBeLessThan(LIMIT_MS.keystroke);
     }
