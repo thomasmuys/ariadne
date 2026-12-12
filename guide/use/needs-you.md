@@ -20,7 +20,7 @@ A group shows only while something is in it. Each row shows the project's tile, 
 
 ## Ask what’s waiting
 
-Ask the [assistant](/use/assistant) or an agent “What is waiting on me?” or “What needs me in Game?” They can check the list without marking anything read. For a permission prompt they see which tool the agent wants to use. Open the prompt yourself to check the details and decide.
+Ask the [assistant](/use/assistant) or an agent “What is waiting on me?” or “What needs me in Game?” They can check the list without marking anything read. For a permission prompt they see which tool the agent wants to use, and for a failed run only that it failed. Open the prompt yourself to check the details and decide.
 
 ## Filter the list
 

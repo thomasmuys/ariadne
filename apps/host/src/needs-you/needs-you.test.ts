@@ -136,6 +136,7 @@ describe('NeedsYou', () => {
       `review:${RUN_A}`,
       `failed:${RUN_B}:2026-12-11T07:00:00.000Z`,
     ]);
+    expect(keys(needsYou.waiting())).toEqual(keys(items));
     expect(items.map((item) => item.group)).toEqual([
       'questions',
       'plans',

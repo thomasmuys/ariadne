@@ -2,7 +2,8 @@ import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import type { NeedsYouItem, Project } from '@ariadne/contracts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,12 +14,31 @@ import { assistant, fakeClaude, type Turn } from '../runs/runs-test-setup.ts';
 import { startHost, type RunningHost } from '../server.ts';
 import { connectClient, result } from '../test-client.ts';
 import { createHostToken } from '../token.ts';
+import { registerNeedsYouTool } from './mcp.ts';
 
 const question = 'What is waiting on me?';
 type CanUseTool = NonNullable<Options['canUseTool']>;
 
 /** Ask permission in a run. In chat, answer with the reply's own workspace tools. */
+let runTools: string[] = [];
 const turn: Turn = async function* (prompt, options) {
+  if (prompt.includes('Probe tools')) {
+    // An agent run reaches the host's tools over HTTP, as its own client.
+    const server = options.mcpServers!['ariadne'] as {
+      url: string;
+      headers?: Record<string, string>;
+    };
+    const client = new Client({ name: 'run', version: '1' });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(server.url), {
+        requestInit: { headers: server.headers ?? {} },
+      }),
+    );
+    runTools = (await client.listTools()).tools.map((tool) => tool.name);
+    await client.close();
+    yield assistant({ type: 'text', text: 'Probed.' });
+    return;
+  }
   if (prompt.includes(question)) {
     const server = (options.mcpServers!['ariadne'] as { instance: McpServer })
       .instance;
@@ -99,6 +119,39 @@ async function start(projectId: string, prompt: string) {
   return run.id;
 }
 
+describe('needs_you reasons', () => {
+  it('lists each kind in the queue’s order and keeps run errors out', async () => {
+    const base = {
+      projectId: '00000000-0000-4000-8000-000000000001',
+      runId: 'r',
+      harness: 'claude',
+      folder: '/f',
+      read: false,
+      snoozedUntil: null,
+    };
+    const items = [
+      { ...base, kind: 'permission', key: 'p', title: 'Ask', tool: 'Bash' },
+      { ...base, kind: 'review', key: 'r', title: 'Work', branch: 'b/x' },
+      { ...base, kind: 'failed', key: 'f', title: 'Sync', error: 'SECRET=1' },
+    ].map((item) => ({ ...item, waitingSince: '2026-12-12T08:00:00.000Z' }));
+    const server = new McpServer({ name: 't', version: '1' });
+    registerNeedsYouTool(server, () => items as never, undefined);
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 't', version: '1' });
+    await Promise.all([server.connect(a), client.connect(b)]);
+    const answer = await client.callTool({ name: 'needs_you', arguments: {} });
+    await client.close();
+    const lines = (answer.content as { text: string }[])[0]!.text.split('\n');
+    expect(lines.slice(1).map((line) => line.split(' · ')[2])).toEqual([
+      'Permission to use Bash',
+      'Review b/x',
+      'Run failed',
+    ]);
+    expect(lines.join()).not.toContain('SECRET');
+    expect(lines.join()).toContain('Deleted project');
+  });
+});
+
 describe('needs_you', () => {
   it('lists live waits across projects and filters before paging', async () => {
     const other = result<Project>(
@@ -158,6 +211,17 @@ describe('needs_you', () => {
       answer: { kind: 'permission', allow: false },
     });
     expect(await list()).toBe('Nothing is waiting on you.');
+  });
+
+  it('gives an agent run the tool too', async () => {
+    result(
+      await app.call('runs.start', {
+        projectId: game.id,
+        prompt: 'Probe tools',
+        permissionMode: 'ask',
+      }),
+    );
+    await vi.waitFor(() => expect(runTools).toContain('needs_you'));
   });
 
   it('lets the assistant answer “What is waiting on me?” from the same queue', async () => {

@@ -12,7 +12,7 @@ function short(value: string): string {
   return value.length > 300 ? `${line}…` : line;
 }
 
-/** Leave command arguments and file contents in the user's permission prompt. */
+/** Leave command arguments, file contents and error text in Needs you. */
 function reason(item: NeedsYouItem): string {
   switch (item.kind) {
     case 'permission':
@@ -20,7 +20,8 @@ function reason(item: NeedsYouItem): string {
     case 'review':
       return item.branch ? `Review ${short(item.branch)}` : 'Review changes';
     case 'failed':
-      return item.error ? `Failed: ${short(item.error)}` : 'Run failed';
+      // The error is agent output and may hold commands or file contents.
+      return 'Run failed';
   }
 }
 
@@ -65,7 +66,7 @@ export function registerNeedsYouTool(
         const name =
           item.projectId === null
             ? 'No project'
-            : (names.get(item.projectId) ?? item.projectId);
+            : (names.get(item.projectId) ?? 'Deleted project');
         const run = item.runId ? ` (run id: ${item.runId})` : '';
         return `- ${short(name)} · ${short(item.title)}${run} · ${reason(item)} · waiting since ${item.waitingSince}`;
       });
