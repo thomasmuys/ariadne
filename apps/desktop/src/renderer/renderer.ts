@@ -480,6 +480,7 @@ const projects = createSidebarProjects(shell, {
     showAll: () => showRuns(),
   },
   improve,
+  openSettings: (target) => openSettings(target),
 });
 const appHistory = createAppHistory({ shell, main: mainArea, projects });
 
@@ -527,7 +528,7 @@ const homeSwitch = views.add(
 
 const openSettings = addSettings({
   views,
-  sections: [...SETTINGS_SECTIONS, rail.aboutSection],
+  sections: [...SETTINGS_SECTIONS, projects.settingsSection, rail.aboutSection],
   button: rail.settings,
   onNeeds: rail.showNeeds,
   api,
@@ -541,7 +542,7 @@ const openSettings = addSettings({
 const agentRuns = createAgentRuns({
   shell,
   views,
-  editProjects: () => projects.showProjects(),
+  editProjects: () => projects.openSettings(undefined, 'folders'),
   openSettings,
   openTask: (id) => showTasks(id),
   improve: () => improve.open(),

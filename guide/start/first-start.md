@@ -10,7 +10,7 @@ A project keeps the pages, tasks and agent runs of one goal together, such as a 
 
 ## 2. Link a folder
 
-Agent runs work in a project's folder, such as a code repository. In **Projects**, choose **Link folder…** under the project and pick the folder.
+Agent runs work in a project's folder, such as a code repository. Right-click the project's tile and choose **Edit project…**, then **Link folder…** under **Folders**, and pick the folder.
 
 ## 3. Connect an AI tool
 

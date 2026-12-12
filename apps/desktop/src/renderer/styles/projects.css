@@ -69,10 +69,22 @@ main[data-view='projects'] > #empty {
   align-items: center;
 }
 
-#projects .project-name {
+/* A project's name, with its folders under it, between its tile and buttons. */
+.project-list-name {
+  display: flex;
   flex: 1 1 12em;
+  flex-direction: column;
   min-width: 0;
+}
+
+.project-list-title {
+  overflow-wrap: anywhere;
   font-weight: 600;
+}
+
+.project-summary {
+  color: var(--text-2);
+  font-size: var(--text-sm);
 }
 
 .project-delete[data-armed='true'] {
@@ -80,32 +92,8 @@ main[data-view='projects'] > #empty {
   border-color: var(--danger);
 }
 
-.project-ai,
-.project-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
-}
-
-.project-ai label,
-.project-row label {
-  font-size: var(--text-sm);
-  color: var(--text-2);
-}
-
-.project-ai .picker {
-  max-width: 100%;
-}
-
-.project-ai .hint,
-.project-row .hint {
-  font-size: var(--text-sm);
-}
-
 .project-folders {
-  margin: 12px 0 8px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -148,8 +136,8 @@ main[data-view='projects'] > #empty {
   font-weight: 600;
 }
 
-/* An archived project's tile as the rail drew it; not a button here. */
-.archived-projects .rail-tile {
+/* A project's tile as the rail draws it; not a button here. */
+.project-list span.rail-tile {
   display: flex;
   flex: none;
   align-items: center;

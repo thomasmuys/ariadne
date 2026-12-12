@@ -2,31 +2,33 @@
 
 A project groups pages, tasks, saved task views and agent runs around one goal, and can link to folders on your computer. Your projects live in the **project rail**, the narrow column of square tiles on the far left.
 
-![The project rail with a project's menu open, showing Archive project, beside the Projects view](/shots/projects.png)
+![The project rail with a project's menu open, showing Archive project and Edit project, beside the Projects view](/shots/projects.png)
 
 ## Create a project
 
-1. Choose **+** (Create or edit projects) at the end of the project rail.
+1. Choose **+** (Create or edit projects) at the end of the project rail. Projects lists every project with how many folders it links, **Open** and **Settings**.
 2. Type a name, such as "Ember Run", and press Enter.
+
+Everything about a project (its name, tile, folders, AI model, identity and cloud runs) is in its settings: [Settings › General › Projects](/settings/general#projects). Right-click its tile and choose **Edit project…**, choose **Settings** next to it in Projects, choose **Edit project** on its home, or press Ctrl+K and type `project settings`.
 
 ## Give a project an icon and a colour
 
-Each project shows in the rail as a square tile: its icon, or else the first letter of its name, on a colour picked from its name. To change them, right-click its tile and choose **Edit project…**, or open **+**, then:
+Each project shows in the rail as a square tile: its icon, or else the first letter of its name, on a colour picked from its name. To change them, right-click its tile and choose **Edit project…**, then under **Name and tile**:
 
-- click the tile next to the project's name to pick an emoji, or type or paste one; **Remove icon** goes back to the letter;
+- click the **Icon** tile to pick an emoji, or type or paste one; **Remove icon** goes back to the letter;
 - choose a **Tile colour**, or **From its name** to go back to the colour Ariadne picked.
 
 ## Link folders
 
-Choose **Link folder…** under a project and pick a folder, such as your game's repository. A project can have several. Linked folders are where [agent runs](/use/agent-runs) work, and agents started in one of those folders see only that project's pages and tasks. Commits and pull requests that mention a task's key (`T-3`) show on that task; see [Tasks › Code](/use/tasks#code).
+In the project's settings, choose **Link folder…** under **Folders** and pick a folder, such as your game's repository. A project can have several. Linked folders are where [agent runs](/use/agent-runs) work, and agents started in one of those folders see only that project's pages and tasks. Commits and pull requests that mention a task's key (`T-3`) show on that task; see [Tasks › Code](/use/tasks#code).
 
 ## Choose a project's AI model
 
-Under each project, **AI model** picks the model the assistant and Mail start with while that project is chosen, and the one [Ask AI](/use/pages#rewrite-with-ask-ai) rewrites the project's pages and tasks with. Models are listed under the connection they run through, such as **Claude Code**. Projects without one use the default in [Settings › AI](/settings/ai).
+In the project's settings, **AI model** picks the model the assistant and Mail start with while that project is chosen, and the one [Ask AI](/use/pages#rewrite-with-ask-ai) rewrites the project's pages and tasks with. Models are listed under the connection they run through, such as **Claude Code**. Projects without one use the default in [Settings › AI](/settings/ai).
 
 ## Choose who a project works as
 
-If you added [identities](/settings/ai#identities), such as a Work one with your work accounts, **Identity** under a project picks the one it works as. Its agent runs and assistant replies then sign in with that identity's connections. **Default** follows the default identity. Project home shows **Works as** with the identity's name beside **Edit project**; click it to change it.
+If you added [identities](/settings/ai#identities), such as a Work one with your work accounts, **Identity** in the project's settings picks the one it works as. Its agent runs and assistant replies then sign in with that identity's connections. **Default** follows the default identity. Project home shows **Works as** with the identity's name beside **Edit project**; click it to change it.
 
 When you link a folder whose repository is on GitHub under an account or organisation that one identity alone knows (its own **GitHub account**, or an owner where its agent runs opened pull requests from Ariadne), the project offers that identity: **Use Work** switches the project to it, **Not now** keeps the one it has. Ariadne never switches on its own.
 
@@ -46,11 +48,11 @@ To move a page into a project, open it and pick the project in the menu above it
 
 ## Archive a finished project
 
-When a project is done, archive it instead of deleting it. Right-click its tile and choose **Archive project**, or choose **Archive** next to its name in Projects (**+**). With the project chosen, **Archive project** in Ctrl+K does the same. A notice offers **Undo** for a few seconds.
+When a project is done, archive it instead of deleting it. Right-click its tile and choose **Archive project**, or choose **Archive project** under **Archive or delete** in its settings. With the project chosen, **Archive project** in Ctrl+K does the same. A notice offers **Undo** for a few seconds.
 
 An archived project leaves the rail, the project menus, **All projects**, Home, the daily note and search. Nothing is deleted: its pages, tasks, folders and settings stay as they were. Agents can't start runs in it until you bring it back.
 
-To read it, open Projects (**+**) and find it under **Archived projects**: **Open** shows its pages and tasks, with _(archived)_ after its name at the top of the sidebar. **Restore** puts it back in the rail where it was, and **Delete project** deletes it as for any project. **Restore project** followed by its name in Ctrl+K works too.
+To read it, open Projects (**+**) and find it under **Archived projects**: **Open** shows its pages and tasks, with _(archived)_ after its name at the top of the sidebar. **Restore** puts it back in the rail where it was, and **Delete project** (press it twice) deletes it; its pages and tasks stay, in no project. Its settings can still be changed: pick it in [Settings › General › Projects](/settings/general#projects), where **Restore project** brings it back too. **Restore project** followed by its name in Ctrl+K works too.
 
 ## Project home
 

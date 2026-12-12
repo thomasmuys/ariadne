@@ -75,3 +75,17 @@ If another app already uses the shortcut you pick, Ariadne says so and keeps the
 ## Keyboard shortcuts
 
 Shows the same sheet as **Ctrl+/**: every shortcut, by area. **Change** on the quick capture line brings you back to Quick capture. See [Keyboard shortcuts](/reference/shortcuts).
+
+## Projects
+
+Every setting of a project is here, one project at a time. Pick the project at the top under **Project**; archived projects are listed last, marked _(archived)_. Settings opens on the project you are working in. To get here on a project, right-click its tile in the rail and choose **Edit project…**, choose **Edit project** on its [home](/start/projects#project-home), choose **Settings** next to it in Projects (**+** in the rail), or press Ctrl+K and type `project settings`.
+
+![Settings › Projects on Ember Run, with its name, tile and folders](/shots/settings-projects.png)
+
+- **Name and tile**: the project's **Name** (saved when you press Enter or leave the field; Escape puts it back), its **Icon** (click the tile to pick an emoji, or **Remove icon** for its first letter) and its **Tile colour** in the rail. See [Give a project an icon and a colour](/start/projects#give-a-project-an-icon-and-a-colour).
+- **Folders**: the folders on your computer the project links, where its agent runs work. **Link folder…** adds one; **Unlink** removes one, with **Undo** in the notice. A folder that isn't on this computer is marked **Not found**. See [Link folders](/start/projects#link-folders).
+- **AI and identity**: the **AI model** the assistant and Mail start with in the project, and the **Identity** its runs and replies sign in as. See [Choose a project's AI model](/start/projects#choose-a-project-s-ai-model) and [Choose who a project works as](/start/projects#choose-who-a-project-works-as).
+- **Cloud runs**: whether the project may send Claude Code runs to claude.ai and Codex runs to Codex Cloud, each with its own tick, since they send your work to different companies. A cloud run's prompt, the project's GitHub repository and the run's conversation go to Anthropic (Claude Code) or OpenAI (Codex) and are kept there. A project asks the first time you start a [cloud run](/use/agent-runs#run-in-the-cloud) with that agent; untick it to stop, or tick it to skip that question.
+- **Archive or delete**: **Archive project** takes a finished project out of the rail, the lists, Home and search, with **Undo** in the notice; on an archived project it reads **Restore project**. **Delete project** (press it twice) deletes the project; its pages and tasks stay, in no project, and its folders are only unlinked.
+
+Changes show at once in the rail, the project's home and every other window. While Ariadne's background service is restarting, the fields are greyed out and say so.

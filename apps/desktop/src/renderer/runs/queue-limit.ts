@@ -3,7 +3,6 @@ import type { AriadneBridge } from '../../ipc.ts';
 import { button, el } from '../dom.ts';
 import { createPicker, type Picker } from '../picker/picker.ts';
 import type { SettingsSection } from '../settings/settings-section.ts';
-import { createCloudRunsSetting } from './cloud-setting.ts';
 import { latestAnswer } from '../latest-answer.ts';
 
 interface QueueLimitContext {
@@ -79,7 +78,10 @@ function createQueueLimit(context: QueueLimitContext): QueueLimit {
   };
 }
 
-/** Settings > Agents: how many queued runs work at a time, and cloud runs. */
+/**
+ * Settings > Agents: how many queued runs work at a time. Which projects may
+ * send runs to the cloud is each project's own setting, in Projects.
+ */
 export const agentsSection: SettingsSection = {
   id: 'agents',
   label: 'Agents',
@@ -100,16 +102,14 @@ export const agentsSection: SettingsSection = {
       keywords: ['source', 'contribute'],
       anchor: 'settings-improve',
     },
-    {
-      label: 'Cloud runs',
-      help: 'Which projects may send runs to claude.ai or Codex Cloud.',
-      keywords: ['claude.ai', 'codex cloud', 'remote'],
-      anchor: 'cloud-runs',
-    },
   ],
   mount(root, context) {
     const limit = createQueueLimit(context);
-    const cloud = createCloudRunsSetting(context);
+    const cloud = button(
+      'Project settings',
+      () => context.open('projects#project-settings-cloud'),
+      { id: 'settings-cloud-runs' },
+    );
     const improve = button(
       'Improve Ariadne…',
       () => context.commands.run('improve.open'),
@@ -131,17 +131,17 @@ export const agentsSection: SettingsSection = {
           'Improve Ariadne runs an agent on your copy of Ariadne’s source. It asks for that folder the first time and keeps it.',
       }),
       el('div', { className: 'settings-actions' }, improve),
-      cloud.element,
+      el('p', {
+        className: 'settings-intro',
+        textContent:
+          'Whether a project may send Claude Code runs to claude.ai and Codex runs to Codex Cloud is set for each project, under Cloud runs in its settings.',
+      }),
+      el('div', { className: 'settings-actions' }, cloud),
     );
     return {
-      show: () => {
-        limit.load();
-        cloud.show();
-      },
-      hide: () => cloud.hide(),
+      show: () => limit.load(),
       setConnected: (connected) => {
         if (!connected) limit.disable();
-        cloud.setConnected(connected);
       },
     };
   },

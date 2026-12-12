@@ -173,7 +173,7 @@ export function createCloudChoice(context: CloudContext): CloudChoice {
 /**
  * Asks once per project, before its first cloud run, whether to send its
  * work to the agent's company (Anthropic, OpenAI), saying what goes and
- * what stays. Yes is stored on the project, where Settings › Agents can
+ * what stays. Yes is stored on the project, where Settings › Projects can
  * change it.
  */
 function createLeaveDialog() {
@@ -216,7 +216,7 @@ function createLeaveDialog() {
     ),
     el('p', {
       textContent:
-        'Your pages, tasks, mail and the rest of the workspace stay on this computer. You can change this later in Settings › Agents.',
+        'Your pages, tasks, mail and the rest of the workspace stay on this computer. You can change this later in the project’s settings, under Cloud runs.',
     }),
     el(
       'div',

@@ -1,4 +1,4 @@
-/* Cloud runs: Where on the run form, the notice, Settings › Agents. */
+/* Cloud runs: Where on the run form and the notice. */
 
 /* A cloud run's form hides the second agent. */
 .new-run-agent[hidden] {
@@ -12,15 +12,6 @@
 .cloud-leave-list {
   margin: 0 0 var(--space-2);
   padding-left: 20px;
-}
-
-.cloud-runs-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 /* A cloud run's Open in Claude and Continue here, and its command. */
@@ -51,18 +42,4 @@
 .run-teleport-command {
   color: var(--text);
   user-select: all;
-}
-
-/* Settings › Agents: a project's name, then a tick per agent. */
-.cloud-runs-project {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-3);
-}
-
-.cloud-runs-name {
-  flex: 1 1 160px;
-  min-width: 0;
-  overflow-wrap: break-word;
 }

@@ -1,12 +1,12 @@
 import type { AiChoice, Project, RunModel } from '@ariadne/contracts';
-import { onConnectionNames } from './connection-names.ts';
-import { el } from './dom.ts';
-import { createPicker } from './picker/picker.ts';
-import { choiceFrom, choiceValue, modelChoices } from './project-ai.ts';
+import { onConnectionNames } from '../../connection-names.ts';
+import { createPicker } from '../../picker/picker.ts';
+import { choiceFrom, choiceValue, modelChoices } from '../../project-ai.ts';
+import { settingRow } from '../setting-row.ts';
 
 /**
- * A project's AI model field in the Projects view. A pick commits at once,
- * so it saves on change; a failed save shows the stored model again.
+ * A project's AI model field in Settings › Projects. A pick commits at
+ * once, so it saves on change; a failed save shows the stored model again.
  */
 export function projectAiField(
   project: Project,
@@ -17,7 +17,7 @@ export function projectAiField(
   claudeModels?: readonly RunModel[],
 ): HTMLElement {
   const picker = createPicker({ className: 'field project-ai-model' });
-  picker.id = `project-ai-${project.id}`;
+  picker.id = 'project-settings-model';
   picker.dataset.focusKey = `${project.id}:ai`;
   const fill = (choice: AiChoice | null) => {
     picker.setChoices([
@@ -36,15 +36,9 @@ export function projectAiField(
   picker.addEventListener('change', () => {
     void save(choiceFrom(picker.value)).catch(() => fill(project.ai));
   });
-  return el(
-    'div',
-    { className: 'project-ai' },
-    el('label', { htmlFor: picker.id, textContent: 'AI model' }),
+  return settingRow(
     picker,
-    el('span', {
-      className: 'hint',
-      textContent:
-        'Mail and the assistant start with it here. Claude models use your Claude subscription.',
-    }),
+    'AI model',
+    'Mail and the assistant start with it here. Claude models use your Claude subscription.',
   );
 }

@@ -82,7 +82,7 @@ An identity is who Ariadne works as: one connection of Claude Code, Codex and Ge
 
 1. In **Settings › Identities**, type a name under **New identity**, such as "Work", and choose **Add identity**.
 2. Under its name, pick the connection it signs in with for **Claude Code**, **Codex** and **Gemini CLI**. Antigravity CLI, Copilot CLI and the local model server have one sign-in per computer, so every identity shares them.
-3. In the project's settings, pick it under **Identity**; see [Projects](/start/projects#choose-who-a-project-works-as).
+3. In the project's settings ([Settings › General › Projects](/settings/general#projects)), pick it under **Identity**; see [Projects](/start/projects#choose-who-a-project-works-as).
 
 ![Settings › Identities, with Personal and Work](/shots/identities.png)
 
@@ -108,7 +108,7 @@ Under **Browser**, **Agents browse in** picks the [browser profile](/use/browser
 
 **Improve Ariadne…** opens [Improve Ariadne](/use/agent-runs#improve-ariadne).
 
-**Cloud runs** lists your projects. A ticked project may send Claude Code and Codex runs to the [cloud](/use/agent-runs#run-in-the-cloud): their prompt, the project's GitHub repository and the run's conversation go to Anthropic (Claude Code) or OpenAI (Codex) and are kept there. Each project has a tick for **Claude Code** and one for **Codex**, since they send your work to different companies. A project asks the first time you start a cloud run with that agent; untick it to stop, or tick it to skip that question.
+Whether a project may send runs to the [cloud](/use/agent-runs#run-in-the-cloud) is set for each project, under **Cloud runs** in its settings; **Project settings** here opens them. See [Settings › General › Projects](/settings/general#projects).
 
 ## Usage
 

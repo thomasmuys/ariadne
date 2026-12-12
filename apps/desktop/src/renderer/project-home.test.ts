@@ -200,7 +200,8 @@ describe('project home', () => {
       .click();
     expect(openFolder).toHaveBeenCalledWith('/work/game');
     root.querySelector<HTMLButtonElement>('.link-folder')!.click();
-    expect(editProjects).toHaveBeenCalled();
+    // Settings › Projects, with the keyboard on Link folder….
+    expect(editProjects).toHaveBeenCalledWith('folders');
   });
 
   it('reports a folder that cannot be opened', async () => {
