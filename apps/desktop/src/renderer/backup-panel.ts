@@ -157,6 +157,7 @@ export function createBackupPanel({
   const backUpNow = () =>
     act(() => api.call('backups.run'), 'Backed up the workspace.');
   const showCopies = () => act(() => api.openSetAsideFolder(), '');
+
   function render(): void {
     if (guard.held()) return;
     // Replacing the list would close its menu under the user: wait for them.
@@ -402,7 +403,7 @@ export function createRestoreDialog(
     passphrase.value = '';
     passphraseRow.hidden = !next.encrypted || encryption === 'on';
     title.textContent = `Restore the backup from ${versionTime(next.at)}?`;
-    text.textContent = `Ariadne replaces the whole workspace with this backup and restarts. Any shared files it holds go back into each project’s shared folder; files there now that it would replace are kept too. The current data is kept in ${setAside ?? 'the data folder'}. Ariadne keeps the copies from the last ${KEPT_SET_ASIDE} restores and deletes older ones.`;
+    text.textContent = `Ariadne replaces the whole workspace with this backup and restarts. Any shared files it holds go back into each project’s shared folder (or a new one in Documents/Ariadne when that folder’s place is not on this computer); files there now that it replaces are moved to a files folder in ${setAside ?? 'the data folder'}. The current data is kept in ${setAside ?? 'the data folder'}. Ariadne keeps the copies from the last ${KEPT_SET_ASIDE} restores and deletes older ones.`;
     error.hidden = true;
     setRestoring(false);
     element.hidden = false;
@@ -505,6 +506,7 @@ export const backupsSection: SettingsSection = {
     return {
       hide: () => {
         dialog.close();
+        shared.close();
         encryption.close();
       },
     };

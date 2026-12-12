@@ -212,10 +212,13 @@ export class SharedFolders {
 
   /**
    * Where a restore puts back a shared folder a backup holds, kept at
-   * `path` for project `name`: there again when it may be shared and its
-   * parent is there (the same computer), or else a new folder in
-   * `Documents/Ariadne` (another computer, a drive not connected). `taken`
-   * are the folders the same restore already placed.
+   * `path` for project `name`: there again when it is a folder this
+   * workspace already shares, or one in `Documents/Ariadne`, and it or its
+   * parent is there (the same computer); or else a new folder in
+   * `Documents/Ariadne` (another computer, a drive not connected). A backup
+   * sits in a folder others can write to, so a path it names that this
+   * workspace never shared is never written to. `taken` are the folders the
+   * same restore already placed.
    */
   async restorePlace(
     path: string,
@@ -225,9 +228,17 @@ export class SharedFolders {
     const overlaps = taken.some(
       (other) => isInside(path, other) || isInside(other, path),
     );
+    const known =
+      isAbsolute(path) &&
+      (isInside(path, this.#parent()) ||
+        this.#db
+          .select({ id: projectContext.projectId })
+          .from(projectContext)
+          .where(eq(projectContext.sharedFolder, path))
+          .get() !== undefined);
     if (
       !overlaps &&
-      isAbsolute(path) &&
+      known &&
       this.#sharable(path) &&
       ((await folderExists(path)) || (await folderExists(dirname(path))))
     )

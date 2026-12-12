@@ -31,7 +31,9 @@ function names(list: readonly string[]): string {
  */
 export function sharedFilesText({ sharedFiles }: BackupStatus): string[] {
   if (!sharedFiles.on)
-    return ['Backups hold the workspace only: shared files stay out.'];
+    return [
+      'New backups leave shared files out; backups already made keep theirs.',
+    ];
   const last = sharedFiles.last;
   if (last === null) return [];
   const lines = [
@@ -79,6 +81,8 @@ export function restoredText(
 export function createBackupSharedFiles(api: Pick<AriadneBridge, 'call'>): {
   element: HTMLElement;
   update: (status: BackupStatus) => void;
+  /** Settings hid the section: a late answer is dropped. */
+  close: () => void;
 } {
   const input = el('input', {
     type: 'checkbox',
@@ -146,5 +150,9 @@ export function createBackupSharedFiles(api: Pick<AriadneBridge, 'call'>): {
       },
     );
   });
-  return { element, update };
+  function close(): void {
+    answers.drop();
+    pending = undefined;
+  }
+  return { element, update, close };
 }

@@ -14,7 +14,11 @@ import { basename, dirname, join } from 'node:path';
 import { forgetKeysIn } from '../db/forget-keys.ts';
 import { RpcError } from '../rpc.ts';
 import { keepSecrets } from './secrets.ts';
-import { SHARED_FILES_KEY, SHARED_SUMMARY_KEY } from './shared-files.ts';
+import {
+  SHARED_FILES_KEY,
+  SHARED_RESTORED_KEY,
+  SHARED_SUMMARY_KEY,
+} from './shared-files.ts';
 
 /**
  * A restore happens in two steps, because the running host holds the
@@ -94,10 +98,15 @@ export const ENCRYPT_KEY = 'backups.encrypt';
 
 /**
  * The backup choices of this computer, kept across restores
- * (`keepChoices`): whether backups are encrypted and take shared files, and
- * what the newest backup in the folder took.
+ * (`keepChoices`): whether backups are encrypted and take shared files,
+ * what the newest backup in the folder took and what the restore put back.
  */
-const KEPT_CHOICES = [ENCRYPT_KEY, SHARED_FILES_KEY, SHARED_SUMMARY_KEY];
+const KEPT_CHOICES = [
+  ENCRYPT_KEY,
+  SHARED_FILES_KEY,
+  SHARED_SUMMARY_KEY,
+  SHARED_RESTORED_KEY,
+];
 
 /**
  * Gives a staged restore the workspace's backup choices (`KEPT_CHOICES`). A

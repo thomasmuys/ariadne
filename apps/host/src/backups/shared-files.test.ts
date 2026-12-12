@@ -264,4 +264,143 @@ describe('shared files in backups', () => {
       }),
     ).toMatchObject({ files: 2, unread: 1 });
   });
+
+  it('never writes where a backup changed by hand points a folder', async () => {
+    writeFileSync(join(gameFolder, 'notes.md'), 'notes');
+    await backUp();
+    // A folder this workspace never shared, such as ~/.ssh.
+    const private_ = join(dir, 'home', '.ssh');
+    mkdirSync(private_, { recursive: true });
+    const sqlite = new Database(join(nas, BACKUP));
+    sqlite
+      .prepare('UPDATE project_context SET shared_folder = ?')
+      .run(private_);
+    sqlite.prepare('UPDATE backup_shared_folders SET path = ?').run(private_);
+    sqlite.close();
+
+    await backups.restore(BACKUP);
+    expect(readdirSync(private_)).toEqual([]);
+    expect(read(gameFolder, 'notes.md')).toBe('notes');
+  });
+
+  it('keeps each folder’s projects when two restored folders meet', async () => {
+    writeFileSync(join(gameFolder, 'game.md'), 'game');
+    const site = projects.create('Site', '', []).id;
+    const siteFolder = (await shared.make(site)) as { path: string };
+    writeFileSync(join(siteFolder.path, 'site.md'), 'site');
+    await backUp();
+    // Site's folder came from another computer, under Game's name there.
+    const elsewhere = join(dir, 'other', 'Documents', 'Ariadne', 'Game');
+    const sqlite = new Database(join(nas, BACKUP));
+    sqlite
+      .prepare(
+        'UPDATE project_context SET shared_folder = ? WHERE project_id = ?',
+      )
+      .run(elsewhere, site);
+    sqlite
+      .prepare('UPDATE backup_shared_folders SET path = ? WHERE path = ?')
+      .run(elsewhere, siteFolder.path);
+    sqlite.close();
+
+    await backups.restore(BACKUP);
+    const staged = new Database(stagedRestorePath(databasePath), {
+      readonly: true,
+    });
+    const pathOf = (id: string) =>
+      staged
+        .prepare(
+          'SELECT shared_folder FROM project_context WHERE project_id = ?',
+        )
+        .pluck()
+        .get(id) as string;
+    expect(pathOf(game)).toBe(gameFolder);
+    expect(pathOf(site)).not.toBe(gameFolder);
+    expect(read(pathOf(site), 'site.md')).toBe('site');
+    staged.close();
+    expect(existsSync(join(gameFolder, 'site.md'))).toBe(false);
+  });
+
+  it('backs up a shared folder that is itself a link', async () => {
+    const real = join(dir, 'Dropbox', 'Game');
+    mkdirSync(real, { recursive: true });
+    writeFileSync(join(real, 'notes.md'), 'notes');
+    const link = join(dir, 'linked-game');
+    symlinkSync(real, link, 'junction');
+    await shared.set(game, link);
+    await backUp();
+    expect((await backups.status()).sharedFiles.last).toMatchObject({
+      folders: 1,
+      files: 1,
+      missing: [],
+    });
+  });
+
+  it('does not write through a link left under the name it writes to', async () => {
+    writeFileSync(join(gameFolder, 'notes.md'), 'notes');
+    await backUp();
+    rmSync(join(gameFolder, 'notes.md'));
+    const outside = join(dir, 'outside.txt');
+    writeFileSync(outside, 'untouched');
+    symlinkSync(outside, join(gameFolder, '.notes.md.restoring'));
+    await backups.restore(BACKUP);
+    expect(read(outside)).toBe('untouched');
+    expect(read(gameFolder, 'notes.md')).toBe('notes');
+  });
+
+  it('keeps the switch and what the newest backup took across a restore', async () => {
+    writeFileSync(join(gameFolder, 'notes.md'), 'notes');
+    await backUp();
+    await backups.setSharedFiles(false);
+    await backups.restore(BACKUP);
+    await backups.close();
+    database.close();
+    applyStagedRestore(databasePath);
+    database = openDatabase(databasePath);
+    backups = new Backups({
+      db: database.db,
+      busy: () => false,
+      onChange: () => undefined,
+    });
+    expect((await backups.status()).sharedFiles).toMatchObject({
+      on: false,
+      last: { files: 1 },
+      restored: { files: 1 },
+    });
+  });
+
+  it('restores shared files from an encrypted backup', async () => {
+    writeFileSync(join(gameFolder, 'notes.md'), 'secret notes');
+    await backups.setFolder(nas);
+    await backups.backUpIfDue();
+    const cheap = new Backups({
+      db: database.db,
+      busy: () => false,
+      onChange: () => undefined,
+      now: () => new Date(2026, 11, 12, 9, 0),
+      cost: { logN: 10, r: 8, p: 1 },
+      placeSharedFolder: (path, name, taken) =>
+        shared.restorePlace(path, name, taken),
+    });
+    await cheap.setPassphrase('correct horse battery');
+    await cheap.run();
+    const encrypted = 'ariadne-2026-12-12.sqlite.enc';
+    expect(readdirSync(nas)).toContain(encrypted);
+    expect(readFileSync(join(nas, encrypted)).includes('secret notes')).toBe(
+      false,
+    );
+    rmSync(join(gameFolder, 'notes.md'));
+    await cheap.restore(encrypted);
+    expect(read(gameFolder, 'notes.md')).toBe('secret notes');
+    await cheap.close();
+  });
+
+  it('stops in the middle of a large file', async () => {
+    writeFileSync(join(gameFolder, 'big.bin'), Buffer.alloc(9 * 1024 * 1024));
+    const copy = join(dir, 'copy.sqlite');
+    database.db.$client.prepare('VACUUM INTO ?').run(copy);
+    let asked = 0;
+    await expect(
+      addSharedFiles(copy, { now: new Date(), stopped: () => ++asked > 2 }),
+    ).rejects.toThrow('shutting down');
+  });
 });

@@ -8,8 +8,7 @@ import {
   localDay,
 } from '@ariadne/contracts';
 import { eq } from 'drizzle-orm';
-import { copyFile, mkdtemp, readdir, rename, rm, stat } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { copyFile, readdir, rename, rm, stat } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import type { WorkspaceDb } from '../db/index.ts';
 import { workspaceMeta } from '../db/schema.ts';
@@ -29,17 +28,17 @@ import {
   type ScryptCost,
   WrongPassphrase,
 } from './encryption.ts';
+import { finishStaging, scratchFolder } from './compact.ts';
 import { removeSecrets } from './secrets.ts';
 import {
   addSharedFiles,
   BackupStopped,
-  dropSharedFiles,
-  restoreSharedFiles,
-  type RestoreOptions,
   SHARED_FILES_KEY,
+  SHARED_RESTORED_KEY,
   SHARED_SUMMARY_KEY,
   sharedFilesStatus,
 } from './shared-files.ts';
+import type { RestoreOptions } from './shared-files-restore.ts';
 
 const FOLDER_KEY = 'backups.folder';
 
@@ -346,10 +345,18 @@ export class Backups {
     try {
       await this.#readBackup(from, partial, passphrase);
       checkBackup(partial, this.#migrationCount());
-      const place = this.#place;
-      if (place === undefined) dropSharedFiles(partial);
-      else
-        await restoreSharedFiles(partial, { place, keepIn, now: this.#now() });
+      await finishStaging(partial, {
+        place: this.#place,
+        keepIn,
+        now: this.#now(),
+        // In the live workspace, which the next start carries over, so it
+        // holds even should the rest fail.
+        note: (restored) =>
+          this.#setMeta(
+            SHARED_RESTORED_KEY,
+            restored ? JSON.stringify(restored) : null,
+          ),
+      });
       await rename(partial, staged);
     } catch (error) {
       await rm(partial, { force: true });
@@ -456,7 +463,7 @@ export class Backups {
     const partial = join(folder, `.${name}.partial`);
     let scratch: string | undefined;
     try {
-      scratch = await mkdtemp(join(tmpdir(), 'ariadne-backup-'));
+      scratch = await scratchFolder(this.#databasePath);
       const snapshot = join(scratch, name);
       await this.#db.$client.backup(snapshot).catch((error: unknown) => {
         throw new SnapshotError(error);

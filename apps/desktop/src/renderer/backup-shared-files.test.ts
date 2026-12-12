@@ -28,7 +28,7 @@ describe('sharedFilesText', () => {
   it('says nothing before the first backup, and when switched off', () => {
     expect(sharedFilesText(status({}))).toEqual([]);
     expect(sharedFilesText(status({ on: false, last }))).toEqual([
-      'Backups hold the workspace only: shared files stay out.',
+      'New backups leave shared files out; backups already made keep theirs.',
     ]);
   });
 
@@ -115,7 +115,7 @@ describe('the Shared files switch', () => {
     expect(box.checked).toBe(false);
     expect(document.activeElement).toBe(box);
     expect(part.element.textContent).toContain(
-      'Backups hold the workspace only: shared files stay out.',
+      'New backups leave shared files out; backups already made keep theirs.',
     );
   });
 

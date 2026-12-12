@@ -5,19 +5,8 @@ import {
   SharedFilesSummary,
 } from '@ariadne/contracts';
 import Database from 'better-sqlite3';
-import {
-  copyFile,
-  lstat,
-  mkdir,
-  open,
-  opendir,
-  realpath,
-  rename,
-  rm,
-  utimes,
-} from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
-import { isInside } from '../projects.ts';
+import { open, opendir, stat } from 'node:fs/promises';
+import { join } from 'node:path';
 
 /**
  * Each project's shared folder goes into the daily backup (#1078, DECISIONS.md
@@ -33,11 +22,13 @@ export const SHARED_FILES_KEY = 'backups.sharedFiles';
 /** `workspace_meta` key: what the last backup took (`SharedFilesSummary`). */
 export const SHARED_SUMMARY_KEY = 'backups.sharedFilesLast';
 /** `workspace_meta` key: what the last restore put back (`SharedFilesRestored`). */
-const SHARED_RESTORED_KEY = 'backups.sharedFilesRestored';
+export const SHARED_RESTORED_KEY = 'backups.sharedFilesRestored';
 
-const FOLDERS = 'backup_shared_folders';
-const ENTRIES = 'backup_shared_entries';
-const CHUNKS = 'backup_shared_chunks';
+export const FOLDERS = 'backup_shared_folders';
+export const ENTRIES = 'backup_shared_entries';
+export const CHUNKS = 'backup_shared_chunks';
+/** The tables only backup copies have, children first. */
+export const SHARED_TABLES = [CHUNKS, ENTRIES, FOLDERS] as const;
 
 /** Files are stored in parts of this size, so no file is read whole into memory. */
 const CHUNK_BYTES = 4 * 1024 * 1024;
@@ -79,7 +70,9 @@ export async function addSharedFiles(
     makeTables(sqlite);
     const writer = new Writer(sqlite, options.chunkBytes ?? CHUNK_BYTES);
     for (const { path, names } of sharedFoldersIn(sqlite)) {
-      const info = await lstat(path).catch(() => undefined);
+      // The folder itself may be a link (into Dropbox, a junction); links
+      // inside it are not followed.
+      const info = await stat(path).catch(() => undefined);
       if (info?.isDirectory()) {
         summary.folders += 1;
         await addFolder(writer, path, summary, options);
@@ -138,7 +131,7 @@ async function addFolder(
         folders.push(child);
       } else if (!entry.isFile()) continue;
       else if (summary.files >= maxFiles) summary.unread += 1;
-      else count(summary, await writer.file(folderId, path, child));
+      else count(summary, await writer.file(folderId, path, child, stopped));
     }
   }
 }
@@ -212,6 +205,7 @@ class Writer {
     folderId: number,
     folder: string,
     relative: string,
+    stopped: () => boolean,
   ): Promise<number | undefined> {
     let handle;
     let id: number | undefined;
@@ -227,6 +221,7 @@ class Writer {
       const buffer = Buffer.alloc(Math.min(this.#chunkBytes, info.size || 1));
       let bytes = 0;
       for (let n = 0; ; n++) {
+        if (stopped()) throw new BackupStopped();
         const { bytesRead } = await handle.read(buffer, 0, buffer.length, null);
         if (bytesRead === 0) break;
         // Bound as a copy, so the buffer can be read into again.
@@ -235,7 +230,8 @@ class Writer {
       }
       this.#setBytes.run(bytes, id);
       return bytes;
-    } catch {
+    } catch (error) {
+      if (error instanceof BackupStopped) throw error;
       if (id !== undefined) {
         this.#sqlite
           .prepare(`DELETE FROM ${CHUNKS} WHERE entry_id = ?`)
@@ -271,306 +267,8 @@ function sharedFoldersIn(
 }
 
 /** A stored relative path's parts: stored paths use `/` on every system. */
-function splitPath(relative: string): string[] {
+export function splitPath(relative: string): string[] {
   return relative === '' ? [] : relative.split('/');
-}
-
-/**
- * A stored relative path's parts, or undefined when one could leave its
- * folder or is not a name this system takes. Backups sit in folders others
- * can write to, so nothing read from one is trusted.
- */
-function safeParts(relative: string): string[] | undefined {
-  const parts = splitPath(relative);
-  if (parts.length === 0) return undefined;
-  const bad = (part: string) =>
-    part === '' ||
-    part === '.' ||
-    part === '..' ||
-    part.includes('\0') ||
-    (process.platform === 'win32' && /[\\:]/.test(part));
-  return parts.some(bad) ? undefined : parts;
-}
-
-export interface RestoreOptions {
-  /** Where the folder a backup kept at `path` goes back (`SharedFolders.restorePlace`). */
-  place: (
-    path: string,
-    name: string,
-    taken: readonly string[],
-  ) => Promise<string>;
-  /** Where files the restore replaces are moved. */
-  keepIn: string;
-  now: Date;
-}
-
-/**
- * Writes the shared files the backup copy at `stagedPath` holds back into
- * each project's shared folder, points a project whose folder had to go
- * elsewhere at the new place, notes what was done in the copy's
- * `workspace_meta` and drops the backup's tables. A file that is there
- * already and differs is moved to `keepIn` first; nothing else in the
- * folders is touched. A file it cannot write is counted, never thrown.
- * Returns undefined for a backup without shared files.
- */
-export async function restoreSharedFiles(
-  stagedPath: string,
-  options: RestoreOptions,
-): Promise<SharedFilesRestored | undefined> {
-  const sqlite = new Database(stagedPath, { fileMustExist: true });
-  try {
-    if (!hasSharedFiles(sqlite)) return undefined;
-    const result: SharedFilesRestored = {
-      at: options.now.toISOString(),
-      files: 0,
-      failed: 0,
-      keptIn: null,
-    };
-    const restore: FolderRestore = {
-      sqlite,
-      reader: new Reader(sqlite),
-      result,
-      taken: [],
-      keptNames: new Set(),
-      ...options,
-    };
-    const folders = sqlite
-      .prepare<[], { id: number; path: string }>(
-        `SELECT id, path FROM ${FOLDERS} ORDER BY id`,
-      )
-      .all();
-    for (const folder of folders) await restoreFolder(restore, folder);
-    sqlite
-      .prepare(
-        'INSERT INTO workspace_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
-      )
-      .run(SHARED_RESTORED_KEY, JSON.stringify(result));
-    dropTables(sqlite);
-    return result;
-  } finally {
-    sqlite.close();
-  }
-}
-
-/** One restore's state, shared by its folders. */
-interface FolderRestore extends RestoreOptions {
-  sqlite: Database.Database;
-  reader: Reader;
-  result: SharedFilesRestored;
-  /** The folders already placed. */
-  taken: string[];
-  /** The names used in `keepIn`. */
-  keptNames: Set<string>;
-}
-
-/** Puts one shared folder back where `place` says, counting in `result`. */
-async function restoreFolder(
-  restore: FolderRestore,
-  folder: { id: number; path: string },
-): Promise<void> {
-  const { sqlite, reader, result, taken } = restore;
-  const entries = reader.entries(folder.id);
-  const name = namesFor(sqlite, folder.path)[0] ?? basename(folder.path);
-  const target = await restore
-    .place(folder.path, name, taken)
-    .then(async (path) => {
-      await mkdir(path, { recursive: true });
-      return { path, real: await realpath(path) };
-    })
-    .catch(() => undefined);
-  if (target === undefined) {
-    result.failed += entries.filter((entry) => !entry.isFolder).length;
-    return;
-  }
-  taken.push(target.path);
-  if (target.path !== folder.path)
-    sqlite
-      .prepare(
-        'UPDATE project_context SET shared_folder = ? WHERE shared_folder = ?',
-      )
-      .run(target.path, folder.path);
-  const kept = join(
-    restore.keepIn,
-    keptName(basename(target.path), restore.keptNames),
-  );
-  for (const entry of entries) {
-    const parts = safeParts(entry.path);
-    const dest = parts && join(target.path, ...parts);
-    if (!parts || !dest || !isInside(dest, target.path)) {
-      if (!entry.isFolder) result.failed += 1;
-    } else if (entry.isFolder) {
-      // Entries come parents first, so only the last part is new.
-      if (await within(dirname(dest), target.real))
-        await mkdir(dest).catch(() => undefined);
-    } else {
-      const done = await reader
-        .restore(entry, dest, join(kept, ...parts), target.real)
-        .catch(() => 'failed' as const);
-      if (done === 'failed') result.failed += 1;
-      else result.files += 1;
-      if (done === 'kept') result.keptIn = restore.keepIn;
-    }
-  }
-}
-
-/**
- * Drops a backup copy's shared files, so the live workspace never carries
- * them; for a restore that does not put them back.
- */
-export function dropSharedFiles(stagedPath: string): void {
-  const sqlite = new Database(stagedPath, { fileMustExist: true });
-  try {
-    if (hasSharedFiles(sqlite)) dropTables(sqlite);
-  } finally {
-    sqlite.close();
-  }
-}
-
-function dropTables(sqlite: Database.Database): void {
-  sqlite.exec(
-    `DROP TABLE IF EXISTS ${CHUNKS}; DROP TABLE IF EXISTS ${ENTRIES}; DROP TABLE IF EXISTS ${FOLDERS};`,
-  );
-  // The files' pages would otherwise stay in the workspace as free space.
-  sqlite.exec('VACUUM');
-}
-
-function hasSharedFiles(sqlite: Database.Database): boolean {
-  const found = sqlite
-    .prepare(
-      "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name IN (?, ?, ?)",
-    )
-    .pluck()
-    .get(FOLDERS, ENTRIES, CHUNKS);
-  return found === 3;
-}
-
-function namesFor(sqlite: Database.Database, path: string): string[] {
-  return sqlite
-    .prepare<[string], string>(
-      `SELECT p.name FROM project_context c JOIN projects p ON p.id = c.project_id
-        WHERE c.shared_folder = ? ORDER BY p.position, p.name`,
-    )
-    .pluck()
-    .all(path);
-}
-
-/** `name`, or `name 2` and on when another folder of the same restore has it. */
-function keptName(name: string, used: Set<string>): string {
-  let kept = name || 'Shared files';
-  for (let n = 2; used.has(kept); n++) kept = `${name} ${n}`;
-  used.add(kept);
-  return kept;
-}
-
-interface Entry {
-  id: number;
-  path: string;
-  isFolder: boolean;
-  bytes: number;
-  modified: string;
-}
-
-/** Reads files back out of a backup copy. */
-class Reader {
-  readonly #entries: Database.Statement<[number], Entry>;
-  readonly #chunk: Database.Statement<[number, number], Buffer>;
-
-  constructor(sqlite: Database.Database) {
-    this.#entries = sqlite.prepare<[number], Entry>(
-      `SELECT id, path, is_folder = 1 AS isFolder, bytes, modified
-         FROM ${ENTRIES} WHERE folder_id = ? ORDER BY path`,
-    );
-    this.#chunk = sqlite
-      .prepare<[number, number], Buffer>(
-        `SELECT data FROM ${CHUNKS} WHERE entry_id = ? AND n = ?`,
-      )
-      .pluck();
-  }
-
-  entries(folderId: number): Entry[] {
-    return this.#entries
-      .all(folderId)
-      .map((entry) => ({ ...entry, isFolder: Boolean(entry.isFolder) }));
-  }
-
-  /**
-   * Writes `entry` to `dest`, moving what is there to `keep` unless it is
-   * the same file. `inside` is the shared folder's real path, which `dest`
-   * must stay in. Says whether it wrote, kept the old one or found it the same.
-   */
-  async restore(
-    entry: Entry,
-    dest: string,
-    keep: string,
-    inside: string,
-  ): Promise<'written' | 'kept' | 'same'> {
-    const there = await lstat(dest).catch(() => undefined);
-    if (there?.isFile() && there.size === entry.bytes) {
-      if (await this.#same(entry, dest)) return 'same';
-    }
-    if (!(await within(dirname(dest), inside)))
-      throw new Error('Outside its shared folder');
-    const partial = join(dirname(dest), `.${basename(dest)}.restoring`);
-    try {
-      const handle = await open(partial, 'w');
-      try {
-        for (let n = 0; ; n++) {
-          const data = this.#chunk.get(entry.id, n);
-          if (data === undefined) break;
-          await handle.write(data);
-        }
-      } finally {
-        await handle.close();
-      }
-      const modified = new Date(entry.modified);
-      if (!Number.isNaN(modified.getTime()))
-        await utimes(partial, modified, modified).catch(() => undefined);
-      if (there) await moveAside(dest, keep);
-      await rename(partial, dest);
-    } catch (error) {
-      await rm(partial, { force: true }).catch(() => undefined);
-      throw error;
-    }
-    return there ? 'kept' : 'written';
-  }
-
-  /** Whether the file at `path` holds exactly `entry`'s bytes. */
-  async #same(entry: Entry, path: string): Promise<boolean> {
-    const handle = await open(path, 'r').catch(() => undefined);
-    if (!handle) return false;
-    try {
-      for (let n = 0; ; n++) {
-        const data = this.#chunk.get(entry.id, n);
-        if (data === undefined) return true;
-        const buffer = Buffer.alloc(data.length);
-        const { bytesRead } = await handle.read(buffer, 0, data.length, null);
-        if (bytesRead !== data.length || !buffer.equals(data)) return false;
-      }
-    } finally {
-      await handle.close();
-    }
-  }
-}
-
-/**
- * Whether folder `path` is there and really inside `real`, the shared
- * folder's real path: a link inside the folder must not lead a write out.
- */
-async function within(path: string, real: string): Promise<boolean> {
-  const resolved = await realpath(path).catch(() => undefined);
-  return resolved !== undefined && isInside(resolved, real);
-}
-
-/** Moves `path` to `to`, copying when they are on different drives. */
-async function moveAside(path: string, to: string): Promise<void> {
-  await mkdir(dirname(to), { recursive: true });
-  try {
-    await rename(path, to);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EXDEV') throw error;
-    await copyFile(path, to);
-    await rm(path);
-  }
 }
 
 /** The shared files part of `BackupStatus`, from the workspace's own meta. */
