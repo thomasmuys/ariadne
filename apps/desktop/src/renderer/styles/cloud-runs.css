@@ -14,7 +14,7 @@
   padding-left: 20px;
 }
 
-/* A cloud run's Open in Claude and Continue here, and its command. */
+/* A run's Open in Claude, Continue here and What it was told. */
 .run-cloud-actions {
   display: flex;
   flex-wrap: wrap;

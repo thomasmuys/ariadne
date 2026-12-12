@@ -12,6 +12,7 @@ import type { LinkTarget } from './state/markdown.ts';
 import type { ChatProjects } from './state/chat-projects.ts';
 import type { ShowNotice } from '../notice.ts';
 import type { SaveToPageOptions } from './parts/save-to-page.ts';
+import type { OpenVersion } from '../project-instructions/told-text.ts';
 
 export interface ConversationsViewOptions {
   root: HTMLElement;
@@ -26,6 +27,8 @@ export interface ConversationsViewOptions {
   openConnection(id: ConnectionId): void;
   /** Opens an attached file with the computer's own app. */
   openFile?(file: { id: string; name: string }): void;
+  /** Opens a page a reply was told at that version. */
+  openVersion?: OpenVersion;
   /**
    * The saved conversation the view shows, each time that changes while
    * it is visible: undefined for a new one not asked in yet.
@@ -97,6 +100,7 @@ export function createConversationsView({
   openArtifacts,
   openConnection,
   openFile,
+  openVersion,
 }: ConversationsViewOptions): ConversationsView {
   let visible = false;
   const shown = reporter(onShown);
@@ -107,6 +111,7 @@ export function createConversationsView({
     askLabel: 'Ask about your workspace',
     openConnection,
     openFile,
+    openVersion,
     visible: () => visible,
     renderList: (list, openId) => layout.listPane.render(list, openId),
     onRender: (id) => shown.report(id),

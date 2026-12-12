@@ -177,6 +177,7 @@ describe('attaching to a question', () => {
       error: null,
       ai: null,
       hidden: false,
+      told: null,
       at: '2026-12-10T09:00:00.000Z',
       attachments: [
         { kind: 'page', id: PAGE_ID, title: 'Roadmap' },

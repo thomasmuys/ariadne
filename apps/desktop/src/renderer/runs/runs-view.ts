@@ -6,6 +6,7 @@ import type { MainViewSpec } from '../main-view.ts';
 import { createNewRunForm, type NewRunDraft } from './parts/new-run-form.ts';
 import { createRunListPane, type RunListPane } from './parts/run-list-pane.ts';
 import { createRunPane, type RunPane } from './parts/run-pane.ts';
+import type { RunTold, RunToldLinks } from './parts/run-told.ts';
 import {
   createSchedulesPane,
   type SchedulesPane,
@@ -59,6 +60,8 @@ export interface RunsViewOptions {
   onShown?: (id: string | undefined) => void;
   /** The window's tasks, for Make tasks; left out, runs offer none. */
   planLinks?: PlanTaskLinks;
+  /** For What it was told; left out, runs show none. */
+  toldLinks?: RunToldLinks;
   onNotice: ShowNotice;
   onError: (error: unknown) => void;
 }
@@ -86,6 +89,8 @@ export interface RunsView {
   makeTasks(): boolean;
   /** Tasks changed: the tasks made from the run shown follow. */
   dataChanged(): void;
+  /** What it was told for the run shown, while one shows. */
+  told(): RunTold | undefined;
 }
 
 /** The view's frame: its heading, New run, the list and the pane beside it. */
@@ -232,6 +237,7 @@ function createPanes(
     openUrl: options.openUrl,
     openSettings: options.openSettings,
     planLinks: options.planLinks,
+    toldLinks: options.toldLinks,
     listChanged: runList.render,
   });
   const form = createNewRunForm({
@@ -457,6 +463,10 @@ export function createRunsView(options: RunsViewOptions): RunsView {
       await Promise.all([runList.load(), runPane.catchUp()]);
     },
     makeTasks: () => context.visible && runPane.makeTasks(),
+    told: () =>
+      context.visible && context.selected !== undefined
+        ? runPane.told
+        : undefined,
     dataChanged: () => runPane.tasksChanged(),
   };
 }

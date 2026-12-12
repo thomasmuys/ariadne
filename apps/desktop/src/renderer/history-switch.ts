@@ -17,10 +17,18 @@ export interface HistorySwitchOptions {
  * The open page's History in the page's place, and the page header's
  * History button that opens and closes it.
  */
+export interface HistorySwitch extends HistoryView {
+  /**
+   * Opens page `pageId` with its History on version `versionId`, as What
+   * it was told does; only the page for null.
+   */
+  openVersion(pageId: string, versionId: number | null): void;
+}
+
 export function createHistorySwitch(
   shell: Shell,
   { pageTitle, saveNow, hideComments }: HistorySwitchOptions,
-): HistoryView {
+): HistorySwitch {
   const mainArea = $('main');
   const button = $<HTMLButtonElement>('#open-history');
   const titleInput = $<HTMLTextAreaElement>('#page-title');
@@ -76,13 +84,23 @@ export function createHistorySwitch(
     onError: shell.showError,
   });
 
-  function show(): void {
+  function show(versionId?: number): void {
     if (!shell.current || !shell.connected) return;
     shell.showPages();
     hideComments();
     mainArea.dataset.view = 'history';
     button.setAttribute('aria-pressed', 'true');
-    shell.run(view.show());
+    shell.run(view.show(versionId));
+  }
+
+  async function openVersion(
+    pageId: string,
+    versionId: number | null,
+  ): Promise<void> {
+    shell.focusedId = pageId;
+    shell.showPages(pageId);
+    await shell.openPage(pageId);
+    if (versionId !== null && shell.current?.id === pageId) show(versionId);
   }
 
   button.addEventListener('click', () => {
@@ -90,5 +108,12 @@ export function createHistorySwitch(
     else show();
   });
 
-  return view;
+  return {
+    ...view,
+    get visible() {
+      return view.visible;
+    },
+    openVersion: (pageId, versionId) =>
+      shell.run(openVersion(pageId, versionId)),
+  };
 }

@@ -26,6 +26,10 @@ import {
 } from './answer-bar.ts';
 import type { SaveToPage } from './save-to-page.ts';
 import { sentAttachments } from './sent-attachments.ts';
+import {
+  usedLinks,
+  type OpenVersion,
+} from '../../project-instructions/told-text.ts';
 
 /** How long a message a search opened at glows, as in conversations.css. */
 const FOUND_MS = 1600;
@@ -85,6 +89,8 @@ type TranscriptOptions = ReplyChangesOptions &
     openFile(file: { id: string; name: string }): void;
     /** Puts the last question back in the box to change it. */
     edit(question: ConversationMessage): void;
+    /** Opens a page the reply was told at that version; left out, no Used line. */
+    openVersion?: OpenVersion | undefined;
   };
 
 /** A question, with Edit when it is the last one and nothing answers. */
@@ -145,12 +151,47 @@ function answerItem(
     'chat-answer',
     ...(message.text ? [richText(message.text, open)] : []),
     ...refs('Read', message.reads, open),
+    ...usedLine(message, options.openVersion),
     ...replyChanges(message.changes, options),
     ...memorySuggestions(message, options),
     ...(message.error
       ? [el('p', { className: 'chat-error', textContent: message.error })]
       : []),
   );
+}
+
+/**
+ * What a reply was told, as links: the project's Instructions and the
+ * Memory page, each opening the version it got.
+ */
+function usedLine(
+  message: ConversationMessage,
+  openVersion: OpenVersion | undefined,
+): HTMLElement[] {
+  const links = openVersion ? usedLinks(message.told) : [];
+  if (!openVersion || links.length === 0) return [];
+  const nodes = links.flatMap((link, index) => {
+    const item = el('a', {
+      textContent: link.text,
+      href: `ariadne:page/${link.open.pageId}`,
+      title: link.title,
+    });
+    item.setAttribute('aria-label', `${link.text}: ${link.title}`);
+    item.addEventListener('click', (event) => {
+      event.preventDefault();
+      openVersion(link.open.pageId, link.open.versionId);
+    });
+    return [...(index > 0 ? [', '] : []), item];
+  });
+  return [
+    el(
+      'p',
+      { className: 'chat-refs chat-used' },
+      el('span', { className: 'chat-refs-label', textContent: 'Used' }),
+      ' ',
+      ...nodes,
+    ),
+  ];
 }
 
 /** Save to page under an answer with text, when the transcript offers it. */

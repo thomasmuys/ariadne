@@ -1,4 +1,5 @@
 import { realpathSync } from 'node:fs';
+import { instructionsChanged } from '@ariadne/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   cloudRepository,
@@ -17,6 +18,7 @@ import {
   settled,
   until,
   useRunsFixture,
+  givenInstructions,
 } from './runs-test-setup.ts';
 
 useRunsFixture();
@@ -75,7 +77,7 @@ describe.skipIf(process.platform === 'win32')('cloud runs', () => {
       fakeClaude(() => []),
       {
         claudePath: claude.path,
-        instructions: () => ({ text: 'Use British English.', cut: false }),
+        instructions: () => givenInstructions('Use British English.'),
       },
     );
     const started = await runs.start({
@@ -96,7 +98,7 @@ describe.skipIf(process.platform === 'win32')('cloud runs', () => {
       fakeClaude(() => []),
       {
         claudePath: claude.path,
-        instructions: () => ({ text: 'x'.repeat(9_000), cut: false }),
+        instructions: () => givenInstructions('x'.repeat(9_000)),
       },
     );
     const started = await runs.start({
@@ -107,6 +109,8 @@ describe.skipIf(process.platform === 'win32')('cloud runs', () => {
     });
     await until(runs, () => runs.get(started.id).status === 'cloud');
     expect(claude.calls()[0]?.args).toEqual(['--cloud=Make the jump higher']);
+    // What it was told says so too, and offers to send them.
+    expect(runs.get(started.id).told?.instructions).toBeNull();
     expect(
       runs
         .read(started.id)
@@ -147,6 +151,39 @@ describe.skipIf(process.platform === 'win32')('cloud runs', () => {
       /does not send runs to the cloud/,
     );
     expect(claude.calls()).toHaveLength(2);
+  });
+
+  it('sends changed instructions to the cloud session once, shown as a note', async () => {
+    const claude = standIn(SIGNED_IN);
+    let now = givenInstructions('Use British English.');
+    const runs = create(
+      fakeClaude(() => []),
+      { claudePath: claude.path, instructions: () => now },
+    );
+    const { id } = await runs.start({
+      projectId,
+      prompt: 'Make the jump higher',
+      permissionMode: 'acceptEdits',
+      where: 'cloud',
+    });
+    await until(runs, () => runs.get(id).status === 'cloud');
+    now = givenInstructions('Use metric units.', { digest: 'second' });
+    expect(instructionsChanged(runs.get(id), 'second')).toBe(true);
+
+    const sent = await runs.sendInstructions(id);
+    expect(sent.told?.instructions?.digest).toBe('second');
+    await until(runs, () => runs.get(id).status === 'cloud');
+    const input = claude.calls()[1]?.input ?? '';
+    expect(input).toContain('From now on, follow this version');
+    // Not sent a second time as an update before it.
+    expect(input.match(/From now on/g)).toHaveLength(1);
+    expect(
+      runs
+        .read(id)
+        .events.some(
+          (event) => event.kind === 'user' && event.text.includes('metric'),
+        ),
+    ).toBe(false);
   });
 
   it('refuses Claude Code signed in with an API key before starting anything', async () => {

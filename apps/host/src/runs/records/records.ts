@@ -31,6 +31,7 @@ import {
 } from '../../db/schema.ts';
 import { readGitAs, shownGit } from '../../identities/git-as.ts';
 import { RunError } from '../run-error.ts';
+import { readTold } from '../../project-context/told-json.ts';
 
 export type RunRow = typeof agentRuns.$inferSelect;
 
@@ -391,6 +392,8 @@ export class RunRecords {
       review: row.review,
       pullRequestUrl: row.pullRequestUrl,
       pairedWith: row.pairedWith,
+      told: readTold(row.told),
+      toldDismissed: row.toldDismissed,
       pending: this.#pendingOf(row.id),
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,

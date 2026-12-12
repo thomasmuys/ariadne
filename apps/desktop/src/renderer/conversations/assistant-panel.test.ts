@@ -32,6 +32,7 @@ const question: ConversationMessage = {
   error: null,
   ai: null,
   hidden: false,
+  told: null,
   at: '2026-12-10T09:00:00.000Z',
 };
 

@@ -11,6 +11,7 @@ const state = (
   chars,
   level,
   followed,
+  digest: null,
 });
 
 describe('the Instructions page’s size note', () => {

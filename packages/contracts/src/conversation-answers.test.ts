@@ -22,6 +22,7 @@ const message = (
   error: null,
   ai: null,
   hidden,
+  told: null,
   at: '2026-12-11T00:00:00.000Z',
 });
 

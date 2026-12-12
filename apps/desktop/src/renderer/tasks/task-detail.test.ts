@@ -368,6 +368,8 @@ describe('Claude Code runs of a task', () => {
     review: null,
     pullRequestUrl: null,
     pairedWith: null,
+    told: null,
+    toldDismissed: null,
     createdAt: '2026-12-09T10:00:00.000Z',
     updatedAt: '2026-12-09T10:00:00.000Z',
     endedAt: null,

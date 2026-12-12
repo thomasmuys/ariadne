@@ -33,6 +33,8 @@ function run(at: number, fields: Partial<AgentRun> = {}): AgentRun {
     review: null,
     pullRequestUrl: null,
     pairedWith: null,
+    told: null,
+    toldDismissed: null,
     createdAt: time,
     updatedAt: time,
     endedAt: time,

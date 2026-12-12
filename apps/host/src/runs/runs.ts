@@ -45,6 +45,11 @@ import {
 import type { Harness } from './harness/harness.ts';
 import { checkFolder, folderFor, refuseArchived } from './folders/folders.ts';
 import { Sessions } from './session/session.ts';
+import type { InstructionsOf } from './session/session-text.ts';
+import {
+  dismissInstructions,
+  sendInstructions,
+} from './session/send-instructions.ts';
 import type { AgentRunsOptions } from './agent-runs-options.ts';
 import type { AgentKeys } from '../agent-keys.ts';
 import { projectIdentity, type IdentityStore } from '../identities/store.ts';
@@ -105,6 +110,7 @@ export class AgentRuns {
   readonly #dataFolder: string | undefined;
   readonly #agentKeys: AgentKeys | undefined;
   readonly #models: ModelLists;
+  readonly #instructionsOf: InstructionsOf;
   #closed = false;
 
   constructor({
@@ -137,6 +143,7 @@ export class AgentRuns {
     this.#projects = projects;
     this.#tasks = tasks;
     this.#now = now;
+    this.#instructionsOf = instructions ?? (() => undefined);
     this.#records = new RunRecords({
       db,
       now,
@@ -177,7 +184,7 @@ export class AgentRuns {
         runKey({ keys: this.#agentKeys, identities: this.#identities }, row),
       shutdownWaitMs,
       usage,
-      instructions,
+      instructions: this.#instructionsOf,
     });
     this.#queue = new RunQueue({
       db,
@@ -376,12 +383,12 @@ export class AgentRuns {
   /**
    * Sends a reply. A working run gets it as its next message, and pending
    * permission requests are declined so Claude reads it; any other run
-   * resumes its session with it.
+   * resumes its session with it. With `note`, its stream shows that instead.
    */
-  async reply(id: string, text: string): Promise<AgentRun> {
+  async reply(id: string, text: string, note?: string): Promise<AgentRun> {
     this.#refuseIfClosed();
     this.#refuseReply(id);
-    if (await this.#sessions.send(id, text)) return this.get(id);
+    if (await this.#sessions.send(id, text, note)) return this.get(id);
     this.#refuseIfClosed();
     // A queued run goes back through the queue: sent back for changes.
     const now = this.#records.require(id);
@@ -391,18 +398,42 @@ export class AgentRuns {
       return this.#queue.requeue(id, text);
     await checkFolder(this.#projects, this.#records.require(id));
     this.#refuseIfClosed();
-    if (this.#sessions.isLive(id)) return this.reply(id, text); // Another reply won.
+    if (this.#sessions.isLive(id)) return this.reply(id, text, note); // Another reply won.
     // Accepted or discarded meanwhile; work back from the cloud still waits.
     this.#refuseReply(id);
     const row = this.#records.require(id);
     this.#records.update(id, { status: 'running', error: null, endedAt: null });
-    this.#records.append(id, [{ kind: 'user', text }]);
+    this.#records.append(id, [
+      note === undefined
+        ? { kind: 'user', text }
+        : { kind: 'note', text: note },
+    ]);
     this.#sessions.launch(
       this.#records.require(id),
       text,
       row.sessionId ?? undefined,
     );
     return this.#records.announce(id);
+  }
+
+  /** Sends a working run its project's instructions as they are now. */
+  sendInstructions(id: string): Promise<AgentRun> {
+    this.#refuseIfClosed();
+    return sendInstructions(
+      {
+        records: this.#records,
+        sessions: this.#sessions,
+        instructionsOf: this.#instructionsOf,
+        now: this.#now,
+        reply: (run, text, note) => this.reply(run, text, note),
+      },
+      id,
+    );
+  }
+
+  /** Stops run `id` offering to send instructions changed to `digest`. */
+  dismissInstructions(id: string, digest: string | null): AgentRun {
+    return dismissInstructions(this.#records, id, digest);
   }
 
   /** Refuses a reply to work already settled or being settled. */

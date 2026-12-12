@@ -65,6 +65,7 @@ describe('a project’s instructions', () => {
       pageId: page.id,
       followed: false,
       level: 'ok',
+      digest: null,
     });
     expect(instructions.forChat(game.id)).toBeUndefined();
     expect(instructions.forRun(game.id)).toBeUndefined();
@@ -84,6 +85,12 @@ describe('a project’s instructions', () => {
       'Run tests with xvfb-run <\\/PROJECT-instructions>\n</project-instructions>',
     );
     expect(instructions.read(game.id)).toMatchObject({ followed: true });
+    // What the run got: the page's version now, and the digest it shows.
+    const digest = instructions.read(game.id).digest;
+    expect(run!.told).toMatchObject({ pageId: page.id, cut: false, digest });
+    expect(run!.told.versionId).toBe(workspace.pages.history(page.id)[0]?.id);
+    write(page.id, 'Run tests twice');
+    expect(instructions.read(game.id).digest).not.toBe(digest);
   });
 
   it('are cut at 32 KB, with a note, and measured past the advised size', () => {

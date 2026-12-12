@@ -85,6 +85,8 @@ function setup(
               review: null,
               pullRequestUrl: null,
               pairedWith: null,
+              told: null,
+              toldDismissed: null,
               createdAt: '2026-12-11T07:00:00.000Z',
               updatedAt: '2026-12-11T07:01:00.000Z',
               endedAt: '2026-12-11T07:01:00.000Z',

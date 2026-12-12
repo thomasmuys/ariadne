@@ -76,6 +76,7 @@ function setUp() {
       current: undefined,
       pages: [],
       showNotice: () => {},
+      openVersion: () => {},
       get selectedProject() {
         return state.project;
       },

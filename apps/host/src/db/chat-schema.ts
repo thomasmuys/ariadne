@@ -53,6 +53,8 @@ export const conversationMessages = sqliteTable(
     ai: text('ai'),
     /** On a reply: another answer to its question shows in its place. */
     hidden: integer('hidden', { mode: 'boolean' }).notNull().default(false),
+    /** On a reply: what it was told, as a JSON `Told`. */
+    told: text('told'),
     at: text('at').notNull(),
   },
   (table) => [

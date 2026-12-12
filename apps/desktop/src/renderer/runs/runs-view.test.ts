@@ -874,6 +874,8 @@ describe('runs view', () => {
       harness: 'codex',
       branch: 'ariadne/jump-2',
       pairedWith: RUN,
+      told: null,
+      toldDismissed: null,
     });
     const t = setup({
       run: makeRun({ ...pair, branch: 'ariadne/jump', pairedWith: OTHER }),
@@ -917,6 +919,8 @@ describe('runs view', () => {
         review: 'pending',
         branch: 'ariadne/jump',
         pairedWith: OTHER,
+        told: null,
+        toldDismissed: null,
       }),
       others: [
         makeRun({
@@ -924,6 +928,8 @@ describe('runs view', () => {
           status: 'running',
           branch: 'ariadne/jump-2',
           pairedWith: RUN,
+          told: null,
+          toldDismissed: null,
         }),
       ],
     });
@@ -949,6 +955,8 @@ describe('runs view', () => {
         review: 'pending',
         branch: 'ariadne/jump',
         pairedWith: OTHER,
+        told: null,
+        toldDismissed: null,
       }),
       others: [
         makeRun({
@@ -957,6 +965,8 @@ describe('runs view', () => {
           review: null,
           branch: 'ariadne/jump-2',
           pairedWith: RUN,
+          told: null,
+          toldDismissed: null,
         }),
       ],
     });

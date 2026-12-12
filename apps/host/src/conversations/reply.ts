@@ -4,7 +4,7 @@ import type {
   SDKMessage,
 } from '@anthropic-ai/claude-agent-sdk';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { ConversationRef } from '@ariadne/contracts';
+import type { ConversationRef, Told } from '@ariadne/contracts';
 import { randomUUID } from 'node:crypto';
 import {
   claudeErrorText,
@@ -57,6 +57,8 @@ export interface Reply {
   usage?: ReplyUsage | undefined;
   /** The plan's usage windows the tool reported while it answered. */
   limits?: LimitReport[] | undefined;
+  /** What it was told of the project and the user. */
+  told?: Told | undefined;
 }
 
 /** A reply's tokens, in the tool's session they were counted in. */

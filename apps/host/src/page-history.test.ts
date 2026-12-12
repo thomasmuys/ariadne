@@ -44,6 +44,22 @@ function text(state: Uint8Array): string {
 const pageNow = (id: string) => text(store.load(id));
 
 describe('page history', () => {
+  it('keeps the page as it is now as a version, once, for an agent that got it', () => {
+    const page = store.create(null, 'Instructions');
+    expect(store.keepVersion(page.id)).toBeUndefined();
+    const changes: PageChange[] = [];
+    store.onChange((change) => changes.push(change));
+    edit(page.id, (doc) => addText(doc, 'Use tabs', 'end'), editor);
+    const kept = store.keepVersion(page.id);
+    expect(kept?.author).toBe('user');
+    expect(text(store.version(page.id, kept!.id))).toBe('Use tabs');
+    expect(changes.some((change) => change.kind === 'versions')).toBe(true);
+    // Nothing new: the same version, and the pause saves nothing more.
+    expect(store.keepVersion(page.id)?.id).toBe(kept?.id);
+    vi.advanceTimersByTime(VERSION_PAUSE_MS);
+    expect(store.history(page.id)).toHaveLength(1);
+  });
+
   it('saves a version once editing pauses', () => {
     const page = store.create(null, 'Notes');
     edit(page.id, (doc) => addText(doc, 'One', 'end'), editor);

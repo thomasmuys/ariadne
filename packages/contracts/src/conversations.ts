@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { Told } from './agent-told.ts';
 import { AddedConnectionId, isAddedConnection } from './connection-ids.ts';
 import {
   AttachmentInput,
@@ -234,6 +235,11 @@ export const ConversationMessage = z.object({
    * later replies read.
    */
   hidden: z.boolean(),
+  /**
+   * On a reply: what it was told of the project and the user (Instructions
+   * and Memory pages); null on questions, tests and older replies.
+   */
+  told: Told.nullable(),
   at: z.iso.datetime(),
 });
 export type ConversationMessage = z.infer<typeof ConversationMessage>;

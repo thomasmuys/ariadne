@@ -1,4 +1,4 @@
-import type { AssistantChoice } from '@ariadne/contracts';
+import type { AssistantChoice, Told, ToldPage } from '@ariadne/contracts';
 import { answerWith } from './answer-with.ts';
 import type { Picture } from './attachments.ts';
 import { recordChanges, type NewChange } from './changes.ts';
@@ -48,6 +48,8 @@ export async function replyWithTools(
     testing || !request.project
       ? undefined
       : deps.instructions.forChat(request.project.id);
+  // Kept as a version now, so it is the one the reply got.
+  const memoryTold = memory ? toldPage(deps, memory) : null;
   const server = deps.tools(
     testing
       ? refuseTools
@@ -72,5 +74,27 @@ export async function replyWithTools(
   });
   // Spent even when the conversation was deleted meanwhile.
   recordReplyUsage(deps.usage, result, { ai, ...request.spender });
-  return result;
+  if (testing) return result;
+  const told: Told = {
+    at: deps.now().toISOString(),
+    instructions: instructions?.told ?? null,
+    memory: memoryTold,
+    files: [],
+  };
+  return { ...result, told };
+}
+
+/** The Memory page as a reply got it, kept as a version to open later. */
+function toldPage(
+  { pages }: ConversationDeps,
+  { pageId, chars, cut }: { pageId: string; chars: number; cut: boolean },
+): ToldPage {
+  const version = pages.keepVersion(pageId);
+  return {
+    pageId,
+    versionId: version?.id ?? null,
+    versionAt: version?.createdAt ?? null,
+    chars,
+    cut,
+  };
 }

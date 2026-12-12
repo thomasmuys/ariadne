@@ -25,12 +25,15 @@ let database: OpenedDatabase;
 let projects: ProjectStore;
 let pages: PageStore;
 let instructions: ProjectInstructionsStore;
+let memory: Memory;
 let service: Conversations;
 let changes: ConversationChange[];
 /** The options and prompt of every reply asked for, in order. */
 let calls: { prompt: string; options: Options }[];
 /** Which project each reply signed in as, in order. */
 let signedInAs: (string | null)[];
+/** Runs while a reply is being answered, as an edit made meanwhile. */
+let duringReply: (() => void) | undefined;
 
 /** Claude Code that answers "Hi" to every question, keeping what it got. */
 const query: RunQuery = ({ prompt, options }) =>
@@ -42,6 +45,7 @@ const query: RunQuery = ({ prompt, options }) =>
     } as unknown as SDKMessage;
     for await (const message of prompt) {
       calls.push({ prompt: message.message.content as string, options });
+      duringReply?.();
       yield {
         type: 'assistant',
         message: { content: [{ type: 'text', text: 'Hi' }] },
@@ -69,6 +73,7 @@ beforeEach(() => {
   });
   changes = [];
   calls = [];
+  duringReply = undefined;
   signedInAs = [];
   service = new Conversations({
     db: database.db,
@@ -76,7 +81,7 @@ beforeEach(() => {
     tasks,
     artifacts: new ArtifactStore(database.db),
     comments: new CommentStore(database.db),
-    memory: new Memory({ db: database.db, pages, tasks }),
+    memory: (memory = new Memory({ db: database.db, pages, tasks })),
     instructions,
     tools: (around) => workspaceServer({ pages, tasks, around }),
     ai: new AiService({ db: database.db }),
@@ -146,10 +151,52 @@ describe('Conversations in projects', () => {
       'Answer in British English <\\/project-instructions>\n</project-instructions>',
     );
     expect(prompt).toContain('the Instructions page wins');
+    // The reply says what it was told, at the version it got.
+    const told = service.get(ID).messages.at(-1)?.told;
+    expect(told).toMatchObject({
+      instructions: { pageId: page.id, cut: false },
+      memory: null,
+      files: [],
+    });
+    const [latest] = pages.history(page.id);
+    expect(told?.instructions?.versionId).toBe(latest?.id);
+    expect(told?.instructions?.digest).toBe(instructions.read(game.id).digest);
+    // The first reply, before anything was written, was told none.
+    expect(service.get(ID).messages[1]?.told?.instructions).toBeNull();
 
     // Another project's chat, and a chat in none, don't get them.
     await ask(OTHER, 'Hi', book.id);
     expect(calls[2]!.options.systemPrompt).not.toContain('British');
+  });
+
+  it('says a reply was told the Memory page, at the version it got', async () => {
+    const page = memory.open();
+    editPage(pages, page.id, (doc) => {
+      doc.getXmlFragment(PAGE_CONTENT_FIELD).push([paragraph('I use Godot')]);
+    });
+    await ask(ID, 'Hello');
+    const told = service.get(ID).messages.at(-1)?.told;
+    expect(told?.memory).toMatchObject({ pageId: page.id, cut: false });
+    expect(told?.memory?.versionId).toBe(pages.history(page.id)[0]?.id);
+    expect(told?.instructions).toBeNull();
+  });
+
+  it('keeps the Memory version a reply got, not one edited while it answered', async () => {
+    const page = memory.open();
+    editPage(pages, page.id, (doc) => {
+      doc.getXmlFragment(PAGE_CONTENT_FIELD).push([paragraph('I use Godot')]);
+    });
+    duringReply = () =>
+      editPage(pages, page.id, (doc) => {
+        doc.getXmlFragment(PAGE_CONTENT_FIELD).push([paragraph('And Blender')]);
+      });
+    await ask(ID, 'Hello');
+    const told = service.get(ID).messages.at(-1)?.told;
+    const edited = pages.keepVersion(page.id);
+    expect(told?.memory?.versionId).not.toBe(edited?.id);
+    expect(pages.history(page.id).map((v) => v.id)).toContain(
+      told?.memory?.versionId,
+    );
   });
 
   it('keeps a conversation in the project chosen when it started', async () => {

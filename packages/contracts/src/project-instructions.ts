@@ -83,6 +83,11 @@ export const ProjectInstructions = z.object({
   level: z.enum(['ok', 'long', 'cut']),
   /** False for no page, an empty one or the template's headings alone. */
   followed: z.boolean(),
+  /**
+   * A fingerprint of what chats and runs get now, null when nothing is
+   * followed: runs compare it with what they got (`Told`).
+   */
+  digest: z.string().max(64).nullable(),
 });
 export type ProjectInstructions = z.infer<typeof ProjectInstructions>;
 

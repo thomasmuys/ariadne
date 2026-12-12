@@ -19,8 +19,8 @@ import {
   thrownText,
 } from '../records/text.ts';
 import type { Runs } from '../tracker.ts';
+import { tell } from './told.ts';
 import {
-  CUT_TEXT,
   type InstructionsOf,
   refused,
   REMOVED_CONNECTION_TEXT,
@@ -162,23 +162,29 @@ export class Sessions {
     this.#live.set(row.id, live);
     const env = this.#envOf(row);
     const mcp = env === undefined ? undefined : this.#mcpOf(row);
-    const instructions =
-      env === undefined || row.projectId === null
+    const cwd = row.workdir ?? row.folder;
+    const telling =
+      env === undefined
         ? undefined
-        : this.#instructionsOf(row.projectId);
-    if (instructions?.cut && sessionId === undefined)
-      this.#records.note(row.id, CUT_TEXT);
+        : tell(
+            { row, text, resume: sessionId, harness: live.harness, cwd },
+            this.#instructionsOf,
+            this.#now(),
+          );
+    if (telling?.told)
+      this.#records.update(row.id, { told: JSON.stringify(telling.told) });
+    for (const note of telling?.notes ?? []) this.#records.note(row.id, note);
     live.process =
       env === undefined
         ? refused(this.#sink(live), REMOVED_CONNECTION_TEXT)
         : this.#start(mcp, () =>
             live.harness.start(
               {
-                cwd: row.workdir ?? row.folder,
+                cwd,
                 model: row.model,
                 permissionMode: row.permissionMode,
-                text,
-                instructions: instructions?.text,
+                text: telling?.text ?? text,
+                instructions: telling?.instructions,
                 resume: sessionId,
                 cloudBranch: askedBranch(row),
                 env,
@@ -211,8 +217,9 @@ export class Sessions {
    * Sends a reply to a working run as its next message, declining pending
    * permission requests so the agent reads it. Waits for a run that is
    * finishing its last turn to exit. False when no run is working to take it.
+   * With `note`, the stream shows that in place of the message.
    */
-  async send(id: string, text: string): Promise<boolean> {
+  async send(id: string, text: string, note?: string): Promise<boolean> {
     for (;;) {
       const live = this.#live.get(id);
       if (!live) return false;
@@ -221,7 +228,11 @@ export class Sessions {
           allow: false,
           message: 'The user replied instead. Read their message.',
         });
-        this.#records.append(id, [{ kind: 'user', text }]);
+        this.#records.append(id, [
+          note === undefined
+            ? { kind: 'user', text }
+            : { kind: 'note', text: note },
+        ]);
         return true;
       }
       // The agent is finishing its last turn: go on once it has exited.

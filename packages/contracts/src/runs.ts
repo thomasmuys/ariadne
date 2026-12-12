@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { Told } from './agent-told.ts';
 import { ConnectionId, RunHarness } from './connection-ids.ts';
 import { IdentityId } from './identities.ts';
 import { ModelId } from './models.ts';
@@ -282,6 +283,10 @@ export const AgentRun = z.object({
    * compare their work and keep the better one. Null for a run on its own.
    */
   pairedWith: RunId.nullable(),
+  /** What its agent was last told of the project; null before it starts, and for older runs. */
+  told: Told.nullable(),
+  /** The instructions change the user dismissed (`toldKey`), or null. */
+  toldDismissed: z.string().max(64).nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
   /** When it last stopped working, if it has. */

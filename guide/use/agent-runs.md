@@ -37,6 +37,22 @@ A run that your Claude or ChatGPT plan's usage limit stopped says which limit un
 
 ![A run's header: 1.3M tokens, $0.66 at API prices, and what the cache saved](/shots/run-cost.png)
 
+### What it was told
+
+**What it was told**, in the run's header (or **Show what the run was told** in Ctrl+K), lists what the agent got from the project, so when it didn't follow a rule you can see whether it had it:
+
+- **Project instructions**: the version of the project's [Instructions](/start/projects#instructions) page it got and how long it was, or that the project had none. **Open this version** opens the page's **History** at that version.
+- **Memory**: runs don't get your Memory page; only the assistant does.
+- **Repository files**: the instruction files in the run's repository that its agent reads by itself, such as `CLAUDE.md` for Claude Code (or `AGENTS.md` in a project with no `CLAUDE.md`) or `AGENTS.md` for Codex, from the repository's top down to the run's folder.
+
+Press **Esc** in the list to close it.
+
+It shows what the agent was told last: when it started, or when a reply or **Send the new version** gave it a newer version. Runs from before Ariadne recorded this say **Not recorded**.
+
+When you change the project's instructions while a run is working (here or in the cloud), its header says **Instructions changed since this run started**. **Send the new version** (or **Send the run the new instructions** in Ctrl+K) sends the page as it is now to the agent as a message, shown in the run as a note; **Dismiss** hides the notice until the next change; until then **What it was told** still offers **Send the new version**. If you removed the instructions, the button tells the agent so. While the run waits for your answer to a question, answer it first: sending would turn its question down. A cloud run whose instructions were too long to start with lists none, so the notice offers to send them. A run that has stopped working shows no notice: your next reply gives it the new version.
+
+![A working run's header: Instructions changed since this run started, with Send the new version, and What it was told open](/shots/run-told.png)
+
 A run opens at its latest messages, however long it is. Scroll up to read what came before: older messages load as you go. A tool call you opened stays open while you scroll.
 
 You can also start a run from a task (**Start run…** under **Agent runs** in the open task, with the task as the prompt), from a project's home, or from a line found inside a file (**Ask an agent…** next to the line under [Files](/start/projects#files), with the file and line as the prompt). Agents can search inside a project's files themselves too, with the same search as **Files**.

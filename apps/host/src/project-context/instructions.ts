@@ -8,7 +8,9 @@ import {
   saysSomething,
   type Page,
   type ProjectInstructions,
+  type ToldInstructions,
 } from '@ariadne/contracts';
+import { createHash } from 'node:crypto';
 import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import * as Y from 'yjs';
 import { inside } from '../ai/prompt-blocks.ts';
@@ -28,7 +30,13 @@ export interface InstructionsPrompt {
   text: string;
   /** Past `MAX_INSTRUCTIONS_BYTES`: only the start went in. */
   cut: boolean;
+  /** What it was told, for What it was told. */
+  told: ToldInstructions;
 }
+
+/** A fingerprint of instructions' Markdown, as `ProjectInstructions.digest`. */
+const digestOf = (markdown: string): string =>
+  createHash('sha256').update(markdown).digest('hex').slice(0, 32);
 
 /** What the prompt block's text says when the instructions were cut. */
 const CUT_NOTE = `[…cut at ${MAX_INSTRUCTIONS_BYTES / 1024} KB: the page goes on]`;
@@ -190,26 +198,35 @@ export class ProjectInstructionsStore {
         chars: 0,
         level: 'ok',
         followed: false,
+        digest: null,
       };
     const markdown = this.#markdown(page.id);
+    const followed = saysSomething(markdown);
     return {
       projectId,
       pageId: page.id,
       chars: [...markdown].length,
       level: instructionsLevel(markdown),
-      followed: saysSomething(markdown),
+      followed,
+      digest: followed ? digestOf(markdown) : null,
     };
   }
 
-  /** The instructions' text, cut to the limit, or undefined for none. */
+  /**
+   * The instructions' text, cut to the limit, or undefined for none. Keeps
+   * the page as it is as a version, which What it was told opens.
+   */
   #text(
     projectId: string,
-  ): { pageId: string; text: string; cut: boolean } | undefined {
+  ):
+    | { pageId: string; text: string; cut: boolean; told: ToldInstructions }
+    | undefined {
     const pageId = this.#liveId(projectId);
     if (pageId === undefined) return undefined;
     const markdown = this.#markdown(pageId);
     if (!saysSomething(markdown)) return undefined;
     const { text, cut } = cutInstructions(markdown);
+    const version = this.#pages.keepVersion(pageId);
     return {
       pageId,
       text: inside(
@@ -217,6 +234,14 @@ export class ProjectInstructionsStore {
         cut ? `${text}\n\n${CUT_NOTE}` : text,
       ),
       cut,
+      told: {
+        pageId,
+        versionId: version?.id ?? null,
+        versionAt: version?.createdAt ?? null,
+        chars: [...markdown].length,
+        cut,
+        digest: digestOf(markdown),
+      },
     };
   }
 
@@ -234,9 +259,8 @@ export class ProjectInstructionsStore {
         : []),
     ].join(' ');
     return {
-      pageId: found.pageId,
+      ...found,
       text: `${intro}\n\n<project-instructions>\n${found.text}\n</project-instructions>`,
-      cut: found.cut,
     };
   }
 
@@ -251,9 +275,8 @@ export class ProjectInstructionsStore {
     const named = JSON.stringify(name.replace(/\s+/g, ' ').trim());
     const intro = `The user wrote these instructions for their project ${named} in Ariadne, for every agent that works in it. Follow them for all work in this run. Where they disagree with a repository's own instruction files (AGENTS.md, CLAUDE.md), these instructions win. Links written ariadne:page/<id> point at other Ariadne pages, which Ariadne's read_page tool reads when you have it; these instructions are the page ${found.pageId}.`;
     return {
-      pageId: found.pageId,
+      ...found,
       text: `${intro}\n\n<project-instructions>\n${found.text}\n</project-instructions>`,
-      cut: found.cut,
     };
   }
 

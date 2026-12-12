@@ -31,6 +31,8 @@ function makeRun(second: number, fields: Partial<AgentRun> = {}): AgentRun {
     review: null,
     pullRequestUrl: null,
     pairedWith: null,
+    told: null,
+    toldDismissed: null,
     createdAt: '2026-12-10T10:00:00.000Z',
     updatedAt: `2026-12-10T10:00:${String(second).padStart(2, '0')}.000Z`,
     endedAt: null,
