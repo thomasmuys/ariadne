@@ -500,6 +500,7 @@ const AGENTS: readonly ShortcutEntry[] = [
   press("A run's changes: comment on the lines picked", 'Enter', 'c'),
   press('Send to the assistant', 'Enter'),
   press('New line in the assistant', 'Shift-Enter'),
+  type('Insert a saved prompt in a question', '/'),
   press('Attach files to a question', 'Mod-u'),
   press('Attach a page, task or conversation to a question', '@'),
   press('Edit your last question, in an empty question box', 'ArrowUp'),

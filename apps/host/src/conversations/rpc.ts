@@ -19,10 +19,14 @@ import { checkAcpSession } from '../acp/acp-session-check.ts';
 import { testConnection } from './connection-test.ts';
 import { Conversations, type ConversationChange } from './conversations.ts';
 import { saveAnswer, type SaveAnswerStores } from './save-answer.ts';
+import { AssistantPromptStore } from './assistant-prompts.ts';
 import { ConversationSearch } from './search.ts';
 import { ConversationStore } from './store.ts';
 
-type ConversationMethod = Extract<RpcMethodName, `conversations.${string}`>;
+type ConversationMethod = Extract<
+  RpcMethodName,
+  `conversations.${string}` | `assistantPrompts.${string}`
+>;
 
 /** The tools of other features the chat gets, when the host has them. */
 interface ConversationTools {
@@ -54,10 +58,8 @@ export function conversationFeature(
     pages,
     databases,
     tasks,
-    semantic,
     comments,
     projects,
-    activity,
     memory,
     projectMemory,
     instructions,
@@ -69,6 +71,7 @@ export function conversationFeature(
   } = workspace;
   const mail = new MailStore(db);
   const search = new ConversationSearch(db);
+  const assistantPrompts = new AssistantPromptStore(db);
   /** Stops connection tests that run outside `Conversations`. */
   const closing = new AbortController();
   const ai = new AiService({
@@ -96,13 +99,14 @@ export function conversationFeature(
         pages,
         databases,
         tasks,
-        semantic,
+        semantic: workspace.semantic,
         comments,
         projects,
-        activity,
+        activity: workspace.activity,
         artifacts,
         files: (id) => files.info(id),
         conversationTitle: (id) => conversations.title(id),
+        assistantPrompts,
         conversationSearch: search,
         // No move_conversation: the chat's changes all have Undo under the
         // reply, and the user moves conversations from their header.
@@ -129,10 +133,15 @@ export function conversationFeature(
   );
   return {
     handlers: {
-      ...conversationHandlers(conversations, search, {
-        store: new ConversationStore(db, () => new Date()),
-        pages,
-      }),
+      ...conversationHandlers(
+        conversations,
+        search,
+        {
+          store: new ConversationStore(db, () => new Date()),
+          pages,
+        },
+        { assistantPrompts, clients },
+      ),
       'connections.test': ({ id }) =>
         testConnection(
           conversations,
@@ -147,6 +156,7 @@ export function conversationFeature(
         ),
     },
     agentTools: {
+      assistantPrompts,
       conversationSearch: search,
       conversationMoves: conversations,
     },
@@ -163,8 +173,25 @@ function conversationHandlers<C>(
   conversations: Conversations,
   search: ConversationSearch,
   saving: SaveAnswerStores,
+  {
+    assistantPrompts,
+    clients,
+  }: {
+    assistantPrompts: AssistantPromptStore;
+    clients: HostContext['clients'];
+  },
 ): Pick<RpcHandlers<C>, ConversationMethod> {
   return {
+    'assistantPrompts.list': () => assistantPrompts.list(),
+    'assistantPrompts.change': (change) => {
+      const data = assistantPrompts.change(change);
+      clients.broadcast({
+        type: 'event',
+        event: 'assistantPrompts.changed',
+        data,
+      });
+      return null;
+    },
     'conversations.list': () => conversations.list(),
     'conversations.search': (asked) => search.search(asked),
     'conversations.get': ({ id }) => conversations.get(id),

@@ -9,7 +9,12 @@ import {
 import type { MainViews, MainViewSpec } from '../main-view.ts';
 import { followProjectAi, projectAi, type ProjectAi } from '../project-ai.ts';
 import type { ShortcutsView } from '../shortcuts.ts';
-import { createAssistantPanel, type OpenPage } from './assistant-panel.ts';
+import { promptLibrary } from './prompt-library.ts';
+import {
+  createAssistantPanel,
+  type OpenPage,
+  type AssistantPanel,
+} from './assistant-panel.ts';
 import type { Command } from '../commands/registry.ts';
 import type { Shell } from '../shell.ts';
 import type { LastAnswer } from './parts/pane.ts';
@@ -102,7 +107,12 @@ export interface ChatSwitchOptions {
    */
   shell: Pick<
     Shell,
-    'current' | 'pages' | 'showNotice' | 'selectedProject' | 'openVersion'
+    | 'commands'
+    | 'current'
+    | 'pages'
+    | 'showNotice'
+    | 'selectedProject'
+    | 'openVersion'
   >;
   run(work: Promise<unknown>): void;
   onError(error: unknown): void;
@@ -210,6 +220,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
   });
   const projectChanged = followProjects(options, [view, panel]);
   const loadModels = modelLoader(options, [view, panel]);
+  const prompts = promptCommands(options, panel);
   options.views.commands.add(...answerCommands(view, panel));
   searchConversations(options, view, () => chatSwitch.show());
   projectChanged();
@@ -223,6 +234,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
     editorOptions: { ...links.chipOptions, ...artifacts.editorOptions },
     // The view itself hears of it through the views' own `setConnected`.
     setConnected(value) {
+      if (value !== connected) prompts.connect(value);
       artifacts.setConnected(value);
       panel.setConnected(value);
       if (value && !connected) {
@@ -399,4 +411,29 @@ function modelLoader(
       );
     }
   };
+}
+
+/** The palette looks up a prompt again when picked. A change in another
+ * window must not run different words under the name the user chose. */
+function promptCommands(options: ChatSwitchOptions, panel: AssistantPanel) {
+  const prompts = promptLibrary(options.api);
+  prompts.showNotice = options.shell.showNotice;
+  options.shell.commands.addSource(() => {
+    if (!options.connected() || !options.pageInFront() || prompts.status)
+      return [];
+    return prompts.items.map((prompt) => ({
+      id: `assistant.prompt.${prompt.id}.${prompt.revision}`,
+      title: `Run prompt on this page: ${prompt.name}`,
+      keywords: ['assistant', 'saved', 'selection'],
+      run() {
+        if (
+          !options.pageInFront() ||
+          !prompts.items.some((p) => p.revision === prompt.revision)
+        )
+          return;
+        panel.runPrompt(prompt, chosenAi(options).choice ?? undefined);
+      },
+    }));
+  });
+  return prompts;
 }

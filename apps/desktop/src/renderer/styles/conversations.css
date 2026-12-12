@@ -386,6 +386,8 @@ button.chat-item[aria-current='true'] {
    the answer shown. */
 .chat-question-bar {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
   justify-content: flex-end;
   margin-top: var(--space-1);
 }

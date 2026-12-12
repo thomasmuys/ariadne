@@ -5,7 +5,11 @@ import {
   createDraftAttachments,
   type DraftAttachments,
 } from './draft-attachments.ts';
-import { createMentionMenu, type MentionMenu } from './mention-menu.ts';
+import {
+  createMentionMenu,
+  type MentionMenu,
+  type PromptOptions,
+} from './mention-menu.ts';
 
 /** What the file picker offers: pictures, PDFs and text. */
 const ACCEPT =
@@ -38,6 +42,7 @@ export function createComposerAttach({
   area,
   onChange,
   projectId = () => undefined,
+  prompts,
 }: {
   api: Pick<AriadneBridge, 'call'>;
   input: HTMLTextAreaElement;
@@ -46,6 +51,7 @@ export function createComposerAttach({
   onChange(): void;
   /** The chat's project, whose shared files `@` attaches too. */
   projectId?: () => string | undefined;
+  prompts?: PromptOptions | undefined;
 }): ComposerAttach {
   const attachments = createDraftAttachments({
     api,
@@ -56,6 +62,7 @@ export function createComposerAttach({
     api,
     input,
     projectId,
+    prompts,
     pick: (hit) => {
       if (hit.kind !== 'shared') attachments.addItem(hit);
       // From the project it was found in, even if the chat moved since.

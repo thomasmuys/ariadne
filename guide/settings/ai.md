@@ -76,6 +76,12 @@ To use it, pick it in an [identity](#identities) and set a project to work as th
 
 If an older version of Ariadne had saved API keys, it deletes them when it updates and says so here once.
 
+### Saved prompts
+
+Under **Assistant and subscriptions**, choose **Add prompt**. Give the question a name and enter its text. For example, save `Summarise this in {cursor} sentences.` to put the cursor where you can type the number. Pick a **Model** or leave **Keep the current model** selected.
+
+**Edit** changes the name, text or model. Give it a new name and choose **Save a copy** to keep both versions. **Up** and **Down** set the order in the [assistant's / menu](/use/assistant#saved-prompts). **Delete** removes a prompt and offers **Undo**. You can keep up to 50 prompts across all projects.
+
 ## Identities
 
 An identity is who Ariadne works as: one connection of Claude Code, Codex and Gemini CLI each, such as your personal accounts for your own projects and your [work accounts](#more-than-one-account-of-a-tool) for a work project. Ariadne starts with one identity, **Personal**, on each tool's own sign-in, so nothing changes until you add another.

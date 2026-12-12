@@ -9,6 +9,7 @@ import {
   type ConversationMessage,
   type RunModel,
 } from '@ariadne/contracts';
+import type { PromptLibrary } from '../prompt-library.ts';
 import type { RetryModel } from './answer-bar.ts';
 import {
   createComposerEdit,
@@ -47,6 +48,8 @@ export type ListingTool = (typeof LISTING_TOOLS)[number];
 export interface Composer {
   readonly element: HTMLElement;
   readonly input: HTMLTextAreaElement;
+  choices(): readonly PickerChoice[];
+  closeMenu(): void;
   /**
    * Shows Send, or Stop while the open conversation answers, and while a
    * question is edited, what sending it replaces.
@@ -188,6 +191,7 @@ function composerControls(label: string) {
     placeholder: `${label} (Shift+Enter for a new line)`,
   });
   input.setAttribute('aria-label', label);
+  input.title = 'Type / to insert a saved prompt';
   const button = el('button', {
     type: 'submit',
     className: 'primary',
@@ -224,6 +228,7 @@ export interface ComposerOptions extends ReplyChangesOptions {
   openConnection(id: ConnectionId): void;
   /** The chosen project, whose identity's connections answer. */
   project?: ProjectOf | undefined;
+  prompts?: PromptLibrary;
 }
 
 /**
@@ -239,6 +244,7 @@ export function createComposer({
   label,
   openConnection,
   project = () => undefined,
+  prompts,
   editLast = () => false,
   editChanged = () => {},
   ...changeOptions
@@ -249,6 +255,7 @@ export function createComposer({
     api,
     input,
     area: form,
+    prompts: prompts && { library: prompts, pick: (ai) => fill(ai) },
     onChange: () => draw(),
     projectId: () => project()?.id,
   });
@@ -345,6 +352,8 @@ export function createComposer({
     questionGone: () => {
       if (!sending) edit.end(false);
     },
+    choices: () => modelSelect.choices,
+    closeMenu: () => attach.mention.close(),
     models: () => retryModels(modelSelect),
     modelName: (ai) => modelName(modelSelect, ai),
     useChoice: fill,

@@ -5,6 +5,7 @@ import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { workspaceServer } from '../mcp.ts';
 import { PageStore } from '../pages.ts';
 import { TaskStore } from '../tasks/store.ts';
+import { AssistantPromptStore } from './assistant-prompts.ts';
 import { ConversationSearch } from './search.ts';
 import { ConversationStore } from './store.ts';
 
@@ -21,6 +22,7 @@ beforeEach(async () => {
   const server = workspaceServer({
     pages: new PageStore(database.db),
     tasks: new TaskStore(database.db),
+    assistantPrompts: new AssistantPromptStore(database.db),
     conversationSearch: new ConversationSearch(database.db),
   });
   const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
@@ -64,5 +66,26 @@ describe('find_conversations', () => {
     expect(await find({ after: '2026-12-11' })).toBe(
       'No conversations in those days.',
     );
+  });
+});
+
+it('lists the saved Assistant questions through a read-only tool, including later additions', async () => {
+  const prompts = new AssistantPromptStore(database.db);
+  const item = {
+    name: 'Explain',
+    text: 'Explain {cursor}',
+    ai: { provider: 'gemini' as const },
+  };
+  prompts.change({ kind: 'add', ...item });
+  const tools = (await client.listTools()).tools.filter((t) =>
+    t.name.includes('prompt'),
+  );
+  expect(tools).toMatchObject([
+    { name: 'list_saved_prompts', annotations: { readOnlyHint: true } },
+  ]);
+  expect(
+    await client.callTool({ name: 'list_saved_prompts', arguments: {} }),
+  ).toMatchObject({
+    content: [{ type: 'text', text: JSON.stringify([item]) }],
   });
 });

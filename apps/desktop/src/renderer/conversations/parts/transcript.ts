@@ -6,6 +6,8 @@ import {
   type ConversationRef,
 } from '@ariadne/contracts';
 import { button, el, keepingFocus } from '../../dom.ts';
+import { editPrompt } from './prompt-dialog.ts';
+import type { PromptLibrary } from '../prompt-library.ts';
 import { holdWhilePressed } from '../../press-guard.ts';
 import { didAction } from '../../tips/actions.ts';
 import type {
@@ -94,6 +96,7 @@ type TranscriptOptions = ReplyChangesOptions &
   MemoryRowOptions &
   AnswerActions &
   SignInProblemOptions & {
+    prompts: PromptLibrary;
     /** Save to page under answers; left out, answers have none. */
     saveTo?: SaveToPage | undefined;
     /** Opens an attached file with the computer's own app. */
@@ -120,7 +123,7 @@ function questionItem(
     ...sentAttachments(message.attachments, options),
     // The page it was asked beside, titled as it was then.
     ...refs('About', message.reads, open),
-    ...(editable ? [editButton(message, options)] : []),
+    questionActions(message, options, editable),
   );
 }
 
@@ -137,10 +140,19 @@ function messageItem(
   return item;
 }
 
-function editButton(
+function questionActions(
   message: ConversationMessage,
   options: TranscriptOptions,
+  editable: boolean,
 ): HTMLElement {
+  const save = button(
+    'Save as prompt',
+    () => editPrompt(options.prompts, save, message.text),
+    { className: 'quiet small' },
+  );
+  save.dataset.focusKey = `prompt-${message.id}`;
+  const bar = el('div', { className: 'chat-question-bar' }, save);
+  if (!editable) return bar;
   const pressed = () => {
     didAction('question-edit-button-used');
     options.edit(message);
@@ -150,7 +162,8 @@ function editButton(
     title: 'Edit your question (↑ in an empty question box)',
   });
   edit.dataset['focusKey'] = 'edit';
-  return el('div', { className: 'chat-question-bar' }, edit);
+  bar.append(edit);
+  return bar;
 }
 
 /** An answer: its text, what it read and changed, and what it suggested. */

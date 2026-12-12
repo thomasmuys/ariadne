@@ -429,6 +429,8 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   'ai.localServer': SETTING,
   'ai.setLocalServer': SETTING,
   'ai.removedKeys': SETTING,
+  'assistantPrompts.list': tools('list_saved_prompts'),
+  'assistantPrompts.change': SETTING,
   'connections.status': SIGN_IN,
   'connections.test': SIGN_IN,
   'connections.list': SIGN_IN,
