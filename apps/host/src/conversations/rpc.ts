@@ -81,6 +81,7 @@ export function conversationFeature(
   });
   const conversations: Conversations = new Conversations({
     db,
+    projects,
     pages,
     databases,
     tasks,

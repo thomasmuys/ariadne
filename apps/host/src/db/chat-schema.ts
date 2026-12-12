@@ -109,6 +109,9 @@ export const replyChanges = sqliteTable(
       .references(() => conversationMessages.id, { onDelete: 'cascade' }),
     kind: text('kind', {
       enum: [
+        'project-created',
+        'project-updated',
+        'project-moved',
         'page-created',
         'page-edited',
         'page-renamed',

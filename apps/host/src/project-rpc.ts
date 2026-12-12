@@ -1,4 +1,5 @@
 import type { RpcMethodName } from '@ariadne/contracts';
+import type { WorkingCopies } from './runs/working-copies.ts';
 import type { HostContext, HostFeature } from './host-feature.ts';
 
 type ProjectMethod = Exclude<
@@ -27,10 +28,10 @@ type ProjectMethod = Exclude<
 >;
 
 /** Projects and their linked folders. */
-export function projectFeature({
-  workspace: { projects },
-  clients,
-}: HostContext): HostFeature<ProjectMethod> {
+export function projectFeature(
+  { workspace: { projects }, clients }: HostContext,
+  copies: WorkingCopies,
+): HostFeature<ProjectMethod> {
   projects.onChange(({ origin }) =>
     clients.broadcast(
       { type: 'event', event: 'projects.changed', data: {} },
@@ -50,9 +51,10 @@ export function projectFeature({
         projects.addFolder(id, path, connection),
       'projects.removeFolder': ({ id, path }, connection) =>
         projects.removeFolder(id, path, connection),
-      'projects.delete': ({ id }, connection) => ({
-        deleted: projects.delete(id, connection),
-      }),
+      'projects.delete': async ({ id }, connection) => {
+        await copies.removeProject(id);
+        return { deleted: projects.delete(id, connection) };
+      },
     },
   };
 }

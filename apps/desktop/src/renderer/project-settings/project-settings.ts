@@ -28,6 +28,8 @@ export interface ProjectSettingsLink {
   readonly memory: ProjectSettingsContext['memory'];
   /** Each project's shared folder. */
   readonly shared: ProjectSettingsContext['shared'];
+  /** Repositories being cloned, and **Add repository…**. */
+  readonly clones: ProjectSettingsContext['clones'];
   /** The projects in use, as last loaded. */
   projects(): readonly Project[];
   /** The archived projects, as last loaded. */
@@ -119,7 +121,7 @@ export function createProjectSettings(
     label: 'Projects',
     group: 'General',
     description:
-      'Each project’s name, tile, folders, repository instructions, memory, AI model, identity and cloud runs. Create projects in the project rail’s +.',
+      'Each project’s name, description, tile, folders, repository instructions, memory, AI model, identity and cloud runs. Create projects in the project rail’s +.',
     keywords: ['project', 'edit project', 'rename', 'folders', 'archive'],
     settings: [
       {
@@ -206,6 +208,7 @@ function mountSection(
     instructions: link.instructions.follower,
     memory: link.memory,
     shared: link.shared,
+    clones: link.clones,
     repositories: link.instructions.repositories,
     save: (id, changes) =>
       link.api.call('projects.update', { id, ...changes }).then((saved) => {

@@ -68,6 +68,8 @@ const WAITS_BY_DESIGN: ReadonlySet<RpcMethodName> = new Set<RpcMethodName>([
   'runs.keep',
   'runs.models',
   'runs.review',
+  'runs.workingCopies',
+  'runs.removeCopy',
   'runs.start',
   'runs.stop',
   'search.meaning',
