@@ -7,6 +7,7 @@ import {
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { button, el } from '../dom.ts';
+import { onFindKey } from '../find-key.ts';
 import { createPanelHead } from '../view-head.ts';
 import type { ListingTool } from './parts/composer.ts';
 import { createListPane } from './parts/list-pane.ts';
@@ -99,10 +100,12 @@ export function createAssistantPanel(
     renderList: (list, openId) => listPane.render(list, openId),
   });
   const listButton = listToggle(() => showList(!listOpen));
+  const listVisible = () => !root.hidden && listOpen;
   const listPane = createListPane({
     area: root,
     api,
-    visible: () => !root.hidden && listOpen,
+    visible: listVisible,
+    listButton,
     projects: options.projects,
     select: (id, messageId) => {
       showList(false);
@@ -143,6 +146,7 @@ export function createAssistantPanel(
   root.append(head.element, toolbar, list, about.element, pane.element);
 
   let listOpen = false;
+  onFindKey(listVisible, listPane.focusSearch, root);
 
   function showList(open: boolean): void {
     if (open === listOpen) return;

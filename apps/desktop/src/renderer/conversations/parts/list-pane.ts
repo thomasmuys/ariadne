@@ -36,6 +36,7 @@ export interface ListPane {
  */
 export function createListPane({
   area,
+  listButton,
   api,
   visible,
   select,
@@ -43,6 +44,8 @@ export function createListPane({
 }: {
   /** Where a pressed button holds back redraws: the whole view. */
   area: HTMLElement;
+  /** In the panel, Escape returns to a row or this toggle if the list is empty. */
+  listButton?: HTMLButtonElement;
   api: Pick<AriadneBridge, 'call'>;
   /** Whether the list is on screen. */
   visible(): boolean;
@@ -52,7 +55,8 @@ export function createListPane({
   projects?: ChatProjects | undefined;
 }): ListPane {
   const search = createListSearch({ api, open: visible, found: () => draw() });
-  const { box, status, found, list, empty, element } = listDom();
+  const dom = listDom();
+  const { box, status, found, list, empty, element } = dom;
   let last: { list: Conversation[]; openId: string | undefined } = {
     list: [],
     openId: undefined,
@@ -113,6 +117,7 @@ export function createListPane({
         ?.focus();
   }
 
+  listenToEscape(dom, listButton, () => search.type(''));
   listenToBox(box, {
     type: (words) => search.type(words),
     // Enter opens the first conversation found for the words as typed.
@@ -230,7 +235,30 @@ function searchBox(): HTMLInputElement {
   return box;
 }
 
-/** Typing searches; Escape empties the box, Down goes to the rows, Enter opens the first. */
+function listenToEscape(
+  { element, box, list }: ReturnType<typeof listDom>,
+  listButton: HTMLButtonElement | undefined,
+  clear: () => void,
+): void {
+  // In the panel, Escape also clears a search from a result before the
+  // panel's own Escape handler can close the list.
+  const escapeScope = listButton ? element : box;
+  escapeScope.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing)
+      return;
+    if (!box.value && !(listButton && event.target === box)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    box.value = '';
+    clear();
+    if (listButton) {
+      const first = list.querySelector<HTMLButtonElement>('.chat-item');
+      (first ?? listButton).focus();
+    }
+  });
+}
+
+/** Typing searches; Down goes to the rows, Enter opens the first. */
 function listenToBox(
   box: HTMLInputElement,
   on: { type(words: string): void; openFirst(): void; rows(): HTMLElement },
@@ -238,13 +266,7 @@ function listenToBox(
   box.addEventListener('input', () => on.type(box.value));
   box.addEventListener('keydown', (event) => {
     if (event.isComposing) return;
-    if (event.key === 'Escape' && box.value) {
-      // An empty box lets Escape through, to close the side panel.
-      event.preventDefault();
-      event.stopPropagation();
-      box.value = '';
-      on.type('');
-    } else if (event.key === 'ArrowDown') {
+    if (event.key === 'ArrowDown') {
       event.preventDefault();
       on.rows().querySelector<HTMLElement>('button.chat-item')?.focus();
     } else if (event.key === 'Enter' && box.value.trim()) {
