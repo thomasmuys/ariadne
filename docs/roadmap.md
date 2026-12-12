@@ -52,19 +52,22 @@ The backlog view keeps the epic order in its database document `backlog/roadmap`
 
 ## Snapshot
 
-Refreshed by the retrospective. The backlog view is live.
+Refreshed by the retrospective on 2026-12-12. The backlog view is live.
 
 ### Now
 
-- Eleven depth epics, one per feature area (#816 tasks, #821 pages, #827 mail, #832 Home and Today, #836 calendar, #840 assistant, #844 agent runs, #848 search, #852 browser, #856 projects, #859 settings), with 34 parts filed on 2026-12-11. Scores are in [maturity.md](maturity.md).
+- Eleven depth epics, one per feature area, with 41 of 60 listed parts done: #816 tasks (6/9), #821 pages (4/9), #827 mail (8/9), #832 Home and Today (3/4), #836 calendar (3/5), #840 assistant (3/5), #844 agent runs (3/4), #848 search (3/4), #852 browser (4/4), #856 projects (2/5), #859 settings (2/2). Scores are in [maturity.md](maturity.md).
+- #896 **Make projects a workspace for agents**: 2 of 16 parts done.
 
 ### Next
 
-- #676 **Keep agents and the factory working in the cloud**. Investigating.
+- Approved, parts filed: #882 **Turn pages into databases** (9/14), #898 **See everything waiting on me** (0/12), #900 **Automate agents with schedules, wakes and events** (0/13), #963 **Personal and work Copilot side by side** (0/6), #991 **Keep runs going when a plan hits its limit** (0/4).
+- Proposed, waiting on Thomas: #897 runs as threads, #899 agents under a project lead, #901 branch to merge inside Ariadne, #902 backlog and roadmap in Ariadne, #903 agents testing the app, #904 agent safety and limits, #905 the Ariadne project inside Ariadne, #1003 dictation, #1128 GitLab.
+- #676 **Keep agents and the factory working in the cloud** and #673 **Run the software factory inside Ariadne**.
 
 ### Later
 
-- #673 **Run the software factory inside Ariadne**: the long-term goal; the app decides what to build next, builds, tests and updates itself. Waiting on Thomas.
+- #1002 **Talk with the AI in a natural voice conversation**. Investigating.
 
 ### Parked
 
@@ -72,4 +75,4 @@ Refreshed by the retrospective. The backlog view is live.
 
 ### Done
 
-- #647 **Set up every AI tool from Settings**, #648 **Work as the right accounts per project**, #649 **Plan the day in Ariadne**, #651 **Stay fast with large projects** and #652 **Make Ariadne the browser to live in** are closed.
+- #647, #648, #649, #651 **Stay fast with large projects**, #652 **Make Ariadne the browser to live in**, #883 **Look and feel like Linear**, #941 **AI usage, cost and limits** and #1012 **Keep Ariadne running in the tray** are closed.
