@@ -1,5 +1,6 @@
 import type { ConversationMessage, ConversationRef } from '@ariadne/contracts';
 import { inside } from '../ai/prompt-blocks.ts';
+import { pageLinkMarkdown } from '../markdown/chips.ts';
 import { attachedNames } from './attachment-prompt.ts';
 
 /** Most of the earlier conversation sent with a question, in characters. */
@@ -126,7 +127,7 @@ function speaker(message: ConversationMessage): string {
 const oneLine = (text: string) => text.replace(/[\r\n\u2028\u2029]+/g, ' ');
 
 const pageLink = ({ title, id }: Pick<ConversationRef, 'title' | 'id'>) =>
-  `[${oneLine(title || 'Untitled').replace(/[[\]]/g, '\\$&')}](ariadne:page/${id})`;
+  pageLinkMarkdown(id, title);
 
 /**
  * The open page, as data. Its text and the selection are the user's
