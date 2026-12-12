@@ -106,6 +106,33 @@ describe('searchMail', () => {
     expect(hit?.snippet.length).toBeLessThan(120);
   });
 
+  it('prefers the Inbox even beyond the limit and searches every copy’s text', () => {
+    const messageId = '<a@example.com>';
+    const archive = message({ folder: 'folder:1', messageId });
+    const inbox = message({ messageId, seen: true });
+    const messages = [archive, message({}), inbox];
+    const text = (id: number) => (id === archive.id ? 'parcel' : undefined);
+    for (const query of ['hello', '', 'parcel']) {
+      const hits = searchMail(messages, { query, limit: 1 }, { text });
+      expect(hits).toMatchObject([
+        { id: inbox.id, folder: 'inbox', seen: true },
+      ]);
+    }
+  });
+
+  it('counts copies outside the Inbox once toward the text limit', () => {
+    const fields = { messageId: '<a@example.com>', summary: 'parcel' };
+    const first = message({ ...fields, folder: 'folder:1' });
+    const copy = message({ ...fields, folder: 'folder:2' });
+    const other = message({ summary: 'parcel' });
+    const hits = searchMail(
+      [first, copy, other],
+      { query: 'parcel', limit: 2 },
+      { text: noText },
+    );
+    expect(hits.map((hit) => hit.id)).toEqual([first.id, other.id]);
+  });
+
   it('stops at the limit and ignores text that has no word', () => {
     const many = Array.from({ length: 10 }, () => message({}));
     expect(

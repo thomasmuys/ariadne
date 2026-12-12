@@ -137,31 +137,17 @@ export function searchMail(
   },
 ): MailSearchHit[] {
   const typed = words(query.slice(0, 500));
+  if (!typed.length && query.trim()) return [];
   const inside = messages.filter((message) => inSpan(message.date, span));
-  if (typed.length === 0) {
-    if (query.trim()) return [];
-    return oncePerConversation(
-      inside.map(({ id, folder, from, subject, date, seen }) => ({
-        id,
-        folder,
-        from,
-        subject,
-        date,
-        seen,
-        snippet: from.name || from.address,
-        place: placeOf(folder),
-      })),
-      conversationOf,
-    ).slice(0, limit);
-  }
-  const byHeader: MailSearchHit[] = [];
-  const byText: MailSearchHit[] = [];
-  const headerFound = new Set<number>();
+  const copyToOpen = preferredCopy(inside);
+  const byHeader = new Map<number, MailSearchHit>();
+  const byText = new Map<number, MailSearchHit>();
   for (const message of inside) {
-    if (headerFound.size >= limit) break;
-    const { id, folder, from, subject, date, seen } = message;
+    if (byHeader.size >= limit) break;
+    const { id, folder, from, subject, date, seen } = copyToOpen(message);
+    const key = conversationOf(id);
+    if (byHeader.has(key)) continue;
     const sender = from.name || from.address;
-    const { header, summary } = wordsOf(message);
     const hit = {
       id,
       folder,
@@ -171,26 +157,40 @@ export function searchMail(
       seen,
       place: placeOf(folder),
     };
-    if (hasAll(typed, header)) {
-      byHeader.push({ ...hit, snippet: markWords(sender, typed) });
-      headerFound.add(conversationOf(id));
+    if (!typed.length) {
+      byHeader.set(key, { ...hit, snippet: sender });
       continue;
     }
-    if (byText.length >= limit) continue;
-    const kept = text(id);
-    // Most messages lack a typed word: skip them before any text is cut.
-    if (kept === undefined && !hasAll(typed, header, summary)) continue;
-    const snippet = textSnippet(message, typed, header, kept);
+    const known = wordsOf(message);
+    if (hasAll(typed, known.header)) {
+      byHeader.set(key, { ...hit, snippet: markWords(sender, typed) });
+      byText.delete(key);
+      continue;
+    }
+    if (byText.size >= limit || byText.has(key)) continue;
+    // Only the copy the user opened may have a cached body or summary.
+    const snippet = textSnippet(message, typed, known, text(message.id));
     if (snippet === undefined) continue;
-    byText.push({
+    byText.set(key, {
       ...hit,
       snippet: snippet ? `${sender}: ${snippet}` : sender,
     });
   }
-  return oncePerConversation([...byHeader, ...byText], conversationOf).slice(
-    0,
-    limit,
-  );
+  return [...byHeader.values(), ...byText.values()].slice(0, limit);
+}
+
+/** Pick the row to open within one account before applying the limit.
+ * Gmail's All Mail copy can sort ahead of the Inbox copy.
+ */
+function preferredCopy(messages: readonly MailSummary[]) {
+  const preferred = new Map<string, MailSummary>();
+  for (const message of messages) {
+    const { messageId, folder } = message;
+    if (messageId && (!preferred.has(messageId) || folder === 'inbox'))
+      preferred.set(messageId, message);
+  }
+  return (message: MailSummary) =>
+    (message.messageId && preferred.get(message.messageId)) || message;
 }
 
 /**
@@ -200,9 +200,10 @@ export function searchMail(
 function textSnippet(
   { summary }: Pick<MailSummary, 'summary'>,
   typed: readonly string[],
-  header: readonly string[],
+  { header, summary: folded }: KnownWords,
   kept: string | undefined,
 ): string | undefined {
+  if (kept === undefined && !hasAll(typed, header, folded)) return undefined;
   // One line each: the palette shows the snippet on one.
   const body = [summary ?? '', kept?.slice(0, BODY_CHARS) ?? ''].map((part) =>
     part.replace(/\s+/g, ' '),
@@ -212,18 +213,4 @@ function textSnippet(
     words(part).some((each) => typed.some((word) => each.startsWith(word))),
   );
   return matched === undefined ? '' : markWords(matched, typed, true);
-}
-
-/** The first hit of each conversation, in order. */
-function oncePerConversation(
-  hits: MailSearchHit[],
-  conversationOf: (id: number) => number,
-): MailSearchHit[] {
-  const seen = new Set<number>();
-  return hits.filter((hit) => {
-    const conversation = conversationOf(hit.id);
-    if (seen.has(conversation)) return false;
-    seen.add(conversation);
-    return true;
-  });
 }

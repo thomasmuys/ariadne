@@ -25,7 +25,7 @@ HTML mail hides pictures from the web until you press **Show images**, and **Sho
 
 ![A conversation open beside the inbox, with its actions above it](/shots/mail-conversation.png)
 
-To find a message, press **/** in Mail (or run **Search mail** from Ctrl+K) to search with **Mail** chosen, or press **Ctrl+K**, and type a sender's name, an address or words from the subject: conversations show marked **Mail** and the folder they are in, such as **Mail · Archive**, one row each, and Enter opens one in its folder. Search covers every folder Ariadne has fetched. Search also reads the AI summary from triage and the text of messages you opened recently.
+To find a message, press **/** in Mail (or run **Search mail** from Ctrl+K) to search with **Mail** chosen, or press **Ctrl+K**, and type a sender's name, an address or words from the subject: conversations show marked **Mail** and the folder they are in, such as **Mail · Archive**, one row each, and Enter opens one in its folder. Search covers every folder Ariadne has fetched. If a message appears in several folders, such as Gmail’s **All Mail** and **Inbox**, you see it once. Enter opens the **Inbox** copy when available. Search also reads the AI summary from triage and the text of messages you opened recently.
 
 ## Folders
 

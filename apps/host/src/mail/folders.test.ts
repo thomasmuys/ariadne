@@ -255,6 +255,27 @@ describe('MailFolderBrowser', () => {
     expect(inbox).toMatchObject({ folder: 'inbox', place: null });
   });
 
+  it('opens the Inbox copy once and keeps another message with the same subject', async () => {
+    const original = raw('In the inbox', 20);
+    await setUp((server) => {
+      server.add(
+        { raw: original.replace('<In-the-inbox@', '<other@') },
+        'Archive',
+      );
+      server.add({ raw: original }, 'Archive');
+    });
+    await browser.open(folder('Archive').id);
+    const hits = mail.search({ query: 'inbox', limit: 5 });
+    expect(hits).toHaveLength(2);
+    const inbox = hits.find((hit) => hit.folder === 'inbox');
+    if (!inbox) throw new Error('Inbox copy missing');
+    expect(inbox.place).toBeNull();
+    expect(mail.conversation(inbox.id).folder).toBe('inbox');
+    expect((await mail.get(inbox.id, true)).text).toContain(
+      'About In the inbox',
+    );
+  });
+
   it('refuses a folder that only holds others, or one that is gone', async () => {
     await setUp();
     await expect(browser.open(folder('Shared').id)).rejects.toThrow(
