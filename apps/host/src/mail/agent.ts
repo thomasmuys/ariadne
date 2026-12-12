@@ -79,7 +79,7 @@ const GONE = 'That conversation is no longer there.';
 
 /**
  * Mail as agents and the assistant work it: they read and search the
- * inbox, archive, delete and mark unread like the Mail view, and write
+ * inbox, archive, delete and mark read or unread like the Mail view, and write
  * replies and new mail as drafts. Nothing here sends: a draft goes out
  * only when the user presses Send in the Mail view. Reading never marks
  * mail read; that is the user's own reading.
@@ -87,7 +87,7 @@ const GONE = 'That conversation is no longer there.';
 export class MailAgent {
   readonly #mail: Mail;
   readonly #store: MailStore;
-  readonly #moves: Pick<MailMoves, 'move' | 'undo' | 'markUnread'>;
+  readonly #moves: Pick<MailMoves, 'move' | 'undo'>;
   readonly #outbox: Pick<MailOutbox, 'reply'>;
   readonly #drafts: MailDrafts;
   readonly #folders: Pick<MailFolderBrowser, 'open'> | undefined;
@@ -99,7 +99,7 @@ export class MailAgent {
   constructor(options: {
     db: WorkspaceDb;
     mail: Mail;
-    moves: Pick<MailMoves, 'move' | 'undo' | 'markUnread'>;
+    moves: Pick<MailMoves, 'move' | 'undo'>;
     outbox: Pick<MailOutbox, 'reply'>;
     drafts: MailDrafts;
     /** Reads a browsed folder from the server before it is listed. */
@@ -222,13 +222,11 @@ export class MailAgent {
    */
   async read(id: number): Promise<ReadConversation> {
     const found = this.#store.conversation(id);
-    const replyTo = found?.messages
-      .filter((m) => m.folder === found.home)
-      .at(-1);
+    const replyTo = found?.inFolder.at(-1);
     if (!found || !replyTo) throw new RpcError('bad_request', GONE);
     const shown = found.messages.slice(-MAX_READ_MESSAGES);
     const messages: ReadMessage[] = [];
-    // One at a time: the account has one connection.
+    // One at a time: the messages share the reader connection.
     for (const message of shown) messages.push(await this.#text(message));
     return {
       id: found.key,
@@ -265,9 +263,8 @@ export class MailAgent {
     return this.#unsubscriber;
   }
 
-  /** Marks a conversation's inbox messages unread here and on the server. */
-  markUnread(id: number): Promise<void> {
-    return this.#moves.markUnread(id);
+  markConversation(id: number, seen: boolean): void {
+    this.#mail.markConversation(id, seen);
   }
 
   /** The conversation `id` is in: its id in the list and subject. */
@@ -277,20 +274,16 @@ export class MailAgent {
     return found && first && { id: found.key, subject: first.subject };
   }
 
-  /** The read inbox messages of `id`'s conversation, which undo marks read again. */
-  readInbox(id: number): number[] {
-    return (this.#store.conversation(id)?.messages ?? [])
-      .filter((m) => m.folder !== 'sent' && m.seen)
-      .map((m) => m.id);
+  /** Undo restores only the messages the action will change. */
+  changedByMark(id: number, seen: boolean): number[] {
+    const found = this.#store.conversation(id);
+    return (
+      found?.inFolder.filter((m) => m.seen !== seen).map((m) => m.id) ?? []
+    );
   }
 
-  /**
-   * Marks messages read in Ariadne again, for the assistant's Undo. The
-   * inbox is read-only on the server, as for the user's own reading.
-   */
-  markRead(ids: readonly number[]): void {
-    for (const id of ids) this.#store.markSeen(id);
-    this.#mail.notify();
+  restoreReadState(ids: readonly number[], seen: boolean): void {
+    this.#mail.markMessages(ids, seen);
   }
 
   /** The reply draft of the message a reply to `id`'s conversation answers. */

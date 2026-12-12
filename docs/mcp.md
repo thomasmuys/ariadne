@@ -131,6 +131,7 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `read_mail`             | A conversation's messages with their text, without marking it read                                                                                                   |
 | `archive_mail`          | A conversation moved to the account's archive on the mail server                                                                                                     |
 | `delete_mail`           | A conversation moved to the account's Trash, never erased                                                                                                            |
+| `mark_mail_read`        | A conversation marked read here and on the mail server                                                                                                               |
 | `mark_mail_unread`      | A conversation marked unread here and on the mail server                                                                                                             |
 | `snooze_mail`           | A conversation out of the inbox until a time, then back on top, unread                                                                                               |
 | `unsnooze_mail`         | A snoozed conversation back in the inbox now                                                                                                                         |

@@ -66,6 +66,7 @@ export interface MailLayout {
   form: ConnectForm;
   problem: HTMLElement;
   problemText: HTMLElement;
+  reconnect: HTMLButtonElement;
   columns: HTMLElement;
   folders: FolderList;
   list: InboxList;
@@ -146,18 +147,19 @@ export function createMailLayout(
   const form = createConnectForm(actions);
   const cancel = button('Cancel', () => actions.reconnect(false));
   const problemText = el('span');
+  const reconnect = button(
+    'Connect again',
+    () => {
+      actions.reconnect(true);
+      form.focus();
+    },
+    { className: 'small' },
+  );
   const problem = el(
     'div',
     { className: 'mail-problem', hidden: true },
     problemText,
-    button(
-      'Connect again',
-      () => {
-        actions.reconnect(true);
-        form.focus();
-      },
-      { className: 'small' },
-    ),
+    reconnect,
   );
   problem.setAttribute('role', 'alert');
   const list = createInboxList({
@@ -230,6 +232,7 @@ export function createMailLayout(
     form,
     problem,
     problemText,
+    reconnect,
     columns,
     folders,
     list,

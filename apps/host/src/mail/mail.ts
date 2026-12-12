@@ -28,12 +28,12 @@ import type { SendMail } from './smtp.ts';
 import { summaryOf } from './rows.ts';
 import { MailFolderStore } from './folder-store.ts';
 import { MailStore, type StoredMessage } from './store.ts';
+import { MailConnection } from './connection.ts';
+import { ReadFlags } from './read-flags.ts';
 import { syncInbox } from './sync.ts';
 
 /** How often the inbox is checked while the account is unlocked. */
 const SYNC_EVERY_MS = 5 * 60_000;
-/** How long an unused connection stays open, so opening a few messages is quick. */
-const IDLE_CLOSE_MS = 60_000;
 /** Opened messages kept in memory, so the reader and its frame fetch once. */
 const KEPT_BODIES = 20;
 /** Most of a message's text a task made from it holds. */
@@ -65,8 +65,8 @@ export interface MailOptions {
  * The connected mail account. The host keeps its server and the inbox's
  * headers in the workspace, and its secret (the app password, or a
  * Microsoft account's access token) in memory only: the app hands it over
- * at every start and with each fresh token (`unlock`). One IMAP command
- * runs at a time.
+ * at every start and with each fresh token (`unlock`). The reader has
+ * its own connection so a stalled flag write never holds up a body.
  */
 export class Mail {
   readonly #store: MailStore;
@@ -78,25 +78,22 @@ export class Mail {
   #secret: string | undefined;
   #state: 'syncing' | 'ready' | 'error' = 'syncing';
   #error: string | undefined;
-  #session: MailSession | undefined;
-  #idle: NodeJS.Timeout | undefined;
+  readonly #main = new MailConnection();
+  readonly #reader = new MailConnection();
+  readonly #flags: ReadFlags;
+  #flushScheduled = false;
+  #readChangesWaiting = false;
   #timer: NodeJS.Timeout | undefined;
-  #queue: Promise<unknown> = Promise.resolve();
   /** Bumped when the account changes, so older work drops its answer. */
   #generation = 0;
   #closed = false;
   readonly #bodies = new Map<number, Omit<OpenedMessage, 'row'>>();
-  /**
-   * UIDs opened while a check runs; undefined between checks. Marking
-   * unread waits for the check, so only opening needs this.
-   */
-  /** UIDs opened in the folder a check is reading, while it runs. */
-  #touched: { folder: MailFolder; uids: Set<number> } | undefined;
   /** A browsed folder being read from the server, and how far it got. */
   #loading: MailStatus['loading'];
 
   constructor(options: MailOptions) {
     this.#store = new MailStore(options.db);
+    this.#flags = new ReadFlags(options.db, this.#store);
     this.#folders = new MailFolderStore(options.db);
     this.#tasks = options.tasks;
     this.#open = options.open;
@@ -117,6 +114,7 @@ export class Mail {
       account,
       state: this.#state,
       ...(this.#error ? { error: this.#error } : {}),
+      ...(this.#readChangesWaiting ? { readChangesWaiting: true } : {}),
       syncedAt,
       unread,
       ...(this.#loading ? { loading: this.#loading } : {}),
@@ -157,23 +155,6 @@ export class Mail {
   }
 
   /**
-   * Runs `work` with the UIDs the user opens meanwhile collected, so a
-   * check keeps the read state they got here (as `#syncNow` does).
-   */
-  async touching<T>(
-    folder: MailFolder,
-    work: (touched: ReadonlySet<number>) => Promise<T>,
-  ) {
-    const touched = { folder, uids: new Set<number>() };
-    this.#touched = touched;
-    try {
-      return await work(touched.uids);
-    } finally {
-      if (this.#touched === touched) this.#touched = undefined;
-    }
-  }
-
-  /**
    * Messages of the inbox and every browsed folder matching `asked`, with
    * the text of opened ones: the best one of each conversation, which a
    * hit opens, with the folder it is in.
@@ -197,7 +178,7 @@ export class Mail {
   /** Signs in with a new account; keeps it only when that works. */
   connect(login: MailLogin): Promise<MailStatus> {
     const generation = this.#generation;
-    return this.#serial(async () => {
+    return this.#main.serial(async () => {
       const session = await this.#open(login);
       // A disconnect, or the host closing, while signing in wins.
       if (generation !== this.#generation || this.#closed) {
@@ -207,7 +188,7 @@ export class Mail {
       this.#forget();
       this.#store.replaceAccount(login.account);
       this.#secret = login.secret;
-      this.#session = session;
+      this.#main.session = session;
       await this.#syncNow();
       this.#follow();
       return this.status();
@@ -249,7 +230,7 @@ export class Mail {
 
   /** Checks the inbox now. Problems end up in the status, not thrown. */
   sync(): Promise<MailStatus> {
-    return this.#serial(async () => {
+    return this.#main.serial(async () => {
       if (this.#secret === undefined || this.#closed) return this.status();
       await this.#syncNow();
       return this.status();
@@ -257,35 +238,33 @@ export class Mail {
   }
 
   /** Fetches a message's body (or takes the one kept) and marks it seen. */
-  async get(id: number): Promise<Omit<MailMessage, 'reply'>> {
+  async get(id: number, peek = false): Promise<Omit<MailMessage, 'reply'>> {
     const { row, body } = await this.open(id);
-    this.#markRead([row]);
-    if (!row.seen) this.#changed(this.status());
-    return { ...summaryOf(row), ...body, seen: true };
+    if (peek || row.folder === 'sent') return { ...summaryOf(row), ...body };
+    this.markMessages([id], true);
+    return { ...summaryOf(this.#found(id)), ...body };
   }
 
   /**
    * The conversation message `id` is in, oldest first, with the user's
-   * replies from Sent. Its inbox messages count as read from now on, as
-   * in every mail app; their bodies are fetched as the reader opens them.
+   * replies from Sent. Its messages in this folder count as read;
+   * their bodies are fetched as the reader opens them.
    */
   conversation(id: number): MailConversation {
     const found = this.#store.conversation(id);
     if (!found)
       throw new RpcError('bad_request', 'That message is no longer there.');
-    const { key, home, messages, snoozedUntil } = found;
-    const inbox = messages.filter((message) => message.folder === home);
-    const newest = inbox.at(-1);
+    const { key, home, messages, inFolder, snoozedUntil } = found;
+    const newest = inFolder.at(-1);
     if (!newest)
       throw new RpcError(
         'bad_request',
         'That conversation is no longer there.',
       );
-    const unread = inbox.filter((message) => !message.seen);
-    if (unread.length > 0) {
-      this.#markRead(unread);
-      this.#changed(this.status());
-    }
+    this.markMessages(
+      inFolder.map((message) => message.id),
+      true,
+    );
     return {
       id: key,
       folder: home,
@@ -302,14 +281,49 @@ export class Mail {
     };
   }
 
-  /** Marks messages read here; a check running now keeps that. */
-  #markRead(rows: readonly StoredMessage[]): void {
-    for (const row of rows) {
-      if (row.folder === 'sent') continue;
-      // Opened while a check runs: the check must not mark it unread.
-      if (this.#touched?.folder === row.folder) this.#touched.uids.add(row.uid);
-      this.#store.markSeen(row.id);
-    }
+  /** Moves and read marks leave linked copies from Sent alone. */
+  messagesInFolder(id: number): StoredMessage[] {
+    const rows = this.#store.conversation(id)?.inFolder;
+    if (!rows?.length)
+      throw new RpcError('bad_request', 'That message is no longer there.');
+    return rows;
+  }
+
+  markConversation(id: number, seen: boolean): void {
+    this.markMessages(
+      this.messagesInFolder(id).map((m) => m.id),
+      seen,
+    );
+  }
+
+  /** Commit and notify before trying the network. Undo uses the original IDs. */
+  markMessages(ids: readonly number[], seen: boolean): void {
+    if (!this.#flags.mark(ids, seen)) return;
+    this.notify();
+    if (
+      !this.canSend() ||
+      this.#flushScheduled ||
+      (this.#readChangesWaiting && !this.#main.session?.usable) ||
+      this.#state === 'error'
+    )
+      return;
+    this.#flushScheduled = true;
+    const generation = this.#generation;
+    const current = () => generation === this.#generation;
+    void this.#main.serial(async () => {
+      if (!current()) return;
+      this.#flushScheduled = false;
+      let sent = false;
+      try {
+        const session = await this.#sessionNow();
+        sent = await this.#flags.send(session, current);
+      } catch {
+        // The next check reconnects and retries the persisted flags.
+      }
+      if (!current() || this.#readChangesWaiting === !sent) return;
+      this.#readChangesWaiting = !sent;
+      this.notify();
+    });
   }
 
   /**
@@ -317,16 +331,17 @@ export class Mail {
    * reads unread mail and leaves it unread.
    */
   async open(id: number): Promise<OpenedMessage> {
-    const row = this.#found(id);
     const kept = this.#bodies.get(id);
-    const opened = kept ?? (await this.#serial(() => this.#fetch(row)));
+    const opened =
+      kept ?? (await this.#reader.serial(() => this.#fetch(this.#found(id))));
+    const row = this.#found(id);
     this.#bodies.delete(id);
     this.#bodies.set(id, opened);
     while (this.#bodies.size > KEPT_BODIES) {
       const oldest = this.#bodies.keys().next();
       if (!oldest.done) this.#bodies.delete(oldest.value);
     }
-    return { row: this.#found(id), ...opened };
+    return { row, ...opened };
   }
 
   /** The account's SMTP server and sign-in, or why mail can't go out. */
@@ -401,7 +416,7 @@ export class Mail {
   ): Promise<T> {
     const generation = this.#generation;
     const current = () => generation === this.#generation && !this.#closed;
-    return this.#serial(async () => {
+    return this.#main.serial(async () => {
       if (!current())
         throw new RpcError('bad_request', 'The mail account changed.');
       return work(await this.#sessionNow(), current);
@@ -417,7 +432,7 @@ export class Mail {
   async close(): Promise<void> {
     this.#closed = true;
     this.#forget();
-    await this.#queue;
+    await Promise.all([this.#main.close(), this.#reader.close()]);
   }
 
   /** Drops the connection, the timers and kept bodies of the old account. */
@@ -428,7 +443,10 @@ export class Mail {
     this.#bodies.clear();
     this.#state = 'syncing';
     this.#error = undefined;
-    this.#dropSession();
+    this.#main.drop();
+    this.#reader.drop();
+    this.#readChangesWaiting = false;
+    this.#flushScheduled = false;
   }
 
   #follow(): void {
@@ -438,33 +456,10 @@ export class Mail {
     this.#timer.unref();
   }
 
-  #dropSession(): void {
-    clearTimeout(this.#idle);
-    const session = this.#session;
-    this.#session = undefined;
-    // Logging out is a courtesy to the server; a failure changes nothing.
-    if (session) void session.close().catch(() => undefined);
-  }
-
-  /** Runs IMAP work one at a time, and closes the connection once idle. */
-  #serial<T>(work: () => Promise<T>): Promise<T> {
-    const run = this.#queue.then(() => {
-      clearTimeout(this.#idle);
-      return work();
-    });
-    this.#queue = run
-      .catch(() => undefined)
-      .then(() => {
-        clearTimeout(this.#idle);
-        this.#idle = setTimeout(() => this.#dropSession(), IDLE_CLOSE_MS);
-        this.#idle.unref();
-      });
-    return run;
-  }
-
-  async #sessionNow(): Promise<MailSession> {
-    if (this.#session?.usable) return this.#session;
-    this.#dropSession();
+  async #sessionNow(connection = this.#main): Promise<MailSession> {
+    if (this.#closed) throw new RpcError('bad_request', 'Mail closed.');
+    if (connection.session?.usable) return connection.session;
+    connection.drop();
     const account = this.#store.account();
     if (!account || this.#secret === undefined)
       throw new RpcError('bad_request', 'No mail account is connected.');
@@ -478,7 +473,7 @@ export class Mail {
       void session.close().catch(() => undefined);
       throw new RpcError('bad_request', 'The mail account changed.');
     }
-    this.#session = session;
+    connection.session = session;
     return session;
   }
 
@@ -486,17 +481,13 @@ export class Mail {
     const generation = this.#generation;
     this.#state = 'syncing';
     this.#changed(this.status());
-    // Messages opened during the check keep the read state they got here.
-    const touched = { folder: 'inbox' as const, uids: new Set<number>() };
-    this.#touched = touched;
+    const current = () => generation === this.#generation;
     try {
       const session = await this.#sessionNow();
-      await syncInbox({
-        session,
-        store: this.#store,
-        current: () => generation === this.#generation,
-        touched: touched.uids,
-      });
+      const sent = await this.#flags.send(session, current);
+      if (!current()) return;
+      this.#readChangesWaiting = !sent;
+      await syncInbox({ session, store: this.#store, current });
       // The inbox stands without them: folders that can't be listed keep
       // the list of the last check.
       const listed = await session.folders().catch((error: unknown) => {
@@ -510,7 +501,7 @@ export class Mail {
     } catch (error) {
       if (generation !== this.#generation) return;
       console.warn('[mail] could not check the mail', error);
-      this.#dropSession();
+      this.#main.drop();
       // Retrying a refused password every few minutes can get the account
       // locked: wait for the user to connect again, or for a fresh token.
       if (error instanceof MailRefused) clearInterval(this.#timer);
@@ -519,14 +510,12 @@ export class Mail {
         error instanceof RpcError
           ? error.message
           : 'Ariadne could not check the mail.';
-    } finally {
-      this.#touched = undefined;
     }
     this.#changed(this.status());
   }
 
   async #fetch(row: StoredMessage): Promise<Omit<OpenedMessage, 'row'>> {
-    const session = await this.#sessionNow();
+    const session = await this.#sessionNow(this.#reader);
     const at = this.#store.where(row);
     // One byte more than the cap tells a message that fits from one cut short.
     const fetched = at && (await session.source(at, MAX_MAIL_SOURCE_BYTES + 1));

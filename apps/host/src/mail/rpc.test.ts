@@ -72,6 +72,15 @@ it('connects an account, lists its inbox and tells every client', async () => {
         event.event === 'mail.changed' && event.data.status.state === 'ready',
     ),
   ).toBe(true);
+  const id = list[0]?.id;
+  await client.call('mail.conversation', { id });
+  expect(result<MailSummary[]>(await other.call('mail.list'))[0]?.seen).toBe(
+    true,
+  );
+  await other.call('mail.markUnread', { id });
+  expect(result<MailSummary[]>(await client.call('mail.list'))[0]?.seen).toBe(
+    false,
+  );
   const task = result<{ key: string }>(
     await client.call('mail.makeTask', { id: list[0]?.id }),
   );
