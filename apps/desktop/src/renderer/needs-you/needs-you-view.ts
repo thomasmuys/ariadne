@@ -113,7 +113,8 @@ function mountParts(options: NeedsYouViewOptions, hooks: PartHooks) {
     choose: (key) => {
       didAction('needs-you-row-clicked');
       // A narrow window swaps the list for the item: the keyboard follows.
-      selection.choose(key, narrow() ? 'pane' : 'none');
+      // A wide one keeps it on the row, whose redraw would otherwise drop it.
+      selection.choose(key, narrow() ? 'pane' : 'row');
     },
   });
   const actions = createItemActions({

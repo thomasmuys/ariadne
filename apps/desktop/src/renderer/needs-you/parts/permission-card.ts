@@ -2,6 +2,7 @@ import type { NeedsYouItem } from '@ariadne/contracts';
 import { el, uniqueId } from '../../dom.ts';
 import { prettyInput, toolSummary } from '../../runs/tool-text.ts';
 import { speakerOfItem } from '../state/rows.ts';
+import { busyButtons } from './busy-buttons.ts';
 
 type PermissionItem = Extract<NeedsYouItem, { kind: 'permission' }>;
 
@@ -62,11 +63,20 @@ export function createPermissionCard(
     title: 'Deny, with the note if you wrote one (D)',
   });
   denyButton.setAttribute('aria-keyshortcuts', 'D');
+  const busy = busyButtons(
+    new Map([
+      [allowButton, 'Allowing…'],
+      [denyButton, 'Denying…'],
+    ]),
+  );
   const allow = () => {
-    if (!allowButton.disabled) answer(true, undefined);
+    if (allowButton.disabled) return;
+    busy.press(allowButton);
+    answer(true, undefined);
   };
   const deny = () => {
     if (denyButton.disabled) return;
+    busy.press(denyButton);
     const message = note.value.trim();
     answer(false, message === '' ? undefined : message);
   };
@@ -103,9 +113,6 @@ export function createPermissionCard(
     element,
     allow,
     deny,
-    setEnabled(enabled) {
-      allowButton.disabled = !enabled;
-      denyButton.disabled = !enabled;
-    },
+    setEnabled: busy.setEnabled,
   };
 }

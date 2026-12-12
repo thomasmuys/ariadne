@@ -8,6 +8,7 @@ import { el } from '../../dom.ts';
 import { icon } from '../../icons.ts';
 import { latestAnswer } from '../../latest-answer.ts';
 import { KIND_NAMES, speakerOfItem, waitedWords } from '../state/rows.ts';
+import { busyButtons } from './busy-buttons.ts';
 import { createPermissionCard } from './permission-card.ts';
 import {
   createReviewCard,
@@ -124,6 +125,7 @@ function failedCard(
     textContent: 'Open run',
     title: 'Open the run to reply or start again (O)',
   });
+  openButton.setAttribute('aria-keyshortcuts', 'O');
   openButton.addEventListener('click', open);
   const done = el('button', {
     type: 'button',
@@ -131,7 +133,11 @@ function failedCard(
     title: 'Mark done: it leaves Needs you (E)',
   });
   done.setAttribute('aria-keyshortcuts', 'E');
-  done.addEventListener('click', markDone);
+  const busy = busyButtons(new Map([[done, 'Marking done…']]));
+  done.addEventListener('click', () => {
+    busy.press(done);
+    markDone();
+  });
   const element = el(
     'section',
     { className: 'needs-you-card' },
@@ -150,12 +156,7 @@ function failedCard(
     }),
     el('div', { className: 'needs-you-actions' }, openButton, done),
   );
-  return {
-    element,
-    setEnabled(enabled) {
-      done.disabled = !enabled;
-    },
-  };
+  return { element, setEnabled: busy.setEnabled };
 }
 
 /** The card for `item`'s kind; a review's starts loading its changes. */

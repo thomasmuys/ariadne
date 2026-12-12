@@ -44,14 +44,14 @@ export function createItemActions(options: ItemActionsOptions): ItemActions {
     options.changed();
   };
 
-  function act(key: string, work: Promise<boolean>, already: string): void {
+  function act(key: string, work: Promise<boolean>, already?: string): void {
     setBusy(true);
     work
       .then((left) => {
         setBusy(false);
         if (left) options.left(key);
         else {
-          options.showNotice(already);
+          if (already) options.showNotice(already);
           options.stale();
         }
       })
@@ -96,7 +96,6 @@ export function createItemActions(options: ItemActionsOptions): ItemActions {
           options.showNotice(SETTLED[how]);
           return true;
         }),
-        '',
       );
     },
   };

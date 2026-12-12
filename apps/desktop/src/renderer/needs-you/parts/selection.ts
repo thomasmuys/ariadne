@@ -91,7 +91,11 @@ export function createSelection(options: SelectionOptions): Selection {
       if (selected === undefined) return;
       const after = options.keys();
       if (after.includes(selected)) return;
-      const hadFocus = root.contains(document.activeElement);
+      // A pressed button turns off while its answer is on its way, which
+      // drops focus to the page: that counts as focus in the view.
+      const focused = document.activeElement;
+      const hadFocus =
+        focused === null || focused === document.body || root.contains(focused);
       const listFocused = list.hasFocus();
       selected = nextAfter(before, selected, after);
       if (selected !== undefined) options.markRead(selected);

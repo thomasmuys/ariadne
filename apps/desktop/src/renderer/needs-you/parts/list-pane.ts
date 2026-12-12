@@ -1,5 +1,5 @@
 import type { NeedsYouItem, Project } from '@ariadne/contracts';
-import { el } from '../../dom.ts';
+import { el, keepingFocus } from '../../dom.ts';
 import { tileColor, tileText } from '../../rail/tile-look.ts';
 import {
   createVirtualList,
@@ -36,7 +36,6 @@ export interface ListPane {
   hasFocus(): boolean;
   /** The item whose row has the keyboard, if one has. */
   focusedKey(): string | undefined;
-  dispose(): void;
 }
 
 /** A small tile in the project's colour with its first letter, or none. */
@@ -191,7 +190,8 @@ export function createListPane({
       for (const row of rows)
         if (row.type === 'item') places.set(row.key, places.size);
       size = places.size;
-      list.update(rows);
+      // A row redrawn while focused (read now, a minute older) keeps focus.
+      keepingFocus(element, () => list.update(rows));
     },
     focusRow(key) {
       const row = list.reveal(key);
@@ -214,9 +214,6 @@ export function createListPane({
       return focused instanceof HTMLElement && element.contains(focused)
         ? focused.dataset.key
         : undefined;
-    },
-    dispose() {
-      list.dispose();
     },
   };
 }

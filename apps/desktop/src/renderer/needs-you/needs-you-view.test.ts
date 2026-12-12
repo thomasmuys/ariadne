@@ -133,7 +133,8 @@ describe('Needs you', () => {
       review(),
     ]);
     rows()[0]!.click();
-    rows()[0]!.focus();
+    // Marking it read draws the row again; the keyboard stays on it.
+    expect(document.activeElement).toBe(rows()[0]);
     expect(calls('needsYou.markRead')[0]?.[1]).toEqual({
       keys: [permission().key],
       read: true,
@@ -141,7 +142,13 @@ describe('Needs you', () => {
     expect(root.querySelector('.needs-you-input')?.textContent).toContain(
       'adb logcat -c',
     );
-    button('Allow once')!.click();
+    const allow = button('Allow once')!;
+    allow.focus();
+    allow.click();
+    expect(allow.textContent).toBe('Allowing…');
+    expect(allow.disabled).toBe(true);
+    // The window drops focus from a button that turns off.
+    allow.blur();
     await settle();
     expect(calls('needsYou.answer')[0]?.[1]).toEqual({
       key: permission().key,

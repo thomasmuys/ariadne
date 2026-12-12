@@ -2,6 +2,7 @@ import type { NeedsYouItem, RunReviewDetails } from '@ariadne/contracts';
 import { armOnce } from '../../armed-button.ts';
 import { el } from '../../dom.ts';
 import { reviewFacts } from '../state/review-facts.ts';
+import { busyButtons } from './busy-buttons.ts';
 
 type ReviewItem = Extract<NeedsYouItem, { kind: 'review' }>;
 
@@ -88,12 +89,18 @@ export function createReviewCard(
     type: 'button',
     textContent: 'Keep branch',
   });
-  keepButton.addEventListener('click', () => conclude('keep'));
+  keepButton.addEventListener('click', () => {
+    busy.press(keepButton);
+    conclude('keep');
+  });
   const pullButton = el('button', {
     type: 'button',
     textContent: 'Open pull request',
   });
-  pullButton.addEventListener('click', () => conclude('pull'));
+  pullButton.addEventListener('click', () => {
+    busy.press(pullButton);
+    conclude('pull');
+  });
   const discardButton = el('button', {
     type: 'button',
     className: 'danger',
@@ -102,7 +109,10 @@ export function createReviewCard(
   armOnce(discardButton, {
     armedText: 'Click again to discard',
     armedLabel: 'Click again to discard the branch and its changes',
-    onConfirm: () => conclude('discard'),
+    onConfirm: () => {
+      busy.press(discardButton);
+      conclude('discard');
+    },
   });
   const doneButton = el('button', {
     type: 'button',
@@ -110,7 +120,18 @@ export function createReviewCard(
     title: 'Mark done: it leaves Needs you, the branch stays (E)',
   });
   doneButton.setAttribute('aria-keyshortcuts', 'E');
-  doneButton.addEventListener('click', markDone);
+  doneButton.addEventListener('click', () => {
+    busy.press(doneButton);
+    markDone();
+  });
+  const busy = busyButtons(
+    new Map([
+      [keepButton, 'Keeping…'],
+      [pullButton, 'Opening…'],
+      [discardButton, 'Discarding…'],
+      [doneButton, 'Marking done…'],
+    ]),
+  );
   const buttons = [
     openButton,
     keepButton,
@@ -141,10 +162,7 @@ export function createReviewCard(
     showDetails(details) {
       body.replaceChildren(...detailsNodes(details));
     },
-    setEnabled(enabled) {
-      for (const button of buttons) button.disabled = !enabled;
-      // Opening the run needs no host answer of its own.
-      openButton.disabled = false;
-    },
+    // Opening the review needs no host answer of its own.
+    setEnabled: busy.setEnabled,
   };
 }
