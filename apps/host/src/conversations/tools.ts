@@ -43,6 +43,8 @@ export const TOOLS = {
     'get_database',
     'query_database',
     'find_conversations',
+    'usage_summary',
+    'usage_limits',
   ],
   /** Saves nothing: the user chooses under the reply (see `memory-tool.ts`). */
   suggest: [SUGGEST_MEMORY],

@@ -10,6 +10,7 @@ import { MailStore } from '../mail/store.ts';
 import { workspaceServer } from '../mcp.ts';
 import type { ProjectTextSearch } from '../project-files/mcp.ts';
 import type { RpcHandlers } from '../rpc.ts';
+import type { UsageReader } from '../usage/mcp.ts';
 import { acpAccess } from '../acp/acp-access.ts';
 import { ANTIGRAVITY_CLI } from '../acp/acp-agents.ts';
 import { checkAcpSession } from '../acp/acp-session-check.ts';
@@ -32,11 +33,13 @@ export function conversationFeature(
     mail: mailAgent,
     calendars,
     backlinks,
+    usage,
   }: {
     projectFiles?: ProjectTextSearch;
     mail?: MailAgent;
     calendars?: Pick<CalendarStore, 'list' | 'events'>;
     backlinks?: Backlinks;
+    usage?: UsageReader;
   } = {},
 ): HostFeature<ConversationMethod | 'connections.test'> {
   const {
@@ -90,6 +93,7 @@ export function conversationFeature(
         mail: mailAgent,
         calendars,
         backlinks,
+        usage,
         around,
         actor: { kind: 'assistant' },
       }),

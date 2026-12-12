@@ -6,6 +6,7 @@ import { WebFetcher } from '../web-fetch.ts';
 import { CodexLimitReader } from './codex-limits.ts';
 import { OutsideImport } from './outside/importer.ts';
 import { PlanStore, pricedAccounts } from './plans.ts';
+import type { UsageReader } from './mcp.ts';
 import type { LogRoot } from './outside/protocol.ts';
 import { logRoots } from './outside/roots.ts';
 import { PriceUpdater } from './price-updater.ts';
@@ -54,7 +55,8 @@ function planPrices({
  * over a range, for the Usage view, and word that more was spent; the
  * price table they are costed at, kept current; and the AI tools' use
  * from outside Ariadne, read from their logs every half minute unless
- * turned off; and what each account's plan costs per month.
+ * turned off; and what each account's plan costs per month. Agents and
+ * the assistant read the same summary and limits (`agentTools`).
  */
 export function usageFeature(
   { db, workspace, clients }: Pick<HostContext, 'db' | 'workspace' | 'clients'>,
@@ -74,7 +76,7 @@ export function usageFeature(
   | 'usage.runLimit'
   | 'usage.plans'
   | 'usage.setPlan'
-> {
+> & { agentTools: { usage: UsageReader } } {
   const { usage } = workspace;
   const outside = new OutsideImport({
     db,
@@ -135,27 +137,32 @@ export function usageFeature(
     firstMs: FIRST_CHECK_MS,
     everyMs: CHECK_EVERY_MS,
   });
+  // The view's numbers, for it and for agents and the assistant alike.
+  const reader: UsageReader = {
+    summary: (params) =>
+      usage.summary(
+        { ...params, outside: outside.on, plans: plans.prices() },
+        accountName(),
+      ),
+    limits: (range) => {
+      // Codex reports its windows only while it works: ask it now.
+      void codexLimits.refresh();
+      return usage.limits.limits({
+        range,
+        names: accountName(),
+        outside: outside.on,
+      });
+    },
+  };
   return {
     handlers: {
       'usage.totals': (subject) => usage.totals(subject),
-      'usage.summary': (params) =>
-        usage.summary(
-          { ...params, outside: outside.on, plans: plans.prices() },
-          accountName(),
-        ),
+      'usage.summary': (params) => reader.summary(params),
       'usage.prices': () => usage.prices.status(),
       'usage.refreshPrices': () => updater.refresh(),
       'usage.outside': () => outside.status(),
       'usage.setOutside': ({ on }) => outside.setOn(on),
-      'usage.limits': ({ range }) => {
-        // Codex reports its windows only while it works: ask it now.
-        void codexLimits.refresh();
-        return usage.limits.limits({
-          range,
-          names: accountName(),
-          outside: outside.on,
-        });
-      },
+      'usage.limits': ({ range }) => reader.limits(range),
       'usage.runLimit': ({ id }) => usage.limits.runLimit(id),
       'usage.plans': () => plans.prices(),
       'usage.setPlan': ({ account, usd }) => plans.set(account, usd),
@@ -171,5 +178,6 @@ export function usageFeature(
       stopPlans();
       await Promise.all([updater.close(), codexLimits.close()]);
     },
+    agentTools: { usage: reader },
   };
 }

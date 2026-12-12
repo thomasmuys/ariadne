@@ -49,6 +49,7 @@ export function startFeatures(context: HostContext) {
   const mail = mailFeature(context);
   const calendars = calendarFeature(context);
   const backlinks = backlinkFeature(context);
+  const usage = usageFeature(context);
   return [
     pageFeature(context),
     backlinks,
@@ -82,6 +83,7 @@ export function startFeatures(context: HostContext) {
       mail: mail.agentTools.mail,
       calendars: calendars.agentTools.calendars,
       backlinks: backlinks.agentTools.backlinks,
+      usage: usage.agentTools.usage,
     }),
     rewriteFeature(context),
     memoryFeature(context),
@@ -93,6 +95,6 @@ export function startFeatures(context: HostContext) {
     mail,
     diagnosticsFeature(context),
     resourcesFeature(),
-    usageFeature(context),
+    usage,
   ] as const;
 }
