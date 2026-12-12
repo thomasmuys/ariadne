@@ -94,7 +94,9 @@ To find one among many, type in **Find runs** above the list (or press **Ctrl+F*
 
 Each filter in use shows as a chip beside **Filter**, and the line under them says how many runs show. Click a chip to take its filter off, or **Clear** to take them all off. The words and filters stay when you leave the view and when you open Ariadne again. When nothing matches, **Clear filters** brings every run back.
 
-You can also find a run from anywhere with **Ctrl+K**: its prompt and the agent's messages are searched with everything else, and `run:` keeps to runs (see [Narrow a search](/use/search#narrow-a-search)). **Find agent runs** in Ctrl+K opens the list with the keyboard in **Find runs**. Agents can look up past runs the same way, with the `find_runs` tool.
+You can also find a run from anywhere with **Ctrl+K**: its prompt and the agent's messages are searched with everything else, and `run:` keeps to runs (see [Narrow a search](/use/search#narrow-a-search)). If your filters hide the run you open, choose **Clear filters** above the list to clear the filters and search words and focus that run.
+
+**Find agent runs** in Ctrl+K opens the list with the keyboard in **Find runs**. Agents can look up past runs the same way, with the `find_runs` tool.
 
 ![Agent runs with Codex and Failed filters as chips above the list](/shots/runs-find.png)
 
