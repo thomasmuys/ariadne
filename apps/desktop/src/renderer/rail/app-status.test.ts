@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HostConnectionState } from '../../host-client.ts';
+import type { ResourceUse } from '../../resources/channels.ts';
 import {
   createAppStatus,
   HOVER_CLOSE_MS,
@@ -18,6 +19,13 @@ const connected: HostConnectionState = {
   },
 };
 
+const use: ResourceUse = {
+  lines: [{ id: 'windows', memoryMb: 1228.8, cpuPercent: 4.2 }],
+  memoryMb: 1228.8,
+  cpuPercent: 4.2,
+  host: 'connected',
+};
+
 function setUp() {
   document.body.innerHTML = `
     <button id="app-status" type="button"></button>
@@ -26,14 +34,16 @@ function setUp() {
   const button = document.querySelector<HTMLButtonElement>('#app-status')!;
   const panel = document.querySelector<HTMLElement>('#app-status-panel')!;
   const opened: string[] = [];
+  const readResources = vi.fn(() => Promise.resolve(use));
   const status = createAppStatus({
     button,
     panel,
     openSettings: (id) => opened.push(id),
+    readResources,
   });
   const text = (selector: string) =>
     panel.querySelector(selector)?.textContent ?? '';
-  return { button, panel, status, opened, text };
+  return { button, panel, status, opened, text, readResources };
 }
 
 const hover = (target: HTMLElement, type: 'pointerenter' | 'pointerleave') =>
@@ -187,6 +197,26 @@ describe('app status', () => {
     button.click();
     panel.querySelector<HTMLButtonElement>('[data-need="backups"]')!.click();
     expect(opened).toEqual(['backups']);
+    expect(panel.hidden).toBe(true);
+  });
+
+  it('shows memory and CPU while open, read every 2 seconds, and opens their table', async () => {
+    const { button, panel, opened, readResources } = setUp();
+    expect(readResources).not.toHaveBeenCalled();
+    button.click();
+    await vi.advanceTimersByTimeAsync(0);
+    const usage = panel.querySelector<HTMLButtonElement>('.app-status-usage')!;
+    expect(usage.textContent).toBe('Memory 1.2 GB · CPU 4%');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(readResources).toHaveBeenCalledTimes(2);
+    // Closed: nothing more is read.
+    button.click();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(readResources).toHaveBeenCalledTimes(2);
+    button.click();
+    await vi.advanceTimersByTimeAsync(0);
+    usage.click();
+    expect(opened).toEqual(['diagnostics']);
     expect(panel.hidden).toBe(true);
   });
 

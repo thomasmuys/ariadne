@@ -79,6 +79,7 @@ The **status** icon (a small heartbeat line) near the bottom of the rail says ho
 
 - whether the app is connected to its background service, the host, which keeps your workspace: **Starting**, **Connected**, **Reconnecting** or **Offline**, with the host's version or what went wrong;
 - **Agent access off** if agents you connect over [MCP](/reference/mcp) can't reach your workspace, for example because another program holds its port;
+- how much memory and CPU Ariadne uses right now, such as **Memory 1.2 GB · CPU 4%**, updated every 2 seconds while the panel shows. Click it to see each part in [Settings › Diagnostics](/settings/ariadne#memory-and-cpu);
 - **Needs you**: anything in Settings waiting for you, such as an update ready to install or a backup that failed. Click one to open it;
 - **Open Settings › Updates** for the full details.
 

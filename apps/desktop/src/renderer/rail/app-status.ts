@@ -3,6 +3,12 @@ import { describeHostState } from '../describe-state.ts';
 import { button, el } from '../dom.ts';
 import { setIcon } from '../icons.ts';
 import { createPopoverMenu, type PopoverMenu } from '../popover-menu.ts';
+import type { ResourceUse } from '../../resources/channels.ts';
+import {
+  followResources,
+  summaryText,
+  type ResourceFollower,
+} from '../resources/follow-resources.ts';
 import type { SettingsNeed } from '../settings/settings-view.ts';
 
 /** How long the host may take to start before the icon is marked. */
@@ -19,6 +25,8 @@ export interface AppStatusOptions {
   panel: HTMLElement;
   /** Opens Settings, on section `id`. */
   openSettings(id: string): void;
+  /** What Ariadne uses now, read every few seconds while the panel shows. */
+  readResources(): Promise<ResourceUse>;
 }
 
 export interface AppStatus {
@@ -37,6 +45,7 @@ export function createAppStatus({
   button: toggle,
   panel,
   openSettings,
+  readResources,
 }: AppStatusOptions): AppStatus {
   setIcon(toggle, 'pulse', 'Status: Starting');
   // The panel is the tooltip: a native one would cover it.
@@ -62,12 +71,21 @@ export function createAppStatus({
   const details = button('Open Settings › Updates', () => go('about'), {
     className: 'quiet app-status-details',
   });
+  const usage = usageLine(readResources, () => go('diagnostics'));
   panel.classList.add('menu', 'app-status-panel');
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-labelledby', title.id);
-  panel.append(title, word, detail, needsPart, details);
+  panel.append(title, word, detail, usage.element, needsPart, details);
 
-  const popover = createPopoverMenu({ button: toggle, panel, onShow: place });
+  const popover = createPopoverMenu({
+    button: toggle,
+    panel,
+    onShow: () => {
+      place();
+      usage.start();
+    },
+    onHide: () => usage.stop(),
+  });
 
   /** Puts the panel beside the icon, its foot level with the icon's. */
   function place(): void {
@@ -148,6 +166,33 @@ export function createAppStatus({
       }
     },
   };
+}
+
+/**
+ * Memory and CPU in one quiet line, read every few seconds between `start`
+ * and `stop` (while the panel shows); pressing it calls `open`.
+ */
+function usageLine(
+  read: () => Promise<ResourceUse>,
+  open: () => void,
+): { element: HTMLButtonElement } & ResourceFollower {
+  const line = button('Memory …', open, {
+    className: 'quiet app-status-usage',
+  });
+  line.title = 'Memory and CPU of each part, in Settings › Diagnostics';
+  const follower = followResources(
+    read,
+    (use) => {
+      line.textContent = summaryText(use);
+      line.setAttribute(
+        'aria-label',
+        `${summaryText(use)}. Open Settings › Diagnostics`,
+      );
+    },
+    // The status above says why when the host is gone; keep the last numbers.
+    () => undefined,
+  );
+  return { element: line, ...follower };
 }
 
 /**

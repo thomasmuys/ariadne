@@ -5,6 +5,8 @@ export interface PopoverMenuOptions {
   panel: HTMLElement;
   /** Runs each time the popover opens, to load what it shows. */
   onShow?(): void;
+  /** Runs each time it closes, to stop what `onShow` started. */
+  onHide?(): void;
 }
 
 export interface PopoverMenu {
@@ -28,6 +30,7 @@ export function createPopoverMenu({
   button,
   panel,
   onShow,
+  onHide,
 }: PopoverMenuOptions): PopoverMenu {
   function show(focus = true): void {
     if (!panel.hidden) return;
@@ -44,6 +47,7 @@ export function createPopoverMenu({
       document.activeElement === document.body;
     panel.hidden = true;
     button.setAttribute('aria-expanded', 'false');
+    onHide?.();
     if (returnFocus && hadFocus) button.focus();
   }
 

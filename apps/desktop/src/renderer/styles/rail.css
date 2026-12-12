@@ -286,3 +286,10 @@ button.app-status-details {
   z-index: 30;
   min-width: 160px;
 }
+
+/* Memory and CPU (#1088): one quiet line under the status that opens their
+   table in Settings › Diagnostics. */
+button.app-status-usage {
+  margin-top: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}

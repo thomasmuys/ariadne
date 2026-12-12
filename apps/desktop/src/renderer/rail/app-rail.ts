@@ -46,6 +46,7 @@ export function createAppRail(
     button: $<HTMLButtonElement>('#app-status'),
     panel: $('#app-status-panel'),
     openSettings,
+    readResources: () => shell.api.resources(),
   });
   return {
     home,

@@ -361,6 +361,7 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   'backups.restore': userOnly('replaces the whole workspace'),
   'diagnostics.list': tools('recent_diagnostics'),
   'diagnostics.record': SYNC,
+  'resources.now': SYNC,
   'usage.totals': gap('read AI usage'),
   'usage.prices': SETTING,
   'usage.refreshPrices': SETTING,
