@@ -28,7 +28,7 @@
 
 /*
  * In the left part of the gap, over its full height, so the grip of a
- * block in the next column (26 to 8 px left of it) stays clear of it. A
+ * block in the next column (24 to 6 px left of it) stays clear of it. A
  * line shows on hover.
  */
 .page-editor .column-resize {

@@ -148,13 +148,23 @@ export function blockAtY(view: EditorView, y: number): ShownBlock | undefined {
 }
 
 /**
+ * How far left of a block its grip reaches (the grip sits 24 to 6 px left
+ * of it): the strip the pointer crosses on its way from the text to the
+ * grip, which must keep the grip on screen.
+ */
+export const GRIP_GUTTER = 32;
+
+/**
  * The block under a point: a top-level block, or in a row of columns the
- * block of the column nearest `x` at that height.
+ * block of the column nearest `x` at that height. With `gutter`, the strip
+ * that wide left of each column counts as inside it, so a point on a
+ * column's grip finds that column, not the one before it.
  */
 export function blockAt(
   view: EditorView,
   x: number,
   y: number,
+  gutter = 0,
 ): ShownBlock | undefined {
   const top = blockAtY(view, y);
   const list = top && view.state.doc.nodeAt(top.pos);
@@ -165,7 +175,7 @@ export function blockAt(
     const dom = view.nodeDOM(pos);
     if (!(dom instanceof HTMLElement)) return;
     const rect = dom.getBoundingClientRect();
-    const distance = Math.max(rect.left - x, 0, x - rect.right);
+    const distance = Math.max(rect.left - gutter - x, 0, x - rect.right);
     if (!nearest || distance < nearest.distance) {
       nearest = { pos, column, distance };
     }
@@ -300,6 +310,68 @@ function besideMarker(view: EditorView) {
 }
 
 /**
+ * The grip sits left of the text, outside the editor's box, so the pointer
+ * leaves the editor before it reaches the grip. In the strip the grip is
+ * in, the grip stays (following the block at the pointer's height, through
+ * `move`) until the pointer moves on (`out`) or comes back. The strip is
+ * watched from the document rather than covered, so whatever lies under it
+ * keeps its own clicks.
+ */
+function gutterWatch(
+  host: HTMLElement | null,
+  shown: () => boolean,
+  move: (event: MouseEvent) => void,
+  out: () => void,
+): { onLeave: (event: MouseEvent) => void; stop: () => void } {
+  const inGutter = (x: number, y: number) => {
+    if (!host) return false;
+    const rect = host.getBoundingClientRect();
+    return (
+      x >= rect.left - GRIP_GUTTER &&
+      x < rect.left &&
+      y >= rect.top &&
+      y < rect.bottom
+    );
+  };
+  let watching = false;
+  const stop = () => {
+    if (!watching) return;
+    watching = false;
+    document.removeEventListener('mousemove', onGutterMove);
+    document.removeEventListener('mouseout', onWindowOut);
+    window.removeEventListener('blur', leave);
+  };
+  const leave = () => {
+    stop();
+    out();
+  };
+  // Out of the window from the strip: no move will come to end the watch.
+  function onWindowOut(event: MouseEvent): void {
+    if (!event.relatedTarget) leave();
+  }
+  function onGutterMove(event: MouseEvent): void {
+    // Back over the editor or the grip: their own listeners take over.
+    if (host?.contains(event.target as Node | null)) return stop();
+    if (!inGutter(event.clientX, event.clientY)) return leave();
+    move(event);
+  }
+  const onLeave = (event: MouseEvent) => {
+    if (host?.contains(event.relatedTarget as Node | null)) return;
+    if (shown() && inGutter(event.clientX, event.clientY)) {
+      if (!watching) {
+        watching = true;
+        document.addEventListener('mousemove', onGutterMove);
+        document.addEventListener('mouseout', onWindowOut);
+        window.addEventListener('blur', leave);
+      }
+      return;
+    }
+    leave();
+  };
+  return { onLeave, stop };
+}
+
+/**
  * A grip that appears beside the block under the mouse. Dragging it moves
  * the block (a heading takes its section along); clicking it selects the
  * block.
@@ -334,8 +406,9 @@ function handlePlugin(): Plugin {
       };
 
       const show = ({ x, y }: { x: number; y: number }) => {
-        if (!host || !view.editable || drag) return;
-        const found = blockAt(view, x, y);
+        if (!host || drag) return;
+        if (!view.editable) return hide();
+        const found = blockAt(view, x, y, GRIP_GUTTER);
         if (!found) return hide();
         block = found;
         const hostRect = host.getBoundingClientRect();
@@ -362,6 +435,8 @@ function handlePlugin(): Plugin {
 
       // Layout is read at most once a frame, however fast the mouse moves.
       const onMove = (event: MouseEvent) => {
+        // On the grip it stays with its block: the pointer is there to use it.
+        if (event.target === handle) return;
         last = { x: event.clientX, y: event.clientY };
         if (frame) return;
         frame = requestAnimationFrame(() => {
@@ -369,14 +444,18 @@ function handlePlugin(): Plugin {
           if (last) show(last);
         });
       };
-      const onLeave = (event: MouseEvent) => {
-        if (!host?.contains(event.relatedTarget as Node | null)) {
+
+      const gutter = gutterWatch(
+        host,
+        () => !handle.hidden,
+        onMove,
+        () => {
           last = undefined;
           hide();
-        }
-      };
+        },
+      );
       host?.addEventListener('mousemove', onMove);
-      host?.addEventListener('mouseleave', onLeave);
+      host?.addEventListener('mouseleave', gutter.onLeave);
 
       handle.addEventListener('click', () => {
         if (!block || !view.state.doc.nodeAt(block.pos)) return;
@@ -429,8 +508,9 @@ function handlePlugin(): Plugin {
         },
         destroy() {
           cancelAnimationFrame(frame);
+          gutter.stop();
           host?.removeEventListener('mousemove', onMove);
-          host?.removeEventListener('mouseleave', onLeave);
+          host?.removeEventListener('mouseleave', gutter.onLeave);
           host?.classList.remove('has-block-handle');
           document.removeEventListener('drop', endDrag);
           markBeside = () => {};

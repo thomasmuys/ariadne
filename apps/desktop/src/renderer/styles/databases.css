@@ -3,14 +3,13 @@
    cells keeping the view's padding (#926), rows are 40 px on hairlines and
    the header is a band on --sunken. Tokens only (#883). */
 
+/* A page keeps its side room in a narrow window too: the block grip sits in
+   the left one (24 to 6 px left of the text), and the panel's edge would cut
+   it off. */
 #page {
   --view-inline: var(--space-6);
-}
 
-@media (width < 900px) {
-  #page {
-    --view-inline: var(--space-4);
-  }
+  padding-inline: var(--view-inline);
 }
 
 #page:has(> .database-table:not([hidden])) {
