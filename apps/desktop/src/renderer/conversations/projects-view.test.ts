@@ -135,6 +135,8 @@ describe('the Assistant view in a project', () => {
     await view.show(first.id);
     await flush();
     expect(view.answers.canMove()).toBe(true);
+    // The header names the project it is in.
+    expect(root.querySelector('.chat-move')!.textContent).toBe('🎮 Game');
     expect(view.answers.moveToProject()).toBe(true);
     const items = [
       ...root.querySelectorAll<HTMLElement>('.chat-move-menu .menu-item'),
@@ -153,6 +155,7 @@ describe('the Assistant view in a project', () => {
     });
     // It leaves the project's group at once, for Other conversations.
     expect(listed(root)).toContain('Chat 2 · Book');
+    expect(root.querySelector('.chat-move')!.textContent).toBe('Book');
     const [text, undo] = showNotice.mock.lastCall as [
       string,
       { label: string; run(): void },
@@ -168,14 +171,30 @@ describe('the Assistant view in a project', () => {
     expect(listed(root)[1]).toMatch(/^Chat 2 · /);
   });
 
+  it('treats a project deleted since the list came as none', async () => {
+    const first = chat(2, '00000000-0000-4000-8000-0000000000ee');
+    const { root, view, call } = setup([first], game);
+    await view.show(first.id);
+    await flush();
+    expect(root.querySelector('.chat-move')!.textContent).toBe('No project');
+    view.answers.moveToProject();
+    const items = [
+      ...root.querySelectorAll<HTMLElement>('.chat-move-menu .menu-item'),
+    ];
+    expect(items.at(-1)!.getAttribute('aria-checked')).toBe('true');
+    items[0]!.click();
+    await flush();
+    expect(call).toHaveBeenCalledWith('conversations.move', {
+      id: first.id,
+      projectId: game.id,
+    });
+  });
+
   it('offers no move for a new conversation', async () => {
     const { root, view } = setup([], game);
     await view.show();
     expect(view.answers.canMove()).toBe(false);
     expect(view.answers.moveToProject()).toBe(false);
-    const move = [...root.querySelectorAll('button')].find(
-      (b) => b.textContent === 'Move to project',
-    );
-    expect(move?.hidden).toBe(true);
+    expect(root.querySelector<HTMLElement>('.chat-move')?.hidden).toBe(true);
   });
 });

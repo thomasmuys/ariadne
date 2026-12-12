@@ -85,13 +85,9 @@ afterEach(async () => {
   database.close();
 });
 
-/** Asks `text` in conversation `id` and waits until it is answered. */
-async function ask(
-  id: string,
-  text: string,
-  projectId: string | null = null,
-): Promise<void> {
-  const done = new Promise<void>((resolve) => {
+/** Resolves once conversation `id` stops answering. */
+function idle(id = ID): Promise<void> {
+  return new Promise<void>((resolve) => {
     const stop = service.onChange((change) => {
       if (
         change.kind === 'conversation' &&
@@ -103,6 +99,15 @@ async function ask(
       }
     });
   });
+}
+
+/** Asks `text` in conversation `id` and waits until it is answered. */
+async function ask(
+  id: string,
+  text: string,
+  projectId: string | null = null,
+): Promise<void> {
+  const done = idle(id);
   service.send(id, text, { projectId });
   await done;
 }
@@ -126,6 +131,24 @@ describe('Conversations in projects', () => {
     await ask(OTHER, 'Hello');
     expect(service.get(OTHER).conversation.projectId).toBeNull();
     expect(calls[2]!.options.systemPrompt).not.toContain('belongs to');
+  });
+
+  it('keeps its own project when a question is asked again or edited', async () => {
+    const game = projects.create('Game');
+    const book = projects.create('Book');
+    await ask(ID, 'Hello', game.id);
+    const [question, answer] = service.get(ID).messages;
+    const again = idle();
+    service.retry(answer!.id, { projectId: book.id });
+    await again;
+    const edited = idle();
+    service.send(ID, 'Hello there', {
+      projectId: book.id,
+      replaces: question!.id,
+    });
+    await edited;
+    expect(signedInAs).toEqual([game.id, game.id, game.id]);
+    expect(calls.at(-1)!.options.systemPrompt).toContain('project "Game"');
   });
 
   it('follows the chosen project while a conversation has none', async () => {

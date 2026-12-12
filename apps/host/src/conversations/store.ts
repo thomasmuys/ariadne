@@ -16,6 +16,7 @@ import {
 } from '../db/schema.ts';
 import { RpcError } from '../rpc.ts';
 import { attachmentsOf, insertAttachments } from './attachment-rows.ts';
+import type { ReplyProject } from './prompt.ts';
 import { Undo, type NewChange } from './changes.ts';
 import type { StoredChange } from './undo.ts';
 
@@ -166,7 +167,7 @@ export class ConversationStore {
   }
 
   /** Project `id`'s name and icon, or undefined once it is deleted. */
-  project(id: string): { id: string; name: string; icon: string } | undefined {
+  project(id: string): ReplyProject | undefined {
     return this.#db
       .select({ id: projects.id, name: projects.name, icon: projects.icon })
       .from(projects)

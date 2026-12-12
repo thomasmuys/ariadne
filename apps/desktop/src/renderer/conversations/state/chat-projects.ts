@@ -100,6 +100,8 @@ export function moveChoices(
   all: readonly Project[],
   current: string | null,
 ): MoveChoice[] {
+  // A project deleted since the list was fetched counts as none.
+  if (!all.some((project) => project.id === current)) current = null;
   const { active, archived } = splitArchived(all);
   const own = archived.filter((project) => project.id === current);
   return [

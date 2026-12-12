@@ -2,6 +2,7 @@ import { el } from '../../dom.ts';
 import { createMenuButton } from '../../menu-button.ts';
 import { moveChoices, type MoveChoice } from '../state/chat-projects.ts';
 import type { Project } from '@ariadne/contracts';
+import { projectLabel } from '../../archived-projects.ts';
 
 export interface MoveToProject {
   /** The button, then the menu it opens. */
@@ -17,8 +18,9 @@ export interface MoveToProject {
 }
 
 /**
- * Move to project in a conversation's header: a menu of every project in
- * use, with the conversation's own checked, and No project.
+ * Move to project in a conversation's header: a button that names the
+ * project the conversation is in, and opens a menu of every project in use,
+ * with that one checked, and No project.
  */
 export function createMoveToProject({
   projects,
@@ -34,12 +36,14 @@ export function createMoveToProject({
 }): MoveToProject {
   const opener = el('button', {
     type: 'button',
-    className: 'quiet small',
-    textContent: 'Move to project',
+    className: 'quiet small chat-move',
     title: 'Move this conversation to another project',
   });
   const menu = el('div', { className: 'menu chat-move-menu', hidden: true });
   let shown: { id: string; projectId: string | null } | undefined;
+  /** The project the shown conversation is in; one deleted since counts as none. */
+  const own = () =>
+    projects().find((project) => project.id === shown?.projectId);
   const canOpen = () => !opener.hidden && opener.isConnected;
   createMenuButton<MoveChoice>({
     button: opener,
@@ -48,8 +52,8 @@ export function createMoveToProject({
     choose: (choice) => {
       // The menu leaves the keys to whoever chose: back to the button.
       opener.focus();
-      if (shown && choice.projectId !== shown.projectId)
-        move(shown.id, choice.projectId, shown.projectId);
+      if (shown && choice.projectId !== (own()?.id ?? null))
+        move(shown.id, choice.projectId, own()?.id ?? null);
     },
     label: 'Move to project',
     floating: true,
@@ -58,10 +62,13 @@ export function createMoveToProject({
     elements: [opener, menu],
     show(conversation) {
       shown = conversation;
+      const project = own();
+      const name = project ? projectLabel(project) : 'No project';
+      opener.textContent = name;
+      opener.setAttribute('aria-label', `Project: ${name}. Move to project`);
       // With no project to move to, there is nothing to offer.
       opener.hidden =
-        !conversation ||
-        (conversation.projectId === null && projects().length === 0);
+        !conversation || (project === undefined && projects().length === 0);
     },
     canOpen,
     open() {

@@ -9,7 +9,9 @@ import { z } from 'zod';
 import { DaySpanInput } from '../search-scope.ts';
 import { conversationLinkMarkdown } from '../markdown/chips.ts';
 import { findProject, ProjectRef, projectName } from '../mcp-projects.ts';
-import { ProjectError, type ProjectStore } from '../projects.ts';
+import type { ProjectStore } from '../projects.ts';
+import { RpcError } from '../rpc.ts';
+import { failure, text } from '../mcp-answer.ts';
 import type { Conversations } from './conversations.ts';
 import type { ConversationSearch } from './search.ts';
 
@@ -22,16 +24,9 @@ export type ConversationMover = Pick<Conversations, 'move'>;
 /** Most conversations one `find_conversations` lists. */
 const MAX_FOUND = 50;
 
-const text = (value: string, isError = false) => ({
-  content: [{ type: 'text' as const, text: value }],
-  ...(isError ? { isError: true } : {}),
-});
-
 /** Whether `error` has words for the caller (a project or conversation not found). */
-const forCaller = (error: unknown): error is Error =>
-  error instanceof ProjectError ||
-  (error instanceof Error &&
-    (error as { code?: unknown }).code === 'bad_request');
+const forCaller = (error: unknown): error is RpcError =>
+  error instanceof RpcError && error.code === 'bad_request';
 
 /** A snippet's matches in **bold**, as the other search tools show them. */
 const bold = (snippet: string) =>
@@ -57,8 +52,6 @@ export function registerConversationTools(
     projects?: ProjectStore | undefined;
   },
 ): void {
-  const named = (id: string | null) =>
-    id === null ? undefined : projects?.list().find((p) => p.id === id);
   server.registerTool(
     'find_conversations',
     {
@@ -78,7 +71,7 @@ export function registerConversationTools(
       try {
         project = ref === undefined ? undefined : findProject(projects, ref);
       } catch (error) {
-        if (forCaller(error)) return text(error.message, true);
+        if (forCaller(error)) return failure(error.message);
         throw error;
       }
       const hits = search.search({
@@ -96,11 +89,13 @@ export function registerConversationTools(
             : `No conversations${where}${when || (where ? '' : ' yet')}.`,
         );
       }
+      // One read of the projects for every hit.
+      const named = new Map(projects?.list().map((p) => [p.id, p]));
       return text(
         hits
           .map(
             (hit) =>
-              `- ${conversationLinkMarkdown(hit.id, hit.title)}${inProject(named(hit.projectId))} · active ${hit.updatedAt}${
+              `- ${conversationLinkMarkdown(hit.id, hit.title)}${inProject(hit.projectId === null ? undefined : named.get(hit.projectId))} · active ${hit.updatedAt}${
                 hit.snippet ? `\n  ${oneLine(bold(hit.snippet))}` : ''
               }`,
           )
@@ -143,7 +138,7 @@ function registerMoveTool(
             : `Moved ${conversationLinkMarkdown(moved.id, moved.title)} out of every project.`,
         );
       } catch (error) {
-        if (forCaller(error)) return text(error.message, true);
+        if (forCaller(error)) return failure(error.message);
         throw error;
       }
     },
