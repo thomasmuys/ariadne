@@ -8,10 +8,12 @@ import {
   type DatabaseViewSettings,
   type Page,
   type Property,
+  type PropertyValue,
 } from '@ariadne/contracts';
 import { el } from '../../dom.ts';
 import type { Shell } from '../../shell.ts';
-import { didAction } from '../../tips/actions.ts';
+import { DatabaseCards } from '../cards/database-cards.ts';
+import type { ShownRows } from '../cards/layout.ts';
 import { clearWithUndo } from '../property-block.ts';
 import type { Editors } from '../property-editors.ts';
 import { editInPlace, type TextEdit } from '../property-line.ts';
@@ -28,9 +30,9 @@ import { ViewToolbar } from '../views/view-toolbar.ts';
 import { createCellEditors } from './cell-editors.ts';
 import { createColumnMenus, type ColumnMenus } from './column-menu.ts';
 import { renameRow, trashRow } from './row-actions.ts';
-import { createRowPeek, type RowPeek } from './row-peek.ts';
+import { TablePeek } from './table-peek.ts';
 import { RowSelection } from './row-selection.ts';
-import { TableGrid, type CellRef, type GridModel } from './table-grid.ts';
+import { TableGrid, type CellRef } from './table-grid.ts';
 import type { TableKeyAction } from './table-keys.ts';
 import { TableRows } from './table-rows.ts';
 
@@ -49,8 +51,8 @@ export interface DatabaseTableOptions {
   root: HTMLElement;
   /** The panel the peek shows a row in. */
   peekRoot: HTMLElement;
-  /** Adds a row at the end. */
-  newRow(): void;
+  /** Adds a row at the end, holding `values` (a card's group's). */
+  newRow(values?: readonly [Property, PropertyValue][]): void;
   /** Takes the keyboard when Escape leaves the table. */
   onLeave(): void;
 }
@@ -74,8 +76,10 @@ export class DatabaseTable {
   #editors: Editors;
   #columns: ColumnMenus;
   #grid: TableGrid;
-  #peek: RowPeek;
+  #peek: TablePeek;
   #selection: RowSelection;
+  #gridRoot = el('div', { className: 'db-grid' });
+  #cards: DatabaseCards;
   #database: Page | undefined;
   #connected = true;
   /** The keyboard was last in the table, its menus or the palette. */
@@ -120,40 +124,43 @@ export class DatabaseTable {
       },
       run: (work) => shell.run(work),
     });
+    this.#peek = new TablePeek({
+      shell,
+      root: options.peekRoot,
+      database: () => this.#database,
+      closed: (byKey, row) => {
+        const at = this.#grid.roving;
+        if (byKey && this.#cardsShown()) this.#cards.focus(row);
+        else if (byKey && at) this.#grid.focus(at.row, at.column);
+      },
+    });
     this.#editors = this.#makeEditors();
     this.#columns = this.#makeColumnMenus();
     this.#selection = this.#makeSelection();
-    const gridRoot = el('div', { className: 'db-grid' });
+    this.#cards = this.#makeCards();
     options.root.replaceChildren(
       this.#toolbar.element,
-      gridRoot,
+      this.#gridRoot,
+      this.#cards.element,
       ...this.#selection.elements,
     );
-    this.#grid = new TableGrid(gridRoot, {
+    this.#grid = new TableGrid(this.#gridRoot, {
       act: (row, column, action) => this.#act(row, column, action),
       headerMenu: (id) => this.#columns.open(id),
       addProperty: (anchor) => this.#addProperty(anchor),
       newRow: () => options.newRow(),
       calculate: (column, calculation) => this.#choose(column, calculation),
-      focused: (row) => this.#followPeek(row),
+      // An open peek follows the row the keyboard moved to.
+      focused: (row) => {
+        this.#active = true;
+        this.#peek.follow(row);
+      },
       resize: (id, width) => this.changeView((s) => withWidth(s, id, width)),
       moveColumn: (id, to) => this.#moveColumn(id, to),
       select: (row, keys) => this.#selection.click(row, keys),
       selectAll: (on) =>
         on ? this.#selection.selectAll() : this.#selection.clear(),
       undoable: () => this.#selection.canUndo,
-    });
-    this.#peek = createRowPeek({
-      root: options.peekRoot,
-      api: shell.api,
-      showError,
-      notify: (text, action) => shell.showNotice(text, action),
-      rename: (id, title) => renameRow(shell, id, title, { soon: true }),
-      open: (id) => this.#openRow(id),
-      closed: (byKey) => {
-        const at = this.#grid.roving;
-        if (byKey && at) this.#grid.focus(at.row, at.column);
-      },
     });
     this.#followActive();
     this.#followShown(options.root);
@@ -169,22 +176,16 @@ export class DatabaseTable {
     this.#database = next;
     this.#options.root.hidden = !next;
     this.#views.show(next?.id);
+    this.#cards.show(next?.id);
     this.#rows.show(next, this.#shell.pages);
-    const peeked = this.#peek.rowId;
-    const page = peeked === undefined ? undefined : this.#pageOf(peeked);
-    if (peeked !== undefined && page?.parentId !== next?.id) this.#peek.close();
-    else if (page) this.#peek.update(page);
+    this.#peek.follows(next);
     this.#draw();
   }
 
   setConnected(connected: boolean): void {
     if (connected === this.#connected) return;
     this.#connected = connected;
-    if (!connected) {
-      this.#editors.close();
-      this.#columns.close();
-      this.#selection.close();
-    }
+    if (!connected) this.#closeAll();
     this.#peek.setConnected(connected);
     this.#draw();
     // Changes sent while the host was away are lost: read them again.
@@ -200,11 +201,17 @@ export class DatabaseTable {
 
   /** The cell with the tab stop while the keyboard was last in the table. */
   get focused(): CellRef | undefined {
-    return this.#active ? this.#grid.roving : undefined;
+    return this.#active && !this.#cardsShown() ? this.#grid.roving : undefined;
   }
 
-  get peekOpen(): boolean {
-    return this.#peek.rowId !== undefined;
+  /** The board, list or gallery, for the commands on cards. */
+  get cards(): DatabaseCards | undefined {
+    return this.#cardsShown() ? this.#cards : undefined;
+  }
+
+  /** The row beside the table or cards. */
+  get peek(): TablePeek {
+    return this.#peek;
   }
 
   /** The rows picked for a change to all of them, for the commands. */
@@ -293,14 +300,11 @@ export class DatabaseTable {
     if (cell) this.#grid.openCalculation(cell.column);
   }
 
-  closePeek(): void {
-    this.#peek.close(true);
-  }
-
   /** Puts the keyboard on row `id`'s title, or the first row's. */
   focus(id?: string): void {
     // A row just added stays in sight whatever the filter says.
     if (id) this.#pinned.pin(id);
+    if (this.#cardsShown()) return this.#cards.focus(id);
     const row = id ?? this.#shownRows()[0]?.id;
     if (row) this.#grid.focus(row, TITLE_FIELD);
     else this.#grid.newRowButton.focus();
@@ -314,6 +318,7 @@ export class DatabaseTable {
     this.#toolbar.close();
     this.#peek.close();
     this.#selection.close();
+    this.#cards.close();
   }
 
   /**
@@ -362,35 +367,45 @@ export class DatabaseTable {
   #draw(): void {
     const database = this.#database;
     if (!database) return;
-    // Never under the keys: a field, menu or popover open on a cell waits.
-    if (this.#editors.open || this.#columns.isOpen || this.#titleEdit) {
-      this.#held = true;
-      return;
-    }
-    this.#held = false;
+    // Never under the keys: a field, menu, popover or drag waits.
+    const busy = this.#editors.open || this.#columns.isOpen || this.#cards.busy;
+    this.#held = busy || this.#titleEdit !== undefined;
+    if (this.#held) return;
     this.#toolbar.draw();
+    const settings = this.#views.current()?.settings ?? DEFAULT_VIEW_SETTINGS;
+    const rows = this.#shownRows();
+    const shown: ShownRows = {
+      rows,
+      narrowed: rows.length < this.#rows.rows().length,
+      connected: this.#connected,
+      loaded: this.#rows.loaded && this.#views.loaded,
+    };
     const properties = this.shownProperties();
-    this.#grid.draw(this.#gridModel(database.id, properties));
+    const cards = this.#cardsShown();
+    this.#gridRoot.hidden = cards;
+    this.#cards.element.hidden = !cards;
+    if (cards) {
+      const all = this.#rows.properties();
+      const page = (id: string) => this.#pageOf(id);
+      return this.#cards.draw({ ...shown, settings, properties: all, page });
+    }
+    this.#cards.hide();
+    const pages = rowsOf(database.id, this.#shell.pages);
+    this.#grid.draw({
+      ...shown,
+      properties,
+      icons: new Map(pages.map((p) => [p.id, p.icon])),
+      calculations: new Map(Object.entries(settings.calculations)),
+      widths: settings.widths,
+      wrap: settings.wrap,
+      selected: this.#selection.ids,
+    });
     this.#selection.render();
     this.#revealColumn(properties);
   }
 
-  #gridModel(databaseId: string, properties: readonly Property[]): GridModel {
-    const pages = rowsOf(databaseId, this.#shell.pages);
-    const settings = this.#views.current()?.settings ?? DEFAULT_VIEW_SETTINGS;
-    const rows = this.#shownRows();
-    return {
-      properties,
-      rows,
-      icons: new Map(pages.map((page) => [page.id, page.icon])),
-      calculations: new Map(Object.entries(settings.calculations)),
-      widths: settings.widths,
-      wrap: settings.wrap,
-      narrowed: rows.length < this.#rows.rows().length,
-      connected: this.#connected,
-      loaded: this.#rows.loaded && this.#views.loaded,
-      selected: this.#selection.ids,
-    };
+  #cardsShown(): boolean {
+    return (this.#views.current()?.settings.layout ?? 'table') !== 'table';
   }
 
   /** Moves the keys to the column a new property made, once it shows. */
@@ -411,11 +426,11 @@ export class DatabaseTable {
     const property = this.#rows.properties().find((p) => p.id === column);
     switch (action.kind) {
       case 'open':
-        return this.#openRow(rowId);
+        return this.#peek.open(rowId);
       case 'peek':
-        return this.#peekRow(rowId);
+        return this.#peek.show(rowId);
       case 'leave':
-        if (this.peekOpen) return this.#peek.close(true);
+        if (this.#peek.rowId) return this.#peek.close(true);
         return this.#options.onLeave();
       case 'menu':
         if (property) this.#columns.open(property.id);
@@ -475,25 +490,6 @@ export class DatabaseTable {
     });
   }
 
-  #openRow(id: string): void {
-    didAction('database-row-opened');
-    this.#peek.close();
-    this.#shell.run(this.#shell.openPage(id));
-  }
-
-  #peekRow(id: string): void {
-    const page = this.#pageOf(id);
-    if (!page || !this.#database) return;
-    didAction('database-row-peeked');
-    this.#peek.show(page, this.#database.id);
-  }
-
-  /** An open peek follows the row the keyboard moved to. */
-  #followPeek(rowId: string): void {
-    this.#active = true;
-    if (this.peekOpen && this.#peek.rowId !== rowId) this.#peekRow(rowId);
-  }
-
   #addProperty(anchor: HTMLElement): void {
     if (!this.#connected || this.#editors.open) return;
     if (this.#rows.properties().length >= MAX_DATABASE_PROPERTIES) {
@@ -528,6 +524,21 @@ export class DatabaseTable {
         this.#draw();
       },
       closed: () => this.#drawIfHeld(),
+    });
+  }
+
+  #makeCards(): DatabaseCards {
+    return new DatabaseCards({
+      shell: this.#shell,
+      peek: this.#peek,
+      store: (row, property, value) => {
+        this.#pinned.pin(row);
+        this.#rows.store(row, property, value);
+      },
+      add: (values) => this.#options.newRow(values),
+      changeView: (change) => this.changeView(change),
+      leave: () => this.#act('', TITLE_FIELD, { kind: 'leave' }),
+      redraw: () => this.#draw(),
     });
   }
 

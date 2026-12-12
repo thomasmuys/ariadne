@@ -206,6 +206,24 @@ describe('views of a database', () => {
     });
   });
 
+  it('lays the view out as a board, grouped at once, from the Display menu', async () => {
+    const t = setup();
+    await t.settle();
+    toggle(t, 'Display').click();
+    pick(panel(t, 'db-display-panel'), 'Layout', 'board');
+    expect(settings(t)).toMatchObject({ layout: 'board', groupBy: STAGE });
+    const display = panel(t, 'db-display-panel');
+    pick(display, 'Sub-grouping', TRIED);
+    pick(panel(t, 'db-display-panel'), 'Card size', 'large');
+    expect(settings(t)).toMatchObject({
+      subGroupBy: TRIED,
+      cardSize: 'large',
+    });
+    pick(panel(t, 'db-display-panel'), 'Layout', 'gallery');
+    pick(panel(t, 'db-display-panel'), 'Card cover', 'none');
+    expect(settings(t)).toMatchObject({ layout: 'gallery', cover: 'none' });
+  });
+
   it('moves and hides a column in the view only', async () => {
     const t = setup();
     await t.settle();

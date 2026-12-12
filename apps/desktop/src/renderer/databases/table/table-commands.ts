@@ -32,8 +32,8 @@ export function tableCommands(shell: Shell, table: DatabaseTable): Command[] {
       id: 'database.closePeek',
       title: 'Close the row beside the table',
       keywords: [...keywords, 'peek', 'close'],
-      enabled: () => table.peekOpen,
-      run: () => table.closePeek(),
+      enabled: () => table.peek.rowId !== undefined,
+      run: () => table.peek.close(true),
     },
     {
       id: 'database.editCell',

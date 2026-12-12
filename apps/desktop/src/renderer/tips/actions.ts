@@ -73,6 +73,10 @@ export type TipAction =
   | 'database-value-set'
   /** Two or more rows of a database's table selected (#998). */
   | 'database-rows-selected'
+  /** A card dragged to another group of a board or list (#909). */
+  | 'database-card-dragged'
+  /** A card moved to another group with Alt and an arrow key (#909). */
+  | 'database-card-moved-by-key'
   /** A command run by its key: `key:today.open`; `key:search` for Ctrl+K. */
   | `key:${string}`
   /** A sidebar row clicked: `row:chat`, `row:today`. */

@@ -328,3 +328,34 @@ describe('virtual list', () => {
     }
   });
 });
+
+describe('virtual list stamps', () => {
+  it('keeps a row whose stamp is the same, and draws one that changed', () => {
+    const container = document.createElement('ul');
+    document.body.append(container);
+    const list = createVirtualList<{ id: string; text: string }>({
+      container,
+      key: (item) => item.id,
+      render: (item) =>
+        Object.assign(document.createElement('li'), {
+          textContent: item.text,
+        }),
+      spacer: () => document.createElement('li'),
+      rowHeight: 20,
+      stamp: (item) => item.text,
+    });
+    list.update([
+      { id: 'a', text: 'Soup' },
+      { id: 'b', text: 'Stew' },
+    ]);
+    const [soup, stew] = [list.row('a'), list.row('b')];
+    list.update([
+      { id: 'a', text: 'Soup' },
+      { id: 'b', text: 'Beef stew' },
+    ]);
+    expect(list.row('a')).toBe(soup);
+    expect(list.row('b')).not.toBe(stew);
+    expect(list.row('b')?.textContent).toBe('Beef stew');
+    list.dispose();
+  });
+});

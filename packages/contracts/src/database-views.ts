@@ -16,15 +16,43 @@ import { PageId } from './pages.ts';
  * totals. They live in the `views` table, beside the task views.
  */
 
-/** How a view lays the rows out; board, list and gallery come with #909. */
-export const DATABASE_LAYOUTS = ['table'] as const;
+/** How a view lays the rows out: cells, or cards (#909). */
+export const DATABASE_LAYOUTS = ['table', 'board', 'list', 'gallery'] as const;
 export const DatabaseLayout = z.enum(DATABASE_LAYOUTS);
 export type DatabaseLayout = z.infer<typeof DatabaseLayout>;
 
 /** Each layout's name in the app. */
 export const DATABASE_LAYOUT_NAMES: Record<DatabaseLayout, string> = {
   table: 'Table',
+  board: 'Board',
+  list: 'List',
+  gallery: 'Gallery',
 };
+
+/** Layouts that group their rows: a board's columns, a list's sections. */
+export const layoutGroups = (layout: DatabaseLayout): boolean =>
+  layout === 'board' || layout === 'list';
+
+/** How rows grouped by a date go together: by the day, week, month or year. */
+export const DATE_GROUPINGS = ['day', 'week', 'month', 'year'] as const;
+export const DateGrouping = z.enum(DATE_GROUPINGS);
+export type DateGrouping = z.infer<typeof DateGrouping>;
+
+/** How big a board's or gallery's cards are. */
+export const CARD_SIZES = ['small', 'medium', 'large'] as const;
+export const CardSize = z.enum(CARD_SIZES);
+export type CardSize = z.infer<typeof CardSize>;
+
+/** What a gallery card shows on top: the row's first image, or nothing. */
+export const CARD_COVERS = ['image', 'none'] as const;
+export const CardCover = z.enum(CARD_COVERS);
+export type CardCover = z.infer<typeof CardCover>;
+
+/** A group's key: an option's id, a day, `true` or `false`; `''` for none. */
+const GroupKey = z.string().max(100);
+/** Most groups whose order or folding a view keeps. */
+/** How many groups a view keeps an order or a fold for, per property. */
+export const MAX_GROUP_KEYS = 400;
 
 export const DatabaseViewId = z.uuid();
 export type DatabaseViewId = z.infer<typeof DatabaseViewId>;
@@ -65,6 +93,20 @@ export const DatabaseViewSettings = z.object({
   wrap: z.boolean(),
   /** What each column's footer totals. */
   calculations: z.record(ColumnId, Calculation),
+  /** The property a board's columns or a list's sections go by, if any. */
+  groupBy: ColumnId.nullable(),
+  /** The property the groups are split by again: a board's rows. */
+  subGroupBy: ColumnId.nullable(),
+  /** How a date property groups. */
+  dateGrouping: DateGrouping,
+  /** Whether groups that hold no rows go. */
+  hideEmptyGroups: z.boolean(),
+  /** Groups' order by property, where moved: keys not listed follow. */
+  groupOrder: z.record(ColumnId, z.array(GroupKey).max(MAX_GROUP_KEYS)),
+  /** Folded groups, as `property:key`. */
+  folded: z.array(z.string().max(200)).max(MAX_GROUP_KEYS),
+  cardSize: CardSize,
+  cover: CardCover,
 });
 export type DatabaseViewSettings = z.infer<typeof DatabaseViewSettings>;
 
@@ -78,6 +120,14 @@ export const DEFAULT_VIEW_SETTINGS: DatabaseViewSettings = {
   widths: {},
   wrap: false,
   calculations: {},
+  groupBy: null,
+  subGroupBy: null,
+  dateGrouping: 'month',
+  hideEmptyGroups: false,
+  groupOrder: {},
+  folded: [],
+  cardSize: 'medium',
+  cover: 'image',
 };
 
 /** The name of the view a database starts with. */
@@ -154,6 +204,29 @@ export function readViewSettings(raw: unknown): DatabaseViewSettings {
     ),
     wrap: stored.wrap === true,
     calculations: readRecord(stored.calculations, Calculation),
+    ...readGrouping(stored),
+  };
+}
+
+/** One of `schema`'s values, or `fallback` for anything else. */
+const oneOf = <T>(schema: z.ZodType<T>, raw: unknown, fallback: T): T => {
+  const parsed = schema.safeParse(raw);
+  return parsed.success ? parsed.data : fallback;
+};
+
+/** A view's grouping and cards as stored, each read on its own. */
+function readGrouping(stored: Record<string, unknown>) {
+  const d = DEFAULT_VIEW_SETTINGS;
+  const keys = z.array(GroupKey).max(MAX_GROUP_KEYS);
+  return {
+    groupBy: oneOf(ColumnId.nullable(), stored.groupBy, d.groupBy),
+    subGroupBy: oneOf(ColumnId.nullable(), stored.subGroupBy, d.subGroupBy),
+    dateGrouping: oneOf(DateGrouping, stored.dateGrouping, d.dateGrouping),
+    hideEmptyGroups: stored.hideEmptyGroups === true,
+    groupOrder: readRecord(stored.groupOrder, keys),
+    folded: each(stored.folded, z.string().max(200), MAX_GROUP_KEYS),
+    cardSize: oneOf(CardSize, stored.cardSize, d.cardSize),
+    cover: oneOf(CardCover, stored.cover, d.cover),
   };
 }
 

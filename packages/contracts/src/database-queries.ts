@@ -31,6 +31,9 @@ export type DatabaseTable = z.infer<typeof DatabaseTable>;
 /** Most rows one call reads again after a change names them. */
 export const MAX_ROWS_READ_AGAIN = 5_000;
 
+/** Most rows one call finds covers for: a screenful of cards and more. */
+export const MAX_COVERS = 200;
+
 export const DatabaseRowMethods = {
   /**
    * A database's properties and live rows with their values, in the
@@ -51,6 +54,18 @@ export const DatabaseRowMethods = {
       ids: z.array(PageId).max(MAX_ROWS_READ_AGAIN),
     }),
     result: z.array(DatabaseRow),
+  },
+  /**
+   * The first image in each of rows `ids`, as a stored file's address, for
+   * a gallery's covers (#909); null for a row with none. Rows not in the
+   * database are left out.
+   */
+  'databases.covers': {
+    params: z.object({
+      databaseId: PageId,
+      ids: z.array(PageId).max(MAX_COVERS),
+    }),
+    result: z.array(z.object({ id: PageId, src: z.string().nullable() })),
   },
 } as const;
 

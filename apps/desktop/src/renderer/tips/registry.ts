@@ -205,6 +205,14 @@ export const TIPS: readonly Tip[] = [
     guide: { page: 'use/databases', anchor: 'change-many-rows-at-once' },
     where: ['page'],
   },
+  {
+    id: 'database-card-keys',
+    when: { action: 'database-card-dragged', count: 3 },
+    learnedBy: 'database-card-moved-by-key',
+    text: 'Press Alt and an arrow key on a card to move it to the next group of a board or list, with Undo.',
+    guide: { page: 'use/databases', anchor: 'board-list-and-gallery' },
+    where: ['page'],
+  },
 ];
 
 /** A tip's words with its keys written for this computer. */

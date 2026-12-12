@@ -151,14 +151,15 @@ function fakeViews(listeners: () => readonly ((event: HostEvent) => void)[]) {
   return {
     handlers,
     list: () => list,
-    /** Another window changes view `id`'s settings. */
-    changeElsewhere(id: string, settings: DatabaseViewSettings) {
-      find(id).settings = structuredClone(settings);
-      emit();
-    },
     /** Another window renames view `id`. */
     renameElsewhere(id: string, name: string) {
       find(id).name = name;
+      emit();
+    },
+    /** Another window changes view `id`'s settings. */
+    changeElsewhere(id: string, change: Partial<DatabaseViewSettings>) {
+      const view = find(id);
+      view.settings = { ...view.settings, ...change };
       emit();
     },
     /** Another window deletes view `id`. */
@@ -210,6 +211,11 @@ export function setup() {
     'databases.rows': ({ ids }) =>
       (ids as string[]).filter((id) => values.has(id)).map(rowOf),
     'databases.row': () => null,
+    'databases.covers': ({ ids }) =>
+      (ids as string[]).map((id) => ({
+        id,
+        src: id === SOUP ? 'ariadne-file://files/soup' : null,
+      })),
     'databases.setValue': ({ rowId, propertyId, value }) => {
       const own = values.get(rowId as string) ?? {};
       if (value === null) delete own[propertyId as string];
