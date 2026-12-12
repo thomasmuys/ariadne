@@ -7,7 +7,11 @@ import {
   type ProjectHomeRuns,
 } from './project-home.ts';
 import { createProjectsView } from './projects-view.ts';
-import { archiveCommands, switchCommands } from './project-commands.ts';
+import {
+  archiveCommands,
+  projectSettingsCommand,
+  switchCommands,
+} from './project-commands.ts';
 import {
   createProjectSettings,
   type ProjectSettingsField,
@@ -109,7 +113,10 @@ export function createSidebarProjects(
   pageProject.setAttribute('aria-label', 'Page project');
   pageProject.title = 'Move this page and its subpages to a project';
   pageProjectNote.before(pageProject);
-  const instructions = createInstructionsUi(shell, { openPage: openFromHome });
+  const instructions = createInstructionsUi(shell, {
+    openPage: openFromHome,
+    openRepositorySettings: (id) => projectSettings.open(id, 'repositories'),
+  });
 
   const projectLists = latestAnswer();
   /** Whether the host's list came once, so Settings stops saying Loading. */
@@ -397,6 +404,7 @@ export function createSidebarProjects(
 
   const projectSettings = createProjectSettings({
     api,
+    instructions,
     projects: () => shell.projects,
     archived: () => shell.archivedProjects,
     loaded: () => loaded,
@@ -451,23 +459,9 @@ export function createSidebarProjects(
     enabled: () => shell.connected,
     run: () => showProjects(),
   });
-  shell.commands.add({
-    id: 'projects.settings',
-    title: 'Project settings',
-    keywords: [
-      'edit project',
-      'rename',
-      'icon',
-      'colour',
-      'folders',
-      'model',
-      'identity',
-    ],
-    enabled: () =>
-      shell.connected &&
-      shell.projects.length + shell.archivedProjects.length > 0,
-    run: () => projectSettings.open(),
-  });
+  shell.commands.add(
+    projectSettingsCommand(shell, () => projectSettings.open()),
+  );
   shell.commands.addSource(() =>
     shell.connected
       ? [

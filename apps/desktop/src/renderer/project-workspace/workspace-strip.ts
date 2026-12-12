@@ -5,12 +5,22 @@ import { errorText } from '../error-text.ts';
 import { drawnState, holdRedraws } from '../hold-redraws.ts';
 import { latestAnswer } from '../latest-answer.ts';
 import type { InstructionsFollower } from '../project-instructions/follow-instructions.ts';
+import type { RepositoryFollower } from '../project-instructions/follow-repositories.ts';
+import { repositoryAsks } from './parts/ask-repository.ts';
 import { stripContent, type StripActions } from './parts/draw.ts';
 
-export interface WorkspaceStripOptions extends Omit<StripActions, 'retry'> {
+export interface WorkspaceStripOptions extends Omit<
+  StripActions,
+  'retry' | 'followRepository'
+> {
   api: Pick<AriadneBridge, 'call'>;
   /** Each project's instructions, as the host tells them. */
   instructions: Pick<InstructionsFollower, 'get' | 'load' | 'onChange'>;
+  /** Each project's repositories' own instruction files. */
+  repositories: Pick<
+    RepositoryFollower,
+    'get' | 'load' | 'onChange' | 'follow'
+  >;
   onError(error: unknown): void;
 }
 
@@ -36,6 +46,7 @@ export interface WorkspaceStrip {
 export function createWorkspaceStrip({
   api,
   instructions,
+  repositories,
   onError,
   ...actions
 }: WorkspaceStripOptions): WorkspaceStrip {
@@ -53,6 +64,7 @@ export function createWorkspaceStrip({
     current: () => project?.id,
     draw: () => draw(),
   });
+  const asks = repositoryAsks(repositories, () => project?.id, draw, onError);
 
   const heading = el('h2', { textContent: 'Workspace', tabIndex: -1 });
   heading.id = 'workspace-title';
@@ -69,6 +81,8 @@ export function createWorkspaceStrip({
     const p = project;
     if (!p) return;
     lookedAt = foldersKey(p);
+    // Files change on disk as folders do: read them on the same looks.
+    asks.load(p.id);
     const asked = loads.ask();
     looking = true;
     try {
@@ -103,8 +117,9 @@ export function createWorkspaceStrip({
     project = next;
   }
 
-  const stripActions = {
+  const stripActions: StripActions = {
     ...actions,
+    followRepository: asks.answer,
     retry: () => {
       load().catch(onError);
       if (project) told.load(project.id);
@@ -114,23 +129,18 @@ export function createWorkspaceStrip({
   function draw(): void {
     const p = project;
     if (!shown || !p || held()) return;
-    const known = instructions.get(p.id);
-    const instructionsFailed = told.failed();
-    if (!drawn.changed([p, found, failed, known, instructionsFailed])) return;
+    const state = {
+      project: p,
+      found,
+      failed,
+      instructions: instructions.get(p.id),
+      instructionsFailed: told.failed(),
+      repositories: repositories.get(p.id),
+    };
+    if (!drawn.changed(state)) return;
     const hadFocus = content.contains(document.activeElement);
     keepingFocus(content, () => {
-      content.replaceChildren(
-        ...stripContent(
-          {
-            project: p,
-            found,
-            failed,
-            instructions: known,
-            instructionsFailed,
-          },
-          stripActions,
-        ),
-      );
+      content.replaceChildren(...stripContent(state, stripActions));
     });
     // A fix that did its job is gone: keep the keyboard in the strip.
     if (hadFocus && !content.contains(document.activeElement)) heading.focus();
@@ -141,6 +151,7 @@ export function createWorkspaceStrip({
     show(next) {
       if (!shown) window.addEventListener('focus', onFocus);
       if (!shown) told.follow();
+      asks.follow();
       shown = true;
       take(next);
       draw();
@@ -159,6 +170,7 @@ export function createWorkspaceStrip({
       looking = false;
       window.removeEventListener('focus', onFocus);
       told.unfollow();
+      asks.unfollow();
       loads.drop();
     },
     async refresh() {

@@ -72,7 +72,7 @@ export interface ProjectHomeOptions {
   /** Restores an archived project, with Undo. */
   restoreProject: (project: Project) => void;
   /** Each project's instructions, and a way to open their page. */
-  instructions: Pick<InstructionsUi, 'follower' | 'open'>;
+  instructions: Pick<InstructionsUi, 'follower' | 'repositories' | 'open'>;
   /** Lists the project's runs and starts new ones. Left out, no runs show. */
   runs?: ProjectHomeRuns;
   /** Left out, the home offers no Improve Ariadne. */
@@ -318,6 +318,7 @@ export function createProjectHome({
   const workspace = createWorkspaceStrip({
     api: files,
     instructions: instructions.follower,
+    repositories: instructions.repositories,
     editFolders: () => editProjects('folders'),
     restore: restoreProject,
     openInstructions: (p) => {

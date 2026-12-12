@@ -1,12 +1,14 @@
 import type {
   Project,
   ProjectInstructions,
+  ProjectRepositoryInstructions,
   ProjectWorkspace,
 } from '@ariadne/contracts';
 import { button, el } from '../../dom.ts';
 import { icon, type IconName } from '../../icons.ts';
 import { plural } from '../../plural.ts';
 import { instructionsTile } from '../../project-instructions/instructions-text.ts';
+import { askRepositories, type AskActions } from './ask-repository.ts';
 import {
   readyProblems,
   repositoriesTile,
@@ -14,7 +16,7 @@ import {
 } from '../workspace-state.ts';
 
 /** What the strip's buttons do. */
-export interface StripActions {
+export interface StripActions extends AskActions {
   /** Opens the project's settings at its linked folders. */
   editFolders(): void;
   /** Restores an archived project, with Undo. */
@@ -35,6 +37,8 @@ export interface StripState {
   instructions: ProjectInstructions | undefined;
   /** Why the instructions couldn't be read, if they couldn't. */
   instructionsFailed?: string | undefined;
+  /** Its repositories' own instruction files, once the host told. */
+  repositories?: ProjectRepositoryInstructions | undefined;
 }
 
 /** How many linked folders the Repositories tile lists before `N more`. */
@@ -217,7 +221,10 @@ function failedRow(why: string, actions: StripActions): HTMLElement {
   );
 }
 
-/** The strip's content: Ready to work, if anything is missing, then the tiles. */
+/**
+ * The strip's content: Ready to work, if anything is missing, the
+ * repositories to ask about, then the tiles.
+ */
 export function stripContent(
   state: StripState,
   actions: StripActions,
@@ -232,6 +239,7 @@ export function stripContent(
   );
   return [
     ...(ready ? [ready] : []),
+    ...askRepositories(state.project, state.repositories, actions),
     tiles,
     ...(state.failed ? [failedRow(state.failed, actions)] : []),
   ];

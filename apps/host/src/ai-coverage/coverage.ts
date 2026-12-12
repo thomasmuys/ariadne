@@ -209,6 +209,22 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   'projects.openInstructions': userOnly(
     'every later chat and run follows the Instructions page: only the user writes it',
   ),
+  // Chats get the followed repositories' files in their prompts; agents in
+  // runs read them on their own. Following one is the user's trust in it.
+  'projects.repositoryInstructions': plumbing(
+    'the repository instructions list in Settings and on project home',
+  ),
+  'projects.followRepository': userOnly(
+    'deciding to follow a repository’s files is the user’s trust in them',
+  ),
+  'projects.useRepositoryFileOnly': userOnly(
+    'decides which instructions every later chat and run follows',
+  ),
+  'projects.instructionsFile': plumbing('the Save as AGENTS.md… confirm'),
+  'projects.saveInstructionsFile': userOnly(
+    'agents edit AGENTS.md with their own tools; this saves the user’s page there',
+  ),
+  'projects.undoInstructionsFile': plumbing('Undo after Save as AGENTS.md…'),
   'projectFiles.list': gap('list the files in a linked folder'),
   'projectFiles.search': tools('search_project_files'),
   'projectFiles.searchText': tools('search_project_files'),

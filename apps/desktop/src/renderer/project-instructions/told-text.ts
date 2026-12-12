@@ -107,6 +107,23 @@ export function usedLinks(told: Told | null, now = new Date()): UsedLink[] {
   return links;
 }
 
+/** The repository files a chat reply was sent, for its Used line; none for none. */
+export function usedFiles(
+  told: Told | null,
+): { text: string; title: string } | undefined {
+  if (!told || told.files.length === 0) return undefined;
+  const leftOut = told.leftOut ?? [];
+  return {
+    text: told.files.join(', '),
+    title: [
+      'The repository’s instruction files it was sent, as they were then',
+      ...(leftOut.length > 0
+        ? [`Left out to keep it short: ${leftOut.join(', ')}`]
+        : []),
+    ].join('. '),
+  };
+}
+
 /**
  * What the notice on a working run says when its project's instructions
  * are no longer what it got: `now` is the project's digest, null for none.

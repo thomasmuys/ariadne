@@ -10,6 +10,7 @@ import { createCommandRegistry } from '../commands/registry.ts';
 import type { NoticeAction } from '../notice.ts';
 import type { Picker } from '../picker/picker.ts';
 import type { SettingsPart } from '../settings/settings-section.ts';
+import { fakeInstructions } from '../project-instructions/fake-instructions.ts';
 import { fakeProjectsHost, testProject } from './fake-projects-host.ts';
 import {
   createProjectSettings,
@@ -42,7 +43,9 @@ function setup(
   const opened: string[] = [];
   const openProjects = vi.fn();
   const deleted = vi.fn();
+  const instructions = fakeInstructions();
   const settings = createProjectSettings({
+    instructions,
     api: {
       call: (method: string, params?: unknown) =>
         method === 'identities.suggest'
@@ -132,6 +135,7 @@ describe('Settings › Projects', () => {
     expect(headings(t.root)).toEqual([
       'Name and tile',
       'Folders',
+      'Repository instructions',
       'AI and identity',
       'Cloud runs',
       'Archive or delete',

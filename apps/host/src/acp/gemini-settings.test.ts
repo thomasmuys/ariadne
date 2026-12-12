@@ -1,5 +1,14 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { authOf, settingsFiles, signInWords } from './gemini-settings.ts';
+import {
+  authOf,
+  geminiRunEnv,
+  settingsFiles,
+  signInWords,
+  withAgentsFile,
+} from './gemini-settings.ts';
 
 describe('authOf', () => {
   it('reads the selected and enforced sign-in', () => {
@@ -45,5 +54,56 @@ describe('settingsFiles', () => {
         GEMINI_CLI_SYSTEM_SETTINGS_PATH: '/x/s.json',
       }).at(-1),
     ).toBe('/x/s.json');
+  });
+});
+
+describe('withAgentsFile', () => {
+  it('adds AGENTS.md after the context files the defaults name, keeping the rest', () => {
+    expect(withAgentsFile(undefined)).toEqual({
+      context: { fileName: ['GEMINI.md', 'AGENTS.md'] },
+    });
+    expect(
+      withAgentsFile({
+        general: { vimMode: true },
+        context: { fileName: 'CONTEXT.md', importFormat: 'tree' },
+      }),
+    ).toEqual({
+      general: { vimMode: true },
+      context: { fileName: ['CONTEXT.md', 'AGENTS.md'], importFormat: 'tree' },
+    });
+    const has = { context: { fileName: ['AGENTS.md'] } };
+    expect(withAgentsFile(has)).toEqual(has);
+  });
+});
+
+describe('geminiRunEnv', () => {
+  it('points Gemini CLI at defaults of Ariadne’s own, built on the user’s', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'ariadne-gemini-test-'));
+    try {
+      const own = join(folder, 'mine.json');
+      writeFileSync(own, '{ // the user’s\n "ui": { "theme": "Dark" } }');
+      const env = await geminiRunEnv(
+        { GEMINI_CLI_SYSTEM_DEFAULTS_PATH: own },
+        { folder: () => Promise.resolve(folder) },
+      );
+      const path = env['GEMINI_CLI_SYSTEM_DEFAULTS_PATH'] ?? '';
+      expect(path.startsWith(folder)).toBe(true);
+      expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({
+        ui: { theme: 'Dark' },
+        context: { fileName: ['GEMINI.md', 'AGENTS.md'] },
+      });
+      // The user's own file is left as it was.
+      expect(readFileSync(own, 'utf8')).toContain('the user’s');
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it('starts without AGENTS.md when its folder can’t be written', async () => {
+    const env = await geminiRunEnv(
+      {},
+      { folder: () => Promise.resolve('/nonexistent/ariadne-gemini') },
+    );
+    expect(env).toEqual({});
   });
 });

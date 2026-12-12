@@ -44,11 +44,17 @@ export const Told = z.object({
   /** The user's Memory page (chat replies), or null when none was sent. */
   memory: ToldPage.nullable(),
   /**
-   * Instruction files in the repository that the agent reads on its own
-   * (`CLAUDE.md`, `AGENTS.md`), as paths from the repository's top, from
-   * the top down.
+   * Instruction files in the repository (`CLAUDE.md`, `AGENTS.md`): for a
+   * run those its agent reads on its own, as paths from the repository's
+   * top, from the top down; for a chat reply those it was sent, after the
+   * repository's name when the project has several.
    */
   files: z.array(z.string().max(1000)).max(MAX_TOLD_FILES),
+  /**
+   * A chat reply's repositories whose files did not fit in its limit, by
+   * name; missing in records from before.
+   */
+  leftOut: z.array(z.string().max(300)).max(MAX_TOLD_FILES).optional(),
 });
 export type Told = z.infer<typeof Told>;
 

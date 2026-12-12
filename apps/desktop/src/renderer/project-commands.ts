@@ -57,3 +57,28 @@ export function archiveCommands(
     })),
   ];
 }
+
+/** **Project settings** in Ctrl+K, while there is a project to set. */
+export function projectSettingsCommand(
+  shell: Pick<Shell, 'connected' | 'projects' | 'archivedProjects'>,
+  open: () => void,
+): Command {
+  return {
+    id: 'projects.settings',
+    title: 'Project settings',
+    keywords: [
+      'edit project',
+      'rename',
+      'icon',
+      'colour',
+      'folders',
+      'repository instructions',
+      'model',
+      'identity',
+    ],
+    enabled: () =>
+      shell.connected &&
+      shell.projects.length + shell.archivedProjects.length > 0,
+    run: open,
+  };
+}

@@ -36,6 +36,7 @@ const now = (digest: string | null): ProjectInstructions => ({
   chars: 10,
   level: 'ok',
   followed: digest !== null,
+  fileOnly: false,
   digest,
 });
 
