@@ -93,6 +93,39 @@ describe('measureUpdate', () => {
     });
   });
 
+  it('names the partial size but keeps room for the whole installer', async () => {
+    const fit = await measureUpdate(
+      options({
+        partialBytes: async () => 4 * MB,
+        freeSpace: async () => 180 * MB,
+      }),
+    );
+    expect(fit).toMatchObject({
+      size: 88_604_160,
+      partialSize: 4 * MB,
+      space: 'short',
+      needed: 789_524_736,
+    });
+  });
+
+  it('leaves the partial size out when it saves nothing or is unknown', async () => {
+    const sizes = [88_604_160, undefined];
+    for (const bytes of sizes) {
+      const fit = await measureUpdate(
+        options({ partialBytes: async () => bytes }),
+      );
+      expect(fit).not.toHaveProperty('partialSize');
+    }
+    const failed = await measureUpdate(
+      options({ partialBytes: () => Promise.reject(new Error('offline')) }),
+    );
+    expect(failed).toMatchObject({ size: 88_604_160, space: 'ok' });
+    const downloaded = await measureUpdate(
+      options({ downloaded: true, partialBytes: async () => 4 * MB }),
+    );
+    expect(downloaded).not.toHaveProperty('partialSize');
+  });
+
   it('refuses when the download, install and copy do not fit together', async () => {
     // 88,604,160 + 2 × 314,572,800 = 717,749,760 bytes, plus a tenth.
     const fit = await measureUpdate(
@@ -153,6 +186,20 @@ describe('measureUpdate', () => {
 });
 
 describe('fitNote', () => {
+  it('says only the changed parts download', () => {
+    expect(
+      fitNote({
+        size: 151 * MB,
+        partialSize: 4.1 * MB,
+        installSize: 310 * MB,
+        space: 'ok',
+        drive: 'C:',
+      }),
+    ).toBe(
+      '4.1 MB download (only what changed), about 310 MB installed. Enough free space on C:.',
+    );
+  });
+
   it('says how large the update is and that it fits', () => {
     expect(
       fitNote({

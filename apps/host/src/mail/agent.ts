@@ -8,6 +8,7 @@ import type {
   MailFolderInfo,
   MailReplyHead,
   MailReplyKind,
+  MailScheduled,
   MailSearchHit,
 } from '@ariadne/contracts';
 import type { WorkspaceDb } from '../db/index.ts';
@@ -17,7 +18,9 @@ import type { MailFolderBrowser } from './folders.ts';
 import type { Mail } from './mail.ts';
 import type { MailMoves } from './moves.ts';
 import type { MailOutbox } from './outbox.ts';
+import type { MailSchedule } from './scheduled.ts';
 import type { MailQuery } from './search.ts';
+import type { MailSnoozes } from './snoozes.ts';
 import { MailStore, type StoredMessage } from './store.ts';
 
 /** Most messages of one conversation whose text an agent gets, the newest. */
@@ -85,6 +88,8 @@ export class MailAgent {
   readonly #outbox: Pick<MailOutbox, 'reply'>;
   readonly #drafts: MailDrafts;
   readonly #folders: Pick<MailFolderBrowser, 'open'> | undefined;
+  readonly #snoozes: Pick<MailSnoozes, 'snooze' | 'unsnooze'> | undefined;
+  readonly #schedule: Pick<MailSchedule, 'list'> | undefined;
 
   constructor(options: {
     db: WorkspaceDb;
@@ -94,7 +99,13 @@ export class MailAgent {
     drafts: MailDrafts;
     /** Reads a browsed folder from the server before it is listed. */
     folders?: Pick<MailFolderBrowser, 'open'>;
+    /** Snoozing, as the Mail view's Snooze does. */
+    snoozes?: Pick<MailSnoozes, 'snooze' | 'unsnooze'>;
+    /** The scheduled mail, which agents read but never send. */
+    schedule?: Pick<MailSchedule, 'list'>;
   }) {
+    this.#snoozes = options.snoozes;
+    this.#schedule = options.schedule;
     this.#folders = options.folders;
     this.#mail = options.mail;
     this.#store = new MailStore(options.db);
@@ -116,6 +127,48 @@ export class MailAgent {
   /** The conversations of the inbox or a browsed folder, newest first. */
   list(folder?: MailFolder): MailConversationSummary[] {
     return this.#mail.list(folder);
+  }
+
+  /** The snoozed conversations, the first back first. */
+  snoozed(): MailConversationSummary[] {
+    return this.#mail.snoozed();
+  }
+
+  /** The mail scheduled to go out, the first first. */
+  scheduled(): MailScheduled[] {
+    return this.#schedule?.list() ?? [];
+  }
+
+  /** Snoozes a conversation of the inbox until `until`, as Snooze does. */
+  snooze(id: number, until: string): { until: string } {
+    if (!this.#snoozes)
+      throw new RpcError('bad_request', 'Snoozing is not available here.');
+    const snoozed = this.#snoozes.snooze(id, until);
+    this.#mail.notify();
+    return snoozed;
+  }
+
+  /** When the conversation `id` is in comes back, while it is snoozed. */
+  snoozedUntil(id: number): string | undefined {
+    return this.#store.conversation(id)?.snoozedUntil;
+  }
+
+  /**
+   * Puts back a snooze as it was before a change: until `before` while
+   * that is still ahead, else not snoozed.
+   */
+  restoreSnooze(id: number, before: string | null): void {
+    if (before !== null && Date.parse(before) > Date.now())
+      this.snooze(id, before);
+    else this.unsnooze(id);
+  }
+
+  /** Puts a snoozed conversation back in the inbox now. */
+  unsnooze(id: number): void {
+    if (!this.#snoozes)
+      throw new RpcError('bad_request', 'Snoozing is not available here.');
+    this.#snoozes.unsnooze(id);
+    this.#mail.notify();
   }
 
   /** The account's folders, as the Mail view lists them. */

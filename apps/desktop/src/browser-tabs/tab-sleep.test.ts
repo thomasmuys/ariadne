@@ -63,6 +63,8 @@ describe('Sleeping tabs', () => {
     expect(woken.visible).toBe(true);
     expect(t.state().tabs[1]).toMatchObject({
       asleep: false,
+      audible: false,
+      muted: false,
       pageId: woken.webContents.id,
     });
   });
@@ -195,5 +197,18 @@ describe('Sleeping tabs', () => {
     t.tabs.act({ type: 'select', id: t.ids[0]! });
     t.tabs.dispose();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('keeps a muted tab muted when its page wakes', () => {
+    const t = withTabs('a.example', 'music.example');
+    const [a, music] = t.ids;
+    t.tabs.act({ type: 'mute', id: music! });
+    expect(t.views[1]!.webContents.audioMuted).toBe(true);
+    t.tabs.act({ type: 'select', id: a! });
+    t.pass(31);
+    expect(t.asleep()).toEqual(['https://music.example/']);
+    t.tabs.act({ type: 'select', id: music! });
+    expect(t.views[2]!.webContents.audioMuted).toBe(true);
+    expect(t.state().tabs[1]).toMatchObject({ muted: true, asleep: false });
   });
 });

@@ -11,7 +11,7 @@ import type { FoundTab } from './permission-setup.ts';
 import { originOf, type ShareSource } from './site-permissions.ts';
 
 /** Screens and windows offered at most; the rest are left out. */
-export const MAX_SHARE_SOURCES = 24;
+const MAX_SHARE_SOURCES = 24;
 /**
  * The size of each picture on the bar, in pixels: small, since the question
  * goes to the window with every change to its tabs while it shows.
@@ -120,7 +120,7 @@ export class ScreenShare {
 }
 
 /** A screen or window as the bar shows it. */
-export function shareSource(source: DesktopCapturerSource): ShareSource {
+function shareSource(source: DesktopCapturerSource): ShareSource {
   const { thumbnail } = source;
   return {
     id: source.id,

@@ -1,0 +1,1 @@
+ALTER TABLE `page_links` ADD `passages` text DEFAULT '[]' NOT NULL;

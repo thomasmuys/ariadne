@@ -1,5 +1,5 @@
 import { readDay } from '../../task-words/read-task-words.ts';
-import { addDays, toTime } from '../../task-calendar.ts';
+import { addDays, toTime } from '../../tasks/task-calendar.ts';
 
 /** What the words typed in a date picker stand for. */
 export type Typed =
@@ -12,7 +12,7 @@ export type Typed =
 const NONE_WORDS = new Set(['none', 'no date', 'no', 'clear', 'never']);
 
 /** Noon on `day` (`YYYY-MM-DD`) in local time, as the day readers expect. */
-export function noonOf(day: string): Date {
+function noonOf(day: string): Date {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
   return new Date(y, m - 1, d, 12);
 }

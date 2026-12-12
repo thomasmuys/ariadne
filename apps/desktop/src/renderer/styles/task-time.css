@@ -85,7 +85,7 @@
   font-size: var(--text-sm);
 }
 
-.task-time-form input {
+.task-time-form input:not([type='checkbox'], [type='radio']) {
   height: var(--control-height);
 }
 

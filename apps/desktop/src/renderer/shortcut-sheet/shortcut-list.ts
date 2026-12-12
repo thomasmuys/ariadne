@@ -59,6 +59,10 @@ export function shortcutGroups({
     { title: 'Find in a page', entries: findInPage(mac) },
     { title: 'Tables', entries: tables() },
     { title: 'Page tree', entries: PAGE_TREE },
+    { title: 'Database tables', entries: DATABASE_TABLES },
+    { title: 'Database boards, lists and galleries', entries: DATABASE_CARDS },
+    { title: 'Database views', entries: DATABASE_VIEWS },
+    { title: 'Database row properties', entries: ROW_PROPERTIES },
     { title: 'Tasks', entries: TASKS },
     { title: 'Calendar', entries: CALENDAR },
     { title: 'Mail', entries: MAIL },
@@ -88,6 +92,11 @@ function anywhere(
       ? press('Go back, go forward', 'Mod-[', 'Mod-]')
       : press('Go back, go forward', 'Alt-ArrowLeft', 'Alt-ArrowRight'),
     press('Open Help', 'F1'),
+    // The app menu's own keys (app-menu/template.ts).
+    press('New page', 'Mod-n'),
+    press('New window', 'Mod-Shift-n'),
+    press('Open Settings', 'Mod-,'),
+    ...(mac ? [] : [press('Open the menu', 'Alt', 'F10')]),
     captureEntry(capture),
     press('Close a menu, panel or dialog', 'Escape'),
   ];
@@ -126,6 +135,8 @@ const WRITING: readonly ShortcutEntry[] = [
   type('Add a heading, list, table and more', '/'),
   type('Link a page or conversation', '[['),
   type('Mention a task (or type its key and a space)', '/task'),
+  type('Inline equation, in TeX', '$x^2$'),
+  type('Block equation (then a space)', '$$'),
   press('Bold', 'Mod-b'),
   press('Italic', 'Mod-i'),
   press('Underline', 'Mod-u'),
@@ -142,6 +153,7 @@ const WRITING: readonly ShortcutEntry[] = [
   press('Quote', 'Mod-Shift-b'),
   press('Indent or outdent a list item', 'Tab', 'Shift-Tab'),
   press('Code block', 'Mod-Alt-c'),
+  press('Inline equation', 'Mod-Shift-e'),
   press('Line break within a block', 'Shift-Enter', 'Mod-Enter'),
   press(
     'Move the block up or down',
@@ -159,7 +171,7 @@ const WRITING: readonly ShortcutEntry[] = [
   press('Make a task from the selected text', 'Mod-Shift-Enter'),
   press('Comment on the selected text', 'Mod-Alt-m'),
   press('Open a link', 'Mod-Click'),
-  press('Open the selected page or task chip', 'Enter'),
+  press('Open the selected page, task chip or equation', 'Enter'),
 ];
 
 function tables(): ShortcutEntry[] {
@@ -182,7 +194,102 @@ const PAGE_TREE: readonly ShortcutEntry[] = [
   ),
 ];
 
+const DATABASE_TABLES: readonly ShortcutEntry[] = [
+  press(
+    'Move between cells',
+    'ArrowUp',
+    'ArrowDown',
+    'ArrowLeft',
+    'ArrowRight',
+  ),
+  press('First or last cell of the row', 'Home', 'End'),
+  press('First or last row', 'Mod-Home', 'Mod-End'),
+  press('Move ten rows at a time', 'PageUp', 'PageDown'),
+  press('Next or previous row', 'j', 'k'),
+  press('Open the row from its title, or edit the cell', 'Enter'),
+  press('Edit the cell, or rename the row from its title', 'F2'),
+  press('Open the row beside the table, or tick a checkbox', 'Space'),
+  press('Open the row from beside the table', 'Mod-Enter'),
+  press('Clear the cell', 'Delete', 'Backspace'),
+  press(
+    'Open the column’s menu: rename, type, move, hide, delete',
+    'Shift-F10',
+    'ContextMenu',
+  ),
+  press('Open the view’s filters', 'f'),
+  press('Select or unselect the row', 'Mod-Click', 'Shift-Space', 'x'),
+  press('Select every row from the last one picked', 'Shift-Click'),
+  press('Select rows up or down', 'Shift-ArrowUp', 'Shift-ArrowDown'),
+  press('Select every row shown', 'Mod-a'),
+  press('Undo the last change to selected rows', 'Mod-z'),
+  press(
+    'Clear the selection, close the row beside the table, then leave the table',
+    'Escape',
+  ),
+];
+
+const DATABASE_CARDS: readonly ShortcutEntry[] = [
+  press(
+    'Move between cards',
+    'ArrowUp',
+    'ArrowDown',
+    'ArrowLeft',
+    'ArrowRight',
+    'j',
+    'k',
+  ),
+  press('Open the row as a page', 'Enter'),
+  press('Open the row beside the view', 'Space'),
+  press(
+    'Move the card to the previous or next column of a board',
+    'Alt-ArrowLeft',
+    'Alt-ArrowRight',
+  ),
+  press(
+    'Move the card to the previous or next group of a list, or board row',
+    'Alt-ArrowUp',
+    'Alt-ArrowDown',
+  ),
+  press(
+    'Open the card’s menu: open, move to a group, delete',
+    'Shift-F10',
+    'ContextMenu',
+  ),
+  press('Move the row to the trash', 'Delete'),
+  press('Leave the cards', 'Escape'),
+];
+
+const DATABASE_VIEWS: readonly ShortcutEntry[] = [
+  press('Move between the views', 'ArrowLeft', 'ArrowRight', 'Home', 'End'),
+  press('Rename the view', 'F2'),
+  press('Open the view’s menu', 'Shift-F10', 'ContextMenu'),
+  press(
+    'Move the view left or right',
+    'Mod-Shift-PageUp',
+    'Mod-Shift-PageDown',
+  ),
+  press('Move a sort up or down in Sort', 'Alt-ArrowUp', 'Alt-ArrowDown'),
+];
+
+const ROW_PROPERTIES: readonly ShortcutEntry[] = [
+  press('Move between values', 'ArrowUp', 'ArrowDown', 'Home', 'End'),
+  press('Edit the value', 'Enter', 'F2'),
+  press('Take the value off', 'Delete'),
+  press('Open the property’s menu: rename, type, move, delete', 'Shift-F10'),
+  press('Move the property up or down', 'Alt-ArrowUp', 'Alt-ArrowDown'),
+];
+
 const TASKS: readonly ShortcutEntry[] = [
+  press('Next or previous task (list, board, table)', 'j', 'k'),
+  press('Next or previous task, on a task’s key', 'ArrowDown', 'ArrowUp'),
+  press('Open the task, its title ready to edit', 'Enter'),
+  press('Back to the list from an open task’s title', 'Escape'),
+  press('Set the status of the task, or of the selected tasks', 's'),
+  press('Set the priority', 'p'),
+  press('Set the due date in the date picker (type fri or 14 dec)', 'd'),
+  press('Add or take off a label', 'l'),
+  press('Move to a project', 'm'),
+  press('List what you can do with the task', 'Mod-k'),
   press(
     'Board: move between cards',
     'ArrowUp',
@@ -204,7 +311,8 @@ const TASKS: readonly ShortcutEntry[] = [
   ),
   press('Calendar: move the task a day', 'Alt-ArrowLeft', 'Alt-ArrowRight'),
   press('Calendar: move the task a week', 'Alt-ArrowUp', 'Alt-ArrowDown'),
-  press('Select or unselect a task', 'Mod-Click', 'Shift-Space'),
+  press('Finish or reopen the task, on its status circle', 'Space'),
+  press('Select or unselect a task', 'Mod-Click', 'Shift-Space', 'x'),
   press('Select every task from the last one clicked', 'Shift-Click'),
   press('Select every task shown', 'Mod-a'),
   press('Clear the selection', 'Escape'),
@@ -264,6 +372,10 @@ const COMMENTS: readonly ShortcutEntry[] = [
 const CAPTURE_BOX: readonly ShortcutEntry[] = [
   press('Save', 'Enter'),
   press('Switch between note and task', 'Tab'),
+  type('Send a note to a page', '>'),
+  type("Send a note to a project's Inbox", '#'),
+  press('Add the web page in front (and its selected text)', 'Mod-l'),
+  press('Add a copied picture', 'Mod-v'),
   press('Close', 'Escape'),
 ];
 
@@ -286,11 +398,16 @@ const CALENDAR: readonly ShortcutEntry[] = [
 ];
 
 /**
- * Listened for in the Mail view (`MAIL_KEYS` in mail/message-moves.ts and
- * `REPLY_KEYS` in mail/reply-keys.ts).
+ * Listened for in the Mail view (`MOVE_KEYS` in mail/move-keys.ts,
+ * `MAIL_KEYS` in mail/message-moves.ts and `REPLY_KEYS` in mail/reply-keys.ts).
  */
 const MAIL: readonly ShortcutEntry[] = [
-  press('Next or previous conversation', 'ArrowUp', 'ArrowDown'),
+  press('Next or previous conversation', 'j', 'k'),
+  press('In the list: next or previous conversation', 'ArrowDown', 'ArrowUp'),
+  press('Open the conversation', 'Enter', 'o'),
+  press('Back to the list', 'Escape'),
+  press('Write a new mail', 'c'),
+  press('Search mail', '/'),
   press('Reply to the message', 'r'),
   press('Reply to everyone on the message', 'a'),
   press('Forward the message', 'f'),
@@ -298,6 +415,7 @@ const MAIL: readonly ShortcutEntry[] = [
   press('Delete the conversation (moves it to Trash)', 'Delete'),
   press('Move the conversation to another folder', 'v'),
   press('Mark the conversation unread', 'u'),
+  press('Snooze the conversation until later', 'h'),
   press('Next or previous folder, in the folder list', 'ArrowUp', 'ArrowDown'),
 ];
 
@@ -311,6 +429,7 @@ const SETTINGS: readonly ShortcutEntry[] = [
 const AGENTS: readonly ShortcutEntry[] = [
   press('Start a run, send a reply, or start an improvement', 'Mod-Enter'),
   press('In Agent runs: find runs', 'Mod-f'),
+  press('In the Assistant: search conversations', 'Mod-f'),
   press("A run's changes: next or previous file", 'n', 'p'),
   press(
     "A run's changes: pick a line, or more with Shift",
@@ -342,6 +461,9 @@ const NAMES: Record<string, string> = {
   ArrowLeft: '←',
   ArrowRight: '→',
   Escape: 'Esc',
+  PageUp: 'Page Up',
+  PageDown: 'Page Down',
+  ContextMenu: 'Menu',
   Click: 'click',
   // A minus would split the combination.
   Plus: '+',

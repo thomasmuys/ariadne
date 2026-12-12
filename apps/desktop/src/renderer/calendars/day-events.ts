@@ -1,6 +1,9 @@
-import type { Calendar, CalendarEvent } from '@ariadne/contracts';
+import {
+  eventDays,
+  type Calendar,
+  type CalendarEvent,
+} from '@ariadne/contracts';
 import { localDay } from '../daily-note.ts';
-import { addDays } from '../task-calendar.ts';
 
 /** An event as one day of the calendar view shows it. */
 export interface DayEvent {
@@ -34,21 +37,7 @@ export function daysCovered(
   event: CalendarEvent,
   clock: Clock,
 ): { first: string; last: string } {
-  if (event.allDay) {
-    const last = addDays(event.end, -1);
-    return {
-      first: event.start,
-      last: last < event.start ? event.start : last,
-    };
-  }
-  const first = clock.dayOf(event.start);
-  // An event that ends at midnight does not reach into the next day.
-  const end = Date.parse(event.end) - 1;
-  const last =
-    end > Date.parse(event.start)
-      ? clock.dayOf(new Date(end).toISOString())
-      : first;
-  return { first, last };
+  return eventDays(event, clock.dayOf);
 }
 
 /**

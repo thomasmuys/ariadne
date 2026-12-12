@@ -4,7 +4,7 @@ import { taskComments } from '../../db/task-activity-schema.ts';
 import type { Tx } from '../store/rows.ts';
 
 /** A stored comment as clients see it. */
-export function toComment(row: typeof taskComments.$inferSelect): TaskComment {
+function toComment(row: typeof taskComments.$inferSelect): TaskComment {
   return {
     id: row.id,
     state: row.state ? row.state.toString('base64') : '',

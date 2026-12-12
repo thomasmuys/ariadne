@@ -79,6 +79,7 @@ const task = (
   blockedBy: [],
   repeat: null,
   remindAt: null,
+  fromRun: null,
   today: null,
   createdAt: NOW,
   updatedAt: NOW,
@@ -174,7 +175,15 @@ describe('project home', () => {
       '/mnt/gone',
     ]);
     expect(texts('.file-roots .badge')).toEqual(['Not found']);
-    expect(texts('h2')).toEqual(['Pages 3', 'Open tasks 2', 'Files']);
+    expect(texts('h2')).toEqual([
+      'Progress',
+      'Pages 3',
+      'Open tasks 2',
+      'Files',
+    ]);
+    expect(texts('.home-progress-summary')).toEqual([
+      '1 of 3 tasks done · 2 open',
+    ]);
   });
 
   it('opens each item on click', async () => {
@@ -213,6 +222,7 @@ describe('project home', () => {
     state.project = project(P1, 'Game');
     home.show();
     expect(texts('.hint')).toEqual([
+      'Loading…',
       'No pages yet. Choose “New page” to start one here.',
       'Loading…',
       'No folders linked yet.',
@@ -220,7 +230,11 @@ describe('project home', () => {
     state.tasksReady = true;
     state.tasks = [];
     home.render();
-    expect(texts('.hint')[1]).toBe('No open tasks.');
+    expect(texts('.hint').slice(0, 3)).toEqual([
+      'No tasks yet. Tasks you add to this project show here.',
+      'No pages yet. Choose “New page” to start one here.',
+      'No open tasks.',
+    ]);
   });
 
   it('keeps focus on the same item across a redraw', () => {
@@ -351,5 +365,47 @@ describe('Claude Code runs on the project home', () => {
     expect(
       t.root.querySelector<HTMLButtonElement>('.home-run-start')!.disabled,
     ).toBe(true);
+  });
+});
+
+describe('project home activity', () => {
+  it('shows the project’s activity, stops when hidden, and takes the keyboard to it', async () => {
+    document.body.innerHTML = '<section id="project-home" hidden></section>';
+    const root = document.querySelector<HTMLElement>('#project-home')!;
+    const call = vi.fn(async (method: string) =>
+      method === 'projects.activity'
+        ? { entries: [], more: false }
+        : { entries: [], truncated: false },
+    );
+    const api = { call, onHostEvent: () => () => {} };
+    const home = createProjectHome({
+      root,
+      project: () => project(P1, 'Game'),
+      pages: () => [],
+      tasks: () => [],
+      tasksReady: () => true,
+      openPage: vi.fn(),
+      openTask: vi.fn(),
+      files: api as unknown as ProjectHomeOptions['files'],
+      editProjects: vi.fn(),
+      activity: api as unknown as NonNullable<ProjectHomeOptions['activity']>,
+      onError: vi.fn(),
+    });
+    home.show();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.home-activity .hint')?.textContent).toBe(
+        'Nothing happened in the last 7 days.',
+      ),
+    );
+    expect(call).toHaveBeenCalledWith(
+      'projects.activity',
+      expect.objectContaining({ projectId: P1 }),
+    );
+    home.focusActivity();
+    expect(document.activeElement?.textContent).toBe('Activity');
+    home.hide();
+    home.show();
+    const asked = call.mock.calls.filter(([m]) => m === 'projects.activity');
+    expect(asked).toHaveLength(2);
   });
 });

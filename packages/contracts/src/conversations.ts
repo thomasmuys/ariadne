@@ -7,6 +7,7 @@ import {
 } from './conversation-attachments.ts';
 import { identityConnection, type Identity } from './identities.ts';
 import { MemorySuggestion } from './memory.ts';
+import { PageId, YjsUpdate } from './pages.ts';
 import { AiChoice, ModelId } from './models.ts';
 import { ProjectId } from './projects.ts';
 import { MAX_NARROWED_HITS, SearchSpan } from './search-scope.ts';
@@ -52,12 +53,12 @@ export type ConversationPage = z.infer<typeof ConversationPage>;
 /**
  * Who answers in a conversation: Claude through the user's own Claude Code
  * sign-in, a model on their ChatGPT plan through their own Codex sign-in,
- * a model on their GitHub Copilot subscription through Copilot CLI
- * (`model` left out for each tool's own default), Gemini CLI or
- * Antigravity CLI on their Google sign-in, each with its own default
- * model, or a model on the local server. Never an API key. `connection`
- * names an added connection of that tool, with its own sign-in; left out,
- * the tool's own.
+ * a model on their GitHub Copilot subscription through Copilot CLI, a
+ * Gemini model through Gemini CLI on their Google sign-in (`model` left
+ * out for each tool's own default), Antigravity CLI on their Google
+ * sign-in with its own default model, or a model on the local server.
+ * Never an API key. `connection` names an added connection of that tool,
+ * with its own sign-in; left out, the tool's own.
  */
 export const AssistantChoice = z.union([
   z.object({
@@ -72,6 +73,7 @@ export const AssistantChoice = z.union([
   }),
   z.object({
     provider: z.literal('gemini'),
+    model: ModelId.optional(),
     connection: AddedConnectionId.optional(),
   }),
   z.object({ provider: z.literal('antigravity') }),
@@ -97,8 +99,9 @@ export function onIdentity(
     return choice;
   const connection = identityConnection(identity, choice.provider);
   const added = isAddedConnection(connection) ? { connection } : {};
-  if (choice.provider === 'gemini') return { provider: 'gemini', ...added };
   const model = choice.model === undefined ? {} : { model: choice.model };
+  if (choice.provider === 'gemini')
+    return { provider: 'gemini', ...model, ...added };
   return choice.provider === 'codex'
     ? { provider: 'codex', ...model, ...added }
     : { provider: 'claude', ...model, ...added };
@@ -149,10 +152,22 @@ export const ReplyChangeKind = z.enum([
   'mail-moved',
   /** Undo marks the mail read again. */
   'mail-unread',
+  /** Undo puts back the snooze the conversation had, or none. */
+  'mail-snoozed',
   /** Undo puts the reply draft back as it was. */
   'mail-reply-drafted',
   /** Undo throws the new mail draft away. */
   'mail-draft-created',
+  /** Undo moves the rows the reply added to the trash. */
+  'rows-added',
+  /** Undo puts back the values and titles the reply changed. */
+  'rows-updated',
+  /** Undo deletes the property. */
+  'property-added',
+  /** Undo puts back its name, format, or type and values. */
+  'property-changed',
+  /** Undo puts the property back with its values. */
+  'property-deleted',
 ]);
 export type ReplyChangeKind = z.infer<typeof ReplyChangeKind>;
 
@@ -222,11 +237,13 @@ export const ConversationSearchHit = z.object({
   id: ConversationId,
   title: z.string(),
   /**
-   * Around the first match in its messages, matched words between
-   * MATCH_START and MATCH_END; plain text. When only the title matched, the
-   * start of the conversation; empty when nothing was typed.
+   * Around the match in the message that matched best, matched words
+   * between MATCH_START and MATCH_END; plain text. Empty when only the
+   * title matched or nothing was typed.
    */
   snippet: z.string(),
+  /** The message the snippet is from, to open the conversation at; null with no snippet. */
+  messageId: z.number().int().nullable(),
   updatedAt: z.iso.datetime(),
 });
 export type ConversationSearchHit = z.infer<typeof ConversationSearchHit>;
@@ -347,6 +364,18 @@ export const ConversationMethods = {
       conversationId: ConversationId,
       message: ConversationMessage,
     }),
+  },
+  /**
+   * Adds answer `answerId` to the end of page `pageId`, under a line that
+   * links back to its conversation. Answers with the Yjs update that takes
+   * it out again, for Undo.
+   */
+  'conversations.saveToPage': {
+    params: z.object({
+      answerId: z.number().int().positive(),
+      pageId: PageId,
+    }),
+    result: z.object({ undo: YjsUpdate }),
   },
 } as const;
 

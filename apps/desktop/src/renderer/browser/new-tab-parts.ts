@@ -2,6 +2,7 @@ import type { SiteIcon } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
 import { colorFromName } from '../rail/tile-look.ts';
 import { shortUrl } from './site-menu.ts';
+import { icon as glyph } from '../icons.ts';
 
 /** A site's name as a tile shows it: its host without `www.`. */
 export function siteName(url: string): string {
@@ -44,7 +45,7 @@ export class IconUrls {
  * from that name when it has none or the icon doesn't draw. Screen readers
  * skip it; the row or tile names the site.
  */
-export function siteMark(
+function siteMark(
   url: string,
   icon: SiteIcon | undefined,
   icons: IconUrls,
@@ -94,7 +95,8 @@ export function siteTile(
     el('span', { className: 'new-tab-name', textContent: name }),
   );
   auxOpen(tile, link);
-  const close = button('×', remove, { className: 'quiet new-tab-remove' });
+  const close = button('', remove, { className: 'quiet new-tab-remove' });
+  close.append(glyph('close'));
   close.tabIndex = -1;
   close.title = 'Remove from top sites (Delete)';
   close.setAttribute('aria-label', `Remove ${name} from top sites`);

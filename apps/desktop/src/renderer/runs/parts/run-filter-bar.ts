@@ -9,7 +9,7 @@ import { addedConnections, nameOf } from '../../connection-names.ts';
 import { el } from '../../dom.ts';
 import { isMac } from '../../shell.ts';
 import { createPicker, type Picker } from '../../picker/picker.ts';
-import { createTaskFilterMenu } from '../../task-filter-menu.ts';
+import { createTaskFilterMenu } from '../../tasks/task-filter-menu.ts';
 import {
   inUse,
   readRunQuery,

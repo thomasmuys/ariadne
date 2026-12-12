@@ -26,6 +26,8 @@ const tab = (id: string, change: Partial<BrowserTab> = {}): BrowserTab => ({
   pinned: false,
   pageId: undefined,
   asleep: false,
+  audible: false,
+  muted: false,
   ...change,
 });
 
@@ -46,6 +48,7 @@ function setUp() {
     close: vi.fn(),
     move: vi.fn(),
     menu: vi.fn(),
+    mute: vi.fn(),
   };
   const strip = createTabStrip(options);
   const render = (tabs: BrowserTab[]) =>
@@ -174,5 +177,47 @@ describe('createTabStrip', () => {
     // The held redraw runs once the drag ends.
     expect(t.item('c')).toBeNull();
     expect(t.root.querySelector('[data-drop]')).toBeNull();
+  });
+});
+
+describe('tab sound', () => {
+  const sound = (item: HTMLElement) =>
+    item.querySelector<HTMLButtonElement>('.browser-tab-sound')!;
+
+  it('shows a speaker only while the tab plays sound or is muted', () => {
+    const t = setUp();
+    t.render([tab('a'), tab('b', { audible: true })]);
+    expect(sound(t.item('a')).hidden).toBe(true);
+    const speaker = sound(t.item('b'));
+    expect(speaker.hidden).toBe(false);
+    expect(speaker.getAttribute('aria-label')).toBe('Mute tab, Title b');
+    expect(speaker.tabIndex).toBe(-1);
+    expect(
+      t.item('b').querySelector('[role=tab]')!.getAttribute('title'),
+    ).toContain('Playing sound');
+
+    speaker.click();
+    expect(t.options.mute).toHaveBeenCalledWith('b', true);
+
+    t.render([tab('a'), tab('b', { muted: true })]);
+    expect(sound(t.item('b'))).toBe(speaker);
+    expect(speaker.getAttribute('aria-label')).toBe('Unmute tab, Title b');
+    expect(
+      speaker.querySelector('[data-icon]')!.getAttribute('data-icon'),
+    ).toBe('muted');
+    expect(
+      t.item('b').querySelector('[role=tab]')!.getAttribute('aria-description'),
+    ).toBe('Muted');
+    speaker.click();
+    expect(t.options.mute).toHaveBeenLastCalledWith('b', false);
+  });
+
+  it('keeps a pinned tab’s speaker beside its letter', () => {
+    const t = setUp();
+    t.render([tab('a', { pinned: true, audible: true })]);
+    expect(t.item('a').classList.contains('sounding')).toBe(true);
+    expect(sound(t.item('a')).hidden).toBe(false);
+    t.render([tab('a', { pinned: true })]);
+    expect(t.item('a').classList.contains('sounding')).toBe(false);
   });
 });

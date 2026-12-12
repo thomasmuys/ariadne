@@ -122,6 +122,7 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
     move: (id, over, after) => act({ type: 'move', id, over, after }),
     menu: (id, at) =>
       act(at ? { type: 'tab-menu', id, at } : { type: 'tab-menu', id }),
+    mute: (id, muted) => act({ type: muted ? 'mute' : 'unmute', id }),
   });
 
   /** Opens a tab, in `profile` or else the one main picks for new tabs. */
@@ -407,6 +408,7 @@ export const browserView: MainViewPlugin = {
   spec: {
     name: 'browser',
     label: 'Browser',
+    icon: 'browser',
     title: 'Browse the web in tabs inside Ariadne',
     region: 'Browser',
     needsHost: false,

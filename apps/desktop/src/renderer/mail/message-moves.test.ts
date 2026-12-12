@@ -66,6 +66,9 @@ function setUp(moveAnswer: () => Promise<unknown>) {
         return Promise.resolve({ listed: 0, total: 0 });
       case 'mail.markUnread':
         return Promise.resolve(null);
+      case 'mail.snoozed':
+      case 'mail.scheduled':
+        return Promise.resolve([]);
       default:
         return Promise.reject(new Error(method));
     }
@@ -82,6 +85,7 @@ function setUp(moveAnswer: () => Promise<unknown>) {
     api,
     openTask: vi.fn(),
     aiChoice: () => ({ provider: 'claude', model: 'claude-haiku-5-5' }),
+    search: vi.fn(),
     pages: () => [],
     project: () => undefined,
     onPageCreated: vi.fn(),

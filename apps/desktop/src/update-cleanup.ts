@@ -62,26 +62,15 @@ export function windowsPendingDir(
 }
 
 /**
- * Removes files in electron-updater's folder that nothing uses. Call at
- * launch, before any download starts.
- *
- * - `installer.exe` and `current.blockmap`: every install copies its
- *   installer there, as the base for partial downloads. Ariadne downloads
- *   whole installers (its releases carry no blockmaps) and keeps
- *   its own copy for rollbacks, so these only take space.
- * - `pending/temp-*`: a download cut off by quitting the app. electron-updater
- *   only overwrites it when the next download starts.
+ * Removes a download cut off by quitting the app (`pending/temp-*`) from
+ * electron-updater's folder: it only overwrites one when the next download
+ * starts. Call at launch, before any download starts. Keeps `installer.exe`
+ * and the blockmaps, which partial downloads start from
+ * (`partial-update.ts`).
  *
  * Errors are ignored: a file in use is tried again at the next launch.
  */
 export function removeUpdaterLeftovers(updaterDir: string): void {
-  for (const name of ['installer.exe', 'current.blockmap']) {
-    try {
-      rmSync(join(updaterDir, name), { force: true });
-    } catch {
-      // In use: next launch.
-    }
-  }
   const pending = join(updaterDir, 'pending');
   let names: string[];
   try {

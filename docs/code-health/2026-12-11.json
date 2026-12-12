@@ -1,0 +1,258 @@
+{
+  "date": "2026-12-11",
+  "commit": "9ddabbc72c2a4e3ca2e167fa1b90cd5ea71b0213",
+  "size": {
+    "sourceFiles": 1067,
+    "sourceLines": 172336,
+    "filesOverWatch": 47,
+    "largestFiles": [
+      {
+        "file": "apps/desktop/src/renderer/comments-panel.ts",
+        "lines": 622
+      },
+      {
+        "file": "apps/desktop/src/renderer/renderer.ts",
+        "lines": 600
+      },
+      {
+        "file": "apps/desktop/src/renderer/task-detail.ts",
+        "lines": 597
+      },
+      {
+        "file": "packages/contracts/src/tasks.ts",
+        "lines": 595
+      },
+      {
+        "file": "apps/host/src/runs/runs.ts",
+        "lines": 593
+      },
+      {
+        "file": "packages/contracts/src/mail.ts",
+        "lines": 593
+      },
+      {
+        "file": "apps/desktop/src/browser-tabs/window-tabs.ts",
+        "lines": 590
+      },
+      {
+        "file": "apps/host/src/conversations/conversations.ts",
+        "lines": 590
+      },
+      {
+        "file": "packages/contracts/src/runs.ts",
+        "lines": 590
+      },
+      {
+        "file": "apps/desktop/src/renderer/page-sidebar.ts",
+        "lines": 587
+      }
+    ],
+    "functionsOverWatch": 224,
+    "longestFunctions": [
+      {
+        "file": "apps/desktop/src/renderer/comments-panel.ts",
+        "line": 67,
+        "lines": 556
+      },
+      {
+        "file": "apps/desktop/src/renderer/page-sidebar.ts",
+        "line": 80,
+        "lines": 508
+      },
+      {
+        "file": "apps/desktop/src/renderer/tasks-view.ts",
+        "line": 96,
+        "lines": 489
+      },
+      {
+        "file": "apps/desktop/src/renderer/projects-view.ts",
+        "line": 83,
+        "lines": 468
+      },
+      {
+        "file": "apps/desktop/src/renderer/task-detail.ts",
+        "line": 154,
+        "lines": 444
+      },
+      {
+        "file": "apps/desktop/src/renderer/sidebar-projects.ts",
+        "line": 135,
+        "lines": 442
+      },
+      {
+        "file": "apps/desktop/src/renderer/tasks-board.ts",
+        "line": 58,
+        "lines": 380
+      },
+      {
+        "file": "apps/host/src/mcp.ts",
+        "line": 185,
+        "lines": 376
+      },
+      {
+        "file": "apps/desktop/src/renderer/task-table-view.ts",
+        "line": 45,
+        "lines": 341
+      },
+      {
+        "file": "apps/desktop/src/renderer/task-chips.ts",
+        "line": 100,
+        "lines": 334
+      }
+    ]
+  },
+  "budgets": {
+    "overBudgetFiles": 1,
+    "suppressions": 49,
+    "suppressedFiles": 43
+  },
+  "types": {
+    "casts": 519,
+    "nonNull": 238,
+    "anyCount": 0,
+    "tsIgnores": 0,
+    "eslintDisables": 11,
+    "castsPer1k": 3,
+    "nonNullPer1k": 1.4
+  },
+  "modules": {
+    "flatFiles": 229,
+    "byRoot": {
+      "apps/host/src": {
+        "files": 61,
+        "folders": 26
+      },
+      "apps/desktop/src": {
+        "files": 56,
+        "folders": 13
+      },
+      "apps/desktop/src/renderer": {
+        "files": 112,
+        "folders": 44
+      }
+    }
+  },
+  "deadCode": {
+    "unusedFiles": 0,
+    "unusedExports": 266,
+    "unusedDependencies": 0
+  },
+  "duplication": {
+    "clones": 22,
+    "percent": 0.19,
+    "largest": [
+      {
+        "lines": 25,
+        "first": "host/src/runs/harness/cloud.ts:69",
+        "second": "host/src/runs/harness/codex-cloud.ts:58"
+      },
+      {
+        "lines": 23,
+        "first": "editor/src/link-chip.ts:153",
+        "second": "editor/src/task-mention.ts:189"
+      },
+      {
+        "lines": 21,
+        "first": "desktop/src/page-watch.ts:16",
+        "second": "desktop/src/run-watch.ts:10"
+      },
+      {
+        "lines": 21,
+        "first": "host/src/runs/acp-stand-in.ts:227",
+        "second": "host/src/runs/codex-stand-in.ts:136"
+      },
+      {
+        "lines": 21,
+        "first": "host/src/runs/harness/acp.ts:118",
+        "second": "host/src/runs/harness/codex.ts:184"
+      },
+      {
+        "lines": 17,
+        "first": "host/src/conversations/codex-reply.ts:23",
+        "second": "host/src/conversations/reply.ts:32"
+      },
+      {
+        "lines": 16,
+        "first": "desktop/src/renderer/date-picker/date-picker.ts:141",
+        "second": "desktop/src/renderer/picker/picker.ts:146"
+      },
+      {
+        "lines": 15,
+        "first": "desktop/src/renderer/date-picker/date-picker.ts:58",
+        "second": "desktop/src/renderer/picker/picker.ts:55"
+      },
+      {
+        "lines": 15,
+        "first": "desktop/src/renderer/runs/parts/edit-prompts-dialog.ts:111",
+        "second": "desktop/src/renderer/runs/parts/save-prompt-dialog.ts:79"
+      },
+      {
+        "lines": 15,
+        "first": "host/src/runs/acp-stand-in.ts:212",
+        "second": "host/src/runs/codex-stand-in.ts:125"
+      }
+    ]
+  },
+  "tests": {
+    "testLines": 107762,
+    "testFiles": 578,
+    "testLinesPerSourceLine": 0.63,
+    "count": 4665,
+    "failed": 0,
+    "durationSeconds": 84,
+    "testMs": 207379,
+    "slowTests": 17,
+    "slowest": [
+      {
+        "name": "apps/desktop/src/host-launcher.test.ts › keeps the host up while an agent works, then lets the next app start its own",
+        "ms": 7042
+      },
+      {
+        "name": "apps/desktop/src/host-launcher.test.ts › stops forking after repeated failed starts and says why",
+        "ms": 5608
+      },
+      {
+        "name": "apps/desktop/src/host-launcher.test.ts › declines for a host that must stop with the app",
+        "ms": 3544
+      },
+      {
+        "name": "apps/desktop/src/host-launcher.test.ts › runs the host in place when it fails to start from the copy",
+        "ms": 3187
+      },
+      {
+        "name": "apps/desktop/src/host-launcher.test.ts › starts a host when none is running and stops it again",
+        "ms": 2739
+      },
+      {
+        "name": "apps/host/src/main.test.ts › writes the connection file, reports its build, and removes the file on shutdown",
+        "ms": 2636
+      },
+      {
+        "name": "apps/host/src/main.test.ts › outlives the app when asked to stop once idle, then stops",
+        "ms": 2610
+      },
+      {
+        "name": "apps/host/src/main.test.ts › refuses an invalid token from the environment",
+        "ms": 2553
+      },
+      {
+        "name": "apps/desktop/src/host-launcher.test.ts › leaves a host it did not start alone",
+        "ms": 2496
+      },
+      {
+        "name": "apps/host/src/main.test.ts › fails on a taken port without touching the running host’s file",
+        "ms": 2406
+      }
+    ]
+  },
+  "migrations": 80,
+  "dependencies": {
+    "direct": 62
+  },
+  "bundle": {
+    "mainKb": 2773,
+    "rendererKb": 4646,
+    "stylesKb": 221,
+    "hostKb": 11486
+  }
+}

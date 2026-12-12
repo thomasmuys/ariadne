@@ -11,15 +11,18 @@ export const CUSTOM_FIELD_TYPES = ['text', 'number', 'choice', 'date'] as const;
 export const CustomFieldType = z.enum(CUSTOM_FIELD_TYPES);
 export type CustomFieldType = z.infer<typeof CustomFieldType>;
 
-/** A field's or choice's name: one line, no surrounding spaces. */
-const oneLine = (empty: string) =>
+/**
+ * A name on one line with no surrounding spaces, such as a field's, a
+ * choice's or a property's; `empty` says what to do when there is none.
+ */
+export const oneLineName = (empty: string, max = 40) =>
   z
     .string()
     .transform((name) => name.replace(/\s+/g, ' ').trim())
-    .pipe(z.string().min(1, empty).max(40));
+    .pipe(z.string().min(1, empty).max(max));
 
-export const CustomFieldName = oneLine('Give the field a name.');
-export const FieldChoiceName = oneLine('Give the choice a name.');
+export const CustomFieldName = oneLineName('Give the field a name.');
+export const FieldChoiceName = oneLineName('Give the choice a name.');
 
 /** One option of a choice field. */
 export const FieldChoice = z.object({ id: FieldChoiceId, name: z.string() });

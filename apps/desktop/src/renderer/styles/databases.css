@@ -1,80 +1,276 @@
-/* A database page's rows under its title (databases/row-list.ts), until the
-   table view (#908): rows edge to edge on hairlines. Tokens only (#883). */
+/* A database page's rows as a table (databases/table/, #996): the page
+   widens to the full view, the table runs the panel's width with its outer
+   cells keeping the view's padding (#926), rows are 40 px on hairlines and
+   the header is a band on --sunken. Tokens only (#883). */
 
-.database-rows {
-  margin: var(--space-4) 0 var(--space-5);
+#page {
+  --view-inline: var(--space-6);
 }
 
-.database-rows[hidden] {
+@media (width < 900px) {
+  #page {
+    --view-inline: var(--space-4);
+  }
+}
+
+#page:has(> .database-table:not([hidden])) {
+  max-width: calc(var(--view-full) + 2 * var(--space-6));
+}
+
+.database-table {
+  margin: var(--space-4) calc(-1 * var(--view-inline)) var(--space-5);
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+}
+
+.database-table[hidden],
+.db-empty[hidden] {
   display: none;
 }
 
-.database-rows-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding-bottom: var(--space-1);
-  border-bottom: 1px solid var(--border);
+.db-table-wrap {
+  border-top: 1px solid var(--hairline);
+  overflow-x: auto;
 }
 
-.database-rows-title {
-  margin: 0;
+.db-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.db-table :is(th, td) {
+  padding: 0 var(--space-1);
+  border-bottom: 1px solid var(--hairline);
+  text-align: start;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.db-table :is(th, td):first-child {
+  padding-left: calc(var(--view-inline) - var(--space-2));
+}
+
+.db-table :is(th, td):last-child {
+  padding-right: calc(var(--view-inline) - var(--space-2));
+}
+
+.db-table thead th {
+  height: 36px;
+  background: var(--sunken);
   color: var(--text-2);
-  font-family: var(--font-ui);
   font-size: var(--text-sm);
   font-weight: 600;
 }
 
-.database-rows-count {
+/* The last column takes what is left, so rows run edge to edge. */
+.db-table .db-filler {
+  width: 100%;
+}
+
+.db-table thead .db-filler {
+  text-align: start;
+}
+
+.db-heading-text {
+  display: block;
+  max-width: calc(var(--space-7) * 5);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+th > .db-heading-text {
+  padding: 0 var(--space-2);
+}
+
+button.db-heading {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: var(--control-height);
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.db-heading:hover,
+button.db-heading[aria-expanded='true'] {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.db-table tbody tr:not(.virtual-gap) {
+  height: 40px;
+}
+
+.db-table tbody tr:not(.virtual-gap):hover,
+.db-table tbody tr:focus-within {
+  background: var(--hover);
+}
+
+/* Rows picked for a change to all of them (#998): a box in the gutter,
+   shown on pointing, on the row with the keys and while any is picked. */
+.db-table :is(th, td).db-select {
+  width: var(--space-5);
+  padding: 0 0 0 var(--space-1);
+  text-align: center;
+}
+
+.db-select-box {
+  margin: 0;
+  opacity: 0;
+}
+
+.db-table tr:hover .db-select-box,
+.db-table tr:focus-within .db-select-box,
+.db-table[data-selecting='true'] .db-select-box,
+.db-select-box:focus-visible {
+  opacity: 1;
+}
+
+.db-table tbody tr[data-selected='true'],
+.db-table tbody tr[data-selected='true']:hover {
+  background: var(--selected);
+}
+
+.db-table tbody tr[data-selected='true'] > :first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* The bar keeps the view's padding, as the toolbar above does. */
+.db-bulk-bar {
+  margin: var(--space-3) var(--view-inline) 0;
+}
+
+/* A cell is a quiet button its column's width, one line high. */
+.db-table button.db-cell {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-1);
+  width: 100%;
+  min-width: calc(var(--space-7) * 3);
+  max-width: calc(var(--space-7) * 7);
+  min-height: var(--control-height);
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+  /* Full-width rows clip a ring drawn outside them (#926). */
+  outline-offset: -2px;
+}
+
+.db-table button.db-cell:hover {
+  border-color: var(--border);
+  background: none;
+}
+
+.db-table button.db-cell[data-empty='true'] {
+  color: transparent;
+}
+
+.db-table button.db-title {
+  min-width: 24ch;
+  font-weight: 500;
+}
+
+.db-table button.db-title[data-empty='true'] {
+  color: var(--text-2);
+}
+
+.db-title-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.db-table .property-field {
+  min-width: calc(var(--space-7) * 3);
+}
+
+.db-table .property-problem {
+  position: absolute;
+  white-space: normal;
+}
+
+/* Calculations: quiet until chosen, shown on pointing or focus. */
+.db-table tfoot td {
+  height: 36px;
+  border-bottom: 0;
+}
+
+button.db-calc {
+  display: block;
+  width: 100%;
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: end;
+  cursor: pointer;
+}
+
+button.db-calc[data-chosen='false'] {
+  opacity: 0;
+}
+
+.db-table tfoot:hover button.db-calc,
+button.db-calc:focus-visible,
+button.db-calc[aria-expanded='true'] {
+  opacity: 1;
+}
+
+button.db-calc:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.db-new-row {
+  margin: var(--space-1) 0 0 calc(var(--view-inline) - var(--space-2));
+}
+
+.db-empty {
+  margin: var(--space-2) var(--view-inline) 0;
   color: var(--text-2);
   font-size: var(--text-sm);
 }
 
-.database-rows-head button {
-  margin-left: auto;
-}
-
-.database-row-list {
+/* A row beside the table: a panel over the view's right side. */
+body > .row-peek {
+  position: fixed;
+  inset: calc(var(--title-bar-height) + var(--panel-gap)) var(--panel-gap)
+    var(--panel-gap) auto;
+  z-index: 30;
+  width: min(420px, calc(100vw - 2 * var(--panel-gap)));
   margin: 0;
-  padding: 0;
-  list-style: none;
+  box-shadow: var(--elevation-3);
 }
 
-.database-row-list[hidden],
-.database-rows-empty[hidden] {
-  display: none;
+.row-peek-body {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-4);
+  overflow-y: auto;
 }
 
-.database-row-list > li {
-  margin: 0;
-  border-bottom: 1px solid var(--border);
+textarea.row-peek-title {
+  font-size: var(--text-xl);
 }
 
-.database-row {
-  display: block;
-  width: 100%;
-  height: var(--control-height);
-  padding: 0 var(--space-2);
-  overflow: hidden;
-  border: none;
-  border-radius: 0;
-  background: none;
-  color: var(--text);
-  font-family: var(--font-ui);
-  font-size: var(--text-base);
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.database-row:hover {
-  background: var(--hover);
-}
-
-.database-rows-empty {
-  margin: var(--space-2) 0 0;
+.row-peek-hint {
   color: var(--text-2);
-  font-family: var(--font-ui);
   font-size: var(--text-sm);
 }

@@ -5,11 +5,11 @@ import { latestAnswer } from '../latest-answer.ts';
 type SlowApi = Pick<AriadneBridge, 'call'>;
 
 /** A view that takes longer than this to open is logged as slow. */
-export const SLOW_VIEW_MS = 300;
+const SLOW_VIEW_MS = 300;
 /** A frame longer than this while typing is logged (a keystroke's budget). */
-export const LONG_TYPING_FRAME_MS = 50;
+const LONG_TYPING_FRAME_MS = 50;
 /** A frame longer than this while scrolling is logged. */
-export const LONG_SCROLLING_FRAME_MS = 100;
+const LONG_SCROLLING_FRAME_MS = 100;
 /** A frame this soon after a key or a scroll counts as typing or scrolling. */
 const ACTIVITY_MS = 1000;
 /** Long frames are added up for this long, then logged as one entry. */
@@ -31,7 +31,7 @@ export interface LongFrame {
 }
 
 /** One slow entry, as the window sends it to the log. */
-export interface SlowEntry {
+interface SlowEntry {
   message: string;
   details: Record<string, string>;
 }
@@ -69,7 +69,7 @@ export function slowestScript(frame: LongFrame): string | undefined {
 }
 
 /** The entry for a batch of long frames. */
-export function longFramesEntry(batch: Batch): SlowEntry {
+function longFramesEntry(batch: Batch): SlowEntry {
   const where = batch.view === 'page' ? 'a page' : `the ${batch.view} view`;
   const frames =
     batch.count === 1 ? '1 long frame' : `${batch.count} long frames`;

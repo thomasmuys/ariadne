@@ -25,6 +25,11 @@ import {
 } from './window.mjs';
 
 const WORDS = ['harbour', 'lantern', 'glacier', 'orchard', 'compass'];
+/**
+ * The same words with one typo each, ending on a letter no exact word
+ * matches, so search goes on to near words (#851).
+ */
+const TYPOS = ['harbuor', 'lanturn', 'glacoer', 'orchsrd', 'compsas'];
 const SENTENCE = 'the quick brown fox jumps over the lazy dog ';
 /** Tasks the agent moves, one by one, while the user types in a page. */
 const AGENT_MOVES = 100;
@@ -54,6 +59,22 @@ async function search({ window, report }) {
     report.time(
       'search.words',
       'search palette: word results after a keystroke',
+      samples,
+      BUDGETS.searchWords,
+    );
+  });
+  await step(report, 'search.typos', 'search palette, a typo', async () => {
+    const samples = await times(REPEATS, async (at) => {
+      await openPalette(window);
+      const ms = await lastLetter(window, TYPOS[at], (key) =>
+        keyTime(window, { key, selector: '#palette-results' }),
+      );
+      await window.keyboard.press('Escape');
+      return ms;
+    });
+    report.time(
+      'search.typos',
+      'search palette: results for a word with a typo after a keystroke',
       samples,
       BUDGETS.searchWords,
     );
@@ -231,7 +252,7 @@ async function scrolling(context, seeded) {
       open: async () => {
         // The run list draws only the rows in view: back to its top first.
         await window.evaluate(() => {
-          document.querySelector('#runs .runs-side').scrollTop = 0;
+          document.querySelector('#runs .runs-groups').scrollTop = 0;
         });
         await shown(window, '#runs .runs-list li:first-child .runs-item');
         await window.click('#runs .runs-list li:first-child .runs-item');

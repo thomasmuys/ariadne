@@ -1,7 +1,9 @@
+import { findCallLink, MAX_CALL_URL } from '@ariadne/contracts';
 import ICAL from 'ical.js';
+import { descriptionText } from './event-text.ts';
 
 /** An event occurrence as the store keeps it (see `CalendarEvent`). */
-export interface ParsedEvent {
+interface ParsedEvent {
   id: string;
   title: string;
   location: string;
@@ -10,6 +12,14 @@ export interface ParsedEvent {
   allDay: boolean;
   start: string;
   end: string;
+  /** Plain text, links as addresses (`descriptionText`). */
+  description: string;
+  /** Who organises it, by name or else address; empty when not said. */
+  organizer: string;
+  /** Its Teams, Meet, Zoom or Webex link, or null. */
+  callUrl: string | null;
+  /** The addresses of attendees who declined, lower case. */
+  declinedBy: string[];
 }
 
 export interface ParsedCalendar {
@@ -30,9 +40,9 @@ export const MAX_EVENTS = 20_000;
  * The most steps through repeat rules for one feed. A rule like "every
  * second since 1990" must not hold the host, whatever the feed says.
  */
-export const MAX_STEPS = 1_000_000;
+const MAX_STEPS = 1_000_000;
 /** The most steps for one series, so one long rule can't starve the rest. */
-export const MAX_SERIES_STEPS = 100_000;
+const MAX_SERIES_STEPS = 100_000;
 /** Steps between breaks, so a long feed never holds the host for long. */
 const STEPS_PER_TURN = 2_000;
 /** How far before the span an occurrence is looked at, for its length. */
@@ -221,9 +231,11 @@ class Expander {
       title: textOf(item.summary, MAX_TITLE),
       location: textOf(item.location, MAX_LOCATION),
       attendees: attendeesOf(item.component),
+      declinedBy: declinedBy(item.component),
       allDay,
       start,
       end,
+      ...detailsOf(item.component),
     });
   }
 
@@ -272,6 +284,27 @@ function textOf(value: unknown, max: number): string {
     : '';
 }
 
+/** Each attendee's address without `mailto:`, lower case. */
+function addressOf(attendee: ICAL.Property): string {
+  return textOf(attendee.getFirstValue(), MAX_ATTENDEE)
+    .replace(/^mailto:/i, '')
+    .toLowerCase();
+}
+
+/** The addresses of the attendees who declined (`PARTSTAT=DECLINED`). */
+function declinedBy(component: ICAL.Component): string[] {
+  const declined = new Set<string>();
+  for (const attendee of component.getAllProperties('attendee')) {
+    if (declined.size >= MAX_ATTENDEES) break;
+    const status = attendee.getParameter('partstat');
+    if (typeof status !== 'string' || status.toUpperCase() !== 'DECLINED')
+      continue;
+    const address = addressOf(attendee);
+    if (address) declined.add(address);
+  }
+  return [...declined];
+}
+
 /**
  * Who an event invites: each attendee's name (`CN`), or else the address
  * without `mailto:`, once each, in the feed's order.
@@ -288,6 +321,47 @@ function attendeesOf(component: ICAL.Component): string[] {
     if (name) names.add(name);
   }
   return [...names];
+}
+
+/** A property's raw text, or empty when it has none. */
+function rawOf(component: ICAL.Component, name: string): string {
+  const value = component.getFirstPropertyValue(name);
+  return typeof value === 'string' ? value : '';
+}
+
+/** Where the feed puts a meeting's call link of its own, first wins. */
+const CALL_FIELDS = [
+  'x-google-conference',
+  'x-microsoft-skypeteamsmeetingurl',
+  'x-microsoft-onlinemeetingexternallink',
+  'location',
+  'url',
+];
+
+/**
+ * What an event's details show beyond its title and time: its description
+ * (the HTML copy when the plain one is empty), organiser and call link.
+ */
+function detailsOf(
+  component: ICAL.Component,
+): Pick<ParsedEvent, 'description' | 'organizer' | 'callUrl'> {
+  const plain = rawOf(component, 'description');
+  const html = rawOf(component, 'x-alt-desc');
+  const organizer = component.getFirstProperty('organizer');
+  const address = textOf(organizer?.getFirstValue(), MAX_ATTENDEE).replace(
+    /^mailto:/i,
+    '',
+  );
+  const callUrl = findCallLink([
+    ...CALL_FIELDS.map((name) => rawOf(component, name)),
+    plain,
+    html,
+  ]);
+  return {
+    description: descriptionText(plain, html),
+    organizer: textOf(organizer?.getParameter('cn'), MAX_ATTENDEE) || address,
+    callUrl: callUrl && callUrl.length <= MAX_CALL_URL ? callUrl : null,
+  };
 }
 
 /** `date` moved by `days`, as a day in UTC. */
@@ -332,7 +406,7 @@ function isoOf(time: ICAL.Time, named: string | undefined): string {
  * not define (Google and Apple often leave the definition out), or undefined
  * when the system doesn't know the zone.
  */
-export function inZone(time: ICAL.Time, zone: string): Date | undefined {
+function inZone(time: ICAL.Time, zone: string): Date | undefined {
   let format: Intl.DateTimeFormat;
   try {
     format = new Intl.DateTimeFormat('en-US', {

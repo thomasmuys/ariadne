@@ -14,8 +14,10 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { buildGuide } from './src/help/build-guide.ts';
 import { DEFAULT_THEME, themeCss } from './src/theme-palette.ts';
 
@@ -97,7 +99,23 @@ const builds = [
     platform: 'browser',
     format: 'iife',
     target: 'chrome130',
+    // Developers' views, such as the component gallery, stay out of the
+    // packaged app (renderer/views.ts).
+    define: { ARIADNE_DEV_BUILD: String(!packaging) },
   }),
+  // The frame Mermaid draws diagrams in, loaded by a window only when a
+  // page first shows one (renderer/diagrams/), so the app starts without
+  // its megabytes.
+  build({
+    entryPoints: ['src/renderer/diagrams/diagram-frame.ts'],
+    outfile: `${out}/diagram-frame.js`,
+    bundle: true,
+    minify: true,
+    platform: 'browser',
+    format: 'iife',
+    target: 'chrome130',
+    write: false,
+  }).then(({ outputFiles }) => writeDiagramFrame(outputFiles[0].text)),
   // One sheet for the main window: index.css lists the others in cascade
   // order, and loading them through @import at run time would make tools
   // that read the page's CSS (axe) fetch each one.
@@ -124,6 +142,45 @@ const builds = [
   }),
 ];
 
+/**
+ * The host's price table (`usage/prices/snapshot.json`) as of now, for the
+ * app to use until its host downloads a newer one: an esbuild plugin that
+ * bundles it in place of the repository's copy. Without the network, the
+ * repository's copy is bundled as it is.
+ */
+async function freshPriceSnapshot(hostRoot) {
+  const prices = join(hostRoot, 'src/usage/prices/snapshot.ts');
+  let text;
+  try {
+    // A file URL: Windows paths are not import specifiers.
+    const { downloadSnapshot, snapshotText } = await import(
+      pathToFileURL(prices).href
+    );
+    const snapshot = await downloadSnapshot(30_000);
+    text = snapshotText(snapshot);
+    console.log(
+      `Bundling ${Object.keys(snapshot.models).length} model prices from ${snapshot.fetchedAt}.`,
+    );
+  } catch (error) {
+    console.warn(
+      `Bundling the repository's price table: no fresh one (${error.message}).`,
+    );
+    return undefined;
+  }
+  return {
+    name: 'fresh-prices',
+    setup(build) {
+      build.onLoad(
+        { filter: /[\\/]usage[\\/]prices[\\/]snapshot\.json$/ },
+        () => ({
+          contents: text,
+          loader: 'json',
+        }),
+      );
+    },
+  };
+}
+
 if (packaging) {
   const require = createRequire(import.meta.url);
   const hostMain = require.resolve('@ariadne/host/main');
@@ -141,6 +198,7 @@ if (packaging) {
     noSharp,
     "export default function sharp() { throw new Error('No image support'); }\n",
   );
+  const freshPrices = await freshPriceSnapshot(hostRoot);
   builds.push(
     build({
       entryPoints: [hostMain],
@@ -162,11 +220,24 @@ if (packaging) {
       ],
       alias: { sharp: `./${noSharp}` },
       banner: requireBanner,
+      plugins: freshPrices ? [freshPrices] : [],
     }),
     // The folder index's worker thread, which the host starts from next to main.mjs.
     build({
       entryPoints: [join(hostRoot, 'src/folder-index/worker/entry.ts')],
       outfile: `${out}/host/folder-index-worker.mjs`,
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      target: 'node24',
+      external: ['better-sqlite3'],
+      banner: requireBanner,
+    }),
+    // The thread that reads the tools' usage logs and databases, started
+    // from next to main.mjs.
+    build({
+      entryPoints: [join(hostRoot, 'src/usage/outside/worker.ts')],
+      outfile: `${out}/host/usage-logs-worker.mjs`,
       bundle: true,
       platform: 'node',
       format: 'esm',
@@ -262,6 +333,17 @@ if (packaging) {
 
 await Promise.all(builds);
 rmSync(`${out}/host-stubs`, { recursive: true, force: true });
+// The developers' views must not ride along into the shipped app: esbuild
+// drops them only while nothing at their modules' top level has effects.
+// The renderer is not minified, so its module path comments are there to
+// find; its title catches a minified one too.
+const renderer = packaging ? readFileSync(`${out}/renderer.js`, 'utf8') : '';
+if (
+  renderer.includes('src/renderer/gallery/') ||
+  renderer.includes('Component gallery')
+) {
+  throw new Error('The component gallery is in the packaged renderer.');
+}
 
 for (const file of ['index.html', 'capture.html']) {
   copyFileSync(`src/renderer/${file}`, `${out}/${file}`);
@@ -284,6 +366,31 @@ for (const file of readdirSync(join(inter, 'files'))) {
     copyFileSync(join(inter, 'files', file), `${out}/fonts/${file}`);
 }
 copyFileSync(join(inter, 'LICENSE'), `${out}/fonts/LICENSE-Inter.txt`);
+// KaTeX's sheet and fonts for equations in pages, from the app's own files
+// like Inter. Each window that shows pages links katex.css. Only the woff2
+// fonts are copied, and the sheet asks for nothing else.
+const katex = packageRoot(createRequire(import.meta.url), 'katex');
+mkdirSync(`${out}/fonts/katex`, { recursive: true });
+for (const file of readdirSync(join(katex, 'dist', 'fonts'))) {
+  if (file.endsWith('.woff2'))
+    copyFileSync(
+      join(katex, 'dist', 'fonts', file),
+      `${out}/fonts/katex/${file}`,
+    );
+}
+copyFileSync(join(katex, 'LICENSE'), `${out}/fonts/LICENSE-KaTeX.txt`);
+writeFileSync(
+  `${out}/katex.css`,
+  readFileSync(join(katex, 'dist', 'katex.min.css'), 'utf8')
+    .replace(
+      /,url\(fonts\/[\w-]+\.(?:woff|ttf)\) format\("(?:woff|truetype)"\)/g,
+      '',
+    )
+    .replaceAll('url(fonts/', 'url(fonts/katex/'),
+);
+// The icons are copied into the code (THIRD-PARTY-NOTICES.md): their licence
+// goes along.
+copyFileSync('licenses/LICENSE-Lucide.txt', `${out}/LICENSE-Lucide.txt`);
 writeFileSync(
   `${out}/fonts.css`,
   readFileSync(join(inter, 'opsz.css'), 'utf8')
@@ -310,7 +417,30 @@ for (const [name, file] of [
     `${out}/${file}`,
   );
 }
-// The window icon (see app-windows.ts); packaging reads icon/ directly.
-for (const file of ['icon.ico', 'icon.png']) {
+// The window icon (see app-windows.ts) and the notification area's
+// (background/tray.ts); packaging reads icon/ directly.
+for (const file of [
+  'icon.ico',
+  'icon.png',
+  'tray-light.ico',
+  'tray-dark.ico',
+  'tray-light.png',
+  'tray-dark.png',
+]) {
   copyFileSync(`icon/${file}`, `${out}/${file}`);
+}
+
+/**
+ * The diagram frame's page with its script inside it: the frame is
+ * sandboxed (an opaque origin, in a process of its own), which may not load
+ * a script from a file, so its policy allows this one script by its hash.
+ */
+function writeDiagramFrame(script) {
+  if (/<\/script/i.test(script))
+    throw new Error('diagram-frame.js ends its script tag');
+  const hash = createHash('sha256').update(script).digest('base64');
+  const page = readFileSync('src/renderer/diagrams/diagram-frame.html', 'utf8')
+    .replace("'SCRIPT_HASH'", `'sha256-${hash}'`)
+    .replace('<script></script>', () => `<script>${script}</script>`);
+  writeFileSync(`${out}/diagram-frame.html`, page);
 }

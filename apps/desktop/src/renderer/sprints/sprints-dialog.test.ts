@@ -2,8 +2,8 @@
 import type { Sprint } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import type { Picker } from '../picker/picker.ts';
-import { FILTERS_KEY } from '../task-fields.ts';
-import { setup, task } from '../tasks-test-setup.ts';
+import { FILTERS_KEY } from '../tasks/task-fields.ts';
+import { setup, task } from '../tasks/tasks-test-setup.ts';
 
 const TODAY = '2026-12-16';
 const SPRINT: Sprint = {

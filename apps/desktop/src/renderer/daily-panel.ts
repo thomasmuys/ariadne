@@ -1,15 +1,17 @@
 import type { DailyNote, Task } from '@ariadne/contracts';
 import { createAgenda } from './agenda/agenda-section.ts';
 import type { CalendarApi } from './calendars/calendar-source.ts';
+import type { EventApi } from './calendars/event-details.ts';
 import { dayTasks, neighbours } from './daily-note.ts';
 import { el } from './dom.ts';
 import { createEmptyState } from './empty-state.ts';
 import { holdWhilePressed } from './press-guard.ts';
+import { icon, type IconName } from './icons.ts';
 
 export interface DailyPanelOptions {
   root: HTMLElement;
   /** For today's events. */
-  api: CalendarApi;
+  api: CalendarApi & EventApi;
   openTask(id: string): void;
   /** Opens a page: an event's meeting note. */
   openPage(id: string): void;
@@ -25,7 +27,7 @@ export interface DailyPanelOptions {
 }
 
 /** What a daily note's panel shows. */
-export interface DailyState {
+interface DailyState {
   day: string;
   today: string;
   notes: readonly DailyNote[];
@@ -48,9 +50,9 @@ export interface DailyPanel {
  */
 export function createDailyPanel(options: DailyPanelOptions): DailyPanel {
   const { root, goTo } = options;
-  const previous = navButton('Previous', 'previous', '‹ ', '');
+  const previous = navButton('Previous', 'previous', 'chevronLeft');
   const today = navButton('Today', 'today');
-  const next = navButton('Next', 'next', '', ' ›');
+  const next = navButton('Next', 'next', undefined, 'chevronRight');
   const nav = el('div', { className: 'daily-nav' }, previous, today, next);
   const lists = el('div', { className: 'daily-tasks' });
   // Without a calendar, the agenda stays hidden: Home offers to add one.
@@ -60,7 +62,13 @@ export function createDailyPanel(options: DailyPanelOptions): DailyPanel {
     openPage: (id) => options.openPage(id),
     onError: options.onError,
   });
-  root.replaceChildren(nav, agenda.element, options.today.element, lists);
+  root.replaceChildren(
+    nav,
+    agenda.element,
+    options.today.element,
+    lists,
+    agenda.dialog,
+  );
 
   let targets: ReturnType<typeof neighbours> = {
     previous: undefined,
@@ -131,21 +139,16 @@ export function createDailyPanel(options: DailyPanelOptions): DailyPanel {
 function navButton(
   text: string,
   name: string,
-  before = '',
-  after = '',
+  before?: IconName,
+  after?: IconName,
 ): HTMLButtonElement {
   // Arrows are decoration; screen readers hear only the word.
-  const arrow = (glyph: string) => {
-    const span = el('span', { textContent: glyph });
-    span.setAttribute('aria-hidden', 'true');
-    return span;
-  };
   return el(
     'button',
-    { type: 'button', className: `daily-${name}` },
-    ...(before ? [arrow(before)] : []),
+    { type: 'button', className: `with-icon daily-${name}` },
+    ...(before ? [icon(before)] : []),
     text,
-    ...(after ? [arrow(after)] : []),
+    ...(after ? [icon(after)] : []),
   );
 }
 

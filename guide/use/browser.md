@@ -48,6 +48,17 @@ A new tab shows your **Top sites**, your newest **Bookmarks** and the tabs you *
 
 ![Two pinned tabs at the start of the tab row](/shots/browser-pinned-tabs.png)
 
+## Find a tab and mute it
+
+- Press **Ctrl+K** and type part of a tab's title or address: open tabs show first among the web results, marked **Tab**. Press Enter to switch to it. Type `tab:` to list every tab open in this window.
+  ![Search over Home, with radio typed: the Lo-fi radio tab marked Tab and playing sound, then Mute tab with its title](/shots/browser-tab-search.png)
+
+- A tab playing sound shows a speaker before its **×**. Click the speaker to mute the tab; it turns into a crossed-out speaker, which you click to turn the sound on again. A pinned tab shows its speaker beside its letter.
+- You can also right-click a tab (or press the menu key or **Shift+F10** on it) and choose **Mute tab** or **Unmute tab**, or press **Ctrl+K** and type `mute`: each tab playing sound is offered as **Mute tab** with its title, wherever you are in Ariadne.
+- A muted tab stays muted while it is open, also when it goes to sleep and wakes. Agents can list which tabs play sound and mute or unmute a tab too.
+
+![The tab row with a tab playing music, its speaker before the close button](/shots/browser-tab-sound.png)
+
 ## Tabs after a restart
 
 When you start Ariadne again, after you quit it, after an update or after a crash, the Browser has every tab you left open: in the same order and profile, on the page you were reading, with its back and forward pages. The tab you were on shows again, unless it was a new tab or an agent's tab.
@@ -82,7 +93,7 @@ Every menu ends with **Inspect**, which opens the developer tools on what you cl
 
 ## Bookmarks and history
 
-- Click the **☆** after the address to bookmark the page; it turns into **★**. Click it again to remove the bookmark. Bookmarks are the same in every profile.
+- Click the star after the address to bookmark the page; the star fills in. Click it again to remove the bookmark. Bookmarks are the same in every profile.
 - Start typing in the address bar and the sites you bookmarked or visited that match show under it, bookmarks first. Press **↓** and **Enter**, or click one, to go there. Enter alone always goes to what you typed.
 - **Ctrl+K** finds them too: a bookmark says **Bookmark** and a page you visited says **Visited**. Enter opens it in a new tab, in the profile you last visited it in.
 - **History** at the right of the address bar lists the pages you visited in the current tab's profile, newest first, with when you were there. Type to search it, and click a page to open it in the current tab. **Clear** at the bottom forgets the **Last hour**, the **Last day** or **All** of that profile's history; click twice to confirm.

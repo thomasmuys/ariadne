@@ -1,0 +1,32 @@
+/* The menu S, P, D, L and M open on a task (task-keys/): a search field
+   over the choices that match, beside the task's key. Its options share
+   the picker's look (`.picker-list`, `.picker-option` in base.css). */
+.task-key-menu {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 260px;
+  max-width: calc(100vw - 16px);
+  max-height: min(360px, 60vh);
+}
+
+.task-key-menu[hidden] {
+  display: none;
+}
+
+.task-key-menu-search {
+  flex: none;
+  width: 100%;
+}
+
+.task-key-menu-list {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.task-key-menu-empty {
+  padding: 5px 10px;
+  color: var(--text-2);
+}

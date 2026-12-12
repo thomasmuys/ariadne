@@ -16,7 +16,7 @@ export function iconTitle({ title, icon }: Iconed): string {
  * The icon as a mark before a title. Screen readers skip it: the title
  * already names the page, and an emoji's name ("video game") is noise.
  */
-export function iconMark(icon: string): HTMLSpanElement {
+function iconMark(icon: string): HTMLSpanElement {
   const mark = el('span', { className: 'page-icon', textContent: icon });
   mark.setAttribute('aria-hidden', 'true');
   return mark;

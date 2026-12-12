@@ -6,7 +6,7 @@ import { button, el } from '../dom.ts';
 import { latestAnswer } from '../latest-answer.ts';
 
 /** What the sample control uses of the window's bridge. */
-export type SampleApi = Pick<AriadneBridge, 'call' | 'onHostEvent'>;
+type SampleApi = Pick<AriadneBridge, 'call' | 'onHostEvent'>;
 
 export interface SampleControlOptions {
   api: SampleApi;

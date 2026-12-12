@@ -7,7 +7,7 @@ import { commandKey, isMac } from './shell.ts';
 export const SIDEBAR_KEY = 'ariadne:sidebar-collapsed';
 
 export interface SidebarToggleOptions {
-  /** The button at the bottom of the project rail that hides and shows it. */
+  /** The title bar's button that hides and shows it. */
   button: HTMLButtonElement;
   /** The sidebar, so focus inside it can move to the button when it hides. */
   sidebar: HTMLElement;

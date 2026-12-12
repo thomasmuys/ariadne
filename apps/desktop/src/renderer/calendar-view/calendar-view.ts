@@ -5,17 +5,19 @@ import {
   createCalendarLayer,
   type CalendarLayer,
 } from '../calendars/calendar-layer.ts';
+import type { EventRef } from '../calendars/event-details.ts';
 import { localDay } from '../daily-note.ts';
 import { el, keepingFocus } from '../dom.ts';
 import { createEmptyState } from '../empty-state.ts';
 import type { MainAreaView } from '../main-view.ts';
 import type { ShowNotice } from '../notice.ts';
 import { holdWhilePressed } from '../press-guard.ts';
-import { TASK_MOVE_HINT } from '../task-calendar.ts';
-import { createTaskDrag } from '../task-drag.ts';
+import { TASK_MOVE_HINT } from '../tasks/task-calendar.ts';
+import { createTaskDrag } from '../tasks/task-drag.ts';
 import { didAction } from '../tips/actions.ts';
 import { createViewHead } from '../view-head.ts';
-import { MOVE_HINT_ID } from './calendar-items.ts';
+import { createTaskDues, saveWithHost } from '../task-dates/task-dues.ts';
+import { itemScope, MOVE_HINT_ID } from './calendar-items.ts';
 import {
   createCalendarPlace,
   type CalendarPlace,
@@ -31,7 +33,6 @@ import {
 } from './calendar-range.ts';
 import { createMonthView } from './month-view.ts';
 import { localGridClock } from './time-grid.ts';
-import { createTaskDues } from './task-dues.ts';
 import { createTimeView, type DaysShown, type TimeView } from './time-view.ts';
 
 /** How often the line at now moves. */
@@ -41,12 +42,17 @@ const DAY_START_MINUTES = 8 * 60;
 
 export interface CalendarViewOptions {
   root: HTMLElement;
-  api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
+  api: Pick<
+    AriadneBridge,
+    'call' | 'onHostEvent' | 'openExternal' | 'openWebLink'
+  >;
   /** Every task, as the window last loaded them. */
   tasks(): readonly Task[];
   /** The project the sidebar shows, whose tasks the calendar shows. */
   project(): string | undefined;
   openTask(id: string): void;
+  /** Opens a page: an event's meeting note. */
+  openPage(id: string): void;
   /** Takes a task the host saved into the window's task list. */
   takeTask(task: Task): void;
   loadTasks(): Promise<void>;
@@ -64,6 +70,11 @@ export interface CalendarView extends MainAreaView<never> {
   showRange(range: CalendarRange): void;
   /** Shows the day, week or month holding today. */
   showToday(): void;
+  /**
+   * Shows the range holding a meeting and opens its details once its events are
+   * loaded, saying so when the calendar no longer has it.
+   */
+  openEvent(ref: EventRef & { start: string }): void;
 }
 
 /**
@@ -104,8 +115,10 @@ export function createCalendarView(options: CalendarViewOptions): CalendarView {
     api,
     onError: options.onError,
     changed: render,
+    openPage: (id) => options.openPage(id),
   });
   const frame = createFrame(root, head.element, layer);
+  const opener = createEventOpener(layer, frame.title, options.showNotice);
   const timeView = createTimeView();
   const monthView = createMonthView();
 
@@ -117,10 +130,9 @@ export function createCalendarView(options: CalendarViewOptions): CalendarView {
   });
   const guard = holdWhilePressed(root, render);
   const dues = createTaskDues({
-    api,
-    takeTask: options.takeTask,
-    loadTasks: options.loadTasks,
-    showNotice: options.showNotice,
+    save: saveWithHost(api, options.takeTask),
+    reload: options.loadTasks,
+    tell: options.showNotice,
     onError: options.onError,
     changed: render,
   });
@@ -137,14 +149,14 @@ export function createCalendarView(options: CalendarViewOptions): CalendarView {
         project: options.project(),
         dueOf: dues.dueOf,
       }),
-      scope: {
+      scope: itemScope({
         drag,
         dues,
         today: drawnToday,
         follow: (day) => place.follow(day),
         tasks: options.tasks,
         openTask: options.openTask,
-      },
+      }),
       clock,
       openDay: (day) => place.setRange('day', day),
     };
@@ -161,6 +173,7 @@ export function createCalendarView(options: CalendarViewOptions): CalendarView {
       else timeView.draw(shown);
     });
     if (range !== 'month') placeNow(timeView, place, nowMinutes(), drawnToday);
+    opener.drawn();
   }
 
   listenForCalendarKeys(root, place);
@@ -192,8 +205,40 @@ export function createCalendarView(options: CalendarViewOptions): CalendarView {
       layer.close();
     },
     render,
+    dataChanged: render,
     showRange: (value) => place.setRange(value),
     showToday: () => place.act('today'),
+    openEvent: (event) => opener.open(event, (day) => place.go(day)),
+  };
+}
+
+/**
+ * Opens a meeting's details once the events of the days drawn are in (a
+ * click on its notification), saying so when the calendar no longer has it.
+ */
+function createEventOpener(
+  layer: CalendarLayer,
+  title: HTMLElement,
+  showNotice: ShowNotice,
+): {
+  /** Asks for a meeting, then shows its day with `go`, which draws. */
+  open(event: EventRef & { start: string }, go: (day: string) => void): void;
+  /** The view drew: opens the meeting asked for once its events are in. */
+  drawn(): void;
+} {
+  let asked: EventRef | undefined;
+  return {
+    open({ start, ...ref }, go) {
+      asked = ref;
+      go(localDay(new Date(start)));
+    },
+    drawn() {
+      if (!asked || !layer.ready) return;
+      const ref = asked;
+      asked = undefined;
+      if (!layer.open(ref, title))
+        showNotice('That meeting is no longer in your calendars.');
+    },
   };
 }
 
@@ -257,8 +302,9 @@ function createFrame(
     hint,
     announcer,
     body,
-    layer.dialog,
+    ...layer.dialogs,
   );
+  layer.follow(body);
   return {
     title: view.title,
     body,

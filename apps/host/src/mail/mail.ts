@@ -27,7 +27,7 @@ import { MailStore, type StoredMessage } from './store.ts';
 import { syncInbox } from './sync.ts';
 
 /** How often the inbox is checked while the account is unlocked. */
-export const SYNC_EVERY_MS = 5 * 60_000;
+const SYNC_EVERY_MS = 5 * 60_000;
 /** How long an unused connection stays open, so opening a few messages is quick. */
 const IDLE_CLOSE_MS = 60_000;
 /** Opened messages kept in memory, so the reader and its frame fetch once. */
@@ -119,6 +119,16 @@ export class Mail {
 
   list(folder?: MailFolder): MailConversationSummary[] {
     return this.#store.list(folder);
+  }
+
+  /** The snoozed conversations of the inbox, the first back first. */
+  snoozed(): MailConversationSummary[] {
+    return this.#store.snoozed();
+  }
+
+  /** When the inbox was last checked on the server; null before the first. */
+  syncedAt(): string | null {
+    return this.#store.account()?.syncedAt ?? null;
   }
 
   /**
@@ -257,7 +267,7 @@ export class Mail {
     const found = this.#store.conversation(id);
     if (!found)
       throw new RpcError('bad_request', 'That message is no longer there.');
-    const { key, home, messages } = found;
+    const { key, home, messages, snoozedUntil } = found;
     const inbox = messages.filter((message) => message.folder === home);
     const newest = inbox.at(-1);
     if (!newest)
@@ -282,6 +292,7 @@ export class Mail {
         drafted: message.draft !== null,
       })),
       replyTo: newest.id,
+      ...(snoozedUntil === undefined ? {} : { snoozedUntil }),
     };
   }
 
@@ -336,6 +347,11 @@ export class Mail {
       secret: this.#secret,
       signIn: account.signIn,
     };
+  }
+
+  /** Whether mail can go out now: an account with its secret handed over. */
+  canSend(): boolean {
+    return this.#secret !== undefined && !this.#closed;
   }
 
   #found(id: number): StoredMessage {

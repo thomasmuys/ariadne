@@ -89,7 +89,6 @@ button.today-open:hover .today-title {
 
 .today-item[data-done] .today-title {
   color: var(--text-2);
-  text-decoration: line-through;
 }
 
 .today-due {

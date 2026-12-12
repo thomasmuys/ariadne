@@ -10,13 +10,19 @@ import {
   type WebFrameMain,
 } from 'electron';
 import { join } from 'node:path';
+import { frameMayOpen } from './diagram-frames.ts';
 import { allowEmbeddedViews } from './embedded-views.ts';
 import { openPdfLinks } from './files/pdf-links.ts';
 import { mailNavigation } from './mail/frame.ts';
 import { FLUSH_CHANNEL, FLUSHED_CHANNEL } from './host-channels.ts';
-import { windowBackground } from './theme.ts';
+import { titleBarOverlay, windowBackground } from './theme.ts';
+import { DEFAULT_THEME, type ThemeInput } from './theme-palette.ts';
 import { isVideoSiteUrl, isWebUrl } from './web-links.ts';
+import type { WindowState } from './window-state/store.ts';
 import { WindowStateKeeper } from './window-state/keeper.ts';
+
+/** Whether the system draws the window buttons over the page (not macOS). */
+const DRAWS_WINDOW_BUTTONS = process.platform !== 'darwin';
 
 /** How the first window's start went; an update's trial waits on it. */
 export interface FirstWindowState {
@@ -33,27 +39,39 @@ export class AppWindows {
   readonly #windows = new Set<BrowserWindow>();
   /** Windows that have saved their pending edits, or whose user chose to discard them. */
   readonly #closable = new WeakSet<BrowserWindow>();
+  /** Windows saving before they hide; showing one again calls the hide off. */
+  readonly #hiding = new WeakSet<BrowserWindow>();
   #firstCreated = false;
   readonly #first: FirstWindowState = { loaded: false, failed: undefined };
   #onFirstChange: () => void = () => undefined;
   readonly #onCreate: ((window: BrowserWindow) => void)[] = [];
-  readonly #onAllClosed: () => void;
+  readonly #onAllClosed: (last: BrowserWindow) => void;
   readonly #state: WindowStateKeeper;
   readonly #openWebLink: (window: BrowserWindow, url: string) => void;
+  readonly #hideOnClose: (window: BrowserWindow) => boolean;
+  readonly #onHiddenOnClose: (window: BrowserWindow) => void;
+  /** The chosen accent and contrast, for the native backgrounds. */
+  #theme: ThemeInput = DEFAULT_THEME;
 
   /**
    * `stateFile` keeps how the window was left, for the next start;
    * `openWebLink` opens a web link clicked in a window's mail or PDFs
-   * where Settings › Browser says.
+   * where Settings › Browser says. `hideOnClose` says whether closing a
+   * window hides it in the tray instead (background/), and
+   * `onHiddenOnClose` hears when it did.
    */
   constructor(options: {
-    onAllClosed: () => void;
+    onAllClosed: (last: BrowserWindow) => void;
     stateFile: string;
     openWebLink: (window: BrowserWindow, url: string) => void;
+    hideOnClose?: (window: BrowserWindow) => boolean;
+    onHiddenOnClose?: (window: BrowserWindow) => void;
   }) {
     this.#onAllClosed = options.onAllClosed;
     this.#state = new WindowStateKeeper(options.stateFile);
     this.#openWebLink = options.openWebLink;
+    this.#hideOnClose = options.hideOnClose ?? (() => false);
+    this.#onHiddenOnClose = options.onHiddenOnClose ?? (() => undefined);
   }
 
   get count(): number {
@@ -106,9 +124,18 @@ export class AppWindows {
 
   /** The focused window, else the first one open; undefined when none is. */
   focusedOrFirst(): BrowserWindow | undefined {
-    const open = [...this.#windows].filter((window) => !window.isDestroyed());
+    return (
+      this.focused() ??
+      [...this.#windows].find((window) => !window.isDestroyed())
+    );
+  }
+
+  /** The app window that has focus, if one has. */
+  focused(): BrowserWindow | undefined {
     const focused = BrowserWindow.getFocusedWindow();
-    return open.find((window) => window === focused) ?? open[0];
+    return focused && !focused.isDestroyed() && this.#windows.has(focused)
+      ? focused
+      : undefined;
   }
 
   /** Sends a message to every open window. */
@@ -116,20 +143,88 @@ export class AppWindows {
     for (const contents of this.contents()) contents.send(channel, payload);
   }
 
-  /** Repaints every window's native background after a theme change. */
-  syncBackgrounds(): void {
-    const color = windowBackground('main', nativeTheme.shouldUseDarkColors);
+  /**
+   * Repaints every window's native background, and the window buttons over
+   * its title bar, after a theme change; `theme` replaces the accent and
+   * contrast they are worked out from.
+   */
+  syncBackgrounds(theme: ThemeInput = this.#theme): void {
+    this.#theme = theme;
+    const dark = nativeTheme.shouldUseDarkColors;
+    const color = windowBackground('main', dark, theme);
     for (const window of this.#windows) {
-      if (!window.isDestroyed()) window.setBackgroundColor(color);
+      if (window.isDestroyed()) continue;
+      window.setBackgroundColor(color);
+      if (DRAWS_WINDOW_BUTTONS)
+        window.setTitleBarOverlay(titleBarOverlay(dark, theme));
     }
   }
 
-  /** Brings the first window to the front; false when there is none. */
+  /** The open windows that show, minimized ones included; not those in the tray. */
+  visible(): BrowserWindow[] {
+    return [...this.#windows].filter(
+      (window) => !window.isDestroyed() && window.isVisible(),
+    );
+  }
+
+  /**
+   * Brings the first window to the front, showing it again from the tray;
+   * false when there is none.
+   */
   focus(): boolean {
     const [window] = this.#windows;
     if (!window) return false;
+    this.#hiding.delete(window);
     if (window.isMinimized()) window.restore();
+    if (!window.isVisible()) window.show();
     window.focus();
+    return true;
+  }
+
+  /**
+   * Shows every window hidden in the tray, the first in front; false when
+   * none was hidden.
+   */
+  showHidden(): boolean {
+    const hidden = [...this.#windows].filter(
+      (window) => !window.isDestroyed() && !window.isVisible(),
+    );
+    for (const window of this.#windows) this.#hiding.delete(window);
+    for (const window of hidden.reverse()) {
+      window.show();
+      window.focus();
+    }
+    return hidden.length > 0;
+  }
+
+  /** Saves a window's edits, then hides it in the tray (it stays open). */
+  async hide(window: BrowserWindow): Promise<void> {
+    this.#hiding.add(window);
+    // Hidden either way: the page keeps edits that did not save, and closing
+    // it for real later saves again first.
+    await this.#flush(window);
+    // Shown again meanwhile (the tray, a second launch), or quitting.
+    if (!this.#hiding.has(window)) return;
+    this.#hiding.delete(window);
+    if (window.isDestroyed() || this.#closable.has(window)) return;
+    window.hide();
+  }
+
+  /**
+   * Saves a window's edits and closes it; resolves to false, leaving it
+   * open, when they could not be saved, or with `onlyHidden` when it
+   * showed again meanwhile.
+   */
+  async closeSaved(
+    window: BrowserWindow,
+    { onlyHidden = false } = {},
+  ): Promise<boolean> {
+    if (window.isDestroyed()) return true;
+    if (!(await this.#flush(window))) return false;
+    if (window.isDestroyed()) return true;
+    if (onlyHidden && window.isVisible()) return false;
+    this.#closable.add(window);
+    window.close();
     return true;
   }
 
@@ -159,10 +254,15 @@ export class AppWindows {
     for (const window of this.#windows) this.#closable.add(window);
   }
 
-  create(): BrowserWindow {
-    // Only ever called with no window open, so the new one takes the place
-    // the last one was left in.
-    const place = this.#state.place();
+  /** Opens another window beside the focused one (New window, Ctrl+Shift+N). */
+  createBeside(): BrowserWindow {
+    const from = this.focusedOrFirst();
+    return this.create(from ? this.#state.placeBeside(from) : undefined);
+  }
+
+  /** Opens a window at `place`, else where the last one was left. */
+  create(place: WindowState = this.#state.place()): BrowserWindow {
+    const dark = nativeTheme.shouldUseDarkColors;
     const window = new BrowserWindow({
       ...place.bounds,
       // Shown below, once maximized or full screen as it was left.
@@ -175,10 +275,14 @@ export class AppWindows {
         process.platform === 'win32' ? 'icon.ico' : 'icon.png',
       ),
       // Painted before the stylesheet loads: no white flash in the dark theme.
-      backgroundColor: windowBackground(
-        'main',
-        nativeTheme.shouldUseDarkColors,
-      ),
+      backgroundColor: windowBackground('main', dark, this.#theme),
+      // The slim title bar (#921): the page draws it, with the system's own
+      // window buttons over its right end on Windows and Linux (Snap layouts
+      // included) and the traffic lights at its left on macOS.
+      titleBarStyle: 'hidden',
+      ...(DRAWS_WINDOW_BUTTONS
+        ? { titleBarOverlay: titleBarOverlay(dark, this.#theme) }
+        : { trafficLightPosition: { x: 14, y: 11 } }),
       webPreferences: {
         preload: join(import.meta.dirname, 'preload.cjs'),
         contextIsolation: true,
@@ -191,6 +295,9 @@ export class AppWindows {
     // Again once created: with mixed scaling, Windows can size a window
     // the constructor puts on another monitor by the primary one's scale.
     window.setBounds(place.bounds);
+    // The app menu stays set, so its keys work, but never shows as a bar:
+    // the title bar's menu button draws it.
+    window.setMenuBarVisibility(false);
     this.#state.track(window, place.bounds);
     // Maximized first, so leaving full screen goes back to maximized.
     if (place.maximized) window.maximize();
@@ -203,7 +310,7 @@ export class AppWindows {
     }
     window.on('closed', () => {
       this.#windows.delete(window);
-      if (this.#windows.size === 0) this.#onAllClosed();
+      if (this.#windows.size === 0) this.#onAllClosed(window);
     });
     // New windows never open inside the app shell. "Watch on YouTube" and
     // similar links from a player open in the default browser; nothing else
@@ -219,10 +326,15 @@ export class AppWindows {
     // Artifacts and web embeds run in views of their own, locked down as
     // they attach.
     allowEmbeddedViews(window.webContents);
-    // A message's frame only ever shows messages: its web links open like
-    // any other, and mail links in the mail app.
+    // Frames hold none of the app's own files but the diagram frame. A
+    // message's frame only ever shows messages: its web links open like any
+    // other, and mail links in the mail app.
     window.webContents.on('will-frame-navigate', (event) => {
       if (event.isMainFrame) return;
+      if (!frameMayOpen(event.url, import.meta.dirname)) {
+        event.preventDefault();
+        return;
+      }
       let from: string | undefined;
       try {
         from = event.frame?.url;
@@ -241,6 +353,13 @@ export class AppWindows {
     window.on('close', (event) => {
       if (this.#closable.has(window) || window.webContents.isCrashed()) return;
       event.preventDefault();
+      if (this.#hideOnClose(window)) {
+        void this.hide(window).then(() => {
+          if (!window.isDestroyed() && !window.isVisible())
+            this.#onHiddenOnClose(window);
+        });
+        return;
+      }
       void this.#flush(window).then(async (saved) => {
         if (saved || (await confirmDiscard(window))) {
           this.#closable.add(window);

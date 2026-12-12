@@ -6,6 +6,7 @@ import {
   splitSourceTag,
 } from './diagnostic-redact.ts';
 import { matchesDiagnostic, type DiagnosticEntry } from './diagnostics.ts';
+import { typicalMs } from '../../../test-fixtures/timing.ts';
 
 const TOKEN = 'kQ7vR2xP9mL4nT8wZ3yB6cF1hJ5dG0sA';
 
@@ -51,9 +52,11 @@ describe('redactText', () => {
 
   it('cuts long text and stays quick on hostile input', () => {
     expect(redactText('x'.repeat(50), 10)).toBe(`${'x'.repeat(9)}…`);
-    const started = performance.now();
-    redactText(`${'a='.repeat(100_000)}${'https://a'.repeat(10_000)}`);
-    expect(performance.now() - started).toBeLessThan(500);
+    expect(
+      typicalMs(() => {
+        redactText(`${'a='.repeat(100_000)}${'https://a'.repeat(10_000)}`);
+      }),
+    ).toBeLessThan(500);
   });
 });
 

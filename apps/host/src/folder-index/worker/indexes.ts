@@ -34,7 +34,7 @@ const SEARCH_BUDGET_MS = 2000;
 const NO_FILES_LEFT_OUT = { tooLarge: 0, binary: 0, notText: 0 };
 
 /** The index file's name for a linked folder: one file per folder path. */
-export function indexFileName(folder: string): string {
+function indexFileName(folder: string): string {
   return `${createHash('sha256').update(folder).digest('hex').slice(0, 32)}.sqlite`;
 }
 

@@ -6,21 +6,25 @@ describe('collectHandlers', () => {
     const daily: HostFeature<'daily.list'> = {
       handlers: { 'daily.list': () => [] },
     };
-    const inbox: HostFeature<'inbox.add'> = {
-      handlers: { 'inbox.add': () => ({ pageId: 'p', created: false }) },
+    const inbox: HostFeature<'capture.note'> = {
+      handlers: {
+        'capture.note': () => ({ pageId: 'p', title: 'Inbox', created: false }),
+      },
     };
     expect(Object.keys(collectHandlers([daily, inbox]))).toEqual([
       'daily.list',
-      'inbox.add',
+      'capture.note',
     ]);
   });
 
   it('refuses a method two features both serve', () => {
-    const one: HostFeature<'inbox.add'> = {
-      handlers: { 'inbox.add': () => ({ pageId: 'p', created: false }) },
+    const one: HostFeature<'capture.note'> = {
+      handlers: {
+        'capture.note': () => ({ pageId: 'p', title: 'Inbox', created: false }),
+      },
     };
     expect(() => collectHandlers([one, { ...one }])).toThrow(
-      'Two features serve inbox.add',
+      'Two features serve capture.note',
     );
   });
 });

@@ -6,7 +6,7 @@ import { attachedNames } from './attachment-prompt.ts';
 const MAX_HISTORY_CHARS = 30_000;
 
 /** Most of the open page's Markdown sent with a question. Longer pages are cut. */
-export const MAX_PAGE_CHARS = 100_000;
+const MAX_PAGE_CHARS = 100_000;
 
 /** The page a question is about, as the host read it when it was asked. */
 export interface AskedPage {

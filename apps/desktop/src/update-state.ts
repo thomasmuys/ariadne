@@ -33,6 +33,11 @@ export type UpdateState = {
       status: 'downloading';
       version: string;
       percent: number;
+      /**
+       * Bytes this download fetches: only the changed parts when the update
+       * downloads partially. Missing until the first report.
+       */
+      bytes?: number;
       /** Averaged over the last few seconds; missing until measured. */
       bytesPerSecond?: number;
       /** Missing when it cannot be estimated. */
@@ -70,6 +75,8 @@ export interface UpdateControllerOptions {
   prepareInstall(): Promise<boolean>;
   /** Whether the downloaded installer is on disk, ready to run. */
   installerReady(): boolean;
+  /** Right before a download starts, such as setting up a partial one. */
+  beforeDownload?(): Promise<void>;
   /** Starts the app again after an install that failed once the host stopped. */
   restart(): void;
   /**
@@ -126,7 +133,11 @@ export class UpdateController {
       if (paceLabel(pace) === paceLabel(state)) {
         pace = state;
       }
-      this.#showDownload({ ...state, percent }, pace);
+      const bytes =
+        typeof progress.total === 'number' && progress.total > 0
+          ? progress.total
+          : state.bytes;
+      this.#showDownload({ ...state, percent, bytes }, pace);
       clearTimeout(this.#stalled);
       this.#stalled = setTimeout(() => {
         const now = this.#state;
@@ -144,7 +155,13 @@ export class UpdateController {
       current,
       version,
       percent,
-    }: { current: string; version: string; percent: number },
+      bytes,
+    }: {
+      current: string;
+      version: string;
+      percent: number;
+      bytes?: number | undefined;
+    },
     { bytesPerSecond, secondsLeft }: DownloadPace,
   ): void {
     this.#setIfChanged({
@@ -152,6 +169,7 @@ export class UpdateController {
       status: 'downloading',
       version,
       percent,
+      ...(bytes === undefined ? {} : { bytes }),
       ...(bytesPerSecond === undefined ? {} : { bytesPerSecond }),
       ...(secondsLeft === undefined ? {} : { secondsLeft }),
     });
@@ -313,6 +331,11 @@ export class UpdateController {
     this.#meter.reset();
     this.#set({ current, status: 'downloading', version, percent: 0 });
     try {
+      try {
+        await this.#options.beforeDownload?.();
+      } catch {
+        // Only a partial download is lost: the whole installer still comes.
+      }
       await this.#options.updater.downloadUpdate();
     } catch {
       this.#set({ current, status: 'error', message: DOWNLOAD_FAILED });

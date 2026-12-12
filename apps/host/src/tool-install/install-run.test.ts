@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cleanOutput, runInstaller } from './install-run.ts';
+import { typicalMs } from '../../../../test-fixtures/timing.ts';
 
 describe('cleanOutput', () => {
   it('takes out colours and cursor moves, and makes progress redraws lines', () => {
@@ -11,9 +12,11 @@ describe('cleanOutput', () => {
   });
 
   it('stays fast on a long run of escape characters', () => {
-    const started = performance.now();
-    cleanOutput('\x1b['.repeat(200_000) + '\x1b]'.repeat(200_000));
-    expect(performance.now() - started).toBeLessThan(1000);
+    expect(
+      typicalMs(() => {
+        cleanOutput('\x1b['.repeat(200_000) + '\x1b]'.repeat(200_000));
+      }),
+    ).toBeLessThan(1000);
   });
 });
 
@@ -71,6 +74,7 @@ describe.skipIf(process.platform === 'win32')('runInstaller', () => {
     expect(ended.failure).toBe(
       'The installer took more than 10 minutes, so Ariadne stopped it.',
     );
+    // eslint-disable-next-line no-restricted-syntax -- not a speed check: the installer it stops would run for 30 s
     expect(performance.now() - started).toBeLessThan(5000);
   });
 

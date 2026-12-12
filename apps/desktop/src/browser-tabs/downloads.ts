@@ -4,7 +4,7 @@
  */
 
 /** Where a download stands. */
-export type DownloadStatus =
+type DownloadStatus =
   'progressing' | 'paused' | 'done' | 'cancelled' | 'failed';
 
 /** One file a web page sent, as the downloads list shows it. */

@@ -36,6 +36,7 @@ function task(title: string, fields: Partial<Task> = {}): Task {
     blockedBy: [],
     repeat: null,
     remindAt: null,
+    fromRun: null,
     today: null,
     createdAt: NOW.toISOString(),
     updatedAt: NOW.toISOString(),
@@ -100,6 +101,9 @@ function setup({
         );
       if (method === 'tasks.create')
         return Promise.resolve(task((params as { title: string }).title));
+      if (method === 'capture.note')
+        return Promise.resolve({ pageId: 'inbox', title: 'Inbox' });
+      if (method in answers) return Promise.resolve(answers[method]);
       if (method === 'projects.list' || method === 'pages.list')
         return Promise.resolve([]);
       if (method === 'ai.localServer') return Promise.resolve({ models: [] });
@@ -123,6 +127,7 @@ function setup({
   const storage = {
     getItem: (key: string) => stored.get(key) ?? null,
     setItem: (key: string, value: string) => void stored.set(key, value),
+    removeItem: (key: string) => void stored.delete(key),
   };
   const state = { tasks, ready: true };
   const options = {
@@ -305,7 +310,10 @@ describe('Home', () => {
       ),
     ).toEqual(['Ship the demo']);
     expect(t.section('Overdue')!.textContent).toContain('Late review');
-    expect(t.section('Overdue')!.textContent).toContain('Due 2026-12-08');
+    expect(t.section('Overdue')!.textContent).toMatch(/Due (8 Dec|Dec 8)/);
+    expect(
+      t.section('Overdue')!.querySelector('[data-icon="statusTodo"]'),
+    ).not.toBeNull();
     t.section('Due today')!.querySelector<HTMLElement>('.home-item')!.click();
     expect(t.open).toHaveBeenCalledWith({
       kind: 'task',
@@ -507,12 +515,52 @@ describe('Home', () => {
     expect(input.value).toBe('Idea for the intro');
     submit();
     await vi.waitFor(() =>
-      expect(status.textContent).toBe('Note added to Inbox.'),
+      expect(status.textContent).toBe('Note added to “Inbox”.'),
     );
-    expect(t.api.call).toHaveBeenLastCalledWith('inbox.add', {
+    expect(t.api.call).toHaveBeenLastCalledWith('capture.note', {
       text: 'Idea for the intro',
+      target: { kind: 'inbox' },
+      pictures: [],
     });
     expect(t.loadTasks).not.toHaveBeenCalled();
+    [...t.root.querySelectorAll('button')]
+      .find((b) => b.textContent === 'Open')!
+      .click();
+    expect(t.open).toHaveBeenCalledWith({ kind: 'page', id: 'inbox' });
+  });
+
+  it('sends a note to a page picked with >, and keeps it for the next one', async () => {
+    const plan = {
+      id: 'p-plan',
+      title: 'Launch plan',
+      isTemplate: false,
+      updatedAt: '2026-12-01T00:00:00Z',
+    };
+    const t = setup({ answers: { 'pages.list': [plan] } });
+    void t.home.show();
+    t.root.querySelector<HTMLElement>('[data-kind="note"]')!.click();
+    const input = t.root.querySelector<HTMLInputElement>('.home-capture-text')!;
+    input.value = 'Ship Friday >lau';
+    input.setSelectionRange(16, 16);
+    input.dispatchEvent(new Event('input'));
+    const list = t.root.querySelector<HTMLElement>('.capture-picker')!;
+    await vi.waitFor(() => expect(list.textContent).toBe('Launch plan'));
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }),
+    );
+    expect(input.value).toBe('Ship Friday');
+    expect(input.placeholder).toBe('Add a note to “Launch plan”');
+    t.root
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { cancelable: true }));
+    await vi.waitFor(() =>
+      expect(t.api.call).toHaveBeenCalledWith('capture.note', {
+        text: 'Ship Friday',
+        target: { kind: 'page', pageId: 'p-plan' },
+        pictures: [],
+      }),
+    );
+    expect(input.placeholder).toBe('Add a note to “Launch plan”');
   });
 
   it("opens today's note", () => {

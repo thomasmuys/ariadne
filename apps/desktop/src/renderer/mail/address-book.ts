@@ -1,7 +1,7 @@
 import { isMailAddress, type MailAddress } from '@ariadne/contracts';
 
 /** Letters typed before To suggests addresses. */
-export const SUGGEST_AFTER_CHARS = 2;
+const SUGGEST_AFTER_CHARS = 2;
 /** Most addresses To suggests at once. */
 const MOST_SUGGESTED = 8;
 

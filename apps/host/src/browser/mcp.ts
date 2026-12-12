@@ -6,6 +6,7 @@ import {
   type BrowserAnswer,
 } from '@ariadne/contracts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
 import type { BrowserTabs } from './bridge.ts';
 
 const text = (value: string, isError = false) => ({
@@ -21,11 +22,12 @@ const failure = (answer: BrowserAnswer) =>
   );
 
 /** One line about a tab: its title, id, address and state. */
-export function tabLine(tab: AgentTab): string {
+function tabLine(tab: AgentTab): string {
   const notes = [
     tab.active ? 'showing' : undefined,
     tab.byAgent ? 'opened by an agent' : undefined,
     tab.loading ? 'loading' : undefined,
+    tab.muted ? 'muted' : tab.audible ? 'playing sound' : undefined,
     tab.error ? `did not load: ${tab.error}` : undefined,
   ].filter((note) => note !== undefined);
   return `- ${tab.title.trim() || 'Untitled'} (id: ${tab.id})${
@@ -34,7 +36,7 @@ export function tabLine(tab: AgentTab): string {
 }
 
 /** A page's text for an agent, marked as the web page's words. */
-export function pageText(
+function pageText(
   answer: Extract<BrowserAnswer, { kind: 'text' }>,
   part: TabPart,
 ): string {
@@ -53,7 +55,8 @@ export function pageText(
 
 /**
  * Lets agents use the web tabs of Ariadne's browser, where the user sees
- * them: list them, open a page, read one and close the tabs agents opened.
+ * them: list them, open a page, read one, mute one and close the tabs
+ * agents opened.
  */
 export function registerBrowserTools(
   server: McpServer,
@@ -147,6 +150,43 @@ export function registerBrowserTools(
       const answer = await browser.request({ kind: 'close', id });
       if (answer.kind !== 'closed') return failure(answer);
       return text(`Closed the tab (id: ${id}).`);
+    },
+  );
+
+  registerMuteTool(server, browser);
+}
+
+/** Lets agents turn a tab's sound off or on, the user's tabs too. */
+function registerMuteTool(server: McpServer, browser: BrowserTabs): void {
+  server.registerTool(
+    'mute_tab',
+    {
+      title: 'Mute browser tab',
+      description:
+        "Turn a web tab's sound off in Ariadne's browser, or on again with muted false. Works on any tab, the user's too; list_tabs says which ones play sound.",
+      inputSchema: { id: AgentTabId, muted: z.boolean().optional() },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({
+      id,
+      muted = true,
+    }: {
+      id: string;
+      muted?: boolean | undefined;
+    }) => {
+      const answer = await browser.request({ kind: 'mute', id, muted });
+      if (answer.kind !== 'tab') return failure(answer);
+      // The id is enough: the page's title is the page's own words.
+      return text(
+        muted
+          ? `Muted the tab (id: ${id}).`
+          : `Turned the tab's sound on (id: ${id}).`,
+      );
     },
   );
 }

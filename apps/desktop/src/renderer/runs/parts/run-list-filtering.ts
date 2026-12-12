@@ -8,7 +8,7 @@ import { createRunFilterBar } from './run-filter-bar.ts';
 import { createRunWordSearch } from './run-word-search.ts';
 
 /** The runs a list shows under its filters and words. */
-export interface FilteredRuns {
+interface FilteredRuns {
   shown: AgentRun[];
   /** How many runs there are before the filters and words. */
   total: number;

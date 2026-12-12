@@ -11,12 +11,12 @@ import type { BrowserTab } from './browser-state.ts';
 import type { WindowTabs } from './window-tabs.ts';
 
 /** How long an agent's new tab waits for its page; the host waits 30 s in all. */
-export const AGENT_LOAD_WAIT_MS = 20_000;
+const AGENT_LOAD_WAIT_MS = 20_000;
 
 /** What agents use of one window's tabs. */
 export type AgentWindowTabs = Pick<
   WindowTabs,
-  'state' | 'openForAgent' | 'closeForAgent' | 'clip'
+  'state' | 'act' | 'openForAgent' | 'closeForAgent' | 'clip'
 >;
 
 /** One app window's tabs, with the window's id that agents' tab ids carry. */
@@ -49,6 +49,9 @@ function agentTab(
     active: tab.id === activeId,
     byAgent: tab.byAgent,
     ...(tab.error ? { error: tab.error.slice(0, MAX_AGENT_ERROR) } : {}),
+    // Said only when so: most tabs are silent.
+    ...(tab.audible ? { audible: true } : {}),
+    ...(tab.muted ? { muted: true } : {}),
   };
 }
 
@@ -114,6 +117,20 @@ async function answer(
       if (!found) return NO_TAB;
       found.window.tabs.closeForAgent(found.tab.id);
       return { kind: 'closed' };
+    }
+    case 'mute': {
+      const found = findTab(windows, request.id);
+      if (!found) return NO_TAB;
+      const { tabs } = found.window;
+      const type = request.muted ? 'mute' : 'unmute';
+      tabs.act({ type, id: found.tab.id });
+      const state = tabs.state();
+      const tab = state.tabs.find((each) => each.id === found.tab.id);
+      if (!tab) return NO_TAB;
+      return {
+        kind: 'tab',
+        tab: agentTab(found.window.id, tab, state.activeId),
+      };
     }
   }
 }

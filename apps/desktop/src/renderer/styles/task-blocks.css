@@ -1,5 +1,5 @@
 /* Blocking links: the Blocked mark on rows and cards, and the open task's
-   Blocked by and Blocks lists (task-blocks.ts). */
+   Blocked by and Blocks lists (tasks/parts/task-blocks.ts). */
 
 .task-blocked {
   padding: 0 6px;
@@ -67,7 +67,6 @@ button.task-blocks-open:focus-visible {
 
 .task-blocks li[data-status='done'] button.task-blocks-open {
   color: var(--text-2);
-  text-decoration: line-through;
 }
 
 .task-blocks-status {

@@ -36,7 +36,7 @@ export interface MailLinks {
 }
 
 /** What chips can say about the inbox, from one status and list answer. */
-export interface MailLinkState {
+interface MailLinkState {
   /** The conversation each Message-ID is in, the newest when in several. */
   byMessageId: Map<string, LinkableMessage>;
   /** One message per conversation, for the `[[` menu: its newest inbox one. */
@@ -50,7 +50,7 @@ export interface MailLinkState {
   ready: boolean;
 }
 
-export function mailLinkState(
+function mailLinkState(
   { state, syncedAt }: Pick<MailStatus, 'state' | 'syncedAt'>,
   list: readonly MailConversationSummary[],
 ): MailLinkState {

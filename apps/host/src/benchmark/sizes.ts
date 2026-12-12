@@ -40,6 +40,11 @@ export interface WorkspaceSizes {
   /** Calendar events over the month around today. */
   calendarEvents: number;
   mails: number;
+  /** Model turns recorded over the year before now (`usage_entries`). */
+  usageEntries: number;
+  /** Rows of the one big database, and its properties of every type (#998). */
+  databaseRows: number;
+  databaseProperties: number;
 }
 
 /** The sizes in #651's plan. */
@@ -66,6 +71,9 @@ export const LARGE_WORKSPACE: WorkspaceSizes = {
   folderFiles: [150_000, 20_000],
   calendarEvents: 5_000,
   mails: 5_000,
+  usageEntries: 1_000_000,
+  databaseRows: 5_000,
+  databaseProperties: 20,
 };
 
 /**
@@ -86,7 +94,12 @@ export const CHECKED_WORKSPACE: WorkspaceSizes = {
   tasks: 1_500,
   conversations: 100,
   mails: 500,
+  // The Usage view reads sums per quarter of an hour, which a fifth of the
+  // turns over the same year fill as fully.
+  usageEntries: 200_000,
   folderFiles: [150_000],
+  // Still enough that sending the whole database again shows.
+  databaseRows: 2_000,
 };
 
 /** Titles the benchmark finds the special items by. */
@@ -95,4 +108,5 @@ export const SEEDED = {
   imagesPage: 'Benchmark: images',
   longRun: 'Benchmark: long run',
   filesProject: 'Benchmark: big repository',
+  database: 'Benchmark: database',
 } as const;

@@ -5,7 +5,7 @@
  * first one.
  */
 
-export interface EmptyStateAction {
+interface EmptyStateAction {
   /** The button's text, which is also its name. */
   label: string;
   run(): void;

@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { fromMarkdown } from '../markdown/parse.ts';
 import { toMarkdown } from '../markdown/write.ts';
+import { typicalMs } from '../../../../test-fixtures/timing.ts';
 
 const ID = '3f0c5a52-8d0e-4c41-9d55-2b1b0c7d9e10';
 const schema = getSchema([StarterKit, ArtifactEmbed]);
@@ -56,8 +57,10 @@ describe('artifact embeds in Markdown', () => {
 
   it('reads a long line of brackets quickly', () => {
     const line = `[${'['.repeat(100_000)}](ariadne:artifact/${ID})`;
-    const started = performance.now();
-    pageFrom(line);
-    expect(performance.now() - started).toBeLessThan(1000);
+    expect(
+      typicalMs(() => {
+        pageFrom(line);
+      }),
+    ).toBeLessThan(1000);
   });
 });

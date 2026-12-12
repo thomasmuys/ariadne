@@ -4,7 +4,7 @@ import {
   type TaskStatus,
   type TasksBlockFilter,
 } from '@ariadne/contracts';
-import { filterTasks, NO_FILTERS, sortTasks } from '../task-fields.ts';
+import { filterTasks, NO_FILTERS, sortTasks } from '../tasks/task-fields.ts';
 
 /** The statuses a block's filter lets through, in board order. */
 export function statusesOf(filter: TasksBlockFilter): TaskStatus[] {
@@ -43,7 +43,7 @@ export function blockTasks(
 }
 
 /** Each status's tasks in their own order, for the statuses given. */
-export function byStatus(
+function byStatus(
   tasks: readonly Task[],
   statuses: readonly TaskStatus[],
 ): { status: TaskStatus; tasks: Task[] }[] {

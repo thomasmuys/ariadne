@@ -1,0 +1,113 @@
+/*
+ * A run's plan made into tasks: Make tasks and the tasks made, at the end
+ * of the run's conversation, its preview dialog, and the note on a task's
+ * run that made it.
+ */
+.run-plan {
+  margin-top: var(--space-3);
+}
+
+.run-plan[hidden],
+.run-plan-make[hidden],
+.run-plan h3[hidden] {
+  display: none;
+}
+
+.run-plan-make {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+
+.run-plan h3 {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.run-plan-tasks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Rows that act as links keep the run links' flat style. */
+button.run-plan-task {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  text-align: left;
+  background: none;
+  border-color: transparent;
+}
+
+button.run-plan-task:hover {
+  background: var(--selected);
+}
+
+.run-plan-key,
+.run-plan-state,
+.run-link-note {
+  flex: none;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.run-plan-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Make tasks: the steps to make, each with its title to edit. */
+.plan-tasks {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+}
+
+.dialog:has(.plan-tasks) {
+  width: min(560px, 100%);
+  max-height: calc(100vh - 2 * var(--space-4));
+}
+
+.plan-steps {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.plan-step,
+.plan-epic {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-1) 0;
+}
+
+.plan-step-title,
+.plan-epic-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.plan-epic label {
+  flex: none;
+}
+
+.plan-problem {
+  color: var(--danger);
+}
+
+.plan-problem:empty {
+  display: none;
+}

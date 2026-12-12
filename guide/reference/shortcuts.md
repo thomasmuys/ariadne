@@ -13,8 +13,30 @@ Press **Ctrl+/** in Ariadne for the full list, which always matches your build. 
 | Ctrl+\\         | Hide or show the sidebar                                                                                                                      |
 | Alt+← →         | [Go back, go forward](/start/first-start#go-back-and-forward) between places, as the mouse's back and forward buttons do (⌘[ and ⌘] on macOS) |
 | F1              | Open [Help](/settings/ariadne#help), the guide inside the app                                                                                 |
+| Ctrl+N          | New page                                                                                                                                      |
+| Ctrl+Shift+N    | New window                                                                                                                                    |
+| Ctrl+,          | Open [Settings](/settings/general)                                                                                                            |
+| Alt or F10      | Open the [menu](/start/first-start#find-your-way-around) in the title bar                                                                     |
 | Alt+Shift+Space | Quick capture from any app (Control+Shift+Space on macOS, with ⌃; change it in [Settings](/settings/general#quick-capture))                   |
 | Esc             | Close a menu, panel or dialog                                                                                                                 |
+
+## Window
+
+These are the menu's **Edit**, **View** and **Window** keys. They work anywhere in Ariadne; in the Browser, Ctrl+R, Ctrl+W and the zoom keys act on the open tab instead.
+
+| Keys                   | What it does                                                 |
+| ---------------------- | ------------------------------------------------------------ |
+| Ctrl+Z, Ctrl+Y         | Undo, redo                                                   |
+| Ctrl+X, Ctrl+C, Ctrl+V | Cut, copy, paste                                             |
+| Ctrl+A                 | Select all                                                   |
+| Ctrl+Plus, Ctrl+-      | Zoom in, zoom out                                            |
+| Ctrl+0                 | Actual size                                                  |
+| F11                    | Full screen                                                  |
+| Ctrl+R, Ctrl+Shift+R   | Reload the window, without its cache                         |
+| Ctrl+Shift+I           | Developer tools                                              |
+| Ctrl+M                 | Minimise the window                                          |
+| Ctrl+W                 | Close the window (on Windows, the last one goes to the tray) |
+| Ctrl+Q                 | Quit Ariadne, asking first while agent runs work             |
 
 ## Project rail
 
@@ -43,9 +65,17 @@ Every menu that picks one value, such as a task's status, a label's colour or a 
 | Enter, Space or Tab  | Pick the highlighted choice                    |
 | Esc                  | Close the menu without picking                 |
 
+Menus of actions, such as **New page from**, a project's menu, a folder's menu in Files or **Move to…** in Mail, highlight the item you're on as you move.
+
+| Keys           | What it does               |
+| -------------- | -------------------------- |
+| ↑ ↓, Home, End | Move through the items     |
+| Enter or Space | Do the highlighted item    |
+| Esc            | Close the menu and go back |
+
 ## Date fields
 
-A due date, your own date fields, a sprint's days and a time entry's day open the same [date picker](/use/tasks#pick-a-due-date).
+A due date, a reminder's day, your own date fields, a sprint's days and a time entry's day open the same [date picker](/use/tasks#pick-a-due-date).
 
 | Keys                    | What it does                                          |
 | ----------------------- | ----------------------------------------------------- |
@@ -59,6 +89,15 @@ A due date, your own date fields, a sprint's days and a time entry's day open th
 | Enter or Space on a day | Set that day                                          |
 | Esc                     | Close without a change                                |
 | Delete or Backspace     | On a closed date field, take the date off             |
+
+## Time fields
+
+A reminder's time, a time entry's **From** and **To** and a schedule's **Time** take a time as you type it: `9`, `930`, `14:30`, `2pm` or `4:30 pm`.
+
+| Keys   | What it does                                    |
+| ------ | ----------------------------------------------- |
+| ↑ or ↓ | Move a quarter of an hour (with Shift, an hour) |
+| Enter  | Set a reminder's day and time                   |
 
 ## Search and commands
 
@@ -80,6 +119,8 @@ A due date, your own date fields, a sprint's days and a time entry's day open th
 | `/`                            | Add a heading, list, table and more                          |
 | `[[`                           | Link a page or conversation                                  |
 | `/task`                        | Mention a task (or type its key and a space)                 |
+| `$x^2$`                        | Inline equation, in TeX                                      |
+| `$$` then a space              | Block equation                                               |
 | Ctrl+B, Ctrl+I, Ctrl+U         | Bold, italic, underline                                      |
 | Ctrl+Shift+S                   | Strikethrough                                                |
 | Ctrl+E                         | Inline code                                                  |
@@ -91,6 +132,7 @@ A due date, your own date fields, a sprint's days and a time entry's day open th
 | Ctrl+Shift+7, 8, 9             | Numbered, bulleted and to-do list                            |
 | Ctrl+Shift+B                   | Quote                                                        |
 | Ctrl+Alt+C                     | Code block                                                   |
+| Ctrl+Shift+E                   | Inline equation                                              |
 | Tab, Shift+Tab                 | Indent or outdent a list item                                |
 | Shift+Enter or Ctrl+Enter      | Line break within a block                                    |
 | Alt+Shift+↑ ↓                  | Move the block up or down                                    |
@@ -100,6 +142,7 @@ A due date, your own date fields, a sprint's days and a time entry's day open th
 | Ctrl+Shift+Enter               | Make a task from the selected text                           |
 | Ctrl+Alt+M                     | Comment on the selected text                                 |
 | Ctrl+click                     | Open a link                                                  |
+| Enter                          | Open the selected page, task chip or equation                |
 
 In a table, Tab and Shift+Tab move between cells, and Ctrl+Alt+↓ adds a row. The toolbar above a table shows the keys for its other actions.
 
@@ -127,26 +170,104 @@ These work in a page and in a task's description. See [Find and replace](/use/pa
 | Alt+↑ ↓      | Move the page up or down                  |
 | Alt+→ ←      | Nest it in the page above, or take it out |
 
+## Database tables
+
+In a [database's table](/use/databases#from-the-keyboard):
+
+| Keys                         | What it does                                                              |
+| ---------------------------- | ------------------------------------------------------------------------- |
+| ← → ↑ ↓                      | Move between cells                                                        |
+| Home End                     | First or last cell of the row                                             |
+| Ctrl+Home Ctrl+End           | First or last row                                                         |
+| Page Up, Page Down           | Move ten rows at a time                                                   |
+| J K                          | Next or previous row                                                      |
+| Enter                        | Edit the cell, or open the row from its title                             |
+| F2                           | Edit the cell, or rename the row from its title                           |
+| Space                        | Open the row beside the table, or tick a checkbox                         |
+| Ctrl+Enter                   | Open the row beside the table as a page                                   |
+| Delete or Backspace          | Clear the cell; Undo in the notice puts it back                           |
+| Shift+F10 or Menu            | Open the column's menu: rename, change the type, move, delete             |
+| F                            | Open the view's filters                                                   |
+| Shift+Space or X, Ctrl+Click | Select or unselect the row                                                |
+| Shift+Click                  | Select every row from the last one picked                                 |
+| Shift+↑ Shift+↓              | Select rows up or down                                                    |
+| Ctrl+A                       | Select every row shown                                                    |
+| Ctrl+Z                       | Undo the last change to selected rows                                     |
+| Esc                          | Clear the selection, close the row beside the table, then leave the table |
+
+## Database boards, lists and galleries
+
+On a card of a [board, list or gallery](/use/databases#board-list-and-gallery):
+
+| Keys                  | What it does                                                        |
+| --------------------- | ------------------------------------------------------------------- |
+| ← → ↑ ↓, J K          | Move between cards                                                  |
+| Enter                 | Open the row as a page                                              |
+| Space                 | Open the row beside the view                                        |
+| Alt+← Alt+→           | Move the card to the previous or next column of a board             |
+| Alt+↑ Alt+↓           | Move the card to the previous or next group of a list, or board row |
+| Shift+F10 or Menu     | Open the card's menu: open, move to a group, delete                 |
+| Delete                | Move the row to the trash; Undo in the notice brings it back        |
+| Esc                   | Leave the cards                                                     |
+| Alt+arrow on a header | Move the group earlier or later                                     |
+
+On a [view's tab](/use/databases#views):
+
+| Keys                            | What it does                   |
+| ------------------------------- | ------------------------------ |
+| ← → Home End                    | Move between the views         |
+| F2                              | Rename the view                |
+| Shift+F10 or Menu               | Open the view's menu           |
+| Ctrl+Shift+Page Up or Page Down | Move the view left or right    |
+| Alt+↑ Alt+↓                     | Move a sort up or down in Sort |
+
+## Database row properties
+
+On a [row page's properties](/use/databases#properties):
+
+| Keys                | What it does                                                                    |
+| ------------------- | ------------------------------------------------------------------------------- |
+| ↑ ↓ Home End        | Move between values                                                             |
+| Enter or F2         | Edit the value, open its options or its dates                                   |
+| Letters or digits   | On a text, number, link, email or phone value, start editing with what you type |
+| Enter (in a field)  | Save the value                                                                  |
+| Esc                 | Leave the field as it was, then leave the properties                            |
+| Delete or Backspace | Take the value off; Undo in the notice puts it back                             |
+| Shift+F10 or Menu   | Open the property's menu: rename, change the type, duplicate, move, delete      |
+| Alt+↑ ↓             | Move the property up or down                                                    |
+
 ## Tasks
 
-| Keys           | What it does                                                          |
-| -------------- | --------------------------------------------------------------------- |
-| Arrow keys     | Board: move between cards                                             |
-| Alt+arrow keys | Board: move the card                                                  |
-| Alt+← →        | Table: move the column (on its header); Calendar: move the task a day |
-| Alt+↑ ↓        | Calendar: move the task a week                                        |
-| Ctrl+click     | Select or unselect a task (list, board, table)                        |
-| Shift+click    | Select every task from the last one clicked                           |
-| Shift+Space    | Select or unselect the task whose key or card has focus               |
-| Ctrl+A         | Select every task shown                                               |
-| Esc            | Clear the selection                                                   |
-| Ctrl+Z         | Undo the last change to the selected tasks, or a delete just made     |
-| Ctrl+T         | Add the task to Today, or remove it                                   |
-| Alt+↑ ↓        | In Today on Home or the daily note: move the task up or down          |
-| Delete         | In Today on Home or the daily note: take the task out of Today        |
-| Ctrl+Alt+M     | Comment on the open task                                              |
-| Ctrl+Enter     | Send the comment, or save the one you are editing                     |
-| Esc            | Stop editing a comment, leaving it as it was                          |
+| Keys           | What it does                                                                              |
+| -------------- | ----------------------------------------------------------------------------------------- |
+| J, K           | Next or previous task in the list, board or table                                         |
+| ↑ ↓            | On a task's key: next or previous task                                                    |
+| Enter          | Open the task, its title ready to edit                                                    |
+| Esc            | Back to the list from an open task's title                                                |
+| S              | Set the status of the task, or of every selected task                                     |
+| P              | Set the priority                                                                          |
+| D              | Open the date picker (type a day such as _fri_ or _14 dec_)                               |
+| L              | Add or take off a label                                                                   |
+| M              | Move to a project                                                                         |
+| X              | Select or unselect the task                                                               |
+| Space          | On a task's status circle: finish the task, or open a finished one again                  |
+| Ctrl+K         | On a task: list what you can do with it                                                   |
+| Arrow keys     | Board: move between cards                                                                 |
+| Alt+arrow keys | Board: move the card                                                                      |
+| Alt+← →        | Table: move the column (on its header); Calendar: move the task a day                     |
+| Alt+↑ ↓        | Calendar: move the task a week                                                            |
+| Ctrl+click     | Select or unselect a task (list, board, table)                                            |
+| Shift+click    | Select every task from the last one clicked                                               |
+| Shift+Space    | Select or unselect the task whose key or card has focus                                   |
+| Ctrl+A         | Select every task shown                                                                   |
+| Esc            | Clear the selection                                                                       |
+| Ctrl+Z         | Undo the last change made with these keys or to the selected tasks, or a delete just made |
+| Ctrl+T         | Add the task to Today, or remove it                                                       |
+| Alt+↑ ↓        | In Today on Home or the daily note: move the task up or down                              |
+| Delete         | In Today on Home or the daily note: take the task out of Today                            |
+| Ctrl+Alt+M     | Comment on the open task                                                                  |
+| Ctrl+Enter     | Send the comment, or save the one you are editing                                         |
+| Esc            | Stop editing a comment, leaving it as it was                                              |
 
 ## Browser
 
@@ -178,6 +299,7 @@ These work in a page and in a task's description. See [Find and replace](/use/pa
 | ----------- | --------------------------------------------------------------------------------------------------- |
 | Ctrl+Enter  | Start a run, send a reply, post a comment, or start an improvement                                  |
 | Ctrl+F      | In Agent runs: [find runs](/use/agent-runs#find-runs)                                               |
+| Ctrl+F      | In the Assistant: [search conversations](/use/assistant#find-a-past-conversation)                   |
 | Enter       | Send to the assistant                                                                               |
 | Shift+Enter | New line in the assistant                                                                           |
 | Ctrl+U      | [Attach files](/use/assistant#attach-files-pictures-and-pages) to a question                        |
@@ -206,19 +328,41 @@ These work in a page and in a task's description. See [Find and replace](/use/pa
 | Alt+← → | On a task: move it a day            |
 | Alt+↑ ↓ | On a task: move it a week           |
 
+## Upcoming
+
+| Keys    | What it does              |
+| ------- | ------------------------- |
+| ↑ ↓     | Previous or next task     |
+| Alt+← → | On a task: move it a day  |
+| Alt+↑ ↓ | On a task: move it a week |
+
+## Usage
+
+| Keys     | What it does                                |
+| -------- | ------------------------------------------- |
+| ← →      | On the chart: read the previous or next bar |
+| Home End | On the chart: the first or the last bar     |
+| Esc      | On the chart: let go of the bar             |
+
 ## Mail
 
-| Keys   | What it does                                |
-| ------ | ------------------------------------------- |
-| ↑ ↓    | Next or previous conversation               |
-| R      | Reply to the message                        |
-| A      | Reply to everyone on the message            |
-| F      | Forward the message                         |
-| E      | Archive the conversation                    |
-| Delete | Delete the conversation (moves it to Trash) |
-| V      | Move the conversation to another folder     |
-| U      | Mark the conversation unread                |
-| ↑ ↓    | In the folder list: next or previous folder |
+| Keys    | What it does                                |
+| ------- | ------------------------------------------- |
+| J K     | Next or previous conversation               |
+| ↓ ↑     | In the list: next or previous conversation  |
+| Enter O | Open the conversation                       |
+| Esc     | Back to the list                            |
+| C       | Write a new mail                            |
+| /       | Search mail                                 |
+| R       | Reply to the message                        |
+| A       | Reply to everyone on the message            |
+| F       | Forward the message                         |
+| E       | Archive the conversation                    |
+| Delete  | Delete the conversation (moves it to Trash) |
+| V       | Move the conversation to another folder     |
+| U       | Mark the conversation unread                |
+| H       | Snooze the conversation until later         |
+| ↑ ↓     | In the folder list: next or previous folder |
 
 ## Settings
 
@@ -231,9 +375,13 @@ These work in a page and in a task's description. See [Find and replace](/use/pa
 
 ## Quick capture box
 
-| Keys      | What it does                         |
-| --------- | ------------------------------------ |
-| Enter     | Save                                 |
-| Tab       | Switch between note and task         |
-| Shift+Tab | Move to the chips a task's words set |
-| Esc       | Close (on a chip: back to the text)  |
+| Keys      | What it does                                                              |
+| --------- | ------------------------------------------------------------------------- |
+| Enter     | Save                                                                      |
+| Tab       | Switch between note and task                                              |
+| `>`       | Pick the page a note goes to (↓ ↑ move, Enter picks, Esc closes the list) |
+| `#`       | Send a note to a project's Inbox                                          |
+| Ctrl+L    | Add the web page in Ariadne's browser, with its selected text             |
+| Ctrl+V    | Add a copied picture to the note                                          |
+| Shift+Tab | Move to the chips under the box                                           |
+| Esc       | Close (on a chip: back to the text)                                       |

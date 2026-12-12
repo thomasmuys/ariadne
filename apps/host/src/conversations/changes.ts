@@ -15,9 +15,15 @@ import type { ArtifactStore } from '../artifacts/store.ts';
 import type { CommentStore } from '../comments.ts';
 import type { MailAgent } from '../mail/agent.ts';
 import type { ToolHook } from '../mcp-hook.ts';
+import type { Databases } from '../databases/databases.ts';
 import type { PageStore } from '../pages.ts';
 import type { TaskStore } from '../tasks/store.ts';
 import { TaskDiff, taskDiffs, type TrackedFields } from '../tasks/task-undo.ts';
+import {
+  DATABASE_UNDO,
+  DATABASE_WATCHERS,
+  watchRows,
+} from './database-changes.ts';
 import { MAIL_WATCHERS } from './mail-changes.ts';
 import { field } from './tools.ts';
 
@@ -71,6 +77,12 @@ export const Undo = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('mail-moved'), id: MailMessageId }),
   /** Messages marked unread that were read; undo marks them read again. */
   z.object({ kind: z.literal('mail-unread'), ids: z.array(MailMessageId) }),
+  /** A conversation snoozed; undo puts back the snooze it had, or none. */
+  z.object({
+    kind: z.literal('mail-snoozed'),
+    id: MailMessageId,
+    before: z.string().nullable(),
+  }),
   /** The reply draft before the chat wrote one, which undo puts back. */
   z.object({
     kind: z.literal('mail-reply-drafted'),
@@ -85,6 +97,7 @@ export const Undo = z.discriminatedUnion('kind', [
     kind: z.literal('mail-draft-created'),
     updatedAt: z.string(),
   }),
+  ...DATABASE_UNDO,
 ]);
 export type Undo = z.infer<typeof Undo>;
 
@@ -98,6 +111,7 @@ export interface NewChange {
 
 interface Stores {
   pages: PageStore;
+  databases?: Databases | undefined;
   tasks: TaskStore;
   artifacts: ArtifactStore;
   comments: CommentStore;
@@ -141,14 +155,14 @@ export function recordChanges(
   return (name, args, run) => {
     const later = MAIL_WATCHERS[name];
     if (later) return watchMail(later(stores, args), run, record);
-    const watch = WATCHERS[name];
+    const watch = WATCHERS[name] ?? DATABASE_WATCHERS[name];
     if (!watch) return run();
     const finish = watch(stores, args);
     const result = run();
     // Writes must finish inside the call, or before and after say nothing.
     if (pending(result)) throw new Error(`${name} must not be async`);
-    const change = finish();
-    if (change) record(change);
+    const found = finish();
+    for (const change of [found ?? []].flat()) record(change);
     return result;
   };
 }
@@ -180,11 +194,15 @@ const isErrorAnswer = (answer: unknown): boolean =>
 /** The write tools whose changes are recorded. */
 export const recordedTools = (): string[] => [
   ...Object.keys(WATCHERS),
+  ...Object.keys(DATABASE_WATCHERS),
   ...Object.keys(MAIL_WATCHERS),
 ];
 
 /** Looks before a call; the function it returns looks after and says what changed. */
-type Watcher = (stores: Stores, args: unknown) => () => NewChange | undefined;
+type Watcher = (
+  stores: Stores,
+  args: unknown,
+) => () => NewChange | NewChange[] | undefined;
 
 const WATCHERS: Record<string, Watcher | undefined> = {
   create_page: ({ pages }) => {
@@ -200,7 +218,12 @@ const WATCHERS: Record<string, Watcher | undefined> = {
       );
     };
   },
-  append_to_page: (stores, args) => pageEdit(stores, args, 'Added to'),
+  append_to_page: (stores, args) => {
+    // Front matter on a row sets its values beside the text it adds.
+    const text = pageEdit(stores, args, 'Added to');
+    const values = watchRows(stores, [field(args, 'id') ?? '']);
+    return () => [text(), values()].filter((c) => c !== undefined);
+  },
   replace_in_page: (stores, args) => pageEdit(stores, args, 'Edited'),
   rename_page: (stores, args) => {
     const id = field(args, 'id') ?? '';

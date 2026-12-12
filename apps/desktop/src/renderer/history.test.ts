@@ -9,6 +9,7 @@ import {
   versionDetail,
   versionTime,
 } from './history.ts';
+import { typicalMs } from '../../../../test-fixtures/timing.ts';
 
 const at = (...parts: [number, number, number, number, number]) =>
   new Date(...parts).toISOString();
@@ -144,9 +145,8 @@ describe('diffLines', () => {
     const before = Array.from({ length: 5000 }, (_, i) => `Line ${i}`);
     const after = [...before];
     after[2500] = 'Changed';
-    const started = performance.now();
     const lines = diffLines(before, after);
-    expect(performance.now() - started).toBeLessThan(500);
+    expect(typicalMs(() => diffLines(before, after))).toBeLessThan(500);
     expect(lines.filter((l) => l.kind !== 'same')).toEqual([
       { kind: 'removed', text: 'Line 2500' },
       { kind: 'added', text: 'Changed' },

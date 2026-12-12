@@ -3,14 +3,14 @@
 // The why is in docs/engineering.md ("Modules and boundaries").
 
 // Keep in step with TESTS in eslint.config.js.
-const TEST = '\\.test\\.ts$|test-setup\\.ts$|/test-fixtures/';
+const TEST = '\\.test\\.ts$|test-setup\\.ts$|(^|/)test-fixtures/';
 
 /**
  * Main-process files the renderer may import as values. They hold no Node or
  * Electron code (checked below), so they run in both processes.
  */
 const SHARED_WITH_RENDERER =
-  '^apps/desktop/src/(theme|theme-palette|oklch|update-state|update-fit|download-speed|capture-shortcut|browser-tabs/(ad-block|address|browser-state|downloads|extensions|profiles|shortcuts|site-permissions|site-rules|site-sign-in)|run-notices/seen|help/guide)\\.ts$';
+  '^apps/desktop/src/(appearance|theme|theme-palette|oklch|update-state|update-fit|download-speed|capture-shortcut|browser-tabs/(ad-block|address|browser-state|downloads|extensions|profiles|shortcuts|site-permissions|site-rules|site-sign-in)|run-notices/seen|help/guide)\\.ts$';
 
 /**
  * Folders whose immediate subfolders are feature modules. A feature module's
@@ -23,6 +23,7 @@ const ROOTS = [
   { root: 'apps/desktop/src/renderer' },
   { root: 'apps/desktop/src', featureNot: '(?!renderer/)' },
   { root: 'packages/editor/src' },
+  { root: 'packages/database/src' },
   { root: 'packages/contracts/src' },
 ];
 
@@ -73,6 +74,20 @@ module.exports = {
       severity: 'error',
       from: { path: '^packages/editor/' },
       to: { path: '^(apps/|packages/(?!editor/|contracts/))' },
+    },
+    {
+      name: 'database-only-uses-contracts',
+      comment:
+        'The database rules are pure and shared by the host and the app: contracts only, no Node, never an app.',
+      severity: 'error',
+      from: { path: '^packages/database/' },
+      to: { path: '^(apps/|packages/(?!database/|contracts/))' },
+    },
+    {
+      name: 'database-has-no-node',
+      severity: 'error',
+      from: { path: '^packages/database/', pathNot: TEST },
+      to: { dependencyTypes: ['core'] },
     },
     {
       name: 'host-does-not-know-clients',

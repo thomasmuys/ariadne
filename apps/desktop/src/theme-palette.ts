@@ -271,6 +271,40 @@ function statusRoles(g: Ground) {
   };
 }
 
+/**
+ * Charts (the Usage view): `chart-1` to `chart-6` mark series in this
+ * order, never cycled. Picked with a colour-blindness check: neighbours in
+ * a stacked bar stay apart for protan and deutan eyes, every one is at
+ * least 3:1 on the page, and none is green. `chart-grey-1` to
+ * `chart-grey-4` split one bar into parts, darkest first in light, with
+ * their words and numbers always beside them.
+ */
+const CHART_SERIES: readonly (readonly [number, number, number, number])[] = [
+  // Hue, chroma, lightness in light, lightness in dark.
+  [HUE.orange - 7, 0.17, 0.64, 0.69],
+  [265, 0.12, 0.45, 0.52],
+  [235, 0.14, 0.64, 0.69],
+  [HUE.purple - 5, 0.2, 0.52, 0.6],
+  [355, 0.18, 0.64, 0.69],
+  [HUE.amber, 0.14, 0.66, 0.69],
+];
+
+function chartRoles(g: Ground) {
+  const { pick, away, bg } = g;
+  const onPage = [bg.canvas, bg.surface, bg.panel, bg.raised];
+  const series = CHART_SERIES.map(([h, c, light, dark], at) => [
+    `chart-${at + 1}`,
+    solve({ l: pick(light, dark), c, h }, away, meets(3, onPage)),
+  ]);
+  return {
+    ...(Object.fromEntries(series) as Record<string, string>),
+    'chart-grey-1': g.grey(pick(0.3, 0.9)),
+    'chart-grey-2': g.grey(pick(0.5, 0.7)),
+    'chart-grey-3': g.grey(pick(0.65, 0.55)),
+    'chart-grey-4': g.grey(pick(0.82, 0.38)),
+  };
+}
+
 /** Colours inside documents: highlights, code, callouts and labels. */
 function contentRoles(g: Ground, text2: string) {
   const { pick, t, away, base, tint, bg } = g;
@@ -337,6 +371,7 @@ export function themeColours(
     ...neutrals,
     ...accentRoles(ground, input.accent),
     ...statusRoles(ground),
+    ...chartRoles(ground),
     ...contentRoles(ground, neutrals['text-2']),
   };
 }

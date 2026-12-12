@@ -89,11 +89,19 @@ export const mailMessages = sqliteTable(
     threadId: text('thread_id'),
     /** Who it went to, To and Cc on one line, as the conversation shows it. */
     recipients: text('recipients').notNull().default(''),
+    /**
+     * While its conversation is snoozed: when it comes back to the inbox.
+     * Kept in Ariadne only; the server's inbox still holds the message.
+     */
+    snoozedUntil: text('snoozed_until'),
+    /** When it came back from a snooze, which lists it as if it arrived then. */
+    wokeAt: text('woke_at'),
   },
   (table) => [
     unique('mail_messages_folder_uid').on(table.folder, table.uid),
     index('mail_messages_date').on(table.date),
     index('mail_messages_message_id').on(table.messageId),
+    index('mail_messages_snoozed_until').on(table.snoozedUntil),
   ],
 );
 
@@ -146,4 +154,39 @@ export const mailFolders = sqliteTable(
     keep: integer('keep').notNull().default(0),
   },
   (table) => [unique('mail_folders_path').on(table.path)],
+);
+
+/**
+ * Mail the user wrote to go out later: new mail, or a reply or forward of
+ * a kept message. It holds everything it needs, so a check that drops the
+ * message it answers can't lose it; it goes when `nextTry` comes, while
+ * Ariadne runs, and its row goes once it is sent.
+ */
+export const mailScheduled = sqliteTable(
+  'mail_scheduled',
+  {
+    id: text('id').primaryKey(),
+    /** `MailScheduledKind`: new, reply, replyAll or forward. */
+    kind: text('kind').notNull(),
+    /** The `mail_messages` row an answer answers; null for new mail. */
+    answers: integer('answers'),
+    /** That message's Message-ID, to find it again after a resync; '' for none. */
+    answersHeader: text('answers_header').notNull().default(''),
+    /** Addresses as JSON arrays, checked when it was scheduled. */
+    to: text('to').notNull(),
+    cc: text('cc').notNull(),
+    bcc: text('bcc').notNull(),
+    subject: text('subject').notNull(),
+    /** The user's own words. */
+    text: text('text').notNull(),
+    sendAt: text('send_at').notNull(),
+    /** `MailScheduledState`: waiting, sending or failed. */
+    state: text('state').notNull().default('waiting'),
+    error: text('error'),
+    /** When the next check sends it; null once Ariadne stopped trying. */
+    nextTry: text('next_try'),
+    tries: integer('tries').notNull().default(0),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('mail_scheduled_next_try').on(table.nextTry)],
 );

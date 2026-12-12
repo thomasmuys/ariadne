@@ -61,8 +61,8 @@ export interface AcpAgent {
   blockedEnv?: { names: string[]; prefixes: string[] };
   /**
    * Whether the pickers list its models, which it names when it opens a
-   * session (Copilot CLI's `models`). A run or reply on a picked model sets
-   * it through its `model` config option before the first message.
+   * session (`models`). A run or reply on a picked model switches to it
+   * before the first message (`useModel`).
    */
   listsModels?: boolean;
   /** How the assistant starts it for one reply. */
@@ -73,7 +73,7 @@ export interface AcpAgent {
  * How an agent starts for one assistant reply, with Ariadne's tools as its
  * only tools as far as it lets a client say so.
  */
-export interface AcpReplyProfile {
+interface AcpReplyProfile {
   /**
    * The arguments that start it as an ACP agent for a reply. `setup` is a
    * folder of the reply's own, outside the one it works in, holding
@@ -91,7 +91,7 @@ export interface AcpReplyProfile {
 }
 
 /** The run harnesses that are ACP agents. */
-export const ACP_HARNESSES = ['gemini', 'antigravity', 'copilot'] as const;
+const ACP_HARNESSES = ['gemini', 'antigravity', 'copilot'] as const;
 export type AcpHarnessId = (typeof ACP_HARNESSES)[number];
 
 /** Whether `harness` is one of the ACP agents. */
@@ -145,6 +145,10 @@ export const GEMINI_CLI: AcpAgent = {
   signIn: GEMINI_SIGN_IN,
   modes: MODES,
   signInProblem: geminiSignInProblem,
+  // Checked on Gemini CLI 0.73: `session/new` lists Auto and each model
+  // the account may use (`models`), and `session/set_model` switches. An
+  // older one lists none, and runs keep its default.
+  listsModels: true,
   // Gemini CLI starts itself again in a child process with more memory
   // unless told not to; stopping a run would then leave that child running.
   extraEnv: { GEMINI_CLI_NO_RELAUNCH: 'true' },

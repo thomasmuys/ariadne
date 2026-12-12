@@ -5,7 +5,7 @@ import {
 } from '@ariadne/contracts';
 
 /** Longest side, in pixels, of an image that gets shrunk before upload. */
-export const MAX_IMAGE_SIDE = 2560;
+const MAX_IMAGE_SIDE = 2560;
 
 /** The size that fits `width` x `height` within `max` on both sides. */
 export function fitWithin(

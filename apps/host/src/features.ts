@@ -1,5 +1,6 @@
 import { aiFeature } from './ai/rpc.ts';
 import { artifactFeature } from './artifacts/rpc.ts';
+import { backlinkFeature } from './backlinks/rpc.ts';
 import { backupFeature } from './backups/rpc.ts';
 import { browserHistoryFeature } from './browser/history-rpc.ts';
 import { browserFeature } from './browser/rpc.ts';
@@ -10,17 +11,19 @@ import { connectionFeature } from './ai/connections.ts';
 import { toolInstallFeature } from './tool-install/rpc.ts';
 import { conversationFeature } from './conversations/rpc.ts';
 import { dailyFeature } from './daily.ts';
+import { databaseFeature } from './databases/rpc.ts';
 import { diagnosticsFeature } from './diagnostics/rpc.ts';
 import { fileFeature } from './files/rpc.ts';
 import type { HostContext } from './host-feature.ts';
 import { identityFeature } from './identities/rpc.ts';
 import { improveFeature } from './improve/rpc.ts';
-import { inboxFeature } from './inbox.ts';
+import { captureFeature } from './capture/rpc.ts';
 import { linkFeature } from './links.ts';
 import { mailFeature } from './mail/rpc.ts';
 import { memoryFeature } from './memory.ts';
 import { pageFeature } from './page-rpc.ts';
 import { projectFileFeature } from './project-files/rpc.ts';
+import { projectActivityFeature } from './project-activity/rpc.ts';
 import { projectFeature } from './project-rpc.ts';
 import { promptFeature } from './runs/prompt-rpc.ts';
 import { runCommentFeature } from './runs/comment-rpc.ts';
@@ -32,6 +35,7 @@ import { savedViewFeature } from './tasks/saved-views.ts';
 import { searchFeature } from './search-rpc.ts';
 import { shortcutFeature } from './shortcut-rpc.ts';
 import { taskFeature } from './tasks/rpc.ts';
+import { usageFeature } from './usage/rpc.ts';
 
 /**
  * Every part of the host, each from its own module. A new feature adds one
@@ -42,22 +46,27 @@ export function startFeatures(context: HostContext) {
   const backups = backupFeature(context);
   const projectFiles = projectFileFeature(context);
   const mail = mailFeature(context);
+  const calendars = calendarFeature(context);
+  const backlinks = backlinkFeature(context);
   return [
     pageFeature(context),
+    backlinks,
+    databaseFeature(context),
     searchFeature(context),
     taskFeature(context),
     savedViewFeature(context),
     dailyFeature(context),
     projectFeature(context),
+    projectActivityFeature(context),
     sampleFeature(context),
     projectFiles,
-    inboxFeature(context),
+    captureFeature(context),
     shortcutFeature(context),
     fileFeature(context, backups.backups),
     linkFeature(context),
     clipFeature(context),
     aiFeature(context),
-    connectionFeature(context),
+    connectionFeature(context, runs.agentRuns),
     identityFeature(context),
     toolInstallFeature(context),
     commentFeature(context),
@@ -70,6 +79,8 @@ export function startFeatures(context: HostContext) {
     conversationFeature(context, {
       projectFiles: projectFiles.agentTools.projectFiles,
       mail: mail.agentTools.mail,
+      calendars: calendars.agentTools.calendars,
+      backlinks: backlinks.agentTools.backlinks,
     }),
     rewriteFeature(context),
     memoryFeature(context),
@@ -77,8 +88,9 @@ export function startFeatures(context: HostContext) {
     browserHistoryFeature(context),
     backups,
     artifactFeature(context),
-    calendarFeature(context),
+    calendars,
     mail,
     diagnosticsFeature(context),
+    usageFeature(context),
   ] as const;
 }

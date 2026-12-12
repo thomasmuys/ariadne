@@ -33,8 +33,9 @@
 }
 
 .calendar-toggle input {
-  margin: 0;
-  accent-color: var(--color-fg);
+  --check-fill: var(--color-fg);
+  --check-mark: var(--color-bg);
+  border-color: var(--color-fg);
 }
 
 .calendar-toggle-problem {
@@ -47,7 +48,7 @@
 
 /* An event: read-only, so flat and without the task's border. */
 .calendar-event {
-  display: -webkit-box;
+  display: block;
   padding: 1px var(--space-2);
   overflow: hidden;
   border-left: 3px solid var(--color-fg);
@@ -57,11 +58,16 @@
   font-size: var(--text-sm);
   line-height: 1.35;
   overflow-wrap: break-word;
+}
+
+/* At most two lines; the details have the rest. */
+.calendar-event > .event-open {
+  display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
 
-.calendar-grid[data-mode='week'] .calendar-event {
+.calendar-grid[data-mode='week'] .calendar-event > .event-open {
   display: block;
 }
 
@@ -178,7 +184,7 @@
 
 /* Fields per docs/design.md (Field): the control height, a border
    and the theme's surface. */
-.calendars-dialog input {
+.calendars-dialog input:not([type='checkbox'], [type='radio']) {
   height: var(--control-height);
   padding: 0 var(--space-2);
   font-size: var(--text-base);

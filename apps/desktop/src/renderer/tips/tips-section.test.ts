@@ -6,6 +6,11 @@ import { TIPS } from './registry.ts';
 import { createTipStore } from './tip-store.ts';
 import { tipsSection } from './tips-section.ts';
 
+// The section starts the app's tip coach, which lives as long as the window
+// and has no stop. Started here, it would answer other files' actions in a
+// shared worker and fire after their page is gone.
+vi.mock('./tip-coach.ts', () => ({ startTipCoach: () => () => {} }));
+
 describe('Settings > Tips', () => {
   it('lists every tip with where it stands, and saves how often they show', () => {
     localStorage.clear();

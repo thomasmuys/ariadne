@@ -33,7 +33,7 @@ export function artifactPolicy(network: boolean): string {
  * Features an artifact's page may not use. In a view it is a top-level page,
  * where these are on unless the response turns them off.
  */
-export const ARTIFACT_PERMISSIONS = [
+const ARTIFACT_PERMISSIONS = [
   'bluetooth',
   'camera',
   'display-capture',

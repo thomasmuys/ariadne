@@ -22,14 +22,14 @@ import { DocPages, readCapped } from './docs.ts';
 import { improvePrompt, taskTitle } from './prompt.ts';
 
 /** Something the user can fix, such as a folder that is not Ariadne's. */
-export class ImproveError extends RpcError {
+class ImproveError extends RpcError {
   constructor(message: string) {
     super('bad_request', message);
   }
 }
 
 /** The built-in project's name and icon when it is made. */
-export const ARIADNE_PROJECT = { name: 'Ariadne', icon: '🧵' };
+const ARIADNE_PROJECT = { name: 'Ariadne', icon: '🧵' };
 
 const PROJECT_KEY = 'improve.project';
 const FOLDER_KEY = 'improve.folder';

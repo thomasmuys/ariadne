@@ -3,20 +3,20 @@ import type {
   SavedViewSettings,
   TasksLayout,
 } from '@ariadne/contracts';
-import { storedLayout } from '../task-layout-switch.ts';
+import { storedLayout } from '../tasks/task-layout-switch.ts';
 import {
   FILTERS_KEY,
   filtersFrom,
   storedFilters,
   type TaskFilters,
-} from '../task-fields.ts';
+} from '../tasks/task-fields.ts';
 import {
   storedTable,
   TABLE_KEY,
   tableSettingsFrom,
   type TableSettings,
-} from '../task-table.ts';
-import { LAYOUT_KEY } from '../tasks-context.ts';
+} from '../tasks/task-table.ts';
+import { LAYOUT_KEY } from '../tasks/tasks-context.ts';
 
 /** What a task view shows: its layout, filters and order, and columns. */
 export interface ViewSettings {
@@ -56,6 +56,8 @@ export function settingsOf({
       field: filters.field,
       sort: filters.sort,
       group: filters.group,
+      listGroup: filters.listGroup,
+      emptyGroups: filters.emptyGroups,
     },
     table: {
       order: [...table.order],

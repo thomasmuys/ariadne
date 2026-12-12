@@ -426,7 +426,7 @@ function clipText(text: string | null): string {
 
 /** Escapes characters that would start Markdown formatting. */
 function clipEscape(text: string): string {
-  return text.replace(/[\\`*_~[\]<>|]/g, '\\$&');
+  return text.replace(/[\\`*_~[\]<>|$]/g, '\\$&');
 }
 
 /** Escapes a line that would start a heading, list, quote or rule. */

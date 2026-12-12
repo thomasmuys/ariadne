@@ -38,7 +38,7 @@ export interface KnownFile {
  * lower case and FTS5's case folding differ for a few letters (`İ`, `ẞ`);
  * such a query may miss files, never show a wrong line.
  */
-export function piecesOf(query: string): string[] {
+function piecesOf(query: string): string[] {
   const chars = [...query.toLowerCase()];
   const pieces = new Set<string>();
   for (let i = 0; i + 3 <= chars.length; i++)

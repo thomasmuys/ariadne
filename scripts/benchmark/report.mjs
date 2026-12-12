@@ -17,7 +17,12 @@ export const BUDGETS = {
   typing: { p95: 16, max: 50 },
   scrolling: { p95: 34, max: 100 },
   agentChange: 200,
+  bulkEdit: 1000,
   hostMemoryMb: 1536,
+  // Linux counts the libraries Electron shares with other processes; the
+  // plan's 300 MB for app and host together is for a small workspace.
+  trayMemoryMb: 450,
+  trayCpuPercent: 1,
 };
 
 /** A time this much worse than the report compared with is called out. */

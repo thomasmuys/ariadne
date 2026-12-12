@@ -55,6 +55,7 @@ import { TodayList } from './today.ts';
 import {
   replaceLabels,
   requireProject,
+  requireRun,
   requireTask,
   takeNumber,
 } from './store/queries.ts';
@@ -362,7 +363,12 @@ export class TaskStore {
     title: string,
     status: TaskStatus = 'todo',
     origin?: unknown,
-    { kind = 'task', parentId = null, projectId = null }: TaskPlacement = {},
+    {
+      kind = 'task',
+      parentId = null,
+      projectId = null,
+      fromRun = null,
+    }: TaskPlacement = {},
   ): Task {
     const task = this.#db.transaction((tx) => {
       const id = randomUUID();
@@ -372,6 +378,7 @@ export class TaskStore {
       const project =
         parentId !== null ? requireTask(tx, parentId).projectId : projectId;
       if (parentId === null) requireProject(tx, project);
+      requireRun(tx, fromRun);
       const row: TaskRow = {
         id,
         number: takeNumber(tx),
@@ -389,6 +396,7 @@ export class TaskStore {
         remindAt: null,
         todayOn: null,
         todayPosition: null,
+        fromRun,
         createdAt: now(),
         updatedAt: now(),
       };

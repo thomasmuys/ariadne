@@ -15,7 +15,7 @@ import type { Sessions } from '../session/session.ts';
 import { gitWork, repositoryFor } from '../git/git-work.ts';
 
 /** How many queued runs work at once when the user has not said. */
-export const DEFAULT_QUEUE_LIMIT = 2;
+const DEFAULT_QUEUE_LIMIT = 2;
 const QUEUE_LIMIT_KEY = 'runs.queueLimit';
 
 /**

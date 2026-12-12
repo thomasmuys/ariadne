@@ -16,7 +16,7 @@ const DEFAULT_PORT = 993;
 const DEFAULT_SMTP_PORT = 465;
 
 /** The SMTP server most providers pair with an IMAP server: imap.x → smtp.x. */
-export function smtpFor(imapHost: string): string {
+function smtpFor(imapHost: string): string {
   const host = imapHost.trim();
   return /^imap\./i.test(host) ? `smtp.${host.slice(5)}` : host;
 }

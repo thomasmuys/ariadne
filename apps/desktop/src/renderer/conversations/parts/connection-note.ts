@@ -25,7 +25,7 @@ export type ProjectOf = () => Pick<Project, 'id' | 'identityId'> | undefined;
  * The connection a picker value answers through: the one the identity of
  * `project` picks for its tool.
  */
-export function connectionOf(value: string, project: ProjectOf): ConnectionId {
+function connectionOf(value: string, project: ProjectOf): ConnectionId {
   const provider = assistantChoiceFrom(value)?.provider ?? 'claude';
   return provider === 'local' ? 'local' : connectionIn(project(), provider);
 }

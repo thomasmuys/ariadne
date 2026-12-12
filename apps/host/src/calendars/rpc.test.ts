@@ -36,6 +36,9 @@ const feed = (name: string, title: string) =>
     `SUMMARY:${title}`,
     'ATTENDEE;CN=Ada Lovelace:mailto:ada@example.com',
     'ATTENDEE:mailto:bob@example.com',
+    'ORGANIZER;CN=Ada Lovelace:mailto:ada@example.com',
+    'DESCRIPTION:Bring the mock-ups.',
+    'LOCATION:https://zoom.us/j/123456789',
     `DTSTART:${day(1).ics}T090000Z`,
     `DTEND:${day(1).ics}T100000Z`,
     'END:VEVENT',
@@ -137,6 +140,23 @@ describe('calendars', () => {
       ['Trip', true, day(3).date, day(5).date],
     ]);
     expect(events[0]?.calendarId).toBe(added.id);
+    expect(events[0]?.callUrl).toBe('https://zoom.us/j/123456789');
+    // The list leaves descriptions out; one event's details have them.
+    expect(events[0]).not.toHaveProperty('description');
+    expect(
+      await call('calendars.event', {
+        calendarId: added.id,
+        eventId: 'review',
+      }),
+    ).toMatchObject({
+      title: 'Design review',
+      description: 'Bring the mock-ups.',
+      organizer: 'Ada Lovelace',
+      callUrl: 'https://zoom.us/j/123456789',
+    });
+    expect(
+      await call('calendars.event', { calendarId: added.id, eventId: 'gone' }),
+    ).toBeNull();
 
     // A week that ended before the trip has nothing.
     expect(

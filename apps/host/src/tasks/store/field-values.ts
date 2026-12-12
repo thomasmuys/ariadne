@@ -31,9 +31,17 @@ export function toField(row: PropertyRow): CustomField {
     id: row.id,
     projectId: row.projectId,
     name: row.name,
-    type: row.type === 'select' ? 'choice' : row.type,
+    type: fieldType(row),
     choices: (row.options.choices ?? []).map((choice) => ({ ...choice })),
   };
+}
+
+/** A task property's type as a custom field's: tasks have only four (#915). */
+function fieldType(row: PropertyRow): CustomField['type'] {
+  const { type } = row;
+  if (type === 'select') return 'choice';
+  if (type === 'text' || type === 'number' || type === 'date') return type;
+  throw new Error(`Task property ${row.id} has a type tasks lack: ${type}`);
 }
 
 /** What `properties` stores for a custom field of `type` with `choices`. */

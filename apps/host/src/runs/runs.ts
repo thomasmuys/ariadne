@@ -14,6 +14,7 @@ import {
   type RunWhere,
 } from '@ariadne/contracts';
 import { randomUUID } from 'node:crypto';
+import type { UsageStore } from '../usage/store.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { branchName } from '../git.ts';
 import type { ProjectStore } from '../projects.ts';
@@ -30,10 +31,10 @@ import { RunReview } from './review/review.ts';
 import { RunError } from './run-error.ts';
 import { findClaude } from '../claude-code/claude-program.ts';
 import { codexAccess, type CodexAccess } from '../codex/codex.ts';
-import { ANTIGRAVITY_CLI, COPILOT_CLI, GEMINI_CLI } from '../acp/acp-agents.ts';
-import { acpAccess, type AcpStart } from '../acp/acp-access.ts';
-import { AcpHarness } from './harness/acp.ts';
+import type { AcpStart } from '../acp/acp-access.ts';
+import { computerHarnesses } from './harness/computer.ts';
 import { ClaudeHarness } from './harness/claude.ts';
+import type { AskClaudeModels } from '../claude-code/claude-models.ts';
 import { CloudHarness } from './harness/cloud.ts';
 import { CodexCloudHarness } from './harness/codex-cloud.ts';
 import type { OpenTerminal } from './harness/terminal.ts';
@@ -47,7 +48,6 @@ import {
   cloudReadiness,
   pushForCloud,
 } from './cloud/readiness.ts';
-import { CodexHarness } from './harness/codex.ts';
 import type { Harness } from './harness/harness.ts';
 import { checkFolder, folderFor, refuseArchived } from './folders/folders.ts';
 import { Sessions } from './session/session.ts';
@@ -127,6 +127,7 @@ export class AgentRuns {
     tasks,
     tracker,
     query = defaultQuery,
+    askClaudeModels,
     claudePath = process.env['ARIADNE_CLAUDE_PATH'] || undefined,
     findClaudePath = findClaude,
     env = claudeEnv(process.env),
@@ -140,6 +141,7 @@ export class AgentRuns {
     agentKeys,
     cloud = {},
     shutdownWaitMs,
+    usage,
   }: {
     db: WorkspaceDb;
     projects: ProjectStore;
@@ -147,6 +149,8 @@ export class AgentRuns {
     /** Counts runs as agent work, so an update waits for them. */
     tracker?: Runs | undefined;
     query?: RunQuery;
+    /** Asks Claude Code for its models: a stand-in in tests. */
+    askClaudeModels?: AskClaudeModels | undefined;
     /** Claude Code to start, instead of looking for one. */
     claudePath?: string | undefined;
     /** Looks for an installed Claude Code before each start. */
@@ -171,6 +175,8 @@ export class AgentRuns {
     cloud?: CloudStandIns;
     /** How long closing waits for working runs to stop; tests shorten it. */
     shutdownWaitMs?: number;
+    /** Where the tokens runs spend are kept. */
+    usage?: UsageStore | undefined;
   }) {
     this.#dataFolder = dataFolder;
     this.#agentKeys = agentKeys;
@@ -186,6 +192,7 @@ export class AgentRuns {
     });
     this.#claude = new ClaudeHarness({
       query,
+      askModels: askClaudeModels,
       // Looked for at each start, so installing Claude Code needs no restart.
       path: claudePath ? () => Promise.resolve(claudePath) : findClaudePath,
       env,
@@ -199,13 +206,7 @@ export class AgentRuns {
       }),
       codex: new CodexCloudHarness(codexStart),
     };
-    this.#harnesses = {
-      claude: this.#claude,
-      codex: new CodexHarness(codexStart),
-      gemini: new AcpHarness(acpAccess(GEMINI_CLI, acp)),
-      antigravity: new AcpHarness(acpAccess(ANTIGRAVITY_CLI, acp)),
-      copilot: new AcpHarness(acpAccess(COPILOT_CLI, acp)),
-    };
+    this.#harnesses = computerHarnesses(this.#claude, codexStart, acp);
     this.#models = new ModelLists(this.#harnesses);
     this.#sessions = new Sessions({
       records: this.#records,
@@ -223,6 +224,7 @@ export class AgentRuns {
         this.#agentKeys &&
         runKey({ keys: this.#agentKeys, identities: this.#identities }, row),
       shutdownWaitMs,
+      usage,
     });
     this.#queue = new RunQueue({
       db,
@@ -289,6 +291,11 @@ export class AgentRuns {
   /** The models a harness offers, its default first. */
   models(harness: RunHarness): Promise<RunModel[]> {
     return this.#models.of(harness);
+  }
+
+  /** Lists `harness`'s models again next time: its sign-in changed. */
+  forgetModels(harness: RunHarness): void {
+    this.#models.forget(harness);
   }
 
   /** Starts an agent in one of the project's folders. */

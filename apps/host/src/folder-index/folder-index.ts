@@ -14,7 +14,7 @@ import type {
 export type { FolderIndexStatus, TextSearchResult } from './worker/protocol.ts';
 
 /** How long a folder's last check serves searches before another runs. */
-export const FOLDER_FRESH_MS = 30_000;
+const FOLDER_FRESH_MS = 30_000;
 /** How long changes on disk must stop before the worker reads them. */
 const QUIET_MS = 300;
 /**
@@ -35,7 +35,7 @@ const MAX_RESTARTS = 3;
  * meanwhile, and a host started with the app running checks every file of
  * every folder again, which must not slow that start.
  */
-export const FIRST_READ_DELAY_MS = 10_000;
+const FIRST_READ_DELAY_MS = 10_000;
 /** Longest wait for the worker to end after it was asked to close. */
 const EXIT_TIMEOUT_MS = 5_000;
 

@@ -33,7 +33,7 @@ export function createCalendarHead<Range extends string>({
   const next = navButton('Next', 1, 'next');
   const today = navButton('Today', 0, 'today');
   const title = el('h2', { className: 'calendar-title' });
-  const modes = el('div', { className: 'task-layouts calendar-modes' });
+  const modes = el('div', { className: 'segmented calendar-modes' });
   modes.setAttribute('role', 'group');
   modes.setAttribute('aria-label', 'Calendar range');
   const rangeButtons = ranges.map((value) => {

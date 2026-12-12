@@ -1,0 +1,66 @@
+import type { AssistantChoice } from '@ariadne/contracts';
+import { answerWith } from './answer-with.ts';
+import type { Picture } from './attachments.ts';
+import { recordChanges, type NewChange } from './changes.ts';
+import { refuseTools } from './connection-test.ts';
+import type { ConversationDeps } from './deps.ts';
+import { addMemoryTool } from './memory-tool.ts';
+import { systemPrompt } from './prompt.ts';
+import type { Reply } from './reply.ts';
+import { recordReplyUsage, type ReplySpender } from './reply-usage.ts';
+import { refOf, type ToolCall } from './tools.ts';
+
+export interface WorkspaceReplyRequest {
+  abort: AbortController;
+  prompt: string;
+  /** Pictures that go with the prompt, for a model that can see them. */
+  pictures: Picture[];
+  ai: AssistantChoice;
+  /** Where its changes go; left out for a connection test. */
+  changes?: NewChange[];
+  /** Where facts it suggests go; left out for a connection test. */
+  suggested?: string[];
+  /** Who its tokens are counted for. */
+  spender: ReplySpender;
+  /** Words or a step so far, for whoever watches the reply. */
+  progress: (update: { text: string } | { step: string }) => void;
+}
+
+/**
+ * One reply from Claude Code, Codex, an ACP agent or a provider, with the
+ * same tools: changes they make go to `changes`, facts they suggest to
+ * `suggested`, and the tokens it spent to the usage store.
+ */
+export async function replyWithTools(
+  deps: ConversationDeps,
+  request: WorkspaceReplyRequest,
+): Promise<Reply> {
+  const { abort, prompt, pictures, ai, changes, suggested, progress } = request;
+  if (abort.signal.aborted) return { text: '', reads: [], error: undefined };
+  const { pages, tasks } = deps;
+  // A connection test keeps nothing: no memory sent, and every tool
+  // refused, since nothing would show or undo what it changed.
+  const testing = changes === undefined;
+  const memory = testing ? undefined : deps.memory.forPrompt();
+  const server = deps.tools(
+    testing
+      ? refuseTools
+      : recordChanges(deps, (change) => changes.push(change)),
+  );
+  if (suggested) addMemoryTool(server, suggested);
+  const result = await answerWith(deps, ai, {
+    server,
+    system: systemPrompt(deps.now(), memory?.text),
+    memoryPageId: memory?.pageId,
+    prompt,
+    pictures,
+    abort,
+    refOf: (call: ToolCall) =>
+      refOf({ pages: () => pages.list(), tasks: () => tasks.list() }, call),
+    onText: (text: string) => progress({ text }),
+    onStep: (step: string) => progress({ step }),
+  });
+  // Spent even when the conversation was deleted meanwhile.
+  recordReplyUsage(deps.usage, result, { ai, ...request.spender });
+  return result;
+}

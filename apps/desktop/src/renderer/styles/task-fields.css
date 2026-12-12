@@ -9,7 +9,7 @@
 }
 
 .task-fields .picker,
-.task-fields input {
+.task-fields input:not([type='checkbox'], [type='radio']) {
   font: inherit;
   font-size: 13px;
   color: var(--text-2);
@@ -91,6 +91,30 @@
   width: 100%;
 }
 
+/* The Display menu opens under its button, kept inside the window's edge. */
+.task-display > .task-filter-panel {
+  right: 0;
+  left: auto;
+  width: min(300px, calc(100vw - 2 * var(--space-6)));
+}
+
+.task-display[hidden] {
+  display: none;
+}
+
+.task-display-check {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height-sm);
+  font-size: var(--text-sm);
+}
+
+.task-display-check[hidden] {
+  display: none;
+}
+
 /* No empty gap after the Filter button. */
 .filter-chips:empty {
   display: none;
@@ -127,7 +151,6 @@ button.clear-filters[hidden] {
    hover. */
 .task .task-priority,
 .task .task-due,
-.task .task-status-select,
 .task-card .task-priority,
 .task-card .task-due {
   flex: none;
@@ -141,10 +164,8 @@ button.clear-filters[hidden] {
 
 .task:hover .task-priority,
 .task:hover .task-due,
-.task:hover .task-status-select,
 .task .task-priority:focus-visible,
 .task .task-due:focus-visible,
-.task .task-status-select:focus-visible,
 .task-card:hover .task-priority,
 .task-card:hover .task-due,
 .task-card .task-priority:focus-visible,
@@ -264,9 +285,11 @@ button.task-labels:focus-visible {
   max-width: 100%;
 }
 
+/* Raised on its column's well, with a hairline edge (#926). */
 .task-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--raised);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--elevation-1);
 }
 
 .task-card button.task-card-open {
@@ -275,7 +298,7 @@ button.task-labels:focus-visible {
 }
 
 .task-card:hover {
-  border-color: var(--text-2);
+  border-color: var(--border);
 }
 
 .task-detail-fields {
@@ -580,13 +603,6 @@ button.task-subtask-open:focus-visible {
 
 .task-subtasks li[data-status='done'] button.task-subtask-open {
   color: var(--text-2);
-  text-decoration: line-through;
-}
-
-.task-subtask-status {
-  margin-left: auto;
-  color: var(--text-2);
-  font-size: var(--text-sm);
 }
 
 .new-subtask {

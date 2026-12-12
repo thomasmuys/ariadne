@@ -28,6 +28,26 @@ export function editPage<T>(
   }
 }
 
+/**
+ * A fresh document with a copy of `state`'s content and none of its history,
+ * so a copy does not carry what was deleted from the original.
+ */
+export function copyContent(state: Uint8Array): Y.Doc {
+  const source = new Y.Doc();
+  try {
+    Y.applyUpdate(source, state);
+    const copy = new Y.Doc();
+    const blocks = source
+      .getXmlFragment(PAGE_CONTENT_FIELD)
+      .toArray()
+      .map((block) => block.clone() as Y.XmlElement | Y.XmlText);
+    copy.getXmlFragment(PAGE_CONTENT_FIELD).insert(0, blocks);
+    return copy;
+  } finally {
+    source.destroy();
+  }
+}
+
 /** Splits text into paragraphs at line breaks, dropping empty ones. */
 function paragraphs(text: string): string[] {
   return text

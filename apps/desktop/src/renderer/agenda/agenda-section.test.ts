@@ -33,6 +33,7 @@ const event = (
   allDay: !start.includes('T'),
   start,
   end,
+  callUrl: null,
   notePageId: null,
   ...fields,
 });
@@ -58,6 +59,17 @@ function setup({
       if (failures-- > 0) return Promise.reject(new Error('offline'));
       return Promise.resolve(events);
     }
+    if (method === 'calendars.event') {
+      const { eventId } = params as { eventId: string };
+      const found = events.find((e) => e.id === eventId);
+      return Promise.resolve(
+        found && {
+          ...found,
+          description: `About ${found.title}: https://example.com/doc`,
+          organizer: 'Ada',
+        },
+      );
+    }
     if (method === 'calendars.meetingNote') {
       const { eventId } = params as { eventId: string };
       return new Promise((resolve) => {
@@ -68,9 +80,13 @@ function setup({
     return Promise.reject(new Error(`Unexpected ${method}`));
   });
   const openPage = vi.fn();
+  const openExternal = vi.fn(() => Promise.resolve());
+  const openWebLink = vi.fn(() => Promise.resolve());
   const agenda = createAgenda({
     api: {
       call,
+      openExternal,
+      openWebLink,
       onHostEvent: (listener: (event: HostEvent) => void) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
@@ -83,7 +99,7 @@ function setup({
     now: () => NOW,
   });
   made.push(agenda);
-  document.body.replaceChildren(agenda.element);
+  document.body.replaceChildren(agenda.element, agenda.dialog);
   const texts = (selector: string) =>
     [...agenda.element.querySelectorAll(selector)].map((e) => e.textContent);
   const noteButton = (title: string) =>
@@ -96,6 +112,8 @@ function setup({
     agenda,
     call,
     openPage,
+    openExternal,
+    openWebLink,
     errors,
     texts,
     noteButton,
@@ -109,6 +127,62 @@ afterEach(() => {
 });
 
 describe('agenda', () => {
+  it('offers Join on the meeting under way when it has a call link', async () => {
+    const meet = 'https://meet.google.com/abc-defg-hij';
+    const t = setup({
+      events: [
+        event('Review', at(10), at(11), { callUrl: meet }),
+        event('Later call', at(14), at(15), {
+          callUrl: 'https://zoom.us/j/1',
+        }),
+      ],
+    });
+    t.agenda.show();
+    await flush();
+    await flush();
+    const joins = [
+      ...t.agenda.element.querySelectorAll<HTMLButtonElement>('.agenda-join'),
+    ];
+    // Only the marked one: the later call is neither now nor next.
+    expect(joins.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Join the Google Meet call for Review',
+    ]);
+    joins[0]?.click();
+    expect(t.openExternal).toHaveBeenCalledWith(meet);
+  });
+
+  it('opens an event in its details, with its description and links', async () => {
+    const t = setup({
+      events: [event('Review', at(10), at(11), { location: 'Room 4' })],
+    });
+    t.agenda.show();
+    await flush();
+    await flush();
+    const open = t.agenda.element.querySelector<HTMLButtonElement>(
+      '.agenda-item .event-open',
+    )!;
+    open.click();
+    const dialog = t.agenda.dialog;
+    expect(dialog.hidden).toBe(false);
+    expect(dialog.querySelector('.dialog-title')?.textContent).toBe('Review');
+    expect(dialog.querySelector('.hint')?.textContent).toBe('Loading…');
+    await flush();
+    expect(
+      [...dialog.querySelectorAll('dt, dd')].map((e) => e.textContent),
+    ).toEqual(expect.arrayContaining(['Where', 'Room 4', 'Organiser', 'Ada']));
+    dialog.querySelector<HTMLAnchorElement>('.event-details-text a')?.click();
+    expect(t.openWebLink).toHaveBeenCalledWith('https://example.com/doc');
+    // No call link: no Join, and focus starts on the title.
+    expect(
+      dialog.querySelector<HTMLButtonElement>('button.primary')?.hidden,
+    ).toBe(true);
+    dialog.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    expect(dialog.hidden).toBe(true);
+    expect(document.activeElement).toBe(open);
+  });
+
   it("lists today's events with the one under way marked", async () => {
     const t = setup({
       events: [

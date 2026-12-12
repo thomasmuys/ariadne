@@ -2,7 +2,7 @@
 import type { Calendar, CalendarEvent, Task } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { NoticeAction } from '../notice.ts';
-import { task } from '../tasks-test-setup.ts';
+import { task } from '../tasks/tasks-test-setup.ts';
 import { CALENDAR_RANGE_KEY } from './calendar-range.ts';
 import { createCalendarView, type CalendarView } from './calendar-view.ts';
 
@@ -37,6 +37,7 @@ const event = (
   allDay: !start.includes('T'),
   start,
   end,
+  callUrl: null,
   notePageId: null,
   ...fields,
 });
@@ -75,6 +76,13 @@ function setup({
       return Promise.resolve(calendars);
     }
     if (method === 'calendars.events') return Promise.resolve(events);
+    if (method === 'calendars.event') {
+      const { eventId } = params as { eventId: string };
+      const found = events.find((e) => e.id === eventId);
+      return Promise.resolve(
+        found && { ...found, description: '', organizer: '' },
+      );
+    }
     if (method === 'tasks.setFields') {
       if (refuseMoves) return Promise.reject(new Error('No such task.'));
       const { id, dueDate } = params as { id: string; dueDate: string };
@@ -97,6 +105,7 @@ function setup({
     tasks: () => list,
     project: () => project,
     openTask,
+    openPage: () => {},
     takeTask: (saved) => {
       list = list.map((t) => (t.id === saved.id ? saved : t));
     },
@@ -191,6 +200,74 @@ describe('the Calendar view', () => {
     expect(chip.style.gridColumn).toBe('4 / 5');
     expect(t.texts('.calendar-view-task-title')).toEqual(['Send invoice']);
     expect(t.errors).toEqual([]);
+  });
+
+  it('opens an event from the grid, the all-day row and the month', async () => {
+    const t = setup({
+      events: [
+        event('Review', at(10, 9), at(10, 11)),
+        event('Offsite', '2026-12-08', '2026-12-10'),
+      ],
+    });
+    t.view.show();
+    await flush();
+    const dialog = t.root.querySelector<HTMLElement>(
+      '.event-details-backdrop',
+    )!;
+    const title = () => dialog.querySelector('.dialog-title')?.textContent;
+    t.column(TODAY).querySelector<HTMLButtonElement>('.event-open')!.click();
+    expect(dialog.hidden).toBe(false);
+    expect(title()).toBe('Review');
+    t.view.hide();
+    expect(dialog.hidden).toBe(true);
+    t.view.show();
+    await flush();
+    t.root
+      .querySelector<HTMLButtonElement>('.time-all-day-event .event-open')!
+      .click();
+    expect(title()).toBe('Offsite');
+    dialog.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    t.view.showRange('month');
+    await flush();
+    t.root.querySelector<HTMLButtonElement>('.month-day .event-open')!.click();
+    expect(dialog.hidden).toBe(false);
+  });
+
+  it("opens a notified meeting's details on its week, and says when it is gone", async () => {
+    const review = event('Review', at(17, 9), at(17, 10), {
+      callUrl: 'https://zoom.us/j/1',
+    });
+    const t = setup({ events: [review] });
+    t.view.show();
+    await flush();
+    t.view.openEvent({
+      calendarId: work.id,
+      id: 'Review',
+      start: review.start,
+    });
+    await flush();
+    expect(t.call).toHaveBeenCalledWith('calendars.events', {
+      from: '2026-12-14',
+      to: '2026-12-20',
+    });
+    const dialog = t.root.querySelector<HTMLElement>(
+      '.event-details-backdrop',
+    )!;
+    expect(dialog.hidden).toBe(false);
+    expect(dialog.querySelector('.dialog-title')?.textContent).toBe('Review');
+    // Join comes first, so Enter joins.
+    expect(document.activeElement?.textContent).toBe('Join');
+    dialog.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    t.view.openEvent({ calendarId: work.id, id: 'Gone', start: at(18, 9) });
+    await flush();
+    expect(dialog.hidden).toBe(true);
+    expect(t.notices.map((n) => n.text)).toEqual([
+      'That meeting is no longer in your calendars.',
+    ]);
   });
 
   it('turns with the arrows, goes back with T, and switches range with D, W and M', async () => {

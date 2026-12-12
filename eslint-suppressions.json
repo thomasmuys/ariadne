@@ -12,16 +12,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/capture.ts": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/comments-panel.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/history-view.ts": {
     "max-lines-per-function": {
       "count": 1
@@ -38,11 +28,6 @@
     }
   },
   "apps/desktop/src/renderer/page-sessions.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/page-sidebar.ts": {
     "max-lines-per-function": {
       "count": 1
     }
@@ -72,52 +57,52 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/task-chips.ts": {
+  "apps/desktop/src/renderer/tasks/parts/task-filter-bar.ts": {
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/task-controls.ts": {
+  "apps/desktop/src/renderer/tasks/parts/task-table-view.ts": {
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/task-descriptions.ts": {
+  "apps/desktop/src/renderer/tasks/parts/tasks-board.ts": {
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/task-detail.ts": {
+  "apps/desktop/src/renderer/tasks/parts/tasks-list.ts": {
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/task-filter-bar.ts": {
+  "apps/desktop/src/renderer/tasks/task-chips.ts": {
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/task-moves.ts": {
+  "apps/desktop/src/renderer/tasks/task-controls.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/tasks/task-descriptions.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/tasks/task-detail.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/tasks/task-moves.ts": {
     "max-params": {
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/task-table-view.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/tasks-board.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/tasks-list.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/tasks-view.ts": {
+  "apps/desktop/src/renderer/tasks/tasks-view.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     },

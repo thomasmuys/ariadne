@@ -158,6 +158,50 @@ describe('PageStore.search', () => {
     ).toEqual(['Plan for the cave']);
   });
 
+  it('finds words inside other words and with one typo, after exact ones', () => {
+    const planning = store.create(null, 'Planning');
+    const lantern = store.create(null, 'Notes');
+    store.applyUpdate(lantern.id, paragraphs('Light the lantern at dusk.'));
+    const land = store.create(null, 'Landing page');
+    // `lantern` starts with the word, so it comes before `Planning`.
+    expect(store.search('lan').map((hit) => hit.id)).toEqual([
+      land.id,
+      lantern.id,
+      planning.id,
+    ]);
+    const [found] = store.search('lanturn');
+    expect(found?.id).toBe(lantern.id);
+    expect(found?.snippet).toContain(`${MATCH_START}lantern${MATCH_END}`);
+    expect(store.search('lan', { limit: 1 }).map((hit) => hit.id)).toEqual([
+      land.id,
+    ]);
+    // Short words and words two typos away find nothing more.
+    expect(store.search('la').map((hit) => hit.id)).toEqual([
+      land.id,
+      lantern.id,
+    ]);
+    expect(store.search('lanturns')).toEqual([]);
+  });
+
+  it('finds a new word with a typo right after it is saved', () => {
+    expect(store.search('lanturn')).toEqual([]);
+    const page = store.create(null, 'Lantern');
+    expect(store.search('lanturn').map((hit) => hit.id)).toEqual([page.id]);
+  });
+
+  it('marks the matched words of a title', () => {
+    store.create(null, 'Planning the cave');
+    store.create(null, 'Notes');
+    expect(store.search('lan cave')[0]?.titleMatch).toBe(
+      `${MATCH_START}Planning${MATCH_END} the ${MATCH_START}cave${MATCH_END}`,
+    );
+    const body = store.create(null, 'Other');
+    store.applyUpdate(body.id, paragraphs('cave'));
+    expect(
+      store.search('cave').find((hit) => hit.id === body.id),
+    ).not.toHaveProperty('titleMatch');
+  });
+
   it('indexes text of pages that existed before search', () => {
     const dir = mkdtempSync(join(tmpdir(), 'ariadne-search-'));
     try {

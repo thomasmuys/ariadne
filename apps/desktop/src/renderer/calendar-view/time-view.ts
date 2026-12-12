@@ -5,13 +5,10 @@ import {
   type DayEvent,
 } from '../calendars/day-events.ts';
 import { button, el } from '../dom.ts';
-import { dayName, toTime } from '../task-calendar.ts';
-import {
-  dropOnColumns,
-  dropTarget,
-  taskItem,
-  type ItemScope,
-} from './calendar-items.ts';
+import { eventButton } from '../calendars/event-details.ts';
+import { taskChip } from '../task-dates/task-due-chip.ts';
+import { dayName, toTime } from '../tasks/task-calendar.ts';
+import { dropOnColumns, dropTarget, type ItemScope } from './calendar-items.ts';
 import {
   allDayBars,
   inAllDayRow,
@@ -181,7 +178,7 @@ function allDayRow(shown: DaysShown): HTMLElement[] {
   for (const bar of laid) {
     const li =
       bar.item.kind === 'task'
-        ? taskItem(shown.scope, bar.item.task)
+        ? taskChip(shown.scope, bar.item.task)
         : allDayEvent(bar.item.shown);
     li.style.gridColumn = `${bar.start + 1} / ${bar.end + 2}`;
     li.style.gridRow = String(bar.lane + 1);
@@ -210,8 +207,12 @@ function allDayEvent(shown: DayEvent): HTMLLIElement {
   const item = el(
     'li',
     { className: 'time-all-day-event', title: text },
-    title,
-    el('span', { className: 'visually-hidden', textContent: text }),
+    eventButton(
+      shown.event,
+      'time-event-open',
+      title,
+      el('span', { className: 'visually-hidden', textContent: text }),
+    ),
   );
   item.dataset.color = shown.calendar.color;
   return item;
@@ -265,8 +266,12 @@ function timedEvent(block: TimedBlock, clock: GridClock): HTMLLIElement {
   const item = el(
     'li',
     { className: 'time-event', title: text },
-    ...parts,
-    el('span', { className: 'visually-hidden', textContent: text }),
+    eventButton(
+      shown.event,
+      'time-event-open',
+      ...parts,
+      el('span', { className: 'visually-hidden', textContent: text }),
+    ),
   );
   item.dataset.color = shown.calendar.color;
   if (bottom - top < SHORT_MINUTES) item.dataset.short = '';

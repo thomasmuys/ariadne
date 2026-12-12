@@ -27,7 +27,7 @@ export type MenuParams = Pick<
 >;
 
 /** An edit command Chromium runs in the page's focused field. */
-export type EditCommand = 'cut' | 'copy' | 'paste' | 'selectAll';
+type EditCommand = 'cut' | 'copy' | 'paste' | 'selectAll';
 
 /** What a right-click menu item does. */
 export type PageMenuAction =
@@ -45,7 +45,7 @@ export type PageMenuAction =
   | { type: 'save-pdf' }
   | { type: 'inspect'; x: number; y: number };
 
-export interface PageMenuItem {
+interface PageMenuItem {
   label: string;
   action: PageMenuAction;
   enabled?: boolean;

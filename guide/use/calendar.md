@@ -23,14 +23,18 @@ Press **Previous** and **Next** to turn the calendar by a day, a week or a month
 | T       | Today                               |
 | D, W, M | Day, week or month                  |
 
-From anywhere, press **Ctrl+K** and type **calendar**: **Show today in the calendar**, **Show the calendar by day**, **by week** or **by month**.
+From anywhere, press **Ctrl+K** and type **calendar**: **Show today in the calendar**, **Show the calendar by day**, **by week** or **by month**, or **Join the meeting under way or next**.
+
+## Open a meeting
+
+Click a meeting, or Tab to it and press Enter, to see its time, place, organiser, attendees and description, with **Join** for its call and **Meeting note**. See [Open an event](/use/calendars#open-an-event).
 
 ## Tasks on the calendar
 
 - Click a task to open it in [Tasks](/use/tasks).
 - Drag a task to another day (in the all-day row, the grid or a day of the month) to change its due date. With the keyboard, press **Alt+←** or **Alt+→** on a task to move it a day, or **Alt+↑** or **Alt+↓** for a week.
 - After a move, **Undo** in the message at the bottom puts the task back.
-- A task past its due date shows in red; a done one is crossed out.
+- A task past its due date shows in red; a done one is greyed.
 
 ## Show and hide calendars
 

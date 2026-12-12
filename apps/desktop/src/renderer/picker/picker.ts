@@ -1,5 +1,5 @@
 import { el } from '../dom.ts';
-import { icon } from '../icons.ts';
+import { icon, type IconName } from '../icons.ts';
 import {
   edge,
   matchTyped,
@@ -7,6 +7,7 @@ import {
   TYPEAHEAD_MS,
   type PickerChoice,
 } from './choices.ts';
+import { removeAfterFade } from '../motion.ts';
 import { placeMenu } from './place.ts';
 
 const TAG = 'ariadne-picker';
@@ -23,6 +24,18 @@ export interface PickerOptions {
   readonly label?: string;
   /** What the button shows while no choice is picked. */
   readonly placeholder?: string;
+  /**
+   * Shows only the chosen choice's icon, its words kept for screen readers
+   * (a task's status circle). The choices need icons.
+   */
+  readonly iconOnly?: boolean;
+  /**
+   * Letters typed on the closed button go on to the view (its own keys)
+   * instead of jumping to a choice; `data-letters="off"` says so.
+   */
+  readonly letters?: false;
+  /** What Space does on the closed button, in place of opening the menu. */
+  readonly onSpace?: () => void;
 }
 
 /**
@@ -45,6 +58,10 @@ export class Picker extends HTMLButtonElement {
   /** The value of the choice the keys are on, kept through new choices. */
   #activeValue: string | undefined;
   #placeholder = '';
+  #letters = true;
+  #onSpace: (() => void) | undefined;
+  /** The chosen choice's icon on the button, if it has one. */
+  #glyph: SVGSVGElement | undefined;
   #typed = '';
   #typedAt = 0;
   readonly #listId = `picker-list-${++lists}`;
@@ -77,7 +94,7 @@ export class Picker extends HTMLButtonElement {
   static create(options: PickerOptions = {}): Picker {
     const picker = new Picker();
     picker.type = 'button';
-    picker.className = `picker${options.className ? ` ${options.className}` : ''}`;
+    picker.className = `picker${options.iconOnly ? ' icon-only' : ''}${options.className ? ` ${options.className}` : ''}`;
     picker.setAttribute('role', 'combobox');
     picker.setAttribute('aria-haspopup', 'listbox');
     if (options.label) picker.setAttribute('aria-label', options.label);
@@ -94,6 +111,12 @@ export class Picker extends HTMLButtonElement {
     });
     picker.addEventListener('focusout', () => picker.close());
     picker.#placeholder = options.placeholder ?? '';
+    if (options.iconOnly) picker.#text.classList.add('visually-hidden');
+    picker.#onSpace = options.onSpace;
+    if (options.letters === false) {
+      picker.#letters = false;
+      picker.dataset.letters = 'off';
+    }
     picker.setChoices(options.choices ?? []);
     if (options.value !== undefined) picker.value = options.value;
     return picker;
@@ -140,7 +163,7 @@ export class Picker extends HTMLButtonElement {
     const list = this.#list;
     if (!list) return;
     this.#list = undefined;
-    list.remove();
+    removeAfterFade(list);
     this.setAttribute('aria-expanded', 'false');
     this.removeAttribute('aria-controls');
     this.removeAttribute('aria-activedescendant');
@@ -168,6 +191,11 @@ export class Picker extends HTMLButtonElement {
   #draw(): void {
     const choice = this.#choices[this.#index];
     this.#text.textContent = choice?.shown ?? choice?.text ?? this.#placeholder;
+    if (this.#glyph?.dataset.icon !== choice?.icon) {
+      this.#glyph?.remove();
+      this.#glyph = choice?.icon ? choiceIcon(choice.icon) : undefined;
+      if (this.#glyph) this.prepend(this.#glyph);
+    }
     if (!this.#list) return;
     this.#fill(this.#list);
     // New choices while open: the keys stay on their choice if it is still
@@ -260,6 +288,7 @@ export class Picker extends HTMLButtonElement {
     if (choice.title) item.title = choice.title;
     item.append(
       icon('check'),
+      ...(choice.icon ? [choiceIcon(choice.icon)] : []),
       el('span', { className: 'picker-text', textContent: choice.text }),
     );
     item.addEventListener('click', () => this.#pick(index));
@@ -320,6 +349,7 @@ export class Picker extends HTMLButtonElement {
   #key(event: KeyboardEvent): void {
     if (this.disabled) return;
     const typing =
+      (this.#letters || this.open) &&
       event.key.length === 1 &&
       !event.ctrlKey &&
       !event.metaKey &&
@@ -337,10 +367,15 @@ export class Picker extends HTMLButtonElement {
 
   #keyClosed(event: KeyboardEvent): boolean {
     switch (event.key) {
+      case ' ':
+        if (!this.#onSpace) this.#show();
+        // Shift+Space and the like are the view's (selecting a task).
+        else if (event.shiftKey || event.ctrlKey || event.metaKey) return false;
+        else this.#onSpace();
+        return true;
       case 'ArrowDown':
       case 'ArrowUp':
       case 'Enter':
-      case ' ':
         this.#show();
         return true;
       case 'Home':
@@ -399,6 +434,13 @@ export class Picker extends HTMLButtonElement {
     }
     return at;
   }
+}
+
+/** A choice's icon, before its words (`.picker-icon`). */
+export function choiceIcon(name: IconName): SVGSVGElement {
+  const glyph = icon(name);
+  glyph.classList.add('picker-icon');
+  return glyph;
 }
 
 if (!customElements.get(TAG)) {

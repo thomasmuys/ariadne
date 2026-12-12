@@ -13,8 +13,8 @@ export type ArtifactInfo = Pick<
 >;
 
 /** Heights a frame may ask for, in pixels: an artifact can send any number. */
-export const MIN_ARTIFACT_HEIGHT = 80;
-export const MAX_ARTIFACT_HEIGHT = 1600;
+const MIN_ARTIFACT_HEIGHT = 80;
+const MAX_ARTIFACT_HEIGHT = 1600;
 const START_HEIGHT = 240;
 
 /** A height an artifact asked for, kept within the limits. */

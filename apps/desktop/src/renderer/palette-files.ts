@@ -24,7 +24,7 @@ export interface FileQuery {
 export const MAX_FILE_HITS = 5;
 
 /** Said after a file line's title, so it reads apart from pages. */
-export const FILE_TAG = 'In files';
+const FILE_TAG = 'In files';
 
 /**
  * A found line as a palette row: the file's name and line number, then the

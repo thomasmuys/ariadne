@@ -2,7 +2,7 @@ import type { DiffLine, DiffPart } from '@ariadne/contracts';
 import { el } from '../../dom.ts';
 
 /** Most lines of one file's diff drawn; the rest is summed up. */
-export const MAX_DIFF_LINES = 3_000;
+const MAX_DIFF_LINES = 3_000;
 
 /** A diff line with its numbers before and after, knowing its index. */
 function drawRow(line: DiffLine, index: number): HTMLElement {

@@ -1,6 +1,7 @@
 import { AddedConnections } from './ai/added-connections.ts';
 import { ArtifactStore } from './artifacts/store.ts';
 import { CommentStore } from './comments.ts';
+import { Databases } from './databases/databases.ts';
 import type { WorkspaceDb } from './db/index.ts';
 import type { Embedder } from './embeddings.ts';
 import { FileStore } from './files/store.ts';
@@ -8,19 +9,25 @@ import { IdentityStore } from './identities/store.ts';
 import { LinkPreviewer } from './links.ts';
 import { Memory } from './memory.ts';
 import { PageStore } from './pages.ts';
+import { ProjectActivity } from './project-activity/store.ts';
 import { ProjectStore } from './projects.ts';
 import { SemanticIndex } from './semantic.ts';
 import { TaskStore } from './tasks/store.ts';
 import { TemplateService } from './templates.ts';
+import { UsageStore } from './usage/store.ts';
 
 /** The stores several features share; each feature builds its own others. */
 export interface Workspace {
   pages: PageStore;
+  /** Databases' properties and rows' values. */
+  databases: Databases;
   tasks: TaskStore;
   comments: CommentStore;
   /** Search by meaning; undefined when the host has no model. */
   semantic: SemanticIndex | undefined;
   projects: ProjectStore;
+  /** What happened in each project: pages changed, tasks finished, runs ended. */
+  activity: ProjectActivity;
   /** The AI connections the user added, each with its own sign-in folder. */
   connections: AddedConnections;
   /** Who each project works as, which picks its connections and Git identity. */
@@ -32,6 +39,8 @@ export interface Workspace {
   memory: Memory;
   /** Small HTML pages the chat and agents make, which pages embed. */
   artifacts: ArtifactStore;
+  /** The tokens agent runs and assistant answers spent. */
+  usage: UsageStore;
 }
 
 export interface WorkspaceOptions {
@@ -79,10 +88,12 @@ export function openWorkspace(
   });
   return {
     pages,
+    databases: new Databases(db, pages),
     tasks,
     comments,
     semantic,
     projects,
+    activity: new ProjectActivity(db),
     connections,
     identities: new IdentityStore({ db, connections }),
     templates: new TemplateService(db, pages, tasks),
@@ -90,5 +101,6 @@ export function openWorkspace(
     linkPreviewer: new LinkPreviewer({ db, files }),
     memory: new Memory({ db, pages, tasks }),
     artifacts: new ArtifactStore(db),
+    usage: new UsageStore(db),
   };
 }

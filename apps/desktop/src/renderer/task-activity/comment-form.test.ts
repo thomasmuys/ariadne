@@ -2,7 +2,7 @@
 import { PAGE_CONTENT_FIELD } from '@ariadne/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
-import type { MountEditor } from '../task-descriptions.ts';
+import type { MountEditor } from '../tasks/task-descriptions.ts';
 import { createCommentForm } from './comment-form.ts';
 
 function setup() {

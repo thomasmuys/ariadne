@@ -4,6 +4,21 @@ import { createCommandRegistry } from './commands/registry.ts';
 import { createSearchPalette } from './search-palette.ts';
 import type { Shell } from './shell.ts';
 import type { Shortcut, ShortcutTarget } from '@ariadne/contracts';
+import type {
+  BrowserState,
+  BrowserTab,
+} from '../browser-tabs/browser-state.ts';
+
+/** An open tab: only what search reads. */
+const openTab = (id: string, change: Partial<BrowserTab>) =>
+  ({
+    id,
+    url: '',
+    title: '',
+    audible: false,
+    muted: false,
+    ...change,
+  }) as BrowserTab;
 
 interface StartState {
   opened: Shortcut[];
@@ -37,6 +52,10 @@ function setUp(start: Partial<StartState> = {}) {
     run: () => undefined,
   });
   const browserAction = vi.fn(async () => undefined);
+  const browser: { state: BrowserState; push(state: BrowserState): void } = {
+    state: { version: 1, tabs: [], activeId: undefined },
+    push: () => undefined,
+  };
   const openProjectFile = vi.fn(async () => undefined);
   const showView = vi.fn();
   const showTasks = vi.fn();
@@ -47,6 +66,11 @@ function setUp(start: Partial<StartState> = {}) {
       browserAction,
       openProjectFile,
       onHostState: () => () => undefined,
+      getBrowserState: async () => browser.state,
+      onBrowserState: (listener: (state: BrowserState) => void) => {
+        browser.push = listener;
+        return () => undefined;
+      },
     },
     projects: [
       { id: 'game', name: 'Ember Run', folders: [{ path: '/work/ember' }] },
@@ -76,7 +100,7 @@ function setUp(start: Partial<StartState> = {}) {
     assistantOpen: false,
     ...start,
   };
-  createSearchPalette(shell, button, {
+  createSearchPalette(shell, [button], {
     openMail,
     openConversation,
     openRun,
@@ -115,6 +139,7 @@ function setUp(start: Partial<StartState> = {}) {
     openProjectFile,
     shell,
     state,
+    browser,
   };
 }
 
@@ -169,6 +194,151 @@ describe('search palette', () => {
       profile: 'p-1',
     });
     expect(t.showView).toHaveBeenCalledWith('browser');
+  });
+
+  it('finds open tabs by title or address, marked Tab, first among web results, and shows one', async () => {
+    const t = setUp();
+    t.answers['pages.search'] = [];
+    t.answers['browserHistory.suggest'] = [
+      { url: 'https://godotengine.org/', title: 'Godot', bookmarked: true },
+      { url: 'https://godot.example/docs', title: 'Docs', bookmarked: false },
+    ];
+    t.browser.push({
+      version: 2,
+      activeId: 'tab-1',
+      tabs: [
+        openTab('tab-1', { url: 'https://news.example/', title: 'News' }),
+        openTab('tab-2', { url: 'https://godot.example/docs', title: 'Docs' }),
+        openTab('tab-3', {
+          url: 'https://music.example/',
+          title: 'Godot soundtrack',
+          audible: true,
+        }),
+        openTab('tab-4', { url: '' }),
+      ],
+    });
+    await t.type('godot');
+    expect(t.rows()).toEqual([
+      'Godot soundtrackTabmusic.example · Playing sound',
+      'DocsTabgodot.example/docs',
+      'GodotBookmarkgodotengine.org',
+      // Found by its words, as commands are.
+      'Mute tab: Godot soundtrack',
+    ]);
+    expect(
+      [...document.querySelectorAll('.hit-title mark')].map(
+        (m) => m.textContent,
+      ),
+    ).toEqual(['Godot']);
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    t.enter();
+    await vi.runAllTimersAsync();
+    expect(t.browserAction).toHaveBeenCalledWith({
+      type: 'show',
+      id: 'tab-2',
+    });
+    expect(t.showView).toHaveBeenCalledWith('browser');
+  });
+
+  it('still lists open tabs when the host can’t search, and says a closed one is gone', async () => {
+    const t = setUp();
+    t.call.mockImplementation(async () => {
+      throw new Error('The host is away.');
+    });
+    t.browser.push({
+      version: 2,
+      activeId: 'a',
+      tabs: [openTab('a', { url: 'https://radio.example/', title: 'Radio' })],
+    });
+    await t.type('radio');
+    expect(t.rows()).toEqual(['RadioTabradio.example']);
+    expect(t.shell.showError).toHaveBeenCalled();
+    t.browser.push({ version: 3, activeId: undefined, tabs: [] });
+    t.enter();
+    await vi.runAllTimersAsync();
+    expect(t.browserAction).not.toHaveBeenCalled();
+    expect(t.shell.showError).toHaveBeenLastCalledWith(
+      new Error('That tab was closed.'),
+    );
+  });
+
+  it('lists every open tab for tab:, and says when none is open', async () => {
+    const t = setUp();
+    await t.type('tab:');
+    expect(chips()).toEqual(['Tabs']);
+    expect(document.querySelector('.palette-empty')?.textContent).toBe(
+      'No tabs are open in the Browser. Open one there with Ctrl+T.',
+    );
+    t.browser.push({
+      version: 2,
+      activeId: 'a',
+      tabs: [
+        openTab('a', { url: 'https://a.example/', title: 'A' }),
+        openTab('b', { url: 'https://b.example/', title: 'B', muted: true }),
+      ],
+    });
+    t.call.mockClear();
+    await t.type('tab:');
+    expect(t.rows()).toEqual(['ATaba.example', 'BTabb.example · Muted']);
+    expect(t.call).not.toHaveBeenCalled();
+    await t.type('tab: after:yesterday');
+    expect(document.querySelector('.palette-empty')?.textContent).toBe(
+      'Open tabs have no date. Remove the date filter to find them.',
+    );
+  });
+
+  it('mutes a tab playing sound, or unmutes a muted one, by its title', async () => {
+    const t = setUp();
+    t.browser.push({
+      version: 2,
+      activeId: 'a',
+      tabs: [
+        openTab('a', {
+          url: 'https://a.example/',
+          title: 'Radio',
+          audible: true,
+        }),
+        openTab('b', {
+          url: 'https://b.example/',
+          title: 'Video',
+          muted: true,
+        }),
+      ],
+    });
+    await t.type('mute');
+    expect(t.rows()[0]).toBe('Mute tab: Radio');
+    expect(t.rows()).toContain('Unmute tab: Video');
+    t.enter();
+    await vi.runAllTimersAsync();
+    expect(t.browserAction).toHaveBeenCalledWith({ type: 'mute', id: 'a' });
+  });
+
+  it('marks the words that matched in titles of pages and tasks', async () => {
+    const t = setUp();
+    t.answers['pages.search'] = [
+      {
+        id: 'p1',
+        title: 'Planning',
+        titleMatch: '\u0002Planning\u0003',
+        snippet: '',
+      },
+    ];
+    t.answers['tasks.search'] = [
+      {
+        id: 't1',
+        key: 'T-1',
+        title: 'Hang the lantern',
+        status: 'todo',
+        titleMatch: 'Hang the \u0002lantern\u0003',
+      },
+    ];
+    await t.type('lan');
+    expect(t.rows()).toEqual(['T-1Hang the lantern', 'Planning']);
+    const marks = [...document.querySelectorAll('.hit-title mark')];
+    expect(marks.map((mark) => mark.textContent)).toEqual([
+      'lantern',
+      'Planning',
+    ]);
   });
 
   it('finds mail, marked Mail, after pages and opens it in Mail', async () => {
@@ -378,6 +548,7 @@ describe('search palette filters', () => {
       'Chats',
       'Runs',
       'Files',
+      'Tabs',
       'Web',
     ]);
     t.call.mockClear();
@@ -481,13 +652,14 @@ describe('search palette filters', () => {
     expect(t.rows()).toEqual(['New task ideas']);
   });
 
-  it('finds chat conversations, marked Chat, and opens one in the Assistant', async () => {
+  it('finds chat conversations, marked Chat, and opens one at the message that matched', async () => {
     const t = setUp();
     t.answers['conversations.search'] = [
       {
         id: 'c-1',
         title: 'Cave ideas',
         snippet: 'how deep is the \u0002cave\u0003',
+        messageId: 12,
         updatedAt: '2026-12-10T08:00:00.000Z',
       },
     ];
@@ -495,7 +667,7 @@ describe('search palette filters', () => {
     expect(t.rows()).toEqual(['Cave ideasChathow deep is the cave']);
     t.enter();
     await vi.runAllTimersAsync();
-    expect(t.openConversation).toHaveBeenCalledWith('c-1');
+    expect(t.openConversation).toHaveBeenCalledWith('c-1', 12);
   });
 
   it('says why a narrowed search can find nothing', async () => {
@@ -578,7 +750,7 @@ describe('search palette before anything is typed', () => {
     const t = setUp({ opened: [opened[2]!] });
     await t.type('');
     t.enter();
-    expect(t.openConversation).toHaveBeenCalledWith('c-1');
+    expect(t.openConversation).toHaveBeenCalledWith('c-1', undefined);
   });
 
   it('leaves out items of archived projects', async () => {

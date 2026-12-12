@@ -37,7 +37,7 @@ const TICKS: {
 const pendingKey = (id: string, harness: CloudHarness) => `${id}:${harness}`;
 
 /** The projects with the switches sent and not answered yet drawn over them. */
-export function withCloudPending(
+function withCloudPending(
   projects: readonly Project[],
   pending: ReadonlyMap<string, boolean>,
 ): { id: string; name: string; on: Record<CloudHarness, boolean> }[] {

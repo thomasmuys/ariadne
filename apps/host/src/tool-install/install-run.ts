@@ -11,7 +11,7 @@ import { withPathFirst } from './install-probe.ts';
  */
 
 /** Longest an install may take; installers download tens of megabytes. */
-export const INSTALL_TIMEOUT_MS = 10 * 60 * 1000;
+const INSTALL_TIMEOUT_MS = 10 * 60 * 1000;
 
 /** How an installer run ended. */
 export interface InstallRun {

@@ -2,6 +2,8 @@ import { openingView } from './diagnostics/slow-window.ts';
 import { didAction } from './tips/actions.ts';
 import type { CommandRegistry } from './commands/registry.ts';
 import { button, el } from './dom.ts';
+import type { IconName } from './icons.ts';
+import { drawNavRows, fillNavRow, navRowTitle } from './nav-row.ts';
 import type { Shell } from './shell.ts';
 
 /** A view that takes the page's place in the main area (runs, chat, browser). */
@@ -13,6 +15,11 @@ export interface MainAreaView<T> {
   setConnected?(connected: boolean): void;
   /** Merges in what changed on the host while it was away. */
   catchUp?(): Promise<void>;
+  /**
+   * For views that show tasks or projects: they changed, or the project
+   * chosen did. Draws again if it shows.
+   */
+  dataChanged?(): void;
 }
 
 /**
@@ -28,6 +35,11 @@ export interface MainViewSpec {
   /** The sidebar row's text and tooltip. */
   label: string;
   title: string;
+  /**
+   * The icon before the sidebar row's text. Left out by a view that opens
+   * from a button of its own (`MainViewHooks.row`) and has no row.
+   */
+  icon?: IconName;
   /** The row's keyboard shortcut, shown at its end, such as `Ctrl J`. */
   shortcut?: string;
   /** The id of the sidebar row this one follows; the end when left out. */
@@ -42,16 +54,36 @@ export interface MainViewSpec {
   needsHost: boolean;
   /** More words the palette finds its Open command by. */
   keywords?: readonly string[];
+  /**
+   * Opens only from its Open command in the palette, with no sidebar row:
+   * the developers' component gallery.
+   */
+  rowless?: boolean;
 }
 
-/** A main-area view that needs nothing but the shell (see `views.ts`). */
+/** What a view plugin can open in the views around it. */
+export interface MainViewLinks {
+  openRun(id: string): void;
+  openConversation(id: string): void;
+  /** Opens Settings at a section, or a part of it (`usage#usage-plans`). */
+  openSettings(target: string): void;
+}
+
+/**
+ * A main-area view that needs nothing but the shell, and the links to
+ * other views (see `views.ts`).
+ */
 export interface MainViewPlugin {
   spec: MainViewSpec;
-  mount(root: HTMLElement, shell: Shell): MainAreaView<never>;
+  mount(
+    root: HTMLElement,
+    shell: Shell,
+    links: MainViewLinks,
+  ): MainAreaView<never>;
 }
 
 /** One registered view and the switch that shows it in the page's place. */
-export interface MainViewSwitch<T, V extends MainAreaView<T>> {
+interface MainViewSwitch<T, V extends MainAreaView<T>> {
   view: V;
   show(target?: T): void;
   hide(): void;
@@ -72,7 +104,7 @@ export interface MainViewsOptions {
   commands: CommandRegistry;
 }
 
-export interface MainViewHooks {
+interface MainViewHooks {
   /** Runs each time the view is hidden. */
   afterHide?(): void;
   /**
@@ -110,6 +142,8 @@ export interface MainViews {
   setConnected(connected: boolean): void;
   /** Lets every view catch up after a reconnect. */
   catchUp(): Promise<unknown>;
+  /** Tells every view that tasks, projects or the project chosen changed. */
+  dataChanged(): void;
   /** The palette's commands, for views that add their own. */
   readonly commands: Pick<CommandRegistry, 'add'>;
 }
@@ -121,6 +155,7 @@ export interface MainViews {
  */
 export function createMainViews(options: MainViewsOptions): MainViews {
   const { main, nav, connected } = options;
+  drawNavRows(nav);
   const entries: {
     name: string;
     view: MainAreaView<never>;
@@ -196,16 +231,12 @@ export function createMainViews(options: MainViewsOptions): MainViews {
     const row = button('', onClick, {
       id: `open-${spec.name}`,
       className: 'nav-row',
-      title: spec.title,
+      title: navRowTitle(spec.title, spec.shortcut),
     });
-    row.append(
-      ...(spec.shortcut
-        ? [
-            el('span', { textContent: spec.label }),
-            el('kbd', { textContent: spec.shortcut }),
-          ]
-        : [spec.label]),
-    );
+    if (spec.icon) fillNavRow(row, spec.icon, spec.label, spec.shortcut);
+    else row.textContent = spec.label;
+    // Kept out of the window: the view still sets its pressed state.
+    if (spec.rowless) return row;
     const before = spec.before && nav.querySelector(`#${spec.before}`);
     const after = spec.after && nav.querySelector(`#${spec.after}`);
     if (before) before.before(row);
@@ -231,6 +262,9 @@ export function createMainViews(options: MainViewsOptions): MainViews {
         if (needsHost) row.disabled = !value && !view.visible;
         view.setConnected?.(value);
       }
+    },
+    dataChanged() {
+      for (const entry of entries) entry.view.dataChanged?.();
     },
     catchUp: () =>
       Promise.all(

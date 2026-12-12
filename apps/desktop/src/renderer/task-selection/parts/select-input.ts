@@ -22,10 +22,17 @@ export interface SelectInputOptions {
 const withCommand = (event: KeyboardEvent | MouseEvent) =>
   event.ctrlKey || event.metaKey;
 
+/** Shift+Space or X, on a task's key or card: select it, or unselect it. */
+const isSelectKey = (event: KeyboardEvent) =>
+  !withCommand(event) &&
+  !event.altKey &&
+  ((event.key === ' ' && event.shiftKey) ||
+    (event.key.toLowerCase() === 'x' && !event.shiftKey));
+
 /**
  * Follows the clicks and keys that select tasks: Ctrl-click (Cmd-click)
  * picks one more, Shift-click a range, Shift+Space the focused task's key or
- * card, Ctrl+A every task shown, Escape none and Ctrl+Z undoes the last
+ * card (or X), Ctrl+A every task shown, Escape none and Ctrl+Z undoes the last
  * change. Keys typed in a field keep their usual meaning there.
  */
 export function followSelectInput(options: SelectInputOptions): void {
@@ -74,11 +81,13 @@ export function followSelectInput(options: SelectInputOptions): void {
   pane.addEventListener(
     'keydown',
     (event) => {
-      if (event.key !== ' ' || !event.shiftKey || withCommand(event)) return;
+      if (!isSelectKey(event)) return;
       const target = event.target as HTMLElement;
       const id = rowOf(target);
-      if (id === undefined || !target.dataset.focusKey?.endsWith(':open'))
-        return;
+      const onTask =
+        target.dataset.focusKey?.endsWith(':open') === true ||
+        target.dataset.letters === 'off';
+      if (id === undefined || !onTask) return;
       event.preventDefault();
       event.stopPropagation();
       pickAt(id, { toggle: true, range: false });

@@ -72,6 +72,14 @@ describe('icon picker', () => {
     key(field, 'Enter');
     expect(pick).not.toHaveBeenCalled();
     expect(root.hidden).toBe(false);
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(root.querySelector('.field-problem')?.textContent).toBe(
+      'Type or paste one emoji.',
+    );
+    field.value = '🎮';
+    field.dispatchEvent(new Event('input'));
+    expect(field.hasAttribute('aria-invalid')).toBe(false);
+    expect(root.querySelector('.field-problem')).toBeNull();
   });
 
   it('picks a suggestion and removes the icon', () => {

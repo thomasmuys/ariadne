@@ -46,16 +46,23 @@ export function rewriteFeature({
   aiModel,
   claude,
 }: HostContext): HostFeature<RewriteMethod> {
-  const { connections, identities, projects, pages, tasks, files } = workspace;
+  const { connections, identities, projects, pages, tasks, files, usage } =
+    workspace;
+  const identity = (projectId: string | null) =>
+    projectIdentity(identities, projects, projectId);
   const ai = new AiService({
     db,
     claude: claudeAccess(claude),
     ...(aiModel ? { model: aiModel } : {}),
     signIn: (projectId) =>
-      connectionEnv(
-        connections,
-        projectIdentity(identities, projects, projectId).connections.claude,
-      ),
+      connectionEnv(connections, identity(projectId).connections.claude),
+    usage: {
+      store: usage,
+      spender: (projectId) => {
+        const { id, connections: own } = identity(projectId);
+        return { identityId: id, connection: own.claude };
+      },
+    },
   });
   const rewriter = new Rewriter({
     ai,

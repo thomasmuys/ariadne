@@ -1,6 +1,9 @@
-/* The table: a row per task, a column per field, each cell edited in place. */
+/* The table: a row per task, a column per field, each cell edited in place.
+   It runs the panel's full width (#926): the header row is a band on
+   --sunken, rows are 40 px on hairlines, and the outer cells keep the view's
+   side padding inside them. */
 .task-table-wrap {
-  margin-top: 24px;
+  border-top: 1px solid var(--hairline);
   overflow-x: auto;
 }
 
@@ -13,16 +16,38 @@
 .task-table th,
 .task-table td {
   padding: 2px 6px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--hairline);
   text-align: left;
   vertical-align: middle;
   white-space: nowrap;
 }
 
+.task-table tbody tr:not(.virtual-gap) {
+  height: 40px;
+}
+
+.task-table tbody :is(th, td):first-child {
+  padding-left: calc(var(--view-inline) - 6px);
+}
+
+.task-table tbody :is(th, td):last-child {
+  padding-right: calc(var(--view-inline) - 6px);
+}
+
+/* Cells pad by 6 px, so the outer ones add the rest of --view-inline; the
+   sort button pads its own words by 6 px, so header cells take 12 off. */
 .task-table thead th {
+  height: 36px;
   padding: 0;
-  background: var(--surface);
-  border-bottom-color: var(--text-2);
+  background: var(--sunken);
+}
+
+.task-table thead th:first-child {
+  padding-left: calc(var(--view-inline) - 12px);
+}
+
+.task-table thead th:last-child {
+  padding-right: calc(var(--view-inline) - 12px);
 }
 
 button.task-table-sort {
@@ -52,7 +77,7 @@ button.task-table-sort:focus-visible {
 
 .task-table tbody tr:not(.virtual-gap):hover,
 .task-table tbody tr:focus-within {
-  background: var(--canvas);
+  background: var(--hover);
 }
 
 .task-table td[data-column='title'] {
@@ -67,7 +92,6 @@ button.task-table-sort:focus-visible {
 
 .task-table tr[data-status='done'] .task-title {
   color: var(--text-2);
-  text-decoration: line-through;
 }
 
 .task-table .picker {
@@ -97,6 +121,7 @@ button.task-table-sort:focus-visible {
 }
 
 .task-table-empty {
+  padding-inline: var(--view-inline);
   color: var(--text-2);
 }
 

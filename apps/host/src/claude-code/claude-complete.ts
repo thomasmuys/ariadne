@@ -10,6 +10,9 @@ import {
 } from './claude-code.ts';
 import { findClaude, NO_CLAUDE_TEXT } from './claude-program.ts';
 import { InputQueue } from './input-queue.ts';
+import { ClaudeTurnUsage } from '../usage/claude-turn.ts';
+import { claudeLimit, type LimitReport } from '../usage/limit-reports.ts';
+import { claudeUsage, type UsageBatch } from '../usage/reports.ts';
 
 /** How the host reaches the user's own signed-in Claude Code. */
 export interface ClaudeAccess {
@@ -45,6 +48,13 @@ export interface ClaudeCompletion {
   timeoutMs?: number;
   /** Takes each piece of text as it streams in, for an answer shown live. */
   onText?: ((text: string) => void) | undefined;
+  /**
+   * Takes the tokens the answer spent, once it ends, failed or stopped
+   * answers included.
+   */
+  onUsage?: ((usage: UsageBatch) => void) | undefined;
+  /** Takes each of the plan's usage windows Claude Code reports. */
+  onLimit?: ((limit: LimitReport) => void) | undefined;
 }
 
 /** Long enough for a thinking model; a stalled Claude Code ends here. */
@@ -76,6 +86,8 @@ export async function claudeComplete(
     signal,
     timeoutMs = DEFAULT_TIMEOUT_MS,
     onText,
+    onUsage,
+    onLimit,
   }: ClaudeCompletion,
 ): Promise<string> {
   const claudePath = await access.claudePath();
@@ -116,9 +128,10 @@ export async function claudeComplete(
     canUseTool: () =>
       Promise.resolve({ behavior: 'deny', message: 'No tools here.' }),
   };
-  const answer = new Answer(maxChars, onText);
+  const answer = new Answer(maxChars, onText, onUsage);
   try {
     for await (const message of access.query({ prompt: input, options })) {
+      passLimit(message, onLimit);
       if (answer.read(message)) break;
     }
   } catch (caught) {
@@ -129,6 +142,7 @@ export async function claudeComplete(
     signal?.removeEventListener('abort', stop);
     // Leave nothing running once the answer is read.
     abort.abort();
+    answer.reportUsage();
   }
   if (signal?.aborted) throw new ClaudeCompletionError('Stopped.');
   if (state.timedOut)
@@ -138,6 +152,16 @@ export async function claudeComplete(
   return answer.text();
 }
 
+/** Passes on a usage window Claude Code reported, if `message` is one. */
+function passLimit(
+  message: SDKMessage,
+  onLimit: ((limit: LimitReport) => void) | undefined,
+): void {
+  if (!onLimit || message.type !== 'rate_limit_event') return;
+  const limit = claudeLimit(message.rate_limit_info);
+  if (limit) onLimit(limit);
+}
+
 /** What Claude Code answered so far, and why it failed if it did. */
 class Answer {
   readonly #texts: string[] = [];
@@ -145,10 +169,20 @@ class Answer {
   readonly #onText: ((text: string) => void) | undefined;
   #length = 0;
   #error: string | undefined;
+  /** What the answer spent so far, until its result counts it. */
+  readonly #spent = new ClaudeTurnUsage();
+  #counted: UsageBatch | undefined;
 
-  constructor(maxChars: number, onText?: (text: string) => void) {
+  readonly #onUsage: ((usage: UsageBatch) => void) | undefined;
+
+  constructor(
+    maxChars: number,
+    onText?: (text: string) => void,
+    onUsage?: (usage: UsageBatch) => void,
+  ) {
     this.#maxChars = maxChars;
     this.#onText = onText;
+    this.#onUsage = onUsage;
   }
 
   /** Takes one message; true once there is nothing more to read. */
@@ -164,14 +198,28 @@ class Answer {
       )
         this.#onText?.(event.delta.text);
     } else if (message.type === 'assistant') {
+      this.#spent.add(message.message);
       if (message.error) this.#error = claudeErrorText(message.error);
       for (const block of message.message.content)
         if (block.type === 'text') this.#add(block.text);
     } else if (message.type === 'result') {
+      this.#counted = claudeUsage(message.modelUsage);
       this.#error ??= resultError(message);
       return true;
     }
     return this.#error !== undefined || this.#length >= this.#maxChars;
+  }
+
+  /**
+   * What the answer spent: Claude Code's count when it ended, or what its
+   * replies told before it stopped. Each answer is a session of its own,
+   * kept nowhere, so its count is the answer's alone. Nothing when
+   * nothing was spent.
+   */
+  reportUsage(): void {
+    const counted = this.#counted?.reports ?? [];
+    const reports = counted.length > 0 ? counted : this.#spent.reports();
+    if (reports.length > 0) this.#onUsage?.({ cumulative: false, reports });
   }
 
   failed(caught: unknown): void {

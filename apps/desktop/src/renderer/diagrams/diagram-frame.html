@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <!--
+      The hidden frame where Mermaid draws diagrams for pages (see
+      diagram-renderer.ts). Mermaid sets inline styles while it measures
+      text, which the window's own policy forbids, so it works here, with
+      its own script only and no network. The frame is sandboxed, so it may
+      not load a script file: build.mjs puts the bundle in the empty script
+      tag below and its hash in the policy.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'SCRIPT_HASH'; style-src 'unsafe-inline'; img-src data:"
+    />
+    <title>Diagrams</title>
+    <script></script>
+  </head>
+  <body></body>
+</html>

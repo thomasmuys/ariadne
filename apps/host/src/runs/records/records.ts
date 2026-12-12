@@ -23,7 +23,12 @@ import {
   sql,
 } from 'drizzle-orm';
 import type { WorkspaceDb } from '../../db/index.ts';
-import { agentRunEvents, agentRunFiles, agentRuns } from '../../db/schema.ts';
+import {
+  agentRunEvents,
+  agentRunFiles,
+  agentRuns,
+  tasks,
+} from '../../db/schema.ts';
 import { readGitAs, shownGit } from '../../identities/git-as.ts';
 import { RunError } from '../run-error.ts';
 
@@ -92,7 +97,10 @@ export class RunRecords {
     return () => this.#listeners.delete(listener);
   }
 
-  /** Runs, newest first, of one project or task when given. */
+  /**
+   * Runs, newest first, of one project or task when given: a task's runs
+   * are those started for it and the one whose plan made it.
+   */
   list(
     filter: {
       projectId?: string | undefined;
@@ -105,7 +113,17 @@ export class RunRecords {
         : eq(agentRuns.projectId, filter.projectId),
       filter.taskId === undefined
         ? undefined
-        : eq(agentRuns.taskId, filter.taskId),
+        : or(
+            eq(agentRuns.taskId, filter.taskId),
+            // The run whose plan the task was made from.
+            inArray(
+              agentRuns.id,
+              this.#db
+                .select({ id: tasks.fromRun })
+                .from(tasks)
+                .where(eq(tasks.id, filter.taskId)),
+            ),
+          ),
     ].filter((condition) => condition !== undefined);
     return this.#db
       .select()

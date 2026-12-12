@@ -1,5 +1,5 @@
 import { didAction } from './tips/actions.ts';
-import { fileUrl, type Page, type PageRef } from '@ariadne/contracts';
+import { fileUrl, type Page } from '@ariadne/contracts';
 import {
   findLinkQuery,
   insertConversationLink,
@@ -18,9 +18,6 @@ import {
 import { subjectLine } from './mail/sender.ts';
 import { openLinksOnClick } from './link-clicks.ts';
 import { $, type Shell } from './shell.ts';
-import { el } from './dom.ts';
-import { prependIcon } from './page-icons/icon-label.ts';
-import { latestAnswer } from './latest-answer.ts';
 
 export interface PageLinks {
   /** What the page editor needs for links, link cards and web embeds. */
@@ -34,15 +31,11 @@ export interface PageLinks {
   pageTitle(id: string): string | undefined;
   /** What a link card shows, fetched by the host. */
   previewLink(url: string): Promise<LinkCardDetails | undefined>;
-  /** Fetches and shows the pages that link to the open page. */
-  loadBacklinks(): Promise<void>;
-  showBacklinks(backlinks: PageRef[]): void;
 }
 
 /**
  * Links in the open page: web links and their cards, web embeds' "Open in
- * tab", links to other pages, conversations and mail made with `[[`, and the
- * list of pages that link to the open one.
+ * tab", and links to other pages, conversations and mail made with `[[`.
  */
 export function createPageLinks(
   shell: Shell,
@@ -51,8 +44,6 @@ export function createPageLinks(
   const { api, run } = shell;
   const editorElement = $('#editor');
   const empty = $('#empty');
-  const backlinksSection = $('#backlinks');
-  const backlinksList = $<HTMLUListElement>('#backlinks ul');
 
   async function previewLink(url: string) {
     try {
@@ -109,45 +100,6 @@ export function createPageLinks(
     insertChip(editor, linkRange(editor, query), choice, page);
   }
 
-  const backlinkLists = latestAnswer();
-
-  async function loadBacklinks(): Promise<void> {
-    const asked = backlinkLists.ask();
-    const id = shell.current?.id;
-    if (!id) return showBacklinks([]);
-    // Offline: keep what is shown; reconnecting refreshes it.
-    if (!shell.connected) return;
-    let backlinks: PageRef[];
-    try {
-      ({ backlinks } = await api.call('pages.links', { id }));
-    } catch {
-      // Deleted meanwhile, or the host went away: keep what is shown.
-      return;
-    }
-    if (asked.stale() || shell.current?.id !== id) return;
-    showBacklinks(backlinks);
-  }
-
-  function showBacklinks(backlinks: PageRef[]): void {
-    backlinksSection.hidden = backlinks.length === 0;
-    backlinksList.replaceChildren(
-      ...backlinks.map(({ id, title }) => {
-        const item = el('li');
-        const button = el('button');
-        button.type = 'button';
-        button.textContent =
-          shell.pendingRenames.get(id) ?? (title || 'Untitled');
-        prependIcon(button, shell.pagesById.get(id)?.icon ?? '');
-        button.addEventListener('click', () => {
-          shell.focusedId = id;
-          run(shell.openPage(id));
-        });
-        item.append(button);
-        return item;
-      }),
-    );
-  }
-
   const openWebPage = webPageOpener(shell);
   const pageTitle = (id: string) => shell.pagesById.get(id)?.title;
   const pageIcon = (id: string) => shell.pagesById.get(id)?.icon ?? '';
@@ -156,8 +108,6 @@ export function createPageLinks(
     linkMenu,
     pageTitle,
     previewLink,
-    loadBacklinks,
-    showBacklinks,
   };
 }
 

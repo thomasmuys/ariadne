@@ -31,7 +31,7 @@ describe('the Today row', () => {
   it('counts the open tasks in Today, before the key hint', () => {
     const t = setup();
     const badge = t.row.querySelector<HTMLElement>('.nav-badge')!;
-    expect(badge.nextElementSibling?.tagName).toBe('KBD');
+    expect(badge.previousElementSibling?.tagName).toBe('KBD');
     t.today.render([], '2026-12-11');
     expect(badge.hidden).toBe(true);
     expect(t.row.hasAttribute('aria-description')).toBe(false);

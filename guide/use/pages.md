@@ -14,7 +14,7 @@ Pages hold your notes, documents and plans. They save as you type: the header sa
 
 ## Write
 
-Type **/** for the block menu: headings, to-do lists, quotes, dividers, tables (`/table`), callouts (`/callout`, or `/warning`; click its icon to switch between note, tip, important, warning and caution), toggles (`/toggle`), [columns](#columns) (`/columns`), code blocks with highlighting (`/code`), images (`/image`), files (`/file`), videos and link cards (`/embed`), live web pages (`/web`), task lists (`/tasks`), artifacts (`/artifact`) and files from the [File archive](#file-archive) (`/archived`).
+Type **/** for the block menu: headings, to-do lists, quotes, dividers, tables (`/table`), callouts (`/callout`, or `/warning`; click its icon to switch between note, tip, important, warning and caution), toggles (`/toggle`), [columns](#columns) (`/columns`), code blocks with highlighting (`/code`), [equations](#equations-and-diagrams) (`/math`), [diagrams](#equations-and-diagrams) (`/diagram`), images (`/image`), files (`/file`), videos and link cards (`/embed`), live web pages (`/web`), task lists (`/tasks`), artifacts (`/artifact`) and files from the [File archive](#file-archive) (`/archived`).
 
 - Paste or drop **images** to add them inline.
 - Paste or drop **any other file**, up to 25 MB, or pick one with `/file`. A **PDF** shows its pages to scroll through; a web link in it opens in a [browser](/use/browser) tab (or your default browser, if you chose that in [Settings > Browser](/settings/apps#browser)), an email address opens your mail app, and a link to another place in the PDF jumps there. **Sound and video** (MP3, M4A, WAV, OGG, FLAC, MP4, WebM) get a player, and anything else shows as a card with its name and size. **Open** opens the file in its usual app; a program or script is only shown in its folder, so you decide whether to run it. Files are kept in your workspace, so they are in your [backups](/use/backups) and page history. Agents and the assistant can place a file that is already in one of your pages in another page too, with the same viewer or player.
@@ -23,6 +23,22 @@ Type **/** for the block menu: headings, to-do lists, quotes, dividers, tables (
 - Hover a block and drag its **⋮⋮** grip to move it; a heading moves with its section. **Alt+Shift+↑/↓** moves the block under the cursor.
 - A **code block** guesses its language. To set one, use the language menu at its top right (it shows **Auto** until you pick), then type a language's first letters to jump to it. To leave a code block, type ` ``` ` on its own last line and press Enter, as you would in Markdown: the ` ``` ` goes and you carry on in a new line below. **Ctrl+Z** brings it back.
 - In a table, Tab moves between cells, and the toolbar above it adds and removes rows and columns.
+
+## Equations and diagrams
+
+Write maths in TeX, the notation LaTeX uses, and Ariadne draws it as you go.
+
+![A page with equations in a line and on their own line, and a flowchart drawn from Mermaid](/shots/page-math.png)
+
+- **Inside a line:** type the equation between dollar signs, for example `$E = mc^2$`, or press **Ctrl+Shift+E** (with text selected, that text becomes the equation). A price like $5 stays text, because the closing dollar must follow a character that isn't a space. If a dollar turns into an equation you didn't mean, press **Backspace** right away to get your text back.
+- **On its own line:** type **/math**, or `$$` and a space on an empty line.
+- **Edit:** click an equation, or select it and press **Enter**. The TeX opens below it and the drawing follows each key. **Enter** finishes (in a block equation **Shift+Enter** starts a new line), and **Escape** leaves the equation selected. An equation you leave empty goes away.
+- A mistake in the TeX shows in red with what's wrong, and your text stays as you wrote it.
+- In Markdown, which agents read and write, a dollar sign that is text is written `\$`, so prices never turn into equations.
+
+A **diagram** is a code block set to **Mermaid diagram**: type **/diagram**, or pick Mermaid diagram from a code block's language menu. Write a flowchart, sequence, state, class, Gantt or other diagram in [Mermaid](https://mermaid.js.org/intro/syntax-reference.html), and the picture replaces the code when you click away. Click the picture, or arrow into it from the line above or below, to see the code again. If the code has a mistake, the code stays open with the message below it.
+
+Equations and diagrams draw without the internet, follow the light or dark theme, and are kept in your page's Markdown as `$…$`, `$$` lines and ` ```mermaid ` blocks, so agents and the assistant read and write them too. Search finds an equation by its TeX. To keep the app fast, an equation can be up to 4,000 characters and a diagram up to 20,000 characters and 500 links.
 
 ## Columns
 
@@ -105,13 +121,23 @@ In a narrow window, or with a side panel open, there is no room beside the page:
 ## Link pages, tasks and conversations
 
 - Type `[[` and part of a title to link a page or an assistant conversation. The chip follows renames.
-- A page lists the pages that link to it under **Linked from** at the bottom.
+- A page lists the pages that link to it under **Linked from** at the bottom: see [Backlinks](#backlinks).
 - To link a file from a project's folder, use **Link in page…** under **Files** on the [project home](/start/projects#files). Clicking its chip opens the file in its usual app.
 - Type `/task` and a title to create a task and mention it, or type a task key such as `T-12` followed by a space. Select text and press **Ctrl+Shift+Enter** (or **Make task** on the toolbar) to turn it into a task. Chips show when a task is done.
 
+## Backlinks
+
+At the bottom of every page, **Linked from** lists the pages that link to it. Under each page you see the sentence around each link, with the link highlighted. Click the page's name to open it at the top, or click a sentence to open the page with that link selected.
+
+**Unlinked mentions** lists the pages whose text names this page's title, as whole words, without linking to it. Click the heading to open or fold the list; it stays the way you left it for every page. Press **Link** beside a sentence to turn that mention into a link to this page. To take it back, press **Undo** in the notice, or **Ctrl+Z** while you are still in the list. Text in code blocks is left out, and the list shows the first 50 pages.
+
+![Linked from with the sentences around each link, and Unlinked mentions open below it](/shots/backlinks.png)
+
+Both lists follow changes as you and the assistant write, in every window. **Show unlinked mentions** in **Ctrl+K** opens the list from the keyboard.
+
 ## Live content in pages
 
-- **Task lists** (`/tasks`) show tasks filtered by status, epic or label, as a list or a board. Tick them off in the page.
+- **Task lists** (`/tasks`) show tasks filtered by status, epic or label, as a list or a board. Press a task's status circle to finish it in the page.
 - **Web pages** (`/web`) show a live site, such as your store page, at **Small**, **Medium**, **Large** or **Tall**, picked from the height menu in its header. **Open in tab** opens it in the [browser](/use/browser).
 - **Artifacts** are small apps the [assistant](/use/assistant#artifacts) made, such as a calculator. They run sandboxed and **Offline** until you press **Allow web**.
 
@@ -123,27 +149,19 @@ Select text and choose **Comment** (or press **Ctrl+Alt+M**), write, and press *
 
 **History** in the header lists earlier versions, including the one from before each change an agent or the assistant made. **Compare with now** shows what changed, and **Restore this version** puts it back. Ctrl+Z undoes a restore.
 
+In a database's row, each version keeps the row's [properties](/use/databases#properties) too: they show above the text, **Compare with now** lists them before its lines, and **Restore this version** puts them back with the text. Changing a property counts as an edit, so it gets a version like typing does. Ctrl+Z takes back the text of a restore; to take back its properties, restore the version saved just before it. Created time, Edited time, Created by, Edited by and ID are not part of a version: they say what happened, so a restore leaves them as they are.
+
 ## Templates
 
 Press **Template** on any page to make it a template: it gets a badge in the tree and shows under **New page ▾ › Your templates**. A new page from a template gets fresh copies of the tasks it mentions. Press **Template** again to make it an ordinary page.
 
 ## Databases
 
-A database is a page whose subpages are its rows, such as a Recipes page with a page per recipe. Each row is still an ordinary page you can open, write in, link to and search.
-
-![A Recipes database listing its rows](/shots/database.png)
-
-- Press **Database** in the header of a page, or choose **Turn into database** in Ctrl+K. Its subpages become its rows, listed under its title. The notice says how many rows it has, with **Undo**.
-- **New row** under the title (or **New row** in Ctrl+K) adds a row and opens it with its title ready to type. Up and Down move between rows, Home and End go to the first and last, and Enter opens one.
-- In the sidebar a database is one entry with its number of rows; its rows are not listed there, so a database of thousands of rows keeps the tree short. Drag a page onto it to make the page a row.
-- Press **Database** again, or choose **Turn into page**, to make it an ordinary page: its rows show as subpages again, with **Undo**. Turn it back into a database within 30 days and anything it held comes back.
-- Moving, trashing and restoring a database takes its rows along, like any page with subpages.
-
-Properties on each row, and table, board and calendar views, are on their way.
+A page can be a database: its subpages become its rows, shown as a table with a column per property. See [Databases](/use/databases).
 
 ## Trash
 
-Press × on a page, or **Delete** in the tree, to move it and its subpages to the **Trash** at the bottom of the sidebar. Trashed pages stay 30 days. **Restore** puts a page back where it was, with its history; **Delete forever** and **Empty trash** ask once more before removing them for good. [Deleted tasks](/use/tasks#delete-and-restore-tasks) wait in the same Trash, with their key before their title, and **Empty trash** removes them too.
+Press the trash can on a page's row (**Move to trash**), or **Delete** in the tree, to move it and its subpages to the **Trash** at the bottom of the sidebar. Trashed pages stay 30 days. **Restore** puts a page back where it was, with its history; **Delete forever** and **Empty trash** ask once more before removing them for good. [Deleted tasks](/use/tasks#delete-and-restore-tasks) wait in the same Trash, with their key before their title, and **Empty trash** removes them too.
 
 ## File archive
 

@@ -2,7 +2,7 @@ import type { HostEvent } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import { BrowserBridge } from './bridge.ts';
 
-const QUICK = { list: 20, open: 20, read: 20, close: 20 };
+const QUICK = { list: 20, open: 20, read: 20, close: 20, mute: 20 };
 
 /** A bridge whose sent requests land in `sent`, by connection. */
 function bridge() {

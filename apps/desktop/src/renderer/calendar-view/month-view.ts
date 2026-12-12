@@ -1,11 +1,12 @@
 import { eventItem } from '../calendars/calendar-layer.ts';
 import { button, el } from '../dom.ts';
-import { dayName, inMonth, weekdayNames } from '../task-calendar.ts';
-import { dropTarget, taskItem } from './calendar-items.ts';
+import { dayName, inMonth, weekdayNames } from '../tasks/task-calendar.ts';
+import { taskChip } from '../task-dates/task-due-chip.ts';
+import { dropTarget } from './calendar-items.ts';
 import type { DaysShown } from './time-view.ts';
 
 /** Events and tasks a day of the month shows; past that, "+N more". */
-export const MONTH_DAY_ITEMS = 4;
+const MONTH_DAY_ITEMS = 4;
 
 /** The month view: every week that touches the month, a cell a day. */
 export interface MonthView {
@@ -60,7 +61,7 @@ function monthDay(shown: DaysShown, day: string, anchor: string): HTMLElement {
     'ul',
     {},
     ...shownEvents.map(eventItem),
-    ...shownTasks.map((task) => taskItem(shown.scope, task)),
+    ...shownTasks.map((task) => taskChip(shown.scope, task)),
   );
   // A group, not a section: a month of regions floods landmark navigation.
   const cell = el('div', { className: 'month-day' }, number, list);

@@ -7,7 +7,7 @@ import {
 import { latestAnswer, type Asked } from '../../latest-answer.ts';
 
 /** Most recently active first, as the host lists them. */
-export function sortConversations(list: Conversation[]): Conversation[] {
+function sortConversations(list: Conversation[]): Conversation[] {
   return [...list].sort(
     (a, b) =>
       b.updatedAt.localeCompare(a.updatedAt) ||
@@ -57,7 +57,7 @@ export class ConversationList {
 }
 
 /** Most of a reply on its way that is shown. */
-export const MAX_LIVE_CHARS = 50_000;
+const MAX_LIVE_CHARS = 50_000;
 
 /** What a reply on its way has shown so far. */
 export interface LiveReply {

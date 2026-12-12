@@ -192,6 +192,8 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       ? {
           query: options.runQuery,
           findClaudePath: () => Promise.resolve('claude'),
+          // It lists none, so the pickers offer the current family.
+          askClaudeModels: () => Promise.resolve([]),
         }
       : {},
     dataFolder,
@@ -251,12 +253,16 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   let access: AgentAccess | undefined;
   if (options.mcp) {
     try {
-      const { pages, tasks, comments, projects, semantic, files } = workspace;
+      const { pages, databases, tasks, comments, projects, activity } =
+        workspace;
+      const { semantic, files } = workspace;
       mcp = await startMcp({
         pages,
+        databases,
         tasks,
         comments,
         projects,
+        activity,
         semantic,
         files: (id) => files.info(id),
         runs,

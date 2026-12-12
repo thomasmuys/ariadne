@@ -16,9 +16,9 @@ import { shiftDay } from './ics.ts';
 import type { CalendarStore } from './store.ts';
 
 /** The user's own template by this title wins over the starter. */
-export const MEETING_TEMPLATE_TITLE = 'Meeting notes';
+const MEETING_TEMPLATE_TITLE = 'Meeting notes';
 /** The page meeting notes go under. */
-export const MEETINGS_PARENT_TITLE = 'Meetings';
+const MEETINGS_PARENT_TITLE = 'Meetings';
 const PARENT_KEY = 'meeting_notes_parent';
 /** Room left in a page title for the day after the event's title. */
 const MAX_TITLE = 450;
@@ -56,7 +56,7 @@ function timeText(instant: Date, timeZone: string): string {
  * with the end's day too when it ends on another one. All-day events give
  * their days only.
  */
-export function meetingWhen(event: CalendarEvent, timeZone: string): string {
+function meetingWhen(event: CalendarEvent, timeZone: string): string {
   if (event.allDay) {
     const first = dayText(new Date(`${event.start}T12:00:00Z`), 'UTC');
     const lastDay = shiftDay(event.end, -1);
@@ -92,7 +92,7 @@ function textOf(block: Y.XmlElement): string {
  * Fills the template's `Date:` and `Attendees:` lines (bold or not) with the
  * event's details. Lines the template doesn't have go at the top.
  */
-export function fillFields(doc: Y.Doc, fields: Fields): void {
+function fillFields(doc: Y.Doc, fields: Fields): void {
   const content = doc.getXmlFragment(PAGE_CONTENT_FIELD);
   const line = (label: string, value: string) =>
     fromMarkdown(`**${label}:** ${escape(value)}`);

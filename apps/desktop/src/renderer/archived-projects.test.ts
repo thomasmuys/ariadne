@@ -6,7 +6,7 @@ import {
   projectLabel,
   splitArchived,
 } from './archived-projects.ts';
-import { pagesOf } from './page-tree.ts';
+import { pagesOf } from './page-tree/tree.ts';
 
 const project = (id: string, archived = false) =>
   ({

@@ -10,6 +10,23 @@ import tseslint from 'typescript-eslint';
 // Keep in step with TEST in .dependency-cruiser.cjs.
 const TESTS = ['**/*.test.ts', '**/*test-setup.ts', '**/test-fixtures/**'];
 
+/**
+ * A speed check in a test times one call, which a busy CI machine fails
+ * whenever the scheduler pauses the worker. `typicalMs` from
+ * `test-fixtures/timing.ts` takes the median of several warm calls.
+ */
+const ONE_TIMED_CALL = {
+  selector: [
+    // A budget: `expect(…).toBeLessThan(…)`, `expect.soft` too.
+    'CallExpression[callee.property.name=/^toBeLessThan/] > MemberExpression.callee',
+    "CallExpression.object:matches([callee.name='expect'], [callee.object.name='expect'])",
+    "BinaryExpression[operator='-']",
+    "CallExpression.left[callee.property.name='now'][callee.object.name=/^(performance|Date)$/]",
+  ].join(' '),
+  message:
+    'Time code with typicalMs (test-fixtures/timing.ts): one timed call fails on a busy machine.',
+};
+
 const NO_INNER_HTML = {
   selector:
     'AssignmentExpression[left.property.name=/^(innerHTML|outerHTML)$/]',
@@ -37,6 +54,21 @@ const NO_REQUEST_COUNTERS = [
   selector,
   message:
     'Count requests with latestAnswer() from renderer/latest-answer.ts, not by hand.',
+}));
+
+// The OS's date and time boxes (#924): the renderer draws its own, with
+// createDatePicker and createTimeField. Checkboxes and radio buttons stay
+// native elements, drawn by theme.css (theme-controls.test.ts checks it).
+// It reads literal types only, in the renderer: the editor makes no inputs.
+const NATIVE_DATE_TYPES = '/^(date|datetime-local|time|month|week)$/';
+const NO_NATIVE_DATES = [
+  `Property[key.name='type'][value.value=${NATIVE_DATE_TYPES}]`,
+  `AssignmentExpression[left.property.name='type'][right.value=${NATIVE_DATE_TYPES}]`,
+  `CallExpression[callee.property.name='setAttribute'][arguments.0.value='type'][arguments.1.value=${NATIVE_DATE_TYPES}]`,
+].map((selector) => ({
+  selector,
+  message:
+    'Use createDatePicker (date-picker/) or createTimeField (time-field/), not a native date or time input.',
 }));
 
 export default tseslint.config(
@@ -126,7 +158,12 @@ export default tseslint.config(
   {
     files: ['apps/desktop/src/renderer/**/*.ts'],
     rules: {
-      'no-restricted-syntax': ['error', NO_INNER_HTML, ...NO_REQUEST_COUNTERS],
+      'no-restricted-syntax': [
+        'error',
+        NO_INNER_HTML,
+        ...NO_REQUEST_COUNTERS,
+        ...NO_NATIVE_DATES,
+      ],
     },
   },
   {
@@ -147,7 +184,8 @@ export default tseslint.config(
       '@typescript-eslint/restrict-template-expressions': 'off',
       '@typescript-eslint/no-unnecessary-condition': 'off',
       '@typescript-eslint/no-deprecated': 'off',
-      'no-restricted-syntax': 'off', // fixtures set up DOM with innerHTML
+      // Fixtures may set up DOM with innerHTML; only timing is checked.
+      'no-restricted-syntax': ['error', ONE_TIMED_CALL],
     },
   },
 );

@@ -19,7 +19,7 @@ const REMOTE_CHANNEL = 'crx-msg-remote';
 const UPDATE_CHANNEL = 'browserAction.update';
 
 /** Where a button is, in the window's CSS pixels: the popup opens under it. */
-export interface ButtonPlace {
+interface ButtonPlace {
   x: number;
   y: number;
   width: number;

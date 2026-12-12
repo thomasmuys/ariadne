@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import type { Calendar, CalendarEvent, Task } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
-import { LAYOUT_KEY } from '../tasks-context.ts';
-import { setup, task } from '../tasks-test-setup.ts';
+import { LAYOUT_KEY } from '../tasks/tasks-context.ts';
+import { setup, task } from '../tasks/tasks-test-setup.ts';
 
 // A Thursday.
 const TODAY = '2026-12-10';
@@ -24,6 +24,7 @@ const allDay = (title: string, start: string, end: string): CalendarEvent => ({
   title,
   location: '',
   attendees: [],
+  callUrl: null,
   notePageId: null,
   allDay: true,
   start,

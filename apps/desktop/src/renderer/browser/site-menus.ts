@@ -5,7 +5,7 @@ import { button } from '../dom.ts';
 import { createSiteMenu, type SiteMenu } from './site-menu.ts';
 
 /** When a visit was, as a History row says it: the time, with the day unless today. */
-export function visitTime(iso: string, now: Date): string {
+function visitTime(iso: string, now: Date): string {
   const at = new Date(iso);
   const time = at.toLocaleTimeString([], {
     hour: '2-digit',

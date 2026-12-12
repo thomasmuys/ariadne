@@ -6,15 +6,18 @@
          shadow root, Electron's ':host { display: flex; }'. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; font-src 'self'; style-src 'self' 'sha256-XNfYdUW7S7AWSxlvq47SGsGIxvvzKwvUGdsFQQ/zXf4='; img-src ariadne-file: blob: crx:; media-src ariadne-file:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com ariadne-mail: ariadne-file:"
+      content="default-src 'none'; script-src 'self'; font-src 'self'; style-src 'self' 'sha256-XNfYdUW7S7AWSxlvq47SGsGIxvvzKwvUGdsFQQ/zXf4='; img-src ariadne-file: blob: crx:; media-src ariadne-file:; frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com ariadne-mail: ariadne-file:"
     />
     <title>Ariadne</title>
     <link rel="stylesheet" href="fonts.css" />
     <link rel="stylesheet" href="theme.css" />
+    <link rel="stylesheet" href="katex.css" />
     <!-- Every other sheet, bundled from styles/index.css in cascade order. -->
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
+    <!-- The slim title bar: title-bar/title-bar.ts draws it. -->
+    <header id="title-bar"></header>
     <nav id="app-rail" aria-label="Apps and projects">
       <div class="rail-top">
         <button
@@ -49,7 +52,6 @@
         ></button>
       </div>
       <div class="rail-bottom">
-        <button id="toggle-sidebar" class="rail-button" type="button"></button>
         <button id="app-status" class="rail-button" type="button"></button>
         <div id="app-status-panel" hidden></div>
         <button id="open-settings" class="rail-button" type="button"></button>
@@ -72,9 +74,7 @@
             aria-label="New page from a template"
             title="New page from a template"
             disabled
-          >
-            ▾
-          </button>
+          ></button>
           <div
             id="template-menu"
             class="menu"
@@ -84,10 +84,22 @@
         </div>
       </header>
       <nav class="sidebar-nav" aria-label="Main">
-        <button id="open-search" class="nav-row" type="button" disabled>
+        <button
+          id="open-search"
+          class="nav-row"
+          type="button"
+          title="Search pages, tasks and commands (Ctrl K)"
+          disabled
+        >
           <span>Search</span><kbd>Ctrl K</kbd>
         </button>
-        <button id="open-today" class="nav-row" type="button" disabled>
+        <button
+          id="open-today"
+          class="nav-row"
+          type="button"
+          title="Open today's daily note (Ctrl D)"
+          disabled
+        >
           <span>Today</span><kbd>Ctrl D</kbd>
         </button>
         <button
@@ -192,14 +204,27 @@
           placeholder="Untitled"
           aria-label="Page title"
         ></textarea>
-        <section id="database-rows" class="database-rows" hidden></section>
+        <section
+          id="row-properties"
+          class="row-properties"
+          aria-label="Properties"
+          hidden
+        ></section>
+        <section
+          id="database-table"
+          class="database-table"
+          aria-label="Rows"
+          hidden
+        ></section>
         <section id="daily" aria-label="Daily note" hidden></section>
         <div id="editor"></div>
         <nav id="page-outline" class="page-outline" hidden></nav>
-        <section id="backlinks" aria-labelledby="backlinks-heading" hidden>
-          <h2 id="backlinks-heading">Linked from</h2>
-          <ul></ul>
-        </section>
+        <section
+          id="backlinks"
+          class="backlinks"
+          aria-label="Backlinks"
+          hidden
+        ></section>
       </article>
       <section id="tasks" class="view full" aria-label="Tasks" hidden></section>
       <section id="history" class="view wide" hidden></section>
@@ -218,6 +243,7 @@
     </main>
     <aside id="ai-panel" class="side-panel" hidden></aside>
     <aside id="comments-panel" class="side-panel" hidden></aside>
+    <aside id="row-peek" class="side-panel row-peek" hidden></aside>
     <ul id="link-menu" hidden></ul>
     <ul id="task-menu" hidden></ul>
     <ul id="slash-menu" hidden></ul>

@@ -90,6 +90,9 @@ function setUp() {
           moved: 1,
           left: 0,
         });
+      case 'mail.snoozed':
+      case 'mail.scheduled':
+        return Promise.resolve([]);
       default:
         return Promise.reject(new Error(method));
     }
@@ -106,6 +109,7 @@ function setUp() {
     } as unknown as MailViewOptions['api'],
     openTask: vi.fn(),
     aiChoice: () => ({ provider: 'claude', model: 'claude-haiku-5-5' }),
+    search: vi.fn(),
     pages: () => [],
     project: () => undefined,
     onPageCreated: vi.fn(),
@@ -294,6 +298,7 @@ describe('mail folders', () => {
     await flush();
     const menu = () => app.root.querySelector<HTMLElement>('.mail-move-menu');
     expect(menu()?.hidden).toBe(true);
+    expect(menu()?.getAttribute('aria-label')).toBe('Move to');
     press(
       app.root.querySelector<HTMLElement>('.mail-pane') as HTMLElement,
       'v',

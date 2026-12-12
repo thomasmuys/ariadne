@@ -15,7 +15,14 @@ import { NO_CODEX_TEXT } from '../codex/codex-program.ts';
 import { LineRpc, type LineChannel } from '../line-rpc.ts';
 import { serveReplyTools, type ReplyEndpoint } from './reply-endpoint.ts';
 import { openReplyTools, type ReplyTools } from './reply-tools.ts';
-import { MAX_REPLY_CHARS, type Reply } from './reply.ts';
+import { MAX_REPLY_CHARS, type Reply, type ReplyUsage } from './reply.ts';
+import { modelName } from '../usage/counts.ts';
+import {
+  codexLimits,
+  MAX_REPORTS,
+  type LimitReport,
+} from '../usage/limit-reports.ts';
+import { codexUsage } from '../usage/reports.ts';
 import type { ToolCall } from './tools.ts';
 import type { Picture } from './attachments.ts';
 
@@ -104,6 +111,12 @@ class CodexTurn {
   #streaming: string | undefined;
   #wrote = false;
   #error: string | undefined;
+  #usage: ReplyUsage | undefined;
+  /** The plan's usage windows Codex reported while it answered. */
+  /** The latest report of each window, oldest first, at most `MAX_REPORTS`. */
+  readonly #limits = new Map<string, LimitReport>();
+  /** The model the thread says it uses. */
+  #model: string | null = null;
   /** Set once the turn ended: Codex exiting after that is no failure. */
   #over = false;
   #ended: () => void = () => {};
@@ -177,18 +190,19 @@ class CodexTurn {
       return;
     }
     const others = await userServers(server, folder);
-    const { thread } = await server.request<{ thread: { id: string } }>(
-      'thread/start',
-      {
-        cwd: folder,
-        ephemeral: true,
-        approvalPolicy: 'never',
-        sandbox: 'read-only',
-        developerInstructions: this.#request.system,
-        ...(this.#request.model ? { model: this.#request.model } : {}),
-        config: this.#config(others),
-      },
-    );
+    const { thread, model } = await server.request<{
+      thread: { id: string };
+      model?: unknown;
+    }>('thread/start', {
+      cwd: folder,
+      ephemeral: true,
+      approvalPolicy: 'never',
+      sandbox: 'read-only',
+      developerInstructions: this.#request.system,
+      ...(this.#request.model ? { model: this.#request.model } : {}),
+      config: this.#config(others),
+    });
+    this.#model = modelName(model) ?? this.#request.model ?? null;
     await server.request('turn/start', {
       threadId: thread.id,
       input: [
@@ -222,6 +236,15 @@ class CodexTurn {
     };
   }
 
+  #keepLimits(reports: LimitReport[]): void {
+    for (const report of reports) {
+      this.#limits.delete(report.window);
+      this.#limits.set(report.window, report);
+    }
+    for (const window of [...this.#limits.keys()].slice(0, -MAX_REPORTS))
+      this.#limits.delete(window);
+  }
+
   #notified(method: string, params: unknown): void {
     const data = record(params);
     switch (method) {
@@ -239,6 +262,16 @@ class CodexTurn {
       }
       case 'turn/completed':
         this.#completed(record(data['turn']));
+        break;
+      case 'thread/tokenUsage/updated': {
+        // What the thread spent so far: the last one counts.
+        const batch = codexUsage(data, this.#model);
+        if (batch && typeof data['threadId'] === 'string')
+          this.#usage = { ...batch, sessionId: data['threadId'] };
+        break;
+      }
+      case 'account/rateLimits/updated':
+        this.#keepLimits(codexLimits(data));
         break;
       case 'error':
         // Codex retries some errors itself (reconnecting); only the last counts.
@@ -284,6 +317,8 @@ class CodexTurn {
     return {
       text,
       reads: this.#tools.reads(),
+      usage: this.#usage,
+      limits: [...this.#limits.values()],
       error: aborted
         ? undefined
         : (this.#error ??

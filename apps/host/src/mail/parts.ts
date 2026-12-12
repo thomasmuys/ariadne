@@ -21,7 +21,7 @@ export interface ListedPart {
 }
 
 /** Bytes asked from the end of a base64 part to learn its exact size. */
-export const TAIL_BYTES = 240;
+const TAIL_BYTES = 240;
 
 /** Deepest nesting walked; real mail stays far below it. */
 const MAX_DEPTH = 32;

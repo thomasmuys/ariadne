@@ -1,7 +1,7 @@
 import { plannedOn, type BulkTaskChange, type Task } from '@ariadne/contracts';
 import { button } from '../dom.ts';
 import { didAction } from '../tips/actions.ts';
-import { findTask, type TasksContext } from '../tasks-context.ts';
+import { findTask, type TasksContext } from '../tasks/tasks-context.ts';
 
 /**
  * The change Ctrl+T makes to `tasks`: out of Today when all of them are in
@@ -20,10 +20,7 @@ const toggledWords = (task: Task, on: boolean) =>
   on ? `${task.key} added to Today.` : `${task.key} removed from Today.`;
 
 /** Adds one task to Today, or takes it out, and says so. */
-export async function toggleToday(
-  context: TasksContext,
-  task: Task,
-): Promise<void> {
+async function toggleToday(context: TasksContext, task: Task): Promise<void> {
   const change = todayChange([task], context.today());
   context.changes.drop();
   const { changed } = await context.api.call('tasks.changeMany', {

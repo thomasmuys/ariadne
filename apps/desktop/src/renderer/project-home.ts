@@ -1,18 +1,27 @@
 import {
   isArchived,
+  localDay,
   type Page,
   type Project,
   type Task,
 } from '@ariadne/contracts';
 import { projectLabel } from './archived-projects.ts';
 import type { AriadneBridge } from '../ipc.ts';
-import { buildTree, type TreeNode } from './page-tree.ts';
+import { buildTree, type TreeNode } from './page-tree/tree.ts';
 import {
   createFileBrowser,
   type FileBrowserOptions,
 } from './project-files/file-browser.ts';
+import {
+  createActivityFeed,
+  type ActivityFeed,
+} from './project-progress/activity-feed.ts';
+import { projectProgress } from './project-progress/progress.ts';
+import { progressSection } from './project-progress/progress-section.ts';
 import { createRunLinks, type RunLinks } from './runs/run-links.ts';
 import { createViewHead } from './view-head.ts';
+import { duePill, statusIcon } from './task-marks/task-marks.ts';
+import { STATUS_LABELS } from './tasks/task-moves.ts';
 import {
   hasIdentities,
   identityOf,
@@ -62,6 +71,8 @@ export interface ProjectHomeOptions {
   runs?: ProjectHomeRuns;
   /** Left out, the home offers no Improve Ariadne. */
   improve?: ProjectHomeImprove;
+  /** Reads the project's activity; left out, the home has no Activity. */
+  activity?: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
   onError: (error: unknown) => void;
 }
 
@@ -71,15 +82,11 @@ export interface ProjectHome {
   readonly visible: boolean;
   /** Redraws with the current data, once no button is being pressed. */
   render(): void;
-  /** After a reconnect: loads the runs again, if they show. */
+  /** After a reconnect: loads the runs and the activity again, if they show. */
   catchUp(): Promise<void>;
+  /** Moves the keyboard to the Activity section, if the home has one. */
+  focusActivity(): void;
 }
-
-const STATUS_LABEL: Record<Task['status'], string> = {
-  doing: 'In progress',
-  todo: 'To do',
-  done: 'Done',
-};
 
 /** Open tasks first by how far along they are, then in board order. */
 const STATUS_RANK: Record<Task['status'], number> = {
@@ -117,8 +124,17 @@ export function createProjectHome({
   editProjects,
   runs,
   improve,
+  activity,
   onError,
 }: ProjectHomeOptions): ProjectHome {
+  const feed: ActivityFeed | undefined = activity
+    ? createActivityFeed({
+        api: activity,
+        openPage,
+        openTask,
+        ...(runs ? { openRun: (id: string) => runs.open(id) } : {}),
+      })
+    : undefined;
   const runLinks: RunLinks | undefined = runs
     ? createRunLinks({
         api: runs.api,
@@ -227,16 +243,12 @@ export function createProjectHome({
       const title = el('span');
       title.className = 'home-task-title';
       title.textContent = task.title || 'Untitled task';
-      const status = el('span');
-      status.className = `badge status-${task.status}`;
-      status.textContent = STATUS_LABEL[task.status];
-      b.append(key, title, status);
-      if (task.dueDate) {
-        const due = el('span');
-        due.className = 'home-due';
-        due.textContent = `Due ${task.dueDate}`;
-        b.append(due);
-      }
+      const status = el('span', {
+        className: 'home-task-status',
+        textContent: STATUS_LABELS[task.status],
+      });
+      b.append(statusIcon(task.status), key, title, status);
+      if (task.dueDate) b.append(duePill(task.dueDate, localDay(), 'home-due'));
       li.append(b);
       ul.append(li);
     }
@@ -319,7 +331,16 @@ export function createProjectHome({
     identity.hidden = !who || !hasIdentities();
     identity.textContent = who ? `Works as ${who.name}` : '';
     identity.title = 'Change it in the project’s settings';
+    const today = localDay();
     body.replaceChildren(
+      progressSection({
+        progress: tasksReady()
+          ? projectProgress(tasks(), p.id, today)
+          : undefined,
+        today,
+        openTask,
+      }),
+      ...(feed ? [feed.element] : []),
       pagesSection(p.id),
       tasksSection(p.id),
       ...(runs ? [runsSection(p)] : []),
@@ -328,6 +349,7 @@ export function createProjectHome({
     fileBrowser.update(p);
     // A failed load shows nothing new; a reconnect loads again.
     void runLinks?.show({ projectId: p.id }).catch(() => {});
+    feed?.show(p.id);
     if (focus) {
       const again = body.querySelector<HTMLElement>(
         `[data-focus-key="${CSS.escape(focus)}"]`,
@@ -352,13 +374,18 @@ export function createProjectHome({
       pressing = false;
       renderLater = false;
       void runLinks?.show(undefined);
+      feed?.show(undefined);
     },
     get visible() {
       return !root.hidden;
     },
     render,
     async catchUp() {
-      if (!root.hidden) await runLinks?.refresh();
+      if (root.hidden) return;
+      await Promise.all([runLinks?.refresh(), feed?.refresh()]);
+    },
+    focusActivity() {
+      feed?.heading.focus();
     },
   };
 }

@@ -5,7 +5,7 @@ import {
   NO_FILTERS,
   parseFilters,
   sortTasks,
-} from '../task-fields.ts';
+} from '../tasks/task-fields.ts';
 import { fieldFilterOptions, fieldsInScope } from './field-filters.ts';
 
 const GAME = '00000000-0000-4000-c000-000000000001';
@@ -50,6 +50,7 @@ function task(title: string, fieldValues: Task['fieldValues'] = {}): Task {
     blockedBy: [],
     repeat: null,
     remindAt: null,
+    fromRun: null,
     today: null,
     createdAt: '2026-12-09T00:00:00.000Z',
     updatedAt: '2026-12-09T00:00:00.000Z',

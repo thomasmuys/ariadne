@@ -1,17 +1,26 @@
+import { MATCH_END, MATCH_START } from '@ariadne/contracts';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
+import { typicalMs } from '../../../../test-fixtures/timing.ts';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
+import { matchQuery } from '../search.ts';
+import { termsOf, widerQuery } from '../search-terms/near-words.ts';
 import { migrationsBefore } from '../test-migrations.ts';
 import { PageStore } from '../pages.ts';
 import { ProjectStore } from '../projects.ts';
 import { startHost } from '../server.ts';
 import { connectClient, result } from '../test-client.ts';
 import { createHostToken } from '../token.ts';
-import { catchUpInBackground, TaskSearch, WRITE_BODY } from './search.ts';
+import {
+  catchUpInBackground,
+  inTitle,
+  TaskSearch,
+  WRITE_BODY,
+} from './search.ts';
 import { TaskStore } from './store.ts';
 
 describe('TaskSearch', () => {
@@ -38,10 +47,34 @@ describe('TaskSearch', () => {
     store.add('Write tests');
     expect(keys('writ')).toEqual(['T-4', 'T-1', 'T-3']);
     expect(keys('WRITE intro')).toEqual(['T-1', 'T-3']);
-    expect(keys('rite')).toEqual([]);
     expect(search.search('intro', { limit: 1 })).toEqual([
-      { id: intro.id, key: 'T-1', title: 'Write the intro', status: 'todo' },
+      {
+        id: intro.id,
+        key: 'T-1',
+        title: 'Write the intro',
+        status: 'todo',
+        titleMatch: `Write the ${MATCH_START}intro${MATCH_END}`,
+      },
     ]);
+  });
+
+  it('finds words inside other words and with one typo, after exact ones', () => {
+    store.add('Write the intro');
+    store.add('Rite of passage');
+    const lantern = store.add('Hang the lantern');
+    expect(keys('rite')).toEqual(['T-2', 'T-1']);
+    expect(keys('rite', 1)).toEqual(['T-2']);
+    expect(search.search('lanturn', { limit: 5 })).toEqual([
+      {
+        id: lantern.id,
+        key: 'T-3',
+        title: 'Hang the lantern',
+        status: 'todo',
+        titleMatch: `Hang the ${MATCH_START}lantern${MATCH_END}`,
+      },
+    ]);
+    // A typed key is never read as a word with a typo.
+    expect(keys('T-9')).toEqual([]);
   });
 
   it('lists the task with a typed key once, before title matches', () => {
@@ -82,6 +115,11 @@ describe('TaskSearch', () => {
     store.add('Harbour map');
     expect(keys('harb')).toEqual(['T-2', 'T-1']);
     expect(keys('notes crane')).toEqual(['T-1']);
+    // One word of several in the title still counts as a title match.
+    const quay = store.add('Quay');
+    describe_(quay.id, 'notes on the crane');
+    expect(keys('notes crane')).toEqual(['T-1', 'T-3']);
+    store.delete(quay.id);
     describe_(notes.id, 'Only the lighthouse now');
     expect(keys('crane')).toEqual([]);
     expect(keys('lighthouse')).toEqual(['T-1']);
@@ -200,7 +238,7 @@ describe('TaskSearch', () => {
     expect(inGame('T-2')).toEqual([]);
   });
 
-  it('finds a task among 10,000 within 100 ms', () => {
+  it('finds a task among 10,000 without a blow-up', async () => {
     const sqlite = database.db.$client;
     const insert = sqlite.prepare(
       `INSERT INTO tasks (id, number, title, status, position, created_at, updated_at)
@@ -219,20 +257,50 @@ describe('TaskSearch', () => {
         "UPDATE task_search SET body = 'Notes on the spool, the shuttle and the loom ' || rowid",
       )
       .run();
-    const times: number[] = [];
-    for (const query of [
-      'weav',
-      'thread',
-      'T-9999',
-      's',
-      'spinning 42',
-      'spoo',
-    ]) {
-      const started = performance.now();
-      expect(search.search(query, { limit: 5 }).length).toBeGreaterThan(0);
-      times.push(performance.now() - started);
-    }
-    expect(Math.max(...times)).toBeLessThan(100);
+    // The index's words are read in the background at this size.
+    search.search('shuttel', { limit: 5 });
+    await vi.waitFor(
+      () => {
+        expect(search.search('shuttel', { limit: 5 })).not.toEqual([]);
+      },
+      { timeout: 10_000, interval: 50 },
+    );
+    // The slowest query's typical time: one slow call on a busy machine
+    // moves a median little, a slower search moves every call. About 10 ms
+    // alone, but `pnpm check` runs lint and typecheck beside the tests and
+    // CI read 100 to 170 ms; the budget only catches a lost index or a
+    // quadratic loop. The search's own budget is in `pnpm check:slow`.
+    const slowest = Math.max(
+      ...[
+        'weav',
+        'thread',
+        'T-9999',
+        's',
+        'spinning 42',
+        'spoo',
+        // Inside words and with a typo, with no exact hit.
+        'eaving',
+        'shuttel',
+      ].map((query) =>
+        typicalMs(() => {
+          expect(search.search(query, { limit: 5 }).length).toBeGreaterThan(0);
+        }),
+      ),
+    );
+    expect(slowest).toBeLessThan(500);
+  });
+});
+
+describe('inTitle', () => {
+  it('looks for any phrase of the queries search builds in the title', () => {
+    expect(inTitle(matchQuery('Write intro') ?? '')).toBe(
+      '{title} : ("Write"* OR "intro"*)',
+    );
+    const words = termsOf(['lantern', 'plan"s'], Uint32Array.from([2, 1]));
+    expect(inTitle(widerQuery('lan 42', words) ?? '')).toBe(
+      '{title} : ("lan"* OR "plan""s" OR "42"*)',
+    );
+    expect(inTitle('"t 3"')).toBe('{title} : ("t 3")');
   });
 });
 

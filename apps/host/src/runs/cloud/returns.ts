@@ -32,9 +32,9 @@ import {
  */
 
 /** How often open cloud runs are looked at while the host runs. */
-export const CLOUD_CHECK_MS = 5 * 60_000;
+const CLOUD_CHECK_MS = 5 * 60_000;
 /** How long after the host starts the first look waits. */
-export const CLOUD_FIRST_CHECK_MS = 5_000;
+const CLOUD_FIRST_CHECK_MS = 5_000;
 /** Commits made this long before a run started may still be its own. */
 const CLOCK_SLACK_MS = 60 * 60_000;
 

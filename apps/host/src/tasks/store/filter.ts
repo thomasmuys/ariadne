@@ -19,6 +19,8 @@ export interface TaskFilter {
   /** Only tasks inside this one, at any depth. */
   insideId?: string | undefined;
   projectId?: string | undefined;
+  /** Only tasks made from this agent run's plan. */
+  fromRun?: string | undefined;
   /** The local day due dates are compared with, as YYYY-MM-DD. */
   today: string;
 }
@@ -35,6 +37,7 @@ export function filterTasks(all: readonly Task[], filter: TaskFilter): Task[] {
     labelId,
     insideId,
     projectId,
+    fromRun,
   } = filter;
   const within =
     insideId === undefined
@@ -47,6 +50,7 @@ export function filterTasks(all: readonly Task[], filter: TaskFilter): Task[] {
       matchesDue(task, due, filter.today) &&
       (labelId === undefined || task.labels.includes(labelId)) &&
       (within === undefined || within.has(task.id)) &&
-      (projectId === undefined || task.projectId === projectId),
+      (projectId === undefined || task.projectId === projectId) &&
+      (fromRun === undefined || task.fromRun === fromRun),
   );
 }

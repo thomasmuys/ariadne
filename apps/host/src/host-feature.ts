@@ -6,6 +6,7 @@ import type { WorkspaceDb } from './db/index.ts';
 import type { DiagnosticsLog } from './diagnostics/log.ts';
 import type { McpOptions } from './mcp.ts';
 import type { RpcHandlers } from './rpc.ts';
+import type { AskClaudeModels } from './claude-code/claude-models.ts';
 import type { RunQuery } from './runs/runs.ts';
 import type { Runs } from './runs/tracker.ts';
 import type { Workspace } from './workspace.ts';
@@ -32,9 +33,13 @@ export interface Clients {
 }
 
 /** What tests put in place of the installed Claude Code. */
-export type ClaudeStandIn =
+type ClaudeStandIn =
   | Record<never, never>
-  | { query: RunQuery; findClaudePath: () => Promise<string> };
+  | {
+      query: RunQuery;
+      findClaudePath: () => Promise<string>;
+      askClaudeModels: AskClaudeModels;
+    };
 
 /** What every host feature is built from. */
 export interface HostContext {
@@ -83,6 +88,9 @@ export type AgentTools = Pick<
   | 'diagnostics'
   | 'projectFiles'
   | 'runSearch'
+  | 'conversationSearch'
+  | 'calendars'
+  | 'backlinks'
 >;
 
 type Intersection<U> = (U extends unknown ? (x: U) => void : never) extends (

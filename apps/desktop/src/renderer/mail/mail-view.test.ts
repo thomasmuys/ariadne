@@ -152,6 +152,9 @@ function setUp(
         return Promise.resolve(PAGE);
       case 'mail.attachToPage':
         return attach();
+      case 'mail.snoozed':
+      case 'mail.scheduled':
+        return Promise.resolve([]);
       default:
         return Promise.reject(new Error(method));
     }
@@ -188,11 +191,13 @@ function setUp(
   } as unknown as MailViewOptions['api'];
   const openTask = vi.fn();
   const onPageCreated = vi.fn();
+  const search = vi.fn();
   const view = createMailView({
     root,
     api,
     openTask,
     aiChoice: () => ({ provider: 'claude', model: 'claude-haiku-5-5' }),
+    search,
     pages: () => [],
     project: () => 'project-1',
     onPageCreated,
@@ -209,6 +214,7 @@ function setUp(
     finishMicrosoft: () => finishMicrosoft(),
     openTask,
     onPageCreated,
+    search,
     failAttaching: () =>
       (attach = () => Promise.reject(new Error('bad_request: File is empty'))),
     gets,
@@ -506,6 +512,102 @@ describe('Mail view', () => {
   });
 });
 
+describe('Mail keys', () => {
+  beforeEach(() => document.body.replaceChildren());
+
+  /** Presses `name` where the keyboard is, as the user would. */
+  const key = (name: string, init: KeyboardEventInit = {}) =>
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: name,
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      }),
+    );
+  const focusedRow = () =>
+    (document.activeElement as HTMLElement | null)?.dataset['mailId'];
+  const subject = (root: HTMLElement) =>
+    root.querySelector('.mail-subject')?.textContent;
+  const inReader = (root: HTMLElement) =>
+    root.querySelector('.mail-pane')?.contains(document.activeElement);
+
+  async function inbox() {
+    const app = setUp(READY, [
+      summary(3, 'Third'),
+      summary(2, 'Second'),
+      summary(1, 'First'),
+    ]);
+    void app.view.show();
+    await flush();
+    return app;
+  }
+
+  it('moves with J and K, opens with Enter or O and goes back with Escape', async () => {
+    const app = await inbox();
+    // The view opens with the keyboard on its title: J goes to the list.
+    key('j');
+    expect(focusedRow()).toBe('3');
+    key('j');
+    key('j');
+    key('j');
+    expect(focusedRow()).toBe('1');
+    key('k');
+    expect(focusedRow()).toBe('2');
+    key('Enter');
+    await flush();
+    expect(subject(app.root)).toBe('Second');
+    expect(inReader(app.root)).toBe(true);
+    // In the open conversation, J and K open the next and the previous one.
+    key('j');
+    await flush();
+    expect(subject(app.root)).toBe('First');
+    expect(inReader(app.root)).toBe(true);
+    key('j');
+    await flush();
+    expect(subject(app.root)).toBe('First');
+    key('k');
+    key('k', { repeat: true });
+    await flush();
+    expect(subject(app.root)).toBe('Second');
+    key('Escape');
+    expect(focusedRow()).toBe('2');
+    key('k');
+    key('o');
+    await flush();
+    expect(subject(app.root)).toBe('Third');
+    expect(inReader(app.root)).toBe(true);
+  });
+
+  it('keeps the keyboard where the user moved it while a conversation loads', async () => {
+    const app = await inbox();
+    key('j');
+    key('Enter');
+    // Before the conversation answers, the user goes back to the list.
+    key('Escape');
+    key('j');
+    await flush();
+    expect(subject(app.root)).toBe('Third');
+    expect(focusedRow()).toBe('2');
+  });
+
+  it('writes a new mail with C and searches mail with /', async () => {
+    const app = await inbox();
+    key('/');
+    expect(app.search).toHaveBeenCalledOnce();
+    key('c');
+    await flush();
+    const compose = app.root.querySelector<HTMLElement>('.mail-compose');
+    expect(compose?.hidden).toBe(false);
+    expect(compose?.contains(document.activeElement)).toBe(true);
+    // Typed in a field, the letters are text.
+    key('j');
+    key('/');
+    expect(focusedRow()).toBeUndefined();
+    expect(app.search).toHaveBeenCalledOnce();
+  });
+});
+
 describe('New mail', () => {
   beforeEach(() => document.body.replaceChildren());
 
@@ -621,7 +723,14 @@ describe('New mail', () => {
     expect(app.root.textContent).toContain(
       'This is not a mail address: Ann Lee.',
     );
+    // Marked at fault, the status saying why as a problem, until typed in.
+    const status = field(app.root, 'mail-compose-status');
+    expect(to.getAttribute('aria-invalid')).toBe('true');
+    expect(status.dataset.state).toBe('error');
     to.value = 'Ann Lee <ann@example.com>; bo@example.com';
+    to.dispatchEvent(new Event('input'));
+    expect(to.hasAttribute('aria-invalid')).toBe(false);
+    expect(status.dataset.state).toBeUndefined();
     press(app.root, 'Send');
     press(app.root, 'Send now?');
     await flush();

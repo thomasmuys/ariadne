@@ -17,6 +17,9 @@ import {
 import { LineRpc, type LineChannel } from '../../line-rpc.ts';
 import { NO_CODEX_TEXT } from '../../codex/codex-program.ts';
 import { cap } from '../records/text.ts';
+import { modelName } from '../../usage/counts.ts';
+import { codexLimits } from '../../usage/limit-reports.ts';
+import { codexUsage } from '../../usage/reports.ts';
 import {
   asItem,
   CODEX_TOOLS,
@@ -114,7 +117,7 @@ export class CodexHarness implements Harness {
 }
 
 /** Codex's model list, as the picker shows it. */
-export function modelsFrom(data: unknown): RunModel[] {
+function modelsFrom(data: unknown): RunModel[] {
   if (!Array.isArray(data)) return [];
   const models: (RunModel & { isDefault: boolean })[] = [];
   for (const entry of data as unknown[]) {
@@ -167,6 +170,8 @@ class CodexProcess implements HarnessProcess {
   #channel: LineChannel | undefined;
   #server: LineRpc | undefined;
   #threadId: string | undefined;
+  /** The model the thread says it uses, which its tokens are counted for. */
+  #model: string | null = null;
   /** Set while a turn works; its id once Codex has said it. */
   #turn: { id: string | undefined } | undefined;
   /** What Codex last said in the current turn: its summary. */
@@ -300,6 +305,7 @@ class CodexProcess implements HarnessProcess {
       resume ? { threadId: resume, ...settings } : settings,
     );
     this.#threadId = thread.id;
+    this.#model = modelName(used) ?? this.#params.model;
     this.#sink.session(thread.id);
     const version =
       typeof userAgent === 'string'
@@ -356,12 +362,24 @@ class CodexProcess implements HarnessProcess {
       case 'error':
         this.#errored(data);
         break;
+      case 'thread/tokenUsage/updated':
+        this.#tokensUsed(data);
+        break;
+      case 'account/rateLimits/updated':
+        this.#sink.limits?.(codexLimits(data));
+        break;
       case 'serverRequest/resolved':
         this.#asking.get(String(data['requestId']))?.abort();
         break;
       default:
         break;
     }
+  }
+
+  #tokensUsed(data: Record<string, unknown>): void {
+    if (data['threadId'] !== this.#threadId) return;
+    const batch = codexUsage(data, this.#model);
+    if (batch) this.#sink.usage(batch);
   }
 
   #itemStarted(value: unknown): void {

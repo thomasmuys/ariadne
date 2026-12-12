@@ -47,6 +47,10 @@ export interface BrowserTab {
   pageId: number | undefined;
   /** Its page was freed after it went unused; it loads again when shown. */
   asleep: boolean;
+  /** Its page plays sound now, muted or not. */
+  audible: boolean;
+  /** Its page's sound is off, until the user turns it on again. */
+  muted: boolean;
 }
 
 /** Matches of a find in a page: the one selected (from 1) and how many. */
@@ -165,6 +169,10 @@ const TAB_ACTIONS = [
   'stop',
   'close',
   'select',
+  /** Selects a tab and gives its page the keyboard, as search does. */
+  'show',
+  'mute',
+  'unmute',
 ] as const;
 /** Actions on one tab. */
 export type TabActionType = (typeof TAB_ACTIONS)[number];

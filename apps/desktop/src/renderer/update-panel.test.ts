@@ -66,6 +66,15 @@ describe('update panel', () => {
     expect(root.querySelector('.update-pace')!.textContent).toBe(
       '2.4 MB/s, about 30 s left',
     );
+    // Only the changed parts download.
+    push({
+      current: '0.1.89',
+      status: 'downloading',
+      version: '0.1.92',
+      percent: 42,
+      bytes: 4.1 * 1024 * 1024,
+    });
+    expect(root.textContent).toContain('Downloading build 92… 42% of 4.1 MB');
     push({ current: '0.1.89', status: 'installing', version: '0.1.92' });
     expect(root.querySelector('.update-pace')).toBeNull();
   });

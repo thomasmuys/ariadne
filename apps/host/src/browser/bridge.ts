@@ -5,11 +5,12 @@ import type {
 } from '@ariadne/contracts';
 
 /** How long the app may take to answer; opening waits for the page to load. */
-export const ANSWER_TIMEOUT_MS: Record<BrowserRequest['kind'], number> = {
+const ANSWER_TIMEOUT_MS: Record<BrowserRequest['kind'], number> = {
   list: 10_000,
   open: 30_000,
   read: 20_000,
   close: 10_000,
+  mute: 10_000,
 };
 
 /** The answer each request expects, besides an error. */
@@ -18,6 +19,7 @@ const EXPECTED: Record<BrowserRequest['kind'], BrowserAnswer['kind']> = {
   open: 'tab',
   read: 'text',
   close: 'closed',
+  mute: 'tab',
 };
 
 /** What agents' tools ask of the app's browser. */

@@ -35,6 +35,9 @@ const SMALL: WorkspaceSizes = {
   folderFiles: [230, 40],
   calendarEvents: 20,
   mails: 25,
+  usageEntries: 120,
+  databaseRows: 8,
+  databaseProperties: 12,
 };
 
 const NOW = new Date('2026-12-10T12:00:00Z');
@@ -77,7 +80,10 @@ describe('seedWorkspace', () => {
   it('makes every page, nested no deeper than asked, some in the trash', () => {
     const { workspace, result, close } = seeded();
     const live = workspace.pages.list();
-    expect(live).toHaveLength(SMALL.pages - SMALL.trashedPages);
+    // The big database and its rows come on top.
+    expect(live).toHaveLength(
+      SMALL.pages - SMALL.trashedPages + 1 + SMALL.databaseRows,
+    );
     expect(workspace.pages.trash.list()).toHaveLength(SMALL.trashedPages);
     const byId = new Map(live.map((page) => [page.id, page]));
     const depth = (id: string | null): number =>
@@ -92,6 +98,20 @@ describe('seedWorkspace', () => {
         ...result.pageTitles,
       ]),
     );
+    close();
+  });
+
+  it('makes the big database with values in every row', () => {
+    const { workspace, result, close } = seeded();
+    const table = workspace.databases.table(result.databaseId);
+    expect(table.properties).toHaveLength(SMALL.databaseProperties);
+    expect(table.rows).toHaveLength(SMALL.databaseRows);
+    // Every property holds a value, but an unticked checkbox, which is none.
+    for (const row of table.rows) {
+      expect(Object.keys(row.values).length).toBeGreaterThanOrEqual(
+        SMALL.databaseProperties - 1,
+      );
+    }
     close();
   });
 
@@ -166,6 +186,15 @@ describe('seedWorkspace', () => {
       '2027-01-01T00:00:00Z',
     );
     expect(events).toHaveLength(SMALL.calendarEvents);
+    const usage = db.$client
+      .prepare(
+        'SELECT count(*) AS entries, (SELECT sum(turns) FROM usage_slices) AS turns FROM usage_entries',
+      )
+      .get();
+    expect(usage).toEqual({
+      entries: SMALL.usageEntries,
+      turns: SMALL.usageEntries,
+    });
     close();
   });
 

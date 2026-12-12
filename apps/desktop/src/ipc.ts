@@ -1,4 +1,6 @@
 import { appHistoryApi } from './app-history/channels.ts';
+import { appMenuApi } from './app-menu/channels.ts';
+import { backgroundApi } from './background/channels.ts';
 import { backupApi } from './backup-channels.ts';
 import type { RendererIpc } from './bridge-ipc.ts';
 import { bookmarkImportApi } from './browser-tabs/bookmark-import-channels.ts';
@@ -13,6 +15,7 @@ import { helpApi } from './help/guide-channels.ts';
 import { projectFilesApi } from './project-files/channels.ts';
 import { hostApi } from './host-channels.ts';
 import { mailApi } from './mail/channels.ts';
+import { meetingAlertsApi } from './meeting-alerts/channels.ts';
 import { runNoticesApi } from './run-notices/channels.ts';
 import { taskRemindersApi } from './task-reminders/channels.ts';
 import { themeApi } from './theme-channels.ts';
@@ -25,6 +28,32 @@ export const RENDERER_METHODS = [
   'pages.createFromTemplate',
   'pages.setTemplate',
   'pages.setDatabase',
+  'databases.row',
+  'databases.table',
+  'databases.rows',
+  'databases.covers',
+  'databases.rowVersion',
+  'databases.setValue',
+  'databases.setMany',
+  'databases.undoSetMany',
+  'databases.duplicateRows',
+  'databases.trashRows',
+  'databases.restoreRows',
+  'databases.addProperty',
+  'databases.addChoice',
+  'databases.changeProperty',
+  'databases.previewRetype',
+  'databases.duplicateProperty',
+  'databases.moveProperty',
+  'databases.deleteProperty',
+  'databases.restoreProperty',
+  'databases.views',
+  'databases.createView',
+  'databases.updateView',
+  'databases.duplicateView',
+  'databases.moveView',
+  'databases.deleteView',
+  'databases.restoreView',
   'pages.rename',
   'pages.setIcon',
   'pages.move',
@@ -38,7 +67,10 @@ export const RENDERER_METHODS = [
   'pages.search',
   'search.meaning',
   'conversations.search',
-  'pages.links',
+  'backlinks.list',
+  'backlinks.mentions',
+  'backlinks.link',
+  'backlinks.undoLink',
   'pages.history',
   'pages.version',
   'pages.restore',
@@ -82,6 +114,7 @@ export const RENDERER_METHODS = [
   'savedViews.delete',
   'tasks.load',
   'tasks.update',
+  'projects.activity',
   'projects.list',
   'projects.create',
   'projects.update',
@@ -89,7 +122,7 @@ export const RENDERER_METHODS = [
   'projects.addFolder',
   'projects.removeFolder',
   'projects.delete',
-  'inbox.add',
+  'capture.note',
   'shortcuts.list',
   'shortcuts.star',
   'shortcuts.opened',
@@ -183,6 +216,7 @@ export const RENDERER_METHODS = [
   'runs.stop',
   'runs.answer',
   'runs.review',
+  'runs.makeTasks',
   'runs.accept',
   'runs.discard',
   'runs.keep',
@@ -212,6 +246,7 @@ export const RENDERER_METHODS = [
   'conversations.delete',
   'conversations.undo',
   'conversations.answerMemory',
+  'conversations.saveToPage',
   'rewrite.start',
   'rewrite.stop',
   'memory.open',
@@ -234,7 +269,10 @@ export const RENDERER_METHODS = [
   'calendars.remove',
   'calendars.refresh',
   'calendars.events',
+  'calendars.event',
   'calendars.meetingNote',
+  'calendars.alertSetting',
+  'calendars.setAlertSetting',
   // `mail.connect`, `mail.unlock` and `mail.disconnect` stay in main: it
   // holds the app password (see mail/credentials.ts).
   'mail.status',
@@ -261,28 +299,49 @@ export const RENDERER_METHODS = [
   'mail.deleteDraft',
   'mail.folders',
   'mail.openFolder',
+  'mail.snooze',
+  'mail.unsnooze',
+  'mail.snoozed',
+  'mail.scheduled',
+  'mail.scheduleReply',
+  'mail.scheduleNew',
+  'mail.sendScheduled',
+  'mail.unschedule',
   'diagnostics.list',
   // A window reports its own errors; the host redacts them.
   'diagnostics.record',
+  'usage.totals',
+  'usage.summary',
+  'usage.prices',
+  'usage.refreshPrices',
+  'usage.outside',
+  'usage.setOutside',
+  'usage.limits',
+  'usage.runLimit',
+  'usage.plans',
+  'usage.setPlan',
 ] as const;
 export type RendererMethod = (typeof RENDERER_METHODS)[number];
 
-export function isRendererMethod(method: unknown): method is RendererMethod {
+function isRendererMethod(method: unknown): method is RendererMethod {
   return (RENDERER_METHODS as readonly unknown[]).includes(method);
 }
 
 /** The only host methods the quick capture window may call. */
-export const CAPTURE_METHODS = [
+const CAPTURE_METHODS = [
   'tasks.create',
-  'inbox.add',
-  // For `#Name` in a task's words.
+  'capture.note',
+  // A pasted picture, stored before the note that shows it.
+  'files.upload',
+  // For `#Name` in a task's or note's words, and `>` picking a page.
   'projects.list',
+  'pages.list',
   // Its own errors, which the host redacts and rate-limits.
   'diagnostics.record',
 ] as const;
-export type CaptureMethod = (typeof CAPTURE_METHODS)[number];
+type CaptureMethod = (typeof CAPTURE_METHODS)[number];
 
-export function isCaptureMethod(method: unknown): method is CaptureMethod {
+function isCaptureMethod(method: unknown): method is CaptureMethod {
   return (CAPTURE_METHODS as readonly unknown[]).includes(method);
 }
 
@@ -319,9 +378,12 @@ const BRIDGE_PARTS = [
   mailApi,
   runNoticesApi,
   taskRemindersApi,
+  meetingAlertsApi,
   helpApi,
   diagnosticsApi,
   appHistoryApi,
+  appMenuApi,
+  backgroundApi,
 ] as const;
 
 type Intersection<U> = (U extends unknown ? (x: U) => void : never) extends (

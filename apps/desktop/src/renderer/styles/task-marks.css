@@ -1,0 +1,150 @@
+/* Task marks (task-marks/task-marks.ts, docs/design.md › Task marks): the
+   status circle, priority bars, date pills and status group heads that every
+   view showing tasks shares. */
+
+/* A status's icon takes its state's colour; its word stays in the text
+   colour. */
+[data-icon='statusTodo'] {
+  --icon-color: var(--status-todo);
+}
+
+[data-icon='statusDoing'] {
+  --icon-color: var(--status-doing);
+}
+
+[data-icon='statusDone'] {
+  --icon-color: var(--status-done);
+}
+
+/* Priority bars in the text colour, Urgent in danger; no priority is a
+   quiet dash. */
+[data-icon='priorityLow'],
+[data-icon='priorityMedium'],
+[data-icon='priorityHigh'] {
+  --icon-color: var(--text);
+}
+
+[data-icon='priorityUrgent'] {
+  --icon-color: var(--danger);
+}
+
+.task-status-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--icon-color);
+}
+
+/* The status circle at the start of a row: a round, borderless button. */
+button.picker.task-status-mark,
+button.task-status-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-full);
+  background: transparent;
+  cursor: pointer;
+}
+
+button.picker.task-status-mark > .picker-icon,
+button.task-status-toggle > .task-status-icon {
+  width: 16px;
+  height: 16px;
+}
+
+button.picker.task-status-mark:hover,
+button.task-status-toggle:hover {
+  background: var(--hover);
+}
+
+/* A status group's head: icon, name and count, and a + at its end. */
+.task-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.task-group-title,
+h2.task-group-title,
+h3.task-group-title {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--text);
+}
+
+.task-group-head > .task-group-title {
+  margin: 0;
+}
+
+.task-status > .task-group-head {
+  margin: 0;
+}
+
+.task-column > .task-group-head {
+  margin: 4px 4px 8px;
+}
+
+.task-group-count {
+  color: var(--text-2);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+button.task-group-add {
+  flex: none;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  color: var(--text-2);
+}
+
+/* A row's or card's due date is a quiet pill, its calendar icon first. */
+.task .task-due,
+.task-card .task-due,
+.task-table .task-due,
+.task-due-pill {
+  border-radius: var(--radius-full);
+}
+
+.task .task-due:not([data-empty='true'], :hover, :focus-visible),
+.task-card .task-due:not([data-empty='true'], :hover, :focus-visible),
+.task-table .task-due:not([data-empty='true'], :hover, :focus-visible) {
+  border-color: var(--border-soft);
+}
+
+.task .task-due > .icon-glyph,
+.task-card .task-due > .icon-glyph,
+.task-table .task-due > .icon-glyph {
+  order: -1;
+  width: 12px;
+  height: 12px;
+}
+
+.task-due-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-soft);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.task-due-pill > .icon-glyph {
+  width: 12px;
+  height: 12px;
+}
+
+.task-due-pill[data-overdue='true'] {
+  color: var(--danger);
+}

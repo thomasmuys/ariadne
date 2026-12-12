@@ -1,12 +1,24 @@
-import { createCapture } from './capture.ts';
+import { followThemeColours } from './appearance/theme-colours.ts';
+import { createCapture } from './capture/quick-capture.ts';
 import { reportWindowErrors } from './diagnostics/report-errors.ts';
 
 // Entry point of the quick capture window (see capture-window.ts).
 reportWindowErrors(window.ariadne);
-const capture = createCapture(
-  document.getElementById('capture-root')!,
-  window.ariadne,
-);
-// The window is reused: each time it shows, it gets focus.
-window.addEventListener('focus', () => capture.focus());
+// The chosen accent and contrast, as in the main window.
+followThemeColours(window.ariadne);
+const root = document.getElementById('capture-root')!;
+const capture = createCapture(root, window.ariadne);
+// The window grows for the page list and chips, and shrinks back. Only a new
+// height is sent: the window's width is fixed, so a width change needs no
+// answer (see docs/lessons.md).
+let sentHeight = 0;
+new ResizeObserver(() => {
+  // Its 1 px border, above and below.
+  const height = Math.ceil(root.getBoundingClientRect().height) + 2;
+  if (height === sentHeight) return;
+  sentHeight = height;
+  window.ariadne.fitCapture(height);
+}).observe(root);
+// The window is reused: each time it shows, main says so.
+window.ariadne.onCaptureShown(() => capture.focus());
 capture.focus();

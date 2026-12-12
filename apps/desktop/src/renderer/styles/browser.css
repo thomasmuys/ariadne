@@ -59,12 +59,38 @@ main[data-view='browser'] > #empty {
   width: calc(var(--control-height) + var(--space-2));
 }
 
+/* The letter gets the whole square: a title's side padding would leave it
+   10 px, too narrow for a wide letter like M, which then showed as "M…". */
 .browser-tab.pinned button.browser-tab-title {
+  padding: 0;
+  text-overflow: clip;
   text-align: center;
 }
 
 .browser-tab.pinned .browser-tab-profile {
   display: none;
+}
+
+/* A tab that plays sound, or is muted, shows a speaker before its close
+   button: pressing it mutes or unmutes. A pinned tab grows to fit it beside
+   its letter, which keeps its square. */
+button.browser-tab-sound {
+  flex: none;
+  padding: 2px var(--space-1);
+  color: var(--text-2);
+}
+
+button.browser-tab-sound:hover {
+  color: var(--text);
+}
+
+.browser-tab.pinned.sounding {
+  width: auto;
+}
+
+.browser-tab.pinned.sounding button.browser-tab-title {
+  flex: none;
+  width: var(--control-height);
 }
 
 /* A sleeping tab's page was freed; its name is quieter until it shows. */

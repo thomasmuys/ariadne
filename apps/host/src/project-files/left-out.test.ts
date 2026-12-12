@@ -1,6 +1,7 @@
 import { LeftOutRule, leftOutRuleFor } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import { LeftOutFolders, withoutLeftOut } from './left-out.ts';
+import { typicalMs } from '../../../../test-fixtures/timing.ts';
 
 const FILES = [
   'Game/ProjectSettings/ProjectVersion.txt',
@@ -78,9 +79,12 @@ describe('LeftOutRule', () => {
 
   it('matches the longest rule it takes against a deep path in a moment', () => {
     const rule = LeftOutRule.parse('**/a/**/b');
-    const leftOut = new LeftOutFolders({ leftOut: [rule], searched: [] });
-    const started = performance.now();
-    leftOut.leavesOut(`${'a/'.repeat(120)}c.txt`);
-    expect(performance.now() - started).toBeLessThan(1000);
+    const path = `${'a/'.repeat(120)}c.txt`;
+    // A new set each time: it remembers the paths it matched.
+    expect(
+      typicalMs(() => {
+        new LeftOutFolders({ leftOut: [rule], searched: [] }).leavesOut(path);
+      }),
+    ).toBeLessThan(1000);
   });
 });

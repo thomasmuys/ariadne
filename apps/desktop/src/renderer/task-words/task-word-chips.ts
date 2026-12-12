@@ -1,8 +1,8 @@
 import { localDay } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
 import { icon } from '../icons.ts';
-import { dueText, PRIORITY_LABELS } from '../task-fields.ts';
-import { reminderText, reminderTime } from '../task-reminder.ts';
+import { dueText, PRIORITY_LABELS } from '../tasks/task-fields.ts';
+import { reminderText, reminderTime } from '../tasks/task-reminder.ts';
 import {
   readTaskWords,
   type TaskWord,
@@ -16,7 +16,10 @@ export interface TaskWordChipsOptions {
   input: HTMLInputElement;
   /** Projects `#Name` can pick; read each time the text is. */
   projects: () => readonly TaskWordsProject[];
-  /** Whether the text is a task now; quick capture's notes are not read. */
+  /**
+   * Whether the text is a task now. A note's words are read only for its
+   * project (`#Name`), which picks the Inbox it goes to.
+   */
   isTask?: () => boolean;
   now?: () => Date;
 }
@@ -59,6 +62,9 @@ function chipText(
   }
 }
 
+/** Kinds a note leaves in its text: only its project is read. */
+const NOT_IN_NOTES: readonly TaskWordKind[] = ['due', 'time', 'priority'];
+
 /** Numbers the chip groups, for the fields' `aria-describedby`. */
 let lastId = 0;
 
@@ -86,14 +92,13 @@ export function createTaskWordChips({
   let drawn = '';
 
   const read = (): TaskWords => {
-    if (!isTask()) return { title: input.value.trim(), read: [], fields: {} };
     for (const [kind, words] of skip) {
       if (!input.value.includes(words)) skip.delete(kind);
     }
     return readTaskWords(input.value, {
       projects: projects(),
       now: now(),
-      skip: new Set(skip.keys()),
+      skip: new Set([...skip.keys(), ...(isTask() ? [] : NOT_IN_NOTES)]),
     });
   };
 

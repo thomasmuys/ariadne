@@ -6,7 +6,7 @@ import {
   type TasksBlockFilter,
 } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { task } from '../tasks-test-setup.ts';
+import { task } from '../tasks/tasks-test-setup.ts';
 import { createTasksBlocks, type TasksBlocksOptions } from './tasks-blocks.ts';
 import type { Picker } from '../picker/picker.ts';
 
@@ -75,12 +75,8 @@ function setup(list: Task[], filter: Partial<TasksBlockFilter> = {}) {
   const titles = () =>
     [...dom.querySelectorAll('.tasks-block-title')].map((e) => e.textContent);
   const box = (t: Task) =>
-    dom.querySelector<HTMLInputElement>(`[data-focus-key="${t.id}:done"]`)!;
-  const tick = (t: Task) => {
-    const input = box(t);
-    input.checked = !input.checked;
-    input.dispatchEvent(new Event('change'));
-  };
+    dom.querySelector<HTMLButtonElement>(`[data-focus-key="${t.id}:done"]`)!;
+  const tick = (t: Task) => box(t).click();
   return {
     dom,
     state,
@@ -121,16 +117,16 @@ describe('a tasks block', () => {
     s.tick(a);
     expect(s.moves[0]?.params).toEqual({ id: a.id, status: 'done', index: 1 });
     expect(s.titles()).toEqual(['Slots', 'Drag']);
-    expect(s.box(a).checked).toBe(true);
+    expect(s.box(a).dataset.status).toBe('done');
     // An older list lands meanwhile: the tick stays on top of it.
     s.blocks.refresh();
-    expect(s.box(a).checked).toBe(true);
+    expect(s.box(a).dataset.status).toBe('done');
     const moved = { ...a, status: 'done' as const, position: 1 };
     s.moves[0]!.answer.resolve([moved]);
     await flush();
     expect(s.options.takeTasks).toHaveBeenCalledWith([moved, b, old]);
     expect(s.titles()).toEqual(['Slots', 'Drag']);
-    expect(s.box(a).checked).toBe(true);
+    expect(s.box(a).dataset.status).toBe('done');
   });
 
   it('adds the next copy of a repeating task it ticks off', async () => {
@@ -145,7 +141,7 @@ describe('a tasks block', () => {
     expect(s.options.takeTasks).toHaveBeenCalledWith([done, copy]);
     // The ticked one stays in place, the copy follows it unticked.
     expect(s.titles()).toEqual(['Water plants', 'Water plants']);
-    expect(s.box(copy).checked).toBe(false);
+    expect(s.box(copy).dataset.status).not.toBe('done');
   });
 
   it('keeps focus on the box through a redraw', () => {
@@ -173,7 +169,7 @@ describe('a tasks block', () => {
     s.tick(a);
     s.moves[0]!.answer.reject(new Error('gone'));
     await flush();
-    expect(s.box(a).checked).toBe(false);
+    expect(s.box(a).dataset.status).not.toBe('done');
     expect(s.options.showError).toHaveBeenCalled();
     expect(s.options.loadTasks).toHaveBeenCalled();
   });
@@ -185,7 +181,7 @@ describe('a tasks block', () => {
     s.tick(parent);
     const question = document.querySelector<HTMLElement>('.subtasks-confirm')!;
     expect(question.hidden).toBe(false);
-    expect(s.box(parent).checked).toBe(false);
+    expect(s.box(parent).dataset.status).not.toBe('done');
     expect(s.moves).toEqual([]);
     s.view.destroy();
     await flush();
@@ -252,8 +248,8 @@ describe('a tasks block', () => {
     });
     expect(document.activeElement).toBe(s.box(parent));
     // Both show as done while the move is on its way.
-    expect(s.box(parent).checked).toBe(true);
-    expect(s.box(child).checked).toBe(true);
+    expect(s.box(parent).dataset.status).toBe('done');
+    expect(s.box(child).dataset.status).toBe('done');
   });
 
   it('opens a task from its title', () => {
@@ -296,7 +292,7 @@ describe('a tasks block', () => {
       [...s.dom.querySelectorAll('.tasks-block-status')].map(
         (e) => e.textContent,
       ),
-    ).toEqual(['To do · 1', 'Doing · 1']);
+    ).toEqual(['To do 1', 'Doing 1']);
   });
 
   it('draws again only when its filter changed', () => {

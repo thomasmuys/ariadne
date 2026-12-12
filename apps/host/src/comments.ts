@@ -38,7 +38,7 @@ export function commentMarkKey(threadId: string): string {
 }
 
 /** The Yjs attributes that mark a passage for `threadId`. */
-export function commentMark(threadId: string): Record<string, unknown> {
+function commentMark(threadId: string): Record<string, unknown> {
   return { [commentMarkKey(threadId)]: { threadId } };
 }
 

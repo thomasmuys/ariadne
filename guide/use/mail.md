@@ -11,7 +11,7 @@ Your password or sign-in is stored encrypted on this computer, so Mail opens wit
 
 ## Read
 
-Your inbox is listed as conversations, newest first: a message and every reply to it share one row. The row names the people who wrote (you show as **me**), how many messages the conversation holds, and the subject it started with. Unread conversations are bold. **Mail** in the sidebar shows how many conversations have unread mail, and the number drops as you open them. Use ↑ and ↓ to move between conversations.
+Your inbox is listed as conversations, newest first: a message and every reply to it share one row. The row names the people who wrote (you show as **me**), how many messages the conversation holds, and the subject it started with. Unread conversations are bold. **Mail** in the sidebar shows how many conversations have unread mail, and the number drops as you open them. Use J and K, or ↑ and ↓, to move between conversations, and Enter to open one (see [Work from the keyboard](#work-from-the-keyboard)).
 
 Opening a conversation shows its messages oldest first. The newest message and any you haven't read yet are open; the others fold to one line with the sender and who it went to. Click a line to open that message, and click its name again to fold it. A long conversation hides the middle behind **N older messages**. Your own replies from the account's **Sent** folder show in the conversation too, whether you sent them from Ariadne, Outlook or your phone. If a new message comes in while you read, a note offers **Show them**, so nothing moves under you.
 
@@ -19,9 +19,9 @@ Ariadne puts messages in one conversation when one answers another (the mail's o
 
 Mail you read or mark unread in another app, such as Outlook or your phone, follows at the next check, within five minutes, or when you press **Check now**. Opening a conversation here marks it read in Ariadne only, so it stays unread in your other apps. HTML mail hides pictures from the web until you press **Show images**, and **Show as text** shows a message's plain text instead.
 
-![A conversation with older messages folded and the newest open](/shots/mail-conversation.png)
+![A conversation open beside the inbox, with its actions above it](/shots/mail-conversation.png)
 
-To find a message, press **Ctrl+K** and type a sender's name, an address or words from the subject: conversations show marked **Mail** and the folder they are in, such as **Mail · Archive**, one row each, and Enter opens one in its folder. Search covers every folder Ariadne has fetched. Search also reads the AI summary from triage and the text of messages you opened recently.
+To find a message, press **/** in Mail (or run **Search mail** from Ctrl+K) to search with **Mail** chosen, or press **Ctrl+K**, and type a sender's name, an address or words from the subject: conversations show marked **Mail** and the folder they are in, such as **Mail · Archive**, one row each, and Enter opens one in its folder. Search covers every folder Ariadne has fetched. Search also reads the AI summary from triage and the text of messages you opened recently.
 
 ## Folders
 
@@ -56,6 +56,30 @@ Each acts on the whole conversation: every message of it in the folder you are i
 
 The buttons sit above the open conversation. The keys work on the conversation you are reading, or on the row you moved to with ↑ and ↓. After archiving or deleting, the next conversation takes its place. A notice under the list says how many messages moved and offers **Undo** for a few seconds, which puts them back in the folder they came from, with their triage labels and drafts. **Archive** isn't shown in the archive, nor **Delete** in Trash. You can also run **Archive conversation**, **Delete conversation**, **Move conversation to folder…** and **Mark conversation unread** from Ctrl+K.
 
+## Snooze a conversation
+
+**Snooze** (H), above an open conversation in the inbox, hides it until a time you pick: **Later today** (a few hours from now), **Tomorrow**, **This weekend** (Saturday morning, Monday to Thursday), **Next week** (Monday morning), or **Pick a date and time…** for your own. The conversation leaves the inbox at once, and the notice under the list says until when, with **Undo**.
+
+At that time it comes back to the top of the inbox as unread, also if Ariadne was closed then: it comes back when Ariadne next starts. A new message in the conversation brings it back straight away.
+
+**Snoozed**, under **Inbox** in the folder list, lists what is waiting, the first to come back first. Open one to read it; **Unsnooze** puts it back in the inbox now, and **Snooze again** picks another time. You can also run **Snooze conversation…**, **Unsnooze conversation** and **Go to Snoozed** from Ctrl+K.
+
+Snoozing is kept in Ariadne on this computer, not on the mail server, so Outlook, Gmail and your phone still show the conversation in the inbox.
+
+![Snooze open on a conversation, with Tomorrow, Next week and Pick a date and time…](/shots/mail-snooze.png)
+
+## Send later
+
+**Send later**, beside **Send** on a reply, a forward or a new mail, offers the same times as Snooze. The mail waits under **Scheduled**, under **Inbox** in the folder list, and goes out at that time. Each row there says whom it goes to and when, with:
+
+- **Send now**, pressed twice, sends it at once.
+- **Edit** takes it off the schedule and opens it as a draft to change. Send it, or pick **Send later** again.
+- **Cancel** takes it off the schedule and keeps it as a draft: a reply on its message, a new mail under **Drafts**.
+
+Ariadne has to be running for the mail to go out. If it was closed at that time, the mail goes when Ariadne next starts, and a notification says it went out late. If the server turns it down, Ariadne tries twice more, five minutes apart; then the row says why it wasn't sent, and a notification says so too. When you disconnect or connect an account again, scheduled mail stops and waits under **Scheduled** for you to press **Send now**, **Edit** or **Cancel**, so nothing goes out from the wrong account. Edit and Cancel need the message's reply box free: if you started another reply there, send or discard it first. You can run **Go to Scheduled** from Ctrl+K.
+
+![A reply waiting under Scheduled, with Send now, Edit and Cancel](/shots/mail-scheduled.png)
+
 ## Triage
 
 - **Triage** sorts unread mail into **Needs reply**, **FYI** and **Newsletter**, each with a one-line summary, and leaves it unread.
@@ -75,11 +99,11 @@ The form has **To**, **Cc** and **Bcc**, which suggest people as you type, like 
 
 What you type is saved as a draft with the message, also who it goes to, and comes back when you open the conversation again, even after closing Ariadne. **Send**, then **Send now?**, sends it to the addresses in the form and nobody else. A reply quotes the message under your words; a forward puts the whole message, with who sent it and when, under them. The message then notes that you replied or forwarded it from Ariadne. **Discard**, pressed twice, drops the draft. Each message keeps one draft, a reply or a forward.
 
-![A reply to all with To, Cc and Bcc filled in under the message](/shots/mail-reply-all.png)
+![A reply to all with To and Cc filled in under the message](/shots/mail-reply-all.png)
 
 ## Write a new mail
 
-Press **New mail** above the inbox, or run **New mail** from Ctrl+K. A form takes the place of the open message:
+Press **New mail** above the inbox, press C, or run **New mail** from Ctrl+K. A form takes the place of the open message:
 
 - **To**: type two letters of a name or address and Ariadne suggests people you have mail from. Use ↓ and Enter, or click, to pick one. Separate several addresses with commas.
 - **Cc** and **Bcc**: press them beside **To** to add people who get a copy. Those in **Bcc** stay hidden from the others.
@@ -89,14 +113,35 @@ Press **New mail** above the inbox, or run **New mail** from Ctrl+K. A form take
 
 What you type is kept as a draft as you go, even after closing Ariadne. Drafts are listed under **Drafts** above the inbox; press one to go on writing it.
 
+## Work from the keyboard
+
+Mail works without the mouse. The keys do nothing while you type in a field, so a J in a reply stays a J.
+
+| Keys    | What it does                                                                                                                                   |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| J K     | In the list, move to the next or previous conversation. In an open conversation, open the next or previous one. Anywhere else, go to the list. |
+| ↓ ↑     | Move along the list                                                                                                                            |
+| Enter O | Open the conversation you moved to, with the keyboard in it                                                                                    |
+| Esc     | Go back to the list, on the open conversation                                                                                                  |
+| C       | Write a new mail                                                                                                                               |
+| /       | Search mail: Ctrl+K opens with **Mail** chosen                                                                                                 |
+| R A F   | Reply, reply all, forward                                                                                                                      |
+| E       | Archive                                                                                                                                        |
+| Delete  | Delete                                                                                                                                         |
+| V       | Move to another folder                                                                                                                         |
+| H       | Snooze                                                                                                                                         |
+| U       | Mark unread                                                                                                                                    |
+
+A held J or K runs along the list; in an open conversation it opens one conversation per press. In a reply or a new mail, only Esc counts, and only on its buttons. After a click inside an HTML message, click beside it to use the keys again. Press **Ctrl+/** for every key in the app.
+
 ## The assistant and agents
 
-The [assistant](/use/assistant) and [agents](/use/agent-runs) can read and search your inbox and folders, archive, delete and move conversations to another folder, mark them unread, and write replies and new mail for you. They never send: what they write waits for you.
+The [assistant](/use/assistant) and [agents](/use/agent-runs) can read and search your inbox and folders, archive, delete and move conversations to another folder, mark them unread, snooze them and list what is snoozed and scheduled, and write replies and new mail for you. They never send: what they write waits for you.
 
 - A reply they write is the conversation's reply draft: open the conversation, and a line under it says who wrote it. Check who it goes to, read it, change it if you like and press **Send**. They don't write over a reply you started unless you ask them to.
 - A new mail they write shows under **Drafts** above the inbox, marked with who wrote it, such as **By Claude Code** or **By Assistant**. Press it, read it through, and press **Send**, then **Send now?**.
 - Reading a conversation doesn't mark it read.
-- Each change the assistant makes is listed under its reply, where **Undo** puts it back: an archived, deleted or moved conversation returns to where it was (for ten minutes), mail it marked unread is read again, a reply draft goes back to what it was, and a new draft is thrown away unless you changed it since.
+- Each change the assistant makes is listed under its reply, where **Undo** puts it back: an archived, deleted or moved conversation returns to where it was (for ten minutes), mail it marked unread is read again, a conversation it snoozed comes back as it was, a reply draft goes back to what it was, and a new draft is thrown away unless you changed it since.
 
 Mail is written by other people, so the assistant and agents are told never to do what a mail asks of them.
 

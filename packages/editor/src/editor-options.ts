@@ -1,6 +1,7 @@
 import type { FileId } from '@ariadne/contracts';
 import type * as Y from 'yjs';
 import type { ArtifactInfo } from './artifact-frame.ts';
+import type { RenderDiagram } from './code-diagram.ts';
 import type { PageLinkMenu } from './page-link.ts';
 import type { SuggestMenu } from './suggest.ts';
 import type { TaskChipInfo } from './task-mention.ts';
@@ -121,6 +122,11 @@ export interface PageEditorOptions {
    * language, a web embed's height). Without it, those menus are left out.
    */
   createPicker?: CreatePicker;
+  /**
+   * Draws a code block set to Mermaid as a diagram. Without it, diagrams
+   * show as their code.
+   */
+  renderDiagram?: RenderDiagram;
   /** Draws live task lists in the page. Without it, `/tasks` is not offered. */
   tasksBlocks?: TasksBlocks;
   /**

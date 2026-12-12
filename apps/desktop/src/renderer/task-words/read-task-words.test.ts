@@ -5,6 +5,7 @@ import {
   readTaskWords,
   type ReadTaskWordsOptions,
 } from './read-task-words.ts';
+import { typicalMs } from '../../../../../test-fixtures/timing.ts';
 
 // Thursday 10 December 2026, 10:00 local time.
 const now = new Date(2026, 11, 10, 10, 0);
@@ -198,14 +199,16 @@ describe('readTaskWords', () => {
     const long = `Call ${'a'.repeat(MAX_TASK_WORDS_TEXT)} tomorrow`;
     expect(read(long).read).toEqual([]);
     const many = `${'next in on by at # !'.repeat(48)} tomorrow`;
-    const start = performance.now();
-    expect(read(many).fields.dueDate).toBe('2026-12-11');
     const projects = Array.from({ length: 1_000 }, (_, n) => ({
       id: `p${n}`,
       name: `Project ${n} with a long name`,
     }));
-    read(`${'#Project 1 with a '.repeat(50)}`, { projects });
-    expect(performance.now() - start).toBeLessThan(500);
+    expect(
+      typicalMs(() => {
+        expect(read(many).fields.dueDate).toBe('2026-12-11');
+        read(`${'#Project 1 with a '.repeat(50)}`, { projects });
+      }),
+    ).toBeLessThan(500);
   });
 });
 

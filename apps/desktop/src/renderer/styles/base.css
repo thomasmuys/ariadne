@@ -4,7 +4,13 @@
   font-family: var(--font-ui);
   font-size: var(--text-base);
   color: var(--text);
-  background: var(--canvas);
+  /* The chrome plane: the title bar, rail and sidebar sit on it, the view
+     and side panels are raised above it (docs/design.md, Layout). */
+  background: var(--chrome);
+  /* The window never scrolls as a whole: the view and panels scroll on their
+     own. A visually hidden live region near the end of a long list would
+     otherwise give the window a scrollbar that squeezes the view. */
+  overflow: hidden;
 }
 
 * {
@@ -18,6 +24,8 @@ body {
   height: 100vh;
   display: grid;
   grid-template-columns: var(--app-rail) var(--sidebar-column) minmax(0, 1fr);
+  /* The title bar (title-bar.css) above everything else. */
+  grid-template-rows: var(--title-bar-height) minmax(0, 1fr);
 }
 
 :focus-visible {
@@ -82,18 +90,57 @@ button.icon.square:hover:not(:disabled) {
   color: var(--text);
 }
 
-/* Line art in the button's text colour. Clicks go to the button, so a
-   glyph swapped mid-press (Reload to Stop) never loses the click. */
+/* A button with an icon beside its words (docs/design.md, Icons). */
+button.with-icon:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* An icon alone in a button that is sized by its padding (a tab's close, a
+   star) sits in the middle of it. A hidden one stays hidden. */
+button.icon:not([hidden], .with-icon):has(> .icon-glyph),
+button.quiet:not([hidden], .with-icon):has(> .icon-glyph),
+button.star:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Icons in compact buttons (docs/design.md, Icon): 14 px in a small button
+   and a favourite's star, 12 px in a picker's rows. A square icon button
+   keeps 16 px. */
+button.small:not(.square) > .icon-glyph,
+button.new-tab-remove > .icon-glyph,
+.shortcut button.icon > .icon-glyph {
+  width: 14px;
+  height: 14px;
+}
+
+.label-picker button.icon > .icon-glyph {
+  width: 12px;
+  height: 12px;
+}
+
+/* Line art from one set (Lucide's 24 × 24 box and stroke) in the button's
+   text colour. Clicks go to the button, so a glyph swapped mid-press (Reload
+   to Stop) never loses the click. */
 .icon-glyph {
   display: block;
   width: 16px;
   height: 16px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.5;
+  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
   pointer-events: none;
+}
+
+/* A star that is on (a favourite, a bookmark) is filled. */
+.icon-glyph.filled,
+[aria-pressed='true'] > .icon-glyph[data-icon='star'] {
+  fill: currentColor;
 }
 
 button.danger {
@@ -119,6 +166,43 @@ button.small {
   font-size: var(--text-sm);
 }
 
+/* Segmented control (docs/design.md, Components): one choice of a few,
+   such as a view's layout, as pressed buttons in a soft track; the chosen
+   one sits on a raised thumb. */
+.segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  background: var(--sunken);
+  border-radius: var(--radius);
+}
+
+.segmented button {
+  height: calc(var(--control-height) - 4px);
+  padding: 0 var(--space-2);
+  color: var(--text-2);
+  font-size: var(--text-base);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  transition:
+    background-color var(--duration-fast) var(--ease),
+    color var(--duration-fast) var(--ease);
+}
+
+.segmented button:hover:not([aria-pressed='true']) {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.segmented button[aria-pressed='true'] {
+  color: var(--text);
+  background: var(--raised);
+  border-color: var(--border-soft);
+  box-shadow: var(--elevation-1);
+}
+
 /* Fields, selects and text areas (docs/design.md, Components): one box
    everywhere. `small` is the compact size for headers and dense rows. */
 input.field,
@@ -134,6 +218,11 @@ textarea.field {
   border-radius: var(--radius);
 }
 
+/* A time field (time-field/) holds "09:30" or "9:30 PM", no more. */
+input.time-field {
+  width: 10ch;
+}
+
 /* A text area grows with its rows, so it pads its lines instead. */
 textarea.field {
   height: auto;
@@ -143,6 +232,22 @@ textarea.field {
 input.field.small,
 select.field.small {
   height: var(--control-height-sm);
+  font-size: var(--text-sm);
+}
+
+/* An invalid field (docs/design.md, Field): a `--danger` border and focus
+   ring, beside words in `--danger` saying what is wrong (`showFieldProblem`
+   in field-problem/, or the view's own message line), so colour never stands
+   alone. Marked with `aria-invalid`, set together with the words. The one
+   rule for every field (styles/fields.test.ts refuses others); it beats a
+   view's quiet field, whose border waits for hover. */
+:is(input, select, textarea)[aria-invalid='true'] {
+  border-color: var(--danger) !important;
+  outline-color: var(--danger) !important;
+}
+
+.field-problem {
+  color: var(--danger);
   font-size: var(--text-sm);
 }
 
@@ -192,8 +297,9 @@ button.picker > .icon-glyph {
 }
 
 /* Its menu opens in the top layer (a popover), over every view and panel,
-   placed under the button by script. */
-.picker-list {
+   placed under the button by script; so do floating menus. */
+.picker-list,
+.menu-floating {
   inset: auto;
   margin: 0;
   max-width: min(480px, calc(100vw - 16px));
@@ -255,6 +361,12 @@ button.picker > .icon-glyph {
   box-shadow: var(--elevation-2);
 }
 
+/* A menu opened over every view (`floating` in menu-button.ts), set up
+   like the picker's list above; its height is the room on its side. */
+.menu-floating {
+  max-height: var(--menu-room, none);
+}
+
 /* Suggestions under a field while typing (`createSuggestionList`), on a `.menu`. */
 .suggestion-list {
   position: absolute;
@@ -289,29 +401,16 @@ button.picker > .icon-glyph {
   background: var(--hover);
 }
 
-/* Menus from menu-button.ts: New page from, a project tile's menu, the
-   run forms' Prompts, a folder's menu in Files and the assistant's Ask
-   another model. */
-:is(
-    #template-menu,
-    #project-rail-menu,
-    .prompt-menu,
-    .file-folder-menu,
-    .chat-retry-menu
-  )
-  :is([role='menuitem'], [role='menuitemradio']):is(:hover, :focus) {
+/* Every menu (`createMenu` in menu-button.ts and the app menu): the item
+   the keys are on shows in `--selected`. The pointer gives an item the keys,
+   so one item is highlighted at a time; `.menu-item:hover` stays for items
+   that can't take them. Keyed on the role, so a new menu can't miss it. */
+[role='menu'] :is([role='menuitem'], [role='menuitemradio']):focus {
   background: var(--selected);
   outline: none;
 }
 
-:is(
-    #template-menu,
-    #project-rail-menu,
-    .prompt-menu,
-    .file-folder-menu,
-    .chat-retry-menu
-  )
-  .menu-group {
+[role='menu'] .menu-group {
   margin-top: 4px;
   padding: 6px 10px 2px;
   border-top: 1px solid var(--border);
@@ -508,15 +607,32 @@ textarea.doc-title:focus-visible {
   background: var(--danger);
 }
 
-/* Side panels (docs/design.md, Layout): a bordered column on the right with a
-   header row and its own scroll. Narrow windows lay them over the view. */
+/* The view and the side panels (docs/design.md, Layout): raised, rounded
+   sheets on the chrome, `--panel-gap` from the window's right and bottom
+   edges and from each other. Their own scroll stays inside the corners. */
+body > main,
+body > .side-panel {
+  margin: 0 var(--panel-gap) var(--panel-gap) 0;
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--elevation-panel);
+}
+
+/* Side panels: a column on the right with a header row and its own scroll.
+   Narrow windows lay the window's own panels over the view. One inside a
+   view (the browser's clip panel) keeps a border on its left instead. */
 .side-panel {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
   border-left: 1px solid var(--border);
   background: var(--canvas);
+}
+
+body > .side-panel {
+  border-left: 0;
 }
 
 .side-panel[hidden] {
@@ -563,11 +679,7 @@ body.ai-open.comments-open {
 }
 
 button.panel-close {
-  width: var(--control-height);
-  height: var(--control-height);
-  padding: 0;
-  font-size: var(--text-md);
-  line-height: 1;
+  flex: none;
 }
 
 @media (width < 900px) {
@@ -577,9 +689,9 @@ button.panel-close {
     grid-template-columns: var(--app-rail) var(--sidebar-column) minmax(0, 1fr);
   }
 
-  .side-panel {
+  body > .side-panel {
     position: fixed;
-    inset: 0 0 0 auto;
+    inset: var(--title-bar-height) 0 0 auto;
     z-index: 30;
     width: min(360px, 100vw);
     box-shadow: var(--elevation-3);

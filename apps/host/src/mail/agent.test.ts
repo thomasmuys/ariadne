@@ -16,6 +16,7 @@ import { startImapStandIn, type ImapStandIn } from './imap-stand-in.ts';
 import { Mail } from './mail.ts';
 import { MailMoves } from './moves.ts';
 import { MailOutbox } from './outbox.ts';
+import { MailSnoozes } from './snoozes.ts';
 import { MailStore } from './store.ts';
 
 const USER = 'me@example.com';
@@ -69,7 +70,14 @@ async function setUp({ connect = true } = {}) {
     drafts,
   });
   const moves = new MailMoves({ db: database.db, mail });
-  agent = new MailAgent({ db: database.db, mail, moves, outbox, drafts });
+  agent = new MailAgent({
+    db: database.db,
+    mail,
+    moves,
+    outbox,
+    drafts,
+    snoozes: new MailSnoozes({ db: database.db }),
+  });
   if (connect)
     await mail.connect({
       account: {
@@ -197,6 +205,26 @@ describe('mail tools', () => {
     expect(change.undo).toEqual({ kind: 'mail-unread', ids: [id] });
     await undoChange(stores, { targetId: String(id), undo: change.undo });
     expect(mail.list().find((c) => c.id === id)?.unread).toBe(0);
+  });
+
+  it('snoozes a conversation, lists it for later, and undo brings it back', async () => {
+    const stores = await setUp();
+    const id = idOf('Lunch');
+    const until = new Date(Date.now() + 86_400_000).toISOString();
+    expect((await call('snooze_mail', { id, until })).text).toBe(
+      `Snoozed “Lunch” until ${until}. unsnooze_mail brings it back sooner.`,
+    );
+    expect(mail.list().map((c) => c.subject)).toEqual(['Invoice']);
+    const later = await call('list_mail_for_later');
+    expect(later.text).toContain(`“Lunch” · snoozed until ${until}`);
+    expect(later.text).toContain('Nothing is scheduled.');
+    const change = recorded[0]!;
+    expect(change.undo).toEqual({ kind: 'mail-snoozed', id, before: null });
+    await undoChange(stores, { targetId: String(id), undo: change.undo });
+    expect(mail.list().map((c) => c.subject)).toContain('Lunch');
+    expect(
+      (await call('snooze_mail', { id, until: '2020-01-01T00:00:00Z' })).text,
+    ).toMatch(/from now on/);
   });
 
   it('writes a reply draft to the message’s people, never sends it, and undo puts the old one back', async () => {

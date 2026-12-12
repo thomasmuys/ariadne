@@ -7,6 +7,11 @@ export const PROTOCOL_VERSION = 1;
 /** ACP's error for a session the agent cannot start before signing in. */
 export const AUTH_REQUIRED = -32000;
 
+/** Whether the agent refused a request because it is not signed in. */
+export function isAuthRequired(error: unknown): boolean {
+  return error instanceof LineRpcError && error.code === AUTH_REQUIRED;
+}
+
 /**
  * Greets the agent and answers what it says it can do. The agent uses its
  * own file tools and terminal, if any; Ariadne offers neither.
@@ -64,7 +69,7 @@ export function modeName(id: string): string {
 }
 
 /** JSON-RPC's error for a method the agent does not have. */
-const METHOD_NOT_FOUND = -32601;
+export const METHOD_NOT_FOUND = -32601;
 
 /** A setting's value in a list of ACP config options, if listed. */
 function valueIn(options: unknown, configId: string): unknown {

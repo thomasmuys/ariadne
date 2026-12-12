@@ -271,7 +271,7 @@ function signOutFix(target: Target, command: string): ConnectionFix {
 }
 
 /** From how many days before it ends a sign-in is warned about. */
-export const SIGN_IN_WARNING_DAYS = 10;
+const SIGN_IN_WARNING_DAYS = 10;
 /** How much earlier than the date it reports Claude Code's sign-in can end. */
 const CLAUDE_EARLY_DAYS = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -281,7 +281,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * auth status` reports (`loginExpiresAt`); undefined while it is further
  * off. Claude Code warns the same way, counting to the earliest it can end.
  */
-export function signInEndsWarning(
+function signInEndsWarning(
   endsAt: string | undefined,
   now: Date,
 ): string | undefined {

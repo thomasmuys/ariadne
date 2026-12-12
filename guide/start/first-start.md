@@ -43,21 +43,35 @@ Change anything you like. When you are done, choose **Remove sample content** un
 
 ## Find your way around
 
+The slim **title bar** along the top of the window has:
+
+- on the left, the **menu** button (☰), **Hide sidebar**, and **Go back** and **Go forward**;
+- in the middle, **Search or run a command**, which opens the same search as Ctrl+K;
+- on the right, the window's own minimise, maximise and close buttons. Hover over maximise to snap the window into a layout on Windows 11.
+
+Drag the bar to move the window, and double-click it to maximise or restore it.
+
+The **menu** holds every command the old menu bar had: **New page** (Ctrl+N), **New window** (Ctrl+Shift+N) and **Quick capture**, then **Edit**, **View** and **Window**, then **Settings** (Ctrl+,), **Keyboard shortcuts**, **Help and guide** and **Quit Ariadne**. Press **Alt** on its own, or **F10**, to open it from the keyboard; the arrow keys move through it and into **Edit**, **View** and **Window**, a letter jumps to the item starting with it, Enter chooses and Esc closes. Every key in the menu works without opening it.
+
+![The title bar's menu, with View open](/shots/title-bar-menu.png)
+
 The narrow **project rail** on the far left has:
 
 - at the top, **Home** and **All projects**;
 - your projects as square tiles, pinned ones first (see [Projects](/start/projects#switch-projects)), and **+** to create or edit projects;
-- at the bottom, **Hide sidebar**, the **status** icon and **Settings**.
+- at the bottom, the **status** icon and **Settings**.
 
 The sidebar next to it has:
 
 - the chosen project's name at the top, or **All projects**;
 - **New page**, with **▾** for templates;
-- **Search** (Ctrl+K), **Assistant** (Ctrl+J), **Today** (Ctrl+D), **Tasks**, **Agent runs**, **Mail** and **Browser**;
+- **Search** (Ctrl+K), **Assistant** (Ctrl+J), **Today** (Ctrl+D), **Upcoming**, **Tasks**, **Calendar**, **Agent runs**, **Mail** and **Browser**, each with its icon;
 - **Project home**, **Favourites** and **Recent** when they have something to show;
 - your **Pages** and the **Trash**.
 
-Press **Ctrl+\\** to hide the sidebar and keep only the rail, and **Ctrl+/** to see every keyboard shortcut.
+The title bar, rail and sidebar share one quiet background, and what you are working on sits on a raised panel beside them. The sidebar's entries stay a little dimmed until you point at one, and the place you are in shows bright and highlighted. Point at an entry, or move to it with Tab, to see its key at its right end; the key is also in the tooltip.
+
+Press **Ctrl+\\** (or **Hide sidebar** in the title bar) to hide the sidebar and keep only the rail, and **Ctrl+/** to see every keyboard shortcut.
 
 ### See the app's status
 
@@ -74,6 +88,6 @@ While all is well the icon stays quiet. A coloured dot on it means something is 
 
 ### Go back and forward
 
-The **back and forward buttons on your mouse** take you to the place you were before, and forward again, as in a web browser: a page, the task list or a task, Home, a project's home, Projects, the assistant, Agent runs, Mail, the Browser or Settings. **Alt+←** and **Alt+→** do the same (**⌘[** and **⌘]** on macOS), and so do **Go back** and **Go forward** in the Ctrl+K search. Ariadne remembers the last 100 places in each window and skips any you deleted since. From a page's **History**, back returns to the page.
+**Go back** and **Go forward** in the title bar, and the **back and forward buttons on your mouse**, take you to the place you were before, and forward again, as in a web browser: a page, the task list or a task, Home, a project's home, Projects, the assistant, Agent runs, Mail, the Browser or Settings. **Alt+←** and **Alt+→** do the same (**⌘[** and **⌘]** on macOS), and so do **Go back** and **Go forward** in the Ctrl+K search. The title bar's buttons are greyed out when there is no place left that way. Ariadne remembers the last 100 places in each window and skips any you deleted since. From a page's **History**, back returns to the page.
 
-In the [Browser](/use/browser#tabs-and-the-address-bar), back and forward first go through the open tab's pages, and once the tab has none left that way, through the places you were before.
+In the [Browser](/use/browser#tabs-and-the-address-bar), the mouse buttons and keys first go through the open tab's pages, and once the tab has none left that way, through the places you were before. The title bar's **‹** and **›** always go through places; the tab's own back and forward are on the Browser's address bar.

@@ -1,12 +1,11 @@
 import type { HostConnectionState } from '../../host-client.ts';
-import type { AriadneBridge } from '../../ipc.ts';
 import { createAboutSection } from '../about-section.ts';
 import { setIcon } from '../icons.ts';
 import type { SettingsSection } from '../settings/settings-section.ts';
 import type { SettingsNeed } from '../settings/settings-view.ts';
-import { $ } from '../shell.ts';
-import { createSidebarToggle } from '../sidebar-toggle.ts';
+import { $, type Shell } from '../shell.ts';
 import { createAppStatus } from './app-status.ts';
+import { createTitleBar, type TitleBar } from '../title-bar/title-bar.ts';
 
 export interface AppRail {
   /** Opens Home (`HOME_VIEW`'s row). */
@@ -18,21 +17,27 @@ export interface AppRail {
   showNeeds(needs: readonly SettingsNeed[]): void;
   /** Settings > Updates: the full host status, the build and its updates. */
   readonly aboutSection: SettingsSection;
+  /** The slim title bar above the rail and the views. */
+  readonly titleBar: TitleBar;
 }
 
 /**
  * The rail's own buttons (docs/design.md, Project rail): Home at the top,
- * then at the bottom Hide sidebar, the app's status icon and Settings. The
+ * then at the bottom the app's status icon and Settings. The
  * projects between them are `createProjectRail`'s. It also makes Settings >
  * Updates, which tells the host's status in full, to keep `renderer.ts`
  * short. `openSettings` opens Settings on a section.
  */
 export function createAppRail(
-  api: AriadneBridge,
+  shell: Shell,
   openSettings: (id: string) => void,
 ): AppRail {
-  const about = createAboutSection(api);
-  createSidebarToggle({ button: $('#toggle-sidebar'), sidebar: $('#sidebar') });
+  const about = createAboutSection(shell.api);
+  const titleBar = createTitleBar({
+    root: $('#title-bar'),
+    sidebar: $('#sidebar'),
+    shell,
+  });
   const home = $<HTMLButtonElement>('#open-home');
   const settings = $<HTMLButtonElement>('#open-settings');
   setIcon(home, 'home', 'Home');
@@ -46,6 +51,7 @@ export function createAppRail(
     home,
     settings,
     aboutSection: about.section,
+    titleBar,
     showHostState(state) {
       about.showHostState(state);
       status.showHostState(state);

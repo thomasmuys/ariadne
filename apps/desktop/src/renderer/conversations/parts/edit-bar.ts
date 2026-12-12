@@ -31,7 +31,7 @@ export function replacingOf(
   };
 }
 
-export interface EditBar {
+interface EditBar {
   readonly element: HTMLElement;
   /** Shows what sending replaces; hides the bar for undefined. */
   render(replacing: Replacing | undefined): void;
@@ -42,7 +42,7 @@ export interface EditBar {
  * replaces it and its answers, Cancel, and what those answers changed in
  * the workspace with Undo, since the changes stay when the answers go.
  */
-export function createEditBar(
+function createEditBar(
   options: ReplyChangesOptions & { cancel(): void },
 ): EditBar {
   const cancel = button('Cancel', () => options.cancel(), {

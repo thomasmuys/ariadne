@@ -1,19 +1,25 @@
 import {
-  PAGE_CONTENT_FIELD,
   type Page,
   type PageRef,
   type PageVersion,
+  type PageVersionAuthor,
 } from '@ariadne/contracts';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import * as Y from 'yjs';
 import type { WorkspaceDb } from './db/index.ts';
+import { noteAuthor } from './databases/authors.ts';
+import {
+  restoreRowValues,
+  rowVersionValues,
+} from './databases/row-versions.ts';
+import { rowIdsOf } from './databases/row-text.ts';
 import { DatabaseStore } from './databases/store.ts';
 import { pageDocs, pages, projects } from './db/schema.ts';
 import type { ListChanges } from './list-changes.ts';
 import { authorOf } from './origins.ts';
 import { pageListChanges } from './page-changes.ts';
-import { PageHistory } from './page-history.ts';
+import { PageHistory, putBackContent } from './page-history.ts';
 import { linkTargets, PageLinkIndex } from './page-links.ts';
 import { endPosition, indexAt, positionAt } from './page-positions.ts';
 import {
@@ -46,7 +52,9 @@ export type PageChange =
   /** Pages started or stopped mentioning these tasks. */
   | { kind: 'mentions'; ids: string[]; origin: unknown }
   /** The page has a new saved version. */
-  | { kind: 'versions'; id: string; origin?: undefined };
+  | { kind: 'versions'; id: string; origin?: undefined }
+  /** A restore put back row `id`'s values in `database` (#935). */
+  | { kind: 'values'; id: string; database: string; origin: unknown };
 
 /** The page tree and page contents, stored in the workspace database. */
 export class PageStore {
@@ -122,6 +130,7 @@ export class PageStore {
       ...(versionPauseMs === undefined ? {} : { pauseMs: versionPauseMs }),
       load: (id) => this.#state(id),
       saved: (id) => this.#emit({ kind: 'versions', id }),
+      rowValues: rowVersionValues,
     });
     this.trash = new PageTrash({
       db,
@@ -225,6 +234,7 @@ export class PageStore {
           state: Buffer.from(Y.encodeStateAsUpdate(new Y.Doc())),
         })
         .run();
+      noteAuthor(tx, row.id, authorOf(origin), true);
       return toPage(row, false);
     });
     this.#emit({ kind: 'tree', origin });
@@ -255,6 +265,8 @@ export class PageStore {
       if (!this.databases.set(tx, id, isDatabase, now())) {
         return { row: before, changed: false };
       }
+      // Its subpages' values are found by search only while they are rows.
+      this.#search.indexProperties(rowIdsOf(tx, id));
       const [after] = tx
         .update(pages)
         .set({ updatedAt: now() })
@@ -273,13 +285,17 @@ export class PageStore {
     fields: Partial<Pick<PageRow, 'title' | 'icon' | 'isTemplate'>>,
     origin: unknown,
   ): Page {
-    const [row] = this.#db
-      .update(pages)
-      .set({ ...fields, updatedAt: now() })
-      .where(and(eq(pages.id, id), live))
-      .returning()
-      .all();
-    if (!row) throw new PageError('Page not found');
+    const row = this.#db.transaction((tx) => {
+      const [updated] = tx
+        .update(pages)
+        .set({ ...fields, updatedAt: now() })
+        .where(and(eq(pages.id, id), live))
+        .returning()
+        .all();
+      if (!updated) throw new PageError('Page not found');
+      noteAuthor(tx, id, authorOf(origin));
+      return updated;
+    });
     this.#emit({ kind: 'tree', origin });
     return toPage(row, this.databases.is(id));
   }
@@ -328,6 +344,7 @@ export class PageStore {
         .set({ parentId, projectId: project, position, updatedAt })
         .where(eq(pages.id, id))
         .run();
+      if (page.parentId !== parentId) this.#search.indexProperties([id]);
       changed.set(id, {
         ...page,
         parentId,
@@ -457,37 +474,42 @@ export class PageStore {
     versionId: number,
     origin?: unknown,
   ): { update: Uint8Array; updatedAt: string } {
-    return this.#change(
+    let database: string | undefined;
+    const restored = this.#change(
       id,
       origin,
       (doc, tx) => {
         const version = this.#history.get(id, versionId, tx);
         if (!version) throw new PageError('Version not found');
-        const old = new Y.Doc();
-        try {
-          Y.applyUpdate(old, new Uint8Array(version.state));
-          const before = Y.encodeStateVector(doc);
-          const content = doc.getXmlFragment(PAGE_CONTENT_FIELD);
-          doc.transact(() => {
-            content.delete(0, content.length);
-            content.insert(
-              0,
-              old
-                .getXmlFragment(PAGE_CONTENT_FIELD)
-                .toArray()
-                .map((node) => node.clone() as Y.XmlElement | Y.XmlText),
-            );
-          });
-          return {
-            update: Y.encodeStateAsUpdate(doc, before),
-            restoredFrom: version.createdAt,
-          };
-        } finally {
-          old.destroy();
+        const before = Y.encodeStateVector(doc);
+        putBackContent(doc, new Uint8Array(version.state));
+        if (version.properties) {
+          database = restoreRowValues(tx, id, version.properties);
         }
+        return {
+          update: Y.encodeStateAsUpdate(doc, before),
+          restoredFrom: version.createdAt,
+        };
       },
       true,
     );
+    if (database) this.#emit({ kind: 'values', id, database, origin });
+    return restored;
+  }
+
+  /** Keeps a row's history when its values change, as its text's (#935). */
+  readonly rowHistory = {
+    before: (tx: Tx, id: string, author: PageVersionAuthor): boolean =>
+      this.#history.beforeValues(tx, id, author),
+    after: (id: string, author: PageVersionAuthor, versioned: boolean) => {
+      this.#history.after(id, author);
+      if (versioned) this.#emit({ kind: 'versions', id });
+    },
+  };
+
+  /** Stores rows' property text for search (#935). */
+  indexRows(ids: readonly string[]): void {
+    this.#search.indexProperties(ids);
   }
 
   /** Saves versions of pages still being edited, such as when the host stops. */
@@ -503,10 +525,7 @@ export class PageStore {
   #change(
     id: string,
     origin: unknown,
-    edit: (
-      doc: Y.Doc,
-      tx: Pick<WorkspaceDb, 'select'>,
-    ) => { update: Uint8Array; restoredFrom?: string },
+    edit: (doc: Y.Doc, tx: Tx) => { update: Uint8Array; restoredFrom?: string },
     restore = false,
   ): { update: Uint8Array; updatedAt: string } {
     const author = authorOf(origin);
@@ -531,6 +550,7 @@ export class PageStore {
           .where(eq(pageDocs.pageId, id))
           .run();
         tx.update(pages).set({ updatedAt }).where(eq(pages.id, id)).run();
+        noteAuthor(tx, id, author);
         this.#search.indexBody(id, doc);
         const linked = this.#links.index(id, doc);
         const restoring = restoredFrom !== undefined;

@@ -9,7 +9,7 @@ export interface FilterProject {
 }
 
 /** A day a search starts or ends at, and the words that named it. */
-export interface FilterDay {
+interface FilterDay {
   /** The local day, `YYYY-MM-DD`. */
   day: string;
   /** As typed after `after:` or `before:`, such as `last week`. */
@@ -47,6 +47,8 @@ const KIND_WORDS: Record<string, SearchKind> = {
   runs: 'run',
   file: 'file',
   files: 'file',
+  tab: 'tab',
+  tabs: 'tab',
   web: 'web',
   site: 'web',
   sites: 'web',

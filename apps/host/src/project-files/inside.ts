@@ -4,7 +4,7 @@ import { isInside } from '../projects.ts';
 import { RpcError } from '../rpc.ts';
 
 /** How long one look at the disk may take: a share that is gone can hang. */
-export const DISK_TIMEOUT_MS = 3000;
+const DISK_TIMEOUT_MS = 3000;
 
 /** A path the user may not browse, or one the disk would not answer for. */
 export class FolderError extends RpcError {

@@ -1,0 +1,184 @@
+/*
+ * Equations and diagrams in pages (packages/editor: math.ts, math-view.ts,
+ * code-diagram.ts). KaTeX's own sheet (katex.css) draws the TeX; these
+ * place it, show its states and style the field that edits it.
+ */
+
+.page-editor :is(.math-inline, .math-block) {
+  position: relative;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.page-editor .math-inline {
+  display: inline-block;
+  padding: 0 2px;
+}
+
+.page-editor .math-block {
+  display: block;
+  margin: 0 0 12px;
+  padding: var(--space-2);
+  border-radius: var(--radius);
+  text-align: center;
+}
+
+/* A wide equation scrolls on its own rather than the page. */
+.page-editor .math-block > .math-shown {
+  display: block;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.page-editor .math-block .katex-display {
+  margin: 0;
+}
+
+.page-editor :is(.math-inline, .math-block):hover,
+.page-editor :is(.math-inline, .math-block).is-editing {
+  background: var(--hover);
+}
+
+.page-editor .math-inline.ProseMirror-selectednode,
+.page-editor .math-block.ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+}
+
+/* Read-only pages (a version in History) only show the equation. */
+.page-editor[contenteditable='false'] :is(.math-inline, .math-block) {
+  cursor: default;
+}
+
+.page-editor[contenteditable='false'] :is(.math-inline, .math-block):hover {
+  background: none;
+}
+
+.page-editor :is(.math-inline, .math-block).is-empty > .math-shown {
+  color: var(--text-2);
+  font: var(--text-sm) var(--font-ui);
+}
+
+/* TeX KaTeX can't read shows as itself, with the reason under a block. */
+.page-editor :is(.math-inline, .math-block).has-error > .math-shown {
+  color: var(--danger);
+  font: var(--writing-code) / 1.5 var(--font-mono);
+  white-space: pre-wrap;
+}
+
+.page-editor .math-error {
+  display: block;
+  color: var(--danger);
+  font: var(--text-sm) var(--font-ui);
+}
+
+.page-editor .math-error:empty,
+.page-editor .math-inline > .math-error {
+  display: none;
+}
+
+/* The field that edits an equation's TeX, under it. */
+.page-editor .math-source {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: min(360px, 100vw);
+  color: var(--text);
+  font: var(--text-base) var(--font-ui);
+  text-align: left;
+  white-space: normal;
+  cursor: auto;
+}
+
+.page-editor .math-block > .math-source {
+  left: 50%;
+  width: min(480px, 100%);
+  transform: translateX(-50%);
+}
+
+.page-editor .math-source textarea {
+  min-height: var(--control-height);
+  max-height: 40vh;
+  padding: var(--space-1) var(--space-2);
+  font: var(--text-base) / 1.5 var(--font-mono);
+  field-sizing: content;
+  resize: none;
+}
+
+.page-editor .math-source-error {
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
+.page-editor .math-source-error:empty {
+  display: none;
+}
+
+.page-editor .math-source-hint {
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+/* A code block set to Mermaid: the diagram, with its code while editing. */
+.page-editor .code-block.is-diagram:not(.shows-source) > pre {
+  display: none;
+}
+
+.page-editor .code-diagram {
+  padding: var(--space-3);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  overflow-x: auto;
+  text-align: center;
+  cursor: pointer;
+}
+
+.page-editor .code-block.shows-source > .code-diagram {
+  margin-top: var(--space-1);
+}
+
+.page-editor .code-diagram img {
+  max-width: 100%;
+  height: auto;
+}
+
+.page-editor .code-diagram img[hidden] {
+  display: none;
+}
+
+.page-editor .code-diagram-message {
+  margin: 0;
+  color: var(--text-2);
+  font: var(--text-sm) / 1.5 var(--font-ui);
+  text-align: left;
+  white-space: pre-wrap;
+}
+
+.page-editor .code-diagram-message:empty {
+  display: none;
+}
+
+.page-editor .code-diagram-message.is-error {
+  color: var(--danger);
+  font-family: var(--font-mono);
+}
+
+.page-editor[contenteditable='false'] .code-diagram {
+  cursor: default;
+}
+
+/* Where Mermaid draws (diagrams/diagram-renderer.ts): laid out, so it can
+   measure text, but out of sight and out of the way. */
+.diagram-frame {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  width: 1200px;
+  height: 800px;
+  border: 0;
+  visibility: hidden;
+  pointer-events: none;
+}

@@ -4,7 +4,7 @@ import { followHost } from '../follow-host.ts';
 import { WaitingRuns } from './state/waiting-runs.ts';
 import { latestAnswer } from '../latest-answer.ts';
 
-export type WaitingBadgeApi = Pick<
+type WaitingBadgeApi = Pick<
   AriadneBridge,
   | 'call'
   | 'onHostEvent'

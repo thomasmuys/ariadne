@@ -25,6 +25,7 @@ import {
 } from './update-rollback.ts';
 import { windowsRuntimeRoot } from './host-runtime.ts';
 import { measureUpdate } from './update-fit.ts';
+import { PartialUpdates } from './partial-update.ts';
 import { folderSize, freeSpace } from './update-space.ts';
 import { isOlderVersion, UpdateController } from './update-state.ts';
 
@@ -110,6 +111,8 @@ export async function startUpdates(options: {
   const { autoUpdater } = await import('electron-updater');
 
   let pendingDir: string | undefined;
+  /** electron-updater's own folder, where partial downloads start from. */
+  let updaterDir: string | undefined;
   /** Whether `pending` holds a download being made or waiting to install. */
   let downloadInUse = () => false;
   const cleanUp = (retries: number) => {
@@ -124,11 +127,12 @@ export async function startUpdates(options: {
       pendingDir = name
         ? windowsPendingDir(name, process.env, app.getPath('home'))
         : undefined;
+      updaterDir = name
+        ? windowsUpdaterDir(name, process.env, app.getPath('home'))
+        : undefined;
       // Only at launch: a retry below may run while a download is going.
-      if (name && retries === CLEANUP_RETRIES) {
-        removeUpdaterLeftovers(
-          windowsUpdaterDir(name, process.env, app.getPath('home')),
-        );
+      if (updaterDir && retries === CLEANUP_RETRIES) {
+        removeUpdaterLeftovers(updaterDir);
       }
       cleanUpAfterUpdate({
         version,
@@ -179,12 +183,17 @@ export async function startUpdates(options: {
   // CI publishes every build as a prerelease.
   autoUpdater.allowPrerelease = true;
   autoUpdater.logger = null;
-  // CI publishes no blockmaps, and the launch cleanup removes the installed
-  // build's copy that partial downloads start from, so skip asking for them.
-  autoUpdater.disableDifferentialDownload = true;
   // Public releases, read without a token. Without `private: true`, a
   // GH_TOKEN in the environment (from the gh CLI) is not used either.
+  // Downloads only what changed when it can (`partial-update.ts`).
   autoUpdater.setFeedURL({ ...FEED });
+
+  const partial = new PartialUpdates({
+    updaterDir: () => updaterDir,
+    version,
+    feed: FEED,
+    fetch: (url, init) => net.fetch(url, init),
+  });
 
   // The next build takes about as much room as this one: measure it once.
   const installDir = dirname(process.execPath);
@@ -213,7 +222,9 @@ export async function startUpdates(options: {
           return installedBytes;
         },
         freeSpace,
+        partialBytes: () => partial.bytesFor(info.version),
       }),
+    beforeDownload: () => partial.prepare(),
     installerReady: () => {
       // Protected in the typings, set once a download finished.
       const path = (autoUpdater as unknown as { installerPath: string | null })
@@ -271,16 +282,26 @@ export async function startUpdates(options: {
     trial = new TrialGuard({
       file: trialFile,
       trial: started.trial,
-      onGood: () => {
-        if (pendingDir) keepGoodInstaller({ pendingDir, goodDir, version });
-        ensureGoodInstaller();
-      },
+      // Never blocks the main process: the first window is loading its lists.
+      onGood: () =>
+        void (
+          pendingDir
+            ? keepGoodInstaller({
+                pendingDir,
+                goodDir,
+                version,
+                downloadInUse: () => downloadInUse(),
+              })
+            : Promise.resolve()
+        ).then(ensureGoodInstaller),
       onBad: options.onBadStart,
       lastProblem: options.hostProblem,
     });
   } else {
     setTimeout(ensureGoodInstaller, FIRST_CHECK_MS);
   }
+  // So its updates download only what changed, even once its release is gone.
+  setTimeout(() => void partial.keep(), FIRST_CHECK_MS);
   setTimeout(() => {
     void controller.check({ quiet: true });
     setInterval(() => void controller.check({ quiet: true }), CHECK_EVERY_MS);

@@ -60,21 +60,11 @@ button.home-item:hover {
   overflow-wrap: anywhere;
 }
 
-.home-tasks .badge {
-  padding: 0 6px;
-  border-radius: var(--radius-full);
-  background: var(--canvas);
-  border: 1px solid var(--border);
-  color: var(--text-2);
-  font-size: var(--text-xs);
-  white-space: nowrap;
+.home-tasks .task-status-icon {
+  align-self: center;
 }
 
-.home-tasks .status-doing {
-  color: var(--status-doing);
-  border-color: var(--status-doing);
-}
-
+.home-task-status,
 .home-due {
   color: var(--text-2);
   font-size: var(--text-sm);
@@ -83,4 +73,86 @@ button.home-item:hover {
 
 .home-section .link-folder {
   margin-top: 8px;
+}
+
+/* Progress: tasks done against open, a bar per epic, what is due this week. */
+.home-progress h3 {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.home-progress-summary {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0 0 var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-progress-summary progress.task-progress-bar {
+  width: 160px;
+  height: 8px;
+}
+
+.home-progress-list,
+.home-activity-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-progress-list .home-item {
+  align-items: center;
+}
+
+.home-progress-count {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.home-due.overdue {
+  color: var(--danger);
+}
+
+/* Activity: who did what, newest first, each opening its item. */
+.home-activity-list .home-item {
+  justify-content: space-between;
+}
+
+div.home-item {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  padding: 4px 8px;
+}
+
+.home-activity-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.home-activity-who {
+  font-weight: 600;
+}
+
+.home-activity-what,
+.home-activity-time {
+  color: var(--text-2);
+}
+
+.home-activity-time {
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.home-activity-older {
+  margin-top: var(--space-1);
+}
+
+.home-activity [hidden] {
+  display: none;
 }

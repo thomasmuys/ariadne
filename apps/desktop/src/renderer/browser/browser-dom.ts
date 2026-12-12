@@ -71,7 +71,7 @@ export function createBrowserDom(root: HTMLElement): BrowserDom {
   const newTab = iconButton('plus', 'New tab', KEYS.newTab);
   const profiles = Object.assign(document.createElement('button'), {
     type: 'button' as const,
-    className: 'quiet small',
+    className: 'quiet small with-icon',
   });
   const profileMenu = document.createElement('div');
   profileMenu.id = 'browser-profiles';

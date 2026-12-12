@@ -6,6 +6,7 @@ import {
   sessionIn,
   startProblem,
 } from './cloud-output.ts';
+import { typicalMs } from '../../../../../test-fixtures/timing.ts';
 
 describe('what Claude Code prints for a cloud session', () => {
   it('finds the session link among the terminal’s control codes', () => {
@@ -62,8 +63,10 @@ describe('what Claude Code prints for a cloud session', () => {
 
   it('reads a long run of escape codes in linear time', () => {
     const noise = '\x1b['.repeat(200_000);
-    const started = performance.now();
-    plainText(noise);
-    expect(performance.now() - started).toBeLessThan(500);
+    expect(
+      typicalMs(() => {
+        plainText(noise);
+      }),
+    ).toBeLessThan(500);
   });
 });

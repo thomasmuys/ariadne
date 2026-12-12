@@ -38,6 +38,7 @@ const event = (
   title,
   location: '',
   attendees: [],
+  callUrl: null,
   notePageId: null,
   allDay: !start.includes('T'),
   start,

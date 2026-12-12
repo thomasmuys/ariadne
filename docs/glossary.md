@@ -31,12 +31,38 @@ _Avoid_: Record, entry, item
 or Due (a date). A project's custom fields are its tasks' properties.
 _Avoid_: Attribute, column (a column is how the table shows one)
 
+**Option**: One of the values a select, multi-select or status property
+offers, with a colour; a status's options sit in a **group** (To do, In
+progress, Complete). Made while picking with **Create**.
+_Avoid_: Choice (the word tasks' custom fields still use), tag
+
+**Property block**: A row page's properties and their values under its
+title, edited in place; empty ones fold away behind **Show empty
+properties**.
+_Avoid_: Property panel, metadata
+
+**Front matter**: A row's properties at the top of its Markdown for agents,
+one `Name: value` line each between `---` lines. Sending it back sets them.
+_Avoid_: Metadata, YAML header
+
 **View**: A saved layout of a database or of tasks, with its filters, sort
 and shown properties (once "saved view").
 _Avoid_: Saved search, filter
 
-**Inbox**: The top-level page quick capture adds text to.
+**Filter**: Conditions a view keeps rows by, each a property, an
+**operator** (is, contains, before…) and a value, joined with **and** or
+**or**, with **groups** of conditions inside, two levels deep.
+_Avoid_: Rule
+
+**Calculation**: What a column's footer totals over the rows a view shows:
+count, empty, filled, unique, sum, average, median, min, max, range, checked
+and their percents.
+_Avoid_: Aggregate, summary
+
+**Inbox**: The top-level page quick capture adds notes to. Each project can have its own, which a note naming the project with `#` goes to.
 _Avoid_: Scratchpad
+
+**Capture target**: Where a captured note goes: the Inbox, a page picked with `>` (a database gets a new row), or a project's Inbox. The last one is remembered (`ChosenTarget`, `CaptureTarget`).
 
 **Task words**: Words in a new task's text that set its due date, reminder,
 project or priority (`tomorrow`, `14:00`, `#Cave Game`, `!high`), shown as
@@ -49,6 +75,10 @@ is the same chip pointing to a conversation, which opens in the Assistant view,
 and a **mail link** points to a mail message by its Message-ID and
 opens it in the Mail view.
 _Avoid_: Reference, wiki link
+
+**Passage**: The sentence around a backlink's link, shown under the linking
+page in **Linked from**. An **unlinked mention** is a passage that names a
+page's title in plain text, without a page link; **Link** turns it into one.
 
 **File**: Anything put in a page that is not an image: a PDF the page shows
 to read, a sound or video clip it plays, or any other file, shown as a card
@@ -80,6 +110,11 @@ _Avoid_: Bookmarks, pins
 wait on the user or ended since the last visit, recent pages and
 conversations, and a capture box. Today's daily note is a link from it.
 _Avoid_: Dashboard, start page, Today (that is the daily note)
+
+**Upcoming**: The view of what is coming: overdue tasks, each of the next
+seven days with its events and the tasks due, then the tasks due later by
+week. Moving a task there changes its due date, not Today.
+_Avoid_: Agenda (that is today's events), planner, schedule
 
 **First-start guide**: The checklist at the top of Home in a new workspace:
 create a project, link a folder, sign in to Claude Code, choose an AI
@@ -209,9 +244,15 @@ model runs on the user's Claude sign-in. The user can still pick another
 for each conversation.
 _Avoid_: Default model (that is each provider's first, or Claude Code's own)
 
-**Project home**: A project's own page of pages, open tasks, folders and
-latest runs, from the Project home row in the sidebar.
+**Project home**: A project's own page of its progress, activity, pages,
+open tasks, folders and latest runs, from the Project home row in the sidebar.
 _Avoid_: Home (that is the view the app opens on), dashboard
+
+**Project activity**: What happened in a project, newest first: pages changed
+(one entry per page, person and day), tasks finished and runs ended, each with
+who did it (`ProjectActivityEntry` in code). Read from page versions, task
+activity and runs; it has no table of its own.
+_Avoid_: Feed, timeline, log
 
 **Project rail**: The narrow column of square tiles on the window's left
 edge: Home and All projects at the top, a tile per project (pinned ones in
@@ -219,6 +260,14 @@ their own section first), Settings at the bottom. Choosing a tile scopes the
 sidebar to that project. A tile shows the project's icon or first letter on
 its **tile colour**, chosen in the Projects view or picked from its name.
 _Avoid_: Project switcher (the menu it replaced), dock, sidebar
+
+**Title bar**: The slim row along the top of a main window: the **app
+menu**'s button, Hide sidebar, Back and Forward, and a search box that opens
+the Ctrl+K palette, with the system's own window buttons at its right end.
+The **app menu** is the one menu of every window command (New page, Edit,
+View, Window, Settings, Quit), kept as the hidden application menu so its
+keys work everywhere (`app-menu/`).
+_Avoid_: Menu bar, toolbar, header (a view's own top row)
 
 **Sample content**: A made-up project (Lantern Keeper) with linked pages,
 tasks, a sprint and a daily note, added from Get started or Settings to try
@@ -291,6 +340,22 @@ can **install** or **update** a connection's tool (`InstallTool`, through
 `connections.install`) with that company's own installer or npm package.
 _Avoid_: Provider in the UI, route (in code), account (that is who the tool
 is signed in as), profile (browser profiles)
+
+**Usage**: The tokens agent runs and assistant answers spent, one **usage
+entry** per model turn (`usage_entries`, `UsageStore`): by tool, model,
+identity, connection and project, and by type of token (input, cache read,
+cache write, output, of which thinking). A run's header and a conversation's
+title show their own; a turn whose tool did not say is **not counted**.
+_Avoid_: Cost (that is tokens priced at API rates), billing
+
+**Cost**: What usage would have cost at API prices (`UsageCost`,
+`priceUsage` in contracts), worked out when shown from the **price table**
+(`PriceTable`, `usage_prices`): LiteLLM's public list, downloaded at most once
+a day, with a copy bundled in each build. A model it has no price for is
+**Unpriced**; a model on a local model server is **Local**. Neither counts as
+$0. **Cache savings** are cache-read tokens times the difference between the
+input and cache-read prices.
+_Avoid_: Bill, spend, charge (subscriptions bill nothing per token)
 
 **Identity**: Who Ariadne works as: a name and one connection each for
 Claude Code, Codex and Gemini CLI (`Identity`, `identities` table). One is

@@ -1,6 +1,6 @@
 import { INBOX_TITLE } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
-import { CAPTURED_KEY } from '../capture.ts';
+import { CAPTURED_KEY } from '../capture/save-capture.ts';
 import {
   checkConnections,
   connectionStatuses,

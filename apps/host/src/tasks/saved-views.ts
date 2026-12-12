@@ -1,5 +1,6 @@
 import {
   MAX_SAVED_VIEWS,
+  type DatabaseViewSettings,
   type RpcMethodName,
   type SavedView,
   type SavedViewSettings,
@@ -18,12 +19,15 @@ type ViewRow = typeof views.$inferSelect;
 /** Views of tasks, not of a database's rows. */
 const taskViews = isNull(views.databaseId);
 
-const toView = ({ id, projectId, name, settings }: ViewRow): SavedView => ({
-  id,
-  projectId,
-  name,
-  settings,
-});
+/** Whether stored settings are a task view's, not a database view's. */
+const isTaskSettings = (
+  settings: SavedViewSettings | DatabaseViewSettings,
+): settings is SavedViewSettings => 'filters' in settings;
+
+function toView({ id, projectId, name, settings }: ViewRow): SavedView {
+  if (!isTaskSettings(settings)) throw new TaskError('View not found');
+  return { id, projectId, name, settings };
+}
 
 /** A view's new name or settings, as `update` takes them. */
 export interface SavedViewChange {

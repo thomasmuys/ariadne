@@ -77,6 +77,9 @@ export function createAgentChoice(
       return;
     }
     later = undefined;
+    // A schedule saved before Claude Code listed its models names one by
+    // its alias (`opus`): show it as the model it stands for.
+    if (wanted) wanted = listedAs(wanted, models);
     const picked = modelSelect.value || wanted;
     const listed = models.map((model) => ({
       value: model.id,
@@ -184,4 +187,15 @@ function hintParts(harness: RunHarness, added: boolean): (string | Node)[] {
       ? ''
       : ` ${info.speaker} reads a reply sent while it works once its current turn ends.`,
   ];
+}
+
+/**
+ * `model` as `models` lists it: itself, or for a Claude alias saved by an
+ * older version (`opus`), the listed model of that family
+ * (`claude-opus-5-5`), which Claude Code resolves it to.
+ */
+export function listedAs(model: string, models: readonly RunModel[]): string {
+  if (models.some((m) => m.id === model) || !/^[a-z]+$/.test(model))
+    return model;
+  return models.find((m) => m.id.startsWith(`claude-${model}-`))?.id ?? model;
 }

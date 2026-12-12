@@ -1,6 +1,6 @@
 import type { AssistantChoice, ConversationMessage } from '@ariadne/contracts';
 import { button, el } from '../../dom.ts';
-import { iconButton } from '../../icons.ts';
+import { icon, iconButton } from '../../icons.ts';
 import { createMenu, type MenuChoice } from '../../menu-button.ts';
 
 /** A model Retry's menu offers, as the Model menu lists it. */
@@ -50,9 +50,10 @@ export function createRetryControls(
     className: 'quiet small',
   });
   retry.dataset['focusKey'] = 'retry';
-  const more = button('▾', () => (menu.isOpen ? menu.close(true) : open()), {
+  const more = button('', () => (menu.isOpen ? menu.close(true) : open()), {
     className: 'quiet small chat-retry-more',
   });
+  more.append(icon('chevronDown'));
   more.dataset['focusKey'] = 'retry-models';
   more.setAttribute('aria-label', 'Ask another model');
   more.title = 'Ask another model';
@@ -110,17 +111,22 @@ function menuChoices(
 
 /**
  * Under the answer shown for a question: when it has several, Previous
- * and Next with "2 of 3" and who gave it; under the last question's,
- * `retry`. Nothing when neither applies.
+ * and Next with "2 of 3" and who gave it; `save` (Save to page) when the
+ * answer has text; under the last question's, `retry`. Nothing when none
+ * applies.
  */
 export function answerBar(
   answers: readonly ConversationMessage[],
   shown: ConversationMessage,
   actions: AnswerActions,
-  retry: RetryControls | undefined,
+  {
+    retry,
+    save,
+  }: { retry: RetryControls | undefined; save: HTMLElement | undefined },
 ): HTMLElement[] {
   const parts: HTMLElement[] = [];
   if (answers.length > 1) parts.push(...answerSwitch(answers, shown, actions));
+  if (save) parts.push(save);
   if (retry) parts.push(retry.element, ...retry.set(shown));
   if (parts.length === 0) return [];
   return [el('div', { className: 'chat-answer-bar' }, ...parts)];

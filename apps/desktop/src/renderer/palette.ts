@@ -14,6 +14,7 @@ import { keyLabel, type Command } from './commands/registry.ts';
 import { latestAnswer, type Asked } from './latest-answer.ts';
 import { hitItem } from './palette-rows.ts';
 import type { FilterBar, FilteredQuery } from './search-filters/filter-bar.ts';
+import type { SearchFilters } from './search-filters/read-search-filters.ts';
 import { hasFilters } from './search-filters/filter-words.ts';
 
 /**
@@ -26,14 +27,26 @@ const WORDS_AFTER_MS = 25;
 const SLOW_SOURCES_AFTER_MS = 60;
 
 /**
- * One row in the palette: a page, a task with its key, a command, a site
- * from the browser's bookmarks or history, a message in the inbox, a chat
- * conversation, an agent run, or a line inside a file of a project's linked folders.
+ * One row in the palette: a page, a task with its key, a command, a tab open
+ * in the browser, a site from the browser's bookmarks or history, a message
+ * in the inbox, a chat conversation, an agent run, or a line inside a file of
+ * a project's linked folders.
  */
 export interface PaletteHit {
-  kind: 'page' | 'task' | 'command' | 'site' | 'mail' | 'chat' | 'run' | 'file';
+  kind:
+    | 'page'
+    | 'task'
+    | 'command'
+    | 'tab'
+    | 'site'
+    | 'mail'
+    | 'chat'
+    | 'run'
+    | 'file';
   id: string;
   title: string;
+  /** The title with its matched words marked by the host, when any matched. */
+  titleMatch?: string;
   /** Matched text with markers from the host, for pages. */
   snippet: string;
   /** The task's key, such as `T-3`. */
@@ -42,13 +55,15 @@ export interface PaletteHit {
   related?: boolean;
   /** A command's key, such as `Ctrl D`. */
   shortcut?: string;
-  /** A site's address, and the profile it was last visited in. */
+  /** A site's or open tab's address; the profile a site was last visited in. */
   url?: string;
   profile?: string;
   /** A file's path, for a line found inside it. */
   path?: string;
+  /** The message a conversation opens at: the one its words matched in. */
+  messageId?: number;
   /**
-   * Said after the title: Bookmark or Visited for a site, Mail for a
+   * Said after the title: Tab for an open tab, Bookmark or Visited for a site, Mail for a
    * message, Chat for a conversation, Run for an agent run, In files for a
    * line inside a file.
    */
@@ -98,15 +113,17 @@ export const mailHit = (hit: MailSearchHit): PaletteHit => {
   };
 };
 
-export const pageHit = (hit: PageSearchHit): PaletteHit => ({
+export const pageHit = ({ titleMatch, ...hit }: PageSearchHit): PaletteHit => ({
   kind: 'page',
   ...hit,
+  ...(titleMatch ? { titleMatch } : {}),
 });
 
 const taskHit = (task: TaskSearchHit): PaletteHit => ({
   kind: 'task',
   id: task.id,
   title: task.title,
+  ...(task.titleMatch ? { titleMatch: task.titleMatch } : {}),
   snippet: '',
   key: task.key,
 });
@@ -185,7 +202,11 @@ export const commandHit = (command: Command, mac: boolean): PaletteHit => ({
   id: command.id,
   title: command.title,
   snippet: '',
-  ...(command.key ? { shortcut: keyLabel(command.key, mac) } : {}),
+  ...(command.key
+    ? { shortcut: keyLabel(command.key, mac) }
+    : command.letter
+      ? { shortcut: command.letter.toUpperCase() }
+      : {}),
 });
 
 /** Every command that matches `text`, for a query after `>`. */
@@ -224,7 +245,7 @@ export function withCommandHits(
 }
 
 /** What the palette says under the results while Related ones may be missing. */
-export function meaningNote(state: MeaningResult['state']): string {
+function meaningNote(state: MeaningResult['state']): string {
   switch (state) {
     case 'preparing':
       return 'Related results appear once the search model is ready.';
@@ -330,7 +351,8 @@ export interface PaletteOptions {
 
 /** The Ctrl+K palette: finds pages and tasks, and runs commands. */
 export function createPalette(options: PaletteOptions): {
-  show(): void;
+  /** Opens empty, or narrowed by `filters` (`mail:` for `/` in Mail). */
+  show(filters?: SearchFilters): void;
   hide(): void;
 } {
   const { root, input, list } = options;
@@ -492,7 +514,7 @@ export function createPalette(options: PaletteOptions): {
     options.open(hit);
   };
 
-  function show(): void {
+  function show(filters?: SearchFilters): void {
     if (!root.hidden) {
       input.select();
       return;
@@ -500,7 +522,7 @@ export function createPalette(options: PaletteOptions): {
     returnFocus = document.activeElement as HTMLElement | null;
     root.hidden = false;
     input.value = '';
-    options.filters?.reset();
+    options.filters?.reset(filters);
     update();
     input.focus();
   }
@@ -511,6 +533,8 @@ export function createPalette(options: PaletteOptions): {
     timer = undefined;
     running = undefined;
     searches.drop();
+    // It fades out (styles/motion.css): its field must not keep the keys.
+    if (root.contains(document.activeElement)) input.blur();
     root.hidden = true;
     if (restoreFocus) returnFocus?.focus();
     returnFocus = null;

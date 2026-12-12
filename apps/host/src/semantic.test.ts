@@ -402,6 +402,7 @@ describe('SemanticIndex', () => {
     const started = performance.now();
     start();
     await index.idle();
+    // eslint-disable-next-line no-restricted-syntax -- a first pass runs once; `reads` is the real check, this budget only catches a pass that hashes every item
     expect(performance.now() - started).toBeLessThan(1000);
     expect(reads).not.toHaveBeenCalled();
     expect(embedder.calls).toEqual([['ready']]);

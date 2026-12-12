@@ -3,6 +3,7 @@ import {
   MAX_CALENDARS,
   type Calendar,
   type CalendarEvent,
+  type CalendarEventDetails,
   type LabelColor,
 } from '@ariadne/contracts';
 import { and, asc, eq, gt, isNull, lt, type SQL } from 'drizzle-orm';
@@ -199,6 +200,29 @@ export class CalendarStore {
     )[0];
   }
 
+  /**
+   * One event occurrence with its description and organiser, or undefined
+   * once a fetch dropped it.
+   */
+  details(calendarId: string, id: string): CalendarEventDetails | undefined {
+    const event = this.event(calendarId, id);
+    if (!event) return undefined;
+    const row = this.#db
+      .select({
+        description: calendarEvents.description,
+        organizer: calendarEvents.organizer,
+      })
+      .from(calendarEvents)
+      .where(
+        and(
+          eq(calendarEvents.calendarId, calendarId),
+          eq(calendarEvents.id, id),
+        ),
+      )
+      .all()[0];
+    return { ...event, description: '', organizer: '', ...row };
+  }
+
   /** Links the meeting note `pageId` to an event, replacing an older one. */
   linkNote(calendarId: string, eventId: string, pageId: string): void {
     this.#db
@@ -223,6 +247,7 @@ export class CalendarStore {
         allDay: calendarEvents.allDay,
         start: calendarEvents.start,
         end: calendarEvents.end,
+        callUrl: calendarEvents.callUrl,
         notePageId: pages.id,
       })
       .from(calendarEvents)

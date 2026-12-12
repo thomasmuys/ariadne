@@ -62,6 +62,16 @@ export interface FakeAcpOptions {
    * use is its `model` setting, which takes only these.
    */
   models?: Json[];
+  /**
+   * The model a session starts on when it switches models with
+   * `session/set_model`, as Gemini CLI does, rather than a `model` setting.
+   */
+  setModel?: string;
+  /**
+   * The `usage` its `session/prompt` answers carry, by how many prompts it
+   * answered (from 1): what the session spent so far. None when left out.
+   */
+  usage?: (prompts: number) => Json;
 }
 
 /** What Copilot CLI's `copilot --acp --stdio` says it is, its modes and settings. */
@@ -107,7 +117,7 @@ export const ANTIGRAVITY: Pick<FakeAcpOptions, 'identity' | 'modes'> = {
 };
 
 /** The options Gemini CLI offers with each permission request. */
-export const PERMISSION_OPTIONS: Json[] = [
+const PERMISSION_OPTIONS: Json[] = [
   { optionId: 'proceed_always', name: 'Allow always', kind: 'allow_always' },
   { optionId: 'proceed_once', name: 'Allow', kind: 'allow_once' },
   { optionId: 'cancel', name: 'Reject', kind: 'reject_once' },
@@ -190,9 +200,12 @@ class FakeProcess {
   #open = true;
   readonly #waiting = new Map<number, (message: Json) => void>();
   #asked = 0;
+  #prompts = 0;
   #cancel: () => void = () => {};
   /** The session's settings, as changed. */
   readonly #config: Record<string, string>;
+  /** The model in use, for an agent that switches with `session/set_model`. */
+  #current: string | undefined;
 
   readonly prompt: AcpPrompt;
   readonly options: FakeAcpOptions;
@@ -210,6 +223,7 @@ class FakeProcess {
     this.requests = requests;
     this.sessions = sessions;
     this.#config = { ...options.config };
+    this.#current = options.setModel;
     this.exited = new Promise((resolve) => (this.#exit = resolve));
   }
 
@@ -308,6 +322,11 @@ class FakeProcess {
         return { modes, ...this.#models(), configOptions: configOptions() };
       case 'session/set_config_option':
         return this.#setConfig(params);
+      case 'session/set_model':
+        if (this.#current === undefined)
+          return refuse(-32601, 'Method not found');
+        this.#current = String(params['modelId']);
+        return {};
       case 'session/set_mode':
         return options.refusedModes?.includes(String(params['modeId']))
           ? refuse(-32603, 'Internal error')
@@ -335,7 +354,7 @@ class FakeProcess {
       ? {
           models: {
             availableModels: models,
-            currentModelId: this.#config['model'],
+            currentModelId: this.#config['model'] ?? this.#current,
           },
         }
       : {};
@@ -388,10 +407,12 @@ class FakeProcess {
       crash: (code, stderr) => this.finish(code, stderr),
       cancelled,
     });
+    const usage = this.options.usage?.(++this.#prompts);
     this.out({
       id,
       result: {
         stopReason: state.cancelled ? 'cancelled' : (stopReason ?? 'end_turn'),
+        ...(usage ? { usage } : {}),
       },
     });
   }

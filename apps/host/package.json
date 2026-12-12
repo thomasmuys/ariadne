@@ -12,12 +12,15 @@
   "scripts": {
     "start": "node src/main.ts",
     "typecheck": "tsc --project tsconfig.json",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "db:check": "node src/db/migration-check.ts",
+    "prices:update": "node src/usage/prices/snapshot.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "4.0.132",
     "@anthropic-ai/claude-agent-sdk": "0.3.337",
     "@ariadne/contracts": "workspace:*",
+    "@ariadne/database": "workspace:*",
     "@huggingface/transformers": "4.3.2",
     "@modelcontextprotocol/sdk": "1.32.2",
     "ai": "7.1.3",

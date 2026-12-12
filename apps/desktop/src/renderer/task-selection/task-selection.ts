@@ -1,20 +1,33 @@
 import { TASK_STATUSES, type BulkTaskChange } from '@ariadne/contracts';
-import { isFiltered } from '../task-fields.ts';
+import type { Asked } from '../latest-answer.ts';
+import { isFiltered } from '../tasks/task-fields.ts';
 import { didAction } from '../tips/actions.ts';
-import { sortTable } from '../task-table.ts';
+import { sortTable } from '../tasks/task-table.ts';
+import { listOrder } from '../tasks/task-groups.ts';
 import {
   grouped,
   shownColumns,
   visible,
   type TasksContext,
-} from '../tasks-context.ts';
+} from '../tasks/tasks-context.ts';
 import { createBulkBar } from './parts/bulk-bar.ts';
 import { followSelectInput } from './parts/select-input.ts';
 import {
   changeWords,
+  clicked,
   kept,
   NOTHING,
   tasksWord,
+  type Selected,
+} from './parts/selection.ts';
+
+export { bulkChoices, changeOf } from './parts/selection.ts';
+// A database's table selects its rows the same way (#998).
+export {
+  clicked,
+  kept,
+  NOTHING,
+  type ClickKeys,
   type Selected,
 } from './parts/selection.ts';
 
@@ -25,8 +38,13 @@ export interface TaskSelection {
   render(): void;
   /** Selects nothing. */
   clear(): void;
-  /** Makes `change` to every selected task, which Undo takes back. */
-  change(change: BulkTaskChange): void;
+  /**
+   * Makes `change` to every selected task, or to tasks `ids` (the one with
+   * focus) when given; Undo (Ctrl+Z) takes it back.
+   */
+  change(change: BulkTaskChange, ids?: readonly string[]): void;
+  /** Selects task `id`, or unselects it. */
+  toggle(id: string): void;
 }
 
 /**
@@ -45,8 +63,9 @@ export function markSelected(
 }
 
 /** The tasks the layout shows, in the order it shows them; none on the calendar. */
-function shownOrder(context: TasksContext): string[] {
+export function shownOrder(context: TasksContext): string[] {
   if (context.layout === 'calendar') return [];
+  if (context.layout === 'list') return listOrder(context);
   if (context.layout === 'table') {
     return sortTable(visible(context), context.table.sort, {
       all: context.tasks,
@@ -61,8 +80,11 @@ function shownOrder(context: TasksContext): string[] {
     .map((task) => task.id);
 }
 
-/** The first task shown after the last of `ids`, else the one before them. */
-function nextShown(
+/**
+ * The first task shown after the last of `ids`, else the one before them;
+ * a database's table finds its next row the same way (#998).
+ */
+export function nextShown(
   order: readonly string[],
   ids: ReadonlySet<string>,
 ): string | undefined {
@@ -104,6 +126,33 @@ const names = (context: TasksContext) => ({
 });
 
 /**
+ * Sends `change` for tasks `ids` and keeps them in view. Returns what undoes
+ * it, or false when it failed.
+ */
+async function sendChange(
+  context: TasksContext,
+  change: BulkTaskChange,
+  ids: readonly string[],
+): Promise<string | undefined | false> {
+  context.changes.drop();
+  if (isFiltered(context.filters)) for (const id of ids) context.pinned.add(id);
+  try {
+    const result = await context.api.call('tasks.changeMany', {
+      ids: [...ids],
+      change,
+    });
+    context.merge(result.changed);
+    context.announce(changeWords(change, ids.length, names(context)));
+    return result.undo ?? undefined;
+  } catch (error) {
+    context.announce(`Could not change the ${tasksWord(ids.length)}.`);
+    context.onError(error);
+    await context.refresh();
+    return false;
+  }
+}
+
+/**
  * Selecting several tasks in the list, the table or the board
  * (`parts/select-input.ts`), and the bar that changes them all in one host
  * call (`parts/bulk-bar.ts`), which one undo takes back.
@@ -113,14 +162,22 @@ export function createTaskSelection(
   pane: HTMLElement,
 ): TaskSelection {
   let state: Selected = NOTHING;
-  /** What undoes the last change, while the tasks stay selected. */
+  /**
+   * What undoes the last change, while the tasks stay selected; or, for a
+   * change to the task with focus, until the selection changes.
+   */
   let undo: string | undefined;
+  /**
+   * The last change went to the task with focus, not the selection: it can
+   * be undone only while no other change (a delete, a field) came since.
+   */
+  let undoFocused: Asked | undefined;
   /** A change, delete or undo on its way; the bar waits for it. */
   let busy = false;
 
   const bar = createBulkBar({
     today: context.today,
-    change: (change) => context.run(apply(change)),
+    change: (change) => context.run(apply(change, [...state.ids])),
     delete: () => context.run(deleteSelected()),
     undo: () => context.run(undoLast()),
     clear: () => select(NOTHING),
@@ -134,6 +191,7 @@ export function createTaskSelection(
 
   function select(next: Selected): void {
     if (next.ids.size > 1) didAction('tasks-selected');
+    if (undoFocused) undo = undoFocused = undefined;
     setState(next);
     context.render();
   }
@@ -150,7 +208,7 @@ export function createTaskSelection(
 
   /** Runs `work` with the bar waiting, then draws it again. */
   async function waiting(work: () => Promise<void>): Promise<void> {
-    if (state.ids.size === 0 || busy) return;
+    if (busy) return;
     busy = true;
     drawBar();
     try {
@@ -161,31 +219,20 @@ export function createTaskSelection(
     }
   }
 
-  /** Sends `change` for every selected task, and keeps them in view. */
-  const apply = (change: BulkTaskChange) =>
+  /** Sends `change` for tasks `ids`; Undo takes it back. */
+  const apply = (change: BulkTaskChange, ids: readonly string[]) =>
     waiting(async () => {
-      const ids = [...state.ids];
-      context.changes.drop();
-      if (isFiltered(context.filters))
-        for (const id of ids) context.pinned.add(id);
-      try {
-        const result = await context.api.call('tasks.changeMany', {
-          ids,
-          change,
-        });
-        undo = result.undo ?? undefined;
-        context.merge(result.changed);
-        context.announce(changeWords(change, ids.length, names(context)));
-      } catch (error) {
-        context.announce(`Could not change the ${tasksWord(ids.length)}.`);
-        context.onError(error);
-        await context.refresh();
-      }
+      if (ids.length === 0) return;
+      const undoes = await sendChange(context, change, ids);
+      if (undoes === false) return;
+      undo = undoes;
+      undoFocused = state.ids.size === 0 ? context.changes.last() : undefined;
     });
 
   const deleteSelected = () =>
     waiting(async () => {
       const ids = [...state.ids];
+      if (ids.length === 0) return;
       const next = nextShown(shownOrder(context), state.ids);
       context.changes.drop();
       try {
@@ -219,7 +266,7 @@ export function createTaskSelection(
     selected: () => state,
     select,
     undo: () => {
-      if (undo === undefined || busy || state.ids.size === 0)
+      if (undo === undefined || busy || undoFocused?.stale())
         return context.undoDelete();
       context.run(undoLast());
       return true;
@@ -229,7 +276,11 @@ export function createTaskSelection(
 
   return {
     bar: bar.element,
-    change: (change) => context.run(apply(change)),
+    change: (change, ids = [...state.ids]) => context.run(apply(change, ids)),
+    toggle: (id) =>
+      select(
+        clicked(state, shownOrder(context), id, { toggle: true, range: false }),
+      ),
     render() {
       const next = kept(state, shownOrder(context));
       if (next !== state) setState(next);

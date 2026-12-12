@@ -28,7 +28,7 @@ import type {
 const START_TIMEOUT_MS = 180_000;
 
 /** Where Codex's cloud threads are seen and steered; there is no link to one. */
-export const CODEX_CLOUD_URL = 'https://chatgpt.com/codex';
+const CODEX_CLOUD_URL = 'https://chatgpt.com/codex';
 
 /** Most of Codex's error output kept, for the reason it stopped. */
 const MAX_STDERR_CHARS = 4_000;

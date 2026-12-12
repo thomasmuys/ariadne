@@ -22,6 +22,7 @@ import { Callout } from './callout.ts';
 import { Columns } from './columns.ts';
 import { CommentMark } from './comment.ts';
 import { CodeBlock } from './code-block.ts';
+import { MathNodes } from './math.ts';
 import { PageImage } from './image.ts';
 import { LinkCard } from './link-card.ts';
 import { itemLinks } from './item-links.ts';
@@ -173,6 +174,7 @@ export function createPageEditor({
   setArtifactNetwork,
   tasksBlocks,
   createPicker,
+  renderDiagram,
   label,
   ...links
 }: PageEditorOptions): Editor {
@@ -279,7 +281,8 @@ export function createPageEditor({
         link: { openOnClick: false },
       }),
       Highlight,
-      CodeBlock.configure({ createPicker }),
+      CodeBlock.configure({ createPicker, renderDiagram }),
+      ...MathNodes,
       Callout,
       ...Columns,
       ...Toggle,
@@ -484,6 +487,8 @@ export {
   type CalloutKind,
 } from './callout.ts';
 export { CODE_LANGUAGES, CodeBlock } from './code-block.ts';
+export type { DiagramDrawing, RenderDiagram } from './code-diagram.ts';
+export { insertInlineMath, MathBlock, MathInline, MathNodes } from './math.ts';
 export { Column, ColumnList, Columns, PageDocument } from './columns.ts';
 export { COLUMN_LIST_NODE, COLUMN_NODE, MAX_COLUMNS } from './column-moves.ts';
 /** The highlight mark, which host tests need in the page's schema. */
@@ -491,6 +496,7 @@ export { default as Highlight } from '@tiptap/extension-highlight';
 /** The selection toolbar's marks, links and Turn into. */
 export * from './formatting.ts';
 export * from './find.ts';
+export { linkSpot, mentionSpot, revealSpot } from './backlink-spots.ts';
 export * from './outline.ts';
 export {
   beginComment,

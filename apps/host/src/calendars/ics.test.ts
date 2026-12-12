@@ -51,6 +51,59 @@ describe('parseCalendar', () => {
     expect(events[0]?.attendees).toEqual(['Lovelace, Ada', 'Bob@Example.com']);
   });
 
+  it('keeps the description, organiser and call link of a Google event', async () => {
+    const { events } = await parseCalendar(
+      feed(
+        'BEGIN:VEVENT',
+        'UID:sync',
+        'SUMMARY:Sync',
+        'DTSTART:20261210T090000Z',
+        'DTEND:20261210T093000Z',
+        'ORGANIZER;CN=Ada Lovelace:mailto:ada@example.com',
+        'LOCATION:Room 4',
+        'X-GOOGLE-CONFERENCE:https://meet.google.com/abc-defg-hij',
+        'DESCRIPTION:Notes: <a href="https://example.com/doc">the doc</a><br>Bring slides\\, please.',
+        'END:VEVENT',
+      ),
+      DECEMBER,
+    );
+    expect(events[0]).toMatchObject({
+      organizer: 'Ada Lovelace',
+      callUrl: 'https://meet.google.com/abc-defg-hij',
+      description:
+        'Notes: the doc (https://example.com/doc)\nBring slides, please.',
+    });
+  });
+
+  it("finds a Teams link in Outlook's HTML copy, and an organiser by address", async () => {
+    const teams =
+      'https://teams.microsoft.com/l/meetup-join/19%3ameeting_x%40thread.v2/0';
+    const { events } = await parseCalendar(
+      feed(
+        'BEGIN:VEVENT',
+        'UID:standup',
+        'SUMMARY:Standup',
+        'DTSTART:20261210T090000Z',
+        'DTEND:20261210T091500Z',
+        'ORGANIZER:mailto:bob@example.com',
+        `X-ALT-DESC;FMTTYPE=text/html:<html><body><p>Daily</p><a href="${teams}">Join the meeting now</a></body></html>`,
+        'END:VEVENT',
+        'BEGIN:VEVENT',
+        'UID:lunch',
+        'SUMMARY:Lunch',
+        'DTSTART:20261210T120000Z',
+        'DTEND:20261210T130000Z',
+        'LOCATION:https://example.com/cafe',
+        'END:VEVENT',
+      ),
+      DECEMBER,
+    );
+    expect(events.map((e) => [e.organizer, e.callUrl, e.description])).toEqual([
+      ['bob@example.com', teams, `Daily\nJoin the meeting now (${teams})`],
+      ['', null, ''],
+    ]);
+  });
+
   it(`keeps at most ${MAX_ATTENDEES} attendees`, async () => {
     const many = Array.from(
       { length: MAX_ATTENDEES + 10 },
@@ -208,6 +261,7 @@ describe('parseCalendar', () => {
       DECEMBER,
     );
     expect(events).toEqual([]);
+    // eslint-disable-next-line no-restricted-syntax -- one parse takes most of a second, too long to repeat; the budget is ten times that
     expect(Date.now() - started).toBeLessThan(5000);
   }, 10_000);
 
@@ -296,6 +350,7 @@ describe('parseCalendar', () => {
     const { events } = await parseCalendar(feed(...plain), DECEMBER);
     expect(events).toHaveLength(20_000);
     expect(new Set(events.map((e) => e.id)).size).toBe(20_000);
+    // eslint-disable-next-line no-restricted-syntax -- one parse takes most of a second, too long to repeat; the budget is ten times that
     expect(Date.now() - started).toBeLessThan(5000);
   }, 10_000);
 

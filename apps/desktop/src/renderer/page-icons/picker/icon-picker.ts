@@ -1,4 +1,5 @@
 import { button, el } from '../../dom.ts';
+import { showFieldProblem } from '../../field-problem/field-problem.ts';
 import { firstSymbol, SUGGESTED_ICONS } from './symbols.ts';
 
 export interface IconPickerOptions {
@@ -81,6 +82,7 @@ export function createIconPicker({
   function open(from: HTMLElement, current: string): void {
     opener = from;
     field.value = '';
+    showFieldProblem(field, '');
     remove.hidden = current === '';
     focusSuggestion(0);
     root.hidden = false;
@@ -109,10 +111,9 @@ export function createIconPicker({
     event.preventDefault();
     const icon = firstSymbol(field.value);
     if (icon) return choose(icon);
-    field.setCustomValidity('Type or paste one emoji');
-    field.reportValidity();
+    showFieldProblem(field, 'Type or paste one emoji.');
   });
-  field.addEventListener('input', () => field.setCustomValidity(''));
+  field.addEventListener('input', () => showFieldProblem(field, ''));
   grid.addEventListener('keydown', (event) => {
     const at = suggestions.indexOf(document.activeElement as HTMLButtonElement);
     const step = STEPS[event.key];

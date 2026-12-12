@@ -72,7 +72,7 @@ To use it, pick it in an [identity](#identities) and set a project to work as th
 **Default model** sets what [Mail](/use/mail), [Ask AI](/use/pages#rewrite-with-ask-ai), and [projects](/start/projects#choose-a-project-s-ai-model) without a model of their own, use:
 
 - **Runs on**: **Claude Code** for your Claude subscription, or **Local model server** for a model server such as Ollama or LM Studio. For a local server, fill in its **Model server address** and press **Save and check** to list its models. For the assistant to change pages and tasks, pick a model that supports tools, such as `qwen3:8b`.
-- **Model**: which of its models.
+- **Model**: which of its models. For Claude Code, these are the models your Claude Code lists for your plan, such as **Claude Fable 5.2**; until it answers, the current models are offered.
 
 If an older version of Ariadne had saved API keys, it deletes them when it updates and says so here once.
 
@@ -109,3 +109,39 @@ Under **Browser**, **Agents browse in** picks the [browser profile](/use/browser
 **Improve Ariadne…** opens [Improve Ariadne](/use/agent-runs#improve-ariadne).
 
 **Cloud runs** lists your projects. A ticked project may send Claude Code and Codex runs to the [cloud](/use/agent-runs#run-in-the-cloud): their prompt, the project's GitHub repository and the run's conversation go to Anthropic (Claude Code) or OpenAI (Codex) and are kept there. Each project has a tick for **Claude Code** and one for **Codex**, since they send your work to different companies. A project asks the first time you start a cloud run with that agent; untick it to stop, or tick it to skip that question.
+
+## Usage
+
+Agent runs and conversations show what their tokens would have cost at API prices, the prices Anthropic, OpenAI and Google charge when you pay per token. Your subscriptions bill nothing per token, so this is what the work is worth, not what you paid.
+
+The prices come from [LiteLLM's public price list](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json). The first line says where the prices in use came from and when they were updated: **Prices from LiteLLM's price list** once Ariadne has downloaded it, or **Prices that came with Ariadne** before that and while offline. Ariadne downloads a newer list by itself once a day; **Refresh prices** gets it now.
+
+![Settings › Usage, with prices from LiteLLM's price list updated today](/shots/usage-prices.png)
+
+If a download fails, a red line says why, and Ariadne keeps the last prices and tries again within the hour.
+
+A model the list has no price for shows **Unpriced**, and a model on your own computer (a [local model server](#assistant-and-subscriptions)) shows **Local**; neither counts as $0. Reading from the prompt cache costs less than sending the same text again: pointing at a run's tokens shows how much the cache saved.
+
+### Plan prices
+
+**Plan prices** has a field per account (each tool's own sign-in, and every connection you added above, by the name you gave it): what its plan costs per month, in dollars, such as **200** for a plan of $200 a month. Press **Enter** or leave the field to save it; empty it for an account you don't pay for, and **Esc** puts back what was saved. A model on your own computer has no plan, so it has no field.
+
+![Settings › Usage › Plan prices, with Claude Code at $200 and Codex at $20 a month](/shots/usage-plans.png)
+
+[Usage](/use/usage#plans) then sets this month's use at API prices beside what the plans cost, on its **Cost** tab.
+
+### Use outside Ariadne
+
+**Count AI tools’ use outside Ariadne** (on by default) makes [Usage](/use/usage) count the work you do with Claude Code, Codex, Gemini CLI, Antigravity CLI and Copilot CLI in a terminal or another app on this computer too, not only the runs and chats you start in Ariadne. Ariadne reads the usage figures the tools keep on this computer, about every half minute:
+
+- Claude Code under `~/.claude/projects` (and `~/.config/claude/projects`)
+- Codex under `~/.codex/sessions`
+- Gemini CLI in its chats under `~/.gemini/tmp`
+- Antigravity CLI in its conversations under `~/.gemini/antigravity-cli/conversations`
+- Copilot CLI in `~/.copilot/session-store.db` (or under `COPILOT_HOME`)
+
+It also reads the sign-in folder of every connection you added above, so each shows under its account. It reads only the model and token counts, never the text of the work, and never a sign-in. A session's folder puts it under the project that links that folder; Antigravity CLI doesn't say which folder a conversation worked in, so its sessions show under **No project**. Antigravity CLI keeps its figures in a form Google doesn't publish, so a model it names only by an internal number shows with no model.
+
+A run Ariadne started counts once, as Ariadne recorded it, even though the tool logs it too.
+
+The line under the tick says how many log files were read and when. A line in a log that Ariadne can't read (broken, or too long) is skipped and counted there. Untick it to count only work done in Ariadne: what was read stays, left out of every total, and when you tick it again Ariadne catches up on what the tools logged meanwhile.

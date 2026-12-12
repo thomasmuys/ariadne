@@ -1,4 +1,4 @@
-/* A task's Remind me field (task-reminder.ts). */
+/* A task's Remind me field (tasks/task-reminder.ts). */
 
 .task-reminder-field {
   display: flex;
@@ -11,4 +11,10 @@
 
 .task-reminder-field [hidden] {
   display: none;
+}
+
+.task-reminder-at {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
 }

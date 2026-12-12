@@ -11,7 +11,7 @@ export type Place =
   | { kind: 'view'; name: string; project?: string };
 
 /** How many places a window keeps; the oldest go first. */
-export const MAX_PLACES = 100;
+const MAX_PLACES = 100;
 
 export function samePlace(a: Place | undefined, b: Place | undefined): boolean {
   if (!a || !b) return a === b;

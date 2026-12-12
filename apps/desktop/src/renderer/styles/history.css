@@ -93,28 +93,11 @@ main[data-view='history'] > #empty {
   gap: 12px;
   padding: 10px 24px;
   border-bottom: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--panel);
 }
 
 .history-toolbar[hidden] {
   display: none;
-}
-
-.history-modes {
-  display: flex;
-}
-
-.history-modes button:first-child {
-  border-radius: var(--radius) 0 0 var(--radius);
-}
-
-.history-modes button:last-child {
-  margin-left: -1px;
-  border-radius: 0 var(--radius) var(--radius) 0;
-}
-
-.history-modes button[aria-pressed='true'] {
-  background: var(--selected);
 }
 
 .history-body {
@@ -173,4 +156,39 @@ main[data-view='history'] > #empty {
 .history-diff li.folded {
   color: var(--text-2);
   font: var(--text-sm)/1.6 var(--font-ui);
+}
+
+/* A row's properties as the version kept them (#935), above its text, laid
+   out like the row page's own (row-properties.css) but read-only. */
+.history-properties {
+  margin: 0 0 var(--space-4);
+  font-family: var(--font-ui);
+}
+
+/* Name beside value, or above it when the pane is too narrow for both. */
+.history-properties .property {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.history-properties .property-name {
+  flex: 0 0 calc(var(--space-7) * 3);
+}
+
+.history-properties .property-value {
+  flex: 1 1 calc(var(--space-7) * 3);
+}
+
+.history-properties .property-name,
+.history-properties .property-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-height);
+  padding: var(--space-1) var(--space-2);
+}
+
+.history-properties .property-name {
+  color: var(--text-2);
 }

@@ -146,7 +146,7 @@ export function createTodayChanges(options: TodayChangesOptions): TodayChanges {
 }
 
 /** What a change to Today did: `Removed 3 tasks from Today.` */
-export function todayWords(count: number, on: boolean): string {
+function todayWords(count: number, on: boolean): string {
   const tasks = count === 1 ? 'the task' : `${count} tasks`;
   return on ? `Kept ${tasks} for today.` : `Removed ${tasks} from Today.`;
 }

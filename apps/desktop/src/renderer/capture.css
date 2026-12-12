@@ -29,6 +29,10 @@ body {
 }
 
 /* The chips take the hint's line while there are any. */
+.capture-extras:not([hidden]) {
+  margin-top: var(--space-2);
+}
+
 .task-word-chips:not([hidden]) + .capture-hint {
   display: none;
 }

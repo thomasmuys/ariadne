@@ -1,3 +1,6 @@
+import { addJoinCommand } from '../calendars/join-next.ts';
+import { openedEvent } from '../calendars/opened-event.ts';
+import { openWhenConnected } from '../follow-host.ts';
 import type { MainViews, MainViewSpec } from '../main-view.ts';
 import type { Shell } from '../shell.ts';
 import { CALENDAR_RANGE_LABELS, CALENDAR_RANGES } from './calendar-range.ts';
@@ -6,6 +9,7 @@ import { createCalendarView, type CalendarView } from './calendar-view.ts';
 const CALENDAR_VIEW: MainViewSpec = {
   name: 'calendar',
   label: 'Calendar',
+  icon: 'calendar',
   title: 'See your meetings and the tasks due by day, week or month',
   after: 'open-tasks',
   region: 'Calendar',
@@ -32,6 +36,7 @@ export interface CalendarSwitchOptions {
     | 'taskList'
     | 'selectedProject'
     | 'showTasks'
+    | 'leaveForPage'
     | 'loadTasks'
     | 'takeTasks'
     | 'showNotice'
@@ -40,8 +45,9 @@ export interface CalendarSwitchOptions {
 }
 
 /**
- * The Calendar view in the main window: its sidebar row after Tasks, and
- * commands that open it on today or on a day, week or month.
+ * The Calendar view in the main window: its sidebar row after Tasks,
+ * commands that open it on today or on a day, week or month, and one that
+ * joins the meeting under way or next.
  */
 export function createCalendarSwitch({
   views,
@@ -54,6 +60,7 @@ export function createCalendarSwitch({
       tasks: () => shell.taskList,
       project: () => shell.selectedProject,
       openTask: (id) => shell.showTasks(id),
+      openPage: (id) => shell.leaveForPage(id),
       takeTask: (task) => shell.takeTasks([task]),
       loadTasks: () => shell.loadTasks(),
       showNotice: shell.showNotice,
@@ -80,5 +87,22 @@ export function createCalendarSwitch({
       run: () => open((view) => view.showRange(range)),
     })),
   );
+  // A click on a meeting's notification shows its details.
+  openWhenConnected<string>(
+    shell.api,
+    (listener) => shell.api.onOpenEvent(listener),
+    (asked) => {
+      const ref = openedEvent(asked);
+      if (ref) open((view) => view.openEvent(ref));
+      else shell.showNotice('That meeting is no longer in your calendars.');
+    },
+  );
+  addJoinCommand({
+    api: shell.api,
+    commands: shell.commands,
+    connected: () => shell.connected,
+    showNotice: shell.showNotice,
+    onError: (error) => shell.showError(error),
+  });
   return calendar.view;
 }

@@ -3,7 +3,7 @@ import type {
   MailLogin,
   MailStatus,
 } from '@ariadne/contracts';
-import type { RendererIpc } from '../bridge-ipc.ts';
+import { listen, type RendererIpc } from '../bridge-ipc.ts';
 
 /** Signs in to a mail account and keeps its password in the OS keychain. */
 export const CONNECT_MAIL_CHANNEL = 'ariadne:mail-connect';
@@ -17,6 +17,12 @@ export const DISCONNECT_MAIL_CHANNEL = 'ariadne:mail-disconnect';
 export const OPEN_ATTACHMENT_CHANNEL = 'ariadne:mail-open-attachment';
 /** Saves a message's attachment where the user chooses. */
 export const SAVE_ATTACHMENT_CHANNEL = 'ariadne:mail-save-attachment';
+
+/**
+ * Main asks a window to show Mail on a list (`inbox` or `scheduled`), after
+ * a click on a scheduled mail's notification.
+ */
+export const OPEN_MAIL_LIST_CHANNEL = 'ariadne:mail-open-list';
 
 /** An attachment, with the name the reader shows for it. */
 export type NamedAttachment = MailAttachmentRef & { name: string };
@@ -40,6 +46,8 @@ export interface MailApi {
   openMailAttachment(attachment: NamedAttachment): Promise<void>;
   /** Asks where to save an attachment and saves it; false when cancelled. */
   saveMailAttachment(attachment: NamedAttachment): Promise<boolean>;
+  /** The user clicked a scheduled mail's notification: show that list. */
+  onOpenMailList(listener: (list: string) => void): () => void;
 }
 
 export function mailApi(ipc: RendererIpc): MailApi {
@@ -56,5 +64,6 @@ export function mailApi(ipc: RendererIpc): MailApi {
       ipc.invoke(OPEN_ATTACHMENT_CHANNEL, attachment) as Promise<void>,
     saveMailAttachment: (attachment) =>
       ipc.invoke(SAVE_ATTACHMENT_CHANNEL, attachment) as Promise<boolean>,
+    onOpenMailList: (listener) => listen(ipc, OPEN_MAIL_LIST_CHANNEL, listener),
   };
 }

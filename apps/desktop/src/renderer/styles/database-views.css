@@ -1,0 +1,234 @@
+/* A database's views (databases/views/, #997): the toolbar row with the
+   views' tabs, Filter, Sort, Display and search; their popovers; and the
+   table's resize handles, drop marks and wrapped text. Tokens only. */
+
+.db-view-toolbar {
+  padding: 0 var(--view-inline);
+}
+
+.db-view-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+}
+
+.db-view-tab-row {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.db-view-tabs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.db-view-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  padding-bottom: var(--space-1);
+}
+
+/* The menus open under their buttons, kept inside the window's right edge. */
+.db-view-actions .task-filter-panel.db-view-panel:not([hidden]) {
+  right: 0;
+  left: auto;
+  display: block;
+  width: min(560px, calc(100vw - 2 * var(--space-6)));
+}
+
+.db-view-actions #db-display-panel {
+  width: min(340px, calc(100vw - 2 * var(--space-6)));
+}
+
+.db-search-box {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-2);
+}
+
+input.db-search {
+  width: 160px;
+}
+
+.db-view-chips {
+  padding-top: var(--space-2);
+}
+
+.db-view-chips[hidden] {
+  display: none;
+}
+
+input.db-view-rename {
+  width: 160px;
+}
+
+.db-view-rename-box {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-bottom: 2px;
+}
+
+/* Filter and Sort: a row per condition or sort, groups on a well. */
+.db-filter-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.db-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* A condition's pickers sit side by side, sharing the row. */
+.db-view-panel .db-filter-row > .picker {
+  flex: 1 1 120px;
+  width: auto;
+  min-width: 0;
+}
+
+.db-filter-join {
+  flex: none;
+  width: 64px;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.db-filter-group {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--sunken);
+}
+
+input.db-filter-text {
+  width: 140px;
+}
+
+.db-filter-gone {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.db-filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.db-filter-empty {
+  margin: 0 0 var(--space-1);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.db-filter-empty[hidden] {
+  display: none;
+}
+
+/* Display: a label beside each control, then the properties shown. */
+.db-display {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.db-display-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.db-display-pair {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.db-display-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height-sm);
+}
+
+.db-display-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--hairline);
+}
+
+.db-display-properties {
+  display: flex;
+  flex-direction: column;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+/* The table's headings: a handle on the right edge drags the width, and a
+   bar marks where a dragged column lands. */
+.db-table thead th {
+  position: relative;
+}
+
+.db-resize {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  z-index: 1;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+}
+
+.db-resize:hover,
+.db-resize.dragging {
+  background: linear-gradient(var(--accent), var(--accent)) center / 2px 100%
+    no-repeat;
+}
+
+.db-table th[data-drop='before'] {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.db-table th[data-drop='after'] {
+  box-shadow: inset -2px 0 0 var(--accent);
+}
+
+/* Wrapped text: cells grow onto more lines instead of cutting it short. */
+.db-table[data-wrap='true'] :is(th, td) {
+  white-space: normal;
+}
+
+.db-table[data-wrap='true'] button.db-cell {
+  flex-wrap: wrap;
+  padding-block: var(--space-1);
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+
+.db-table[data-wrap='true'] .db-title-text {
+  text-overflow: clip;
+}

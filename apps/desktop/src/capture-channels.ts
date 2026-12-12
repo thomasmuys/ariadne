@@ -1,3 +1,4 @@
+import type { CapturedWebPage } from '@ariadne/contracts';
 import { listen, type RendererIpc } from './bridge-ipc.ts';
 import type {
   CaptureShortcutState,
@@ -13,11 +14,27 @@ export const CAPTURE_SHORTCUT_CHANNEL = 'ariadne:capture-shortcut';
 export const GET_CAPTURE_SHORTCUT_CHANNEL = 'ariadne:get-capture-shortcut';
 /** A window picks another quick capture hotkey, or null to turn it off. */
 export const SET_CAPTURE_SHORTCUT_CHANNEL = 'ariadne:set-capture-shortcut';
+/** The capture window asks which web page was in front when it opened. */
+export const CAPTURE_WEB_PAGE_CHANNEL = 'ariadne:capture-web-page';
+/** Main tells the capture window it shows again, to read what changed. */
+export const CAPTURE_SHOWN_CHANNEL = 'ariadne:capture-shown';
+/** The capture window says how tall its content is. */
+export const CAPTURE_HEIGHT_CHANNEL = 'ariadne:capture-height';
 
 /** The quick capture window and its hotkey. */
 export interface CaptureApi {
   /** Hides the quick capture window. Only that window may call it. */
   closeCapture(): void;
+  /**
+   * The web page Ariadne's browser showed in front when quick capture last
+   * opened, with its selected text; null when the browser was not in front.
+   * Only the capture window may ask.
+   */
+  captureWebPage(): Promise<CapturedWebPage | null>;
+  /** Fits the quick capture window to `height` pixels of content. */
+  fitCapture(height: number): void;
+  /** Calls `listener` each time the quick capture window shows again. */
+  onCaptureShown(listener: () => void): () => void;
   /** Opens the quick capture window from inside the app. */
   openCapture(): void;
   /** The quick capture hotkey and whether Ariadne holds it. */
@@ -34,6 +51,10 @@ export interface CaptureApi {
 export function captureApi(ipc: RendererIpc): CaptureApi {
   return {
     closeCapture: () => ipc.send(CLOSE_CAPTURE_CHANNEL),
+    captureWebPage: () =>
+      ipc.invoke(CAPTURE_WEB_PAGE_CHANNEL) as Promise<CapturedWebPage | null>,
+    fitCapture: (height) => ipc.send(CAPTURE_HEIGHT_CHANNEL, height),
+    onCaptureShown: (listener) => listen(ipc, CAPTURE_SHOWN_CHANNEL, listener),
     openCapture: () => ipc.send(OPEN_CAPTURE_CHANNEL),
     getCaptureShortcut: () =>
       ipc.invoke(GET_CAPTURE_SHORTCUT_CHANNEL) as Promise<CaptureShortcutState>,

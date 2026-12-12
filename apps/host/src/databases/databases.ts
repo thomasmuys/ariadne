@@ -1,0 +1,265 @@
+import {
+  isSetByAriadne,
+  PAGE_CONTENT_FIELD,
+  positionBetween,
+  type DatabaseRow,
+  type DatabaseTable,
+} from '@ariadne/contracts';
+import { and, asc, eq, inArray } from 'drizzle-orm';
+import * as Y from 'yjs';
+import type { WorkspaceDb } from '../db/index.ts';
+import { pages as pageRows } from '../db/schema.ts';
+import { copyContent, editPage } from '../page-edit.ts';
+import { live, PageError, sliced } from '../page-rows.ts';
+import type { PageStore } from '../pages.ts';
+import { PropertyChangeStore } from './property-changes.ts';
+import { RowPropertyStore, type DatabaseChange } from './properties.ts';
+import { readRows, readTable } from './query.ts';
+import {
+  databaseOfRows,
+  liveRowIds,
+  propertiesOf,
+  readRowsOf,
+} from './row-values.ts';
+import type { InputValue } from './row-input.ts';
+import { rowIdsOf } from './row-text.ts';
+import { DatabaseViewStore, type ViewsChange } from './views.ts';
+
+/** A row to add: its title, values by property name, and its blocks. */
+export interface NewRow {
+  title: string;
+  values: Readonly<Record<string, InputValue>>;
+  blocks: (Y.XmlElement | Y.XmlText)[];
+}
+
+/**
+ * Databases' properties and row values, shared by the app's calls, agents
+ * and the assistant (#935). Every change keeps search's copy of the rows'
+ * words current, then goes to `onChange`'s listeners.
+ */
+export class Databases {
+  /** Rows' values, and properties and options added. */
+  readonly rows: RowPropertyStore;
+  /** Properties renamed, retyped, duplicated, moved and deleted. */
+  readonly properties: PropertyChangeStore;
+  /** Views: tabs with their own filters, sorts and columns (#997). */
+  readonly views: DatabaseViewStore;
+  #viewListeners = new Set<(change: ViewsChange) => void>();
+  #listeners = new Set<(change: DatabaseChange) => void>();
+  #db: WorkspaceDb;
+  #pages: PageStore;
+
+  constructor(db: WorkspaceDb, pages: PageStore) {
+    this.#db = db;
+    this.#pages = pages;
+    const changed = (change: DatabaseChange) => {
+      try {
+        // After the change is stored: search's words are a copy of it.
+        db.transaction((tx) =>
+          pages.indexRows(change.rows ?? rowIdsOf(tx, change.databaseId)),
+        );
+      } catch (error) {
+        console.error('[host] could not index database rows', error);
+      }
+      for (const listener of this.#listeners) listener(change);
+    };
+    this.rows = new RowPropertyStore(db, changed, pages.rowHistory);
+    this.properties = new PropertyChangeStore(db, changed);
+    this.views = new DatabaseViewStore(db, (change) => {
+      for (const listener of this.#viewListeners) listener(change);
+    });
+    pages.onChange((change) => {
+      if (change.kind !== 'values') return;
+      changed({
+        databaseId: change.database,
+        rows: [change.id],
+        origin: change.origin,
+      });
+    });
+  }
+
+  /** Database `id`'s properties and live rows, in order. */
+  table(id: string): DatabaseTable {
+    return readTable(this.#db, id);
+  }
+
+  /** The live rows of database `id` among `ids`, in order. */
+  rowsOf(id: string, ids: readonly string[]): DatabaseRow[] {
+    return readRows(this.#db, id, ids);
+  }
+
+  /**
+   * Adds rows at the end of database `databaseId`, each with its values and
+   * blocks, all or none: a bad value adds no row. Returns their ids.
+   */
+  addRows(
+    databaseId: string,
+    rows: readonly NewRow[],
+    origin: unknown,
+  ): string[] {
+    const pages = this.#pages;
+    if (!pages.databases.is(databaseId)) {
+      throw new PageError('That page is not a database.');
+    }
+    // Pages' events wait until every row is in.
+    return pages.hold(() =>
+      this.#db.transaction(() => {
+        const ids = rows.map(({ title, blocks }) => {
+          const { id } = pages.create(databaseId, title, origin);
+          if (blocks.length > 0) {
+            editPage(
+              pages,
+              id,
+              (doc) => doc.getXmlFragment(PAGE_CONTENT_FIELD).insert(0, blocks),
+              origin,
+            );
+          }
+          return id;
+        });
+        const changes = rows
+          .map(({ values }, at) => ({ rowId: ids[at] ?? '', values }))
+          .filter(({ values }) => Object.keys(values).length > 0);
+        // Last, so nothing after it can roll back what it told views.
+        if (changes.length > 0) {
+          this.rows.setInput(changes, { origin, ariadneOwn: 'skip' });
+        }
+        return ids;
+      }),
+    );
+  }
+
+  /**
+   * Copies rows `ids` of database `databaseId`, each right after itself
+   * (#998): title, icon, text and values; an ID gets the next number when
+   * the copy is first read. All or none. Answers with the copies' ids, in
+   * the order of `ids`.
+   */
+  duplicateRows(
+    databaseId: string,
+    ids: readonly string[],
+    origin: unknown,
+  ): string[] {
+    const pages = this.#pages;
+    const unique = [...new Set(ids)];
+    return pages.hold(() =>
+      this.#db.transaction((tx) => {
+        this.#ownRows(databaseId, unique);
+        const copied = propertiesOf(tx, databaseId).filter(
+          (p) => !isSetByAriadne(p.type),
+        );
+        const values = readRowsOf(tx, databaseId, unique);
+        // The rows in order, read once: each copy goes between its
+        // original and the row after it, which no other copy takes.
+        const order = tx
+          .select()
+          .from(pageRows)
+          .where(and(eq(pageRows.parentId, databaseId), live))
+          .orderBy(asc(pageRows.position))
+          .all();
+        const at = new Map(order.map((row, index) => [row.id, index]));
+        const created = unique.map((id) => {
+          const index = at.get(id) ?? -1;
+          const original = order[index];
+          if (!original) throw new PageError('Page not found');
+          const copy = pages.create(databaseId, original.title, origin);
+          if (original.icon) pages.setIcon(copy.id, original.icon, origin);
+          const doc = copyContent(pages.load(id));
+          try {
+            if (doc.getXmlFragment(PAGE_CONTENT_FIELD).length > 0) {
+              pages.applyUpdate(copy.id, Y.encodeStateAsUpdate(doc), origin);
+            }
+          } finally {
+            doc.destroy();
+          }
+          const position = positionBetween(
+            original.position,
+            order[index + 1]?.position,
+          );
+          if (position === undefined) {
+            pages.move(copy.id, databaseId, index + 1, origin);
+          } else {
+            tx.update(pageRows)
+              .set({ position })
+              .where(eq(pageRows.id, copy.id))
+              .run();
+          }
+          return copy.id;
+        });
+        const changes = created
+          .map((rowId, at) => {
+            const from = values[at]?.values ?? {};
+            return {
+              rowId,
+              values: Object.fromEntries(
+                copied.flatMap((p) => {
+                  const value = from[p.id];
+                  return value === undefined ? [] : [[p.id, value]];
+                }),
+              ),
+            };
+          })
+          .filter((change) => Object.keys(change.values).length > 0);
+        // Last, so nothing after it can roll back what it told views.
+        if (changes.length > 0) this.rows.setValues(changes, origin);
+        return created;
+      }),
+    );
+  }
+
+  /**
+   * Moves rows `ids` of database `databaseId` to the trash in one go
+   * (#998). Answers with every page that left the tree.
+   */
+  trashRows(databaseId: string, ids: readonly string[], origin: unknown) {
+    // Rows gone meanwhile (another window, an agent) are passed over.
+    const own = liveRowIds(this.#db, databaseId, ids);
+    if (own.size === 0) return [];
+    return this.#pages.trash.putMany(
+      ids.filter((id) => own.has(id)),
+      origin,
+    );
+  }
+
+  /**
+   * Puts rows `ids` that left database `databaseId` for the trash back in
+   * their places (#998); others are passed over. Answers with their ids.
+   */
+  restoreRows(databaseId: string, ids: readonly string[], origin: unknown) {
+    const own = sliced([...new Set(ids)]).flatMap((slice) =>
+      this.#db
+        .select({ id: pageRows.id })
+        .from(pageRows)
+        .where(
+          and(
+            inArray(pageRows.id, slice),
+            eq(pageRows.trashedParentId, databaseId),
+          ),
+        )
+        .all()
+        .map((row) => row.id),
+    );
+    const back = new Set(
+      this.#pages.trash.untrashMany(own, origin).map((page) => page.id),
+    );
+    return [...new Set(ids)].filter((id) => back.has(id));
+  }
+
+  /** Refuses unless every one of `ids` is a live row of `databaseId`. */
+  #ownRows(databaseId: string, ids: readonly string[]): void {
+    if (databaseOfRows(this.#db, ids) !== databaseId) {
+      throw new PageError('Those rows are in another database.');
+    }
+  }
+
+  /** Calls `listener` after views change. Returns an unsubscribe. */
+  onViewsChange(listener: (change: ViewsChange) => void): () => void {
+    this.#viewListeners.add(listener);
+    return () => this.#viewListeners.delete(listener);
+  }
+
+  /** Calls `listener` after every change. Returns an unsubscribe. */
+  onChange(listener: (change: DatabaseChange) => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+}

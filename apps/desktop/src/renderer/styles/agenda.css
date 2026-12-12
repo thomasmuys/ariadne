@@ -26,8 +26,8 @@
 }
 
 .agenda-item[data-mark='now'] {
-  background: var(--calendar-bg);
-  color: var(--calendar-fg);
+  background: var(--color-bg);
+  color: var(--color-fg);
 }
 
 .agenda-item[data-past] .agenda-event {
@@ -39,16 +39,24 @@
   align-self: stretch;
   width: 3px;
   border-radius: var(--radius-full);
-  background: var(--calendar-fg);
+  background: var(--color-fg);
 }
 
-.agenda-event {
+/* The event opens its details: it reads as text, not a button. */
+button.agenda-event {
   display: flex;
   flex: 1 1 24ch;
   flex-wrap: wrap;
   gap: 0 var(--space-2);
   align-items: baseline;
   min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+  white-space: normal;
+  cursor: pointer;
 }
 
 .agenda-when {
@@ -85,8 +93,13 @@
   color: var(--accent);
 }
 
-.agenda-note {
+.agenda-note,
+.agenda-join {
   flex: none;
+}
+
+button.agenda-event:hover .agenda-title {
+  text-decoration: underline;
 }
 
 /* On a daily note it sits in a box like the task lists (daily-note.css). */

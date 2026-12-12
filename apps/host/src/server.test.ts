@@ -350,7 +350,7 @@ describe('host', () => {
 
     const first = await ask(app, {
       id: '1',
-      method: 'inbox.add',
+      method: 'capture.note',
       params: { text: '  Buy milk  ' },
     });
     expect(first).toMatchObject({ result: { created: true } });
@@ -363,12 +363,16 @@ describe('host', () => {
     expect(
       await ask(app, {
         id: '3',
-        method: 'inbox.add',
+        method: 'capture.note',
         params: { text: 'Call Ann' },
       }),
     ).toMatchObject({ result: { pageId, created: false } });
     expect(
-      await ask(app, { id: '4', method: 'inbox.add', params: { text: '   ' } }),
+      await ask(app, {
+        id: '4',
+        method: 'capture.note',
+        params: { text: '   ' },
+      }),
     ).toMatchObject({ error: { code: 'invalid_params' } });
 
     // The desktop's windows share one connection, so the caller hears it all.

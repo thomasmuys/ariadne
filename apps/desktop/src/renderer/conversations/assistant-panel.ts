@@ -10,6 +10,7 @@ import { button, el } from '../dom.ts';
 import { createPanelHead } from '../view-head.ts';
 import type { ListingTool } from './parts/composer.ts';
 import { createListPane } from './parts/list-pane.ts';
+import type { SaveToPageOptions } from './parts/save-to-page.ts';
 import { createConversationPane, type LastAnswer } from './parts/pane.ts';
 import type { LinkTarget } from './state/markdown.ts';
 import type { ProjectOf } from './parts/connection-note.ts';
@@ -43,6 +44,8 @@ export interface AssistantPanelOptions {
   openFile?(file: { id: string; name: string }): void;
   /** The chosen project: replies sign in as its identity. */
   project?: ProjectOf;
+  /** Save to page under answers. */
+  saveTo?: SaveToPageOptions;
   onError(error: unknown): void;
 }
 
@@ -86,18 +89,18 @@ export function createAssistantPanel(
     visible: () => !root.hidden,
     renderList: (list, openId) => listPane.render(list, openId),
     project: options.project,
+    saveTo: options.saveTo,
     onError,
   });
-  const listButton = button('Conversations', () => showList(!listOpen), {
-    className: 'quiet small',
-  });
-  listButton.setAttribute('aria-expanded', 'false');
+  const listButton = listToggle(() => showList(!listOpen));
   const listPane = createListPane({
     area: root,
-    select: (id) => {
-      pane.select(id);
+    api,
+    visible: () => !root.hidden && listOpen,
+    select: (id, messageId) => {
       showList(false);
       pane.composer.input.focus();
+      pane.select(id, messageId);
     },
   });
   const list = listPane.element;
@@ -135,7 +138,9 @@ export function createAssistantPanel(
   let listOpen = false;
 
   function showList(open: boolean): void {
+    if (open === listOpen) return;
     listOpen = open;
+    void (open ? listPane.resume() : listPane.leave());
     list.hidden = !open;
     listButton.setAttribute('aria-expanded', String(open));
   }
@@ -195,6 +200,15 @@ export function createAssistantPanel(
     setLocalModels: (models) => pane.composer.setLocalModels(models),
     setToolModels: (tool, models) => pane.composer.setToolModels(tool, models),
   };
+}
+
+/** Conversations, which shows and hides the list in the panel. */
+function listToggle(toggle: () => void): HTMLButtonElement {
+  const listButton = button('Conversations', toggle, {
+    className: 'quiet small',
+  });
+  listButton.setAttribute('aria-expanded', 'false');
+  return listButton;
 }
 
 /**

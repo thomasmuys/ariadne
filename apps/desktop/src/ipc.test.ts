@@ -14,13 +14,15 @@ describe('mayCall', () => {
     expect(mayCall('app', 'browserHistory.record')).toBe(false);
   });
 
-  it('lets the capture window only add notes and tasks, list projects and report errors', () => {
+  it('lets the capture window only add notes, pictures and tasks, list pages and projects and report errors', () => {
     const allowed = RENDERER_METHODS.filter((method) =>
       mayCall('capture', method),
     );
     expect(allowed.toSorted()).toEqual([
+      'capture.note',
       'diagnostics.record',
-      'inbox.add',
+      'files.upload',
+      'pages.list',
       'projects.list',
       'tasks.create',
     ]);

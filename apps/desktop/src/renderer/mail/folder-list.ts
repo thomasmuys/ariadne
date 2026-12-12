@@ -8,6 +8,33 @@ import {
 import { button, el } from '../dom.ts';
 import { createPicker } from '../picker/picker.ts';
 
+/**
+ * What the list column shows: one of the account's folders, or one of
+ * Ariadne's own lists of mail for later, Snoozed and Scheduled.
+ */
+export type MailList = MailFolder | LaterList;
+
+/** Ariadne's own lists, which the server knows nothing of. */
+export type LaterList = 'snoozed' | 'scheduled';
+
+/** Whether `list` is one of the account's folders. */
+export const isFolder = (list: MailList): list is MailFolder =>
+  list !== 'snoozed' && list !== 'scheduled';
+
+/** Ariadne's own lists, by their words, as rows under the inbox. */
+export const LATER_LISTS: readonly { key: LaterList; name: string }[] = [
+  { key: 'snoozed', name: 'Snoozed' },
+  { key: 'scheduled', name: 'Scheduled' },
+];
+
+/** How many are in each of Ariadne's own lists. */
+export type LaterCounts = Record<LaterList, number>;
+
+/** The words a screen reader hears for Snoozed's or Scheduled's row. */
+function laterLabel(name: string, count: number): string {
+  return count === 0 ? name : `${name}, ${count}`;
+}
+
 /** What a folder row counts: unread mail, or for Drafts every draft. */
 export function folderCount(
   folder: Pick<MailFolderInfo, 'role' | 'unread' | 'total'>,
@@ -80,7 +107,9 @@ export interface FolderList {
   readonly foot: HTMLElement;
   render(view: {
     folders: readonly MailFolderInfo[];
-    current: MailFolder;
+    current: MailList;
+    /** How many are snoozed and scheduled, in rows under the inbox. */
+    later: LaterCounts;
     /** New mail kept as drafts in Ariadne, which Drafts counts too. */
     drafts: number;
     loading: MailStatus['loading'];
@@ -93,8 +122,17 @@ export interface FolderList {
   focusCurrent(): void;
 }
 
+/** The name of list `key`: a folder's, or Snoozed or Scheduled. */
+function listName(folders: readonly MailFolderInfo[], key: MailList): string {
+  return (
+    LATER_LISTS.find((list) => list.key === key)?.name ??
+    folders.find((f) => f.key === key)?.name ??
+    'Inbox'
+  );
+}
+
 /** The shown folder's name, its picker for narrow windows, and its loading line. */
-function folderHead(open: (folder: MailFolder) => void) {
+function folderHead(open: (folder: MailList) => void) {
   const title = el('h2', {
     className: 'mail-folder-title',
     textContent: 'Inbox',
@@ -103,7 +141,7 @@ function folderHead(open: (folder: MailFolder) => void) {
     className: 'field small mail-folder-picker',
     label: 'Folder',
   });
-  picker.addEventListener('change', () => open(picker.value as MailFolder));
+  picker.addEventListener('change', () => open(picker.value as MailList));
   const progress = el('p', { className: 'mail-folder-progress' });
   progress.setAttribute('role', 'status');
   return {
@@ -111,24 +149,37 @@ function folderHead(open: (folder: MailFolder) => void) {
     render({
       folders,
       current: shown,
+      later,
       drafts,
       problem,
       loading,
     }: Omit<Parameters<FolderList['render']>[0], 'paging'>): void {
-      const name = folders.find((f) => f.key === shown)?.name ?? 'Inbox';
+      const name = listName(folders, shown);
       title.textContent = name;
-      picker.setChoices(
+      const counted = (text: string, count: number) =>
+        `${text}${count > 0 ? ` (${count})` : ''}`;
+      const choices: { value: MailList; text: string; shown: string }[] =
         folders
           .filter((folder) => folder.selectable)
-          .map((folder) => {
-            const count = folderCount(folder, drafts);
-            return {
-              value: folder.key,
-              text: `${'  '.repeat(folder.depth)}${folder.name}${count > 0 ? ` (${count})` : ''}`,
-              shown: folder.name,
-            };
-          }),
+          .map((folder) => ({
+            value: folder.key,
+            text: counted(
+              `${'  '.repeat(folder.depth)}${folder.name}`,
+              folderCount(folder, drafts),
+            ),
+            shown: folder.name,
+          }));
+      const inbox = choices.findIndex((choice) => choice.value === 'inbox');
+      choices.splice(
+        inbox + 1,
+        0,
+        ...LATER_LISTS.map((list) => ({
+          value: list.key,
+          text: counted(list.name, later[list.key]),
+          shown: list.name,
+        })),
       );
+      picker.setChoices(choices);
       if (picker.value !== shown) picker.value = shown;
       progress.textContent =
         problem ??
@@ -182,11 +233,46 @@ function folderFoot(more: () => void) {
  * the pointer or the keyboard. Below 900 px the column hides and the head
  * offers the same folders in a picker.
  */
+function folderRow(
+  folder: Pick<MailFolderInfo, 'name' | 'depth'> & { key: MailList },
+  open: (folder: MailList) => void,
+): HTMLButtonElement {
+  const name = el('span', {
+    className: 'mail-folder-name',
+    textContent: folder.name,
+  });
+  const count = el('span', { className: 'mail-folder-count' });
+  const item = el(
+    'button',
+    { type: 'button', className: 'mail-folder' },
+    name,
+    count,
+  );
+  item.dataset['folder'] = folder.key;
+  item.style.setProperty('--depth', String(folder.depth));
+  item.addEventListener('click', () => open(folder.key));
+  return item;
+}
+
+/** Puts a row's count, its words and whether it is open on it. */
+function drawRow(
+  item: HTMLButtonElement | undefined,
+  shown: { count: number; unread: boolean; label: string; current: boolean },
+): void {
+  if (!item) return;
+  const countText = item.querySelector('.mail-folder-count');
+  if (countText)
+    countText.textContent = shown.count > 0 ? shown.count.toLocaleString() : '';
+  item.dataset['unread'] = String(shown.unread);
+  item.setAttribute('aria-label', shown.label);
+  item.setAttribute('aria-current', String(shown.current));
+}
+
 export function createFolderList({
   open,
   more,
 }: {
-  open(folder: MailFolder): void;
+  open(folder: MailList): void;
   /** Fetches a page of older messages of the current folder. */
   more(): void;
 }): FolderList {
@@ -195,28 +281,10 @@ export function createFolderList({
   element.setAttribute('aria-label', 'Mail folders');
   const rows = new Map<string, HTMLButtonElement>();
   let order = '';
-  let current: MailFolder = 'inbox';
+  let current: MailList = 'inbox';
 
   const top = folderHead(open);
   const end = folderFoot(more);
-  function row(folder: MailFolderInfo): HTMLButtonElement {
-    const name = el('span', {
-      className: 'mail-folder-name',
-      textContent: folder.name,
-    });
-    const count = el('span', { className: 'mail-folder-count' });
-    const item = el(
-      'button',
-      { type: 'button', className: 'mail-folder' },
-      name,
-      count,
-    );
-    item.dataset['folder'] = folder.key;
-    item.style.setProperty('--depth', String(folder.depth));
-    item.addEventListener('click', () => open(folder.key));
-    return item;
-  }
-
   /** Builds the rows again only when the folders themselves changed. */
   function build(folders: readonly MailFolderInfo[]): void {
     const next = folders
@@ -226,21 +294,32 @@ export function createFolderList({
     order = next;
     const hadFocus = element.contains(document.activeElement);
     rows.clear();
-    list.replaceChildren(
-      ...folders.map((folder) => {
-        if (!folder.selectable) {
-          const label = el('span', {
-            className: 'mail-folder mail-folder-parent',
-            textContent: folder.name,
-          });
-          label.style.setProperty('--depth', String(folder.depth));
-          return el('li', {}, label);
-        }
-        const item = row(folder);
-        rows.set(folder.key, item);
+    const items = folders.map((folder) => {
+      if (!folder.selectable) {
+        const label = el('span', {
+          className: 'mail-folder mail-folder-parent',
+          textContent: folder.name,
+        });
+        label.style.setProperty('--depth', String(folder.depth));
+        return el('li', {}, label);
+      }
+      const item = folderRow(folder, open);
+      rows.set(folder.key, item);
+      return el('li', {}, item);
+    });
+    // Snoozed and Scheduled sit right under the inbox, as in mail apps.
+    const inbox = folders.findIndex((folder) => folder.key === 'inbox');
+    items.splice(
+      inbox + 1,
+      0,
+      ...LATER_LISTS.map((list) => {
+        const item = folderRow({ ...list, depth: 0 }, open);
+        item.classList.add('mail-folder-later');
+        rows.set(list.key, item);
         return el('li', {}, item);
       }),
     );
+    list.replaceChildren(...items);
     if (hadFocus) rows.get(current)?.focus();
   }
 
@@ -257,22 +336,35 @@ export function createFolderList({
     element,
     head: top.head,
     foot: end.foot,
-    render({ folders, current: shown, drafts, loading, problem, paging }) {
+    render({
+      folders,
+      current: shown,
+      later,
+      drafts,
+      loading,
+      problem,
+      paging,
+    }) {
       current = shown;
       build(folders);
+      for (const { key, name } of LATER_LISTS)
+        drawRow(rows.get(key), {
+          count: later[key],
+          unread: false,
+          label: laterLabel(name, later[key]),
+          current: key === shown,
+        });
       for (const folder of folders) {
-        const item = rows.get(folder.key);
-        if (!item) continue;
         const count = folderCount(folder, drafts);
-        const countText = item.querySelector('.mail-folder-count');
-        if (countText)
-          countText.textContent = count > 0 ? count.toLocaleString() : '';
-        item.dataset['unread'] = String(folder.role !== 'drafts' && count > 0);
-        item.setAttribute('aria-label', folderLabel(folder, drafts));
-        item.setAttribute('aria-current', String(folder.key === shown));
+        drawRow(rows.get(folder.key), {
+          count,
+          unread: folder.role !== 'drafts' && count > 0,
+          label: folderLabel(folder, drafts),
+          current: folder.key === shown,
+        });
       }
       const open = folders.find((folder) => folder.key === shown);
-      top.render({ folders, current: shown, drafts, problem, loading });
+      top.render({ folders, current: shown, later, drafts, problem, loading });
       end.render(open && shown !== 'inbox' ? open : undefined, paging);
     },
     focusCurrent() {

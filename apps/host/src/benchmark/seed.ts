@@ -2,15 +2,20 @@ import { basename, join } from 'node:path';
 import type { WorkspaceDb } from '../db/index.ts';
 import type { Workspace } from '../workspace.ts';
 import { seedActivity } from './parts/activity.ts';
+import { seedDatabase } from './parts/database.ts';
 import { codeNameAt, fileAt, makeFolder, textFileAt } from './parts/folders.ts';
 import { seedPages } from './parts/pages.ts';
 import { seedTasks } from './parts/tasks.ts';
+import { seedUsage } from './parts/usage.ts';
 import { wordAt } from './parts/words.ts';
 import { SEEDED, type WorkspaceSizes } from './sizes.ts';
 
 export interface SeedOptions {
   db: WorkspaceDb;
-  workspace: Pick<Workspace, 'pages' | 'tasks' | 'projects' | 'files'>;
+  workspace: Pick<
+    Workspace,
+    'pages' | 'tasks' | 'projects' | 'files' | 'databases'
+  >;
   sizes: WorkspaceSizes;
   /**
    * Where the linked folders are made, one subfolder per size. Without it
@@ -36,6 +41,8 @@ export interface SeededWorkspace {
    * holds the first files' names too, as its files are made the same way.
    */
   folderCodeNames: string[];
+  /** The big database (`BIG_DATABASE`). */
+  databaseId: string;
 }
 
 function makeFolders(root: string | undefined, sizes: WorkspaceSizes) {
@@ -60,7 +67,7 @@ export function seedWorkspace({
   foldersRoot,
   now = new Date(),
 }: SeedOptions): SeededWorkspace {
-  const { pages, tasks, projects, files } = workspace;
+  const { pages, tasks, projects, files, databases } = workspace;
   const folders = makeFolders(foldersRoot, sizes);
   const projectIds = db.transaction(() =>
     Array.from(
@@ -89,6 +96,12 @@ export function seedWorkspace({
       now,
     }),
   );
+  db.transaction(() => seedUsage(db, sizes.usageEntries, now));
+  const databaseId = seedDatabase(
+    { pages, databases },
+    { rows: sizes.databaseRows, properties: sizes.databaseProperties },
+  );
+  pages.flushHistory();
   const largest = folders.length > 0 ? (sizes.folderFiles[0] ?? 0) : 0;
   const spread = [0.1, 0.3, 0.5, 0.7, 0.9]
     .map((share) => Math.floor(largest * share))
@@ -100,5 +113,6 @@ export function seedWorkspace({
     folders,
     folderFileNames: spread.map((at) => basename(fileAt(at))),
     folderCodeNames: spread.map((at) => codeNameAt(textFileAt(at))),
+    databaseId,
   };
 }

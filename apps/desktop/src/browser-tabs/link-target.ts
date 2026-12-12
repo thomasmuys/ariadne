@@ -7,7 +7,7 @@ import { ChoiceFile } from './choice-file.ts';
 export type LinkTarget = 'ariadne' | 'system';
 
 /** Ariadne's own tabs, unless the user chose otherwise. */
-export const DEFAULT_LINK_TARGET: LinkTarget = 'ariadne';
+const DEFAULT_LINK_TARGET: LinkTarget = 'ariadne';
 
 export const isLinkTarget = (value: unknown): value is LinkTarget =>
   value === 'ariadne' || value === 'system';

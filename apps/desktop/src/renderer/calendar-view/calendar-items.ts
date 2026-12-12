@@ -1,73 +1,29 @@
 import type { Task } from '@ariadne/contracts';
-import { button, el } from '../dom.ts';
-import { nudgedDate } from '../task-calendar.ts';
-import { acceptTaskDrops, type TaskDrag } from '../task-drag.ts';
-import { isOverdue } from '../task-fields.ts';
-import type { TaskDues } from './task-dues.ts';
+import type { TaskChipScope } from '../task-dates/task-due-chip.ts';
+import { acceptTaskDrops } from '../tasks/task-drag.ts';
 
 /** What the Calendar view's tasks and drop targets share. */
-export interface ItemScope {
-  readonly drag: TaskDrag;
-  readonly dues: TaskDues;
-  /** Today, `YYYY-MM-DD`. */
-  readonly today: string;
-  /** Shows `day` from the next draw on, when a key moves a task there. */
-  follow(day: string): void;
+export interface ItemScope extends TaskChipScope {
   /** Every task, to find the one dropped. */
   tasks(): readonly Task[];
-  openTask(id: string): void;
 }
 
 /** The id of the line that says how to move a task, for its description. */
 export const MOVE_HINT_ID = 'calendar-view-move-hint';
 
-/**
- * A task due on a day: opens on click, moves to another day by dragging or
- * with Alt and an arrow key (a day, or a week with Up and Down).
- */
-export function taskItem(scope: ItemScope, task: Task): HTMLLIElement {
-  const due = scope.dues.dueOf(task);
-  const title = task.title || 'Untitled';
-  const open = button('', () => scope.openTask(task.id), {
-    className: 'calendar-view-task-open',
-    title: `${task.key} ${title}`,
-  });
-  open.dataset.focusKey = `task:${task.id}`;
-  open.append(
-    el('span', { className: 'task-key', textContent: task.key }),
-    el('span', { className: 'calendar-view-task-title', textContent: title }),
-  );
-  const overdue = isOverdue({ ...task, dueDate: due }, scope.today);
-  if (overdue) {
-    open.append(
-      el('span', { className: 'visually-hidden', textContent: ', overdue' }),
-    );
-  }
-  if (task.status === 'done') {
-    open.append(
-      el('span', { className: 'visually-hidden', textContent: ', done' }),
-    );
-  }
-  open.setAttribute('aria-describedby', MOVE_HINT_ID);
-  open.setAttribute(
-    'aria-keyshortcuts',
-    'Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown',
-  );
-  scope.drag.draggable(open, task);
-  open.addEventListener('keydown', (event) => {
-    if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
-      return;
-    }
-    const to = due === null ? undefined : nudgedDate(due, event.key);
-    if (!to) return;
-    event.preventDefault();
-    scope.follow(to);
-    scope.dues.move(task, to);
-  });
-  const item = el('li', { className: 'calendar-view-task' }, open);
-  item.dataset.status = task.status;
-  if (overdue) item.dataset.overdue = '';
-  return item;
+/** The Calendar view's scope, with its tasks named `calendar-view-task`. */
+export function itemScope(
+  scope: Pick<ItemScope, 'drag' | 'dues' | 'today' | 'follow' | 'tasks'> & {
+    openTask(id: string): void;
+  },
+): ItemScope {
+  return {
+    ...scope,
+    prefix: 'calendar-view',
+    hintId: MOVE_HINT_ID,
+    focusKey: (task) => `task:${task.id}`,
+    openTask: (task) => scope.openTask(task.id),
+  };
 }
 
 /** Makes `target` take a dragged task and move it to `day`. */

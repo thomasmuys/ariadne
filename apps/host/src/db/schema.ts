@@ -1,4 +1,4 @@
-import type { TaskRepeat } from '@ariadne/contracts';
+import type { PropertyValue, TaskRepeat } from '@ariadne/contracts';
 import { isNull, sql } from 'drizzle-orm';
 import {
   blob,
@@ -169,10 +169,7 @@ export const linkPreviews = sqliteTable('link_previews', {
   fetchedAt: text('fetched_at').notNull(),
 });
 
-/**
- * Time boxes tasks are pulled into. A sprint without `closedAt` is open.
- * Days are `YYYY-MM-DD`.
- */
+/** Time boxes tasks are pulled into, open without `closedAt`; days `YYYY-MM-DD`. */
 export const sprints = sqliteTable('sprints', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
@@ -227,6 +224,10 @@ export const tasks = sqliteTable(
     todayOn: text('today_on'),
     /** Its place among the tasks chosen for Today; null when not chosen. */
     todayPosition: integer('today_position'),
+    /** The agent run whose plan made it; deleting the run keeps it. */
+    fromRun: text('from_run').references((): AnySQLiteColumn => agentRuns.id, {
+      onDelete: 'set null',
+    }),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -333,7 +334,8 @@ export const timeEntries = sqliteTable(
 /**
  * Which pages each page links to, read from its page-link chips. Kept by the
  * host whenever a page is saved, so backlinks are one query. The target may
- * be a deleted page: queries join `pages` to leave those out.
+ * be a deleted page: queries join `pages` to leave those out. `passages`
+ * holds the sentences the links sit in, as JSON `Passage`s (#825).
  */
 export const pageLinks = sqliteTable(
   'page_links',
@@ -342,6 +344,7 @@ export const pageLinks = sqliteTable(
       .notNull()
       .references(() => pages.id, { onDelete: 'cascade' }),
     targetId: text('target_id').notNull(),
+    passages: text('passages').notNull().default('[]'),
   },
   (table) => [
     primaryKey({ columns: [table.sourceId, table.targetId] }),
@@ -395,6 +398,8 @@ export const taskMentions = sqliteTable(
   ],
 );
 
+type RowValues = Record<string, PropertyValue>;
+
 /**
  * Saved versions of each page's content, for its history. Each holds the
  * whole Yjs state, and the Yjs snapshot (state vector and deletions) that
@@ -413,8 +418,14 @@ export const pageVersions = sqliteTable(
     restoredFrom: text('restored_from'),
     state: blob('state', { mode: 'buffer' }).notNull(),
     snapshot: blob('snapshot', { mode: 'buffer' }).notNull(),
+    /** A database row's values then, by property id (#935); null for no row. */
+    properties: text('properties', { mode: 'json' }).$type<RowValues>(),
   },
-  (table) => [index('page_versions_page').on(table.pageId, table.id)],
+  (table) => [
+    index('page_versions_page').on(table.pageId, table.id),
+    // A project's Activity reads the newest versions first.
+    index('page_versions_created').on(table.createdAt),
+  ],
 );
 
 /** Which page is the daily note for each day. Deleting the page frees the day. */
@@ -548,6 +559,8 @@ export const agentRuns = sqliteTable(
     index('agent_runs_project').on(table.projectId),
     index('agent_runs_task').on(table.taskId),
     index('agent_runs_created').on(table.createdAt),
+    // Usage read from the tools' logs asks whether Ariadne ran a session.
+    index('agent_runs_session').on(table.sessionId),
   ],
 );
 

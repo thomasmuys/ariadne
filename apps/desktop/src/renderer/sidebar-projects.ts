@@ -1,6 +1,6 @@
 import type { Project } from '@ariadne/contracts';
-import { withLocalTitle } from './page-sidebar.ts';
-import type { MoveTarget } from './page-tree.ts';
+import { withLocalTitle } from './page-tree/local-title.ts';
+import type { MoveTarget } from './page-tree/tree.ts';
 import {
   createProjectHome,
   type ProjectHomeImprove,
@@ -9,7 +9,7 @@ import {
 import { createProjectsView } from './projects-view.ts';
 import type { Command } from './commands/registry.ts';
 import { $, PROJECT_KEY, type Shell } from './shell.ts';
-import type { TasksView } from './tasks-view.ts';
+import type { TasksView } from './tasks/tasks-view.ts';
 import { setIcon } from './icons.ts';
 import { createPicker } from './picker/picker.ts';
 import { movedProjects } from './rail/rail-moves.ts';
@@ -503,6 +503,7 @@ export function createSidebarProjects(
     editProjects: (field) => showProjects(shell.selectedProject, field),
     runs: { api, ...runs },
     improve,
+    activity: api,
     onError: shell.showError,
   });
 
@@ -517,6 +518,17 @@ export function createSidebarProjects(
     // Changes made in the task view raise no event here: list them as they are.
     run(shell.loadTasks());
   }
+
+  shell.commands.add({
+    id: 'projects.activity',
+    title: 'Show project activity',
+    keywords: ['progress', 'recent', 'changes', 'feed', 'home', 'history'],
+    enabled: () => shell.connected && shell.selectedProject !== undefined,
+    run: () => {
+      showHome();
+      projectHome.focusActivity();
+    },
+  });
 
   /** Chooses project `id` and shows its home. */
   function openHome(id: string): void {

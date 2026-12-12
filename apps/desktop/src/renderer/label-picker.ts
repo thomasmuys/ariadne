@@ -8,7 +8,8 @@ import {
 import type { AriadneBridge } from '../ipc.ts';
 import { labelled } from './picker/choices.ts';
 import { createPicker, Picker } from './picker/picker.ts';
-import { COLOR_LABELS } from './task-fields.ts';
+import { COLOR_LABELS } from './tasks/task-fields.ts';
+import { icon } from './icons.ts';
 
 export interface LabelPickerOptions {
   api: Pick<AriadneBridge, 'call'>;
@@ -264,7 +265,7 @@ export function createLabelPicker({
             `Press again to delete the label ${label.name} from every task`,
           );
         } else {
-          del.textContent = '×';
+          del.replaceChildren(icon('close'));
           del.setAttribute('aria-label', `Delete the label ${label.name}`);
         }
         del.addEventListener('click', () => remove(del, label));

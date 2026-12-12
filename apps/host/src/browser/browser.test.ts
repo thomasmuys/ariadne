@@ -122,6 +122,38 @@ describe('browser tools for agents', () => {
     );
   });
 
+  it('says which tabs play sound or are muted, and mutes one', async () => {
+    const { requests } = await serveBrowser((request) =>
+      request.kind === 'list'
+        ? {
+            kind: 'tabs',
+            tabs: [
+              { ...docsTab, title: 'Radio', audible: true },
+              { ...docsTab, id: '1.tab-3', title: 'Video', muted: true },
+            ],
+          }
+        : { kind: 'tab', tab: { ...docsTab, title: 'Radio', muted: true } },
+    );
+
+    expect((await callTool('list_tabs')).text).toBe(
+      [
+        '- Radio (id: 1.tab-2) https://example.com/docs [opened by an agent, playing sound]',
+        '- Video (id: 1.tab-3) https://example.com/docs [opened by an agent, muted]',
+      ].join('\n'),
+    );
+    const muted = await callTool('mute_tab', { id: '1.tab-2' });
+    expect(muted).toEqual({
+      text: 'Muted the tab (id: 1.tab-2).',
+      isError: false,
+    });
+    const unmuted = await callTool('mute_tab', { id: '1.tab-3', muted: false });
+    expect(unmuted.text).toBe("Turned the tab's sound on (id: 1.tab-3).");
+    expect(requests.slice(1)).toEqual([
+      { kind: 'mute', id: '1.tab-2', muted: true },
+      { kind: 'mute', id: '1.tab-3', muted: false },
+    ]);
+  });
+
   it('opens a page in a tab and reads its text, marked as the page’s words', async () => {
     const { requests } = await serveBrowser((request) =>
       request.kind === 'open'

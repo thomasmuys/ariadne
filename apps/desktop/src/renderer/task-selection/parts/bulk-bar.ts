@@ -18,7 +18,7 @@ export interface BulkBarOptions {
 }
 
 /** What the bar shows. */
-export interface BulkBarState {
+interface BulkBarState {
   /** How many tasks are selected; none hides the bar. */
   count: number;
   /** A change is on its way: the bar's controls wait. */

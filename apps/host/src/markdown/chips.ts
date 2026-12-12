@@ -27,7 +27,7 @@ import type { LabelNames } from './tasks-block.ts';
 /** A page's current title, or undefined once it is deleted. */
 export type TitleOf = (id: string) => string | undefined;
 /** A task's current key and title, or undefined once it is deleted. */
-export type TaskOf = (id: string) => { key: string; title: string } | undefined;
+type TaskOf = (id: string) => { key: string; title: string } | undefined;
 
 /** Where chips get the titles they show, and tasks blocks label names. */
 export interface Chips {
@@ -45,7 +45,7 @@ export interface Chips {
 export function escape(text: string): string {
   return (
     text
-      .replace(/([\\`*_~[\]])/g, '\\$1')
+      .replace(/([\\`*_~[\]$])/g, '\\$1')
       // `==` would start a highlight; a single `=` (a = b) stays as it is.
       .replace(/=(?==)/g, '\\=')
       // Tags Ariadne reads (toggles, breaks in table cells, the comments
@@ -121,6 +121,11 @@ function fileLinkMarkdown(
 /** `[Title](ariadne:page/<id>)`, on one line: a line break would end it. */
 export function pageLinkMarkdown(id: string, title: string): string {
   return linkMarkdown(PAGE_LINK_PREFIX, id, title);
+}
+
+/** `[Title](ariadne:conversation/<id>)`, on one line. */
+export function conversationLinkMarkdown(id: string, title: string): string {
+  return linkMarkdown(CONVERSATION_LINK_PREFIX, id, title);
 }
 
 /** `[T-12 Title](ariadne:task/<id>)`, a task chip as agents write it. */

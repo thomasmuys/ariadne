@@ -1,5 +1,7 @@
 import { z } from 'zod';
-import { FieldChoice } from './custom-fields.ts';
+import { LabelColor } from './colors.ts';
+import { FieldChoice, FieldChoiceName, oneLineName } from './custom-fields.ts';
+import { PageId, PageVersionAuthor, PageVersionId } from './pages.ts';
 
 /*
  * Databases (epic #882): a page whose subpages are its rows, or a project's
@@ -8,19 +10,311 @@ import { FieldChoice } from './custom-fields.ts';
  */
 
 /**
- * What a property holds. Tasks' custom fields are the first four (a choice
- * field is a select); the property block (#933) adds the rest.
+ * What a property holds. Tasks' custom fields use the first four (a choice
+ * field is a select). The last five are set by Ariadne, never typed in.
  */
-export const PROPERTY_TYPES = ['text', 'number', 'select', 'date'] as const;
+export const PROPERTY_TYPES = [
+  'text',
+  'number',
+  'select',
+  'date',
+  'multiSelect',
+  'status',
+  'checkbox',
+  'url',
+  'email',
+  'phone',
+  'createdTime',
+  'editedTime',
+  'createdBy',
+  'editedBy',
+  'id',
+] as const;
 export const PropertyType = z.enum(PROPERTY_TYPES);
 export type PropertyType = z.infer<typeof PropertyType>;
 
-/** What a property's type needs besides its name: a select's choices. */
+/** Each type's name in the app. */
+export const PROPERTY_TYPE_NAMES: Record<PropertyType, string> = {
+  text: 'Text',
+  number: 'Number',
+  select: 'Select',
+  date: 'Date',
+  multiSelect: 'Multi-select',
+  status: 'Status',
+  checkbox: 'Checkbox',
+  url: 'URL',
+  email: 'Email',
+  phone: 'Phone',
+  createdTime: 'Created time',
+  editedTime: 'Edited time',
+  createdBy: 'Created by',
+  editedBy: 'Edited by',
+  id: 'ID',
+};
+
+const SET_BY_ARIADNE: ReadonlySet<PropertyType> = new Set([
+  'createdTime',
+  'editedTime',
+  'createdBy',
+  'editedBy',
+  'id',
+]);
+
+/** Whether Ariadne sets a property of `type` itself, so nobody types it in. */
+export const isSetByAriadne = (type: PropertyType): boolean =>
+  SET_BY_ARIADNE.has(type);
+
+/** Types whose values are choices from the property's list. */
+export const hasChoices = (type: PropertyType): boolean =>
+  type === 'select' || type === 'multiSelect' || type === 'status';
+
+/** How a number property shows its values. */
+export const NUMBER_FORMATS = [
+  'plain',
+  'comma',
+  'percent',
+  'currency',
+  'progress',
+] as const;
+export const NumberFormat = z.enum(NUMBER_FORMATS);
+export type NumberFormat = z.infer<typeof NumberFormat>;
+
+/** Where a status stands: not started, under way or finished. */
+export const StatusGroup = z.enum(['todo', 'doing', 'done']);
+export type StatusGroup = z.infer<typeof StatusGroup>;
+
+/** One option of a select, multi-select or status property. */
+export const PropertyChoice = FieldChoice.extend({
+  color: LabelColor.optional(),
+  /** A status option's group. */
+  group: StatusGroup.optional(),
+});
+export type PropertyChoice = z.infer<typeof PropertyChoice>;
+
+/** What a property's type needs besides its name. */
 export const PropertyOptions = z.object({
-  choices: z.array(FieldChoice).optional(),
+  /** A select's, multi-select's or status's options, in order. */
+  choices: z.array(PropertyChoice).optional(),
+  /** A number's format; plain when left out. */
+  numberFormat: NumberFormat.optional(),
+  /** A currency number's ISO code, such as EUR; EUR when left out. */
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .optional(),
+  /** What an ID shows before its number, such as `ROW` in ROW-12. */
+  idPrefix: z.string().max(10).optional(),
 });
 export type PropertyOptions = z.infer<typeof PropertyOptions>;
 
-/** A row's value for a property: text, a number, a choice's id or a day. */
-export const PropertyValue = z.union([z.string(), z.number()]);
+export const PropertyId = z.uuid();
+export type PropertyId = z.infer<typeof PropertyId>;
+
+/** Most properties one database can have. */
+export const MAX_DATABASE_PROPERTIES = 100;
+/** What Ariadne says when a database has as many properties as it can. */
+export const DATABASE_FULL_TEXT = `This database has ${MAX_DATABASE_PROPERTIES} properties, the most it can have. Delete one to add another.`;
+
+/** Most options one select, multi-select or status can offer. */
+export const MAX_PROPERTY_CHOICES = 100;
+/** Longest text, URL, email or phone a property holds. */
+export const MAX_PROPERTY_TEXT = 2000;
+
+export const PropertyName = oneLineName('Give the property a name.', 100);
+
+/** A property of a database: a named, typed column of its rows. */
+export const Property = z.object({
+  id: PropertyId,
+  databaseId: PageId,
+  name: z.string(),
+  type: PropertyType,
+  options: PropertyOptions,
+});
+export type Property = z.infer<typeof Property>;
+
+/** A day (`2026-12-31`) or a day and a time (`2026-12-31T14:30`), local. */
+export const DayOrTime = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/, 'Give a day as YYYY-MM-DD.');
+
+/** A date property's value: a day or a range, each with or without a time. */
+export const DateValue = z.object({
+  start: DayOrTime,
+  end: DayOrTime.optional(),
+});
+export type DateValue = z.infer<typeof DateValue>;
+
+/**
+ * A row's value for a property: text (also a URL, email, phone, or a
+ * select's or status's choice id), a number, a checkbox's tick, a
+ * multi-select's choice ids or a date. A row without a value has no entry.
+ */
+export const PropertyValue = z.union([
+  z.string().max(MAX_PROPERTY_TEXT),
+  z.number(),
+  z.boolean(),
+  z.array(z.string()).max(MAX_PROPERTY_CHOICES),
+  DateValue,
+]);
 export type PropertyValue = z.infer<typeof PropertyValue>;
+
+/** A row's values by property id. A property without a value has no entry. */
+export const RowValues = z.record(z.string(), PropertyValue);
+export type RowValues = z.infer<typeof RowValues>;
+
+/** Who made or last changed a row: you, the assistant or an agent. */
+export const RowAuthor = PageVersionAuthor;
+export type RowAuthor = z.infer<typeof RowAuthor>;
+
+/** A row page's properties and its values, with who made and changed it. */
+export const RowProperties = z.object({
+  databaseId: PageId,
+  /** The database's properties, in order. */
+  properties: z.array(Property),
+  /** Values by property id, the ID's number included. */
+  values: RowValues,
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+  createdBy: RowAuthor,
+  editedBy: RowAuthor,
+});
+export type RowProperties = z.infer<typeof RowProperties>;
+
+/** Most rows' values a property's snapshot carries. */
+export const MAX_SNAPSHOT_ROWS = 50_000;
+
+/**
+ * A property as it was, with every row's value for it (#934): what deleting
+ * or retyping it hands back, so Undo can put it all back.
+ */
+export const PropertySnapshot = z.object({
+  property: Property,
+  /** Its place among the database's properties, from 0. */
+  position: z.number().int().min(0),
+  values: z
+    .array(z.object({ rowId: PageId, value: PropertyValue }))
+    .max(MAX_SNAPSHOT_ROWS),
+});
+export type PropertySnapshot = z.infer<typeof PropertySnapshot>;
+
+/** A number's format, as Add a property and the property menu set it. */
+const NumberOptionsInput = PropertyOptions.pick({
+  numberFormat: true,
+  currency: true,
+}).strict();
+
+export const DatabaseMethods = {
+  /**
+   * A row page's properties and values, or null when the page is not a row
+   * of a database.
+   */
+  'databases.row': {
+    params: z.object({ id: PageId }),
+    result: RowProperties.nullable(),
+  },
+  /**
+   * A row's values as a saved version of it kept them (#935), with the
+   * database's properties and the row's values now, to show beside the
+   * version's text. Null when the page is no row now, or the version kept
+   * no values. Only values people set: Ariadne's own (times, authors, ID)
+   * are not versioned.
+   */
+  'databases.rowVersion': {
+    params: z.object({ id: PageId, versionId: PageVersionId }),
+    result: z
+      .object({
+        properties: z.array(Property),
+        values: RowValues,
+        now: RowValues,
+      })
+      .nullable(),
+  },
+  /** Sets a row's value for a property; null takes it off. */
+  'databases.setValue': {
+    params: z.object({
+      rowId: PageId,
+      propertyId: PropertyId,
+      value: PropertyValue.nullable(),
+    }),
+    result: RowProperties,
+  },
+  /** Adds a property at the end of a database's properties. */
+  'databases.addProperty': {
+    params: z.object({
+      databaseId: PageId,
+      name: PropertyName,
+      type: PropertyType,
+      /** A number's format and currency; other types take none. */
+      options: NumberOptionsInput.optional(),
+    }),
+    result: Property,
+  },
+  /** Adds an option to a select, multi-select or status property. */
+  'databases.addChoice': {
+    params: z.object({ propertyId: PropertyId, name: FieldChoiceName }),
+    result: PropertyChoice,
+  },
+  /**
+   * Renames a property, changes its type (converting its values) or a
+   * number's format. Answers with what it was, for Undo, and how many
+   * values the new type couldn't hold.
+   */
+  'databases.changeProperty': {
+    params: z.object({
+      propertyId: PropertyId,
+      name: PropertyName.optional(),
+      type: PropertyType.optional(),
+      /** A number's format; with a type, the new number's. */
+      options: NumberOptionsInput.optional(),
+    }),
+    result: z.object({
+      property: Property,
+      /** The property and its values before a retype; null for none. */
+      before: PropertySnapshot.nullable(),
+      lost: z.number().int().min(0),
+    }),
+  },
+  /** How many values changing a property to `type` would lose. */
+  'databases.previewRetype': {
+    params: z.object({ propertyId: PropertyId, type: PropertyType }),
+    result: z.object({ lost: z.number().int().min(0) }),
+  },
+  /** Copies a property and its values, right after it. */
+  'databases.duplicateProperty': {
+    params: z.object({ propertyId: PropertyId }),
+    result: Property,
+  },
+  /** Moves a property to place `to` (from 0); answers with the new order. */
+  'databases.moveProperty': {
+    params: z.object({
+      propertyId: PropertyId,
+      to: z.number().int().min(0),
+    }),
+    result: z.array(Property),
+  },
+  /** Deletes a property from every row; answers with it all, for Undo. */
+  'databases.deleteProperty': {
+    params: z.object({ propertyId: PropertyId }),
+    result: PropertySnapshot,
+  },
+  /** Puts a deleted or retyped property back as `snapshot` holds it. */
+  'databases.restoreProperty': {
+    params: z.object({ snapshot: PropertySnapshot }),
+    result: Property,
+  },
+} as const;
+
+export const DatabaseEvents = [
+  /**
+   * A database's properties changed (`rows` null), or these rows' values.
+   * Sent to every client, the one that made the change too.
+   */
+  z.object({
+    type: z.literal('event'),
+    event: z.literal('databases.changed'),
+    data: z.object({
+      databaseId: PageId,
+      rows: z.array(PageId).nullable(),
+    }),
+  }),
+] as const;

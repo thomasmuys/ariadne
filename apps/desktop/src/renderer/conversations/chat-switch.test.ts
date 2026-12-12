@@ -66,12 +66,12 @@ function setUp() {
     },
     open: () => {},
     editors: () => [],
-    currentPage: () => undefined,
     panelRoot,
     pageInFront: () => state.page,
     beforeSend: () => Promise.resolve(),
     connected: () => true,
     openSettings: () => {},
+    shell: { current: undefined, pages: [], showNotice: () => {} },
     projectAi: () => ({
       key: `${state.project}|${state.choice?.model}`,
       project: undefined,

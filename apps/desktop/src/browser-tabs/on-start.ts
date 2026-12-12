@@ -7,7 +7,7 @@ import { ChoiceFile } from './choice-file.ts';
 export type OnStart = 'continue' | 'new-tab';
 
 /** Continue where you left off, unless the user chose otherwise. */
-export const DEFAULT_ON_START: OnStart = 'continue';
+const DEFAULT_ON_START: OnStart = 'continue';
 
 export const isOnStart = (value: unknown): value is OnStart =>
   value === 'continue' || value === 'new-tab';

@@ -4,7 +4,7 @@ Choose **Tasks** in the sidebar. Each task gets a key such as `T-12`, which you 
 
 ## Add and edit tasks
 
-Type a title in **Add a task** and press Enter. Words in it can set the task's due date, reminder, project and priority as you type; see [Dates, projects and priority as you type](#dates-projects-and-priority-as-you-type). Click a title to rename it, and use each row's controls for status (**To do**, **Doing**, **Done**), priority (from **Low** to **Urgent**), due date and **+ Label**. A task due in the past turns red.
+Type a title in **Add a task** and press Enter. Words in it can set the task's due date, reminder, project and priority as you type; see [Dates, projects and priority as you type](#dates-projects-and-priority-as-you-type). Click a title to rename it. Each row starts with the task's status as a circle: grey for **To do**, amber for **Doing** and an indigo tick for **Done**. Click it to pick another status, or press **Space** on it to finish the task, or open a finished one again. After the title come its priority, as bars beside the word (from **Low** to **Urgent**), its due date as a small pill such as **16 Dec**, and **+ Label**. A due date in the past turns red. Each group, in the list and on the board, shows its count and a **+** that starts a task in it: type its title in **Add a task** and press Enter, and the task gets that group's status, priority, label or other value.
 
 ### Pick a due date
 
@@ -41,24 +41,50 @@ Press × on a task's row, then **Delete?** to confirm, to move it and its subtas
 
 ## Layouts
 
-The switch at the top right changes the layout. Each project remembers the one you used.
+The switch under the title changes the layout. Each project remembers the one you used.
 
-- **List**: tasks grouped by status, with full titles. Tick a task to finish it.
-- **Board**: a column per status. Drag cards between and within columns, or Tab to a card and use **Alt+arrow keys**. **Group by epic** puts each epic in its own row.
+- **List**: tasks in groups, by status unless you choose otherwise under **Display**, with full titles. Rows run the full width of the view with a thin line between them, and each group's name heads it on a shaded band. Press a task's status circle to change its status.
+- **Board**: a column per status, each a shaded well with its cards raised on it. Drag cards between and within columns, or Tab to a card and use **Alt+arrow keys**. **Grouping: Epic** under **Display** puts each epic in its own row.
 - **Table**: sortable columns. Click a header to sort, and use **Columns** to hide and reorder them. Change cells in place.
-- **Calendar**: tasks on their due dates by **Month** or **Week**, with **Previous**, **Next** and **Today**. Drag a task to another day or onto **No date**. Events from your [calendars](/use/calendars) show beside them.
+- **Calendar**: tasks on their due dates by **Month** or **Week**, with **Previous**, **Next** and **Today**. Drag a task to another day or onto **No date**, or Tab to it and use **Alt+arrow keys** (a day, or a week with Up and Down). After a move, **Undo** in the message at the bottom puts it back. Events from your [calendars](/use/calendars) show beside them.
+
+## Group and order the list
+
+**Display**, at the right of the toolbar, sets how the list and board show tasks:
+
+- **Grouping** groups the list by **Status**, **Priority**, **Project**, **Label**, **Epic**, **Sprint**, **Due date** or one of your own choice fields (such as **Engine**), or **No grouping** for one plain list. A task with several labels shows under each of them. Due dates fall into **Overdue**, **Today**, **This week**, **Later**, **Past** (finished tasks that were due before today) and **No due date**. On the board, **Grouping** puts each epic in its own row, or not.
+- **Ordering** orders the tasks in each group: **Manual order** (the order you drag them in), **Priority**, **Due date**, **Created** (newest first), **Updated** (latest first), **Title** or one of your own fields.
+- **Show empty groups** shows groups with no tasks in them, so you can drop or add a task there.
+
+Click a group's name to fold it, and again to show it; each grouping remembers which groups you folded, and so does each saved view. **J** and **K** skip folded groups. **Ctrl+K** has **Fold every group**, **Show every group**, **Group tasks by…**, **Order tasks by…** and **Display options** too.
+
+Drag a task by its key onto another group to give it that group's value: drop it on **High** to make it high priority, on a label to swap the label it was under for that one (on **No labels** to take every label off), on a sprint, an epic, a project or a choice to move it there. A subtask moves with its parent, so drag the parent to another project or epic. Dropped on **Today** it is due today, and on **No due date** its date goes. **Ctrl+Z** takes back a priority, due date or project you changed this way. Groups that name no single value, such as **Overdue** or a closed sprint, don't take tasks. Grouped by status in **Manual order**, a task also lands where you drop it.
+
+![The task list grouped by priority, with the Display menu open](/shots/task-display.png)
 
 ## Change several tasks at once
 
-In the list, the table or the board, hold Ctrl (⌘ on macOS) and click tasks to select them, or click one and Shift-click another to select every task between them. **Ctrl+A** selects every task shown, and **Esc** clears the selection. With the keyboard, Tab to a task's key (or a card) and press **Shift+Space**.
+In the list, the table or the board, hold Ctrl (⌘ on macOS) and click tasks to select them, or click one and Shift-click another to select every task between them. **Ctrl+A** selects every task shown, and **Esc** clears the selection. With the keyboard, move to a task with **J** and **K** and press **X** (or **Shift+Space**).
 
 A bar at the bottom shows how many tasks are selected. Use it to set their **Status**, **Priority**, **Due date** (pick a day or type one in words), **Project**, to add or take off a **Label**, or to add them to [Today](/use/home#today) or remove them, all at once. **Undo** (or **Ctrl+Z**) puts back what the last change set, as long as the tasks stay selected; a field you changed again since stays as you left it. **Delete** moves the selected tasks to the [Trash](#delete-and-restore-tasks) once you press it again, with an **Undo** right after. The calendar has no selection.
+
+## Work from the keyboard
+
+In the list, the board or the table, press **J** and **K** to move from task to task (the arrow keys do the same on a task's key), and **Enter** to open the one you are on, with its title ready to edit (press **Enter** again to write in its text). **Esc** brings you back to the list, on the same task.
+
+On a task, a letter opens a small menu to change it: **S** for its status, **P** its priority, **D** its due date, **L** its labels and **M** its project. Type a few letters to find a choice, use ↑ and ↓, and press **Enter**; **Esc** closes the menu without a change. **D** opens the task's date picker, where you can type a day in words, such as _fri_, _next week_, _in 3 days_ or _14 dec_. **Ctrl+Z** puts back what the last status, priority, label or project change set.
+
+![The priority menu that P opens on a task, with No priority checked](/shots/task-keys.png)
+
+**X** selects the task, so you can pick several and change them all at once: with tasks selected, the same letters change every one of them. **Ctrl+K** on a task lists these actions too, with their keys.
+
+The keys don't work while you type in a field, such as a task's title. See every key in [Keyboard shortcuts](/reference/shortcuts#tasks).
 
 ## Filter and save views
 
 **Filter** opens the filters: priority, due date, label, epic, sprint and your own fields. The button shows how many are on, and each one in use shows as a chip beside it, such as **Priority: Urgent**. Click a chip to remove that filter, or **Clear** to remove them all. Filters are kept when you restart.
 
-**Save view** stores the layout, filters and columns as a tab, such as "Bugs this sprint". When you change a saved view, its tab says **Edited**: **Save changes** keeps it and **Revert** goes back.
+**Save view** stores the layout, filters, grouping, ordering and columns as a tab, such as "Bugs this sprint". When you change a saved view, its tab says **Edited**: **Save changes** keeps it and **Revert** goes back.
 
 ## Epics and subtasks
 
@@ -82,7 +108,7 @@ A small repeat icon marks a repeating task in the list, on the board and beside 
 
 ## Reminders
 
-To hear about a task at a set time, open it and pick a time under **Remind me**: **In 1 hour**, **This evening** at 18:00 (offered until 17:00), **Tomorrow** at 9:00 or **Next Monday** at 9:00. For any other time, pick **Pick a date and time…**, choose the day and time, and press Enter. **Remind me** then shows when the reminder is set; pick **No reminder** to remove it.
+To hear about a task at a set time, open it and pick a time under **Remind me**: **In 1 hour**, **This evening** at 18:00 (offered until 17:00), **Tomorrow** at 9:00 or **Next Monday** at 9:00. For any other time, pick **Pick a date and time…**: a calendar opens for the day (type words like `fri` or pick one), then the time box takes what you type, such as `16:30`, `930` or `4:30pm`, and Enter sets the reminder. Leaving both boxes sets it too, and **Esc** closes them without a change. **Remind me** then shows when the reminder is set; pick **No reminder** to remove it.
 
 At that time Ariadne shows a desktop notification with the task's key and title. Click it to open the task. A reminder that comes due while Ariadne is closed shows once when you open it again. A reminder fires once and then clears, a task already done gets none, and the next copy of a repeating task starts without one. Reminders follow the same switch as agent run notifications, in [Settings › General › Notifications](/settings/general#notifications): with it off, or on a system that can't show notifications, a reminder still clears at its time without one.
 
@@ -96,7 +122,7 @@ At that time Ariadne shows a desktop notification with the task's key and title.
 
 ## Time tracking
 
-In an open task, **Start timer** starts counting; the window title shows the running task. **Stop timer** records the entry, and **Add time** adds one by hand. Starting another task's timer stops the first. The task's **Total** adds it all up.
+In an open task, **Start timer** starts counting; the window title shows the running task. **Stop timer** records the entry, and **Add time** adds one by hand: type its times as `9`, `930`, `14:30` or `2pm`, or press **↑** and **↓** to move a quarter of an hour (with **Shift**, an hour). Starting another task's timer stops the first. The task's **Total** adds it all up.
 
 ## Code
 
@@ -124,4 +150,4 @@ Agents and the assistant can comment too, with the `add_task_comment` tool; thei
 
 ## Agent runs on a task
 
-Under **Agent runs** in an open task, **Start run…** starts an agent with the task's title and description as its prompt. See [Agent runs](/use/agent-runs).
+Under **Agent runs** in an open task, **Start run…** starts an agent with the task's title and description as its prompt. See [Agent runs](/use/agent-runs). A task made from a run's plan lists that run there too, marked **Its plan made this task** (see [Turn a plan into tasks](/use/agent-runs#turn-a-plan-into-tasks)).

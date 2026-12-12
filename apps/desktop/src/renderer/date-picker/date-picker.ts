@@ -1,6 +1,7 @@
 import { localDay } from '@ariadne/contracts';
 import { el } from '../dom.ts';
 import { icon } from '../icons.ts';
+import { removeAfterFade } from '../motion.ts';
 import { placeMenu } from '../picker/place.ts';
 import { isDay } from './parts/days.ts';
 import { createDatePanel } from './parts/panel.ts';
@@ -37,7 +38,7 @@ export interface DatePickerOptions {
  * as Add a task reads them, with Today, Tomorrow, Next week, No date and a
  * month grid. It reads like a date input to the code around it: `value` is
  * `YYYY-MM-DD` or `''`, `disabled` works, and setting another day fires
- * `change`. Its popover closing fires `close`, so a view that held a redraw
+ * `change`, and every pick, the same day too, fires `pick`. Its popover closing fires `close`, so a view that held a redraw
  * while it was open can draw then. Typing on the closed field opens it with
  * those letters, and Delete or Backspace takes the day off.
  */
@@ -133,7 +134,7 @@ export class DatePicker extends HTMLButtonElement {
     // Closed by a scroll or a redraw with the focus inside: back to the
     // field, never the page.
     const hadFocus = panel.contains(document.activeElement);
-    panel.remove();
+    removeAfterFade(panel);
     if (hadFocus && this.isConnected) this.focus();
     this.#dragging?.setAttribute('draggable', 'true');
     this.#dragging = undefined;
@@ -196,7 +197,7 @@ export class DatePicker extends HTMLButtonElement {
     (this.closest('label') ?? this).after(element);
     element.showPopover();
     // A draggable card around it would start a drag instead of selecting
-    // the words typed (task-calendar-view.ts drags a button for this).
+    // the words typed (tasks/parts/task-calendar-view.ts drags a button for this).
     const card = this.closest<HTMLElement>('[draggable="true"]');
     if (card) {
       card.setAttribute('draggable', 'false');
@@ -226,6 +227,8 @@ export class DatePicker extends HTMLButtonElement {
   #pick(day: string): void {
     this.close();
     this.focus();
+    // Said for every pick, the day already set too, so a form can move on.
+    this.dispatchEvent(new Event('pick'));
     if (!day && !this.#clearable) return;
     if (day === this.#value && !this.#mixed) return;
     this.#value = day;

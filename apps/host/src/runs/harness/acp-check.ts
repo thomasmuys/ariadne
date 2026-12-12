@@ -3,7 +3,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { LineRpc } from '../../line-rpc.ts';
-import { openSession } from './acp-session.ts';
+import { openSession, type OpenedSession } from './acp-session.ts';
 import {
   acpEnv,
   ANTIGRAVITY_CLI,
@@ -63,7 +63,7 @@ export interface AcpReport {
   /** Why a run would not start it, from its settings files. */
   signInProblem: string | null;
   /** The session it opened, or why it did not. */
-  session: { id: string; agentPlans: boolean } | { error: string } | null;
+  session: OpenedSession | { error: string } | null;
   /** What Ariadne noted, such as the version that started. */
   notes: string[];
   /** Every message it wrote, in order, up to `MAX_LINES` lines in all. */
@@ -151,6 +151,8 @@ export async function checkAcpAgent(check: AcpCheck): Promise<AcpReport> {
           ask: () =>
             Promise.resolve({ allow: false, message: 'Only a check.' }),
           turnEnded: () => {},
+          usage: () => {},
+          spending: () => {},
           error: (text) => report.notes.push(text),
           fail: (text) => report.notes.push(text),
           handedOff: () => {},

@@ -23,6 +23,8 @@ The inventory below is a snapshot: the live score, gap list and parts are in eac
 
 A new area (a new view or a feature big enough to have its own guide page) gets a row and a depth epic when it ships.
 
+**Look and interaction: Linear, in every area** (Thomas, 2026-12-11). Each area's reference above sets what it should do; Linear is the reference for how all of them look and feel: layered, calm chrome, rows edge to edge, icon and word on properties, quick quiet motion and every action a keystroke away. An area scores 4 only when it also meets that bar, as the **Polished** line of the Definition of finished and [design.md](design.md) set out.
+
 ## Scores
 
 | Score | Name          | Means                                                                                                                               |

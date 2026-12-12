@@ -32,6 +32,8 @@ export interface TaskPlacement {
   parentId?: string | null | undefined;
   /** Without a parent; a task inside one takes its parent's project. */
   projectId?: string | null | undefined;
+  /** The agent run whose plan it comes from, which must exist. */
+  fromRun?: string | null | undefined;
 }
 
 type NewTaskFields = 'priority' | 'dueDate' | 'repeat' | 'remindAt';

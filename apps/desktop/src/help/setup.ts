@@ -5,7 +5,7 @@ import type { GuideBundle } from './guide.ts';
 import { GUIDE_CHANNEL } from './guide-channels.ts';
 
 /** The guide's file in the built app; `build.mjs` writes it. */
-export const GUIDE_FILE = 'guide.json';
+const GUIDE_FILE = 'guide.json';
 
 /**
  * Serves the guide the app was built with to its windows. It is read once,

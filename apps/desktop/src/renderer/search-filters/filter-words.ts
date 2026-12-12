@@ -4,7 +4,7 @@ import {
   SEARCH_KINDS,
   type SearchKind,
 } from '@ariadne/contracts';
-import { dueText } from '../task-fields.ts';
+import { dueText } from '../tasks/task-fields.ts';
 import { projectWords } from '../task-words/read-task-words.ts';
 import { readSearchDay } from './search-dates.ts';
 import type {
@@ -14,25 +14,15 @@ import type {
 } from './read-search-filters.ts';
 
 /** What each kind's chip says. */
-export const KIND_LABELS: Record<SearchKind, string> = {
+const KIND_LABELS: Record<SearchKind, string> = {
   page: 'Pages',
   task: 'Tasks',
   mail: 'Mail',
   chat: 'Chats',
   run: 'Runs',
   file: 'Files',
+  tab: 'Tabs',
   web: 'Web',
-};
-
-/** The word that narrows to each kind, as the guide and tips name it. */
-export const KIND_PREFIXES: Record<SearchKind, string> = {
-  page: 'page:',
-  task: 'task:',
-  mail: 'mail:',
-  chat: 'chat:',
-  run: 'run:',
-  file: 'file:',
-  web: 'web:',
 };
 
 /** A day as a chip says it: today, yesterday, 7 Dec, 14 Dec 2025. */
@@ -189,6 +179,7 @@ export function filterSuggestions(
 const NO_PROJECT: Partial<Record<SearchKind, string>> = {
   mail: 'Mail has no project.',
   chat: 'Chats have no project.',
+  tab: 'Tabs have no project.',
   web: 'Sites have no project.',
 };
 

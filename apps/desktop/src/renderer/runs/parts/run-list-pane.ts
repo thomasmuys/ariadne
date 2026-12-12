@@ -244,7 +244,7 @@ function createRestList(
     },
     spacer: () => el('li'),
     // A row of title and two lines of details, in runs.css.
-    rowHeight: 66,
+    rowHeight: 68,
   });
   return {
     element,

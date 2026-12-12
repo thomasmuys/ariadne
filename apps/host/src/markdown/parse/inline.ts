@@ -1,5 +1,6 @@
 import * as Y from 'yjs';
 import { chipFromLink } from '../chips.ts';
+import { inlineMath } from '../math.ts';
 
 /* Paragraphs and the inline Markdown inside them. */
 
@@ -91,12 +92,14 @@ function pieces(markdown: string): Piece[] {
 
 /*
  * Escapes, code, bold, strike, highlight (`==`), italic (underscores only
- * between words) and links with balanced parentheses. Each alternative
+ * between words), links with balanced parentheses and equations (`$x$` or
+ * `$$x$$`: no space just inside the dollars, and one that starts with a
+ * digit is not followed by one, so "$5 and $10" and "$5-$10" stay text). Each alternative
  * excludes its own closing character or is lazy up to it, and paragraphs are
  * capped above, so a hostile paragraph cannot make this run long.
  */
 const INLINE =
-  /\\([\\`*_~=[\]()#>+\-.!<|])|(`+)([^`][\s\S]*?)\2|\*\*([\s\S]+?)\*\*|~~([\s\S]+?)~~|==(?!=)((?:\\[\s\S]|[^\\])+?)==|\*([^*\s][^*]*?)\*|(?<![\p{L}\p{N}])_([^_\s][^_]*?)_(?![\p{L}\p{N}])|\[((?:\\[^\n]|[^\]\\\n]){0,500})\]\(((?:[^\s()]|\([^\s()]*\)){1,2000})\)/gu;
+  /\\([\\`*_~=[\]()#>+\-.!<|$])|(`+)([^`][\s\S]*?)\2|\*\*([\s\S]+?)\*\*|~~([\s\S]+?)~~|==(?!=)((?:\\[\s\S]|[^\\])+?)==|\*([^*\s][^*]*?)\*|(?<![\p{L}\p{N}])_([^_\s][^_]*?)_(?![\p{L}\p{N}])|\[((?:\\[^\n]|[^\]\\\n]){0,500})\]\(((?:[^\s()]|\([^\s()]*\)){1,2000})\)|(\$\$?)(?!\d(?:\\[\s\S]|[^$\\])*\$+\d)((?:\\[\s\S]|[^\s$\\])(?:\\[\s\S]|[^$\\])*?)(?<!\s)\11/gu;
 
 /** Inline Markdown in `source`, read with `marks` already on. */
 interface Span {
@@ -136,6 +139,8 @@ function formatted(span: Span, match: RegExpExecArray): void {
     italic2,
     label,
     href,
+    ,
+    latex,
   ] = match;
   const nested = (inner: string, more: Marks) => {
     parseInline({
@@ -146,6 +151,8 @@ function formatted(span: Span, match: RegExpExecArray): void {
     });
   };
   if (escaped !== undefined) span.out.push([escaped, span.marks]);
+  // An equation takes no marks: it is a node of its own in the line.
+  else if (latex !== undefined) span.out.push(inlineMath(latex));
   // Code takes no other marks in the editor, links included.
   else if (code !== undefined) span.out.push([code, { code: {} }]);
   else if (bold !== undefined) nested(bold, { bold: {} });

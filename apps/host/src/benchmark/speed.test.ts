@@ -11,9 +11,13 @@ import {
   LATEST_RUN_EVENTS,
   MAX_ATTENTION_RUNS,
   MAX_FILE_RESULTS,
+  MAX_MENTION_PAGES,
   MAX_FOLDER_ENTRIES,
   MAX_RUN_EVENTS_PAGE,
   type AgentRun,
+  type DatabaseQuery,
+  type DatabaseRow,
+  type DatabaseTable,
   type HostToken,
   type Page,
   type RpcResponse,
@@ -23,13 +27,15 @@ import {
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { queryRows } from '@ariadne/database';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openDatabase } from '../db/index.ts';
 import type { Embedder } from '../embeddings.ts';
 import { startHost, type RunningHost } from '../server.ts';
 import { connectClient } from '../test-client.ts';
 import { createHostToken } from '../token.ts';
 import { openWorkspace } from '../workspace.ts';
+import { BIG_DATABASE } from './parts/database.ts';
 import { codeNameAt } from './parts/folders.ts';
 import { seedWorkspace, type SeededWorkspace } from './seed.ts';
 import { CHECKED_WORKSPACE as SIZES, SEEDED } from './sizes.ts';
@@ -50,7 +56,14 @@ const LIMIT_MS = {
   findFile: 1_000,
   searchText: 300,
   change: 150,
+  /** A value set on `BULK_ROWS` rows of the big database at once (#998). */
+  bulkChange: 1_000,
 };
+
+/** Rows one bulk edit changes, as the full benchmark's does. */
+const BULK_ROWS = 1_000;
+/** Most bytes the answer and event of a bulk edit take per row changed. */
+const BULK_ROW_BYTES = 200;
 
 /** Most bytes a client gets for one change to one task or page. */
 const CHANGE_BYTES = 4_096;
@@ -63,6 +76,11 @@ const CHANGE_BYTES = 4_096;
 const CHANGE_ROWS = 1;
 
 const TIMES = 5;
+
+/** Most bytes one database row takes with its 20 values. */
+const DATABASE_ROW_BYTES = 2_048;
+/** Most bytes a row page's properties and values take (#933's answer). */
+const ROW_ANSWER_BYTES = 16_384;
 
 /** Most bytes one task or page takes in a list, or one line found in a file. */
 const ROW_BYTES = 1_024;
@@ -118,12 +136,14 @@ let other: Client;
 async function seed(databasePath: string): Promise<SeededWorkspace> {
   const opened = openDatabase(databasePath);
   try {
+    const workspace = openWorkspace(opened.db, {});
     const result = seedWorkspace({
       db: opened.db,
-      workspace: openWorkspace(opened.db, {}),
+      workspace,
       sizes: SIZES,
       foldersRoot: FOLDERS,
     });
+    workspace.pages.flushHistory();
     const { semantic } = openWorkspace(opened.db, {
       embedder: new HashEmbedder(),
     });
@@ -293,13 +313,35 @@ afterAll(async () => {
 describe('host speed in a large workspace', () => {
   it('lists every page and task once, in time', async () => {
     const pages = await timed<Page[]>('pages.list');
-    expect(pages.result).toHaveLength(SIZES.pages - SIZES.trashedPages);
+    // The big database and its rows are pages too.
+    expect(pages.result).toHaveLength(
+      SIZES.pages - SIZES.trashedPages + 1 + SIZES.databaseRows,
+    );
     expect(pages.bytes / pages.result.length).toBeLessThan(ROW_BYTES);
     expect(pages.ms).toBeLessThan(LIMIT_MS.list);
     const tasks = await timed<Task[]>('tasks.list');
     expect(tasks.result).toHaveLength(SIZES.tasks);
     expect(tasks.bytes / tasks.result.length).toBeLessThan(ROW_BYTES);
     expect(tasks.ms).toBeLessThan(LIMIT_MS.list);
+  });
+
+  it('reads a project’s activity, the last week and older pages, in time', async () => {
+    const projectId = seeded.filesProjectId;
+    const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
+    type Activity = RpcResult<'projects.activity'>;
+    const week = await timed<Activity>('projects.activity', {
+      projectId,
+      since,
+      limit: 10,
+    });
+    expect(week.ms).toBeLessThan(LIMIT_MS.list);
+    const older = await timed<Activity>('projects.activity', {
+      projectId,
+      before: week.result.entries.at(-1) ?? { at: since, id: 'z' },
+      limit: 20,
+    });
+    expect(older.ms).toBeLessThan(LIMIT_MS.list);
+    expect(older.bytes).toBeLessThan(20 * ROW_BYTES);
   });
 
   it('loads the calendar events of a month around today in time', async () => {
@@ -312,6 +354,36 @@ describe('host speed in a large workspace', () => {
     expect(events.result).toHaveLength(SIZES.calendarEvents);
     expect(events.bytes / events.result.length).toBeLessThan(ROW_BYTES);
     expect(events.ms).toBeLessThan(LIMIT_MS.list);
+  });
+
+  it('sums 90 days of usage for the Usage view in time', async () => {
+    const summary = await timed<RpcResult<'usage.summary'>>('usage.summary', {
+      range: '90d',
+    });
+    expect(summary.result.buckets).toHaveLength(90);
+    expect(summary.result.tools.length).toBeGreaterThan(1);
+    expect(summary.result.turns).toBeGreaterThan(0);
+    expect(summary.bytes).toBeLessThan(90 * ROW_BYTES);
+    expect(summary.ms).toBeLessThan(LIMIT_MS.list);
+  });
+
+  it('filters 90 days of usage and lists its top runs in time', async () => {
+    const top = await timed<RpcResult<'usage.summary'>>('usage.summary', {
+      range: '90d',
+      filter: { tool: 'claude', account: 'claude' },
+      by: 'top',
+    });
+    expect(top.result.breakdown.rows.length).toBeGreaterThan(10);
+    expect(top.result.tools.map((each) => each.tool)).toEqual(['claude']);
+    expect(top.bytes).toBeLessThan(200 * ROW_BYTES);
+    expect(top.ms).toBeLessThan(LIMIT_MS.list);
+    const byDay = await timed<RpcResult<'usage.summary'>>('usage.summary', {
+      range: '90d',
+      filter: { project: null },
+      by: 'day',
+    });
+    expect(byDay.result.breakdown.rows).toHaveLength(90);
+    expect(byDay.ms).toBeLessThan(LIMIT_MS.list);
   });
 
   it('opens the long page', async () => {
@@ -336,6 +408,48 @@ describe('host speed in a large workspace', () => {
     });
     expect(tasks.result).toHaveLength(limit);
     expect(tasks.ms).toBeLessThan(LIMIT_MS.search);
+  });
+
+  it('searches inside words and with a typo, once the index words are read', async () => {
+    const limit = 20;
+    // The first search starts reading the index's words in the background.
+    await app.call('pages.search', { query: 'oom', limit });
+    await vi.waitFor(
+      async () => {
+        const found = answer<unknown[]>(
+          await app.call('pages.search', { query: 'oom', limit }),
+        );
+        expect(found).toHaveLength(limit);
+      },
+      { timeout: 10_000, interval: 50 },
+    );
+    for (const query of ['oom', 'rooom']) {
+      const pages = await timed<{ id: string }[]>('pages.search', {
+        query,
+        limit,
+      });
+      expect(pages.result).toHaveLength(limit);
+      expect(pages.ms).toBeLessThan(LIMIT_MS.search);
+    }
+    // Every task title has `fix the … step`: `s` and `tep` (inside `step`)
+    // find all of them, and `lanturn` (for `lantern`) waits on the words.
+    await vi.waitFor(
+      async () => {
+        const found = answer<unknown[]>(
+          await app.call('tasks.search', { query: 'lanturn', limit }),
+        );
+        expect(found).toHaveLength(limit);
+      },
+      { timeout: 10_000, interval: 50 },
+    );
+    for (const query of ['s', 'tep', 'lanturn']) {
+      const tasks = await timed<{ id: string }[]>('tasks.search', {
+        query,
+        limit,
+      });
+      expect(tasks.result).toHaveLength(limit);
+      expect(tasks.ms).toBeLessThan(LIMIT_MS.search);
+    }
   });
 
   it('searches by meaning, a page of hits at a time', async () => {
@@ -447,7 +561,10 @@ describe('host speed in a large workspace', () => {
 
   it('tells other windows of a page change in a small event', async () => {
     const event = 'pages.changed';
-    const pages = answer<Page[]>(await app.call('pages.list'));
+    // A page of the tree, not a row of the big database.
+    const all = answer<Page[]>(await app.call('pages.list'));
+    const big = all.find((each) => each.title === BIG_DATABASE)?.id;
+    const pages = all.filter((each) => each.parentId !== big);
     const page = pages[Math.floor(pages.length / 2)];
     for (const [method, params] of [
       ['pages.rename', { id: page?.id, title: 'Renamed in the speed check' }],
@@ -461,5 +578,163 @@ describe('host speed in a large workspace', () => {
       expect.soft(change.answerBytes, method).toBeLessThan(CHANGE_BYTES);
       expect.soft(change.ms, method).toBeLessThan(LIMIT_MS.change);
     }
+  });
+
+  it('reads a big database and filters, sorts and searches it', async () => {
+    const pages = answer<Page[]>(await app.call('pages.list'));
+    const id = pages.find((page) => page.title === BIG_DATABASE)?.id;
+    const table = await timed<DatabaseTable>('databases.table', { id });
+    expect(table.result.rows).toHaveLength(SIZES.databaseRows);
+    expect(table.result.properties).toHaveLength(SIZES.databaseProperties);
+    expect(table.bytes / SIZES.databaseRows).toBeLessThan(DATABASE_ROW_BYTES);
+    expect(table.ms).toBeLessThan(LIMIT_MS.list);
+    const [text, number, select, , status, date] = table.result.properties;
+    const query: DatabaseQuery = {
+      filter: {
+        join: 'or',
+        items: [
+          { property: number!.id, operator: 'greater_than', value: 500 },
+          {
+            join: 'and',
+            conditions: [
+              { property: text!.id, operator: 'contains', value: 'notes' },
+              { property: date!.id, operator: 'is_within', value: 'past_year' },
+            ],
+          },
+        ],
+      },
+      sorts: [
+        { property: status!.id, direction: 'ascending' },
+        { property: select!.id, direction: 'descending' },
+        { property: 'title', direction: 'ascending' },
+      ],
+      search: 'example',
+    };
+    const found = queryRows(table.result, query);
+    expect(found.length).toBeGreaterThan(0);
+    expect(found.length).toBeLessThan(SIZES.databaseRows);
+  });
+
+  it('tells other windows of a database row change, and sends that row alone', async () => {
+    const pages = answer<Page[]>(await app.call('pages.list'));
+    const databaseId = pages.find((page) => page.title === BIG_DATABASE)?.id;
+    const { properties, rows } = answer<DatabaseTable>(
+      await app.call('databases.table', { id: databaseId }),
+    );
+    const row = rows[Math.floor(rows.length / 2)]!;
+    const params = {
+      rowId: row.id,
+      propertyId: properties[1]!.id,
+      value: 4_242,
+    };
+    const change = await changeSeenElsewhere('databases.setValue', params);
+    expect(change.events).toContain('databases.changed');
+    const heard = other.events.findLast(
+      (event) => event.event === 'databases.changed',
+    );
+    expect(heard?.data).toEqual({ databaseId, rows: [row.id] });
+    expect(change.eventBytes).toBeLessThan(CHANGE_BYTES);
+    // The answer is the row with its database's properties (#933): one
+    // row's worth, however many rows the database has.
+    expect(change.answerBytes).toBeLessThan(ROW_ANSWER_BYTES);
+    expect(change.ms).toBeLessThan(LIMIT_MS.change);
+    const again = await timed<DatabaseRow[]>('databases.rows', {
+      databaseId,
+      ids: [row.id],
+    });
+    expect(again.result.map((each) => each.values[params.propertyId])).toEqual([
+      4_242,
+    ]);
+    expect(again.bytes).toBeLessThan(CHANGE_BYTES);
+    expect(again.ms).toBeLessThan(LIMIT_MS.change);
+  });
+
+  it('sets a value on many database rows in one call and names only those', async () => {
+    const pages = answer<Page[]>(await app.call('pages.list'));
+    const databaseId = pages.find((page) => page.title === BIG_DATABASE)?.id;
+    const { properties, rows } = answer<DatabaseTable>(
+      await app.call('databases.table', { id: databaseId }),
+    );
+    const rowIds = rows.slice(0, BULK_ROWS).map((row) => row.id);
+    const propertyId = properties[1]!.id;
+    // Out of the seeded numbers' range, so every row changes but the
+    // tenth that hold it already, which the event leaves out.
+    const params = { databaseId, rowIds, propertyId, value: 4_243 };
+    const held = BULK_ROWS / 10;
+    answer(
+      await app.call('databases.setMany', {
+        ...params,
+        rowIds: rowIds.slice(0, held),
+      }),
+    );
+    const change = await changeSeenElsewhere('databases.setMany', params);
+    const heard = other.events.findLast(
+      (event) => event.event === 'databases.changed',
+    );
+    expect(heard?.data).toEqual({ databaseId, rows: rowIds.slice(held) });
+    // One event for the whole change, naming the rows, never their values.
+    expect(change.events.filter((e) => e === 'databases.changed')).toHaveLength(
+      1,
+    );
+    expect(change.eventBytes / BULK_ROWS).toBeLessThan(BULK_ROW_BYTES);
+    expect(change.answerBytes / BULK_ROWS).toBeLessThan(BULK_ROW_BYTES);
+    expect(change.ms).toBeLessThan(LIMIT_MS.bulkChange);
+    const again = await timed<DatabaseRow[]>('databases.rows', {
+      databaseId,
+      ids: rowIds,
+    });
+    expect(new Set(again.result.map((row) => row.values[propertyId]))).toEqual(
+      new Set([4_243]),
+    );
+    expect(again.bytes / BULK_ROWS).toBeLessThan(DATABASE_ROW_BYTES);
+    expect(again.ms).toBeLessThan(LIMIT_MS.list);
+  });
+
+  it('moves many database rows to the trash and back in one call each', async () => {
+    const pages = answer<Page[]>(await app.call('pages.list'));
+    const databaseId = pages.find((page) => page.title === BIG_DATABASE)?.id;
+    const { rows } = answer<DatabaseTable>(
+      await app.call('databases.table', { id: databaseId }),
+    );
+    const ids = rows.slice(-BULK_ROWS).map((row) => row.id);
+    const count = async () =>
+      answer<DatabaseTable>(
+        await app.call('databases.table', { id: databaseId }),
+      ).rows.length;
+    const gone = await changeSeenElsewhere('databases.trashRows', {
+      databaseId,
+      ids,
+    });
+    expect(await count()).toBe(rows.length - BULK_ROWS);
+    expect(gone.ms).toBeLessThan(LIMIT_MS.bulkChange);
+    const back = await changeSeenElsewhere('databases.restoreRows', {
+      databaseId,
+      ids,
+    });
+    expect(await count()).toBe(rows.length);
+    expect(back.ms).toBeLessThan(LIMIT_MS.bulkChange);
+  });
+
+  it('lists a page’s backlinks and the pages that mention it, in time', async () => {
+    // Every seeded page ends a paragraph with “what to try next”, so the
+    // mentions of this title fill the list from the most candidates.
+    const page = answer<Page>(
+      await app.call('pages.create', { parentId: null, title: 'Try next' }),
+    );
+    const mentions = await timed<RpcResult<'backlinks.mentions'>>(
+      'backlinks.mentions',
+      { id: page.id },
+    );
+    expect(mentions.result.pages).toHaveLength(MAX_MENTION_PAGES);
+    expect(mentions.ms).toBeLessThan(LIMIT_MS.search);
+    const [linked] = answer<{ id: string }[]>(
+      await app.call('pages.search', { query: 'room', limit: 1 }),
+    );
+    const backlinks = await timed<RpcResult<'backlinks.list'>>(
+      'backlinks.list',
+      { id: linked?.id },
+    );
+    expect(backlinks.ms).toBeLessThan(LIMIT_MS.search);
+    answer(await app.call('pages.delete', { id: page.id }));
   });
 });

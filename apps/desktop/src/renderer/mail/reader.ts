@@ -17,10 +17,19 @@ import {
   type ReplyActions,
   type ReplyBox,
 } from './reply-box.ts';
+import { sayInStatus } from './recipient-fields.ts';
 import { subjectLine } from './sender.ts';
+import { snoozeTools, type SnoozeActions } from './snooze-acts.ts';
+
+/** Numbers each conversation's status line, so its id is its own. */
+let statusLines = 0;
 
 export interface ReaderActions
-  extends ReplyActions, MoveActions, Omit<CardActions, 'answer'> {
+  extends
+    ReplyActions,
+    MoveActions,
+    SnoozeActions,
+    Omit<CardActions, 'answer'> {
   /** Opens the conversation again, with the messages that came in. */
   reopen(id: number): void;
   /** The account's address, which the reader names as "me". */
@@ -51,9 +60,15 @@ export interface Reader {
    * fetched yet opens first.
    */
   answer(kind: MailReplyKind, id?: number): void;
-  /** Opens Move to… for the open conversation. */
-  move(): void;
+  /** Opens Move to… or Snooze for the open conversation. */
+  openMenu(menu: 'move' | 'snooze'): void;
+  /** Puts the keyboard on the newest message; false with none shown. */
+  focus(): boolean;
 }
+
+/** What the reader says with nothing open, with the keys that open one. */
+export const NOTHING_OPEN =
+  'Choose a conversation to read it, or press J and K to move and Enter to open.';
 
 /** Folded messages in a row that show as one "N older messages" line. */
 const HIDE_FROM = 4;
@@ -113,8 +128,8 @@ interface Shown {
   pending: { id: number; kind: MailReplyKind; draft: boolean } | undefined;
   /** Where the keyboard goes back to when the form closes. */
   returnTo: HTMLElement | undefined;
-  /** Opens Move to…. */
-  move(): void;
+  /** Opens Move to… or Snooze. */
+  openMenu(menu: 'move' | 'snooze'): void;
 }
 
 /**
@@ -169,7 +184,8 @@ function startAnswer(
       shown.loaded.get(message.id) ?? message,
       {
         actions,
-        say: (words) => (shown.status.textContent = words),
+        say: (words) => sayInStatus(shown.status, words),
+        statusId: shown.status.id,
         closed: (sent) => closeBox(shown, box, sent),
       },
     );
@@ -291,7 +307,10 @@ function drawConversation(
 ): Shown {
   const newer = el('p', { className: 'mail-note', hidden: true });
   newer.setAttribute('role', 'status');
-  const status = el('p', { className: 'mail-reply-status' });
+  const status = el('p', {
+    id: `mail-reply-status-${++statusLines}`,
+    className: 'mail-reply-status',
+  });
   status.setAttribute('role', 'status');
   const shown: Shown = {
     id: conversation.id,
@@ -305,7 +324,7 @@ function drawConversation(
     box: undefined,
     pending: undefined,
     returnTo: undefined,
-    move: () => undefined,
+    openMenu: () => undefined,
   };
   const onLoaded = (loaded: MailMessage) => {
     shown.loaded.set(loaded.id, loaded);
@@ -340,12 +359,15 @@ function drawConversation(
     conversation.folder,
     actions,
   );
-  shown.move = moves.open;
+  const snooze = snoozeTools(conversation, actions);
+  shown.openMenu = (menu) => (menu === 'move' ? moves.open() : snooze.open());
   const tools = el(
     'div',
     { className: 'mail-tools' },
+    ...snooze.until,
     draftButton(() => shown, actions),
     ...moves.buttons,
+    ...snooze.elements,
   );
   const area = el(
     'section',
@@ -381,6 +403,8 @@ function drawConversation(
 export function createReader(actions: ReaderActions): Reader {
   const element = el('section', { className: 'mail-pane' });
   element.setAttribute('aria-label', 'Conversation');
+  // Holds the keyboard while a conversation opened by key loads.
+  element.tabIndex = -1;
   let shown: Shown | undefined;
   /** Show them was pressed: the keyboard goes to the newest message. */
   let focusNewest = false;
@@ -395,7 +419,12 @@ export function createReader(actions: ReaderActions): Reader {
   return {
     element,
     flush: () => shown?.box?.flush(),
-    move: () => shown?.move(),
+    openMenu: (menu) => shown?.openMenu(menu),
+    focus() {
+      const newest = [...(shown?.cards.values() ?? [])].at(-1);
+      newest?.focus();
+      return newest !== undefined;
+    },
     answer(kind, id) {
       if (!shown) return;
       answerWhenLoaded(
@@ -417,7 +446,7 @@ export function createReader(actions: ReaderActions): Reader {
       }
       element.replaceChildren(
         view.kind === 'none'
-          ? placeholder('Choose a conversation to read it.')
+          ? placeholder(NOTHING_OPEN)
           : view.kind === 'loading'
             ? placeholder('Loading…', 'status')
             : placeholder(view.text, 'alert'),

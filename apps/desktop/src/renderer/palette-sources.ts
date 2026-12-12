@@ -22,28 +22,29 @@ import type { FilteredQuery } from './search-filters/filter-bar.ts';
 import type { SearchFilters } from './search-filters/read-search-filters.ts';
 
 /** Most conversations the palette lists for one search of every kind. */
-export const MAX_CHAT_HITS = 5;
+const MAX_CHAT_HITS = 5;
 
 /** Said after a conversation's title in the palette. */
 export const CHAT_TAG = 'Chat';
 
 /** A chat conversation as a palette row. */
-export const chatHit = (hit: ConversationSearchHit): PaletteHit => ({
+const chatHit = (hit: ConversationSearchHit): PaletteHit => ({
   kind: 'chat',
   id: hit.id,
   title: hit.title,
   snippet: hit.snippet,
   tag: CHAT_TAG,
+  ...(hit.messageId === null ? {} : { messageId: hit.messageId }),
 });
 
 /** Most agent runs the palette lists for one search of every kind. */
-export const MAX_RUN_HITS = 5;
+const MAX_RUN_HITS = 5;
 
 /** Said after a run's title in the palette. */
-export const RUN_TAG = 'Run';
+const RUN_TAG = 'Run';
 
 /** An agent run as a palette row: its title and where its words matched. */
-export const runHit = (hit: RunSearchHit): PaletteHit => ({
+const runHit = (hit: RunSearchHit): PaletteHit => ({
   kind: 'run',
   id: hit.id,
   title: hit.title,
@@ -51,11 +52,14 @@ export const runHit = (hit: RunSearchHit): PaletteHit => ({
   tag: RUN_TAG,
 });
 
-/** The kinds the host searches by words; files are searched apart. */
-type HostKind = Exclude<SearchKind, 'file'>;
+/**
+ * The kinds the host searches by words; files are searched apart, and open
+ * tabs are the window's own.
+ */
+type HostKind = Exclude<SearchKind, 'file' | 'tab'>;
 
 /** How many of each kind one search asks the host for; 0 for none. */
-export type SourceLimits = Record<HostKind, number>;
+type SourceLimits = Record<HostKind, number>;
 
 /**
  * How many rows of each kind a search with `filters` lists: one kind up to
@@ -63,7 +67,7 @@ export type SourceLimits = Record<HostKind, number>;
  * a project or span narrows it. Mail, chats and sites belong to no
  * project, so a project leaves them out.
  */
-export function sourceLimits(filters: SearchFilters): SourceLimits {
+function sourceLimits(filters: SearchFilters): SourceLimits {
   const { kind, project, after, before } = filters;
   // A project or a span already narrows: more tasks than the usual few.
   const narrowed =
@@ -84,7 +88,7 @@ export function sourceLimits(filters: SearchFilters): SourceLimits {
     run: 0,
     mail: 0,
     web: 0,
-    ...(kind === 'file' || mix[kind] === 0
+    ...(kind === 'file' || kind === 'tab' || mix[kind] === 0
       ? {}
       : { [kind]: MAX_NARROWED_HITS }),
   };

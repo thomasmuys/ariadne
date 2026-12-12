@@ -14,11 +14,11 @@ import {
  * Ariadne's entry in RegisteredApplications and the class its http and
  * https links go to.
  */
-export const REGISTERED_NAME = 'Ariadne';
+const REGISTERED_NAME = 'Ariadne';
 export const URL_PROG_ID = 'AriadneURL';
 
 /** Windows' Default apps page, opened on Ariadne's own entry. */
-export const DEFAULT_APPS_PAGE = `ms-settings:defaultapps?registeredAppUser=${REGISTERED_NAME}`;
+const DEFAULT_APPS_PAGE = `ms-settings:defaultapps?registeredAppUser=${REGISTERED_NAME}`;
 
 const URL_CHOICE =
   'HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https';
@@ -95,7 +95,7 @@ const runReg: RunReg = (args) =>
   });
 
 /** Whether Ariadne is the default browser on this computer. */
-export async function defaultBrowserState(): Promise<DefaultBrowserState> {
+async function defaultBrowserState(): Promise<DefaultBrowserState> {
   if (process.platform === 'win32') return windowsDefaultBrowser(runReg);
   if (process.platform === 'darwin') {
     return app.isDefaultProtocolClient('https') ? 'default' : 'other';

@@ -16,7 +16,7 @@ import type { Env } from './sign-in-folder.ts';
  */
 
 /** Longest a sign-in may wait for the browser before Ariadne stops it. */
-export const SIGN_IN_TIMEOUT_MS = 10 * 60 * 1000;
+const SIGN_IN_TIMEOUT_MS = 10 * 60 * 1000;
 /** How long a stopped tool has to end before it is killed. */
 const KILL_GRACE_MS = 3_000;
 /** How long after the tool exits its output may stay open. */

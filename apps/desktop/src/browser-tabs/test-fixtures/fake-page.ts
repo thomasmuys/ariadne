@@ -90,6 +90,11 @@ export class FakeContents extends EventEmitter {
   /** Playing sound now, as `isCurrentlyAudible` says. */
   audible = false;
   isCurrentlyAudible = () => this.audible;
+  /** Muted, as `setAudioMuted` last said. */
+  audioMuted = false;
+  setAudioMuted = (muted: boolean) => {
+    this.audioMuted = muted;
+  };
   devToolsOpen = false;
   isDevToolsOpened = () => this.devToolsOpen;
   openDevTools = (options: { mode: string }) => {

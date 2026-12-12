@@ -1,16 +1,50 @@
 import {
   MATCH_END,
   MATCH_START,
+  MATH_BLOCK_NODE,
+  MATH_INLINE_NODE,
   PAGE_CONTENT_FIELD,
   type PageSearchHit,
 } from '@ariadne/contracts';
 import * as Y from 'yjs';
+import { rowSearchTexts } from './databases/row-text.ts';
 import type { WorkspaceDb } from './db/index.ts';
+import { sliced } from './page-rows.ts';
 import { scopeTerms, type SearchScope } from './search-scope.ts';
+import {
+  rankedAfter,
+  typedWords,
+  widerQuery,
+} from './search-terms/near-words.ts';
+import { TermList } from './search-terms/term-list.ts';
 
-/** Bumped when the way page text is extracted changes, to rebuild bodies. */
-const BODY_INDEX_VERSION = '1';
+/**
+ * Bumped when the way page text is extracted changes, to rebuild bodies.
+ * 3: rows' property text (#935).
+ */
+const BODY_INDEX_VERSION = '3';
 const BODY_INDEX_KEY = 'search.body_version';
+
+const MATH_NODES = new Set([MATH_BLOCK_NODE, MATH_INLINE_NODE]);
+
+/** Nodes that keep their text in attributes; search finds them by it. */
+const ATTRIBUTE_TEXT = new Set([...MATH_NODES, 'linkCard']);
+
+/** The searchable text of an equation (its TeX) or a link card. */
+function attributeText(node: Y.XmlElement): string {
+  if (MATH_NODES.has(node.nodeName)) {
+    const latex: unknown = node.getAttribute('latex');
+    return typeof latex === 'string' ? latex.trim() : '';
+  }
+  const parts = ['title', 'description', 'siteName']
+    .map((name): unknown => node.getAttribute(name))
+    .filter((value): value is string => typeof value === 'string' && !!value);
+  const url: unknown = node.getAttribute('url');
+  if (typeof url === 'string' && URL.canParse(url)) {
+    parts.push(new URL(url).hostname.replace(/^www\./, ''));
+  }
+  return parts.join(' ');
+}
 
 /** The plain text of a page, one line per block. */
 export function pageText(doc: Y.Doc): string {
@@ -25,18 +59,9 @@ export function pageText(doc: Y.Doc): string {
       if (line.trim()) lines.push(line);
       return;
     }
-    // Link cards keep their text in attributes; search finds them by it.
-    if (node instanceof Y.XmlElement && node.nodeName === 'linkCard') {
-      const parts = ['title', 'description', 'siteName']
-        .map((name): unknown => node.getAttribute(name))
-        .filter(
-          (value): value is string => typeof value === 'string' && !!value,
-        );
-      const url: unknown = node.getAttribute('url');
-      if (typeof url === 'string' && URL.canParse(url)) {
-        parts.push(new URL(url).hostname.replace(/^www\./, ''));
-      }
-      if (parts.length > 0) lines.push(parts.join(' '));
+    if (node instanceof Y.XmlElement && ATTRIBUTE_TEXT.has(node.nodeName)) {
+      const text = attributeText(node);
+      if (text) lines.push(text);
       return;
     }
     for (const child of node.toArray()) {
@@ -84,21 +109,41 @@ export function matchQuery(input: string): string | undefined {
  * syntax out of user input.
  */
 export function matchWords(input: string): string[] {
-  return (input.match(/[\p{L}\p{N}_]+/gu) ?? []).map((word) => `"${word}"*`);
+  return typedWords(input).map((word) => `"${word}"*`);
 }
 
 interface HitRow {
   id: string;
   title: string;
   snippet: string;
+  /** The matches in a row's property text, when its body has none. */
+  values?: string;
+  /** The title with its matches marked. */
+  marked?: string;
+}
+
+/** A hit as search returns it, from what the query read. */
+function toHit(row: HitRow): PageSearchHit {
+  return {
+    id: row.id,
+    title: row.title,
+    // A row found by a property shows the property's words.
+    snippet:
+      !row.snippet.includes(MATCH_START) && row.values?.includes(MATCH_START)
+        ? row.values
+        : row.snippet,
+    ...(row.marked?.includes(MATCH_START) ? { titleMatch: row.marked } : {}),
+  };
 }
 
 /** Full-text search over page titles and text, kept in the `page_search` table. */
 export class PageSearch {
   #db: WorkspaceDb;
+  #terms: TermList;
 
   constructor(db: WorkspaceDb) {
     this.#db = db;
+    this.#terms = new TermList(db, 'page_search');
     this.#rebuildBodiesIfStale();
   }
 
@@ -110,18 +155,36 @@ export class PageSearch {
   }
 
   /**
+   * Stores the property text of rows `ids` (#935), which search finds a
+   * row by beside its own text; empty for pages that are no rows.
+   */
+  indexProperties(ids: readonly string[]): void {
+    if (ids.length === 0) return;
+    // `page_id` has no index (FTS5 can't keep one): one statement per slice
+    // reads the table once, where one per row read it for each (#998).
+    const write = this.#db.$client.prepare(
+      `UPDATE page_search SET properties = ? ->> page_id
+       WHERE page_id IN (SELECT key FROM json_each(?))`,
+    );
+    const texts = rowSearchTexts(this.#db, ids);
+    for (const slice of sliced([...texts])) {
+      const json = JSON.stringify(Object.fromEntries(slice));
+      write.run(json, json);
+    }
+  }
+
+  /**
    * Pages matching `input`, best first, kept to `scope`'s project and
-   * span. With no words, the most recently changed pages in scope.
+   * span: pages with every word as typed (or the start of a word), then,
+   * when those are fewer than `scope.limit`, pages with the words inside
+   * other words or with one typo (`nearTerms`). With no words, the most
+   * recently changed pages in scope.
    */
   search(input: string, scope: SearchScope): PageSearchHit[] {
-    const sqlite = this.#db.$client;
-    const inScope = scopeTerms(scope, {
-      project: 'project_id',
-      changed: 'updated_at',
-    });
     // Pages in the trash are not found: both queries read `live_pages`.
     if (!input.trim()) {
-      return sqlite
+      const inScope = this.#inScope(scope);
+      return this.#db.$client
         .prepare(
           `SELECT id, title, '' AS snippet FROM live_pages
            WHERE 1 = 1 ${inScope.sql}
@@ -131,29 +194,47 @@ export class PageSearch {
     }
     const query = matchQuery(input);
     if (!query) return [];
-    // Title matches count ten times as much as body matches.
-    const rows = sqlite
+    const exact = this.#matching(query, scope, scope.limit);
+    if (exact.length >= scope.limit) return exact;
+    const wider = widerQuery(input, this.#terms.current());
+    if (!wider) return exact;
+    // The wider query finds the exact hits too, wherever they rank.
+    const more = this.#matching(wider, scope, scope.limit + exact.length);
+    return rankedAfter(exact, more, scope.limit);
+  }
+
+  #inScope(scope: SearchScope) {
+    return scopeTerms(scope, { project: 'project_id', changed: 'updated_at' });
+  }
+
+  /** Up to `limit` pages matching the FTS5 `query`, best first. */
+  #matching(query: string, scope: SearchScope, limit: number) {
+    const inScope = this.#inScope(scope);
+    // Title matches count ten times as much as body or property matches.
+    const rows = this.#db.$client
       .prepare(
         `SELECT page_id AS id, title,
-           snippet(page_search, 2, ?, ?, '…', 12) AS snippet
+           snippet(page_search, 2, ?, ?, '…', 12) AS snippet,
+           snippet(page_search, 3, ?, ?, '…', 12) AS "values",
+           highlight(page_search, 1, ?, ?) AS marked
          FROM page_search
          WHERE page_search MATCH ?
            AND page_id IN (SELECT id FROM live_pages WHERE 1 = 1 ${inScope.sql})
-         ORDER BY bm25(page_search, 0, 10, 1)
+         ORDER BY bm25(page_search, 0, 10, 1, 1)
          LIMIT ?`,
       )
       .all(
         MATCH_START,
         MATCH_END,
+        MATCH_START,
+        MATCH_END,
+        MATCH_START,
+        MATCH_END,
         query,
         ...inScope.args,
-        scope.limit,
+        limit,
       ) as HitRow[];
-    return rows.map((row) => ({
-      id: row.id,
-      title: row.title,
-      snippet: row.snippet,
-    }));
+    return rows.map(toHit);
   }
 
   /** Re-extracts every page's text after an upgrade changed how it is done. */
@@ -178,6 +259,10 @@ export class PageSearch {
         const { state } = read.get(id) as { state: Buffer };
         write.run(stateText(state), id);
       }
+      const rows = sqlite
+        .prepare('SELECT DISTINCT page_id AS id FROM page_property_values')
+        .all() as { id: string }[];
+      this.indexProperties(rows.map((row) => row.id));
       sqlite
         .prepare(
           `INSERT INTO workspace_meta (key, value) VALUES (?, ?)

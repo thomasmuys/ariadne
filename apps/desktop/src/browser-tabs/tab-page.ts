@@ -194,6 +194,11 @@ export class TabPage {
     if (this.alive) this.contents.stopFindInPage('keepSelection');
   }
 
+  /** Turns the page's sound off or on; it stays so across its pages. */
+  setMuted(muted: boolean): void {
+    if (this.alive) this.contents.setAudioMuted(muted);
+  }
+
   setZoom(factor: number): void {
     if (this.alive) this.contents.setZoomFactor(factor);
   }
@@ -272,6 +277,10 @@ export class TabPage {
     contents.on('context-menu', (_event, params) => {
       events.contextMenu(params);
     });
+    // Muted pages count too: the tab shows a crossed-out speaker.
+    contents.on('audio-state-changed', ({ audible }) => {
+      events.update({ audible });
+    });
     // Ctrl with the mouse wheel.
     contents.on('zoom-changed', (_event, direction) => {
       events.zoom(direction);
@@ -330,6 +339,7 @@ export class TabPage {
       this.#signIns.drop();
       events.update({
         loading: false,
+        audible: false,
         error: `The page stopped (${details.reason})`,
         certificate: undefined,
       });
@@ -370,4 +380,17 @@ export class TabPage {
       this.#events.update({ found: { text: find.text, active, matches } });
     });
   }
+}
+
+/** A tab's clip: the text selected in its page, or its article. */
+export async function clipTab(
+  tab: BrowserTab | undefined,
+  page: TabPage | undefined,
+  mode: ClipMode,
+): Promise<PageClip> {
+  if (tab?.asleep)
+    throw new Error('This tab is asleep until the user shows it again.');
+  if (!tab || !page) throw new Error('This tab shows no page to clip.');
+  const text = await page.clip(mode);
+  return { url: tab.url, title: tab.title, ...text };
 }

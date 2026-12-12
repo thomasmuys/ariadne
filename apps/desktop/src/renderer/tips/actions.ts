@@ -19,14 +19,24 @@ export type TipAction =
   | 'mail-button-used'
   /** The same with E, Delete or U. */
   | 'mail-key-used'
+  /** A conversation snoozed with the reader's Snooze button. */
+  | 'mail-snooze-button-used'
+  /** Snooze opened with H. */
+  | 'mail-snooze-key-used'
   /** A reply, reply to all or forward started with its button. */
   | 'mail-reply-button-used'
   /** The same with R, A or F. */
   | 'mail-reply-key-used'
+  /** A conversation opened by clicking its row. */
+  | 'mail-row-clicked'
+  /** Mail moved around with J, K, Enter, O, Escape, C or /. */
+  | 'mail-move-key-used'
   /** One task's priority, due date or other field set from its own control. */
   | 'task-field-set'
   /** Two or more tasks selected for a change to all of them. */
   | 'tasks-selected'
+  /** A task reached or changed by its key in Tasks: J, K, S, P, D, L or M. */
+  | 'task-key-used'
   /** A mark, link or Turn into used from the toolbar over selected text. */
   | 'format-bar-used'
   /** Selected text formatted by its key (Ctrl+B, Ctrl+Shift+K…). */
@@ -55,6 +65,18 @@ export type TipAction =
   | 'question-edit-button-used'
   /** The same with ↑ in an empty question box. */
   | 'question-edit-key-used'
+  /** A database row opened as a page from its table. */
+  | 'database-row-opened'
+  /** A database row opened beside its table. */
+  | 'database-row-peeked'
+  /** A value set in a cell of a database's table, for one row. */
+  | 'database-value-set'
+  /** Two or more rows of a database's table selected (#998). */
+  | 'database-rows-selected'
+  /** A card dragged to another group of a board or list (#909). */
+  | 'database-card-dragged'
+  /** A card moved to another group with Alt and an arrow key (#909). */
+  | 'database-card-moved-by-key'
   /** A command run by its key: `key:today.open`; `key:search` for Ctrl+K. */
   | `key:${string}`
   /** A sidebar row clicked: `row:chat`, `row:today`. */

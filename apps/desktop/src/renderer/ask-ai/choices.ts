@@ -72,7 +72,7 @@ const TONE_LABELS: Record<RewriteTone, string> = {
 };
 
 /** Languages offered by name; any other can be typed. */
-export const LANGUAGES = [
+const LANGUAGES = [
   'English',
   'Dutch',
   'French',

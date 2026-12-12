@@ -3,7 +3,7 @@ import { createPopoverMenu, type PopoverMenu } from '../popover-menu.ts';
 import { latestAnswer } from '../latest-answer.ts';
 
 /** One site in a History or Bookmarks list. */
-export interface SiteRow {
+interface SiteRow {
   url: string;
   title: string;
   /** Said after the address, such as when it was visited. */

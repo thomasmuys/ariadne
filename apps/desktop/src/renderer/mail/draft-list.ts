@@ -11,13 +11,13 @@ export interface DraftList {
 }
 
 /** Who a draft goes to, in a few words: the To field as typed. */
-export function draftTo(draft: Pick<MailDraft, 'to' | 'cc'>): string {
+function draftTo(draft: Pick<MailDraft, 'to' | 'cc'>): string {
   const to = draft.to.trim() || draft.cc.trim();
   return to ? `To ${to}` : 'No one yet';
 }
 
 /** The words a screen reader hears for a draft's row. */
-export function draftLabel(draft: MailDraft): string {
+function draftLabel(draft: MailDraft): string {
   return [
     'Draft',
     subjectLine(draft.subject),

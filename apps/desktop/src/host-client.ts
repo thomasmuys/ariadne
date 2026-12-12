@@ -305,7 +305,7 @@ export class HostClient {
 }
 
 /** A call the host did not answer in time. */
-export class CallTimeoutError extends Error {}
+class CallTimeoutError extends Error {}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

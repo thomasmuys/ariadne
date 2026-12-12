@@ -5,9 +5,10 @@ import * as Y from 'yjs';
 import type { HostConnectionState } from '../host-client.ts';
 import type { AriadneBridge } from '../ipc.ts';
 import { openPageContext } from './ai-page-context.ts';
-import { createCommentsPanel } from './comments-panel.ts';
+import { createCommentsPanel } from './comments/comments-panel.ts';
 import { followConnectionNames } from './connection-names.ts';
 import { followIdentities } from './identities/identity-setup.ts';
+import { createConnectLoads } from './connect-loads.ts';
 import {
   createChatSwitch,
   type ItemTarget,
@@ -18,16 +19,17 @@ import { createHistorySwitch } from './history-switch.ts';
 import { createCalendarSwitch } from './calendar-view/calendar-switch.ts';
 import { createMailSwitch, isMailTarget } from './mail/mail-switch.ts';
 import { createPageLinks } from './page-links.ts';
+import { createBacklinks } from './backlinks/backlinks.ts';
 import { createPageSessions } from './page-sessions.ts';
-import { createPageSidebar } from './page-sidebar.ts';
+import { createPageSidebar } from './page-tree/page-sidebar.ts';
 import { createNotice } from './notice.ts';
 import { createCommandRegistry } from './commands/registry.ts';
-import { createMainViews } from './main-view.ts';
+import { createMainViews, type MainViewLinks } from './main-view.ts';
 import { createHomeView, HOME_VIEW, opensHome } from './home/home-view.ts';
 import { addWindowCommands } from './window-commands.ts';
 import { createAgentRuns } from './runs/agent-runs.ts';
 import { createAppHistory } from './app-history/app-history.ts';
-import { openRemindedTasks } from './task-reminder.ts';
+import { openRemindedTasks } from './tasks/task-reminder.ts';
 import { createImprove } from './improve/improve-dialog.ts';
 import {
   $,
@@ -48,10 +50,10 @@ import {
   inArchivedProject,
   outsideArchived,
 } from './archived-projects.ts';
-import { createTaskChips } from './task-chips.ts';
+import { createTaskChips } from './tasks/task-chips.ts';
 import { showTimerInTitle } from './time/timer-title.ts';
-import { createTasksView } from './tasks-view.ts';
-import { VIEW_PLUGINS } from './views.ts';
+import { createTasksView } from './tasks/tasks-view.ts';
+import { mountViewPlugins } from './views.ts';
 import { latestAnswer } from './latest-answer.ts';
 import { createStartQueue } from './start-queue.ts';
 
@@ -107,7 +109,7 @@ const shell: Shell = {
   renderTree: () => sidebar.renderTree(),
   showEmpty: () => sidebar.showEmpty(),
   openFirstShown: () => sidebar.openFirstShown(),
-  loadBacklinks: () => links.loadBacklinks(),
+  loadBacklinks: () => backlinks.load(),
   showPages,
   showTasks,
   leaveForPage,
@@ -119,13 +121,13 @@ const shell: Shell = {
   renderHome: () => {
     projects.renderHome();
     homeSwitch.view.render();
-    calendar.render();
+    views.dataChanged();
   },
 };
 
 // ── Host connection ────────────────────────────────────────────────────────
 
-const rail = createAppRail(api, (id) => openSettings(id));
+const rail = createAppRail(shell, (id) => openSettings(id));
 
 function showHostState(state: HostConnectionState): void {
   rail.showHostState(state);
@@ -140,35 +142,34 @@ function showHostState(state: HostConnectionState): void {
   chat.setConnected(connected);
   mail.setConnected(connected);
   projects.setConnected(connected);
+  if (!connected) connectLoads.disconnected();
   if (connected && !wasConnected) {
     // First connection, or back after a host restart: retry saves, refresh.
     const reconnected = everConnected;
     everConnected = true;
     if (opensHome(!reconnected, mainArea.dataset.view)) homeSwitch.show();
-    const pagesShown = saveAll()
-      // Which pages show depends on the projects there are.
-      .then(() => projects.loadProjects().catch(showError))
-      .then(() => Promise.all([sidebar.refresh(), shortcuts.refresh()]));
-    // Then the tasks: a big task list would hold the page tree back (#706).
-    // Chips and Home say loading until it lands, even if the pages fail (said below).
-    const tasksLoaded = pagesShown
-      .catch(() => undefined)
-      .then(() => chips.loadTasks());
-    void Promise.all([pagesShown, tasksLoaded])
-      .then(() =>
-        reconnected
-          ? Promise.all([
-              catchUp(),
-              tasksView.catchUp(),
-              views.catchUp(),
-              projects.catchUpHome(),
-            ])
-          : undefined,
-      )
-      .then(() => (tasksView.visible ? tasksView.refresh() : undefined))
-      .catch(showError);
+    connectLoads.connected(reconnected);
   }
 }
+
+const connectLoads = createConnectLoads({
+  saveAll,
+  loadProjects: () => projects.loadProjects(),
+  loadPages: () => sidebar.refresh(),
+  loadShortcuts: () => shortcuts.refresh(),
+  loadTasks: () => chips.loadTasks(),
+  catchUp: () =>
+    Promise.all([
+      catchUp(),
+      tasksView.catchUp(),
+      views.catchUp(),
+      projects.catchUpHome(),
+    ]),
+  refreshShown: async () => {
+    if (tasksView.visible) await tasksView.refresh();
+  },
+  showError,
+});
 
 followConnectionNames(api, showError);
 followIdentities(api, showError);
@@ -183,12 +184,6 @@ api.onHostEvent((event) => {
   }
   if (event.event === 'comments.changed') {
     commentsPanel.refresh(event.data.pageId);
-    return;
-  }
-  if (event.event === 'backlinks.changed') {
-    if (shell.current && event.data.ids.includes(shell.current.id)) {
-      run(links.loadBacklinks());
-    }
     return;
   }
   if (event.event === 'pages.changed') {
@@ -259,7 +254,7 @@ const sessions = createPageSessions(shell, {
     embedPrompt.cancel();
     chips.hideFormatBar();
     commentsPanel.setPage(undefined);
-    links.showBacklinks([]);
+    backlinks.clear();
     daily.hide();
   },
   catchUp,
@@ -286,11 +281,15 @@ showTimerInTitle({ api });
 
 // ── Search ─────────────────────────────────────────────────────────────────
 
-createSearchPalette(shell, searchButton, {
-  openMail: (id) => mail.open(id),
-  openConversation: (id) => chat.links.chipOptions.openConversation(id),
-  shortcuts: () => shortcuts,
+const viewLinks: Omit<MainViewLinks, 'openSettings'> = {
   openRun: (id) => agentRuns.show({ run: id }),
+  openConversation: (id) => chat.links.chipOptions.openConversation(id),
+};
+createSearchPalette(shell, [searchButton, rail.titleBar.search], {
+  openMail: (id) => mail.open(id),
+  shortcuts: () => shortcuts,
+  ...viewLinks,
+  openConversation: (id, messageId) => chat.show({ id, messageId }),
 });
 
 // ── Comments ───────────────────────────────────────────────────────────────
@@ -323,6 +322,7 @@ const links = createPageLinks(shell, {
   conversations: () => chat.links.list(),
   mail: () => mail.links.list(),
 });
+const backlinks = createBacklinks(shell);
 
 // ── Favourites and recent ──────────────────────────────────────────────────
 
@@ -556,7 +556,7 @@ addWindowCommands(shell, {
   showTasks,
   showRuns,
   openTask: () => tasksView.openId,
-  today: tasksView.today,
+  tasks: tasksView,
 });
 openRemindedTasks(api, (id) => showTasks(id));
 
@@ -568,7 +568,6 @@ const chat = createChatSwitch({
   shortcuts,
   open: openItem,
   editors: () => [shell.current?.editor, chips.descriptionEditor],
-  currentPage: () => shell.current?.id,
   panelRoot: $('#ai-panel'),
   // Every view shown in the page's place names itself in `data-view`.
   pageInFront: () =>
@@ -579,6 +578,7 @@ const chat = createChatSwitch({
   connected: () => shell.connected,
   projectAi: () => projectAi(anyProjects(shell), shell.selectedProject),
   openSettings,
+  shell,
   run,
   onError: showError,
 });
@@ -591,10 +591,6 @@ const mail = createMailSwitch({
   editors: () => [shell.current?.editor, chips.descriptionEditor],
 });
 
-const calendar = createCalendarSwitch({ views, shell });
-
-// ── Views that need only the shell ─────────────────────────────────────────
-
-for (const plugin of VIEW_PLUGINS) {
-  views.add(plugin.spec, (root) => plugin.mount(root, shell));
-}
+createCalendarSwitch({ views, shell });
+// Views that need only the shell, and links to the others.
+mountViewPlugins(views, shell, { ...viewLinks, openSettings });

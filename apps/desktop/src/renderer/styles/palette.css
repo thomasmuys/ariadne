@@ -127,6 +127,13 @@ button.palette-suggestion:hover {
   text-overflow: ellipsis;
 }
 
+/* Titles are bold already: matched words get the highlight, as in Settings search. */
+.hit-title mark {
+  border-radius: 2px;
+  background: var(--highlight);
+  color: inherit;
+}
+
 .hit-snippet mark {
   background: transparent;
   color: var(--accent);
@@ -150,9 +157,10 @@ button.palette-suggestion:hover {
   gap: var(--space-2);
 }
 
-/* Found by meaning (the typed words may not be in it), a site, a message or
-   a line inside a file: a tag on the right says so. */
+/* Found by meaning (the typed words may not be in it), an open tab, a site,
+   a message or a line inside a file: a tag on the right says so. */
 #palette-results li[data-related='true'],
+#palette-results li[data-kind='tab'],
 #palette-results li[data-kind='site'],
 #palette-results li[data-kind='mail'],
 #palette-results li[data-kind='chat'],

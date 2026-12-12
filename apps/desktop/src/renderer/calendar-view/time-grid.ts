@@ -5,7 +5,7 @@ import {
   type DayEvent,
 } from '../calendars/day-events.ts';
 
-export const DAY_MINUTES = 24 * 60;
+const DAY_MINUTES = 24 * 60;
 /** The shortest an event is drawn, so a five-minute one still has a line. */
 export const MIN_BLOCK_MINUTES = 20;
 

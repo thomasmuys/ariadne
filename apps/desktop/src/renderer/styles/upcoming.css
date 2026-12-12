@@ -1,0 +1,145 @@
+/*
+ * Upcoming: the next seven days, each with its events and the tasks due,
+ * Overdue above them and Later, by week, below. One list of rows, so a
+ * long Later draws only what is in view.
+ */
+
+/* Upcoming replaces the page view; the page stays open behind it. */
+main[data-view='upcoming'] > #page,
+main[data-view='upcoming'] > #empty {
+  display: none;
+}
+
+.upcoming-list {
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.upcoming-head {
+  padding-top: var(--space-5);
+  border-bottom: 1px solid var(--hairline);
+  margin-bottom: var(--space-1);
+}
+
+.upcoming-head:first-child {
+  padding-top: 0;
+}
+
+.upcoming-head[data-level='3'] {
+  padding-top: var(--space-3);
+  border-bottom: none;
+}
+
+.upcoming-title {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.upcoming-head[data-level='3'] .upcoming-title {
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+
+.upcoming-head[data-part='overdue'] .upcoming-title > span:first-child {
+  color: var(--danger);
+}
+
+.upcoming-detail {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+
+.upcoming-task {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius);
+  cursor: grab;
+}
+
+.upcoming-task:hover,
+.upcoming-task:focus-within {
+  background: var(--hover);
+}
+
+.upcoming-task.dragging {
+  opacity: 0.4;
+}
+
+button.upcoming-open {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: baseline;
+  min-width: 0;
+  padding: var(--space-1) 0;
+  border: none;
+  background: none;
+  text-align: left;
+}
+
+button.upcoming-open:hover .upcoming-task-title {
+  text-decoration: underline;
+}
+
+.upcoming-task-title {
+  flex: 1;
+  min-width: 12ch;
+  overflow-wrap: anywhere;
+}
+
+.upcoming-task[data-done] .upcoming-task-title {
+  color: var(--text-2);
+}
+
+.upcoming-project,
+.upcoming-due {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.upcoming-task[data-part='overdue'] .upcoming-due {
+  color: var(--danger);
+}
+
+/* An event: its calendar's colour, as on the Calendar view. */
+.upcoming-event.calendar-event {
+  display: block;
+  margin: 2px 0;
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-base);
+}
+
+.upcoming-event > .event-open {
+  display: block;
+}
+
+.upcoming-event .calendar-event-time {
+  display: inline-block;
+  min-width: 6ch;
+  font-size: var(--text-sm);
+}
+
+.upcoming-empty {
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+/* A day, a week or a task while a task is dragged over it. */
+.upcoming-row.drop-target {
+  border-radius: var(--radius);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}

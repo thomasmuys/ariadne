@@ -2,6 +2,10 @@ import type { AriadneBridge } from '../../ipc.ts';
 import { el } from '../dom.ts';
 import type { SettingsSection } from '../settings/settings-section.ts';
 import { latestAnswer, type Asked } from '../latest-answer.ts';
+import {
+  createMeetingAlertSetting,
+  MEETING_ALERT_ID,
+} from '../calendars/meeting-alert-setting.ts';
 
 export type NoticeSettingApi = Pick<
   AriadneBridge,
@@ -25,7 +29,7 @@ export function createNoticeSetting(
     'label',
     { className: 'setting-check' },
     box,
-    'Notify me when an agent run needs me or finishes, and for task reminders',
+    'Notify me when an agent run needs me or finishes, for task reminders and before meetings',
   );
   root.replaceChildren(label);
 
@@ -55,23 +59,47 @@ export function createNoticeSetting(
   void reload(answers.ask());
 }
 
-/** Settings > Notifications: desktop notifications about agent runs. */
+/**
+ * Settings > Notifications: the switch for every desktop notification, and
+ * how long before a meeting its notification comes.
+ */
 export const notificationsSection: SettingsSection = {
   id: 'notifications',
   label: 'Notifications',
   group: 'General',
-  keywords: ['notify', 'alerts', 'runs', 'reminders'],
+  keywords: ['notify', 'alerts', 'runs', 'reminders', 'meetings'],
   settings: [
     {
-      label: 'Notify me when an agent run needs me or finishes',
-      help: 'Also for task reminders, while Ariadne is in the background.',
-      keywords: ['notifications', 'alerts', 'reminders'],
+      label:
+        'Notify me when an agent run needs me or finishes, for task reminders and before meetings',
+      help: 'Every desktop notification Ariadne shows, while it is in the background.',
+      keywords: ['notifications', 'alerts', 'reminders', 'do not disturb'],
       anchor: 'run-notices',
     },
+    {
+      label: 'Notify before meetings',
+      help: 'How long before each meeting in your calendars, or off.',
+      keywords: ['calendar', 'events', 'remind', 'join', 'call', 'minutes'],
+      anchor: MEETING_ALERT_ID,
+    },
   ],
-  mount(root, { api }) {
+  mount(root, context) {
     const holder = el('div', { id: 'notifications' });
-    root.append(holder);
-    createNoticeSetting(holder, api);
+    const meetings = createMeetingAlertSetting(context);
+    root.append(
+      holder,
+      meetings.element,
+      el('p', {
+        className: 'settings-intro',
+        textContent:
+          'Meetings notify while Ariadne is open, with Join when they have a call link. All-day events and meetings you declined don’t notify.',
+      }),
+    );
+    createNoticeSetting(holder, context.api);
+    return {
+      show: () => meetings.load(),
+      hide: () => meetings.hide(),
+      setConnected: (connected) => meetings.setConnected(connected),
+    };
   },
 };

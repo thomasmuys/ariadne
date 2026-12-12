@@ -1,4 +1,5 @@
 import { assistantSection } from '../ai-settings.ts';
+import { backgroundSection } from '../background/background-section.ts';
 import { backupsSection } from '../backup-panel.ts';
 import { browserSection } from '../browser/browser-section.ts';
 import { calendarsSection } from '../calendars/calendars-section.ts';
@@ -14,6 +15,7 @@ import { agentsSection } from '../runs/queue-limit.ts';
 import { sampleSection } from '../sample/sample-section.ts';
 import { shortcutsSection } from '../shortcut-sheet/shortcuts-section.ts';
 import { appearanceSection } from '../theme-picker.ts';
+import { usageSection } from '../usage/usage-section.ts';
 import { whatsNewSection } from '../whats-new/whats-new-section.ts';
 import type { SettingsSection } from './settings-section.ts';
 
@@ -25,12 +27,14 @@ import type { SettingsSection } from './settings-section.ts';
  */
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   appearanceSection,
+  backgroundSection,
   notificationsSection,
   captureSection,
   shortcutsSection,
   assistantSection,
   identitiesSection,
   agentsSection,
+  usageSection,
   browserSection,
   mailSection,
   calendarsSection,

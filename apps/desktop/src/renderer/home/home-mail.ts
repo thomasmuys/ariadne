@@ -6,7 +6,7 @@ import { homeSection } from './home-lists.ts';
 import { latestAnswer } from '../latest-answer.ts';
 
 /** Most unread messages Home lists. */
-export const HOME_MAIL = 3;
+const HOME_MAIL = 3;
 
 /** The unread messages, newest first: how many, and the first few. */
 export function unreadMail(

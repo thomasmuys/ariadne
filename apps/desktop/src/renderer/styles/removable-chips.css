@@ -1,10 +1,12 @@
 /*
- * Removable chips (docs/design.md, Chip and badge): a filter in use, and
- * what a new task's words set (task words). A press takes one off. Quick
- * capture loads this sheet without base.css, so the chip sets all it needs.
+ * Removable chips (docs/design.md, Chip and badge): a filter in use, what
+ * a new task's words set (task words), and what a captured note carries.
+ * A press takes one off. Quick capture loads this sheet without base.css,
+ * so the chip sets all it needs.
  */
 button.filter-chip,
-button.task-word-chip {
+button.task-word-chip,
+button.capture-chip {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -21,30 +23,119 @@ button.task-word-chip {
 }
 
 button.filter-chip:hover,
-button.task-word-chip:hover {
+button.task-word-chip:hover,
+button.capture-chip:hover {
   background: color-mix(in srgb, var(--selected) 88%, var(--text));
 }
 
 button.filter-chip > .icon-glyph,
-button.task-word-chip > .icon-glyph {
+button.task-word-chip > .icon-glyph,
+button.capture-chip > .icon-glyph {
   display: block;
   width: 12px;
   height: 12px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.5;
+  stroke-width: 2;
   stroke-linecap: round;
+  stroke-linejoin: round;
   color: var(--text-2);
 }
 
-/* The task word chips under a new task's field. */
-.task-word-chips {
+/* The task word chips under a new task's field, and a note's own. */
+.task-word-chips,
+.capture-extras {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
   margin-top: var(--space-1);
 }
 
-.task-word-chips[hidden] {
+.task-word-chips[hidden],
+.capture-extras[hidden],
+/* Only notes carry pictures, a page or a place. */
+.capture-extras[data-kind='task'] {
   display: none;
+}
+
+/* A chip's name may be a long page title. */
+button.capture-chip > span {
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The web page in front, offered but not added yet. */
+button.capture-chip.offer {
+  border-style: dashed;
+  background: transparent;
+  color: var(--text-2);
+}
+
+/* A pasted picture's thumbnail. */
+button.capture-chip > img {
+  display: block;
+  width: 18px;
+  height: 18px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  margin-left: calc(-1 * var(--space-1));
+}
+
+button.capture-chip[aria-busy='true'] {
+  color: var(--text-2);
+}
+
+/*
+ * The pages `>` offers in a capture box (docs/design.md, Menu and
+ * popover). Quick capture loads it without base.css too.
+ */
+.capture-picker {
+  margin: var(--space-1) 0 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  max-height: calc(8 * 28px + 10px);
+  overflow-y: auto;
+}
+
+.capture-picker[hidden] {
+  display: none;
+}
+
+.capture-picker-row,
+.capture-picker-note {
+  height: 28px;
+  line-height: 28px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-base);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.capture-picker-row {
+  cursor: pointer;
+}
+
+.capture-picker-row:hover {
+  background: var(--hover);
+}
+
+.capture-picker-row[aria-selected='true'] {
+  background: var(--selected);
+}
+
+.capture-picker-note,
+.capture-picker-where {
+  color: var(--text-2);
+}
+
+/* Where a page sits, to tell pages of one title apart. */
+.capture-picker-where {
+  margin-left: var(--space-2);
+  font-size: var(--text-sm);
 }

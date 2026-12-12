@@ -27,6 +27,7 @@ export const TOOLS = {
     'read_task',
     'read_task_activity',
     'list_today',
+    'list_upcoming',
     'list_comments',
     'list_projects',
     'find_project',
@@ -37,6 +38,11 @@ export const TOOLS = {
     'list_mail_folders',
     'search_mail',
     'read_mail',
+    'list_mail_for_later',
+    'list_databases',
+    'get_database',
+    'query_database',
+    'find_conversations',
   ],
   /** Saves nothing: the user chooses under the reply (see `memory-tool.ts`). */
   suggest: [SUGGEST_MEMORY],
@@ -45,6 +51,11 @@ export const TOOLS = {
     append_to_page: 'page',
     replace_in_page: 'page',
     rename_page: 'page',
+    add_rows: 'page',
+    update_rows: 'page',
+    add_property: 'page',
+    change_property: 'page',
+    delete_property: 'page',
     create_task: 'task',
     update_task: 'task',
     plan_today: 'task',
@@ -58,6 +69,7 @@ export const TOOLS = {
     delete_mail: 'mail',
     move_mail: 'mail',
     mark_mail_unread: 'mail',
+    snooze_mail: 'mail',
     draft_mail_reply: 'mail',
     draft_new_mail: 'mail',
   } as Record<string, WriteKind | undefined>,
@@ -87,7 +99,7 @@ export const TOOLS = {
 
 /** Said to the model for any tool outside the assistant's own. */
 export const NOT_ALLOWED =
-  'The chat may only read the workspace and mail, create and change pages, tasks and artifacts, comment on pages and tasks, and archive, delete, mark unread and draft mail.';
+  'The chat may only read the workspace and mail, create and change pages, tasks and artifacts, comment on pages and tasks, and archive, delete, mark unread, snooze and draft mail.';
 
 /**
  * What one reply may still do: read freely, suggest facts, and change
@@ -179,8 +191,17 @@ const STEPS: Record<string, string | undefined> = {
   delete_mail: 'Deleting mail',
   move_mail: 'Moving mail',
   mark_mail_unread: 'Marking mail unread',
+  snooze_mail: 'Snoozing mail',
+  list_mail_for_later: 'Looking at snoozed and scheduled mail',
   draft_mail_reply: 'Writing a reply draft',
   draft_new_mail: 'Writing a new mail draft',
+  list_databases: 'Listing databases',
+  get_database: 'Reading a database',
+  query_database: 'Reading a database',
+  add_rows: 'Adding rows',
+  update_rows: 'Changing rows',
+  change_property: 'Changing a property',
+  delete_property: 'Deleting a property',
 };
 
 /** Steps that quote one field of the input: the words, and which field. */
@@ -195,6 +216,7 @@ const QUOTED_STEPS: Record<string, [string, string] | undefined> = {
   create_task: ['Creating task', 'title'],
   create_artifact: ['Making artifact', 'title'],
   update_task: ['Changing task', 'task'],
+  add_property: ['Adding property', 'name'],
 };
 
 /** What a tool call is doing, in words for the user while it works. */

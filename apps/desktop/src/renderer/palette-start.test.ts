@@ -5,6 +5,7 @@ import { pageHit } from './palette.ts';
 import {
   MAX_RECENT_HITS,
   recentHits,
+  startOrder,
   suggestedHits,
   suggestions,
 } from './palette-start.ts';
@@ -65,7 +66,17 @@ describe('suggestions', () => {
     ]);
     expect(titles('mail')[0]).toBe('mail.new');
     expect(titles('runs')[0]).toBe('runs.start');
-    expect(titles('tasks').slice(0, 2)).toEqual(['tasks.new', 'runs.start']);
+    // Actions on the task with focus first; they run only while there is one.
+    expect(titles('tasks').slice(0, 8)).toEqual([
+      'tasks.key.status',
+      'tasks.key.priority',
+      'tasks.key.due',
+      'tasks.key.label',
+      'tasks.key.project',
+      'tasks.key.select',
+      'tasks.new',
+      'runs.start',
+    ]);
   });
 
   it('asks about the page only when one is open', () => {
@@ -90,5 +101,62 @@ describe('suggestions', () => {
       ['New page', undefined],
     ]);
     expect(hits.every((hit) => hit.section === 'Suggested')).toBe(true);
+  });
+
+  it('shows a letter that works in its view beside the command', () => {
+    const commands: Command[] = [
+      {
+        id: 'tasks.key.priority',
+        title: 'Set the priority of T-4',
+        letter: 'p',
+        run: () => {},
+      },
+    ];
+    const hits = suggestedHits({ ...place, view: 'tasks' }, commands, false);
+    expect(hits.map((hit) => [hit.title, hit.shortcut])).toEqual([
+      ['Set the priority of T-4', 'P'],
+    ]);
+  });
+
+  it('lists every action on a task with focus, past the usual five', () => {
+    const ids = [
+      'tasks.key.status',
+      'tasks.key.priority',
+      'tasks.key.due',
+      'tasks.key.label',
+      'tasks.key.project',
+      'tasks.key.select',
+      'tasks.new',
+    ];
+    const commands: Command[] = ids.map((id) => ({ id, title: id, run() {} }));
+    const hits = suggestedHits({ ...place, view: 'tasks' }, commands, false);
+    expect(hits.map((hit) => hit.id)).toEqual(ids.slice(0, 6));
+  });
+});
+
+describe('startOrder', () => {
+  const hit = (id: string, section: string) => ({
+    kind: 'command' as const,
+    id,
+    title: id,
+    snippet: '',
+    section,
+  });
+  const recent = [hit('page:1', 'Recent')];
+
+  it('lists Recent first, then Suggested', () => {
+    const suggested = [hit('tasks.new', 'Suggested')];
+    expect(startOrder(recent, suggested).map((h) => h.id)).toEqual([
+      'page:1',
+      'tasks.new',
+    ]);
+  });
+
+  it('lists the actions on a task with focus before Recent', () => {
+    const suggested = [hit('tasks.key.status', 'Suggested')];
+    expect(startOrder(recent, suggested).map((h) => h.id)).toEqual([
+      'tasks.key.status',
+      'page:1',
+    ]);
   });
 });

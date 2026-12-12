@@ -1,8 +1,9 @@
 import type { RunsTarget } from './runs/runs-view.ts';
-import type { TaskFocus } from './task-detail.ts';
+import type { TaskFocus } from './tasks/task-detail.ts';
 import { addSampleCommand } from './sample/sample-command.ts';
 import { $, type Shell } from './shell.ts';
 import type { TodayKey } from './today/today-toggle.ts';
+import type { CommandSource } from './commands/registry.ts';
 
 export interface WindowCommandActions {
   /** Ctrl+J: the assistant panel beside a page, the Assistant view elsewhere. */
@@ -12,8 +13,8 @@ export interface WindowCommandActions {
   showRuns(target?: RunsTarget): void;
   /** The task open in the task view, if any. */
   openTask(): string | undefined;
-  /** Puts the open (or selected) tasks in Today, or takes them out. */
-  today: TodayKey;
+  /** The task view: its Today key, and its actions on the task with focus. */
+  tasks: { today: TodayKey; commands: CommandSource };
 }
 
 /**
@@ -29,7 +30,7 @@ export function addWindowCommands(
     showTasks,
     showRuns,
     openTask,
-    today,
+    tasks: { today, commands },
   }: WindowCommandActions,
 ): void {
   const mainArea = $('main');
@@ -55,6 +56,7 @@ export function addWindowCommands(
   }
 
   addSampleCommand(shell);
+  shell.commands.addSource(() => (shell.connected ? commands() : []));
   shell.commands.add(
     {
       id: 'assistant.toggle',

@@ -244,7 +244,7 @@ export function moveRangeTr(
  * the left or right edge of a block: the block and the side. Undefined over
  * the middle of a block, where a drop moves it up or down as usual.
  */
-export function besideTarget(
+function besideTarget(
   view: EditorView,
   drag: { from: number; to: number },
   x: number,

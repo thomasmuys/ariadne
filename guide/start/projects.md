@@ -54,7 +54,27 @@ To read it, open Projects (**+**) and find it under **Archived projects**: **Ope
 
 ## Project home
 
-With a project chosen, **Project home** in the sidebar shows its pages, open tasks, agent runs and the files in its linked folders.
+With a project chosen, **Project home** in the sidebar shows how the project is going, what happened lately, its pages, open tasks, agent runs and the files in its linked folders.
+
+![A project's home with its progress, the tasks due this week and its recent activity](/shots/project-home.png)
+
+### Progress
+
+**Progress** shows how many of the project's tasks are done and how many are still open, with a bar. Epics don't count themselves, since their tasks do. Each epic gets its own row with a bar and a count such as _2/5_ of the tasks inside it (subtasks included); click it to open the epic.
+
+**Due this week** lists the open tasks due by Sunday, soonest first. Tasks whose day has passed come first, marked **Overdue**. Click one to open it.
+
+### Activity
+
+**Activity** lists what happened in the project over the last seven days, newest first, with who did it: **You**, **The assistant**, or the agent by name (such as _Claude Code_).
+
+- A page you or an agent changed, once a day per person, however many edits it took. Changes show once Ariadne saves a version of the page, about a minute after the typing stops.
+- A task that was finished.
+- An agent run that finished, failed, was stopped or was cut off.
+
+Click an entry to open its page, task or run. **Show older** loads earlier entries. Activity updates by itself when something new happens, in every window. **Show project activity** in Ctrl+K opens the project's home with the keyboard on Activity.
+
+Agents and the assistant can read the same feed with the `read_project_activity` tool, for example to sum up the week.
 
 ### Files
 

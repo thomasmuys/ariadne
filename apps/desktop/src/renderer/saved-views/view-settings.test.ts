@@ -1,7 +1,7 @@
 import type { SavedViewSettings } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
-import { NO_FILTERS } from '../task-fields.ts';
-import { DEFAULT_TABLE } from '../task-table.ts';
+import { NO_FILTERS } from '../tasks/task-fields.ts';
+import { DEFAULT_TABLE } from '../tasks/task-table.ts';
 import {
   readSettings,
   sameSettings,
@@ -24,6 +24,38 @@ describe('saved view settings', () => {
     expect(read.table.order).not.toContain('gone');
     expect(read.table.order).toHaveLength(DEFAULT_TABLE.order.length);
     expect(read.table.hidden).toEqual(['created']);
+  });
+
+  it('keeps the grouping and empty groups, and reads views saved before them', () => {
+    const grouped = readSettings({
+      layout: 'list',
+      filters: { ...NO_FILTERS, listGroup: 'priority', emptyGroups: false },
+      table: DEFAULT_TABLE,
+    });
+    expect(settingsOf(grouped).filters).toMatchObject({
+      listGroup: 'priority',
+      emptyGroups: false,
+    });
+    // A view saved before #820 groups by status and shows empty groups.
+    const read = readSettings({
+      layout: 'list',
+      filters: {
+        priority: 'any',
+        due: 'any',
+        label: 'any',
+        epic: 'any',
+        sprint: 'any',
+        field: 'any',
+        sort: 'manual',
+        group: 'none',
+      },
+      table: DEFAULT_TABLE,
+    });
+    expect(read.filters).toMatchObject({
+      listGroup: 'status',
+      emptyGroups: true,
+    });
+    expect(sameSettings(read, grouped)).toBe(false);
   });
 
   it('compares settings whatever order their fields were set in', () => {

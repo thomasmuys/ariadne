@@ -5,11 +5,14 @@ import { MailEvents, MailMethods } from './mail.ts';
 import { MailAttachmentMethods } from './mail-attachments.ts';
 import { MailDraftMethods } from './mail-drafts.ts';
 import { MailFolderMethods } from './mail-folders.ts';
+import { MailLaterEvents, MailLaterMethods } from './mail-later.ts';
+import { BacklinkEvents, BacklinkMethods } from './backlinks.ts';
 import { BackupEvents, BackupMethods } from './backups.ts';
 import { BrowserEvents, BrowserMethods } from './browser.ts';
 import { BookmarkEvents, BrowserHistoryMethods } from './browser-history.ts';
 import { TopSiteEvents, TopSiteMethods } from './top-sites.ts';
 import { CalendarEvents, CalendarMethods } from './calendars.ts';
+import { MeetingAlertEvents, MeetingAlertMethods } from './meeting-alerts.ts';
 import { CaptureMethods } from './capture.ts';
 import { ClipMethods } from './clips.ts';
 import { ProjectFileMethods } from './project-files.ts';
@@ -20,6 +23,10 @@ import { ConversationEvents, ConversationMethods } from './conversations.ts';
 import { IdentityEvents, IdentityMethods } from './identities.ts';
 import { CustomFieldMethods } from './custom-fields.ts';
 import { DailyMethods } from './daily.ts';
+import { DatabaseEvents, DatabaseMethods } from './databases.ts';
+import { DatabaseBulkMethods } from './database-bulk.ts';
+import { DatabaseRowMethods } from './database-queries.ts';
+import { DatabaseViewEvents, DatabaseViewMethods } from './database-views.ts';
 import { DiagnosticMethods } from './diagnostics.ts';
 import { FileMethods } from './files.ts';
 import { ImproveMethods } from './improve.ts';
@@ -30,12 +37,17 @@ import { listChange } from './list-changes.ts';
 import { Page, PageId, PageMethods } from './pages.ts';
 import { SampleEvents, SampleMethods } from './sample.ts';
 import { SearchMethods } from './search.ts';
+import {
+  ProjectActivityEvents,
+  ProjectActivityMethods,
+} from './project-activity.ts';
 import { ProjectEvents, ProjectMethods } from './projects.ts';
 import { RewriteEvents, RewriteMethods } from './rewrite.ts';
 import { PromptEvents, PromptMethods } from './prompts.ts';
 import { RunCommentEvents, RunCommentMethods } from './run-comments.ts';
 import { RunEvents, RunMethods } from './runs.ts';
 import { RunSearchMethods } from './run-filters.ts';
+import { RunPlanMethods } from './run-plan.ts';
 import { SavedViewEvents, SavedViewMethods } from './saved-views.ts';
 import { ScheduleEvents, ScheduleMethods } from './schedules.ts';
 import { ShortcutEvents, ShortcutMethods } from './shortcuts.ts';
@@ -47,15 +59,23 @@ import { TaskTodayMethods } from './task-today.ts';
 import { TaskTrashMethods } from './task-trash.ts';
 import { TaskEvents, TaskMethods } from './tasks.ts';
 import { TimeEvents, TimeMethods } from './time.ts';
+import { UsageEvents, UsageMethods } from './usage.ts';
+import { UsageSummaryEvents, UsageSummaryMethods } from './usage-summary.ts';
+import { OutsideUsageEvents, OutsideUsageMethods } from './usage-outside.ts';
+import { UsageLimitsEvents, UsageLimitsMethods } from './usage-limits.ts';
+import { UsagePlanEvents, UsagePlanMethods } from './usage-plans.ts';
 
 export * from './ai.ts';
 export * from './artifacts.ts';
+export * from './backlinks.ts';
 export * from './backups.ts';
 export * from './browser.ts';
 export * from './browser-history.ts';
 export * from './top-sites.ts';
 export * from './browser-profile.ts';
 export * from './calendars.ts';
+export * from './calendar-calls.ts';
+export * from './meeting-alerts.ts';
 export * from './capture.ts';
 export * from './colors.ts';
 export * from './clips.ts';
@@ -69,6 +89,11 @@ export * from './conversation-attachments.ts';
 export * from './conversation-answers.ts';
 export * from './custom-fields.ts';
 export * from './databases.ts';
+export * from './database-bulk.ts';
+export * from './database-queries.ts';
+export * from './database-views.ts';
+export * from './property-values.ts';
+export * from './property-convert.ts';
 export * from './daily.ts';
 export * from './diagnostics.ts';
 export * from './diagnostic-redact.ts';
@@ -84,18 +109,21 @@ export * from './mail-attachments.ts';
 export * from './mail-drafts.ts';
 export * from './mail-folders.ts';
 export * from './mail-folder-key.ts';
+export * from './mail-later.ts';
 export * from './mail-urls.ts';
 export * from './memory.ts';
 export * from './models.ts';
 export * from './pages.ts';
 export * from './search.ts';
 export * from './search-scope.ts';
+export * from './project-activity.ts';
 export * from './projects.ts';
 export * from './rewrite.ts';
 export * from './prompts.ts';
 export * from './runs.ts';
 export * from './run-attention.ts';
 export * from './run-filters.ts';
+export * from './run-plan.ts';
 export * from './run-comments.ts';
 export * from './run-diff.ts';
 export * from './sample.ts';
@@ -110,12 +138,21 @@ export * from './task-blocks.ts';
 export * from './task-bulk.ts';
 export * from './task-comments.ts';
 export * from './task-today.ts';
+export * from './task-upcoming.ts';
 export * from './task-trash.ts';
 export * from './positions.ts';
 export * from './task-repeat.ts';
 export * from './tasks-block.ts';
+export * from './math.ts';
 export * from './web-embed.ts';
 export * from './time.ts';
+export * from './usage.ts';
+export * from './usage-prices.ts';
+export * from './usage-summary.ts';
+export * from './usage-breakdown.ts';
+export * from './usage-outside.ts';
+export * from './usage-limits.ts';
+export * from './usage-plans.ts';
 
 /** Version of the wire protocol between the host and its clients. */
 export const PROTOCOL_VERSION = 1;
@@ -193,6 +230,8 @@ export const HealthResponse = z.object({
   startedAt: z.iso.datetime(),
   /** Missing from older hosts and from hosts started without MCP. */
   agentAccess: AgentAccess.optional(),
+  /** The host process's memory now (resident set), in MB; missing from older hosts. */
+  memoryMb: z.number().nonnegative().optional(),
 });
 export type HealthResponse = z.infer<typeof HealthResponse>;
 
@@ -276,10 +315,14 @@ export const HostEvent = z.discriminatedUnion('event', [
     event: z.literal('page.versions'),
     data: z.object({ id: PageId }),
   }),
+  ...BacklinkEvents,
   ...TaskEvents,
+  ...DatabaseEvents,
+  ...DatabaseViewEvents,
   ...TimeEvents,
   ...SavedViewEvents,
   ...ProjectEvents,
+  ...ProjectActivityEvents,
   ...SampleEvents,
   ...ShortcutEvents,
   ...CommentEvents,
@@ -295,10 +338,17 @@ export const HostEvent = z.discriminatedUnion('event', [
   ...BackupEvents,
   ...ArtifactEvents,
   ...CalendarEvents,
+  ...MeetingAlertEvents,
   ...MailEvents,
+  ...MailLaterEvents,
   ...ConnectionEvents,
   ...IdentityEvents,
   ...ToolInstallEvents,
+  ...UsageEvents,
+  ...UsageSummaryEvents,
+  ...OutsideUsageEvents,
+  ...UsageLimitsEvents,
+  ...UsagePlanEvents,
 ]);
 export type HostEvent = z.infer<typeof HostEvent>;
 
@@ -309,6 +359,7 @@ export type HostEvent = z.infer<typeof HostEvent>;
 export const RpcMethods = {
   health: { params: NoParams, result: HealthResponse },
   ...PageMethods,
+  ...BacklinkMethods,
   ...SearchMethods,
   ...TaskMethods,
   ...TaskBulkMethods,
@@ -318,10 +369,15 @@ export const RpcMethods = {
   ...TaskTrashMethods,
   ...SprintMethods,
   ...CustomFieldMethods,
+  ...DatabaseMethods,
+  ...DatabaseRowMethods,
+  ...DatabaseBulkMethods,
+  ...DatabaseViewMethods,
   ...SavedViewMethods,
   ...TimeMethods,
   ...DailyMethods,
   ...ProjectMethods,
+  ...ProjectActivityMethods,
   ...SampleMethods,
   ...CaptureMethods,
   ...ShortcutMethods,
@@ -336,6 +392,7 @@ export const RpcMethods = {
   ...CommentMethods,
   ...RunMethods,
   ...RunSearchMethods,
+  ...RunPlanMethods,
   ...RunCommentMethods,
   ...ScheduleMethods,
   ...PromptMethods,
@@ -349,11 +406,18 @@ export const RpcMethods = {
   ...ArtifactMethods,
   ...ImproveMethods,
   ...CalendarMethods,
+  ...MeetingAlertMethods,
   ...MailMethods,
   ...MailAttachmentMethods,
   ...MailDraftMethods,
   ...MailFolderMethods,
+  ...MailLaterMethods,
   ...DiagnosticMethods,
+  ...UsageMethods,
+  ...UsageSummaryMethods,
+  ...OutsideUsageMethods,
+  ...UsageLimitsMethods,
+  ...UsagePlanMethods,
 } as const;
 export type RpcMethodName = keyof typeof RpcMethods;
 export type RpcParams<M extends RpcMethodName> = z.output<

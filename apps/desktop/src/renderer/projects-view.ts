@@ -15,6 +15,7 @@ import { createIdentitySuggestions } from './identities/identity-suggestions.ts'
 import { projectIdentityField } from './identities/project-identity-field.ts';
 import { createViewHead } from './view-head.ts';
 import { createArchivedList } from './projects-archived.ts';
+import { claudeModelList } from './claude-models.ts';
 import { latestAnswer } from './latest-answer.ts';
 
 export interface ProjectsViewOptions {
@@ -129,6 +130,8 @@ export function createProjectsView({
   /** The local server's models, for the AI model field. */
   let localModels: readonly string[] = [];
   const localLists = latestAnswer();
+  /** Claude Code's models, for the AI model field too. */
+  const claudeModels = claudeModelList(api, () => render());
   async function loadLocalModels(): Promise<void> {
     const asked = localLists.ask();
     try {
@@ -475,6 +478,7 @@ export function createProjectsView({
         return work;
       },
       localModels,
+      claudeModels.models(),
     );
     const saveIdentity = (identityId: string | null) => {
       const work = api
@@ -525,6 +529,7 @@ export function createProjectsView({
       root.hidden = false;
       render();
       void loadLocalModels();
+      claudeModels.load();
       const field =
         id &&
         root.querySelector<HTMLElement>(
@@ -541,6 +546,7 @@ export function createProjectsView({
       iconPicker.close(false);
       // Drop a model list still on its way.
       localLists.drop();
+      claudeModels.drop();
     },
     get visible() {
       return !root.hidden;

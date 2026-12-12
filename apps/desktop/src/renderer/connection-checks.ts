@@ -19,7 +19,7 @@ let running: Promise<readonly ConnectionStatus[]> | undefined;
 const resets = latestAnswer();
 
 /** How long an answer counts as fresh when the assistant opens. */
-export const RECENT_CHECK_MS = 15_000;
+const RECENT_CHECK_MS = 15_000;
 
 /**
  * The connections the assistant answers through, in the order its model

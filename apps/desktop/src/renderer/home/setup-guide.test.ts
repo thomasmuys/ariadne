@@ -8,7 +8,7 @@ import type {
 } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CaptureShortcutState } from '../../capture-shortcut.ts';
-import { CAPTURED_KEY } from '../capture.ts';
+import { CAPTURED_KEY } from '../capture/save-capture.ts';
 import {
   checkConnections,
   resetConnectionChecks,

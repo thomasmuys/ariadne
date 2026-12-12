@@ -1,5 +1,5 @@
 import type { SavedView, SavedViewSettings } from '@ariadne/contracts';
-import type { TasksContext } from '../tasks-context.ts';
+import type { TasksContext } from '../tasks/tasks-context.ts';
 import {
   readSettings,
   sameSettings,

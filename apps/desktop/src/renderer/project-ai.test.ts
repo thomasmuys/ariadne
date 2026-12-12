@@ -68,9 +68,22 @@ describe('modelChoices', () => {
     const choices = modelChoices(null, ['qwen3:8b']);
     expect(choices.map((c) => [c.group, c.text, c.shown])).toEqual([
       ['Claude Code', 'Claude Opus 5.5', 'Claude Opus 5.5 · Claude Code'],
+      ['Claude Code', 'Claude Fable 5.2', 'Claude Fable 5.2 · Claude Code'],
       ['Claude Code', 'Claude Sonnet 5.5', 'Claude Sonnet 5.5 · Claude Code'],
       ['Claude Code', 'Claude Haiku 5.5', 'Claude Haiku 5.5 · Claude Code'],
       ['Local model server', 'qwen3:8b', 'qwen3:8b · Local model server'],
+    ]);
+  });
+
+  it('offers the models Claude Code listed, and a stored one it no longer lists', () => {
+    const choices = modelChoices(
+      { provider: 'claude', model: 'claude-old-1' },
+      [],
+      [{ id: 'claude-next-1', label: 'Claude Next 1' }],
+    );
+    expect(choices.map((c) => [c.value, c.text])).toEqual([
+      ['claude:claude-next-1', 'Claude Next 1'],
+      ['claude:claude-old-1', 'claude-old-1'],
     ]);
   });
 

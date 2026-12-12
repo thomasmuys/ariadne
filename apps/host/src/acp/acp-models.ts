@@ -4,17 +4,19 @@ import {
   ModelId,
   type RunModel,
 } from '@ariadne/contracts';
-import type { LineRpc } from '../line-rpc.ts';
-import { holdConfig, record } from './acp-protocol.ts';
+import { LineRpcError, type LineRpc } from '../line-rpc.ts';
+import { holdConfig, METHOD_NOT_FOUND, record } from './acp-protocol.ts';
 
 // The models an ACP agent lists when it opens a session, and the one it
 // uses. Copilot CLI (1.0.124) answers `session/new` with both forms:
 // `models` (`availableModels` of `{ modelId, name }`, `currentModelId`) and
 // a `model` config option (`options` of `{ value, name }`, `currentValue`).
+// Gemini CLI (0.73) lists only `models`, and switches with
+// `session/set_model`.
 // What the agent sends comes from another program, so each field is checked.
 
 /** The config option an agent's model is set through. */
-export const MODEL_CONFIG = 'model';
+const MODEL_CONFIG = 'model';
 
 /** The `model` config option in a list of them, if listed. */
 function modelOption(configOptions: unknown): Record<string, unknown> {
@@ -71,12 +73,29 @@ export function sessionModel(answer: Record<string, unknown>): unknown {
 
 /**
  * Switches the session to `model`, which the user picked from the list
- * the agent gave. Answers why it did not, in words, or undefined.
+ * the agent gave, through its `model` config option when `session` (what
+ * opening it answered) lists one, as Copilot CLI's does, and otherwise
+ * through ACP's `session/set_model`, as Gemini CLI (0.73) takes it. Answers
+ * why it did not, in words, or undefined.
  */
-export function useModel(
+export async function useModel(
   rpc: LineRpc,
-  sessionId: string,
+  session: { id: string; answer: Record<string, unknown> },
   model: string,
 ): Promise<string | undefined> {
-  return holdConfig(rpc, sessionId, { [MODEL_CONFIG]: model });
+  const { id, answer } = session;
+  if (Object.keys(modelOption(answer['configOptions'])).length > 0)
+    return holdConfig(rpc, id, { [MODEL_CONFIG]: model });
+  const listed = sessionModels(answer);
+  if (!listed.some((offered) => offered.id === model))
+    return 'it no longer offers that model';
+  try {
+    await rpc.request('session/set_model', { sessionId: id, modelId: model });
+    return undefined;
+  } catch (error) {
+    if (error instanceof LineRpcError && error.code === METHOD_NOT_FOUND)
+      return 'it cannot switch models';
+    const why = error instanceof Error ? error.message : String(error);
+    return `the switch failed (${why.slice(0, 200)})`;
+  }
 }

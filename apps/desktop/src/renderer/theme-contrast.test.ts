@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { ACCENT_IDS, CONTRAST_IDS, themeInputOf } from '../appearance.ts';
 import { contrastRatio, fromHex } from '../oklch.ts';
 import {
   DEFAULT_THEME,
@@ -23,6 +24,13 @@ const themes: [string, ThemeInput][] = [
   ['a red accent', { ...DEFAULT_THEME, accent: '#e5484d', contrast: 100 }],
   ['a cool base', { base: '#6b7385', accent: '#d6409f', contrast: 30 }],
   ['a strong base', { base: '#3366cc', accent: '#3366cc', contrast: 50 }],
+  // Every accent and contrast level Settings › Appearance offers.
+  ...ACCENT_IDS.flatMap((accent) =>
+    CONTRAST_IDS.map((contrast): [string, ThemeInput] => [
+      `Settings' ${accent} accent at ${contrast} contrast`,
+      themeInputOf({ accent, contrast }),
+    ]),
+  ),
 ];
 
 const backgrounds = [
@@ -62,6 +70,37 @@ describe.each(themes)('%s', (_name, input) => {
         expect(ratio('text', bg)).toBeGreaterThanOrEqual(7);
         expect(ratio('text-2', bg)).toBeGreaterThanOrEqual(4.5);
       }
+    });
+
+    it("keeps the sidebar's muted rows and keys at 4.5:1 on the chrome", () => {
+      // Rows and their keys are --text-2 on the chrome; a key shows over the
+      // hover background, a see-through --text laid on the chrome.
+      const hover = /^rgb\((\d+) (\d+) (\d+) \/ (\d+)%\)$/.exec(
+        colours.hover ?? '',
+      );
+      if (!hover) throw new Error(`--hover is not rgb(r g b / n%)`);
+      const [r, g, b, alpha] = hover.slice(1).map(Number) as [
+        number,
+        number,
+        number,
+        number,
+      ];
+      const chrome = role('chrome');
+      const under = [1, 3, 5].map((i) => parseInt(chrome.slice(i, i + 2), 16));
+      const hovered = `#${[r, g, b]
+        .map((top, i) =>
+          Math.round(top * (alpha / 100) + (under[i] ?? 0) * (1 - alpha / 100))
+            .toString(16)
+            .padStart(2, '0'),
+        )
+        .join('')}`;
+      expect(ratio('text-2', 'chrome')).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(role('text-2'), hovered)).toBeGreaterThanOrEqual(
+        4.5,
+      );
+      // A key shown on the current row.
+      expect(ratio('text-2', 'selected')).toBeGreaterThanOrEqual(4.5);
+      expect(ratio('text', 'selected')).toBeGreaterThanOrEqual(7);
     });
 
     it('keeps the accent, danger and label text readable', () => {

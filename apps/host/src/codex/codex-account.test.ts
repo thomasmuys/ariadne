@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { LineChannel } from '../line-rpc.ts';
 import { fakeCodex } from '../runs/codex-stand-in.ts';
-import { codexAccountText, readCodexSignIn } from './codex-account.ts';
+import {
+  codexAccountText,
+  readCodexRateLimits,
+  readCodexSignIn,
+} from './codex-account.ts';
 
 describe('codexAccountText', () => {
   it('names the account and plan', () => {
@@ -75,6 +79,54 @@ describe('readCodexSignIn', () => {
     const read = await readCodexSignIn({ spawn: () => dead, env: {} }, 'x');
     expect(read).toEqual({
       error: 'Codex stopped with code 2 before it said how it is signed in.',
+    });
+  });
+});
+
+describe('readCodexRateLimits', () => {
+  const rateLimits = {
+    rateLimits: {
+      limitId: 'codex',
+      primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: 1 },
+      secondary: null,
+    },
+  };
+
+  it("reads a ChatGPT account's windows without starting a thread", async () => {
+    const codex = fakeCodex(() => {}, { rateLimits });
+    const read = await readCodexRateLimits(
+      { spawn: codex.spawn, env: {} },
+      'x',
+    );
+    expect(read).toEqual({ limits: rateLimits });
+    expect(codex.sent('thread/start')).toEqual([]);
+    expect(codex.running).toBe(0);
+  });
+
+  it('asks nothing of a Codex signed in some other way', async () => {
+    const codex = fakeCodex(() => {}, {
+      account: { type: 'apiKey' },
+      rateLimits,
+    });
+    const read = await readCodexRateLimits(
+      { spawn: codex.spawn, env: {} },
+      'x',
+    );
+    expect(read).toEqual({
+      error:
+        'Codex would sign in with an API key, not your ChatGPT plan. Run `codex logout`, then run `codex login` in a terminal and choose Sign in with ChatGPT.',
+    });
+    expect(codex.sent('account/rateLimits/read')).toEqual([]);
+  });
+
+  it('says so when Codex does not know the request', async () => {
+    const codex = fakeCodex(() => {});
+    const read = await readCodexRateLimits(
+      { spawn: codex.spawn, env: {} },
+      'x',
+    );
+    expect(read).toEqual({
+      error: expect.stringContaining('Codex could not say its usage limits'),
     });
   });
 });

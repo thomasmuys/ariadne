@@ -1,12 +1,13 @@
 /* The sidebar (docs/design.md, Layout): the chosen project and New page,
  * flat navigation rows, favourites, recent, the page tree and trash, and
- * notices at the foot. */
+ * notices at the foot. It sits on the chrome with the rail, with no line
+ * between them, and steps back: rows are muted until they are the current
+ * place or the pointer is on them. */
 
 #sidebar {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-right: 1px solid var(--border);
 }
 
 /* The chosen project's name, then New page on its own row. */
@@ -37,10 +38,6 @@ body.sidebar-collapsed {
   --sidebar-column: 0px;
 }
 
-body.sidebar-collapsed #sidebar {
-  border-right: 0;
-}
-
 body.sidebar-collapsed #sidebar > :not(#notice) {
   display: none;
 }
@@ -55,35 +52,44 @@ body.sidebar-collapsed #notice {
   box-shadow: var(--elevation-2);
 }
 
-/* Navigation rows: flat, a hover background, the current place selected. */
+/* Navigation rows: flat, an icon before the words, muted until hovered or
+   current; the current place is bright on the selected background. */
 .sidebar-nav {
   display: flex;
   flex-direction: column;
   gap: 1px;
   padding: 0 var(--space-2) var(--space-2);
-  border-bottom: 1px solid var(--border);
 }
 
 button.nav-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-2);
   width: 100%;
   min-height: var(--control-height-sm);
   padding: 3px var(--space-2);
   border-color: transparent;
   background: transparent;
-  color: var(--text);
+  color: var(--text-2);
   text-align: left;
+  transition:
+    background var(--duration-fast) var(--ease),
+    color var(--duration-fast) var(--ease);
+}
+
+.nav-row > .nav-label {
+  flex: 1;
+  min-width: 0;
 }
 
 button.nav-row:hover:not(:disabled) {
   background: var(--hover);
+  color: var(--text);
 }
 
 button.nav-row[aria-pressed='true'] {
   background: var(--selected);
+  color: var(--text);
   font-weight: 600;
 }
 
@@ -108,12 +114,23 @@ button.nav-row[hidden] {
   display: none;
 }
 
+/* The row's key shows on hover and keyboard focus (and always in its
+   tooltip). Faded, not hidden, so screen readers still read it and nothing
+   moves when it shows. */
 .nav-row kbd {
   border: none;
   padding: 0;
   font-family: var(--font-ui);
   font-size: var(--text-xs);
+  font-weight: 400;
   color: var(--text-2);
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease);
+}
+
+.nav-row:hover kbd,
+.nav-row:focus-visible kbd {
+  opacity: 1;
 }
 
 /* Everything the project switcher scopes, with its own scroll. */
@@ -141,11 +158,18 @@ button.nav-row[hidden] {
 }
 
 #new-from-template {
-  padding: 4px 6px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 3px;
   border-left: none;
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
   color: var(--text-2);
+}
+
+#new-from-template > .icon-glyph {
+  width: 14px;
+  height: 14px;
 }
 
 #template-menu {
@@ -188,15 +212,18 @@ button.nav-row[hidden] {
   padding: 4px 8px;
   border-radius: var(--radius);
   border: 1px solid transparent;
+  color: var(--text-2);
   cursor: pointer;
 }
 
 .row:hover {
   background: var(--hover);
+  color: var(--text);
 }
 
 .row.selected {
   background: var(--selected);
+  color: var(--text);
   font-weight: 600;
 }
 
@@ -209,6 +236,18 @@ button.nav-row[hidden] {
 
 .row .icon {
   visibility: hidden;
+}
+
+/* A page row's Add and Move to trash: one line of the row's text high, so the
+   row keeps its height. */
+.row button.icon.square {
+  width: 20px;
+  height: 18px;
+}
+
+.row button.icon.square > .icon-glyph {
+  width: 14px;
+  height: 14px;
 }
 
 .row:hover .icon,
@@ -270,6 +309,11 @@ button.nav-row[hidden] {
   background: var(--hover);
 }
 
+.shortcut:hover .shortcut-open,
+.shortcut-open[aria-current] {
+  color: var(--text);
+}
+
 .shortcut-open {
   flex: 1;
   min-width: 0;
@@ -278,10 +322,11 @@ button.nav-row[hidden] {
   padding: 3px 8px;
   border-color: transparent;
   background: transparent;
+  color: var(--text-2);
   text-align: left;
 }
 
-.shortcut-open[aria-current='true'] {
+.shortcut-open[aria-current] {
   font-weight: 600;
 }
 
@@ -314,8 +359,6 @@ button.star {
   border-color: transparent;
   background: transparent;
   color: var(--text-2);
-  font-size: 18px;
-  line-height: 1;
 }
 
 button.star[aria-pressed='true'] {

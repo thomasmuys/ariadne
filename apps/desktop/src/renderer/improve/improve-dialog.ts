@@ -13,8 +13,7 @@ import { modalDialog, setOthersInert } from '../modal.ts';
 import { createPicker } from '../picker/picker.ts';
 import { latestAnswer } from '../latest-answer.ts';
 
-export type ImproveApi = Pick<AriadneBridge, 'call' | 'pickFolders'> &
-  FollowHostApi;
+type ImproveApi = Pick<AriadneBridge, 'call' | 'pickFolders'> & FollowHostApi;
 
 /** The agent last used to improve Ariadne, kept for next time. */
 export const IMPROVE_AGENT_KEY = 'ariadne:improve-agent';

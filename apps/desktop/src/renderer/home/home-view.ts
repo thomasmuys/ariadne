@@ -5,6 +5,7 @@ import type {
   Task,
 } from '@ariadne/contracts';
 import { createAgenda } from '../agenda/agenda-section.ts';
+import type { EventApi } from '../calendars/event-details.ts';
 import { dayTasks, localDay } from '../daily-note.ts';
 import { button, el, keepingFocus } from '../dom.ts';
 import type { MainAreaView, MainViewSpec } from '../main-view.ts';
@@ -37,7 +38,7 @@ export const HOME_LEFT_KEY = 'ariadne:home-left';
 /** On a first visit, runs that ended in the last day show. */
 const FIRST_VISIT_MS = 24 * 60 * 60 * 1000;
 /** Most runs Home lists. */
-export const HOME_RUNS = 8;
+const HOME_RUNS = 8;
 
 /**
  * Whether the window should open Home now: on its first connection to the
@@ -63,7 +64,7 @@ function lastVisit(storage: Pick<Storage, 'getItem'>, now: Date): string {
 
 export interface HomeOptions {
   root: HTMLElement;
-  api: SetupGuideOptions['api'];
+  api: SetupGuideOptions['api'] & EventApi;
   /** Every task as last loaded, and whether they have loaded once. */
   tasks(): readonly Task[];
   /** Whether a Recent item is left out: a page of an archived project. */
@@ -88,7 +89,7 @@ export interface HomeOptions {
   /** Opens Settings at Calendars, where the first calendar is added. */
   addCalendar(): void;
   /** Where the time of the last visit is kept. */
-  storage?: Pick<Storage, 'getItem' | 'setItem'>;
+  storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
   now?: () => Date;
   onError(error: unknown): void;
 }
@@ -105,7 +106,7 @@ export interface HomeView extends MainAreaView<never> {
 /** Home's header, its date, the first-start guide and the capture box. */
 function createHomeTop(
   options: HomeOptions,
-  storage: Pick<Storage, 'getItem' | 'setItem'>,
+  storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>,
 ) {
   const { api } = options;
   const today = button("Today's note", () => options.openToday(), {
@@ -128,6 +129,7 @@ function createHomeTop(
     storage,
     projects: () => options.projects(),
     now: options.now ?? (() => new Date()),
+    openPage: (id) => options.open({ kind: 'page', id }),
     saved: (kind) => {
       // The host doesn't tell this window about its own changes.
       if (kind === 'task') void options.loadTasks().catch(options.onError);
@@ -218,7 +220,7 @@ export function createHomeView(options: HomeOptions): HomeView {
     homeSection('Agent runs', runLinks.element, allRuns),
     recentArea,
   );
-  root.replaceChildren(...parts, body);
+  root.replaceChildren(...parts, body, agenda.dialog);
   const guard = holdWhilePressed(body, render);
 
   function render(): void {
@@ -233,7 +235,7 @@ export function createHomeView(options: HomeOptions): HomeView {
       day,
       ready,
       [overdue, due].map((list) =>
-        list.map((t) => [t.id, t.key, t.title, t.dueDate]),
+        list.map((t) => [t.id, t.key, t.title, t.dueDate, t.status]),
       ),
       listed && recentItems(listed),
     ]);
@@ -252,6 +254,7 @@ export function createHomeView(options: HomeOptions): HomeView {
           due,
           ready,
           open,
+          today: day,
           openTasks: () => options.openTasks(),
         }),
       );

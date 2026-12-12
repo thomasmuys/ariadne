@@ -62,7 +62,7 @@ export function isZoomKey(
 }
 
 /** The tabs Ctrl with a digit shows, counted from 1. */
-export type TabNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+type TabNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 /** The parts of Electron's `Input` a shortcut depends on. */
 export interface KeyInput {
@@ -84,7 +84,7 @@ export interface KeyInput {
  * `sidebar-toggle.ts`; a web page with focus would swallow them, so its tab
  * passes them on (`windowKey`).
  */
-export const WINDOW_KEYS = ['k', 'j', 'd', '/', '\\'] as const;
+const WINDOW_KEYS = ['k', 'j', 'd', '/', '\\'] as const;
 export type WindowKey = (typeof WINDOW_KEYS)[number];
 
 const COMMAND_KEYS: Record<string, BrowserShortcut> = {

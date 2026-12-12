@@ -25,6 +25,8 @@ const tab = (permission: PermissionPrompt | undefined): BrowserTab => ({
   pinned: false,
   pageId: undefined,
   asleep: false,
+  audible: false,
+  muted: false,
 });
 
 const SHARE: PermissionPrompt = {
