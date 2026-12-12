@@ -118,15 +118,17 @@ At that time Ariadne shows a desktop notification with the task's key and title.
 
 ## Properties
 
-A project's tasks can have properties of your own, the same kinds a [database](/use/databases) has: text, a number, a select or multi-select (such as an **Engine** of Unity or Godot), a status, a date (a day or a range, with or without a time), a checkbox, a URL, an email, a phone, a person, a relation to other tasks, pages or a database's rows, and the created or edited time.
+A project's tasks can have properties of your own, every kind a [database](/use/databases) has: text, a number, a select or multi-select (such as an **Engine** of Unity or Godot), a status, a date (a day or a range, with or without a time), a checkbox, a URL, an email, a phone, a person, and a relation to other tasks, pages or a database's rows. Ariadne also works some out for you, as on a database row: a **Rollup** over a relation, a **Formula**, the created or edited time, **Created by** and **Edited by** (you, the assistant or an agent, from the task's activity), and an **ID**, which is the number in the task's key (12 for T-12).
 
-![An open task's properties under its fields: a multi-select, a checkbox, a date range and a relation to another task](/shots/task-properties.png)
+A relation to a database's rows or to a project's tasks can show on the other side too (see [Link rows, tasks and pages](/use/databases#link-rows-tasks-and-pages)): link a task to a release and the release lists the task, and the other way round. A rollup on a database over a project's tasks can read any of their properties, such as the sum of their **Points**.
+
+![An open task's properties under its fields: points, a formula that doubles them, its ID, who made it, a release linked both ways, another task and a rollup of that task's points](/shots/task-properties.png)
 
 They show on the open task under its own fields, as on a database row's page. Click a value, or Tab to the properties and press **↑** and **↓** to move and **Enter** to change one; **Delete** clears it, with **Undo** in the notice. Empty properties fold away behind **Show empty properties**. **Add a property** at the end adds one to every task of the project. Click a property's name (or press **Shift+F10** on its value) to rename it, change its type, duplicate it, move it or delete it; changing the type or deleting says what it will do and offers **Undo**. **Ctrl+K** has the same actions: **Add a property**, **Show or hide empty properties**, and rename, change the type of, duplicate, move or delete the property you are on. While Ariadne reconnects to its background service, the properties show but can't be changed. A task in no project has no properties.
 
 **Fields** at the top right also adds and edits text, number, choice and date properties. Those four show as table columns, under **Filter** and in the Display menu's grouping and ordering; the other kinds show on the open task for now. Changing a date in the table moves a range or a time to the new day; the table shows its first day. With **All projects** chosen, a task's row leaves the columns of other projects' properties empty. A task that moves to another project leaves the old project's values behind.
 
-Agents set and read every kind by name, as they do on database rows (`update_task`, `list_task_fields`).
+Agents set every kind you fill in by name and read them all, worked-out ones included, as they do on database rows (`update_task`, `list_task_fields`, `read_task`), and add properties to a project's tasks with `add_property`.
 
 ## Time tracking
 

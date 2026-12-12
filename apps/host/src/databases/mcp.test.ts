@@ -600,7 +600,9 @@ describe('relations and people (#1139)', () => {
           two_way: true,
         })
       ).text,
-    ).toContain('Only a relation to a database is two-way');
+    ).toContain(
+      'Only a relation to a database’s rows or a project’s tasks is two-way',
+    );
   });
 
   it('lists people a person property can name', async () => {

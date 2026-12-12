@@ -1,15 +1,18 @@
 import {
   isEmptyValue,
+  isSetByAriadne,
   propertyValueProblem,
   type CustomField,
   type FieldChoice,
   type Property,
   type PropertyValue,
+  type RowAuthor,
   type RowValues,
 } from '@ariadne/contracts';
 import { and, asc, eq, inArray, isNotNull, notInArray } from 'drizzle-orm';
 import { properties, taskPropertyValues } from '../../db/databases-schema.ts';
 import { settleLinks } from '../../databases/relations.ts';
+import { mirrorLinks } from '../../databases/row-links.ts';
 import { TaskError, type Tx } from './rows.ts';
 
 /*
@@ -98,29 +101,27 @@ export function valuesOf(
   return map;
 }
 
+/** What `writeValues` did. */
 /**
  * Sets task `taskId`'s values for the properties named in `wanted`; null,
  * blank text or an empty value takes one off. Each must be a property of `projectId`,
  * the task's project, and take its value as a database row's would: a
- * relation only links what it can (#1162). Returns whether anything
- * changed.
+ * relation only links what it can (#1162), and the other side of a
+ * two-way one follows, into `sink` (#1166). Ariadne's own values (a
+ * rollup, a formula, an ID) are never set. Answers whether any changed.
  */
 export function writeValues(
   tx: Tx,
   { taskId, projectId }: { taskId: string; projectId: string | null },
   wanted: Readonly<Record<string, PropertyValue | null>>,
+  sink: LinkSink,
 ): boolean {
   const had = valuesOf(tx, [taskId]).get(taskId) ?? {};
   const next: Record<string, PropertyValue | null> = {};
   const relations: Property[] = [];
   for (const [id, raw] of Object.entries(wanted)) {
     const property = requireOwn(tx, id, projectId);
-    const blank = typeof raw === 'string' && raw.trim() === '';
-    const value = raw === null || blank || isEmptyValue(raw) ? null : raw;
-    if (value !== null) {
-      const problem = propertyValueProblem(property, value);
-      if (problem) throw new TaskError(problem);
-    }
+    const value = checkedValue(property, raw);
     if (sameValue(had[id], value)) continue;
     next[id] = value;
     if (property.type === 'relation') relations.push(property);
@@ -133,7 +134,11 @@ export function writeValues(
     before: had[property.id] ?? null,
     after: next[property.id] ?? undefined,
   }));
-  for (const fix of settleLinks(tx, links)) next[fix.property.id] = fix.value;
+  for (const fix of settleLinks(tx, links)) {
+    next[fix.property.id] = fix.value;
+    const link = links.find((l) => l.property.id === fix.property.id);
+    if (link) link.after = fix.value;
+  }
   for (const [id, value] of Object.entries(next)) {
     const where = and(
       eq(taskPropertyValues.taskId, taskId),
@@ -151,7 +156,91 @@ export function writeValues(
       })
       .run();
   }
+  addLinked(sink.linked, mirrorLinks(tx, links, sink.author));
   return Object.keys(next).length > 0;
+}
+
+/**
+ * `raw` as task property `property` stores it: null for nothing (blank
+ * text, an empty value). Throws when it can't hold it, or Ariadne sets it.
+ */
+function checkedValue(
+  property: Property,
+  raw: PropertyValue | null,
+): PropertyValue | null {
+  if (isSetByAriadne(property.type)) {
+    throw new TaskError(`${property.name} is set by Ariadne.`);
+  }
+  const blank = typeof raw === 'string' && raw.trim() === '';
+  const value = raw === null || blank || isEmptyValue(raw) ? null : raw;
+  const problem =
+    value === null ? undefined : propertyValueProblem(property, value);
+  if (problem) throw new TaskError(problem);
+  return value;
+}
+
+/** Rows or tasks the other side of two-way relations changed, by database. */
+export type LinkedRows = Map<string, string[]>;
+
+/**
+ * Where a change that copies or drops task values mirrors their links
+ * (#1166): who makes it, and the rows it changed on the other side.
+ */
+export interface LinkSink {
+  author: RowAuthor;
+  linked: LinkedRows;
+}
+
+/** Adds `more`'s rows to `into`, by database. */
+function addLinked(
+  into: LinkedRows,
+  more: ReadonlyMap<string, readonly string[]> | undefined,
+): void {
+  for (const [databaseId, rows] of more ?? []) {
+    into.set(databaseId, [...(into.get(databaseId) ?? []), ...rows]);
+  }
+}
+
+/** The `linked` rows of several writes (or changes), merged, by database. */
+export function mergeLinked(
+  writes: readonly { linked?: ReadonlyMap<string, readonly string[]> }[],
+): LinkedRows {
+  const linked: LinkedRows = new Map();
+  for (const write of writes) addLinked(linked, write.linked);
+  return linked;
+}
+
+/**
+ * Mirrors task `taskId`'s relation values going from `before` to `after`,
+ * written or dropped without `writeValues` (a repeat's copy, a move to
+ * another project), onto the other side of two-way relations.
+ */
+export function mirrorTaskValues(
+  tx: Tx,
+  taskId: string,
+  { before, after }: { before: RowValues; after: RowValues },
+  sink: LinkSink,
+): void {
+  const ids = [...new Set([...Object.keys(before), ...Object.keys(after)])];
+  if (ids.length === 0) return;
+  const links = tx
+    .select()
+    .from(properties)
+    .where(and(inArray(properties.id, ids), eq(properties.type, 'relation')))
+    .all()
+    .flatMap((row) =>
+      row.projectId
+        ? [
+            {
+              rowId: taskId,
+              property: toProperty(row, row.projectId),
+              before: before[row.id] ?? null,
+              after: after[row.id],
+            },
+          ]
+        : [],
+    );
+  addLinked(sink.linked, mirrorLinks(tx, links, sink.author));
 }
 
 const sameValue = (
@@ -198,14 +287,27 @@ export function taskPropertiesOf(tx: Tx, projectId?: string): Property[] {
 
 /**
  * Drops the values tasks `ids` hold for fields outside `projectId`, after
- * they moved there: another project's fields mean nothing in this one.
+ * they moved there: another project's fields mean nothing in this one. The
+ * other side of a two-way relation lets go of them too (#1166).
  */
 export function dropOtherProjectValues(
   tx: Tx,
   ids: readonly string[],
   projectId: string | null,
+  sink: LinkSink,
 ): void {
   if (ids.length === 0) return;
+  const kept = new Set(
+    projectId === null
+      ? []
+      : taskPropertiesOf(tx, projectId).map((property) => property.id),
+  );
+  for (const [taskId, values] of valuesOf(tx, ids)) {
+    const before = Object.fromEntries(
+      Object.entries(values).filter(([id]) => !kept.has(id)),
+    );
+    mirrorTaskValues(tx, taskId, { before, after: {} }, sink);
+  }
   const ofTasks = inArray(taskPropertyValues.taskId, [...ids]);
   if (projectId === null) {
     tx.delete(taskPropertyValues).where(ofTasks).run();

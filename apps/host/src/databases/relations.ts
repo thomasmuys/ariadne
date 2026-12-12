@@ -1,202 +1,32 @@
-import {
-  DATABASE_FULL_TEXT,
-  MAX_DATABASE_PROPERTIES,
-  type Property,
-  type PropertyOptions,
-  type PropertyValue,
-  type RelationInput,
-  type RelationTarget,
-  type RowValues,
+import type {
+  Property,
+  PropertyValue,
+  RelationTarget,
+  RowValues,
 } from '@ariadne/contracts';
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { randomUUID } from 'node:crypto';
-import { pagePropertyValues, properties } from '../db/databases-schema.ts';
+import {
+  pagePropertyValues,
+  taskPropertyValues,
+} from '../db/databases-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { pages, tasks } from '../db/schema.ts';
 import { taskTrash } from '../db/task-trash-schema.ts';
-import {
-  live,
-  now,
-  PageError,
-  requireLive,
-  sliced,
-  type Tx,
-} from '../page-rows.ts';
+import { live, PageError, sliced } from '../page-rows.ts';
+import { partnerOf } from './relation-pairs.ts';
 import { rowsUnder } from './row-pages.ts';
-import { sameName } from './row-input.ts';
-import { databasesAmong } from './store.ts';
+import { databaseName, isTaskDatabase } from './task-database.ts';
 
 /*
  * Relations (#1139): a relation's value is the ids of the rows, tasks or
  * pages it links. Links to things in the trash are kept, unseen, so a
  * restore brings them back; links to things deleted for good drop out.
- * A two-way relation has a partner on the other database, and every write
- * to one side is mirrored on the other.
+ * A two-way relation has a partner on the other database, a database
+ * page's or a project's tasks (#1166; see `relation-pairs.ts`), and every
+ * write to one side is mirrored on the other.
  */
 
 type Reader = Pick<WorkspaceDb, 'select'>;
-type PropertyRow = typeof properties.$inferSelect;
-
-/** `options` with a relation's partner left out: it links one way. */
-export function oneWay(options: PropertyOptions): PropertyOptions {
-  const relation = options.relation;
-  if (relation?.to !== 'database' || relation.partnerId === undefined) {
-    return options;
-  }
-  return {
-    ...options,
-    relation: { to: 'database', databaseId: relation.databaseId },
-  };
-}
-
-function propertyRow(tx: Reader, id: string): PropertyRow | undefined {
-  return tx.select().from(properties).where(eq(properties.id, id)).get();
-}
-
-/** The database relation's own target, if it links to a database. */
-const databaseTarget = (options: PropertyOptions) =>
-  options.relation?.to === 'database' ? options.relation : undefined;
-
-/**
- * The other side of two-way relation `property`, while both name each
- * other: a partner deleted or repaired elsewhere makes it one-way.
- */
-function partnerOf(tx: Reader, property: Property): Property | undefined {
-  const target = databaseTarget(property.options);
-  if (property.type !== 'relation' || !target?.partnerId) return undefined;
-  const row = propertyRow(tx, target.partnerId);
-  const back = row && databaseTarget(row.options);
-  if (
-    row?.type !== 'relation' ||
-    row.databaseId !== target.databaseId ||
-    back?.databaseId !== property.databaseId ||
-    back.partnerId !== property.id
-  ) {
-    return undefined;
-  }
-  return {
-    id: row.id,
-    databaseId: row.databaseId,
-    name: row.name,
-    type: row.type,
-    options: row.options,
-  };
-}
-
-function setOptions(tx: Tx, id: string, options: PropertyOptions): void {
-  tx.update(properties).set({ options }).where(eq(properties.id, id)).run();
-}
-
-/**
- * Makes the other side of `property` one-way, as it is about to go.
- * Answers with that side's database, when there was one.
- */
-export function unpair(tx: Tx, property: Property): string | undefined {
-  const partner = partnerOf(tx, property);
-  if (!partner) return undefined;
-  setOptions(tx, partner.id, oneWay(partner.options));
-  return partner.databaseId;
-}
-
-/**
- * Pairs relation `property`, coming back from a snapshot, with its old
- * partner again, if that one still links one way to this database.
- * Answers with the partner's database, or undefined when it can't pair.
- */
-export function repair(tx: Tx, property: Property): string | undefined {
-  const target = databaseTarget(property.options);
-  if (property.type !== 'relation' || !target?.partnerId) return undefined;
-  const row = propertyRow(tx, target.partnerId);
-  const back = row && databaseTarget(row.options);
-  if (
-    row?.type !== 'relation' ||
-    row.databaseId !== target.databaseId ||
-    back?.databaseId !== property.databaseId ||
-    (back.partnerId !== undefined && back.partnerId !== property.id)
-  ) {
-    return undefined;
-  }
-  setOptions(tx, row.id, {
-    ...row.options,
-    relation: { ...back, partnerId: property.id },
-  });
-  return row.databaseId;
-}
-
-/** `base`, or `base 2`… so no property in `taken` has its name. */
-function freeName(taken: readonly string[], base: string): string {
-  const used = (name: string) => taken.some((t) => sameName(t, name));
-  if (!used(base)) return base;
-  for (let n = 2; ; n += 1) {
-    const suffix = ` ${n}`;
-    const name = base.slice(0, 100 - suffix.length).trimEnd() + suffix;
-    if (!used(name)) return name;
-  }
-}
-
-/**
- * The options of a new relation `id` on database `databaseId`, adding the
- * other side's property for a two-way relation to a database. Answers with
- * that side's database when it added one.
- */
-export function newRelation(
-  tx: Tx,
-  {
-    databaseId,
-    id,
-    name,
-    input,
-  }: {
-    databaseId: string;
-    id: string;
-    /** The new relation's own name, which the other side's must not take. */
-    name: string;
-    input: RelationInput | undefined;
-  },
-): { options: PropertyOptions; partnerDatabase?: string } {
-  if (!input) throw new PageError('Say what the relation links to.');
-  if (input.to !== 'database') return { options: { relation: input } };
-  const other = input.databaseId;
-  requireLive(tx, other);
-  if (!databasesAmong(tx, [other]).has(other)) {
-    throw new PageError('A relation links to a database, tasks or pages.');
-  }
-  if (!input.twoWay) {
-    return { options: { relation: { to: 'database', databaseId: other } } };
-  }
-  const theirs = tx
-    .select({ name: properties.name })
-    .from(properties)
-    .where(eq(properties.databaseId, other))
-    .all()
-    .map((row) => row.name);
-  // The new property itself counts on its own database.
-  const own = other === databaseId ? [name] : [];
-  const count = theirs.length + own.length;
-  if (count >= MAX_DATABASE_PROPERTIES) throw new PageError(DATABASE_FULL_TEXT);
-  const title = tx
-    .select({ title: pages.title })
-    .from(pages)
-    .where(eq(pages.id, databaseId))
-    .get()?.title;
-  const partnerId = randomUUID();
-  tx.insert(properties)
-    .values({
-      id: partnerId,
-      projectId: null,
-      databaseId: other,
-      name: freeName([...theirs, ...own], title?.trim() || 'Related'),
-      type: 'relation',
-      options: { relation: { to: 'database', databaseId, partnerId: id } },
-      position: count,
-      createdAt: now(),
-    })
-    .run();
-  return {
-    options: { relation: { to: 'database', databaseId: other, partnerId } },
-    partnerDatabase: other,
-  };
-}
 
 /** Ids among `ids` of pages in the tree, under `parentId` when given. */
 function livePages(tx: Reader, ids: readonly string[], parentId?: string) {
@@ -218,13 +48,22 @@ function livePages(tx: Reader, ids: readonly string[], parentId?: string) {
   return found;
 }
 
-function liveTasks(tx: Reader, ids: readonly string[]): Set<string> {
+/** Ids among `ids` of tasks, in project `projectId` when given. */
+function liveTasks(
+  tx: Reader,
+  ids: readonly string[],
+  projectId?: string,
+): Set<string> {
   const found = new Set<string>();
   for (const slice of sliced(ids)) {
+    const where = and(
+      inArray(tasks.id, slice),
+      projectId === undefined ? undefined : eq(tasks.projectId, projectId),
+    );
     for (const row of tx
       .select({ id: tasks.id })
       .from(tasks)
-      .where(inArray(tasks.id, slice))
+      .where(where)
       .all()) {
       found.add(row.id);
     }
@@ -245,7 +84,7 @@ function shownOf(
     case 'pages':
       return livePages(tx, ids);
     case 'tasks':
-      return liveTasks(tx, ids);
+      return liveTasks(tx, ids, target.projectId);
   }
 }
 
@@ -345,14 +184,13 @@ export interface LinkWrite {
 
 /** What a target names itself in a refusal: a row of X, a task, a page. */
 function targetWords(tx: Reader, target: RelationTarget): string {
-  if (target.to === 'tasks') return 'a task';
   if (target.to === 'pages') return 'a page';
-  const title = tx
-    .select({ title: pages.title })
-    .from(pages)
-    .where(eq(pages.id, target.databaseId))
-    .get()?.title;
-  return `a row of ${title?.trim() || 'Untitled'}`;
+  if (target.to === 'tasks') {
+    return target.projectId === undefined
+      ? 'a task'
+      : `a task of ${databaseName(tx, target.projectId)}`;
+  }
+  return `a row of ${databaseName(tx, target.databaseId)}`;
 }
 
 /**
@@ -444,8 +282,11 @@ export function mirrorOf(
   for (const [partner, byRow] of editsOf(tx, writes)) {
     // Only rows still kept: one deleted for good has nothing to mirror.
     const rows = [...byRow.keys()];
-    const kept = keptPages(tx, rows);
-    const stored = storedLinks(tx, partner.id, rows);
+    const ofProject = isTaskDatabase(tx, partner.databaseId);
+    const kept = ofProject
+      ? liveTasks(tx, rows, partner.databaseId)
+      : keptPages(tx, rows);
+    const stored = storedLinks(tx, partner.id, rows, ofProject);
     const values = new Map<string, string[] | null>();
     for (const [rowId, { add, drop }] of byRow) {
       if (!kept.has(rowId)) continue;
@@ -485,25 +326,29 @@ function keptPages(tx: Reader, ids: readonly string[]): Set<string> {
   return found;
 }
 
-/** Relation `propertyId`'s stored ids on rows `rowIds`. */
+/** Relation `propertyId`'s stored ids on rows, or tasks, `rowIds`. */
 function storedLinks(
   tx: Reader,
   propertyId: string,
   rowIds: readonly string[],
+  ofTasks: boolean,
 ): Map<string, string[]> {
   const found = new Map<string, string[]>();
+  const values = ofTasks
+    ? { table: taskPropertyValues, row: taskPropertyValues.taskId }
+    : { table: pagePropertyValues, row: pagePropertyValues.pageId };
   for (const slice of sliced(rowIds)) {
     for (const row of tx
-      .select()
-      .from(pagePropertyValues)
+      .select({ rowId: values.row, value: values.table.value })
+      .from(values.table)
       .where(
         and(
-          eq(pagePropertyValues.propertyId, propertyId),
-          inArray(pagePropertyValues.pageId, slice),
+          eq(values.table.propertyId, propertyId),
+          inArray(values.row, slice),
         ),
       )
       .all()) {
-      found.set(row.pageId, idsIn(row.value));
+      found.set(row.rowId, idsIn(row.value));
     }
   }
   return found;

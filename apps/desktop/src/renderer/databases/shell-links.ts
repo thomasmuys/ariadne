@@ -27,6 +27,7 @@ function shellLinks(shell: Shell): LinkSource {
   return {
     pages: () => shell.pages,
     tasks: () => shell.taskList,
+    projects: () => shell.projects,
     page: (id) => shell.pagesById.get(id),
     task: (id) => tasksById().get(id),
     tasksReady: () => shell.tasksReady,

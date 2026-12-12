@@ -13,6 +13,7 @@ import * as Y from 'yjs';
 import type { WorkspaceDb } from '../db/index.ts';
 import type { ListChanges } from '../list-changes.ts';
 import { taskDocs, taskLabels, tasks } from '../db/schema.ts';
+import { authorOf } from '../origins.ts';
 import {
   changeLabel,
   findLabel,
@@ -38,7 +39,12 @@ import { TaskActivityLog } from './activity/log.ts';
 import { TaskComments } from './comments.ts';
 import { insideOf, labelled, reachOfFields } from './activity/reach.ts';
 import { TaskSearch, type TaskSearchScope } from './search.ts';
-import { writeValues } from './store/field-values.ts';
+import {
+  mergeLinked,
+  writeValues,
+  type LinkedRows,
+  type LinkSink,
+} from './store/field-values.ts';
 import { replaceLinks, setBlock } from './store/blocks.ts';
 import { taskListChanges } from './store/changes.ts';
 import {
@@ -80,7 +86,15 @@ export type { NewTask, TaskFields, TaskFilter, TaskMove, TaskPlacement };
 
 /** A change to tasks, for telling clients. `origin` made it and is not told. */
 export type TaskChange =
-  | { kind: 'list'; origin: unknown }
+  | {
+      kind: 'list';
+      origin: unknown;
+      /**
+       * Rows or tasks a two-way relation changed on its other side, by
+       * database (#1166), so the databases module tells their views.
+       */
+      linked?: ReadonlyMap<string, readonly string[]>;
+    }
   | { kind: 'description'; id: string; update: Uint8Array; origin: unknown };
 
 /** Tasks and their descriptions, stored in the workspace database. */
@@ -145,15 +159,21 @@ export class TaskStore {
     } finally {
       this.#held = undefined;
     }
-    let listSent = false;
+    const lists = held.filter((change) => change.kind === 'list');
+    const [first] = lists;
     for (const change of held) {
       if (change.kind !== 'list') this.#emit(change);
-      else if (!listSent) {
-        listSent = true;
-        this.#emit(change);
+      else if (change === first) {
+        const linked = mergeLinked(lists);
+        this.#emit({ ...first, ...(linked.size > 0 && { linked }) });
       }
     }
     return result;
+  }
+
+  /** A list change, with the rows two-way relations changed (#1166). */
+  #emitList(origin: unknown, linked: LinkedRows): void {
+    this.#emit({ kind: 'list', origin, ...(linked.size > 0 && { linked }) });
   }
 
   #emit(change: TaskChange): void {
@@ -233,10 +253,11 @@ export class TaskStore {
    * follow it into another project and, while open, into another sprint.
    */
   setFields(id: string, fields: TaskFields, origin?: unknown): Task {
+    const sink: LinkSink = { author: authorOf(origin), linked: new Map() };
     const task = this.#db.transaction((tx) => {
       const before = requireTask(tx, id);
       const watched = this.activity.watch(tx, reachOfFields(tx, id, fields));
-      const placement = placementChange(tx, before, fields);
+      const placement = placementChange(tx, before, fields, sink);
       const set: Partial<TaskRow> = {
         ...placement,
         ...sprintChange(tx, before, {
@@ -255,13 +276,10 @@ export class TaskStore {
         fields.fieldValues !== undefined &&
         writeValues(
           tx,
-          {
-            taskId: id,
-            // Null is a move out of every project, not "unchanged".
-            projectId:
-              set.projectId !== undefined ? set.projectId : before.projectId,
-          },
+          // Null is a move out of every project, not "unchanged".
+          { taskId: id, projectId: { ...before, ...set }.projectId },
           fields.fieldValues,
+          sink,
         );
       const blocksChanged = replaceLinks(tx, id, fields);
       if (
@@ -279,7 +297,7 @@ export class TaskStore {
       return this.#toTask(requireTask(tx, id), tx);
     });
     if (!task) return this.get(id);
-    this.#emit({ kind: 'list', origin });
+    this.#emitList(origin, sink.linked);
     return task;
   }
 
@@ -465,6 +483,7 @@ export class TaskStore {
    * position changed, then the copies.
    */
   move(id: string, to: TaskMove, origin?: unknown): Task[] {
+    const sink: LinkSink = { author: authorOf(origin), linked: new Map() };
     const changed = this.#db.transaction((tx) => {
       const repeating =
         to.status === 'done' ? openRepeating(tx) : new Set<string>();
@@ -474,12 +493,13 @@ export class TaskStore {
       const { rows, copiedFrom } = repeatFinished(tx, moved, {
         repeating,
         today: localDay(),
+        sink,
       });
       this.activity.recordMove(tx, watched, copiedFrom, origin);
       return loadTasks(tx, rows);
     });
     // Dropping a task back where it was changes nothing to tell anyone.
-    if (changed.length > 0) this.#emit({ kind: 'list', origin });
+    if (changed.length > 0) this.#emitList(origin, sink.linked);
     return changed;
   }
 

@@ -3,6 +3,7 @@ import {
   personName,
   type LinkWords,
   type Page,
+  type Project,
   type Property,
   type Task,
 } from '@ariadne/contracts';
@@ -20,6 +21,8 @@ export interface LinkSource {
   /** Every page in the tree, and every task, for a relation's picker. */
   pages(): readonly Page[];
   tasks(): readonly Task[];
+  /** The projects in use, whose tasks a relation can link (#1166). */
+  projects(): readonly Pick<Project, 'id' | 'name'>[];
   page(id: string): Page | undefined;
   task(id: string): Task | undefined;
   /** Whether tasks have loaded, so a missing one is really gone. */
@@ -33,6 +36,7 @@ export interface LinkSource {
 const NONE: LinkSource = {
   pages: () => [],
   tasks: () => [],
+  projects: () => [],
   page: () => undefined,
   task: () => undefined,
   tasksReady: () => false,
@@ -215,7 +219,13 @@ export function linkCandidates(
 ): LinkChip[] {
   const target = property.options.relation;
   if (target?.to === 'tasks') {
-    return source.tasks().map((task) => ({
+    const { projectId } = target;
+    const tasks = source.tasks();
+    const kept =
+      projectId === undefined
+        ? tasks
+        : tasks.filter((task) => task.projectId === projectId);
+    return kept.map((task) => ({
       kind: 'task',
       id: task.id,
       title: `${task.key} ${task.title}`.trim(),
@@ -237,9 +247,25 @@ export function linkCandidates(
   }));
 }
 
+/** `items` with the one whose id is `own` first, the rest by name. */
+function ownFirst<T extends { id: string }>(
+  items: readonly T[],
+  own: string | undefined,
+  name: (item: T) => string,
+): T[] {
+  return [
+    ...items.filter((item) => item.id === own),
+    ...items
+      .filter((item) => item.id !== own)
+      .sort((a, b) => name(a).localeCompare(name(b))),
+  ];
+}
+
 /**
- * What a new relation can link to, as Add a property lists it: this
- * database first, the other databases by title, then tasks and any page.
+ * What a new relation can link to, as Add a property lists it: the rows of
+ * a database and the tasks of a project (#1166), each with this database
+ * or project first, then any task and any page. A project's tasks come
+ * first on a task's own properties.
  */
 export function relationTargets(
   databaseId: string | undefined,
@@ -248,19 +274,27 @@ export function relationTargets(
   const found = source
     .pages()
     .filter((page) => page.isDatabase && !page.isTemplate);
-  const own = found.filter((page) => page.id === databaseId);
-  const others = found
-    .filter((page) => page.id !== databaseId)
-    .sort((a, b) => title(a).localeCompare(title(b)));
-  const databases = [...own, ...others].map((page) => ({
+  const databases = ownFirst(found, databaseId, title).map((page) => ({
     value: `database:${page.id}`,
     text:
       page.id === databaseId ? `${title(page)} (this database)` : title(page),
     group: 'Rows of a database',
   }));
+  const name = (project: Pick<Project, 'name'>) => project.name || 'Untitled';
+  const projects = ownFirst(source.projects(), databaseId, name).map(
+    (project) => ({
+      value: `project:${project.id}`,
+      text:
+        project.id === databaseId
+          ? `${name(project)} (this project)`
+          : name(project),
+      group: 'Tasks of a project',
+    }),
+  );
+  const ofProject = projects.some((p) => p.value === `project:${databaseId}`);
   return [
-    ...databases,
-    { value: 'tasks', text: 'Tasks', group: 'Other' },
+    ...(ofProject ? [...projects, ...databases] : [...databases, ...projects]),
+    { value: 'tasks', text: 'Any task', group: 'Other' },
     { value: 'pages', text: 'Any page', group: 'Other' },
   ];
 }
@@ -269,10 +303,17 @@ export function relationTargets(
 export function relationWords(property: Pick<Property, 'options'>): string {
   const target = property.options.relation;
   if (!target) return 'Nothing';
-  if (target.to === 'tasks') return 'Tasks';
   if (target.to === 'pages') return 'Any page';
-  const title = source.page(target.databaseId)?.title || 'Untitled';
-  return target.partnerId
-    ? `Rows of ${title}, shown there too`
-    : `Rows of ${title}`;
+  if (target.to === 'tasks' && target.projectId === undefined) {
+    return 'Any task';
+  }
+  const words =
+    target.to === 'tasks'
+      ? `Tasks of ${projectName(target.projectId)}`
+      : `Rows of ${source.page(target.databaseId)?.title || 'Untitled'}`;
+  return target.partnerId ? `${words}, shown there too` : words;
+}
+
+function projectName(id: string | undefined): string {
+  return source.projects().find((p) => p.id === id)?.name || 'a project';
 }

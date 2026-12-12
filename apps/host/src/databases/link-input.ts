@@ -8,7 +8,7 @@ import {
   type Property,
   type RelationTarget,
 } from '@ariadne/contracts';
-import { and, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { WorkspaceDb } from '../db/index.ts';
 import { pages, tasks } from '../db/schema.ts';
 import { live, PageError, sliced } from '../page-rows.ts';
@@ -65,7 +65,12 @@ function idsByTitle(
         ...tx
           .select({ id: tasks.id, title: tasks.title })
           .from(tasks)
-          .where(sql`lower(${tasks.title}) IN ${slice}`)
+          .where(
+            and(
+              sql`lower(${tasks.title}) IN ${slice}`,
+              inProject(target.projectId),
+            ),
+          )
           .all(),
       );
       continue;
@@ -87,15 +92,24 @@ function idsByTitle(
   return found;
 }
 
-/** Tasks by their `T-12` key. */
-function idsByKey(tx: Reader, keys: readonly string[]): Map<string, string> {
+/** Tasks of `projectId` only, when the relation names one. */
+function inProject(projectId: string | undefined) {
+  return projectId === undefined ? undefined : eq(tasks.projectId, projectId);
+}
+
+/** Tasks by their `T-12` key, of `projectId` when given. */
+function idsByKey(
+  tx: Reader,
+  keys: readonly string[],
+  projectId: string | undefined,
+): Map<string, string> {
   const numbers = keys.map((key) => Number(/^t-(\d+)$/i.exec(key)?.[1]));
   const found = new Map<string, string>();
   for (const slice of sliced(numbers.filter(Number.isInteger))) {
     for (const row of tx
       .select({ id: tasks.id, number: tasks.number })
       .from(tasks)
-      .where(inArray(tasks.number, slice))
+      .where(and(inArray(tasks.number, slice), inProject(projectId)))
       .all()) {
       found.set(`t-${row.number}`, row.id);
     }
@@ -113,7 +127,9 @@ function relationInput(
   if (!target) throw new PageError(`${property.name} links nowhere.`);
   const items = itemsOf(property, input);
   const keys =
-    target.to === 'tasks' ? idsByKey(tx, items) : new Map<string, string>();
+    target.to === 'tasks'
+      ? idsByKey(tx, items, target.projectId)
+      : new Map<string, string>();
   const named = items.filter(
     (item) => !isUuid(item) && !keys.has(item.toLocaleLowerCase()),
   );

@@ -48,7 +48,8 @@ export function senderOf(origin: unknown): unknown {
   return origin instanceof TakenSuggestion ? origin.connection : origin;
 }
 
-const AUTHORS: Record<TaskActor['kind'], PageVersionAuthor> = {
+/** Who a page or row names for each kind of task actor. */
+export const ACTOR_AUTHORS: Record<TaskActor['kind'], PageVersionAuthor> = {
   user: 'user',
   assistant: 'ai',
   agent: 'agent',
@@ -56,7 +57,7 @@ const AUTHORS: Record<TaskActor['kind'], PageVersionAuthor> = {
 
 /** Who a page's history names for a change from `origin`. */
 export function authorOf(origin: unknown): PageVersionAuthor {
-  if (origin instanceof ActorOrigin) return AUTHORS[origin.actor.kind];
+  if (origin instanceof ActorOrigin) return ACTOR_AUTHORS[origin.actor.kind];
   if (origin === AI_ORIGIN || origin instanceof TakenSuggestion) return 'ai';
   if (origin === AGENT_ORIGIN) return 'agent';
   return 'user';

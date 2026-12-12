@@ -5,7 +5,7 @@ import {
 } from '@ariadne/contracts';
 import { inArray } from 'drizzle-orm';
 import { tasks } from '../../db/schema.ts';
-import { dropOtherProjectValues } from './field-values.ts';
+import { dropOtherProjectValues, type LinkSink } from './field-values.ts';
 import { nodes, requireProject, requireTask } from './queries.ts';
 import { now, TaskError, type TaskRow, type Tx } from './rows.ts';
 
@@ -38,6 +38,7 @@ export function placementChange(
   tx: Tx,
   before: TaskRow,
   fields: PlacementFields,
+  sink: LinkSink,
 ): Partial<Pick<TaskRow, 'kind' | 'parentId' | 'projectId'>> {
   const kind = fields.kind ?? before.kind;
   const next = nextParent(tx, before, fields);
@@ -60,7 +61,7 @@ export function placementChange(
         .where(inArray(tasks.id, inside))
         .run();
     }
-    dropOtherProjectValues(tx, [before.id, ...inside], projectId);
+    dropOtherProjectValues(tx, [before.id, ...inside], projectId, sink);
   }
   return change;
 }

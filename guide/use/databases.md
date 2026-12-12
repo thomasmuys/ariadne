@@ -217,11 +217,11 @@ A database can have up to 100 properties; Ariadne says so when you try to add on
 
 ### Link rows, tasks and pages
 
-A **Relation** links each row to rows of a database, to tasks, or to any page, such as a book's authors or the tasks a project needs. When you add one, **Links to** picks which: this database, another database, **Tasks** or **Any page**.
+A **Relation** links each row to rows of a database, to tasks, or to any page, such as a book's authors or the tasks a release needs. When you add one, **Links to** picks which: this database, another database, a project's tasks (under **Tasks of a project**), **Any task** or **Any page**.
 
 ![A book row linked to its authors, with the relation's menu open](/shots/database-relation.png)
 
-- For a database, tick **Show on the other database too** to make the relation two-way: the other database gets a property named after this one that shows each link back, and changing either side changes both.
+- For a database or a project's tasks, tick **Show on the other side too** to make the relation two-way: the other database, or that project's tasks, gets a property named after this one that shows each link back, and changing either side changes both. A release linked to its tasks shows on each task, and linking a release from the open task shows the task on the release.
 - Click a relation's value to open its menu. Type to find a row, task or page, and press Enter (or click) to link or unlink it; the menu stays open so you can link several. Ctrl+Enter opens the one your keyboard is on.
 - Each link shows as a chip with its title. Click a chip to open that row or page, or the task in Tasks.
 - A linked row, task or page that goes to the trash drops out of the chips, and comes back with its link when you restore it. Deleting a linked row leaves the other links as they are.
@@ -237,7 +237,7 @@ In a view's **Filter**, a relation or person **contains** or **does not contain*
 A **Rollup** shows what the rows a relation links hold, summed up: a project's total cost from its items, how many of its tasks there are, or the share of its items that are done. When you add one, pick:
 
 - **Relation**: which of the database's relations it reads through. A database needs a relation first.
-- **Property**: what it reads on the linked rows, their **Title** or one of their properties (not a relation, another rollup, a formula, Edited time or Edited by). Over tasks or pages it reads their title.
+- **Property**: what it reads on the linked rows, their **Title** or one of their properties (not a relation, another rollup, a formula, Edited time or Edited by). Over a project's tasks it reads any of their properties too; over **Any task** or **Any page** it reads their title.
 - **Calculate**: **Show values** (the values in words, joined by commas), **Count all** (the linked rows), **Count values** (linked rows with a value, or ticked for a checkbox), and for numbers **Sum**, **Average**, **Min**, **Max** and **Range**, for dates **Min** and **Max** (the earliest and latest day) and **Range** (the days between), and for a checkbox **Percent checked**.
 
 ![A project's rollup summing its items' costs, with its menu open](/shots/database-rollup.png)
@@ -263,4 +263,4 @@ A formula reads like what it gives and changes at once when the row changes, in 
 
 [Search](/use/search) finds a row by its properties' words too: its options, text, web addresses, emails, phone numbers and people.
 
-Agents and the [assistant](/use/assistant) work with databases too: they list a database's views and read its rows through one, save a new view with its filters, sorts and layout (a calendar or timeline by a date too), add rows, start rows from a template, make templates and choose the default, duplicate a database, import a CSV as a new database and read one out as CSV, change many rows at once, link rows by title, and add, change or delete properties, relations, rollups and formulas included. A row reads to them as Markdown that starts with its properties, one `Name: value` line each between `---` lines, and they can change a row by sending those lines back. A database inside a page reads to them as a link line, `[Reading list](ariadne:database?id=…&view=…)`, and they can show a database in a page by writing that line. See [Connect agents over MCP](/reference/mcp) for the tools.
+Agents and the [assistant](/use/assistant) work with databases too: they list a database's views and read its rows through one, save a new view with its filters, sorts and layout (a calendar or timeline by a date too), add rows, start rows from a template, make templates and choose the default, duplicate a database, import a CSV as a new database and read one out as CSV, change many rows at once, link rows by title, and add, change or delete properties, relations, rollups and formulas included (a project's id adds one to its tasks). A row reads to them as Markdown that starts with its properties, one `Name: value` line each between `---` lines, and they can change a row by sending those lines back. A database inside a page reads to them as a link line, `[Reading list](ariadne:database?id=…&view=…)`, and they can show a database in a page by writing that line. See [Connect agents over MCP](/reference/mcp) for the tools.

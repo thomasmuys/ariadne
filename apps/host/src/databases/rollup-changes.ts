@@ -1,6 +1,14 @@
-import type { PropertyOptions, RelationTarget } from '@ariadne/contracts';
-import { and, eq, getTableName, inArray, isNotNull, sql } from 'drizzle-orm';
-import { pagePropertyValues, properties } from '../db/databases-schema.ts';
+import {
+  linkedDatabase,
+  type PropertyOptions,
+  type RelationTarget,
+} from '@ariadne/contracts';
+import { and, eq, getTableName, inArray, sql } from 'drizzle-orm';
+import {
+  pagePropertyValues,
+  properties,
+  taskPropertyValues,
+} from '../db/databases-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { pages, tasks } from '../db/schema.ts';
 import { sliced } from '../page-rows.ts';
@@ -22,9 +30,13 @@ export type Related =
   | { to: 'database'; databaseId: string; ids: readonly string[] | null }
   | { to: 'pages' | 'tasks'; ids: readonly string[] | null };
 
-/** A rollup's relation: the database it is on and what it links. */
+/**
+ * A rollup's relation: the database it is on (a database page's, or a
+ * project's tasks', #1166) and what it links.
+ */
 interface Reach {
   databaseId: string;
+  onTasks: boolean;
   relationId: string;
   target: RelationTarget;
 }
@@ -34,7 +46,7 @@ function rolledRelations(tx: Reader): Reach[] {
   const rollups = tx
     .select({ options: properties.options })
     .from(properties)
-    .where(and(eq(properties.type, 'rollup'), isNotNull(properties.databaseId)))
+    .where(eq(properties.type, 'rollup'))
     .all();
   const read = [
     ...new Set(
@@ -52,17 +64,19 @@ function rolledRelations(tx: Reader): Reach[] {
         and(inArray(properties.id, slice), eq(properties.type, 'relation')),
       )
       .all()
-      .flatMap((row) =>
-        row.databaseId && row.options.relation
+      .flatMap((row) => {
+        const databaseId = row.databaseId ?? row.projectId;
+        return databaseId && row.options.relation
           ? [
               {
-                databaseId: row.databaseId,
+                databaseId,
+                onTasks: row.databaseId === null,
                 relationId: row.id,
                 target: row.options.relation,
               },
             ]
-          : [],
-      ),
+          : [];
+      }),
   );
 }
 
@@ -70,9 +84,7 @@ function rolledRelations(tx: Reader): Reach[] {
 function reaches(target: RelationTarget, changed: Related): boolean {
   switch (changed.to) {
     case 'database':
-      return (
-        target.to === 'database' && target.databaseId === changed.databaseId
-      );
+      return linkedDatabase(target) === changed.databaseId;
     case 'pages':
       // A renamed or trashed page may be a row of a database too.
       return target.to === 'database' || target.to === 'pages';
@@ -81,21 +93,28 @@ function reaches(target: RelationTarget, changed: Related): boolean {
   }
 }
 
-/** Rows whose value for relation `relationId` links one of `ids`. */
+/**
+ * Rows, or tasks when `onTasks`, whose value for relation `relationId`
+ * links one of `ids`.
+ */
 function linking(
   tx: Reader,
-  relationId: string,
+  { relationId, onTasks }: Reach,
   ids: readonly string[],
 ): string[] {
   const found = new Set<string>();
+  const values = onTasks
+    ? { table: taskPropertyValues, row: taskPropertyValues.taskId }
+    : { table: pagePropertyValues, row: pagePropertyValues.pageId };
+  const { value } = values.table;
   for (const slice of sliced(ids)) {
     for (const row of tx
-      .select({ id: pagePropertyValues.pageId })
-      .from(pagePropertyValues)
+      .select({ id: values.row })
+      .from(values.table)
       .where(
         and(
-          eq(pagePropertyValues.propertyId, relationId),
-          sql`json_valid(${pagePropertyValues.value}) and exists (select 1 from json_each(${pagePropertyValues.value}) where json_each.value in ${slice})`,
+          eq(values.table.propertyId, relationId),
+          sql`json_valid(${value}) and exists (select 1 from json_each(${value}) where json_each.value in ${slice})`,
         ),
       )
       .all()) {
@@ -115,13 +134,14 @@ export function rollupsToRead(
 ): Map<string, string[] | null> {
   const found = new Map<string, string[] | null>();
   if (changed.ids?.length === 0) return found;
-  for (const { databaseId, relationId, target } of rolledRelations(tx)) {
+  for (const reach of rolledRelations(tx)) {
+    const { databaseId, target } = reach;
     if (!reaches(target, changed)) continue;
     if (changed.ids === null || found.get(databaseId) === null) {
       found.set(databaseId, null);
       continue;
     }
-    const rows = linking(tx, relationId, changed.ids);
+    const rows = linking(tx, reach, changed.ids);
     if (rows.length === 0) continue;
     found.set(databaseId, [
       ...new Set([...(found.get(databaseId) ?? []), ...rows]),
@@ -133,10 +153,31 @@ export function rollupsToRead(
 /** Most ids one look names; more and every rollup over them is read again. */
 const MAX_NOTED = 5_000;
 
-/** The writes that change what a rollup over pages or tasks reads. */
+/**
+ * The writes that change what a rollup over pages or tasks reads, by table
+ * and the column naming the page or task: a project's tasks' values too
+ * (#1166).
+ */
 const WATCHED = {
-  pages: ['INSERT', 'DELETE', 'UPDATE OF title, trashed_at, parent_id'],
-  tasks: ['INSERT', 'DELETE', 'UPDATE OF title'],
+  pages: [
+    {
+      table: getTableName(pages),
+      row: 'id',
+      writes: ['INSERT', 'DELETE', 'UPDATE OF title, trashed_at, parent_id'],
+    },
+  ],
+  tasks: [
+    {
+      table: getTableName(tasks),
+      row: 'id',
+      writes: ['INSERT', 'DELETE', 'UPDATE OF title, project_id'],
+    },
+    {
+      table: getTableName(taskPropertyValues),
+      row: taskPropertyValues.taskId.name,
+      writes: ['INSERT', 'DELETE', 'UPDATE'],
+    },
+  ],
 } as const;
 
 /**
@@ -152,7 +193,6 @@ export function changedIds(
 ): () => string[] | null {
   const sqlite = db.$client;
   const table = `temp.changed_rollup_${kind}`;
-  const source = getTableName(kind === 'pages' ? pages : tasks);
   sqlite.exec(
     `CREATE TABLE IF NOT EXISTS ${table} (id TEXT PRIMARY KEY) WITHOUT ROWID`,
   );
@@ -161,13 +201,15 @@ export function changedIds(
     `WHERE NOT EXISTS (SELECT 1 FROM ${table} WHERE id = ${value});`;
   sqlite.exec(
     WATCHED[kind]
-      .map((write, at) => {
-        const row = write === 'DELETE' ? 'old.id' : 'new.id';
-        return (
-          `CREATE TEMP TRIGGER IF NOT EXISTS changed_rollup_${kind}_${at} ` +
-          `AFTER ${write} ON main.${source} BEGIN ${note(row)} END;`
-        );
-      })
+      .flatMap(({ table: source, row, writes }) =>
+        writes.map((write, at) => {
+          const id = `${write === 'DELETE' ? 'old' : 'new'}.${row}`;
+          return (
+            `CREATE TEMP TRIGGER IF NOT EXISTS changed_rollup_${source}_${at} ` +
+            `AFTER ${write} ON main.${source} BEGIN ${note(id)} END;`
+          );
+        }),
+      )
       .join('\n'),
   );
   const select = sqlite

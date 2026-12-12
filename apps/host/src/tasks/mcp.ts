@@ -234,7 +234,7 @@ export function registerTaskTools(server: McpServer, tools: TaskTools): void {
     {
       title: 'List task fields',
       description:
-        "List the custom fields a project's tasks can fill in, such as Engine with its choices, with each field's type (text, number, choice or date). Without a project, lists every project's. Set them with update_task's `fields`.",
+        "List the properties a project's tasks have, such as Engine with its options, with each one's type. Without a project, lists every project's. Set them with update_task's `fields`; rollups, formulas, IDs, times and authors are worked out by Ariadne and show in read_task. Add one with add_property, giving the project's id as database_id.",
       inputSchema: { project: ProjectRef.optional() },
       annotations: { readOnlyHint: true },
     },

@@ -1,6 +1,7 @@
 import {
   isLinkType,
   isSetByAriadne,
+  linkedDatabase,
   positionBetween,
   type Page,
   type Property,
@@ -27,7 +28,7 @@ import {
 } from '../page-rows.ts';
 import type { PageStore } from '../pages.ts';
 import type { RowPropertyStore, RowChange } from './properties.ts';
-import { oneWay } from './relations.ts';
+import { oneWay } from './relation-pairs.ts';
 import { copyBody } from './row-copy.ts';
 import { rowsUnder, templatesUnder } from './row-pages.ts';
 import { propertiesOf } from './row-values.ts';
@@ -96,11 +97,8 @@ function copyProperties(tx: Tx, own: readonly Property[], ids: IdMap) {
         databaseId: ids.get(property.databaseId) ?? property.databaseId,
         name: property.name,
         type: property.type,
-        // A two-way relation to another database copies one way.
-        options:
-          target?.to === 'database' && target.databaseId !== from
-            ? oneWay(options)
-            : options,
+        // A two-way relation to another database or tasks copies one way.
+        options: linkedDatabase(target) !== from ? oneWay(options) : options,
         position,
         createdAt: now(),
       })

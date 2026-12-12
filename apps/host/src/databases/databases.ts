@@ -32,7 +32,7 @@ import type { InputValue } from './row-input.ts';
 import { rowIdsOf } from './row-text.ts';
 import { databasesAmong } from './store.ts';
 import type { TaskRows } from './task-rows.ts';
-import { isTaskDatabase } from './value-tables.ts';
+import { databaseName, isTaskDatabase } from './task-database.ts';
 import { RowTemplateStore } from './templates.ts';
 import { exportCsv } from './csv/csv-export.ts';
 import { importCsv, previewCsv } from './csv/csv-import.ts';
@@ -92,10 +92,17 @@ export class Databases {
           : same === null
             ? null
             : [...new Set([...change.rows, ...same])];
-      for (const listener of this.#listeners) listener({ ...change, rows });
+      for (const listener of this.#listeners) {
+        listener({
+          databaseId: change.databaseId,
+          rows,
+          origin: change.origin,
+        });
+      }
       this.#tell(found, change.origin);
-      // The task views read a project's properties as task changes (#1162).
-      if (change.rows === null && isTaskDatabase(db, change.databaseId)) {
+      // The task views read a project's properties as task changes (#1162),
+      // and its tasks' values changed here as theirs (#1166).
+      if (!change.tasksTold && isTaskDatabase(db, change.databaseId)) {
         tasks?.fields.told(change.origin);
       }
     };
@@ -125,8 +132,16 @@ export class Databases {
       });
       const tasksChanged = changedIds(db, 'tasks');
       tasks.onChange((change) => {
-        if (change.kind === 'list') {
-          this.#rollUp({ to: 'tasks', ids: tasksChanged() }, undefined);
+        if (change.kind !== 'list') return;
+        this.#rollUp({ to: 'tasks', ids: tasksChanged() }, undefined);
+        // Rows a task's two-way relation linked or unlinked (#1166).
+        for (const [databaseId, rows] of change.linked ?? []) {
+          changed({
+            databaseId,
+            rows: [...rows],
+            origin: change.origin,
+            tasksTold: true,
+          });
         }
       });
     }
@@ -189,10 +204,18 @@ export class Databases {
     return readTable(this.#db, id);
   }
 
-  /** Database `id`'s properties, in order, without its rows. */
+  /** Database `id`'s name: its page's title, or its project's name. */
+  nameOf(id: string): string {
+    return databaseName(this.#db, id);
+  }
+
+  /**
+   * Database `id`'s properties, in order, without its rows: a database
+   * page's, or a project's tasks' (#1166).
+   */
   propertiesOf(id: string): Property[] {
     return this.#db.transaction((tx) => {
-      if (!databasesAmong(tx, [id]).has(id)) {
+      if (!databasesAmong(tx, [id]).has(id) && !isTaskDatabase(tx, id)) {
         throw new PageError('That page is not a database.');
       }
       return propertiesOf(tx, id);

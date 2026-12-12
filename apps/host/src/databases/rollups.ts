@@ -1,5 +1,6 @@
 import {
   DayOrTime,
+  linkedDatabase,
   PROPERTY_TYPE_NAMES,
   propertyValueText,
   ROLLUP_FUNCTION_NAMES,
@@ -25,7 +26,12 @@ import { pages, tasks } from '../db/schema.ts';
 import { live, PageError, sliced } from '../page-rows.ts';
 import { liveRows } from './live-rows.ts';
 import { identityNames } from './people.ts';
-import { rollupTarget, storedProperty } from './property-reads.ts';
+import {
+  rollupTarget,
+  storedProperties,
+  storedProperty,
+} from './property-reads.ts';
+import { taskRowsAmong } from './task-values.ts';
 
 /*
  * Rollups (#1140): each row's rollup is worked out when rows are read, from
@@ -70,16 +76,22 @@ function titled(
   });
 }
 
-/** The rows, tasks or pages among `ids` that `links` reaches, by id. */
+/**
+ * The rows, tasks or pages among `ids` that `links` reaches, by id: a
+ * project's tasks with their values (#1166), any task or page by title.
+ */
 function relatedRows(
   tx: Reader,
   links: RelationTarget,
   ids: readonly string[],
+  read: (databaseId: string) => readonly Property[],
 ): Map<string, DatabaseRow> {
   const rows =
     links.to === 'database'
       ? liveRows(tx, links.databaseId, ids)
-      : titled(tx, links.to, ids);
+      : links.to === 'tasks' && links.projectId !== undefined
+        ? taskRowsAmong(tx, links.projectId, read(links.projectId), ids)
+        : titled(tx, links.to, ids);
   return new Map(rows.map((row) => [row.id, row]));
 }
 
@@ -103,8 +115,15 @@ export function showRollups(
   rows: readonly { values: RowValues }[],
 ): void {
   let identities: ReturnType<typeof identityNames> | undefined;
+  // Each linked database's properties, read once for all its rollups.
+  const stored = new Map<string, readonly Property[]>();
+  const read = (id: string) => {
+    const known = stored.get(id) ?? storedProperties(tx, id);
+    stored.set(id, known);
+    return known;
+  };
   for (const property of own) {
-    const target = rollupTarget(tx, own, property);
+    const target = rollupTarget(tx, own, property, read);
     if (!target) continue;
     const { relation, links, related, fn } = target;
     const ids = new Set<string>();
@@ -112,7 +131,7 @@ export function showRollups(
       const value = row.values[relation.id];
       if (Array.isArray(value)) for (const id of value) ids.add(id);
     }
-    const found = relatedRows(tx, links, [...ids]);
+    const found = relatedRows(tx, links, [...ids], read);
     if (fn === 'show' && related.type === 'person') {
       identities ??= identityNames(tx);
     }
@@ -160,10 +179,11 @@ export function rollupOptions(
   };
   const target = rollupTarget(tx, own, probe);
   const links = relation.options.relation;
+  const linked = linkedDatabase(links);
   const raw =
-    links?.to === 'database'
-      ? storedProperty(tx, links.databaseId, input.propertyId)
-      : undefined;
+    linked === undefined
+      ? undefined
+      : storedProperty(tx, linked, input.propertyId);
   if (raw && !canBeRolledUp(raw)) {
     throw new PageError(
       `A rollup can't read ${raw.name}: it is a ${PROPERTY_TYPE_NAMES[raw.type]}.`,
@@ -171,9 +191,9 @@ export function rollupOptions(
   }
   if (!target) {
     throw new PageError(
-      relation.options.relation?.to === 'database'
-        ? `The rows ${relation.name} links have no property ${input.propertyId}.`
-        : `${relation.name} links ${relation.options.relation?.to ?? 'nothing'}: a rollup over it reads their title.`,
+      linked === undefined
+        ? `${relation.name} links ${links?.to === 'tasks' ? 'any task' : 'any page'}: a rollup over it reads their title.`
+        : `The rows ${relation.name} links have no property ${input.propertyId}.`,
     );
   }
   if (!canRollUp(target.related, input.function)) {

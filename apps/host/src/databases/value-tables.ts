@@ -6,10 +6,10 @@ import {
   taskPropertyValues,
 } from '../db/databases-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
-import { projects } from '../db/projects-schema.ts';
 import { tasks } from '../db/schema.ts';
 import { PageError, sliced, type Tx } from '../page-rows.ts';
 import { rowIdsOf } from './row-text.ts';
+import { isTaskDatabase } from './task-database.ts';
 
 /*
  * Where a database's values live (#1162): a database page's rows keep
@@ -32,17 +32,6 @@ export interface ValueTable {
   clear(tx: Tx, propertyId: string): void;
   /** The database's rows that can hold values, the trashed ones too. */
   rowIds(tx: Reader): string[];
-}
-
-/** Whether `id` names a project, whose tasks are a database (#1162). */
-export function isTaskDatabase(tx: Reader, id: string): boolean {
-  return (
-    tx
-      .select({ id: projects.id })
-      .from(projects)
-      .where(eq(projects.id, id))
-      .get() !== undefined
-  );
 }
 
 /** Whether database page `id` exists, in use or turned off. */

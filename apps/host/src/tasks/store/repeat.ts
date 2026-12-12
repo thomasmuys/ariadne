@@ -3,6 +3,7 @@ import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { taskPropertyValues } from '../../db/databases-schema.ts';
 import { taskDocs, taskLabelLinks, tasks } from '../../db/schema.ts';
+import { mirrorTaskValues, type LinkSink } from './field-values.ts';
 import { endPosition } from './move.ts';
 import { labelsOf, takeNumber } from './queries.ts';
 import { now, type TaskRow, type Tx } from './rows.ts';
@@ -29,7 +30,11 @@ export function openRepeating(tx: Tx): Set<string> {
 export function repeatFinished(
   tx: Tx,
   moved: readonly TaskRow[],
-  { repeating, today }: { repeating: ReadonlySet<string>; today: string },
+  {
+    repeating,
+    today,
+    sink,
+  }: { repeating: ReadonlySet<string>; today: string; sink: LinkSink },
 ): { rows: TaskRow[]; copiedFrom: Map<string, string> } {
   const copiedFrom = new Map<string, string>();
   const finished = moved.filter(
@@ -37,7 +42,7 @@ export function repeatFinished(
   );
   if (finished.length === 0) return { rows: [...moved], copiedFrom };
   const copies = finished.flatMap((row) => {
-    const copy = copyOf(tx, row, today);
+    const copy = copyOf(tx, row, today, sink);
     if (copy) copiedFrom.set(copy.id, row.id);
     return copy ?? [];
   });
@@ -56,7 +61,12 @@ export function repeatFinished(
  * Adds the next copy of `row`, with its labels, fields and description. A
  * repeat the database holds in a shape no version wrote makes none.
  */
-function copyOf(tx: Tx, row: TaskRow, today: string): TaskRow | undefined {
+function copyOf(
+  tx: Tx,
+  row: TaskRow,
+  today: string,
+  sink: LinkSink,
+): TaskRow | undefined {
   const parsed = TaskRepeat.safeParse(row.repeat);
   if (!parsed.success) {
     console.warn(`[host] ${row.id} has a repeat that cannot be read`);
@@ -98,6 +108,11 @@ function copyOf(tx: Tx, row: TaskRow, today: string): TaskRow | undefined {
     tx.insert(taskPropertyValues)
       .values(values.map((value) => ({ ...value, taskId: copy.id })))
       .run();
+    // The other side of a two-way relation links the copy too (#1166).
+    const after = Object.fromEntries(
+      values.map((v) => [v.propertyId, v.value]),
+    );
+    mirrorTaskValues(tx, copy.id, { before: {}, after }, sink);
   }
   const doc = tx
     .select({ state: taskDocs.state })

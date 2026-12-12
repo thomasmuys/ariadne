@@ -7,6 +7,7 @@ import { PageStore } from '../pages.ts';
 import { ProjectStore } from '../projects.ts';
 import { TaskStore } from '../tasks/store.ts';
 import { migrationsBefore } from '../test-migrations.ts';
+import { AGENT_ORIGIN } from '../origins.ts';
 import { Databases } from './databases.ts';
 import type { DatabaseChange } from './properties.ts';
 
@@ -109,28 +110,11 @@ describe('tasks as a database', () => {
     expect(tasks.fields.list(game)).toEqual([]);
   });
 
-  it('keeps types tasks lack yet, two-way links and other tasks out', () => {
-    const pagesDb = pages.create(null, 'Notes').id;
-    pages.setDatabase(pagesDb, true);
-    for (const type of ['formula', 'rollup', 'id', 'createdBy'] as const) {
-      expect(() =>
-        databases.rows.addProperty(game, { name: type, type }),
-      ).toThrow(/Tasks can't have/);
-    }
-    expect(() =>
-      databases.rows.addProperty(game, {
-        name: 'Notes',
-        type: 'relation',
-        relation: { to: 'database', databaseId: pagesDb, twoWay: true },
-      }),
-    ).toThrow(/one way for now/);
+  it('keeps tasks of no project and wrong values out', () => {
     const points = databases.rows.addProperty(game, {
       name: 'Points',
       type: 'number',
     });
-    expect(() =>
-      databases.properties.change(points.id, { type: 'id' }),
-    ).toThrow(/Tasks can't have/);
     const loose = addTask('No project', null);
     expect(databases.rows.row(loose.id)).toBeNull();
     expect(() => databases.rows.setValue(loose.id, points.id, 3)).toThrow(
@@ -139,6 +123,228 @@ describe('tasks as a database', () => {
     expect(() =>
       databases.rows.setValue(addTask('Level').id, points.id, 'three'),
     ).toThrow('Points takes a number.');
+  });
+
+  it('works out formulas, rollups, IDs and authors on tasks (#1166)', () => {
+    const task = addTask('Port');
+    const other = addTask('Ship');
+    const points = databases.rows.addProperty(game, {
+      name: 'Points',
+      type: 'number',
+    });
+    const double = databases.rows.addProperty(game, {
+      name: 'Double',
+      type: 'formula',
+      formula: 'prop("Points") * 2',
+    });
+    const id = databases.rows.addProperty(game, { name: 'Number', type: 'id' });
+    const made = databases.rows.addProperty(game, {
+      name: 'Made by',
+      type: 'createdBy',
+    });
+    const edited = databases.rows.addProperty(game, {
+      name: 'Edited by',
+      type: 'editedBy',
+    });
+    const after = databases.rows.addProperty(game, {
+      name: 'After',
+      type: 'relation',
+      relation: { to: 'tasks', projectId: game },
+    });
+    const sum = databases.rows.addProperty(game, {
+      name: 'Points after',
+      type: 'rollup',
+      rollup: { relationId: after.id, propertyId: points.id, function: 'sum' },
+    });
+    expect(sum.options.rollup?.result).toEqual({ type: 'number' });
+
+    databases.rows.setValue(task.id, points.id, 3);
+    databases.rows.setValue(other.id, points.id, 5, AGENT_ORIGIN);
+    databases.rows.setValue(task.id, after.id, [other.id]);
+    const row = databases.rows.row(task.id);
+    expect(row?.values).toEqual({
+      [points.id]: 3,
+      [double.id]: 6,
+      [id.id]: Number(task.key.slice(2)),
+      [after.id]: [other.id],
+      [sum.id]: 5,
+    });
+    expect([row?.createdBy, row?.editedBy]).toEqual(['user', 'user']);
+    const read = databases.rows.row(other.id);
+    expect([read?.createdBy, read?.editedBy]).toEqual(['user', 'agent']);
+    expect(read?.values[id.id]).toBe(Number(other.key.slice(2)));
+    expect(made.type).toBe('createdBy');
+    expect(edited.type).toBe('editedBy');
+    // Only stored values ride on the task: the rest is worked out on read.
+    expect(tasks.get(task.id).fieldValues).toEqual({
+      [points.id]: 3,
+      [after.id]: [other.id],
+    });
+    expect(() => databases.rows.setValue(task.id, double.id, 1)).toThrow(
+      'Double is set by Ariadne.',
+    );
+    // A change to a linked task reaches the rollup's views.
+    changes = [];
+    databases.rows.setValue(other.id, points.id, 8);
+    expect(changes).toContainEqual({ databaseId: game, rows: [task.id] });
+    expect(databases.rows.row(task.id)?.values[sum.id]).toBe(8);
+  });
+
+  it('links tasks and a database’s rows both ways (#1166)', () => {
+    const task = addTask('Port');
+    const next = addTask('Ship');
+    const releases = pages.create(null, 'Releases').id;
+    pages.setDatabase(releases, true);
+    const beta = pages.create(releases, 'Beta').id;
+    const release = databases.rows.addProperty(game, {
+      name: 'Release',
+      type: 'relation',
+      relation: { to: 'database', databaseId: releases, twoWay: true },
+    });
+    const back = databases
+      .propertiesOf(releases)
+      .find((p) => p.name === 'Game');
+    expect(back?.options.relation).toEqual({
+      to: 'tasks',
+      projectId: game,
+      partnerId: release.id,
+    });
+    const backId = back?.id ?? '';
+
+    // From a task: the row shows the link back.
+    changes = [];
+    databases.rows.setValue(task.id, release.id, [beta]);
+    expect(databases.rows.row(beta)?.values[backId]).toEqual([task.id]);
+    expect(changes).toContainEqual({ databaseId: releases, rows: [beta] });
+
+    // From a row: both tasks show it, and the task views hear of it.
+    taskChanges = 0;
+    databases.rows.setValue(beta, backId, [task.id, next.id]);
+    expect(tasks.get(next.id).fieldValues[release.id]).toEqual([beta]);
+    expect(taskChanges).toBeGreaterThan(0);
+    databases.rows.setValue(beta, backId, [next.id]);
+    expect(tasks.get(task.id).fieldValues[release.id]).toBeUndefined();
+
+    // A rollup on the database reads a task property.
+    const points = databases.rows.addProperty(game, {
+      name: 'Points',
+      type: 'number',
+    });
+    databases.rows.setValue(next.id, points.id, 2);
+    const total = databases.rows.addProperty(releases, {
+      name: 'Points',
+      type: 'rollup',
+      rollup: { relationId: backId, propertyId: points.id, function: 'sum' },
+    });
+    expect(databases.rows.row(beta)?.values[total.id]).toBe(2);
+
+    // Only this project's tasks link.
+    const tools = new ProjectStore(database.db, pages, tasks).create('Tools');
+    const elsewhere = addTask('Other', tools.id);
+    expect(() => databases.rows.setValue(beta, backId, [elsewhere.id])).toThrow(
+      /links to a task of Game/,
+    );
+
+    // Deleting one side leaves the other linking one way.
+    databases.properties.delete(release.id);
+    expect(
+      databases.propertiesOf(releases).find((p) => p.id === backId)?.options
+        .relation,
+    ).toEqual({ to: 'tasks', projectId: game });
+  });
+
+  it('keeps both sides in step through repeats, moves, restores and copies (#1166)', () => {
+    const releases = pages.create(null, 'Releases').id;
+    pages.setDatabase(releases, true);
+    const beta = pages.create(releases, 'Beta').id;
+    const release = databases.rows.addProperty(game, {
+      name: 'Release',
+      type: 'relation',
+      relation: { to: 'database', databaseId: releases, twoWay: true },
+    });
+    const links = release.options.relation;
+    const backId = links?.to === 'database' ? (links.partnerId ?? '') : '';
+    const shown = () => databases.rows.row(beta)?.values[backId];
+
+    // A repeating task's next copy links the row too.
+    const playtest = addTask('Playtest');
+    tasks.setFields(playtest.id, {
+      repeat: { rule: 'daily', from: 'due' },
+      fieldValues: { [release.id]: [beta] },
+    });
+    const moved = tasks.move(playtest.id, { status: 'done' });
+    const copy = moved.find((t) => t.id !== playtest.id)?.id ?? '';
+    expect(tasks.get(copy).fieldValues[release.id]).toEqual([beta]);
+    expect(shown()).toEqual([playtest.id, copy]);
+
+    // A task moved to another project takes its link off the row.
+    const tools = new ProjectStore(database.db, pages, tasks).create('Tools');
+    changes = [];
+    tasks.setFields(playtest.id, { projectId: tools.id });
+    expect(shown()).toEqual([copy]);
+    expect(changes).toContainEqual({ databaseId: releases, rows: [beta] });
+
+    // Agents link by title within the project only.
+    addTask('Playtest', tools.id);
+    databases.rows.setInput(
+      [{ rowId: beta, values: { [backId]: ['Playtest'] } }],
+      { origin: AGENT_ORIGIN },
+    );
+    expect(shown()).toEqual([copy]);
+
+    // Deleting the task side and bringing it back pairs them again.
+    const deleted = databases.properties.delete(release.id);
+    databases.properties.restore(deleted);
+    expect(
+      databases.propertiesOf(releases).find((p) => p.id === backId)?.options
+        .relation,
+    ).toEqual({ to: 'tasks', projectId: game, partnerId: release.id });
+
+    // A copy of the database links the tasks one way.
+    const twin = databases.duplicate(releases, false, 'app').id;
+    const copied = databases.propertiesOf(twin).find((p) => p.name === 'Game');
+    expect(copied?.options.relation).toEqual({ to: 'tasks', projectId: game });
+  });
+
+  it('adds a two-way relation to a project’s tasks from a database (#1166)', () => {
+    const task = addTask('Port');
+    const releases = pages.create(null, 'Releases').id;
+    pages.setDatabase(releases, true);
+    const beta = pages.create(releases, 'Beta').id;
+    const work = databases.rows.addProperty(releases, {
+      name: 'Work',
+      type: 'relation',
+      relation: { to: 'database', databaseId: game, twoWay: true },
+    });
+    expect(work.options.relation).toMatchObject({
+      to: 'tasks',
+      projectId: game,
+    });
+    const back = databases.rows.row(task.id)?.properties.at(-1);
+    expect(back?.name).toBe('Releases');
+    databases.rows.setValue(beta, work.id, [task.id]);
+    expect(databases.rows.row(task.id)?.values[back?.id ?? '']).toEqual([beta]);
+    // Tasks to tasks, both ways, inside one project.
+    const blocks = databases.rows.addProperty(game, {
+      name: 'Blocks',
+      type: 'relation',
+      relation: { to: 'tasks', projectId: game, twoWay: true },
+    });
+    const blocked = databases.rows
+      .row(task.id)
+      ?.properties.find((p) => p.name === 'Game');
+    const other = addTask('Ship');
+    databases.rows.setValue(task.id, blocks.id, [other.id]);
+    expect(databases.rows.row(other.id)?.values[blocked?.id ?? '']).toEqual([
+      task.id,
+    ]);
+    expect(() =>
+      databases.rows.addProperty(game, {
+        name: 'Anything',
+        type: 'relation',
+        relation: { to: 'tasks', twoWay: true },
+      }),
+    ).toThrow(/Only a relation to a database.s rows or a project.s tasks/);
   });
 
   it('links tasks to tasks and pages, leaving out what is gone', () => {
