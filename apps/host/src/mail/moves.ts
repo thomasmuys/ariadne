@@ -8,8 +8,11 @@ import { MailStore, type MessageRow, type StoredMessage } from './store.ts';
 
 /** How long a move can be undone. The app offers it for a few seconds. */
 export const UNDO_FOR_MS = 10 * 60_000;
-/** Moves kept for undo; older ones are forgotten. */
-const KEPT_MOVES = 20;
+/**
+ * Moves kept for undo; older ones are forgotten. Enough for Archive them
+ * after an unsubscribe (`MAX_ARCHIVED_AT_ONCE` in the app) to undo whole.
+ */
+const KEPT_MOVES = 200;
 
 /** One message of a moved conversation: where it went, and its old row. */
 interface MovedRow extends MovedMessage {

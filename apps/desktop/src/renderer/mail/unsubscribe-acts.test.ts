@@ -261,4 +261,30 @@ describe('unsubscribe', () => {
     expect(unsubscribe?.textContent).toBe('Unsubscribe');
     expect(unsubscribe?.getAttribute('aria-disabled')).toBeNull();
   });
+
+  it('asks first from a key or command, with the keyboard on Unsubscribe', async () => {
+    const app = setUp({ unsubscribe: offer('mail') });
+    void app.view.show(1);
+    await settle();
+    app.view.act('unsubscribe');
+    await settle();
+    expect(bar(app.root)?.textContent).toContain(
+      'Unsubscribe from Weekly News by sending their list a mail?',
+    );
+    expect(app.call).not.toHaveBeenCalledWith(
+      'mail.unsubscribe',
+      expect.anything(),
+    );
+    const confirm = buttonNamed(app.root, 'Unsubscribe');
+    expect(document.activeElement).toBe(bar(app.root)?.querySelector('button'));
+    (document.activeElement as HTMLButtonElement).click();
+    await settle();
+    expect(app.call).toHaveBeenCalledWith('mail.unsubscribe', { id: 1 });
+    expect(bar(app.root)?.textContent).toContain(
+      'Unsubscribed from Weekly News by mail.',
+    );
+    // The offer to archive keeps the keyboard where the confirm was.
+    expect(document.activeElement?.textContent).toBe('Archive them');
+    expect(confirm).toBeDefined();
+  });
 });

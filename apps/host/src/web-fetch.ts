@@ -276,8 +276,8 @@ async function send(
     );
   }
   return new Promise((resolve, reject) => {
-    const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
-    const request = send(url, {
+    const open = url.protocol === 'https:' ? httpsRequest : httpRequest;
+    const request = open(url, {
       method,
       agent: url.protocol === 'https:' ? httpsAgent : httpAgent,
       signal,

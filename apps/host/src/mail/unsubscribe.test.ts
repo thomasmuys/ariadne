@@ -176,6 +176,10 @@ describe('MailUnsubscriber', () => {
     await expect(unsubscriber.unsubscribe(idOf('Issue 15'))).rejects.toThrow(
       'news.example refused the unsubscribe (it answered 404).',
     );
+    answer = () => Promise.resolve({ ok: false, status: 302 });
+    await expect(unsubscriber.unsubscribe(idOf('Issue 15'))).rejects.toThrow(
+      'news.example sent Ariadne to another page instead of unsubscribing.',
+    );
   });
 
   it('leaves a web page to the app, and refuses mail without the header', async () => {
@@ -220,5 +224,37 @@ describe('MailUnsubscriber', () => {
     release();
     await Promise.all([first, second]);
     expect(posts).toHaveLength(1);
+  });
+
+  it('takes a header from the conversation only from the same sender', async () => {
+    const reply = (from: string, id: string) =>
+      [
+        `From: ${from}`,
+        `To: ${USER}`,
+        'Subject: Re: Issue 18',
+        'Date: Fri, 11 Dec 2026 09:30:00 +0000',
+        `Message-ID: <${id}@example.com>`,
+        'In-Reply-To: <n18@news.example>',
+        'References: <n18@news.example>',
+        '',
+        'Thanks!',
+        '',
+      ].join('\r\n');
+    await start([
+      newsletter('Issue 18', {
+        id: 'n18',
+        unsubscribe: '<mailto:off@news.example>',
+      }),
+      reply('Ann <ann@example.com>', 'ann1'),
+    ]);
+    const conversation = mail.list().find((m) => m.subject === 'Issue 18');
+    const rows = conversation
+      ? mail.conversation(conversation.id).messages
+      : [];
+    const ann = rows.find((m) => m.from.address === 'ann@example.com');
+    const news = rows.find((m) => m.from.address === 'news@news.example');
+    expect(ann && news).toBeTruthy();
+    expect(await unsubscriber.options(ann?.id ?? 0)).toBeNull();
+    expect((await unsubscriber.options(news?.id ?? 0))?.via).toBe('mail');
   });
 });

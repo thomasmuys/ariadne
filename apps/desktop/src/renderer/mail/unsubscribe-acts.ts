@@ -1,4 +1,8 @@
-import type { MailAddress, MailConversationSummary } from '@ariadne/contracts';
+import type {
+  MailAddress,
+  MailConversationSummary,
+  MailUnsubscribeOffer,
+} from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { errorText } from '../error-text.ts';
 import { plural } from '../plural.ts';
@@ -43,13 +47,14 @@ const siteOf = (url: string): string => {
  * do it: by the one-click request or the mail the list's header names,
  * which the host sends at once, or, when the list only takes its web page,
  * by opening that page in Ariadne's browser once the user presses Open
- * site. Once done, the bar under the list offers to archive the sender's
- * conversations in the inbox, with Undo. Resolves true once unsubscribed;
- * a second press while one runs does nothing.
+ * site. A key or command asks first in the bar, with the keyboard on its
+ * button. Once done, the bar offers to archive the sender's conversations
+ * in the inbox, with Undo. Resolves true once unsubscribed; a second
+ * press while one runs does nothing.
  */
 export function createUnsubscribe(
   options: UnsubscribeActsOptions,
-): (id: number) => Promise<boolean> {
+): MessageActsOptions['unsubscribe'] {
   const { api, state } = options;
   const bar = () => options.layout().undo;
   // A call, not the field: the view can hide during any await.
@@ -80,6 +85,11 @@ export function createUnsubscribe(
 
   /** Archives `ids`, taking them out of the list at once, and offers Undo. */
   async function archive(ids: readonly number[], name: string): Promise<void> {
+    // Close the open one first, or each take-out opens the next to go.
+    if (state.openId !== undefined && ids.includes(state.openId)) {
+      state.openId = undefined;
+      options.layout().reader.show({ kind: 'none' });
+    }
     for (const id of ids) takeOut(options, id);
     bar().show(`Archiving ${plural(ids.length, 'conversation')} from ${name}…`);
     const moved: number[] = [];
@@ -121,7 +131,26 @@ export function createUnsubscribe(
     );
   }
 
-  async function unsubscribe(id: number): Promise<boolean> {
+  /**
+   * Sends what the offer names, then offers to archive, with the keyboard
+   * on the offer when `keys` (the user answered the bar).
+   */
+  async function send(
+    offer: MailUnsubscribeOffer,
+    keys = false,
+  ): Promise<boolean> {
+    bar().show(`Unsubscribing from ${senderName(offer)}…`);
+    const done = await api.call('mail.unsubscribe', { id: offer.messageId });
+    if (shows())
+      await offerArchive(
+        done.from,
+        done.via === 'mail' ? 'by mail' : 'on their site',
+      );
+    if (keys && shows()) bar().focusAction();
+    return true;
+  }
+
+  async function unsubscribe(id: number, ask: boolean): Promise<boolean> {
     const offer = await api.call('mail.unsubscribeOptions', { id });
     if (!shows()) return false;
     if (!offer) {
@@ -135,28 +164,36 @@ export function createUnsubscribe(
         () => void api.openWebLink(offer.target).catch(options.onError),
         'Open site',
       );
+      if (ask) bar().focusAction();
       return false;
     }
-    bar().show(`Unsubscribing from ${name}…`);
-    const done = await api.call('mail.unsubscribe', { id: offer.messageId });
-    if (shows())
-      await offerArchive(
-        done.from,
-        done.via === 'mail' ? 'by mail' : 'on their site',
-      );
-    return true;
+    if (!ask) return send(offer);
+    // A key or command asks first: it can't be undone, and U is near.
+    bar().show(
+      `Unsubscribe from ${name} ${offer.via === 'mail' ? 'by sending their list a mail' : 'with one click on their site'}?`,
+      () => void run(offer.messageId, () => send(offer, true)),
+      'Unsubscribe',
+    );
+    bar().focusAction();
+    return false;
   }
 
-  return async (id) => {
+  /** Runs one unsubscribe for `id` at a time, saying what went wrong. */
+  async function run(
+    id: number,
+    work: () => Promise<boolean>,
+  ): Promise<boolean> {
     if (running.has(id)) return false;
     running.add(id);
     try {
-      return await unsubscribe(id);
+      return await work();
     } catch (error) {
       if (shows()) bar().show(errorText(error));
       return false;
     } finally {
       running.delete(id);
     }
-  };
+  }
+
+  return (id, ask) => run(id, () => unsubscribe(id, ask === 'ask'));
 }

@@ -104,6 +104,8 @@ export interface UndoBar {
    * few seconds; no button for no `undo`.
    */
   show(text: string, undo?: () => void, label?: string): void;
+  /** Puts the keyboard on the bar's button, so a key can answer it. */
+  focusAction(): void;
   hide(): void;
 }
 
@@ -170,7 +172,14 @@ export function createUndoBar(returnFocus: () => void): UndoBar {
     timer = setTimeout(later, UNDO_BAR_MS);
   }
 
-  return { element, show, hide };
+  return {
+    element,
+    show,
+    hide,
+    focusAction: () => {
+      if (!box.hidden && !undoButton.hidden) undoButton.focus();
+    },
+  };
 }
 
 /** What the acts need from the Mail view. */
@@ -198,8 +207,11 @@ export interface MessageActsOptions {
   listOrder(): number;
   layout(): MailLayout;
   onError(error: unknown): void;
-  /** Unsubscribes from the list conversation `id` came from. */
-  unsubscribe(id: number): Promise<boolean>;
+  /**
+   * Unsubscribes from the list conversation `id` came from; `ask` first
+   * asks in the bar, as a key or command does.
+   */
+  unsubscribe(id: number, ask?: 'ask'): Promise<boolean>;
 }
 
 /**
@@ -284,7 +296,7 @@ export function createMessageActs(
 
   return (act, id) => {
     if (act === 'unread') markUnread(id);
-    else if (act === 'unsubscribe') void options.unsubscribe(id);
+    else if (act === 'unsubscribe') void options.unsubscribe(id, 'ask');
     else if (act === 'move' || act === 'snooze') openMenu(act, id);
     else move(act, id);
   };

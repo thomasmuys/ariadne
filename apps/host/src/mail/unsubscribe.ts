@@ -109,8 +109,9 @@ export class MailUnsubscriber {
         form: ONE_CLICK_FORM,
         timeoutMs: ONE_CLICK_TIMEOUT_MS,
       });
-      return answer.ok
-        ? undefined
+      if (answer.ok) return undefined;
+      return answer.status >= 300 && answer.status < 400
+        ? `${site} sent Ariadne to another page instead of unsubscribing.`
         : `${site} refused the unsubscribe (it answered ${answer.status}).`;
     } catch (error) {
       console.warn('[mail] one-click unsubscribe failed', error);
@@ -139,14 +140,21 @@ export class MailUnsubscriber {
 
   /**
    * Message `id` opened, when its header offers to unsubscribe, else the
-   * newest of its conversation's other messages that does. Only `id`
+   * newest of its conversation's other messages from the same sender that
+   * does, so a reply threaded in never names another list. Only `id`
    * itself must open: the others are tried as they come.
    */
   async #offered(id: number): Promise<Offered | undefined> {
     const asked = this.#store.find(id);
     if (!asked) throw new RpcError('bad_request', GONE);
+    const sender = asked.from.address.toLowerCase();
     const others = (this.#store.conversation(id)?.messages ?? [])
-      .filter((message) => message.id !== id && message.folder !== 'sent')
+      .filter(
+        (message) =>
+          message.id !== id &&
+          message.folder !== 'sent' &&
+          message.from.address.toLowerCase() === sender,
+      )
       .reverse();
     const candidates = [
       ...(asked.folder === 'sent' ? [] : [asked]),
