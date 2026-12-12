@@ -59,10 +59,16 @@ function mailAssistant(
 }
 
 /** Unsubscribing, by SMTP and one-click requests to the open web only. */
-const mailUnsubscriber = (db: HostContext['db'], mail: Mail) =>
+const mailUnsubscriber = (
+  db: HostContext['db'],
+  mail: Mail,
+  clients: HostContext['clients'],
+) =>
   new MailUnsubscriber({
     db,
     mail,
+    changed: (data) =>
+      clients.broadcast({ type: 'event', event: 'mail.unsubscribed', data }),
     send: sendWithSmtp,
     web: new WebFetcher({ userAgent: USER_AGENT }),
   });
@@ -106,7 +112,7 @@ export function mailFeature({
     files: (id) => attachments.all(id),
     drafts,
   });
-  const unsubscriber = mailUnsubscriber(db, mail);
+  const unsubscriber = mailUnsubscriber(db, mail, clients);
   const later = mailLater({ db, mail, outbox, drafts, clients });
   const assistant = mailAssistant(
     { db, workspace, aiModel, claude },

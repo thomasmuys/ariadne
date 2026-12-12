@@ -142,12 +142,22 @@ describe('unsubscribe tools', () => {
     ).toContain('names no way to unsubscribe');
   });
 
-  it('unsubscribes by mail, and leaves a web page and no header to the user', async () => {
+  it('unsubscribes only once by sender address', async () => {
     const done = await call('unsubscribe_mail', idOf('By mail'));
     expect(done.isError).toBe(false);
     expect(done.text).toContain('Sent the unsubscribe mail');
     expect(sent).toHaveLength(1);
 
+    const again = await call('unsubscribe_mail', idOf('By mail'));
+    expect(again.isError).toBe(false);
+    expect(again.text).toContain('already unsubscribed');
+    expect(
+      (await call('list_mail_unsubscribe', idOf('Web only'))).text,
+    ).toContain('already unsubscribed');
+    expect(sent).toHaveLength(1);
+  });
+
+  it('leaves a web page and no header to the user', async () => {
     const web = await call('unsubscribe_mail', idOf('Web only'));
     expect(web).toMatchObject({ isError: true });
     expect(web.text).toContain('Press Unsubscribe in the Mail view');
@@ -156,7 +166,7 @@ describe('unsubscribe tools', () => {
       isError: true,
       text: 'This mail has no unsubscribe link.',
     });
-    expect(sent).toHaveLength(1);
+    expect(sent).toHaveLength(0);
     expect(posts).toHaveLength(0);
   });
 

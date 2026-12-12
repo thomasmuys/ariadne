@@ -11,14 +11,19 @@ import {
 } from '@ariadne/contracts';
 import { and, desc, eq, inArray, isNull, like, ne, or } from 'drizzle-orm';
 import type { WorkspaceDb } from '../db/index.ts';
-import { mailAccounts, mailFolders, mailMessages } from '../db/mail-schema.ts';
+import {
+  mailAccounts,
+  mailFolders,
+  mailMessages,
+  mailUnsubscribes,
+} from '../db/mail-schema.ts';
 import { TableCache } from '../table-cache.ts';
 import { conversationKeys } from './conversations.ts';
 import type { MessagePlace } from './imap.ts';
 import { snoozedUntil, summarize } from './conversation-list.ts';
 import { folderOf, onceEach, toSummary, type MessageRow } from './rows.ts';
 import {
-  holdScheduled,
+  clearAccount,
   replaceRows,
   restoreSnoozes,
   snoozesOf,
@@ -80,6 +85,21 @@ export class MailStore {
     this.#keys = cached(() => this.#readKeys());
   }
 
+  unsubscribedAt(key: string): string | undefined {
+    return this.#db
+      .select()
+      .from(mailUnsubscribes)
+      .where(eq(mailUnsubscribes.key, key))
+      .get()?.unsubscribedAt;
+  }
+
+  rememberUnsubscribe(key: string, unsubscribedAt: string): void {
+    this.#db
+      .insert(mailUnsubscribes)
+      .values({ key, unsubscribedAt, accountId: ACCOUNT_ID })
+      .run();
+  }
+
   account(): StoredAccount | undefined {
     const row = this.#db
       .select()
@@ -136,10 +156,7 @@ export class MailStore {
   /** Keeps `account` in place of any other, and drops the old messages. */
   replaceAccount({ smtp, ...account }: MailAccount): void {
     this.#db.transaction((tx) => {
-      tx.delete(mailMessages).run();
-      tx.delete(mailFolders).run();
-      tx.delete(mailAccounts).run();
-      holdScheduled(tx);
+      clearAccount(tx);
       tx.insert(mailAccounts)
         .values({
           id: ACCOUNT_ID,
@@ -157,12 +174,7 @@ export class MailStore {
 
   /** Forgets the account and its messages. */
   clear(): void {
-    this.#db.transaction((tx) => {
-      tx.delete(mailMessages).run();
-      tx.delete(mailFolders).run();
-      tx.delete(mailAccounts).run();
-      holdScheduled(tx);
-    });
+    this.#db.transaction(clearAccount);
   }
 
   /**

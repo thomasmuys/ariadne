@@ -156,6 +156,12 @@ export function createUnsubscribe(
   ): Promise<boolean> {
     bar().show(`Unsubscribing from ${senderName(offer)}…`);
     const done = await api.call('mail.unsubscribe', { id: offer.messageId });
+    options.layout().reader.unsubscribed(done);
+    if (done.via === 'already') {
+      if (shows())
+        bar().show(`You already unsubscribed from ${senderName(done)}.`);
+      return true;
+    }
     if (shows())
       await offerArchive(
         done.from,
@@ -173,6 +179,14 @@ export function createUnsubscribe(
       return false;
     }
     const name = senderName(offer);
+    if (offer.unsubscribedAt) {
+      options.layout().reader.unsubscribed({
+        key: offer.key,
+        unsubscribedAt: offer.unsubscribedAt,
+      });
+      bar().show(`You already unsubscribed from ${name}.`);
+      return true;
+    }
     if (offer.via === 'web') {
       bar().show(
         `${name} only takes unsubscribes on their web page, ${siteOf(offer.target)}.`,

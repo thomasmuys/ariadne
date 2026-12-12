@@ -8,10 +8,7 @@ import type { WebFetcher } from '../web-fetch.ts';
 import type { Mail, OpenedMessage } from './mail.ts';
 import type { SendMail } from './smtp.ts';
 import { MailStore, type StoredMessage } from './store.ts';
-import {
-  unsubscribeShown,
-  type UnsubscribeMail,
-} from './unsubscribe-header.ts';
+import type { UnsubscribeMail } from './unsubscribe-header.ts';
 
 /** Messages of a conversation looked at for a header, the asked one first. */
 const LOOKED_AT = 3;
@@ -25,7 +22,8 @@ const NONE = 'This mail has no unsubscribe link.';
 
 export interface MailUnsubscriberOptions {
   db: WorkspaceDb;
-  mail: Pick<Mail, 'open' | 'sender'>;
+  mail: Pick<Mail, 'open' | 'sender' | 'generation'>;
+  changed?: (data: Pick<MailUnsubscribed, 'key' | 'unsubscribedAt'>) => void;
   send: SendMail;
   web: Pick<WebFetcher, 'post'>;
 }
@@ -45,13 +43,15 @@ type Offered = OpenedMessage & {
  */
 export class MailUnsubscriber {
   readonly #store: MailStore;
+  readonly #changed: MailUnsubscriberOptions['changed'];
   readonly #mail: MailUnsubscriberOptions['mail'];
   readonly #send: SendMail;
   readonly #web: MailUnsubscriberOptions['web'];
-  /** Unsubscribes on their way, by message: a second press joins the first. */
-  readonly #running = new Map<number, Promise<MailUnsubscribed>>();
+  /** Unsubscribes on their way, by account and list: a second press joins the first. */
+  readonly #running = new Map<string, Promise<MailUnsubscribed>>();
 
-  constructor({ db, mail, send, web }: MailUnsubscriberOptions) {
+  constructor({ db, mail, send, web, changed }: MailUnsubscriberOptions) {
+    this.#changed = changed;
     this.#store = new MailStore(db);
     this.#mail = mail;
     this.#send = send;
@@ -61,7 +61,7 @@ export class MailUnsubscriber {
   /** How message `id`'s conversation offers to unsubscribe, or null. */
   async options(id: number): Promise<MailUnsubscribeOffer | null> {
     const found = await this.#offered(id);
-    const shown = found && unsubscribeShown(found.unsubscribe);
+    const shown = found?.body.unsubscribe;
     if (!found || !shown) return null;
     return { ...shown, messageId: found.row.id, from: found.row.from };
   }
@@ -71,29 +71,54 @@ export class MailUnsubscriber {
    * for the user, when it offers none, only a web page, or neither way
    * went through.
    */
-  unsubscribe(id: number): Promise<MailUnsubscribed> {
-    const running = this.#running.get(id);
+  async unsubscribe(id: number): Promise<MailUnsubscribed> {
+    const generation = this.#mail.generation;
+    const found = await this.#offered(id);
+    const offer = found?.body.unsubscribe;
+    if (!found || !offer) throw new RpcError('bad_request', NONE);
+    this.#checkAccount(generation);
+    const { key } = offer;
+    const from = found.row.from;
+    const previous = this.#store.unsubscribedAt(key);
+    if (previous)
+      return { via: 'already', from, key, unsubscribedAt: previous };
+    const request = generation + ':' + key;
+    const running = this.#running.get(request);
     if (running) return running;
-    const run = this.#unsubscribe(id).finally(() => this.#running.delete(id));
-    this.#running.set(id, run);
+    const run = this.#sendRequest(found.unsubscribe, generation)
+      .then((via) => {
+        this.#checkAccount(generation);
+        const unsubscribedAt = new Date().toISOString();
+        this.#store.rememberUnsubscribe(key, unsubscribedAt);
+        this.#changed?.({ key, unsubscribedAt });
+        return { via, from, key, unsubscribedAt };
+      })
+      .finally(() => this.#running.delete(request));
+    this.#running.set(request, run);
     return run;
   }
 
-  async #unsubscribe(id: number): Promise<MailUnsubscribed> {
-    const found = await this.#offered(id);
-    if (!found) throw new RpcError('bad_request', NONE);
-    const { row, unsubscribe } = found;
+  #checkAccount(generation: number): void {
+    if (generation !== this.#mail.generation)
+      throw new RpcError('bad_request', 'The mail account changed.');
+  }
+
+  async #sendRequest(
+    unsubscribe: Offered['unsubscribe'],
+    generation: number,
+  ): Promise<'one-click' | 'mail'> {
     const { web, oneClick, mail } = unsubscribe;
-    const from = row.from;
+
     if (web && oneClick) {
       const problem = await this.#oneClick(web);
-      if (problem === undefined) return { via: 'one-click', from };
+      if (problem === undefined) return 'one-click';
       if (!mail) throw new RpcError('bad_request', problem);
       console.warn('[mail] one-click unsubscribe failed; sending the mail');
     }
     if (mail) {
+      this.#checkAccount(generation);
       await this.#sendMail(mail);
-      return { via: 'mail', from };
+      return 'mail';
     }
     throw new RpcError(
       'bad_request',

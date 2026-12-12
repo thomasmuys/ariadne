@@ -390,7 +390,7 @@ function hideView({
 /** The Mail view, and what the palette's mail commands do in it. */
 export interface MailView extends MainAreaView<number> {
   /** Whether a conversation is open to act on. */
-  canAct(): boolean;
+  canAct(kind?: MailAct): boolean;
   /** Archives, deletes or marks unread the open conversation. */
   act(act: MailAct): void;
   /** Replies to, replies to all or forwards the open conversation's newest message. */
@@ -409,6 +409,27 @@ export interface MailView extends MainAreaView<number> {
   isSnoozed(): boolean;
   /** Puts the open snoozed conversation back in the inbox. */
   unsnooze(): void;
+}
+
+function conversationCommands(
+  state: MailState,
+  layout: MailLayout,
+  act: (kind: MailAct, id: number) => void,
+): Pick<MailView, 'canAct' | 'act'> {
+  return {
+    canAct: (kind) =>
+      state.visible &&
+      state.openId !== undefined &&
+      (kind !== 'unsubscribe' ||
+        (!state.composing && layout.reader.unsubscribeId() !== undefined)),
+    act(kind) {
+      const id =
+        kind === 'unsubscribe'
+          ? (layout.reader.unsubscribeId() ?? state.openId)
+          : state.openId;
+      if (id !== undefined) act(kind, id);
+    },
+  };
 }
 
 /**
@@ -504,6 +525,8 @@ export function createMailView(options: MailViewOptions): MailView {
   listenForMoveKeys(moveKeys({ root, layout, state, open, compose, options }));
   api.onHostEvent((event) => {
     if (event.event === 'mail.changed') apply(event.data.status);
+    if (event.event === 'mail.unsubscribed')
+      layout.reader.unsubscribed(event.data);
   });
   const loads = {
     state,
@@ -521,11 +544,8 @@ export function createMailView(options: MailViewOptions): MailView {
     get visible() {
       return state.visible;
     },
-    canAct: () => state.visible && state.openId !== undefined,
+    ...conversationCommands(state, layout, act),
     compose,
-    act(kind) {
-      if (state.openId !== undefined) act(kind, state.openId);
-    },
     answer: (kind) => layout.reader.answer(kind),
     openDraft: (id) => void drafts.openDraftById(id).catch(onError),
     hasFolder: folders.has,

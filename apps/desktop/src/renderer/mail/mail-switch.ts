@@ -168,7 +168,7 @@ export function createMailSwitch(options: MailSwitchOptions): {
       id: `mail.${act}`,
       title,
       keywords,
-      enabled: () => view.canAct(),
+      enabled: () => view.canAct(act),
       run: () => view.act(act),
     })),
     ...(

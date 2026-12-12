@@ -341,7 +341,21 @@ export class Mail {
       const oldest = this.#bodies.keys().next();
       if (!oldest.done) this.#bodies.delete(oldest.value);
     }
+    // The body stays cached while another message or window can stop this list.
+    const offer = opened.body.unsubscribe;
+    const unsubscribedAt = offer && this.#store.unsubscribedAt(offer.key);
+    if (offer && unsubscribedAt)
+      return {
+        ...opened,
+        row,
+        body: { ...opened.body, unsubscribe: { ...offer, unsubscribedAt } },
+      };
     return { row, ...opened };
+  }
+
+  /** Invalidates an in-flight unsubscribe when the account changes. */
+  get generation(): number {
+    return this.#generation;
   }
 
   /** The account's SMTP server and sign-in, or why mail can't go out. */
@@ -536,12 +550,18 @@ export class Mail {
     const { thread, unsubscribe, ...body } = await parseBody(
       source.subarray(0, MAX_MAIL_SOURCE_BYTES),
     );
+    const shown = row.folder === 'sent' ? null : unsubscribeShown(unsubscribe);
+    const key = unsubscribe?.listId
+      ? 'list:' + unsubscribe.listId
+      : isMailAddress(row.from.address)
+        ? 'from:' + row.from.address.toLowerCase()
+        : 'message:' + row.id;
     return {
       body: {
         ...body,
         attachments,
         truncated,
-        unsubscribe: unsubscribeShown(unsubscribe),
+        unsubscribe: shown && { ...shown, key },
       },
       thread,
       unsubscribe,

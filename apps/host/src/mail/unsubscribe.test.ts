@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { TaskStore } from '../tasks/store.ts';
@@ -7,6 +10,7 @@ import { startImapStandIn, type ImapStandIn } from './imap-stand-in.ts';
 import { Mail } from './mail.ts';
 import { sendWithSmtp } from './smtp.ts';
 import { startSmtpStandIn, type SmtpStandIn } from './smtp-stand-in.ts';
+import { MailStore } from './store.ts';
 import { MailUnsubscriber } from './unsubscribe.ts';
 
 const USER = 'me@example.com';
@@ -70,6 +74,10 @@ const idOf = (subject: string): number => {
 beforeEach(async () => {
   database = openDatabase(':memory:');
   smtp = await startSmtpStandIn({ user: USER, password: PASSWORD });
+  startHost();
+});
+
+function startHost() {
   mail = new Mail({
     db: database.db,
     tasks: new TaskStore(database.db),
@@ -89,7 +97,7 @@ beforeEach(async () => {
       },
     },
   });
-});
+}
 
 afterEach(async () => {
   await mail.close();
@@ -99,6 +107,51 @@ afterEach(async () => {
 });
 
 describe('MailUnsubscriber', () => {
+  it('remembers a list across cached reads and a relaunch, independently of other lists', async ({
+    onTestFinished,
+  }) => {
+    const dir = mkdtempSync(join(tmpdir(), 'mail-unsubscribe-'));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const path = join(dir, 'workspace.db');
+    await mail.close();
+    database.close();
+    database = openDatabase(path);
+    startHost();
+    const issue = (id: string, list: string) =>
+      newsletter(id, {
+        id,
+        unsubscribe: '<https://news.example/u>',
+        post: true,
+      }).replace('Subject:', 'List-Id: News <' + list + '>\r\nSubject:');
+    await start([
+      issue('First', 'weekly.example'),
+      issue('Second', 'WEEKLY.example'),
+      issue('Daily', 'daily.example'),
+    ]);
+    const first = idOf('First');
+    const second = idOf('Second');
+    await mail.get(second);
+    await unsubscriber.unsubscribe(first);
+    const date = (await mail.get(second)).unsubscribe?.unsubscribedAt;
+    expect(date).toMatch(/^\d{4}-/);
+    expect(
+      (await mail.get(idOf('Daily'))).unsubscribe?.unsubscribedAt,
+    ).toBeUndefined();
+    await mail.close();
+    database.close();
+    database = openDatabase(path);
+    startHost();
+    mail.unlock(PASSWORD);
+    await mail.sync();
+    expect((await mail.get(first)).unsubscribe?.unsubscribedAt).toBe(date);
+    expect((await unsubscriber.unsubscribe(second)).via).toBe('already');
+    expect(posts).toHaveLength(0);
+    mail.disconnect();
+    expect(
+      new MailStore(database.db).unsubscribedAt('list:weekly.example'),
+    ).toBeUndefined();
+  });
+
   it('sends the one-click request when the header offers it, and no mail', async () => {
     await start([
       newsletter('Issue 12', {
@@ -111,10 +164,11 @@ describe('MailUnsubscriber', () => {
     expect(await unsubscriber.options(id)).toEqual({
       via: 'one-click',
       target: 'https://news.example/u?id=7',
+      key: 'from:news@news.example',
       messageId: id,
       from: { name: 'Weekly News', address: 'news@news.example' },
     });
-    expect(await unsubscriber.unsubscribe(id)).toEqual({
+    expect(await unsubscriber.unsubscribe(id)).toMatchObject({
       via: 'one-click',
       from: { name: 'Weekly News', address: 'news@news.example' },
     });
