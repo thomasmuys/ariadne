@@ -20,6 +20,7 @@ const COMMAND_IDS: Partial<Record<MenuCommand, string>> = {
   'page.new': 'page.new',
   'history.back': 'history.back',
   'history.forward': 'history.forward',
+  'needs-you': 'view.needs-you',
   settings: 'view.settings',
   shortcuts: 'shortcuts.show',
   help: 'help.open',

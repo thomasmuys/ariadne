@@ -165,6 +165,17 @@ describe('windowKey', () => {
     ).toBeUndefined();
   });
 
+  it('reads Ctrl+Shift+U, which opens Needs you', () => {
+    expect(windowKey(key('U', { control: true, shift: true }), false)).toBe(
+      'shift+u',
+    );
+    expect(windowKey(key('U', { meta: true, shift: true }), true)).toBe(
+      'shift+u',
+    );
+    // Without Shift, U is the page's own (underline in editors).
+    expect(windowKey(key('u', { control: true }), false)).toBeUndefined();
+  });
+
   it('leaves other keys and modifiers to the page', () => {
     expect(windowKey(key('k'), false)).toBeUndefined();
     expect(windowKey(key('t', { control: true }), false)).toBeUndefined();

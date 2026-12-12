@@ -155,6 +155,7 @@ function viewItems(
     command('sidebar', 'Hide sidebar', 'CmdOrCtrl+\\'),
     command('history.back', 'Go back', 'Alt+Left'),
     command('history.forward', 'Go forward', 'Alt+Right'),
+    command('needs-you', 'Needs you', 'CmdOrCtrl+Shift+U'),
     SEPARATOR,
     {
       id: 'zoom-in',

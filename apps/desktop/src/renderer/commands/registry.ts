@@ -1,5 +1,8 @@
 import { didAction } from '../tips/actions.ts';
-import type { WindowKey } from '../../browser-tabs/shortcuts.ts';
+import {
+  windowKeyParts,
+  type WindowKey,
+} from '../../browser-tabs/shortcuts.ts';
 
 /** A command key a command can take: Ctrl (Cmd on macOS) plus this key. */
 export type CommandKey = Exclude<WindowKey, '\\'>;
@@ -93,7 +96,19 @@ export function createCommandRegistry(
   };
 }
 
-/** How a command key reads on this platform: `Ctrl D`, or `⌘D` on macOS. */
+/**
+ * How a command key reads on this platform: `Ctrl D`, or `⌘D` on macOS;
+ * `Ctrl Shift U` or `⇧⌘U` with Shift.
+ */
 export function keyLabel(key: WindowKey, mac: boolean): string {
-  return mac ? `⌘${key.toUpperCase()}` : `Ctrl ${key.toUpperCase()}`;
+  const { letter, shift } = windowKeyParts(key);
+  const upper = letter.toUpperCase();
+  if (mac) return `${shift ? '⇧' : ''}⌘${upper}`;
+  return `Ctrl ${shift ? 'Shift ' : ''}${upper}`;
+}
+
+/** A command key as the shortcut sheet names keys: `Mod-k`, `Mod-Shift-u`. */
+export function keyName(key: WindowKey): string {
+  const { letter, shift } = windowKeyParts(key);
+  return shift ? `Mod-Shift-${letter}` : `Mod-${letter}`;
 }

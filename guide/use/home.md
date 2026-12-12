@@ -9,7 +9,7 @@ Ariadne opens on **Home**; the house at the top of the project rail brings you b
 - **Today**: the tasks you chose to do today, in your order (see [Today](#today));
 - **Overdue** and **Due today**: tasks with those due dates, which open when clicked;
 - **Mail**, once a [mail account](/use/mail) is connected: how many messages are unread and the newest three. Click one to read it in Mail, or press **Open Mail**;
-- **Agent runs**: runs that wait on you (a permission prompt first, then work to review, then a run that failed in the last 7 days), and runs that ended since you last left Home;
+- **Agent runs**: runs that wait on you (a permission prompt first, then work to review, then a run that failed in the last 7 days), and runs that ended since you last left Home. [Needs you](/use/needs-you), the inbox button under Home, lists all of them and lets you answer each in place;
 - **Recent**: pages, tasks and conversations you opened lately;
 - **Today's note**, which opens [today's daily note](#today-s-daily-note).
 

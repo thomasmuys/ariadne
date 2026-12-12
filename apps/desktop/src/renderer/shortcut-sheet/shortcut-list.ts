@@ -1,6 +1,6 @@
 import { TABLE_ACTIONS } from '@ariadne/editor';
 import type { CaptureShortcutState } from '../../capture-shortcut.ts';
-import type { Command } from '../commands/registry.ts';
+import { keyName, type Command } from '../commands/registry.ts';
 import { replaceKey } from '../page-find/find-keys.ts';
 
 /** One line of the sheet: what to press, and what it does. */
@@ -82,7 +82,7 @@ function anywhere(
   mac: boolean,
 ): ShortcutEntry[] {
   const keyed = commands
-    .flatMap(({ key, title }) => (key ? [press(title, `Mod-${key}`)] : []))
+    .flatMap(({ key, title }) => (key ? [press(title, keyName(key))] : []))
     .sort((a, b) => a.what.localeCompare(b.what));
   return [
     press('Search pages and tasks, and run commands', 'Mod-k'),

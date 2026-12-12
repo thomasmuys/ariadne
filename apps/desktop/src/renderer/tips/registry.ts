@@ -126,6 +126,14 @@ export const TIPS: readonly Tip[] = [
     where: ['mail'],
   },
   {
+    id: 'needs-you-keys',
+    when: { action: 'needs-you-row-clicked', count: 5 },
+    learnedBy: 'needs-you-key-used',
+    text: 'In Needs you, press J and K to move between items, A to allow, D to deny, O to open the run and E to mark it done.',
+    guide: { page: 'use/needs-you', anchor: 'work-from-the-keyboard' },
+    where: ['needs-you'],
+  },
+  {
     id: 'change-many-tasks',
     when: { action: 'task-field-set', count: 8 },
     learnedBy: 'tasks-selected',

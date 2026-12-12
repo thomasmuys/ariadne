@@ -93,6 +93,8 @@ describe('keyLabel', () => {
   it('reads as the platform writes command keys', () => {
     expect(keyLabel('d', false)).toBe('Ctrl D');
     expect(keyLabel('d', true)).toBe('⌘D');
+    expect(keyLabel('shift+u', false)).toBe('Ctrl Shift U');
+    expect(keyLabel('shift+u', true)).toBe('⇧⌘U');
     expect(keyLabel('\\', false)).toBe('Ctrl \\');
   });
 });

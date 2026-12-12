@@ -1,7 +1,11 @@
 import type { DailyNote, Page, Project, Task } from '@ariadne/contracts';
 import type { Editor, UpdateBatcher } from '@ariadne/editor';
 import type * as Y from 'yjs';
-import { shiftAllowed, type WindowKey } from '../browser-tabs/shortcuts.ts';
+import {
+  shiftAllowed,
+  windowKeyParts,
+  type WindowKey,
+} from '../browser-tabs/shortcuts.ts';
 import type { AriadneBridge } from '../ipc.ts';
 import type { CommandRegistry } from './commands/registry.ts';
 import { dialogOpen } from './modal.ts';
@@ -23,7 +27,8 @@ export function commandKey(event: KeyboardEvent | MouseEvent): boolean {
 
 /**
  * Runs `run` on the command key plus `key` (a lower-case letter, or slash),
- * without Alt, and without Shift unless the key may take it (`shiftAllowed`).
+ * without Alt, and without Shift unless the key may take it (`shiftAllowed`)
+ * or names it (`shift+u`).
  * The key must be one of `WINDOW_KEYS`, so web pages in the browser pass it
  * on too. A key the editor already used is left alone: on a German layout
  * Ctrl+/ is Ctrl+Shift+7, the numbered list. A held key runs once, and
@@ -34,13 +39,16 @@ export function onCommandKey(
   key: Exclude<WindowKey, '\\'>,
   run: () => void,
 ): void {
+  const { letter, shift } = windowKeyParts(key);
+  const shiftMatches = (event: KeyboardEvent) =>
+    shift ? event.shiftKey : !event.shiftKey || shiftAllowed(key);
   document.addEventListener('keydown', (event) => {
     if (event.defaultPrevented || (key !== '/' && dialogOpen())) return;
     if (
       commandKey(event) &&
       !event.altKey &&
-      (!event.shiftKey || shiftAllowed(key)) &&
-      event.key.toLowerCase() === key
+      shiftMatches(event) &&
+      event.key.toLowerCase() === letter
     ) {
       event.preventDefault();
       if (!event.repeat) run();

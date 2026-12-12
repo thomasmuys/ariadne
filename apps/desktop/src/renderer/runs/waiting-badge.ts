@@ -1,7 +1,6 @@
 import type { AriadneBridge } from '../../ipc.ts';
 import { el } from '../dom.ts';
-import { followHost } from '../follow-host.ts';
-import { latestAnswer } from '../latest-answer.ts';
+import { countWords, followNeedsYouCount } from '../needs-you/count.ts';
 
 type WaitingBadgeApi = Pick<
   AriadneBridge,
@@ -58,31 +57,12 @@ export function createWaitingBadge({
     badge.hidden = count === 0;
     badge.textContent = String(count);
     if (count === 0) row.removeAttribute('aria-description');
-    else
-      row.setAttribute(
-        'aria-description',
-        count === 1 ? '1 thing needs you' : `${count} things need you`,
-      );
+    else row.setAttribute('aria-description', countWords(count));
   }
 
-  /** Only the newest count counts; a pushed one wins over older answers. */
-  const counts = latestAnswer();
-  followHost(api, {
-    load: () => {
-      const asked = counts.ask();
-      api.call('needsYou.count').then(
-        ({ count }) => {
-          if (!asked.stale()) show(count);
-        },
-        // The badge waits for the next connection or change.
-        () => undefined,
-      );
-    },
-  });
-  api.onHostEvent((event) => {
-    if (event.event !== 'needsYou.changed') return;
-    counts.drop();
-    show(event.data.count);
+  followNeedsYouCount(api, (count, pushed) => {
+    show(count);
+    if (!pushed) return;
     // Something new may wait in the run on screen.
     read = undefined;
     seeShown();

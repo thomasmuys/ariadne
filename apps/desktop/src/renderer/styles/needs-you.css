@@ -1,0 +1,396 @@
+/* Needs you (#1157): what waits on the user, in a list beside the item. */
+
+main[data-view='needs-you'] > #page,
+main[data-view='needs-you'] > #empty {
+  display: none;
+}
+
+#needs-you {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding-bottom: var(--space-5);
+}
+
+#needs-you[hidden],
+#needs-you [hidden] {
+  display: none;
+}
+
+/* The rail button's count, an accent pill on its corner. */
+.rail-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 16px;
+  padding: 0 3px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.needs-you-order {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.needs-you-order .icon-glyph {
+  width: 14px;
+  height: 14px;
+}
+
+.needs-you-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.needs-you-columns {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(260px, 380px) minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.needs-you-side {
+  min-height: 0;
+  overflow: auto;
+  border-right: 1px solid var(--border);
+  background: var(--canvas);
+}
+
+.needs-you-placeholder {
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--text-2);
+}
+
+/* Rows run the column's width on hairlines, drawn on the row (it is
+   measured with them when a long list draws only what is in view). */
+.needs-you-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.needs-you-list > li:not(.virtual-gap) {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.needs-you-group-name {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--sunken);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.needs-you-group-count {
+  font-weight: 400;
+}
+
+button.needs-you-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  width: 100%;
+  height: auto;
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2);
+  text-align: left;
+  font-weight: 400;
+  background: none;
+  border-color: transparent;
+  border-radius: 0;
+}
+
+button.needs-you-row:hover {
+  background: var(--hover);
+}
+
+/* Inside the row: the scroller would clip a ring drawn outside it. */
+button.needs-you-row:focus-visible {
+  outline-offset: -2px;
+}
+
+button.needs-you-row[aria-current='true'] {
+  background: var(--selected);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.needs-you-row-top,
+.needs-you-row-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.needs-you-row-line {
+  padding-left: calc(6px + 20px + var(--space-2) * 2);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+/* The unread mark: a dot, and the title in 600. */
+.needs-you-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+}
+
+button.needs-you-row[data-read='false'] .needs-you-dot {
+  background: var(--accent);
+}
+
+button.needs-you-row[data-read='false'] .needs-you-row-title {
+  font-weight: 600;
+}
+
+.needs-you-tile {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.needs-you-tile.none {
+  background: var(--sunken);
+}
+
+.needs-you-row-title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.needs-you-row-age {
+  flex: none;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.needs-you-chip {
+  flex: none;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--sunken);
+  color: var(--text);
+  font-size: var(--text-xs);
+  line-height: 18px;
+}
+
+.needs-you-chip.kind-permission {
+  background: var(--text);
+  color: var(--surface);
+}
+
+.needs-you-chip.kind-failed {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.needs-you-row-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The chosen item. */
+.needs-you-pane {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.needs-you-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+}
+
+/* The way back to the list shows only while the item takes its place. */
+button.needs-you-back {
+  display: none;
+  margin: var(--space-3) var(--space-5) 0;
+}
+
+.needs-you-item-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.needs-you-crumbs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+button.needs-you-open {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+button.needs-you-open .icon-glyph {
+  width: 14px;
+  height: 14px;
+}
+
+.needs-you-title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.needs-you-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.needs-you-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.needs-you-card-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.needs-you-card h4 {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.needs-you-hint {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+/* A command or input in full, never cut: long ones scroll in their box. */
+.needs-you-input {
+  max-height: 320px;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  overflow: auto;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--sunken);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.needs-you-label {
+  margin-top: var(--space-2);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.needs-you-note {
+  width: 100%;
+  resize: vertical;
+}
+
+.needs-you-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.needs-you-summary,
+.needs-you-error {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.needs-you-error {
+  color: var(--danger);
+}
+
+.needs-you-files {
+  margin: 0;
+  padding-left: var(--space-4);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.needs-you-checks {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.needs-you-checks.failed {
+  color: var(--danger);
+}
+
+/* A narrow window shows the list or the item, with a way back. */
+@media (width < 900px) {
+  .needs-you-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .needs-you-side {
+    border-right: none;
+  }
+
+  #needs-you[data-showing='item'] .needs-you-side,
+  #needs-you:not([data-showing='item']) .needs-you-pane {
+    display: none;
+  }
+
+  #needs-you[data-showing='item'] button.needs-you-back {
+    display: inline-flex;
+  }
+}

@@ -1,4 +1,5 @@
 import { browserView } from './browser/browser-view.ts';
+import { needsYouView } from './needs-you/needs-you-switch.ts';
 import { galleryView } from './gallery/gallery-view.ts';
 import type { MainViewLinks, MainViewPlugin, MainViews } from './main-view.ts';
 import type { Shell } from './shell.ts';
@@ -17,6 +18,7 @@ declare const ARIADNE_DEV_BUILD: boolean;
  * line here and its stylesheet to `styles/index.css`.
  */
 const VIEW_PLUGINS: readonly MainViewPlugin[] = [
+  needsYouView,
   upcomingView,
   browserView,
   usageView,
@@ -30,5 +32,9 @@ export function mountViewPlugins(
   links: MainViewLinks,
 ): void {
   for (const plugin of VIEW_PLUGINS)
-    views.add(plugin.spec, (root) => plugin.mount(root, shell, links));
+    views.add(
+      plugin.spec,
+      (root) => plugin.mount(root, shell, links),
+      plugin.row ? { row: plugin.row(shell), keepOpen: true } : {},
+    );
 }

@@ -23,6 +23,7 @@ export const MENU_COMMANDS = [
   'sidebar',
   'history.back',
   'history.forward',
+  'needs-you',
   'settings',
   'shortcuts',
   'help',
