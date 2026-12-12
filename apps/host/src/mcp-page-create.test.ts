@@ -81,14 +81,19 @@ describe('create_page', () => {
     const home = pages.create(null, 'Home');
     const first = pages.create(work.id, 'Notes');
     const second = pages.create(home.id, 'Notes');
-    expect(await createPage({ title: 'Trip', parent_id: 'Notes' })).toEqual({
-      text: [
-        '2 pages are called “Notes”. Give the id of the one you mean:',
+    // The list follows the store's order, which depends on the parents' ids.
+    const answer = await createPage({ title: 'Trip', parent_id: 'Notes' });
+    expect(answer.isError).toBe(true);
+    const [heading, ...named] = answer.text.split('\n');
+    expect(heading).toBe(
+      '2 pages are called “Notes”. Give the id of the one you mean:',
+    );
+    expect(named.sort()).toEqual(
+      [
         `- Notes inside “Work” (id: ${first.id})`,
         `- Notes inside “Home” (id: ${second.id})`,
-      ].join('\n'),
-      isError: true,
-    });
+      ].sort(),
+    );
     expect(parentOf('Trip')).toBeUndefined();
   });
 
