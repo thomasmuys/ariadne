@@ -1,0 +1,1 @@
+ALTER TABLE `databases` ADD `default_template_id` text REFERENCES pages(id) ON DELETE set null;

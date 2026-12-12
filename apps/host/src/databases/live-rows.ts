@@ -1,9 +1,10 @@
 import type { DatabaseRow } from '@ariadne/contracts';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, inArray } from 'drizzle-orm';
 import { pageAuthors, pagePropertyValues } from '../db/databases-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { pages } from '../db/schema.ts';
-import { live, SLICE, sliced } from '../page-rows.ts';
+import { SLICE, sliced } from '../page-rows.ts';
+import { rowsUnder } from './row-pages.ts';
 
 /*
  * A database's live rows with their stored values and authors, read in a
@@ -46,7 +47,7 @@ export function liveRows(
   id: string,
   ids?: readonly string[],
 ): DatabaseRow[] {
-  const where = and(eq(pages.parentId, id), live);
+  const where = rowsUnder(id);
   const found =
     ids === undefined
       ? tx.select().from(pages).where(where).orderBy(asc(pages.position)).all()

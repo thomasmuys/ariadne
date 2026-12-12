@@ -15,8 +15,16 @@ export interface TemplateChoice extends MenuChoice {
  * title, then the starters.
  */
 export function templateChoices(pages: readonly Page[]): TemplateChoice[] {
+  const databases = new Set(
+    pages.filter((page) => page.isDatabase).map((page) => page.id),
+  );
   const own = pages
-    .filter((page) => page.isTemplate)
+    // A database's row templates are offered by its own New (#914).
+    .filter(
+      (page) =>
+        page.isTemplate &&
+        !(page.parentId !== null && databases.has(page.parentId)),
+    )
     .sort((a, b) =>
       (a.title || 'Untitled').localeCompare(b.title || 'Untitled'),
     )

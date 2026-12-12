@@ -11,6 +11,14 @@ A database is a page whose subpages are its rows, such as a Recipes page with a 
 - Press **Database** again, or choose **Turn into page**, to make it an ordinary page: its rows show as subpages again, with **Undo**. Turn it back into a database within 30 days and anything it held comes back.
 - Moving, trashing and restoring a database takes its rows along, like any page with subpages.
 
+### Duplicate a database
+
+The **⋯** button at the right end of the database's toolbar (**Database options**) has **Duplicate database** and **Duplicate with its rows**; Ctrl+K has **Duplicate database** and **Duplicate database with its rows**.
+
+- The copy goes right after the database, named like it with "copy" after, and opens. It has the database's text, properties, views and row templates, and the default template.
+- With its rows, every row comes along with its text and values. A relation between rows of the database links the copies; one to another database links the same rows there, one way only, since the other database already shows the first.
+- The notice has **Undo**, which moves the copy to the trash.
+
 ## Databases inside a page
 
 A database can also live inside a page, between its paragraphs, like a table in a document. It shows the same views, filters, sorts and layouts as a database page, and changes made in it, in the database's own page or by an agent show in both at once.
@@ -25,12 +33,24 @@ A database can also live inside a page, between its paragraphs, like a table in 
 - Deleting the block never deletes the database. To delete it, open it and move it to the trash. If its database is in the trash, the block says so, with **Restore**; if it is an ordinary page now, with **Turn into a database**.
 - From the keyboard: click the block (or move onto it with the arrow keys) and press **Enter** to step into its rows; **Escape** in the rows goes back to the page with the block selected. Ctrl+K's table, card and view commands act on the block's rows while your keyboard is in them.
 
+## Start rows from templates
+
+A row template fills in a new row's properties and text, such as a Bug template with its Severity and a list of steps to write. A database can have several, and one can be the default.
+
+![The New menu of a Bugs database, with two templates and the default one starred](/shots/database-templates.png)
+
+- **New** at the right end of the database's toolbar adds a row from the default template, or an empty row when there is none. **New row**, a board group's **+** and a calendar day's **+** use the default template too.
+- The **▾** beside New lists **Empty row** and every template: click one to start a row from it. It copies the template's title, icon, text and values; times, authors and the ID are the new row's own. Ctrl+K has **New row from a template**, which opens this list.
+- **New template** at the end of the list (or **New row template** in Ctrl+K) makes an empty template and opens it. Write it like any row page: its title, its text and its properties under the title.
+- The star after a template makes it the default; press it again to go back to empty rows. The **⋯** after it has **Edit template**, **Use as default**, **Duplicate template** and **Delete template**, which moves it to the trash with **Undo**.
+- Templates are not rows: views, totals, relations and agents leave them out, and the sidebar doesn't count them. A row page whose **Template** button you press becomes a template of its database; press it again to make it a row.
+
 ## The table
 
 The table has the rows' titles first, then a column per property, in the properties' order. It runs the full width of the page and scrolls sideways when the columns don't fit. A database with thousands of rows scrolls as smoothly as one with ten.
 
 - Click a cell to change its value, with the same controls as on a row page: a field for text, numbers, links, emails and phones, the list of options for a select, multi-select or status, the date editor for a date, and a tick for a checkbox. Created time, Edited time, Created by, Edited by and ID are filled in by Ariadne and can't be changed.
-- **New row** under the table (or **New row** in Ctrl+K) adds a row at the end, with its title ready to type. Press Enter to keep the title, or Escape to leave it.
+- **New row** under the table (or **New row** in Ctrl+K) adds a row at the end, from the default template if there is one, with its title ready to type. Press Enter to keep the title, or Escape to leave it.
 - The **+** at the end of the header row adds a property, as **Add a property** does on a row page.
 - Click a column's heading to rename the property, change its type, duplicate it, move the column left or right, hide it in this view, or delete the property. See [Change a property](#change-a-property).
 - Drag a column's right edge to make it wider or narrower; double-click the edge to give it back its usual width. Drag a column by its heading to put it somewhere else.
@@ -232,4 +252,4 @@ A formula reads like what it gives and changes at once when the row changes, in 
 
 [Search](/use/search) finds a row by its properties' words too: its options, text, web addresses, emails, phone numbers and people.
 
-Agents and the [assistant](/use/assistant) work with databases too: they list a database's views and read its rows through one, save a new view with its filters, sorts and layout (a calendar or timeline by a date too), add rows, change many rows at once, link rows by title, and add, change or delete properties, relations, rollups and formulas included. A row reads to them as Markdown that starts with its properties, one `Name: value` line each between `---` lines, and they can change a row by sending those lines back. A database inside a page reads to them as a link line, `[Reading list](ariadne:database?id=…&view=…)`, and they can show a database in a page by writing that line. See [Connect agents over MCP](/reference/mcp) for the tools.
+Agents and the [assistant](/use/assistant) work with databases too: they list a database's views and read its rows through one, save a new view with its filters, sorts and layout (a calendar or timeline by a date too), add rows, start rows from a template, make templates and choose the default, duplicate a database, change many rows at once, link rows by title, and add, change or delete properties, relations, rollups and formulas included. A row reads to them as Markdown that starts with its properties, one `Name: value` line each between `---` lines, and they can change a row by sending those lines back. A database inside a page reads to them as a link line, `[Reading list](ariadne:database?id=…&view=…)`, and they can show a database in a page by writing that line. See [Connect agents over MCP](/reference/mcp) for the tools.

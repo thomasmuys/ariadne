@@ -243,6 +243,10 @@ export function setup({ dated = false } = {}) {
       values.set(NEW, {});
       return page(NEW, '', { parentId: parentId as string, position: 2 });
     },
+    'databases.newRow': ({ databaseId }) => {
+      values.set(NEW, {});
+      return page(NEW, '', { parentId: databaseId as string, position: 2 });
+    },
     'pages.delete': ({ id }) => {
       values.delete(id as string);
       shell.pages = shell.pages.filter((p) => p.id !== id);

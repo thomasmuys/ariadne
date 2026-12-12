@@ -10,6 +10,7 @@ const RECIPES = '00000000-0000-4000-8000-000000000001';
 const SOUP = '00000000-0000-4000-8000-000000000002';
 const STEW = '00000000-0000-4000-8000-000000000003';
 const NEW = '00000000-0000-4000-8000-000000000004';
+const CARD = '00000000-0000-4000-8000-000000000005';
 
 const page = (id: string, title: string, more: Partial<Page> = {}): Page => ({
   id,
@@ -67,7 +68,10 @@ function setup() {
           });
         }
         return Promise.resolve(
-          page(NEW, '', { parentId: params.parentId as string, position: 2 }),
+          page(NEW, '', {
+            parentId: (params.parentId ?? params.databaseId) as string,
+            position: 2,
+          }),
         );
       },
       onHostEvent: () => () => {},
@@ -85,6 +89,12 @@ function setup() {
       page(RECIPES, 'Recipes'),
       page(STEW, 'Stew', { parentId: RECIPES, position: 1 }),
       page(SOUP, 'Soup', { parentId: RECIPES, position: 0 }),
+      // A row template (#914): no row, so neither shown nor counted.
+      page(CARD, 'Recipe card', {
+        parentId: RECIPES,
+        position: 3,
+        isTemplate: true,
+      }),
     ],
     current: {
       id: RECIPES,
@@ -156,9 +166,10 @@ describe('database page', () => {
 
     shell.commands.run('database.newRow');
     await settle();
+    // From the default template, if the database has one (#914).
     expect(calls).toContainEqual({
-      method: 'pages.create',
-      params: { parentId: RECIPES },
+      method: 'databases.newRow',
+      params: { databaseId: RECIPES },
     });
     // The new row stays in the table, last, its title ready to type.
     expect(opened).toEqual([]);

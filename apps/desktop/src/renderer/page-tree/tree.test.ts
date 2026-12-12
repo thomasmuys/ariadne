@@ -64,6 +64,8 @@ describe('page tree', () => {
       page('R2', 'R', 1),
       // A row's own subpages stay out of the tree too.
       page('R1a', 'R1', 0),
+      // A row template is no row (#914).
+      { ...page('RT', 'R', 2), isTemplate: true },
     ];
     const rows = treeRows(buildTree(withRows));
     expect(rows.map((row) => row.page.id)).toEqual([

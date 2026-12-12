@@ -67,10 +67,14 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `rename_page`           | A new title                                                                                                                                             |
 | `delete_page`           | A page and its subpages moved to the trash, restorable for 30 days                                                                                      |
 | `list_databases`        | Databases with ids and their numbers of rows and properties                                                                                             |
-| `get_database`          | A database's properties (name, type, options and id) and its views                                                                                      |
+| `get_database`          | A database's properties (name, type, options and id), its views and its row templates                                                                   |
 | `create_view`           | A view of a database saved with its filter, sorts, hidden columns and layout (also calendar or timeline by a date)                                      |
 | `query_database`        | A database's rows with their values, filtered, sorted (or through a view), paged                                                                        |
 | `add_rows`              | Up to 50 rows added to a database, with values and Markdown, all or none                                                                                |
+| `add_row_from_template` | A row added from one of the database's templates (the default one when none is named), with its values and text                                         |
+| `create_template`       | A row template added to a database, with values and Markdown, made the default if asked                                                                 |
+| `set_default_template`  | The template New starts rows from, or none                                                                                                              |
+| `duplicate_database`    | A copy of a database right after it, with its properties, views and templates, and its rows if asked                                                    |
 | `update_rows`           | Titles and values of up to 100 rows of one database changed in one call, all or none                                                                    |
 | `add_property`          | A property added to a database, with its options, number format, what a relation links to (one- or two-way), what a rollup sums up or a formula's words |
 | `list_people`           | People a person property can name: you, your identities, and people from mail and calendar                                                              |

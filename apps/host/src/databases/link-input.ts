@@ -8,11 +8,12 @@ import {
   type Property,
   type RelationTarget,
 } from '@ariadne/contracts';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, inArray, sql } from 'drizzle-orm';
 import type { WorkspaceDb } from '../db/index.ts';
 import { pages, tasks } from '../db/schema.ts';
 import { live, PageError, sliced } from '../page-rows.ts';
 import { identityNames } from './people.ts';
+import { rowsUnder } from './row-pages.ts';
 import type { InputValue } from './row-input.ts';
 
 /*
@@ -77,9 +78,7 @@ function idsByTitle(
           and(
             live,
             sql`lower(${pages.title}) IN ${slice}`,
-            target.to === 'database'
-              ? eq(pages.parentId, target.databaseId)
-              : undefined,
+            target.to === 'database' ? rowsUnder(target.databaseId) : undefined,
           ),
         )
         .all(),

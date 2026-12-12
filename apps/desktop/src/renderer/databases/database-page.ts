@@ -9,6 +9,8 @@ import { rowCount, rowsOf } from './rows.ts';
 import { tableCommands } from './table/table-commands.ts';
 import { DatabaseTable } from './table/database-table.ts';
 import { addRow } from './table/new-row.ts';
+import { toolbarCommands } from './templates/template-commands.ts';
+import { createTemplateNote } from './templates/template-note.ts';
 import { cardCommands } from './cards/card-commands.ts';
 import { dateCommands } from './dates/date-commands.ts';
 import { viewCommands } from './views/view-commands.ts';
@@ -82,6 +84,13 @@ export function turnedText(page: Page, rows: number): string {
     : `“${title}” is a page again; its rows are subpages.`;
 }
 
+/** The page open, if it is a database. */
+function databaseOpen(shell: Shell): Page | undefined {
+  const id = shell.current?.id;
+  const page = id ? shell.pages.find((p) => p.id === id) : undefined;
+  return page?.isDatabase ? page : undefined;
+}
+
 /** The database page `page` is a row of, if its parent is one. */
 function databaseOf(
   page: Page | undefined,
@@ -136,7 +145,7 @@ export function createDatabasePage(shell: Shell): DatabasePage {
 
   function newRow(values?: readonly [Property, PropertyValue][]): void {
     const database = openPage();
-    if (database?.isDatabase) run(addRow(shell, table, database, values));
+    if (database?.isDatabase) run(addRow(shell, table, database, { values }));
   }
 
   const table = new DatabaseTable({
@@ -151,6 +160,7 @@ export function createDatabasePage(shell: Shell): DatabasePage {
   /** The table the commands act on: a block's while the keys are in it. */
   const active = () => blocks.active() ?? table;
 
+  const templateNote = createTemplateNote($('#row-properties'));
   const properties = createPropertyBlock({
     root: $('#row-properties'),
     api,
@@ -201,6 +211,7 @@ export function createDatabasePage(shell: Shell): DatabasePage {
         if (!blocks.newRow()) newRow();
       },
     },
+    ...toolbarCommands(shell, table, () => databaseOpen(shell)),
     ...tableCommands(shell, active),
     ...cardCommands(shell, active),
     ...dateCommands(shell, active),
@@ -213,6 +224,7 @@ export function createDatabasePage(shell: Shell): DatabasePage {
       const page = openPage();
       table.show(page?.isDatabase ? page : undefined);
       const database = databaseOf(page, shell.pages);
+      templateNote.show(page, database);
       properties.show(
         page && database ? { id: page.id, databaseId: database.id } : undefined,
       );

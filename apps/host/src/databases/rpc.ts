@@ -16,7 +16,7 @@ export function databaseFeature({
   clients,
   workspace,
 }: HostContext): HostFeature<DatabaseMethod> {
-  const { rows, properties: shapes, views } = workspace.databases;
+  const { rows, properties: shapes, views, templates } = workspace.databases;
   const stop = workspace.databases.onChange(({ databaseId, rows }) =>
     clients.broadcast({
       type: 'event',
@@ -80,6 +80,15 @@ export function databaseFeature({
         shapes.delete(propertyId, connection),
       'databases.restoreProperty': ({ snapshot }, connection) =>
         shapes.restore(snapshot, connection),
+      'databases.templates': ({ databaseId }) => templates.list(databaseId),
+      'databases.newRow': ({ databaseId, template }, connection) =>
+        templates.newRow(databaseId, template, connection),
+      'databases.createTemplate': ({ databaseId, from }, connection) =>
+        templates.create(databaseId, from, connection),
+      'databases.setDefaultTemplate': ({ databaseId, id }) =>
+        templates.setDefault(databaseId, id),
+      'databases.duplicate': ({ id, withRows }, connection) =>
+        workspace.databases.duplicate(id, withRows, connection),
       'databases.views': ({ databaseId }) => views.list(databaseId),
       'databases.createView': ({ databaseId, ...view }, connection) =>
         views.create(databaseId, view, connection),

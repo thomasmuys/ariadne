@@ -55,7 +55,8 @@ export function buildTree(
     const parent = node.page.parentId
       ? nodes.get(node.page.parentId)
       : undefined;
-    if (parent?.page.isDatabase) parent.rows += 1;
+    // A database's row templates (#914) are no rows, and show inside it.
+    if (parent?.page.isDatabase) parent.rows += node.page.isTemplate ? 0 : 1;
     else (parent ? parent.children : roots).push(node);
   }
   const rank = (projectId: string | null) => {

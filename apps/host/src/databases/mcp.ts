@@ -15,11 +15,7 @@ import { AGENT_ORIGIN } from '../origins.ts';
 import type { PageStore } from '../pages.ts';
 import type { Databases, NewRow } from './databases.ts';
 import { readFrontMatter } from './front-matter.ts';
-import {
-  LINK_VALUES_HELP,
-  registerPeopleTool,
-  searchWords,
-} from './link-tools.ts';
+import { registerPeopleTool, searchWords } from './link-tools.ts';
 import { QueryShape, totalsText, type QueryInput } from './query-input.ts';
 import type { InputValue } from './row-input.ts';
 import { describe } from './property-words.ts';
@@ -29,6 +25,8 @@ import {
   deleteProperty,
 } from './property-tools.ts';
 import { createViewTool, queryFor, viewLine } from './view-tools.ts';
+import { registerTemplateTools, templateLines } from './template-tools.ts';
+import { Values, VALUES_HELP } from './tool-values.ts';
 
 /*
  * Databases for agents and the assistant (#935): list and read them, query
@@ -40,22 +38,6 @@ import { createViewTool, queryFor, viewLine } from './view-tools.ts';
 const text = (value: string) => ({
   content: [{ type: 'text' as const, text: value }],
 });
-
-/** A property's value as a tool takes it. */
-const Input = z.union([
-  z.string().max(2000),
-  z.number(),
-  z.boolean(),
-  z.array(z.string().max(100)).max(100),
-  z.null(),
-]);
-const Values = z
-  .record(z.string().max(100), Input)
-  .refine((values) => Object.keys(values).length <= 100, {
-    error: 'Give at most 100 properties.',
-  });
-
-const VALUES_HELP = `Values go by property name: text, a number, true or false for a checkbox, an option name for a select or status (new names are added as options), a list of option names for a multi-select, a date as 2026-12-31, 2026-12-31 14:30, or two with → between for a range, and null to clear one. ${LINK_VALUES_HELP}`;
 
 export interface DatabaseToolsOptions {
   pages: PageStore;
@@ -164,6 +146,10 @@ export function registerDatabaseTools(
   ]) {
     register(server, context);
   }
+  registerTemplateTools(server, {
+    ...context,
+    content: (markdown, values) => rowContent(markdown, values, options.blocks),
+  });
   registerPeopleTool(server, context);
 }
 
@@ -204,7 +190,7 @@ function getDatabase(
     {
       title: 'Get database',
       description:
-        'Read a database’s properties: each name, type, options and id, how many rows it has, and its views with what each shows. Read its rows with query_database. A row reads as a page with read_page, its properties as front matter at the top.',
+        'Read a database’s properties: each name, type, options and id, how many rows it has, its views with what each shows, and its row templates. Read its rows with query_database. A row reads as a page with read_page, its properties as front matter at the top.',
       inputSchema: { id: PageId },
       annotations: { readOnlyHint: true },
     },
@@ -213,7 +199,7 @@ function getDatabase(
       // Makes the first view if it has none, as opening the database would.
       const views = databases.views.list(id);
       return text(
-        `# ${titleOf(id)}\n\n${rows.length} rows.\n\nProperties:\n${properties.map((p) => describe(p, titleOf, properties, databases)).join('\n') || 'None yet; add one with add_property.'}\n\nViews:\n${views.map((view) => viewLine(view, properties)).join('\n')}`,
+        `# ${titleOf(id)}\n\n${rows.length} rows.\n\nProperties:\n${properties.map((p) => describe(p, titleOf, properties, databases)).join('\n') || 'None yet; add one with add_property.'}\n\nViews:\n${views.map((view) => viewLine(view, properties)).join('\n')}\n\nRow templates:\n${templateLines(databases.templates.list(id))}`,
       );
     }),
   );
