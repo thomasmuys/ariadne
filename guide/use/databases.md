@@ -11,6 +11,20 @@ A database is a page whose subpages are its rows, such as a Recipes page with a 
 - Press **Database** again, or choose **Turn into page**, to make it an ordinary page: its rows show as subpages again, with **Undo**. Turn it back into a database within 30 days and anything it held comes back.
 - Moving, trashing and restoring a database takes its rows along, like any page with subpages.
 
+## Databases inside a page
+
+A database can also live inside a page, between its paragraphs, like a table in a document. It shows the same views, filters, sorts and layouts as a database page, and changes made in it, in the database's own page or by an agent show in both at once.
+
+![A Weekly review page with a Reading list database inside it](/shots/database-block.png)
+
+- Type **/database** in a page to make a new database there. It is a subpage of that page (it shows in the sidebar under it), ready for its name: type it in the block's head. **New row**, **+** and the view tabs work as in a database page.
+- Type **/linked view** to show a database that lives elsewhere, then pick it from **Choose a database**. The block gets a view of its own, named after the page, so its filters, sorts and layout don't change the database's other views. Its head says **Linked view**.
+- Click a view's tab in the block to show another view there; the page keeps the choice.
+- **Open as page** (the link button in the block's head) opens the database itself.
+- The **⋯** menu in the head has **Turn into page**, for a database made in this page: the block becomes a link to the database's page, which stays a subpage. **Remove block** takes the block out of the page and leaves the database where it is; Ctrl+Z puts the block back.
+- Deleting the block never deletes the database. To delete it, open it and move it to the trash. If its database is in the trash, the block says so, with **Restore**; if it was turned back into a page, with **Turn back into a database**.
+- From the keyboard: click the block (or move onto it with the arrow keys) and press **Enter** to step into its rows; **Escape** in the rows goes back to the page with the block selected. Ctrl+K's table, card and view commands act on the block's rows while your keyboard is in them.
+
 ## The table
 
 The table has the rows' titles first, then a column per property, in the properties' order. It runs the full width of the page and scrolls sideways when the columns don't fit. A database with thousands of rows scrolls as smoothly as one with ten.
@@ -172,4 +186,4 @@ A database can have up to 100 properties; Ariadne says so when you try to add on
 
 [Search](/use/search) finds a row by its properties' words too: its options, text, web addresses, emails and phone numbers.
 
-Agents and the [assistant](/use/assistant) work with databases too: they list a database's views and read its rows through one, save a new view with its filters, sorts and layout (a calendar or timeline by a date too), add rows, change many rows at once and add, change or delete properties. A row reads to them as Markdown that starts with its properties, one `Name: value` line each between `---` lines, and they can change a row by sending those lines back. See [Connect agents over MCP](/reference/mcp) for the tools.
+Agents and the [assistant](/use/assistant) work with databases too: they list a database's views and read its rows through one, save a new view with its filters, sorts and layout (a calendar or timeline by a date too), add rows, change many rows at once and add, change or delete properties. A row reads to them as Markdown that starts with its properties, one `Name: value` line each between `---` lines, and they can change a row by sending those lines back. A database inside a page reads to them as a link line, `[Reading list](ariadne:database?id=…&view=…)`, and they can show a database in a page by writing that line. See [Connect agents over MCP](/reference/mcp) for the tools.

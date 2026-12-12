@@ -4,6 +4,7 @@ import { fileFromLine, type FileLookup } from '../files/markdown.ts';
 import { readMathBlock } from './math.ts';
 import { type LabelNames, tasksBlockFromLine } from './tasks-block.ts';
 import { webEmbedFromLine } from './web-embed.ts';
+import { databaseBlockFromLine } from './database-block.ts';
 import { type Budget, count } from './parse/budget.ts';
 import { paragraph, plainRun, text } from './parse/inline.ts';
 import {
@@ -47,8 +48,9 @@ const MAX_DEPTH = 20;
  * code, links and line breaks inside text. `[Title](ariadne:page/<id>)`
  * becomes a link to that page and `[T-12 Title](ariadne:task/<id>)` a task
  * chip; a link to `ariadne:artifact/<id>` alone in its paragraph embeds that
- * artifact, one to `ariadne:tasks?…` makes a tasks block and one to
- * `ariadne:web?…` a web embed. Anything else stays as text. With `labels`,
+ * artifact, one to `ariadne:tasks?…` makes a tasks block, one to
+ * `ariadne:web?…` a web embed and one to `ariadne:database?…` a database
+ * block. Anything else stays as text. With `labels`,
  * a tasks block may name its label (`label=Bug`); with `files`, a link to
  * `ariadne-file://files/<id>` alone in its paragraph places that stored file.
  */
@@ -353,7 +355,8 @@ function paragraphBlock(source: Source, i: number): Read {
   }
   // A link to an artifact alone in its paragraph embeds the artifact, one
   // to `ariadne:tasks?…` makes a tasks block, one to `ariadne:web?…` a web
-  // embed and one to a stored file a file block.
+  // embed, one to `ariadne:database?…` a database block and one to a stored
+  // file a file block.
   const line = lines[i]!;
   const { labels, files } = source;
   const embed =
@@ -361,6 +364,7 @@ function paragraphBlock(source: Source, i: number): Read {
       ? (artifactFromLine(line) ??
         tasksBlockFromLine(line, labels) ??
         webEmbedFromLine(line) ??
+        databaseBlockFromLine(line) ??
         (files && fileFromLine(line, files)))
       : undefined;
   return counted(source, embed ?? paragraph(lines.slice(i, next)), next);

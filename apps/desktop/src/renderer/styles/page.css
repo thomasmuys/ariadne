@@ -432,14 +432,14 @@ main {
   overflow-x: auto;
 }
 
-.page-editor table {
+/* A database block (#911) draws its rows in a table of its own. */
+.page-editor table:not(.database-block *) {
   border-collapse: collapse;
   table-layout: fixed;
   width: 100%;
 }
 
-.page-editor th,
-.page-editor td {
+.page-editor :is(th, td):not(.database-block *) {
   position: relative;
   min-width: 60px;
   padding: 6px 8px;
@@ -448,7 +448,7 @@ main {
   text-align: left;
 }
 
-.page-editor th {
+.page-editor th:not(.database-block *) {
   background: var(--selected);
   font-weight: 600;
 }

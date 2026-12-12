@@ -24,6 +24,19 @@ export interface DatabaseViewsOptions {
   showError(error: unknown): void;
   /** The views, the one shown or its settings changed: draw again. */
   changed(): void;
+  /**
+   * Which view shows, when something else keeps it (a database block in
+   * a page); without it, each database's last choice in this window.
+   */
+  shown?: ShownView | undefined;
+  /** Stops following the host once it aborts (an embedded table gone). */
+  signal?: AbortSignal | undefined;
+}
+
+/** Where the view shown is kept, read each time it is needed. */
+export interface ShownView {
+  read(): string | undefined;
+  keep(id: string): void;
 }
 
 /** Which view each database showed last, by database id. */
@@ -89,13 +102,14 @@ export class DatabaseViews {
 
   constructor(options: DatabaseViewsOptions) {
     this.#options = options;
-    options.api.onHostEvent((event) => {
+    const stop = options.api.onHostEvent((event) => {
       if (event.event !== 'databases.viewsChanged') return;
       if (event.data.databaseId !== this.#database) return;
       // Events come in order and hold every view: older loads give way.
       this.#loads.drop();
       this.#take(event.data.views);
     });
+    options.signal?.addEventListener('abort', stop);
   }
 
   /** Follows database `id`'s views, or none. */
@@ -141,15 +155,20 @@ export class DatabaseViews {
   /** The view shown: the one chosen last, or the first. */
   current(): DatabaseView | undefined {
     const views = this.list();
-    return views.find((view) => view.id === this.#shown) ?? views[0];
+    const shown = this.#options.shown?.read() ?? this.#shown;
+    return views.find((view) => view.id === shown) ?? views[0];
   }
 
   /** Shows view `id`, and keeps the choice for the database. */
   choose(id: string): void {
     const database = this.#database;
     if (!database || !this.#views.some((view) => view.id === id)) return;
-    this.#shown = id;
-    keepShown(this.#options.storage, database, id);
+    const { shown } = this.#options;
+    if (shown) shown.keep(id);
+    else {
+      this.#shown = id;
+      keepShown(this.#options.storage, database, id);
+    }
     this.#options.changed();
   }
 
@@ -249,9 +268,7 @@ export class DatabaseViews {
   #take(views: DatabaseView[]): void {
     this.#views = views;
     const database = this.#database;
-    if (this.#shown === undefined && database) {
-      this.#shown = readShown(this.#options.storage)[database];
-    }
+    this.#recallShown();
     for (const id of this.#pending.keys()) {
       if (!views.some((view) => view.id === id)) this.#pending.delete(id);
     }
@@ -270,6 +287,13 @@ export class DatabaseViews {
       this.#adoptCalculations(database);
     }
     this.#options.changed();
+  }
+
+  /** The view this window showed last, kept here unless a block keeps it. */
+  #recallShown(): void {
+    const database = this.#database;
+    if (this.#shown !== undefined || !database || this.#options.shown) return;
+    this.#shown = readShown(this.#options.storage)[database];
   }
 
   /** Puts a view the host just answered with in place, or adds it. */

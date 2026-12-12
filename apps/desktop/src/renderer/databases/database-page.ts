@@ -1,4 +1,6 @@
 import type { Page, Property, PropertyValue } from '@ariadne/contracts';
+import type { DatabaseBlocks } from '@ariadne/editor';
+import { createDatabaseBlocks } from './block/database-blocks.ts';
 import { createPageFlag } from '../page-flags.ts';
 import { $, type Shell } from '../shell.ts';
 import type { Command } from '../commands/registry.ts';
@@ -6,6 +8,7 @@ import { createPropertyBlock, type PropertyBlock } from './property-block.ts';
 import { rowCount, rowsOf } from './rows.ts';
 import { tableCommands } from './table/table-commands.ts';
 import { DatabaseTable } from './table/database-table.ts';
+import { addRow } from './table/new-row.ts';
 import { cardCommands } from './cards/card-commands.ts';
 import { dateCommands } from './dates/date-commands.ts';
 import { viewCommands } from './views/view-commands.ts';
@@ -67,6 +70,8 @@ export interface DatabasePage {
   /** Shows whether the open page is a database, and its rows if it is. */
   render(): void;
   setConnected(connected: boolean): void;
+  /** Draws databases inside pages (#911). */
+  readonly editorOptions: { databaseBlocks: DatabaseBlocks };
 }
 
 /** What turning `page` into a database or back did, in words. */
@@ -129,34 +134,22 @@ export function createDatabasePage(shell: Shell): DatabasePage {
     );
   }
 
-  /**
-   * Adds a row at the end holding `values` (a board group's), its title
-   * ready to type: in its cell, or beside the cards.
-   */
-  async function newRow(
-    values: readonly [Property, PropertyValue][] = [],
-  ): Promise<void> {
+  function newRow(values?: readonly [Property, PropertyValue][]): void {
     const database = openPage();
-    if (!database?.isDatabase) return;
-    const row = await api.call('pages.create', { parentId: database.id });
-    // The host's change event may have listed it already.
-    if (!shell.pages.some((p) => p.id === row.id)) shell.pages.push(row);
-    shell.renderTree();
-    table.focus(row.id);
-    // Shown in its group or on its day at once, as the host stores them.
-    table.layouts.store(row.id, values);
-    if (!table.layouts.shown) return table.act({ kind: 'edit' });
-    table.peek.show(row.id);
-    table.peek.focus();
+    if (database?.isDatabase) run(addRow(shell, table, database, values));
   }
 
   const table = new DatabaseTable({
     shell,
     root: $('#database-table'),
     peekRoot: $('#row-peek'),
-    newRow: (values) => run(newRow(values)),
+    newRow,
     onLeave: () => shell.current?.editor.commands.focus('start'),
   });
+
+  const blocks = createDatabaseBlocks(shell);
+  /** The table the commands act on: a block's while the keys are in it. */
+  const active = () => blocks.active() ?? table;
 
   const properties = createPropertyBlock({
     root: $('#row-properties'),
@@ -203,12 +196,12 @@ export function createDatabasePage(shell: Shell): DatabasePage {
       title: 'New row',
       keywords: ['database', 'add', 'create', 'page'],
       enabled: can(true),
-      run: () => run(newRow()),
+      run: () => newRow(),
     },
-    ...tableCommands(shell, table),
-    ...cardCommands(shell, table),
-    ...dateCommands(shell, table),
-    ...viewCommands(shell, table),
+    ...tableCommands(shell, active),
+    ...cardCommands(shell, active),
+    ...dateCommands(shell, active),
+    ...viewCommands(shell, active),
   );
 
   return {
@@ -220,11 +213,14 @@ export function createDatabasePage(shell: Shell): DatabasePage {
       properties.show(
         page && database ? { id: page.id, databaseId: database.id } : undefined,
       );
+      blocks.refresh();
     },
     setConnected(connected) {
       toggle.setConnected(connected);
       table.setConnected(connected);
       properties.setConnected(connected);
+      blocks.setConnected(connected);
     },
+    editorOptions: { databaseBlocks: blocks.editor },
   };
 }

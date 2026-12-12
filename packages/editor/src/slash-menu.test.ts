@@ -149,6 +149,7 @@ describe('the slash menu', () => {
     expect(slashCommands(editor).map((c) => c.id)).not.toContain('archived');
     expect(slashCommands(editor).map((c) => c.id)).not.toContain('task');
     expect(slashCommands(editor).map((c) => c.id)).not.toContain('tasks');
+    expect(slashCommands(editor).map((c) => c.id)).not.toContain('database');
     const full = setup({
       uploadImage: async () => undefined,
       uploadFile: async () => undefined,
@@ -159,6 +160,10 @@ describe('the slash menu', () => {
       tasksBlocks: {
         mount: () => ({ update: () => {}, destroy: () => {} }),
         defaults: () => ALL_TASKS_BLOCK,
+      },
+      databaseBlocks: {
+        mount: () => ({ update: () => {}, focus: () => {}, destroy: () => {} }),
+        createInline: async () => undefined,
       },
     });
     expect(slashCommands(full.editor)).toHaveLength(SLASH_COMMANDS.length);

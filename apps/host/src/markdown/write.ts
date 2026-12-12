@@ -6,6 +6,7 @@ import {
   MATH_INLINE_NODE,
   PAGE_CONTENT_FIELD,
   TASKS_BLOCK_NODE,
+  DATABASE_BLOCK_NODE,
   WEB_EMBED_NODE,
 } from '@ariadne/contracts';
 import * as Y from 'yjs';
@@ -14,6 +15,7 @@ import { fileMarkdown } from '../files/markdown.ts';
 import { chipMarkdown, escape, type Chips } from './chips.ts';
 import { inlineMathMarkdown, mathBlockMarkdown } from './math.ts';
 import { tasksBlockMarkdown } from './tasks-block.ts';
+import { databaseBlockMarkdown } from './database-block.ts';
 import { webEmbedMarkdown } from './web-embed.ts';
 
 /*
@@ -100,6 +102,8 @@ const WRITERS: Record<string, Writer> = {
   [FILE_NODE]: fileMarkdown,
   [ARTIFACT_EMBED_NODE]: artifactMarkdown,
   [TASKS_BLOCK_NODE]: (node, chips) => tasksBlockMarkdown(node, chips.labels),
+  [DATABASE_BLOCK_NODE]: (node, chips) =>
+    databaseBlockMarkdown(node, chips.titleOf),
   [WEB_EMBED_NODE]: webEmbedMarkdown,
   [MATH_BLOCK_NODE]: mathBlockMarkdown,
 };

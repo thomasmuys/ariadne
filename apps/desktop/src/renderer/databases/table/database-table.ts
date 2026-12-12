@@ -18,7 +18,7 @@ import type { Editors } from '../property-editors.ts';
 import { editInPlace, type TextEdit } from '../property-line.ts';
 import { RowLayouts } from '../row-layouts.ts';
 import { rowsOf } from '../rows.ts';
-import { DatabaseViews } from '../views/database-views.ts';
+import { DatabaseViews, type ShownView } from '../views/database-views.ts';
 import { PinnedRows } from '../views/shown-rows.ts';
 import {
   shownProperties,
@@ -35,6 +35,7 @@ import { RowSelection } from './row-selection.ts';
 import { TableGrid, type CellRef } from './table-grid.ts';
 import type { TableKeyAction } from './table-keys.ts';
 import { TableRows } from './table-rows.ts';
+import { watchTable } from './table-watch.ts';
 
 /*
  * A database page's rows as a table (#996), under its title: every
@@ -55,6 +56,8 @@ export interface DatabaseTableOptions {
   newRow(values?: readonly [Property, PropertyValue][]): void;
   /** Takes the keyboard when Escape leaves the table. */
   onLeave(): void;
+  /** Keeps the view shown, for a table in a page's database block. */
+  shown?: ShownView;
 }
 
 /** The title, edited in its cell as a text property would be. */
@@ -65,9 +68,6 @@ const TITLE: Property = {
   type: 'text',
   options: {},
 };
-
-/** Where the keyboard can go and still count as in the table. */
-const BESIDE = '.property-popover, .menu-floating, #palette, #notice';
 
 export class DatabaseTable {
   #shell: Shell;
@@ -96,23 +96,25 @@ export class DatabaseTable {
   #titleEdit: TextEdit | undefined;
   /** A property to give the keyboard once it shows (added, restored). */
   #reveal: string | undefined;
+  /** Aborts when the table goes, taking its listeners on the window along. */
+  #scope = new AbortController();
 
   constructor(options: DatabaseTableOptions) {
     const { shell } = options;
     this.#shell = shell;
     this.#options = options;
     const showError = (error: unknown) => shell.showError(error);
-    this.#rows = new TableRows({
-      api: shell.api,
-      showError,
-      changed: () => this.#draw(),
-    });
+    const { signal } = this.#scope;
+    const changed = () => this.#draw();
+    this.#rows = new TableRows({ api: shell.api, showError, changed, signal });
     this.#views = new DatabaseViews({
       api: shell.api,
       storage: window.localStorage,
       notify: (text, action) => shell.showNotice(text, action),
       showError,
-      changed: () => this.#draw(),
+      changed,
+      shown: options.shown,
+      signal,
     });
     this.#toolbar = new ViewToolbar({
       views: this.#views,
@@ -133,6 +135,7 @@ export class DatabaseTable {
         if (byKey && this.#layouts.shown) this.#layouts.focus(row);
         else if (byKey && at) this.#grid.focus(at.row, at.column);
       },
+      signal,
     });
     this.#editors = this.#makeEditors();
     this.#columns = this.#makeColumnMenus();
@@ -144,26 +147,39 @@ export class DatabaseTable {
       ...this.#layouts.elements,
       ...this.#selection.elements,
     );
-    this.#grid = new TableGrid(this.#gridRoot, {
-      act: (row, column, action) => this.#act(row, column, action),
-      headerMenu: (id) => this.#columns.open(id),
-      addProperty: (anchor) => this.#addProperty(anchor),
-      newRow: () => options.newRow(),
-      calculate: (column, calculation) => this.#choose(column, calculation),
-      // An open peek follows the row the keyboard moved to.
-      focused: (row) => {
-        this.#active = true;
-        this.#peek.follow(row);
+    this.#grid = new TableGrid(
+      this.#gridRoot,
+      {
+        act: (row, column, action) => this.#act(row, column, action),
+        headerMenu: (id) => this.#columns.open(id),
+        addProperty: (anchor) => this.#addProperty(anchor),
+        newRow: () => options.newRow(),
+        calculate: (column, calculation) => this.#choose(column, calculation),
+        // An open peek follows the row the keyboard moved to.
+        focused: (row) => {
+          this.#active = true;
+          this.#peek.follow(row);
+        },
+        resize: (id, width) => this.changeView((s) => withWidth(s, id, width)),
+        moveColumn: (id, to) => this.#moveColumn(id, to),
+        select: (row, keys) => this.#selection.click(row, keys),
+        selectAll: (on) =>
+          on ? this.#selection.selectAll() : this.#selection.clear(),
+        undoable: () => this.#selection.canUndo,
       },
-      resize: (id, width) => this.changeView((s) => withWidth(s, id, width)),
-      moveColumn: (id, to) => this.#moveColumn(id, to),
-      select: (row, keys) => this.#selection.click(row, keys),
-      selectAll: (on) =>
-        on ? this.#selection.selectAll() : this.#selection.clear(),
-      undoable: () => this.#selection.canUndo,
+      signal,
+    );
+    watchTable({
+      root: options.root,
+      signal,
+      active: (on) => {
+        this.#active = on;
+      },
+      hidden: () => {
+        this.#closeAll();
+        this.#active = false;
+      },
     });
-    this.#followActive();
-    this.#followShown(options.root);
   }
 
   /** Shows `database`'s rows, or hides the table (undefined). */
@@ -197,6 +213,17 @@ export class DatabaseTable {
 
   get showing(): boolean {
     return this.#database !== undefined;
+  }
+
+  /** Whether the keyboard was last in the table, its menus or the palette. */
+  get active(): boolean {
+    return this.#active;
+  }
+
+  /** Closes what is open and lets go of the window: the table is gone. */
+  destroy(): void {
+    this.#closeAll();
+    this.#scope.abort();
   }
 
   /** The cell with the tab stop while the keyboard was last in the table. */
@@ -319,19 +346,6 @@ export class DatabaseTable {
     this.#peek.close();
     this.#selection.close();
     this.#layouts.close();
-  }
-
-  /**
-   * Another view (Tasks, Home, History, a tab) took the page's place: the
-   * peek lies over the window, so it goes with the table, as do its fields.
-   */
-  #followShown(root: HTMLElement): void {
-    if (typeof ResizeObserver === 'undefined') return;
-    new ResizeObserver(() => {
-      if (root.getClientRects().length > 0) return;
-      this.#closeAll();
-      this.#active = false;
-    }).observe(root);
   }
 
   #pageOf(id: string): Page | undefined {
@@ -534,6 +548,7 @@ export class DatabaseTable {
       changeView: (change) => this.changeView(change),
       leave: () => this.#act('', TITLE_FIELD, { kind: 'leave' }),
       redraw: () => this.#draw(),
+      signal: this.#scope.signal,
     });
   }
 
@@ -580,16 +595,6 @@ export class DatabaseTable {
         }
         this.#drawIfHeld();
       },
-    });
-  }
-
-  /** Keeps `#active`: on in the table, off anywhere else but its menus. */
-  #followActive(): void {
-    document.addEventListener('focusin', (event) => {
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      if (this.#options.root.contains(target)) this.#active = true;
-      else if (!target.closest(BESIDE)) this.#active = false;
     });
   }
 }

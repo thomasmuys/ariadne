@@ -37,7 +37,9 @@ export type SlashCommandId =
   | 'artifact'
   | 'archived'
   | 'task'
-  | 'tasks';
+  | 'tasks'
+  | 'database'
+  | 'linkedView';
 
 export interface SlashCommand {
   id: SlashCommandId;
@@ -207,6 +209,18 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     hint: 'Live list or board of tasks',
     keywords: ['tasks', 'board', 'database', 'view', 'query'],
   },
+  {
+    id: 'database',
+    title: 'Database',
+    hint: 'A table of pages inside this page',
+    keywords: ['table', 'inline', 'rows', 'properties', 'board'],
+  },
+  {
+    id: 'linkedView',
+    title: 'Linked view',
+    hint: 'A view of a database from elsewhere',
+    keywords: ['database', 'view', 'linked', 'embed', 'table'],
+  },
 ];
 
 /**
@@ -292,6 +306,8 @@ export function offeredCommands(options: {
     archived: !!options.chooseArchivedFile,
     task: !!options.taskMenu,
     tasks: !!options.tasksBlocks,
+    database: !!options.databaseBlocks,
+    linkedView: !!options.databaseBlocks,
   };
   return SLASH_COMMANDS.filter(({ id }) => needs[id] ?? true);
 }

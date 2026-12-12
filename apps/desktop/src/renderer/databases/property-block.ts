@@ -30,6 +30,8 @@ export interface PropertyBlockOptions {
   notify: ShowNotice;
   /** Takes the keyboard when Escape leaves the block. */
   onLeave(): void;
+  /** Stops listening outside the block once it aborts (its table gone). */
+  signal?: AbortSignal | undefined;
 }
 
 export interface PropertyBlock {
@@ -62,17 +64,20 @@ export interface PropertyBlock {
  * and then the block, Delete takes a value off. Empty properties fold away
  * behind Show empty properties, and Add a property ends the block.
  */
+/** For the page's own block, which lives as long as the window. */
+const FOREVER = new AbortController().signal;
+
 export function createPropertyBlock(
   options: PropertyBlockOptions,
 ): PropertyBlock {
-  const { root, api, showError } = options;
+  const { root, api, showError, signal = FOREVER } = options;
   const { list, fold, addButton } = frame(root, {
     toggleEmpty: () => block.toggleEmpty(),
     add: () => block.add(),
   });
 
   const state = freshState();
-  const source = createRowSource({ api, showError, changed: () => draw() });
+  const source = createRowSource({ api, showError, changed: draw, signal });
   const { current } = source;
   const cell = (id: string) => cellIn(list, id);
   const store: Store = (property, value, forRow) => {
@@ -130,6 +135,7 @@ export function createPropertyBlock(
     editors,
     list,
     draw,
+    signal,
   });
   const { openMenu, reorder } = controls;
 

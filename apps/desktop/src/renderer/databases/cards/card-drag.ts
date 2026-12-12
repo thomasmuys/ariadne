@@ -24,14 +24,17 @@ export class CardDrag {
   constructor(
     /** Clears the drop marks and draws what waited for the drag. */
     ended: () => void,
+    /** Stops listening to the window once it aborts (the cards gone). */
+    signal: AbortSignal,
   ) {
     this.#ended = ended;
     const stray = () => {
       if (this.#dragged) this.end();
     };
-    document.addEventListener('dragend', stray, true);
-    document.addEventListener('drop', () => setTimeout(stray, 0), true);
-    document.addEventListener('pointerdown', stray, true);
+    const options = { capture: true, signal };
+    document.addEventListener('dragend', stray, options);
+    document.addEventListener('drop', () => setTimeout(stray, 0), options);
+    document.addEventListener('pointerdown', stray, options);
   }
 
   get dragged(): Dragged | undefined {

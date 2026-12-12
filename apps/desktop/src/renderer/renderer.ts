@@ -226,6 +226,7 @@ const sessions = createPageSessions(shell, {
       ...chat.editorOptions,
       ...mail.editorOptions,
       ...chips.pageOptions,
+      ...sidebar.editorOptions,
       slashMenu,
       askEmbedUrl: (kind) => askEmbedUrl(editor, kind),
       openThreads: (ids) => commentsPanel.showThreads(ids),

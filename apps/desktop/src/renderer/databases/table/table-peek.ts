@@ -18,6 +18,8 @@ export interface TablePeekOptions {
   database(): Page | undefined;
   /** The peek closed: `byKey` when Escape or its button closed it. */
   closed(byKey: boolean, row: string | undefined): void;
+  /** Stops following the host once it aborts (its table gone). */
+  signal?: AbortSignal | undefined;
 }
 
 export class TablePeek {
@@ -35,6 +37,7 @@ export class TablePeek {
       rename: (id, title) => renameRow(shell, id, title, { soon: true }),
       open: (id) => this.open(id),
       closed: (byKey) => options.closed(byKey, this.#closing),
+      signal: options.signal,
     });
   }
 

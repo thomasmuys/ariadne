@@ -45,3 +45,11 @@ export function keepingFocus(area: HTMLElement, redraw: () => void): void {
       ?.focus();
   }
 }
+
+let made = 0;
+
+/** An id no other element in the window has, for a view shown more than once. */
+export function uniqueId(prefix: string): string {
+  made += 1;
+  return `${prefix}-${made}`;
+}

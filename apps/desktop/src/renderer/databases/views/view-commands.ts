@@ -12,8 +12,11 @@ const WIDTH_STEP = 40;
  * and Display menus and the search, and hide, move, widen or narrow the
  * column the keyboard is on.
  */
-export function viewCommands(shell: Shell, table: DatabaseTable): Command[] {
-  const showing = () => table.showing && table.views.loaded;
+export function viewCommands(
+  shell: Shell,
+  table: () => DatabaseTable,
+): Command[] {
+  const showing = () => table().showing && table().views.loaded;
   const ctx: Context = {
     table,
     showing,
@@ -24,7 +27,7 @@ export function viewCommands(shell: Shell, table: DatabaseTable): Command[] {
 }
 
 interface Context {
-  table: DatabaseTable;
+  table: () => DatabaseTable;
   showing(): boolean;
   can(): boolean;
   run(work: Promise<unknown>): void;
@@ -34,7 +37,7 @@ const keywords = ['database', 'view', 'tab'];
 
 /** Add, rename, duplicate, move and delete the view shown. */
 function tabCommands({ table, can, run }: Context): Command[] {
-  const view = () => table.views.current();
+  const view = () => table().views.current();
   return [
     {
       id: 'database.newView',
@@ -43,9 +46,11 @@ function tabCommands({ table, can, run }: Context): Command[] {
       enabled: can,
       run: () =>
         run(
-          table.views.create().then((made) => {
-            if (made) table.toolbar.tabs.startRename(made.id);
-          }),
+          table()
+            .views.create()
+            .then((made) => {
+              if (made) table().toolbar.tabs.startRename(made.id);
+            }),
         ),
     },
     {
@@ -55,7 +60,7 @@ function tabCommands({ table, can, run }: Context): Command[] {
       enabled: can,
       run: () => {
         const id = view()?.id;
-        if (id) table.toolbar.tabs.startRename(id);
+        if (id) table().toolbar.tabs.startRename(id);
       },
     },
     {
@@ -65,7 +70,7 @@ function tabCommands({ table, can, run }: Context): Command[] {
       enabled: can,
       run: () => {
         const id = view()?.id;
-        if (id) run(table.views.duplicate(id));
+        if (id) run(table().views.duplicate(id));
       },
     },
     {
@@ -75,7 +80,7 @@ function tabCommands({ table, can, run }: Context): Command[] {
       enabled: can,
       run: () => {
         const id = view()?.id;
-        if (id) run(table.views.move(id, -1));
+        if (id) run(table().views.move(id, -1));
       },
     },
     {
@@ -85,17 +90,17 @@ function tabCommands({ table, can, run }: Context): Command[] {
       enabled: can,
       run: () => {
         const id = view()?.id;
-        if (id) run(table.views.move(id, 1));
+        if (id) run(table().views.move(id, 1));
       },
     },
     {
       id: 'database.deleteView',
       title: 'Delete view',
       keywords: [...keywords, 'remove'],
-      enabled: () => can() && table.views.list().length > 1,
+      enabled: () => can() && table().views.list().length > 1,
       run: () => {
         const id = view()?.id;
-        if (id) run(table.views.remove(id));
+        if (id) run(table().views.remove(id));
       },
     },
   ];
@@ -110,14 +115,14 @@ function menuCommands({ table, can, showing }: Context): Command[] {
       keywords: [...keywords, 'filter', 'where', 'condition', 'f'],
       letter: 'f',
       enabled: can,
-      run: () => table.toolbar.open('filter'),
+      run: () => table().toolbar.open('filter'),
     },
     {
       id: 'database.sort',
       title: 'Sort rows',
       keywords: [...keywords, 'sort', 'order', 'ascending', 'descending'],
       enabled: can,
-      run: () => table.toolbar.open('sort'),
+      run: () => table().toolbar.open('sort'),
     },
     {
       id: 'database.display',
@@ -131,29 +136,31 @@ function menuCommands({ table, can, showing }: Context): Command[] {
         'ordering',
       ],
       enabled: can,
-      run: () => table.toolbar.open('display'),
+      run: () => table().toolbar.open('display'),
     },
     {
       id: 'database.search',
       title: 'Search in database',
       keywords: [...keywords, 'find', 'rows'],
       enabled: showing,
-      run: () => table.toolbar.focusSearch(),
+      run: () => table().toolbar.focusSearch(),
     },
   ];
 }
 
 /** Wrap, and hide, move, widen or narrow the column the keyboard is on. */
 function columnCommands({ table, can }: Context): Command[] {
-  const onColumn = () =>
-    can() && table.focused !== undefined && table.focused.column !== 'title';
+  const onColumn = () => {
+    const column = table().focused?.column;
+    return can() && column !== undefined && column !== 'title';
+  };
   return [
     {
       id: 'database.wrap',
       title: 'Wrap long text',
       keywords: [...keywords, 'wrap', 'cut', 'lines', 'text'],
       enabled: can,
-      run: () => table.changeView((s) => ({ ...s, wrap: !s.wrap })),
+      run: () => table().changeView((s) => ({ ...s, wrap: !s.wrap })),
     },
     {
       id: 'database.hideColumn',
@@ -161,8 +168,8 @@ function columnCommands({ table, can }: Context): Command[] {
       keywords: [...keywords, 'column', 'property', 'hide'],
       enabled: onColumn,
       run: () => {
-        const column = table.focused?.column;
-        if (column) table.changeView((s) => withHidden(s, column, true));
+        const column = table().focused?.column;
+        if (column) table().changeView((s) => withHidden(s, column, true));
       },
     },
     {
@@ -170,28 +177,28 @@ function columnCommands({ table, can }: Context): Command[] {
       title: 'Move column left',
       keywords: [...keywords, 'column', 'property', 'reorder'],
       enabled: onColumn,
-      run: () => table.moveFocusedColumn(-1),
+      run: () => table().moveFocusedColumn(-1),
     },
     {
       id: 'database.moveColumnRight',
       title: 'Move column right',
       keywords: [...keywords, 'column', 'property', 'reorder'],
       enabled: onColumn,
-      run: () => table.moveFocusedColumn(1),
+      run: () => table().moveFocusedColumn(1),
     },
     {
       id: 'database.widenColumn',
       title: 'Make column wider',
       keywords: [...keywords, 'column', 'width', 'resize'],
-      enabled: () => can() && table.focused !== undefined,
-      run: () => table.resizeFocusedColumn(WIDTH_STEP),
+      enabled: () => can() && table().focused !== undefined,
+      run: () => table().resizeFocusedColumn(WIDTH_STEP),
     },
     {
       id: 'database.narrowColumn',
       title: 'Make column narrower',
       keywords: [...keywords, 'column', 'width', 'resize'],
-      enabled: () => can() && table.focused !== undefined,
-      run: () => table.resizeFocusedColumn(-WIDTH_STEP),
+      enabled: () => can() && table().focused !== undefined,
+      run: () => table().resizeFocusedColumn(-WIDTH_STEP),
     },
   ];
 }

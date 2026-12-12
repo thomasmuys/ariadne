@@ -71,9 +71,9 @@ describe('database calendar', () => {
     );
     expect(t.days()).toEqual(['14: Soup', '15: Soup', '16: Soup']);
     expect(t.undated()).toEqual(['Stew']);
-    expect(t.dates.querySelector('h3#db-undated-title')?.textContent).toBe(
-      'No date (1)',
-    );
+    expect(
+      t.dates.querySelector('h3[id^="db-undated-title"]')?.textContent,
+    ).toBe('No date (1)');
     expect(t.errors).toEqual([]);
   });
 

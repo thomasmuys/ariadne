@@ -18,6 +18,8 @@ export interface RowSourceOptions {
   showError(error: unknown): void;
   /** The row or its values changed: draw again. */
   changed(): void;
+  /** Stops listening outside the block once it aborts (its table gone). */
+  signal?: AbortSignal | undefined;
 }
 
 export interface RowSource {
@@ -54,6 +56,7 @@ export function createRowSource({
   api,
   showError,
   changed,
+  signal,
 }: RowSourceOptions): RowSource {
   let rowId: string | undefined;
   let row: RowProperties | undefined;
@@ -80,12 +83,13 @@ export function createRowSource({
     }
   }
 
-  api.onHostEvent((event) => {
+  const stop = api.onHostEvent((event) => {
     if (event.event !== 'databases.changed' || !rowId) return;
     const { databaseId, rows } = event.data;
     if (databaseId !== row?.databaseId) return;
     if (rows === null || rows.includes(rowId)) void load();
   });
+  signal?.addEventListener('abort', stop);
 
   function current(): RowProperties | undefined {
     if (!row) return undefined;

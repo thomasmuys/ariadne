@@ -5,11 +5,10 @@ import {
   IMAGE_TYPES,
   MAX_FILE_BYTES,
   PAGE_CONTENT_FIELD,
-  TASKS_BLOCK_NODE,
   WEB_EMBED_NODE,
   webUrl,
 } from '@ariadne/contracts';
-import { Editor, type Range } from '@tiptap/core';
+import { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import Collaboration from '@tiptap/extension-collaboration';
 import Highlight from '@tiptap/extension-highlight';
@@ -27,14 +26,11 @@ import { PageImage } from './image.ts';
 import { LinkCard } from './link-card.ts';
 import { itemLinks } from './item-links.ts';
 import { PageLinkSuggest } from './page-link.ts';
-import {
-  applyBlockCommand,
-  offeredCommands,
-  SlashMenu,
-  type SlashCommand,
-} from './slash-menu.ts';
+import { offeredCommands, SlashMenu } from './slash-menu.ts';
 import { TaskMention, TaskMentionSuggest } from './task-mention.ts';
 import { TasksBlock } from './tasks-block.ts';
+import { DatabaseBlock } from './database-block.ts';
+import { appBlockActions, slashActions } from './slash-actions.ts';
 import { PageTable, TableTools } from './table.ts';
 import { Toggle } from './toggle.ts';
 import { FileBlock } from './file-block.ts';
@@ -86,65 +82,6 @@ export function embedFor(
   return url ? { kind: 'link', url } : undefined;
 }
 
-interface SlashActions {
-  commands: SlashCommand[];
-  image?: (at: number) => Promise<void>;
-  file?: (at: number) => Promise<void>;
-  embed?: (at: number) => Promise<void>;
-  web?: (at: number) => Promise<void>;
-  artifact?: (at: number) => Promise<void>;
-  archived?: (at: number) => Promise<void>;
-  tasks?: (range: Range) => boolean;
-}
-
-/** The slash menu's app-backed commands, for each page editor. */
-const slashActions = new WeakMap<Editor, SlashActions>();
-
-/** The commands the slash menu offers in this editor. */
-export function slashCommands(editor: Editor): SlashCommand[] {
-  return slashActions.get(editor)?.commands ?? [];
-}
-
-/**
- * Runs the slash menu command the user chose, in place of the typed
- * `/query` at `range`. Image, embed, artifact and archived file ask the app
- * first and insert where the command was typed, even if the page changed
- * meanwhile.
- */
-export function runSlashCommand(
-  editor: Editor,
-  range: Range,
-  id: SlashCommand['id'],
-): boolean {
-  if (editor.isDestroyed) return false;
-  const actions = slashActions.get(editor);
-  switch (id) {
-    case 'image':
-    case 'file':
-    case 'embed':
-    case 'web':
-    case 'artifact':
-    case 'archived': {
-      const action = actions?.[id];
-      if (!action) return false;
-      editor.chain().focus().deleteRange(range).run();
-      void action(range.from);
-      return true;
-    }
-    case 'tasks':
-      return actions?.tasks?.(range) ?? false;
-    case 'task':
-      // The task menu takes over from here.
-      return editor
-        .chain()
-        .focus()
-        .insertContentAt(range, { type: 'text', text: '/task ' })
-        .run();
-    default:
-      return applyBlockCommand(editor, range, id);
-  }
-}
-
 /**
  * Creates a Tiptap editor bound to a page's Yjs document. Every edit becomes a
  * Yjs update on `doc`, which the caller sends to the host.
@@ -175,13 +112,15 @@ export function createPageEditor({
   artifactsReady = () => true,
   setArtifactNetwork,
   tasksBlocks,
+  databaseBlocks,
   createPicker,
   drawIcon,
   renderDiagram,
   label,
   ...links
 }: PageEditorOptions): Editor {
-  const { remember, recall, insertBlockAt } = createPlacer(() => editor, doc);
+  const placer = createPlacer(() => editor, doc);
+  const { remember, recall, insertBlockAt } = placer;
 
   /**
    * Shows a card for `url` at once, then fills in its title and image when
@@ -327,6 +266,7 @@ export function createPageEditor({
         setNetwork: setArtifactNetwork,
       }),
       TasksBlock.configure({ blocks: tasksBlocks }),
+      DatabaseBlock.configure({ blocks: databaseBlocks }),
       WebEmbed.configure({ openWebPage, createPicker }),
       FindReplace,
       RewriteTarget,
@@ -394,16 +334,9 @@ export function createPageEditor({
       chooseArchivedFile,
       taskMenu,
       tasksBlocks,
+      databaseBlocks,
     }),
-    tasks: (range) => {
-      if (!tasksBlocks) return false;
-      editor.chain().focus().deleteRange(range).run();
-      const node = editor.schema.nodes[TASKS_BLOCK_NODE]!.create(
-        tasksBlocks.defaults(),
-      );
-      insertBlockAt(range.from, node);
-      return true;
-    },
+    ...appBlockActions(() => editor, { tasksBlocks, databaseBlocks }, placer),
     image: (at) => pickFiles('image', at),
     file: (at) => pickFiles('any', at),
     web: async (at) => {
@@ -579,6 +512,13 @@ export {
   type TasksBlocks,
   type TasksBlockView,
 } from './tasks-block.ts';
+export {
+  DatabaseBlock,
+  type DatabaseBlockActions,
+  type DatabaseBlocks,
+  type DatabaseBlockView,
+} from './database-block.ts';
+export { runSlashCommand, slashCommands } from './slash-actions.ts';
 export {
   createArtifactFrame,
   frameHeight,

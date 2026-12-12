@@ -28,6 +28,8 @@ export interface TableRowsOptions {
   showError(error: unknown): void;
   /** Rows, values or properties changed: draw again. */
   changed(): void;
+  /** Stops following the host once it aborts (an embedded table gone). */
+  signal?: AbortSignal | undefined;
 }
 
 /** A row's values as last read, and which request read them. */
@@ -93,13 +95,14 @@ export class TableRows {
 
   constructor(options: TableRowsOptions) {
     this.#options = options;
-    options.api.onHostEvent((event) => {
+    const stop = options.api.onHostEvent((event) => {
       if (event.event !== 'databases.changed') return;
       if (event.data.databaseId !== this.#database) return;
       const { rows } = event.data;
       if (rows === null) void this.#loadWhole();
       else void this.#loadRows(rows);
     });
+    options.signal?.addEventListener('abort', stop);
   }
 
   /** Follows database `database` (undefined for none) over `pages`. */
