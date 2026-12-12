@@ -27,7 +27,18 @@ export function projectInUse(db: WorkspaceDb, project: Project): boolean {
     project.archivedAt
   )
     return true;
-  return [
+  return PROJECT_TABLES.some(
+    (table) =>
+      db
+        .select({ id: table.projectId })
+        .from(table)
+        .where(eq(table.projectId, project.id))
+        .get() !== undefined,
+  );
+}
+
+/** Every table with a project_id; a test fails when one is missing here. */
+export const PROJECT_TABLES = [
     livePages,
     tasks,
     conversations,
@@ -39,12 +50,4 @@ export function projectInUse(db: WorkspaceDb, project: Project): boolean {
     savedPrompts,
     properties,
     views,
-  ].some(
-    (table) =>
-      db
-        .select({ id: table.projectId })
-        .from(table)
-        .where(eq(table.projectId, project.id))
-        .get() !== undefined,
-  );
-}
+] as const;

@@ -34,6 +34,13 @@ export const PROJECT_UNDO = [
   }),
 ] as const;
 type ProjectUndo = z.infer<(typeof PROJECT_UNDO)[number]>;
+const PROJECT_UNDO_KINDS: ReadonlySet<string> = new Set(
+  PROJECT_UNDO.map((undo) => undo.shape.kind.value),
+);
+
+export function isProjectUndo(undo: { kind: string }): undo is ProjectUndo {
+  return PROJECT_UNDO_KINDS.has(undo.kind);
+}
 type Stores = { projects?: ProjectStore | undefined };
 
 function details({ name, description = '', icon, color }: Project) {
@@ -81,11 +88,13 @@ function watchExisting(
 }
 
 export const PROJECT_WATCHERS = {
-  create_project: ({ projects }: Stores) => {
+  create_project: ({ projects }: Stores, args: unknown) => {
     if (!projects) throw new ProjectError('Projects are not available here.');
     const known = new Set(projects.list().map((p) => p.id));
+    const name = field(args, 'name')?.trim();
     return () => {
-      const added = projects.list().find((p) => !known.has(p.id));
+      const fresh = projects.list().filter((p) => !known.has(p.id));
+      const added = fresh.find((p) => p.name === name) ?? fresh[0];
       return (
         added &&
         change(added, 'Created project', {
@@ -152,6 +161,8 @@ export function undoProject(
       const restore = changedDetails(before, after).filter(
         (key) => current[key] === after[key],
       );
+      if (!restore.length)
+        throw new ProjectError('the project has changed since');
       projects.update(
         id,
         Object.fromEntries(restore.map((key) => [key, before[key]])),
@@ -160,8 +171,9 @@ export function undoProject(
       return;
     }
     case 'project-moved':
-      if (activeIndex(projects, id) === undo.to)
-        projects.move(id, undo.from, AGENT_ORIGIN);
+      if (activeIndex(projects, id) !== undo.to)
+        throw new ProjectError('the project has moved since');
+      projects.move(id, undo.from, AGENT_ORIGIN);
       return;
   }
 }

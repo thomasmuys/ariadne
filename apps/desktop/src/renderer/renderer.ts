@@ -385,6 +385,7 @@ const tasksView = createTasksView({
 });
 tasksView.setProject(shell.selectedProject);
 
+/** Opens a page, task, conversation, mail, run or project, or a web link where Settings › Browser says. */
 function openItem(target: ItemTarget | { kind: 'run'; id: string }) {
   if (target.kind === 'project') return projects.openHome(target.id);
   if (target.kind === 'run') return agentRuns.show({ run: target.id });

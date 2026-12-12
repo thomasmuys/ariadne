@@ -237,6 +237,36 @@ describe('the assistant with a local model', () => {
     expect(projects.list().map((p) => p.id)).toEqual([a.id, b.id]);
   });
 
+  it('refuses to undo an edit or move that was overtaken', async () => {
+    const a = projects.create('A');
+    const b = projects.create('B');
+    const model = new MockLanguageModelV4({
+      doStream: [
+        step('', [
+          { name: 'update_project', input: { project: 'B', name: 'Bee' } },
+        ]),
+        step('', [
+          { name: 'move_project', input: { project: 'Bee', index: 0 } },
+        ]),
+        step('Done.'),
+      ],
+    });
+    const { conversations } = create(model);
+    const reply = replied(conversations);
+    conversations.send(ID, 'Rename and move B', { ai: LOCAL });
+    const { changes } = await reply;
+    projects.update(b.id, { name: 'Buzz' });
+    projects.move(b.id, 1);
+    await expect(conversations.undo(changes[0]!.id)).rejects.toThrow(
+      'changed since',
+    );
+    await expect(conversations.undo(changes[1]!.id)).rejects.toThrow(
+      'moved since',
+    );
+    expect(projects.get(b.id).name).toBe('Buzz');
+    expect(projects.list()[0]!.id).toBe(a.id);
+  });
+
   it('keeps later moves and refuses to remove a project with new settings', async () => {
     projects.create('A');
     projects.create('B');
@@ -255,7 +285,9 @@ describe('the assistant with a local model', () => {
     const { changes } = await reply;
     const id = changes[0]!.ref.id;
     projects.move(id, 1);
-    await conversations.undo(changes[1]!.id);
+    await expect(conversations.undo(changes[1]!.id)).rejects.toThrow(
+      'moved since',
+    );
     expect(projects.list()[1]!.id).toBe(id);
     projects.update(id, { pinned: true });
     await expect(conversations.undo(changes[0]!.id)).rejects.toThrow(

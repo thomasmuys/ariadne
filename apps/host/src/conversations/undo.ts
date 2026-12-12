@@ -3,7 +3,7 @@ import type { MailAgent } from '../mail/agent.ts';
 import { removeThread, type CommentStore } from '../comments.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { ActorOrigin, AGENT_ORIGIN, USER_ORIGIN } from '../origins.ts';
-import { undoProject } from './project-changes.ts';
+import { isProjectUndo, undoProject } from './project-changes.ts';
 import type { ProjectStore } from '../projects.ts';
 import type { PageStore } from '../pages.ts';
 import { RpcError } from '../rpc.ts';
@@ -133,12 +133,6 @@ function undoOne(
       undoComment(stores, undo);
       return;
   }
-}
-
-function isProjectUndo(
-  undo: Undo,
-): undo is Extract<Undo, { kind: `project-${string}` }> {
-  return undo.kind.startsWith('project-');
 }
 
 function undoPage(
