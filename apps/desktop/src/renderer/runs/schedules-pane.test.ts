@@ -28,6 +28,7 @@ function makeSchedule(fields: Partial<RunSchedule> = {}): RunSchedule {
     permissionMode: 'plan',
     queue: false,
     when: { repeat: 'weekdays', weekday: null, time: '08:00' },
+    archivedProject: null,
     paused: false,
     nextRunAt: '2026-12-11T07:00:00.000Z',
     lastRunId: null,
@@ -191,6 +192,25 @@ describe('schedules in Agent runs', () => {
       'Last time it could not start: The folder /work/game is not there',
     );
     expect(t.q('.schedule-row').textContent).not.toContain('Last run');
+  });
+
+  it('shows why an archived schedule is paused until its project returns', async () => {
+    const t = setup();
+    await openSchedules(t);
+    t.state.schedules = [
+      makeSchedule({ archivedProject: 'Game', paused: true, nextRunAt: null }),
+    ];
+    t.emit({ type: 'event', event: 'schedules.changed', data: {} });
+    await flush();
+    expect(t.q('.schedule-next').textContent).toBe('Paused, archived project');
+    expect(t.q<HTMLButtonElement>('[data-action="pause"]').disabled).toBe(true);
+    t.state.schedules = [makeSchedule()];
+    t.emit({ type: 'event', event: 'schedules.changed', data: {} });
+    await flush();
+    expect(t.q('.schedule-next').textContent).toMatch(/^Next /);
+    expect(t.q<HTMLButtonElement>('[data-action="pause"]').disabled).toBe(
+      false,
+    );
   });
 
   it('says so when there are none', async () => {

@@ -69,6 +69,8 @@ export const RunSchedule = z.object({
   /** The first line of the prompt, shortened, as a run's title. */
   title: z.string(),
   when: ScheduleWhen,
+  /** The project name while archiving holds this schedule paused. */
+  archivedProject: z.string().nullable(),
   paused: z.boolean(),
   /** When it starts its next run; null while paused. */
   nextRunAt: z.iso.datetime().nullable(),

@@ -33,9 +33,14 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 /** When its next run starts, or that it is paused. */
 export function describeNext(
-  { paused, nextRunAt }: Pick<RunSchedule, 'paused' | 'nextRunAt'>,
+  {
+    paused,
+    nextRunAt,
+    archivedProject,
+  }: Pick<RunSchedule, 'paused' | 'nextRunAt' | 'archivedProject'>,
   now = new Date(),
 ): string {
+  if (archivedProject !== null) return 'Paused, archived project';
   if (paused || nextRunAt === null) return 'Paused';
   const next = new Date(nextRunAt);
   // On the same 24-hour clock as the time the schedule names.

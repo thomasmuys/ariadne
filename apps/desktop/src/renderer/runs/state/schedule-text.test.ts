@@ -22,18 +22,32 @@ describe('describeNext', () => {
     new Date(2026, 11, day, hours, 30).toISOString();
 
   it('says paused for a paused schedule', () => {
-    expect(describeNext({ paused: true, nextRunAt: null }, now)).toBe('Paused');
+    expect(
+      describeNext(
+        { archivedProject: null, paused: true, nextRunAt: null },
+        now,
+      ),
+    ).toBe('Paused');
   });
 
   it('says today and tomorrow in words, other days by date', () => {
     expect(
-      describeNext({ paused: false, nextRunAt: next(10, 9) }, now),
+      describeNext(
+        { archivedProject: null, paused: false, nextRunAt: next(10, 9) },
+        now,
+      ),
     ).toMatch(/^Next today, 09:30$/);
     expect(
-      describeNext({ paused: false, nextRunAt: next(11, 9) }, now),
+      describeNext(
+        { archivedProject: null, paused: false, nextRunAt: next(11, 9) },
+        now,
+      ),
     ).toMatch(/^Next tomorrow, 09:30$/);
     expect(
-      describeNext({ paused: false, nextRunAt: next(15, 9) }, now),
+      describeNext(
+        { archivedProject: null, paused: false, nextRunAt: next(15, 9) },
+        now,
+      ),
     ).toMatch(/^Next .*15.*, 09:30$/);
   });
 });

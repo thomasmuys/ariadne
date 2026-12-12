@@ -6,12 +6,14 @@ import {
 import { and, asc, eq, lte, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { WorkspaceDb } from '../../db/index.ts';
+import { projects } from '../../db/schema.ts';
 import { runSchedules } from '../../db/schedules-schema.ts';
 import {
   isInside,
   normalizeFolder,
   type ProjectStore,
 } from '../../projects.ts';
+import { refuseArchived } from '../folders/folders.ts';
 import { runTitle } from '../records/text.ts';
 import { RunError } from '../run-error.ts';
 import { nextRunAt } from './next-run.ts';
@@ -30,7 +32,10 @@ export interface ScheduleInput {
   when: ScheduleWhen;
 }
 
-function scheduleOf(row: Row): RunSchedule {
+function scheduleOf(
+  row: Row,
+  archivedProject: string | null = null,
+): RunSchedule {
   return {
     id: row.id,
     projectId: row.projectId,
@@ -42,7 +47,8 @@ function scheduleOf(row: Row): RunSchedule {
     permissionMode: row.permissionMode,
     queue: row.queue,
     when: { repeat: row.repeat, weekday: row.weekday, time: row.time },
-    paused: row.paused,
+    archivedProject,
+    paused: row.paused || archivedProject !== null,
     nextRunAt: row.nextRunAt,
     lastRunId: row.lastRunId,
     lastRunAt: row.lastRunAt,
@@ -67,6 +73,8 @@ export class ScheduleStore {
   readonly #projects: ProjectStore;
   readonly #now: () => Date;
 
+  #archived = new Map<string, string>();
+
   constructor(options: {
     db: WorkspaceDb;
     projects: ProjectStore;
@@ -75,6 +83,44 @@ export class ScheduleStore {
     this.#db = options.db;
     this.#projects = options.projects;
     this.#now = options.now;
+    this.syncProjects();
+  }
+
+  /**
+   * Keep the user's pause flag intact. An enabled schedule with no next time
+   * resumes on restore. Reconcile on startup too, including older workspaces.
+   */
+  syncProjects(): boolean {
+    const archived = new Map<string, string>();
+    const rows = this.#db
+      .select({
+        id: runSchedules.id,
+        projectId: runSchedules.projectId,
+        paused: runSchedules.paused,
+        next: runSchedules.nextRunAt,
+        repeat: runSchedules.repeat,
+        weekday: runSchedules.weekday,
+        time: runSchedules.time,
+        name: projects.name,
+        archivedAt: projects.archivedAt,
+      })
+      .from(runSchedules)
+      .innerJoin(projects, eq(projects.id, runSchedules.projectId))
+      .all();
+    const now = this.#now();
+    for (const row of rows) {
+      const isArchived = row.archivedAt !== null;
+      if (isArchived) archived.set(row.projectId, row.name);
+      if (row.paused || isArchived === (row.next === null)) continue;
+      const next = isArchived ? null : nextRunAt(row, now).toISOString();
+      this.#set(row.id, { nextRunAt: next }, { touch: false });
+    }
+    const before = this.#archived;
+    this.#archived = archived;
+    return (
+      before.size !== archived.size ||
+      [...archived].some(([id, name]) => before.get(id) !== name)
+    );
   }
 
   list(): RunSchedule[] {
@@ -83,11 +129,12 @@ export class ScheduleStore {
       .from(runSchedules)
       .orderBy(asc(runSchedules.createdAt), sql`rowid`)
       .all()
-      .map(scheduleOf);
+      .map((row) => scheduleOf(row, this.#archived.get(row.projectId)));
   }
 
   get(id: string): RunSchedule {
-    return scheduleOf(this.#row(id));
+    const row = this.#row(id);
+    return scheduleOf(row, this.#archived.get(row.projectId));
   }
 
   create(input: ScheduleInput): RunSchedule {
@@ -129,6 +176,7 @@ export class ScheduleStore {
   /** Pauses or resumes; a resumed one skips the times it missed. */
   setPaused(id: string, paused: boolean): RunSchedule {
     const row = this.#row(id);
+    refuseArchived(this.#projects, row.projectId);
     if (row.paused === paused) return scheduleOf(row);
     const when = scheduleOf(row).when;
     this.#set(id, {
@@ -156,7 +204,7 @@ export class ScheduleStore {
       )
       .orderBy(asc(runSchedules.nextRunAt))
       .all()
-      .map(scheduleOf);
+      .map((row) => scheduleOf(row));
   }
 
   /**
@@ -208,6 +256,7 @@ export class ScheduleStore {
    * the folder is still there is checked at each start.
    */
   #check({ projectId, folder }: ScheduleInput): void {
+    refuseArchived(this.#projects, projectId);
     // A missing project throws an error the user can read, not the foreign key's.
     const linked = this.#projects.get(projectId).folders.map((f) => f.path);
     if (linked.length === 0)
