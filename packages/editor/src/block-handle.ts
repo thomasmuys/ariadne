@@ -10,10 +10,11 @@ import {
 import { dropPoint } from '@tiptap/pm/transform';
 import type { EditorView } from '@tiptap/pm/view';
 import { yUndoPluginKey } from '@tiptap/y-tiptap';
+import { besideMarker } from './column-drop-marker.ts';
 import {
   COLUMN_LIST_NODE,
   COLUMN_NODE,
-  canDropBeside,
+  besideAvailability,
   columnSpot,
   holdsColumns,
   moveBlocksTr,
@@ -156,7 +157,7 @@ export const GRIP_GUTTER = 32;
 
 /**
  * The block under a point: a top-level block, or in a row of columns the
- * block of the column nearest `x` at that height. With `gutter`, the strip
+ * block of the column nearest the pointer. With `gutter`, the strip
  * that wide left of each column counts as inside it, so a point on a
  * column's grip finds that column, not the one before it.
  */
@@ -175,7 +176,10 @@ export function blockAt(
     const dom = view.nodeDOM(pos);
     if (!(dom instanceof HTMLElement)) return;
     const rect = dom.getBoundingClientRect();
-    const distance = Math.max(rect.left - gutter - x, 0, x - rect.right);
+    // On a narrow page the columns stack and share the same horizontal bounds.
+    const distance =
+      Math.max(rect.left - gutter - x, 0, x - rect.right) +
+      Math.max(rect.top - y, 0, y - rect.bottom);
     if (!nearest || distance < nearest.distance) {
       nearest = { pos, column, distance };
     }
@@ -259,7 +263,7 @@ function besideTarget(
   drag: { from: number; to: number },
   x: number,
   y: number,
-): { pos: number; side: Side; rect: DOMRect } | undefined {
+): { pos: number; side: Side; rect: DOMRect; full: boolean } | undefined {
   const found = blockAt(view, x, y);
   if (!found) return undefined;
   const rect = found.dom.getBoundingClientRect();
@@ -273,41 +277,12 @@ function besideTarget(
         ? 'left'
         : undefined;
   if (!side) return undefined;
-  // Only where the drop can really go.
-  if (!canDropBeside(view.state, drag, found.pos)) return undefined;
-  return { pos: found.pos, side, rect };
+  const availability = besideAvailability(view.state, drag, found.pos);
+  if (!availability) return undefined;
+  return { pos: found.pos, side, rect, full: availability === 'full' };
 }
 
 const handleKey = new PluginKey('blockHandle');
-
-/**
- * The upright line that shows where a block dropped beside another goes,
- * in place of ProseMirror's level drop line.
- */
-function besideMarker(view: EditorView) {
-  const host = view.dom.parentElement;
-  const marker = document.createElement('div');
-  marker.className = 'column-drop-marker';
-  marker.hidden = true;
-  host?.append(marker);
-  return {
-    show(beside: { side: Side; rect: DOMRect } | undefined): void {
-      host?.classList.toggle('drop-beside', !!beside);
-      marker.hidden = !beside;
-      if (!beside || !host) return;
-      const hostRect = host.getBoundingClientRect();
-      const { rect, side } = beside;
-      const x = side === 'left' ? rect.left - 6 : rect.right + 4;
-      marker.style.left = `${x - hostRect.left}px`;
-      marker.style.top = `${rect.top - hostRect.top}px`;
-      marker.style.height = `${rect.height}px`;
-    },
-    remove(): void {
-      host?.classList.remove('drop-beside');
-      marker.remove();
-    },
-  };
-}
 
 /**
  * The grip sits left of the text, outside the editor's box, so the pointer
@@ -380,7 +355,7 @@ function handlePlugin(): Plugin {
   /** The blocks a handle is dragging, so a drop knows it is ours. */
   let drag: { from: number; to: number } | undefined;
   /** Shows or hides the marker for a drop beside a block, while dragging. */
-  let markBeside: (event: DragEvent | undefined) => void = () => {};
+  let marker: ReturnType<typeof besideMarker> | undefined;
   return new Plugin({
     key: handleKey,
     view(view) {
@@ -394,7 +369,7 @@ function handlePlugin(): Plugin {
       handle.setAttribute('aria-hidden', 'true');
       handle.title =
         'Drag to move (a heading takes its section), or to the side of a block for columns. Click to select. Alt+Shift+arrows move too.';
-      const marker = besideMarker(view);
+      marker = besideMarker(view);
       host?.append(handle);
       let block: ShownBlock | undefined;
       let last: { x: number; y: number } | undefined;
@@ -423,14 +398,6 @@ function handlePlugin(): Plugin {
         handle.hidden = false;
         handle.style.top = `${top}px`;
         handle.style.left = `${rect.left - hostRect.left}px`;
-      };
-
-      markBeside = (event) => {
-        marker.show(
-          event && drag
-            ? besideTarget(view, drag, event.clientX, event.clientY)
-            : undefined,
-        );
       };
 
       // Layout is read at most once a frame, however fast the mouse moves.
@@ -479,6 +446,7 @@ function handlePlugin(): Plugin {
         event.dataTransfer.setData('text/plain', text);
         event.dataTransfer.effectAllowed = 'move';
         event.dataTransfer.setDragImage(dom, 0, 0);
+        marker?.clearNote();
         drag = range;
         // ProseMirror shows the drop line for this and passes the drop to
         // `handleDrop` below, which does the move.
@@ -493,7 +461,7 @@ function handlePlugin(): Plugin {
         handle.classList.remove('dragging');
         if (drag) view.dragging = null;
         drag = undefined;
-        markBeside(undefined);
+        marker?.show(undefined);
         hide();
       };
       handle.addEventListener('dragend', endDrag);
@@ -513,9 +481,9 @@ function handlePlugin(): Plugin {
           host?.removeEventListener('mouseleave', gutter.onLeave);
           host?.classList.remove('has-block-handle');
           document.removeEventListener('drop', endDrag);
-          markBeside = () => {};
           handle.remove();
-          marker.remove();
+          marker?.remove();
+          marker = undefined;
         },
       };
     },
@@ -525,9 +493,14 @@ function handlePlugin(): Plugin {
         const range = drag;
         drag = undefined;
         view.dragging = null;
-        markBeside(undefined);
+        marker?.show(undefined);
         event.preventDefault();
         const beside = besideTarget(view, range, event.clientX, event.clientY);
+        if (beside?.full) {
+          marker?.explain(event);
+          view.focus();
+          return true;
+        }
         const found = view.posAtCoords({
           left: event.clientX,
           top: event.clientY,
@@ -548,13 +521,16 @@ function handlePlugin(): Plugin {
           if (handle) handle.hidden = true;
           return false;
         },
-        dragover: (_view, event) => {
-          if (drag) markBeside(event);
+        dragover: (view, event) => {
+          if (drag)
+            marker?.show(
+              besideTarget(view, drag, event.clientX, event.clientY),
+            );
           return false;
         },
         dragleave: (view, event) => {
           if (!view.dom.contains(event.relatedTarget as Node | null)) {
-            markBeside(undefined);
+            marker?.show(undefined);
           }
           return false;
         },

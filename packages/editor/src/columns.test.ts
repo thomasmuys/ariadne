@@ -13,6 +13,7 @@ import {
   dragRange,
   moveBlock,
   moveRangeTr,
+  slashCommands,
   type Editor,
 } from './index.ts';
 import { applyBlockCommand } from './slash-menu.ts';
@@ -109,6 +110,21 @@ function undo(editor: Editor): void {
 }
 
 describe('/columns', () => {
+  it('offers column commands only on top-level lines as the cursor moves', () => {
+    const { editor } = setup(
+      '<ul><li><p>item</p></li></ul>' +
+        columns('<p>a</p>', '<p>b</p>') +
+        '<p>end</p>',
+    );
+    for (const text of ['item', 'end', 'a', 'end']) {
+      cursorIn(editor, text);
+      const ids = slashCommands(editor).map((command) => command.id);
+      expect(ids).toContain('text');
+      expect(ids.includes('columns2')).toBe(text === 'end');
+      expect(ids.includes('columns3')).toBe(text === 'end');
+    }
+  });
+
   it('makes 2 or 3 columns from the line, with the cursor in the first', () => {
     const { editor } = setup('<p>/2col</p>');
     editor.commands.setTextSelection(6);
@@ -424,27 +440,74 @@ describe('other windows', () => {
 });
 
 describe('the grip', () => {
+  function positionColumns(
+    element: HTMLElement,
+    row: DOMRect,
+    bounds: (i: number) => DOMRect,
+  ) {
+    const list = element.querySelector<HTMLElement>('.column-list')!;
+    list.getBoundingClientRect = () => row;
+    list.querySelectorAll<HTMLElement>('.column').forEach((col, i) => {
+      col.getBoundingClientRect = () => bounds(i);
+      col.querySelector('p')!.getBoundingClientRect = col.getBoundingClientRect;
+    });
+  }
+
+  it('explains a sixth column at the drop without moving the block into the row', async () => {
+    const { editor, element } = setup(
+      columns('<p>a</p>', '<p>b</p>', '<p>c</p>', '<p>d</p>', '<p>e</p>') +
+        '<p>outside</p>',
+    );
+    const { view } = editor;
+    positionColumns(
+      element,
+      new DOMRect(0, 0, 500, 20),
+      (i) => new DOMRect(i * 100, 0, 100, 20),
+    );
+    element.querySelector<HTMLElement>(
+      '.ProseMirror > p',
+    )!.getBoundingClientRect = () => new DOMRect(0, 40, 500, 20);
+    element.dispatchEvent(
+      new MouseEvent('mousemove', { clientX: 50, clientY: 50 }),
+    );
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const grip = element.querySelector<HTMLElement>('.block-handle')!;
+    expect(grip.hidden).toBe(false);
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setDragImage = () => {};
+    grip.dispatchEvent(Object.assign(new Event('dragstart'), { dataTransfer }));
+    const slice = view.dragging!.slice;
+    view.posAtCoords = () => ({ pos: 4, inside: 2, affinity: 0 });
+    const drop = Object.assign(new DragEvent('drop', { cancelable: true }), {
+      clientX: 95,
+      clientY: 10,
+    });
+    view.someProp('handleDrop', (handler) => handler(view, drop, slice, false));
+    grip.dispatchEvent(new Event('dragend'));
+    expect(element.querySelector('[role="status"]')?.textContent).toBe(
+      'A row holds up to five columns',
+    );
+    expect(layout(editor)).toEqual(['[a | b | c | d | e]', 'outside']);
+  });
+
+  it('targets the column at the drop height when a narrow page stacks the row', () => {
+    const { editor, element } = setup(columns('<p>a</p>', '<p>b</p>'));
+    positionColumns(
+      element,
+      new DOMRect(0, 0, 400, 60),
+      (i) => new DOMRect(0, i * 40, 400, 20),
+    );
+    expect(blockAt(editor.view, 395, 50)?.pos).toBe(blockPos(editor, 'b'));
+  });
+
   it('finds blocks inside columns by where the pointer is', () => {
-    const { editor } = setup(columns('<p>a</p>', '<p>b</p>'));
+    const { editor, element } = setup(columns('<p>a</p>', '<p>b</p>'));
     const view = editor.view;
-    const list = view.nodeDOM(0) as HTMLElement;
-    const [first, second] = [...list.querySelectorAll<HTMLElement>('.column')];
-    const rect = (left: number, right: number) =>
-      ({
-        left,
-        right,
-        top: 0,
-        bottom: 20,
-        width: right - left,
-        height: 20,
-      }) as DOMRect;
-    list.getBoundingClientRect = () => rect(0, 400);
-    first!.getBoundingClientRect = () => rect(0, 190);
-    second!.getBoundingClientRect = () => rect(210, 400);
-    for (const p of list.querySelectorAll<HTMLElement>('p')) {
-      const column = p.closest('.column') === first ? [0, 190] : [210, 400];
-      p.getBoundingClientRect = () => rect(column[0]!, column[1]!);
-    }
+    positionColumns(
+      element,
+      new DOMRect(0, 0, 400, 20),
+      (i) => new DOMRect(i * 210, 0, 190, 20),
+    );
     expect(
       view.state.doc.nodeAt(blockAt(view, 300, 10)!.pos)?.textContent,
     ).toBe('b');

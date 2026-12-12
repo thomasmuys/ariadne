@@ -27,7 +27,10 @@ export const slashActions = new WeakMap<Editor, SlashActions>();
 
 /** The commands the slash menu offers in this editor. */
 export function slashCommands(editor: Editor): SlashCommand[] {
-  return slashActions.get(editor)?.commands ?? [];
+  const commands = slashActions.get(editor)?.commands ?? [];
+  return editor.can().setColumns(2)
+    ? commands
+    : commands.filter(({ id }) => id !== 'columns2' && id !== 'columns3');
 }
 
 /** Commands that ask the app for something before their block goes in. */
