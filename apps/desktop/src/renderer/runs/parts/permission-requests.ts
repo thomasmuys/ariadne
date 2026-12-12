@@ -1,5 +1,6 @@
 import type { AgentRun, RunPermissionRequest } from '@ariadne/contracts';
-import { prettyInput, speakerOf, toolSummary } from '../state/run-text.ts';
+import { speakerOf } from '../state/run-text.ts';
+import { prettyInput, toolSummary } from '../tool-text.ts';
 import type { RunsContext } from './context.ts';
 import { el } from '../../dom.ts';
 

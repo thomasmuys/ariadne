@@ -29,7 +29,7 @@ If an agent is not signed in, or is set to use an API key, the run stops at once
    - **Only read and plan**
 3. Press **Start** (or **Ctrl+Enter**) to run it now, or **Add to queue** to run it on its own branch (see below).
 
-While it works, the run streams its messages and tool calls. When it asks permission, choose **Allow** or **Deny**. Type a reply and press **Send** to continue the same session, or **Stop** to end it.
+While it works, the run streams its messages and tool calls. When it asks permission, choose **Allow** or **Deny**. Permission prompts from every run also wait in [Needs you](/use/needs-you), where you can answer them without opening the run. Type a reply and press **Send** to continue the same session, or **Stop** to end it.
 
 Under its title, the run's header shows how many tokens it has taken so far and what they would have cost at API prices, such as **1.3M tokens · $4.20**; point at it to see the tokens by type (input, cache read, cache write and output, with the part spent thinking) and how much reading the cache saved. The line grows as each turn ends, and for Claude Code also while a long turn works; a turn you stop still counts what it spent. It stays with the run. Runs are on your subscription, so nothing is billed per run; the cost shows what the work is worth. A model the price list doesn't know shows **Unpriced**, and a model on your own computer shows **Local**: neither is ever counted as $0. Prices come from a public price list that Ariadne keeps up to date by itself; see [Usage](/settings/ai#usage) in Settings. Gemini CLI, Antigravity CLI and Copilot CLI count tokens only where they report them; a turn they did not report says **not counted**.
 

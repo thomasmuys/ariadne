@@ -58,6 +58,8 @@ function permission(runId: string, at: string, title = 'Fix the build') {
     projectId: null,
     runId,
     title,
+    harness: 'claude',
+    folder: '/work/game',
     waitingSince: at,
     requestId: REQUEST,
     tool: 'Bash',
@@ -72,6 +74,8 @@ function review(runId: string, at: string, title = 'Add a pause menu') {
     projectId: null,
     runId,
     title,
+    harness: 'claude',
+    folder: '/work/game',
     waitingSince: at,
     branch: 'ariadne/pause-menu',
   } satisfies NeedsYouDraft;
@@ -84,6 +88,8 @@ function failed(runId: string, at: string, title = 'Nightly sync') {
     projectId: null,
     runId,
     title,
+    harness: 'claude',
+    folder: '/work/game',
     waitingSince: at,
     error: 'Claude Code is not signed in.',
   } satisfies NeedsYouDraft;

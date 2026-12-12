@@ -85,7 +85,20 @@ export interface KeyInput {
  * passes them on (`windowKey`).
  */
 const WINDOW_KEYS = ['k', 'j', 'd', '/', '\\'] as const;
-export type WindowKey = (typeof WINDOW_KEYS)[number];
+/** Keys the window takes with Ctrl+Shift (Cmd+Shift): U opens Needs you. */
+const SHIFT_WINDOW_KEYS = ['u'] as const;
+export type WindowKey =
+  (typeof WINDOW_KEYS)[number] | `shift+${(typeof SHIFT_WINDOW_KEYS)[number]}`;
+
+/** The key a window key names, and whether it takes Shift. */
+export function windowKeyParts(key: WindowKey): {
+  letter: string;
+  shift: boolean;
+} {
+  return key.startsWith('shift+')
+    ? { letter: key.slice('shift+'.length), shift: true }
+    : { letter: key, shift: false };
+}
 
 const COMMAND_KEYS: Record<string, BrowserShortcut> = {
   t: 'new-tab',
@@ -191,7 +204,8 @@ function commandShortcut(
 
 /**
  * The window command key a key press in a web page means, if any: the
- * command key alone with one of `WINDOW_KEYS`. Backslash also counts by its
+ * command key alone with one of `WINDOW_KEYS`, or with Shift and one of
+ * `SHIFT_WINDOW_KEYS`. Backslash also counts by its
  * physical key, as `isSidebarKey` does, and slash with Shift too
  * (`shiftAllowed`).
  */
@@ -204,7 +218,11 @@ export function windowKey(
   if (mac ? input.control : input.meta) return undefined;
   if (input.code === 'Backslash' && !input.shift) return '\\';
   const key = input.key.toLowerCase();
-  if (input.shift && !shiftAllowed(key)) return undefined;
+  if (input.shift) {
+    const shifted = SHIFT_WINDOW_KEYS.find((candidate) => candidate === key);
+    if (shifted) return `shift+${shifted}`;
+    if (!shiftAllowed(key)) return undefined;
+  }
   return WINDOW_KEYS.find((candidate) => candidate === key);
 }
 
@@ -226,8 +244,12 @@ export function passWindowKey(
   // Holding the keys down would repeat them; once is what was meant.
   if (input.isAutoRepeat || contents.isDestroyed()) return;
   if (key !== '\\') contents.focus();
-  const keyCode = key.toUpperCase();
-  const modifiers = [mac ? ('meta' as const) : ('control' as const)];
+  const { letter, shift } = windowKeyParts(key);
+  const keyCode = letter.toUpperCase();
+  const modifiers = [
+    mac ? ('meta' as const) : ('control' as const),
+    ...(shift ? ['shift' as const] : []),
+  ];
   for (const type of ['keyDown', 'keyUp'] as const) {
     contents.sendInputEvent({ type, keyCode, modifiers });
   }

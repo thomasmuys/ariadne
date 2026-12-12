@@ -1,6 +1,6 @@
 import { openingView } from './diagnostics/slow-window.ts';
 import { didAction } from './tips/actions.ts';
-import type { CommandRegistry } from './commands/registry.ts';
+import type { CommandKey, CommandRegistry } from './commands/registry.ts';
 import { button, el } from './dom.ts';
 import type { IconName } from './icons.ts';
 import { drawNavRows, fillNavRow, navRowTitle } from './nav-row.ts';
@@ -42,6 +42,8 @@ export interface MainViewSpec {
   icon?: IconName;
   /** The row's keyboard shortcut, shown at its end, such as `Ctrl J`. */
   shortcut?: string;
+  /** The command key of its Open command, such as `shift+u`. */
+  key?: CommandKey;
   /** The id of the sidebar row this one follows; the end when left out. */
   after?: string;
   /** The id of the sidebar row this one comes before, instead of `after`. */
@@ -75,6 +77,11 @@ export interface MainViewLinks {
  */
 export interface MainViewPlugin {
   spec: MainViewSpec;
+  /**
+   * Makes the button that opens it, in place of a sidebar row (a rail
+   * button); the view then stays open when it is pressed again.
+   */
+  row?(shell: Shell): HTMLButtonElement;
   mount(
     root: HTMLElement,
     shell: Shell,
@@ -219,6 +226,7 @@ export function createMainViews(options: MainViewsOptions): MainViews {
       id: `view.${name}`,
       title: `Open ${spec.label}`,
       keywords: ['go', 'show', 'view', ...(spec.keywords ?? [])],
+      ...(spec.key ? { key: spec.key } : {}),
       enabled: () => !needsHost || connected(),
       run: () => show(),
     });

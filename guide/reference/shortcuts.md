@@ -10,6 +10,7 @@ Press **Ctrl+/** in Ariadne for the full list, which always matches your build. 
 | Ctrl+J          | Open or close the assistant                                                                                                                   |
 | Ctrl+D          | Open today's note                                                                                                                             |
 | Ctrl+/          | Show every shortcut                                                                                                                           |
+| Ctrl+Shift+U    | Open [Needs you](/use/needs-you) (⇧⌘U on macOS)                                                                                               |
 | Ctrl+\\         | Hide or show the sidebar                                                                                                                      |
 | Alt+← →         | [Go back, go forward](/start/first-start#go-back-and-forward) between places, as the mouse's back and forward buttons do (⌘[ and ⌘] on macOS) |
 | F1              | Open [Help](/settings/ariadne#help), the guide inside the app                                                                                 |
@@ -371,6 +372,19 @@ When you write a [formula](/use/databases#work-values-out-with-formulas), when a
 | ← →      | On the chart: read the previous or next bar |
 | Home End | On the chart: the first or the last bar     |
 | Esc      | On the chart: let go of the bar             |
+
+## Needs you
+
+| Keys | What it does                                |
+| ---- | ------------------------------------------- |
+| J K  | Next or previous item                       |
+| ↓ ↑  | In the list: next or previous item          |
+| A    | Allow once                                  |
+| D    | Deny, with the note if you typed one        |
+| O    | Open the run                                |
+| E    | Mark done (work to review, or a failed run) |
+| U    | Mark read or unread                         |
+| Esc  | Back to the list                            |
 
 ## Mail
 

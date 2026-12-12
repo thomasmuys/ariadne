@@ -1,5 +1,5 @@
 import type { RunEvent, RunFile } from '@ariadne/contracts';
-import { prettyInput, toolSummary } from '../state/run-text.ts';
+import { prettyInput, toolSummary } from '../tool-text.ts';
 import {
   TimelineRows,
   type TimelineRow,

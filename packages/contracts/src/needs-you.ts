@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { NoParams } from './no-params.ts';
-import { ProjectId } from './projects.ts';
+import { RunHarness } from './connection-ids.ts';
+import { FolderPath, ProjectId } from './projects.ts';
 import { isRunLive, RunId, type AgentRun } from './runs.ts';
 
 /**
@@ -72,6 +73,10 @@ const ItemBase = {
   runId: RunId.nullable(),
   /** What it is about: the run's title. */
   title: z.string(),
+  /** The agent that waits, for words such as "Claude wants to use Bash". */
+  harness: RunHarness.nullable(),
+  /** The folder the agent works in. */
+  folder: FolderPath.nullable(),
   /** Since when it has waited on the user. */
   waitingSince: z.iso.datetime(),
 };
@@ -141,6 +146,8 @@ export function runNeedsYou(run: AgentRun, now: Date): NeedsYouDraft[] {
     projectId: run.projectId,
     runId: run.id,
     title: run.title,
+    harness: run.harness,
+    folder: run.folder,
   };
   if (run.status === 'waiting')
     return run.pending.map((request) => ({
