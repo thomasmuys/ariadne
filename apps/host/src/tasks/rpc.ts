@@ -187,6 +187,7 @@ function taskHandlers<C>({
     }),
     'tasks.codeLinks': ({ id, source }) => codeLinks.forTask(id, source),
     'tasks.takeReminders': () => tasks.takeReminders(now()),
+    'tasks.nextReminder': () => tasks.nextReminder(),
     'taskLabels.list': () => tasks.labels(),
     'taskLabels.create': ({ name, color }, connection) =>
       tasks.createLabel(name, color, connection),

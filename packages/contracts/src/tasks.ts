@@ -263,6 +263,8 @@ export const TaskMethods = {
     params: NoParams,
     result: z.array(Task),
   },
+  /** The next reminder on a task not done (ISO), or null: for the tray. */
+  'tasks.nextReminder': { params: NoParams, result: z.string().nullable() },
   /**
    * Makes `blockerId` block `blockedId`, or stops it with `blocks: false`.
    * A task cannot block itself, nor a task that blocks it. Returns the
@@ -284,10 +286,7 @@ export const TaskMethods = {
       .transform(() => undefined),
     result: z.array(TaskLabel),
   },
-  /**
-   * Adds a label, or returns the one with that name (any case). Without a
-   * colour, one is picked.
-   */
+  /** Adds a label, or returns the one so named (any case). Colour optional. */
   'taskLabels.create': {
     params: z.object({ name: TaskLabelName, color: LabelColor.optional() }),
     result: TaskLabel,

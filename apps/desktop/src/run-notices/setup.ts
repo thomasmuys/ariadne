@@ -20,6 +20,8 @@ import { RunNotices } from './notices.ts';
 import { parseRunSeen, SeenQuestions } from './seen.ts';
 import { ShownNotices, type Notifier } from '../notices/shown.ts';
 import { RunNoticeStore } from './store.ts';
+import { HeldNoticeStore } from '../notices/held-store.ts';
+import type { NoticePauseSetup } from '../notices/pause-setup.ts';
 
 /**
  * How long after the app's first connection main waits before listing
@@ -34,6 +36,8 @@ export interface RunNoticesSetup {
   client: HostClient;
   /** The windows that show run `runId` in Agent runs now. */
   showing: (runId: string) => WebContents[];
+  /** Pause notifications: while paused, every notice waits for its end. */
+  pause: NoticePauseSetup;
 }
 
 /**
@@ -41,13 +45,15 @@ export interface RunNoticesSetup {
  * fails, unless the focused window already shows that run. A click brings a
  * window forward on that run. The user can turn them off in Settings, which
  * other features' notifications (task reminders) follow too, through the
- * `Notifier` this returns. Main also shares which waiting runs the user has
+ * `Notifier` this returns. While notifications are paused they wait, and
+ * show when the pause ends. Main also shares which waiting runs the user has
  * seen, for every window's badge.
  */
 export function setUpRunNotices({
   windows,
   client,
   showing,
+  pause,
 }: RunNoticesSetup): Notifier {
   // Windows shows nothing for an app without one; the installer sets the same.
   if (process.platform === 'win32')
@@ -57,7 +63,23 @@ export function setUpRunNotices({
   );
   let enabled = store.get();
   const notices = new RunNotices();
-  const shown = new ShownNotices(windows);
+  const shown = new ShownNotices(windows, {
+    paused: () => pause.paused,
+    store: new HeldNoticeStore(
+      join(app.getPath('userData'), 'held-notifications.json'),
+    ),
+  });
+  /** Whether the focused window shows run `key` already. */
+  const inView = (key: string) => {
+    const focused = BrowserWindow.getFocusedWindow()?.webContents;
+    return focused !== undefined && showing(key).includes(focused);
+  };
+  const release = () => shown.release(new Date(), inView);
+  pause.onChange((_state, ended) => {
+    if (ended) release();
+  });
+  // A pause that ran out while Ariadne was closed: what it held shows now.
+  if (!pause.paused) release();
 
   let seedTimer: ReturnType<typeof setTimeout> | undefined;
   let everConnected = false;
@@ -78,10 +100,13 @@ export function setUpRunNotices({
 
   client.onEvent((event) => {
     if (event.event !== 'runs.changed') return;
-    const notice = notices.next(event.data.run);
+    const { run } = event.data;
+    // Back at work: a held "needs you" or "finished" no longer holds.
+    if (run.status === 'running' || run.status === 'queued')
+      shown.forgetHeld(run.id);
+    const notice = notices.next(run);
     if (!notice || !enabled || !Notification.isSupported()) return;
-    const focused = BrowserWindow.getFocusedWindow()?.webContents;
-    if (focused && showing(notice.runId).includes(focused)) return;
+    if (inView(notice.runId)) return;
     shown.show(notice.runId, notice, {
       channel: OPEN_RUN_CHANNEL,
       id: notice.runId,

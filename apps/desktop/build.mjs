@@ -425,14 +425,13 @@ for (const [name, file] of [
 }
 // The window icon (see app-windows.ts) and the notification area's
 // (background/tray.ts); packaging reads icon/ directly.
-for (const file of [
-  'icon.ico',
-  'icon.png',
-  'tray-light.ico',
-  'tray-dark.ico',
-  'tray-light.png',
-  'tray-dark.png',
-]) {
+// Each tray glyph comes plain, with a red dot (attention) and grey (away).
+const trayIcons = ['light', 'dark'].flatMap((taskbar) =>
+  ['', '-attention', '-away'].flatMap((state) =>
+    ['ico', 'png'].map((type) => `tray-${taskbar}${state}.${type}`),
+  ),
+);
+for (const file of ['icon.ico', 'icon.png', ...trayIcons]) {
   copyFileSync(`icon/${file}`, `${out}/${file}`);
 }
 

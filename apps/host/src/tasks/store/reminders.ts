@@ -1,4 +1,4 @@
-import { and, isNotNull, lte } from 'drizzle-orm';
+import { and, asc, isNotNull, lte, ne } from 'drizzle-orm';
 import { tasks } from '../../db/schema.ts';
 import { now, type TaskRow, type Tx } from './rows.ts';
 
@@ -29,6 +29,18 @@ export function takeDueReminders(
     taken: taken.length,
     open: taken.filter((row) => row.status !== 'done'),
   };
+}
+
+/** The earliest reminder on a task that is not done, or null. */
+export function nextReminder(tx: Tx): string | null {
+  const [next] = tx
+    .select({ remindAt: tasks.remindAt })
+    .from(tasks)
+    .where(and(isNotNull(tasks.remindAt), ne(tasks.status, 'done')))
+    .orderBy(asc(tasks.remindAt))
+    .limit(1)
+    .all();
+  return next?.remindAt ?? null;
 }
 
 const dueAt = (at: string) =>

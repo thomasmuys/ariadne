@@ -48,7 +48,11 @@ import {
 } from './store/description.ts';
 import { loadAround, loadTasks } from './store/load.ts';
 import { openRepeating, repeatFinished } from './store/repeat.ts';
-import { hasDueReminders, takeDueReminders } from './store/reminders.ts';
+import {
+  hasDueReminders,
+  nextReminder,
+  takeDueReminders,
+} from './store/reminders.ts';
 import { checkPlacement, placementChange } from './store/placement.ts';
 import type { NewTask, TaskFields, TaskPlacement } from './store/fields.ts';
 import { TodayList } from './today.ts';
@@ -482,6 +486,11 @@ export class TaskStore {
   /** Whether a reminder is due at `at`. */
   hasDueReminders(at: Date): boolean {
     return hasDueReminders(this.#db, at.toISOString());
+  }
+
+  /** When the next reminder on a task that is not done comes, or null. */
+  nextReminder(): string | null {
+    return nextReminder(this.#db);
   }
 
   /**

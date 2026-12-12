@@ -3,6 +3,10 @@ import { el } from '../dom.ts';
 import type { SettingsSection } from '../settings/settings-section.ts';
 import { latestAnswer, type Asked } from '../latest-answer.ts';
 import {
+  createPauseSetting,
+  NOTICE_PAUSE_ID,
+} from '../notices/pause-setting.ts';
+import {
   createMeetingAlertSetting,
   MEETING_ALERT_ID,
 } from '../calendars/meeting-alert-setting.ts';
@@ -60,14 +64,15 @@ export function createNoticeSetting(
 }
 
 /**
- * Settings > Notifications: the switch for every desktop notification, and
- * how long before a meeting its notification comes.
+ * Settings > Notifications: the switch for every desktop notification,
+ * Pause notifications, and how long before a meeting its notification
+ * comes.
  */
 export const notificationsSection: SettingsSection = {
   id: 'notifications',
   label: 'Notifications',
   group: 'General',
-  keywords: ['notify', 'alerts', 'runs', 'reminders', 'meetings'],
+  keywords: ['notify', 'alerts', 'runs', 'reminders', 'meetings', 'pause'],
   settings: [
     {
       label:
@@ -82,12 +87,24 @@ export const notificationsSection: SettingsSection = {
       keywords: ['calendar', 'events', 'remind', 'join', 'call', 'minutes'],
       anchor: MEETING_ALERT_ID,
     },
+    {
+      label: 'Pause notifications',
+      help: 'Hold every notification back for an hour, until 08:00, or until you turn them back on.',
+      keywords: ['do not disturb', 'quiet', 'mute', 'snooze', 'focus'],
+      anchor: NOTICE_PAUSE_ID,
+    },
   ],
   mount(root, context) {
     const holder = el('div', { id: 'notifications' });
     const meetings = createMeetingAlertSetting(context);
+    const pause = createPauseSetting(
+      context.api,
+      context.commands,
+      context.onError,
+    );
     root.append(
       holder,
+      pause.element,
       meetings.element,
       el('p', {
         className: 'settings-intro',
@@ -97,7 +114,10 @@ export const notificationsSection: SettingsSection = {
     );
     createNoticeSetting(holder, context.api);
     return {
-      show: () => meetings.load(),
+      show: () => {
+        meetings.load();
+        pause.show();
+      },
       hide: () => meetings.hide(),
       setConnected: (connected) => meetings.setConnected(connected),
     };

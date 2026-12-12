@@ -18,9 +18,12 @@ export const SET_START_WITH_WINDOWS_CHANNEL = 'ariadne:set-start-with-windows';
 export const SET_START_IN_TRAY_CHANNEL = 'ariadne:set-start-in-tray';
 /** A window asks to open Windows' Startup apps settings. */
 export const OPEN_STARTUP_APPS_CHANNEL = 'ariadne:open-startup-apps';
-/** Main asks a window to show Settings › Background (from the tray or a notification). */
-export const OPEN_BACKGROUND_SETTINGS_CHANNEL =
-  'ariadne:open-background-settings';
+/**
+ * Main asks a window to show a Settings section by its id: Background from
+ * the tray or the first-close notification, Updates (`about`) from the
+ * rollback notification. An unknown id opens Background.
+ */
+export const OPEN_SETTINGS_CHANNEL = 'ariadne:open-settings';
 
 /** How Ariadne runs in the background on this computer. */
 export interface BackgroundState {
@@ -68,7 +71,8 @@ export interface BackgroundApi {
   quitApp(): void;
   /** Hides every window in the tray, as closing the last one does. */
   closeToTray(): void;
-  onOpenBackgroundSettings(listener: () => void): () => void;
+  /** Main asks to show Settings on section `id`. */
+  onOpenSettings(listener: (id: string) => void): () => void;
 }
 
 export function backgroundApi(ipc: RendererIpc): BackgroundApi {
@@ -87,7 +91,6 @@ export function backgroundApi(ipc: RendererIpc): BackgroundApi {
       ipc.invoke(BACKGROUND_NOW_CHANNEL) as Promise<BackgroundNow>,
     quitApp: () => ipc.send(QUIT_APP_CHANNEL),
     closeToTray: () => ipc.send(CLOSE_TO_TRAY_CHANNEL),
-    onOpenBackgroundSettings: (listener) =>
-      listen(ipc, OPEN_BACKGROUND_SETTINGS_CHANNEL, listener),
+    onOpenSettings: (listener) => listen(ipc, OPEN_SETTINGS_CHANNEL, listener),
   };
 }

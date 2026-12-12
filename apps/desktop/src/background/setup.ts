@@ -16,7 +16,7 @@ import {
   BACKGROUND_NOW_CHANNEL,
   CLOSE_TO_TRAY_CHANNEL,
   GET_BACKGROUND_CHANNEL,
-  OPEN_BACKGROUND_SETTINGS_CHANNEL,
+  OPEN_SETTINGS_CHANNEL,
   QUIT_APP_CHANNEL,
   SET_CLOSE_TO_TRAY_CHANNEL,
   type BackgroundNow,
@@ -36,6 +36,11 @@ import { setUpStartUp } from './start-up.ts';
 import { BackgroundStore, type BackgroundSettings } from './store.ts';
 import { readTrial, TRIAL_FILE, trialKind } from '../update-rollback.ts';
 import { createTray } from './tray.ts';
+import { trayFeed } from './tray-feed.ts';
+import { trayStatus } from './tray-status.ts';
+import type { AppUpdates } from '../app-updates.ts';
+import type { NoticePauseSetup } from '../notices/pause-setup.ts';
+import { OPEN_RUN_CHANNEL } from '../run-notices/channels.ts';
 import { withTimeout } from '../with-timeout.ts';
 
 /** How long Quit and Right now wait for the host to answer. */
@@ -48,6 +53,10 @@ export interface BackgroundOptions {
   quickCapture: () => void;
   /** The quick capture hotkey; null when off. */
   captureKey: () => string | null;
+  /** The update flow, whose ready update the tray offers. */
+  updates: Pick<AppUpdates, 'state' | 'onState' | 'update'>;
+  /** Pause notifications, which the tray's menu sets. */
+  pause: NoticePauseSetup;
 }
 
 /** What main wires into the windows, the app menu and its start. */
@@ -121,11 +130,8 @@ export function setUpBackground(options: BackgroundOptions): Background {
   const open = () => {
     if (!windows.showHidden() && !windows.focus()) windows.create();
   };
-  const openSettings = () =>
-    bringForward(windows, {
-      channel: OPEN_BACKGROUND_SETTINGS_CHANNEL,
-      id: '',
-    });
+  const openSettings = (section = 'background') =>
+    bringForward(windows, { channel: OPEN_SETTINGS_CHANNEL, id: section });
 
   windows.onCreate((window) => {
     sessionWatch.stop();
@@ -172,7 +178,7 @@ export function setUpBackground(options: BackgroundOptions): Background {
       }),
     hiddenOnClose: () => {
       if (current().toldAboutTray) return;
-      tellAboutTray(openSettings);
+      tellAboutTray(() => openSettings());
       save({ toldAboutTray: true });
     },
     allClosed(last) {
@@ -195,14 +201,13 @@ export function setUpBackground(options: BackgroundOptions): Background {
     start() {
       startUp.start();
       if (!supported) return;
-      tray = createTray({
+      tray = startTray(options, {
         open,
-        quickCapture: options.quickCapture,
-        settings: openSettings,
+        openSettings,
         quit,
-        captureKey: options.captureKey,
+        openRun: (id) =>
+          bringForward(windows, { channel: OPEN_RUN_CHANNEL, id }),
       });
-      app.on('will-quit', () => tray?.destroy());
     },
     refresh: () => tray?.refresh(),
     openFirstWindow() {
@@ -258,6 +263,62 @@ function keptSettings(store: BackgroundStore): {
       }
     },
   };
+}
+
+/**
+ * Shows the tray icon and keeps its status (#1043) following the host, the
+ * runs, the next reminder, the update flow and the pause.
+ */
+function startTray(
+  options: BackgroundOptions,
+  actions: {
+    open: () => void;
+    openSettings: (section?: string) => void;
+    quit: () => void;
+    openRun: (id: string) => void;
+  },
+): ReturnType<typeof createTray> {
+  const { openSettings } = actions;
+  const tray = createTray({
+    ...actions,
+    quickCapture: options.quickCapture,
+    update: () => void startUpdate(options.updates, openSettings),
+    pause: (choice) => options.pause.pause(choice),
+    resume: () => options.pause.resume(),
+    settings: () => openSettings(),
+    captureKey: options.captureKey,
+  });
+  const feed = trayFeed({
+    client: options.client,
+    updates: options.updates,
+    pause: options.pause,
+    onChange: (inputs) => tray.show(trayStatus(inputs)),
+  });
+  tray.show(trayStatus(feed.inputs()));
+  app.on('will-quit', () => {
+    feed.close();
+    tray.destroy();
+  });
+  return tray;
+}
+
+/**
+ * The tray's Restart to update. An update refused before it starts (too
+ * little room, nothing to install) is still offered: Settings › Updates
+ * says why.
+ */
+async function startUpdate(
+  updates: BackgroundOptions['updates'],
+  openSettings: (section: string) => void,
+): Promise<void> {
+  try {
+    await updates.update();
+  } catch (error) {
+    console.warn('[tray] the update did not start', error);
+  }
+  const status = updates.state()?.status;
+  if (status === 'available' || status === 'ready' || status === 'error')
+    openSettings('about');
 }
 
 /** The update trial record as this start finds it, if there is one. */

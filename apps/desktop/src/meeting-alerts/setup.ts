@@ -34,7 +34,8 @@ export function setUpMeetingAlerts({
       const { callUrl } = event;
       notifier.notify(
         `meeting:${event.calendarId}/${event.id}`,
-        meetingNotice(event, now()),
+        // Held by a pause past its start, it no longer helps.
+        { ...meetingNotice(event, now()), staleAt: event.start },
         {
           channel: OPEN_EVENT_CHANNEL,
           id: JSON.stringify({
