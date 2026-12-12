@@ -93,6 +93,11 @@ describe('pastedFiles', () => {
         ),
       ),
     ).toEqual(['p.png']);
+    expect(
+      names(
+        pastedFiles(clipboard({ file: 'p.png', html: '<!-- <b>x</b> -->' })),
+      ),
+    ).toEqual(['p.png']);
     // A '>' inside an attribute is still part of the tag, not text.
     expect(
       names(
@@ -113,6 +118,11 @@ describe('pastedFiles', () => {
           file: 'p.png',
           html: '<table><tr><td>A1</td></tr></table>',
         }),
+      ),
+    ).toEqual([]);
+    expect(
+      pastedFiles(
+        clipboard({ file: 'p.png', html: '<img src="x"><p>&amp; caption</p>' }),
       ),
     ).toEqual([]);
     expect(pastedFiles(clipboard({ text: 'plain' }))).toEqual([]);

@@ -1,5 +1,6 @@
 import type { ConversationMessage, ConversationRef } from '@ariadne/contracts';
 import { inside } from '../ai/prompt-blocks.ts';
+import { pageLinkMarkdown } from '../markdown/chips.ts';
 import { attachedNames } from './attachment-prompt.ts';
 
 /** Most of the earlier conversation sent with a question, in characters. */
@@ -125,10 +126,8 @@ function speaker(message: ConversationMessage): string {
 /** A title on one line, so it cannot start a turn of its own. */
 const oneLine = (text: string) => text.replace(/[\r\n\u2028\u2029]+/g, ' ');
 
-/** A link to a page whose title can't close the link text early: a
- * backslash in it is escaped too, or `a\]` would end it. */
 const pageLink = ({ title, id }: Pick<ConversationRef, 'title' | 'id'>) =>
-  `[${oneLine(title || 'Untitled').replace(/[\\[\]]/g, '\\$&')}](ariadne:page/${id})`;
+  pageLinkMarkdown(id, title);
 
 /**
  * The open page, as data. Its text and the selection are the user's
