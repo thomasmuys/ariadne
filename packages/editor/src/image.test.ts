@@ -93,6 +93,14 @@ describe('pastedFiles', () => {
         ),
       ),
     ).toEqual(['p.png']);
+    // A '>' inside an attribute is still part of the tag, not text.
+    expect(
+      names(
+        pastedFiles(
+          clipboard({ file: 'p.png', html: '<img alt="a>b" src="x">&nbsp;' }),
+        ),
+      ),
+    ).toEqual(['p.png']);
   });
 
   it('leaves Office-style pastes (picture plus content) to the editor', () => {

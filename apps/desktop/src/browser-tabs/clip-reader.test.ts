@@ -156,7 +156,7 @@ describe('readClip, article', () => {
     }).markdown.split('\n\n');
     expect(parts.every((part) => part.length <= 40)).toBe(true);
     expect(parts.join(' ').replace(/ +/g, ' ')).toBe(
-      `${words.replace(/\*/g, '\\*')} **bold**`,
+      `${Array.from({ length: 30 }, (_, i) => `w\\*${i}`).join(' ')} **bold**`,
     );
   });
 

@@ -389,7 +389,10 @@ function serve(socket: Socket, mailbox: Mailbox): void {
   const run = (line: string) => {
     const [tag = '*', name = '', ...args] = words(line);
     const command = name.toUpperCase();
-    const answer = COMMANDS[command];
+    // Only the stand-in's own commands, never one inherited from Object.
+    const answer = Object.hasOwn(COMMANDS, command)
+      ? COMMANDS[command]
+      : undefined;
     if (!answer) send(`${tag} BAD Not supported by the stand-in\r\n`);
     else if (!session.signedIn && !OPEN_COMMANDS.has(command))
       send(`${tag} NO Sign in first\r\n`);

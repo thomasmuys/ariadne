@@ -125,8 +125,10 @@ function speaker(message: ConversationMessage): string {
 /** A title on one line, so it cannot start a turn of its own. */
 const oneLine = (text: string) => text.replace(/[\r\n\u2028\u2029]+/g, ' ');
 
+/** A link to a page whose title can't close the link text early: a
+ * backslash in it is escaped too, or `a\]` would end it. */
 const pageLink = ({ title, id }: Pick<ConversationRef, 'title' | 'id'>) =>
-  `[${oneLine(title || 'Untitled').replace(/[[\]]/g, '\\$&')}](ariadne:page/${id})`;
+  `[${oneLine(title || 'Untitled').replace(/[\\[\]]/g, '\\$&')}](ariadne:page/${id})`;
 
 /**
  * The open page, as data. Its text and the selection are the user's
