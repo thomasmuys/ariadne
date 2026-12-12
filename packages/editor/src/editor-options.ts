@@ -123,6 +123,11 @@ export interface PageEditorOptions {
    */
   createPicker?: CreatePicker;
   /**
+   * Draws the app's icon for a task chip's status. Without it, chips show
+   * a text mark (○ ◐ ✓ ×).
+   */
+  drawIcon?: DrawIcon;
+  /**
    * Draws a code block set to Mermaid as a diagram. Without it, diagrams
    * show as their code.
    */
@@ -172,6 +177,12 @@ export interface EditorPicker extends HTMLElement {
   readonly open: boolean;
   setChoices(choices: readonly EditorPickerChoice[]): void;
 }
+
+/** The icons the editor asks the app to draw, by the app's icon names. */
+export type EditorIcon = 'statusTodo' | 'statusDoing' | 'statusDone' | 'close';
+
+/** Draws an icon, hidden from screen readers (its words are elsewhere). */
+export type DrawIcon = (name: EditorIcon) => Element;
 
 /** Makes a picker with these classes (after `picker`) and accessible name. */
 export type CreatePicker = (options: {

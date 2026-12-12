@@ -1,6 +1,7 @@
 import type { Task } from '@ariadne/contracts';
 import { listOrder } from '../task-groups.ts';
 import type { TasksContext } from '../tasks-context.ts';
+import { setIcon } from '../../icons.ts';
 
 /**
  * A row's × (`button`): the first press asks "Delete?", a second within
@@ -25,8 +26,7 @@ export function createRowDelete({
       button.setAttribute('aria-label', `Press again to delete ${task.key}`);
       setTimeout(() => {
         button.dataset.armed = 'false';
-        button.textContent = '×';
-        button.setAttribute('aria-label', `Delete ${task.key}`);
+        setIcon(button, 'trash', `Delete ${task.key}`);
       }, 3000);
       return;
     }

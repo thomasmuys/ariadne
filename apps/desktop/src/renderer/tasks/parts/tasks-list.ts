@@ -1,3 +1,4 @@
+import { iconButton } from '../../icons.ts';
 import type { BulkTaskChange, Task, TaskStatus } from '@ariadne/contracts';
 import type { NewTaskTarget } from '../../new-task.ts';
 import type { TaskControls } from '../task-controls.ts';
@@ -164,12 +165,8 @@ export function createTasksList(options: TasksListOptions): TasksList {
     drops.draggable(key, task, section);
     const title = controls.titleInput(task);
 
-    const del = document.createElement('button');
-    del.type = 'button';
-    del.className = 'icon';
-    del.textContent = '×';
+    const del = iconButton('trash', `Delete ${task.key}`);
     del.dataset.focusKey = `${task.id}:delete`;
-    del.setAttribute('aria-label', `Delete ${task.key}`);
     del.addEventListener('click', () => remove(del, task));
 
     const { priority, due, labelButton } = controls.fieldControls(
