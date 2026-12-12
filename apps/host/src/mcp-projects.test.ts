@@ -123,6 +123,21 @@ describe('MCP project tools', () => {
     expect(listed).toContain('- Tide (id:');
   });
 
+  it('lists the trash for one project and names it', async () => {
+    const { orbit } = twoGames();
+    const [design] = pages.list().filter((p) => p.title === 'Orbit design');
+    pages.delete(design!.id);
+    pages.delete(pages.list().find((p) => p.title === 'Tide design')!.id);
+    const all = (await call('list_trash')).text;
+    expect(all).toContain('Orbit design');
+    expect(all).toContain('Tide design');
+    expect(all).toContain('project: 🚀 Orbit');
+    expect(all).not.toContain(orbit.id);
+    const only = (await call('list_trash', { project: orbit.id })).text;
+    expect(only).toContain('Orbit design');
+    expect(only).not.toContain('Tide design');
+  });
+
   it('finds the project of a working folder', async () => {
     const { orbit, orbitFolder } = twoGames();
     const found = await call('find_project', {

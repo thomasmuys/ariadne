@@ -92,8 +92,10 @@ export function registerPageHistory(
     guard(({ id, version_id }: { id: string; version_id: number }) => {
       refuseUserOnly(id);
       pages.restore(id, version_id, origin);
+      const title = pages.list().find((page) => page.id === id)?.title;
+      const length = markdown(pages.load(id)).length;
       return text(
-        `Restored version ${version_id} of page ${id}. The previous content is in page_history.`,
+        `Restored version ${version_id} of “${title || 'Untitled'}” (id: ${id}); it now has ${length} characters of text. The previous content is in page_history.`,
       );
     }),
   );

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { placeOf, type PageActions } from './mcp-page-create.ts';
 import { AGENT_ORIGIN } from './origins.ts';
 import { text } from './mcp-answer.ts';
+import { ProjectRef, projectName } from './mcp-projects.ts';
 
 /**
  * Lets agents move pages to the trash. Emptying it stays with the user: it
@@ -11,8 +12,12 @@ import { text } from './mcp-answer.ts';
  */
 export function registerTrashTools(
   server: McpServer,
-  { pages, guard, refuseUserOnly, projectById }: PageActions,
+  { pages, guard, refuseUserOnly, projectById, scope }: PageActions,
 ): void {
+  const home = (id: string | null) => {
+    const project = id === null ? undefined : projectById(id);
+    return project ? `, project: ${projectName(project)}` : '';
+  };
   server.registerTool(
     'delete_page',
     {
@@ -38,10 +43,11 @@ export function registerTrashTools(
     {
       title: 'List trashed pages',
       description:
-        'Pages in the trash, newest first. Each entry includes all its subpages. Give offset to continue.',
+        'Pages in the trash, newest first. Each entry includes all its subpages. Give a project to list only its pages, and offset to continue.',
       inputSchema: {
         offset: z.number().int().nonnegative().optional(),
         limit: z.number().int().min(1).max(100).optional(),
+        project: ProjectRef.optional(),
       },
       annotations: { readOnlyHint: true },
     },
@@ -49,17 +55,27 @@ export function registerTrashTools(
       ({
         offset = 0,
         limit = 50,
+        project,
       }: {
         offset?: number | undefined;
         limit?: number | undefined;
+        project?: string | undefined;
       }) => {
-        const entries = pages.trash.list();
-        if (!entries.length) return text('The page trash is empty.');
+        const only = scope(project);
+        const entries = pages.trash
+          .list()
+          .filter((page) => !only || page.projectId === only.id);
+        if (!entries.length)
+          return text(
+            only
+              ? `The trash has no pages from ${projectName(only)}.`
+              : 'The page trash is empty.',
+          );
         const lines = entries
           .slice(offset, offset + limit)
           .map(
             (page) =>
-              `- ${page.title || 'Untitled'} (id: ${page.id}, trashed: ${page.trashedAt}, subpages: ${page.subpages}${page.projectId ? ', project: ' + page.projectId : ''})`,
+              `- ${page.title || 'Untitled'} (id: ${page.id}, trashed: ${page.trashedAt}, subpages: ${page.subpages}${home(page.projectId)})`,
           );
         if (offset + limit < entries.length)
           lines.push(`More pages available with offset ${offset + limit}.`);

@@ -757,13 +757,41 @@ describe('organising pages over MCP', () => {
     pages.delete(id);
     expect((await call('restore_page_version', version)).isError).toBe(true);
     pages.trash.untrash(id);
-    expect((await call('restore_page_version', version)).isError).toBe(false);
+    const restoredAnswer = await call('restore_page_version', version);
+    expect(restoredAnswer.isError).toBe(false);
+    expect(restoredAnswer.text).toContain('“Notes”');
+    expect(restoredAnswer.text).toMatch(/\d+ characters/);
     expect((await call('read_page', { id })).text).not.toContain('Second');
     const [restored, previous] = pages.history(id);
     expect(restored?.restoredFrom).toBe(original.createdAt);
     expect(
       (await call('page_history', { id, version_id: previous!.id })).text,
     ).toContain('Second');
+  });
+
+  it('refuses a top-level sibling when the move names another project, and templates under a database', async () => {
+    await connect();
+    const a = pages.create(null, 'A');
+    const b = pages.create(null, 'B');
+    const nested = pages.create(b.id, 'Nested');
+    expect(
+      (
+        await call('move_page', {
+          id: a.id,
+          before_id: nested.id,
+          project: null,
+        })
+      ).isError,
+    ).toBe(true);
+    const table = pages.create(null, 'Table');
+    pages.setDatabase(table.id, true);
+    const made = await call('create_page', {
+      template: 'bug-report',
+      parent_id: table.id,
+    });
+    expect(made.isError).toBe(true);
+    expect(made.text).toContain('not database rows');
+    expect(pages.list().filter((p) => p.parentId === table.id)).toEqual([]);
   });
 
   it('opens the same local daily note on repeat and validates dates', async () => {

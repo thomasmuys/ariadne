@@ -69,7 +69,7 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `move_page`             | Move a page with its subpages to a parent page, to the top level or next to another page                                                                |
 | `set_page_icon`         | Set a page’s `icon` to an emoji or clear it with an empty string                                                                                        |
 | `daily_note`            | Open or create the note for `date` (YYYY-MM-DD), defaulting to today on this computer                                                                   |
-| `list_trash`            | Trashed pages with ids, deletion times and subpage counts, newest first. Use `offset` and `limit` to read more                                          |
+| `list_trash`            | Trashed pages with ids, deletion times and subpage counts, newest first. Use `offset` and `limit` to read more; `project` lists one project’s                                       |
 | `restore_page`          | Return a page from the trash with its subpages and history                                                                                              |
 | `page_history`          | List a page’s saved versions or pass `version_id` to read one as Markdown                                                                               |
 | `restore_page_version`  | Restore a page’s text and saved row properties from `version_id`, saving the current content first                                                      |
