@@ -8,7 +8,6 @@ import {
   text,
 } from 'drizzle-orm/sqlite-core';
 import type {
-  CustomFieldValue,
   DatabaseViewSettings,
   PropertyOptions,
   PropertyType,
@@ -77,8 +76,8 @@ export const properties = sqliteTable(
 );
 
 /**
- * Each task's values for its project's properties, as JSON. A value goes
- * when its task or property is deleted.
+ * Each task's values for its project's properties, as JSON, in a database
+ * row's shapes (#1162). A value goes when its task or property is deleted.
  */
 export const taskPropertyValues = sqliteTable(
   'task_property_values',
@@ -89,7 +88,7 @@ export const taskPropertyValues = sqliteTable(
     propertyId: text('property_id')
       .notNull()
       .references(() => properties.id, { onDelete: 'cascade' }),
-    value: text('value', { mode: 'json' }).$type<CustomFieldValue>().notNull(),
+    value: text('value', { mode: 'json' }).$type<PropertyValue>().notNull(),
   },
   (table) => [
     primaryKey({ columns: [table.taskId, table.propertyId] }),

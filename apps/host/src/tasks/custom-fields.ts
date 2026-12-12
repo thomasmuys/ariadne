@@ -1,8 +1,13 @@
 import {
+  isLinkType,
   MAX_PROJECT_FIELDS,
   type CustomField,
   type CustomFieldType,
   type FieldChoice,
+  type LinkWords,
+  type Property,
+  type PropertyValue,
+  type RowValues,
 } from '@ariadne/contracts';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
@@ -10,10 +15,17 @@ import type { WorkspaceDb } from '../db/index.ts';
 import { properties, taskPropertyValues } from '../db/databases-schema.ts';
 import type { TaskActivityLog } from './activity/log.ts';
 import { withField } from './activity/reach.ts';
+import { linkInput, linkWords } from '../databases/link-input.ts';
+import {
+  inputValue,
+  missingChoices,
+  type InputValue,
+} from '../databases/row-input.ts';
 import {
   fieldColumns,
   requireField,
   taskFields,
+  taskPropertiesOf,
   toField,
 } from './store/field-values.ts';
 import { foldName } from './store/labels.ts';
@@ -46,6 +58,7 @@ export class CustomFieldStore {
   #changed: (origin: unknown) => void;
 
   #activity: TaskActivityLog;
+  #propertyListeners = new Set<(projectId: string, origin: unknown) => void>();
 
   constructor(
     db: WorkspaceDb,
@@ -67,7 +80,79 @@ export class CustomFieldStore {
     )
       .orderBy(asc(properties.projectId), asc(properties.position))
       .all()
-      .map(toField);
+      .flatMap((row) => toField(row) ?? []);
+  }
+
+  /**
+   * Every task property of `projectId` (or of every project, project by
+   * project), in order, as database properties: every type, not only the
+   * four the task views show (#1162).
+   */
+  properties(projectId?: string): Property[] {
+    return taskPropertiesOf(this.#db, projectId);
+  }
+
+  /** Names for the links among `values`: tasks' and pages' titles, people. */
+  words(values: readonly RowValues[]): LinkWords {
+    return linkWords(
+      this.#db,
+      values.map((v) => ({ values: v })),
+    );
+  }
+
+  /**
+   * Values as an agent gives them, by property name, as `projectId`'s task
+   * properties store them: options, tasks and pages by name, dates and
+   * numbers as words. Throws why one can't be read.
+   */
+  inputValues(
+    projectId: string,
+    byName: Readonly<Record<string, InputValue>>,
+  ): Record<string, PropertyValue | null> {
+    const own = this.properties(projectId);
+    const values: Record<string, PropertyValue | null> = {};
+    for (const [name, input] of Object.entries(byName)) {
+      const property = own.find((p) => foldName(p.name) === foldName(name));
+      if (!property) {
+        throw new TaskError(
+          own.length === 0
+            ? "This task's project has no task properties."
+            : `This task's project has no property called “${name}”. Its properties: ${own.map((p) => p.name).join(', ')}.`,
+        );
+      }
+      const missing = missingChoices(property, input)[0];
+      if (missing !== undefined) {
+        const names = property.options.choices?.map((c) => c.name);
+        throw new TaskError(
+          `${property.name} has no option “${missing}”. Its options: ${names?.join(', ') || 'none yet'}.`,
+        );
+      }
+      values[property.id] = isLinkType(property.type)
+        ? linkInput(this.#db, property, input)
+        : inputValue(property, input);
+    }
+    return values;
+  }
+
+  /** Task properties changed elsewhere (the databases module): tell the task views. */
+  told(origin: unknown): void {
+    this.#changed(origin);
+  }
+
+  /**
+   * Calls `listener` with the project whose properties changed here, so the
+   * databases module tells the open task's properties (#1162).
+   */
+  onProperties(
+    listener: (projectId: string, origin: unknown) => void,
+  ): () => void {
+    this.#propertyListeners.add(listener);
+    return () => this.#propertyListeners.delete(listener);
+  }
+
+  #tell(projectId: string, origin: unknown): void {
+    this.#changed(origin);
+    for (const listener of this.#propertyListeners) listener(projectId, origin);
   }
 
   /** Adds a field at the end of its project's fields. */
@@ -98,9 +183,9 @@ export class CustomFieldStore {
         createdAt: now(),
       };
       tx.insert(properties).values(row).run();
-      return toField(row);
+      return requireField(tx, row.id);
     });
-    this.#changed(origin);
+    this.#tell(created.projectId, origin);
     return created;
   }
 
@@ -145,19 +230,20 @@ export class CustomFieldStore {
         .run();
       return { ...before, name, choices };
     });
-    this.#changed(origin);
+    this.#tell(updated.projectId, origin);
     return updated;
   }
 
   /** Deletes a field; every task's value for it goes too. */
   delete(id: string, origin?: unknown): string {
-    this.#db.transaction((tx) => {
-      requireField(tx, id);
+    const { projectId } = this.#db.transaction((tx) => {
+      const field = requireField(tx, id);
       this.#activity.around(tx, withField(tx, id), origin, () =>
         tx.delete(properties).where(eq(properties.id, id)).run(),
       );
+      return field;
     });
-    this.#changed(origin);
+    this.#tell(projectId, origin);
     return id;
   }
 }

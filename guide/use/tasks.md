@@ -37,7 +37,7 @@ Each kind is read once, from the first words that fit. Press a chip to take it o
 
 ## Delete and restore tasks
 
-Press the trash icon on a task's row (it shows when you point at the row), then **Delete?** to confirm, to move it and its subtasks to the **Trash** at the bottom of the sidebar. Right after, a notice offers **Undo**, and **Ctrl+Z** in the task view does the same while it shows: the task comes back where it was. Trashed tasks stay 30 days, listed with their key next to deleted pages. **Restore** puts a task back in its status at its old place, under its parent if that still exists, with its description, labels, custom fields, blocking links and time entries; a label, field or blocking task you deleted meanwhile stays gone. **Delete forever** and **Empty trash** ask once more before removing them for good. Agents can move tasks to the trash too, but only you can empty it.
+Press the trash icon on a task's row (it shows when you point at the row), then **Delete?** to confirm, to move it and its subtasks to the **Trash** at the bottom of the sidebar. Right after, a notice offers **Undo**, and **Ctrl+Z** in the task view does the same while it shows: the task comes back where it was. Trashed tasks stay 30 days, listed with their key next to deleted pages. **Restore** puts a task back in its status at its old place, under its parent if that still exists, with its description, labels, properties, blocking links and time entries; a label, field or blocking task you deleted meanwhile stays gone. **Delete forever** and **Empty trash** ask once more before removing them for good. Agents can move tasks to the trash too, but only you can empty it.
 
 ## Layouts
 
@@ -102,7 +102,7 @@ Agents can read and set these links too.
 
 For chores like a weekly playtest, open the task and pick how it comes back under **Repeat**: **Daily**, **Every weekday** (Monday to Friday), **Weekly**, **Monthly** or **Every few days**. For **Weekly**, click the days it falls on, such as **Mon** and **Thu**; for **Every few days**, type how many days. **Count from** says where the next date is counted from: the task's **Due date**, or the **Day it’s done**. Pick **Doesn’t repeat** to stop.
 
-When you mark a repeating task done, anywhere tasks show, its next copy appears at the end of **To do** with the next due date. The copy keeps the title, description, labels, priority, project and custom fields, and carries the repeat on, so the finished one no longer repeats. Counted from the due date, a task you finish late moves on to the first date after today, so the copy isn't overdue already. A monthly task due on the 31st falls on the last day of shorter months and goes back to the 31st after them. A repeating subtask's copy stays inside the same parent.
+When you mark a repeating task done, anywhere tasks show, its next copy appears at the end of **To do** with the next due date. The copy keeps the title, description, labels, priority, project and properties, and carries the repeat on, so the finished one no longer repeats. Counted from the due date, a task you finish late moves on to the first date after today, so the copy isn't overdue already. A monthly task due on the 31st falls on the last day of shorter months and goes back to the 31st after them. A repeating subtask's copy stays inside the same parent.
 
 A small repeat icon marks a repeating task in the list, on the board and beside its key in the table. Point at it to see how it repeats. Agents and the assistant can set and stop a repeat too, and undoing the assistant's change also removes a copy it made.
 
@@ -116,9 +116,17 @@ At that time Ariadne shows a desktop notification with the task's key and title.
 
 **Sprints** at the top right plans sprints with **Add sprint**. Set a task's **Sprint** when it is open, and filter by **Current sprint** or **Backlog** (tasks in no sprint). **Close sprint…** moves unfinished tasks to a new sprint or the backlog.
 
-## Custom fields
+## Properties
 
-**Fields** at the top right adds fields of your own to the project's tasks, such as an **Engine** choice of Unity or Godot. Fields show as table columns, under **Filter** and on the open task. In the table, click a value or Tab to it to change it. With **All projects** chosen, a task's row leaves the columns of other projects' fields empty.
+A project's tasks can have properties of your own, the same kinds a [database](/use/databases) has: text, a number, a select or multi-select (such as an **Engine** of Unity or Godot), a status, a date (a day or a range, with or without a time), a checkbox, a URL, an email, a phone, a person, a relation to other tasks, pages or a database's rows, and the created or edited time.
+
+![An open task's properties under its fields: a multi-select, a checkbox, a date range and a relation to another task](/shots/task-properties.png)
+
+They show on the open task under its own fields, as on a database row's page. Click a value, or Tab to the properties and press **↑** and **↓** to move and **Enter** to change one; **Delete** clears it, with **Undo** in the notice. Empty properties fold away behind **Show empty properties**. **Add a property** at the end adds one to every task of the project. Click a property's name (or press **Shift+F10** on its value) to rename it, change its type, duplicate it, move it or delete it; changing the type or deleting says what it will do and offers **Undo**. **Ctrl+K** has the same actions: **Add a property**, **Show or hide empty properties**, and rename, change the type of, duplicate, move or delete the property you are on. While Ariadne reconnects to its background service, the properties show but can't be changed. A task in no project has no properties.
+
+**Fields** at the top right also adds and edits text, number, choice and date properties. Those four show as table columns, under **Filter** and in the Display menu's grouping and ordering; the other kinds show on the open task for now. Changing a date in the table moves a range or a time to the new day; the table shows its first day. With **All projects** chosen, a task's row leaves the columns of other projects' properties empty. A task that moves to another project leaves the old project's values behind.
+
+Agents set and read every kind by name, as they do on database rows (`update_task`, `list_task_fields`).
 
 ## Time tracking
 
@@ -132,7 +140,7 @@ When a project has a linked Git folder, commits whose message mentions a task's 
 
 ![An open task's Activity: an agent's four changes in one entry, then your priority change and the task's creation](/shots/task-activity.png)
 
-At the bottom of an open task, **Activity** lists what happened to it, newest first: when it was made, renamed or moved, and each change to its priority, due date, project, sprint, labels, type, parent, blocking links, repeat and custom fields, with who did it and when. **You** are you, **The assistant** is the chat, and an agent run shows its agent's name, such as **Claude Code**; click the name to open the run. Hover a time to see the exact date.
+At the bottom of an open task, **Activity** lists what happened to it, newest first: when it was made, renamed or moved, and each change to its priority, due date, project, sprint, labels, type, parent, blocking links, repeat and properties, with who did it and when. **You** are you, **The assistant** is the chat, and an agent run shows its agent's name, such as **Claude Code**; click the name to open the run. Hover a time to see the exact date.
 
 One action makes one entry, however many fields it changed: a change to several tasks at once, an undo, a restore from the trash and a repeating task's next copy each add one line per task. When you finish a repeating task, its activity names the next copy, and the copy's names the task it repeats. Changes from your other windows, the assistant and agents show up while the task is open. The latest 50 entries load first; scroll down, or press **Show older activity**, for the rest.
 

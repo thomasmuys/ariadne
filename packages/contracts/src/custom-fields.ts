@@ -51,55 +51,16 @@ export const CustomField = z.object({
 export type CustomField = z.infer<typeof CustomField>;
 
 /**
- * A task's value for a custom field: text, a number, a choice's id or a day
- * (`2026-12-31`). A task without a value has no entry.
+ * A task's value for a custom field as the task views read it: text, a
+ * number, a choice's id or a day (`2026-12-31`). Stored values take a
+ * database row's shapes (`Task.fieldValues`, #1162), which the views read
+ * as these until they move onto the database views.
  */
 export const CustomFieldValue = z.union([
   z.string().max(MAX_FIELD_TEXT),
   z.number(),
 ]);
 export type CustomFieldValue = z.infer<typeof CustomFieldValue>;
-
-/** Values by field id. */
-export const FieldValues = z.record(CustomFieldId, CustomFieldValue);
-export type FieldValues = z.infer<typeof FieldValues>;
-
-/** Why `value` cannot go in `field`, or undefined if it can. */
-export function fieldValueProblem(
-  field: Pick<CustomField, 'name' | 'type' | 'choices'>,
-  value: CustomFieldValue,
-): string | undefined {
-  switch (field.type) {
-    case 'text':
-      if (typeof value !== 'string') return `${field.name} takes text.`;
-      return value.length > MAX_FIELD_TEXT
-        ? `${field.name} takes at most ${MAX_FIELD_TEXT} characters.`
-        : undefined;
-    case 'number':
-      return typeof value === 'number' && Number.isFinite(value)
-        ? undefined
-        : `${field.name} takes a number.`;
-    case 'choice':
-      return field.choices.some((choice) => choice.id === value)
-        ? undefined
-        : `${field.name} has no such choice.`;
-    case 'date':
-      return typeof value === 'string' && z.iso.date().safeParse(value).success
-        ? undefined
-        : `${field.name} takes a day as YYYY-MM-DD.`;
-  }
-}
-
-/** `value` as people read it: a choice's name, a number or the text as is. */
-export function fieldValueText(
-  field: Pick<CustomField, 'type' | 'choices'>,
-  value: CustomFieldValue,
-): string {
-  if (field.type === 'choice') {
-    return field.choices.find((choice) => choice.id === value)?.name ?? '';
-  }
-  return String(value);
-}
 
 /** A choice as `customFields.update` takes it: an id keeps an existing one. */
 const ChoiceInput = z.object({

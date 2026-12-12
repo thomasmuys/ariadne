@@ -1,9 +1,10 @@
 import {
   blockedTasks,
-  fieldValueText,
   progressOf,
+  propertyValueText,
   repeatText,
-  type CustomField,
+  type LinkWords,
+  type Property,
   type Task,
   TASK_STATUS_LABELS,
 } from '@ariadne/contracts';
@@ -22,16 +23,24 @@ export type ToolResult = ReturnType<typeof text>;
 
 export const STATUS_LABEL = TASK_STATUS_LABELS;
 
-/** What task text needs to name things: labels by id, custom fields in order. */
+/**
+ * What task text needs to name things: labels by id, task properties in
+ * order, and the titles and people their values link.
+ */
 export interface TaskNames {
   labels: ReadonlyMap<string, string>;
-  fields: readonly CustomField[];
+  fields: readonly Property[];
+  words: LinkWords;
 }
 
-/** The names of every label and custom field. */
-export const taskNames = (tasks: TaskStore): TaskNames => ({
+/** The names of every label and task property, and of what `shown` links. */
+export const taskNames = (
+  tasks: TaskStore,
+  shown: readonly Task[],
+): TaskNames => ({
   labels: new Map(tasks.labels().map((label) => [label.id, label.name])),
-  fields: tasks.fields.list(),
+  fields: tasks.fields.properties(),
+  words: tasks.fields.words(shown.map((task) => task.fieldValues)),
 });
 
 /**
@@ -53,9 +62,8 @@ export function fieldsText(
   if (labels.length > 0) parts.push(`labels: ${labels.join(', ')}`);
   for (const field of names.fields) {
     const value = task.fieldValues[field.id];
-    if (value !== undefined) {
-      parts.push(`${field.name}: ${fieldValueText(field, value)}`);
-    }
+    const shown = propertyValueText(field, value, names.words);
+    if (shown) parts.push(`${field.name}: ${shown}`);
   }
   const parent = task.parentId && all.find((t) => t.id === task.parentId);
   if (parent) parts.push(`parent: ${parent.key}`);
@@ -115,6 +123,6 @@ export function lines(
   shown: readonly Task[],
   all: readonly Task[] = tasks.list(),
 ): string {
-  const names = taskNames(tasks);
+  const names = taskNames(tasks, shown);
   return shown.map((task) => line(task, names, all)).join('\n');
 }

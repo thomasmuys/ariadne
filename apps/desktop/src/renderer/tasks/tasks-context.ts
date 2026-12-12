@@ -2,7 +2,7 @@ import {
   currentSprint,
   TASK_STATUSES,
   type CustomField,
-  type CustomFieldValue,
+  type PropertyValue,
   type Project,
   type Sprint,
   type SubtasksOnDone,
@@ -45,8 +45,8 @@ export interface TaskFieldChange {
   sprintId?: string | null;
   /** Its labels' ids, all of them. */
   labels?: string[];
-  /** Custom field values by field id; null clears one. */
-  fieldValues?: Record<string, CustomFieldValue | null>;
+  /** Property values by property id; null clears one. */
+  fieldValues?: Record<string, PropertyValue | null>;
   /** How it repeats once done; null stops it. */
   repeat?: TaskRepeat | null;
   /** When to remind the user, an ISO time; null clears it. */

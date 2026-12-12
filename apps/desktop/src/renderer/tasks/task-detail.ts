@@ -13,6 +13,10 @@ import { createTaskBlocks } from './parts/task-blocks.ts';
 import { createReminderField, reminderDrafts } from './task-reminder.ts';
 import { createRepeatField, type PendingRepeats } from './parts/task-repeat.ts';
 import { createTaskCodeLinks } from './parts/task-code-links.ts';
+import {
+  createTaskProperties,
+  type TaskProperties,
+} from './parts/task-properties.ts';
 import type { StarButton } from '../shortcuts.ts';
 import {
   createTaskDescriptions,
@@ -79,6 +83,8 @@ export interface TaskDetail {
   loadMentions(): Promise<void>;
   /** Fetches the open task's runs and time again, after a reconnect. */
   catchUp(): Promise<void>;
+  /** The open task's properties, for Ctrl+K and the host's coming and going. */
+  readonly properties: Pick<TaskProperties, 'commands' | 'setConnected'>;
 }
 
 /** True when a new task could go inside `task`. */
@@ -172,6 +178,13 @@ export function createTaskDetail({
   const detailFields = el('div', {
     className: 'task-fields task-detail-fields',
   });
+  // Its project's task properties, as a database row's (#1162).
+  const properties = createTaskProperties({
+    api,
+    showError: onError,
+    notify: notify ?? (() => undefined),
+    onLeave: () => detailTitle.focus(),
+  });
   // The tasks inside the open one, with a field to add more.
   const subtasks = el('section');
   subtasks.className = 'task-subtasks';
@@ -255,6 +268,7 @@ export function createTaskDetail({
     head,
     detailTitle,
     detailFields,
+    properties.element,
     subtasks,
     blocks.element,
     descriptionLabel,
@@ -385,6 +399,7 @@ export function createTaskDetail({
     }
     context.openId = undefined;
     picker.close(false);
+    properties.show(undefined);
     mentionLists.drop();
     showMentions([]);
     run(codeLinks.show(undefined));
@@ -444,11 +459,12 @@ export function createTaskDetail({
     todayButton.draw(task);
   }
 
-  /** The open task's fields, its project's custom ones last, each with a name. */
+  /** The open task's own fields, each with a name; its properties follow. */
   function renderDetailFields(): void {
     const task = context.openId
       ? context.tasks.find((t) => t.id === context.openId)
       : undefined;
+    properties.show(task);
     if (!task) {
       detailFields.replaceChildren();
       return;
@@ -491,11 +507,6 @@ export function createTaskDetail({
         save: (remindAt, done) => context.setFields(task, { remindAt }, done),
       }),
       labelsField,
-      ...context.fields
-        .filter((field) => field.projectId === task.projectId)
-        .map((field) =>
-          named(field.name, controls.fieldInput(task, field, 'detail')),
-        ),
     );
     renderSubtasks(task);
     blocks.render(task);
@@ -575,7 +586,9 @@ export function createTaskDetail({
     renderHead: renderDetail,
     renderFields: renderDetailFields,
     loadMentions,
+    properties,
     catchUp: async () => {
+      properties.refresh();
       await time.refresh();
       await activity.refresh();
       if (context.openId && startRun) await runLinks.refresh();

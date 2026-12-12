@@ -368,8 +368,9 @@ export function readTask(
   const task = tasks.find(ref);
   const all = tasks.list();
   const byId = new Map(all.map((t) => [t.id, t]));
-  const names = taskNames(tasks);
-  const children = childrenOf(all, task.id).map((t) => line(t, names, all));
+  const inside = childrenOf(all, task.id);
+  const names = taskNames(tasks, [task, ...inside]);
+  const children = inside.map((t) => line(t, names, all));
   const body = tasks.readDescription(task.id, (doc) =>
     toMarkdown(doc, {
       taskOf: (id) => byId.get(id),
@@ -436,7 +437,7 @@ function createTask(
       origin,
     );
   }
-  const details = fieldsText(task, taskNames(tasks), tasks.list());
+  const details = fieldsText(task, taskNames(tasks, [task]), tasks.list());
   return text(
     `Created ${task.kind === 'epic' ? 'epic ' : ''}${task.key} “${task.title}”${
       project ? ` in ${projectName(project)},` : ''

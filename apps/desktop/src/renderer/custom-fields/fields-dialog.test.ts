@@ -145,11 +145,12 @@ describe('custom fields in the task view', () => {
     expect(t.errors).toEqual([]);
   });
 
-  it('fills in text, numbers and days on the open task, saving when left', async () => {
+  it('fills in a property on the open task through its property block (#1162)', async () => {
     const t = await gameTable();
+    const points = '00000000-0000-4000-b000-000000000001';
     t.setFields([
       {
-        id: '00000000-0000-4000-b000-000000000001',
+        id: points,
         projectId: GAME,
         name: 'Points',
         type: 'number',
@@ -158,22 +159,37 @@ describe('custom fields in the task view', () => {
     ]);
     await t.view.refresh();
     await t.view.show(t.tasks[0]!.id);
-    const points = t.root.querySelector<HTMLInputElement>(
-      '.task-detail .task-field-value',
-    )!;
-    expect(points.getAttribute('aria-label')).toBe(`${t.tasks[0]!.key} Points`);
-    points.focus();
-    points.value = '5';
-    points.dispatchEvent(new Event('input'));
-    expect(t.calls.some((c) => c.method === 'tasks.setFields')).toBe(false);
-    points.blur();
     await t.settle();
-    expect(t.calls.find((c) => c.method === 'tasks.setFields')?.params).toEqual(
-      {
-        id: t.tasks[0]!.id,
-        fieldValues: { '00000000-0000-4000-b000-000000000001': 5 },
-      },
+    const block = t.root.querySelector<HTMLElement>(
+      '.task-detail .task-properties',
+    )!;
+    expect(block.hidden).toBe(false);
+    // Empty, it folds away until asked for.
+    block.querySelector<HTMLButtonElement>('.property-fold')!.click();
+    block.querySelector<HTMLElement>(`[data-property="${points}"]`)!.click();
+    const field = block.querySelector<HTMLInputElement>('.property-field')!;
+    field.value = '5';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
     );
+    await t.settle();
+    expect(
+      t.calls.find((c) => c.method === 'databases.setValue')?.params,
+    ).toEqual({ rowId: t.tasks[0]!.id, propertyId: points, value: 5 });
+
+    // Ctrl+K reaches the block; while the host is away it can't change it.
+    const ids = () => t.view.commands().map((c) => c.id);
+    expect(ids()).toContain('tasks.addProperty');
+    const add = () =>
+      t.view.commands().find((c) => c.id === 'tasks.addProperty')!;
+    expect(add().enabled?.()).toBe(true);
+    t.view.setConnected(false);
+    expect(add().enabled?.()).toBe(false);
+    expect(
+      block.querySelector('.property-add')!.getAttribute('aria-disabled'),
+    ).toBe('true');
+    t.view.setConnected(true);
   });
 
   it('sorts the list by a field and drops a filter whose field was deleted', async () => {
@@ -263,9 +279,13 @@ describe('custom fields in the task view', () => {
     [...t.dialog.querySelectorAll('button')]
       .find((b) => b.textContent === 'Done')!
       .click();
-    await t.view.show(t.tasks[0]!.id);
+    t.root
+      .querySelector<HTMLElement>(
+        `.task-field-cell[data-focus-key="${t.tasks[0]!.id}:field:00000000-0000-4000-b000-000000000001"]`,
+      )!
+      .click();
     const points = t.root.querySelector<HTMLInputElement>(
-      '.task-detail .task-field-value[data-type="number"]',
+      '.task-field-value[data-type="number"]',
     )!;
     points.focus();
     Object.defineProperty(points, 'validity', { value: { badInput: true } });

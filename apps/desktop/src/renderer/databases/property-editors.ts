@@ -40,6 +40,11 @@ export interface EditorsContext {
   added(property: Property, focus: boolean): void;
   /** The open field or popover closed. */
   closed(): void;
+  /**
+   * The rows are a project's tasks (#1162): only the types tasks can have
+   * are offered, and a relation links one way.
+   */
+  ofTasks?: boolean | undefined;
 }
 
 /** Makes a property's menu; `done` closes it, the keyboard on the value. */
@@ -105,12 +110,13 @@ function later(): {
 
 /** Add a property's form; its answer acts on its own popover only. */
 function addForm(
-  { api, added, current, showError }: EditorsContext,
+  { api, added, current, showError, ofTasks }: EditorsContext,
   databaseId: string,
   panel: ReturnType<typeof later>,
 ) {
   return createAddPropertyForm({
     databaseId,
+    ofTasks,
     own: () => current()?.properties ?? [],
     related: (id) => api.call('databases.properties', { id }),
     showError,

@@ -1,6 +1,7 @@
 import {
   canRetypeFrom,
   canRetypeTo,
+  tasksCanHave,
   isLinkType,
   isSetByAriadne,
   PROPERTY_TYPE_NAMES,
@@ -41,6 +42,8 @@ export interface PropertyMenuOptions {
   canMoveDown: boolean;
   /** Moves read Move left and Move right, as in a table's header (#996). */
   sideways?: boolean;
+  /** The property is a project's tasks': only types tasks can have (#1162). */
+  ofTasks?: boolean | undefined;
   /** Why a copy can't be made (the database is full), if it can't. */
   fullText?: string | undefined;
   rename(name: string): Promise<void>;
@@ -97,7 +100,10 @@ function retypeWarning(lost: number, type: PropertyType): string {
   return `${values(lost)} can't be kept as ${PROPERTY_TYPE_NAMES[type]}. Change anyway? Undo brings ${them} back.`;
 }
 
-function typePicker(property: Property): HTMLElement & { value: string } {
+function typePicker(
+  property: Property,
+  ofTasks = false,
+): HTMLElement & { value: string } {
   const stays = !canRetypeFrom(property.type);
   const picker = createPicker({
     className: 'field small',
@@ -105,7 +111,9 @@ function typePicker(property: Property): HTMLElement & { value: string } {
     value: property.type,
     // A relation or person can't come from another type (#1139).
     choices: PROPERTY_TYPES.filter(
-      (value) => value === property.type || canRetypeTo(value),
+      (value) =>
+        value === property.type ||
+        (canRetypeTo(value) && (!ofTasks || tasksCanHave(value))),
     ).map((value) => ({
       value,
       text: PROPERTY_TYPE_NAMES[value],
@@ -143,7 +151,7 @@ const line = (label: string, control: HTMLElement) =>
 export function createPropertyMenu(options: PropertyMenuOptions): PropertyMenu {
   const { property } = options;
   const name = nameField(property);
-  const type = typePicker(property);
+  const type = typePicker(property, options.ofTasks);
   const problem = el('p', { className: 'property-problem' });
   problem.setAttribute('role', 'alert');
   // A rename sent as the menu closes answers after it is gone.

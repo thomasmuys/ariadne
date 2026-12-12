@@ -81,18 +81,18 @@ describe('custom fields', () => {
       fieldValues: {
         [notes.id]: 'Boss fight',
         [points.id]: 3,
-        [ship.id]: '2027-03-01',
+        [ship.id]: { start: '2027-03-01' },
       },
     });
     expect(set.fieldValues).toEqual({
       [notes.id]: 'Boss fight',
       [points.id]: 3,
-      [ship.id]: '2027-03-01',
+      [ship.id]: { start: '2027-03-01' },
     });
     const cleared = tasks.setFields(task.id, {
       fieldValues: { [notes.id]: '  ', [points.id]: null },
     });
-    expect(cleared.fieldValues).toEqual({ [ship.id]: '2027-03-01' });
+    expect(cleared.fieldValues).toEqual({ [ship.id]: { start: '2027-03-01' } });
     changes = [];
     tasks.setFields(task.id, { fieldValues: { [notes.id]: null } });
     expect(changes).toEqual([]);
@@ -108,14 +108,14 @@ describe('custom fields', () => {
     const task = tasks.create('Port', 'todo', undefined, { projectId: game });
     expect(() =>
       tasks.setFields(task.id, { fieldValues: { [engine.id]: 'Unreal' } }),
-    ).toThrow('Engine has no such choice.');
+    ).toThrow('Engine has no such option.');
     expect(() =>
       tasks.setFields(task.id, { fieldValues: { [points.id]: 'three' } }),
     ).toThrow('Points takes a number.');
     const loose = tasks.create('No project');
     expect(() =>
       tasks.setFields(loose.id, { fieldValues: { [points.id]: 3 } }),
-    ).toThrow("Points is a field of another project than this task's.");
+    ).toThrow("Points is a property of another project than this task's.");
     expect(tasks.get(task.id).fieldValues).toEqual({});
   });
 

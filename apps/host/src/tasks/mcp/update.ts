@@ -107,10 +107,10 @@ function setFields(
     repeat: args.repeat,
   };
   if (Object.values(fields).every((value) => value === undefined)) return [];
-  const before = fieldsText(task, taskNames(tasks));
+  const before = fieldsText(task, taskNames(tasks, [task]));
   const linksBefore = blocksText(task, tasks.list());
   const updated = tasks.setFields(task.id, fields, origin);
-  const after = fieldsText(updated, taskNames(tasks));
+  const after = fieldsText(updated, taskNames(tasks, [updated]));
   const linksAfter = blocksText(updated, tasks.list());
   const done: string[] = [];
   if (after !== before) {

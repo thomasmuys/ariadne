@@ -21,11 +21,7 @@ import {
 } from '@ariadne/contracts';
 import { eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
-import {
-  databases,
-  pagePropertyValues,
-  properties,
-} from '../db/databases-schema.ts';
+import { properties } from '../db/databases-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { now, PageError, type Tx } from '../page-rows.ts';
 import type { DatabaseChange } from './properties.ts';
@@ -34,7 +30,8 @@ import { formulaOptions, formulaSetUp, renameInFormulas } from './formulas.ts';
 import { rollupOptions } from './rollups.ts';
 import { giveIds, propertiesOf, requireProperty } from './row-values.ts';
 import { sameName } from './row-input.ts';
-import { rowIdsOf } from './row-text.ts';
+import { requireTaskType } from './task-types.ts';
+import { requireValueTable, type ValueTable } from './value-tables.ts';
 
 /*
  * Renaming, retyping, duplicating, moving and deleting a database's
@@ -63,9 +60,6 @@ export interface ChangedProperty {
   lost: number;
 }
 
-/** SQLite takes so many values per statement; insert in slices. */
-const SLICE = 500;
-
 /** Refuses a change whose Undo couldn't carry every value back. */
 function requireUndoable(values: readonly RowValue[], name: string): void {
   if (values.length > MAX_SNAPSHOT_ROWS) {
@@ -75,28 +69,9 @@ function requireUndoable(values: readonly RowValue[], name: string): void {
   }
 }
 
-/** Every row's stored value for property `id`. */
-function valuesOf(tx: Tx, id: string): RowValue[] {
-  return tx
-    .select({
-      rowId: pagePropertyValues.pageId,
-      value: pagePropertyValues.value,
-    })
-    .from(pagePropertyValues)
-    .where(eq(pagePropertyValues.propertyId, id))
-    .all();
-}
-
-function insertValues(tx: Tx, propertyId: string, values: RowValue[]): void {
-  for (let at = 0; at < values.length; at += SLICE) {
-    const slice = values.slice(at, at + SLICE);
-    tx.insert(pagePropertyValues)
-      .values(
-        slice.map(({ rowId, value }) => ({ pageId: rowId, propertyId, value })),
-      )
-      .run();
-  }
-}
+/** Where `property`'s values live: its database's rows or its project's tasks. */
+const valuesFor = (tx: Tx, property: Pick<Property, 'databaseId'>) =>
+  requireValueTable(tx, property.databaseId);
 
 /** Writes positions 0, 1, 2… in the order of `ids`. */
 function writeOrder(tx: Tx, ids: readonly string[]): void {
@@ -124,7 +99,7 @@ function snapshotOf(tx: Tx, property: Property): PropertySnapshot {
       0,
       order.findIndex((p) => p.id === property.id),
     ),
-    values: valuesOf(tx, property.id),
+    values: valuesFor(tx, property).all(tx, property.id),
   };
 }
 
@@ -146,9 +121,10 @@ function snapshotProblem({ property }: PropertySnapshot): string | undefined {
 /** The snapshot's values that still fit: rows of its database, valid values. */
 function restorable(
   tx: Tx,
+  table: ValueTable,
   { property, values }: PropertySnapshot,
 ): RowValue[] {
-  const rows = new Set(rowIdsOf(tx, property.databaseId));
+  const rows = new Set(table.rowIds(tx));
   const seen = new Set<string>();
   return values.filter(({ rowId, value }) => {
     if (!rows.has(rowId) || seen.has(rowId)) return false;
@@ -190,7 +166,7 @@ export class PropertyChangeStore {
       const { lost } = convertProperty(
         property,
         { type },
-        valuesOf(tx, id),
+        valuesFor(tx, property).all(tx, id),
         randomUUID,
       );
       return { lost };
@@ -279,8 +255,9 @@ export class PropertyChangeStore {
           choices ? { ...property.options, choices } : property.options,
         ),
       };
+      const values = valuesFor(tx, property);
       tx.insert(properties)
-        .values({ ...copy, projectId: null, position: 0, createdAt: now() })
+        .values({ ...copy, ...values.owner, position: 0, createdAt: now() })
         .run();
       const map = (value: RowValue['value']) =>
         Array.isArray(value)
@@ -288,10 +265,10 @@ export class PropertyChangeStore {
           : typeof value === 'string'
             ? (ids.get(value) ?? value)
             : value;
-      insertValues(
+      values.insert(
         tx,
         copy.id,
-        valuesOf(tx, id).map(({ rowId, value }) => ({
+        values.all(tx, id).map(({ rowId, value }) => ({
           rowId,
           value: choices ? map(value) : value,
         })),
@@ -367,12 +344,8 @@ export class PropertyChangeStore {
       // A two-way relation pairs up again if its other side is still free.
       const partner = repair(tx, property);
       if (!partner) property.options = oneWay(property.options);
-      const database = tx
-        .select({ id: databases.pageId })
-        .from(databases)
-        .where(eq(databases.pageId, property.databaseId))
-        .get();
-      if (!database) throw new PageError('That database is gone.');
+      const values = valuesFor(tx, property);
+      if (values.owner.projectId) requireTaskType(property.type);
       const order = propertiesOf(tx, property.databaseId);
       const here = order.find((p) => p.id === property.id);
       const others = order.filter((p) => p.id !== property.id);
@@ -385,25 +358,23 @@ export class PropertyChangeStore {
           .set({ name: back.name, type: back.type, options: back.options })
           .where(eq(properties.id, back.id))
           .run();
-        tx.delete(pagePropertyValues)
-          .where(eq(pagePropertyValues.propertyId, back.id))
-          .run();
+        values.clear(tx, back.id);
       } else {
         if (order.length >= MAX_DATABASE_PROPERTIES) {
           throw new PageError(DATABASE_FULL_TEXT);
         }
         requireFree(tx, back.id);
         tx.insert(properties)
-          .values({ ...back, projectId: null, position: 0, createdAt: now() })
+          .values({ ...back, ...values.owner, position: 0, createdAt: now() })
           .run();
         const ids = others.map((p) => p.id);
         ids.splice(Math.min(snapshot.position, ids.length), 0, back.id);
         writeOrder(tx, ids);
       }
-      insertValues(
+      values.insert(
         tx,
         back.id,
-        restorable(tx, { ...snapshot, property: back }),
+        restorable(tx, values, { ...snapshot, property: back }),
       );
       if (back.type === 'id') giveIds(tx, back.databaseId);
       return { restored: back, partner };
@@ -467,6 +438,8 @@ function retype(
     return { property: next, before: null, lost: 0 };
   }
   requireRetypable(property, target);
+  const values = valuesFor(tx, property);
+  if (values.owner.projectId) requireTaskType(target);
   const before = snapshotOf(tx, property);
   requireUndoable(before.values, property.name);
   const converted = convertProperty(
@@ -475,10 +448,8 @@ function retype(
     before.values,
     randomUUID,
   );
-  tx.delete(pagePropertyValues)
-    .where(eq(pagePropertyValues.propertyId, property.id))
-    .run();
-  insertValues(tx, property.id, converted.values);
+  values.clear(tx, property.id);
+  values.insert(tx, property.id, converted.values);
   return {
     property: { ...property, type: target, options: converted.options },
     before,

@@ -1,5 +1,5 @@
 import {
-  fieldValueText,
+  propertyValueText,
   type ActivityRef,
   type ActivityTaskRef,
   type TaskKind,
@@ -16,8 +16,9 @@ import {
   taskLabels,
   tasks,
 } from '../../db/schema.ts';
+import { linkWords } from '../../databases/link-input.ts';
 import { blockersOf } from '../store/blocks.ts';
-import { taskFields, toField, valuesOf } from '../store/field-values.ts';
+import { taskFields, valuesOf } from '../store/field-values.ts';
 import { labelsOf } from '../store/queries.ts';
 import type { Tx } from '../store/rows.ts';
 
@@ -115,7 +116,7 @@ function blockedOf(tx: Tx, ids: readonly string[]): Map<string, string[]> {
   return map;
 }
 
-/** Custom field values by task, as text, with their fields' names. */
+/** Task property values by task, as text, with their properties' names. */
 function customOf(
   tx: Tx,
   ids: readonly string[],
@@ -129,16 +130,23 @@ function customOf(
           .select()
           .from(properties)
           .where(and(inArray(properties.id, [...fieldIds]), taskFields))
-          .all()
-          .map(toField);
+          .all();
   const byId = new Map(fields.map((field) => [field.id, field]));
+  // Linked tasks and pages read by their titles, people by their names.
+  const words =
+    fieldIds.size === 0
+      ? {}
+      : linkWords(
+          tx,
+          [...values.values()].map((taskValues) => ({ values: taskValues })),
+        );
   const result = new Map<string, Map<string, CustomSnapshot>>();
   for (const [taskId, taskValues] of values) {
     const shown = new Map<string, CustomSnapshot>();
     for (const [fieldId, value] of Object.entries(taskValues)) {
       const field = byId.get(fieldId);
       if (!field) continue;
-      const text = fieldValueText(field, value);
+      const text = propertyValueText(field, value, words);
       shown.set(fieldId, { field: { id: field.id, name: field.name }, text });
     }
     result.set(taskId, shown);

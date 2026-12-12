@@ -52,6 +52,9 @@ import { formulaOptions } from './formulas.ts';
 import { rollupOptions } from './rollups.ts';
 import { writeLinks } from './row-links.ts';
 import { databasesAmong } from './store.ts';
+import { readTaskRow, taskDatabaseOf, type TaskRows } from './task-rows.ts';
+import { requireTaskType } from './task-types.ts';
+import { isTaskDatabase, requireValueTable } from './value-tables.ts';
 
 type PropertyRow = typeof properties.$inferSelect;
 type NumberOptions = Pick<PropertyOptions, 'numberFormat' | 'currency'>;
@@ -113,27 +116,30 @@ export class RowPropertyStore {
   #db: WorkspaceDb;
   #changed: (change: DatabaseChange) => void;
   #history: RowHistory | undefined;
+  #tasks: TaskRows | undefined;
 
   constructor(
     db: WorkspaceDb,
     changed: (change: DatabaseChange) => void,
-    history?: RowHistory,
+    { history, tasks }: { history?: RowHistory; tasks?: TaskRows } = {},
   ) {
     this.#db = db;
     this.#changed = changed;
     this.#history = history;
+    this.#tasks = tasks;
   }
 
   /**
-   * A row page's properties and values, or null when page `id` is not a
-   * row of a database. When this row has no ID yet, every row without one
-   * gets its number now, in order, and the other views hear of it.
+   * A row page's properties and values, or a task's as a row of its
+   * project's tasks (#1162); null when `id` is neither. When this row has
+   * no ID yet, every row without one gets its number now, in order, and
+   * the other views hear of it.
    */
   row(id: string): RowProperties | null {
     let numbered: string | undefined;
     const answer = this.#db.transaction((tx) => {
       const databaseId = databaseOf(tx, id);
-      if (databaseId === undefined) return null;
+      if (databaseId === undefined) return readTaskRow(tx, id);
       if (giveIds(tx, databaseId, id)) numbered = databaseId;
       return readRowsOf(tx, databaseId, [id])[0] ?? null;
     });
@@ -149,11 +155,38 @@ export class RowPropertyStore {
     value: PropertyValue | null,
     origin?: unknown,
   ): RowProperties {
+    // A row page first, as row() reads; then a task of a project.
+    const isTask = this.#db.transaction(
+      (tx) =>
+        databaseOf(tx, rowId) === undefined &&
+        taskDatabaseOf(tx, rowId) !== undefined,
+    );
+    if (isTask) {
+      return this.#setTaskValue(rowId, { [propertyId]: value }, origin);
+    }
     const [row] = this.setValues(
       [{ rowId, values: { [propertyId]: value } }],
       origin,
     );
     if (!row) throw new PageError('That page is not a row of a database.');
+    return row;
+  }
+
+  /** Sets task `id`'s values through the task store, which keeps its activity. */
+  #setTaskValue(
+    id: string,
+    values: Record<string, PropertyValue | null>,
+    origin: unknown,
+  ): RowProperties {
+    if (!this.#tasks) throw new PageError('Tasks are not open here.');
+    this.#tasks.setFields(id, { fieldValues: values }, origin);
+    const row = this.#db.transaction((tx) => readTaskRow(tx, id));
+    if (!row) {
+      throw new PageError(
+        'That task is in no project, so it has no properties.',
+      );
+    }
+    this.#changed({ databaseId: row.databaseId, rows: [id], origin });
     return row;
   }
 
@@ -325,9 +358,14 @@ export class RowPropertyStore {
   ): Property {
     let partnerDatabase: string | undefined;
     const added = this.#db.transaction((tx) => {
-      requireLive(tx, databaseId);
-      if (!databasesAmong(tx, [databaseId]).has(databaseId)) {
-        throw new PageError('That page is not a database.');
+      const forTasks = isTaskDatabase(tx, databaseId);
+      if (forTasks) {
+        requireTaskType(type, relation?.to === 'database' && relation.twoWay);
+      } else {
+        requireLive(tx, databaseId);
+        if (!databasesAmong(tx, [databaseId]).has(databaseId)) {
+          throw new PageError('That page is not a database.');
+        }
       }
       const siblings = propertiesOf(tx, databaseId);
       if (siblings.length >= MAX_DATABASE_PROPERTIES) {
@@ -355,8 +393,7 @@ export class RowPropertyStore {
       }
       const row: PropertyRow = {
         id,
-        projectId: null,
-        databaseId,
+        ...requireValueTable(tx, databaseId).owner,
         name,
         type,
         options: starting,

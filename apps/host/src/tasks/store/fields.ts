@@ -1,5 +1,5 @@
 import type {
-  CustomFieldValue,
+  PropertyValue,
   TaskKind,
   TaskPriority,
   TaskRepeat,
@@ -14,8 +14,8 @@ export interface TaskFields extends PlacementFields {
   labels?: readonly string[] | undefined;
   /** The sprint, which must be open; null puts it back in the backlog. */
   sprintId?: string | null | undefined;
-  /** Custom field values by field id; null clears one. */
-  fieldValues?: Readonly<Record<string, CustomFieldValue | null>> | undefined;
+  /** Property values by property id; null clears one. */
+  fieldValues?: Readonly<Record<string, PropertyValue | null>> | undefined;
   /** Every task that blocks it; replaces the whole set. */
   blockedBy?: readonly string[] | undefined;
   /** Every task it blocks; replaces the whole set. */

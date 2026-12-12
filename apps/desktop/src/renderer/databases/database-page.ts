@@ -3,8 +3,8 @@ import type { DatabaseBlocks } from '@ariadne/editor';
 import { createDatabaseBlocks } from './block/database-blocks.ts';
 import { createPageFlag } from '../page-flags.ts';
 import { $, type Shell } from '../shell.ts';
-import type { Command } from '../commands/registry.ts';
-import { createPropertyBlock, type PropertyBlock } from './property-block.ts';
+import { createPropertyBlock } from './property-block.ts';
+import { propertyCommands } from './property-commands.ts';
 import { rowCount, rowsOf } from './rows.ts';
 import { tableCommands } from './table/table-commands.ts';
 import { DatabaseTable } from './table/database-table.ts';
@@ -14,59 +14,6 @@ import { createTemplateNote } from './templates/template-note.ts';
 import { cardCommands } from './cards/card-commands.ts';
 import { dateCommands } from './dates/date-commands.ts';
 import { viewCommands } from './views/view-commands.ts';
-
-/**
- * Commands on the property whose value has the block's tab stop (#934):
- * its menu at the name, the type or an armed Delete, a copy, and moves.
- */
-function propertyCommands(shell: Shell, block: PropertyBlock): Command[] {
-  const can = () => shell.connected && block.focused !== undefined;
-  const keywords = ['database', 'property', 'field', 'column'];
-  return [
-    {
-      id: 'database.renameProperty',
-      title: 'Rename property',
-      keywords: [...keywords, 'name', 'menu'],
-      enabled: can,
-      run: () => block.openMenu('name'),
-    },
-    {
-      id: 'database.changePropertyType',
-      title: 'Change property type',
-      keywords: [...keywords, 'type', 'convert', 'retype'],
-      enabled: can,
-      run: () => block.openMenu('type'),
-    },
-    {
-      id: 'database.duplicateProperty',
-      title: 'Duplicate property',
-      keywords: [...keywords, 'copy'],
-      enabled: can,
-      run: () => block.duplicate(),
-    },
-    {
-      id: 'database.movePropertyUp',
-      title: 'Move property up',
-      keywords: [...keywords, 'reorder', 'order'],
-      enabled: can,
-      run: () => block.move(-1),
-    },
-    {
-      id: 'database.movePropertyDown',
-      title: 'Move property down',
-      keywords: [...keywords, 'reorder', 'order'],
-      enabled: can,
-      run: () => block.move(1),
-    },
-    {
-      id: 'database.deleteProperty',
-      title: 'Delete property',
-      keywords: [...keywords, 'remove'],
-      enabled: can,
-      run: () => block.openMenu('delete'),
-    },
-  ];
-}
 
 export interface DatabasePage {
   /** Shows whether the open page is a database, and its rows if it is. */
@@ -193,7 +140,7 @@ export function createDatabasePage(shell: Shell): DatabasePage {
       enabled: () => properties.showing,
       run: () => properties.toggleEmpty(),
     },
-    ...propertyCommands(shell, properties),
+    ...propertyCommands(() => shell.connected, properties),
     {
       id: 'database.newRow',
       title: 'New row',
