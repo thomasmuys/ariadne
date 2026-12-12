@@ -148,6 +148,58 @@ describe('event details', () => {
     expect(t.api.openWebLink).toHaveBeenCalledWith('https://example.com/a');
   });
 
+  it('refreshes even a description-only edit without replacing a focused link', async () => {
+    const t = setup();
+    t.open();
+    await flush();
+    const link = t.dialog.querySelector<HTMLAnchorElement>(
+      '.event-details-text a',
+    )!;
+    link.focus();
+    t.call.mockResolvedValueOnce({
+      ...sync,
+      description: 'Updated https://example.com/a today',
+      organizer: 'Ada Lovelace',
+    });
+    t.setEvents([{ ...sync }]);
+    expect(document.activeElement).toBe(link);
+    await flush();
+    expect(t.dialog.querySelector('.event-details-text')?.textContent).toBe(
+      'Updated https://example.com/a today',
+    );
+    expect(document.activeElement).toBe(link);
+    t.details.render();
+    expect(t.call).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps attendees expanded and focused as the meeting changes', async () => {
+    const t = setup();
+    t.open();
+    await flush();
+    t.button('Show all 12').click();
+    const list = document.activeElement;
+    const when = () => t.dialog.querySelector('dd')?.textContent;
+    const before = when();
+    const moved = {
+      ...sync,
+      location: 'Room 6',
+      start: '2026-12-10T09:15:00.000Z',
+      attendees: [...sync.attendees, 'New guest'],
+    };
+    t.call.mockResolvedValueOnce({
+      ...moved,
+      organizer: 'Grace',
+      description: 'Bring notes',
+    });
+    t.setEvents([moved]);
+    await flush();
+    expect(when()).not.toBe(before);
+    expect(t.dialog.textContent).toContain('Room 6');
+    expect(t.dialog.textContent).toContain('Grace');
+    expect(list?.textContent).toContain('New guest');
+    expect(document.activeElement).toBe(list);
+  });
+
   it('joins the call and gives focus back to the event', () => {
     const t = setup();
     t.open();
@@ -167,11 +219,14 @@ describe('event details', () => {
     expect(t.dialog.hidden).toBe(true);
   });
 
-  it('says so when a fetch drops the event, and offers nothing to do', () => {
+  it('says so when a fetch drops the event, and keeps Close available', async () => {
     const t = setup();
     t.open();
     expect(document.activeElement).toBe(t.button('Join'));
     t.setEvents([]);
+    await flush();
+    expect(t.dialog.textContent).not.toContain('Agenda');
+    expect(t.dialog.textContent).not.toContain('Loading…');
     expect(document.activeElement).toBe(
       t.dialog.querySelector('.dialog-title'),
     );
@@ -181,6 +236,8 @@ describe('event details', () => {
     expect(t.button('Join').hidden).toBe(true);
     expect(t.button('Meeting note').hidden).toBe(true);
     expect(t.dialog.querySelector('.dialog-title')?.textContent).toBe('Sync');
+    t.button('Close').click();
+    expect(t.dialog.hidden).toBe(true);
   });
 
   it('offers to try again when the description could not load', async () => {

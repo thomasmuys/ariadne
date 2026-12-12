@@ -5,7 +5,7 @@ import {
   type CallService,
 } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
-import { linkedText } from './linked-text.ts';
+import { updateLinkedText } from './linked-text.ts';
 
 /** Attendees shown before "Show all". */
 const FEW_ATTENDEES = 8;
@@ -63,52 +63,68 @@ function whenText(event: CalendarEvent): string {
   return `${startDay}, ${timeFormat.format(start)} – ${until}`;
 }
 
-/** A label and its value, as a row of the facts. */
-function fact(label: string, ...value: (Node | string)[]): HTMLElement[] {
-  return [el('dt', { textContent: label }), el('dd', {}, ...value)];
-}
-
-/** Who is invited: the first few, and a button that shows the rest. */
-function attendeesPart(attendees: readonly string[]): HTMLElement {
-  const list = el('span', { className: 'event-details-attendees' });
-  const draw = (all: boolean) => {
-    const shown = all ? attendees : attendees.slice(0, FEW_ATTENDEES);
-    list.replaceChildren(shown.join(', '));
-    const rest = attendees.length - shown.length;
-    if (rest > 0) {
-      const more = button(
-        `Show all ${attendees.length}`,
-        () => {
-          draw(true);
-          list.focus();
-        },
-        { className: 'quiet small' },
-      );
-      list.append(` and ${rest} more `, more);
-    }
+function row(facts: HTMLElement, label: string) {
+  const name = el('dt', { textContent: label });
+  const value = el('dd');
+  facts.append(name, value);
+  return (text: string, open?: (url: string) => void) => {
+    name.hidden = value.hidden = !text;
+    if (open) updateLinkedText(value, text, open);
+    else if (value.textContent !== text) value.textContent = text;
   };
-  list.tabIndex = -1;
-  draw(false);
-  return list;
 }
 
-/**
- * The rows of an event's facts: when, where (its links open with
- * `openLink`), its call, organiser and attendees, each only when known.
- */
+/** Keep interactive rows mounted across changes, including Show all. */
 export function eventFacts(
-  event: CalendarEvent,
-  organizer: string,
+  facts: HTMLElement,
   openLink: (url: string) => void,
-): HTMLElement[] {
-  const rows = fact('When', whenText(event));
-  if (event.location) {
-    rows.push(...fact('Where', linkedText(event.location, openLink)));
+) {
+  const when = row(facts, 'When');
+  const where = row(facts, 'Where');
+  const call = row(facts, 'Call');
+  const organiser = row(facts, 'Organiser');
+  const label = el('dt', { textContent: 'Attendees' });
+  const names = document.createTextNode('');
+  const list = el(
+    'span',
+    { className: 'event-details-attendees', tabIndex: -1 },
+    names,
+  );
+  const value = el('dd', {}, list);
+  facts.append(label, value);
+  let expanded = false;
+  let guests: readonly string[] = [];
+  const more = button(
+    '',
+    () => {
+      expanded = true;
+      drawGuests();
+      list.focus();
+    },
+    { className: 'quiet small' },
+  );
+  list.append(more);
+
+  function drawGuests(): void {
+    label.hidden = value.hidden = guests.length === 0;
+    const rest = expanded ? 0 : guests.length - FEW_ATTENDEES;
+    const text =
+      rest > 0
+        ? guests.slice(0, FEW_ATTENDEES).join(', ') + ` and ${rest} more `
+        : guests.join(', ');
+    if (names.data !== text) names.data = text;
+    more.hidden = rest <= 0;
+    const caption = rest > 0 ? `Show all ${guests.length}` : '';
+    if (more.textContent !== caption) more.textContent = caption;
   }
-  if (event.callUrl) rows.push(...fact('Call', callName(event.callUrl)));
-  if (organizer) rows.push(...fact('Organiser', organizer));
-  if (event.attendees.length > 0) {
-    rows.push(...fact('Attendees', attendeesPart(event.attendees)));
-  }
-  return rows;
+
+  return (event: CalendarEvent, organizer: string, reset: boolean) => {
+    when(whenText(event));
+    where(event.location, openLink);
+    call(event.callUrl ? callName(event.callUrl) : '');
+    organiser(organizer);
+    if (reset) expanded = false;
+    guests = event.attendees;
+    drawGuests();
+  };
 }

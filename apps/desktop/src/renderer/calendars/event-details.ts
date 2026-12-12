@@ -7,8 +7,9 @@ import type { AriadneBridge } from '../../ipc.ts';
 import { button, el } from '../dom.ts';
 import { latestAnswer } from '../latest-answer.ts';
 import { modalDialog, setOthersInert } from '../modal.ts';
+import { holdWhilePressed } from '../press-guard.ts';
 import { callName, eventFacts } from './event-facts.ts';
-import { linkedText } from './linked-text.ts';
+import { updateLinkedText } from './linked-text.ts';
 
 /** What the details need of the host and the computer. */
 export type EventApi = Pick<
@@ -148,13 +149,16 @@ class EventDialog implements EventDetails {
   /** The event as last found, kept to show once a fetch drops it. */
   #last: ShownEvent | undefined;
   #details: CalendarEventDetails | undefined;
+  #missing = false;
+  readonly #guard;
+  readonly #facts;
   #loading = false;
   #failed = false;
   #makingNote = false;
   #opener: HTMLElement | undefined;
   /** Where the opener was pressed, to find it again once redrawn. */
   #area: ParentNode = document;
-  /** What the facts and description show: a redraw with nothing new keeps them. */
+  /** The description or placeholder currently on screen. */
   #drawn: string | undefined;
   readonly #loads = latestAnswer(() => this.#isOpen());
   readonly #notes = latestAnswer(() => this.#isOpen());
@@ -167,6 +171,8 @@ class EventDialog implements EventDetails {
       close: () => this.#hide(),
     });
     const { element } = this.#parts;
+    this.#guard = holdWhilePressed(element, () => this.#draw());
+    this.#facts = eventFacts(this.#parts.facts, (url) => this.#openLink(url));
     // A click beside the dialog or Escape closes it.
     element.addEventListener('click', (event) => {
       if (event.target === element) this.#hide();
@@ -189,6 +195,7 @@ class EventDialog implements EventDetails {
     this.#ref = ref;
     this.#last = shown;
     this.#details = undefined;
+    this.#missing = false;
     this.#makingNote = false;
     this.#drawn = undefined;
     this.#opener = opener;
@@ -215,10 +222,29 @@ class EventDialog implements EventDetails {
   render(): void {
     if (!this.#ref || !this.#isOpen()) return;
     const found = this.#options.find(this.#ref);
-    if (found) this.#last = found;
-    if (!this.#last) return;
-    this.#drawActions(this.#last.event, found !== undefined);
+    if (!found) {
+      this.#loads.drop();
+      this.#loading = false;
+      this.#failed = false;
+      this.#missing = true;
+    } else {
+      // The source replaces events on each host read. Even an identical
+      // summary can have a new description or organiser.
+      const refreshed = found.event !== this.#last?.event;
+      this.#last = found;
+      if (refreshed) {
+        this.#missing = false;
+        void this.#load();
+        return;
+      }
+    }
+    this.#draw();
+  }
+
+  #draw(): void {
+    if (!this.#isOpen() || !this.#last || this.#guard.held()) return;
     this.#drawBody(this.#last);
+    this.#drawActions(this.#last.event, !this.#missing);
   }
 
   close(): void {
@@ -235,37 +261,40 @@ class EventDialog implements EventDetails {
     const asked = this.#loads.ask();
     this.#loading = true;
     this.#failed = false;
-    this.render();
+    this.#draw();
     try {
       const answer = await this.#options.api.call('calendars.event', {
         calendarId: ref.calendarId,
         eventId: ref.id,
       });
       if (asked.stale()) return;
-      this.#details = answer ?? undefined;
+      this.#missing = answer === null;
+      if (answer) this.#details = answer;
     } catch {
       if (asked.stale()) return;
       this.#failed = true;
     }
     this.#loading = false;
-    this.render();
+    this.#draw();
   }
 
   /** The title, the buttons and whether the event is gone. */
   #drawActions(event: CalendarEvent, found: boolean): void {
     const { title, gone, join, note } = this.#parts;
-    title.textContent = event.title || 'Busy';
+    const heading = event.title || 'Busy';
+    if (title.textContent !== heading) title.textContent = heading;
     gone.hidden = found;
     join.hidden = !event.callUrl || !found;
     join.title = event.callUrl
       ? `Open the ${callName(event.callUrl)} call`
       : '';
     note.hidden = !found;
-    note.textContent = this.#makingNote
+    const caption = this.#makingNote
       ? 'Opening…'
       : event.notePageId
         ? 'Open meeting note'
         : 'Meeting note';
+    if (note.textContent !== caption) note.textContent = caption;
     // Busy, it keeps focus: `disabled` would drop it to the page.
     if (this.#makingNote) note.setAttribute('aria-disabled', 'true');
     else note.removeAttribute('aria-disabled');
@@ -274,9 +303,7 @@ class EventDialog implements EventDetails {
     // inert, so focus outside the dialog means it lost it.
     const focused = document.activeElement;
     const lost =
-      !this.element.contains(focused) ||
-      (focused === join && join.hidden) ||
-      (focused === note && note.hidden);
+      !this.element.contains(focused) || !!focused?.closest('[hidden]');
     if (lost) title.focus();
   }
 
@@ -284,32 +311,29 @@ class EventDialog implements EventDetails {
   #drawBody({ event, calendar }: ShownEvent): void {
     const organizer = this.#details?.organizer ?? '';
     const text = this.#details?.description ?? '';
+    const parts = this.#parts;
+    if (parts.calendar.textContent !== calendar.name) {
+      parts.calendar.replaceChildren(
+        el('span', { className: 'event-details-dot' }),
+        calendar.name,
+      );
+    }
+    parts.calendar.dataset.color = calendar.color;
+    this.#facts(event, organizer, this.#drawn === undefined);
     const key = JSON.stringify([
-      event,
-      calendar.name,
-      calendar.color,
-      organizer,
       text,
-      this.#loading,
+      this.#loading && !this.#details,
       this.#failed,
     ]);
-    // Links the user may be on stay put unless what they show changed.
     if (key === this.#drawn) return;
     this.#drawn = key;
-    const parts = this.#parts;
-    parts.calendar.replaceChildren(
-      el('span', { className: 'event-details-dot' }),
-      calendar.name,
+    const body = parts.description.querySelector<HTMLElement>(
+      '.event-details-text',
     );
-    parts.calendar.dataset.color = calendar.color;
-    parts.facts.replaceChildren(
-      ...eventFacts(event, organizer, (url) => this.#openLink(url)),
-    );
-    const hadFocus = parts.description.contains(document.activeElement);
-    parts.description.replaceChildren(...this.#descriptionPart(text));
-    // Try again went with the redraw: the title holds focus meanwhile.
-    if (hadFocus && !parts.description.contains(document.activeElement)) {
-      parts.title.focus();
+    if (body && text && !this.#failed) {
+      updateLinkedText(body, text, (url) => this.#openLink(url));
+    } else {
+      parts.description.replaceChildren(...this.#descriptionPart(text));
     }
   }
 
@@ -332,7 +356,7 @@ class EventDialog implements EventDetails {
     }
     if (!text) return [];
     const body = el('p', { className: 'event-details-text' });
-    body.append(linkedText(text, (url) => this.#openLink(url)));
+    updateLinkedText(body, text, (url) => this.#openLink(url));
     return [
       el('h3', { className: 'section-label', textContent: 'Description' }),
       body,
@@ -355,7 +379,7 @@ class EventDialog implements EventDetails {
     if (!shown || this.#makingNote) return;
     const asked = this.#notes.ask();
     this.#makingNote = true;
-    this.render();
+    this.#draw();
     try {
       const { page } = await this.#options.api.call('calendars.meetingNote', {
         calendarId: shown.event.calendarId,
@@ -369,7 +393,7 @@ class EventDialog implements EventDetails {
       if (!asked.stale()) this.#options.onError(error);
     } finally {
       this.#makingNote = false;
-      this.render();
+      this.#draw();
     }
   }
 
