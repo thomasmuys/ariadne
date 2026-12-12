@@ -7,6 +7,7 @@ import {
 import { shortDay } from '../date-picker/short-day.ts';
 import { el } from '../dom.ts';
 import { icon } from '../icons.ts';
+import { fieldValueOf } from './field-filters.ts';
 import type { FieldInputs } from './field-input.ts';
 
 /**
@@ -40,7 +41,7 @@ export function fieldCell(
   field: CustomField,
 ): HTMLElement {
   if (inputs.typing(task.id, field.id)) return inputs(task, field, task.id);
-  const shown = fieldText(field, task.fieldValues[field.id]);
+  const shown = fieldText(field, fieldValueOf(task, field));
   const cell = el('button', {
     type: 'button',
     className: 'task-field-cell',

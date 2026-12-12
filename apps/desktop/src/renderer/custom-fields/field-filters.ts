@@ -25,6 +25,26 @@ export function fieldsInScope(
     : fields.filter((field) => field.projectId === project);
 }
 
+/**
+ * Task `task`'s value for `field` as the task views read it (#1162): text,
+ * a number, a choice's id, or a date's first day. Stored values take a
+ * database row's shapes; one the field can't show reads as none.
+ */
+export function fieldValueOf(
+  task: Pick<Task, 'fieldValues'>,
+  field: Pick<CustomField, 'id' | 'type'>,
+): CustomFieldValue | undefined {
+  const value = task.fieldValues[field.id];
+  if (field.type === 'date') {
+    return typeof value === 'object' && !Array.isArray(value)
+      ? value.start.slice(0, 10)
+      : undefined;
+  }
+  return typeof value === 'string' || typeof value === 'number'
+    ? value
+    : undefined;
+}
+
 /** A sort or column that orders by a custom field: `field:<id>`. */
 export type FieldKey = `field:${string}`;
 
@@ -78,8 +98,8 @@ export function byField(
   tie: (a: Task, b: Task) => number,
 ): (a: Task, b: Task) => number {
   return (a, b) => {
-    const x = sortValue(field, a.fieldValues[field.id]);
-    const y = sortValue(field, b.fieldValues[field.id]);
+    const x = sortValue(field, fieldValueOf(a, field));
+    const y = sortValue(field, fieldValueOf(b, field));
     if (x === undefined || y === undefined) {
       return x === y ? tie(a, b) : x === undefined ? 1 : -1;
     }

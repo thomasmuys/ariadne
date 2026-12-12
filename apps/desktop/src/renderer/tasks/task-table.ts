@@ -12,6 +12,7 @@ import {
   fieldKey,
   fieldName,
   isFieldKey,
+  fieldValueOf,
   sortValue,
   type FieldKey,
 } from '../custom-fields/field-filters.ts';
@@ -300,7 +301,7 @@ export function sortTable(
     ? fields.find((f) => f.id === fieldIdOf(column))
     : undefined;
   const get = isFieldKey(column)
-    ? (t: Task) => field && sortValue(field, t.fieldValues[field.id])
+    ? (t: Task) => field && sortValue(field, fieldValueOf(t, field))
     : value[column];
   // Once per task: some values (progress) walk the whole tree.
   const values = new Map(rows.map((task) => [task.id, get(task)]));

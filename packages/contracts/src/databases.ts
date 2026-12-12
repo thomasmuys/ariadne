@@ -76,6 +76,23 @@ const SET_BY_ARIADNE: ReadonlySet<PropertyType> = new Set([
 export const isSetByAriadne = (type: PropertyType): boolean =>
   SET_BY_ARIADNE.has(type);
 
+/**
+ * Types a project's tasks can't hold yet (#1162): what Ariadne works out
+ * from other values or keeps per page, which tasks don't have. Tasks have
+ * their own keys in place of an ID.
+ */
+const NOT_ON_TASKS: ReadonlySet<PropertyType> = new Set([
+  'rollup',
+  'formula',
+  'createdBy',
+  'editedBy',
+  'id',
+]);
+
+/** Whether a project's tasks can have a property of `type`. */
+export const tasksCanHave = (type: PropertyType): boolean =>
+  !NOT_ON_TASKS.has(type);
+
 /** Types whose values are choices from the property's list. */
 export const hasChoices = (type: PropertyType): boolean =>
   type === 'select' || type === 'multiSelect' || type === 'status';

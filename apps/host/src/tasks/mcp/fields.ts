@@ -1,113 +1,90 @@
 import {
-  MAX_FIELD_TEXT,
+  hasChoices,
   MAX_PROJECT_FIELDS,
-  type CustomField,
-  type CustomFieldValue,
+  MAX_PROPERTY_TEXT,
+  PROPERTY_TYPE_NAMES,
   type Project,
+  type Property,
+  type PropertyValue,
   type Task,
 } from '@ariadne/contracts';
 import { z } from 'zod';
 import { projectName } from '../../mcp-projects.ts';
-import { foldName } from '../store/labels.ts';
 import { TaskError, type TaskStore } from '../store.ts';
 import { text, type ToolResult } from './text.ts';
 
-/** Custom field values as an agent gives them: by field name. */
+/** Task property values as an agent gives them: by property name. */
 export const FieldValuesArg = z
   .record(
-    z.string().min(1).max(40),
-    z.union([z.string().max(MAX_FIELD_TEXT), z.number(), z.null()]),
+    z.string().min(1).max(100),
+    z.union([
+      z.string().max(MAX_PROPERTY_TEXT),
+      z.number(),
+      z.boolean(),
+      z.array(z.string().max(MAX_PROPERTY_TEXT)).max(100),
+      z.null(),
+    ]),
   )
   .refine((values) => Object.keys(values).length <= MAX_PROJECT_FIELDS, {
-    error: `Set at most ${MAX_PROJECT_FIELDS} fields at once.`,
+    error: `Set at most ${MAX_PROJECT_FIELDS} properties at once.`,
   })
   .optional()
   .describe(
-    'Custom fields of the task\'s project, by name, such as {"Engine": "Godot", "Points": 3}. A choice field takes the name of one of its choices; null clears a field. list_task_fields shows the fields.',
+    'Properties of the task\'s project, by name, such as {"Engine": "Godot", "Points": 3, "Reviewed": true, "Tags": ["UI", "Bug"], "Start": "2026-12-31"}. An option takes its name, a relation the titles or keys (T-12) of what it links, a person a name, a date 2026-12-31 or 2026-12-31 → 2027-01-04; null clears one. list_task_fields shows the properties.',
   );
 
 /**
- * The values an agent named, by field id, for `task`'s project. Choices are
- * named, and a number may come as text; anything else the store checks.
+ * The values an agent named, by property id, for `task`'s project, read as
+ * a database row's are; the store checks what they link.
  */
 export function fieldValuesByName(
   tasks: TaskStore,
   task: Task,
-  byName: Readonly<Record<string, string | number | null>>,
-): Record<string, CustomFieldValue | null> {
-  const fields =
-    task.projectId === null ? [] : tasks.fields.list(task.projectId);
-  const values: Record<string, CustomFieldValue | null> = {};
-  for (const [name, value] of Object.entries(byName)) {
-    const field = fields.find((f) => foldName(f.name) === foldName(name));
-    if (!field) {
-      throw new TaskError(
-        fields.length === 0
-          ? `${task.key} has no custom fields; its project has none.`
-          : `${task.key}'s project has no field called “${name}”. Its fields: ${fields.map((f) => f.name).join(', ')}.`,
-      );
-    }
-    values[field.id] = value === null ? null : fieldValue(field, value);
-  }
-  return values;
-}
-
-function fieldValue(
-  field: CustomField,
-  value: string | number,
-): CustomFieldValue {
-  if (field.type === 'text') return String(value);
-  if (field.type === 'number' && typeof value === 'string' && value.trim()) {
-    const number = Number(value);
-    if (Number.isFinite(number)) return number;
-  }
-  if (field.type !== 'choice' || value === '') return value;
-  const choice = field.choices.find(
-    (c) => foldName(c.name) === foldName(String(value)),
-  );
-  if (!choice) {
+  byName: NonNullable<z.infer<typeof FieldValuesArg>>,
+): Record<string, PropertyValue | null> {
+  if (task.projectId === null) {
     throw new TaskError(
-      `${field.name} has no choice “${value}”. Its choices: ${field.choices.map((c) => c.name).join(', ') || 'none yet'}.`,
+      `${task.key} has no properties; it is in no project. Give it a project first.`,
     );
   }
-  return choice.id;
+  return tasks.fields.inputValues(task.projectId, byName);
 }
 
-/** One field as a line: its name, type and choices. */
-function fieldLine(field: CustomField): string {
-  const choices =
-    field.type === 'choice'
-      ? `: ${field.choices.map((c) => c.name).join(', ') || 'no choices yet'}`
-      : '';
-  return `- ${field.name} (${field.type}${choices})`;
+/** One property as a line: its name, type and options. */
+function fieldLine(property: Property): string {
+  const type = PROPERTY_TYPE_NAMES[property.type];
+  const options = hasChoices(property.type)
+    ? `: ${property.options.choices?.map((c) => c.name).join(', ') || 'no options yet'}`
+    : '';
+  return `- ${property.name} (${type}${options})`;
 }
 
 /**
- * The `list_task_fields` tool: the custom fields of `project`, or of every
- * project when it is undefined. `projectOf` finds a project by id.
+ * The `list_task_fields` tool: the task properties of `project`, or of
+ * every project when it is undefined. `projectOf` finds a project by id.
  */
 export function listFields(
   tasks: TaskStore,
   project: Project | undefined,
   projectOf: (id: string) => Project | undefined,
 ): ToolResult {
-  const fields = tasks.fields.list(project?.id);
+  const fields = tasks.fields.properties(project?.id);
   if (project) {
     return text(
       fields.length === 0
-        ? `${projectName(project)} has no custom fields.`
-        : `Custom fields of ${projectName(project)}:\n${fields.map(fieldLine).join('\n')}`,
+        ? `${projectName(project)}'s tasks have no properties.`
+        : `Task properties of ${projectName(project)}:\n${fields.map(fieldLine).join('\n')}`,
     );
   }
-  const ids = [...new Set(fields.map((field) => field.projectId))];
+  const ids = [...new Set(fields.map((field) => field.databaseId))];
   const sections = ids.map((id) => {
     const owner = projectOf(id);
-    const own = fields.filter((field) => field.projectId === id);
+    const own = fields.filter((field) => field.databaseId === id);
     return `${owner ? projectName(owner) : id}:\n${own.map(fieldLine).join('\n')}`;
   });
   return text(
     sections.length === 0
-      ? 'No project has custom fields.'
-      : `Custom fields by project:\n\n${sections.join('\n\n')}`,
+      ? "No project's tasks have properties."
+      : `Task properties by project:\n\n${sections.join('\n\n')}`,
   );
 }

@@ -208,12 +208,13 @@ _Avoid_: Icebox, unplanned
 **Label**: A coloured name a task can carry. Names are unique, ignoring case.
 _Avoid_: Tag
 
-**Custom field**: A field a project's tasks can fill in, of the project's own
-choosing: text, a number, a choice (such as Engine: Unity or Godot) or a
-date. Names are unique within a project, ignoring case. A task that moves to
-another project loses its values for the old project's fields.
-Stored as a property of the project's tasks (a choice is a select); the task
-views call it a custom field until they move onto database views (#915).
+**Custom field**: What the task views (the table, filters and grouping) call
+a project's task property of the four kinds they show: text, a number, a
+choice (a select, such as Engine: Unity or Godot) or a date. Every task
+property is a database property of the project's tasks, whose database id is
+the project's (#1162); the word goes when the task views move onto database
+views (#1163). A task that moves to another project loses its values for the
+old project's properties.
 _Avoid_: Attribute, column (a column is how the table shows one)
 
 **Task mention**: A chip in a page that shows a task's key, current title and

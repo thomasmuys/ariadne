@@ -1,5 +1,6 @@
 import {
-  fieldValueProblem,
+  PropertyValue,
+  propertyValueProblem,
   TaskKind,
   TaskPriority,
   TaskRepeat,
@@ -24,7 +25,7 @@ import {
 import { setBlock } from './store/blocks.ts';
 import { countBelow, moveTask } from './store/move.ts';
 import { checkPlacement } from './store/placement.ts';
-import { taskFields, toField } from './store/field-values.ts';
+import { taskFields } from './store/field-values.ts';
 import { TaskError, type TaskRow, type Tx } from './store/rows.ts';
 
 /*
@@ -79,7 +80,9 @@ export const TrashSnapshot = z.object({
     z.object({
       taskId: z.string(),
       fieldId: z.string(),
-      value: z.union([z.string(), z.number()]),
+      // A database row's shapes since #1162; a day kept before as text
+      // comes back as a date.
+      value: PropertyValue,
     }),
   ),
   /** Agent runs started from these tasks. */
@@ -270,18 +273,8 @@ function insertRest(
   );
   const labels = snapshot.labels.filter((link) => labelIds.has(link.labelId));
   if (labels.length > 0) tx.insert(taskLabelLinks).values(labels).run();
-  const values = snapshot.values.filter((value) => fieldApplies(tx, value));
-  if (values.length > 0) {
-    tx.insert(taskPropertyValues)
-      .values(
-        values.map(({ taskId, fieldId, value }) => ({
-          taskId,
-          propertyId: fieldId,
-          value,
-        })),
-      )
-      .run();
-  }
+  const values = snapshot.values.flatMap((value) => valueToRestore(tx, value));
+  if (values.length > 0) tx.insert(taskPropertyValues).values(values).run();
   if (snapshot.times.length > 0)
     tx.insert(timeEntries).values(snapshot.times).run();
   for (const run of snapshot.runs)
@@ -305,26 +298,33 @@ function insertRest(
 }
 
 /**
- * Whether a field value's field still exists, in its task's project, and
- * still takes it (a choice removed meanwhile does not come back).
+ * A kept value as it goes back, if its property still exists, in its
+ * task's project, and still takes it (a choice removed meanwhile does not
+ * come back). A day kept as text before #1162 comes back as a date.
  */
-function fieldApplies(tx: Tx, value: TrashSnapshot['values'][number]): boolean {
-  const row = tx
+function valueToRestore(
+  tx: Tx,
+  { taskId, fieldId, value }: TrashSnapshot['values'][number],
+): { taskId: string; propertyId: string; value: PropertyValue }[] {
+  const property = tx
     .select()
     .from(properties)
-    .where(and(eq(properties.id, value.fieldId), taskFields))
+    .where(and(eq(properties.id, fieldId), taskFields))
     .get();
-  if (!row) return false;
-  const field = toField(row);
+  if (!property) return [];
   const task = tx
     .select({ projectId: tasks.projectId })
     .from(tasks)
-    .where(eq(tasks.id, value.taskId))
+    .where(eq(tasks.id, taskId))
     .get();
-  return (
-    task?.projectId === field.projectId &&
-    fieldValueProblem(field, value.value) === undefined
-  );
+  const back =
+    property.type === 'date' && typeof value === 'string'
+      ? { start: value }
+      : value;
+  const fits =
+    task?.projectId === property.projectId &&
+    propertyValueProblem(property, back) === undefined;
+  return fits ? [{ taskId, propertyId: fieldId, value: back }] : [];
 }
 
 /**

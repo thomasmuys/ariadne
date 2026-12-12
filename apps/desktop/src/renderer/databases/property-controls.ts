@@ -38,6 +38,11 @@ export interface ControlsContext {
   editors: Editors;
   list: HTMLElement;
   draw(): void;
+  /**
+   * The rows are a project's tasks (#1162): only the types tasks can have
+   * are offered, and a relation links one way.
+   */
+  ofTasks?: boolean | undefined;
 }
 
 export interface PropertyControls {
@@ -112,6 +117,7 @@ export function createPropertyControls(
           roving,
           showError: context.showError,
           related: (id) => context.api.call('databases.properties', { id }),
+          ofTasks: context.ofTasks,
         }),
       focus,
     );
@@ -207,6 +213,7 @@ interface MenuContext {
   showError(error: unknown): void;
   /** The properties of a database a relation links, for a rollup's menu. */
   related(databaseId: string): Promise<Property[]>;
+  ofTasks: boolean | undefined;
 }
 
 /** `property`'s menu, acting through the block's actions. */
@@ -221,6 +228,7 @@ function menuOf(
     roving,
     showError,
     related,
+    ofTasks,
   }: MenuContext,
 ) {
   const can = (step: -1 | 1) =>
@@ -229,6 +237,7 @@ function menuOf(
   let named = property;
   return createPropertyMenu({
     property,
+    ofTasks,
     showError,
     canMoveUp: can(-1),
     canMoveDown: can(1),

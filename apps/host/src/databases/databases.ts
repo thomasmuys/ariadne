@@ -31,6 +31,8 @@ import { databaseOfRows, liveRowIds, propertiesOf } from './row-values.ts';
 import type { InputValue } from './row-input.ts';
 import { rowIdsOf } from './row-text.ts';
 import { databasesAmong } from './store.ts';
+import type { TaskRows } from './task-rows.ts';
+import { isTaskDatabase } from './value-tables.ts';
 import { RowTemplateStore } from './templates.ts';
 import { exportCsv } from './csv/csv-export.ts';
 import { importCsv, previewCsv } from './csv/csv-import.ts';
@@ -63,11 +65,7 @@ export class Databases {
   #db: WorkspaceDb;
   #pages: PageStore;
 
-  constructor(
-    db: WorkspaceDb,
-    pages: PageStore,
-    tasks?: { onChange(listener: (change: { kind: string }) => void): unknown },
-  ) {
+  constructor(db: WorkspaceDb, pages: PageStore, tasks?: TaskRows) {
     this.#db = db;
     this.#pages = pages;
     const changed = (change: DatabaseChange) => {
@@ -96,6 +94,10 @@ export class Databases {
             : [...new Set([...change.rows, ...same])];
       for (const listener of this.#listeners) listener({ ...change, rows });
       this.#tell(found, change.origin);
+      // The task views read a project's properties as task changes (#1162).
+      if (change.rows === null && isTaskDatabase(db, change.databaseId)) {
+        tasks?.fields.told(change.origin);
+      }
     };
     const pagesChanged = changedIds(db, 'pages');
     pages.onChange((change) => {
@@ -122,7 +124,10 @@ export class Databases {
         }
       });
     }
-    this.rows = new RowPropertyStore(db, changed, pages.rowHistory);
+    this.rows = new RowPropertyStore(db, changed, {
+      history: pages.rowHistory,
+      ...(tasks ? { tasks } : {}),
+    });
     this.properties = new PropertyChangeStore(db, changed);
     this.templates = new RowTemplateStore(db, pages, this.rows);
     this.views = new DatabaseViewStore(db, (change) => {

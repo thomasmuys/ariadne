@@ -3,6 +3,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { startMcp, type RunningMcp } from '../mcp.ts';
+import { Databases } from '../databases/databases.ts';
 import { PageStore } from '../pages.ts';
 import { ProjectStore } from '../projects.ts';
 import { TaskStore } from './store.ts';
@@ -11,12 +12,13 @@ const TOKEN = 'a'.repeat(43);
 let database: OpenedDatabase;
 let tasks: TaskStore;
 let projects: ProjectStore;
+let pages: PageStore;
 let mcp: RunningMcp;
 let client: Client;
 
 beforeEach(async () => {
   database = openDatabase(':memory:');
-  const pages = new PageStore(database.db);
+  pages = new PageStore(database.db);
   tasks = new TaskStore(database.db);
   projects = new ProjectStore(database.db, pages, tasks);
   mcp = await startMcp({ pages, tasks, projects, token: TOKEN, port: 0 });
@@ -57,10 +59,10 @@ describe('custom fields for agents', () => {
     });
 
     expect((await call('list_task_fields', { project: 'game' })).text).toBe(
-      'Custom fields of 🎮 Game:\n- Engine (choice: Unity, Godot)\n- Points (number)\n- Build (text)',
+      'Task properties of 🎮 Game:\n- Engine (Select: Unity, Godot)\n- Points (Number)\n- Build (Text)',
     );
     expect((await call('list_task_fields')).text).toBe(
-      'Custom fields by project:\n\n🎮 Game:\n- Engine (choice: Unity, Godot)\n- Points (number)\n- Build (text)',
+      'Task properties by project:\n\n🎮 Game:\n- Engine (Select: Unity, Godot)\n- Points (Number)\n- Build (Text)',
     );
 
     expect(
@@ -85,13 +87,13 @@ describe('custom fields for agents', () => {
         fields: { Engine: 'Unreal' },
       }),
     ).toEqual({
-      text: 'Engine has no choice “Unreal”. Its choices: Unity, Godot.',
+      text: 'Engine has no option “Unreal”. Its options: Unity, Godot.',
       isError: true,
     });
     expect(
       await call('update_task', { task: task.key, fields: { Size: 'L' } }),
     ).toEqual({
-      text: `${task.key}'s project has no field called “Size”. Its fields: Engine, Points, Build.`,
+      text: "This task's project has no property called “Size”. Its properties: Engine, Points, Build.",
       isError: true,
     });
     expect(
@@ -100,5 +102,53 @@ describe('custom fields for agents', () => {
       text: `${task.key} now has Points: 3, Build: 42.`,
       isError: false,
     });
+  });
+
+  it('sets and reads task properties of every type by name (#1162)', async () => {
+    const game = projects.create('Game', '🎮');
+    const task = tasks.create('Port', 'todo', undefined, {
+      projectId: game.id,
+    });
+    const other = tasks.create('Ship', 'todo', undefined, {
+      projectId: game.id,
+    });
+    const databases = new Databases(database.db, pages, tasks);
+    databases.rows.addProperty(game.id, {
+      name: 'Tags',
+      type: 'multiSelect',
+      choices: ['UI', 'Bug'],
+    });
+    databases.rows.addProperty(game.id, { name: 'Reviewed', type: 'checkbox' });
+    databases.rows.addProperty(game.id, { name: 'Window', type: 'date' });
+    databases.rows.addProperty(game.id, {
+      name: 'After',
+      type: 'relation',
+      relation: { to: 'tasks' },
+    });
+
+    expect((await call('list_task_fields', { project: 'game' })).text).toBe(
+      'Task properties of 🎮 Game:\n- Tags (Multi-select: UI, Bug)\n- Reviewed (Checkbox)\n- Window (Date)\n- After (Relation)',
+    );
+    expect(
+      await call('update_task', {
+        task: task.key,
+        fields: {
+          tags: ['ui', 'Bug'],
+          Reviewed: true,
+          Window: '2027-01-04 → 2027-01-08',
+          After: [other.key],
+        },
+      }),
+    ).toEqual({
+      text: `${task.key} now has Tags: UI, Bug, Reviewed: Yes, Window: 2027-01-04 → 2027-01-08, After: ${other.key} Ship.`,
+      isError: false,
+    });
+    expect((await call('read_task', { task: task.key })).text).toContain(
+      `Reviewed: Yes, Window: 2027-01-04 → 2027-01-08, After: ${other.key} Ship`,
+    );
+    expect(
+      (await call('update_task', { task: task.key, fields: { Tags: 'Art' } }))
+        .text,
+    ).toBe('Tags has no option “Art”. Its options: UI, Bug.');
   });
 });

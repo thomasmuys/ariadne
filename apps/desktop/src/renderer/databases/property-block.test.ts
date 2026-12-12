@@ -4,12 +4,14 @@ import {
   propertyValueProblem,
   type PropertySnapshot,
   type HostEvent,
+  type Page,
   type Property,
   type PropertyValue,
   type RowProperties,
 } from '@ariadne/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import type { NoticeAction } from '../notice.ts';
+import { setLinkSource } from './link-names.ts';
 import { createPropertyBlock } from './property-block.ts';
 
 const DB = '00000000-0000-4000-8000-000000000001';
@@ -148,6 +150,7 @@ function shapeHandlers(
 /** A host with Recipes' rows that stores and checks values as the real one does. */
 function setup(
   values: Record<string, PropertyValue> = { [MINUTES]: 25, [ID]: 1 },
+  ofTasks = false,
 ) {
   document.body.innerHTML = `<section id="block" hidden></section><div id="editor" tabindex="-1"></div>`;
   const rows = new Map<string, RowProperties>();
@@ -244,6 +247,7 @@ function setup(
       errors.push(error instanceof Error ? error.message : String(error)),
     notify: (text, action) => notices.push({ text, ...(action && { action }) }),
     onLeave: () => editor.focus(),
+    ofTasks,
   });
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   const cell = (name: string) =>
@@ -497,6 +501,52 @@ describe('a row’s property block', () => {
     expect(document.querySelector('.add-property')).toBeNull();
     expect(t.labels()).toContain('Serves: Empty');
     expect(document.activeElement).toBe(t.cell('Serves'));
+  });
+
+  it('offers only the types tasks can have, and one-way relations, on a task (#1162)', async () => {
+    const empty = { pages: () => [], tasks: () => [] };
+    const none = {
+      ...empty,
+      page: () => undefined,
+      task: () => undefined,
+      tasksReady: () => false,
+      identities: () => new Map<string, string>(),
+      openPage: () => undefined,
+      openTask: () => undefined,
+    };
+    const books = {
+      id: DB,
+      title: 'Books',
+      isDatabase: true,
+      isTemplate: false,
+    };
+    setLinkSource({ ...none, pages: () => [books as unknown as Page] });
+    onTestFinished(() => setLinkSource(none));
+    const t = setup({ [MINUTES]: 25 }, true);
+    t.block.show({ id: SOUP, databaseId: DB });
+    await t.settle();
+    t.block.add();
+    const form = document.querySelector<HTMLElement>('.add-property')!;
+    const type = form.querySelector<HTMLButtonElement & { value: string }>(
+      '.picker',
+    )!;
+    const offered = [
+      ...(type as unknown as { choices: { value: string }[] }).choices,
+    ].map((c) => c.value);
+    expect(offered).toContain('multiSelect');
+    expect(offered).toContain('createdTime');
+    for (const lacking of ['formula', 'rollup', 'id', 'createdBy']) {
+      expect(offered).not.toContain(lacking);
+    }
+    type.value = 'relation';
+    type.dispatchEvent(new Event('change'));
+    const target = form.querySelector<HTMLButtonElement & { value: string }>(
+      '[aria-label="Links to"]',
+    )!;
+    target.value = `database:${DB}`;
+    target.dispatchEvent(new Event('change'));
+    const twoWay = form.querySelector<HTMLElement>('.add-property-two-way')!;
+    expect(twoWay.hidden).toBe(true);
   });
 
   it('adds a number with the format picked for it', async () => {

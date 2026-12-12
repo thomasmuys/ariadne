@@ -1,8 +1,13 @@
 import {
+  isLinkType,
   MAX_PROJECT_FIELDS,
   type CustomField,
   type CustomFieldType,
   type FieldChoice,
+  type LinkWords,
+  type Property,
+  type PropertyValue,
+  type RowValues,
 } from '@ariadne/contracts';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
@@ -10,10 +15,17 @@ import type { WorkspaceDb } from '../db/index.ts';
 import { properties, taskPropertyValues } from '../db/databases-schema.ts';
 import type { TaskActivityLog } from './activity/log.ts';
 import { withField } from './activity/reach.ts';
+import { linkInput, linkWords } from '../databases/link-input.ts';
+import {
+  inputValue,
+  missingChoices,
+  type InputValue,
+} from '../databases/row-input.ts';
 import {
   fieldColumns,
   requireField,
   taskFields,
+  taskPropertiesOf,
   toField,
 } from './store/field-values.ts';
 import { foldName } from './store/labels.ts';
@@ -67,7 +79,63 @@ export class CustomFieldStore {
     )
       .orderBy(asc(properties.projectId), asc(properties.position))
       .all()
-      .map(toField);
+      .flatMap((row) => toField(row) ?? []);
+  }
+
+  /**
+   * Every task property of `projectId` (or of every project, project by
+   * project), in order, as database properties: every type, not only the
+   * four the task views show (#1162).
+   */
+  properties(projectId?: string): Property[] {
+    return taskPropertiesOf(this.#db, projectId);
+  }
+
+  /** Names for the links among `values`: tasks' and pages' titles, people. */
+  words(values: readonly RowValues[]): LinkWords {
+    return linkWords(
+      this.#db,
+      values.map((v) => ({ values: v })),
+    );
+  }
+
+  /**
+   * Values as an agent gives them, by property name, as `projectId`'s task
+   * properties store them: options, tasks and pages by name, dates and
+   * numbers as words. Throws why one can't be read.
+   */
+  inputValues(
+    projectId: string,
+    byName: Readonly<Record<string, InputValue>>,
+  ): Record<string, PropertyValue | null> {
+    const own = this.properties(projectId);
+    const values: Record<string, PropertyValue | null> = {};
+    for (const [name, input] of Object.entries(byName)) {
+      const property = own.find((p) => foldName(p.name) === foldName(name));
+      if (!property) {
+        throw new TaskError(
+          own.length === 0
+            ? "This task's project has no task properties."
+            : `This task's project has no property called “${name}”. Its properties: ${own.map((p) => p.name).join(', ')}.`,
+        );
+      }
+      const missing = missingChoices(property, input)[0];
+      if (missing !== undefined) {
+        const names = property.options.choices?.map((c) => c.name);
+        throw new TaskError(
+          `${property.name} has no option “${missing}”. Its options: ${names?.join(', ') || 'none yet'}.`,
+        );
+      }
+      values[property.id] = isLinkType(property.type)
+        ? linkInput(this.#db, property, input)
+        : inputValue(property, input);
+    }
+    return values;
+  }
+
+  /** Task properties changed elsewhere (the databases module): tell the task views. */
+  told(origin: unknown): void {
+    this.#changed(origin);
   }
 
   /** Adds a field at the end of its project's fields. */
@@ -98,7 +166,7 @@ export class CustomFieldStore {
         createdAt: now(),
       };
       tx.insert(properties).values(row).run();
-      return toField(row);
+      return requireField(tx, row.id);
     });
     this.#changed(origin);
     return created;

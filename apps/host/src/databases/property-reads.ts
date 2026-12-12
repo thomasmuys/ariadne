@@ -6,7 +6,7 @@ import {
   formulaResults,
   rollupResult,
 } from '@ariadne/database';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, or } from 'drizzle-orm';
 import { properties } from '../db/databases-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { PageError } from '../page-rows.ts';
@@ -20,26 +20,40 @@ import { PageError } from '../page-rows.ts';
 type PropertyRow = typeof properties.$inferSelect;
 type Reader = Pick<WorkspaceDb, 'select'>;
 
+/**
+ * A stored property as views read it. A project's task property (#1162)
+ * belongs to the database of the project's tasks, whose id is the
+ * project's own.
+ */
 function toProperty(row: PropertyRow): Property {
-  if (row.databaseId === null) {
-    // Callers read a database's properties only.
-    throw new Error(`Property ${row.id} belongs to tasks, not a database`);
+  const owner = row.databaseId ?? row.projectId;
+  if (owner === null) {
+    // The schema's check gives every property one owner.
+    throw new Error(`Property ${row.id} has no owner`);
   }
   return {
     id: row.id,
-    databaseId: row.databaseId,
+    databaseId: owner,
     name: row.name,
     type: row.type,
     options: row.options,
   };
 }
 
-/** Database `databaseId`'s properties as stored, in order. */
+/**
+ * Database `databaseId`'s properties as stored, in order: a database
+ * page's, or a project's tasks' when it is a project's id.
+ */
 function storedProperties(tx: Reader, databaseId: string): Property[] {
   return tx
     .select()
     .from(properties)
-    .where(eq(properties.databaseId, databaseId))
+    .where(
+      or(
+        eq(properties.databaseId, databaseId),
+        eq(properties.projectId, databaseId),
+      ),
+    )
     .orderBy(asc(properties.position))
     .all()
     .map(toProperty);
@@ -137,8 +151,6 @@ export function propertiesOf(tx: Reader, databaseId: string): Property[] {
 
 export function requireProperty(tx: Reader, id: string): Property {
   const row = tx.select().from(properties).where(eq(properties.id, id)).get();
-  if (row?.databaseId == null) {
-    throw new PageError('Property not found');
-  }
+  if (!row) throw new PageError('Property not found');
   return toProperty(row);
 }

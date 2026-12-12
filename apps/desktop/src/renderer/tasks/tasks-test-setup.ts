@@ -8,6 +8,7 @@ import {
   type CustomField,
   type HostEvent,
   type PageRef,
+  type PropertyValue,
   type SavedView,
   type Sprint,
   type Task,
@@ -17,6 +18,7 @@ import {
 import { toBase64 } from '@ariadne/editor';
 import { vi } from 'vitest';
 import * as Y from 'yjs';
+import { customFieldCall, taskRow } from './fields-test-fake.ts';
 import { planMoveWithSubtasks } from './task-moves.ts';
 import { createTasksView, type TasksViewOptions } from './tasks-view.ts';
 
@@ -121,7 +123,7 @@ export function setup(
         startDate: string;
         endDate: string;
         subtasks?: 'done' | 'open';
-        fieldValues?: Record<string, string | number | null>;
+        fieldValues?: Record<string, PropertyValue | null>;
         repeat?: Task['repeat'];
         remindAt?: string | null;
       };
@@ -216,6 +218,29 @@ export function setup(
               : t,
           );
           return tasks.find((t) => t.id === p.id);
+        }
+        case 'databases.row': {
+          const task = tasks.find((t) => t.id === p.id);
+          return task ? taskRow(task, fields) : null;
+        }
+        case 'databases.setValue': {
+          const set = params as {
+            rowId: string;
+            propertyId: string;
+            value: PropertyValue | null;
+          };
+          tasks = tasks.map((t) =>
+            t.id === set.rowId
+              ? {
+                  ...t,
+                  fieldValues: withValues(t.fieldValues, {
+                    [set.propertyId]: set.value,
+                  }),
+                }
+              : t,
+          );
+          const task = tasks.find((t) => t.id === set.rowId);
+          return task && taskRow(task, fields);
         }
         case 'tasks.setBlock': {
           const link = params as {
@@ -407,7 +432,7 @@ export function setup(
 /** `values` with `change` applied; null clears a field. */
 function withValues(
   values: Task['fieldValues'],
-  change: Record<string, string | number | null> = {},
+  change: Record<string, PropertyValue | null> = {},
 ): Task['fieldValues'] {
   const next = { ...values };
   for (const [id, value] of Object.entries(change)) {
@@ -466,61 +491,6 @@ function bulkCall(
     tasks: next,
     result: { changed: next.filter((t, i) => t !== tasks[i]), undo: key },
   };
-}
-
-/** The fake host's answer to a `customFields.*` call, and the fields after. */
-function customFieldCall(
-  fields: CustomField[],
-  method: string,
-  params: unknown,
-): { fields: CustomField[]; result: unknown } {
-  const p = params as {
-    id: string;
-    projectId: string;
-    name?: string;
-    type: CustomField['type'];
-    choices?: (string | { id?: string; name: string })[];
-  };
-  const id = (n: number, tag: string) =>
-    `00000000-0000-4000-${tag}-${String(n).padStart(12, '0')}`;
-  let made = fields.flatMap((f) => f.choices).length;
-  const choices = (list: typeof p.choices = []) =>
-    list.map((c) =>
-      typeof c === 'string'
-        ? { id: id(++made, 'd000'), name: c }
-        : { id: c.id ?? id(++made, 'd000'), name: c.name },
-    );
-  switch (method) {
-    case 'customFields.create': {
-      const field: CustomField = {
-        id: id(fields.length + 1, 'b000'),
-        projectId: p.projectId,
-        name: p.name ?? '',
-        type: p.type,
-        choices: choices(p.choices),
-      };
-      return { fields: [...fields, field], result: field };
-    }
-    case 'customFields.update': {
-      const next = fields.map((f) =>
-        f.id === p.id
-          ? {
-              ...f,
-              name: p.name ?? f.name,
-              choices: p.choices ? choices(p.choices) : f.choices,
-            }
-          : f,
-      );
-      return { fields: next, result: next.find((f) => f.id === p.id) };
-    }
-    case 'customFields.delete':
-      return {
-        fields: fields.filter((f) => f.id !== p.id),
-        result: { deleted: p.id },
-      };
-    default:
-      return { fields, result: fields };
-  }
 }
 
 /** The fake host's answer to a `savedViews.*` call, and the views after. */

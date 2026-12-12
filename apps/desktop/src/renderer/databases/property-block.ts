@@ -9,10 +9,10 @@ import type { AriadneBridge } from '../../ipc.ts';
 import { button, el } from '../dom.ts';
 import type { ShowNotice } from '../notice.ts';
 import { createPropertyControls } from './property-controls.ts';
-import { createEditors } from './property-editors.ts';
+import { createEditors, type Editors } from './property-editors.ts';
 import { propertyLine } from './property-line.ts';
 import type { MenuFocus } from './property-menu.ts';
-import { createRowSource } from './row-source.ts';
+import { createRowSource, type RowSource } from './row-source.ts';
 import {
   foldLabel,
   keyAction,
@@ -32,6 +32,11 @@ export interface PropertyBlockOptions {
   onLeave(): void;
   /** Stops listening outside the block once it aborts (its table gone). */
   signal?: AbortSignal | undefined;
+  /**
+   * The rows are a project's tasks (#1162): only the types tasks can have
+   * are offered, and a relation links one way.
+   */
+  ofTasks?: boolean | undefined;
 }
 
 export interface PropertyBlock {
@@ -41,6 +46,12 @@ export interface PropertyBlock {
    */
   show(row: { id: string; databaseId: string } | undefined): void;
   setConnected(connected: boolean): void;
+  /**
+   * Reads the row's properties again, when something the block doesn't
+   * follow changed them (a task's values, set through its own store). What
+   * is being edited stays; the redraw waits for it.
+   */
+  reload(): void;
   /** Whether a row's properties show, for commands. */
   readonly showing: boolean;
   /** Opens Add a property. */
@@ -109,6 +120,7 @@ export function createPropertyBlock(
   const editors = createEditors({
     api,
     showError,
+    ofTasks: options.ofTasks,
     current,
     rowId: source.rowId,
     cell: (id) => cell(id) ?? undefined,
@@ -128,6 +140,7 @@ export function createPropertyBlock(
   };
   const controls = createPropertyControls({
     api,
+    ofTasks: options.ofTasks,
     notify: options.notify,
     showError,
     state,
@@ -172,20 +185,8 @@ export function createPropertyBlock(
       state.showEmpty = !state.showEmpty;
       draw();
     },
-    show(next) {
-      if (next?.id === source.rowId()) {
-        // Moved into another database: its properties are others.
-        const row = current();
-        if (next && row && row.databaseId !== next.databaseId) source.reload();
-        return;
-      }
-      // Keep what is being typed before the block moves to another row.
-      editors.close();
-      state.keep = new Set();
-      state.roving = undefined;
-      source.follow(next?.id);
-      draw();
-    },
+    show: (next) => showRow(next, { source, editors, state, draw }),
+    reload: () => source.reload(),
     setConnected(connected) {
       if (connected === state.connected) return;
       state.connected = connected;
@@ -199,6 +200,35 @@ export function createPropertyBlock(
 }
 
 export type Store = (p: Property, v: PropertyValue | null, row: string) => void;
+
+/** Follows row `next` (none for undefined), or reloads it if it moved. */
+function showRow(
+  next: { id: string; databaseId: string } | undefined,
+  {
+    source,
+    editors,
+    state,
+    draw,
+  }: {
+    source: RowSource;
+    editors: Editors;
+    state: BlockState;
+    draw(): void;
+  },
+): void {
+  if (next?.id === source.rowId()) {
+    // Moved into another database: its properties are others.
+    const row = source.current();
+    if (next && row && row.databaseId !== next.databaseId) source.reload();
+    return;
+  }
+  // Keep what is being typed before the block moves to another row.
+  editors.close();
+  state.keep = new Set();
+  state.roving = undefined;
+  source.follow(next?.id);
+  draw();
+}
 
 /** The value button of property `id` in `list`, if drawn. */
 const cellIn = (list: HTMLElement, id: string) =>

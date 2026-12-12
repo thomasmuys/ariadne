@@ -1,4 +1,9 @@
-import type { CustomField, CustomFieldValue, Task } from '@ariadne/contracts';
+import type {
+  CustomField,
+  CustomFieldValue,
+  PropertyValue,
+  Task,
+} from '@ariadne/contracts';
 import {
   createDatePicker,
   type DatePicker,
@@ -6,6 +11,7 @@ import {
 import { el } from '../dom.ts';
 import { createPicker, type Picker } from '../picker/picker.ts';
 import { findTask, type TasksContext } from '../tasks/tasks-context.ts';
+import { fieldValueOf } from './field-filters.ts';
 
 /** Makes the control that edits a task's value for one custom field. */
 export interface FieldInputs {
@@ -32,6 +38,13 @@ function parse(
   return text;
 }
 
+/** A value as a task stores it: a day as a date (#1162). */
+const toStored = (
+  field: CustomField,
+  value: CustomFieldValue | null,
+): PropertyValue | null =>
+  field.type === 'date' && typeof value === 'string' ? { start: value } : value;
+
 /**
  * Controls for custom field values, in the task detail and the table. A
  * choice saves when picked; text, numbers and days save when the field is
@@ -45,7 +58,7 @@ export function createFieldInputs(context: TasksContext): FieldInputs {
   /** The stored value as the field shows it, from the latest copy of `task`. */
   const stored = (task: Task, field: CustomField) => {
     const latest = findTask(context.tasks, task.id) ?? task;
-    const value = latest.fieldValues[field.id];
+    const value = fieldValueOf(latest, field);
     return value === undefined ? '' : String(value);
   };
 
@@ -61,7 +74,8 @@ export function createFieldInputs(context: TasksContext): FieldInputs {
       if (final || value !== undefined) typing.delete(key);
       return;
     }
-    context.setFields(current, { fieldValues: { [field.id]: value } }, () => {
+    const fieldValues = { [field.id]: toStored(field, value) };
+    context.setFields(current, { fieldValues }, () => {
       if (typing.get(key) === typed) typing.delete(key);
     });
   }

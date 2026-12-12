@@ -1,10 +1,6 @@
 import { z } from 'zod';
-import {
-  CustomFieldId,
-  CustomFieldValue,
-  FieldValues,
-  MAX_PROJECT_FIELDS,
-} from './custom-fields.ts';
+import { CustomFieldId, MAX_PROJECT_FIELDS } from './custom-fields.ts';
+import { PropertyValue, RowValues } from './databases.ts';
 import { LabelColor } from './colors.ts';
 import { listChange } from './list-changes.ts';
 import { NoParams } from './no-params.ts';
@@ -151,8 +147,11 @@ export const Task = z.object({
   projectId: ProjectId.nullable(),
   /** The sprint it is pulled into, or null while it waits in the backlog. */
   sprintId: SprintId.nullable(),
-  /** Its values for its project's custom fields, by field id. */
-  fieldValues: FieldValues,
+  /**
+   * Its values for its project's task properties, by property id, in the
+   * shapes a database row's take (#1162): a date is `{ start }`.
+   */
+  fieldValues: RowValues,
   /** Its blockers' ids, in key order. It is blocked while one is not done. */
   blockedBy: z.array(TaskId).max(MAX_BLOCKERS),
   /** How it repeats once done, or null when it doesn't. */
@@ -243,7 +242,7 @@ export const TaskMethods = {
       projectId: ProjectId.nullable().optional(),
       sprintId: SprintId.nullable().optional(),
       fieldValues: z
-        .record(CustomFieldId, CustomFieldValue.nullable())
+        .record(CustomFieldId, PropertyValue.nullable())
         .refine((values) => Object.keys(values).length <= MAX_PROJECT_FIELDS, {
           error: `Set at most ${MAX_PROJECT_FIELDS} fields at once.`,
         })

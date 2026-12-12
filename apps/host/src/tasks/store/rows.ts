@@ -1,5 +1,5 @@
 import {
-  type FieldValues,
+  type RowValues,
   type Task,
   type TaskLabel,
   type TaskStatus,
@@ -62,7 +62,7 @@ export function plainChanges(
 /** What a task carries beyond its own row. */
 export interface TaskExtras {
   labels?: readonly string[] | undefined;
-  fieldValues?: FieldValues | undefined;
+  fieldValues?: RowValues | undefined;
   blockedBy?: readonly string[] | undefined;
 }
 

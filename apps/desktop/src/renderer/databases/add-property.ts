@@ -1,5 +1,6 @@
 import {
   isSetByAriadne,
+  tasksCanHave,
   PROPERTY_TYPE_NAMES,
   PROPERTY_TYPES,
   PropertyName,
@@ -50,6 +51,11 @@ export interface AddPropertyOptions {
   related?: (databaseId: string) => Promise<Property[]>;
   /** Says what went wrong reading a related database. */
   showError?: (error: unknown) => void;
+  /**
+   * The property goes on a project's tasks (#1162): only the types tasks
+   * can have, and a relation links one way.
+   */
+  ofTasks?: boolean | undefined;
 }
 
 /** The formats a number can take, by picker value. */
@@ -101,7 +107,7 @@ export function propertyNameProblem(name: string): string | undefined {
 }
 
 /** The relation's target and two-way box, shown for a relation only. */
-function relationFields(databaseId: string | undefined) {
+function relationFields(databaseId: string | undefined, oneWay: boolean) {
   const choices = relationTargets(databaseId);
   const target = createPicker({
     className: 'field small',
@@ -117,7 +123,7 @@ function relationFields(databaseId: string | undefined) {
     'Show on the other database too',
   );
   const sync = () => {
-    label.hidden = !target.value.startsWith('database:');
+    label.hidden = oneWay || !target.value.startsWith('database:');
   };
   target.addEventListener('change', sync);
   sync();
@@ -131,7 +137,7 @@ function relationFields(databaseId: string | undefined) {
       return {
         to: 'database',
         databaseId: value.slice('database:'.length),
-        twoWay: twoWay.checked,
+        twoWay: !oneWay && twoWay.checked,
       };
     },
   };
@@ -142,6 +148,7 @@ function typeFields(
   type: HTMLElement & { value: string },
   {
     databaseId,
+    ofTasks,
     own,
     related,
     showError,
@@ -149,6 +156,7 @@ function typeFields(
     send,
   }: Required<Pick<AddPropertyOptions, 'own' | 'related' | 'showError'>> & {
     databaseId: string | undefined;
+    ofTasks: boolean;
     name: () => string;
     send: () => void;
   },
@@ -160,7 +168,7 @@ function typeFields(
     choices: formatChoices(),
   });
   format.hidden = true;
-  const relation = relationFields(databaseId);
+  const relation = relationFields(databaseId, ofTasks);
   relation.box.hidden = true;
   const rollupBox = el('div', { className: 'add-property-rollup' });
   rollupBox.hidden = true;
@@ -218,6 +226,7 @@ export function createAddPropertyForm({
   own = () => [],
   related = () => Promise.resolve([]),
   showError = () => undefined,
+  ofTasks = false,
 }: AddPropertyOptions): AddPropertyForm {
   const name = el('input', {
     className: 'field small',
@@ -229,7 +238,9 @@ export function createAddPropertyForm({
     className: 'field small',
     label: 'Type',
     value: 'text',
-    choices: PROPERTY_TYPES.map((value) => ({
+    choices: PROPERTY_TYPES.filter(
+      (value) => !ofTasks || tasksCanHave(value),
+    ).map((value) => ({
       value,
       text: PROPERTY_TYPE_NAMES[value],
       group: isSetByAriadne(value) ? 'Set by Ariadne' : 'Filled in',
@@ -237,6 +248,7 @@ export function createAddPropertyForm({
   });
   const fields = typeFields(type, {
     databaseId,
+    ofTasks,
     own,
     related,
     showError,
