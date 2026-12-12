@@ -23,6 +23,8 @@ export interface RowPeekOptions {
   open(id: string): void;
   /** The peek closed: `byKey` when Escape or its button closed it. */
   closed(byKey: boolean): void;
+  /** Stops following the host once it aborts (its table gone). */
+  signal?: AbortSignal | undefined;
 }
 
 export interface RowPeek {
@@ -79,6 +81,7 @@ export function createRowPeek(options: RowPeekOptions): RowPeek {
     showError: options.showError,
     notify: options.notify,
     onLeave: () => title.focus(),
+    signal: options.signal,
   });
 
   keepOnOneLine(title);

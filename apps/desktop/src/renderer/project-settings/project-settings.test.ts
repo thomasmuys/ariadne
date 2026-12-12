@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
 import type { Project } from '@ariadne/contracts';
 import { NO_GIT } from '@ariadne/contracts';
-import { describe, expect, it, vi } from 'vitest';
-import { useIdentitySetup } from '../identities/identity-setup.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  resetIdentities,
+  useIdentitySetup,
+} from '../identities/identity-setup.ts';
 import { createCommandRegistry } from '../commands/registry.ts';
 import type { NoticeAction } from '../notice.ts';
 import type { Picker } from '../picker/picker.ts';
@@ -116,6 +119,8 @@ const headings = (root: HTMLElement) =>
     (h) => h.textContent,
   );
 
+// Tests share workers: identities set here must not reach the next file.
+afterEach(() => resetIdentities());
 describe('Settings › Projects', () => {
   it('shows the project the window works in, with every group', () => {
     const game = testProject('Game');

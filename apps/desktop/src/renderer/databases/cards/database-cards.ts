@@ -6,7 +6,7 @@ import type {
   PropertyValue,
 } from '@ariadne/contracts';
 import { canMoveBetween } from '@ariadne/database';
-import { button, el } from '../../dom.ts';
+import { button, el, uniqueId } from '../../dom.ts';
 import type { Shell } from '../../shell.ts';
 import { didAction } from '../../tips/actions.ts';
 import { trashRow } from '../table/row-actions.ts';
@@ -86,6 +86,8 @@ export interface DatabaseCardsOptions {
   leave(): void;
   /** Something waited for a drag or menu: draw again. */
   redraw(): void;
+  /** Stops listening outside the cards once it aborts (their table gone). */
+  signal: AbortSignal;
 }
 
 const HINTS: Record<CardsLayout, string> = {
@@ -106,7 +108,7 @@ export class DatabaseCards {
   #options: DatabaseCardsOptions;
   #hint = el('p', {
     className: 'db-cards-hint visually-hidden',
-    id: 'db-cards-hint',
+    id: uniqueId('db-cards-hint'),
   });
   #empty = el('div', { className: 'db-cards-empty' });
   #layout: { kind: CardsLayout; view: CardLayout } | undefined;
@@ -125,7 +127,9 @@ export class DatabaseCards {
 
   constructor(options: DatabaseCardsOptions) {
     this.#options = options;
-    this.#drag = new CardDrag(() => options.redraw());
+    const { signal } = options;
+    this.#drag = new CardDrag(() => options.redraw(), signal);
+    signal.addEventListener('abort', () => this.hide());
     this.#menu = new CardMenu(() => options.redraw());
     this.#covers = new Covers({
       api: options.shell.api,
@@ -134,14 +138,18 @@ export class DatabaseCards {
     this.element.append(this.#hint, this.#empty, this.#menu.element);
     // The card or head the keyboard is on, kept while the palette, a
     // menu or a notice has it, so their commands act on it.
-    document.addEventListener('focusin', (event) => {
-      const target = event.target;
-      if (!(target instanceof HTMLElement)) return;
-      const key = target.dataset.focusKey;
-      if (this.element.contains(target)) this.#at = key ?? this.#at;
-      else if (!target.closest(BESIDE)) this.#at = undefined;
-      if (key !== this.#follow) this.#follow = undefined;
-    });
+    document.addEventListener(
+      'focusin',
+      (event) => {
+        const target = event.target;
+        if (!(target instanceof HTMLElement)) return;
+        const key = target.dataset.focusKey;
+        if (this.element.contains(target)) this.#at = key ?? this.#at;
+        else if (!target.closest(BESIDE)) this.#at = undefined;
+        if (key !== this.#follow) this.#follow = undefined;
+      },
+      { signal },
+    );
   }
 
   /** A drag or menu is under way: redraws wait for it. */

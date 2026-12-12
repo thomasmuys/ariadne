@@ -185,7 +185,12 @@ export class TableGrid {
   /** A width being dragged, shown over the view's. */
   #preview: { id: string; width: number } | undefined;
 
-  constructor(root: HTMLElement, actions: GridActions) {
+  constructor(
+    root: HTMLElement,
+    actions: GridActions,
+    /** Lets go of the window and the rows once it aborts (the table gone). */
+    signal: AbortSignal,
+  ) {
     this.#actions = actions;
     this.#table.setAttribute('role', 'grid');
     const foot = el('tfoot');
@@ -233,7 +238,9 @@ export class TableGrid {
         this.#widths(this.#model?.widths ?? {});
       },
       move: (id, to) => actions.moveColumn(id, to),
+      signal,
     });
+    signal.addEventListener('abort', () => this.#view.dispose());
     this.#footer = createTableFooter({
       menus,
       within: () => this.#wrap,

@@ -38,7 +38,11 @@ const property = (
   options: Property['options'] = {},
 ): Property => ({ id, databaseId: DB, name, type, options });
 
-const page = (id: string, title: string, more: Partial<Page> = {}): Page => ({
+export const page = (
+  id: string,
+  title: string,
+  more: Partial<Page> = {},
+): Page => ({
   id,
   parentId: null,
   title,
@@ -294,7 +298,10 @@ export function setup({ dated = false } = {}) {
       },
       onHostEvent: (listener: (event: HostEvent) => void) => {
         listeners.push(listener);
-        return () => {};
+        return () => {
+          const at = listeners.indexOf(listener);
+          if (at >= 0) listeners.splice(at, 1);
+        };
       },
       openWebLink: () => Promise.resolve(),
     },
@@ -345,6 +352,9 @@ export function setup({ dated = false } = {}) {
     shell,
     database,
     section,
+    /** The host's answers by method, for a test to add or change one. */
+    handlers,
+    listeners,
     calls,
     notices,
     opened,

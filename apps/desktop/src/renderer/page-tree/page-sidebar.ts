@@ -5,7 +5,10 @@ import { templateChoices } from '../template-menu.ts';
 import { createMenuButton } from '../menu-button.ts';
 import { createPageIconControl } from '../page-icons/page-icon-control.ts';
 import { createPageFlag } from '../page-flags.ts';
-import { createDatabasePage } from '../databases/database-page.ts';
+import {
+  createDatabasePage,
+  type DatabasePage,
+} from '../databases/database-page.ts';
 import { icon } from '../icons.ts';
 import { withLocalTitle } from './local-title.ts';
 import { buildTree, rowShowing, treeRows, type MoveTarget } from './tree.ts';
@@ -38,6 +41,8 @@ export interface PageSidebar {
   setConnected(connected: boolean): void;
   /** Lists the trash again, after this window deleted or restored tasks. */
   refreshTrash(): Promise<void>;
+  /** What page editors need to draw databases inside pages. */
+  readonly editorOptions: DatabasePage['editorOptions'];
 }
 
 /**
@@ -133,6 +138,7 @@ export function createPageSidebar(
     openFirstShown: listing.openFirstShown,
     movePage: actions.movePage,
     refreshTrash: () => trash.refresh(),
+    editorOptions: databasePage.editorOptions,
     setConnected(connected) {
       newPageButton.disabled = !connected;
       templateButton.disabled = !connected;

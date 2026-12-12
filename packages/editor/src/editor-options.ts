@@ -6,6 +6,7 @@ import type { PageLinkMenu } from './page-link.ts';
 import type { SuggestMenu } from './suggest.ts';
 import type { TaskChipInfo } from './task-mention.ts';
 import type { TasksBlocks } from './tasks-block.ts';
+import type { DatabaseBlocks } from './database-block.ts';
 
 /** A file the host stored for a file block, as `uploadFile` reports it. */
 export interface UploadedFile {
@@ -134,6 +135,11 @@ export interface PageEditorOptions {
   renderDiagram?: RenderDiagram;
   /** Draws live task lists in the page. Without it, `/tasks` is not offered. */
   tasksBlocks?: TasksBlocks;
+  /**
+   * Draws databases and views of them in the page. Without it, `/database`
+   * and `/linked view` are not offered.
+   */
+  databaseBlocks?: DatabaseBlocks;
   /**
    * The editor's accessible name, such as "Game design notes, page body".
    * Read again by `refreshEditorLabel`, so it can follow a renamed page.

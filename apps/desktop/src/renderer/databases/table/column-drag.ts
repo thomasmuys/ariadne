@@ -18,6 +18,8 @@ export interface ColumnDragOptions {
   preview(id: string, width: number | undefined): void;
   /** Moves property column `id` to place `to` among the properties. */
   move(id: string, to: number): void;
+  /** Lets go of the window once it aborts (the table gone). */
+  signal: AbortSignal;
 }
 
 const TYPE = 'application/x-ariadne-column';
@@ -83,7 +85,7 @@ function followResize({ head, resize, preview }: ColumnDragOptions): void {
   });
 }
 
-function followMove({ head, columns, move }: ColumnDragOptions): void {
+function followMove({ head, columns, move, signal }: ColumnDragOptions): void {
   let dragging: string | undefined;
   const clear = () => {
     for (const th of head.querySelectorAll<HTMLElement>('th[data-drop]')) {
@@ -126,7 +128,7 @@ function followMove({ head, columns, move }: ColumnDragOptions): void {
     if (to !== from) move(id, Math.max(0, to));
   });
   // A lost dragend (the heading redrew) must not leave a mark behind.
-  document.addEventListener('dragend', end);
+  document.addEventListener('dragend', end, { signal });
   head.addEventListener('dragleave', (event) => {
     const to = event.relatedTarget;
     if (!(to instanceof Node) || !head.contains(to)) clear();

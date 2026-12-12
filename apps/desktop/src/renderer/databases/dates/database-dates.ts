@@ -19,7 +19,7 @@ import {
   createUndatedList,
   type UndatedList,
 } from '../../date-views/undated-list.ts';
-import { button, el } from '../../dom.ts';
+import { button, el, uniqueId } from '../../dom.ts';
 import type { Shell } from '../../shell.ts';
 import { addDays } from '../../tasks/task-calendar.ts';
 import { didAction } from '../../tips/actions.ts';
@@ -75,12 +75,17 @@ export interface DatabaseDatesOptions {
   leave(): void;
   /** Something waited for a drag or menu: draw again. */
   redraw(): void;
+  /** Lets go of the window and the lists once it aborts (the table gone). */
+  signal: AbortSignal;
 }
 
 export class DatabaseDates {
   readonly element = el('div', { className: 'db-dates' });
   #options: DatabaseDatesOptions;
-  #hint = el('p', { className: 'visually-hidden', id: 'db-dates-hint' });
+  #hint = el('p', {
+    className: 'visually-hidden',
+    id: uniqueId('db-dates-hint'),
+  });
   /** Says what the view turned to. */
   #status = el('p', { className: 'visually-hidden', role: 'status' });
   #empty = el('div', { className: 'db-cards-empty' });
@@ -105,7 +110,8 @@ export class DatabaseDates {
     this.#options = options;
     const redraw = () => options.redraw();
     this.#drag = new ItemDrag(this.element, redraw);
-    this.#drag.follow();
+    const { signal } = options;
+    signal.addEventListener('abort', this.#drag.follow());
     this.#menu = new CardMenu(redraw);
     const hooks = this.#hooks();
     this.#calendar = new DateCalendar({
@@ -121,7 +127,7 @@ export class DatabaseDates {
       ended: redraw,
     });
     this.#undated = createUndatedList({
-      id: 'db-undated-title',
+      id: uniqueId('db-undated-title'),
       allDated: 'Every row shown has a date.',
       hooks,
       drag: this.#drag,
@@ -144,7 +150,13 @@ export class DatabaseDates {
       this.#body,
       this.#menu.element,
     );
-    document.addEventListener('focusin', (event) => this.#focusIn(event));
+    document.addEventListener('focusin', (event) => this.#focusIn(event), {
+      signal,
+    });
+    signal.addEventListener('abort', () => {
+      this.#timeline.dispose();
+      this.#undated.dispose();
+    });
   }
 
   /** A drag or menu is under way: redraws wait for it. */

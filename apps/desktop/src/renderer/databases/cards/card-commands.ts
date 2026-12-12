@@ -8,14 +8,17 @@ import type { DatabaseTable } from '../table/database-table.ts';
  * or the next or previous group), delete it; and on the group the
  * keyboard is in: fold it, move it, or add a row to it.
  */
-export function cardCommands(shell: Shell, table: DatabaseTable): Command[] {
-  const onCard = () => table.layouts.cards?.focused !== undefined;
+export function cardCommands(
+  shell: Shell,
+  table: () => DatabaseTable,
+): Command[] {
+  const onCard = () => table().layouts.cards?.focused !== undefined;
   const canMove = () =>
-    shell.connected && onCard() && table.layouts.cards?.grouped === true;
+    shell.connected && onCard() && table().layouts.cards?.grouped === true;
   const inGroup = () =>
-    shell.connected && table.layouts.cards?.focusedGroup !== undefined;
+    shell.connected && table().layouts.cards?.focusedGroup !== undefined;
   const keywords = ['database', 'card', 'board', 'list', 'gallery', 'row'];
-  const focused = () => table.layouts.cards?.focused?.row;
+  const focused = () => table().layouts.cards?.focused?.row;
   return [
     {
       id: 'database.openCard',
@@ -24,7 +27,7 @@ export function cardCommands(shell: Shell, table: DatabaseTable): Command[] {
       enabled: onCard,
       run: () => {
         const row = focused();
-        if (row) table.peek.open(row);
+        if (row) table().peek.open(row);
       },
     },
     {
@@ -34,7 +37,7 @@ export function cardCommands(shell: Shell, table: DatabaseTable): Command[] {
       enabled: onCard,
       run: () => {
         const row = focused();
-        if (row) table.peek.show(row);
+        if (row) table().peek.show(row);
       },
     },
     {
@@ -42,56 +45,56 @@ export function cardCommands(shell: Shell, table: DatabaseTable): Command[] {
       title: 'Move card to group…',
       keywords: [...keywords, 'move', 'group', 'column', 'status', 'menu'],
       enabled: canMove,
-      run: () => table.layouts.cards?.openMenu(),
+      run: () => table().layouts.cards?.openMenu(),
     },
     {
       id: 'database.moveCardNext',
       title: 'Move card to the next group',
       keywords: [...keywords, 'move', 'group', 'column', 'right', 'down'],
       enabled: canMove,
-      run: () => table.layouts.cards?.moveFocused(1),
+      run: () => table().layouts.cards?.moveFocused(1),
     },
     {
       id: 'database.moveCardPrevious',
       title: 'Move card to the previous group',
       keywords: [...keywords, 'move', 'group', 'column', 'left', 'up'],
       enabled: canMove,
-      run: () => table.layouts.cards?.moveFocused(-1),
+      run: () => table().layouts.cards?.moveFocused(-1),
     },
     {
       id: 'database.deleteCard',
       title: 'Delete card',
       keywords: [...keywords, 'remove', 'trash'],
       enabled: () => shell.connected && onCard(),
-      run: () => table.layouts.cards?.removeFocused(),
+      run: () => table().layouts.cards?.removeFocused(),
     },
     {
       id: 'database.foldGroup',
       title: 'Fold or unfold group',
       keywords: [...keywords, 'group', 'column', 'collapse', 'expand'],
       enabled: inGroup,
-      run: () => table.layouts.cards?.foldFocused(),
+      run: () => table().layouts.cards?.foldFocused(),
     },
     {
       id: 'database.moveGroupEarlier',
       title: 'Move group earlier',
       keywords: [...keywords, 'group', 'column', 'reorder', 'left', 'up'],
       enabled: inGroup,
-      run: () => table.layouts.cards?.moveFocusedGroup(-1),
+      run: () => table().layouts.cards?.moveFocusedGroup(-1),
     },
     {
       id: 'database.moveGroupLater',
       title: 'Move group later',
       keywords: [...keywords, 'group', 'column', 'reorder', 'right', 'down'],
       enabled: inGroup,
-      run: () => table.layouts.cards?.moveFocusedGroup(1),
+      run: () => table().layouts.cards?.moveFocusedGroup(1),
     },
     {
       id: 'database.newRowInGroup',
       title: 'New row in this group',
       keywords: [...keywords, 'add', 'create', 'group', 'column'],
       enabled: inGroup,
-      run: () => table.layouts.cards?.addToFocusedGroup(),
+      run: () => table().layouts.cards?.addToFocusedGroup(),
     },
   ];
 }

@@ -1,0 +1,88 @@
+/* Database blocks: a database or a view of one inside a page (#911), its
+   name on a row above the same toolbar and rows a database page shows.
+   Interface text inside the page's reading column; tokens only. */
+
+.database-block {
+  --view-inline: var(--space-3);
+  margin: var(--space-3) 0;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  line-height: 1.4;
+}
+
+.page-editor .database-block.ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.db-block-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) 0 var(--space-3);
+  color: var(--text-2);
+}
+
+.db-block-head[hidden],
+.db-block-note[hidden],
+.db-block-picker[hidden],
+.database-block > button[hidden] {
+  display: none;
+}
+
+/* The name reads as a heading until it is clicked into. */
+.page-editor input.db-block-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--control-height);
+  padding: 0 var(--space-1);
+  border-color: transparent;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.page-editor input.db-block-name:not([readonly]):hover {
+  border-color: var(--border-soft);
+}
+
+.page-editor input.db-block-name[readonly] {
+  cursor: default;
+}
+
+.db-block-linked {
+  flex: none;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.page-editor p.db-block-note {
+  margin: 0;
+  padding: var(--space-3) var(--space-3) var(--space-2);
+  color: var(--text-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+.database-block > button {
+  margin: 0 var(--space-3) var(--space-3);
+}
+
+.db-block-picker {
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+/* The block keeps to the page's column: its rows scroll on their own. */
+.database-block .database-table {
+  margin: 0;
+}
+
+.database-block.missing .database-table {
+  display: none;
+}

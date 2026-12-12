@@ -14,7 +14,7 @@ Pages hold your notes, documents and plans. They save as you type: the header sa
 
 ## Write
 
-Type **/** for the block menu: headings, to-do lists, quotes, dividers, tables (`/table`), callouts (`/callout`, or `/warning`; click its icon to switch between note, tip, important, warning and caution), toggles (`/toggle`), [columns](#columns) (`/columns`), code blocks with highlighting (`/code`), [equations](#equations-and-diagrams) (`/math`), [diagrams](#equations-and-diagrams) (`/diagram`), images (`/image`), files (`/file`), videos and link cards (`/embed`), live web pages (`/web`), task lists (`/tasks`), artifacts (`/artifact`) and files from the [File archive](#file-archive) (`/archived`).
+Type **/** for the block menu: headings, to-do lists, quotes, dividers, tables (`/table`), callouts (`/callout`, or `/warning`; click its icon to switch between note, tip, important, warning and caution), toggles (`/toggle`), [columns](#columns) (`/columns`), code blocks with highlighting (`/code`), [equations](#equations-and-diagrams) (`/math`), [diagrams](#equations-and-diagrams) (`/diagram`), images (`/image`), files (`/file`), videos and link cards (`/embed`), live web pages (`/web`), task lists (`/tasks`), [databases](/use/databases#databases-inside-a-page) (`/database`, `/linked view`), artifacts (`/artifact`) and files from the [File archive](#file-archive) (`/archived`).
 
 - Paste or drop **images** to add them inline.
 - Paste or drop **any other file**, up to 25 MB, or pick one with `/file`. A **PDF** shows its pages to scroll through; a web link in it opens in a [browser](/use/browser) tab (or your default browser, if you chose that in [Settings > Browser](/settings/apps#browser)), an email address opens your mail app, and a link to another place in the PDF jumps there. **Sound and video** (MP3, M4A, WAV, OGG, FLAC, MP4, WebM) get a player, and anything else shows as a card with its name and size. **Open** opens the file in its usual app; a program or script is only shown in its folder, so you decide whether to run it. Files are kept in your workspace, so they are in your [backups](/use/backups) and page history. Agents and the assistant can place a file that is already in one of your pages in another page too, with the same viewer or player.
@@ -138,6 +138,7 @@ Both lists follow changes as you and the assistant write, in every window. **Sho
 ## Live content in pages
 
 - **Task lists** (`/tasks`) show tasks filtered by status, epic or label, as a list or a board. Press a task's status circle to finish it in the page.
+- **Databases** (`/database`) and **linked views** (`/linked view`) show a database's rows in the page, as a table, board, list, gallery, calendar or timeline. See [Databases inside a page](/use/databases#databases-inside-a-page).
 - **Web pages** (`/web`) show a live site, such as your store page, at **Small**, **Medium**, **Large** or **Tall**, picked from the height menu in its header. **Open in tab** opens it in the [browser](/use/browser).
 - **Artifacts** are small apps the [assistant](/use/assistant#artifacts) made, such as a calculator. They run sandboxed and **Offline** until you press **Allow web**.
 

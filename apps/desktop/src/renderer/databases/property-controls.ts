@@ -33,6 +33,8 @@ export interface ControlsContext {
   /** The block's state, shared: these change its tab stop and drag. */
   state: BlockState;
   source: RowSource;
+  /** Stops listening outside the block once it aborts (its table gone). */
+  signal: AbortSignal;
   editors: Editors;
   list: HTMLElement;
   draw(): void;
@@ -71,19 +73,23 @@ export function createPropertyControls(
     state.roving = property.id;
     source.move(property.id, to);
   };
-  followDrags(context.list, {
-    order: () => source.current()?.properties.map((p) => p.id) ?? [],
-    move(id, to) {
-      if (!state.connected) return;
-      state.roving = id;
-      source.move(id, to);
+  followDrags(
+    context.list,
+    {
+      order: () => source.current()?.properties.map((p) => p.id) ?? [],
+      move(id, to) {
+        if (!state.connected) return;
+        state.roving = id;
+        source.move(id, to);
+      },
+      dragging(on) {
+        state.dragging = on;
+        if (!on && state.held) context.draw();
+      },
     },
-    dragging(on) {
-      state.dragging = on;
-      if (!on && state.held) context.draw();
-    },
-  });
-  followActive(context.list, state);
+    context.signal,
+  );
+  followActive(context.list, state, context.signal);
   const focused = () =>
     state.active
       ? source.current()?.properties.find((p) => p.id === state.roving)
@@ -147,17 +153,25 @@ const BESIDE = '.property-popover, #palette, #notice';
  * Keeps `state.active`: on once a value takes the keyboard, off once it
  * goes anywhere else in the window than the block's menus and the palette.
  */
-function followActive(list: HTMLElement, state: BlockState): void {
+function followActive(
+  list: HTMLElement,
+  state: BlockState,
+  signal: AbortSignal,
+): void {
   const block = list.parentElement ?? list;
   list.addEventListener('focusin', () => {
     state.active = true;
   });
-  document.addEventListener('focusin', (event) => {
-    const target = event.target;
-    if (!(target instanceof Element)) return;
-    if (block.contains(target) || target.closest(BESIDE)) return;
-    state.active = false;
-  });
+  document.addEventListener(
+    'focusin',
+    (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (block.contains(target) || target.closest(BESIDE)) return;
+      state.active = false;
+    },
+    { signal },
+  );
 }
 
 /** Whether a database has as many properties as it can. */

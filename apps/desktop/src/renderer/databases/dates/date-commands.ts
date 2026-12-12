@@ -8,8 +8,11 @@ import type { DatabaseTable } from '../table/database-table.ts';
  * row the keyboard is on by a day or a week, or one end of its dates;
  * take its date off; open it or peek at it; add a row on its day.
  */
-export function dateCommands(shell: Shell, table: DatabaseTable): Command[] {
-  const dates = () => table.layouts.dates;
+export function dateCommands(
+  shell: Shell,
+  table: () => DatabaseTable,
+): Command[] {
+  const dates = () => table().layouts.dates;
   const shown = () => dates() !== undefined;
   const onRow = () => dates()?.focused !== undefined;
   const dated = () => (dates()?.focused?.start ?? null) !== null;
@@ -92,7 +95,7 @@ export function dateCommands(shell: Shell, table: DatabaseTable): Command[] {
       enabled: onRow,
       run: () => {
         const row = focused();
-        if (row) table.peek.open(row);
+        if (row) table().peek.open(row);
       },
     },
     {
@@ -102,7 +105,7 @@ export function dateCommands(shell: Shell, table: DatabaseTable): Command[] {
       enabled: onRow,
       run: () => {
         const row = focused();
-        if (row) table.peek.show(row);
+        if (row) table().peek.show(row);
       },
     },
     {

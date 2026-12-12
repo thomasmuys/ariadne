@@ -49,6 +49,14 @@ _Avoid_: Metadata, YAML header
 and shown properties (once "saved view").
 _Avoid_: Saved search, filter
 
+**Database block**: A database shown live inside a page: an **inline
+database** (made there with `/database`, a subpage of that page) or a
+**linked view** (a view of a database that lives elsewhere, made with
+`/linked view`, with filters, sorts and layout of its own). **Turn into page**
+makes an inline database a link to its page. Agents read it as
+`[Title](ariadne:database?id=…&view=…)`.
+_Avoid_: Embedded table, child database
+
 **Filter**: Conditions a view keeps rows by, each a property, an
 **operator** (is, contains, before…) and a value, joined with **and** or
 **or**, with **groups** of conditions inside, two levels deep.
