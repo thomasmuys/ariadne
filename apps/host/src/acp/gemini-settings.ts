@@ -195,14 +195,23 @@ export async function geminiRunEnv(
   env: NodeJS.ProcessEnv,
   {
     platform = process.platform,
-    folder = ownFolder(),
-  }: { platform?: NodeJS.Platform; folder?: Promise<string> } = {},
+    folder = ownFolder,
+  }: { platform?: NodeJS.Platform; folder?: () => Promise<string> } = {},
 ): Promise<Record<string, string>> {
   const own = await readSmall(defaultsFile(platform, env));
   const text = `${JSON.stringify(withAgentsFile(own === undefined ? undefined : objectOf(own)), null, 2)}\n`;
   // Named by what it holds, so runs that start together write the same file.
   const name = `system-defaults-${createHash('sha256').update(text).digest('hex').slice(0, 16)}.json`;
-  const path = join(await folder, name);
-  await writeFile(path, text, 'utf8');
-  return { GEMINI_CLI_SYSTEM_DEFAULTS_PATH: path };
+  // A temp cleaner may take the folder while the host runs for days: make
+  // it again once, and else start the run without AGENTS.md.
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const path = join(await folder(), name);
+      await writeFile(path, text, 'utf8');
+      return { GEMINI_CLI_SYSTEM_DEFAULTS_PATH: path };
+    } catch {
+      made = undefined;
+    }
+  }
+  return {};
 }

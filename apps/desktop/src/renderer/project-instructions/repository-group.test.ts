@@ -99,6 +99,9 @@ describe('Settings › Projects › Repository instructions', () => {
     )!;
     save.focus();
     save.click();
+    // Busy while it asks, so a second press opens no second box.
+    expect(save.disabled).toBe(true);
+    expect(save.textContent).toBe('Saving…');
     await settle();
     const dialog = document.querySelector('[role="dialog"]')!;
     expect(dialog.textContent).toContain(
@@ -141,9 +144,10 @@ describe('Settings › Projects › Repository instructions', () => {
       projectId: GAME.id,
       fileOnly: false,
     });
+    // Not asked before the save: asked again after Undo.
     expect(t.instructions.followed.at(-1)).toEqual({
       ...params,
-      follow: false,
+      follow: null,
     });
   });
 
@@ -173,5 +177,24 @@ describe('Settings › Projects › Repository instructions', () => {
     expect(saveText({ path: '/r/AGENTS.md', how: 'replace' })).toContain(
       'replaces the instructions it saved',
     );
+  });
+
+  it('offers the file only once a repository with files is followed', () => {
+    const t = setup();
+    t.instructions.tell({
+      projectId: GAME.id,
+      pageId: null,
+      chars: 0,
+      level: 'ok',
+      followed: false,
+      fileOnly: false,
+      digest: null,
+    });
+    t.instructions.tellRepositories(repositories('ask'));
+    const box = () =>
+      t.root.querySelector<HTMLInputElement>('#project-settings-file-only')!;
+    expect(box().disabled).toBe(true);
+    t.instructions.tellRepositories(repositories('yes'));
+    expect(box().disabled).toBe(false);
   });
 });

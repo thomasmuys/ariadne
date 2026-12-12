@@ -85,6 +85,11 @@ describe('a project’s repositories', () => {
     expect(prompt?.text).toContain('Use tabs.');
     expect(prompt?.text).not.toContain('Use Go.');
     expect(prompt?.files).toEqual(['AGENTS.md']);
+
+    // Forgotten: asked again, and not followed meanwhile.
+    const forgotten = await repositories.follow(game.id, client, null);
+    expect(forgotten.repositories[0]?.follow).toBe('ask');
+    expect(await repositories.forChat(game.id)).toBeUndefined();
   });
 
   it('refuses a repository the project doesn’t link', async () => {

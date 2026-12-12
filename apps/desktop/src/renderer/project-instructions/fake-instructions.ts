@@ -18,7 +18,7 @@ export function fakeInstructions(): Pick<
   tellRepositories(state: ProjectRepositoryInstructions): void;
   loaded: string[];
   opened: string[];
-  followed: { projectId: string; root: string; follow: boolean }[];
+  followed: { projectId: string; root: string; follow: boolean | null }[];
 } {
   const known = new Map<string, ProjectInstructions>();
   const listeners = new Set<(state: ProjectInstructions) => void>();
@@ -28,7 +28,11 @@ export function fakeInstructions(): Pick<
   >();
   const loaded: string[] = [];
   const opened: string[] = [];
-  const followed: { projectId: string; root: string; follow: boolean }[] = [];
+  const followed: {
+    projectId: string;
+    root: string;
+    follow: boolean | null;
+  }[] = [];
   const tellRepositories = (state: ProjectRepositoryInstructions) => {
     repositories.set(state.projectId, state);
     for (const listener of repositoryListeners) listener(state);
@@ -69,7 +73,10 @@ export function fakeInstructions(): Pick<
             ...state,
             repositories: state.repositories.map((each) =>
               each.root === root
-                ? { ...each, follow: follow ? 'yes' : 'no' }
+                ? {
+                    ...each,
+                    follow: follow === null ? 'ask' : follow ? 'yes' : 'no',
+                  }
                 : each,
             ),
           });

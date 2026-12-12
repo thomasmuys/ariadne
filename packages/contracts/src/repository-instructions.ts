@@ -75,9 +75,12 @@ export const RepositoryInstructionsMethods = {
     params: z.object({ projectId: ProjectId }),
     result: ProjectRepositoryInstructions,
   },
-  /** Sets whether chats in the project follow the repository at `root`. */
+  /**
+   * Sets whether chats in the project follow the repository at `root`;
+   * null forgets the answer, so project home asks again.
+   */
   'projects.followRepository': {
-    params: RepositoryParams.extend({ follow: z.boolean() }),
+    params: RepositoryParams.extend({ follow: z.boolean().nullable() }),
     result: ProjectRepositoryInstructions,
   },
   /**

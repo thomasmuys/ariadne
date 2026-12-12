@@ -84,7 +84,7 @@ describe('geminiRunEnv', () => {
       writeFileSync(own, '{ // the user’s\n "ui": { "theme": "Dark" } }');
       const env = await geminiRunEnv(
         { GEMINI_CLI_SYSTEM_DEFAULTS_PATH: own },
-        { folder: Promise.resolve(folder) },
+        { folder: () => Promise.resolve(folder) },
       );
       const path = env['GEMINI_CLI_SYSTEM_DEFAULTS_PATH'] ?? '';
       expect(path.startsWith(folder)).toBe(true);
@@ -97,5 +97,13 @@ describe('geminiRunEnv', () => {
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
+  });
+
+  it('starts without AGENTS.md when its folder can’t be written', async () => {
+    const env = await geminiRunEnv(
+      {},
+      { folder: () => Promise.resolve('/nonexistent/ariadne-gemini') },
+    );
+    expect(env).toEqual({});
   });
 });

@@ -1,9 +1,12 @@
 import {
+  chmodSync,
+  existsSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
+  symlinkSync,
   writeFileSync,
-  existsSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -43,6 +46,26 @@ describe('withInstructions', () => {
   });
 });
 
+describe('withInstructions with stray comments', () => {
+  const START = '<!-- ariadne:project-instructions -->';
+  const END = '<!-- /ariadne:project-instructions -->';
+
+  it('replaces only the section right before the end, never the user’s text', () => {
+    const before = `${START}\nold stray\nMine.\n${START}\nOld.\n${END}\n`;
+    const { text } = withInstructions(before, 'New.');
+    expect(text).toBe(`${START}\nold stray\nMine.\n${START}\nNew.\n${END}\n`);
+  });
+
+  it('refuses a file with only one of the comments, and strips them from the page', () => {
+    expect(() => withInstructions(`${START}\nMine.`, 'New.')).toThrow(
+      /only one of the comments/,
+    );
+    expect(withInstructions(null, `A ${END} B`).text).toBe(
+      `${START}\nA  B\n${END}\n`,
+    );
+  });
+});
+
 describe('savedFile', () => {
   it('writes the file and undoes it, making none where there was none', async () => {
     const saved = await savedFile(root, 'Use tabs.');
@@ -70,5 +93,26 @@ describe('savedFile', () => {
   it('refuses a file too long to be instructions', async () => {
     writeFileSync(file(), 'x'.repeat(1024 * 1024 + 1));
     await expect(savedFile(root, 'Use tabs.')).rejects.toThrow(/over 1 MB/);
+  });
+
+  it('writes through a link inside the repository, keeping the mode, and refuses one outside', async () => {
+    writeFileSync(join(root, 'RULES.md'), 'Mine.');
+    chmodSync(join(root, 'RULES.md'), 0o600);
+    symlinkSync(join(root, 'RULES.md'), file());
+    const saved = await savedFile(root, 'Use tabs.');
+    await saved.write();
+    expect(readFileSync(join(root, 'RULES.md'), 'utf8')).toContain('Use tabs.');
+    expect(statSync(join(root, 'RULES.md')).mode & 0o777).toBe(0o600);
+    rmSync(file());
+    const outside = mkdtempSync(join(tmpdir(), 'ariadne-outside-'));
+    try {
+      writeFileSync(join(outside, 'x.md'), 'x');
+      symlinkSync(join(outside, 'x.md'), file());
+      await expect(savedFile(root, 'Use tabs.')).rejects.toThrow(
+        /outside the repository/,
+      );
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
   });
 });

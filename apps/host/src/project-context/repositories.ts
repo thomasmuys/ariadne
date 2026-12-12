@@ -7,7 +7,7 @@ import {
   type ProjectRepositoryInstructions,
   type RepositoryInstructions,
 } from '@ariadne/contracts';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { inside } from '../ai/prompt-blocks.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { projectRepositories } from '../db/project-context-schema.ts';
@@ -112,13 +112,28 @@ export class RepositoryInstructionsStore {
     };
   }
 
-  /** Sets whether the project's chats follow the repository at `root`. */
+  /**
+   * Sets whether the project's chats follow the repository at `root`; null
+   * forgets the answer, so it is asked again.
+   */
   async follow(
     projectId: string,
     root: string,
-    follow: boolean,
+    follow: boolean | null,
   ): Promise<ProjectRepositoryInstructions> {
     await this.#repository(projectId, root);
+    if (follow === null) {
+      this.#db
+        .delete(projectRepositories)
+        .where(
+          and(
+            eq(projectRepositories.projectId, projectId),
+            eq(projectRepositories.root, root),
+          ),
+        )
+        .run();
+      return this.list(projectId);
+    }
     this.#db
       .insert(projectRepositories)
       .values({ projectId, root, follow })

@@ -18,8 +18,15 @@ export interface RepositoryFollower {
   onChange(
     listener: (state: ProjectRepositoryInstructions) => void,
   ): () => void;
-  /** Sets whether chats in the project follow the repository at `root`. */
-  follow(projectId: string, root: string, follow: boolean): Promise<void>;
+  /**
+   * Sets whether chats in the project follow the repository at `root`;
+   * null forgets the answer, so project home asks again.
+   */
+  follow(
+    projectId: string,
+    root: string,
+    follow: boolean | null,
+  ): Promise<void>;
 }
 
 export function followRepositories(

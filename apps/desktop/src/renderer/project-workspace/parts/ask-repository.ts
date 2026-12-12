@@ -1,5 +1,6 @@
-import type {
-  Project,
+import {
+  isArchived,
+  type Project,
   ProjectRepositoryInstructions,
   RepositoryInstructions,
 } from '@ariadne/contracts';
@@ -31,6 +32,8 @@ export function askRepositories(
   state: ProjectRepositoryInstructions | undefined,
   actions: AskActions,
 ): HTMLElement[] {
+  // An archived project changes nothing until it is restored.
+  if (isArchived(project)) return [];
   return toAsk(state).map((repository, index) => {
     const title = el('h3', {
       textContent: `Follow ${repository.name}’s instructions?`,

@@ -99,7 +99,11 @@ export const repositoryInstructionsGroup: ProjectSettingsGroup = {
           repositoryRow(context, project, repository),
         ),
       );
-      return [intro, list, fileOnlyRow(context, project)];
+      const anyFollowed = state.repositories.some(
+        (repository) =>
+          repository.follow === 'yes' && repository.files.length > 0,
+      );
+      return [intro, list, fileOnlyRow(context, project, anyFollowed)];
     }
 
     return {
@@ -206,12 +210,18 @@ function repositoryRow(
 function fileOnlyRow(
   context: ProjectSettingsContext,
   project: Project,
+  /** Whether chats follow a repository's files, to use in the page's place. */
+  anyFollowed: boolean,
 ): HTMLElement {
   const state = context.instructions.get(project.id);
+  const on = state?.fileOnly ?? false;
   const box = el('input', {
     type: 'checkbox',
-    checked: state?.fileOnly ?? false,
-    disabled: state === undefined || isArchived(project),
+    checked: on,
+    // Ticked with nothing followed, chats would get no instructions at all;
+    // once ticked it can always be unticked.
+    disabled:
+      state === undefined || isArchived(project) || (!on && !anyFollowed),
   });
   box.id = 'project-settings-file-only';
   box.dataset.focusKey = 'file-only';
@@ -234,7 +244,11 @@ function fileOnlyRow(
     el('p', {
       className: 'hint',
       textContent:
-        'Chats and runs stop getting the Instructions page, for when a repository’s AGENTS.md holds the instructions. Follow that repository in chats too.',
+        on && !anyFollowed
+          ? 'Chats and runs get no instructions now: follow a repository with instruction files in chats, or untick this to send the Instructions page again.'
+          : anyFollowed
+            ? 'Chats and runs stop getting the Instructions page, for when a repository’s AGENTS.md holds the instructions.'
+            : 'Follow a repository with instruction files in chats first; Save as AGENTS.md… does both.',
     }),
   );
 }
@@ -282,39 +296,66 @@ function saveAgentsFile(
   const params = { projectId: project.id, root: repository.root };
   const wasFileOnly = context.instructions.get(project.id)?.fileOnly ?? false;
   const wasFollowed = repository.follow;
+  const label = opener.textContent;
+  /** The button says it is busy while Ariadne looks at the file. */
+  const busy = (on: boolean) => {
+    opener.disabled = on;
+    opener.textContent = on ? 'Saving…' : label;
+  };
+  busy(true);
   void (async () => {
-    const save = await context.api.call('projects.instructionsFile', params);
+    const save = await context.api
+      .call('projects.instructionsFile', params)
+      .finally(() => busy(false));
+    // The box is modal from here, and gives the keyboard back to the button.
     const choice = await askSaveAgentsFile(save, opener);
     if (!choice) return;
     await context.api.call('projects.saveInstructionsFile', params);
-    if (choice.fileOnly) {
-      if (wasFollowed !== 'yes')
-        await context.repositories.follow(project.id, repository.root, true);
-      if (!wasFileOnly)
-        await context.api.call('projects.useRepositoryFileOnly', {
-          projectId: project.id,
-          fileOnly: true,
-        });
-    }
+    // The file changed: Undo shows before anything else can fail.
     context.showNotice(`Saved the instructions to ${save.path}.`, {
       label: 'Undo',
       name: `Put ${AGENTS_FILE} back as it was`,
       run: () =>
-        void (async () => {
-          await context.api.call('projects.undoInstructionsFile', params);
-          if (!choice.fileOnly) return;
-          if (!wasFileOnly)
-            await context.api.call('projects.useRepositoryFileOnly', {
-              projectId: project.id,
-              fileOnly: false,
-            });
-          if (wasFollowed !== 'yes')
-            await context.repositories.follow(
-              project.id,
-              repository.root,
-              false,
-            );
-        })().catch(context.onError),
+        void undoSave(
+          context,
+          params,
+          choice.fileOnly && {
+            wasFileOnly,
+            wasFollowed,
+          },
+        ).catch(context.onError),
     });
+    if (!choice.fileOnly) return;
+    if (wasFollowed !== 'yes')
+      await context.repositories.follow(project.id, repository.root, true);
+    if (!wasFileOnly)
+      await context.api.call('projects.useRepositoryFileOnly', {
+        projectId: project.id,
+        fileOnly: true,
+      });
   })().catch(context.onError);
+}
+
+/** Undo of Save as AGENTS.md…: the file, then the switches the save set. */
+async function undoSave(
+  context: ProjectSettingsContext,
+  params: { projectId: string; root: string },
+  switched:
+    | false
+    | { wasFileOnly: boolean; wasFollowed: RepositoryInstructions['follow'] },
+): Promise<void> {
+  await context.api.call('projects.undoInstructionsFile', params);
+  if (!switched) return;
+  if (!switched.wasFileOnly)
+    await context.api.call('projects.useRepositoryFileOnly', {
+      projectId: params.projectId,
+      fileOnly: false,
+    });
+  if (switched.wasFollowed !== 'yes')
+    await context.repositories.follow(
+      params.projectId,
+      params.root,
+      // Not asked before: asked again, as it was.
+      switched.wasFollowed === 'ask' ? null : false,
+    );
 }

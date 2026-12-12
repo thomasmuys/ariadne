@@ -402,4 +402,26 @@ describe('the Workspace strip', () => {
     expect(strip.element.querySelector('.workspace-ask')).toBeNull();
     expect(document.activeElement?.id).toBe('workspace-title');
   });
+
+  it('asks nothing in an archived project', () => {
+    const { strip, instructions } = setup();
+    strip.show({
+      ...project(['/work/game']),
+      archivedAt: '2026-12-12T00:00:00.000Z',
+    });
+    instructions.tellRepositories({
+      projectId: ID,
+      repositories: [
+        {
+          root: '/work/game',
+          name: 'game',
+          files: ['AGENTS.md'],
+          chars: 5,
+          preview: 'Rules',
+          follow: 'ask',
+        },
+      ],
+    });
+    expect(strip.element.querySelector('.workspace-ask')).toBeNull();
+  });
 });
