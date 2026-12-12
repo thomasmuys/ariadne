@@ -295,6 +295,13 @@ function formulaField(
       if (save()) options.done();
     },
   });
+  // Escape (with no suggestions open) leaves the formula as it was, as it
+  // does a name; the popover then closes.
+  field.input.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    field.input.value = stored;
+    field.check();
+  });
   return {
     field,
     close() {

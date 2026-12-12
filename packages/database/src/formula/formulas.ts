@@ -18,7 +18,7 @@ import {
   type Run,
 } from './compile.ts';
 import { runNow } from './functions.ts';
-import { FormulaError, parseFormula, tokenize } from './syntax.ts';
+import { FormulaError, parseFormula, quoted, tokenize } from './syntax.ts';
 import { isDate, type FormulaType, type FormulaValue } from './values.ts';
 
 /*
@@ -261,10 +261,6 @@ export function checkFormula(
   };
   return { problem: message, at };
 }
-
-/** `name` in quotes, as a formula writes it. */
-const quoted = (name: string) =>
-  `"${name.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
 
 /**
  * `expression` with every `prop("from")` reading `prop("to")`, for a

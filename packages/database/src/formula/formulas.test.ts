@@ -68,6 +68,14 @@ describe('formula arithmetic', () => {
     expect(values('pow(10, 400)')[0]).toBeUndefined();
   });
 
+  it('reads plain numbers from text, and nothing else', () => {
+    expect(values('toNumber(" 12.5 ")')[0]).toBe(12.5);
+    expect(values('toNumber("1,5")')[0]).toBe(1.5);
+    for (const text of ['1,000', '0x1F', '1e3', '12 apples']) {
+      expect(values(`toNumber("${text}")`)[0]).toBeUndefined();
+    }
+  });
+
   it('reads numbers from the row, empty where the row has none', () => {
     expect(values('prop("Price") * prop("Pages")')).toEqual([
       5150,
@@ -161,6 +169,10 @@ describe('formula dates', () => {
     expect(
       values('dateBetween(parseDate("2026-01-12"), today(), "months")')[0],
     ).toBe(-11);
+    // The years 0 to 99 stay themselves, not 1900 to 1999.
+    expect(values('dateAdd(parseDate("0050-01-01"), 1, "days")')[0]).toEqual({
+      start: '0050-01-02',
+    });
   });
 
   it('reads the parts of a date and the row’s times', () => {
@@ -343,6 +355,8 @@ describe('formulas over untrusted words', () => {
     }
   });
 
+  // 2,000 characters make at most about 1,000 parts, so no formula reaches
+  // the limit today; the run starts next to it to show it holds.
   it('stops a run that takes too many steps', () => {
     const checked = check(parseFormula('1 + 1'), {
       read: () => ({ type: 'number', run: () => 1 }),

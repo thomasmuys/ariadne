@@ -49,8 +49,12 @@ function momentOf(at: string): Moment {
   const [day = '', time] = at.split('T');
   const [y = 1970, m = 1, d = 1] = day.split('-').map(Number);
   const [h = 0, min = 0] = (time ?? '').split(':').map(Number);
+  // setUTCFullYear, since Date.UTC reads the years 0 to 99 as 1900 to 1999.
+  const moment = new Date(0);
+  moment.setUTCFullYear(y, m - 1, d);
+  moment.setUTCHours(h, min, 0, 0);
   return {
-    minutes: Date.UTC(y, m - 1, d, h, min) / 60_000,
+    minutes: moment.getTime() / 60_000,
     timed: time !== undefined,
   };
 }

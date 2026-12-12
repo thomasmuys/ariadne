@@ -10,6 +10,10 @@ import { MAX_FORMULA_LENGTH } from '@ariadne/contracts';
 /** Deepest nesting of brackets, calls and operators a formula may have. */
 export const MAX_DEPTH = 40;
 
+/** `name` in quotes, as a formula writes it. */
+export const quoted = (name: string) =>
+  `"${name.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
+
 /** A mistake in a formula, in plain words, with where it was found. */
 export class FormulaError extends Error {
   /** The character the mistake starts at. */

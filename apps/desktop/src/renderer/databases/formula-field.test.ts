@@ -232,6 +232,20 @@ describe('a formula’s menu', () => {
       "The formula wasn't changed",
     );
   });
+
+  it('leaves the words as they were on Escape', () => {
+    const set = vi.fn(() => Promise.resolve());
+    const made = menu(set);
+    const words = made.element.querySelector<HTMLInputElement>(
+      '[aria-label="Formula"]',
+    );
+    if (!words) throw new Error('No formula field');
+    type(words, 'prop("Price") * 4');
+    key(words, 'Escape');
+    expect(words.value).toBe('prop("Price") * 2');
+    made.close();
+    expect(set).not.toHaveBeenCalled();
+  });
 });
 
 describe('a formula cell', () => {

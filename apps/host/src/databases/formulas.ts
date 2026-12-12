@@ -3,6 +3,7 @@ import type {
   Property,
   PropertyOptions,
 } from '@ariadne/contracts';
+import { MAX_FORMULA_LENGTH } from '@ariadne/contracts';
 import {
   checkFormula,
   computeFormulas,
@@ -90,6 +91,11 @@ export function renameInFormulas(
       renamed.to,
     );
     if (expression === set.expression) continue;
+    if (expression.length > MAX_FORMULA_LENGTH) {
+      throw new PageError(
+        `The formula of ${property.name} would grow too long with the new name. Choose a shorter name or shorten the formula.`,
+      );
+    }
     tx.update(properties)
       .set({
         options: formulaSetUp({
@@ -135,7 +141,9 @@ export function formulaRowsAmong(
       .where(inArray(pages.id, slice))
       .all()) {
       if (!page.parentId || !withFormulas.has(page.parentId)) continue;
-      found.set(page.parentId, [...(found.get(page.parentId) ?? []), page.id]);
+      const rows = found.get(page.parentId);
+      if (rows) rows.push(page.id);
+      else found.set(page.parentId, [page.id]);
     }
   }
   return found;

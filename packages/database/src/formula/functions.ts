@@ -288,10 +288,13 @@ const LIST: FormulaFunction[] = [
     run: ([a]) => {
       if (typeof a === 'number') return a;
       if (typeof a === 'boolean') return a ? 1 : 0;
-      const text = words(a ?? null)
-        .trim()
-        .replace(',', '.');
-      if (text === '' || text.length > 100) return null;
+      const typed = words(a ?? null).trim();
+      // Plain digits only (no 0x, no 1e3). A comma is a decimal mark, but
+      // "1,000" could be a thousand or one, so it is no number.
+      if (typed === '' || typed.length > 100) return null;
+      if (!/^[-+]?(\d+([.,]\d+)?|[.,]\d+)$/.test(typed)) return null;
+      if (/,\d{3}$/.test(typed)) return null;
+      const text = typed.replace(',', '.');
       return finite(Number(text));
     },
   },

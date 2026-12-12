@@ -1,7 +1,7 @@
 import { PROPERTY_TYPE_NAMES, type Property } from '@ariadne/contracts';
 import { readerOf } from './compile.ts';
 import { FORMULA_FUNCTIONS } from './functions.ts';
-import { tokenize, type Token } from './syntax.ts';
+import { quoted, tokenize, type Token } from './syntax.ts';
 
 /*
  * What a formula's editor offers as you type (#913): functions as their
@@ -32,10 +32,6 @@ export interface FormulaSuggestions {
 const MOST = 150;
 
 const fold = (text: string) => text.toLocaleLowerCase();
-
-/** `name` in quotes, as a formula writes it. */
-const quoted = (name: string) =>
-  `"${name.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
 
 interface Named {
   name: string;

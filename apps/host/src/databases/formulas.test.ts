@@ -150,6 +150,16 @@ describe('formulas staying right', () => {
     expect(valuesOf(total)).toEqual([50, 900, undefined]);
   });
 
+  it('refuse a rename that would make a formula too long', () => {
+    const long = Array.from({ length: 130 }, () => 'prop("Price")').join('+');
+    const total = formula('Total', long);
+    expect(() =>
+      databases.properties.change(price.id, { name: 'P'.repeat(60) }),
+    ).toThrow('would grow too long');
+    expect(read(total.id)?.options.formula?.expression).toBe(long);
+    expect(read(price.id)?.name).toBe('Price');
+  });
+
   it('read other formulas and the title, and tell views when a row is renamed', () => {
     const total = formula('Total', 'prop("Price") * prop("Quantity")');
     const label = formula(
