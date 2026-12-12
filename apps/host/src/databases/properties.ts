@@ -209,7 +209,12 @@ export class RowPropertyStore {
     given: readonly RowChange[] | ((tx: Tx) => readonly RowChange[]),
     origin?: unknown,
   ): RowProperties[] {
-    return this.#write(given, origin, true).rows;
+    return this.#write(given, origin, 'read').rows;
+  }
+
+  /** First values on newly created copies, before the transaction commits. */
+  setInitialValues(changes: readonly RowChange[], origin: unknown): void {
+    this.#write(changes, origin, 'create');
   }
 
   /**
@@ -224,7 +229,7 @@ export class RowPropertyStore {
     const { written } = this.#write(
       rowIds.map((rowId) => ({ rowId, values: { [propertyId]: value } })),
       origin,
-      false,
+      'bulk',
       databaseId,
     );
     return {
@@ -268,7 +273,7 @@ export class RowPropertyStore {
           }));
       },
       origin,
-      false,
+      'bulk',
       databaseId,
     );
     return written.changed;
@@ -278,12 +283,12 @@ export class RowPropertyStore {
    * Writes `given` in one transaction, keeping the rows' history, and tells
    * clients which rows changed. With `databaseId`, the rows must be its
    * own, and no change at all is no error. Answers with the rows after when
-   * `read`.
+   * `read`. Newly created rows have no earlier version to save.
    */
   #write(
     given: readonly RowChange[] | ((tx: Tx) => readonly RowChange[]),
     origin: unknown,
-    read: boolean,
+    mode: 'read' | 'bulk' | 'create',
     expected?: string,
   ): { rows: RowProperties[]; written: RowsWritten } {
     const author = authorOf(origin);
@@ -310,18 +315,21 @@ export class RowPropertyStore {
           throw new PageError('Those rows are in another database.');
         }
         const versioned = new Set<string>();
-        for (const { rowId } of changes) {
-          if (this.#history?.before(tx, rowId, author)) versioned.add(rowId);
+        if (mode !== 'create') {
+          for (const { rowId } of changes) {
+            if (this.#history?.before(tx, rowId, author)) versioned.add(rowId);
+          }
         }
         const written = writeRows(tx, databaseId, changes, author);
         mirrored = writeLinks(tx, { databaseId, changes, written, author });
-        const rows = read
-          ? readRowsOf(
-              tx,
-              databaseId,
-              changes.map(({ rowId }) => rowId),
-            )
-          : [];
+        const rows =
+          mode === 'read'
+            ? readRowsOf(
+                tx,
+                databaseId,
+                changes.map(({ rowId }) => rowId),
+              )
+            : [];
         return { rows, databaseId, written, versioned };
       },
     );
@@ -453,11 +461,15 @@ export class RowPropertyStore {
     {
       origin,
       ariadneOwn = 'refuse',
-    }: { origin?: unknown; ariadneOwn?: 'refuse' | 'skip' } = {},
-  ): RowProperties[] {
-    // Set inside the transaction, read after it.
-    const added = { choices: false };
-    const rows = this.setValues((tx) => {
+      newRows = false,
+    }: {
+      origin?: unknown;
+      ariadneOwn?: 'refuse' | 'skip';
+      newRows?: boolean;
+    } = {},
+  ): void {
+    let choicesAddedTo: string | undefined;
+    const input = (tx: Tx) => {
       const databaseId = databaseOfRows(
         tx,
         changes.map((change) => change.rowId),
@@ -467,7 +479,8 @@ export class RowPropertyStore {
       for (const { values } of changes) {
         for (const [ref, input] of Object.entries(values)) {
           for (const name of missingChoices(named(ref), input)) {
-            if (addChoiceIn(tx, named(ref), name).added) added.choices = true;
+            if (addChoiceIn(tx, named(ref), name).added)
+              choicesAddedTo = databaseId;
             own = propertiesOf(tx, databaseId);
           }
         }
@@ -489,12 +502,11 @@ export class RowPropertyStore {
             ]),
         ),
       }));
-    }, origin);
-    const databaseId = rows[0]?.databaseId;
-    if (added.choices && databaseId) {
-      this.#changed({ databaseId, rows: null, origin });
+    };
+    this.#write(input, origin, newRows ? 'create' : 'bulk');
+    if (choicesAddedTo) {
+      this.#changed({ databaseId: choicesAddedTo, rows: null, origin });
     }
-    return rows;
   }
 }
 

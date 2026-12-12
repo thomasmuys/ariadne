@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
+import { AGENT_ORIGIN } from '../origins.ts';
 import { paragraph } from '../page-edit.ts';
 import { PageStore } from '../pages.ts';
 import { stateText } from '../search.ts';
@@ -29,11 +30,80 @@ beforeEach(() => {
     changes.push({ databaseId, rows }),
   );
 });
-afterEach(() => database.close());
+afterEach(() => {
+  pages.flushHistory();
+  database.close();
+});
 
 const titles = () => databases.table(recipes).rows.map((row) => row.title);
 const valuesOf = (propertyId: string) =>
   databases.table(recipes).rows.map((row) => row.values[propertyId] ?? null);
+
+describe('adding rows together', () => {
+  it('announces the committed rows once and keeps their authors and independent documents', () => {
+    const minutes = databases.rows.addProperty(recipes, {
+      name: 'Minutes',
+      type: 'number',
+    });
+    const heard: string[][] = [];
+    pages.onChange((change) => {
+      if (change.kind === 'tree' && change.origin === AGENT_ORIGIN)
+        heard.push(titles());
+    });
+    const added = databases.addRows(
+      recipes,
+      [
+        { title: 'Tea', values: { Minutes: 5 }, blocks: [paragraph('Steep.')] },
+        { title: 'Coffee', values: { Minutes: 3 }, blocks: [] },
+      ],
+      AGENT_ORIGIN,
+    );
+    expect(heard).toEqual([
+      ['Soup', 'Bread', 'Salad', 'Cake', 'Tea', 'Coffee'],
+    ]);
+    expect(databases.table(recipes).rows.slice(-2)).toMatchObject([
+      {
+        id: added[0],
+        createdBy: 'agent',
+        editedBy: 'agent',
+        values: { [minutes.id]: 5 },
+      },
+      {
+        id: added[1],
+        createdBy: 'agent',
+        editedBy: 'agent',
+        values: { [minutes.id]: 3 },
+      },
+    ]);
+    expect(stateText(pages.load(added[0]!))).toBe('Steep.');
+    expect(stateText(pages.load(added[1]!))).toBe('');
+    expect(pages.search('Coffee').map((hit) => hit.id)).toEqual([added[1]]);
+    // An edit by someone else still saves the initial values as a version.
+    databases.rows.setValue(added[1]!, minutes.id, 4);
+    expect(pages.history(added[1]!)).toMatchObject([{ author: 'agent' }]);
+  });
+
+  it('leaves no pages, search hits or events when a later row fails', () => {
+    databases.rows.addProperty(recipes, { name: 'Minutes', type: 'number' });
+    changes = [];
+    const heard: string[] = [];
+    pages.onChange((change) => heard.push(change.kind));
+    expect(() =>
+      databases.addRows(
+        recipes,
+        [
+          { title: 'Tea', values: { Minutes: 5 }, blocks: [] },
+          { title: 'Coffee', values: { Minutes: 'many' }, blocks: [] },
+        ],
+        AGENT_ORIGIN,
+      ),
+    ).toThrow('Minutes takes a number');
+    expect(titles()).toEqual(['Soup', 'Bread', 'Salad', 'Cake']);
+    expect(pages.search('Tea')).toEqual([]);
+    expect(heard).toEqual([]);
+    expect(changes).toEqual([]);
+  });
+});
 
 describe('setting a value on many rows', () => {
   it('changes them in one go, says which changed and what they held', () => {

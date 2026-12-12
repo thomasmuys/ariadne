@@ -5,10 +5,9 @@ import {
   type PageVersionAuthor,
 } from '@ariadne/contracts';
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import { randomUUID } from 'node:crypto';
 import * as Y from 'yjs';
 import type { WorkspaceDb } from './db/index.ts';
-import { noteAuthor } from './databases/authors.ts';
+import { noteAuthors } from './databases/authors.ts';
 import {
   restoreRowValues,
   rowVersionValues,
@@ -34,6 +33,7 @@ import {
   type PageRow,
   type Tx,
 } from './page-rows.ts';
+import { appendPages, type NewPage } from './page-create.ts';
 import { pageCopies } from './page-copy.ts';
 import { PageTrash } from './page-trash.ts';
 import { PageSearch } from './search.ts';
@@ -215,31 +215,31 @@ export class PageStore {
       const project =
         parentId !== null ? requireLive(tx, parentId).projectId : projectId;
       if (parentId === null) this.#requireProject(project, tx);
-      const row: PageRow = {
-        id: randomUUID(),
-        parentId,
-        title,
-        icon: '',
-        position: endPosition(tx, { parentId, projectId: project }),
-        isTemplate: false,
-        projectId: project,
-        createdAt: now(),
-        updatedAt: now(),
-        trashedAt: null,
-        trashedParentId: null,
-      };
-      tx.insert(pages).values(row).run();
-      tx.insert(pageDocs)
-        .values({
-          pageId: row.id,
-          state: Buffer.from(Y.encodeStateAsUpdate(new Y.Doc())),
-        })
-        .run();
-      noteAuthor(tx, row.id, authorOf(origin), true);
-      return toPage(row, false);
+      const append = appendPages(
+        tx,
+        { parentId, projectId: project },
+        authorOf(origin),
+      );
+      return append({ title });
     });
     this.#emit({ kind: 'tree', origin });
     return page;
+  }
+
+  /** Adds children in order, all or none, with one tree change. */
+  createChildren(
+    parentId: string,
+    children: readonly NewPage[],
+    origin: unknown,
+  ): string[] {
+    if (children.length === 0) return [];
+    const ids = this.#db.transaction((tx) => {
+      const { projectId } = requireLive(tx, parentId);
+      const append = appendPages(tx, { parentId, projectId }, authorOf(origin));
+      return children.map((child) => append(child).id);
+    });
+    this.#emit({ kind: 'tree', origin });
+    return ids;
   }
 
   rename(id: string, title: string, origin?: unknown): Page {
@@ -294,7 +294,7 @@ export class PageStore {
         .returning()
         .all();
       if (!updated) throw new PageError('Page not found');
-      noteAuthor(tx, id, authorOf(origin));
+      noteAuthors(tx, [id], authorOf(origin));
       return updated;
     });
     this.#emit({ kind: 'tree', origin });
@@ -558,7 +558,7 @@ export class PageStore {
           .where(eq(pageDocs.pageId, id))
           .run();
         tx.update(pages).set({ updatedAt }).where(eq(pages.id, id)).run();
-        noteAuthor(tx, id, author);
+        noteAuthors(tx, [id], author);
         this.#search.indexBody(id, doc);
         const linked = this.#links.index(id, doc);
         const restoring = restoredFrom !== undefined;

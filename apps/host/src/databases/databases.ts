@@ -11,7 +11,7 @@ import {
   type Property,
   type RowValues,
 } from '@ariadne/contracts';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type * as Y from 'yjs';
 import type { WorkspaceDb } from '../db/index.ts';
 import { pages as pageRows } from '../db/schema.ts';
@@ -24,7 +24,7 @@ import { listPeople } from './people.ts';
 import { PropertyChangeStore } from './property-changes.ts';
 import { RowPropertyStore, type DatabaseChange } from './properties.ts';
 import { readRows, readTable } from './query.ts';
-import { copiedValues, copyBody } from './row-copy.ts';
+import { copiedValues, copyRowPages } from './row-copy.ts';
 import { rowsUnder } from './row-pages.ts';
 import { changedIds, rollupsToRead, type Related } from './rollup-changes.ts';
 import { databaseOfRows, liveRowIds, propertiesOf } from './row-values.ts';
@@ -255,25 +255,31 @@ export class Databases {
     // Pages' events wait until every row is in.
     return pages.hold(() =>
       this.#db.transaction(() => {
-        const ids = rows.map(({ title, blocks }) => {
-          const { id } = pages.create(databaseId, title, origin);
-          if (asTemplate) pages.setTemplate(id, true, origin);
+        const ids = pages.createChildren(
+          databaseId,
+          rows.map(({ title }) => ({ title, isTemplate: asTemplate })),
+          origin,
+        );
+        rows.forEach(({ blocks }, at) => {
           if (blocks.length > 0) {
             editPage(
               pages,
-              id,
+              ids[at]!,
               (doc) => doc.getXmlFragment(PAGE_CONTENT_FIELD).insert(0, blocks),
               origin,
             );
           }
-          return id;
         });
         const changes = rows
           .map(({ values }, at) => ({ rowId: ids[at] ?? '', values }))
           .filter(({ values }) => Object.keys(values).length > 0);
         // Last, so nothing after it can roll back what it told views.
         if (changes.length > 0) {
-          this.rows.setInput(changes, { origin, ariadneOwn: 'skip' });
+          this.rows.setInput(changes, {
+            origin,
+            ariadneOwn: 'skip',
+            newRows: true,
+          });
         }
         return ids;
       }),
@@ -305,29 +311,36 @@ export class Databases {
           .orderBy(asc(pageRows.position))
           .all();
         const at = new Map(order.map((row, index) => [row.id, index]));
-        const created = unique.map((id) => {
-          const index = at.get(id) ?? -1;
-          const original = order[index];
+        const originals = unique.map((id) => {
+          const original = order[at.get(id) ?? -1];
           if (!original) throw new PageError('Page not found');
-          const copy = pages.create(databaseId, original.title, origin);
-          copyBody(pages, original, copy.id, origin);
+          return original;
+        });
+        const created = copyRowPages(
+          { tx, pages },
+          databaseId,
+          originals,
+          origin,
+        );
+        const place = tx
+          .update(pageRows)
+          .set({ position: sql`${sql.placeholder('position')}` })
+          .where(eq(pageRows.id, sql.placeholder('id')))
+          .prepare();
+        originals.forEach((original, i) => {
+          const index = at.get(original.id)!;
           const position = positionBetween(
             original.position,
             order[index + 1]?.position,
           );
-          if (position === undefined) {
-            pages.move(copy.id, databaseId, index + 1, origin);
-          } else {
-            tx.update(pageRows)
-              .set({ position })
-              .where(eq(pageRows.id, copy.id))
-              .run();
-          }
-          return copy.id;
+          const id = created[i]!;
+          if (position === undefined)
+            pages.move(id, databaseId, index + 1, origin);
+          else place.run({ id, position });
         });
         const changes = copiedValues(tx, databaseId, unique, created);
         // Last, so nothing after it can roll back what it told views.
-        if (changes.length > 0) this.rows.setValues(changes, origin);
+        if (changes.length > 0) this.rows.setInitialValues(changes, origin);
         return created;
       }),
     );

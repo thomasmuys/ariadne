@@ -29,7 +29,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { queryRows } from '@ariadne/database';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { median, typicalMsAsync } from '../../../../test-fixtures/timing.ts';
+import {
+  median,
+  typicalMs,
+  typicalMsAsync,
+} from '../../../../test-fixtures/timing.ts';
 import { openDatabase } from '../db/index.ts';
 import type { Embedder } from '../embeddings.ts';
 import { startHost, type RunningHost } from '../server.ts';
@@ -64,6 +68,7 @@ const LIMIT_MS = {
   change: 150,
   /** A value set on `BULK_ROWS` rows of the big database at once (#998). */
   bulkChange: 1_000,
+  addRows: 1_000,
 };
 
 /** Rows one bulk edit changes, as the full benchmark's does. */
@@ -679,6 +684,33 @@ describe('host speed in a large workspace', () => {
     ]);
     for (const change of changes) expectSmallChange(change, event);
   });
+
+  it(
+    'adds 5,000 database rows in under a second',
+    ({ onTestFinished }) => {
+      const rows = Array.from({ length: 5_000 }, (_, i) => ({
+        title: `Item ${i + 1}`,
+        values: {},
+        blocks: [],
+      }));
+      // addRows is a store call. Give each round a fresh file so it starts
+      // with the same tree and pays for the commit and the change listeners.
+      const rounds = Array.from({ length: CHANGE_TIMES + 1 }, (_, round) => {
+        const opened = openDatabase(join(root, `rows-${round}.sqlite`));
+        onTestFinished(() => opened.close());
+        const { pages, databases } = openWorkspace(opened.db, {});
+        const { id } = pages.create(null, 'Items');
+        pages.setDatabase(id, true);
+        return { databases, id };
+      });
+      const ms = typicalMs(() => {
+        const { databases, id } = rounds.shift()!;
+        expect(databases.addRows(id, rows, undefined)).toHaveLength(5_000);
+      }, CHANGE_TIMES);
+      expect(ms).toBeLessThan(LIMIT_MS.addRows);
+    },
+    BULK_TIMEOUT_MS,
+  );
 
   it('reads a big database and filters, sorts and searches it', async () => {
     const pages = answer<Page[]>(await app.call('pages.list'));
