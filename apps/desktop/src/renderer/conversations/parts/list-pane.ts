@@ -63,7 +63,7 @@ export function createListPane({
     },
     spacer: () => el('li'),
     // A row of title and time, in conversations.css.
-    rowHeight: 58,
+    rowHeight: 59,
   });
 
   const choose = (at: FoundAt) => select(at.id, at.messageId);

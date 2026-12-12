@@ -39,14 +39,15 @@ main[data-view='chat'] > #empty {
 
 .chat-list {
   margin: 0;
-  padding: var(--space-2);
+  padding: 0;
   list-style: none;
 }
 
-/* On the row, not its button: a long list draws only the rows in view and
-   measures each with its margin. */
+/* Rows run the column's width on hairlines, as in the runs and mail lists
+   (docs/design.md, Rows edge to edge), drawn on the row, not its button: a
+   long list draws only the rows in view and measures each. */
 .chat-list > li:not(.virtual-gap) {
-  margin-bottom: 2px;
+  border-bottom: 1px solid var(--hairline);
 }
 
 button.chat-item {
@@ -56,10 +57,16 @@ button.chat-item {
   gap: 2px;
   width: 100%;
   height: auto;
-  padding: 6px 10px;
+  padding: var(--space-2) var(--space-3);
   text-align: left;
   background: none;
   border-color: transparent;
+  border-radius: 0;
+}
+
+/* Inside the row: the scroller would clip a ring drawn outside it. */
+button.chat-item:focus-visible {
+  outline-offset: -2px;
 }
 
 button.chat-item:hover {
@@ -86,7 +93,8 @@ button.chat-item[aria-current='true'] {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: var(--space-2) var(--space-2) 0;
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--hairline);
   background: var(--canvas);
 }
 
@@ -97,7 +105,7 @@ button.chat-item[aria-current='true'] {
 
 .chat-list-status {
   margin: 0;
-  padding: var(--space-2) var(--space-4) 0;
+  padding: var(--space-2) var(--space-3);
   color: var(--text-2);
   font-size: var(--text-sm);
 }
@@ -126,12 +134,12 @@ button.chat-item[aria-current='true'] {
 }
 
 .chat-list-note {
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-3);
 }
 
 .chat-list-empty {
   margin: 0;
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-2) var(--space-3);
   color: var(--text-2);
 }
 
@@ -650,6 +658,11 @@ button.chat-item[aria-current='true'] {
   max-height: 40%;
   border-right: 0;
   border-bottom: 1px solid var(--border);
+}
+
+/* The panel's own border closes the list: no second line under the last row. */
+#ai-panel .chat-list > li:last-child {
+  border-bottom: 0;
 }
 
 #ai-panel .chat-side[hidden],
