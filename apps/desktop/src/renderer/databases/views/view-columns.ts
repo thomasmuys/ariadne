@@ -1,3 +1,4 @@
+import { orderedProperties } from '@ariadne/database';
 import {
   MAX_COLUMN_WIDTH,
   MIN_COLUMN_WIDTH,
@@ -11,33 +12,6 @@ import {
  * what order, and how a move, a hide or a new width changes its settings.
  * The title always comes first and always shows.
  */
-
-/** The database's properties in the view's order, hidden ones too. */
-export function orderedProperties(
-  properties: readonly Property[],
-  settings: Pick<DatabaseViewSettings, 'order'>,
-): Property[] {
-  const byId = new Map(properties.map((p) => [p.id, p]));
-  const listed = settings.order.flatMap((id) => {
-    const property = byId.get(id);
-    if (!property) return [];
-    byId.delete(id);
-    return [property];
-  });
-  // Properties added since follow, in the database's order.
-  return [...listed, ...byId.values()];
-}
-
-/** The properties the view shows, in its order. */
-export function shownProperties(
-  properties: readonly Property[],
-  settings: Pick<DatabaseViewSettings, 'order' | 'hidden'>,
-): Property[] {
-  const hidden = new Set(settings.hidden);
-  return orderedProperties(properties, settings).filter(
-    (p) => !hidden.has(p.id),
-  );
-}
 
 /**
  * Settings with column `id` moved to place `to` among the shown columns

@@ -5,9 +5,13 @@ import {
 } from '@ariadne/contracts';
 import type { MenuChoice } from './menu-button.ts';
 
-/** One entry in the New page menu. `template` is absent for an empty page. */
+/**
+ * One entry in the New page menu. `template` is absent for an empty page;
+ * `importCsv` marks Import CSV (#914).
+ */
 export interface TemplateChoice extends MenuChoice {
   template?: TemplateRef;
+  importCsv?: true;
 }
 
 /**
@@ -38,5 +42,10 @@ export function templateChoices(pages: readonly Page[]): TemplateChoice[] {
   }));
   if (own[0]) own[0] = { ...own[0], group: 'Your templates' };
   if (starters[0]) starters[0] = { ...starters[0], group: 'Starters' };
-  return [{ label: 'Empty page' }, ...own, ...starters];
+  return [
+    { label: 'Empty page' },
+    ...own,
+    ...starters,
+    { label: 'CSV file as a database…', group: 'Import', importCsv: true },
+  ];
 }

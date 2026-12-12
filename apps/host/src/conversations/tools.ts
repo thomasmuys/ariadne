@@ -43,6 +43,7 @@ export const TOOLS = {
     'list_databases',
     'get_database',
     'query_database',
+    'export_csv',
     'find_conversations',
     'usage_summary',
     'usage_limits',
@@ -59,6 +60,7 @@ export const TOOLS = {
     create_template: 'page',
     set_default_template: 'page',
     duplicate_database: 'page',
+    import_csv: 'page',
     update_rows: 'page',
     add_property: 'page',
     change_property: 'page',
@@ -213,6 +215,7 @@ const STEPS: Record<string, string | undefined> = {
   add_row_from_template: 'Adding a row from a template',
   set_default_template: 'Choosing the default template',
   duplicate_database: 'Duplicating a database',
+  export_csv: 'Reading a database as CSV',
   update_rows: 'Changing rows',
   change_property: 'Changing a property',
   delete_property: 'Deleting a property',
@@ -232,6 +235,7 @@ const QUOTED_STEPS: Record<string, [string, string] | undefined> = {
   update_task: ['Changing task', 'task'],
   add_property: ['Adding property', 'name'],
   create_template: ['Adding template', 'title'],
+  import_csv: ['Importing a CSV as', 'title'],
 };
 
 /** What a tool call is doing, in words for the user while it works. */

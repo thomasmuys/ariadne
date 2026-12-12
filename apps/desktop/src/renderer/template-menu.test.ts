@@ -20,7 +20,7 @@ function page(title: string, isTemplate: boolean): Page {
 }
 
 describe('templateChoices', () => {
-  it('offers an empty page, the user’s templates by title, then the starters', () => {
+  it('offers an empty page, the user’s templates by title, the starters and Import CSV', () => {
     const review = page('Weekly review', true);
     const blank = page('', true);
     const choices = templateChoices([review, page('Notes', false), blank]);
@@ -32,7 +32,9 @@ describe('templateChoices', () => {
       ['Meeting notes', undefined],
       ['Bug report', undefined],
       ['Daily note', undefined],
+      ['CSV file as a database…', 'Import'],
     ]);
+    expect(choices.at(-1)?.importCsv).toBe(true);
     expect(choices[0]?.template).toBeUndefined();
     expect(choices[2]?.template).toEqual({ kind: 'page', id: review.id });
     expect(choices[3]?.template).toEqual({
@@ -45,7 +47,7 @@ describe('templateChoices', () => {
     const groups = templateChoices([page('Notes', false)]).flatMap((c) =>
       c.group ? [c.group] : [],
     );
-    expect(groups).toEqual(['Starters']);
+    expect(groups).toEqual(['Starters', 'Import']);
   });
 
   it('leaves out a database’s row templates, which its New offers', () => {

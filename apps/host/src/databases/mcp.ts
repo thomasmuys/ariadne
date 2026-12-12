@@ -26,6 +26,7 @@ import {
 } from './property-tools.ts';
 import { createViewTool, queryFor, viewLine } from './view-tools.ts';
 import { registerTemplateTools, templateLines } from './template-tools.ts';
+import { registerCsvTools } from './csv/csv-tools.ts';
 import { Values, VALUES_HELP } from './tool-values.ts';
 
 /*
@@ -150,6 +151,7 @@ export function registerDatabaseTools(
     ...context,
     content: (markdown, values) => rowContent(markdown, values, options.blocks),
   });
+  registerCsvTools(server, context);
   registerPeopleTool(server, context);
 }
 

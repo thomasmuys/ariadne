@@ -75,6 +75,8 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `create_template`       | A row template added to a database, with values and Markdown, made the default if asked                                                                 |
 | `set_default_template`  | The template New starts rows from, or none                                                                                                              |
 | `duplicate_database`    | A copy of a database right after it, with its properties, views and templates, and its rows if asked                                                    |
+| `import_csv`            | A new database from CSV text: the first column as titles, each other a property of the type guessed or given                                            |
+| `export_csv`            | A database's rows as CSV text, all of them or as one of its views shows them                                                                            |
 | `update_rows`           | Titles and values of up to 100 rows of one database changed in one call, all or none                                                                    |
 | `add_property`          | A property added to a database, with its options, number format, what a relation links to (one- or two-way), what a rollup sums up or a formula's words |
 | `list_people`           | People a person property can name: you, your identities, and people from mail and calendar                                                              |

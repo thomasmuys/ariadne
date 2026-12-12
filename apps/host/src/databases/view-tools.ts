@@ -80,7 +80,11 @@ export function viewLine(
 }
 
 /** The view `ref` (an id or a name) of database `id`. */
-function findView(databases: Databases, id: string, ref: string): DatabaseView {
+export function findView(
+  databases: Databases,
+  id: string,
+  ref: string,
+): DatabaseView {
   const all = databases.views.list(id);
   const wanted = ref.trim().toLocaleLowerCase();
   const found =

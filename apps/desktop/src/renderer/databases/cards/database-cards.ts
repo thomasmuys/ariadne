@@ -5,13 +5,12 @@ import type {
   Property,
   PropertyValue,
 } from '@ariadne/contracts';
-import { canMoveBetween } from '@ariadne/database';
+import { canMoveBetween, shownProperties } from '@ariadne/database';
 import { button, el, uniqueId } from '../../dom.ts';
 import type { Shell } from '../../shell.ts';
 import { didAction } from '../../tips/actions.ts';
 import { trashRow } from '../table/row-actions.ts';
 import type { TablePeek } from '../table/table-peek.ts';
-import { shownProperties } from '../views/view-columns.ts';
 import { createBoardLayout } from './board-layout.ts';
 import {
   cardKey,

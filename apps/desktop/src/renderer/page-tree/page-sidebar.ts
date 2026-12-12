@@ -1,6 +1,7 @@
 import type { ListChange, Page } from '@ariadne/contracts';
 import { refreshPageLinks } from '@ariadne/editor';
 import { $, type Shell } from '../shell.ts';
+import { importCsv } from '../databases/import-csv.ts';
 import { templateChoices } from '../template-menu.ts';
 import { createMenuButton } from '../menu-button.ts';
 import { createPageIconControl } from '../page-icons/page-icon-control.ts';
@@ -130,7 +131,19 @@ export function createPageSidebar(
     menu: $('#template-menu'),
     choices: () =>
       templateChoices(shell.pages.map((page) => withLocalTitle(shell, page))),
-    choose: (choice) => shell.run(actions.createFromTemplate(choice)),
+    choose: (choice) =>
+      shell.run(
+        choice.importCsv
+          ? importCsv(shell)
+          : actions.createFromTemplate(choice),
+      ),
+  });
+  shell.commands.add({
+    id: 'database.importCsv',
+    title: 'Import CSV as a database',
+    keywords: ['csv', 'spreadsheet', 'import', 'table', 'database'],
+    enabled: () => shell.connected,
+    run: () => shell.run(importCsv(shell)),
   });
 
   return {

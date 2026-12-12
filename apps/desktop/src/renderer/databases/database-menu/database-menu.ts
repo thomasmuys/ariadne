@@ -3,12 +3,15 @@ import { el } from '../../dom.ts';
 import { iconButton } from '../../icons.ts';
 import { createMenuButton, type MenuChoice } from '../../menu-button.ts';
 import type { Shell } from '../../shell.ts';
+import { exportCsv } from '../csv/export-csv.ts';
+import { openMade } from '../open-made.ts';
 import type { DatabaseTable } from '../table/database-table.ts';
 
 /*
  * The database's own menu in its toolbar (#914), after New: what acts on
  * the whole database rather than a view of it. Duplicate copies it right
- * after itself, with or without its rows, and opens the copy, with Undo.
+ * after itself, with or without its rows, and opens the copy, with Undo;
+ * Export saves the view shown as a CSV file.
  */
 
 interface DatabaseChoice extends MenuChoice {
@@ -52,23 +55,13 @@ async function copyAndOpen(
     id: database.id,
     withRows,
   });
-  await shell.refresh();
-  shell.showPages(copy.id);
-  await shell.openPage(copy.id);
-  shell.showNotice(
+  await openMade(
+    shell,
+    copy,
     withRows
       ? `Copied “${title}” with its rows.`
       : `Copied “${title}” without its rows.`,
-    {
-      label: 'Undo',
-      name: `Undo copying ${title}`,
-      run: () =>
-        shell.run(
-          shell.api
-            .call('pages.delete', { id: copy.id })
-            .then(() => shell.refresh()),
-        ),
-    },
+    `Undo copying ${title}`,
   );
 }
 
@@ -93,6 +86,11 @@ export function attachDatabaseMenu({
     {
       label: 'Duplicate with its rows',
       run: (page) => shell.run(duplicateDatabase(shell, page, true)),
+    },
+    {
+      label: 'Export view as CSV',
+      run: (page) =>
+        shell.run(exportCsv(shell, page, table.views.current()?.id)),
     },
   ];
   const made = createMenuButton<DatabaseChoice>({
