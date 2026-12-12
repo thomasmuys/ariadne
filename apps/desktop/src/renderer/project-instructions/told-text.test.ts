@@ -1,6 +1,6 @@
 import type { Told } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
-import { changedText, runToldRows, usedLinks } from './told-text.ts';
+import { changedText, runToldRows, usedFiles, usedLinks } from './told-text.ts';
 
 const PAGE = '00000000-0000-4000-8000-0000000000d1';
 const NOW = new Date('2026-12-09T12:00:00');
@@ -21,6 +21,22 @@ const told = (fields: Partial<Told> = {}): Told => ({
 });
 
 describe('what an agent was told, in words', () => {
+  it('marks only a partial file and keeps the note about omitted repositories', () => {
+    const files = ['game/CLAUDE.md', 'game/AGENTS.md'];
+    const used = usedFiles(
+      told({
+        files,
+        cutFiles: [{ index: 1, chars: 1234 }],
+        leftOut: ['tools'],
+      }),
+    );
+    expect(used[0]?.text).toBe('game/CLAUDE.md');
+    expect(used[1]?.text).toBe('game/AGENTS.md (first part only)');
+    expect(used[1]?.title).toContain('1,234 characters');
+    expect(used[1]?.title).toContain('Left out to keep it short: tools');
+    expect(usedFiles(told({ files })).map((file) => file.text)).toEqual(files);
+  });
+
   it('names the instructions’ version and size, and whether they were cut', () => {
     const [instructions, memory, files] = runToldRows(told(), NOW);
     expect(memory).toMatchObject({ label: 'Memory' });

@@ -1,6 +1,7 @@
 import {
   AGENTS_FILE,
   cutInstructions,
+  MAX_TOLD_FILES,
   MAX_REPOSITORY_INSTRUCTIONS_BYTES,
   MAX_REPOSITORY_PREVIEW_CHARS,
   type InstructionsFileSave,
@@ -27,6 +28,7 @@ export interface RepositoryPrompt {
   text: string;
   /** The files sent, as `Told.files`. */
   files: string[];
+  cutFiles: { index: number; chars: number }[];
   /** Repositories left out to keep within the limit, by name. */
   leftOut: string[];
 }
@@ -173,25 +175,22 @@ export class RepositoryInstructionsStore {
     if (followed.length === 0) return undefined;
     const sized = followed
       .map((read) => ({ read, blocks: blocksOf(read) }))
-      .map((each) => ({ ...each, size: bytes(each.blocks.join('\n\n')) }))
+      .map((each) => ({
+        ...each,
+        size: bytes(each.blocks.map((block) => block.text).join('\n\n')),
+      }))
       .sort((a, b) => a.size - b.size);
     const several = followed.length > 1;
-    const sent: string[] = [];
-    const files: string[] = [];
+    const sent: RepositoryBlock[] = [];
     const leftOut: string[] = [];
     let room = MAX_REPOSITORY_INSTRUCTIONS_BYTES;
     for (const { read, blocks, size } of sized) {
       if (size <= room) {
         sent.push(...blocks);
-        files.push(
-          ...read.files.map((file) => named(read, file.path, several)),
-        );
         room -= size + 2;
       } else if (sent.length === 0) {
         // The smallest alone is too long: as much of it as fits goes in.
-        const fitted = fitIn(read, room);
-        sent.push(...fitted.blocks);
-        files.push(...fitted.paths.map((path) => named(read, path, several)));
+        sent.push(...fitIn(read, room));
         room = 0;
       } else leftOut.push(read.name);
     }
@@ -203,10 +202,14 @@ export class RepositoryInstructionsStore {
           ]
         : []),
     ].join(' ');
+    const listed = sent.slice(0, MAX_TOLD_FILES);
     return {
-      text: `${intro}\n\n${sent.join('\n\n')}`,
-      files: files.slice(0, 20),
-      leftOut: leftOut.slice(0, 20),
+      text: `${intro}\n\n${sent.map((block) => block.text).join('\n\n')}`,
+      files: listed.map((block) => (several ? block.name : block.path)),
+      cutFiles: listed.flatMap(({ cutChars }, index) =>
+        cutChars === undefined ? [] : [{ index, chars: cutChars }],
+      ),
+      leftOut: leftOut.slice(0, MAX_TOLD_FILES),
     };
   }
 
@@ -268,27 +271,36 @@ const MAX_UNDOABLE = 20;
 
 const key = (projectId: string, root: string) => `${projectId}\0${root}`;
 
-/** A file's path as `Told.files` lists it: after its repository's name when there are several. */
-const named = (read: RepositoryRead, path: string, several: boolean) =>
-  several ? `${read.name}/${path}` : path;
+interface RepositoryBlock {
+  name: string;
+  path: string;
+  text: string;
+  /** Characters in the prompt, excluding the tags and cut note. */
+  cutChars: number | undefined;
+}
 
 /** One file in its block for the prompt, its text cut to `max` bytes if given. */
 function blockOf(
   read: RepositoryRead,
   file: RepositoryRead['files'][number],
   max?: number,
-): string {
+): RepositoryBlock {
   const whole = inside('repository-file', file.text.trim());
   const { text, cut } =
     max === undefined
       ? { text: whole, cut: false }
       : cutInstructions(whole, max);
   const note = file.cut || cut ? `\n${CUT_NOTE}` : '';
-  return `<repository-file repository=${JSON.stringify(read.name)} path=${JSON.stringify(file.path)}>\n${text}${note}\n</repository-file>`;
+  return {
+    name: `${read.name}/${file.path}`,
+    path: file.path,
+    cutChars: file.cut || cut ? [...text].length : undefined,
+    text: `<repository-file repository=${JSON.stringify(read.name)} path=${JSON.stringify(file.path)}>\n${text}${note}\n</repository-file>`,
+  };
 }
 
 /** A repository's files, each in its own block for the prompt. */
-const blocksOf = (read: RepositoryRead): string[] =>
+const blocksOf = (read: RepositoryRead): RepositoryBlock[] =>
   read.files.map((file) => blockOf(read, file));
 
 /** Room a block takes beyond its file's text: its tags and the cut note. */
@@ -298,28 +310,23 @@ const BLOCK_ROOM = 600;
  * As many of `read`'s files as fit in `room` bytes, the first that doesn't
  * cut to what is left.
  */
-function fitIn(
-  read: RepositoryRead,
-  room: number,
-): { blocks: string[]; paths: string[] } {
-  const blocks: string[] = [];
-  const paths: string[] = [];
+function fitIn(read: RepositoryRead, room: number): RepositoryBlock[] {
+  const blocks: RepositoryBlock[] = [];
   let left = room;
   for (const file of read.files) {
     const whole = blockOf(read, file);
-    if (bytes(whole) + 2 <= left) {
+    const size = bytes(whole.text) + 2;
+    if (size <= left) {
       blocks.push(whole);
-      paths.push(file.path);
-      left -= bytes(whole) + 2;
+      left -= size;
       continue;
     }
     if (left > BLOCK_ROOM) {
       blocks.push(blockOf(read, file, left - BLOCK_ROOM));
-      paths.push(file.path);
     }
     break;
   }
-  return { blocks, paths };
+  return blocks;
 }
 
 /** A repository as the app shows it, with what the user answered for it. */

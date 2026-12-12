@@ -483,7 +483,8 @@ describe('the Assistant view', () => {
         chars: 30,
         cut: false,
       },
-      files: [],
+      files: ['CLAUDE.md', 'AGENTS.md'],
+      cutFiles: [{ index: 1, chars: 1234 }],
     };
     const { root, view } = setup(
       [conversation()],
@@ -496,6 +497,14 @@ describe('the Assistant view', () => {
     expect(texts(root, '.chat-used a')).toEqual(['Instructions', 'Memory']);
     const [instructions, memory] =
       root.querySelectorAll<HTMLElement>('.chat-used a');
+    const partial = root.querySelector<HTMLElement>(
+      '.chat-used span[tabindex="0"]',
+    );
+    expect(partial?.textContent).toBe('AGENTS.md (first part only)');
+    expect(partial?.title).toContain('1,234 characters');
+    expect(root.querySelector('.chat-used')?.textContent).toContain(
+      'Memory, CLAUDE.md, AGENTS.md (first part only)',
+    );
     expect(instructions!.title).toContain('120 characters');
     instructions!.click();
     expect(openVersion).toHaveBeenCalledWith(PAGE, 7);

@@ -155,18 +155,24 @@ export function usedLinks(told: Told | null, now = new Date()): UsedLink[] {
 /** The repository files a chat reply was sent, for its Used line; none for none. */
 export function usedFiles(
   told: Told | null,
-): { text: string; title: string } | undefined {
-  if (!told || told.files.length === 0) return undefined;
+): { text: string; title: string; partial: boolean }[] {
+  if (!told) return [];
   const leftOut = told.leftOut ?? [];
-  return {
-    text: told.files.join(', '),
-    title: [
-      'The repository’s instruction files it was sent, as they were then',
-      ...(leftOut.length > 0
-        ? [`Left out to keep it short: ${leftOut.join(', ')}`]
-        : []),
-    ].join('. '),
-  };
+  return told.files.map((file, index) => {
+    const cut = told.cutFiles?.find((each) => each.index === index);
+    return {
+      partial: !!cut,
+      text: cut ? `${file} (first part only)` : file,
+      title: [
+        cut
+          ? `The chat received the first ${plural(cut.chars, 'character')} of this file`
+          : 'The repository’s instruction files it was sent, as they were then',
+        ...(leftOut.length > 0
+          ? [`Left out to keep it short: ${leftOut.join(', ')}`]
+          : []),
+      ].join('. '),
+    };
+  });
 }
 
 /**
