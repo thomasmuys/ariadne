@@ -11,6 +11,8 @@ import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { workspaceServer } from '../mcp.ts';
 import { Memory } from '../memory.ts';
 import { addText, editPage } from '../page-edit.ts';
+import { DailyNotes } from '../daily.ts';
+import { TemplateService } from '../templates.ts';
 import { PageStore } from '../pages.ts';
 import { TaskStore } from '../tasks/store.ts';
 import { Conversations, type ConversationChange } from './conversations.ts';
@@ -93,6 +95,7 @@ function create(model: MockLanguageModelV4 | ModelFactory): {
     },
   });
   const artifacts = new ArtifactStore(database.db);
+  const templates = new TemplateService(database.db, pages, tasks);
   service = new Conversations({
     db: database.db,
     pages,
@@ -101,7 +104,16 @@ function create(model: MockLanguageModelV4 | ModelFactory): {
     comments,
     memory,
     tools: (around) =>
-      workspaceServer({ pages, tasks, artifacts, comments, around }),
+      workspaceServer({
+        pages,
+        tasks,
+        templates,
+        daily: new DailyNotes(database.db, pages, tasks, templates),
+        actor: { kind: 'assistant' },
+        artifacts,
+        comments,
+        around,
+      }),
     ai,
     query: () => {
       throw new Error('Claude Code is not used for providers');
@@ -199,6 +211,13 @@ describe('the assistant with a local model', () => {
         'search_pages',
         'read_page',
         'create_page',
+        'move_page',
+        'set_page_icon',
+        'list_trash',
+        'restore_page',
+        'page_history',
+        'restore_page_version',
+        'daily_note',
         'append_to_page',
         'create_task',
         'update_task',
@@ -214,6 +233,40 @@ describe('the assistant with a local model', () => {
     const prompt = JSON.stringify(model.doStreamCalls[0]!.prompt);
     expect(prompt).toContain('You are the assistant in Ariadne');
     expect(prompt).toContain('Hello');
+  });
+
+  it('stores the page changes on the reply and undoes them by id', async () => {
+    const { id } = pages.create(null, 'Outline');
+    pages.delete(id);
+    const model = new MockLanguageModelV4({
+      doStream: [
+        step('', [{ name: 'restore_page', input: { id } }]),
+        step('', [{ name: 'set_page_icon', input: { id, icon: '📝' } }]),
+        step('', [{ name: 'create_page', input: { template: 'bug-report' } }]),
+        step('Done.'),
+      ],
+    });
+    const { conversations } = create(model);
+    const reply = replied(conversations);
+    conversations.send(
+      ID,
+      'Restore Outline, add a memo icon and create a bug report.',
+      { ai: LOCAL },
+    );
+    const message = await reply;
+    expect(message.changes.map((c) => c.kind)).toEqual([
+      'page-restored',
+      'page-icon-changed',
+      'page-created',
+    ]);
+    expect(pages.list().find((p) => p.id === id)?.icon).toBe('📝');
+    expect(tasks.list()).toHaveLength(2);
+    expect(pages.keepVersion(message.changes[2]!.ref.id)?.author).toBe('ai');
+    for (const change of message.changes.toReversed())
+      await conversations.undo(change.id);
+    expect(tasks.list()).toEqual([]);
+    expect(pages.list()).toEqual([]);
+    expect(pages.trash.untrash(id)[0]?.icon).toBe('');
   });
 
   it('lists the pages a reply read, and keeps it off the Memory page', async () => {

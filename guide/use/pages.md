@@ -18,7 +18,7 @@ Open **⋯** (Page actions) above the title, or right-click a page in the sideba
 - **Copy link** copies the page’s address. Paste it in another page to make a link that follows renames.
 - **Move to trash** moves the page and its subpages to the [Trash](#trash).
 
-Choose **Undo** in the notice to take back a duplicate, move or trip to the trash in one step. Undoing a duplicate also trashes its new tasks unless you’ve changed them or used them elsewhere. You can ask the assistant or an agent to duplicate or move a page too.
+Choose **Undo** in the notice to take back a duplicate, move or trip to the trash in one step. Undoing a duplicate also trashes its new tasks unless you’ve changed them or used them elsewhere. You can also ask the [assistant](/use/assistant#organise-and-recover-pages) or an agent to duplicate a page, move it before or after another page, change its icon, start from a template or restore a page from History or the Trash.
 
 ## Write
 

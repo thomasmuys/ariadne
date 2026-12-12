@@ -114,6 +114,8 @@ export const replyChanges = sqliteTable(
         'page-renamed',
         'page-duplicated',
         'page-moved',
+        'page-icon-changed',
+        'page-restored',
         'task-created',
         'task-updated',
         'artifact-created',

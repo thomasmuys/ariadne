@@ -61,12 +61,18 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `search_pages`          | Pages matching words in their title or text                                                                                                             |
 | `search_by_meaning`     | Pages and tasks about a topic, even in other words or languages                                                                                         |
 | `read_page`             | A page as Markdown                                                                                                                                      |
-| `create_page`           | A new page, optionally inside another (id or title) with Markdown; says where it went                                                                   |
+| `create_page`           | A new page from Markdown or a template, optionally inside another page by id or title                                                                   |
 | `append_to_page`        | Markdown added to the end of a page                                                                                                                     |
 | `replace_in_page`       | One exact piece of text replaced, keeping its formatting                                                                                                |
 | `rename_page`           | A new title                                                                                                                                             |
 | `duplicate_page`        | A copy beside the page with its subpages and fresh tasks                                                                                                |
-| `move_page`             | Move a page with its subpages to a parent page or project, with an optional position                                                                    |
+| `move_page`             | Move a page with its subpages to a parent page, to the top level or next to another page                                                                |
+| `set_page_icon`         | Set a page’s `icon` to an emoji or clear it with an empty string                                                                                        |
+| `daily_note`            | Open or create the note for `date` (YYYY-MM-DD), defaulting to today on this computer                                                                   |
+| `list_trash`            | Trashed pages with ids, deletion times and subpage counts, newest first. Use `offset` and `limit` to read more                                          |
+| `restore_page`          | Return a page from the trash with its subpages and history                                                                                              |
+| `page_history`          | List a page’s saved versions or pass `version_id` to read one as Markdown                                                                               |
+| `restore_page_version`  | Restore a page’s text and saved row properties from `version_id`, saving the current content first                                                      |
 | `delete_page`           | A page and its subpages moved to the trash, restorable for 30 days                                                                                      |
 | `list_databases`        | Databases with ids and their numbers of rows and properties                                                                                             |
 | `get_database`          | A database's properties (name, type, options and id), its views and its row templates                                                                   |
@@ -134,6 +140,12 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `find_conversations`    | Conversations with the assistant by words in titles, questions and answers, and day                                                                     |
 | `usage_summary`         | Tokens and cost as the Usage view shows them, by range, tool, project and account                                                                       |
 | `usage_limits`          | How much of each Claude and Codex plan's usage windows is used, and limits reached                                                                      |
+
+To place a page, give `move_page` its `id` and another page’s `before_id` or `after_id`. The two pages will share a parent and project. You can also give `parent_id` to move inside a page or `project` to move to the top level (`null` for no project). With either destination, `index` counts from zero and leaving it out puts the page last.
+
+For `create_page`, give `template` in place of `markdown`. Use a page marked as a template in `list_pages` by id or unique title, or a starter such as `meeting-notes`, `game-design-doc`, `bug-report` or `daily-note`. The new page gets fresh copies of the template’s tasks and keeps its title unless you supply `title`. Use `daily_note` for a particular day’s note. It returns the existing page id if there is one.
+
+Give `restore_page` an `id` from `list_trash`. If its parent is gone, the page returns at the top level. For an earlier version of a live page, use the page’s `id` with `page_history`, then give both `id` and `version_id` to `restore_page_version`. The assistant can do these too, with **Undo** under its reply. Only you can empty the trash or delete a page for good.
 
 Tools that take a task accept its key, such as `T-12`, or its id.
 

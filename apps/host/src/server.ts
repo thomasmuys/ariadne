@@ -260,6 +260,8 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       const { semantic, files } = workspace;
       mcp = await startMcp({
         pages,
+        templates: workspace.templates,
+        daily: workspace.daily,
         databases,
         tasks,
         comments,

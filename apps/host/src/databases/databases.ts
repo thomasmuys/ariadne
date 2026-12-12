@@ -25,6 +25,7 @@ import { PropertyChangeStore } from './property-changes.ts';
 import { RowPropertyStore, type DatabaseChange } from './properties.ts';
 import { readRows, readTable } from './query.ts';
 import { copiedValues, copyBody } from './row-copy.ts';
+import { rowVersion } from './row-versions.ts';
 import { rowsUnder } from './row-pages.ts';
 import { changedIds, rollupsToRead, type Related } from './rollup-changes.ts';
 import { databaseOfRows, liveRowIds, propertiesOf } from './row-values.ts';
@@ -230,6 +231,11 @@ export class Databases {
   /** Names for the rows, tasks, pages and identities `rows` link. */
   linkWords(rows: readonly { values: RowValues }[]): Required<LinkWords> {
     return linkWords(this.#db, rows);
+  }
+
+  /** The properties saved alongside a page version, when it is a row. */
+  rowVersion(id: string, versionId: number) {
+    return rowVersion(this.#db, id, versionId);
   }
 
   /** The live rows of database `id` among `ids`, in order. */

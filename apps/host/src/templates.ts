@@ -17,6 +17,11 @@ import { PageError } from './page-rows.ts';
 import type { PageStore } from './pages.ts';
 import type { TaskStore } from './tasks/store.ts';
 
+interface TemplateOptions {
+  projectId?: string | null | undefined;
+  origin?: unknown;
+}
+
 /** A starter's content as Markdown, and the tasks it comes with. */
 interface Starter {
   markdown: string;
@@ -152,23 +157,22 @@ export class TemplateService {
    * Creates a page from `template` at the end of `parentId`, with the
    * template's title unless given `title`, at the top level of `projectId`
    * when there is no parent; the copied tasks join the page's project.
-   * Everything happens in one
-   * transaction. Changes carry no origin, so every client hears about the new
-   * page and tasks, the one that asked included.
+   * Everything happens in one transaction. Only automated callers set
+   * an origin, so every window hears about the new page and tasks.
    */
   create(
     template: TemplateRef,
     parentId: string | null,
     title?: string,
-    projectId: string | null = null,
+    options: TemplateOptions = {},
   ): { page: Page; tasksCreated: number } {
     // Clients hear about the page and tasks only once they are committed.
     return this.#pages.hold(() =>
       this.#tasks.hold(() =>
         this.#db.transaction(() =>
           template.kind === 'starter'
-            ? this.#fromStarter(template.id, parentId, title, projectId)
-            : this.#fromPage(template.id, parentId, title, projectId),
+            ? this.#fromStarter(template.id, parentId, title, options)
+            : this.#fromPage(template.id, parentId, title, options),
         ),
       ),
     );
@@ -178,14 +182,14 @@ export class TemplateService {
     id: StarterTemplateId,
     parentId: string | null,
     name: string | undefined,
-    projectId: string | null,
+    { projectId = null, origin }: TemplateOptions,
   ) {
     const title =
       name ?? STARTER_TEMPLATES.find((s) => s.id === id)?.title ?? '';
     const starter = STARTERS[id];
-    const page = this.#pages.create(parentId, title, undefined, projectId);
+    const page = this.#pages.create(parentId, title, origin, projectId);
     const tasks = starter.tasks.map((task) =>
-      this.#tasks.create(task, 'todo', undefined, {
+      this.#tasks.create(task, 'todo', origin, {
         projectId: page.projectId,
       }),
     );
@@ -199,7 +203,7 @@ export class TemplateService {
           taskList(tasks),
         ]);
       }
-      this.#pages.applyUpdate(page.id, Y.encodeStateAsUpdate(doc));
+      this.#pages.applyUpdate(page.id, Y.encodeStateAsUpdate(doc), origin);
     } finally {
       doc.destroy();
     }
@@ -210,7 +214,7 @@ export class TemplateService {
     id: string,
     parentId: string | null,
     title: string | undefined,
-    projectId: string | null,
+    { projectId = null, origin }: TemplateOptions,
   ) {
     const template = this.#pages.list().find((page) => page.id === id);
     if (!template) throw new PageError('Page not found');
@@ -219,13 +223,13 @@ export class TemplateService {
     const created = this.#pages.create(
       parentId,
       title ?? template.title,
-      undefined,
+      origin,
       projectId,
     );
     const page = template.icon
-      ? this.#pages.setIcon(created.id, template.icon)
+      ? this.#pages.setIcon(created.id, template.icon, origin)
       : created;
-    const copies = taskCopies(this.#tasks, page.projectId);
+    const copies = taskCopies(this.#tasks, page.projectId, origin);
     copies.copyBody(this.#pages, id, page.id);
     return { page, tasksCreated: copies.ids().length };
   }

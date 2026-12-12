@@ -480,6 +480,7 @@ export class PageStore {
     versionId: number,
     origin?: unknown,
   ): { update: Uint8Array; updatedAt: string } {
+    requireLive(this.#db, id);
     let changed = new Map<string, string[]>();
     const restored = this.#change(
       id,

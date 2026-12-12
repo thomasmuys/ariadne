@@ -22,7 +22,6 @@ import {
   siblingsWhere,
   sliced,
   childrenOf,
-  subtree,
   subtreeIn,
   toPages,
   type PageRow,
@@ -140,6 +139,7 @@ export class PageTrash {
       .where(isNotNull(pages.trashedAt))
       .orderBy(desc(pages.trashedAt), asc(pages.title))
       .all();
+    const children = childrenOf(rows);
     // The pages that were trashed themselves: those inside one keep a parent.
     return rows
       .filter((row) => row.parentId === null)
@@ -148,7 +148,7 @@ export class PageTrash {
         title: row.title,
         projectId: row.projectId,
         trashedAt: row.trashedAt!,
-        subpages: subtree(row.id, rows).length - 1,
+        subpages: subtreeIn(row.id, children).length - 1,
       }));
   }
 

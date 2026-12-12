@@ -18,6 +18,8 @@ import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { fromMarkdown } from './markdown/parse.ts';
 import { startMcp, type RunningMcp } from './mcp.ts';
 import { mcpToken } from './mcp-token.ts';
+import { DailyNotes } from './daily.ts';
+import { TemplateService } from './templates.ts';
 import { PageStore } from './pages.ts';
 import { Runs } from './runs/tracker.ts';
 import { pageText } from './search.ts';
@@ -34,12 +36,22 @@ beforeEach(async () => {
   database = openDatabase(':memory:');
   pages = new PageStore(database.db);
   tasks = new TaskStore(database.db);
-  mcp = await startMcp({ pages, tasks, token: TOKEN, port: 0 });
+  const templates = new TemplateService(database.db, pages, tasks);
+  const daily = new DailyNotes(database.db, pages, tasks, templates);
+  mcp = await startMcp({
+    pages,
+    tasks,
+    templates,
+    daily,
+    token: TOKEN,
+    port: 0,
+  });
 });
 afterEach(async () => {
   await client?.close();
   client = undefined;
   await mcp.close();
+  pages.flushHistory();
   database.close();
 });
 
@@ -94,6 +106,7 @@ describe('MCP server', () => {
       'append_to_page',
       'create_page',
       'create_task',
+      'daily_note',
       'delete_page',
       'delete_task',
       'delete_task_comment',
@@ -103,8 +116,10 @@ describe('MCP server', () => {
       'list_task_fields',
       'list_tasks',
       'list_today',
+      'list_trash',
       'list_upcoming',
       'move_page',
+      'page_history',
       'page_links',
       'plan_today',
       'read_page',
@@ -113,8 +128,11 @@ describe('MCP server', () => {
       'remove_from_today',
       'rename_page',
       'replace_in_page',
+      'restore_page',
+      'restore_page_version',
       'search_pages',
       'search_tasks',
+      'set_page_icon',
       'update_task',
     ]);
 
@@ -639,5 +657,178 @@ describe('MCP server', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('organising pages over MCP', () => {
+  it('moves before or after a sibling, including across parents, and rejects conflicting positions', async () => {
+    await connect();
+    const parent = pages.create(null, 'Project');
+    const a = pages.create(parent.id, 'A');
+    const b = pages.create(parent.id, 'B');
+    const c = pages.create(parent.id, 'C');
+    const children = () =>
+      pages
+        .list()
+        .filter((p) => p.parentId === parent.id)
+        .map((p) => p.title);
+    await call('move_page', { id: a.id, after_id: b.id });
+    expect(children()).toEqual(['B', 'A', 'C']);
+    await call('move_page', {
+      id: c.id,
+      parent_id: parent.id,
+      before_id: b.id,
+    });
+    expect(children()).toEqual(['C', 'B', 'A']);
+    for (const args of [
+      { before_id: b.id, after_id: c.id },
+      { index: 1, after_id: c.id },
+      { after_id: a.id },
+      { before_id: crypto.randomUUID() },
+      { parent_id: b.id, before_id: c.id },
+    ])
+      expect((await call('move_page', { id: a.id, ...args })).isError).toBe(
+        true,
+      );
+    expect(children()).toEqual(['C', 'B', 'A']);
+    await call('move_page', { id: b.id, before_id: parent.id });
+    expect(
+      pages
+        .list()
+        .filter((p) => !p.parentId)
+        .map((p) => p.title),
+    ).toEqual(['B', 'Project']);
+    await call('move_page', { id: b.id, parent_id: parent.id, index: 0 });
+    expect(children()).toEqual(['B', 'C', 'A']);
+    await call('move_page', { id: b.id, project: null });
+    expect(children()).toEqual(['C', 'A']);
+  });
+
+  it('lists only trash entries, in batches, and restores a branch and its history', async () => {
+    await connect();
+    expect((await call('list_trash')).text).toMatch(/empty/);
+    const parent = pages.create(null, 'Project');
+    const root = pages.create(parent.id, 'Outline');
+    const child = pages.create(root.id, 'Details');
+    await call('append_to_page', { id: child.id, markdown: 'Keep me' });
+    pages.flushHistory();
+    pages.delete(pages.create(null, 'Other').id);
+    pages.delete(root.id);
+    const first = await call('list_trash', { limit: 1 });
+    expect(first.text).toContain('offset 1');
+    const second = await call('list_trash', { offset: 1 });
+    expect(first.text + second.text).toContain(`Outline (id: ${root.id}`);
+    expect(first.text + second.text).toContain('subpages: 1');
+    expect(first.text + second.text).not.toContain(child.id);
+    expect((await call('restore_page', { id: child.id })).isError).toBe(true);
+    expect((await call('restore_page', { id: root.id })).text).toContain(
+      'inside “Project”',
+    );
+    expect((await call('read_page', { id: child.id })).text).toContain(
+      'Keep me',
+    );
+    expect(pages.history(child.id)).toHaveLength(1);
+    expect((await call('restore_page', { id: root.id })).isError).toBe(true);
+  });
+
+  it('reads and restores only versions of the given live page and keeps pending edits first', async () => {
+    await connect();
+    const { id } = pages.create(null, 'Notes');
+    expect((await call('page_history', { id })).text).toMatch(
+      /No saved versions/,
+    );
+    await call('append_to_page', { id, markdown: '**First**' });
+    const original = pages.keepVersion(id)!;
+    await call('append_to_page', { id, markdown: 'Second' });
+    const history = await call('page_history', { id });
+    expect(history.text).toContain(`Version ${original.id}`);
+    expect(history.text).toContain(original.createdAt);
+    expect(history.text).toContain('agent');
+    const version = { id, version_id: original.id };
+    const old = await call('page_history', version);
+    expect(old.text).toContain('**First**');
+    expect(old.text).not.toContain('Second');
+    const other = pages.create(null, 'Another');
+    for (const name of ['page_history', 'restore_page_version']) {
+      expect((await call(name, { ...version, id: other.id })).isError).toBe(
+        true,
+      );
+    }
+    pages.delete(id);
+    expect((await call('restore_page_version', version)).isError).toBe(true);
+    pages.trash.untrash(id);
+    expect((await call('restore_page_version', version)).isError).toBe(false);
+    expect((await call('read_page', { id })).text).not.toContain('Second');
+    const [restored, previous] = pages.history(id);
+    expect(restored?.restoredFrom).toBe(original.createdAt);
+    expect(
+      (await call('page_history', { id, version_id: previous!.id })).text,
+    ).toContain('Second');
+  });
+
+  it('opens the same local daily note on repeat and validates dates', async () => {
+    await connect();
+    expect((await call('daily_note', { date: '2026-02-29' })).isError).toBe(
+      true,
+    );
+    expect(pages.list()).toEqual([]);
+    const today = await call('daily_note');
+    const again = await call('daily_note', { date: localDay() });
+    const note = pages.list().find((p) => p.parentId)!;
+    expect(today.text).toContain(note.id);
+    expect(pages.keepVersion(note.id)?.author).toBe('agent');
+    expect(again.text).toContain(note.id);
+    expect(pages.list()).toHaveLength(2);
+    expect((await call('daily_note', { date: '2026-12-09' })).text).toContain(
+      'Wednesday 9 December 2026',
+    );
+  });
+
+  it('uses starters and marked pages, preserves icons and refuses ambiguous or conflicting input', async () => {
+    await connect();
+    const source = pages.create(null, 'Trip');
+    await call('append_to_page', { id: source.id, markdown: '## Route' });
+    expect((await call('create_page', { template: source.id })).isError).toBe(
+      true,
+    );
+    pages.setTemplate(source.id, true);
+    await call('set_page_icon', { id: source.id, icon: ' 🏕️ ' });
+    expect((await call('list_pages')).text).toContain('template, icon: 🏕️');
+    expect(
+      (
+        await call('create_page', {
+          template: 'trip',
+          title: 'Hike',
+          parent_id: source.id,
+        })
+      ).isError,
+    ).toBe(false);
+    const hike = pages.list().find((p) => p.title === 'Hike')!;
+    expect(hike).toMatchObject({
+      parentId: source.id,
+      icon: '🏕️',
+      isTemplate: false,
+    });
+    expect((await call('read_page', { id: hike.id })).text).toContain(
+      '## Route',
+    );
+    await call('set_page_icon', { id: hike.id, icon: '' });
+    expect(pages.list().find((p) => p.id === hike.id)?.icon).toBe('');
+    pages.setTemplate(pages.create(null, 'Trip').id, true);
+    expect((await call('create_page', { template: 'Trip' })).isError).toBe(
+      true,
+    );
+    expect(
+      (await call('create_page', { template: source.id, markdown: 'Extra' }))
+        .isError,
+    ).toBe(true);
+    expect(pages.list()).toHaveLength(3);
+    expect((await call('create_page', { template: source.id })).isError).toBe(
+      false,
+    );
+    expect(
+      (await call('create_page', { template: 'bug-report' })).text,
+    ).toContain('Bug report');
+    expect(tasks.list()).toHaveLength(2);
   });
 });

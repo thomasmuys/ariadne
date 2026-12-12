@@ -23,6 +23,8 @@ export const TOOLS = {
     'search_by_meaning',
     'read_page',
     'page_links',
+    'list_trash',
+    'page_history',
     'list_tasks',
     'search_tasks',
     'read_task',
@@ -57,6 +59,10 @@ export const TOOLS = {
     create_page: 'page',
     duplicate_page: 'page',
     move_page: 'page',
+    set_page_icon: 'page',
+    daily_note: 'page',
+    restore_page: 'page',
+    restore_page_version: 'page',
     append_to_page: 'page',
     replace_in_page: 'page',
     rename_page: 'page',
@@ -197,6 +203,12 @@ const STEPS: Record<string, string | undefined> = {
   list_pages: 'Listing pages',
   duplicate_page: 'Duplicating a page',
   move_page: 'Moving a page',
+  set_page_icon: 'Changing a page icon',
+  daily_note: 'Opening a daily note',
+  list_trash: 'Looking in the trash',
+  restore_page: 'Restoring a page from the trash',
+  page_history: 'Reading page history',
+  restore_page_version: 'Restoring a page version',
   list_tasks: 'Listing tasks',
   read_page: 'Reading a page',
   page_links: 'Reading a page',
@@ -295,6 +307,7 @@ export function refOf(
       : undefined;
   };
   switch (call.name) {
+    case 'page_history':
     case 'read_page':
       return page(field(call.input, 'id'));
     case 'read_task':

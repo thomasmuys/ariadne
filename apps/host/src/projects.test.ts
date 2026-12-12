@@ -299,7 +299,7 @@ describe('ProjectStore', () => {
       { kind: 'starter', id: 'game-design-doc' },
       null,
       undefined,
-      a.id,
+      { projectId: a.id },
     );
     expect(page.projectId).toBe(a.id);
     expect(tasksCreated).toBeGreaterThan(0);

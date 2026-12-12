@@ -18,6 +18,19 @@ export const DAILY_PARENT_TITLE = 'Daily notes';
 export const DailyNote = z.object({ date: DailyDate, pageId: PageId });
 export type DailyNote = z.infer<typeof DailyNote>;
 
+/** A daily note's title, such as `Wednesday 9 December 2026`. */
+export function dailyTitle(day: string): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+    .format(new Date(`${day}T00:00:00Z`))
+    .replace(',', '');
+}
+
 export const DailyMethods = {
   /** Every daily note, oldest first. */
   'daily.list': {

@@ -107,7 +107,7 @@ export function pageCopies(db: WorkspaceDb, pages: PageStore) {
       const present = all.some((page) => page.id === id);
       if (present && branchHash(subtreeIn(id, childrenOf(all))) !== copy.branch)
         throw new PageError(
-          'The subpages have changed. Check the copy before moving it to the trash.',
+          'The subpages have changed. Check the page before moving it to the trash.',
         );
       const deleted = present ? pages.delete(id) : [];
       if (copy.tasks.length) {
