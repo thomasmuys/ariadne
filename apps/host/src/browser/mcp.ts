@@ -27,7 +27,13 @@ function tabLine(tab: AgentTab): string {
     tab.active ? 'showing' : undefined,
     tab.byAgent ? 'opened by an agent' : undefined,
     tab.loading ? 'loading' : undefined,
-    tab.muted ? 'muted' : tab.audible ? 'playing sound' : undefined,
+    tab.siteMuted
+      ? 'muted: its site is muted'
+      : tab.muted
+        ? 'muted'
+        : tab.audible
+          ? 'playing sound'
+          : undefined,
     tab.error ? `did not load: ${tab.error}` : undefined,
   ].filter((note) => note !== undefined);
   return `- ${tab.title.trim() || 'Untitled'} (id: ${tab.id})${

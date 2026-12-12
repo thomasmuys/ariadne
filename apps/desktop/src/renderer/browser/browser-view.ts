@@ -118,6 +118,8 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
     root: dom.strip,
     panelId: dom.page.id,
     select: (id) => act({ type: 'select', id }),
+    pick: (id, range) =>
+      act({ type: range ? 'select-range' : 'toggle-tab', id }),
     close: (id) => act({ type: 'close', id }),
     move: (id, over, after) => act({ type: 'move', id, over, after }),
     menu: (id, at) =>

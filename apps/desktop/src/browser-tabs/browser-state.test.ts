@@ -36,6 +36,21 @@ describe('parseBrowserAction', () => {
     });
   });
 
+  it('accepts a tab and its exact host for site sound', () => {
+    const action = { type: 'mute-site', id: 'tab-2', site: 'radio.example' };
+    expect(parseBrowserAction(action)).toEqual(action);
+    for (const site of [
+      null,
+      '',
+      'file:',
+      'a/b',
+      'user@a.example',
+      'x'.repeat(254),
+    ]) {
+      expect(parseBrowserAction({ ...action, site })).toBeUndefined();
+    }
+  });
+
   it('rounds the page area and drops one without a size', () => {
     expect(
       parseBrowserAction({

@@ -99,14 +99,20 @@ describe('answerAgent', () => {
       id: 3,
       tabs: fakeTabs({
         version: 1,
-        tabs: [tab('tab-1', { audible: true }), tab('tab-2', { muted: true })],
+        tabs: [
+          tab('tab-1', { audible: true }),
+          tab('tab-2', { muted: true, siteMuted: true }),
+        ],
         activeId: 'tab-1',
       }),
     };
     const listed = await answerAgent({ kind: 'list' }, windows(noisy));
     expect(listed).toMatchObject({
-      tabs: [{ audible: true }, { muted: true }],
+      tabs: [{ audible: true }, { muted: true, siteMuted: true }],
     });
+    expect(listed.kind === 'tabs' && listed.tabs[0]).not.toHaveProperty(
+      'siteMuted',
+    );
     expect(listed.kind === 'tabs' && listed.tabs[0]).not.toHaveProperty(
       'muted',
     );

@@ -45,14 +45,15 @@ function setUp() {
     root,
     panelId: 'page',
     select: vi.fn(),
+    pick: vi.fn(),
     close: vi.fn(),
     move: vi.fn(),
     menu: vi.fn(),
     mute: vi.fn(),
   };
   const strip = createTabStrip(options);
-  const render = (tabs: BrowserTab[]) =>
-    strip.render(state(tabs), () => undefined);
+  const render = (tabs: BrowserTab[], selected: string[] = []) =>
+    strip.render({ ...state(tabs), selected }, () => undefined);
   const item = (id: string) =>
     root.querySelector<HTMLElement>(`[data-id="${id}"]`)!;
   return { root, options, render, item };
@@ -149,6 +150,62 @@ describe('createTabStrip', () => {
       new KeyboardEvent('keydown', { key: 'F10', shiftKey: true }),
     );
     expect(t.options.menu).toHaveBeenLastCalledWith('a', { x: 0, y: 0 });
+  });
+
+  it('selects by click or key and opens the menu on the focused tab', () => {
+    const t = setUp();
+    t.render([tab('a'), tab('b'), tab('c')]);
+    const button = (id: string) =>
+      t.item(id).querySelector<HTMLButtonElement>('[role=tab]')!;
+    const b = button('b');
+    b.dispatchEvent(new MouseEvent('click', { ctrlKey: true }));
+    expect(t.options.pick).toHaveBeenLastCalledWith('b', false);
+    b.dispatchEvent(new MouseEvent('click', { shiftKey: true }));
+    expect(t.options.pick).toHaveBeenLastCalledWith('b', true);
+    b.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true }),
+    );
+    expect(t.options.pick).toHaveBeenLastCalledWith('c', true);
+    expect(document.activeElement).toBe(button('c'));
+    button('c').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'F10', shiftKey: true }),
+    );
+    expect(t.options.menu).toHaveBeenCalledWith('c', { x: 0, y: 0 });
+    button('c').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowLeft', ctrlKey: true }),
+    );
+    expect(document.activeElement).toBe(b);
+    b.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', ctrlKey: true }));
+    expect(t.options.pick).toHaveBeenLastCalledWith('b', false);
+    expect(t.options.select).not.toHaveBeenCalled();
+  });
+
+  it('marks selected tabs separately from the page that is showing', () => {
+    const t = setUp();
+    t.render(
+      [tab('a'), tab('b', { siteMuted: true, muted: true }), tab('c')],
+      ['a', 'b'],
+    );
+    expect(t.root.getAttribute('aria-multiselectable')).toBe('true');
+    const tabs = [...t.root.querySelectorAll('[role=tab]')];
+    expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual([
+      'true',
+      'true',
+      'false',
+    ]);
+    expect(tabs.map((tab) => tab.getAttribute('aria-current'))).toEqual([
+      'true',
+      'false',
+      'false',
+    ]);
+    expect(tabs[1]!.getAttribute('aria-description')).toBe('Muted');
+    const speaker = t
+      .item('b')
+      .querySelector<HTMLButtonElement>('.browser-tab-sound')!;
+    expect(speaker.hidden).toBe(false);
+    speaker.focus();
+    t.render([tab('a'), tab('b'), tab('c')]);
+    expect(document.activeElement).toBe(tabs[1]);
   });
 
   it('moves a dropped tab and holds redraws while one is dragged', () => {

@@ -1,3 +1,5 @@
+import { MAX_SITE_LENGTH } from './browser-state.ts';
+
 /**
  * How far web pages are zoomed, per site and profile. Pure apart from the
  * `save` it is given, so the steps and the file's rules are tested alone.
@@ -18,8 +20,6 @@ const MAX_ZOOM = ZOOM_LEVELS[ZOOM_LEVELS.length - 1] ?? 1;
 export const MAX_ZOOM_SITES = 500;
 /** Profiles read from the file: the most there can be (`MAX_PROFILES`) and the agents' own. */
 const MAX_ZOOM_PROFILES = 13;
-/** Longest site name kept, as DNS allows. */
-const MAX_SITE_LENGTH = 253;
 /** Two factors this close are the same level. */
 const EPSILON = 0.001;
 
@@ -35,19 +35,6 @@ export function zoomStep(factor: number, change: ZoomChange): number {
 /** A factor as the bar shows it: 1.25 is 125. */
 export function zoomPercent(factor: number): number {
   return Math.round(factor * 100);
-}
-
-/** The site a page's zoom is kept for: its host name, as Chromium zooms by. */
-export function siteOf(url: string): string | undefined {
-  try {
-    const { protocol, hostname } = new URL(url);
-    if (protocol !== 'http:' && protocol !== 'https:') return undefined;
-    return hostname && hostname.length <= MAX_SITE_LENGTH
-      ? hostname
-      : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 /** Each profile's zoomed sites, as kept in the zoom file. */

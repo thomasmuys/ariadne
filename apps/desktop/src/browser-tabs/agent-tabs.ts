@@ -52,6 +52,7 @@ function agentTab(
     // Said only when so: most tabs are silent.
     ...(tab.audible ? { audible: true } : {}),
     ...(tab.muted ? { muted: true } : {}),
+    ...(tab.siteMuted ? { siteMuted: true } : {}),
   };
 }
 

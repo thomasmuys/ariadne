@@ -1,8 +1,8 @@
+import { siteOf } from './browser-state.ts';
 import { describe, expect, it, vi } from 'vitest';
 import {
   MAX_ZOOM_SITES,
   parseZoomFile,
-  siteOf,
   zoomPercent,
   zoomStep,
   ZoomStore,

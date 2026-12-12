@@ -13,6 +13,22 @@ import type { ZoomChange } from './zoom.ts';
  * Pure: the renderer imports its types, main parses what windows send.
  */
 
+/** Longest site name kept, as DNS allows. */
+export const MAX_SITE_LENGTH = 253;
+
+/** The host name shared by a site's sound and zoom rules. */
+export function siteOf(url: string): string | undefined {
+  try {
+    const { protocol, hostname } = new URL(url);
+    if (protocol !== 'http:' && protocol !== 'https:') return undefined;
+    return hostname && hostname.length <= MAX_SITE_LENGTH
+      ? hostname
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** One web tab as the window shows it. */
 export interface BrowserTab {
   id: string;
@@ -51,6 +67,8 @@ export interface BrowserTab {
   audible: boolean;
   /** Its page's sound is off, until the user turns it on again. */
   muted: boolean;
+  /** A remembered mute for this host, even if this tab was unmuted. */
+  siteMuted?: boolean;
 }
 
 /** Matches of a find in a page: the one selected (from 1) and how many. */
@@ -66,6 +84,8 @@ export interface BrowserState {
   version: number;
   tabs: BrowserTab[];
   activeId: string | undefined;
+  /** Tabs picked together in the strip, including the active one. */
+  selected?: string[];
   /** Tabs the user closed that can open again, the newest first; none if left out. */
   closed?: ClosedTabEntry[];
 }
@@ -96,6 +116,7 @@ export type BrowserAction =
    * shows nothing yet, when given.
    */
   | { type: 'reopen'; closed: string; id?: string }
+  | { type: 'mute-site' | 'unmute-site'; id: string; site: string }
   | { type: TabActionType; id: string }
   /**
    * Finds `text` in the tab's page: forward or back, and `again` to step
@@ -171,6 +192,8 @@ const TAB_ACTIONS = [
   'select',
   /** Selects a tab and gives its page the keyboard, as search does. */
   'show',
+  'toggle-tab',
+  'select-range',
   'mute',
   'unmute',
 ] as const;
@@ -241,6 +264,14 @@ export function parseBrowserAction(value: unknown): BrowserAction | undefined {
       : { type, shown: value.shown };
   }
   if (!isId(id)) return undefined;
+  if (type === 'mute-site' || type === 'unmute-site') {
+    const { site } = value;
+    return typeof site === 'string' &&
+      site.length <= MAX_SITE_LENGTH &&
+      siteOf(`https://${site}/`) === site
+      ? { type, id, site }
+      : undefined;
+  }
   if (isTabActionType(type)) return { type, id };
   return parsePageAction(type, id, value);
 }
@@ -330,4 +361,11 @@ export function parseClipRequest(value: unknown): ClipRequest | undefined {
   if (!isRecord(value) || !isId(value.id)) return undefined;
   const { id, mode } = value;
   return mode === 'selection' || mode === 'article' ? { id, mode } : undefined;
+}
+
+/** A site mute names its host; no other action does. */
+export function isSiteMute(
+  action: BrowserAction,
+): action is Extract<BrowserAction, { type: 'mute-site' | 'unmute-site' }> {
+  return action.type === 'mute-site' || action.type === 'unmute-site';
 }
