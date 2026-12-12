@@ -17,6 +17,7 @@ import { RpcError } from '../rpc.ts';
 import {
   checkBackup,
   ENCRYPT_KEY,
+  setAsideFilesFolder,
   setAsideFolder,
   setAsideUsage,
   stagedRestorePath,
@@ -29,6 +30,16 @@ import {
   WrongPassphrase,
 } from './encryption.ts';
 import { removeSecrets } from './secrets.ts';
+import {
+  addSharedFiles,
+  BackupStopped,
+  dropSharedFiles,
+  restoreSharedFiles,
+  type RestoreOptions,
+  SHARED_FILES_KEY,
+  SHARED_SUMMARY_KEY,
+  sharedFilesStatus,
+} from './shared-files.ts';
 
 const FOLDER_KEY = 'backups.folder';
 
@@ -44,6 +55,11 @@ export interface BackupsOptions {
   now?: () => Date;
   /** scrypt's cost for new encrypted backups; tests make it cheap. */
   cost?: ScryptCost;
+  /**
+   * Where a restore puts back a shared folder (`SharedFolders.restorePlace`);
+   * without it a restore leaves shared files out.
+   */
+  placeSharedFolder?: RestoreOptions['place'] | undefined;
 }
 
 /**
@@ -70,6 +86,7 @@ export class Backups {
   /** The passphrase for new backups, in memory only (see `ENCRYPT_KEY`). */
   #passphrase: string | undefined;
   readonly #cost: ScryptCost | undefined;
+  readonly #place: RestoreOptions['place'] | undefined;
 
   constructor(options: BackupsOptions) {
     this.#db = options.db;
@@ -77,6 +94,7 @@ export class Backups {
     this.#onChange = options.onChange;
     this.#now = options.now ?? (() => new Date());
     this.#cost = options.cost;
+    this.#place = options.placeSharedFolder;
   }
 
   /** The workspace file, or undefined for one in memory. */
@@ -133,6 +151,7 @@ export class Backups {
     const base = {
       folder,
       encryption: this.encryption(),
+      sharedFiles: sharedFilesStatus((key) => this.#meta(key)),
       running: this.#running !== undefined,
       setAsideFolder: databasePath ? setAsideFolder(databasePath) : null,
       setAside,
@@ -158,6 +177,14 @@ export class Backups {
     this.#onChange();
     // The first backup starts at once, so the choice shows it works.
     void this.backUpIfDue();
+    return this.status();
+  }
+
+  /** Whether backups take each project's shared folder from the next one on. */
+  setSharedFiles(on: boolean): Promise<BackupStatus> {
+    this.#refuseIfClosed();
+    this.#setMeta(SHARED_FILES_KEY, on ? null : 'off');
+    this.#onChange();
     return this.status();
   }
 
@@ -296,6 +323,7 @@ export class Backups {
         join(folder, name),
         stagedRestorePath(databasePath),
         passphrase,
+        setAsideFilesFolder(databasePath, this.#now()),
       );
     } finally {
       this.#restoring -= 1;
@@ -305,17 +333,23 @@ export class Backups {
 
   /**
    * Checks the backup at `from` and copies it to `staged`, decrypting it
-   * with `passphrase` or the host's own when it is encrypted.
+   * with `passphrase` or the host's own when it is encrypted, and puts the
+   * shared files it holds back (files they replace go to `keepIn`).
    */
   async #stage(
     from: string,
     staged: string,
     passphrase: string | undefined,
+    keepIn: string,
   ): Promise<void> {
     const partial = `${staged}.partial`;
     try {
       await this.#readBackup(from, partial, passphrase);
       checkBackup(partial, this.#migrationCount());
+      const place = this.#place;
+      if (place === undefined) dropSharedFiles(partial);
+      else
+        await restoreSharedFiles(partial, { place, keepIn, now: this.#now() });
       await rename(partial, staged);
     } catch (error) {
       await rm(partial, { force: true });
@@ -433,6 +467,17 @@ export class Backups {
       } catch (error) {
         throw new SnapshotError(error);
       }
+      const shared =
+        this.#meta(SHARED_FILES_KEY) === 'off'
+          ? null
+          : await addSharedFiles(clean, {
+              now: this.#now(),
+              stopped: () => this.#closed,
+            }).catch((error: unknown) => {
+              throw error instanceof BackupStopped
+                ? error
+                : new SnapshotError(error);
+            });
       if (passphrase === undefined) await copyFile(clean, partial);
       else await encryptFile(clean, partial, passphrase, this.#cost);
       await rename(partial, join(folder, name));
@@ -442,6 +487,10 @@ export class Backups {
         force: true,
       }).catch(() => undefined);
       await prune(folder);
+      this.#setMeta(
+        SHARED_SUMMARY_KEY,
+        shared === null ? null : JSON.stringify(shared),
+      );
       this.#problem = null;
     } catch (error) {
       console.warn('[backups] backup failed', error);

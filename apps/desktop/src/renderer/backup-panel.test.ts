@@ -37,6 +37,7 @@ function status(overrides: Partial<BackupStatus> = {}): BackupStatus {
     setAsideFolder: '/home/thomas/.ariadne/before-restore',
     setAside: { count: 0, bytes: 0 },
     encryption: 'off',
+    sharedFiles: { on: true, last: null, restored: null },
     ...overrides,
   };
 }

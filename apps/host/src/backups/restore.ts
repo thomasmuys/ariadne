@@ -9,11 +9,12 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { forgetKeysIn } from '../db/forget-keys.ts';
 import { RpcError } from '../rpc.ts';
 import { keepSecrets } from './secrets.ts';
+import { SHARED_FILES_KEY, SHARED_SUMMARY_KEY } from './shared-files.ts';
 
 /**
  * A restore happens in two steps, because the running host holds the
@@ -26,6 +27,9 @@ import { keepSecrets } from './secrets.ts';
 const SET_ASIDE_COPY =
   /^workspace-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.sqlite$/;
 
+/** `files-2026-12-10T07-12-05`: shared files a restore replaced (#1078). */
+const SET_ASIDE_FILES = /^files-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}$/;
+
 /** SQLite's files next to a copy: its WAL and shared memory index. */
 const WAL_SUFFIXES = ['-wal', '-shm'] as const;
 
@@ -37,6 +41,11 @@ export function stagedRestorePath(databasePath: string): string {
 /** Where a restore keeps the workspace it replaces. */
 export function setAsideFolder(databasePath: string): string {
   return join(dirname(databasePath), 'before-restore');
+}
+
+/** Where a restore made at `now` keeps the shared files it replaces. */
+export function setAsideFilesFolder(databasePath: string, now: Date): string {
+  return join(setAsideFolder(databasePath), `files-${fileStamp(now)}`);
 }
 
 /**
@@ -55,7 +64,7 @@ export function applyStagedRestore(
   rmSync(`${staged}.partial`, { force: true });
   if (!existsSync(staged)) return undefined;
   keepSecrets(staged, databasePath);
-  keepEncryption(staged, databasePath);
+  keepChoices(staged, databasePath);
   const folder = setAsideFolder(databasePath);
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const kept = join(folder, `workspace-${fileStamp(now)}.sqlite`);
@@ -79,57 +88,71 @@ export function applyStagedRestore(
  * `workspace_meta` key, `on` while new backups are encrypted. The passphrase
  * itself is never in the workspace: only this flag, so a host that starts
  * without it makes no plain backup by mistake. A choice of this computer,
- * kept across restores (`keepEncryption`).
+ * kept across restores (`keepChoices`).
  */
 export const ENCRYPT_KEY = 'backups.encrypt';
 
 /**
- * Gives a staged restore the workspace's choice whether backups are
- * encrypted. A backup from before encryption was turned on would otherwise
- * bring back plain backups, and one from before it was turned off a host
- * waiting for a passphrase. Runs before the swap, reads the workspace
- * without changing it, and never throws: the app hands the passphrase over
- * at connect, which turns encryption back on.
+ * The backup choices of this computer, kept across restores
+ * (`keepChoices`): whether backups are encrypted and take shared files, and
+ * what the newest backup in the folder took.
  */
-function keepEncryption(stagedPath: string, workspacePath: string): void {
+const KEPT_CHOICES = [ENCRYPT_KEY, SHARED_FILES_KEY, SHARED_SUMMARY_KEY];
+
+/**
+ * Gives a staged restore the workspace's backup choices (`KEPT_CHOICES`). A
+ * backup from before encryption was turned on would otherwise bring back
+ * plain backups, and one from before it was turned off a host waiting for a
+ * passphrase. Runs before the swap, reads the workspace without changing
+ * it, and never throws: the app hands the passphrase over at connect, which
+ * turns encryption back on.
+ */
+function keepChoices(stagedPath: string, workspacePath: string): void {
   if (!existsSync(workspacePath)) return;
   try {
     const workspace = new Database(workspacePath, {
       readonly: true,
       fileMustExist: true,
     });
-    let value: unknown;
+    let values: unknown[];
     try {
-      value = workspace
+      const read = workspace
         .prepare('SELECT value FROM workspace_meta WHERE key = ?')
-        .pluck()
-        .get(ENCRYPT_KEY);
+        .pluck();
+      values = KEPT_CHOICES.map((key) => read.get(key));
     } finally {
       workspace.close();
     }
     const staged = new Database(stagedPath, { fileMustExist: true });
     try {
-      staged
-        .prepare('DELETE FROM workspace_meta WHERE key = ?')
-        .run(ENCRYPT_KEY);
-      if (typeof value === 'string')
-        staged
-          .prepare('INSERT INTO workspace_meta (key, value) VALUES (?, ?)')
-          .run(ENCRYPT_KEY, value);
+      const remove = staged.prepare('DELETE FROM workspace_meta WHERE key = ?');
+      const insert = staged.prepare(
+        'INSERT INTO workspace_meta (key, value) VALUES (?, ?)',
+      );
+      staged.transaction(() => {
+        KEPT_CHOICES.forEach((key, index) => {
+          remove.run(key);
+          const value = values[index];
+          if (typeof value === 'string') insert.run(key, value);
+        });
+      })();
     } finally {
       staged.close();
     }
   } catch (error) {
-    console.warn('[backups] could not keep the encryption choice', error);
+    console.warn('[backups] could not keep the backup choices', error);
   }
 }
 
-/** The copies in `before-restore`, newest first: their names sort by time. */
-function setAsideCopies(folder: string): string[] {
+/**
+ * The copies in `before-restore` (or with `pattern`, the shared files
+ * folders), newest first: their names sort by time.
+ */
+function setAsideCopies(folder: string, pattern = SET_ASIDE_COPY): string[] {
   if (!existsSync(folder)) return [];
   try {
     return readdirSync(folder)
-      .filter((name) => SET_ASIDE_COPY.test(name))
+      .filter((name) => pattern.test(name))
       .sort()
       .reverse();
   } catch (error) {
@@ -193,6 +216,18 @@ export function pruneSetAside(
       console.warn(`[backups] could not delete ${path}`, error);
     }
   }
+  // Shared files restores replaced: those of the last `keep` restores.
+  for (const name of setAsideCopies(folder, SET_ASIDE_FILES).slice(
+    Math.max(1, keep),
+  )) {
+    const path = join(folder, name);
+    try {
+      rmSync(path, { recursive: true, force: true });
+      removed.push(name);
+    } catch (error) {
+      console.warn(`[backups] could not delete ${path}`, error);
+    }
+  }
   return removed;
 }
 
@@ -212,10 +247,36 @@ export async function setAsideUsage(
       ),
     ),
   );
-  return {
-    count: copies.length,
-    bytes: sizes.reduce((sum, size) => sum + size, 0),
-  };
+  let bytes = sizes.reduce((sum, size) => sum + size, 0);
+  for (const name of setAsideCopies(folder, SET_ASIDE_FILES))
+    bytes += await folderBytes(join(folder, name));
+  return { count: copies.length, bytes };
+}
+
+/** The most entries `folderBytes` looks at, so a status stays quick. */
+const MAX_COUNTED_ENTRIES = 20_000;
+
+/** The size of the files in `folder`, links not followed, up to a bound. */
+async function folderBytes(folder: string): Promise<number> {
+  let bytes = 0;
+  let seen = 0;
+  const folders = [folder];
+  for (let next = folders.pop(); next !== undefined; next = folders.pop()) {
+    const entries = await readdir(next, { withFileTypes: true }).catch(
+      () => [],
+    );
+    for (const entry of entries) {
+      if (++seen > MAX_COUNTED_ENTRIES) return bytes;
+      const path = join(next, entry.name);
+      if (entry.isDirectory()) folders.push(path);
+      else if (entry.isFile())
+        bytes += await stat(path).then(
+          (info) => info.size,
+          () => 0,
+        );
+    }
+  }
+  return bytes;
 }
 
 /**

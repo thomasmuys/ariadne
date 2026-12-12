@@ -426,6 +426,7 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   'identities.gitHubSignOut': SIGN_IN,
   'backups.status': SETTING,
   'backups.setFolder': SETTING,
+  'backups.setSharedFiles': SETTING,
   'backups.run': userOnly('backs up the workspace to the user’s folder'),
   'backups.setPassphrase': SIGN_IN,
   'backups.restore': userOnly('replaces the whole workspace'),
