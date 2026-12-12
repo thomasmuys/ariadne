@@ -6,6 +6,7 @@ import { createMenu, createMenuButton, placeMenu } from '../../menu-button.ts';
 import { $ } from '../../shell.ts';
 import type { TreeContext } from './context.ts';
 import type { TreePageActions } from './page-actions.ts';
+import { showPageCounts } from './page-counts.ts';
 import { moveDialog } from './move-dialog.ts';
 import type { TreeList } from './tree-list.ts';
 
@@ -100,6 +101,7 @@ export function createPageMenu(
     menu,
     label: 'Page actions',
     floating: true,
+    opened: () => showPageCounts(menu, shell.current?.editor),
     choices: () => {
       headerId = shell.current?.id;
       return choices;

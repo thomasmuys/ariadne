@@ -19,6 +19,8 @@ export interface MenuButtonOptions<C extends MenuChoice> {
   /** The choices, read each time the menu opens. */
   choices: () => C[];
   choose: (choice: C) => void;
+  /** Adds live details before placement and returns their cleanup. */
+  opened?: () => () => void;
   /** The menu's name for screen readers, such as "Move to". */
   label?: string;
   /**
@@ -220,6 +222,7 @@ export function createMenuButton<C extends MenuChoice>({
   choices,
   choose,
   label,
+  opened,
   floating = false,
   within,
 }: MenuButtonOptions<C>) {
@@ -227,18 +230,25 @@ export function createMenuButton<C extends MenuChoice>({
   button.setAttribute('aria-expanded', 'false');
   if (label) element.setAttribute('aria-label', label);
   const float = floating ? floatOver(element, button, within) : undefined;
+  let cleanup: (() => void) | undefined;
   const menu = createMenu({
     menu: element,
     choices,
     choose,
     opener: () => button,
-    closed: () => float?.hide(),
+    closed: () => {
+      cleanup?.();
+      cleanup = undefined;
+      float?.hide();
+    },
   });
   float?.closeWith(() => menu.close(false));
 
   function open(focus: 'first' | 'last'): void {
     float?.show();
+    cleanup?.();
     menu.open(focus);
+    cleanup = opened?.();
     float?.place();
   }
 
