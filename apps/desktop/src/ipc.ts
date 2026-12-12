@@ -238,6 +238,7 @@ export const RENDERER_METHODS = [
   'needsYou.list',
   'needsYou.answer',
   'needsYou.done',
+  'needsYou.undone',
   'runs.get',
   'runs.models',
   'runs.cloudReadiness',

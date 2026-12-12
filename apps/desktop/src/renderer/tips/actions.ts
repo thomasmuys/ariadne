@@ -33,8 +33,12 @@ export type TipAction =
   | 'mail-move-key-used'
   /** An item in Needs you picked by clicking its row. */
   | 'needs-you-row-clicked'
-  /** Needs you used with J, K, A, D, O, E, U or Escape. */
+  /** Needs you used with J, K, A, D, O, E, U, X or Escape. */
   | 'needs-you-key-used'
+  /** One item in Needs you marked done from its own pane. */
+  | 'needs-you-marked-done'
+  /** Two or more items in Needs you selected to act on together. */
+  | 'needs-you-picked'
   /** One task's priority, due date or other field set from its own control. */
   | 'task-field-set'
   /** Two or more tasks selected for a change to all of them. */

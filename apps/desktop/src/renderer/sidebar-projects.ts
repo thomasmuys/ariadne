@@ -26,6 +26,7 @@ import { createMemoryUi } from './project-memory/memory-ui.ts';
 import type { InstructionsFollower } from './project-instructions/follow-instructions.ts';
 import { movedProjects } from './rail/rail-moves.ts';
 import { createProjectRail } from './rail/project-rail.ts';
+import { followNeedsYouCount } from './needs-you/count.ts';
 import { saveFromRail, type RailSaveOptions } from './rail/rail-save.ts';
 import { latestAnswer } from './latest-answer.ts';
 import {
@@ -239,6 +240,7 @@ export function createSidebarProjects(
     edit: (project) => projectSettings.open(project.id, 'name'),
     archive: (project) => run(setArchived(project, true)),
   });
+  followNeedsYouCount(api, ({ byProject }) => rail.setWaiting(byProject));
 
   const isSubpage = () =>
     shell.pages.find((p) => p.id === shell.current?.id)?.parentId != null;

@@ -67,6 +67,7 @@ export function shortcutGroups({
     { title: 'Tasks', entries: TASKS },
     { title: 'Calendar', entries: CALENDAR },
     { title: 'Mail', entries: MAIL },
+    { title: 'Needs you', entries: NEEDS_YOU },
     { title: 'Settings', entries: SETTINGS },
     { title: 'Browser', entries: browser(mac) },
     { title: 'Comments', entries: COMMENTS },
@@ -449,6 +450,20 @@ const MAIL: readonly ShortcutEntry[] = [
   press('Snooze the conversation until later', 'h'),
   press('Unsubscribe from the conversation’s mailing list', 'Mod-u'),
   press('Next or previous folder, in the folder list', 'ArrowUp', 'ArrowDown'),
+];
+
+const NEEDS_YOU: readonly ShortcutEntry[] = [
+  press('Next or previous item', 'j', 'k'),
+  press('In the list: next or previous item', 'ArrowDown', 'ArrowUp'),
+  press('Allow once', 'a'),
+  press('Deny, with the note if you typed one', 'd'),
+  press('Open the run', 'o'),
+  press('Mark done, or every item selected', 'e'),
+  press('Mark read or unread, or every item selected', 'u'),
+  press('Select or unselect the item', 'Mod-Click', 'x'),
+  press('Select every item from the last one picked', 'Shift-Click'),
+  press('Select every item shown', 'Mod-a'),
+  press('Clear the selection, then back to the list', 'Escape'),
 ];
 
 const SETTINGS: readonly ShortcutEntry[] = [

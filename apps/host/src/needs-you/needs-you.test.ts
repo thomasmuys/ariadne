@@ -115,7 +115,7 @@ function start(): NeedsYou {
     sources: [source],
     now: () => clock,
   });
-  needsYou.onChange((count) => counts.push(count));
+  needsYou.onChange(({ count }) => counts.push(count));
   return needsYou;
 }
 
@@ -184,8 +184,8 @@ describe('NeedsYou', () => {
     );
     expect(needsYou.count()).toBe(2);
 
-    expect(needsYou.done([work.key, 'review:gone'])).toBe(1);
-    expect(needsYou.done([work.key])).toBe(0);
+    expect(needsYou.done([work.key, 'review:gone'])).toEqual([work.key]);
+    expect(needsYou.done([work.key])).toEqual([]);
     expect(keys(needsYou.list().items)).toEqual([ask.key]);
     expect(needsYou.history(undefined, 10).entries).toMatchObject([
       { key: work.key, outcome: 'done', answer: null, kind: 'review' },
@@ -204,6 +204,44 @@ describe('NeedsYou', () => {
         .all()
         .map((row) => row.key),
     ).toEqual([ask.key]);
+  });
+
+  it('brings items marked done back on undo, without their history entry', () => {
+    const needsYou = start();
+    const work = review(RUN_B, '2026-12-12T07:00:00.000Z');
+    const broke = failed(RUN_A, '2026-12-12T06:00:00.000Z');
+    source.set(`run:${RUN_B}`, [work]);
+    source.set(`run:${RUN_A}`, [broke]);
+    needsYou.done([work.key, broke.key]);
+    counts = [];
+
+    // Not done, or gone: skipped.
+    expect(needsYou.undone(['review:gone'])).toBe(0);
+    expect(needsYou.undone([work.key, broke.key])).toBe(2);
+    expect(needsYou.undone([work.key])).toBe(0);
+    expect(needsYou.count()).toBe(2);
+    expect(needsYou.history(undefined, 10).entries).toEqual([]);
+    expect(counts).toEqual([2]);
+
+    // Done again writes a fresh entry; once the item leaves, none more.
+    needsYou.done([work.key]);
+    source.set(`run:${RUN_B}`, []);
+    expect(needsYou.history(undefined, 10).entries).toMatchObject([
+      { key: work.key, outcome: 'done' },
+    ]);
+  });
+
+  it('counts what waits per project for the rail', () => {
+    const needsYou = start();
+    const project = '00000000-0000-4000-8000-0000000000cc';
+    source.set(`run:${RUN_A}`, [
+      { ...review(RUN_A, '2026-12-12T07:00:00.000Z'), projectId: project },
+    ]);
+    source.set(`run:${RUN_B}`, [failed(RUN_B, '2026-12-12T06:00:00.000Z')]);
+    expect(needsYou.counts()).toEqual({
+      count: 2,
+      byProject: { [project]: 1 },
+    });
   });
 
   it('answers through the source and keeps what was answered', () => {

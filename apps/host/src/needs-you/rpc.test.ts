@@ -84,10 +84,18 @@ describe('Needs you over agent runs', () => {
         read: false,
       },
     ]);
-    // Sent to every client, with the count: no window is left out.
+    // Sent to every client, with the counts: no window is left out.
     expect(sent.at(-1)).toEqual({
-      event: { type: 'event', event: 'needsYou.changed', data: { count: 1 } },
+      event: {
+        type: 'event',
+        event: 'needsYou.changed',
+        data: { count: 1, byProject: { [projectId]: 1 } },
+      },
       to: undefined,
+    });
+    expect(await call('needsYou.count')).toEqual({
+      count: 1,
+      byProject: { [projectId]: 1 },
     });
     expect(
       await call('runs.attention', { since: '2026-01-01T00:00:00.000Z' }),
@@ -110,14 +118,14 @@ describe('Needs you over agent runs', () => {
     expect(answers).toEqual([
       { behavior: 'allow', updatedInput: { command: 'npm test' } },
     ]);
-    expect(await call('needsYou.count')).toEqual({ count: 0 });
+    expect(await call('needsYou.count')).toEqual({ count: 0, byProject: {} });
     expect((await call('needsYou.history')).entries).toMatchObject([
       { key, outcome: 'answered', answer: 'Allowed', runId: id },
     ]);
     expect(sent.at(-1)?.event).toEqual({
       type: 'event',
       event: 'needsYou.changed',
-      data: { count: 0 },
+      data: { count: 0, byProject: {} },
     });
     await close();
   });
@@ -136,7 +144,7 @@ describe('Needs you over agent runs', () => {
     runs.answer(id, request!.requestId, false, 'Not now');
     await settled(runs, id);
 
-    expect(await call('needsYou.count')).toEqual({ count: 0 });
+    expect(await call('needsYou.count')).toEqual({ count: 0, byProject: {} });
     expect((await call('needsYou.history')).entries).toMatchObject([
       { kind: 'permission', outcome: 'resolved', answer: null },
     ]);
@@ -173,8 +181,19 @@ describe('Needs you over agent runs', () => {
     expect(item.error).toContain('claude auth login');
     expect(await call('needsYou.done', { keys: [item.key] })).toEqual({
       done: 1,
+      keys: [item.key],
     });
     expect(await call('needsYou.list')).toEqual({ items: [], count: 0 });
+    // Undo brings it back, without the history entry Done wrote.
+    expect(await call('needsYou.undone', { keys: [item.key] })).toEqual({
+      undone: 1,
+    });
+    expect((await call('needsYou.list')).count).toBe(1);
+    expect((await call('needsYou.history')).entries).toEqual([]);
+    expect(await call('needsYou.done', { keys: [item.key] })).toEqual({
+      done: 1,
+      keys: [item.key],
+    });
     // Home no longer lists it as waiting; it ended long after this time.
     expect(
       await call('runs.attention', { since: '2099-01-01T00:00:00.000Z' }),

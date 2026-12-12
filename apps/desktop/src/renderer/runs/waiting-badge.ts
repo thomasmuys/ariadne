@@ -60,7 +60,7 @@ export function createWaitingBadge({
     else row.setAttribute('aria-description', countWords(count));
   }
 
-  followNeedsYouCount(api, (count, pushed) => {
+  followNeedsYouCount(api, ({ count }, pushed) => {
     show(count);
     if (!pushed) return;
     // Something new may wait in the run on screen.

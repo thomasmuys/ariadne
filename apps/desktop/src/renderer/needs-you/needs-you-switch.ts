@@ -51,7 +51,7 @@ export const needsYouView: MainViewPlugin = {
     badge.setAttribute('aria-hidden', 'true');
     button.append(badge);
     $('#open-home').after(button);
-    followNeedsYouCount(shell.api, (count) => {
+    followNeedsYouCount(shell.api, ({ count }) => {
       badge.hidden = count === 0;
       badge.textContent = count > 99 ? '99+' : String(count);
       if (count === 0) button.removeAttribute('aria-description');

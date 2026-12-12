@@ -134,6 +134,14 @@ export const TIPS: readonly Tip[] = [
     where: ['needs-you'],
   },
   {
+    id: 'needs-you-pick-many',
+    when: { action: 'needs-you-marked-done', count: 5 },
+    learnedBy: 'needs-you-picked',
+    text: 'In Needs you, select several items with X or Shift-click, or all of them with {key:a}, and mark them done or read at once.',
+    guide: { page: 'use/needs-you', anchor: 'act-on-many-at-once' },
+    where: ['needs-you'],
+  },
+  {
     id: 'change-many-tasks',
     when: { action: 'task-field-set', count: 8 },
     learnedBy: 'tasks-selected',

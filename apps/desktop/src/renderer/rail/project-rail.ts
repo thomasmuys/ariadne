@@ -2,6 +2,7 @@ import type { Project } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
 import { setIcon } from '../icons.ts';
 import { createMenu, placeMenu, type Menu } from '../menu-button.ts';
+import { countWords } from '../needs-you/count.ts';
 import { attachRailDrag } from './rail-drag.ts';
 import {
   stepIndex,
@@ -38,23 +39,64 @@ export interface ProjectRail {
   /** Draws the tiles again if what they show changed. */
   render(): void;
   setConnected(connected: boolean): void;
+  /** How many things wait on the user in each project, for the tiles' dots. */
+  setWaiting(byProject: Readonly<Record<string, number>>): void;
 }
 
 const MOVE_KEYS = ['ArrowUp', 'ArrowDown', 'Home', 'End'];
 
+/**
+ * Marks a tile with a dot while something in its project waits on the user,
+ * and says how many in its tooltip and name. Changed in place, so a count
+ * that moves never redraws the rail under the pointer.
+ */
+function markWaiting(
+  tile: HTMLButtonElement,
+  project: Project,
+  waiting: number,
+): void {
+  const name =
+    waiting > 0 ? `${project.name}, ${countWords(waiting)}` : project.name;
+  tile.title = name;
+  tile.setAttribute('aria-label', name);
+  const dot = tile.querySelector('.rail-tile-dot');
+  if (waiting === 0) dot?.remove();
+  else if (!dot) {
+    const mark = el('span', { className: 'rail-tile-dot' });
+    mark.setAttribute('aria-hidden', 'true');
+    tile.append(mark);
+  }
+}
+
+/** Marks every tile on screen with what waits in its project. */
+function markTiles(
+  tiles: readonly HTMLButtonElement[],
+  projects: readonly Project[],
+  waiting: Readonly<Record<string, number>>,
+): void {
+  for (const tile of tiles) {
+    const project = projects.find((each) => each.id === tile.dataset.id);
+    if (project) markWaiting(tile, project, waiting[project.id] ?? 0);
+  }
+}
+
 /** A project's tile in the rail, in its list item; a click chooses it. */
 function projectTile(
   project: Project,
-  state: { selected: boolean; connected: boolean; select(): void },
+  state: {
+    selected: boolean;
+    connected: boolean;
+    waiting: number;
+    select(): void;
+  },
 ): HTMLLIElement {
   const element = button('', state.select, {
-    title: project.name,
     disabled: !state.connected,
     draggable: state.connected,
   });
   paintTile(element, project);
   element.dataset.id = project.id;
-  element.setAttribute('aria-label', project.name);
+  markWaiting(element, project, state.waiting);
   element.setAttribute('aria-haspopup', 'menu');
   element.setAttribute('aria-expanded', 'false');
   if (state.selected) element.setAttribute('aria-current', 'true');
@@ -84,6 +126,7 @@ function keyTarget(key: string, at: number, count: number): number | undefined {
 export function createProjectRail(options: ProjectRailOptions): ProjectRail {
   const { pinnedList, pinnedDivider, list, allProjects } = options;
   let connected = false;
+  let waiting: Readonly<Record<string, number>> = {};
   /** What the tiles on screen show; a redraw that changes nothing is skipped. */
   let drawn = '';
   let renderLater = false;
@@ -166,6 +209,7 @@ export function createProjectRail(options: ProjectRailOptions): ProjectRail {
       projectTile(project, {
         selected: project.id === selected,
         connected,
+        waiting: waiting[project.id] ?? 0,
         select: () => options.select(project.id),
       });
     pinnedList.replaceChildren(...pinned.map(tile));
@@ -201,6 +245,10 @@ export function createProjectRail(options: ProjectRailOptions): ProjectRail {
       allProjects.disabled = !value;
       if (!value) menu.close(false);
       render();
+    },
+    setWaiting(byProject) {
+      waiting = byProject;
+      markTiles(tiles(), options.projects(), waiting);
     },
   };
 }

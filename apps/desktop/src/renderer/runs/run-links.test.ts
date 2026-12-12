@@ -165,7 +165,7 @@ describe('run links', () => {
       listener({
         type: 'event',
         event: 'needsYou.changed',
-        data: { count: 0 },
+        data: { count: 0, byProject: {} },
       });
     expect(t.api.call).toHaveBeenCalledTimes(2);
     t.answer(1);

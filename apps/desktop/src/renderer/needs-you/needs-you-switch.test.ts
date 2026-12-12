@@ -41,7 +41,11 @@ describe('the Needs you rail button', () => {
     const badge = button.querySelector<HTMLElement>('.rail-badge')!;
     expect(badge.textContent).toBe('3');
     expect(button.getAttribute('aria-description')).toBe('3 things need you');
-    hostEvent({ type: 'event', event: 'needsYou.changed', data: { count: 0 } });
+    hostEvent({
+      type: 'event',
+      event: 'needsYou.changed',
+      data: { count: 0, byProject: {} },
+    });
     expect(badge.hidden).toBe(true);
     expect(button.hasAttribute('aria-description')).toBe(false);
   });

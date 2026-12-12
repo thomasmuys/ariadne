@@ -375,16 +375,20 @@ When you write a [formula](/use/databases#work-values-out-with-formulas), when a
 
 ## Needs you
 
-| Keys | What it does                                |
-| ---- | ------------------------------------------- |
-| J K  | Next or previous item                       |
-| ↓ ↑  | In the list: next or previous item          |
-| A    | Allow once                                  |
-| D    | Deny, with the note if you typed one        |
-| O    | Open the run                                |
-| E    | Mark done (work to review, or a failed run) |
-| U    | Mark read or unread                         |
-| Esc  | Back to the list                            |
+| Keys   | What it does                                |
+| ------ | ------------------------------------------- |
+| J K    | Next or previous item                       |
+| ↓ ↑    | In the list: next or previous item          |
+| A      | Allow once                                  |
+| D      | Deny, with the note if you typed one        |
+| O      | Open the run                                |
+| E      | Mark done (work to review, or a failed run) |
+| U      | Mark read or unread                         |
+| X      | Select or unselect the item                 |
+| Ctrl+A | Select every item shown                     |
+| Esc    | Clear the selection, then back to the list  |
+
+With items selected, E and U act on all of them; Shift-click selects a range.
 
 ## Mail
 

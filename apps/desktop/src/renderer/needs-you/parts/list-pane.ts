@@ -1,5 +1,7 @@
 import type { NeedsYouItem, Project } from '@ariadne/contracts';
 import { el, keepingFocus } from '../../dom.ts';
+import { icon } from '../../icons.ts';
+import type { ClickKeys } from '../../task-selection/task-selection.ts';
 import { tileColor, tileText } from '../../rail/tile-look.ts';
 import {
   createVirtualList,
@@ -19,15 +21,24 @@ export interface ListPaneOptions {
   projectOf(id: string | null): Project | undefined;
   /** The user picked an item with the pointer or Enter. */
   choose(key: string): void;
+  /**
+   * A click that selects instead: Ctrl (Cmd) or the row's box toggles the
+   * item, Shift adds a range.
+   */
+  pick(key: string, keys: ClickKeys): void;
 }
 
 export interface ListPane {
   /** The list itself, which the view adds beside its empty and loading states. */
   readonly element: HTMLElement;
-  /** Draws `rows`, with `selected` marked as the one in the pane. */
+  /**
+   * Draws `rows`, with `selected` marked as the one in the pane and
+   * `picked` as selected for the bar.
+   */
   show(
     rows: readonly NeedsYouRow[],
     selected: string | undefined,
+    picked: ReadonlySet<string>,
     now: Date,
   ): void;
   /** Draws, scrolls to and focuses an item's row; false when not listed. */
@@ -53,18 +64,56 @@ function projectTile(project: Project | undefined): HTMLElement {
 interface RowContext {
   project: Project | undefined;
   selected: string | undefined;
+  /** Whether it is among the items selected for the bar. */
+  picked: boolean;
   /** Its place among the items, and how many there are. */
   place: number;
   size: number;
   now: Date;
   choose(key: string): void;
+  pick(key: string, keys: ClickKeys): void;
 }
 
-/** An item's row: unread dot, tile, title, age, kind and one line. */
-function itemRow(
-  item: NeedsYouItem,
-  { project, selected, place, size, now, choose }: RowContext,
-): HTMLElement {
+/** The box that selects a row, ticked while it is selected. */
+function pickBox(picked: boolean): HTMLElement {
+  const box = el('span', { className: 'needs-you-pick' });
+  box.setAttribute('aria-hidden', 'true');
+  if (picked) box.append(icon('check'));
+  return box;
+}
+
+/** A row's clicks: a plain one chooses it, a modified one or its box selects. */
+function onRowClick(
+  row: HTMLElement,
+  key: string,
+  { choose, pick }: Pick<RowContext, 'choose' | 'pick'>,
+): void {
+  const modified = (event: MouseEvent) =>
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    (event.target instanceof Element &&
+      event.target.closest('.needs-you-pick') !== null);
+  // No text selection or focus move from a click that selects.
+  row.addEventListener('mousedown', (event) => {
+    if (modified(event)) event.preventDefault();
+  });
+  row.addEventListener('click', (event) => {
+    if (!modified(event)) {
+      choose(key);
+      return;
+    }
+    const command = event.ctrlKey || event.metaKey;
+    pick(key, {
+      toggle: !event.shiftKey || command,
+      range: event.shiftKey && !command,
+    });
+  });
+}
+
+/** An item's row: box, unread dot, tile, title, age, kind and one line. */
+function itemRow(item: NeedsYouItem, context: RowContext): HTMLElement {
+  const { project, selected, picked, place, size, now } = context;
   const row = el(
     'button',
     {
@@ -79,6 +128,7 @@ function itemRow(
     el(
       'span',
       { className: 'needs-you-row-top' },
+      pickBox(picked),
       el('span', { className: 'needs-you-dot' }),
       projectTile(project),
       el('span', {
@@ -106,9 +156,11 @@ function itemRow(
   row.dataset.key = item.key;
   row.dataset.focusKey = item.key;
   row.dataset.read = String(item.read);
+  row.dataset.picked = String(picked);
   row.setAttribute('aria-current', String(item.key === selected));
   row.setAttribute('aria-label', rowWords(item, project?.name, now));
-  row.addEventListener('click', () => choose(item.key));
+  if (picked) row.setAttribute('aria-description', 'Selected');
+  onRowClick(row, item.key, context);
   return markPosition(row, place, size);
 }
 
@@ -121,10 +173,12 @@ function itemRow(
 export function createListPane({
   projectOf,
   choose,
+  pick,
 }: ListPaneOptions): ListPane {
   const element = el('ul', { className: 'needs-you-list' });
   element.setAttribute('aria-label', 'Waiting on you');
   let selected: string | undefined;
+  let picked: ReadonlySet<string> = new Set();
   let now = new Date();
   let size = 0;
   /** Each item's place among the items, for screen readers. */
@@ -151,10 +205,12 @@ export function createListPane({
       itemRow(row.item, {
         project: projectOf(row.item.projectId),
         selected,
+        picked: picked.has(row.key),
         place: places.get(row.key) ?? 0,
         size,
         now,
         choose,
+        pick,
       }),
     );
   }
@@ -176,6 +232,7 @@ export function createListPane({
               : '',
             waitedFor(row.item.waitingSince, now),
             row.key === selected,
+            picked.has(row.key),
             places.get(row.key),
             size,
           ].join('\n'),
@@ -183,8 +240,11 @@ export function createListPane({
 
   return {
     element,
-    show(rows, chosen, at) {
+    show(rows, chosen, picks, at) {
       selected = chosen;
+      picked = picks;
+      // Every row's box shows while any is selected.
+      element.dataset.picking = String(picks.size > 0);
       now = at;
       places = new Map();
       for (const row of rows)
