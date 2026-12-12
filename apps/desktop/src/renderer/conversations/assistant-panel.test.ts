@@ -66,12 +66,14 @@ function setUp({ stored = [] as Conversation[] } = {}) {
     title: 'Level design',
     selection: 'Three caves',
   };
+  const copyText = vi.fn(() => Promise.resolve());
   const saved = vi.fn(() => Promise.resolve());
   const openFullScreen = vi.fn();
   const panel = createAssistantPanel({
     root,
     api: {
       call: call as never,
+      copyText,
       onHostEvent: (listener) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
@@ -105,6 +107,7 @@ function setUp({ stored = [] as Conversation[] } = {}) {
     before,
     call,
     saved,
+    copyText,
     openFullScreen,
     ask,
     sent,
@@ -165,6 +168,32 @@ describe('the assistant panel', () => {
     expect(t.root.querySelector<HTMLElement>('.assistant-page')!.hidden).toBe(
       true,
     );
+  });
+
+  it('offers code and tool controls beside a page', async () => {
+    const t = setUp();
+    t.panel.show();
+    await t.ask('Show code');
+    const id = (t.sent()[0]![1] as { id: string }).id;
+    const tool = { label: 'Reading a task', failed: false, newGroup: false };
+    t.emit({
+      type: 'event',
+      event: 'conversation.message',
+      data: {
+        conversationId: id,
+        message: {
+          ...question,
+          id: 2,
+          role: 'assistant',
+          text: '```\n  x\n```',
+          tools: [tool, tool],
+        },
+      },
+    });
+    t.pressed('Copy');
+    await flush();
+    expect(t.copyText).toHaveBeenCalledWith('  x');
+    expect(t.root.querySelector('summary')?.textContent).toBe('Used 2 tools');
   });
 
   it('opens the same conversation full screen', async () => {

@@ -88,6 +88,7 @@ async function opened(
   });
   const api = {
     call: call as never,
+    copyText: () => Promise.resolve(),
     onHostEvent: (listener: (event: HostEvent) => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);

@@ -286,14 +286,35 @@ button.chat-item[aria-current='true'] {
   font-size: var(--text-sm);
 }
 
-.chat-answer pre {
+.chat-code {
   margin: 0 0 var(--space-2);
   padding: var(--space-2) var(--space-3);
   overflow: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--canvas);
+}
+
+.chat-code button {
+  display: block;
+  margin-left: auto;
+  user-select: none;
+}
+
+.chat-code pre {
+  margin: 0;
   white-space: pre-wrap;
+}
+
+.chat-tools {
+  margin-bottom: var(--space-2);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.chat-tools summary {
+  cursor: pointer;
 }
 
 .chat-message a,

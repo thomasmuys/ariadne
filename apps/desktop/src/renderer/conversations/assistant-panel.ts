@@ -28,7 +28,7 @@ export interface OpenPage {
 
 export interface AssistantPanelOptions {
   root: HTMLElement;
-  api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
+  api: Pick<AriadneBridge, 'call' | 'onHostEvent' | 'copyText'>;
   /** Opens a page, task, artifact or web link from a reply. */
   open(target: Exclude<LinkTarget, { kind: 'conversation' }>): void;
   /** The page open in front, if any. */

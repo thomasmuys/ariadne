@@ -1,4 +1,4 @@
-import { el } from '../../dom.ts';
+import { button, el } from '../../dom.ts';
 import {
   parseMarkdown,
   type Inline,
@@ -45,16 +45,53 @@ function inlineNodes(inlines: Inline[], open: OpenLink): (Node | string)[] {
   });
 }
 
+type CopyText = (text: string) => Promise<void>;
+
+function codeBlock(text: string, key: string, copyText: CopyText): HTMLElement {
+  const copy = button(
+    'Copy',
+    () => {
+      copy.textContent = 'Copying…';
+      void copyText(text).then(
+        () => {
+          copy.textContent = 'Copied';
+        },
+        () => {
+          copy.textContent = 'Copy failed. Retry';
+        },
+      );
+    },
+    { className: 'quiet small', title: 'Copy code' },
+  );
+  copy.dataset.focusKey = key;
+  copy.setAttribute('aria-live', 'polite');
+  return el(
+    'div',
+    { className: 'chat-code' },
+    copy,
+    el('pre', {}, el('code', { textContent: text })),
+  );
+}
+
 /** A reply's Markdown as elements, built without HTML. */
-export function richText(text: string, open: OpenLink): HTMLElement {
-  const blocks = parseMarkdown(text).map((block) => {
+export function richText(
+  text: string,
+  open: OpenLink,
+  copyText: CopyText,
+  id: number | 'live',
+): HTMLElement {
+  const blocks = parseMarkdown(text).map((block, index) => {
     switch (block.kind) {
       case 'paragraph':
         return el('p', {}, ...inlineNodes(block.inlines, open));
       case 'heading':
         return el('h3', {}, ...inlineNodes(block.inlines, open));
       case 'code':
-        return el('pre', {}, el('code', { textContent: block.text }));
+        return codeBlock(
+          block.text,
+          `copy-${String(id)}-${String(index)}`,
+          copyText,
+        );
       case 'list':
         return el(
           block.ordered ? 'ol' : 'ul',

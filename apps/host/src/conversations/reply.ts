@@ -4,7 +4,7 @@ import type {
   SDKMessage,
 } from '@anthropic-ai/claude-agent-sdk';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { ConversationRef, Told } from '@ariadne/contracts';
+import type { ConversationRef, ReplyToolsUsed, Told } from '@ariadne/contracts';
 import { randomUUID } from 'node:crypto';
 import {
   claudeErrorText,
@@ -60,11 +60,13 @@ export interface ReplyRequest {
   refOf(call: ToolCall): ConversationRef | undefined;
   onText(text: string): void;
   onStep(step: string): void;
+  onTool?(call: ToolCall, failed: boolean): void;
 }
 
 export interface Reply {
   text: string;
   reads: ConversationRef[];
+  tools?: ReplyToolsUsed;
   error: string | undefined;
   /** The tokens it spent, as the tool reported them; none when it said nothing. */
   usage?: ReplyUsage | undefined;
@@ -275,9 +277,13 @@ class ReplyState {
     const content = message.message.content;
     if (!Array.isArray(content)) return;
     for (const block of content) {
-      if (block.type !== 'tool_result' || block.is_error === true) continue;
+      if (block.type !== 'tool_result') continue;
       const call = this.#calls.get(block.tool_use_id);
-      const ref = call && this.#request.refOf(call);
+      if (!call) continue;
+      this.#calls.delete(block.tool_use_id);
+      this.#request.onTool?.(call, block.is_error === true);
+      if (block.is_error) continue;
+      const ref = this.#request.refOf(call);
       if (ref) this.#reads.set(`${ref.kind}:${ref.id}`, ref);
     }
   }

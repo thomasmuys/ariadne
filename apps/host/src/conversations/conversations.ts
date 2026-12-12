@@ -529,6 +529,7 @@ export class Conversations {
       role: 'assistant',
       text: result.text,
       reads: result.reads,
+      ...(result.tools?.length && { tools: result.tools }),
       changes,
       memory: suggested.map((fact) => ({
         ...fact,

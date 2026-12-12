@@ -16,7 +16,7 @@ import type { OpenVersion } from '../project-instructions/told-text.ts';
 
 export interface ConversationsViewOptions {
   root: HTMLElement;
-  api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
+  api: Pick<AriadneBridge, 'call' | 'onHostEvent' | 'copyText'>;
   /** Opens a page, a task or a web link from a reply. */
   open(target: Exclude<LinkTarget, { kind: 'conversation' }>): void;
   /** Stars the open conversation into Favourites. */

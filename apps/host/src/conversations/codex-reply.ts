@@ -43,6 +43,7 @@ export interface CodexReplyRequest {
   refOf(call: ToolCall): ConversationRef | undefined;
   onText(text: string): void;
   onStep(step: string): void;
+  onTool?(call: ToolCall, failed: boolean): void;
 }
 
 /** How long a killed Codex may take to exit before its folder is removed. */

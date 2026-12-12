@@ -41,7 +41,7 @@ import { createUsageLine } from '../../usage/usage-line.ts';
 import type { OpenVersion } from '../../project-instructions/told-text.ts';
 
 export interface ConversationPaneOptions {
-  api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
+  api: Pick<AriadneBridge, 'call' | 'onHostEvent' | 'copyText'>;
   /** Opens a page, task, artifact or web link from a reply. */
   open(target: Exclude<LinkTarget, { kind: 'conversation' }>): void;
   /** Stars the open conversation into Favourites. */
@@ -491,6 +491,7 @@ function paneParts(
       closed: redraw,
     });
   const transcript = createTranscript({
+    copyText: (text) => options.api.copyText(text),
     ...actions,
     project: asked.project,
     problemChecks: followProblemChecks(options.api, asked.project),

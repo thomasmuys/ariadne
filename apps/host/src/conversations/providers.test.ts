@@ -412,6 +412,12 @@ describe('the assistant with a local model', () => {
     expect(message.reads).toEqual([
       { kind: 'page', id: page.id, title: 'Level design' },
     ]);
+    expect(message.tools).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: 'Reading a page', failed: false }),
+        expect.objectContaining({ label: 'Editing a page', failed: true }),
+      ]),
+    );
     expect(message.changes).toEqual([]);
     expect(JSON.stringify(model.doStreamCalls[1]!.prompt)).toContain(
       'Only the user changes a Memory page',

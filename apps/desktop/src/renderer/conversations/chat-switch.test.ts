@@ -54,6 +54,7 @@ function setUp() {
     views,
     api: {
       call: call,
+      copyText: () => Promise.resolve(),
       onHostEvent: () => () => {},
       openFile: () => Promise.resolve(),
       openProjectFile: () => Promise.resolve(),

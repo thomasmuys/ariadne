@@ -28,6 +28,7 @@ export interface ReplyToolsRequest {
   /** Names the page or task a finished tool call read. */
   refOf(call: ToolCall): ConversationRef | undefined;
   onStep(step: string): void;
+  onTool?(call: ToolCall, failed: boolean): void;
 }
 
 /** A tool the model is offered: its name, words and input schema. */
@@ -105,17 +106,27 @@ function replyTools(
           isError: true,
         };
       const refusal = gate.refusal(name, input);
-      if (refusal !== undefined) return { text: refusal, isError: true };
       const call = { name, input };
+      if (refusal !== undefined) {
+        request.onTool?.(call, true);
+        return { text: refusal, isError: true };
+      }
       const step = toolStep(call);
       if (step) request.onStep(step);
-      const result = ToolResult.parse(
-        await client.callTool(
-          { name, arguments: argumentsOf(input) },
-          undefined,
-          signal ? { signal } : {},
-        ),
-      );
+      let result;
+      try {
+        result = ToolResult.parse(
+          await client.callTool(
+            { name, arguments: argumentsOf(input) },
+            undefined,
+            signal ? { signal } : {},
+          ),
+        );
+      } catch (error) {
+        request.onTool?.(call, true);
+        throw error;
+      }
+      request.onTool?.(call, result.isError === true);
       const text = result.content
         .flatMap((part) => (part.type === 'text' ? [part.text ?? ''] : []))
         .join('\n');

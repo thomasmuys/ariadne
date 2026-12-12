@@ -237,6 +237,19 @@ export type Conversation = z.infer<typeof Conversation>;
 /** A message's id: questions and answers count up together. */
 export const ConversationMessageId = z.number().int().positive();
 
+/** Completed workspace calls. Keep labels only, never arguments or results. */
+export const ReplyToolsUsed = z
+  .array(
+    z.object({
+      label: z.string().max(200),
+      failed: z.boolean(),
+      /** Text streamed between this call and the preceding one. */
+      newGroup: z.boolean(),
+    }),
+  )
+  .max(64);
+export type ReplyToolsUsed = z.infer<typeof ReplyToolsUsed>;
+
 export const ConversationMessage = z.object({
   id: ConversationMessageId,
   role: z.enum(['user', 'assistant']),
@@ -249,6 +262,7 @@ export const ConversationMessage = z.object({
   reads: z.array(ConversationRef),
   /** What the reply changed, in the order it changed it. */
   changes: z.array(ReplyChange),
+  tools: ReplyToolsUsed.optional(),
   /** On a question: the files, pictures and items attached to it. */
   attachments: z.array(ConversationAttachment),
   /** Facts the reply suggested remembering, in the order it suggested them. */
