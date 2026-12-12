@@ -66,6 +66,16 @@ export const Told = z.object({
    * repository's name when the project has several.
    */
   files: z.array(z.string().max(1000)).max(MAX_TOLD_FILES),
+  /** Partial files by position in files, with the character count sent to chat. */
+  cutFiles: z
+    .array(
+      z.object({
+        index: z.number().int().min(0).lt(MAX_TOLD_FILES),
+        chars: z.number().int().nonnegative(),
+      }),
+    )
+    .max(MAX_TOLD_FILES)
+    .optional(),
   /**
    * A chat reply's repositories whose files did not fit in its limit, by
    * name; missing in records from before.

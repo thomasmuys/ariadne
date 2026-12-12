@@ -307,6 +307,15 @@ button.chat-item[aria-current='true'] {
   font-size: var(--text-sm);
 }
 
+.chat-used {
+  overflow-wrap: anywhere;
+}
+
+/* Make the file's tooltip available from the keyboard too. */
+.chat-used span:focus-visible::after {
+  content: ' · ' attr(title);
+}
+
 .chat-refs-label {
   font-weight: 600;
 }

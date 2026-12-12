@@ -236,10 +236,21 @@ describe('Conversations in projects', () => {
       expect(calls[2]!.options.systemPrompt).toContain('Use spaces.');
       expect(calls[2]!.options.systemPrompt).not.toContain('Use tabs.');
 
+      // Only the text that fit goes on the reply's Used line.
+      expect(service.get(ID).messages.at(-1)?.told?.cutFiles).toBeUndefined();
+      writeFileSync(join(top, 'AGENTS.md'), '🌱'.repeat(10_000));
+      await ask(ID, 'How much?', game.id);
+      expect(service.get(ID).messages.at(-1)?.told?.cutFiles).toEqual([
+        { index: 0, chars: 8042 },
+      ]);
+      expect(calls[3]!.options.systemPrompt).toContain(
+        '🌱'.repeat(8042) + '\n[…cut here',
+      );
+
       // Switched off: not sent.
       await repositories.follow(game.id, top, false);
       await ask(ID, 'Last', game.id);
-      expect(calls[3]!.options.systemPrompt).not.toContain('Use spaces.');
+      expect(calls[4]!.options.systemPrompt).not.toContain('🌱');
     } finally {
       rmSync(top, { recursive: true, force: true });
     }

@@ -117,6 +117,18 @@ describe('a project’s repositories', () => {
     );
   });
 
+  it('keeps the read limit mark even when trimming makes the text fit', async () => {
+    const { projects, repositories } = workspace;
+    const top = repository('big', {
+      'AGENTS.md': 'Start' + ' '.repeat(65536) + 'End',
+    });
+    const game = projects.create('Game', '', [top]);
+    await repositories.follow(game.id, top, true);
+    expect((await repositories.forChat(game.id))?.cutFiles).toEqual([
+      { index: 0, chars: 5 },
+    ]);
+  });
+
   it('cuts one repository alone too long, and keeps its closing tag', async () => {
     const { projects, repositories } = workspace;
     const big = repository('big', {

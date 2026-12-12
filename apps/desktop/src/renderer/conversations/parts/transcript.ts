@@ -186,8 +186,8 @@ function usedLine(
   openVersion: OpenVersion | undefined,
 ): HTMLElement[] {
   const links = openVersion ? usedLinks(message.told) : [];
-  const files = openVersion ? usedFiles(message.told) : undefined;
-  if (!openVersion || (links.length === 0 && !files)) return [];
+  const files = openVersion ? usedFiles(message.told) : [];
+  if (!openVersion || (links.length === 0 && files.length === 0)) return [];
   const nodes: (string | HTMLElement)[] = links.flatMap((link, index) => {
     const item = el('a', {
       textContent: link.text,
@@ -201,9 +201,10 @@ function usedLine(
     });
     return [...(index > 0 ? [', '] : []), item];
   });
-  if (files) {
-    const item = el('span', { textContent: files.text, title: files.title });
-    item.setAttribute('aria-label', `${files.text}: ${files.title}`);
+  for (const { text, title, partial } of files) {
+    const item = el('span', { textContent: text, title });
+    if (partial) item.tabIndex = 0;
+    item.setAttribute('aria-label', `${text}: ${title}`);
     nodes.push(...(nodes.length > 0 ? [', '] : []), item);
   }
   return [
