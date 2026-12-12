@@ -139,9 +139,7 @@ export class TaskTable {
     this.#content = tableContent(context, this.#pending);
     // Rows draw as they scroll in: look tasks and columns up by id.
     this.#byId = new Map(context.tasks.map((task) => [task.id, task]));
-    this.#columnsById = new Map(
-      this.#content.properties.map((p) => [p.id, p]),
-    );
+    this.#columnsById = new Map(this.#content.properties.map((p) => [p.id, p]));
     const settings = context.table;
     this.#grid.draw({
       properties: this.#shownProperties(),

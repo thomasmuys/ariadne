@@ -16,12 +16,18 @@ import { openChip } from '../link-names.ts';
 import type { ColumnCalculations } from './calculations.ts';
 import {
   cellKey,
+  columnRuns,
   fillCell,
   isTitle,
   makeCell,
+  markRun,
   type Column,
 } from './table-cells.ts';
 import { createColumnDrag } from './column-drag.ts';
+import { cellIn, cellOfEvent, pastRun, type CellRef } from './grid-cells.ts';
+
+export type { CellRef } from './grid-cells.ts';
+
 import { columnsKey, heading } from './table-heading.ts';
 import { createTableFooter, type TableFooter } from './table-footer.ts';
 import { tableKeyAction, type TableKeyAction } from './table-keys.ts';
@@ -105,12 +111,6 @@ export interface GridActions {
   undoable(): boolean;
 }
 
-/** A cell's place: its row's id and its column's id. */
-export interface CellRef {
-  row: string;
-  column: string;
-}
-
 /** A one-line row of `.db-table` in databases.css, as drawn (#926). */
 const ROW_HEIGHT = 40;
 
@@ -120,24 +120,6 @@ const ROW_WORDS: GridWords = {
   newRow: 'New row',
   newRowTitle: 'Add a page to this database',
 };
-
-/** The cell button of `column` in row `tr`, if drawn. */
-const cellIn = (tr: HTMLElement, column: string) =>
-  tr.querySelector<HTMLButtonElement>(
-    `.db-cell[data-column="${CSS.escape(column)}"]`,
-  ) ?? undefined;
-
-/** The cell an event came from, with its row and column. */
-function cellOfEvent(
-  event: Event,
-): (CellRef & { cell: HTMLElement }) | undefined {
-  const target = event.target;
-  if (!(target instanceof HTMLElement)) return undefined;
-  const cell = target.closest<HTMLElement>('.db-cell');
-  const row = cell?.closest('tr')?.dataset.id;
-  const column = cell?.dataset.column;
-  return cell && row && column ? { cell, row, column } : undefined;
-}
 
 export class TableGrid {
   readonly addButton: HTMLButtonElement;
@@ -325,22 +307,36 @@ export class TableGrid {
     tr.dataset.id = row.id;
     const box = selectBox('');
     tr.setAttribute('aria-rowindex', String(index + 2));
+    const filler = el('td', { className: 'db-filler' });
+    filler.setAttribute('aria-hidden', 'true');
+    tr.append(el('td', { className: 'db-select' }, box), filler);
+    this.#fillRow(tr, row);
+    this.#mark(tr, row);
+    return tr;
+  }
+
+  /** Puts the row's cells in `tr`, between its box and filler. */
+  #fillRow(tr: HTMLElement, row: DatabaseRow): void {
     const roving = this.#roving;
-    const cells = this.#columns.map((column) => {
+    const runs = columnRuns(this.#columns, (c) => this.#look(row, c).absent);
+    tr.dataset.runs = runs.map((run) => run.length).join(' ');
+    const cells = runs.map((run) => {
+      const [column] = run as [Column];
       const cell = makeCell(column, this.#look(row, column));
-      if (roving?.row === row.id && roving.column === column.id) {
+      markRun(cell, run);
+      if (roving?.row === row.id && run.some((c) => c.id === roving.column)) {
         cell.tabIndex = 0;
       }
       if (isTitle(column) && this.#model?.focusKey) {
         cell.dataset.focusKey = this.#model.focusKey(row.id);
       }
-      return el('td', {}, cell);
+      const td = el('td', {}, cell);
+      if (run.length > 1) td.colSpan = run.length;
+      return td;
     });
-    const filler = el('td', { className: 'db-filler' });
-    filler.setAttribute('aria-hidden', 'true');
-    tr.append(el('td', { className: 'db-select' }, box), ...cells, filler);
-    this.#mark(tr, row);
-    return tr;
+    const [box, ...rest] = [...tr.children];
+    for (const old of rest.slice(0, -1)) old.remove();
+    box?.after(...cells);
   }
 
   #look(row: DatabaseRow, column: Column) {
@@ -399,8 +395,15 @@ export class TableGrid {
     for (const row of rows) {
       const tr = this.#view.row(row.id);
       if (!tr) continue;
+      const runs = columnRuns(this.#columns, (c) => this.#look(row, c).absent);
+      // A row whose blank runs changed (it moved project) draws its cells.
+      if (tr.dataset.runs !== runs.map((run) => run.length).join(' ')) {
+        this.#fillRow(tr, row);
+        continue;
+      }
       for (const column of this.#columns) {
         const cell = cellIn(tr, column.id);
+        if (cell?.dataset.run && cell.dataset.column !== column.id) continue;
         const look = this.#look(row, column);
         if (cell && cell.dataset.look !== cellKey(column, look)) {
           fillCell(cell, column, look);
@@ -552,7 +555,17 @@ export class TableGrid {
       return;
     }
     const to = rows[action.to.row];
-    const toColumn = columns[action.to.column];
+    // Moving along a row steps over the rest of a blank run.
+    const index =
+      action.to.row === at.row
+        ? pastRun(
+            on.cell,
+            columns,
+            action.to.column,
+            action.to.column - at.column,
+          )
+        : action.to.column;
+    const toColumn = columns[index];
     if (to && toColumn) this.focus(to.id, toColumn.id);
   }
 }

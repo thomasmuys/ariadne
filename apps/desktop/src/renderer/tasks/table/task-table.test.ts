@@ -376,6 +376,38 @@ describe('task table', () => {
     ).toMatchObject({ params: { propertyId: ENGINE.id, name: 'Game engine' } });
   });
 
+  it("draws another project's properties next to each other as one blank cell", async () => {
+    const inA = { ...task('In A', 'todo', 0), projectId: PROJECT };
+    const inB = { ...task('In B', 'todo', 1), projectId: OTHER };
+    const NOTES = {
+      ...ENGINE,
+      id: '00000000-0000-4000-b000-000000000002',
+      name: 'Notes',
+      type: 'text' as const,
+      choices: [],
+    };
+    const t = tableSetup([inA, inB]);
+    t.setFields([ENGINE, NOTES]);
+    await t.view.show();
+    const row = grid(t).querySelector(`tr[data-id="${inB.id}"]`)!;
+    const blank = row.querySelector<HTMLButtonElement>('.db-cell[data-run]')!;
+    expect(blank.dataset.run).toBe(`${ENGINE.id} ${NOTES.id}`);
+    expect(blank.closest('td')!.colSpan).toBe(2);
+    expect(blank.getAttribute('aria-label')).toBe(
+      'Engine, Notes: not in this project',
+    );
+    // Its own project's row keeps a cell per property.
+    expect(cell(t, inA.id, NOTES.id).dataset.run).toBeUndefined();
+
+    // The arrows step over the blank run as one cell.
+    const before = cell(t, inB.id, 'progress');
+    before.focus();
+    key(before, 'ArrowRight');
+    expect(document.activeElement).toBe(blank);
+    key(blank, 'ArrowLeft');
+    expect(document.activeElement).toBe(cell(t, inB.id, 'progress'));
+  });
+
   it("puts a task in an epic, but leaves a subtask's epic to its parent", async () => {
     const epic = { ...task('Combat', 'doing', 0), kind: 'epic' as const };
     const hit = { ...task('Hit boxes', 'todo', 0), parentId: epic.id };

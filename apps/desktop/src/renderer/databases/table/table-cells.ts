@@ -76,6 +76,38 @@ function fillAbsent(cell: HTMLButtonElement, property: Property): void {
   cell.setAttribute('aria-disabled', 'true');
 }
 
+/**
+ * A row's columns in runs: each column alone, except that columns next to
+ * each other the row hasn't (another project's properties, #1172) share
+ * one blank cell, so a table of many projects draws few cells a row.
+ */
+export function columnRuns(
+  columns: readonly Column[],
+  absent: (column: Column) => boolean,
+): Column[][] {
+  const runs: Column[][] = [];
+  let run: Column[] | undefined;
+  for (const column of columns) {
+    if (!absent(column)) {
+      run = undefined;
+      runs.push([column]);
+    } else if (run) run.push(column);
+    else runs.push((run = [column]));
+  }
+  return runs;
+}
+
+/** Marks `cell` as the blank cell of several columns the row hasn't. */
+export function markRun(cell: HTMLButtonElement, run: readonly Column[]): void {
+  if (run.length < 2) return;
+  cell.dataset.run = run.map((c) => c.id).join(' ');
+  cell.title = `${run.length} properties of another project.`;
+  cell.setAttribute(
+    'aria-label',
+    `${run.map((c) => (isTitle(c) ? 'Title' : c.name)).join(', ')}: not in this project`,
+  );
+}
+
 /** Fills a property's cell with its value, as the property block does. */
 function fillValue(
   cell: HTMLButtonElement,
