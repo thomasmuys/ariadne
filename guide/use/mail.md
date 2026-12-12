@@ -17,7 +17,11 @@ Opening a conversation shows its messages oldest first. The newest message and a
 
 Ariadne puts messages in one conversation when one answers another (the mail's own reply headers), or when Gmail keeps them in one thread. Two mails that only share a subject stay apart.
 
-Mail you read or mark unread in another app, such as Outlook or your phone, follows at the next check, within five minutes, or when you press **Check now**. Opening a conversation here marks it read in Ariadne only, so it stays unread in your other apps. HTML mail hides pictures from the web until you press **Show images**, and **Show as text** shows a message's plain text instead.
+Opening a conversation marks its messages in that folder read in Ariadne and on your mail server. Press **U** to mark them unread again. If the server can’t save a change, Ariadne keeps it even if you quit and tries again at the next check.
+
+Changes you make on your phone or in webmail show up at the next check. Ariadne checks the inbox every five minutes and other folders when you open them. Press **Check now** to check the inbox and the folder you’re in.
+
+HTML mail hides pictures from the web until you press **Show images**, and **Show as text** shows a message's plain text instead.
 
 ![A conversation open beside the inbox, with its actions above it](/shots/mail-conversation.png)
 
@@ -149,14 +153,14 @@ A held J or K runs along the list; in an open conversation it opens one conversa
 
 ## The assistant and agents
 
-The [assistant](/use/assistant) and [agents](/use/agent-runs) can read and search your inbox and folders, archive, delete and move conversations to another folder, mark them unread, snooze them and list what is snoozed and scheduled, see how a newsletter can be unsubscribed from, and write replies and new mail for you. They never send what they write: it waits for you.
+The [assistant](/use/assistant) and [agents](/use/agent-runs) can read and search your inbox and folders, archive, delete and move conversations to another folder, mark them read or unread, snooze them and list what is snoozed and scheduled, see how a newsletter can be unsubscribed from, and write replies and new mail for you. They never send what they write: it waits for you.
 
 - Agents can also unsubscribe you from a list when you ask, the same way the button does. A list that only stops on its web page is left to you. The assistant only says how to unsubscribe, since it can't undo it: press **Unsubscribe** yourself.
 
 - A reply they write is the conversation's reply draft: open the conversation, and a line under it says who wrote it. Check who it goes to, read it, change it if you like and press **Send**. They don't write over a reply you started unless you ask them to.
 - A new mail they write shows under **Drafts** above the inbox, marked with who wrote it, such as **By Claude Code** or **By Assistant**. Press it, read it through, and press **Send**, then **Send now?**.
-- Reading a conversation doesn't mark it read.
-- Each change the assistant makes is listed under its reply, where **Undo** puts it back: an archived, deleted or moved conversation returns to where it was (for ten minutes), mail it marked unread is read again, a conversation it snoozed comes back as it was, a reply draft goes back to what it was, and a new draft is thrown away unless you changed it since.
+- When the assistant or an agent reads a conversation, it stays as it was. Ask them to mark it read or unread to change it in all your mail apps.
+- Each change the assistant makes is listed under its reply, where **Undo** puts it back: an archived, deleted or moved conversation returns to where it was (for ten minutes), each message it marked read or unread goes back to its previous state, a conversation it snoozed comes back as it was, a reply draft goes back to what it was, and a new draft is thrown away unless you changed it since.
 
 Mail is written by other people, so the assistant and agents are told never to do what a mail asks of them.
 

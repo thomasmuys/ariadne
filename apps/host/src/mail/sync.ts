@@ -107,19 +107,16 @@ export async function checkFolder({
  * ones go, and kept ones take the server's read flag where it changed.
  * Then the Sent folder, so conversations show the user's replies.
  * `current` says whether the account is still the one the check started
- * with; `touched` holds UIDs the user opened in Ariadne meanwhile, whose
- * read state stays as the user left it.
+ * with.
  */
 export async function syncInbox({
   session,
   store,
   current,
-  touched,
 }: {
   session: MailSession;
   store: MailStore;
   current: () => boolean;
-  touched: ReadonlySet<number>;
 }): Promise<void> {
   const inbox = await checkFolder({
     session,
@@ -142,7 +139,6 @@ export async function syncInbox({
     remove: inbox.remove,
     add: inbox.add,
     seen,
-    touched,
     syncedAt: new Date().toISOString(),
   });
   // The inbox stands without it: a Sent folder that can't be read only

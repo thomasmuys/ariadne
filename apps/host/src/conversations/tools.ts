@@ -9,11 +9,11 @@ export interface ToolCall {
 
 /** What a write tool changes, which caps how many one reply may make. */
 export type WriteKind =
-  'page' | 'task' | 'artifact' | 'comment' | 'mail' | 'file';
+  'project' | 'page' | 'task' | 'artifact' | 'comment' | 'mail' | 'file';
 
 /**
  * Which of the agents' MCP tools the chat gets. It reads freely, and creates
- * and changes a few pages, tasks, artifacts and comments per reply, each of
+ * and changes a few projects, pages, tasks and other items per reply, each of
  * which the user can undo from the reply (see `changes.ts`).
  */
 export const TOOLS = {
@@ -29,6 +29,10 @@ export const TOOLS = {
     'read_task_activity',
     'list_today',
     'list_upcoming',
+    'needs_you',
+    'list_calendar_events',
+    'read_calendar_event',
+    'get_meeting_alert',
     'list_comments',
     'list_projects',
     'find_project',
@@ -54,6 +58,9 @@ export const TOOLS = {
   /** Saves nothing: the user chooses under the reply (see `memory-tool.ts`). */
   suggest: [SUGGEST_MEMORY],
   write: {
+    create_project: 'project',
+    update_project: 'project',
+    move_project: 'project',
     create_page: 'page',
     duplicate_page: 'page',
     move_page: 'page',
@@ -82,6 +89,7 @@ export const TOOLS = {
     archive_mail: 'mail',
     delete_mail: 'mail',
     move_mail: 'mail',
+    mark_mail_read: 'mail',
     mark_mail_unread: 'mail',
     snooze_mail: 'mail',
     draft_mail_reply: 'mail',
@@ -95,6 +103,7 @@ export const TOOLS = {
    * Ctrl+Z; tasks, artifacts and comments do not, so fewer of them.
    */
   maxWrites: {
+    project: 3,
     page: 10,
     task: 5,
     artifact: 3,
@@ -106,6 +115,7 @@ export const TOOLS = {
   maxTurns: 16,
   /** Kept out of the model's sight altogether: no undo for these yet. */
   hidden: [
+    'set_meeting_alert',
     'delete_page',
     'delete_task',
     'resolve_comment',
@@ -120,16 +130,17 @@ export const TOOLS = {
 
 /** Said to the model for any tool outside the assistant's own. */
 export const NOT_ALLOWED =
-  'The chat may only read the workspace and mail, create and change pages, tasks and artifacts, comment on pages and tasks, add, rename and make folders in shared files, and archive, delete, mark unread, snooze and draft mail.';
+  'The chat may only read the workspace and mail, create and change projects, pages, tasks and artifacts, comment on pages and tasks, add, rename and make folders in shared files, and archive, delete, mark read or unread, snooze and draft mail.';
 
 /**
  * What one reply may still do: read freely, suggest facts, and change
- * pages, tasks and artifacts up to their caps, but never a Memory page.
+ * workspace items up to their caps, but never a Memory page.
  * The same for every provider.
  */
 export class ToolGate {
   readonly #memoryPageIds: readonly string[];
   readonly #writes = {
+    project: 0,
     page: 0,
     task: 0,
     artifact: 0,
@@ -195,9 +206,13 @@ const quote = (value: string | undefined) =>
 /** Steps in words for tools whose input says nothing worth showing. */
 const STEPS: Record<string, string | undefined> = {
   list_pages: 'Listing pages',
+  list_calendar_events: 'Reading the agenda',
+  read_calendar_event: 'Reading an event',
+  get_meeting_alert: 'Checking meeting notifications',
   duplicate_page: 'Duplicating a page',
   move_page: 'Moving a page',
   list_tasks: 'Listing tasks',
+  needs_you: 'Checking what needs you',
   read_page: 'Reading a page',
   page_links: 'Reading a page',
   list_comments: 'Reading a page',
@@ -220,6 +235,7 @@ const STEPS: Record<string, string | undefined> = {
   archive_mail: 'Archiving mail',
   delete_mail: 'Deleting mail',
   move_mail: 'Moving mail',
+  mark_mail_read: 'Marking mail read',
   mark_mail_unread: 'Marking mail unread',
   snooze_mail: 'Snoozing mail',
   list_mail_for_later: 'Looking at snoozed and scheduled mail',
@@ -250,6 +266,9 @@ const QUOTED_STEPS: Record<string, [string, string] | undefined> = {
   search_by_meaning: ['Searching for', 'query'],
   search_project_files: ['Searching files for', 'query'],
   search_mail: ['Searching mail for', 'query'],
+  create_project: ['Creating project', 'name'],
+  update_project: ['Changing project', 'project'],
+  move_project: ['Moving project', 'project'],
   create_page: ['Creating page', 'title'],
   rename_page: ['Renaming a page to', 'title'],
   create_task: ['Creating task', 'title'],

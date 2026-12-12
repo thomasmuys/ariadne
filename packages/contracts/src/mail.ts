@@ -80,6 +80,8 @@ export const MailStatus = z.object({
   account: MailAccount.nullable(),
   state: MailState,
   error: z.string().optional(),
+  /** The server could not take the latest read state. */
+  readChangesWaiting: z.boolean().optional(),
   /** When the inbox last synced. */
   syncedAt: z.iso.datetime().nullable(),
   /**
@@ -447,7 +449,7 @@ export const MailMethods = {
   },
   /**
    * The conversation a message is in, with the user's replies from Sent.
-   * Opening it marks its inbox messages read in Ariadne.
+   * Opening marks its messages read in this folder and on the server.
    */
   'mail.conversation': {
     params: z.object({ id: MailMessageId }),
@@ -467,9 +469,9 @@ export const MailMethods = {
     }),
     result: z.array(MailSearchHit),
   },
-  /** Fetches a message's body from the server and marks it seen in Ariadne. */
+  /** A body or frame loaded after opening a conversation must not undo Mark unread. */
   'mail.get': {
-    params: z.object({ id: MailMessageId }),
+    params: z.object({ id: MailMessageId, peek: z.boolean().optional() }),
     result: MailMessage,
   },
   /** Checks the server for new mail now. */

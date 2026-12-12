@@ -53,6 +53,7 @@
 @import url('custom-fields.css');
 @import url('daily-note.css');
 @import url('projects.css');
+@import url('repository-clone.css');
 @import url('project-settings.css');
 @import url('comments.css');
 @import url('project-home.css');
@@ -64,6 +65,7 @@
 @import url('upcoming.css');
 @import url('sample.css');
 @import url('runs.css');
+@import url('working-copies.css');
 @import url('agent-notes.css');
 @import url('run-plan.css');
 @import url('cloud-runs.css');

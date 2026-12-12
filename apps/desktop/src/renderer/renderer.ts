@@ -64,7 +64,6 @@ declare global {
 }
 
 // The main window: makes its parts (each in its own module), shares `shell`, switches views.
-
 const { api, ...start } = createStartQueue(window.ariadne);
 watchWindow(api);
 const { showNotice, showError, run } = createNotice($('#notice'));
@@ -385,8 +384,9 @@ const tasksView = createTasksView({
 });
 tasksView.setProject(shell.selectedProject);
 
-/** Opens a page, task, conversation, mail or run, or a web link where Settings › Browser says. */
+/** Opens a page, task, conversation, mail, run or project, or a web link where Settings › Browser says. */
 function openItem(target: ItemTarget | { kind: 'run'; id: string }) {
+  if (target.kind === 'project') return projects.openHome(target.id);
   if (target.kind === 'run') return agentRuns.show({ run: target.id });
   if (isMailTarget(target)) return mail.openTarget(target);
   if (target.kind === 'task') return showTasks(target.id);

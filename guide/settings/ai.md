@@ -110,6 +110,25 @@ Under **Browser**, **Agents browse in** picks the [browser profile](/use/browser
 
 Whether a project may send runs to the [cloud](/use/agent-runs#run-in-the-cloud) is set for each project, under **Cloud runs** in its settings; **Project settings** here opens them. See [Settings › General › Projects](/settings/general#projects).
 
+### Working copies
+
+Queued runs and cloud runs that come back for review have their own copies of the repository. **Working copies** shows the run, project, branch, size and age of each one. Open it from **Ctrl+K** with **Open working copies**.
+
+- **No changes** means the run made no commits and left nothing uncommitted. Ariadne removes these with merged copies.
+- **Merged** means the starting branch already contains the run’s commits.
+- **Pushed** means a remote branch contains the commits.
+- **Only local** means the copy has uncommitted changes or commits that Git hasn’t seen on a remote branch.
+
+Ariadne uses the branches Git knows about on this computer. After pushing or merging elsewhere, fetch the changes in Git and choose **Refresh** here.
+
+![Working copies in Settings with their branches, sizes and ages](/shots/working-copies.png)
+
+Choose **Remove** on a row, or tick several rows and choose **Remove selected**. Read the warning, then choose **Confirm removal** or **Cancel**. You can also use **Tab** to move between controls and **Space** to tick a row. A copy **In use** stays until its run stops.
+
+Removing a copy of a run waiting for review ends that review. Either way it keeps the branch and commits. **Uncommitted files in the copy are lost.** To save them first, use [Keep branch](/use/agent-runs#queue-and-review). Your project folder stays as it is.
+
+To clean up automatically, set **Remove merged copies after** to the number of days since a run finished and choose **Save**. Ariadne checks when you save, at startup and once an hour. It removes copies that are merged or have no changes, whatever their review, and skips copies with uncommitted changes. If a copy can’t be removed, the list says so after you choose **Refresh**. Set **0** to turn this off (the default).
+
 ## Usage
 
 Agent runs and conversations show what their tokens would have cost at API prices, the prices Anthropic, OpenAI and Google charge when you pay per token. Your subscriptions bill nothing per token, so this is what the work is worth, not what you paid.

@@ -112,6 +112,96 @@ function twoGames() {
 }
 
 describe('MCP project tools', () => {
+  it('creates a project in one change and edits only the fields given', async () => {
+    const heard: unknown[] = [];
+    projects.onChange(({ origin }) => heard.push(origin));
+    const made = await call('create_project', {
+      name: ' Garden ',
+      icon: '🌱',
+      color: 'green',
+    });
+    const [garden] = projects.list();
+    expect(garden).toMatchObject({
+      name: 'Garden',
+      icon: '🌱',
+      color: 'green',
+      folders: [],
+    });
+    expect(made.text).toContain(`🌱 Garden (id: ${garden!.id})`);
+    expect(heard).toEqual([AGENT_ORIGIN]);
+
+    const edited = await call('update_project', {
+      project: 'garden',
+      name: ' Kitchen garden ',
+      description: ' Herbs ',
+      icon: '🌿',
+    });
+    expect(edited.text).toContain(`🌿 Kitchen garden (id: ${garden!.id})`);
+    expect(projects.get(garden!.id)).toMatchObject({
+      description: 'Herbs',
+      color: 'green',
+    });
+    expect((await call('list_projects')).text).toContain('description: Herbs');
+    await call('update_project', {
+      project: garden!.id,
+      description: '',
+      icon: '',
+      color: null,
+    });
+    expect(projects.get(garden!.id)).toMatchObject({
+      name: 'Kitchen garden',
+      description: '',
+      icon: '',
+      color: null,
+    });
+    expect(heard).toEqual([AGENT_ORIGIN, AGENT_ORIGIN, AGENT_ORIGIN]);
+  });
+
+  it('refuses invalid details, access to disk and changes to permissions', async () => {
+    for (const fields of [
+      { name: ' ' },
+      { name: 'A', folders: [folder] },
+      { name: 'A', color: 'lime' },
+    ])
+      expect((await call('create_project', fields)).isError).toBe(true);
+    expect(projects.list()).toEqual([]);
+    const project = projects.create('Garden');
+    for (const fields of [
+      {},
+      { name: '' },
+      { icon: 'a'.repeat(17) },
+      { description: 'a'.repeat(501) },
+      { description: 'First\nSecond' },
+      { folders: [folder] },
+      { name: 'Other', cloudRuns: true },
+    ])
+      expect(
+        (await call('update_project', { project: project.id, ...fields }))
+          .isError,
+      ).toBe(true);
+    projects.create('Garden');
+    expect(
+      (await call('update_project', { project: 'Garden', name: 'Other' })).text,
+    ).toContain('use the id');
+    expect(projects.get(project.id)).toEqual(project);
+  });
+
+  it('moves among active projects, leaving archived projects in their slots', async () => {
+    const a = projects.create('A');
+    const b = projects.create('B');
+    projects.update(b.id, { archived: true });
+    projects.create('C');
+    expect(
+      (await call('move_project', { project: 'B', index: 0 })).isError,
+    ).toBe(true);
+    expect(
+      (await call('move_project', { project: 'A', index: -1 })).isError,
+    ).toBe(true);
+    const moved = await call('move_project', { project: a.id, index: 99 });
+    expect(moved.text).toContain('index 1');
+    expect(projects.list().map((p) => p.name)).toEqual(['C', 'B', 'A']);
+  });
+
   it('lists projects with their folders and counts', async () => {
     expect((await call('list_projects')).text).toBe(
       'There are no projects yet.',

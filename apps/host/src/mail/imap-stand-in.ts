@@ -27,8 +27,11 @@ export interface ImapStandIn {
   add(message: StandInMessage, folder?: string): number;
   /** Takes a message out of a folder (`INBOX` by default). */
   remove(uid: number, folder?: string): void;
-  /** Sets or clears an inbox message's \\Seen flag, as another mail app would. */
-  setSeen(uid: number, seen: boolean): void;
+  /** Sets or clears a message's \\Seen flag, as another mail app would. */
+  setSeen(uid: number, seen: boolean, folder?: string): void;
+  /** UID sets sent in STORE, including refused attempts. */
+  readonly stores: string[];
+  refuseStores: boolean;
   /** Starts the inbox over under a new UIDVALIDITY, as servers rarely do. */
   renumber(): void;
   /** What a folder holds now (`INBOX` by default): UIDs, seen flags, subjects. */
@@ -146,6 +149,8 @@ export async function startImapStandIn(
 ): Promise<ImapStandIn> {
   let logins = 0;
   const fetches: string[] = [];
+  const stores: string[] = [];
+  let refuseStores = false;
   const folder = (name: string, use?: string): Folder => ({
     name,
     use,
@@ -184,6 +189,10 @@ export async function startImapStandIn(
         return ok;
       },
       folders,
+      store: (set) => {
+        stores.push(set);
+        return !refuseStores;
+      },
       fetched: (query) => fetches.push(query),
       capabilities: CAPABILITIES.split(' ')
         .filter(
@@ -206,8 +215,17 @@ export async function startImapStandIn(
       const index = messages.findIndex((message) => message.uid === uid);
       if (index !== -1) messages.splice(index, 1);
     },
-    setSeen(uid, seen) {
-      const message = inbox.messages.find((stored) => stored.uid === uid);
+    stores,
+    get refuseStores() {
+      return refuseStores;
+    },
+    set refuseStores(value) {
+      refuseStores = value;
+    },
+    setSeen(uid, seen, name = 'INBOX') {
+      const message = folders
+        .get(name)
+        ?.messages.find((stored) => stored.uid === uid);
       if (message) message.seen = seen;
     },
     renumber() {
@@ -237,6 +255,7 @@ export async function startImapStandIn(
 interface Mailbox {
   check(user: string, password: string): boolean;
   folders: Map<string, Folder>;
+  store(set: string): boolean;
   fetched(query: string): void;
   capabilities: string;
 }
@@ -504,11 +523,15 @@ function move(
 
 /** UID STORE <set> +FLAGS or -FLAGS, for \Seen only. */
 function store(
-  { tag, send }: Command,
+  { tag, send, mailbox }: Command,
   folder: Folder,
   set: string,
   [change = '', ...flags]: string[],
 ): void {
+  if (!mailbox.store(set)) {
+    send(`${tag} NO Cannot change flags now\r\n`);
+    return;
+  }
   const seen = flags.join(' ').includes('\\Seen');
   const silent = change.toUpperCase().endsWith('.SILENT');
   for (const uid of inSet(

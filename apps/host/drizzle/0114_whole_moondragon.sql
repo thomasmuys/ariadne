@@ -1,0 +1,2 @@
+ALTER TABLE `mail_messages` ADD `pending_seen` integer;--> statement-breakpoint
+CREATE INDEX `mail_messages_pending_seen` ON `mail_messages` (`folder`,`pending_seen`,`uid`) WHERE "mail_messages"."pending_seen" is not null;
