@@ -75,6 +75,10 @@ The values are kept, so they show after a restart too, with how old they are. **
 
 An agent run a limit stopped says so in its header: **Usage limit reached: Five hours. Resets today 18:30; reply then to continue.**
 
+## Ask the assistant
+
+The [assistant](/use/assistant) reads the same numbers, so you can ask "What did I spend on Codex this week?" or "Which project used most tokens this month?" and get what Usage shows for those filters: the total, each tool, a breakdown by model, project, tool, account or day, or the runs and chats that used most, and your plans' prices next to this month's use. Ask "How close am I to my Claude limit?" for the Limits tab's windows and when they reset. Agents you connect over MCP can check the same with the `usage_summary` and `usage_limits` tools (see [Connect agents over MCP](/reference/mcp)), for example before starting long work. Both only read.
+
 ## With the keyboard
 
 On the Limits tab, each bar reads to a screen reader as its window, how much is used and when it resets.

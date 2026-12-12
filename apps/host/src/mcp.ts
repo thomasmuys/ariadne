@@ -62,6 +62,7 @@ import {
 import type { TaskStore } from './tasks/store.ts';
 import { startMcpHttp, type RunningMcp } from './mcp-http.ts';
 import { DaySpanInput } from './search-scope.ts';
+import { registerUsageTools, type UsageReader } from './usage/mcp.ts';
 
 export type { RunningMcp } from './mcp-http.ts';
 
@@ -113,6 +114,8 @@ export interface McpOptions {
   calendars?: Pick<CalendarStore, 'list' | 'events'>;
   /** Backlinks' passages and unlinked mentions; agents get tools for them when given. */
   backlinks?: Backlinks;
+  /** AI usage and plan limits, as the Usage view shows them; agents get tools when given. */
+  usage?: UsageReader;
 }
 
 /**
@@ -184,6 +187,8 @@ export interface WorkspaceTools {
   calendars?: Pick<CalendarStore, 'list' | 'events'> | undefined;
   /** Backlinks' passages and unlinked mentions, for agents and the chat. */
   backlinks?: Backlinks | undefined;
+  /** AI usage and plan limits, for agents and the chat. */
+  usage?: UsageReader | undefined;
   /** Who calls: task activity names them. An agent of the user's own by default. */
   actor?: TaskActor | undefined;
 }
@@ -211,6 +216,7 @@ export function workspaceServer({
   conversationSearch,
   calendars,
   backlinks,
+  usage,
   actor = { kind: 'agent', name: null, runId: null },
 }: WorkspaceTools): McpServer {
   const server = new McpServer({ name: 'ariadne', version: '0.1.0' });
@@ -467,7 +473,7 @@ export function workspaceServer({
   if (browser) registerBrowserTools(server, browser, browserProfile);
   if (artifacts) registerArtifactTools(server, artifacts);
   if (backlinks) registerBacklinkTools(server, backlinks);
-  if (diagnostics) registerDiagnosticsTools(server, diagnostics);
+  registerAboutAriadne(server, { diagnostics, usage, projects });
   if (mail) registerMailTools(server, mail, actor);
   registerPastWork(server, { runSearch, conversationSearch, projects });
   return server;
@@ -484,6 +490,19 @@ function registerPastWork(
 ): void {
   if (runSearch) registerRunTools(server, runSearch, projects);
   if (conversationSearch) registerConversationTools(server, conversationSearch);
+}
+
+/** Tools about Ariadne itself: its diagnostics log and AI usage, when given. */
+function registerAboutAriadne(
+  server: McpServer,
+  {
+    diagnostics,
+    usage,
+    projects,
+  }: Pick<WorkspaceTools, 'diagnostics' | 'usage' | 'projects'>,
+): void {
+  if (diagnostics) registerDiagnosticsTools(server, diagnostics);
+  if (usage) registerUsageTools(server, usage, projects);
 }
 
 function isBadRequest(error: unknown): boolean {
