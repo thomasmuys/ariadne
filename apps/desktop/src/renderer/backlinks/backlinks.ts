@@ -13,7 +13,12 @@ import {
 import { latestAnswer } from '../latest-answer.ts';
 import { $, type Shell } from '../shell.ts';
 import { createMentionLinks, type MentionLinks } from './mention-links.ts';
-import { currentTitles, groupItem, keepingFocus } from './passage-view.ts';
+import {
+  currentTitles,
+  groupItem,
+  keepingFocus,
+  type TitleOf,
+} from './passage-view.ts';
 import {
   buildSection,
   drawLinked,
@@ -95,7 +100,7 @@ function drawShown(
       const found = mentions.kind === 'ready' ? mentions.pages : [];
       drawMentions(
         parts,
-        { open: shown.open, mentions, retry },
+        { open: shown.open, mentions, retry, offline: !shell.connected },
         found.map((g) => item(g, mentionAt, true)),
       );
     },
@@ -130,10 +135,15 @@ export function createBacklinks(shell: Shell): Backlinks {
     writing: () => mentionAnswers.drop(),
     changed: reload,
   });
-  const draw = () =>
+  const titleOf = currentTitles(shell);
+  /** The titles the lists were last drawn with. */
+  let drawnTitles = '';
+  const draw = () => {
+    drawnTitles = shownTitles(shown, titleOf);
     drawShown(shell, { section, parts, links }, shown, () =>
       shell.run(loadMentions()),
     );
+  };
 
   async function loadLinked(): Promise<void> {
     const asked = linkedAnswers.ask();
@@ -146,6 +156,8 @@ export function createBacklinks(shell: Shell): Backlinks {
       return; // Deleted meanwhile, or the host went away: keep what is shown.
     }
     if (asked.stale() || shown.id !== id) return;
+    // An answer like the one shown leaves the list alone under the pointer.
+    if (JSON.stringify(answer) === JSON.stringify(shown.linked)) return;
     shown.linked = answer;
     draw();
   }
@@ -162,7 +174,9 @@ export function createBacklinks(shell: Shell): Backlinks {
     try {
       const answer = await api.call('backlinks.mentions', { id });
       if (asked.stale() || shown.id !== id) return;
-      shown.mentions = { kind: 'ready', ...answer, title };
+      const next: MentionState = { kind: 'ready', ...answer, title };
+      if (JSON.stringify(next) === JSON.stringify(shown.mentions)) return;
+      shown.mentions = next;
     } catch {
       if (asked.stale() || shown.id !== id) return;
       shown.mentions = { kind: 'error' };
@@ -191,24 +205,16 @@ export function createBacklinks(shell: Shell): Backlinks {
       // After the tree takes the change: titles in the lists, and the
       // title mentions are looked for by.
       requestAnimationFrame(() => {
-        const { id, mentions } = shown;
-        const title = id && shell.pagesById.get(id)?.title;
-        if (mentions.kind === 'ready' && title !== mentions.title)
-          shell.run(loadMentions());
-        else draw();
+        if (mentionsOutdated(shown, shell.pagesById)) shell.run(loadMentions());
+        const titles = shownTitles(shown, titleOf);
+        if (titles !== drawnTitles) draw();
       });
     }
   });
-  shell.commands.add({
-    id: 'page.unlinkedMentions',
-    title: 'Show unlinked mentions',
-    keywords: ['backlinks', 'linked from', 'link'],
-    enabled: () => !!shell.current && shell.connected,
-    run() {
-      if (!shown.open) setOpen(true);
-      section.scrollIntoView({ block: 'start' });
-      parts.toggle.focus();
-    },
+  addMentionsCommand(shell, () => {
+    if (!shown.open) setOpen(true);
+    section.scrollIntoView({ block: 'start' });
+    parts.toggle.focus();
   });
 
   return {
@@ -234,6 +240,50 @@ export function createBacklinks(shell: Shell): Backlinks {
       section.hidden = true;
     },
   };
+}
+
+/** **Show unlinked mentions** in Ctrl+K, which runs `show`. */
+function addMentionsCommand(shell: Shell, show: () => void): void {
+  shell.commands.add({
+    id: 'page.unlinkedMentions',
+    title: 'Show unlinked mentions',
+    keywords: ['backlinks', 'linked from', 'link'],
+    enabled: () => !!shell.current && shell.connected,
+    run: show,
+  });
+}
+
+/**
+ * Whether Unlinked mentions must look again after a tree change: the page
+ * was renamed, or a page it lists went to the trash.
+ */
+function mentionsOutdated(
+  { id, mentions }: Shown,
+  pagesById: Shell['pagesById'],
+): boolean {
+  if (mentions.kind !== 'ready' || !id) return false;
+  return (
+    pagesById.get(id)?.title !== mentions.title ||
+    mentions.pages.some((group) => !pagesById.has(group.id))
+  );
+}
+
+/** Every title the lists show, to tell whether a rename touched them. */
+function shownTitles(shown: Shown, titleOf: TitleOf): string {
+  const groups = [
+    ...shown.linked.pages,
+    ...(shown.mentions.kind === 'ready' ? shown.mentions.pages : []),
+  ];
+  return groups
+    .flatMap((group) => [
+      titleOf(group.id, group.title),
+      ...group.passages.flatMap((passage) =>
+        passage.parts.flatMap((part) =>
+          part.pageId ? [titleOf(part.pageId, part.text)] : [],
+        ),
+      ),
+    ])
+    .join('\n');
 }
 
 /** Which list a host event changes for page `id`, if any. */

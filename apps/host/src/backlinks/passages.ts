@@ -1,4 +1,6 @@
 import {
+  MAX_PART_CHARS,
+  MAX_PASSAGE_PARTS,
   MAX_PASSAGES_PER_PAGE,
   PASSAGE_SIDE_CHARS,
   type Passage,
@@ -82,7 +84,12 @@ function partsOf(
     });
     at = next;
   }
-  return trimmed(parts);
+  // A title matched across a long run of spaces is still one short part.
+  return trimmed(parts).map((part) =>
+    part.text.length > MAX_PART_CHARS
+      ? { ...part, text: part.text.slice(0, MAX_PART_CHARS) }
+      : part,
+  );
 }
 
 /** Drops spaces at a passage's two ends. */
@@ -111,13 +118,16 @@ function blockPassages(
   const close = () => {
     if (!group) return;
     const { start, end } = group;
+    const parts = partsOf(block, start, end, group.ranges);
     passages.push({
-      parts: partsOf(block, start, end, group.ranges),
+      // A sentence dense with chips stops at what a passage may hold.
+      parts: parts.slice(0, MAX_PASSAGE_PARTS),
       at: group.at,
       // Whole sentences need no mark that text was left out.
       cutBefore: start > 0 && !endsSentence(block.text.slice(0, start)),
       cutAfter:
-        end < block.text.length && !endsSentence(block.text.slice(0, end)),
+        parts.length > MAX_PASSAGE_PARTS ||
+        (end < block.text.length && !endsSentence(block.text.slice(0, end))),
     });
   };
   matches.forEach((range, index) => {

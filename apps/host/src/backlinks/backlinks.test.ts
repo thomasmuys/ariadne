@@ -198,6 +198,17 @@ describe('Linked from', () => {
     ]);
   });
 
+  it('keeps a passage dense with links within what one may hold', () => {
+    const target = page('Combat');
+    const chips: Piece[] = [];
+    for (let i = 0; i < 150; i++) chips.push({ link: target }, ', ');
+    page('Index', paragraph(...chips));
+    const [group] = backlinks.list(target, 100).pages;
+    expect(group!.passages).toHaveLength(1);
+    expect(group!.passages[0]!.parts.length).toBeLessThanOrEqual(200);
+    expect(group!.passages[0]!.cutAfter).toBe(true);
+  });
+
   it('lists the first pages by title and says how many there are', () => {
     const target = page('Combat');
     for (const title of ['b', 'C', 'a'])
@@ -350,5 +361,15 @@ describe('Many pages', () => {
     const { pages: groups, more } = backlinks.mentions(target);
     expect(groups).toHaveLength(50);
     expect(more).toBe(true);
+  });
+
+  it('says there are no more when the word index offers pages that only seem to', () => {
+    const target = page('Combat system');
+    page('Real', paragraph('Our combat system.'));
+    for (let i = 0; i < 210; i++) {
+      page(`Code ${i}`, block('codeBlock', 'combat system'));
+    }
+    expect(backlinks.mentions(target)).toMatchObject({ more: false });
+    expect(backlinks.mentions(target).pages).toHaveLength(1);
   });
 });

@@ -22,7 +22,7 @@ const MENTION_CANDIDATES = MAX_MENTION_PAGES * 4;
 const UNDO_MS = 10 * 60_000;
 const MAX_UNDO = 100;
 
-const StoredPassages = z.array(Passage);
+const StoredPassages = z.array(z.unknown());
 
 interface PageRow {
   id: string;
@@ -41,7 +41,12 @@ interface Undo extends MadeLink {
 function storedPassages(json: string): Passage[] {
   try {
     const parsed = StoredPassages.safeParse(JSON.parse(json));
-    return parsed.success ? parsed.data : [];
+    if (!parsed.success) return [];
+    // One passage an older build stored badly leaves the others shown.
+    return parsed.data.flatMap((item) => {
+      const passage = Passage.safeParse(item);
+      return passage.success ? [passage.data] : [];
+    });
   } catch {
     return []; // Not JSON: the next save of that page writes it again.
   }
@@ -113,10 +118,10 @@ export class Backlinks {
          ORDER BY rank
          LIMIT ?`,
       )
-      // Each word is letters and digits only, so the phrase is safe as is.
+      // Each word is letters, digits and `_` only: the phrase is safe as is.
       .all(`body : "${words.join(' ')}"`, id, MENTION_CANDIDATES) as PageRow[];
     const pages: PassageGroup[] = [];
-    let more = candidates.length === MENTION_CANDIDATES;
+    let more = false;
     for (const candidate of candidates) {
       const passages = this.#read(candidate.id, (doc) =>
         mentionPassages(doc, find),

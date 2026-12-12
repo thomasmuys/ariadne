@@ -102,7 +102,13 @@ export function drawMentions(
     open,
     mentions,
     retry,
-  }: { open: boolean; mentions: MentionState; retry: () => void },
+    offline,
+  }: {
+    open: boolean;
+    mentions: MentionState;
+    retry: () => void;
+    offline: boolean;
+  },
   items: HTMLLIElement[],
 ): void {
   parts.toggle.setAttribute('aria-expanded', String(open));
@@ -113,7 +119,7 @@ export function drawMentions(
     : '';
   parts.mentionsMore.hidden = !ready?.more;
   parts.mentionsNote.hidden = !!ready && ready.pages.length > 0;
-  parts.mentionsNote.replaceChildren(...mentionNote(mentions, retry));
+  parts.mentionsNote.replaceChildren(...mentionNote(mentions, retry, offline));
   parts.mentionsList.replaceChildren(...items);
 }
 
@@ -121,7 +127,10 @@ export function drawMentions(
 function mentionNote(
   mentions: MentionState,
   retry: () => void,
+  offline: boolean,
 ): (Node | string)[] {
+  if (offline && mentions.kind !== 'ready')
+    return ['Offline: mentions show once Ariadne reconnects.'];
   if (mentions.kind === 'loading' || mentions.kind === 'idle')
     return ['Looking for pages that name this one…'];
   if (mentions.kind === 'error') {

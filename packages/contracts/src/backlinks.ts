@@ -16,6 +16,10 @@ export const PASSAGE_SIDE_CHARS = 160;
 /** Most passages one page shows for another, in Linked from or mentions. */
 export const MAX_PASSAGES_PER_PAGE = 20;
 
+/** Most parts in one passage, and characters in one part. */
+export const MAX_PASSAGE_PARTS = 200;
+export const MAX_PART_CHARS = 1_000;
+
 /** Pages Linked from shows at first; Show more asks for this many more. */
 export const BACKLINK_PAGE_STEP = 100;
 
@@ -31,7 +35,7 @@ export const MIN_MENTION_CHARS = 2;
  * `match` marks the link or mention the passage is shown for.
  */
 export const PassagePart = z.object({
-  text: z.string().max(4_000),
+  text: z.string().max(MAX_PART_CHARS),
   pageId: PageId.optional(),
   match: z.literal(true).optional(),
 });
@@ -43,7 +47,7 @@ export type PassagePart = z.infer<typeof PassagePart>;
  * order, so opening the page can land there.
  */
 export const Passage = z.object({
-  parts: z.array(PassagePart).max(200),
+  parts: z.array(PassagePart).max(MAX_PASSAGE_PARTS),
   at: z.number().int().min(0),
   /** The passage starts or ends inside a sentence: text was left out there. */
   cutBefore: z.boolean(),

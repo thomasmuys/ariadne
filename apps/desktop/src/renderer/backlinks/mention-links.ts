@@ -32,18 +32,15 @@ export function createMentionLinks(
   let linking = false;
   let last: { id: string; until: number } | undefined;
 
-  async function undo(): Promise<void> {
-    const entry = last;
-    last = undefined;
-    if (!entry) return;
+  /** Undoes the Link that gave `undoId`, once. */
+  async function undo(undoId: string): Promise<void> {
+    if (last?.id === undoId) last = undefined;
     writing();
-    const { undone } = await shell.api.call('backlinks.undoLink', {
-      undoId: entry.id,
-    });
+    const { undone } = await shell.api.call('backlinks.undoLink', { undoId });
     shell.showNotice(
       undone
         ? 'Link undone.'
-        : 'That link was changed since, so nothing was undone.',
+        : 'Nothing to undo: the link was changed since, or it was too long ago.',
     );
     await changed();
     // Undo's button went with the notice: land back in the list.
@@ -61,7 +58,7 @@ export function createMentionLinks(
       Date.now() < last.until
     ) {
       event.preventDefault();
-      shell.run(undo());
+      shell.run(undo(last.id));
     }
   });
 
@@ -83,7 +80,7 @@ export function createMentionLinks(
         shell.showNotice(text, {
           label: 'Undo',
           name: `Undo: ${text}`,
-          run: () => shell.run(undo()),
+          run: () => shell.run(undo(undoId)),
         });
       } finally {
         linking = false;
