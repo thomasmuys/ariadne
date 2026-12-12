@@ -130,6 +130,7 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `list_mail_for_later`   | Snoozed conversations and mail scheduled to go out later, with when                                                                                     |
 | `draft_mail_reply`      | A reply, reply all or forward kept as the conversation's draft, not sent                                                                                |
 | `draft_new_mail`        | A new mail kept under Drafts in the Mail view, not sent                                                                                                 |
+| `needs_you`             | What waits on you in Needs you, across all projects or in one project (read-only)                                                                       |
 | `find_runs`             | Agent runs by words in prompts and messages, project, agent, state and start day                                                                        |
 | `find_conversations`    | Conversations with the assistant by words in titles, questions and answers, and day                                                                     |
 | `usage_summary`         | Tokens and cost as the Usage view shows them, by range, tool, project and account                                                                       |
@@ -138,6 +139,10 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 Tools that take a task accept its key, such as `T-12`, or its id.
 
 A database's rows are pages, so `read_page` reads one, starting with its properties as front matter: one `Name: value` line each between `---` lines, such as `Stage: Done`, `Tags: [Soup, Quick]` or `Served: 2026-12-11 → 2026-12-12`. Markdown that starts with front matter sets those properties in `create_page` (inside a database), `add_rows` and `append_to_page` (on a row; the front matter may come alone), so an agent can read a row, change a line and send the front matter back. The database tools take properties by name and options by name; a new option name is added to its property. Values Ariadne sets itself (Created time, Edited time, Created by, Edited by and ID) show in front matter and are passed over when read back.
+
+Ask the assistant or an agent “What is waiting on me?” to have it check `needs_you`. It lists permission prompts, work to review and recent failures in the same order as **Needs you**, most urgent first. Each item names its project and run, what needs your attention and since when. Permission prompts name the tool and leave its input in the app. Reading the list leaves items unread. Only you can answer, allow or approve in Ariadne.
+
+Pass `project` as a name, id or full path inside a linked folder to see just that project. Without it, you get the whole workspace, including runs without a project. The tool gives the total and the first 20 items. Set `limit` from 1 to 50 and use the returned `offset` to continue.
 
 The mail tools need a connected mail account. **Nothing an agent does sends mail**: a reply or a new mail it writes waits as a draft until you read it in **Mail** and press **Send**. A reply goes to the message's own people unless the agent names others, and an agent never writes over a reply you started unless it asks to. Mail is written by other people, so its text reaches agents marked as such, cut to the newest 10 messages of a conversation and 6,000 characters each.
 

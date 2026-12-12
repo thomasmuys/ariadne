@@ -47,6 +47,8 @@ import {
 import { registerTaskTools } from './tasks/mcp.ts';
 import type { MailAgent } from './mail/agent.ts';
 import { registerMailTools } from './mail/mcp.ts';
+import { registerNeedsYouTool } from './needs-you/mcp.ts';
+import type { NeedsYou } from './needs-you/needs-you.ts';
 import { storedMarkdown } from './stored-markdown.ts';
 import { labelNames } from './tasks/label-names.ts';
 import { EditError, editPage, replaceText } from './page-edit.ts';
@@ -120,6 +122,8 @@ export interface McpOptions {
   projectFiles?: ProjectTextSearch;
   /** Search over agent runs; agents get a tool to find runs when given. */
   runSearch?: RunFinder;
+  /** What waits on the user. Only the user can answer. */
+  needsYou?: NeedsYou['waiting'];
   /** Search over conversations; agents get a tool to find them when given. */
   conversationSearch?: ConversationFinder;
   /** Moves conversations between projects; agents get a tool for it when given. */
@@ -201,6 +205,7 @@ export interface WorkspaceTools {
   activity?: ProjectActivity | undefined;
   /** Search over agent runs. Only agents get it for now. */
   runSearch?: RunFinder | undefined;
+  needsYou?: NeedsYou['waiting'] | undefined;
   /** Search over conversations with the assistant, for agents and the chat. */
   conversationSearch?: ConversationFinder | undefined;
   /** Moves conversations between projects, for agents and the chat. */
@@ -245,9 +250,6 @@ export function workspaceServer({
   files,
   diagnostics,
   projectFiles,
-  runSearch,
-  conversationSearch,
-  conversationMoves,
   calendars,
   backlinks,
   usage,
@@ -256,6 +258,7 @@ export function workspaceServer({
   sharedFiles,
   actor = { kind: 'agent', name: null, runId: null },
   userOnly = () => undefined,
+  ...work
 }: WorkspaceTools): McpServer {
   const server = new McpServer({ name: 'ariadne', version: '0.1.0' });
   if (around) hookTools(server, around);
@@ -512,12 +515,7 @@ export function workspaceServer({
   registerAboutAriadne(server, { diagnostics, usage, projects });
   if (mail) registerMailTools(server, mail, actor);
   registerRememberTool(server, { memory, actor, guard });
-  registerPastWork(server, {
-    runSearch,
-    conversationSearch,
-    conversationMoves,
-    projects,
-  });
+  registerWorkTools(server, { ...work, projects });
   return server;
 }
 
@@ -534,19 +532,25 @@ function registerFolderTools(
   if (sharedFiles) registerSharedFileTools(server, sharedFiles, projects);
 }
 
-/** Tools that find past agent runs and conversations, when their searches are given. */
-function registerPastWork(
+/** Tools for agent runs, what waits on the user and conversations. */
+function registerWorkTools(
   server: McpServer,
   {
+    needsYou,
     runSearch,
     conversationSearch,
     conversationMoves,
     projects,
   }: Pick<
     WorkspaceTools,
-    'runSearch' | 'conversationSearch' | 'conversationMoves' | 'projects'
+    | 'needsYou'
+    | 'runSearch'
+    | 'conversationSearch'
+    | 'conversationMoves'
+    | 'projects'
   >,
 ): void {
+  if (needsYou) registerNeedsYouTool(server, needsYou, projects);
   if (runSearch) registerRunTools(server, runSearch, projects);
   if (conversationSearch)
     registerConversationTools(server, {

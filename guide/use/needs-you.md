@@ -18,6 +18,10 @@ A group shows only while something is in it. Each row shows the project's tile, 
 
 **Most urgent first** puts the longest wait on top in each group; pick **Newest first** in the menu at the top right for the other way round. Ariadne keeps your choice.
 
+## Ask what’s waiting
+
+Ask the [assistant](/use/assistant) or an agent “What is waiting on me?” or “What needs me in Game?” They can check the list without marking anything read. For a permission prompt they see which tool the agent wants to use. Open the prompt yourself to check the details and decide.
+
 ## Filter the list
 
 **Filter** under the title narrows the list by **Project** (or **No project**), **Kind** (**Permission**, **Review ready** or **Failed**) and **Agent** (such as Claude Code or Codex). Each filter in use shows as a chip beside the button: click a chip to remove that filter, or **Clear** to remove them all. Ariadne keeps your filters for the next time you open it.
