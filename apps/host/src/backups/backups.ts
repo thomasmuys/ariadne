@@ -9,7 +9,7 @@ import {
 } from '@ariadne/contracts';
 import { eq } from 'drizzle-orm';
 import { copyFile, readdir, rename, rm, stat } from 'node:fs/promises';
-import { isAbsolute, join } from 'node:path';
+import { join } from 'node:path';
 import type { WorkspaceDb } from '../db/index.ts';
 import { workspaceMeta } from '../db/schema.ts';
 import { RpcError } from '../rpc.ts';
@@ -28,6 +28,7 @@ import {
   type ScryptCost,
   WrongPassphrase,
 } from './encryption.ts';
+import { checkFolder, folderProblem, readProblem } from './backup-folder.ts';
 import { finishStaging, scratchFolder } from './compact.ts';
 import { removeSecrets } from './secrets.ts';
 import {
@@ -465,9 +466,7 @@ export class Backups {
     try {
       scratch = await scratchFolder(this.#databasePath);
       const snapshot = join(scratch, name);
-      await this.#db.$client.backup(snapshot).catch((error: unknown) => {
-        throw new SnapshotError(error);
-      });
+      await this.#db.$client.backup(snapshot).catch(asSnapshotError);
       const clean = join(scratch, `clean-${name}`);
       try {
         removeSecrets(snapshot, clean);
@@ -480,11 +479,7 @@ export class Backups {
           : await addSharedFiles(clean, {
               now: this.#now(),
               stopped: () => this.#closed,
-            }).catch((error: unknown) => {
-              throw error instanceof BackupStopped
-                ? error
-                : new SnapshotError(error);
-            });
+            }).catch(asSnapshotError);
       if (passphrase === undefined) await copyFile(clean, partial);
       else await encryptFile(clean, partial, passphrase, this.#cost);
       await rename(partial, join(folder, name));
@@ -567,39 +562,14 @@ async function prune(folder: string): Promise<void> {
   }
 }
 
+/** Rethrows a failure while making the backup copy as a `SnapshotError`. */
+function asSnapshotError(error: unknown): never {
+  throw error instanceof BackupStopped ? error : new SnapshotError(error);
+}
+
 /** Taking the snapshot failed: a problem on this computer, not the folder. */
 class SnapshotError extends Error {
   constructor(cause: unknown) {
     super(cause instanceof Error ? cause.message : String(cause), { cause });
-  }
-}
-
-async function checkFolder(folder: string): Promise<void> {
-  if (!isAbsolute(folder)) {
-    throw new RpcError('bad_request', 'Choose a full folder path.');
-  }
-  const info = await stat(folder).catch(() => undefined);
-  if (!info?.isDirectory()) {
-    throw new RpcError('bad_request', 'That folder does not exist.');
-  }
-}
-
-function readProblem(error: unknown): string {
-  return `Could not read the backup folder: ${folderProblem(error)}`;
-}
-
-/** What went wrong with a folder or file, in words a user can act on. */
-function folderProblem(error: unknown): string {
-  const code = (error as NodeJS.ErrnoException | undefined)?.code;
-  switch (code) {
-    case 'ENOENT':
-      return 'the backup folder is missing or offline.';
-    case 'EACCES':
-    case 'EPERM':
-      return 'Ariadne may not write to the backup folder.';
-    case 'ENOSPC':
-      return 'the backup folder is full.';
-    default:
-      return error instanceof Error ? error.message : String(error);
   }
 }
