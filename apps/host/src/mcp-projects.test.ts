@@ -237,7 +237,9 @@ describe('MCP project tools', () => {
       title: 'Boss ideas',
       project: orbitFolder,
     });
-    expect(page.text).toMatch(/^Created “Boss ideas” in 🚀 Orbit \(id: /);
+    expect(page.text).toMatch(
+      /^Created “Boss ideas” \(id: [\w-]+\), at the top level of 🚀 Orbit\.$/,
+    );
     expect(pages.list().find((p) => p.title === 'Boss ideas')?.projectId).toBe(
       orbit.id,
     );

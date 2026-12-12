@@ -96,8 +96,8 @@ function databasesIn(pages: Page[], projectId: string | undefined): Page[] {
 }
 
 /**
- * Makes a page inside a database a row, with its values, and says so;
- * undefined when the parent is no database, for an ordinary page.
+ * Makes a page inside a database a row, with its values, and returns the
+ * row's id; undefined when the parent is no database, for an ordinary page.
  */
 export function createRow(
   stores: Pick<DatabaseToolsOptions, 'pages' | 'databases'> | undefined,
@@ -119,7 +119,8 @@ export function createRow(
     [{ title, ...content() }],
     AGENT_ORIGIN,
   );
-  return `Created “${title || 'Untitled'}” (id: ${id}).`;
+  if (id === undefined) throw new Error('The database added no row.');
+  return id;
 }
 
 /** A row's front matter and blocks, from its Markdown. */
