@@ -18,7 +18,7 @@ import type { WorkspaceDb } from '../db/index.ts';
 import { pages as pageRows } from '../db/schema.ts';
 import {
   now,
-  PageError,
+  requireDatabase,
   requireLive,
   siblingsWhere,
   sliced,
@@ -31,7 +31,6 @@ import { oneWay } from './relations.ts';
 import { copyBody } from './row-copy.ts';
 import { rowsUnder, templatesUnder } from './row-pages.ts';
 import { propertiesOf } from './row-values.ts';
-import { databasesAmong } from './store.ts';
 
 /*
  * Duplicating a database (#914): a new database right after it with the
@@ -135,7 +134,7 @@ function copyViews(tx: Tx, from: string, ids: IdMap): void {
  * copy's property ids, links to the database's own pages moved to their
  * copies, and links to its rows left behind dropped.
  */
-function copiedValues(
+function remappedValues(
   tx: Tx,
   own: readonly Property[],
   copied: readonly string[],
@@ -192,9 +191,7 @@ export function duplicateDatabase(
   return pages.hold(() =>
     db.transaction((tx) => {
       const source = requireLive(tx, id);
-      if (!databasesAmong(tx, [id]).has(id)) {
-        throw new PageError('That page is not a database.');
-      }
+      requireDatabase(tx, id);
       const title = `${source.title || 'Untitled'} copy`.slice(0, 500);
       const copy = pages.create(
         source.parentId,
@@ -210,7 +207,6 @@ export function duplicateDatabase(
       const own = propertiesOf(tx, id);
       for (const property of own) ids.set(property.id, randomUUID());
       copyProperties(tx, own, ids);
-      copyViews(tx, id, ids);
       const children = tx
         .select()
         .from(pageRows)
@@ -220,11 +216,13 @@ export function duplicateDatabase(
         .orderBy(asc(pageRows.position))
         .all();
       for (const child of children) {
-        const made = pages.create(copy.id, child.title, origin);
-        if (child.isTemplate) pages.setTemplate(made.id, true, origin);
-        copyBody(pages, child, made.id, origin);
-        ids.set(child.id, made.id);
+        const childCopy = pages.create(copy.id, child.title, origin);
+        if (child.isTemplate) pages.setTemplate(childCopy.id, true, origin);
+        copyBody(pages, child, childCopy.id, origin);
+        ids.set(child.id, childCopy.id);
       }
+      // After the rows, so filters on this database's rows follow them.
+      copyViews(tx, id, ids);
       const defaultId = tx
         .select({ id: databases.defaultTemplateId })
         .from(databases)
@@ -234,7 +232,7 @@ export function duplicateDatabase(
         .set({ defaultTemplateId: (defaultId && ids.get(defaultId)) ?? null })
         .where(eq(databases.pageId, copy.id))
         .run();
-      const changes = copiedValues(
+      const changes = remappedValues(
         tx,
         own,
         children.map((child) => child.id),

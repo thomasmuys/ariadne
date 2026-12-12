@@ -44,6 +44,8 @@ const PAGES = [
   page(AUSTEN, 'Austen', { parentId: AUTHORS, icon: '✒️' }),
   page(DICK, 'Dick', { parentId: AUTHORS }),
   page(NOTE, 'Reading list'),
+  // A row template is no row: never a link target (#914).
+  page(uuid(9), 'Author template', { parentId: AUTHORS, isTemplate: true }),
 ];
 const TASKS = [{ id: TASK, key: 'T-12', title: 'Read Dune' } as Task];
 
@@ -132,7 +134,7 @@ describe('chips', () => {
 });
 
 describe('the menu', () => {
-  it('lists what is linked first, then rows of the database that match', () => {
+  it('lists what is linked first, then rows of the database that match, not its templates', () => {
     const lines = relationLines(WRITTEN, [DICK], '');
     expect(lines.map((l) => [l.title, l.picked])).toEqual([
       [expect.stringContaining('Dick'), true],

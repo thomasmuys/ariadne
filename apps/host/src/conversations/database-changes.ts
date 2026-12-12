@@ -37,8 +37,18 @@ const RowDiff = z.object({
 type RowDiff = z.infer<typeof RowDiff>;
 
 export const DATABASE_UNDO = [
-  /** Rows a reply added; undo moves them to the trash. */
+  /**
+   * Pages a reply added (rows, row templates, a database's copy); undo
+   * moves them to the trash.
+   */
   z.object({ kind: z.literal('rows-added'), ids: z.array(PageId) }),
+  /** The template new rows start from, before and after; null for none. */
+  z.object({
+    kind: z.literal('default-template-set'),
+    databaseId: PageId,
+    before: PageId.nullable(),
+    after: PageId.nullable(),
+  }),
   z.object({ kind: z.literal('rows-updated'), rows: z.array(RowDiff) }),
   z.object({ kind: z.literal('property-added'), propertyId: PropertyId }),
   /**
@@ -161,8 +171,9 @@ export function watchRows(
   };
 }
 
-export const DATABASE_WATCHERS: Record<string, Watcher | undefined> = {
-  add_rows: ({ pages }, args) => {
+/** Watches a call's database for pages it adds under it: rows or templates. */
+function added(summary: (count: number) => string): Watcher {
+  return ({ pages }, args) => {
     const databaseId = field(args, 'database_id') ?? '';
     const children = () =>
       pages.list().filter((p) => p.parentId === databaseId);
@@ -174,8 +185,51 @@ export const DATABASE_WATCHERS: Record<string, Watcher | undefined> = {
       if (ids.length === 0) return undefined;
       return {
         ref: ref(pages, databaseId),
-        summary: `Added ${plural(ids.length, 'row')} to`,
+        summary: summary(ids.length),
         undo: { kind: 'rows-added', ids },
+      };
+    };
+  };
+}
+
+/** Watches which template a call's database starts new rows from. */
+const watchDefault: Watcher = ({ pages, databases }, args) => {
+  const databaseId = field(args, 'database_id') ?? '';
+  const now = () =>
+    databases && tryOr(() => databases.templates.list(databaseId).defaultId);
+  const before = now();
+  return () => {
+    const after = now();
+    if (before === undefined || after === undefined || after === before) {
+      return undefined;
+    }
+    return {
+      ref: ref(pages, databaseId),
+      summary: 'Changed the default template of',
+      undo: { kind: 'default-template-set', databaseId, before, after },
+    };
+  };
+};
+
+export const DATABASE_WATCHERS: Record<string, Watcher | undefined> = {
+  add_rows: added((count) => `Added ${plural(count, 'row')} to`),
+  add_row_from_template: added((count) => `Added ${plural(count, 'row')} to`),
+  create_template: added(() => 'Added a row template to'),
+  set_default_template: watchDefault,
+  duplicate_database: ({ pages }, args) => {
+    const id = field(args, 'id') ?? '';
+    const before = new Set(pages.list().map((p) => p.id));
+    return () => {
+      const made = pages.list().filter((p) => !before.has(p.id));
+      // The copy is the one new page whose parent is not new too.
+      const copy = made.find(
+        (p) => p.isDatabase && !made.some((q) => q.id === p.parentId),
+      );
+      if (!copy) return undefined;
+      return {
+        ref: ref(pages, copy.id),
+        summary: `Duplicated ${ref(pages, id).title} as`,
+        undo: { kind: 'rows-added', ids: [copy.id] },
       };
     };
   },
@@ -294,6 +348,14 @@ export function undoDatabase(
     case 'rows-updated':
       undoRows({ pages, databases }, undo.rows);
       return;
+    case 'default-template-set': {
+      const { templates } = databases;
+      // Changed again since, or its template gone: leave it as it is.
+      if (tryOr(() => templates.list(undo.databaseId).defaultId) !== undo.after)
+        return;
+      tryOr(() => templates.setDefault(undo.databaseId, undo.before));
+      return;
+    }
     case 'property-added': {
       const snapshot = tryOr(() =>
         databases.properties.snapshot(undo.propertyId),

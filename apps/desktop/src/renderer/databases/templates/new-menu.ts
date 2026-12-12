@@ -235,7 +235,8 @@ export class NewMenu {
 
   /** Runs `work` once the list is closed, the keys back on New's ▾. */
   #run(work: () => void): void {
-    this.close();
+    // Keys back on ▾, where they stay if the row can't be added.
+    this.close(true);
     work();
   }
 
@@ -309,7 +310,9 @@ export class NewMenu {
     const active = document.activeElement;
     const line = active?.closest('.db-new-line');
     const across = line
-      ? [...line.querySelectorAll<HTMLButtonElement>('button:enabled')]
+      ? [...line.querySelectorAll<HTMLButtonElement>('button')].filter(
+          (button) => !button.disabled,
+        )
       : [];
     const sideways = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
     if (sideways !== undefined) {

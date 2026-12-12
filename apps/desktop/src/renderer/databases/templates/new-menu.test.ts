@@ -134,10 +134,30 @@ describe('New in a database', () => {
       new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
     );
     expect(document.activeElement?.textContent).toBe('🐞CrashDefault');
+    // Right and Left go along a template's line: its star, then its ….
+    const key = (name: string) =>
+      t
+        .panel()
+        .dispatchEvent(
+          new KeyboardEvent('keydown', { key: name, bubbles: true }),
+        );
+    key('ArrowRight');
+    expect(document.activeElement?.classList).toContain('db-new-star');
+    key('ArrowRight');
+    expect(document.activeElement?.getAttribute('aria-label')).toMatch(/Crash/);
+    key('ArrowLeft');
+    key('ArrowLeft');
+    expect(document.activeElement?.textContent).toBe('🐞CrashDefault');
+    // Down from a star goes to the next line.
+    key('ArrowRight');
+    key('ArrowDown');
+    expect(document.activeElement?.textContent).toBe('Untitled');
 
     t.press('Untitled');
     expect(t.rows).toEqual([undefined, TYPO]);
     expect(t.menu.busy).toBe(false);
+    // The keys go back to ▾, in case the row can't be added.
+    expect(document.activeElement?.classList).toContain('db-new-toggle');
 
     t.menu.open();
     await t.settle();

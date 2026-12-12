@@ -55,6 +55,10 @@ export const TOOLS = {
     replace_in_page: 'page',
     rename_page: 'page',
     add_rows: 'page',
+    add_row_from_template: 'page',
+    create_template: 'page',
+    set_default_template: 'page',
+    duplicate_database: 'page',
     update_rows: 'page',
     add_property: 'page',
     change_property: 'page',
@@ -206,6 +210,9 @@ const STEPS: Record<string, string | undefined> = {
   get_database: 'Reading a database',
   query_database: 'Reading a database',
   add_rows: 'Adding rows',
+  add_row_from_template: 'Adding a row from a template',
+  set_default_template: 'Choosing the default template',
+  duplicate_database: 'Duplicating a database',
   update_rows: 'Changing rows',
   change_property: 'Changing a property',
   delete_property: 'Deleting a property',
@@ -224,6 +231,7 @@ const QUOTED_STEPS: Record<string, [string, string] | undefined> = {
   create_artifact: ['Making artifact', 'title'],
   update_task: ['Changing task', 'task'],
   add_property: ['Adding property', 'name'],
+  create_template: ['Adding template', 'title'],
 };
 
 /** What a tool call is doing, in words for the user while it works. */

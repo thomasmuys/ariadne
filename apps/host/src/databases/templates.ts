@@ -3,12 +3,16 @@ import { asc, eq } from 'drizzle-orm';
 import { databases } from '../db/databases-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { pages as pageRows } from '../db/schema.ts';
-import { PageError, type Tx } from '../page-rows.ts';
+import {
+  PageError,
+  requireDatabase,
+  type PageRow,
+  type Tx,
+} from '../page-rows.ts';
 import type { PageStore } from '../pages.ts';
 import type { RowPropertyStore } from './properties.ts';
 import { copiedValues, copyBody } from './row-copy.ts';
 import { templatesUnder } from './row-pages.ts';
-import { databasesAmong } from './store.ts';
 
 /*
  * Row templates (#914): a database's subpages marked as templates. A
@@ -16,8 +20,6 @@ import { databasesAmong } from './store.ts';
  * New copies its title, icon, text and values into a new row. One of them
  * can be the default, which New uses unless told otherwise.
  */
-
-type PageRow = typeof pageRows.$inferSelect;
 
 /** Database `databaseId`'s templates, in order. */
 function templatesOf(tx: Tx, databaseId: string): PageRow[] {
@@ -27,12 +29,6 @@ function templatesOf(tx: Tx, databaseId: string): PageRow[] {
     .where(templatesUnder(databaseId))
     .orderBy(asc(pageRows.position))
     .all();
-}
-
-function requireDatabase(tx: Tx, databaseId: string): void {
-  if (!databasesAmong(tx, [databaseId]).has(databaseId)) {
-    throw new PageError('That page is not a database.');
-  }
 }
 
 /** Template `id` of database `databaseId`, refused when it is none. */

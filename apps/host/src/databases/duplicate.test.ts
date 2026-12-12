@@ -170,6 +170,63 @@ describe('duplicating a database', () => {
     ).toBeUndefined();
   });
 
+  it('points copied filters on its own rows at their copies', () => {
+    fillBooks();
+    const sequel = byName(books).get('Sequel')!;
+    databases.views.create(books, {
+      name: 'Before Emma',
+      settings: {
+        ...DEFAULT_VIEW_SETTINGS,
+        filter: {
+          join: 'and',
+          items: [
+            { property: sequel.id, operator: 'contains', value: rows.Emma! },
+          ],
+        },
+      },
+    });
+
+    const copy = databases.duplicate(books, true, undefined);
+
+    const emma = databases
+      .table(copy.id)
+      .rows.find((row) => row.title === 'Emma')!;
+    const before = databases.views
+      .list(copy.id)
+      .find((view) => view.name === 'Before Emma');
+    expect(before?.settings.filter.items).toEqual([
+      {
+        property: byName(copy.id).get('Sequel')!.id,
+        operator: 'contains',
+        value: emma.id,
+      },
+    ]);
+  });
+
+  it('keeps a two-way relation to itself two-way, between the copies', () => {
+    const next = databases.rows.addProperty(books, {
+      name: 'Next',
+      type: 'relation',
+      relation: { to: 'database', databaseId: books, twoWay: true },
+    });
+    databases.rows.setValue(rows.Dune!, next.id, [rows.Emma!]);
+
+    const copy = databases.duplicate(books, true, undefined);
+
+    const copied = byName(copy.id);
+    const forth = copied.get('Next')!;
+    const back = copied.get('Books')!;
+    expect(forth.options.relation).toEqual({
+      to: 'database',
+      databaseId: copy.id,
+      partnerId: back.id,
+    });
+    expect(back.options.relation).toMatchObject({ partnerId: forth.id });
+    const [dune, emma] = databases.table(copy.id).rows;
+    expect(dune?.values[forth.id]).toEqual([emma?.id]);
+    expect(emma?.values[back.id]).toEqual([dune?.id]);
+  });
+
   it('refuses a page that is no database', () => {
     const page = pages.create(null, 'Notes').id;
     expect(() => databases.duplicate(page, true, undefined)).toThrow(

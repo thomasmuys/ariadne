@@ -84,13 +84,6 @@ export function turnedText(page: Page, rows: number): string {
     : `“${title}” is a page again; its rows are subpages.`;
 }
 
-/** The page open, if it is a database. */
-function databaseOpen(shell: Shell): Page | undefined {
-  const id = shell.current?.id;
-  const page = id ? shell.pages.find((p) => p.id === id) : undefined;
-  return page?.isDatabase ? page : undefined;
-}
-
 /** The database page `page` is a row of, if its parent is one. */
 function databaseOf(
   page: Page | undefined,
@@ -211,7 +204,7 @@ export function createDatabasePage(shell: Shell): DatabasePage {
         if (!blocks.newRow()) newRow();
       },
     },
-    ...toolbarCommands(shell, table, () => databaseOpen(shell)),
+    ...toolbarCommands(shell, table, openPage),
     ...tableCommands(shell, active),
     ...cardCommands(shell, active),
     ...dateCommands(shell, active),

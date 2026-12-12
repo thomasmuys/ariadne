@@ -15,6 +15,9 @@ interface DatabaseChoice extends MenuChoice {
   run(database: Page): void;
 }
 
+/** Databases being copied: a second ask while one runs does nothing. */
+const copying = new Set<string>();
+
 /**
  * Copies `database`, with its rows when `withRows`, then opens the copy and
  * says so with an Undo that moves it to the trash.
@@ -24,6 +27,23 @@ export async function duplicateDatabase(
   database: Page,
   withRows: boolean,
 ): Promise<void> {
+  if (copying.has(database.id)) return;
+  copying.add(database.id);
+  try {
+    await copyAndOpen(shell, database, withRows);
+  } finally {
+    copying.delete(database.id);
+  }
+}
+
+async function copyAndOpen(
+  shell: Shell,
+  database: Page,
+  withRows: boolean,
+): Promise<void> {
+  const title = database.title || 'Untitled';
+  // A big database takes a moment: say it is under way.
+  shell.showNotice(`Copying “${title}”…`);
   // The host copies what it has stored: send the last edits first.
   if (!(await shell.saveAll())) {
     throw new Error('Could not save your changes; try again in a moment.');
@@ -35,7 +55,6 @@ export async function duplicateDatabase(
   await shell.refresh();
   shell.showPages(copy.id);
   await shell.openPage(copy.id);
-  const title = database.title || 'Untitled';
   shell.showNotice(
     withRows
       ? `Copied “${title}” with its rows.`

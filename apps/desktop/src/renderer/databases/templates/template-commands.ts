@@ -11,13 +11,17 @@ import { attachNewMenu } from './new-menu.ts';
 /**
  * Puts New with its templates and the database's menu in a database
  * page's toolbar (#914), and answers with their Ctrl+K commands, which
- * work while the page `database` names shows.
+ * work while the page `open` names is a database.
  */
 export function toolbarCommands(
   shell: Shell,
   table: DatabaseTable,
-  database: () => Page | undefined,
+  open: () => Page | undefined,
 ): Command[] {
+  const database = () => {
+    const page = open();
+    return page?.isDatabase ? page : undefined;
+  };
   const menu = attachNewMenu({ shell, table, database });
   attachDatabaseMenu({ shell, table, database });
   const can = () => shell.connected && database() !== undefined;

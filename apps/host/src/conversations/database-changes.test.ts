@@ -78,6 +78,10 @@ describe('the assistant’s database changes', () => {
       'add_property',
       'change_property',
       'delete_property',
+      'create_template',
+      'add_row_from_template',
+      'set_default_template',
+      'duplicate_database',
     ]) {
       expect(offered(name)).toBe(true);
       expect(gate.refusal(name, {})).toBeUndefined();
@@ -95,6 +99,48 @@ describe('the assistant’s database changes', () => {
     undoLast();
     expect(idOf('Soup')).toBe('');
     expect(idOf('Salad')).toBe('');
+  });
+
+  it('takes back templates, rows from them and the default it chose', async () => {
+    await call('create_template', {
+      database_id: recipes,
+      title: 'Weeknight',
+      make_default: true,
+    });
+    const template = idOf('Weeknight');
+    await call('add_row_from_template', { database_id: recipes });
+    expect(recorded.map((c) => [c.summary, c.ref.title])).toEqual([
+      ['Added a row template to', 'Recipes'],
+      ['Added 1 row to', 'Recipes'],
+    ]);
+    undoLast();
+    expect(databases.table(recipes).rows).toEqual([]);
+
+    await call('set_default_template', {
+      database_id: recipes,
+      template: null,
+    });
+    expect(recorded.at(-1)?.summary).toBe('Changed the default template of');
+    undoLast();
+    expect(databases.templates.list(recipes).defaultId).toBe(template);
+
+    await call('create_template', { database_id: recipes, title: 'Party' });
+    undoLast();
+    expect(idOf('Party')).toBe('');
+    expect(idOf('Weeknight')).toBe(template);
+  });
+
+  it('takes back a database it duplicated', async () => {
+    await call('add_rows', { database_id: recipes, rows: [{ title: 'Soup' }] });
+    await call('duplicate_database', { id: recipes, with_rows: true });
+    const copy = idOf('Recipes copy');
+    expect(recorded.at(-1)).toMatchObject({
+      summary: 'Duplicated Recipes as',
+      ref: { id: copy, title: 'Recipes copy' },
+    });
+    undoLast();
+    expect(idOf('Recipes copy')).toBe('');
+    expect(databases.table(recipes).rows.map((r) => r.title)).toEqual(['Soup']);
   });
 
   it('takes back values it set, but not those changed since', async () => {

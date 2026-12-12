@@ -125,6 +125,7 @@ export const replyChanges = sqliteTable(
         'mail-reply-drafted',
         'mail-draft-created',
         'rows-added',
+        'default-template-set',
         'rows-updated',
         'property-added',
         'property-changed',
