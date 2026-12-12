@@ -55,6 +55,8 @@ export interface RunsViewOptions {
   improve?: () => void;
   /** The view opened run `id`, so the user has seen it. */
   onShow?: (id: string) => void;
+  /** The view shows run `id`, or no run (the new run form, schedules). */
+  onShown?: (id: string | undefined) => void;
   /** The window's tasks, for Make tasks; left out, runs offer none. */
   planLinks?: PlanTaskLinks;
   onNotice: ShowNotice;
@@ -256,15 +258,16 @@ function showSelected(
     context,
     pane,
     onShow,
+    onShown,
   }: {
     context: RunsContext;
     pane: HTMLElement;
-    onShow: RunsViewOptions['onShow'];
-  },
+  } & Pick<RunsViewOptions, 'onShow' | 'onShown'>,
   { runPane, form, schedulesPane }: ReturnType<typeof createPanes>,
 ): void {
   const { api, selected, visible } = context;
   runPane.reset();
+  if (visible) onShown?.(context.schedules ? undefined : selected);
   if (context.schedules) {
     api.watchRuns([]);
     pane.replaceChildren(schedulesPane.element);
@@ -358,7 +361,7 @@ export function createRunsView(options: RunsViewOptions): RunsView {
 
   const openSelected = () => {
     schedulesButton.setAttribute('aria-pressed', String(context.schedules));
-    showSelected({ context, pane, onShow: options.onShow }, panes);
+    showSelected({ ...options, context, pane }, panes);
   };
 
   function started(run: AgentRun, queued: boolean): void {

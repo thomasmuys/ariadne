@@ -248,6 +248,7 @@ export const RENDERER_METHODS = [
   'conversations.showAnswer',
   'conversations.stop',
   'conversations.rename',
+  'conversations.move',
   'conversations.delete',
   'conversations.undo',
   'conversations.answerMemory',

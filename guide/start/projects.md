@@ -26,6 +26,8 @@ In the project's settings, choose **Link folder…** under **Folders** and pick 
 
 In the project's settings, **AI model** picks the model the assistant and Mail start with while that project is chosen, and the one [Ask AI](/use/pages#rewrite-with-ask-ai) rewrites the project's pages and tasks with. Models are listed under the connection they run through, such as **Claude Code**. Projects without one use the default in [Settings › AI](/settings/ai).
 
+Conversations with the [assistant](/use/assistant#conversations-in-a-project) started while a project is chosen belong to it: the Assistant view lists them first, and their replies follow the project even after you switch.
+
 ## Choose who a project works as
 
 If you added [identities](/settings/ai#identities), such as a Work one with your work accounts, **Identity** in the project's settings picks the one it works as. Its agent runs and assistant replies then sign in with that identity's connections. **Default** follows the default identity. Project home shows **Works as** with the identity's name beside **Edit project**; click it to change it.

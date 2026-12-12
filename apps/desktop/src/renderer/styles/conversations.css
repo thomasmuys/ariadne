@@ -133,6 +133,33 @@ button.chat-item[aria-current='true'] {
   font-weight: 600;
 }
 
+/* A group's section label in the list: the chosen project, then the rest. */
+.chat-list-label {
+  padding: var(--space-3) var(--space-3) var(--space-1);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+/* Move to project's menu of projects, under its button in the header. */
+.chat-move-menu {
+  min-width: 200px;
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: min(var(--menu-room, 60vh), 60vh, 420px);
+}
+
+/* The project the conversation is in now, with a check at the end. */
+.chat-move-menu .menu-item[aria-checked='true'] {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.chat-move-menu .menu-item[aria-checked='true']::after {
+  content: '✓';
+  color: var(--text-2);
+}
+
 .chat-list-note {
   padding: var(--space-2) var(--space-3);
 }

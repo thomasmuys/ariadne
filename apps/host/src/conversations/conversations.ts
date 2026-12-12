@@ -34,6 +34,7 @@ import {
 } from './deps.ts';
 import type { ReplySpender } from './reply-usage.ts';
 import { replyWithTools } from './workspace-reply.ts';
+import type { ReplyProject } from './prompt.ts';
 import {
   answersAround,
   attachmentInput,
@@ -115,8 +116,10 @@ export class Conversations {
    * Stores a question, starting the conversation if it is new, and answers
    * it with `ai`, or Claude Code's own default when left out. The
    * conversation remembers who answered. A question asked beside a `page`
-   * sends that page along and lists it on the question. The reply signs in
-   * as the identity of `projectId`, or the default one outside a project.
+   * sends that page along and lists it on the question. A new conversation
+   * belongs to `projectId`, the project chosen as it is asked. The reply
+   * signs in as the identity of the conversation's project, or of
+   * `projectId` while it has none, or the default one outside a project.
    * `attachments` go along (see `attachments.ts`); one that can't be sent
    * refuses the question before anything is stored. With `replaces` (Edit),
    * the conversation's last question and its answers make way for this one.
@@ -142,37 +145,47 @@ export class Conversations {
     const attached = attach(this.#sources(), attachments, ai);
     const asked = page && askedPage(this.#sources(), page);
     const store = this.#store;
-    const { question, history, removed } = this.#deps.db.transaction(() => {
-      const row = store.find(id) ?? store.create(id, titleFrom(text));
-      const messages = store.messages(id);
-      const edit =
-        replaces === undefined ? undefined : editedQuestion(messages, replaces);
-      const title =
-        edit && editedTitle({ title: row.title, messages }, edit, text);
-      const dropped = edit ? store.dropFrom(id, edit.id) : [];
-      if (title) store.rename(id, title);
-      store.choose(id, ai);
-      const before = shownMessages(store.messages(id));
-      const stored = store.append(id, {
-        role: 'user',
-        text,
-        reads: asked
-          ? [{ kind: 'page', id: asked.id, title: asked.title }]
-          : [],
-        changes: [],
-        memory: [],
-        attachments: attached.map((a) => a.attachment),
-        error: null,
-      });
-      return { question: stored, history: before, removed: dropped };
-    });
+    const { question, history, removed, own } = this.#deps.db.transaction(
+      () => {
+        const row =
+          store.find(id) ?? store.create(id, titleFrom(text), projectId);
+        const messages = store.messages(id);
+        const edit =
+          replaces === undefined
+            ? undefined
+            : editedQuestion(messages, replaces);
+        const title =
+          edit && editedTitle({ title: row.title, messages }, edit, text);
+        const dropped = edit ? store.dropFrom(id, edit.id) : [];
+        if (title) store.rename(id, title);
+        store.choose(id, ai);
+        const before = shownMessages(store.messages(id));
+        const stored = store.append(id, {
+          role: 'user',
+          text,
+          reads: asked
+            ? [{ kind: 'page', id: asked.id, title: asked.title }]
+            : [],
+          changes: [],
+          memory: [],
+          attachments: attached.map((a) => a.attachment),
+          error: null,
+        });
+        return {
+          question: stored,
+          history: before,
+          removed: dropped,
+          own: row.projectId,
+        };
+      },
+    );
     if (removed.length > 0)
       this.#emit({ kind: 'removed', conversationId: id, ids: removed });
     this.#emit({ kind: 'message', conversationId: id, message: question });
     return this.#start(
       id,
       { question, history, page: asked, attached },
-      { ai, projectId },
+      { ai, projectId: own ?? projectId },
     );
   }
 
@@ -215,7 +228,7 @@ export class Conversations {
     return this.#start(
       id,
       { question, history, page: asked, attached },
-      { ai: choice, projectId },
+      { ai: choice, projectId: row.projectId ?? projectId },
     );
   }
 
@@ -272,10 +285,13 @@ export class Conversations {
     const identity = this.#deps.identityOf(projectId);
     const signedIn = onIdentity(ai, identity);
     const spender = { projectId, identityId: identity.id ?? null };
+    const project =
+      projectId === null ? undefined : this.#store.project(projectId);
     live.done = this.#answer(row, live, asking, {
       asked: ai,
       signedIn,
       spender,
+      project,
     })
       .catch((error: unknown) => {
         console.error('[host] a reply failed', error);
@@ -358,6 +374,16 @@ export class Conversations {
     return this.#announce(id);
   }
 
+  /**
+   * Moves conversation `id` into project `projectId`, or out of every
+   * project with null. A reply on its way keeps the project it started
+   * with; later ones sign in as the new project's identity.
+   */
+  move(id: string, projectId: string | null): Conversation {
+    this.#store.move(id, projectId);
+    return this.#announce(id);
+  }
+
   delete(id: string): boolean {
     const live = this.#live.get(id);
     if (live) {
@@ -436,10 +462,13 @@ export class Conversations {
       asked,
       signedIn: ai,
       spender,
+      project,
     }: {
       asked: AssistantChoice;
       signedIn: AssistantChoice;
       spender: Omit<ReplySpender, 'conversationId'>;
+      /** The project it is asked in, which it is told about. */
+      project: ReplyProject | undefined;
     },
   ): Promise<void> {
     const id = row.id;
@@ -466,6 +495,7 @@ export class Conversations {
       ai,
       changes,
       suggested,
+      project,
       spender: { conversationId: id, ...spender },
       progress: (update) =>
         this.#emit({ kind: 'progress', conversationId: id, ...update }),

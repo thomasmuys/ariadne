@@ -3,6 +3,9 @@ import type { AriadneBridge } from '../../ipc.ts';
 import type { LatestAnswer } from '../latest-answer.ts';
 import type { MailLayout } from './layout.ts';
 import type { MailState } from './mail-view.ts';
+import type { folderLoads } from './folder-loads.ts';
+import type { draftActions } from './view-drafts.ts';
+import type { laterLoads } from './view-later.ts';
 
 /**
  * Loading the account's status and the shown folder's list into the Mail view, and
@@ -79,4 +82,61 @@ export function inboxLoads({
       if (!asked.stale()) apply(next);
     },
   };
+}
+
+/** What the view loads as it shows and after the host comes back. */
+interface Loads {
+  state: MailState;
+  layout: MailLayout;
+  loadStatus(): Promise<void>;
+  loadList(): Promise<void>;
+  sync(): Promise<void>;
+  folders: Pick<ReturnType<typeof folderLoads>, 'loadFolders' | 'read'>;
+  drafts: Pick<ReturnType<typeof draftActions>, 'loadDrafts'>;
+  later: Pick<ReturnType<typeof laterLoads>, 'loadLater'>;
+}
+
+/** Loads everything again after the host comes back, if the view shows. */
+export async function catchUp(
+  loads: Omit<Loads, 'layout' | 'sync'>,
+): Promise<void> {
+  if (!loads.state.visible) return;
+  await Promise.all([
+    loads.loadStatus(),
+    loads.loadList(),
+    loads.drafts.loadDrafts(),
+    loads.later.loadLater(),
+  ]);
+  await loads.folders.loadFolders();
+}
+
+/**
+ * Loads what Ariadne keeps as the view shows, then checks the server.
+ * Settles once the kept mail shows: diagnostics times the view until
+ * then, not the check.
+ */
+export function loadOnShow({
+  state,
+  layout,
+  loadStatus,
+  loadList,
+  sync,
+  folders,
+  drafts,
+  later,
+  onError,
+}: Loads & { onError(error: unknown): void }): Promise<void> {
+  const loaded = Promise.all([loadStatus(), loadList(), folders.loadFolders()]);
+  void drafts.loadDrafts().catch(onError);
+  void later.loadLater().catch(onError);
+  void loaded
+    .then(() => {
+      const now = state.status?.state;
+      if (now === 'ready' || now === 'error')
+        return Promise.all([sync(), folders.read()]);
+      if (now === 'none') layout.form.focus();
+      return undefined;
+    })
+    .catch(onError);
+  return loaded.then(() => undefined).catch(() => undefined);
 }

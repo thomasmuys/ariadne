@@ -3,6 +3,7 @@ import { button, el } from '../../dom.ts';
 import { createViewHead } from '../../view-head.ts';
 import { createListPane, type ListPane } from './list-pane.ts';
 import type { ConversationPane } from './pane.ts';
+import type { ChatProjects } from '../state/chat-projects.ts';
 
 export interface ChatLayout {
   heading: HTMLElement;
@@ -19,6 +20,7 @@ export function createChatLayout(
     api,
     visible,
     pane,
+    projects,
     openArtifacts,
     openMemory,
   }: {
@@ -29,6 +31,8 @@ export function createChatLayout(
       ConversationPane,
       'element' | 'composer' | 'select' | 'startNew'
     >;
+    /** The chosen project, whose conversations the list shows first. */
+    projects?: ChatProjects | undefined;
     /** Lists every artifact replies made. */
     openArtifacts(): void;
     openMemory(): void;
@@ -54,6 +58,7 @@ export function createChatLayout(
     api,
     visible,
     select: pane.select,
+    projects,
   });
   root.replaceChildren(
     viewHead.element,

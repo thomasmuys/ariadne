@@ -255,6 +255,7 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   'conversations.retry': AI,
   'conversations.showAnswer': AI,
   'conversations.stop': AI,
+  'conversations.move': tools('move_conversation'),
   'conversations.rename': gap('rename a conversation'),
   'conversations.delete': gap('delete a conversation'),
   'conversations.undo': UNDO,

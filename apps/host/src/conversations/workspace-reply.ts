@@ -5,7 +5,7 @@ import { recordChanges, type NewChange } from './changes.ts';
 import { refuseTools } from './connection-test.ts';
 import type { ConversationDeps } from './deps.ts';
 import { addMemoryTool } from './memory-tool.ts';
-import { systemPrompt } from './prompt.ts';
+import { systemPrompt, type ReplyProject } from './prompt.ts';
 import type { Reply } from './reply.ts';
 import { recordReplyUsage, type ReplySpender } from './reply-usage.ts';
 import { refOf, type ToolCall } from './tools.ts';
@@ -22,6 +22,8 @@ export interface WorkspaceReplyRequest {
   suggested?: string[];
   /** Who its tokens are counted for. */
   spender: ReplySpender;
+  /** The project its conversation is in, which it is told about. */
+  project?: ReplyProject | undefined;
   /** Words or a step so far, for whoever watches the reply. */
   progress: (update: { text: string } | { step: string }) => void;
 }
@@ -50,7 +52,7 @@ export async function replyWithTools(
   if (suggested) addMemoryTool(server, suggested);
   const result = await answerWith(deps, ai, {
     server,
-    system: systemPrompt(deps.now(), memory?.text),
+    system: systemPrompt(deps.now(), memory?.text, request.project),
     memoryPageId: memory?.pageId,
     prompt,
     pictures,

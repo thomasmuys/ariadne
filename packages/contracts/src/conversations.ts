@@ -194,6 +194,12 @@ export const Conversation = z.object({
   status: ConversationStatus,
   /** Who answered last; null until a reply was asked for. */
   ai: AssistantChoice.nullable(),
+  /**
+   * The project it belongs to: the one chosen when it started, or where it
+   * was moved. Its replies sign in as that project's identity and are told
+   * about it. Null for none: those follow the project chosen when asked.
+   */
+  projectId: ProjectId.nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -244,6 +250,8 @@ export const ConversationSearchHit = z.object({
   snippet: z.string(),
   /** The message the snippet is from, to open the conversation at; null with no snippet. */
   messageId: z.number().int().nullable(),
+  /** The project it belongs to; null for none. */
+  projectId: ProjectId.nullable(),
   updatedAt: z.iso.datetime(),
 });
 export type ConversationSearchHit = z.infer<typeof ConversationSearchHit>;
@@ -289,8 +297,10 @@ export const ConversationMethods = {
       /** Files, pictures, pages, tasks and conversations sent along. */
       attachments: z.array(AttachmentInput).max(MAX_ATTACHMENTS).default([]),
       /**
-       * The project it is asked in: the reply signs in as that project's
-       * identity. Left out or null, as the default identity.
+       * The project chosen when it is asked. A new conversation belongs to
+       * it. The reply signs in as the identity of the conversation's own
+       * project, or of this one while it has none; left out or null, as the
+       * default identity.
        */
       projectId: ProjectId.nullable().optional(),
       /**
@@ -332,6 +342,15 @@ export const ConversationMethods = {
   },
   'conversations.rename': {
     params: z.object({ id: ConversationId, title: ConversationTitle }),
+    result: Conversation,
+  },
+  /**
+   * Moves a conversation into project `projectId`, or out of every project
+   * with null. Its later replies sign in as that project's identity and are
+   * told about it; what it said so far stays.
+   */
+  'conversations.move': {
+    params: z.object({ id: ConversationId, projectId: ProjectId.nullable() }),
     result: Conversation,
   },
   'conversations.delete': {

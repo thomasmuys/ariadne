@@ -342,6 +342,17 @@ button.nav-row[hidden] {
   font-variant-numeric: tabular-nums;
 }
 
+/* A conversation's, message's or run's icon, as small as a favourite's star. */
+.shortcut-open .item-kind {
+  display: flex;
+  align-items: center;
+}
+
+.shortcut-open .item-kind > .icon-glyph {
+  width: 14px;
+  height: 14px;
+}
+
 .shortcut .icon {
   color: var(--accent);
   /* Faded, not hidden, so screen readers still find it. */

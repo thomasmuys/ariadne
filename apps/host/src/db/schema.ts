@@ -12,6 +12,7 @@ import {
   uniqueIndex,
   type AnySQLiteColumn,
 } from 'drizzle-orm/sqlite-core';
+import { projects } from './projects-schema.ts';
 
 /** Small key/value facts about the workspace itself, such as when it was created. */
 export const workspaceMeta = sqliteTable('workspace_meta', {
@@ -19,36 +20,8 @@ export const workspaceMeta = sqliteTable('workspace_meta', {
   value: text('value').notNull(),
 });
 
-/** Games and products that group pages and tasks. */
-export const projects = sqliteTable('projects', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  icon: text('icon').notNull().default(''),
-  /** The rail tile's colour (`LabelColor`); null for one from the name. */
-  color: text('color'),
-  pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false),
-  position: integer('position').notNull(),
-  /** The AI panel's and chat's starting provider and model; null for none. */
-  aiProvider: text('ai_provider'),
-  aiModel: text('ai_model'),
-  /** Its identity (`identities`); null for the default one. */
-  identityId: text('identity_id'),
-  /** Whether its runs may go to the cloud (`Project.cloudRuns`). */
-  cloudRuns: integer('cloud_runs', { mode: 'boolean' })
-    .notNull()
-    .default(false),
-  /** Whether its Codex runs may go to Codex Cloud (`Project.codexCloudRuns`). */
-  codexCloudRuns: integer('codex_cloud_runs', { mode: 'boolean' })
-    .notNull()
-    .default(false),
-  /**
-   * When it was archived (`Project.archivedAt`): out of the rail, project
-   * lists and search, its pages and tasks kept. Null while in use.
-   */
-  archivedAt: text('archived_at'),
-  createdAt: text('created_at').notNull(),
-  updatedAt: text('updated_at').notNull(),
-});
+// Projects, in their own file so the chat's tables can point at them.
+export { projects };
 
 /** Folders on disk linked to a project. Ariadne only keeps the path. */
 export const projectFolders = sqliteTable(
@@ -353,33 +326,6 @@ export const pageLinks = sqliteTable(
 );
 
 /**
- * Pages, tasks and conversations starred for the sidebar, in the order they
- * were starred. `itemId` points at `pages`, `tasks` or `conversations`
- * depending on `kind`, so it has no foreign key. Reads leave out deleted items; the next change clears them.
- */
-export const favourites = sqliteTable(
-  'favourites',
-  {
-    kind: text('kind', { enum: ['page', 'task', 'conversation'] }).notNull(),
-    itemId: text('item_id').notNull(),
-    position: integer('position').notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.kind, table.itemId] })],
-);
-
-/** Pages, tasks and conversations the user opened, newest last; trimmed to the latest few. */
-export const recentItems = sqliteTable(
-  'recent_items',
-  {
-    kind: text('kind', { enum: ['page', 'task', 'conversation'] }).notNull(),
-    itemId: text('item_id').notNull(),
-    /** Grows with every open, so order never depends on the clock. */
-    sequence: integer('sequence').notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.kind, table.itemId] })],
-);
-
-/**
  * Which tasks each page mentions, read from its task chips. Kept by the host
  * whenever a page is saved, so a task's pages are one query. The task may be
  * deleted: queries start from the task's id, so those rows are never read.
@@ -598,3 +544,6 @@ export * from './chat-schema.ts';
 
 // The search-by-meaning index.
 export * from './semantic-schema.ts';
+
+// The sidebar's Favourites and Recent.
+export * from './shortcuts-schema.ts';

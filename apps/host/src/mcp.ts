@@ -58,6 +58,7 @@ import { registerRunTools, type RunFinder } from './runs/mcp.ts';
 import {
   registerConversationTools,
   type ConversationFinder,
+  type ConversationMover,
 } from './conversations/mcp.ts';
 import type { TaskStore } from './tasks/store.ts';
 import { startMcpHttp, type RunningMcp } from './mcp-http.ts';
@@ -110,6 +111,8 @@ export interface McpOptions {
   runSearch?: RunFinder;
   /** Search over conversations; agents get a tool to find them when given. */
   conversationSearch?: ConversationFinder;
+  /** Moves conversations between projects; agents get a tool for it when given. */
+  conversationMoves?: ConversationMover;
   /** The user's calendars; Upcoming lists their events when given. */
   calendars?: Pick<CalendarStore, 'list' | 'events'>;
   /** Backlinks' passages and unlinked mentions; agents get tools for them when given. */
@@ -183,6 +186,8 @@ export interface WorkspaceTools {
   runSearch?: RunFinder | undefined;
   /** Search over conversations with the assistant, for agents and the chat. */
   conversationSearch?: ConversationFinder | undefined;
+  /** Moves conversations between projects, for agents and the chat. */
+  conversationMoves?: ConversationMover | undefined;
   /** The user's calendars, for the events Upcoming lists. */
   calendars?: Pick<CalendarStore, 'list' | 'events'> | undefined;
   /** Backlinks' passages and unlinked mentions, for agents and the chat. */
@@ -214,6 +219,7 @@ export function workspaceServer({
   projectFiles,
   runSearch,
   conversationSearch,
+  conversationMoves,
   calendars,
   backlinks,
   usage,
@@ -475,7 +481,12 @@ export function workspaceServer({
   if (backlinks) registerBacklinkTools(server, backlinks);
   registerAboutAriadne(server, { diagnostics, usage, projects });
   if (mail) registerMailTools(server, mail, actor);
-  registerPastWork(server, { runSearch, conversationSearch, projects });
+  registerPastWork(server, {
+    runSearch,
+    conversationSearch,
+    conversationMoves,
+    projects,
+  });
   return server;
 }
 
@@ -485,11 +496,20 @@ function registerPastWork(
   {
     runSearch,
     conversationSearch,
+    conversationMoves,
     projects,
-  }: Pick<WorkspaceTools, 'runSearch' | 'conversationSearch' | 'projects'>,
+  }: Pick<
+    WorkspaceTools,
+    'runSearch' | 'conversationSearch' | 'conversationMoves' | 'projects'
+  >,
 ): void {
   if (runSearch) registerRunTools(server, runSearch, projects);
-  if (conversationSearch) registerConversationTools(server, conversationSearch);
+  if (conversationSearch)
+    registerConversationTools(server, {
+      search: conversationSearch,
+      moves: conversationMoves,
+      projects,
+    });
 }
 
 /** Tools about Ariadne itself: its diagnostics log and AI usage, when given. */

@@ -13,6 +13,7 @@ import {
   useIdentitySetup,
 } from '../identities/identity-setup.ts';
 import type { Picker } from '../picker/picker.ts';
+import { testProject } from '../project-settings/fake-projects-host.ts';
 import {
   createConversationsView,
   type ConversationsViewOptions,
@@ -27,6 +28,7 @@ const conversation = (fields: Partial<Conversation> = {}): Conversation => ({
   title: 'Inventory',
   status: 'idle',
   ai: null,
+  projectId: null,
   createdAt: '2026-12-09T09:00:00.000Z',
   updatedAt: '2026-12-09T09:00:00.000Z',
   ...fields,
@@ -351,9 +353,9 @@ describe('the Assistant view', () => {
         },
       ],
     });
-    const dayJob = { id: PROJECT_ID, identityId: WORK };
+    const dayJob = testProject('Day job', { id: PROJECT_ID, identityId: WORK });
     const { root, view, call } = setup([], [], undefined, {
-      project: () => dayJob,
+      projects: { chosen: () => dayJob, all: () => [dayJob] },
     });
     await view.show();
     const model = root.querySelector<Picker>('.chat-model')!;

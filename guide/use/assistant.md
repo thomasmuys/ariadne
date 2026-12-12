@@ -10,11 +10,21 @@ The assistant answers questions about your whole workspace and changes pages and
 
 The full view lists your **Conversations**. Rename, delete or star one from its header; starred ones show in the sidebar's Favourites, and `[[` links to them from pages. Beside its title, a conversation shows how many tokens its answers took (every answer counts, an answer you asked again too) and what they would have cost at API prices; point at it to see them by type. A model with no known price shows **Unpriced**, and a local model **Local**.
 
+## Conversations in a project
+
+A conversation you start while a [project](/start/projects) is chosen belongs to that project, and stays in it when you switch. Its replies are told which project they are in, so "this project" means it, and they sign in as the project's [identity](/settings/ai#identities). A conversation in no project follows whichever project is chosen when you ask.
+
+While a project is chosen, the list shows that project's conversations first, under its name, and every other conversation under **Other conversations**, with the name of the project each one is in. With **All projects** chosen, every conversation shows with its project's name.
+
+To move a conversation, open it and press **Move to project** in its header, or choose **Move this conversation to another project** in Ctrl+K. Pick a project, or **No project**. A notice says where it went, with **Undo**. What was said so far stays as it was; later replies follow the new project. Deleting a project leaves its conversations in no project. Agents can do the same with the `move_conversation` tool, and `find_conversations` can keep to one project.
+
+![The Assistant view with a project chosen: its conversations first, then Other conversations, each with its project](/shots/assistant-projects.png)
+
 ## Find a past conversation
 
 Type in **Search conversations** above the list (or press **Ctrl+F** in the full view) to find conversations by words in their title, your questions and the answers. Each one found shows the line where your words matched, and opens with that message in the middle of the screen, glowing for a moment. Each word you type finds words that start with it, so `bow` finds **bowline**. Press **↓** to move from the box into the list, **Enter** in the box to open the first one found, and **Esc** to clear the search and see every conversation again. The same box is in the panel beside a page, under **Conversations**.
 
-You can also find conversations from anywhere with **Ctrl+K** (type `chat:` to see only them): they open at the message that matched too. Ctrl+K's **Search conversations** opens the full view with the box ready. Agents, and the assistant itself, can look up past conversations the same way, with the `find_conversations` tool.
+You can also find conversations from anywhere with **Ctrl+K** (type `chat:` to see only them): they open at the message that matched too. Ctrl+K's **Search conversations** opens the full view with the box ready. Agents, and the assistant itself, can look up past conversations the same way, with the `find_conversations` tool. Each conversation found names its project.
 
 ![The Assistant view with a search for “loop”, each conversation found with the line that matched](/shots/assistant-search.png)
 

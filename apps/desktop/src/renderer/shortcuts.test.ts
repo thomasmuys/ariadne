@@ -1,5 +1,10 @@
 // @vitest-environment happy-dom
-import type { HostEvent, Shortcut, Shortcuts } from '@ariadne/contracts';
+import type {
+  HostEvent,
+  RecentItem,
+  Shortcut,
+  Shortcuts,
+} from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createShortcuts } from './shortcuts.ts';
 
@@ -91,7 +96,10 @@ describe('shortcuts', () => {
     const chat: Shortcut = { kind: 'conversation', id: OTHER, title: 'Ideas' };
     const { view, labels, call, emit, open, root } = setup({ recent: [chat] });
     await view.refresh();
-    expect(labels('recent')).toEqual(['\u{1F4AC}\uFE0EIdeas, conversation']);
+    expect(labels('recent')).toEqual(['Ideas, conversation']);
+    expect(root.querySelector<SVGElement>('.item-kind svg')?.dataset.icon).toBe(
+      'chat',
+    );
     root.querySelector<HTMLElement>('.shortcut-open')!.click();
     expect(open).toHaveBeenCalledWith({ kind: 'conversation', id: OTHER });
 
@@ -104,6 +112,7 @@ describe('shortcuts', () => {
           title,
           status: 'answering',
           ai: null,
+          projectId: null,
           createdAt: '2026-12-09T09:00:00.000Z',
           updatedAt: '2026-12-09T09:00:00.000Z',
         },
@@ -125,6 +134,95 @@ describe('shortcuts', () => {
     });
     await vi.advanceTimersByTimeAsync(200);
     expect(call).toHaveBeenCalledWith('shortcuts.list');
+  });
+
+  it('marks mail and runs, opens them, and follows a gone message or a renamed run', async () => {
+    vi.useFakeTimers();
+    const message: RecentItem = { kind: 'mail', id: '42', title: '' };
+    const run: RecentItem = { kind: 'run', id: TASK, title: 'Fix login' };
+    const { view, labels, call, emit, open, root } = setup({
+      recent: [message, run],
+    });
+    await view.refresh();
+    expect(labels('recent')).toEqual([
+      '(no subject), mail',
+      'Fix login, agent run',
+    ]);
+    const marks = [...root.querySelectorAll<SVGElement>('.item-kind svg')];
+    expect(marks.map((mark) => mark.dataset.icon)).toEqual(['mail', 'agents']);
+    const buttons = root.querySelectorAll<HTMLElement>('.shortcut-open');
+    expect(buttons[1]?.title).toBe('Open agent run');
+    buttons[0]!.click();
+    buttons[1]!.click();
+    expect(open.mock.calls).toEqual([
+      [{ kind: 'mail', id: '42' }],
+      [{ kind: 'run', id: TASK }],
+    ]);
+
+    const runChanged = (title: string) =>
+      ({
+        type: 'event',
+        event: 'runs.changed',
+        data: { run: { id: TASK, title } },
+      }) as never;
+    const mailChanged = {
+      type: 'event',
+      event: 'mail.changed',
+      data: { status: {} },
+    } as never;
+    call.mockClear();
+    // A run's progress changes nothing the list shows; a new title does.
+    emit(runChanged('Fix login'));
+    await vi.advanceTimersByTimeAsync(200);
+    expect(call).not.toHaveBeenCalled();
+    emit(runChanged('Fix the login form'));
+    await vi.advanceTimersByTimeAsync(200);
+    expect(call).toHaveBeenCalledWith('shortcuts.list');
+    // A check of the inbox may have taken a listed message away.
+    call.mockClear();
+    emit(mailChanged);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(call).toHaveBeenCalledWith('shortcuts.list');
+  });
+
+  it('asks nothing when the inbox changes and Recent lists no mail', async () => {
+    vi.useFakeTimers();
+    const { view, call, emit } = setup({ recent: [page(PAGE, 'Plans')] });
+    await view.refresh();
+    call.mockClear();
+    emit({
+      type: 'event',
+      event: 'mail.changed',
+      data: { status: {} },
+    } as never);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it('records each message a view shows once, and gives the page back as it hides', async () => {
+    const { root, view, call } = setup({ recent: [page(PAGE, 'Plans')] });
+    await view.refresh();
+    view.setCurrent({ kind: 'page', id: PAGE });
+    const mail = view.follow('mail', () => PAGE);
+    mail.shown('7');
+    mail.shown('7');
+    expect(view.current()).toEqual({ kind: 'mail', id: '7' });
+    expect(root.querySelector('[aria-current]')).toBeNull();
+    const opened = call.mock.calls.filter(([m]) => m === 'shortcuts.opened');
+    expect(opened).toEqual([['shortcuts.opened', { kind: 'mail', id: '7' }]]);
+
+    // Another kind of view took over: hiding Mail leaves its mark alone.
+    view.setCurrent({ kind: 'conversation', id: OTHER });
+    mail.hidden();
+    expect(view.current()).toEqual({ kind: 'conversation', id: OTHER });
+
+    const runs = view.follow('run', () => PAGE);
+    runs.shown(TASK);
+    runs.shown(undefined);
+    expect(view.current()).toBeUndefined();
+    runs.shown(TASK);
+    runs.hidden();
+    expect(view.current()).toEqual({ kind: 'page', id: PAGE });
   });
 
   it('shows both lists and hides itself while they are empty', async () => {

@@ -9,7 +9,8 @@ import type { ConversationStar } from './parts/conversation-head.ts';
 import { createChatLayout } from './parts/layout.ts';
 import { createConversationPane, type LastAnswer } from './parts/pane.ts';
 import type { LinkTarget } from './state/markdown.ts';
-import type { ProjectOf } from './parts/connection-note.ts';
+import type { ChatProjects } from './state/chat-projects.ts';
+import type { ShowNotice } from '../notice.ts';
 import type { SaveToPageOptions } from './parts/save-to-page.ts';
 
 export interface ConversationsViewOptions {
@@ -32,8 +33,13 @@ export interface ConversationsViewOptions {
   onShown?(id: string | undefined): void;
   /** Runs as the view comes on screen. */
   onOpen?(): void;
-  /** The chosen project: replies sign in as its identity. */
-  project?: ProjectOf;
+  /**
+   * The chosen project, whose conversations the list shows first and where
+   * new ones start, and every project, for Move to project.
+   */
+  projects?: ChatProjects;
+  /** Says what Move to project did, with Undo. */
+  showNotice?: ShowNotice;
   /** Save to page under answers. */
   saveTo?: SaveToPageOptions;
   onError(error: unknown): void;
@@ -68,6 +74,8 @@ export interface ConversationsView {
   startNew(draft: string): void;
   /** Puts `draft` in the question box, unless something is typed there. */
   carryDraft(draft: string): void;
+  /** The chosen project or the projects changed: redraws the list and header. */
+  projectsChanged(): void;
 }
 
 /**
@@ -82,7 +90,8 @@ export function createConversationsView({
   star,
   onShown = () => {},
   onOpen,
-  project,
+  projects,
+  showNotice,
   saveTo,
   onError,
   openArtifacts,
@@ -101,7 +110,8 @@ export function createConversationsView({
     visible: () => visible,
     renderList: (list, openId) => layout.listPane.render(list, openId),
     onRender: (id) => shown.report(id),
-    project,
+    projects,
+    showNotice,
     saveTo,
     onError,
   });
@@ -109,6 +119,7 @@ export function createConversationsView({
     api,
     visible: () => visible,
     pane,
+    projects,
     openArtifacts,
     openMemory: () => pane.openMemory(),
   });
@@ -165,6 +176,7 @@ export function createConversationsView({
       const { input } = pane.composer;
       if (draft && !input.value.trim()) input.value = draft;
     },
+    projectsChanged: () => pane.projectsChanged(),
   };
 }
 
