@@ -16,6 +16,8 @@ import {
   inArchivedProject,
   outsideArchived,
 } from './archived-projects.ts';
+import type { Editor } from '@ariadne/editor';
+import { addEquationCommands } from './equation-commands.ts';
 import type { Command } from './commands/registry.ts';
 import { currentView } from './current-view.ts';
 import { didAction } from './tips/actions.ts';
@@ -45,6 +47,7 @@ import type { ShortcutsView } from './shortcuts.ts';
 import { $, isMac, onCommandKey, type Shell } from './shell.ts';
 
 export interface SearchPaletteOptions {
+  descriptionEditor(): Editor | undefined;
   /** Shows a message in Mail. */
   openMail(id: number): void;
   /** Shows a chat conversation in the Assistant, at a message when given. */
@@ -188,8 +191,12 @@ export function createSearchPalette(
     didAction('key:search');
     openSearch();
   });
+  addEquationCommands(commands, palette.origin, () => [
+    shell.current?.editor,
+    options.descriptionEditor(),
+  ]);
   commands.add(searchMailCommand(shell, openSearch));
-  return { show: openSearch, hide: palette.hide };
+  return { ...palette, show: openSearch };
 }
 
 /** Search mail, which `/` in Mail runs: the palette with Mail chosen. */

@@ -358,6 +358,8 @@ export function createPalette(options: PaletteOptions): {
   /** Opens empty, or narrowed by `filters` (`mail:` for `/` in Mail). */
   show(filters?: SearchFilters): void;
   hide(): void;
+  /** The control that opened the palette, while it has the keys. */
+  origin(): HTMLElement | null;
 } {
   const { root, input, list } = options;
   let hits: PaletteHit[] = [];
@@ -573,5 +575,5 @@ export function createPalette(options: PaletteOptions): {
     });
   });
 
-  return { show, hide };
+  return { show, hide, origin: () => returnFocus };
 }

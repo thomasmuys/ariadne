@@ -435,7 +435,14 @@ export {
 } from './callout.ts';
 export { CODE_LANGUAGES, CodeBlock } from './code-block.ts';
 export type { DiagramDrawing, RenderDiagram } from './code-diagram.ts';
-export { insertInlineMath, MathBlock, MathInline, MathNodes } from './math.ts';
+export {
+  canInsertMath,
+  insertMath,
+  insertInlineMath,
+  MathBlock,
+  MathInline,
+  MathNodes,
+} from './math.ts';
 export { Column, ColumnList, Columns, PageDocument } from './columns.ts';
 export { COLUMN_LIST_NODE, COLUMN_NODE, MAX_COLUMNS } from './column-moves.ts';
 /** The highlight mark, which host tests need in the page's schema. */
