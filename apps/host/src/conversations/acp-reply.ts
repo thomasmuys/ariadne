@@ -67,6 +67,7 @@ const EXIT_WAIT_MS = 2_000;
 
 /** The turn ended some other way than an answer, in words for the user. */
 const STOP_WORDS: Record<string, string> = {
+  cancelled: 'cancelled the reply.',
   max_tokens: "stopped at the model's length limit.",
   max_turn_requests: 'stopped after too many steps.',
   refusal: 'refused to answer this.',
@@ -268,10 +269,7 @@ class AcpTurn {
     };
     const reason = answer['stopReason'];
     if (typeof reason === 'string' && reason !== 'end_turn')
-      this.#error ??=
-        reason === 'cancelled'
-          ? undefined
-          : `${this.#name} ${STOP_WORDS[reason] ?? `stopped (${reason.slice(0, 40)}).`}`;
+      this.#error ??= `${this.#name} ${STOP_WORDS[reason] ?? `stopped (${reason.slice(0, 40)}).`}`;
   }
 
   /**

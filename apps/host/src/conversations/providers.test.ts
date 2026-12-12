@@ -28,6 +28,7 @@ const usage = {
 function step(
   text: string,
   calls: { name: string; input: unknown }[] = [],
+  reason: 'stop' | 'length' = 'stop',
 ): { stream: ReadableStream<LanguageModelV4StreamPart> } {
   const chunks: LanguageModelV4StreamPart[] = [
     { type: 'stream-start', warnings: [] },
@@ -47,7 +48,7 @@ function step(
     {
       type: 'finish',
       finishReason: {
-        unified: calls.length > 0 ? 'tool-calls' : 'stop',
+        unified: calls.length > 0 ? 'tool-calls' : reason,
         raw: 'x',
       },
       usage,
@@ -464,6 +465,22 @@ describe('the assistant with a local model', () => {
     expect(
       comments.list(page.id).map((thread) => thread.comments[0]!.body),
     ).toEqual(['Give one number now.', 'Extra 1', 'Extra 2', 'Extra 3']);
+  });
+
+  it('keeps a local reply that hit the model length limit', async () => {
+    const { conversations } = create(
+      new MockLanguageModelV4({
+        doStream: async () => step('Halfway', [], 'length'),
+      }),
+    );
+    const reply = replied(conversations);
+    conversations.send(ID, 'Hello', {
+      ai: { provider: 'local', model: 'gemma3:4b' },
+    });
+    expect(await reply).toMatchObject({
+      text: 'Halfway',
+      error: 'The model reached its answer length limit.',
+    });
   });
 
   it('answers without tools when a local model refuses them, and says so', async () => {

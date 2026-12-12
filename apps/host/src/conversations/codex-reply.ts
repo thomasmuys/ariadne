@@ -15,7 +15,7 @@ import { NO_CODEX_TEXT } from '../codex/codex-program.ts';
 import { LineRpc, type LineChannel } from '../line-rpc.ts';
 import { serveReplyTools, type ReplyEndpoint } from './reply-endpoint.ts';
 import { openReplyTools, type ReplyTools } from './reply-tools.ts';
-import { MAX_REPLY_CHARS, type Reply, type ReplyUsage } from './reply.ts';
+import { ReplyText, type Reply, type ReplyUsage } from './reply.ts';
 import { modelName } from '../usage/counts.ts';
 import {
   codexLimits,
@@ -106,7 +106,7 @@ class CodexTurn {
   readonly #request: CodexReplyRequest;
   readonly #tools: ReplyTools;
   readonly #endpoint: ReplyEndpoint;
-  readonly #texts: string[] = [];
+  readonly #text = new ReplyText();
   /** The message whose words are streaming now. */
   #streaming: string | undefined;
   #wrote = false;
@@ -255,7 +255,7 @@ class CodexTurn {
         const item = record(data['item']);
         const text = item['text'];
         if (item['type'] === 'agentMessage' && typeof text === 'string') {
-          if (text.trim()) this.#texts.push(text.trim());
+          this.#text.confirm(text);
           this.#streaming = undefined;
         }
         break;
@@ -296,11 +296,14 @@ class CodexTurn {
     const gap = this.#wrote && this.#streaming !== id ? '\n\n' : '';
     this.#streaming = id;
     this.#wrote = true;
+    this.#text.stream(delta);
     this.#request.onText(gap + delta);
   }
 
   #completed(turn: Record<string, unknown>): void {
     const status = turn['status'];
+    if (status === 'interrupted')
+      this.#error ??= 'Codex interrupted the reply.';
     if (status === 'failed') {
       const error = record(turn['error']);
       this.#error ??= codexErrorText(
@@ -312,7 +315,7 @@ class CodexTurn {
   }
 
   #result(): Reply {
-    const text = this.#texts.join('\n\n').slice(0, MAX_REPLY_CHARS);
+    const text = this.#text.value();
     const aborted = this.#request.abort.signal.aborted;
     return {
       text,

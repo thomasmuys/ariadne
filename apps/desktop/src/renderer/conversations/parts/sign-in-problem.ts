@@ -198,13 +198,19 @@ export function answerError(
 ): HTMLElement[] {
   if (!answer.error) return [];
   const problem = problemOf(answer, options.project);
+  const prefix =
+    answer.text.trim() && answer.error !== 'Stopped.'
+      ? 'Stopped before the end. '
+      : '';
   if (!problem)
-    return [el('p', { className: 'chat-error', textContent: answer.error })];
+    return [
+      el('p', { className: 'chat-error', textContent: prefix + answer.error }),
+    ];
   const { text, action } = wordsFor(problem, options);
   const line = el(
     'div',
     { className: 'chat-error chat-sign-in-problem' },
-    el('span', { textContent: text }),
+    el('span', { textContent: prefix + text }),
     ...(action ? [action] : []),
   );
   line.dataset['state'] = stands(problem) ? 'problem' : 'fixed';

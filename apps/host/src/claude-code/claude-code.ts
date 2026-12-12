@@ -81,6 +81,7 @@ const ERROR_TEXT: Record<string, string> = {
     'Claude needs you to verify your account. Do that on claude.ai, then try again.',
   cloud_credential_error:
     "Claude Code is set up for a cloud provider's account, which Ariadne doesn't use. Sign in with your Claude subscription under Settings › Assistant and subscriptions, then try again.",
+  max_output_tokens: 'Claude Code reached its answer length limit.',
   rate_limit:
     'Claude usage limit reached. Reply later to continue where it stopped.',
   overloaded: 'Claude is overloaded right now. Reply to try again.',
