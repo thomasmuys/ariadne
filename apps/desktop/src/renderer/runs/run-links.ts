@@ -225,7 +225,7 @@ export function createRunLinks({
     return fetching;
   }
 
-  // Something was marked done: ask again (older answers go stale).
+  // What waits changed (an item done, read or gone): ask again.
   onNeedsYouChanged(api, () => {
     if (!filter || !('attentionSince' in filter) || !loaded) return;
     pending = undefined;

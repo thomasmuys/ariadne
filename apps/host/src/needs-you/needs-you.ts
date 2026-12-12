@@ -25,7 +25,6 @@ import {
 import type { WorkspaceDb } from '../db/index.ts';
 import { needsYouHistory, needsYouState } from '../db/needs-you-schema.ts';
 import { RpcError } from '../rpc.ts';
-import { runScope } from './run-source.ts';
 import type { NeedsYouSource } from './source.ts';
 
 type StateRow = typeof needsYouState.$inferSelect;
@@ -134,8 +133,7 @@ export class NeedsYou {
         .where(and(where, open, unchanged))
         .run().changes;
     };
-    if ('runId' in target)
-      update(eq(needsYouState.scope, runScope(target.runId)));
+    if ('runId' in target) update(eq(needsYouState.runId, target.runId));
     else
       for (const keys of chunks(target.keys))
         update(inArray(needsYouState.key, keys));

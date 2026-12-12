@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { ConnectionId } from './connection-ids.ts';
 import { ProjectId } from './projects.ts';
-import { toReview } from './run-attention.ts';
+import { toReview } from './needs-you.ts';
 import { RunId, RunReview, RunStatus, type AgentRun } from './runs.ts';
 import { inSpan, SearchSpan } from './search-scope.ts';
 

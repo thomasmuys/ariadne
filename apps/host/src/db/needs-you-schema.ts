@@ -1,9 +1,8 @@
+import { NEEDS_YOU_KINDS } from '@ariadne/contracts';
 import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 // Apart from schema.ts, which is near its size budget. drizzle.config.ts
 // and `openDatabase` read every schema file.
-
-const KINDS = ['permission', 'review', 'failed'] as const;
 
 /**
  * The user's own state of each item that waits on them in Needs you (epic
@@ -18,7 +17,7 @@ export const needsYouState = sqliteTable(
     key: text('key').primaryKey(),
     /** What the item belongs to in its source (`run:<id>`), checked together. */
     scope: text('scope').notNull(),
-    kind: text('kind', { enum: KINDS }).notNull(),
+    kind: text('kind', { enum: NEEDS_YOU_KINDS }).notNull(),
     projectId: text('project_id'),
     runId: text('run_id'),
     title: text('title').notNull(),
@@ -40,7 +39,7 @@ export const needsYouHistory = sqliteTable(
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
     key: text('key').notNull(),
-    kind: text('kind', { enum: KINDS }).notNull(),
+    kind: text('kind', { enum: NEEDS_YOU_KINDS }).notNull(),
     projectId: text('project_id'),
     runId: text('run_id'),
     title: text('title').notNull(),

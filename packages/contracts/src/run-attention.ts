@@ -7,23 +7,6 @@ import { type AgentRun, isRunLive } from './runs.ts';
  * while it has an item in Needs you (`runNeedsYou`).
  */
 
-/** Whether a run's work waits for the user's review. */
-export function toReview(run: Pick<AgentRun, 'status' | 'review'>): boolean {
-  return (
-    run.review === 'pending' &&
-    run.status !== 'queued' &&
-    !isRunLive(run.status)
-  );
-}
-
-/**
- * Whether a run waits on the user: a question to answer, work to review, or
- * a recent failure.
- */
-export function needsUser(run: AgentRun, now = new Date()): boolean {
-  return runNeedsYou(run, now).length > 0;
-}
-
 /**
  * The runs that need a look: those that wait on the user, in Needs you's
  * order of their most urgent item, then those that stopped working after

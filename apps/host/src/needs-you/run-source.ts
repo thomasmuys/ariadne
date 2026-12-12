@@ -130,6 +130,6 @@ export class RunSource implements NeedsYouSource {
 }
 
 /** The scope of a run's items. */
-export function runScope(runId: string): string {
+function runScope(runId: string): string {
   return `run:${runId}`;
 }

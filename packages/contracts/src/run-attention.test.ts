@@ -1,6 +1,7 @@
 import type { AgentRun } from './runs.ts';
 import { describe, expect, it } from 'vitest';
-import { attentionRuns, needsUser, toReview } from './run-attention.ts';
+import { runNeedsYou, toReview } from './needs-you.ts';
+import { attentionRuns } from './run-attention.ts';
 
 let n = 0;
 function run(fields: Partial<AgentRun>): AgentRun {
@@ -48,6 +49,7 @@ describe('toReview', () => {
 });
 
 const NOW = new Date('2026-12-10T08:00:00.000Z');
+const needs = (r: AgentRun, now: Date) => runNeedsYou(r, now).length > 0;
 const ASK = {
   requestId: '00000000-0000-4000-8000-00000000aaaa',
   tool: 'Bash',
@@ -55,35 +57,29 @@ const ASK = {
   at: '2026-12-10T07:00:00.000Z',
 };
 
-describe('needsUser', () => {
+describe('what needs the user in a run', () => {
   it('is true for a question, work to review and a recent failure', () => {
-    expect(needsUser(run({ status: 'waiting', pending: [ASK] }), NOW)).toBe(
-      true,
-    );
-    expect(needsUser(run({ status: 'done', review: 'pending' }), NOW)).toBe(
-      true,
-    );
+    expect(needs(run({ status: 'waiting', pending: [ASK] }), NOW)).toBe(true);
+    expect(needs(run({ status: 'done', review: 'pending' }), NOW)).toBe(true);
     expect(
-      needsUser(
+      needs(
         run({ status: 'failed', endedAt: '2026-12-09T08:00:00.000Z' }),
         NOW,
       ),
     ).toBe(true);
     expect(
-      needsUser(
+      needs(
         run({ status: 'failed', endedAt: '2026-12-01T08:00:00.000Z' }),
         NOW,
       ),
     ).toBe(false);
-    expect(needsUser(run({ status: 'running', review: 'pending' }), NOW)).toBe(
+    expect(needs(run({ status: 'running', review: 'pending' }), NOW)).toBe(
       false,
     );
-    expect(needsUser(run({ status: 'queued', review: 'pending' }), NOW)).toBe(
+    expect(needs(run({ status: 'queued', review: 'pending' }), NOW)).toBe(
       false,
     );
-    expect(needsUser(run({ status: 'done', review: 'accepted' }), NOW)).toBe(
-      false,
-    );
+    expect(needs(run({ status: 'done', review: 'accepted' }), NOW)).toBe(false);
   });
 });
 

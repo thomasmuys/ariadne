@@ -18,7 +18,8 @@ import { isRunLive, RunId, type AgentRun } from './runs.ts';
  * - `review`: a queued run's work waits for the user's review.
  * - `failed`: a run stopped on an error in the last `FAILED_RUN_DAYS`.
  */
-export const NeedsYouKind = z.enum(['permission', 'review', 'failed']);
+export const NEEDS_YOU_KINDS = ['permission', 'review', 'failed'] as const;
+export const NeedsYouKind = z.enum(NEEDS_YOU_KINDS);
 export type NeedsYouKind = z.infer<typeof NeedsYouKind>;
 
 /**
@@ -120,6 +121,15 @@ export const NeedsYouItem = z.discriminatedUnion('kind', [
   FailedDetails.extend(ItemBase).extend(UserState),
 ]);
 export type NeedsYouItem = z.infer<typeof NeedsYouItem>;
+
+/** Whether a run's work waits for the user's review. */
+export function toReview(run: Pick<AgentRun, 'status' | 'review'>): boolean {
+  return (
+    run.review === 'pending' &&
+    run.status !== 'queued' &&
+    !isRunLive(run.status)
+  );
+}
 
 /**
  * What waits on the user in a run, as the run alone says: each permission
