@@ -165,29 +165,33 @@ export class WorkingCopies {
     const cutoff = new Date(
       this.#options.now().getTime() - days * DAY,
     ).toISOString();
-    const rows = this.#options.db
-      .select({ id: agentRuns.id })
-      .from(agentRuns)
-      .where(
-        and(
-          isNotNull(agentRuns.worktree),
-          eq(agentRuns.review, 'pending'),
-          lte(agentRuns.endedAt, cutoff),
-        ),
-      )
-      .all();
-    for (const { id } of rows) {
-      if (this.#closed || this.days() !== days) return;
-      const row = this.#options.records.require(id);
-      if (busy(row) || !row.worktree || !row.endedAt || row.endedAt > cutoff)
-        continue;
-      try {
-        await this.#options.review.removeCopy(id, 'merged');
-      } catch (error) {
-        console.warn('[runs] Could not remove working copy', id, error);
+    // A changed setting has already scheduled its own pass.
+    let again = true;
+    try {
+      const rows = this.#options.db
+        .select({ id: agentRuns.id })
+        .from(agentRuns)
+        .where(
+          and(isNotNull(agentRuns.worktree), lte(agentRuns.endedAt, cutoff)),
+        )
+        .all();
+      for (const { id } of rows) {
+        if (this.#closed || this.days() !== days) {
+          again = false;
+          return;
+        }
+        const row = this.#options.records.require(id);
+        if (busy(row) || !row.worktree || !row.endedAt || row.endedAt > cutoff)
+          continue;
+        try {
+          await this.#options.review.removeCopy(id, 'merged');
+        } catch (error) {
+          console.warn('[runs] Could not remove working copy', id, error);
+        }
       }
+    } finally {
+      if (again) this.#schedule(60 * 60_000);
     }
-    this.#schedule(60 * 60_000);
   }
 
   async stop(): Promise<void> {

@@ -12,7 +12,7 @@ export const WorkingCopy = z.object({
   path: z.string(),
   createdAt: z.iso.datetime(),
   bytes: z.number().nonnegative().nullable(),
-  state: z.enum(['merged', 'pushed', 'local']).nullable(),
+  state: z.enum(['empty', 'merged', 'pushed', 'local']).nullable(),
   busy: z.boolean(),
   problem: z.string().nullable(),
 });

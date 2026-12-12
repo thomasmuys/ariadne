@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { typicalMsAsync } from '../../../../test-fixtures/timing.ts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { workspaceServer } from '../mcp.ts';
@@ -222,5 +223,61 @@ describe('working copies', () => {
     symlinkSync(folder, path, 'junction');
     await expect(runs.discard(id)).rejects.toThrow('own working copy');
     expect(readFileSync(join(folder, 'notes.txt'), 'utf8')).toBe('Start\n');
+  });
+
+  it('removes the copy of a run that never reached review, and lets its project be deleted', async () => {
+    const runs = service();
+    const { id, path } = await queued(runs);
+    // A failed or interrupted run: a copy, but no work waiting for review.
+    database.db.$client
+      .prepare("UPDATE agent_runs SET review=NULL, status='failed' WHERE id=?")
+      .run(id);
+    expect((await runs.copies.list()).copies[0]!.state).toBe('empty');
+    await runs.copies.removeProject(projectId);
+    expect(existsSync(path)).toBe(false);
+    expect(runs.get(id).review).toBeNull();
+  });
+
+  it('calls a copy with no commits and no edits empty, never merged', async () => {
+    const runs = service();
+    const { id, path } = await queued(runs);
+    expect((await runs.copies.list()).copies[0]!.state).toBe('empty');
+    writeFileSync(join(path, 'draft'), 'x');
+    expect((await runs.copies.list()).copies[0]!.state).toBe('local');
+    await expect(runs.copies.remove(id, 'clean')).rejects.toThrow('unpushed');
+  });
+
+  it('cleans empty copies on its own and announces nothing when it removes nothing', async () => {
+    const runs = service();
+    const kept = await queued(runs);
+    change(kept.path);
+    const empty = await queued(runs, 'Nothing');
+    database.db.$client
+      .prepare('UPDATE agent_runs SET ended_at=?')
+      .run('2000-01-01T00:00:00.000Z');
+    let changes = 0;
+    const stop = runs.onChange(() => (changes += 1));
+    runs.copies.setDays(7);
+    await until(runs, () => runs.get(empty.id).review === 'accepted');
+    stop();
+    expect(existsSync(kept.path)).toBe(true);
+    // Only the empty copy changed.
+    expect(changes).toBeGreaterThan(0);
+    // Let the first pass finish before counting.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    let again = 0;
+    const stopAgain = runs.onChange(() => (again += 1));
+    runs.copies.setDays(8);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    stopAgain();
+    expect(again).toBe(0);
+    expect(existsSync(kept.path)).toBe(true);
+  });
+
+  it('lists a page of copies quickly', async () => {
+    const runs = service();
+    const { path } = await queued(runs);
+    change(path);
+    expect(await typicalMsAsync(() => runs.copies.list())).toBeLessThan(1000);
   });
 });

@@ -122,6 +122,12 @@ export const agentsSection: SettingsSection = {
   mount(root, context) {
     const limit = createQueueLimit(context);
     const copies = copySettings(context);
+    context.commands.add({
+      id: 'runs.working-copies',
+      title: 'Open working copies',
+      keywords: ['worktrees', 'disk', 'space', 'remove', 'clean up', 'agents'],
+      run: () => context.open('agents#working-copies'),
+    });
     const cloud = button(
       'Project settings',
       () => context.open('projects#project-settings-cloud'),

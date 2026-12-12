@@ -3,7 +3,12 @@ import type { AriadneBridge } from '../../ipc.ts';
 import { button, el } from '../dom.ts';
 import { latestAnswer } from '../latest-answer.ts';
 
-const STATE = { local: 'Only local', pushed: 'Pushed', merged: 'Merged' };
+const STATE = {
+  local: 'Only local',
+  pushed: 'Pushed',
+  merged: 'Merged',
+  empty: 'No changes',
+};
 
 export function copySummary(copy: WorkingCopy): string {
   const hours = Math.max(
@@ -68,6 +73,8 @@ export function createRemoval(options: RemovalOptions) {
     const mine = writes.ask();
     confirm.textContent = 'Removing…';
     confirm.disabled = cancel.disabled = true;
+    const failed: string[] = [];
+    let last: unknown;
     for (const copy of selected) {
       if (mine.stale()) return;
       try {
@@ -76,10 +83,18 @@ export function createRemoval(options: RemovalOptions) {
           confirmLocal: copy.state === 'local',
         });
       } catch (error) {
-        if (!mine.stale()) options.onError(error);
+        failed.push(copy.branch || copy.title);
+        last = error;
       }
     }
     if (mine.stale()) return;
+    if (failed.length === 1) options.onError(last);
+    else if (failed.length)
+      options.onError(
+        new Error(
+          `Could not remove ${failed.length} working copies: ${failed.join(', ')}. Choose Refresh and try again.`,
+        ),
+      );
     close();
     options.finish();
   }

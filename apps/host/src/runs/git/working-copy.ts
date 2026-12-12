@@ -87,6 +87,12 @@ export async function copyState(
     '--ignore-submodules=none',
   );
   if (changes) return { state: 'local', pushed: false };
+  // Nothing was committed: a branch still at its start has no work to lose.
+  if (
+    row.baseCommit !== null &&
+    (await gitAs({}, dir, 'rev-parse', 'HEAD')).trim() === row.baseCommit
+  )
+    return { state: 'empty', pushed: true };
   const refs = (
     await gitAs(
       {},

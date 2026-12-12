@@ -169,6 +169,12 @@ export function copySettings(context: SettingsContext) {
   let offset = 0;
   let visible = false;
   const loads = latestAnswer(() => visible && context.connected());
+  // Runs change often while agents work, and each check walks the disk.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function later() {
+    clearTimeout(timer);
+    timer = setTimeout(load, 800);
+  }
 
   function changed() {
     const count = selected().length;
@@ -224,10 +230,11 @@ export function copySettings(context: SettingsContext) {
       event.event === 'projects.changed' ||
       (event.event === 'runs.changed' && event.data.run.branch)
     )
-      load();
+      later();
   });
 
   function reset() {
+    clearTimeout(timer);
     loads.drop();
     policy.reset();
     removal.close();

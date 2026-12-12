@@ -151,7 +151,7 @@ export class RunReview {
    * branch and opens a pull request.
    */
   async accept(id: string, pullRequest: boolean): Promise<AgentRun> {
-    return this.#conclude(id, async (row, root) => {
+    return this.#conclude(id, { pending: true }, async (row, root) => {
       const overlay = this.#gitEnvOf(row);
       const as = readGitAs(row.gitAs);
       const push = pushAs(as, overlay);
@@ -194,7 +194,7 @@ export class RunReview {
    * run's branch on GitHub is the user's to delete.
    */
   async discard(id: string): Promise<AgentRun> {
-    return this.#conclude(id, async (row, root) => {
+    return this.#conclude(id, { pending: true }, async (row, root) => {
       await removeWorktree(root, row.worktree!);
       // A cloud run's branch may since be checked out here (Continue here).
       const kept =
@@ -265,9 +265,10 @@ export class RunReview {
   ): Promise<void> {
     if (this.#records.require(id).status === 'cloud')
       throw new RunError('Wait for the cloud run to finish first.');
-    await this.#conclude(id, async (row, root) => {
+    await this.#conclude(id, { pending: false }, async (row, root) => {
       const { state, pushed } = await copyState(row);
-      if (permission === 'merged' && state !== 'merged') return;
+      if (permission === 'merged' && state !== 'merged' && state !== 'empty')
+        return;
       if (
         (permission === 'agent' && !pushed) ||
         (permission !== 'local' && state === 'local')
@@ -281,7 +282,8 @@ export class RunReview {
       this.#records.update(id, {
         worktree: null,
         workdir: null,
-        review: 'accepted',
+        // A run whose work was never reviewed keeps its own answer.
+        ...(row.review === 'pending' ? { review: 'accepted' as const } : {}),
       });
       this.#records.note(
         id,
@@ -290,16 +292,20 @@ export class RunReview {
     });
   }
 
-  /** Accepts or discards a run waiting for review, one at a time. */
+  /**
+   * Accepts or discards a run waiting for review, one at a time. Removing a
+   * copy (`pending: false`) works for any run with a copy that is not busy.
+   */
   async #conclude(
     id: string,
+    { pending }: { pending: boolean },
     work: (row: RunRow, root: string) => Promise<void>,
   ): Promise<AgentRun> {
     const row = this.#records.require(id);
     if (row.branch === null)
       throw new RunError('Only queued runs have work to review');
     if (
-      row.review !== 'pending' ||
+      (pending && row.review !== 'pending') ||
       row.worktree === null ||
       row.status === 'queued' ||
       this.#working(id)
@@ -313,7 +319,7 @@ export class RunReview {
         const root = await copyRoot(row, this.#worktrees);
         // A reply may have sent it back meanwhile.
         const now = this.#records.require(id);
-        if (now.review !== 'pending' || now.status === 'queued')
+        if ((pending && now.review !== 'pending') || now.status === 'queued')
           throw new RunError('This run has no work waiting for review');
         await work(now, root);
       });

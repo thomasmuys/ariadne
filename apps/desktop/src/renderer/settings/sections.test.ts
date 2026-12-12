@@ -25,7 +25,7 @@ function mount(
   const errors: unknown[] = [];
   const context: SettingsContext = {
     api: { call, onHostEvent: () => () => {} } as never,
-    commands: { run: vi.fn() } as never,
+    commands: { run: vi.fn(), add: vi.fn() } as never,
     onError: (error) => errors.push(error),
     connected: () => online.value,
     attention: vi.fn(),
@@ -110,6 +110,20 @@ describe('Agents', () => {
     );
     t.part.setConnected?.(false);
     expect(select.disabled).toBe(true);
+  });
+
+  it('adds a command that opens the working copies list', () => {
+    const t = mount(
+      agentsSection,
+      vi.fn(() => Promise.resolve({})),
+    );
+    const add = vi.mocked(t.context.commands.add);
+    const command = add.mock.calls.find(
+      (call) => call[0]?.id === 'runs.working-copies',
+    )?.[0];
+    expect(command).toBeDefined();
+    command!.run();
+    expect(t.context.open).toHaveBeenCalledWith('agents#working-copies');
   });
 });
 
