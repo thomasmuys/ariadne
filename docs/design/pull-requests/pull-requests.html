@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset="utf-8"><title>Pull request mockups (epic #901)</title>
 <style>
-/* Mockups for epic #901. Made-up data. Query: ?screen=list|checks|review|conflicts|issue &dark=1 &narrow=1 */
+/* Mockups for epic #901. Made-up data. Query: ?screen=list|checks|review|conflicts|issue|ask &dark=1 &narrow=1 */
 :root{--font:'Inter',system-ui,sans-serif;--writing:Georgia,serif;--canvas:#f4f4f3;--surface:#fff;--raised:#fff;--text:#1c1d1f;--text-2:#5f6368;--text-3:#8d9196;--border:#e6e6e4;--hair:#eeeeec;--selected:#ebebea;--hover:#f1f1f0;--track:rgb(0 0 0/5%);--accent:#2b2f33;--on-accent:#fff;--danger:#c0392b;--warn:#b26b00;
 --p1:#d9734f;--p2:#4f7cf0;--p3:#9b7bf0;--p4:#c06bb8;
 --panel-shadow:0 0 0 1px rgb(0 0 0/5%),0 1px 2px rgb(0 0 0/4%),0 4px 16px rgb(0 0 0/4%);--menu-shadow:0 0 0 1px rgb(0 0 0/7%),0 8px 28px rgb(0 0 0/14%)}
@@ -261,6 +261,12 @@ h1{font:600 20px/1.25 'Inter Display',var(--font);letter-spacing:-.012em;margin:
 .narrow .plist{width:100%;border-right:0}.narrow .pd{display:none}
 .narrow.detail-open .plist{display:none}.narrow.detail-open .pd{display:flex}.narrow .aside{display:none}
 .seg span,.btn,.q,.inp,.pill{white-space:nowrap}
+.sel2{box-shadow:inset 3px 0 0 #3b82f6;background:rgb(59 130 246/10%)!important}
+.askai{margin:6px 12px 8px 92px;border:1px solid var(--border);border-radius:10px;background:var(--surface);font:13px/1.5 var(--font);box-shadow:var(--menu-shadow);overflow:hidden}
+.askai .ah{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--hair);font-size:12px;color:var(--text-2)}
+.askai .aq{padding:8px 12px;display:flex;gap:8px;align-items:center}
+.askai .af{display:flex;gap:8px;align-items:center;padding:8px 12px;background:var(--track)}
+.aitag{font-size:11px;font-weight:600;padding:1px 7px;border-radius:9px;background:rgb(139 92 246/15%);color:#8b5cf6}
 .kbdh{font:11px var(--font);color:var(--text-3);margin-left:4px}
 </style>
 <div class="titlebar"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg><svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg><svg class="i" viewBox="0 0 24 24" style="opacity:.4"><path d="m9 18 6-6-6-6"/></svg>
@@ -489,6 +495,32 @@ if(S==='issue'){
 <div class="blk"><h4>GitHub issue</h4>Synced both ways: title, description, open or closed, labels, comments and sub-issues.<br><span class="small">Unlink · Open on GitHub</span></div>
 <div class="blk" style="border:0"><h4>Repository</h4>Settings › Projects › Lantern Keeper › GitHub issues: <b>Two-way</b></div>
 </div></div></main>`;
+}
+if(S==='ask'){
+ const body=`<div class="split"><div class="ftree">
+<div class="sub" style="padding:0 8px 8px">3 of 14 viewed</div>
+<div class="fn">${I('folder')}src/ui</div>
+<div class="fn l1 on"><span class="vw"></span>pause-menu.ts<span class="x"><span class="add">+120</span> <span class="del">−4</span></span></div>
+<div class="fn l1"><span class="vw on"></span>menu-keys.ts<span class="x"><span class="add">+18</span></span></div>
+<div class="fn">${I('folder')}src/game</div>
+<div class="fn l1"><span class="vw"></span>loop.ts<span class="x"><span class="add">+9</span> <span class="del">−3</span></span></div>
+</div>
+<div class="diff">
+<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><span class="small">Select lines, then <b style="color:var(--text)">Ctrl ⇧ J</b> to ask AI</span><span class="sp" style="flex:1"></span><span class="btn">${I('spark')}Review with AI</span><span class="btn">${I('spark')}What could break?</span></div>
+<div class="dfile"><div class="dfh"><span class="vw"></span><b>src/ui/pause-menu.ts</b><span>+120 −4</span></div>
+<div class="dl a"><i></i><i>40</i><span>+</span><span>  game.pause();</span></div>
+<div class="dl a sel2"><i></i><i>41</i><span>+</span><span>  menu.append(button('Resume', resume), button('Settings', openSettings));</span></div>
+<div class="dl a sel2"><i></i><i>42</i><span>+</span><span>  menu.append(button('Quit to title', quit));</span></div>
+<div class="askai"><div class="ah">${I('spark','style="width:13px;height:13px"')}Ask AI · lines 41–42<span class="sp" style="flex:1"></span><span class="aitag">Claude Opus</span></div>
+<div class="aq"><span style="flex:1">ask before quitting if there is unsaved progress</span><span class="small">Change it · Explain · Write a test</span></div>
+<div class="dl" style="grid-template-columns:38px 16px 1fr;background:var(--track)"><i></i><span></span><span style="color:var(--text-2)">Proposed change, on 3f1c2e0</span></div>
+<div class="dl d" style="grid-template-columns:38px 16px 1fr"><i>42</i><span>−</span><span>  menu.append(button('Quit to title', quit));</span></div>
+<div class="dl a" style="grid-template-columns:38px 16px 1fr"><i>42</i><span>+</span><span>  menu.append(button('Quit to title', () =&gt; confirmQuit(game, quit)));</span></div>
+<div class="dl a" style="grid-template-columns:38px 16px 1fr"><i>43</i><span>+</span><span>  // confirmQuit asks only when game.hasUnsavedProgress()</span></div>
+<div class="af"><span class="btn p">Accept and push<kbd>Ctrl ↵</kbd></span><span class="btn">Suggest instead</span><span class="btn">Refine</span><span class="btn qb">${I('bot')}Hand to a run</span><span class="sp" style="flex:1"></span><span class="btn qb">Discard<kbd>Esc</kbd></span></div></div>
+<div class="dl"><i>43</i><i>44</i><span></span><span>  return { el: menu, dispose: () =&gt; keys.dispose() };</span></div>
+</div></div></div>`;
+ html=`${rail}${side('prs')}<main>${prHead(1)}${body}</main>`;
 }
 document.getElementById('shell').innerHTML=html;
 </script></body></html>
