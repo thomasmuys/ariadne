@@ -383,9 +383,8 @@ export class AgentRuns {
   /**
    * Sends a reply. A working run gets it as its next message, and pending
    * permission requests are declined so Claude reads it; any other run
-   * resumes its session with it.
+   * resumes its session with it. With `note`, its stream shows that instead.
    */
-  /** Replies to run `id`; with `note`, its stream shows that instead. */
   async reply(id: string, text: string, note?: string): Promise<AgentRun> {
     this.#refuseIfClosed();
     this.#refuseReply(id);

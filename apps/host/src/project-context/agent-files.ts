@@ -5,7 +5,9 @@ import { dirname, join, relative, sep } from 'node:path';
 /*
  * The instruction files in a repository that each agent reads on its own,
  * so What it was told can list them. Checked against each tool's docs on
- * 2026-12-12: Claude Code reads CLAUDE.md (and AGENTS.md since 2.1.277),
+ * 2026-12-12: Claude Code reads CLAUDE.md, or AGENTS.md when the project has
+ * no CLAUDE.md (since 2.1.277:
+ * https://claude.com/changelog/claude-code-reads-agents-md),
  * Codex AGENTS.override.md in place of AGENTS.md in each folder, Gemini CLI
  * GEMINI.md, Antigravity CLI GEMINI.md and AGENTS.md, and Copilot CLI
  * AGENTS.md, .github/copilot-instructions.md, CLAUDE.md and GEMINI.md.
@@ -15,12 +17,7 @@ import { dirname, join, relative, sep } from 'node:path';
 
 /** Per agent, the names it looks for in each folder, as groups: the first of a group found counts. */
 const NAMES: Record<RunHarness, readonly (readonly string[])[]> = {
-  claude: [
-    ['CLAUDE.md'],
-    ['.claude/CLAUDE.md'],
-    ['CLAUDE.local.md'],
-    ['AGENTS.md'],
-  ],
+  claude: [['CLAUDE.md'], ['.claude/CLAUDE.md'], ['CLAUDE.local.md']],
   codex: [['AGENTS.override.md', 'AGENTS.md']],
   gemini: [['GEMINI.md']],
   antigravity: [['GEMINI.md'], ['AGENTS.md']],
@@ -30,6 +27,11 @@ const NAMES: Record<RunHarness, readonly (readonly string[])[]> = {
     ['CLAUDE.md'],
     ['GEMINI.md'],
   ],
+};
+
+/** What an agent reads when it finds none of its own files at all. */
+const FALLBACK: Partial<Record<RunHarness, readonly (readonly string[])[]>> = {
+  claude: [['AGENTS.md']],
 };
 
 /** Most folders looked at above the one the agent works in. */
@@ -66,11 +68,22 @@ function foldersDown(folder: string): string[] {
  * (`/`-separated), at most `MAX_TOLD_FILES`.
  */
 export function agentFiles(harness: RunHarness, folder: string): string[] {
-  const folders = foldersDown(folder);
-  const top = folders[0] ?? folder;
+  const found = filesIn(foldersDown(folder), NAMES[harness]);
+  const fallback = FALLBACK[harness];
+  if (found.length === 0 && fallback)
+    return filesIn(foldersDown(folder), fallback);
+  return found;
+}
+
+/** The first of each group of `names` in each of `folders`, from the first. */
+function filesIn(
+  folders: string[],
+  names: readonly (readonly string[])[],
+): string[] {
+  const top = folders[0] ?? '';
   const found: string[] = [];
   for (const at of folders)
-    for (const group of NAMES[harness]) {
+    for (const group of names) {
       const name = group.find((each) => isFile(join(at, each)));
       if (name !== undefined)
         found.push(relative(top, join(at, name)).split(sep).join('/'));

@@ -20,6 +20,9 @@ export const CHANGED_TEXT =
 export const SENT_TEXT =
   'Sent the agent the project’s instructions as they are now.';
 
+const REMOVED_SINCE_TEXT =
+  'The project’s instructions were removed since the agent last got them: it goes on without them.';
+
 export const REMOVED_TEXT =
   'Told the agent that the project’s instructions were removed.';
 
@@ -74,9 +77,23 @@ function anew(
   told: Told,
 ): Telling {
   const notes: string[] = [];
-  if (resume !== undefined && changed) notes.push(CHANGED_TEXT);
+  if (resume !== undefined && changed)
+    notes.push(current ? CHANGED_TEXT : REMOVED_SINCE_TEXT);
   if (current?.cut && (resume === undefined || changed)) notes.push(CUT_TEXT);
   return { text, instructions: current?.text, told, notes };
+}
+
+/** The instructions a start records; none when they won't fit its message. */
+function fits(
+  { text, harness }: Start,
+  current: RunInstructions | undefined,
+): ToldInstructions | null {
+  if (!current) return null;
+  const max = harness.maxStartChars;
+  // The harness starts without them then, and says so.
+  if (max !== undefined && withInstructions(text, current.text).length > max)
+    return null;
+  return current.told;
 }
 
 /**
@@ -105,7 +122,7 @@ export function tell(
     before !== null &&
     (before.instructions?.digest ?? null) !== (current?.told.digest ?? null);
   if (start.resume === undefined || start.harness.freshInstructions)
-    return anew(start, current, changed, told(current?.told ?? null));
+    return anew(start, current, changed, told(fits(start, current)));
   if (!changed)
     return { text, instructions: undefined, told: before, notes: [] };
   const update = instructionsUpdate(current);

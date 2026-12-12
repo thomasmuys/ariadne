@@ -1,4 +1,8 @@
-import { instructionsChanged, type AgentRun } from '@ariadne/contracts';
+import {
+  instructionsChanged,
+  instructionsDiffer,
+  type AgentRun,
+} from '@ariadne/contracts';
 import { button, el } from '../../dom.ts';
 import type { InstructionsFollower } from '../../project-instructions/follow-instructions.ts';
 import {
@@ -32,6 +36,8 @@ export interface RunTold {
   setConnected(): void;
 }
 
+const WAITING_TEXT = 'Answer its question first to send them.';
+
 /** Ids for each panel, which its toggle names. */
 let made = 0;
 
@@ -45,25 +51,18 @@ export function createRunTold(
   links: RunToldLinks,
   runChanged: (run: AgentRun) => void,
 ): RunTold {
-  const id = `run-told-${++made}`;
-  const when = el('p', { className: 'run-told-when hint' });
-  const list = el('ul', { className: 'run-told-list' });
-  const panel = el('div', { className: 'run-told', id }, when, list);
-  panel.hidden = true;
-  const toggle = button('What it was told', () => togglePanel(), {
-    className: 'small run-told-toggle',
-  });
-  toggle.setAttribute('aria-expanded', 'false');
-  toggle.setAttribute('aria-controls', id);
-
+  const { panel, when, list, later, laterSend, toggle, togglePanel } =
+    createPanel(() => void sendWith(laterSend));
   const { notice, changed, sendButton, dismiss } = createNotice(
-    () => void send(),
+    () => void sendWith(sendButton),
     () => void doDismiss(),
   );
 
   /** The run drawn last; another run closes the list. */
   let shown: AgentRun | undefined;
   let busy = false;
+  /** Waiting for an answer: sending now would decline its question. */
+  let waiting = false;
   /** Projects whose instructions this header asked for once. */
   const asked = new Set<string>();
 
@@ -78,8 +77,10 @@ export function createRunTold(
     const state = links.instructions.get(run.projectId);
     if (!state && !asked.has(run.projectId)) {
       asked.add(run.projectId);
-      links.instructions.load(run.projectId).catch(() => {
-        // A project deleted meanwhile has none to compare.
+      const projectId = run.projectId;
+      links.instructions.load(projectId).catch(() => {
+        // Offline, or deleted meanwhile: ask again at the next draw.
+        asked.delete(projectId);
       });
     }
     return state?.digest;
@@ -101,25 +102,26 @@ export function createRunTold(
     toggle.hidden = run.status === 'queued' && run.told === null;
     renderList(run);
     const now = digestNow(run);
-    const offer =
-      now !== undefined && run.told !== null && instructionsChanged(run, now);
+    const differs = now !== undefined && instructionsDiffer(run, now);
+    const offer = differs && instructionsChanged(run, now);
     // Kept while the user presses its buttons; the answer redraws it.
     if (busy) return;
     notice.hidden = !offer;
-    if (offer && run.told) changed.textContent = changedText(run.told, now);
-    sendButton.textContent =
+    later.hidden = !differs || offer;
+    waiting = run.status === 'waiting';
+    if (differs && run.told)
+      changed.textContent =
+        changedText(run.told, now) + (waiting ? ` ${WAITING_TEXT}` : '');
+    const label =
       now === null ? 'Tell it they were removed' : 'Send the new version';
+    sendButton.textContent = label;
+    laterSend.textContent = label;
     setConnected();
-  }
-
-  function togglePanel(): void {
-    panel.hidden = !panel.hidden;
-    toggle.setAttribute('aria-expanded', String(!panel.hidden));
   }
 
   /** After the notice goes, the keyboard goes to What it was told. */
   function afterNotice(hadFocus: boolean): void {
-    if (hadFocus && notice.hidden) toggle.focus();
+    if (hadFocus && notice.hidden && later.hidden) toggle.focus();
   }
 
   async function act(
@@ -129,7 +131,9 @@ export function createRunTold(
   ): Promise<void> {
     const run = shown;
     if (!run || busy || !context.connected) return;
-    const hadFocus = notice.contains(document.activeElement);
+    const hadFocus =
+      notice.contains(document.activeElement) ||
+      later.contains(document.activeElement);
     const before = label.textContent;
     busy = true;
     label.textContent = busyText;
@@ -147,8 +151,8 @@ export function createRunTold(
     }
   }
 
-  const send = () =>
-    act(sendButton, 'Sending…', (run) =>
+  const sendWith = (label: HTMLButtonElement) =>
+    act(label, 'Sending…', (run) =>
       context.api.call('runs.sendInstructions', { id: run.id }),
     );
 
@@ -161,7 +165,8 @@ export function createRunTold(
     );
 
   function setConnected(): void {
-    sendButton.disabled = busy || !context.connected;
+    sendButton.disabled = busy || waiting || !context.connected;
+    laterSend.disabled = sendButton.disabled;
     dismiss.disabled = busy || !context.connected;
   }
 
@@ -172,12 +177,52 @@ export function createRunTold(
     render,
     togglePanel,
     send() {
-      if (notice.hidden) return false;
-      void send();
+      if (notice.hidden && later.hidden) return false;
+      void sendWith(notice.hidden ? laterSend : sendButton);
       return true;
     },
     setConnected,
   };
+}
+
+/** The What it was told button and the list it opens and closes. */
+function createPanel(sendLater: () => void) {
+  const id = `run-told-${++made}`;
+  const when = el('p', { className: 'run-told-when hint' });
+  const list = el('ul', { className: 'run-told-list' });
+  // Once the notice is dismissed, the panel still offers to send them.
+  const laterSend = button('Send the new version', sendLater, {
+    className: 'quiet small',
+  });
+  const later = el(
+    'p',
+    { className: 'run-told-later' },
+    el('span', {
+      className: 'run-told-detail',
+      textContent: 'The project’s instructions changed since.',
+    }),
+    laterSend,
+  );
+  later.hidden = true;
+  const panel = el('div', { className: 'run-told', id }, when, list, later);
+  panel.hidden = true;
+  const toggle = button('What it was told', () => togglePanel(), {
+    className: 'small run-told-toggle',
+  });
+  toggle.setAttribute('aria-expanded', 'false');
+  toggle.setAttribute('aria-controls', id);
+  function togglePanel(): void {
+    panel.hidden = !panel.hidden;
+    toggle.setAttribute('aria-expanded', String(!panel.hidden));
+  }
+  panel.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    togglePanel();
+    toggle.focus();
+  });
+  return { panel, when, list, later, laterSend, toggle, togglePanel };
 }
 
 /** The notice a working run shows when its instructions changed since. */

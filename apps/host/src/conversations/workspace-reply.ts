@@ -48,6 +48,8 @@ export async function replyWithTools(
     testing || !request.project
       ? undefined
       : deps.instructions.forChat(request.project.id);
+  // Kept as a version now, so it is the one the reply got.
+  const memoryTold = memory ? toldPage(deps, memory) : null;
   const server = deps.tools(
     testing
       ? refuseTools
@@ -76,7 +78,7 @@ export async function replyWithTools(
   const told: Told = {
     at: deps.now().toISOString(),
     instructions: instructions?.told ?? null,
-    memory: memory ? toldPage(deps, memory) : null,
+    memory: memoryTold,
     files: [],
   };
   return { ...result, told };

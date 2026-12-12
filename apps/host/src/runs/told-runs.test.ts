@@ -12,10 +12,11 @@ import {
   givenInstructions,
   projectId,
   settled,
+  until,
   useRunsFixture,
 } from './runs-test-setup.ts';
 import type { RunInstructions } from './session/session-text.ts';
-import { NOT_WORKING_TEXT } from './session/send-instructions.ts';
+import { NOT_WORKING_TEXT, WAITING_TEXT } from './session/send-instructions.ts';
 import { CHANGED_TEXT, REMOVED_TEXT, SENT_TEXT } from './session/told.ts';
 
 useRunsFixture();
@@ -80,7 +81,8 @@ describe('what a run was told', () => {
     expect(run.told).toMatchObject({
       instructions: { versionId: 1, digest: 'first', cut: false },
       memory: null,
-      files: ['CLAUDE.md', 'AGENTS.md'],
+      // Claude Code reads AGENTS.md only where there is no CLAUDE.md.
+      files: ['CLAUDE.md'],
     });
     expect(run.toldDismissed).toBeNull();
   });
@@ -146,6 +148,29 @@ describe('Send the new version', () => {
     await settled(runs, id);
     expect(held.seen[1]).toContain('removed this project’s instructions');
     expect(notes(runs, id)).toContain(REMOVED_TEXT);
+  });
+
+  it('waits for the answer to a question before sending, never declining it', async () => {
+    const given = changing();
+    let answer: unknown;
+    const claude = fakeClaude(async function* (_text, options) {
+      answer = await options.canUseTool!('Bash', { command: 'deploy' }, {
+        signal: new AbortController().signal,
+      } as Parameters<NonNullable<typeof options.canUseTool>>[2]);
+      yield assistant({ type: 'text', text: 'ok' });
+    });
+    const runs = create(claude, { instructions: given.instructions });
+    const { id } = await runs.start({
+      projectId,
+      prompt: 'Deploy',
+      permissionMode: 'ask',
+    });
+    await until(runs, () => runs.get(id).status === 'waiting');
+    given.set(SECOND);
+    await expect(runs.sendInstructions(id)).rejects.toThrow(WAITING_TEXT);
+    expect(runs.get(id).status).toBe('waiting');
+    expect(answer).toBeUndefined();
+    await runs.stop(id);
   });
 
   it('dismisses one change, and offers again after the next', async () => {

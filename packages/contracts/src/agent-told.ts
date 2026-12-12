@@ -45,8 +45,8 @@ export const Told = z.object({
   memory: ToldPage.nullable(),
   /**
    * Instruction files in the repository that the agent reads on its own
-   * (`CLAUDE.md`, `AGENTS.md`), relative to the folder it works in, from
-   * the repository's top down.
+   * (`CLAUDE.md`, `AGENTS.md`), as paths from the repository's top, from
+   * the top down.
    */
   files: z.array(z.string().max(1000)).max(MAX_TOLD_FILES),
 });
@@ -54,6 +54,23 @@ export type Told = z.infer<typeof Told>;
 
 /** The key a dismissal keeps for `digest`: `''` for instructions removed. */
 export const toldKey = (digest: string | null): string => digest ?? '';
+
+/**
+ * Whether working run `run` got other instructions than its project's now
+ * (`now`, their digest, null for none), dismissed or not: it can be sent
+ * them. False for runs from before this was recorded and runs not working.
+ */
+export function instructionsDiffer(
+  run: { told: Told | null; status: string },
+  now: string | null,
+): boolean {
+  if (!run.told) return false;
+  const working =
+    run.status === 'running' ||
+    run.status === 'waiting' ||
+    run.status === 'cloud';
+  return working && (run.told.instructions?.digest ?? null) !== now;
+}
 
 /**
  * Whether the project's instructions are no longer what a working run got
@@ -69,13 +86,5 @@ export function instructionsChanged(
   },
   now: string | null,
 ): boolean {
-  // Runs from before this was recorded, or not started yet.
-  if (!run.told) return false;
-  const working =
-    run.status === 'running' ||
-    run.status === 'waiting' ||
-    run.status === 'cloud';
-  if (!working) return false;
-  const then = run.told.instructions?.digest ?? null;
-  return then !== now && run.toldDismissed !== toldKey(now);
+  return instructionsDiffer(run, now) && run.toldDismissed !== toldKey(now);
 }

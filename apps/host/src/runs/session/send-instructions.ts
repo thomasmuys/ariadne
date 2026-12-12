@@ -20,6 +20,9 @@ export interface InstructionsSender {
   reply: (id: string, text: string, note: string) => Promise<AgentRun>;
 }
 
+export const WAITING_TEXT =
+  'This run is waiting for your answer. Answer it first, then send the new version.';
+
 export const NOT_WORKING_TEXT =
   'This run is no longer working. Its next reply takes the project’s instructions as they are now.';
 
@@ -34,6 +37,8 @@ export async function sendInstructions(
   const row = records.require(id);
   if (row.projectId === null)
     throw new RunError('This run is in no project, so it has no instructions');
+  // Sending now would decline the question it waits on.
+  if (row.status === 'waiting') throw new RunError(WAITING_TEXT);
   const update = instructionsUpdate(instructionsOf(row.projectId));
   const before = readTold(row.told);
   const told = JSON.stringify({

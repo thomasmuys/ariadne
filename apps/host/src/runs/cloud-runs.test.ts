@@ -109,6 +109,8 @@ describe.skipIf(process.platform === 'win32')('cloud runs', () => {
     });
     await until(runs, () => runs.get(started.id).status === 'cloud');
     expect(claude.calls()[0]?.args).toEqual(['--cloud=Make the jump higher']);
+    // What it was told says so too, and offers to send them.
+    expect(runs.get(started.id).told?.instructions).toBeNull();
     expect(
       runs
         .read(started.id)

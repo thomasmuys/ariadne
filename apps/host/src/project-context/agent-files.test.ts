@@ -26,11 +26,10 @@ describe('agentFiles', () => {
     write('apps', 'game', '.claude', 'CLAUDE.md');
     write('.github', 'copilot-instructions.md');
     const game = join(top, 'apps', 'game');
+    // Claude Code reads AGENTS.md only in a project with no CLAUDE.md.
     expect(agentFiles('claude', game)).toEqual([
       'CLAUDE.md',
-      'AGENTS.md',
       'apps/game/.claude/CLAUDE.md',
-      'apps/game/AGENTS.md',
     ]);
     expect(agentFiles('codex', game)).toEqual([
       'AGENTS.md',
@@ -42,6 +41,11 @@ describe('agentFiles', () => {
       '.github/copilot-instructions.md',
       'CLAUDE.md',
     ]);
+  });
+
+  it('falls back to AGENTS.md for Claude Code in a project with no CLAUDE.md', () => {
+    write('AGENTS.md');
+    expect(agentFiles('claude', top)).toEqual(['AGENTS.md']);
   });
 
   it('takes Codex’s override in place of AGENTS.md in the same folder', () => {

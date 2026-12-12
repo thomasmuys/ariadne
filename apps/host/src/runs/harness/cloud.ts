@@ -64,6 +64,7 @@ const SIGN_IN_TEXT: Record<string, string> = {
 /** Claude Code in a cloud session. */
 export class CloudHarness implements Harness {
   readonly name = 'Claude Code';
+  readonly maxStartChars = MAX_COMMAND_LINE_CHARS;
   readonly #options: CloudOptions;
 
   constructor(options: CloudOptions) {

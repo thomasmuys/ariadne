@@ -143,6 +143,11 @@ export interface Harness {
    * others got them once, in their first message.
    */
   readonly freshInstructions?: boolean;
+  /**
+   * The longest first message, instructions included, it can start a new
+   * session with; past it the session starts without the instructions.
+   */
+  readonly maxStartChars?: number;
   start(params: HarnessStart, sink: HarnessSink): HarnessProcess;
   /** The models it offers, its default first; none when it cannot say. */
   models(): Promise<RunModel[]>;

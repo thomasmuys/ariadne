@@ -80,7 +80,7 @@ describe('What it was told', () => {
   it('says when a run from before recorded nothing, or had no instructions', async () => {
     let t = await shown(makeRun(), 'a');
     expect(t.q('.run-told').textContent).toContain(
-      'started before Ariadne recorded',
+      'started before Ariadne kept one',
     );
     expect(t.q('.run-told-changed').hidden).toBe(true);
     t = await shown(makeRun({ told: told(null) }), null);
@@ -124,8 +124,39 @@ describe('What it was told', () => {
       true,
     );
     expect(t.q('.run-told-changed').hidden).toBe(true);
+    // Dismissed, it can still be sent from What it was told.
+    const later = t.q('.run-told-later');
+    expect(later.hidden).toBe(false);
+    later.querySelector('button')!.click();
+    await flush();
+    expect(t.calls).toContainEqual({
+      method: 'runs.sendInstructions',
+      params: { id: RUN },
+    });
     t.instructions.tell(now('c'));
     expect(t.q('.run-told-changed').hidden).toBe(false);
+  });
+
+  it('holds Send while the run waits for an answer', async () => {
+    const t = await shown(makeRun({ status: 'waiting', told: told('a') }), 'b');
+    expect(t.q('.run-told-changed').textContent).toContain(
+      'Answer its question first',
+    );
+    const send = t.q<HTMLButtonElement>('.run-told-changed button');
+    expect(send.disabled).toBe(true);
+  });
+
+  it('closes What it was told on Escape, back to its toggle', async () => {
+    const t = await shown(makeRun({ told: told('a') }), 'a');
+    const toggle = t.q<HTMLButtonElement>('.run-told-toggle');
+    toggle.click();
+    const panel = t.q('.run-told');
+    expect(panel.hidden).toBe(false);
+    panel.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    expect(panel.hidden).toBe(true);
+    expect(document.activeElement).toBe(toggle);
   });
 
   it('tells a working run its instructions were removed', async () => {

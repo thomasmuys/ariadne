@@ -22,7 +22,8 @@ const told = (fields: Partial<Told> = {}): Told => ({
 
 describe('what an agent was told, in words', () => {
   it('names the instructions’ version and size, and whether they were cut', () => {
-    const [instructions, files] = runToldRows(told(), NOW);
+    const [instructions, memory, files] = runToldRows(told(), NOW);
+    expect(memory).toMatchObject({ label: 'Memory' });
     expect(instructions).toMatchObject({
       label: 'Project instructions',
       open: { pageId: PAGE, versionId: 4 },
@@ -43,7 +44,7 @@ describe('what an agent was told, in words', () => {
   });
 
   it('lists the repository files, one or many', () => {
-    expect(runToldRows(told({ files: ['AGENTS.md'] }))[1]!.detail).toBe(
+    expect(runToldRows(told({ files: ['AGENTS.md'] }))[2]!.detail).toBe(
       'AGENTS.md: the agent reads it itself.',
     );
   });
@@ -69,6 +70,10 @@ describe('what an agent was told, in words', () => {
     expect(usedLinks(told({ memory }), NOW)[1]!.title).toBe(
       'As it was then · 1 character',
     );
+    // A cut Memory page says so in its own words.
+    expect(
+      usedLinks(told({ memory: { ...memory, cut: true } }), NOW)[1]!.title,
+    ).toBe('As it was then · 1 character · only its start went');
   });
 
   it('says what changed since the run got its instructions', () => {

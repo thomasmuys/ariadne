@@ -28,27 +28,30 @@ export interface ToldRow {
   open?: ToldOpen;
 }
 
+/** What a cut page says: how much of it went. */
+const INSTRUCTIONS_CUT = `only the first ${MAX_INSTRUCTIONS_BYTES / 1024} KB went`;
+const MEMORY_CUT = 'only its start went';
+
 /** The version of a page an agent got, and its size. */
-function pageDetail(page: ToldPage, now: Date): string {
+function pageDetail(page: ToldPage, now: Date, cutText: string): string {
   const parts = [
     page.versionAt === null
       ? 'As it was then'
       : `Version of ${versionTime(page.versionAt, now)}`,
     plural(page.chars, 'character'),
   ];
-  if (page.cut)
-    parts.push(`only the first ${MAX_INSTRUCTIONS_BYTES / 1024} KB went`);
+  if (page.cut) parts.push(cutText);
   return parts.join(' · ');
 }
 
 const pageRow = (label: string, page: ToldPage, now: Date): ToldRow => ({
   label,
-  detail: pageDetail(page, now),
+  detail: pageDetail(page, now, INSTRUCTIONS_CUT),
   open: { pageId: page.pageId, versionId: page.versionId },
 });
 
 const NOT_RECORDED_TEXT =
-  'This run started before Ariadne recorded what agents are told.';
+  'Ariadne has no record of what this run’s agent was told: it started before Ariadne kept one, or never started.';
 
 /** When it was last told, as the panel's first line says. */
 export function toldWhen(told: Told, now = new Date()): string {
@@ -65,6 +68,10 @@ export function runToldRows(told: Told | null, now = new Date()): ToldRow[] {
           label: 'Project instructions',
           detail: 'None: the project had no instructions to follow.',
         },
+    {
+      label: 'Memory',
+      detail: 'Not sent: runs don’t get your Memory page.',
+    },
     {
       label: 'Repository files',
       detail:
@@ -87,14 +94,14 @@ export interface UsedLink {
 export function usedLinks(told: Told | null, now = new Date()): UsedLink[] {
   if (!told) return [];
   const links: UsedLink[] = [];
-  for (const [text, page] of [
-    ['Instructions', told.instructions],
-    ['Memory', told.memory],
+  for (const [text, page, cutText] of [
+    ['Instructions', told.instructions, INSTRUCTIONS_CUT],
+    ['Memory', told.memory, MEMORY_CUT],
   ] as const)
     if (page)
       links.push({
         text,
-        title: pageDetail(page, now),
+        title: pageDetail(page, now, cutText),
         open: { pageId: page.pageId, versionId: page.versionId },
       });
   return links;

@@ -32,6 +32,8 @@ let changes: ConversationChange[];
 let calls: { prompt: string; options: Options }[];
 /** Which project each reply signed in as, in order. */
 let signedInAs: (string | null)[];
+/** Runs while a reply is being answered, as an edit made meanwhile. */
+let duringReply: (() => void) | undefined;
 
 /** Claude Code that answers "Hi" to every question, keeping what it got. */
 const query: RunQuery = ({ prompt, options }) =>
@@ -43,6 +45,7 @@ const query: RunQuery = ({ prompt, options }) =>
     } as unknown as SDKMessage;
     for await (const message of prompt) {
       calls.push({ prompt: message.message.content as string, options });
+      duringReply?.();
       yield {
         type: 'assistant',
         message: { content: [{ type: 'text', text: 'Hi' }] },
@@ -70,6 +73,7 @@ beforeEach(() => {
   });
   changes = [];
   calls = [];
+  duringReply = undefined;
   signedInAs = [];
   service = new Conversations({
     db: database.db,
@@ -175,6 +179,24 @@ describe('Conversations in projects', () => {
     expect(told?.memory).toMatchObject({ pageId: page.id, cut: false });
     expect(told?.memory?.versionId).toBe(pages.history(page.id)[0]?.id);
     expect(told?.instructions).toBeNull();
+  });
+
+  it('keeps the Memory version a reply got, not one edited while it answered', async () => {
+    const page = memory.open();
+    editPage(pages, page.id, (doc) => {
+      doc.getXmlFragment(PAGE_CONTENT_FIELD).push([paragraph('I use Godot')]);
+    });
+    duringReply = () =>
+      editPage(pages, page.id, (doc) => {
+        doc.getXmlFragment(PAGE_CONTENT_FIELD).push([paragraph('And Blender')]);
+      });
+    await ask(ID, 'Hello');
+    const told = service.get(ID).messages.at(-1)?.told;
+    const edited = pages.keepVersion(page.id);
+    expect(told?.memory?.versionId).not.toBe(edited?.id);
+    expect(pages.history(page.id).map((v) => v.id)).toContain(
+      told?.memory?.versionId,
+    );
   });
 
   it('keeps a conversation in the project chosen when it started', async () => {
