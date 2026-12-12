@@ -48,7 +48,8 @@ export class MailSnoozes {
     const ids = this.#inboxIds(id);
     this.#db
       .update(mailMessages)
-      .set({ snoozedUntil: at, wokeAt: null })
+      // Keep the last wake time for Unsnooze and Undo until the next wake.
+      .set({ snoozedUntil: at })
       .where(inArray(mailMessages.id, ids))
       .run();
     return { until: at };
