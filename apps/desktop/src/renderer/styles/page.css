@@ -121,13 +121,15 @@ main {
   color: var(--accent);
 }
 
-/* The status icon, coloured by task-marks.css; a deleted task's × is muted. */
+/* The status icon in its status colour (task-marks.css sets --icon-color
+   per icon); a deleted task's × is muted. */
 .page-editor .task-mention-status > .icon-glyph {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
+  color: var(--icon-color, currentColor);
 }
 
-.page-editor .task-mention.missing .task-mention-status {
+.page-editor .task-mention.missing .task-mention-status > .icon-glyph {
   color: var(--text-2);
 }
 

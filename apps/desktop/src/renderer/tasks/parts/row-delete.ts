@@ -4,7 +4,7 @@ import type { TasksContext } from '../tasks-context.ts';
 import { setIcon } from '../../icons.ts';
 
 /**
- * A row's × (`button`): the first press asks "Delete?", a second within
+ * A row's trash icon (`button`): the first press asks "Delete?", a second within
  * three seconds moves the task and its subtasks to the trash, with an Undo,
  * and puts the keyboard on the next row shown, else the one before, else
  * `add`.
@@ -24,6 +24,7 @@ export function createRowDelete({
       button.dataset.armed = 'true';
       button.textContent = 'Delete?';
       button.setAttribute('aria-label', `Press again to delete ${task.key}`);
+      button.title = `Press again to delete ${task.key}`;
       setTimeout(() => {
         button.dataset.armed = 'false';
         setIcon(button, 'trash', `Delete ${task.key}`);

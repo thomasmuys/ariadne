@@ -189,6 +189,13 @@ button.task-group-add[hidden] {
   visibility: visible;
 }
 
+/* The trash icon asks "Delete?" in words on the first press: the square
+   grows to fit them. */
+.task button.icon.square[data-armed='true'] {
+  width: auto;
+  padding: 0 var(--space-2);
+}
+
 /* A task's key opens it. */
 button.task-open {
   padding: 2px 4px;

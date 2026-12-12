@@ -156,6 +156,12 @@ button.task-table-sort:focus-visible {
   gap: var(--space-1);
 }
 
+/* Move up and down stay one line of the menu high. */
+.table-columns button.icon.square {
+  width: 22px;
+  height: 22px;
+}
+
 .table-columns summary > .icon-glyph {
   width: 14px;
   height: 14px;
