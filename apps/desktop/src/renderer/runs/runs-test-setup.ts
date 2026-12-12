@@ -183,6 +183,25 @@ export function setup({
           };
         case 'runs.setQueueLimit':
           return { limit: p['limit'] };
+        case 'runs.workingCopies':
+          return {
+            copies: [
+              {
+                id: run.id,
+                title: run.title,
+                path: '/copies/jump',
+                state: 'local',
+                bytes: 2048,
+                createdAt: run.createdAt,
+                branch: run.branch,
+                busy: false,
+              },
+            ],
+            more: false,
+            days: 0,
+          };
+        case 'runs.removeCopy':
+          return { removed: p['id'] };
         case 'runs.review':
           return p['id'] === RUN
             ? REVIEW

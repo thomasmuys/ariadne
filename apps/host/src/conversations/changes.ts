@@ -21,6 +21,7 @@ import type { ToolHook } from '../mcp-hook.ts';
 import type { Databases } from '../databases/databases.ts';
 import { copyUndo } from '../page-copy.ts';
 import type { PageStore } from '../pages.ts';
+import type { ProjectStore } from '../projects.ts';
 import type { TaskStore } from '../tasks/store.ts';
 import { TaskDiff, taskDiffs, type TrackedFields } from '../tasks/task-undo.ts';
 import {
@@ -28,6 +29,7 @@ import {
   DATABASE_WATCHERS,
   watchRows,
 } from './database-changes.ts';
+import { PROJECT_UNDO, PROJECT_WATCHERS } from './project-changes.ts';
 import { MAIL_WATCHERS } from './mail-changes.ts';
 import {
   SHARED_FILE_UNDO,
@@ -115,6 +117,7 @@ export const Undo = z.discriminatedUnion('kind', [
     kind: z.literal('mail-draft-created'),
     updatedAt: z.string(),
   }),
+  ...PROJECT_UNDO,
   ...DATABASE_UNDO,
   ...SHARED_FILE_UNDO,
 ]);
@@ -129,6 +132,7 @@ export interface NewChange {
 }
 
 interface Stores {
+  projects?: ProjectStore | undefined;
   pages: PageStore;
   databases?: Databases | undefined;
   tasks: TaskStore;
@@ -226,6 +230,7 @@ type Watcher = (
 ) => () => NewChange | NewChange[] | undefined;
 
 const WATCHERS: Record<string, Watcher | undefined> = {
+  ...PROJECT_WATCHERS,
   duplicate_page: ({ pages, tasks }) => {
     const before = new Set(pages.list().map((p) => p.id));
     const known = new Set(tasks.list().map((t) => t.id));

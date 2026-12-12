@@ -22,6 +22,7 @@ import {
 import { RunQueue } from './queue/queue.ts';
 import { newRunRow, type RunMade, type StartRun } from './start-run.ts';
 import { RunRecords, type RunChange } from './records/records.ts';
+import { WorkingCopies } from './working-copies.ts';
 import { RunReview } from './review/review.ts';
 import { RunError } from './run-error.ts';
 import { findClaude } from '../claude-code/claude-program.ts';
@@ -89,6 +90,7 @@ export class AgentRuns {
   readonly #sessions: Sessions;
   readonly #queue: RunQueue;
   readonly #review: RunReview;
+  readonly copies: WorkingCopies;
   readonly #harnesses: Record<RunHarness, Harness>;
   readonly #claude: ClaudeHarness;
   readonly #cloud: { claude: CloudHarness; codex: CodexCloudHarness };
@@ -192,9 +194,17 @@ export class AgentRuns {
       assignIdentity: (id) => this.#assignIdentity(id),
     });
     this.#review = new RunReview({
+      worktrees,
       records: this.#records,
       gitEnvOf: (row) => this.#gitEnvOf(readGitAs(row.gitAs)),
       working: (id) => this.#sessions.isLive(id) || this.#queue.isStarting(id),
+    });
+    this.copies = new WorkingCopies({
+      db,
+      records: this.#records,
+      review: this.#review,
+      now,
+      worktrees,
     });
     this.#returns = new CloudReturns({
       db,
@@ -398,6 +408,7 @@ export class AgentRuns {
     this.#refuseReply(id);
     if (await this.#sessions.send(id, text, note)) return this.get(id);
     this.#refuseIfClosed();
+    this.#refuseReply(id);
     // A queued run goes back through the queue: sent back for changes.
     const now = this.#records.require(id);
     // Refused at once, not when its turn in the queue comes.
@@ -487,6 +498,7 @@ export class AgentRuns {
    */
   async close(): Promise<void> {
     this.#closed = true;
+    await this.copies.stop();
     await this.#returns.stop();
     await this.#sessions.close();
   }

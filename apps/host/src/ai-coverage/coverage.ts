@@ -194,11 +194,9 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
 
   // Projects
   'projects.list': tools('list_projects', 'find_project'),
-  'projects.create': gap('create a project'),
-  'projects.update': gap(
-    'rename a project or change its settings; archive_project only archives',
-  ),
-  'projects.move': gap('reorder projects'),
+  'projects.create': tools('create_project'),
+  'projects.update': tools('update_project', 'archive_project'),
+  'projects.move': tools('move_project'),
   'projects.addFolder': userOnly('grants access to a folder on disk'),
   'projects.removeFolder': SETTING,
   'projects.delete': gap('delete a project'),
@@ -223,6 +221,13 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   'projects.useRepositoryFileOnly': userOnly(
     'decides which instructions every later chat and run follows',
   ),
+  // Cloning works as the project's identity into a folder on the computer;
+  // agents clone with their own tools in their run's folder (#1085).
+  'repositories.clone': gap('clone a repository into a project'),
+  'repositories.cloneTarget': plumbing('the Add repository… dialog’s folder'),
+  'repositories.cancelClone': plumbing('stops a clone the user started'),
+  'repositories.dismissClone': plumbing('clears an ended clone from the list'),
+  'repositories.clones': SYNC,
   'projects.instructionsFile': plumbing('the Save as AGENTS.md… confirm'),
   'projects.saveInstructionsFile': userOnly(
     'agents edit AGENTS.md with their own tools; this saves the user’s page there',
@@ -308,6 +313,9 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   ),
   'runs.stop': gap('stop an agent run'),
   'runs.answer': userOnly('answers an agent’s permission question'),
+  'runs.workingCopies': tools('list_working_copies'),
+  'runs.removeCopy': tools('remove_working_copy'),
+  'runs.setCopyDays': SETTING,
   'runs.review': userOnly('the user reviews an agent’s changes'),
   'runs.accept': userOnly('the user accepts an agent’s changes'),
   'runs.keep': userOnly('the user keeps an agent’s changes'),

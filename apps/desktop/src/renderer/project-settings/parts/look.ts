@@ -1,5 +1,6 @@
 import {
   LABEL_COLORS,
+  MAX_PROJECT_DESCRIPTION,
   type LabelColor,
   type Project,
 } from '@ariadne/contracts';
@@ -37,6 +38,12 @@ export const lookGroup: ProjectSettingsGroup = {
       help: 'What the project is called in the rail, menus and search.',
       keywords: ['rename', 'title'],
       anchor: 'project-settings-name',
+    },
+    {
+      label: 'Project description',
+      help: 'What the project is about, also shown to agents when they list projects.',
+      keywords: ['summary', 'about'],
+      anchor: 'project-settings-description',
     },
     {
       label: 'Project icon',
@@ -82,6 +89,23 @@ export const lookGroup: ProjectSettingsGroup = {
       input.className = 'field project-settings-name';
       input.dataset['focusKey'] = 'name';
       return settingRow(input, 'Name');
+    }
+
+    function description(project: Project): HTMLElement {
+      const input = nameInput(
+        project.description ?? '',
+        'Project description',
+        (value) => save(project, { description: value.trim() }),
+        MAX_PROJECT_DESCRIPTION,
+      );
+      input.id = 'project-settings-description';
+      input.className = 'field project-settings-name';
+      input.dataset['focusKey'] = 'description';
+      return settingRow(
+        input,
+        'Description',
+        'Shown to agents when they list projects.',
+      );
     }
 
     function tile(project: Project): HTMLElement {
@@ -130,7 +154,12 @@ export const lookGroup: ProjectSettingsGroup = {
     }
 
     return {
-      draw: (project) => [name(project), tile(project), color(project)],
+      draw: (project) => [
+        name(project),
+        description(project),
+        tile(project),
+        color(project),
+      ],
       hide: () => icons.close(false),
     };
   },

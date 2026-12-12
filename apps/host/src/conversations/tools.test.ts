@@ -17,6 +17,21 @@ describe('the chat’s tools', () => {
     expect(gate.refusal('set_meeting_alert', { minutes: null })).toBeDefined();
   });
 
+  it('caps project changes separately from pages and tasks', () => {
+    const gate = new ToolGate();
+    for (const name of ['create_project', 'update_project', 'move_project']) {
+      expect(offered(name)).toBe(true);
+      expect(gate.refusal(name, {})).toBeUndefined();
+      expect(toolStep({ name, input: {} })).toContain('project');
+    }
+    expect(gate.refusal('create_project', {})).toContain(
+      'most changes to projects',
+    );
+    expect(gate.refusal('create_page', {})).toBeUndefined();
+    expect(gate.refusal('create_task', {})).toBeUndefined();
+    expect(offered('archive_project')).toBe(false);
+  });
+
   it('offers the search inside project files as a read, without a cap', () => {
     expect(offered('search_project_files')).toBe(true);
     const gate = new ToolGate(undefined);
