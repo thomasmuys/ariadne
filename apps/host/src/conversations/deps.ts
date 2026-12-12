@@ -34,6 +34,7 @@ import type { PageStore } from '../pages.ts';
 import type { MailAgent } from '../mail/agent.ts';
 import type { Runs } from '../runs/tracker.ts';
 import type { TaskStore } from '../tasks/store.ts';
+import type { SharedFileUndoer } from './shared-file-changes.ts';
 import type { UndoStores } from './undo.ts';
 import type { UsageStore } from '../usage/store.ts';
 
@@ -75,6 +76,8 @@ export interface ConversationOptions {
   repositories?: ChatRepositories | undefined;
   /** Mail, whose changes the chat records and undoes. */
   mail?: MailAgent | undefined;
+  /** Projects' shared files, whose changes the chat records and undoes. */
+  sharedFiles?: SharedFileUndoer | undefined;
   /** The workspace tools agents get, made fresh for each reply. */
   tools: (around: ToolHook) => McpServer;
   /** Answers with a local model. */
@@ -141,6 +144,7 @@ export function conversationDeps(
     instructions = { forChat: () => undefined },
     repositories = { forChat: () => Promise.resolve(undefined) },
     mail,
+    sharedFiles,
     tools,
     ai,
     query = defaultQuery,
@@ -169,6 +173,7 @@ export function conversationDeps(
     instructions,
     repositories,
     mail,
+    sharedFiles,
     tools,
     ai,
     query,

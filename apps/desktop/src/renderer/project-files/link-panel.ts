@@ -1,8 +1,8 @@
 import type { Page } from '@ariadne/contracts';
-import type { AriadneBridge } from '../../../ipc.ts';
-import { button, el } from '../../dom.ts';
-import { buildTree, type TreeNode } from '../../page-tree/tree.ts';
-import { latestAnswer } from '../../latest-answer.ts';
+import type { AriadneBridge } from '../../ipc.ts';
+import { button, el } from '../dom.ts';
+import { buildTree, type TreeNode } from '../page-tree/tree.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 export interface LinkPanelOptions {
   api: Pick<AriadneBridge, 'call'>;
@@ -170,6 +170,8 @@ export function createLinkPanel(options: LinkPanelOptions): LinkPanel {
     row.after(panel);
     current = { panel, row };
     find.focus();
+    // Its pages may start below the fold, as under the shared files list.
+    panel.scrollIntoView({ block: 'nearest' });
   }
 
   return { open, close };

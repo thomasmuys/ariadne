@@ -48,16 +48,34 @@ const CHAT_VIEW: MainViewSpec = {
   needsHost: true,
 };
 
+/** A reply's link: an artifact in its viewer, a shared file in its app. */
+function linkOpener(
+  options: ChatSwitchOptions,
+  artifacts: Pick<ReturnType<typeof createArtifacts>, 'open'>,
+): ConversationsViewOptions['open'] {
+  return (target) => {
+    if (target.kind === 'artifact') artifacts.open(target.id);
+    else if (target.kind === 'file')
+      options.run(
+        options.api.openProjectFile({ path: target.id, show: false }),
+      );
+    else options.open(target);
+  };
+}
+
 export interface ChatSwitchOptions {
   /** Where the Assistant view registers itself. */
   views: MainViews;
-  api: Pick<AriadneBridge, 'call' | 'onHostEvent' | 'openFile'>;
+  api: Pick<
+    AriadneBridge,
+    'call' | 'onHostEvent' | 'openFile' | 'openProjectFile'
+  >;
   shortcuts: Pick<ShortcutsView, 'starButton' | 'setCurrent' | 'opened'>;
   /** Opens a page, task or web link from a reply. */
   open(
     target: Exclude<
       Parameters<ConversationsViewOptions['open']>[0],
-      { kind: 'artifact' }
+      { kind: 'artifact' | 'file' }
     >,
   ): void;
   /** The editors whose conversation chips follow renames and deletes. */
@@ -121,16 +139,14 @@ export function createChatSwitch(options: ChatSwitchOptions): {
   const shared = projectOptions(options);
   const openFile = (file: { id: string; name: string }) =>
     options.run(options.api.openFile(file));
+  const open = linkOpener(options, artifacts);
   const chatSwitch = options.views.add(
     CHAT_VIEW,
     (root) =>
       createConversationsView({
         root,
         api: options.api,
-        open: (target) =>
-          target.kind === 'artifact'
-            ? artifacts.open(target.id)
-            : options.open(target),
+        open,
         star: shortcuts.starButton('conversation'),
         openArtifacts: () => artifacts.browse(),
         openConnection,
@@ -159,10 +175,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
   const panel = createAssistantPanel({
     root: options.panelRoot,
     api: options.api,
-    open: (target) =>
-      target.kind === 'artifact'
-        ? artifacts.open(target.id)
-        : options.open(target),
+    open,
     page: options.pageInFront,
     beforeSend: options.beforeSend,
     ...shared,

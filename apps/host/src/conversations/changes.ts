@@ -25,6 +25,10 @@ import {
   watchRows,
 } from './database-changes.ts';
 import { MAIL_WATCHERS } from './mail-changes.ts';
+import {
+  SHARED_FILE_UNDO,
+  SHARED_FILE_WATCHERS,
+} from './shared-file-changes.ts';
 import { field } from './tools.ts';
 
 /** What takes a change back, stored as JSON with the change, by its kind. */
@@ -98,6 +102,7 @@ export const Undo = z.discriminatedUnion('kind', [
     updatedAt: z.string(),
   }),
   ...DATABASE_UNDO,
+  ...SHARED_FILE_UNDO,
 ]);
 export type Undo = z.infer<typeof Undo>;
 
@@ -153,8 +158,8 @@ export function recordChanges(
   record: (change: NewChange) => void,
 ): ToolHook {
   return (name, args, run) => {
-    const later = MAIL_WATCHERS[name];
-    if (later) return watchMail(later(stores, args), run, record);
+    const later = MAIL_WATCHERS[name] ?? SHARED_FILE_WATCHERS[name];
+    if (later) return watchLater(later(stores, args), run, record);
     const watch = WATCHERS[name] ?? DATABASE_WATCHERS[name];
     if (!watch) return run();
     const finish = watch(stores, args);
@@ -168,18 +173,19 @@ export function recordChanges(
 }
 
 /**
- * Mail's tools wait on the mail server, so they record once the call
- * answers, from what they looked at before and whether it worked.
+ * Mail's tools wait on the mail server and shared file tools on the disk,
+ * so they record once the call answers, from what they looked at before,
+ * whether it worked and what it answered.
  */
-function watchMail<R>(
-  finish: (worked: boolean) => NewChange | undefined,
+function watchLater<R>(
+  finish: (worked: boolean, answer: unknown) => NewChange | undefined,
   run: () => R,
   record: (change: NewChange) => void,
 ): R {
   const result = run();
-  if (!(result instanceof Promise)) throw new Error('Mail tools answer later');
+  if (!(result instanceof Promise)) throw new Error(`Tools answer later`);
   return result.then((answer: unknown) => {
-    const change = finish(!isErrorAnswer(answer));
+    const change = finish(!isErrorAnswer(answer), answer);
     if (change) record(change);
     return answer;
   }) as R;
@@ -196,6 +202,7 @@ export const recordedTools = (): string[] => [
   ...Object.keys(WATCHERS),
   ...Object.keys(DATABASE_WATCHERS),
   ...Object.keys(MAIL_WATCHERS),
+  ...Object.keys(SHARED_FILE_WATCHERS),
 ];
 
 /** Looks before a call; the function it returns looks after and says what changed. */

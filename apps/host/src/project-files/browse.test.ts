@@ -21,7 +21,7 @@ import { toMarkdown } from '../markdown/write.ts';
 import { PageStore } from '../pages.ts';
 import { ProjectStore } from '../projects.ts';
 import { TaskStore } from '../tasks/store.ts';
-import { FILES_FRESH_MS, ProjectFiles } from './browse.ts';
+import { FILES_FRESH_MS, ProjectFiles, SHARED_FRESH_MS } from './browse.ts';
 
 let database: OpenedDatabase;
 let pages: PageStore;
@@ -219,6 +219,7 @@ describe('a project’s shared folder', () => {
   it('is browsed, found by name and opened like a linked folder', async () => {
     const shared = join(scratch, 'Shared');
     write(join(shared, 'reports', 'weekly-report.md'));
+    write(join(repo, 'weekly-plan.md'));
     const withShared = new ProjectFiles({
       projects,
       pages,
@@ -230,7 +231,7 @@ describe('a project’s shared folder', () => {
         allPaths: () => [shared],
       },
     });
-    const found = await withShared.search(projectId, 'weekly');
+    const found = await withShared.search(projectId, 'weekly-r');
     expect(found.files.map((file) => file.path)).toEqual([
       join(shared, 'reports', 'weekly-report.md'),
     ]);
@@ -243,6 +244,24 @@ describe('a project’s shared folder', () => {
     await expect(
       files.locate(join(shared, 'reports', 'weekly-report.md')),
     ).rejects.toThrow('not in this project');
+    // `@` in a chat looks in the shared folder alone.
+    const everywhere = await withShared.search(projectId, 'weekly');
+    expect(everywhere.files.map((file) => file.name).sort()).toEqual([
+      'weekly-plan.md',
+      'weekly-report.md',
+    ]);
+    const sharedOnly = await withShared.search(projectId, 'weekly', true);
+    expect(sharedOnly.files.map((file) => file.name)).toEqual([
+      'weekly-report.md',
+    ]);
+    // A file just added there is offered within a second, not after 30.
+    write(join(shared, 'weekly-notes.md'));
+    clock += SHARED_FRESH_MS;
+    const added = await withShared.search(projectId, 'weekly', true);
+    expect(added.files.map((file) => file.name).sort()).toEqual([
+      'weekly-notes.md',
+      'weekly-report.md',
+    ]);
   });
 });
 

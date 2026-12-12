@@ -56,6 +56,7 @@ function setUp() {
       call: call,
       onHostEvent: () => () => {},
       openFile: () => Promise.resolve(),
+      openProjectFile: () => Promise.resolve(),
     },
     shortcuts: {
       starButton: () => ({

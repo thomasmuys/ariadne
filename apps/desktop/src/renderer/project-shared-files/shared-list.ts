@@ -1,4 +1,5 @@
 import type {
+  Page,
   Project,
   SharedEntry,
   SharedFolderState,
@@ -8,6 +9,10 @@ import type { AriadneBridge } from '../../ipc.ts';
 import { errorText } from '../error-text.ts';
 import { latestAnswer, type LatestAnswer } from '../latest-answer.ts';
 import type { ShowNotice } from '../notice.ts';
+import {
+  createLinkPanel,
+  type LinkPanel,
+} from '../project-files/link-panel.ts';
 import { isMac } from '../shell.ts';
 import {
   createVirtualList,
@@ -17,7 +22,6 @@ import {
 import type { SharedFolderFollower } from './follow-shared-folder.ts';
 import {
   crumbs,
-  itemsText,
   keepPicked,
   listKey,
   NOTHING_PICKED,
@@ -32,7 +36,8 @@ import {
   type ListKey,
   type Picked,
 } from './list-state.ts';
-import { createAdding, listenForFiles } from './parts/adding.ts';
+import { listenForFiles } from './parts/adding.ts';
+import { deleteShared } from './parts/deleting.ts';
 import { FolderWatch } from './parts/folder-watch.ts';
 import {
   buildListDom,
@@ -61,6 +66,9 @@ export interface SharedListOptions {
   make(projectId: string): void;
   /** **Choose a folder…**, or **Find it…** for one that went. */
   choose(projectId: string): void;
+  /** The project's pages, for **Link in page…** to link into. */
+  pages(projectId: string): readonly Page[];
+  openPage(id: string): void;
   onError(error: unknown): void;
 }
 
@@ -80,9 +88,9 @@ export interface SharedList {
 /**
  * The Shared files section of a project's home (#1182): the files in the
  * project's shared folder, a folder at a time, to open, show in the file
- * manager, rename, delete to the trash with Undo, and add to by dropping
- * or pasting. It follows changes made outside Ariadne while the home shows,
- * and the files count as seen while it is open in view.
+ * manager, rename, link in a page, delete to the trash with Undo, and add
+ * to by dropping or pasting. It follows changes made outside Ariadne while
+ * the home shows; the files count as seen while it is open in view.
  */
 export function createSharedList(options: SharedListOptions): SharedList {
   return new SharedListView(options);
@@ -93,6 +101,7 @@ class SharedListView implements SharedList {
   readonly #dom: ListDom;
   readonly #list: VirtualList<SharedEntry>;
   readonly #lists: LatestAnswer;
+  readonly #linkPanel: LinkPanel;
   #projectId: string | undefined;
   /** The folder listed, until the project or its folder changes. */
   #path: string | undefined;
@@ -115,6 +124,11 @@ class SharedListView implements SharedList {
     this.#dom = buildListDom(isMac() ? 'Cmd' : 'Ctrl');
     this.#lists = latestAnswer(() => this.#shown);
     this.#watcher = new FolderWatch(options.api);
+    this.#linkPanel = createLinkPanel({
+      ...options,
+      projectId: () => this.#projectId ?? '',
+      pages: () => options.pages(this.#projectId ?? ''),
+    });
     this.#list = createVirtualList<SharedEntry>({
       container: this.#dom.rows,
       key: (entry) => entry.path,
@@ -152,6 +166,7 @@ class SharedListView implements SharedList {
 
   hide(): void {
     this.#shown = false;
+    this.#linkPanel.close(false);
     this.#lists.drop();
     this.#watcher.stop();
     this.#marked.clear();
@@ -198,6 +213,7 @@ class SharedListView implements SharedList {
     this.#picked = NOTHING_PICKED;
     this.#nameNext = undefined;
     this.#watcher.stop();
+    this.#linkPanel.close(false);
   }
 
   #setExpanded(open: boolean, load = true): void {
@@ -303,6 +319,7 @@ class SharedListView implements SharedList {
     dom.up.disabled = steps.length < 2;
     const chosen = pickedEntries(this.#entries(), this.#picked);
     dom.rename.disabled = chosen.length !== 1;
+    dom.link.disabled = chosen.length !== 1 || chosen[0]?.kind !== 'file';
     dom.remove.disabled = chosen.length === 0;
     dom.rows.hidden = !ready || this.#entries().length === 0;
     // Rows whose stamp is the same stay, with the keys or a name field.
@@ -332,6 +349,7 @@ class SharedListView implements SharedList {
   }
 
   #go(folder: string, cursor?: string): void {
+    this.#linkPanel.close(false);
     this.#path = folder;
     this.#picked = cursor === undefined ? NOTHING_PICKED : pickOnly(cursor);
     void this.#load().then(() => this.#focusCursor());
@@ -391,6 +409,13 @@ class SharedListView implements SharedList {
     });
   }
 
+  /** **Link in page…** for the picked file: a panel under the bar. */
+  #link(): void {
+    const [entry, more] = pickedEntries(this.#entries(), this.#picked);
+    if (entry?.kind === 'file' && !more)
+      this.#linkPanel.open(entry.path, entry.name, this.#dom.bar);
+  }
+
   /** **New folder**, then its name in a field to type over. */
   #newFolder(): void {
     const id = this.#projectId;
@@ -420,36 +445,19 @@ class SharedListView implements SharedList {
       rowAfter(all, chosen.at(-1)?.path, 1),
       rowAfter(all, chosen[0]?.path, -1),
     ].find((path) => path !== undefined && !this.#picked.paths.has(path));
-    const { api, showNotice, onError } = this.#options;
-    const paths = chosen.map((entry) => entry.path);
-    api
-      .call('sharedFiles.delete', { projectId: id, paths })
-      .then(async ({ token }) => {
-        this.#picked = next === undefined ? NOTHING_PICKED : pickOnly(next);
-        const what = itemsText(chosen);
-        showNotice(`Moved ${what} to the trash.`, {
-          label: 'Undo',
-          name: `Undo: move ${what} back`,
-          run: () => this.#undoDelete(token, paths),
-          expire: () => {
-            api.trashSharedFiles(token).catch(onError);
-          },
-        });
-        await this.#load();
-        this.#focusCursor();
-      })
-      .catch(onError);
-  }
-
-  #undoDelete(token: string, paths: readonly string[]): void {
-    this.#options.api
-      .call('sharedFiles.undoDelete', { token })
-      .then(() => {
-        const [first] = paths;
-        if (first !== undefined) this.#picked = pickOnly(first);
-        return this.#load();
-      })
-      .then(() => this.#focusCursor(), this.#options.onError);
+    /** The keys on `path` once the list is read again. */
+    const settle = async (path: string | undefined) => {
+      this.#picked = path === undefined ? NOTHING_PICKED : pickOnly(path);
+      await this.#load();
+      this.#focusCursor();
+    };
+    deleteShared({
+      ...this.#options,
+      projectId: id,
+      chosen,
+      deleted: () => settle(next),
+      undone: settle,
+    });
   }
 
   #act(key: ListKey): void {
@@ -490,6 +498,7 @@ class SharedListView implements SharedList {
     dom.reveal.addEventListener('click', () => this.#reveal());
     dom.rename.addEventListener('click', () => this.#rename());
     dom.remove.addEventListener('click', () => this.#delete());
+    dom.link.addEventListener('click', () => this.#link());
   }
 
   #listenToKeys(): void {
@@ -540,9 +549,8 @@ class SharedListView implements SharedList {
 
   /** Files from the computer: dropped anywhere on the open list, or pasted. */
   #listenToFiles(): void {
-    const { body } = this.#dom;
     const { api, showNotice, onError } = this.#options;
-    const adding = createAdding({
+    listenForFiles(this.#dom.body, {
       api,
       target: () => {
         const id = this.#projectId;
@@ -559,7 +567,6 @@ class SharedListView implements SharedList {
       },
       onError,
     });
-    listenForFiles(body, adding, () => this.#listing !== undefined);
   }
 
   /** Changes to the folder, from Ariadne or outside it, and to which folder it is. */

@@ -1,7 +1,7 @@
 import type { ConversationAttachment } from '@ariadne/contracts';
 import { inside } from '../ai/prompt-blocks.ts';
 import type { EarlierFile } from './attachment-rows.ts';
-import type { FileText } from './attachments.ts';
+import type { FileText } from '../files/text.ts';
 
 /** Most attached text sent with one question, in characters. */
 const MAX_ATTACHED_CHARS = 250_000;

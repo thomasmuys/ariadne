@@ -34,6 +34,10 @@ import { failure, text } from './mcp-answer.ts';
 import { registerPageTreeTool } from './mcp-page-tree.ts';
 import { MAX_MARKDOWN, registerCreatePageTool } from './mcp-page-create.ts';
 import { registerTrashTools } from './mcp-trash.ts';
+import {
+  registerSharedFileTools,
+  type SharedFileTools,
+} from './shared-files/mcp.ts';
 import { registerActivityTools } from './project-activity/mcp.ts';
 import type { ProjectActivity } from './project-activity/store.ts';
 import {
@@ -130,6 +134,8 @@ export interface McpOptions {
   memory?: AgentMemory;
   /** Projects' shared folders, which the project tools name when given. */
   sharedFolders?: SharedFolderPaths;
+  /** A project's shared files, to list, read and add to. */
+  sharedFiles?: SharedFileTools;
 }
 
 /**
@@ -209,6 +215,8 @@ export interface WorkspaceTools {
   memory?: AgentMemory | undefined;
   /** Projects' shared folders, which the project tools name. */
   sharedFolders?: SharedFolderPaths | undefined;
+  /** A project's shared files, to list, read and add to. */
+  sharedFiles?: SharedFileTools | undefined;
   /** Who calls: task activity names them. An agent of the user's own by default. */
   actor?: TaskActor | undefined;
   /**
@@ -245,6 +253,7 @@ export function workspaceServer({
   usage,
   memory,
   sharedFolders,
+  sharedFiles,
   actor = { kind: 'agent', name: null, runId: null },
   userOnly = () => undefined,
 }: WorkspaceTools): McpServer {
@@ -508,7 +517,7 @@ export function workspaceServer({
   if (projects)
     registerProjectTools(server, { projects, pages, tasks, sharedFolders });
   if (activity) registerActivityTools(server, activity, projects);
-  if (projectFiles) registerProjectFileTools(server, projects, projectFiles);
+  registerFolderTools(server, { projects, projectFiles, sharedFiles });
   if (browser) registerBrowserTools(server, browser, browserProfile);
   if (artifacts) registerArtifactTools(server, artifacts);
   if (backlinks) registerBacklinkTools(server, backlinks);
@@ -522,6 +531,19 @@ export function workspaceServer({
     projects,
   });
   return server;
+}
+
+/** Tools for projects' linked folders and shared folders, when given. */
+function registerFolderTools(
+  server: McpServer,
+  {
+    projects,
+    projectFiles,
+    sharedFiles,
+  }: Pick<WorkspaceTools, 'projects' | 'projectFiles' | 'sharedFiles'>,
+): void {
+  if (projectFiles) registerProjectFileTools(server, projects, projectFiles);
+  if (sharedFiles) registerSharedFileTools(server, sharedFiles, projects);
 }
 
 /** Tools that find past agent runs and conversations, when their searches are given. */

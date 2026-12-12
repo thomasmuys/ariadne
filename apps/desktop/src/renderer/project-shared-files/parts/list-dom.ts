@@ -12,6 +12,9 @@ export interface ListDom {
   newFolder: HTMLButtonElement;
   rename: HTMLButtonElement;
   remove: HTMLButtonElement;
+  /** **Link in page…**, whose panel opens under `bar`. */
+  link: HTMLButtonElement;
+  bar: HTMLElement;
   reveal: HTMLButtonElement;
   actions: HTMLElement;
   trail: HTMLElement;
@@ -46,11 +49,18 @@ export function buildListDom(mod: string): ListDom {
     className: 'quiet small',
     title: 'Move to the trash (Delete)',
   });
+  const link = button('Link in page…', () => {}, {
+    className: 'quiet small',
+    title: 'Add a chip that opens the file to a page',
+  });
+  // Where the link panel puts the keys back when it closes.
+  link.dataset.focusKey = 'link:shared';
   const actions = el(
     'div',
     { className: 'shared-actions' },
     rename,
     remove,
+    link,
     newFolder,
     reveal,
   );
@@ -66,10 +76,11 @@ export function buildListDom(mod: string): ListDom {
     className: 'hint shared-drop-hint',
     textContent: `Drop files here, or paste a screenshot (${mod}+V).`,
   });
+  const bar = el('div', { className: 'shared-bar' }, up, trail, actions);
   const body = el(
     'div',
     { className: 'shared-body' },
-    el('div', { className: 'shared-bar' }, up, trail, actions),
+    bar,
     status,
     rows,
     dropHint,
@@ -91,6 +102,8 @@ export function buildListDom(mod: string): ListDom {
     newFolder,
     rename,
     remove,
+    link,
+    bar,
     reveal,
     actions,
     trail,

@@ -81,8 +81,8 @@ export function projectFileFeature({
   return {
     handlers: {
       'projectFiles.list': ({ projectId, path }) => files.list(projectId, path),
-      'projectFiles.search': ({ projectId, query }) =>
-        files.search(projectId, query),
+      'projectFiles.search': ({ projectId, query, sharedOnly }) =>
+        files.search(projectId, query, sharedOnly),
       'projectFiles.searchText': ({ projectId, query }) =>
         files.searchText(projectId, query),
       'projectFiles.linkInPage': async ({ projectId, path, pageId, line }) => {

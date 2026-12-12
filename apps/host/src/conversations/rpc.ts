@@ -11,6 +11,8 @@ import { workspaceServer } from '../mcp.ts';
 import type { ProjectTextSearch } from '../project-files/mcp.ts';
 import type { RpcHandlers } from '../rpc.ts';
 import type { UsageReader } from '../usage/mcp.ts';
+import type { SharedFileTools } from '../shared-files/mcp.ts';
+import type { SharedFiles } from '../shared-files/shared-files.ts';
 import { acpAccess } from '../acp/acp-access.ts';
 import { ANTIGRAVITY_CLI } from '../acp/acp-agents.ts';
 import { checkAcpSession } from '../acp/acp-session-check.ts';
@@ -21,6 +23,17 @@ import { ConversationSearch } from './search.ts';
 import { ConversationStore } from './store.ts';
 
 type ConversationMethod = Extract<RpcMethodName, `conversations.${string}`>;
+
+/** The tools of other features the chat gets, when the host has them. */
+interface ConversationTools {
+  projectFiles?: ProjectTextSearch;
+  mail?: MailAgent;
+  calendars?: Pick<CalendarStore, 'list' | 'events'>;
+  backlinks?: Backlinks;
+  usage?: UsageReader;
+  /** A project's shared files: the chat's tools, and what undoes their changes. */
+  sharedFiles?: SharedFileTools & { files: SharedFiles };
+}
 
 /**
  * Chat conversations about the whole workspace, with its tools, and a
@@ -34,13 +47,8 @@ export function conversationFeature(
     calendars,
     backlinks,
     usage,
-  }: {
-    projectFiles?: ProjectTextSearch;
-    mail?: MailAgent;
-    calendars?: Pick<CalendarStore, 'list' | 'events'>;
-    backlinks?: Backlinks;
-    usage?: UsageReader;
-  } = {},
+    sharedFiles,
+  }: ConversationTools = {},
 ): HostFeature<ConversationMethod | 'connections.test'> {
   const {
     pages,
@@ -81,6 +89,7 @@ export function conversationFeature(
     instructions,
     repositories,
     mail: mailAgent,
+    sharedFiles: sharedFiles?.files,
     tools: (around) =>
       workspaceServer({
         userOnly: (id) => instructions.userOnly(id),
@@ -103,6 +112,8 @@ export function conversationFeature(
         calendars,
         backlinks,
         usage,
+        sharedFolders: workspace.sharedFolders,
+        sharedFiles,
         around,
         actor: { kind: 'assistant' },
       }),

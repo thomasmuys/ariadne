@@ -4,13 +4,25 @@ import { makeCombobox, showComboboxOpen } from '../../combobox/combobox.ts';
 import { el } from '../../dom.ts';
 import { latestAnswer } from '../../latest-answer.ts';
 
-/** A page, task or conversation the menu offers. */
-export interface MentionHit {
-  kind: AttachedItemKind;
-  id: string;
-  /** A task's starts with its key. */
-  title: string;
-}
+/** A page, task or conversation the menu offers, or a shared file. */
+export type MentionHit =
+  | {
+      kind: AttachedItemKind;
+      id: string;
+      /** A task's starts with its key. */
+      title: string;
+    }
+  | {
+      /** A file in the project's shared folder (#1183). */
+      kind: 'shared';
+      /** Its full path. */
+      id: string;
+      /** Its place in the shared folder, such as `reports/summary.md`. */
+      title: string;
+      name: string;
+      /** The project it was found in. */
+      projectId: string;
+    };
 
 /** Most hits of each kind the menu lists. */
 const PER_KIND = 5;
@@ -45,21 +57,49 @@ function mentionAtCaret(
     : undefined;
 }
 
-const KIND_WORDS: Record<AttachedItemKind, string> = {
+const KIND_WORDS: Record<MentionHit['kind'], string> = {
   page: 'Page',
   task: 'Task',
   conversation: 'Chat',
+  shared: 'File',
 };
 
-/** Pages, tasks and conversations matching `query`, a few of each. */
+/** Files of the project's shared folder whose names match `query`, a few. */
+async function sharedFiles(
+  api: Pick<AriadneBridge, 'call'>,
+  query: string,
+  projectId: string | undefined,
+): Promise<MentionHit[]> {
+  // A name search needs a letter; a chat outside a project has no folder.
+  if (projectId === undefined || query.trim() === '') return [];
+  const { files } = await api.call('projectFiles.search', {
+    projectId,
+    query,
+    sharedOnly: true,
+  });
+  return files.slice(0, PER_KIND).map((file) => ({
+    kind: 'shared' as const,
+    id: file.path,
+    title: file.within,
+    name: file.name,
+    projectId,
+  }));
+}
+
+/**
+ * Pages, tasks and conversations matching `query`, a few of each, and the
+ * project's shared files.
+ */
 async function searchItems(
   api: Pick<AriadneBridge, 'call'>,
   query: string,
+  projectId: string | undefined,
 ): Promise<MentionHit[]> {
-  const [tasks, pages, chats] = await Promise.allSettled([
+  const [tasks, pages, chats, files] = await Promise.allSettled([
     api.call('tasks.search', { query, limit: PER_KIND }),
     api.call('pages.search', { query, limit: PER_KIND }),
     api.call('conversations.search', { query, limit: PER_KIND }),
+    sharedFiles(api, query, projectId),
   ]);
   const value = <T>(answer: PromiseSettledResult<T[]>): T[] =>
     answer.status === 'fulfilled' ? answer.value : [];
@@ -79,6 +119,7 @@ async function searchItems(
       id: c.id,
       title: c.title,
     })),
+    ...value(files),
   ];
 }
 
@@ -92,23 +133,27 @@ export interface MentionMenu {
 
 /**
  * The `@` menu of the question box: typing `@` and words lists matching
- * pages, tasks and conversations; the arrows move, Enter or Tab picks,
- * Escape closes. Picking takes the `@words` out of the box and attaches the
- * item. Enter before the latest search answers picks from that answer.
+ * pages, tasks and conversations, and in a project the files of its shared
+ * folder whose names match; the arrows move, Enter or Tab picks, Escape
+ * closes. Picking takes the `@words` out of the box and attaches the item.
+ * Enter before the latest search answers picks from that answer.
  */
 export function createMentionMenu({
   api,
   input,
   pick,
+  projectId = () => undefined,
 }: {
   api: Pick<AriadneBridge, 'call'>;
   input: HTMLTextAreaElement;
   pick(hit: MentionHit): void;
+  /** The chat's project, whose shared files `@` offers too. */
+  projectId?: () => string | undefined;
 }): MentionMenu {
   const list = el('ul', { className: 'menu chat-mention-menu' });
   list.id = `chat-mention-${Math.random().toString(36).slice(2)}`;
   list.setAttribute('role', 'listbox');
-  list.setAttribute('aria-label', 'Attach a page, task or conversation');
+  list.setAttribute('aria-label', 'Attach a page, task, conversation or file');
   list.hidden = true;
   makeCombobox(input, list.id);
   const searches = latestAnswer();
@@ -131,7 +176,7 @@ export function createMentionMenu({
 
   function search(query: string): void {
     const asked = searches.ask();
-    const answer = searchItems(api, query).then(
+    const answer = searchItems(api, query, projectId()).then(
       (found) => (asked.stale() ? undefined : found),
       () => (asked.stale() ? undefined : []),
     );

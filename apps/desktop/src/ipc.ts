@@ -217,6 +217,7 @@ export const RENDERER_METHODS = [
   'sharedFiles.savePicture',
   'sharedFiles.delete',
   'sharedFiles.undoDelete',
+  'sharedFiles.attach',
   'sharedFiles.setSearch',
   'ai.localServer',
   'ai.setLocalServer',

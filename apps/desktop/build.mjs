@@ -259,7 +259,7 @@ if (packaging) {
     }),
     // The thread that reads attached PDFs, started from next to main.mjs.
     build({
-      entryPoints: [join(hostRoot, 'src/conversations/pdf-text/worker.ts')],
+      entryPoints: [join(hostRoot, 'src/files/pdf-text/worker.ts')],
       outfile: `${out}/host/pdf-text-worker.mjs`,
       bundle: true,
       platform: 'node',

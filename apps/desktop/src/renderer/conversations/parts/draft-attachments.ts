@@ -13,6 +13,7 @@ import {
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../../ipc.ts';
 import { button, el } from '../../dom.ts';
+import { errorText } from '../../error-text.ts';
 import { uploadFile } from '../../file-upload.ts';
 import { iconButton } from '../../icons.ts';
 import { shrinkPicture } from './picture-size.ts';
@@ -26,10 +27,19 @@ interface DraftFile {
   type: AttachedFileType | undefined;
   /** Set once the host stored it. */
   id?: string | undefined;
+  /** The shared file it is a copy of, while that is on its way. */
+  shared?: string | undefined;
   /** Why it can't go along, in words for the user. */
   error?: string | undefined;
   /** A picture's thumbnail, while the chip shows. */
   preview?: string | undefined;
+}
+
+/** A file of the chat's project's shared folder, picked with `@`. */
+interface SharedPick {
+  projectId: string;
+  path: string;
+  name: string;
 }
 
 /** A page, task or conversation picked with `@`. */
@@ -52,8 +62,11 @@ const ITEM_WORDS: Record<AttachedItemKind, string> = {
 export interface DraftAttachments {
   /** The chips, and the line that says what just happened. */
   readonly element: HTMLElement;
-  /** Uploads files the user dropped, pasted or picked. */
-  addFiles(files: readonly File[]): void;
+  /**
+   * Uploads files the user dropped, pasted or picked, and stores files of
+   * the project's shared folder picked with `@`.
+   */
+  addFiles(files: readonly (File | SharedPick)[]): void;
   /** Adds a page, task or conversation picked with `@`. */
   addItem(item: { kind: AttachedItemKind; id: string; title: string }): void;
   /** What goes with the question; undefined while a file is still on its way. */
@@ -110,16 +123,16 @@ export function createDraftAttachments({
     return false;
   }
 
-  function addFiles(files: readonly File[]): void {
+  function addFiles(files: readonly (File | SharedPick)[]): void {
     for (const file of files) {
+      if (picked(drafts, file)) continue;
+      dropRefused(drafts, file);
       if (!room()) break;
-      const draft = fileDraft(file, `a${++made}`);
+      const { draft, storing } = startDraft(api, file, `a${++made}`);
       drafts.push(draft);
-      const { type } = draft;
-      if (type && !draft.error)
-        void upload(api, draft, type, file).then(() => {
-          if (drafts.includes(draft)) changed();
-        });
+      void storing?.then(() => {
+        if (drafts.includes(draft)) changed();
+      });
     }
     changed();
   }
@@ -272,7 +285,7 @@ function kindWord(draft: Draft): string {
 function noteOf(draft: Draft, sees: boolean): string | undefined {
   if (draft.kind !== 'file') return undefined;
   if (draft.error) return draft.error;
-  if (!draft.id) return 'Uploading…';
+  if (!draft.id) return draft.shared === undefined ? 'Uploading…' : 'Adding…';
   if (draft.type === 'picture' && !sees)
     return "Left out: this model can't see pictures";
   return undefined;
@@ -366,6 +379,71 @@ async function upload(
     draft.id = fileIdFromUrl(stored.src);
   } catch (error) {
     draft.error = error instanceof Error ? error.message : String(error);
+  }
+}
+
+/** Whether `file` is a shared file already among the drafts. */
+/** Whether a shared file is already attached or on its way (a refused one can be picked again). */
+const picked = (drafts: readonly Draft[], file: File | SharedPick) =>
+  !(file instanceof File) &&
+  drafts.some(
+    (d) => d.kind === 'file' && d.shared === file.path && d.error === undefined,
+  );
+
+/** A refused chip of a shared file picked again, which the new try replaces. */
+function dropRefused(drafts: Draft[], file: File | SharedPick): void {
+  if (file instanceof File) return;
+  const refused = drafts.findIndex(
+    (d) => d.kind === 'file' && d.shared === file.path,
+  );
+  if (refused !== -1) drafts.splice(refused, 1);
+}
+
+/**
+ * A chip for `file`, and the work that stores it, if it can go along: an
+ * upload, or for a shared file a copy the host makes.
+ */
+function startDraft(
+  api: Pick<AriadneBridge, 'call'>,
+  file: File | SharedPick,
+  key: string,
+): { draft: DraftFile; storing?: Promise<void> } {
+  if (!(file instanceof File)) {
+    const draft: DraftFile = {
+      key,
+      kind: 'file',
+      name: file.name,
+      type: undefined,
+      shared: file.path,
+    };
+    return { draft, storing: attachShared(api, draft, file) };
+  }
+  const draft = fileDraft(file, key);
+  const { type } = draft;
+  return type && !draft.error
+    ? { draft, storing: upload(api, draft, type, file) }
+    : { draft };
+}
+
+/**
+ * Asks the host to store a shared file for `draft` and says on the draft
+ * how it will be read, or why it can't go along.
+ */
+async function attachShared(
+  api: Pick<AriadneBridge, 'call'>,
+  draft: DraftFile,
+  file: { projectId: string; path: string },
+): Promise<void> {
+  try {
+    const stored = await api.call('sharedFiles.attach', {
+      projectId: file.projectId,
+      path: file.path,
+    });
+    draft.id = stored.id;
+    draft.type = stored.type;
+    draft.name = stored.name;
+  } catch (error) {
+    draft.error = errorText(error);
   }
 }
 

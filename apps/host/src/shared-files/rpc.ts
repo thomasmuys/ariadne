@@ -1,5 +1,8 @@
-import type { RpcMethodName } from '@ariadne/contracts';
+import { MAX_UPLOAD_BYTES, type RpcMethodName } from '@ariadne/contracts';
+import { attachedFileTypeOf } from '../files/text.ts';
+import type { FileStore } from '../files/store.ts';
 import type { Connection, HostContext, HostFeature } from '../host-feature.ts';
+import type { SharedFileTools } from './mcp.ts';
 import { SharedFiles } from './shared-files.ts';
 import { SharedWatch } from './watch.ts';
 
@@ -8,22 +11,45 @@ const COUNT_EVERY_MS = 2000;
 
 type SharedFileMethod = Extract<RpcMethodName, `sharedFiles.${string}`>;
 
+/** The feature, with the tools it gives agents and the chat. */
+type SharedFileFeature = HostFeature<SharedFileMethod> & {
+  agentTools: { sharedFiles: SharedFileTools & { files: SharedFiles } };
+};
+
+/**
+ * Stores a shared file for a question (`@` in a chat), as an attached file
+ * is stored, and says how it will be read; refused in words for the user.
+ */
+async function attachShared(
+  files: SharedFiles,
+  store: FileStore,
+  { projectId, path }: { projectId: string; path: string },
+) {
+  const file = await files.read(projectId, path, {
+    most: MAX_UPLOAD_BYTES,
+    what: 'files',
+  });
+  const { id } = store.store(file.bytes);
+  return { id, name: file.name, ...attachedFileTypeOf(store, id, file.name) };
+}
+
 /**
  * The shared files list on a project's home (#1182): the `sharedFiles.*`
  * methods. Every window hears `sharedFiles.changed` after each change,
  * Ariadne's own or, while a window shows the list, one made outside it,
- * and the folder's new count for its Workspace tile.
+ * and the folder's new count for its Workspace tile. Agents and the chat
+ * get the same files through `registerSharedFileTools` (#1183).
  */
 export function sharedFileFeature(
   {
-    workspace: { sharedFolders },
+    workspace: { sharedFolders, files: store },
     clients,
   }: Pick<HostContext, 'workspace' | 'clients'>,
   {
     settleMs,
     now = () => new Date(),
   }: { settleMs?: number; now?: () => Date } = {},
-): HostFeature<SharedFileMethod> {
+): SharedFileFeature {
   /** Every window hears the count; failures to count are only a stale tile. */
   const tellCount = (projectId: string) => {
     sharedFolders.state(projectId).then(
@@ -120,6 +146,7 @@ export function sharedFileFeature(
         files.trashFailed(paths);
         return {};
       },
+      'sharedFiles.attach': (asked) => attachShared(files, store, asked),
       'sharedFiles.setSearch': async ({ projectId, on }) => {
         sharedFolders.setSearch(projectId, on);
         const data = await sharedFolders.state(projectId);
@@ -131,6 +158,7 @@ export function sharedFileFeature(
         return data;
       },
     },
+    agentTools: { sharedFiles: { files, folders: sharedFolders } },
     disconnect: (connection) => watch.leave(connection),
     close: async () => {
       for (const timer of waiting.values()) clearTimeout(timer);

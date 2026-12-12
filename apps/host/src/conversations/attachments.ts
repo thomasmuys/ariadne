@@ -1,13 +1,8 @@
 import {
   IMAGE_TYPES,
-  MAX_ATTACHMENT_TEXT_CHARS,
-  MAX_PDF_BYTES,
-  MAX_PICTURE_BYTES,
   MAX_QUESTION_PICTURE_BYTES,
-  MAX_TEXT_FILE_BYTES,
   seesPictures,
   sizeLabel,
-  UNREADABLE_FILE_TEXT,
   type AssistantChoice,
   type AttachedFileType,
   type AttachmentInput,
@@ -20,7 +15,7 @@ import { RpcError } from '../rpc.ts';
 import { storedMarkdown } from '../stored-markdown.ts';
 import { readTask } from '../tasks/mcp.ts';
 import type { TaskStore } from '../tasks/store.ts';
-import { pdfText } from './pdf-text/pdf-text.ts';
+import { attachedFileTypeOf, type FileText, readText } from '../files/text.ts';
 
 /** What reads attachments: the stores they come from. */
 export interface AttachmentSources {
@@ -40,59 +35,6 @@ export interface Attached {
   attachment: ConversationAttachment;
   /** The item's content as Markdown; files have none yet. */
   content?: string | undefined;
-}
-
-/** How a file a question carries is read, from the type its bytes have. */
-function fileTypeOf(
-  sources: AttachmentSources,
-  id: string,
-  name: string,
-): { type: AttachedFileType; size: number } {
-  const info = sources.files?.info(id);
-  if (!info)
-    throw new RpcError(
-      'bad_request',
-      `${name} is no longer stored. Attach it again.`,
-    );
-  const tooLarge = (most: number, what: string) =>
-    new RpcError(
-      'bad_request',
-      `${name} is too large: ${what} up to ${sizeLabel(most)} can be attached.`,
-    );
-  if ((IMAGE_TYPES as readonly string[]).includes(info.type)) {
-    if (info.size > MAX_PICTURE_BYTES)
-      throw tooLarge(MAX_PICTURE_BYTES, 'pictures');
-    return { type: 'picture', size: info.size };
-  }
-  if (info.type === 'application/pdf') {
-    if (info.size > MAX_PDF_BYTES) throw tooLarge(MAX_PDF_BYTES, 'PDFs');
-    return { type: 'pdf', size: info.size };
-  }
-  if (info.type === 'application/octet-stream') {
-    if (info.size > MAX_TEXT_FILE_BYTES)
-      throw tooLarge(MAX_TEXT_FILE_BYTES, 'text files');
-    if (textOf(sources.files?.read(id, 0, info.size).data) !== undefined)
-      return { type: 'text', size: info.size };
-  }
-  throw new RpcError(
-    'bad_request',
-    `${name} can't be read. ${UNREADABLE_FILE_TEXT}`,
-  );
-}
-
-const utf8 = new TextDecoder('utf-8', { fatal: true });
-/** How much of a file's start is looked at for a zero byte. */
-const BINARY_CHECK_BYTES = 8 * 1024;
-
-/** `bytes` as UTF-8 text, or undefined when they are not text. */
-function textOf(bytes: Uint8Array | undefined): string | undefined {
-  if (!bytes || bytes.subarray(0, BINARY_CHECK_BYTES).includes(0))
-    return undefined;
-  try {
-    return utf8.decode(bytes).replace(/^\uFEFF/, '');
-  } catch {
-    return undefined;
-  }
 }
 
 /**
@@ -141,7 +83,11 @@ function attachOne(
     );
   switch (input.kind) {
     case 'file': {
-      const { type, size } = fileTypeOf(sources, input.id, input.name);
+      const { type, size } = attachedFileTypeOf(
+        sources.files,
+        input.id,
+        input.name,
+      );
       const leftOut = type === 'picture' && !seesPictures(ai);
       return {
         attachment: {
@@ -185,9 +131,6 @@ function attachOne(
   }
 }
 
-/** A file's text for the model, cut to size, or why it has none. */
-export type FileText = { text: string; cut: boolean } | { problem: string };
-
 /**
  * The text of an attached PDF or text file, read from its stored bytes.
  * A PDF is read in a thread of its own (`pdfText`).
@@ -200,19 +143,7 @@ export async function fileText(
   const info = files?.info(id);
   if (!files || !info) return { problem: 'It is no longer stored.' };
   const bytes = files.read(id, 0, info.size).data;
-  if (type === 'pdf') {
-    const read = await pdfText(bytes, {
-      maxChars: MAX_ATTACHMENT_TEXT_CHARS,
-      signal,
-    });
-    return 'problem' in read ? read : { text: read.text, cut: read.cut };
-  }
-  const text = textOf(bytes);
-  if (text === undefined) return { problem: 'It is not text.' };
-  return {
-    text: text.slice(0, MAX_ATTACHMENT_TEXT_CHARS),
-    cut: text.length > MAX_ATTACHMENT_TEXT_CHARS,
-  };
+  return readText(bytes, type === 'pdf', signal);
 }
 
 /** A picture as models take it: its type and its bytes in base64. */

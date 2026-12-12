@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type {
   HostEvent,
+  Page,
   Project,
   SharedEntry,
   SharedFolderState,
@@ -45,6 +46,11 @@ let notices: { text: string; action?: NoticeAction | undefined }[];
 let listeners: ((event: HostEvent) => void)[];
 let trashed: string[];
 let errors: unknown[];
+let opened: string[];
+const PAGE_ID = '4b1e2c3d-5f6a-4b7c-8d9e-0f1a2b3c4d5e';
+const projectPages = [
+  { id: PAGE_ID, title: 'Design notes', projectId: ID, parentId: null },
+] as unknown as Page[];
 
 beforeEach(() => {
   localStorage.clear();
@@ -64,6 +70,7 @@ beforeEach(() => {
   listeners = [];
   trashed = [];
   errors = [];
+  opened = [];
 });
 
 afterEach(() => {
@@ -94,6 +101,8 @@ async function host(
       );
       return { token: TOKEN };
     }
+    case 'projectFiles.linkInPage':
+      return { pageId: params['pageId'] };
     case 'sharedFiles.rename':
       return { path: `${ROOT}/${params['name'] as string}` };
     case 'sharedFiles.copyIn':
@@ -126,6 +135,8 @@ function setup(state: SharedFolderState = ready) {
     showNotice: (text, action) => notices.push({ text, action }),
     make: (id) => made.push(id),
     choose: () => {},
+    pages: (id) => (id === project.id ? projectPages : []),
+    openPage: (id) => opened.push(id),
     onError: (error) => errors.push(error),
   });
   document.body.append(list.element);
@@ -221,6 +232,47 @@ describe('the shared files list', () => {
     await vi.waitFor(() =>
       expect(methods()).toContain('sharedFiles.undoDelete'),
     );
+  });
+
+  it('links the picked file in a page, then opens the page', async () => {
+    const { list } = setup();
+    list.open();
+    await vi.waitFor(() => expect(names()).toHaveLength(3));
+    const link = document.querySelector<HTMLButtonElement>(
+      '[data-focus-key="link:shared"]',
+    )!;
+    // A folder can't be linked.
+    expect(link.disabled).toBe(true);
+    key(focused(), 'ArrowDown');
+    expect(link.disabled).toBe(false);
+    link.click();
+    const panel = document.querySelector<HTMLElement>('.file-link-panel')!;
+    expect(panel.querySelector('.file-link-title')?.textContent).toBe(
+      'Link notes.md in…',
+    );
+    expect(document.activeElement).toBe(panel.querySelector('input'));
+    [...panel.querySelectorAll('button')]
+      .find((b) => b.textContent === 'Design notes')!
+      .click();
+    await vi.waitFor(() => expect(opened).toEqual([PAGE_ID]));
+    expect(calls.at(-1)).toEqual({
+      method: 'projectFiles.linkInPage',
+      params: { projectId: ID, path: `${ROOT}/notes.md`, pageId: PAGE_ID },
+    });
+    expect(document.querySelector('.file-link-panel')).toBeNull();
+  });
+
+  it('closes Link in page with Esc, putting the keys back on its button', async () => {
+    const { list } = setup();
+    list.open();
+    await vi.waitFor(() => expect(names()).toHaveLength(3));
+    key(focused(), 'ArrowDown');
+    document
+      .querySelector<HTMLButtonElement>('[data-focus-key="link:shared"]')!
+      .click();
+    key(focused(), 'Escape');
+    expect(document.querySelector('.file-link-panel')).toBeNull();
+    expect(focused().dataset.focusKey).toBe('link:shared');
   });
 
   it('renames the row under the keys with F2', async () => {

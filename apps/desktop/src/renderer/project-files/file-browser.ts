@@ -6,7 +6,7 @@ import {
 import type { AriadneBridge } from '../../ipc.ts';
 import { button, el } from '../dom.ts';
 import { createFolderMenu } from './parts/folder-menu.ts';
-import { createLinkPanel } from './parts/link-panel.ts';
+import { createLinkPanel } from './link-panel.ts';
 import type { FileActions, FoundLine } from './parts/rows.ts';
 import { createFileSearch } from './parts/search.ts';
 import { createFileTree } from './parts/tree.ts';

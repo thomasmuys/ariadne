@@ -242,13 +242,15 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   'projects.sharedFolder': tools('list_projects', 'find_project'),
   'projects.makeSharedFolder': SETTING,
   'projects.setSharedFolder': SETTING,
-  // Runs read and write the folder itself; chats get tools in #1183.
-  'sharedFiles.list': gap('list the files in a project’s shared folder'),
+  // Agents and the chat list, read, write text files, make folders and
+  // rename with the shared file tools (#1183). Copying files in from the
+  // disk and Delete (to the system trash, which only main reaches) are gaps.
+  'sharedFiles.list': tools('list_shared_files'),
   'sharedFiles.seen': SYNC,
   'sharedFiles.watch': SYNC,
-  'sharedFiles.newFolder': gap('make a folder in shared files'),
-  'sharedFiles.rename': gap('rename a shared file'),
-  'sharedFiles.copyIn': gap('add files to shared files'),
+  'sharedFiles.newFolder': tools('new_shared_folder'),
+  'sharedFiles.rename': tools('rename_shared_file'),
+  'sharedFiles.copyIn': gap('copy files from the computer into shared files'),
   'sharedFiles.savePicture': plumbing(
     'a pasted picture, added as copyIn adds files',
   ),
@@ -259,6 +261,9 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   ),
   'sharedFiles.trashFailed': plumbing(
     'main moving a delete to the system trash',
+  ),
+  'sharedFiles.attach': plumbing(
+    'attaches a shared file to the user’s question; AI reads one with read_shared_file',
   ),
   'sharedFiles.setSearch': SETTING,
   'projectFiles.list': gap('list the files in a linked folder'),

@@ -250,6 +250,7 @@ export function createComposer({
     input,
     area: form,
     onChange: () => draw(),
+    projectId: () => project()?.id,
   });
   const picker = createModelFill(modelSelect, openConnection, project, () =>
     // Chips say when the picked model leaves pictures out.
