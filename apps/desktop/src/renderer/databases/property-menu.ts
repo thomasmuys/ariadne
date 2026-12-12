@@ -46,8 +46,13 @@ export interface PropertyMenuOptions {
    * and it can't be duplicated or deleted.
    */
   builtIn?: boolean | undefined;
-  /** Sorts the view by this property alone (a table's column). */
-  sort?: ((direction: 'ascending' | 'descending') => void) | undefined;
+  /**
+   * Sorts the view by this property alone (a table's column), or takes its
+   * sort off with null.
+   */
+  sort?: ((way: 'ascending' | 'descending' | null) => void) | undefined;
+  /** How the view sorts by this property now, if it does. */
+  sorted?: 'ascending' | 'descending' | undefined;
   /** Why a copy can't be made (the database is full), if it can't. */
   fullText?: string | undefined;
   rename(name: string): Promise<void>;
@@ -470,11 +475,12 @@ function actionList(options: PropertyMenuOptions): {
     armedLabel: `Confirm delete ${options.property.name} from every row`,
     onConfirm: options.remove,
   });
-  const { sort, builtIn = false } = options;
+  const { sort, sorted, builtIn = false } = options;
   const sorts = sort
     ? [
         item('Sort ascending', () => sort('ascending')),
         item('Sort descending', () => sort('descending')),
+        ...(sorted ? [item('Remove sort', () => sort(null))] : []),
       ]
     : [];
   const element = el(

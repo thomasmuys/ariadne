@@ -7,5 +7,10 @@
 export { TableGrid } from './table/table-grid.ts';
 export { createColumnMenus, type ColumnMenus } from './table/column-menu.ts';
 export type { SelectKeyAction, TableKeyAction } from './table/table-keys.ts';
-export { withColumnAt, withHidden, withWidth } from './views/view-columns.ts';
+export {
+  withColumnAt,
+  withHidden,
+  withSort,
+  withWidth,
+} from './views/view-columns.ts';
 export { columnsPart } from './views/shown-columns.ts';

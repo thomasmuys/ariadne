@@ -2,6 +2,7 @@ import {
   TASK_PRIORITIES,
   TASK_STATUS_LABELS,
   TASK_STATUSES,
+  placementProblem,
   type DatabaseRow,
   type Property,
   type PropertyChoice,
@@ -15,6 +16,7 @@ import { queryRows } from '@ariadne/database';
 import { PRIORITY_LABELS } from './task-fields.ts';
 import { boardOrder } from './task-moves.ts';
 import {
+  findTask,
   scoped,
   visible,
   type TaskFieldChange,
@@ -231,10 +233,61 @@ function taskRows(shown: readonly Task[], all: readonly Task[]): DatabaseRow[] {
 
 /** A task change to store `value` in built-in column `id`. */
 export type ColumnChange =
-  | { kind: 'fields'; fields: TaskFieldChange }
+  | {
+      kind: 'fields';
+      fields: TaskFieldChange;
+      /** What the cell shows until the host answers, if not the value. */
+      shown?: PropertyValue | null;
+      /** What was left out of the value, to say so. */
+      note?: string;
+    }
   | { kind: 'status'; status: Task['status'] }
   /** Can't be set this way, and why. */
   | { kind: 'refused'; why: string };
+
+/** A due day: one day, so a range's end and a time are left out. */
+function dueChange(value: PropertyValue | null): ColumnChange {
+  const date =
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? value
+      : undefined;
+  const day = date ? date.start.slice(0, 10) : null;
+  const trimmed = !!date && (!!date.end || date.start.length > 10);
+  return {
+    kind: 'fields',
+    fields: { dueDate: day },
+    shown: day ? { start: day } : null,
+    ...(trimmed
+      ? { note: 'A due date is one day: only its first day was kept.' }
+      : {}),
+  };
+}
+
+/**
+ * `task` as a `kind` under `parentId` (its parent when left out), or why
+ * the hierarchy refuses it: an epic stays at the top, and an epic in
+ * another project can't take it.
+ */
+function placed(
+  task: Task,
+  tasks: readonly Task[],
+  kind: Task['kind'],
+  parentId: string | null = kind === 'epic' ? null : task.parentId,
+): ColumnChange {
+  const parent = findTask(tasks, parentId ?? undefined);
+  const why =
+    parent && parent.projectId !== task.projectId
+      ? `${parent.key} is in another project.`
+      : placementProblem(tasks, task.id, { kind, parentId });
+  if (why) return { kind: 'refused', why };
+  return {
+    kind: 'fields',
+    fields: {
+      ...(kind === task.kind ? {} : { kind }),
+      ...(parentId === task.parentId ? {} : { parentId }),
+    },
+  };
+}
 
 const asText = (value: PropertyValue | null): string | null =>
   typeof value === 'string' ? value : null;
@@ -243,6 +296,8 @@ const asText = (value: PropertyValue | null): string | null =>
 export function columnChange(
   id: TaskColumn,
   value: PropertyValue | null,
+  task: Task,
+  tasks: readonly Task[],
 ): ColumnChange {
   switch (id) {
     case 'status': {
@@ -255,25 +310,17 @@ export function columnChange(
       const priority = TASK_PRIORITIES.find((p) => p === value) ?? 'none';
       return { kind: 'fields', fields: { priority } };
     }
-    case 'due': {
-      const start =
-        value && typeof value === 'object' && !Array.isArray(value)
-          ? value.start.slice(0, 10)
-          : null;
-      return { kind: 'fields', fields: { dueDate: start } };
-    }
+    case 'due':
+      return dueChange(value);
     case 'labels':
       return {
         kind: 'fields',
         fields: { labels: Array.isArray(value) ? [...value] : [] },
       };
     case 'type':
-      return {
-        kind: 'fields',
-        fields: { kind: value === 'epic' ? 'epic' : 'task' },
-      };
+      return placed(task, tasks, value === 'epic' ? 'epic' : 'task');
     case 'epic':
-      return { kind: 'fields', fields: { parentId: asText(value) } };
+      return placed(task, tasks, task.kind, asText(value));
     case 'sprint':
       return { kind: 'fields', fields: { sprintId: asText(value) } };
     default:

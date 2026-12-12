@@ -19,6 +19,7 @@ import {
   TableGrid,
   withColumnAt,
   withHidden,
+  withSort,
   withWidth,
   type ColumnMenus,
   type SelectKeyAction,
@@ -39,6 +40,8 @@ import { blockedMark } from '../parts/task-blocks.ts';
 import { repeatMark } from '../parts/task-repeat.ts';
 import type { TableSettings } from '../table-settings.ts';
 import { findTask, scoped, type TasksContext } from '../tasks-context.ts';
+
+const OFFLINE = 'Changes wait until Ariadne is back.';
 
 /*
  * The Tasks table (#1172): the database table's own grid, cells, editors,
@@ -91,12 +94,10 @@ export class TaskTable {
   #connected = true;
   /** A redraw waited for an editor or menu. */
   #held = false;
-  #scope = new AbortController();
 
   constructor(options: TaskTableOptions) {
     this.#options = options;
     this.#context = options.context;
-    const { signal } = this.#scope;
     this.#grid = new TableGrid(
       this.element,
       {
@@ -113,7 +114,8 @@ export class TaskTable {
         // The task view's Ctrl+Z undoes a change to selected tasks.
         undoable: () => false,
       },
-      signal,
+      // The tasks view lasts as long as its window.
+      new AbortController().signal,
       WORDS,
     );
     this.#editors = this.#makeEditors();
@@ -151,6 +153,8 @@ export class TaskTable {
       has: (id, column) => this.#has(id, column),
       marks: (id) => this.#marks(id),
     });
+    // Properties belong to a project: All tasks has none to add to.
+    this.#grid.addButton.hidden = context.project === undefined;
   }
 
   /** Scrolls to task `id`'s row; false when the table doesn't show it. */
@@ -168,10 +172,10 @@ export class TaskTable {
     this.render();
   }
 
-  /** Closes what is open and lets go of the window: the view is gone. */
-  destroy(): void {
+  /** Closes an open menu, editor or rename: the view is left. */
+  close(): void {
     this.#closeAll();
-    this.#scope.abort();
+    this.#drawIfHeld();
   }
 
   /** Blocked and Repeats, after a task's title as in the list. */
@@ -279,7 +283,7 @@ export class TaskTable {
 
   /** Why task `rowId`'s `column` can't be changed in its cell, if it can't. */
   #refusal(task: Task, column: string): string | undefined {
-    if (!this.#connected) return 'Changes wait until Ariadne is back.';
+    if (!this.#connected) return OFFLINE;
     if (isReadOnly(column)) return 'Ariadne sets this one itself.';
     if (!this.#has(task.id, column)) {
       return `${this.#property(column)?.name ?? 'That'} belongs to another project.`;
@@ -345,13 +349,15 @@ export class TaskTable {
     if (!task) return;
     context.pinned.add(rowId);
     if (isTaskColumn(property.id)) {
-      const change = columnChange(property.id, value);
+      const change = columnChange(property.id, value, task, context.tasks);
       if (change.kind === 'refused') return context.announce(change.why);
       if (change.kind === 'status') {
         context.move(rowId, change.status);
         return;
       }
-      return this.#send(task, property.id, value, change.fields);
+      if (change.note) context.announce(change.note);
+      const shown = change.shown === undefined ? value : change.shown;
+      return this.#send(task, property.id, shown, change.fields);
     }
     this.#send(task, property.id, value, {
       fieldValues: { [property.id]: value },
@@ -381,7 +387,7 @@ export class TaskTable {
   }
 
   #rename(task: Task): void {
-    if (!this.#connected) return;
+    if (!this.#connected) return this.#context.announce(OFFLINE);
     const cell = this.#grid.cell(task.id, TITLE_FIELD);
     if (!cell) return;
     const context = this.#context;
@@ -412,7 +418,7 @@ export class TaskTable {
 
   /** Adds an untitled task at the end of To do, its title ready to type. */
   #newTask(): void {
-    if (!this.#connected) return;
+    if (!this.#connected) return this.#context.announce(OFFLINE);
     const context = this.#context;
     context.run(
       context.api
@@ -518,16 +524,12 @@ export class TaskTable {
         if (at >= 0) this.#moveColumn(id, at + step);
       },
       hide: (id) => this.#change((s) => withHidden(s, id, true)),
-      sort: (property, direction) =>
-        this.#change((s) => ({ ...s, sorts: [{ property, direction }] })),
+      sort: (id, way) => this.#change((s) => withSort(s, id, way)),
+      sorted: (id) =>
+        context.table.sorts.find((s) => s.property === id)?.direction,
       reveal: () => undefined,
       closed: () => {
-        const on = document.activeElement;
-        const column = on instanceof HTMLElement ? on.dataset.column : '';
-        const row = this.#grid.roving?.row;
-        if (on?.classList.contains('db-heading') && column && row) {
-          this.#grid.focus(row, column);
-        }
+        this.#grid.focusFromHeading();
         this.#drawIfHeld();
       },
     });

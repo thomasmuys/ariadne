@@ -46,6 +46,24 @@ export function withHidden<S extends Pick<DatabaseViewSettings, 'hidden'>>(
   return { ...settings, hidden: hide ? [...hidden, id] : hidden };
 }
 
+/** A column's sort way, or null for none. */
+export type SortWay = 'ascending' | 'descending' | null;
+
+/**
+ * Settings sorted by column `id` alone, the way a column's menu sorts, or
+ * with its sort taken off when `way` is null.
+ */
+export function withSort<S extends Pick<DatabaseViewSettings, 'sorts'>>(
+  settings: S,
+  id: string,
+  way: SortWay,
+): S {
+  const sorts = way
+    ? [{ property: id, direction: way }]
+    : settings.sorts.filter((sort) => sort.property !== id);
+  return { ...settings, sorts };
+}
+
 /** A width a column can have: whole pixels within the bounds. */
 export const columnWidth = (width: number): number =>
   Math.round(Math.max(MIN_COLUMN_WIDTH, Math.min(width, MAX_COLUMN_WIDTH)));

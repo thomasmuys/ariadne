@@ -68,13 +68,13 @@ The table shows each task's title, then its **Key**, **Status**, **Priority**, *
 
 ![The task table with Key, Status, Priority, Due and Labels columns](/shots/task-table.png)
 
-- Click a cell to change it: a menu for a status, priority, label, epic, sprint or choice, a calendar for a date, and a box to type in for text and numbers. **Labels** can make a new label from its menu. **F2** renames the task, **Enter** on its title or key opens it, and **Delete** clears a cell, with **Undo** in the notice. Ariadne sets **Key**, **Progress**, **Created** and **Updated** itself, and a subtask takes its epic from its parent.
-- Click a column's heading to sort by it, **Sort ascending** or **Sort descending**; the sorted column shows an arrow. The same menu hides the column or moves it, and for a property of your own it renames it, changes its type or deletes it.
+- Click a cell to change it: a menu for a status, priority, label, epic, sprint or choice, a calendar for a date, and a box to type in for text and numbers. **Labels** can make a new label from its menu. **F2** renames the task, **Enter** on its title or key opens it, and **Delete** clears a cell, with **Undo** in the notice. **Due** is one day: a range or a time keeps only its first day. Ariadne sets **Key**, **Progress**, **Created** and **Updated** itself, and a subtask takes its epic from its parent.
+- Click a column's heading to sort by it, **Sort ascending** or **Sort descending**; the sorted column shows an arrow, and **Remove sort** in its menu goes back to the board's order. The same menu hides the column or moves it, and for a property of your own it renames it, changes its type or deletes it.
 - Drag a heading to move the column, and drag its right edge to make it wider. The footer under each column can total it: point at it and press **Calculate**.
 - **Display** has **Wrap long text** and **Properties shown**, where you tick the columns to show.
 - With **All projects** chosen, a task's row leaves the columns of other projects' properties empty.
 
-Each project, and each saved view, keeps its own columns, widths, sort and totals. **New task** under the table adds a task with its title ready to type.
+The table keeps its columns, widths, sort and totals for next time, and each [saved view](#filter-and-save-views) keeps its own. **New task** under the table adds a task with its title ready to type.
 
 ## Change several tasks at once
 

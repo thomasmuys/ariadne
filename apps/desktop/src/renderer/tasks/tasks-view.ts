@@ -539,6 +539,7 @@ export function createTasksView({
       sprints.close();
       fieldsDialog.close();
       calendar.close();
+      table.close();
       if (context.openId) detail.close();
     },
     get visible() {
@@ -578,6 +579,7 @@ export function createTasksView({
       context.pinned.clear();
       // A name typed for the project left behind does not belong here.
       viewTabs.close();
+      table.close();
       savedViews.projectChanged();
       if (context.openId && context.project !== undefined) {
         const open = context.tasks.find((t) => t.id === context.openId);

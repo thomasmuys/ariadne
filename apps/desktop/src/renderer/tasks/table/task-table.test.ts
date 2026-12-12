@@ -128,6 +128,72 @@ describe('task table', () => {
     expect(again.root.dataset.layout).toBe('table');
   });
 
+  it('takes a sort off with Remove sort, back to board order', async () => {
+    const stored = new Map<string, string>();
+    const t = tableSetup(
+      [
+        task('Undated', 'todo', 0),
+        { ...task('Late', 'todo', 1), dueDate: '2026-12-20' },
+        { ...task('Soon', 'doing', 0), dueDate: '2026-12-10' },
+      ],
+      stored,
+    );
+    await t.view.show();
+    columnAction(t, 'due', 'Sort descending');
+    expect(titles(t)).toEqual(['Late', 'Soon', 'Undated']);
+    // Only the sorted column offers it.
+    grid(t)
+      .querySelector<HTMLButtonElement>('.db-heading[data-column="status"]')!
+      .click();
+    expect(
+      [...document.querySelectorAll('.property-menu-item')].map(
+        (item) => item.textContent,
+      ),
+    ).not.toContain('Remove sort');
+    document
+      .querySelector('.property-menu')!
+      .dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      );
+    columnAction(t, 'due', 'Remove sort');
+    expect(titles(t)).toEqual(['Undated', 'Late', 'Soon']);
+    expect(
+      grid(t).querySelector('th[data-column="due"]')!.getAttribute('aria-sort'),
+    ).toBe('none');
+    expect(JSON.parse(stored.get(TABLE_KEY)!).sorts).toEqual([]);
+  });
+
+  it('closes an open column menu when the view is left, and draws again', async () => {
+    const t = tableSetup([task('A', 'todo', 0)]);
+    await t.view.show();
+    grid(t)
+      .querySelector<HTMLButtonElement>('.db-heading[data-column="status"]')!
+      .click();
+    expect(document.querySelector('.property-menu')).not.toBeNull();
+    t.view.hide();
+    expect(document.querySelector('.property-menu')).toBeNull();
+    await t.view.show();
+    expect(titles(t)).toEqual(['A']);
+  });
+
+  it('says why nothing changes while Ariadne is away', async () => {
+    const a = task('A', 'todo', 0);
+    const t = tableSetup([a]);
+    await t.view.show();
+    t.view.setConnected(false);
+    const title = cell(t, a.id, 'title');
+    title.focus();
+    key(title, 'F2');
+    expect(grid(t).querySelector('.property-field')).toBeNull();
+    expect(t.root.querySelector('[role="status"]')!.textContent).toBe(
+      'Changes wait until Ariadne is back.',
+    );
+    // All tasks has no project to add a property to.
+    expect(grid(t).querySelector<HTMLElement>('.db-add-property')!.hidden).toBe(
+      true,
+    );
+  });
+
   it('sets a status, a priority and labels with the option menu', async () => {
     const loose = task('Menu music', 'todo', 0);
     const t = tableSetup([loose]);
@@ -291,6 +357,23 @@ describe('task table', () => {
       },
     });
     expect(label(t, inA.id, ENGINE.id)).toBe('Engine: Godot');
+
+    // Its column menu renames it, as a database's does.
+    grid(t)
+      .querySelector<HTMLButtonElement>(
+        `.db-heading[data-column="${ENGINE.id}"]`,
+      )!
+      .click();
+    const name = document.querySelector<HTMLInputElement>(
+      '.property-menu-name',
+    )!;
+    expect(name.readOnly).toBe(false);
+    name.value = 'Game engine';
+    key(name, 'Enter');
+    await t.settle();
+    expect(
+      t.calls.find((c) => c.method === 'databases.changeProperty'),
+    ).toMatchObject({ params: { propertyId: ENGINE.id, name: 'Game engine' } });
   });
 
   it("puts a task in an epic, but leaves a subtask's epic to its parent", async () => {

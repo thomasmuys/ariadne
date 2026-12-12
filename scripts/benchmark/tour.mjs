@@ -30,7 +30,7 @@ async function openView(context, { id, name, click, ready, before, prepare }) {
 const TASK_LAYOUTS = {
   list: '#tasks li.task',
   board: '#tasks .task-card',
-  table: '#tasks .task-table tbody tr',
+  table: '#tasks .task-db-table tbody tr[data-id]',
   calendar: '#tasks .calendar-event',
 };
 

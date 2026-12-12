@@ -274,6 +274,19 @@ export class TableGrid {
   }
 
   /** Gives the keyboard to the cell, drawing and scrolling to it. */
+  /**
+   * A column's menu closed by key while its heading has the keyboard: the
+   * keyboard goes back to that column's cell in the row it was on.
+   */
+  focusFromHeading(): void {
+    const on = document.activeElement;
+    const column = on instanceof HTMLElement ? on.dataset.column : '';
+    const row = this.roving?.row;
+    if (on?.classList.contains('db-heading') && column && row) {
+      this.focus(row, column);
+    }
+  }
+
   focus(rowId: string, column: string): void {
     this.#setRoving(rowId, column);
     const tr = this.#view.reveal(rowId);
