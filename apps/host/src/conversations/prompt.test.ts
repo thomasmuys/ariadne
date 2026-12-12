@@ -1,18 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import { systemPrompt } from './prompt.ts';
 
+// These pin the prompt's wording on purpose: each line is a behaviour.
 describe('the assistant’s system prompt', () => {
   const prompt = systemPrompt(new Date('2026-12-12T09:00:00Z'));
+  const paragraph = (start: string) =>
+    prompt.split('\n\n').find((line) => line.startsWith(start)) ?? '';
 
-  it('looks things up only for questions about the workspace', () => {
-    expect(prompt).toContain(
-      'When the question is about the workspace, look things up',
+  it('looks things up for the workspace, and writes new text straight away', () => {
+    expect(prompt).not.toContain(
+      'Look things up with the Ariadne tools before you answer',
     );
-    expect(prompt).toContain('write it straight away without searching first');
+    expect(paragraph('When the user asks about the workspace')).toContain(
+      'look things up with the Ariadne tools first',
+    );
+    expect(
+      paragraph('When the user asks you to write something new'),
+    ).toContain(
+      'write it straight away without searching first. If it may draw on the workspace, look first.',
+    );
   });
 
-  it('writes a page in one call and does not repeat it in the reply', () => {
-    expect(prompt).toContain('all in one create_page or append_to_page call');
-    expect(prompt).toContain('instead of repeating its text');
+  it('writes any new page text in one call and links to it instead of repeating it', () => {
+    const pages = paragraph('Create or change pages and tasks only');
+    expect(pages).toContain('give create_page all of it as its markdown');
+    expect(pages).toContain('instead of repeating its text');
   });
 });

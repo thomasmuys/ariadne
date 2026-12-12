@@ -12,7 +12,7 @@ The full view lists your **Conversations**. Rename, delete or star one from its 
 
 ## Ask and change
 
-Ask things like "What did I decide about the inventory system?" or "Add three tasks for the inventory epic". The assistant searches and reads your pages, shows the pages it read as links, and can create and edit pages, tasks and comments. Ask it to write something new, such as a story or a letter on a new page, and it starts writing straight away without searching first, then links to the page instead of repeating it. It can also read your [mail](/use/mail#the-assistant-and-agents), archive or delete conversations, mark them unread and write replies and new mail as drafts, which only you send. Under the reply, **Changed** lists each change; **Undo** puts back exactly what was there. If someone wrote in a comment thread since, Undo says so instead of removing their words.
+Ask things like "What did I decide about the inventory system?" or "Add three tasks for the inventory epic". The assistant searches and reads your pages, shows the pages it read as links, and can create and edit pages, tasks and comments. Ask it to write something new, such as a story or a letter on a new page, and it starts writing straight away (it still reads your pages when the writing draws on them), then links to the page instead of repeating it. It can also read your [mail](/use/mail#the-assistant-and-agents), archive or delete conversations, mark them unread and write replies and new mail as drafts, which only you send. Under the reply, **Changed** lists each change; **Undo** puts back exactly what was there. If someone wrote in a comment thread since, Undo says so instead of removing their words.
 
 ## Edit, retry or ask another model
 
