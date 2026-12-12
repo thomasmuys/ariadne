@@ -8,6 +8,7 @@ import {
 } from './conversation-attachments.ts';
 import { identityConnection, type Identity } from './identities.ts';
 import { MemorySuggestion } from './memory.ts';
+import { MemoryScope } from './project-memory.ts';
 import { PageId, YjsUpdate } from './pages.ts';
 import { AiChoice, ModelId } from './models.ts';
 import { ProjectId } from './projects.ts';
@@ -377,7 +378,8 @@ export const ConversationMethods = {
     }),
   },
   /**
-   * Saves a fact a reply suggested to the Memory page, or dismisses it.
+   * Saves a fact a reply suggested to a Memory page (the user's own, or
+   * the conversation's project's), or dismisses it.
    * `index` is its place in the reply's `memory`. Answers with that reply as
    * it is now; a suggestion already answered stays as it is.
    */
@@ -386,6 +388,11 @@ export const ConversationMethods = {
       messageId: z.number().int().positive(),
       index: z.number().int().min(0).max(100),
       save: z.boolean(),
+      /**
+       * Where to save it, in a project's chat: **This project** or
+       * **Everywhere**. Left out, where the reply suggested.
+       */
+      scope: MemoryScope.optional(),
     }),
     result: z.object({
       conversationId: ConversationId,

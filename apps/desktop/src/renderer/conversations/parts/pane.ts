@@ -468,7 +468,11 @@ function paneParts(
       onError: options.onError,
       closed: redraw,
     });
-  const transcript = createTranscript({ ...actions, saveTo });
+  const transcript = createTranscript({
+    ...actions,
+    saveTo,
+    projectId: () => stored()?.projectId ?? null,
+  });
   const composer = createComposer({
     ...actions,
     api: options.api,

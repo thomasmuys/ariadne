@@ -50,6 +50,39 @@ const pageRow = (label: string, page: ToldPage, now: Date): ToldRow => ({
   open: { pageId: page.pageId, versionId: page.versionId },
 });
 
+const memoryRow = (label: string, page: ToldPage, now: Date): ToldRow => ({
+  label,
+  detail: pageDetail(page, now, MEMORY_CUT),
+  open: { pageId: page.pageId, versionId: page.versionId },
+});
+
+/** What a run was told of both Memory pages. */
+function memoryRows(told: Told, now: Date): ToldRow[] {
+  // Runs from before were sent neither page.
+  if (told.projectMemory === undefined)
+    return [
+      {
+        label: 'Memory',
+        detail: 'Not sent: this run started before runs got Memory pages.',
+      },
+    ];
+  return [
+    told.memory
+      ? memoryRow('Your memory', told.memory, now)
+      : {
+          label: 'Your memory',
+          detail:
+            'None: your Memory page is empty, or this project doesn’t use it.',
+        },
+    told.projectMemory
+      ? memoryRow('Project memory', told.projectMemory, now)
+      : {
+          label: 'Project memory',
+          detail: 'None: the project’s Memory page was empty.',
+        },
+  ];
+}
+
 const NOT_RECORDED_TEXT =
   'Ariadne has no record of what this run’s agent was told: it started before Ariadne kept one, or never started.';
 
@@ -68,10 +101,7 @@ export function runToldRows(told: Told | null, now = new Date()): ToldRow[] {
           label: 'Project instructions',
           detail: 'None: the project had no instructions to follow.',
         },
-    {
-      label: 'Memory',
-      detail: 'Not sent: runs don’t get your Memory page.',
-    },
+    ...memoryRows(told, now),
     {
       label: 'Repository files',
       detail:
@@ -97,6 +127,7 @@ export function usedLinks(told: Told | null, now = new Date()): UsedLink[] {
   for (const [text, page, cutText] of [
     ['Instructions', told.instructions, INSTRUCTIONS_CUT],
     ['Memory', told.memory, MEMORY_CUT],
+    ['Project memory', told.projectMemory ?? null, MEMORY_CUT],
   ] as const)
     if (page)
       links.push({

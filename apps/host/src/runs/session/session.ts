@@ -22,6 +22,7 @@ import type { Runs } from '../tracker.ts';
 import { tell } from './told.ts';
 import {
   type InstructionsOf,
+  type MemoriesOf,
   refused,
   REMOVED_CONNECTION_TEXT,
   signedOutText,
@@ -86,6 +87,7 @@ export class Sessions {
   readonly #shutdownWaitMs: number;
   readonly #usage: UsageStore | undefined;
   readonly #instructionsOf: InstructionsOf;
+  readonly #memoriesOf: MemoriesOf;
 
   constructor(options: {
     records: RunRecords;
@@ -115,6 +117,8 @@ export class Sessions {
     usage?: UsageStore | undefined;
     /** The instructions of each run's project, read at each start. */
     instructions?: InstructionsOf | undefined;
+    /** Both Memory pages for each run's project, read at each start. */
+    memories?: MemoriesOf | undefined;
   }) {
     this.#records = options.records;
     this.#tracker = options.tracker;
@@ -128,6 +132,7 @@ export class Sessions {
     this.#shutdownWaitMs = options.shutdownWaitMs ?? SHUTDOWN_WAIT_MS;
     this.#usage = options.usage;
     this.#instructionsOf = options.instructions ?? (() => undefined);
+    this.#memoriesOf = options.memories ?? NO_MEMORIES;
   }
 
   /** Whether the run's agent is working now. */
@@ -168,7 +173,10 @@ export class Sessions {
         ? undefined
         : tell(
             { row, text, resume: sessionId, harness: live.harness, cwd },
-            this.#instructionsOf,
+            {
+              instructionsOf: this.#instructionsOf,
+              memoriesOf: this.#memoriesOf,
+            },
             this.#now(),
           );
     if (telling?.told)
@@ -579,3 +587,9 @@ export class Sessions {
     live.process?.abort();
   }
 }
+
+/** No Memory pages: what runs get in a workspace that keeps none. */
+const NO_MEMORIES: MemoriesOf = () => ({
+  personal: undefined,
+  project: undefined,
+});

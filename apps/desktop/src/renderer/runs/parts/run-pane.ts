@@ -135,6 +135,8 @@ export function createRunPane(options: RunPaneOptions): RunPane {
   }
 
   function render(run: AgentRun): void {
+    // Where Remember in project saves text selected in its replies.
+    element.dataset['projectId'] = run.projectId ?? '';
     header.render(run);
     runError.textContent = run.error ?? '';
     runError.hidden = !run.error;

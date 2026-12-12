@@ -5,6 +5,7 @@ import { cloudGroup } from './parts/cloud.ts';
 import { foldersGroup } from './parts/folders.ts';
 import { lookGroup } from './parts/look.ts';
 import { repositoryInstructionsGroup } from '../project-instructions/repository-group.ts';
+import { memoryGroup } from '../project-memory/memory-group.ts';
 
 /**
  * The groups of Settings › Projects, in the order they show. A feature that
@@ -16,6 +17,7 @@ export const PROJECT_SETTINGS_GROUPS: readonly ProjectSettingsGroup[] = [
   lookGroup,
   foldersGroup,
   repositoryInstructionsGroup,
+  memoryGroup,
   aiGroup,
   cloudGroup,
   archiveGroup,

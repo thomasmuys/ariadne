@@ -23,8 +23,8 @@ export const MAX_CALLS = TOOLS.maxTurns * 4;
 export interface ReplyToolsRequest {
   /** The workspace tools, made for this reply. */
   server: McpServer;
-  /** The Memory page, which the model may suggest additions to but not change. */
-  memoryPageId?: string | undefined;
+  /** The Memory pages, which the model may suggest additions to but not change. */
+  memoryPageIds?: readonly string[] | undefined;
   /** Names the page or task a finished tool call read. */
   refOf(call: ToolCall): ConversationRef | undefined;
   onStep(step: string): void;
@@ -91,7 +91,7 @@ function replyTools(
   tools: OfferedTool[],
   request: ReplyToolsRequest,
 ): ReplyTools {
-  const gate = new ToolGate(request.memoryPageId);
+  const gate = new ToolGate(request.memoryPageIds);
   const reads = new Map<string, ConversationRef>();
   const names = new Set(tools.map(({ name }) => name));
   let calls = 0;

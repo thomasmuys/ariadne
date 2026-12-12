@@ -43,6 +43,7 @@ export function runFeature({
     agentKeys,
     usage: workspace.usage,
     instructions: (projectId) => workspace.instructions.forRun(projectId),
+    memories: (projectId) => workspace.projectMemory.forPrompt(projectId),
     ...claude,
   });
   // Run changes go to every client, the one that asked too, since runs

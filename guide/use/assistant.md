@@ -20,7 +20,7 @@ To move a conversation, open it and press **Move to project** in its header, or 
 
 ![The Assistant view with a project chosen: its conversations first, then Other conversations, each with its project](/shots/assistant-projects.png)
 
-A reply in a project with [Instructions](/start/projects#instructions), or while your [Memory](#memory) page has something on it, says under it what it followed: **Used: Instructions, Memory**, followed by the repository files it was sent when the project [follows a repository's instructions](/start/projects#repository-instructions), such as `CLAUDE.md, AGENTS.md`. Point at a name to see the version it got and how long it was; click it to open that page's **History** at that version, so you can check whether a rule was there when it answered.
+A reply in a project with [Instructions](/start/projects#instructions) or a [Memory page](/start/projects#memory), or while your [Memory](#memory) page has something on it, says under it what it followed: **Used: Instructions, Memory, Project memory**, followed by the repository files it was sent when the project [follows a repository's instructions](/start/projects#repository-instructions), such as `CLAUDE.md, AGENTS.md`. Point at a name to see the version it got and how long it was; click it to open that page's **History** at that version, so you can check whether a rule was there when it answered.
 
 ## Find a past conversation
 
@@ -87,6 +87,10 @@ Whichever you pick, the assistant reads and changes your pages and tasks the sam
 ## Memory
 
 Tell the assistant something to remember, such as "My games use Godot". Under the reply, **Save to memory** adds the fact to your **Memory** page, which every new conversation reads. Open it with **Memory** in the header and edit it like any page.
+
+In a project's chat, the suggestion also asks where to keep it: **This project** saves it on the project's own [Memory page](/start/projects#memory), which only that project's chats and runs read, and **Everywhere** on yours. The likely one is picked; press the other to change it. Under a saved fact, **Open Memory** opens the page it went to. A project can also leave your own Memory page out of its chats and runs with **Use my Memory in this project**.
+
+To keep part of an answer for the project, select it and press **Remember in project**; see [Memory](/start/projects#memory).
 
 ## Artifacts
 

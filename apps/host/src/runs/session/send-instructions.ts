@@ -45,6 +45,7 @@ export async function sendInstructions(
     at: now().toISOString(),
     instructions: update.told,
     memory: before?.memory ?? null,
+    projectMemory: before?.projectMemory ?? null,
     files: before?.files ?? [],
   });
   if (await sessions.send(id, update.text, update.note)) {

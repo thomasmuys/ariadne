@@ -36,8 +36,8 @@ export interface CodexReplyRequest {
   pictures?: readonly Picture[] | undefined;
   /** A model Codex lists; undefined for Codex's own default. */
   model?: string | undefined;
-  /** The Memory page, which the model may suggest additions to but not change. */
-  memoryPageId?: string | undefined;
+  /** The Memory pages, which the model may suggest additions to but not change. */
+  memoryPageIds?: readonly string[] | undefined;
   abort: AbortController;
   /** Names the page or task a finished tool call read. */
   refOf(call: ToolCall): ConversationRef | undefined;

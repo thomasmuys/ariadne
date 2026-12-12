@@ -454,6 +454,14 @@ edits. A reply can only **suggest** a fact to remember; it goes on the page
 when the user presses **Save to memory** under the reply.
 _Avoid_: Profile, custom instructions, context
 
+**Project memory**: What has been learned about one project, on an ordinary
+page titled "Memory" in that project, which every chat and agent run in the
+project keeps in mind beside the user's own Memory page (unless the project
+turns that off with **Use my Memory in this project**). The user adds to it
+with **Remember in project** on selected text, or by saving a chat's
+suggestion to **This project**.
+_Avoid_: Project notes, knowledge
+
 **Browser tab**: A web page open inside Ariadne, in the Browser view. Tabs
 belong to a window, browse in their own session apart from the app, and close
 with the window. Agents can list, open and read tabs through MCP; a tab an

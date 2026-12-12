@@ -68,7 +68,8 @@ With a project chosen, **Project home** in the sidebar shows what agents work wi
 
 - **Instructions** is how work is done in the project, written once on a page that every chat and every agent run in the project follows. With none yet, the tile says **Write how work is done here, for every chat and run**: click it to make the page (see [Instructions](#instructions) below). Once there is one, the tile says how long it is, and clicking it opens the page.
 - **Repositories** lists the project's linked folders: for each, its name and the Git branch checked out in it, or **Folder** when it isn't a Git repository, or **Not found** when it isn't there any more. The first line counts them, such as _2 repositories, 1 folder_. Two linked folders in the same repository count as one repository. Ariadne looks again whenever you come back to the window, so a branch you switched in a terminal shows at once. Click the tile to link, unlink or change folders in the project's settings; with no folder linked yet, the tile says **Link a folder or repository** and clicking it takes you there. If Ariadne can't check the folders (for example while it is reconnecting), the strip says why, with **Try again**.
-- **Memory** and **Shared files** are marked **Coming soon**: they light up as each arrives in an update.
+- **Memory** is what you and your agents learned about the project, kept on a page that every chat and run in the project keeps in mind. With none yet, the tile says **Keep what you and agents learn about the project**: click it to start the page (see [Memory](#memory) below). Once there is one, the tile counts its lines, and clicking it opens the page.
+- **Shared files** is marked **Coming soon**: it lights up when it arrives in an update.
 
 While something stops agents from working in the project, **Ready to work** above the tiles says how many things are left and lists each with a button that fixes it:
 
@@ -92,6 +93,22 @@ To start one, click the **Instructions** tile on the project's home, or choose *
 - **Repository files.** If the project's repository has its own `AGENTS.md` or `CLAUDE.md`, agents still read it, and chats follow it once you say so (see [Repository instructions](#repository-instructions)); where the two disagree, the Instructions page wins.
 - **How long.** The note at the top of the page says it is followed and how many characters it has. Past 8,000 characters an amber mark says it is longer than advised: shorter instructions cost less and are followed better. Past 32 KB the line turns red, and chats and runs get only the first 32 KB; a run says so in its conversation.
 - **Undo and history.** Every change is in the page's **History**, so **Undo** and **Restore version** work as on any page. Moving the page to the trash stops chats and runs from getting it; **Edit instructions** then starts a new page, and restoring the old one from the trash leaves it an ordinary page.
+
+### Memory
+
+A project's **Memory** page holds what has been learned about the project: that its tests need `xvfb-run`, who to ask about the server, which build is live. Every chat asked in the project and every agent run started in it keeps it in mind, beside your own [Memory](/use/assistant#memory) page.
+
+To start one, click the **Memory** tile on the project's home, or choose **Open project memory** in Ctrl+K. Ariadne makes a page called _Memory_ among the project's top pages, right after its Instructions page, with a line saying what it is for. Write on it like any page.
+
+![Settings › Projects › Memory, with Use my Memory in this project ticked](/shots/settings-project-memory.png)
+
+- **Remember in project.** Select text in a chat's answer or a run's reply, in a project, and a **Remember in project** button shows under it: it adds the text to the end of the project's Memory page as a list item, making the page if there is none yet. The notice that says so has **Undo**. From the keyboard, choose **Remember selection in project** in Ctrl+K while the text is selected.
+- **This project or Everywhere.** When the assistant suggests saving something you told it in a project's chat, the suggestion asks **This project** or **Everywhere**, with the likely one picked: **This project** puts it on the project's Memory page, **Everywhere** on your own. Pick the other before you press **Save to memory** to change where it goes.
+- **Use my Memory in this project.** Your own Memory page goes to every chat and run in a project too, unless you untick **Use my Memory in this project** in [Settings › Projects](/settings/general#projects) under **Memory**: then the project's chats and runs get only the project's page. Do that when your own preferences don't fit the project.
+- **Who sees it.** Each chat in the project gets both pages with every question, and each run gets them when its agent starts, beside the project's instructions. A run's [What it was told](/use/agent-runs#what-it-was-told) and a chat reply's **Used** line say which versions it got.
+- **Only you write it.** The assistant can suggest what to remember but never changes a Memory page itself.
+- **How long.** Chats and runs get the first 8,000 characters of the page; past that the tile and the note at the top of the page say so.
+- **Undo and history.** Every change is in the page's **History**. Moving the page to the trash stops chats and runs from getting it; **Open project memory** then starts a new page.
 
 ### Repository instructions
 

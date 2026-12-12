@@ -45,7 +45,7 @@ A backup is a copy of `workspace.sqlite`, made once a day in the folder you chos
 
 ## What leaves your computer
 
-- **The assistant and agent runs**: your question, your Memory page and the pages and tasks the answer reads go to the AI company of the tool you picked (Anthropic, OpenAI or Google), through that tool. Mail summaries send the message's text; a reply draft also sends your Memory page and related bits of your workspace. An agent run sends what the agent reads in its folder. A local model server keeps it all on your computer.
+- **The assistant and agent runs**: your question, your Memory page (and the project's) and the pages and tasks the answer reads go to the AI company of the tool you picked (Anthropic, OpenAI or Google), through that tool. Mail summaries send the message's text; a reply draft also sends your Memory page and related bits of your workspace. An agent run sends the project's instructions and Memory pages and what the agent reads in its folder. A local model server keeps it all on your computer.
 - **Mail**: Ariadne talks to your mail server, and to Microsoft's sign-in page for an Outlook account.
 - **Calendars**: Ariadne loads each calendar's link every half hour.
 - **Links**: a link card loads the page you pasted to show its title and picture. Browser tabs and web embeds load sites as any browser does.

@@ -27,6 +27,7 @@ import { pageFeature } from './page-rpc.ts';
 import { projectFileFeature } from './project-files/rpc.ts';
 import { projectActivityFeature } from './project-activity/rpc.ts';
 import { projectContextFeature } from './project-context/rpc.ts';
+import { projectMemoryFeature } from './project-context/memory-rpc.ts';
 import { projectFeature } from './project-rpc.ts';
 import { promptFeature } from './runs/prompt-rpc.ts';
 import { runCommentFeature } from './runs/comment-rpc.ts';
@@ -63,6 +64,7 @@ export function startFeatures(context: HostContext) {
     projectFeature(context),
     projectActivityFeature(context),
     projectContextFeature(context),
+    projectMemoryFeature(context),
     sampleFeature(context),
     projectFiles,
     captureFeature(context),

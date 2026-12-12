@@ -34,8 +34,8 @@ export interface AcpReplyRequest {
   prompt: string;
   /** Pictures that go with the prompt, when the agent takes pictures. */
   pictures?: readonly Picture[] | undefined;
-  /** The Memory page, which the model may suggest additions to but not change. */
-  memoryPageId?: string | undefined;
+  /** The Memory pages, which the model may suggest additions to but not change. */
+  memoryPageIds?: readonly string[] | undefined;
   /** A model the agent listed; left out for its own default. */
   model?: string | undefined;
   abort: AbortController;

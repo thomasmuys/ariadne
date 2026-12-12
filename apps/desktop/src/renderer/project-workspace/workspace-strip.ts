@@ -6,6 +6,7 @@ import { drawnState, holdRedraws } from '../hold-redraws.ts';
 import { latestAnswer } from '../latest-answer.ts';
 import type { InstructionsFollower } from '../project-instructions/follow-instructions.ts';
 import type { RepositoryFollower } from '../project-instructions/follow-repositories.ts';
+import type { MemoryFollower } from '../project-memory/follow-memory.ts';
 import { repositoryAsks } from './parts/ask-repository.ts';
 import { stripContent, type StripActions } from './parts/draw.ts';
 
@@ -16,6 +17,8 @@ export interface WorkspaceStripOptions extends Omit<
   api: Pick<AriadneBridge, 'call'>;
   /** Each project's instructions, as the host tells them. */
   instructions: Pick<InstructionsFollower, 'get' | 'load' | 'onChange'>;
+  /** Each project's memory, as the host tells it. */
+  memory: Pick<MemoryFollower, 'get' | 'load' | 'onChange'>;
   /** Each project's repositories' own instruction files. */
   repositories: Pick<
     RepositoryFollower,
@@ -46,6 +49,7 @@ export interface WorkspaceStrip {
 export function createWorkspaceStrip({
   api,
   instructions,
+  memory,
   repositories,
   onError,
   ...actions
@@ -60,18 +64,15 @@ export function createWorkspaceStrip({
   let looking = false;
   const loads = latestAnswer(() => shown);
   const drawn = drawnState();
-  const told = instructionLoads(instructions, {
-    current: () => project?.id,
-    draw: () => draw(),
-  });
+  const around = { current: () => project?.id, draw: () => draw() };
+  const told = projectLoads(instructions, around);
+  const remembered = projectLoads(memory, around);
+  const both = [told, remembered];
+  /** Loads the project's instructions and memory. */
+  const loadContext = (id: string) => both.forEach((each) => each.load(id));
   const asks = repositoryAsks(repositories, () => project?.id, draw, onError);
 
-  const heading = el('h2', { textContent: 'Workspace', tabIndex: -1 });
-  heading.id = 'workspace-title';
-  const content = el('div');
-  const element = el('section', { className: 'home-section workspace' });
-  element.setAttribute('aria-labelledby', heading.id);
-  element.append(heading, content);
+  const { heading, content, element } = stripElements();
   const held = holdRedraws(content, () => draw());
 
   const foldersKey = (p: Project) =>
@@ -122,7 +123,7 @@ export function createWorkspaceStrip({
     followRepository: asks.answer,
     retry: () => {
       load().catch(onError);
-      if (project) told.load(project.id);
+      if (project) loadContext(project.id);
     },
   };
 
@@ -135,6 +136,8 @@ export function createWorkspaceStrip({
       failed,
       instructions: instructions.get(p.id),
       instructionsFailed: told.failed(),
+      memory: memory.get(p.id),
+      memoryFailed: remembered.failed(),
       repositories: repositories.get(p.id),
     };
     if (!drawn.changed(state)) return;
@@ -150,17 +153,17 @@ export function createWorkspaceStrip({
     element,
     show(next) {
       if (!shown) window.addEventListener('focus', onFocus);
-      if (!shown) told.follow();
+      if (!shown) both.forEach((each) => each.follow());
       asks.follow();
       shown = true;
       take(next);
       draw();
       load().catch(onError);
-      told.load(next.id);
+      loadContext(next.id);
     },
     update(next) {
       if (!shown) return;
-      if (project?.id !== next.id) told.load(next.id);
+      if (project?.id !== next.id) loadContext(next.id);
       take(next);
       if (foldersKey(next) !== lookedAt) load().catch(onError);
       draw();
@@ -169,24 +172,38 @@ export function createWorkspaceStrip({
       shown = false;
       looking = false;
       window.removeEventListener('focus', onFocus);
-      told.unfollow();
+      both.forEach((each) => each.unfollow());
       asks.unfollow();
       loads.drop();
     },
     async refresh() {
       if (!shown) return;
-      if (project) told.load(project.id);
+      if (project) loadContext(project.id);
       await load();
     },
   };
 }
 
+/** The strip's section, its heading and where its content goes. */
+function stripElements() {
+  const heading = el('h2', { textContent: 'Workspace', tabIndex: -1 });
+  heading.id = 'workspace-title';
+  const content = el('div');
+  const element = el('section', { className: 'home-section workspace' });
+  element.setAttribute('aria-labelledby', heading.id);
+  element.append(heading, content);
+  return { heading, content, element };
+}
+
 /**
- * Loads of the shown project's instructions, keeping why the last one
- * failed so the tile can say so instead of Checking… for ever.
+ * Loads of the shown project's instructions or memory, keeping why the
+ * last one failed so the tile can say so instead of Checking… for ever.
  */
-function instructionLoads(
-  instructions: Pick<InstructionsFollower, 'load' | 'onChange'>,
+function projectLoads<T extends { projectId: string }>(
+  follower: {
+    load(projectId: string): Promise<void>;
+    onChange(listener: (state: T) => void): () => void;
+  },
   { current, draw }: { current: () => string | undefined; draw: () => void },
 ): {
   load(projectId: string): void;
@@ -199,7 +216,7 @@ function instructionLoads(
   let stop: (() => void) | undefined;
   return {
     follow() {
-      stop ??= instructions.onChange((state) => {
+      stop ??= follower.onChange((state) => {
         if (state.projectId === current()) draw();
       });
     },
@@ -208,7 +225,7 @@ function instructionLoads(
       stop = undefined;
     },
     load(projectId) {
-      instructions.load(projectId).then(
+      follower.load(projectId).then(
         () => {
           if (failed?.projectId === projectId) failed = undefined;
           draw();

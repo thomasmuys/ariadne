@@ -187,6 +187,7 @@ export function create(
     agentKeys?: AgentKeys;
     cloud?: NonNullable<ConstructorParameters<typeof AgentRuns>[0]['cloud']>;
     instructions?: ConstructorParameters<typeof AgentRuns>[0]['instructions'];
+    memories?: ConstructorParameters<typeof AgentRuns>[0]['memories'];
   } = {},
 ) {
   const connections = extra.connections ?? { find: () => undefined };

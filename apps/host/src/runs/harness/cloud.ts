@@ -130,7 +130,7 @@ export class CloudHarness implements Harness {
 const MAX_COMMAND_LINE_CHARS = 8_000;
 
 const TOO_LONG_FOR_CLOUD_TEXT =
-  'The project’s instructions and this prompt together are too long for Claude Code to start a cloud session with, so it started without the instructions. Shorten the Instructions page to send them.';
+  'The project’s instructions and memory and this prompt together are too long for Claude Code to start a cloud session with, so it started without the instructions and memory. Shorten the Instructions or Memory page to send them.';
 
 /**
  * Starts a new cloud session from the run's folder and reports its link

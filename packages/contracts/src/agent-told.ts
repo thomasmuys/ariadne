@@ -4,8 +4,8 @@ import { PageId, PageVersionId } from './pages.ts';
 /*
  * What an agent was told: the project's context a run or a chat reply got
  * (epic #896, part #1073), so when an agent did not follow a rule the user
- * can see whether it had it. Memory and the shared folder join it as their
- * parts are built.
+ * can see whether it had it. The shared folder joins it as its part is
+ * built.
  */
 
 /** A page an agent got, as it was then. */
@@ -41,8 +41,13 @@ export const Told = z.object({
   at: z.iso.datetime(),
   /** The project's Instructions page, or null when it had none to follow. */
   instructions: ToldInstructions.nullable(),
-  /** The user's Memory page (chat replies), or null when none was sent. */
+  /** The user's own Memory page, or null when none was sent. */
   memory: ToldPage.nullable(),
+  /**
+   * The project's Memory page, or null when none was sent; missing in
+   * records from before it was kept.
+   */
+  projectMemory: ToldPage.nullable().optional(),
   /**
    * Instruction files in the repository (`CLAUDE.md`, `AGENTS.md`): for a
    * run those its agent reads on its own, as paths from the repository's

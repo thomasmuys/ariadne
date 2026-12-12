@@ -8,6 +8,7 @@ export type PromptBlock =
   | 'suggestion'
   | 'attachment'
   | 'project-instructions'
+  | 'project-memory'
   | 'repository-file';
 
 /**

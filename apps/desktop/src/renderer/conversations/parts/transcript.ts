@@ -12,7 +12,10 @@ import type {
   LiveReply,
   OpenConversation,
 } from '../state/conversation-state.ts';
-import { memorySuggestions, type MemoryAnswers } from './memory-suggestions.ts';
+import {
+  memorySuggestions,
+  type MemoryRowOptions,
+} from './memory-suggestions.ts';
 import {
   keepingChangeFocus,
   replyChanges,
@@ -82,7 +85,7 @@ function refs(
 }
 
 type TranscriptOptions = ReplyChangesOptions &
-  MemoryAnswers &
+  MemoryRowOptions &
   AnswerActions & {
     /** Save to page under answers; left out, answers have none. */
     saveTo?: SaveToPage | undefined;
@@ -150,7 +153,7 @@ function answerItem(
   return messageItem(
     message,
     'chat-answer',
-    ...(message.text ? [richText(message.text, open)] : []),
+    ...(message.text ? [rememberable(richText(message.text, open))] : []),
     ...refs('Read', message.reads, open),
     ...usedLine(message, options.openVersion),
     ...replyChanges(message.changes, options),
@@ -159,6 +162,12 @@ function answerItem(
       ? [el('p', { className: 'chat-error', textContent: message.error })]
       : []),
   );
+}
+
+/** Marks an answer's text as text **Remember in project** may save. */
+function rememberable(text: HTMLElement): HTMLElement {
+  text.dataset['remember'] = '';
+  return text;
 }
 
 /**
@@ -319,6 +328,8 @@ export function createTranscript(options: TranscriptOptions): Transcript {
     state: TranscriptState,
   ): void {
     last = { open: conversation, state };
+    // Where Remember in project saves text selected in an answer.
+    element.dataset['projectId'] = options.projectId?.() ?? '';
     // A redraw would take away the Undo button being pressed, or the
     // button an open menu or page chooser belongs to.
     if (guard.held() || retry.isOpen || options.saveTo?.isOpen) return;

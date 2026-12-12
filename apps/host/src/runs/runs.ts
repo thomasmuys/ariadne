@@ -135,6 +135,7 @@ export class AgentRuns {
     shutdownWaitMs,
     usage,
     instructions,
+    memories,
   }: AgentRunsOptions) {
     this.#dataFolder = dataFolder;
     this.#agentKeys = agentKeys;
@@ -185,6 +186,7 @@ export class AgentRuns {
       shutdownWaitMs,
       usage,
       instructions: this.#instructionsOf,
+      memories,
     });
     this.#queue = new RunQueue({
       db,
