@@ -94,6 +94,7 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `list_today`            | Today's planned tasks in order, then the unfinished ones from earlier days                                                                              |
 | `plan_today`            | Tasks put in Today, at the end or at a position                                                                                                         |
 | `remove_from_today`     | Tasks taken out of Today                                                                                                                                |
+| `search_events`         | Find calendar events by title, location and description, one match per series, upcoming first. Pass `after` or `before` to narrow by start day.         |
 | `list_upcoming`         | Overdue tasks, the next seven days' events and tasks due, then later tasks by week                                                                      |
 | `list_comments`         | Open comment threads on every page, or all threads on one page                                                                                          |
 | `add_comment`           | A comment on one exact passage of a page                                                                                                                |

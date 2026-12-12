@@ -202,6 +202,7 @@ export function createCalendarView(options: CalendarViewOptions): CalendarView {
       root.hidden = true;
       clearInterval(timer);
       drag.endStray();
+      opener.cancel();
       layer.close();
     },
     render,
@@ -225,12 +226,17 @@ function createEventOpener(
   open(event: EventRef & { start: string }, go: (day: string) => void): void;
   /** The view drew: opens the meeting asked for once its events are in. */
   drawn(): void;
+  cancel(): void;
 } {
   let asked: EventRef | undefined;
   return {
     open({ start, ...ref }, go) {
       asked = ref;
-      go(localDay(new Date(start)));
+      // An all-day date is already local, not an instant at midnight UTC.
+      go(start.includes('T') ? localDay(new Date(start)) : start);
+    },
+    cancel() {
+      asked = undefined;
     },
     drawn() {
       if (!asked || !layer.ready) return;

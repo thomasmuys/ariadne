@@ -18,6 +18,7 @@ const KIND_LABELS: Record<SearchKind, string> = {
   page: 'Pages',
   task: 'Tasks',
   mail: 'Mail',
+  event: 'Events',
   chat: 'Chats',
   run: 'Runs',
   file: 'Files',
@@ -178,6 +179,7 @@ export function filterSuggestions(
 /** Kinds that belong to no project, as the palette says so. */
 const NO_PROJECT: Partial<Record<SearchKind, string>> = {
   mail: 'Mail has no project.',
+  event: 'Events have no project.',
   chat: 'Chats have no project.',
   tab: 'Tabs have no project.',
   web: 'Sites have no project.',
@@ -205,7 +207,10 @@ export function narrowedEmptyText(
   if (project && noProject) {
     return `${noProject} Remove the project filter to find them.`;
   }
-  if (kind === 'web' && !words.trim() && !after && !before) {
+  if (words.trim() || after || before) return undefined;
+  if (kind === 'event')
+    return 'No events yet. Add a calendar in Calendar to find its events here.';
+  if (kind === 'web') {
     return 'Type words to find sites, or add after: or before: to list visits.';
   }
   return undefined;

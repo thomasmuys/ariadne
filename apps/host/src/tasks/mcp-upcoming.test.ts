@@ -2,6 +2,7 @@ import type { Calendar, CalendarEvent } from '@ariadne/contracts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CalendarStore } from '../calendars/store.ts';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { workspaceServer } from '../mcp.ts';
 import { PageStore } from '../pages.ts';
@@ -53,6 +54,7 @@ let tasks: TaskStore;
 let projects: ProjectStore;
 let client: Client;
 let events: CalendarEvent[];
+let store: CalendarStore;
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -63,11 +65,16 @@ beforeEach(async () => {
   const pages = new PageStore(database.db);
   projects = new ProjectStore(database.db, pages, tasks);
   events = [];
+  store = new CalendarStore(database.db);
   const server = workspaceServer({
     pages,
     tasks,
     projects,
-    calendars: { list: () => [work, hidden], events: () => events },
+    calendars: {
+      list: () => [work, hidden],
+      events: () => events,
+      search: (params) => store.search(params),
+    },
   });
   const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
   client = new Client({ name: 'test', version: '0' });
@@ -92,6 +99,39 @@ const due = (title: string, day: string, projectId: string | null = null) => {
   const task = tasks.create(title, 'todo', undefined, { projectId });
   return tasks.setFields(task.id, { dueDate: day });
 };
+
+it('search_events finds the same matching meetings as the calendar store', async () => {
+  const { id } = store.add('https://example.com/team.ics');
+  store.saveFetch(id, {
+    name: 'Team',
+    events: [
+      {
+        id: 'meeting',
+        title: 'Review',
+        location: 'Studio',
+        description: 'Bring sketches',
+        allDay: true,
+        start: '2026-12-11',
+        end: '2026-12-12',
+        organizer: '',
+        attendees: [],
+        declinedBy: [],
+        callUrl: null,
+      },
+    ],
+  });
+  const search = async (after: string) => {
+    const result = await client.callTool({
+      name: 'search_events',
+      arguments: { query: 'sketch', after },
+    });
+    return result.content;
+  };
+  expect(await search('2026-12-11')).toEqual([
+    { type: 'text', text: expect.stringContaining('Review') },
+  ]);
+  expect(await search('2026-12-12')).toEqual([{ type: 'text', text: '[]' }]);
+});
 
 describe('list_upcoming', () => {
   it('lists overdue tasks, each of the seven days with its events and tasks, then later by week', async () => {

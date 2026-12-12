@@ -327,6 +327,7 @@ export const RENDERER_METHODS = [
   'calendars.remove',
   'calendars.refresh',
   'calendars.events',
+  'calendars.search',
   'calendars.event',
   'calendars.meetingNote',
   'calendars.alertSetting',

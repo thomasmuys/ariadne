@@ -41,6 +41,8 @@ const KIND_WORDS: Record<string, SearchKind> = {
   task: 'task',
   tasks: 'task',
   mail: 'mail',
+  event: 'event',
+  events: 'event',
   chat: 'chat',
   chats: 'chat',
   run: 'run',

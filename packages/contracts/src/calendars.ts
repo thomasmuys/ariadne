@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_NARROWED_HITS, SearchSpan } from './search-scope.ts';
 import { NoParams } from './no-params.ts';
 import { LabelColor } from './colors.ts';
 import { Page, PageId } from './pages.ts';
@@ -101,7 +102,28 @@ export const CalendarEventDetails = CalendarEvent.extend({
 });
 export type CalendarEventDetails = z.infer<typeof CalendarEventDetails>;
 
+// The palette needs neither attendees nor the full invitation.
+const EventSearchHit = CalendarEvent.pick({
+  calendarId: true,
+  id: true,
+  title: true,
+  location: true,
+  start: true,
+  end: true,
+  allDay: true,
+  callUrl: true,
+});
+export type EventSearchHit = z.infer<typeof EventSearchHit>;
+
 export const CalendarMethods = {
+  /** One matching occurrence per series, upcoming first, by start time. */
+  'calendars.search': {
+    params: SearchSpan.extend({
+      query: z.string().max(500),
+      limit: z.number().int().min(1).max(MAX_NARROWED_HITS).default(5),
+    }),
+    result: z.array(EventSearchHit),
+  },
   /** Every calendar, in the order they were added. */
   'calendars.list': { params: NoParams, result: z.array(Calendar) },
   /**

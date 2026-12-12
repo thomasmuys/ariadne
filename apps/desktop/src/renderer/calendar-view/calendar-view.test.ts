@@ -235,6 +235,29 @@ describe('the Calendar view', () => {
     expect(dialog.hidden).toBe(false);
   });
 
+  it('opens an all-day search result on its date and drops a pending open on leaving', async () => {
+    const trip = event('Trip', '2026-12-21', '2026-12-22');
+    const t = setup({ events: [trip] });
+    t.view.show();
+    t.view.showRange('day');
+    t.view.openEvent(trip);
+    t.view.hide();
+    await flush();
+    t.view.show();
+    await flush();
+    const dialog = t.root.querySelector<HTMLElement>(
+      '.event-details-backdrop',
+    )!;
+    expect(dialog.hidden).toBe(true);
+    t.view.openEvent(trip);
+    await flush();
+    expect(t.call).toHaveBeenCalledWith('calendars.events', {
+      from: '2026-12-21',
+      to: '2026-12-21',
+    });
+    expect(dialog.hidden).toBe(false);
+  });
+
   it("opens a notified meeting's details on its week, and says when it is gone", async () => {
     const review = event('Review', at(17, 9), at(17, 10), {
       callUrl: 'https://zoom.us/j/1',

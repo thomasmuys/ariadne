@@ -28,7 +28,7 @@ type ConversationMethod = Extract<RpcMethodName, `conversations.${string}`>;
 interface ConversationTools {
   projectFiles?: ProjectTextSearch;
   mail?: MailAgent;
-  calendars?: Pick<CalendarStore, 'list' | 'events'>;
+  calendars?: Pick<CalendarStore, 'list' | 'events' | 'search'>;
   backlinks?: Backlinks;
   usage?: UsageReader;
   /** A project's shared files: the chat's tools, and what undoes their changes. */

@@ -132,6 +132,7 @@ const PALETTE: readonly ShortcutEntry[] = [
   type('Find a task by its key', 'T-12'),
   press('Move through the results', 'ArrowUp', 'ArrowDown'),
   press('Open or run the highlighted one', 'Enter'),
+  press('Join the highlighted event’s call', 'Alt-Enter'),
 ];
 
 const WRITING: readonly ShortcutEntry[] = [

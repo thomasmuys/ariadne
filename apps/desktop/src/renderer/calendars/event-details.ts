@@ -77,7 +77,7 @@ export function eventButton(
 /** Opens an event's call in the default browser, which hands it to its app. */
 export function joinCall(
   api: Pick<AriadneBridge, 'openExternal'>,
-  event: CalendarEvent,
+  event: Pick<CalendarEvent, 'callUrl'>,
   onError: (error: unknown) => void,
 ): void {
   if (event.callUrl) api.openExternal(event.callUrl).catch(onError);

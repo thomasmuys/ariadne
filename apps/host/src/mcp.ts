@@ -17,6 +17,7 @@ import { registerBacklinkTools } from './backlinks/mcp.ts';
 import type { ArtifactStore } from './artifacts/store.ts';
 import type { FileLookup } from './files/markdown.ts';
 import type { BrowserTabs } from './browser/bridge.ts';
+import { registerEventSearch } from './calendars/mcp.ts';
 import type { CalendarStore } from './calendars/store.ts';
 import { registerDiagnosticsTools } from './diagnostics/mcp.ts';
 import type { DiagnosticsLog } from './diagnostics/log.ts';
@@ -125,7 +126,7 @@ export interface McpOptions {
   /** Moves conversations between projects; agents get a tool for it when given. */
   conversationMoves?: ConversationMover;
   /** The user's calendars; Upcoming lists their events when given. */
-  calendars?: Pick<CalendarStore, 'list' | 'events'>;
+  calendars?: Pick<CalendarStore, 'list' | 'events' | 'search'>;
   /** Backlinks' passages and unlinked mentions; agents get tools for them when given. */
   backlinks?: Backlinks;
   /** AI usage and plan limits, as the Usage view shows them; agents get tools when given. */
@@ -206,7 +207,7 @@ export interface WorkspaceTools {
   /** Moves conversations between projects, for agents and the chat. */
   conversationMoves?: ConversationMover | undefined;
   /** The user's calendars, for the events Upcoming lists. */
-  calendars?: Pick<CalendarStore, 'list' | 'events'> | undefined;
+  calendars?: Pick<CalendarStore, 'list' | 'events' | 'search'> | undefined;
   /** Backlinks' passages and unlinked mentions, for agents and the chat. */
   backlinks?: Backlinks | undefined;
   /** AI usage and plan limits, for agents and the chat. */
@@ -501,6 +502,7 @@ export function workspaceServer({
     calendars,
     projects: projects && (() => projects.list()),
   });
+  if (calendars) registerEventSearch(server, calendars);
   if (comments) registerCommentTools(server, comments, pages);
   if (projects)
     registerProjectTools(server, { projects, pages, tasks, sharedFolders });

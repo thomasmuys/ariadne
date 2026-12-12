@@ -63,6 +63,25 @@ async function search({ window, report }) {
       BUDGETS.searchWords,
     );
   });
+  await step(report, 'search.events', 'search palette, events', async () => {
+    const samples = await times(REPEATS, async (at) => {
+      await openPalette(window);
+      const ms = await keyTime(window, {
+        text: `event: ${WORDS[at]}`,
+        selector: '#palette-results',
+        until: '#palette-results [data-kind="event"]',
+        includes: `${WORDS[at]} review`,
+      });
+      await window.keyboard.press('Escape');
+      return ms;
+    });
+    report.time(
+      'search.events',
+      'search palette: event results among 5,000 events',
+      samples,
+      BUDGETS.searchWords,
+    );
+  });
   await step(report, 'search.typos', 'search palette, a typo', async () => {
     const samples = await times(REPEATS, async (at) => {
       await openPalette(window);

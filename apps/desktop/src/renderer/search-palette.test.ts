@@ -42,6 +42,7 @@ function setUp(start: Partial<StartState> = {}) {
     'search.meaning': { state: 'ready', hits: [] },
     'browserHistory.suggest': [],
     'mail.search': [],
+    'calendars.search': [],
     'conversations.search': [],
     'runs.search': [],
     'projectFiles.searchText': { hits: [], truncated: false, folders: [] },
@@ -62,6 +63,10 @@ function setUp(start: Partial<StartState> = {}) {
   };
   const openProjectFile = vi.fn(async () => undefined);
   const showView = vi.fn();
+  const openEvent = vi.fn();
+  const openExternal = vi.fn(async () => undefined);
+  let changed: () => void = () => undefined;
+
   const showTasks = vi.fn();
   const shell = {
     showTasks,
@@ -69,6 +74,10 @@ function setUp(start: Partial<StartState> = {}) {
       call,
       browserAction,
       openProjectFile,
+      openExternal,
+      onHostEvent: (listener: (event: { event: string }) => void) => {
+        changed = () => listener({ event: 'calendars.changed' });
+      },
       onHostState: () => () => undefined,
       getBrowserState: async () => browser.state,
       onBrowserState: (listener: (state: BrowserState) => void) => {
@@ -109,6 +118,7 @@ function setUp(start: Partial<StartState> = {}) {
   ]);
   createSearchPalette(shell, [button], {
     openMail,
+    openEvent,
     openConversation,
     openRun,
     sharedFolder: (id) => sharedFolders.get(id),
@@ -133,6 +143,8 @@ function setUp(start: Partial<StartState> = {}) {
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
   return {
     sharedFolders,
+    openExternal,
+    changed,
     call,
     newTask,
     type,
@@ -143,6 +155,7 @@ function setUp(start: Partial<StartState> = {}) {
     showView,
     showTasks,
     openMail,
+    openEvent,
     openConversation,
     openRun,
     openProjectFile,
@@ -550,6 +563,115 @@ async function press(key: string, init: KeyboardEventInit = {}) {
   await vi.advanceTimersByTimeAsync(100);
 }
 
+describe('calendar events in search', () => {
+  const review = {
+    calendarId: 'work',
+    id: 'review/1',
+    title: 'Design review',
+    start: new Date(2026, 11, 14, 9, 30).toISOString(),
+    end: new Date(2026, 11, 14, 10).toISOString(),
+    allDay: false,
+    location: 'Studio',
+    callUrl: 'https://zoom.us/j/123456789',
+  };
+
+  it('shows the local day, time and place in mixed results and opens the occurrence', async () => {
+    const t = setUp();
+    t.answers['calendars.search'] = [review];
+    await t.type('design');
+    expect(t.call).toHaveBeenCalledWith('calendars.search', {
+      query: 'design',
+      limit: 5,
+    });
+    expect(t.rows()[1]).toMatch(/Design reviewEvent.*14.*9:30.*Studio/);
+    await press('ArrowDown');
+    await press('Enter');
+    expect(t.openEvent).toHaveBeenCalledWith(review);
+    expect(t.openExternal).not.toHaveBeenCalled();
+  });
+
+  it('narrows to events and joins by key or pointer without opening details', async () => {
+    const t = setUp();
+    t.answers['calendars.search'] = [review];
+    await t.type('events: review');
+    expect(chips()).toEqual(['Events']);
+    expect(methods(t.call)).toEqual(['calendars.search']);
+    expect(t.call).toHaveBeenCalledWith('calendars.search', {
+      query: 'review',
+      limit: 50,
+    });
+    await press('Enter', { altKey: true });
+    expect(t.openExternal).toHaveBeenCalledWith(review.callUrl);
+    await t.type('event:');
+    document
+      .querySelector('.hit-join')!
+      .dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(t.openExternal).toHaveBeenCalledTimes(2);
+    expect(t.openEvent).not.toHaveBeenCalled();
+  });
+
+  it('drops removed events while open, keeps the selection and ignores older answers', async () => {
+    const t = setUp();
+    const trip = {
+      ...review,
+      id: 'trip',
+      title: 'Trip',
+      allDay: true,
+      start: '2026-12-21',
+      end: '2026-12-22',
+      callUrl: null,
+    };
+    t.answers['calendars.search'] = [review, trip];
+    await t.type('event:');
+    expect(t.rows()[1]).toContain('all day');
+    await press('ArrowDown');
+    const old = Promise.withResolvers<unknown>();
+    t.answers['calendars.search'] = old.promise;
+    t.changed();
+    t.answers['calendars.search'] = [trip];
+    t.changed();
+    await vi.advanceTimersByTimeAsync(1);
+    old.resolve([review, trip]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(t.rows()).toHaveLength(1);
+    expect(document.querySelector('.hit-join')).toBeNull();
+    expect(document.activeElement).toBe(input());
+    await press('Enter');
+    expect(t.openEvent).toHaveBeenCalledWith(trip);
+    t.call.mockClear();
+    t.changed();
+    expect(t.call).not.toHaveBeenCalled();
+  });
+
+  it('keeps a related page selected when a calendar refreshes', async () => {
+    const t = setUp();
+    t.answers['calendars.search'] = [review];
+    t.answers['search.meaning'] = {
+      state: 'ready',
+      hits: [{ kind: 'page', id: 'notes', title: 'Notes', snippet: '' }],
+    };
+    await t.type('design');
+    await press('ArrowUp');
+    t.call.mockClear();
+    t.answers['calendars.search'] = [];
+    t.changed();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(
+      document.querySelector('[aria-selected=true]')?.textContent,
+    ).toContain('Notes');
+    expect(methods(t.call)).not.toContain('search.meaning');
+  });
+
+  it('explains why a project excludes calendar events', async () => {
+    const t = setUp();
+    await t.type('event: #ember run review');
+    expect(t.call).not.toHaveBeenCalled();
+    expect(document.querySelector('.palette-empty')?.textContent).toContain(
+      'Events have no project',
+    );
+  });
+});
+
 describe('search palette filters', () => {
   it('narrows to a kind typed in the box, as a chip, listing up to 50', async () => {
     const t = setUp();
@@ -573,6 +695,7 @@ describe('search palette filters', () => {
       'Pages',
       'Tasks',
       'Mail',
+      'Events',
       'Chats',
       'Runs',
       'Files',
