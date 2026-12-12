@@ -1,4 +1,5 @@
 import {
+  isArchived,
   MAX_PROJECT_MEMORY_CHARS,
   PAGE_CONTENT_FIELD,
   PROJECT_MEMORY_TITLE,
@@ -31,6 +32,12 @@ export interface MemoryPrompt {
 }
 
 /** Both Memory pages as a chat reply or a run gets them. */
+/** What chats use of project memory; tests pass the user's page only. */
+export type ChatMemory = Pick<
+  ProjectMemoryStore,
+  'forPrompt' | 'add' | 'guarded' | 'takes'
+>;
+
 export interface MemoriesPrompt {
   /** The user's own Memory page, unless the project turned it off. */
   personal: MemoryPrompt | undefined;
@@ -314,6 +321,23 @@ export class ProjectMemoryStore {
     };
   }
 
+  /** Whether facts can go to the project's page: not while it is archived. */
+  takes(projectId: string): boolean {
+    return !isArchived(this.#projects.get(projectId));
+  }
+
+  /**
+   * The ids of both Memory pages a chat in project `projectId` may not
+   * change, whether or not its prompt carries them.
+   */
+  guarded(projectId: string | null): string[] {
+    const project =
+      projectId === null ? undefined : this.#row(projectId)?.pageId;
+    return [this.#personal.pageId(), project ?? undefined].filter(
+      (id): id is string => id !== undefined,
+    );
+  }
+
   /**
    * Both Memory pages for a chat reply or an agent run in project
    * `projectId` (none: outside a project, which gets the user's own page
@@ -356,8 +380,13 @@ function toldOf(
 export function personalMemoryOnly(
   memory: Memory,
   pages: PageStore,
-): Pick<ProjectMemoryStore, 'forPrompt' | 'add'> {
+): ChatMemory {
   return {
+    takes: () => false,
+    guarded: () => {
+      const id = memory.pageId();
+      return id === undefined ? [] : [id];
+    },
     forPrompt: () => {
       const found = memory.forPrompt();
       return {

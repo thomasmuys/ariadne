@@ -363,10 +363,12 @@ export class Conversations {
     pages.hold(() =>
       db.transaction(() => {
         const suggestion = this.#store.message(messageId).message.memory[index];
+        // A suggestion that never asked where (made before projects kept
+        // a memory, or outside one) goes to the user's own page, as it says.
         const where =
-          projectId === null
+          projectId === null || !projectMemory.takes(projectId)
             ? undefined
-            : (scope ?? suggestion?.scope ?? 'project');
+            : (scope ?? suggestion?.scope ?? 'everywhere');
         const before = this.#store.answerMemory(
           messageId,
           index,

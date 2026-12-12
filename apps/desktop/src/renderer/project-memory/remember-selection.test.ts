@@ -66,4 +66,19 @@ describe('Remember in project', () => {
     const found = rememberable(select(text, 0, text, 5000), live);
     expect([...found!.text]).toHaveLength(MAX_REMEMBER_CHARS);
   });
+
+  it('offers nothing across two answers, or in a view out of sight', () => {
+    document.body.innerHTML = `
+      <section><ol data-project-id="${GAME}">
+        <li><p data-remember>First answer</p><button>Retry</button></li>
+        <li><p data-remember>Second answer</p></li>
+      </ol></section>`;
+    const [first, second] = [...document.querySelectorAll('p')].map(
+      (p) => p.firstChild as Text,
+    );
+    expect(rememberable(select(first!, 0, second!, 6), live)).toBeUndefined();
+    expect(rememberable(select(first!, 0, first!, 5), live)).toBeDefined();
+    document.querySelector('section')!.hidden = true;
+    expect(rememberable(select(first!, 0, first!, 5), live)).toBeUndefined();
+  });
 });

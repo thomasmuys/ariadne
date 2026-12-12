@@ -172,6 +172,13 @@ describe('Project memory in chats', () => {
     expect(prompt).not.toContain('short answers');
     expect(prompt).toContain('Tests need xvfb-run');
     expect(service.get(ID).messages.at(-1)?.told?.memory).toBeNull();
+    // Left out of the prompt, the page is still the user's alone.
+    const refused = await calls[0]!.canUseTool!(
+      'mcp__ariadne__append_to_page',
+      { id: memory.page()!.id, markdown: 'Likes long answers' },
+      { signal: new AbortController().signal, toolUseID: 't1' } as never,
+    );
+    expect(refused).toMatchObject({ behavior: 'deny' });
 
     // Other projects still get it.
     const book = projects.create('Book');
@@ -240,5 +247,31 @@ describe('Project memory in chats', () => {
     ]);
     service.answerMemory(reply.id, 0, true, 'project');
     expect(textOf(workspace.memory.page()!.id)).toContain('- Games use Godot.');
+  });
+
+  it('keeps a suggestion that never asked where on the user’s own page', async () => {
+    const { projects, memory, projectMemory } = workspace;
+    suggest = [{ fact: 'Games use Godot.' }];
+    // Asked outside a project, then the chat moved into one.
+    await ask(ID, 'Hello');
+    const game = projects.create('Game');
+    service.move(ID, game.id);
+    const reply = service.get(ID).messages.at(-1)!;
+    const saved = service.answerMemory(reply.id, 0, true);
+    expect(saved.message.memory[0]?.scope).toBe('everywhere');
+    expect(textOf(memory.page()!.id)).toContain('- Games use Godot.');
+    expect(projectMemory.page(game.id)).toBeUndefined();
+  });
+
+  it('saves to the user’s own page while the project is archived', async () => {
+    const { projects, memory, projectMemory } = workspace;
+    const game = projects.create('Game');
+    suggest = [{ fact: 'The jam ends on Sunday.', where: 'project' }];
+    await ask(ID, 'Hello', game.id);
+    projects.update(game.id, { archived: true });
+    const reply = service.get(ID).messages.at(-1)!;
+    service.answerMemory(reply.id, 0, true);
+    expect(projectMemory.page(game.id)).toBeUndefined();
+    expect(textOf(memory.page()!.id)).toContain('- The jam ends on Sunday.');
   });
 });

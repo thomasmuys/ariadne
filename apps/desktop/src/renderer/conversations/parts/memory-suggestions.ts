@@ -66,7 +66,9 @@ export function memorySuggestions(
   if (message.memory.length === 0) return [];
   const rows = message.memory.map((suggestion, index) => {
     const id = `memory:${key(message.id, index)}`;
+    // Where is asked only while the chat is in a project.
     const scope =
+      answers.projectId?.() &&
       suggestion.scope &&
       (answers.memoryScopes.get(key(message.id, index)) ?? suggestion.scope);
     const fact = el('span', {
@@ -228,6 +230,9 @@ function rowButton(
 }
 
 /** Saving and dismissing what replies suggested remembering, under replies. */
+/** How many unsaved place choices a window keeps. */
+const MAX_SCOPES = 50;
+
 export function createMemoryAnswers({
   api,
   onError,
@@ -252,7 +257,14 @@ export function createMemoryAnswers({
     answeringMemory,
     memoryScopes,
     chooseScope(messageId, index, scope) {
-      memoryScopes.set(key(messageId, index), scope);
+      const at = key(messageId, index);
+      memoryScopes.delete(at);
+      memoryScopes.set(at, scope);
+      // Choices left unsaved are kept for the newest few only.
+      for (const old of memoryScopes.keys()) {
+        if (memoryScopes.size <= MAX_SCOPES) break;
+        memoryScopes.delete(old);
+      }
       redraw();
     },
     answerMemory(messageId, index, save, scope) {

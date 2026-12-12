@@ -26,7 +26,7 @@ import type { Memory } from '../memory.ts';
 import type { ProjectInstructionsStore } from '../project-context/instructions.ts';
 import {
   personalMemoryOnly,
-  type ProjectMemoryStore,
+  type ChatMemory,
 } from '../project-context/memory.ts';
 import type { RepositoryInstructionsStore } from '../project-context/repositories.ts';
 import type { Databases } from '../databases/databases.ts';
@@ -45,7 +45,6 @@ type ReplyIdentity = Pick<Identity, 'connections'> &
 type ChatInstructions = Pick<ProjectInstructionsStore, 'forChat'>;
 
 /** Both Memory pages as chats get them, and a project's to add to. */
-type ChatMemory = Pick<ProjectMemoryStore, 'forPrompt' | 'add'>;
 
 /** A project's repositories' own instruction files as chats get them. */
 type ChatRepositories = Pick<RepositoryInstructionsStore, 'forChat'>;

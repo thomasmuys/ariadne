@@ -53,12 +53,19 @@ export class Memory {
    * restored from the trash after a new one was made stays an ordinary page.
    */
   page(): Page | undefined {
-    const stored = this.#db
+    const id = this.pageId();
+    return id === undefined
+      ? undefined
+      : this.#pages.list().find((p) => p.id === id);
+  }
+
+  /** The id the Memory page was made with, trashed or not: one lookup. */
+  pageId(): string | undefined {
+    return this.#db
       .select({ value: workspaceMeta.value })
       .from(workspaceMeta)
       .where(eq(workspaceMeta.key, PAGE_KEY))
-      .get();
-    return stored && this.#pages.list().find((p) => p.id === stored.value);
+      .get()?.value;
   }
 
   /** The Memory page, made first if there is none. */

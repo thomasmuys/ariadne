@@ -72,9 +72,8 @@ export async function replyWithTools(
       instructions: instructions?.text,
       repositoryFiles: repositoryFiles?.text,
     }),
-    memoryPageIds: [memories.personal, memories.project].flatMap((each) =>
-      each ? [each.told.pageId] : [],
-    ),
+    // Guarded even when left out of the prompt, or still empty.
+    memoryPageIds: deps.projectMemory.guarded(request.project?.id ?? null),
     prompt,
     pictures,
     abort,

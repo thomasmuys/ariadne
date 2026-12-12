@@ -32,9 +32,11 @@ export function rememberable(
   const range = selection.getRangeAt(0);
   const start = elementOf(range.startContainer)?.closest('[data-remember]');
   const end = elementOf(range.endContainer)?.closest('[data-remember]');
-  if (!start || !end) return undefined;
+  // One answer or reply: across two, the text would take the controls between.
+  if (!start || start !== end) return undefined;
   const owner = start.closest<HTMLElement>('[data-project-id]');
-  if (!owner || owner !== end.closest('[data-project-id]')) return undefined;
+  // A view left by a shortcut keeps its selection, out of sight.
+  if (!owner?.isConnected || owner.closest('[hidden]')) return undefined;
   const projectId = owner.dataset['projectId'];
   if (!projectId || !live(projectId)) return undefined;
   const text = selection.toString().replace(/\s+/g, ' ').trim();
@@ -108,14 +110,13 @@ export function createRememberButton({
   document.addEventListener('selectionchange', () => {
     frame ??= requestAnimationFrame(look);
   });
-  // A scroll moves the text away from the button.
-  document.addEventListener(
-    'scroll',
-    () => {
-      if (!element.hidden && pending) look();
-    },
-    { capture: true, passive: true },
-  );
+  // A scroll moves the text away from the button, and a key or click can
+  // switch the view under it.
+  const again = () => {
+    if (!element.hidden) frame ??= requestAnimationFrame(look);
+  };
+  for (const kind of ['scroll', 'keydown', 'pointerup'])
+    document.addEventListener(kind, again, { capture: true, passive: true });
 
   function take(): Rememberable | undefined {
     const chosen = pending;
