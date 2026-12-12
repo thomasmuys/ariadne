@@ -366,6 +366,22 @@ button.chat-item[aria-current='true'] {
   overflow-wrap: anywhere;
 }
 
+/* A sign-in problem: its words and the one button that fixes it, which
+   wraps under them in a narrow panel. Once fixed it turns quiet. */
+.chat-sign-in-problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.chat-sign-in-problem[data-state='fixed'] {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+}
+
 /* Edit under the last question; the switch between answers and Retry under
    the answer shown. */
 .chat-question-bar {

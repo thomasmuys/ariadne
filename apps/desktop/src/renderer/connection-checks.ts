@@ -12,6 +12,8 @@ import { latestAnswer } from './latest-answer.ts';
 let statuses: readonly ConnectionStatus[] | undefined;
 /** When `statuses` came, by `Date.now()`. */
 let checkedAt = 0;
+/** When the check that `statuses` answers started, by `Date.now()`. */
+let startedAt = 0;
 const listeners = new Set<() => void>();
 /** The check on its way, which every caller meanwhile shares. */
 let running: Promise<readonly ConnectionStatus[]> | undefined;
@@ -38,9 +40,23 @@ export function connectionAnchor(id: ConnectionId): string {
   return `connection-${id}`;
 }
 
-/** Settings' section and row for connection `id`, for `openSettings`. */
+/** The id of the Sign in button in connection `id`'s row in Settings. */
+export function signInAnchor(id: ConnectionId): string {
+  return `${connectionAnchor(id)}-sign-in`;
+}
+
+/**
+ * Settings' section and row for connection `id`, for `openSettings`: its
+ * Sign in button when the last check offered one, so a link that says
+ * Sign in lands on it, else the row. Anchors after the first are where to
+ * land when it isn't there.
+ */
 export function connectionSettings(id: ConnectionId): string {
-  return `assistant#${connectionAnchor(id)}`;
+  const signIn = statusOf(id)?.fixes.some((fix) => fix.kind === 'signIn');
+  // Settings may have drawn another check: the row, when the button is gone.
+  return signIn
+    ? `assistant#${signInAnchor(id)} ${connectionAnchor(id)}`
+    : `assistant#${connectionAnchor(id)}`;
 }
 
 /** What the last check found; undefined until one answered. */
@@ -74,12 +90,14 @@ export function checkConnections(
   api: Pick<AriadneBridge, 'call'>,
 ): Promise<readonly ConnectionStatus[]> {
   const reset = resets.last();
+  const started = Date.now();
   running ??= api
     .call('connections.status')
     .then((answer) => {
       if (reset.stale()) return answer;
       statuses = answer;
       checkedAt = Date.now();
+      startedAt = started;
       for (const listener of listeners) listener();
       return answer;
     })
@@ -101,10 +119,19 @@ export function checkConnectionsUnlessRecent(
   return checkConnections(api);
 }
 
+/**
+ * When the check the window last heard started, by `Date.now()`: what it
+ * says holds for anything that happened before then.
+ */
+export function lastCheckStarted(): number {
+  return startedAt;
+}
+
 /** Forgets every answer and listener; for tests. */
 export function resetConnectionChecks(): void {
   statuses = undefined;
   checkedAt = 0;
+  startedAt = 0;
   running = undefined;
   listeners.clear();
   resets.drop();

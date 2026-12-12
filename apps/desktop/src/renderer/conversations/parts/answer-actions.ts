@@ -82,12 +82,15 @@ export function createLastAnswer({
   changeable,
   composer,
   retry,
+  retryWaits = () => false,
 }: {
   open: () => OpenConversation;
   /** Whether the open conversation is stored, connected and not answering. */
   changeable: () => boolean;
   composer: () => Pick<Composer, 'edit'>;
   retry: (answer: ConversationMessage) => void;
+  /** Whether Retry on an answer waits for its connection to be fixed. */
+  retryWaits?: (answer: ConversationMessage) => boolean;
 }) {
   return {
     editLast(): boolean {
@@ -100,7 +103,7 @@ export function createLastAnswer({
       const last = answerGroups(open().messages()).at(-1);
       const answer =
         changeable() && last?.question && shownAnswer(last.answers);
-      if (!answer) return false;
+      if (!answer || retryWaits(answer)) return false;
       retry(answer);
       return true;
     },

@@ -55,6 +55,8 @@ export interface Composer {
     answering: boolean;
     connected: boolean;
     replacing?: Replacing | undefined;
+    /** The connection whose problem the last answer shows: the note keeps quiet. */
+    problemShown?: ConnectionId | undefined;
   }): void;
   /**
    * Puts `question` and what it carried in the box to change it; what was
@@ -331,6 +333,7 @@ export function createComposer({
     input,
     render(state) {
       shown = state;
+      note.hush(state.problemShown);
       draw();
     },
     edit: (question) => edit.start(question),

@@ -178,7 +178,7 @@ describe('Needs you over agent runs', () => {
       runId: id,
     });
     if (item?.kind !== 'failed') throw new Error('Expected a failed run');
-    expect(item.error).toContain('claude auth login');
+    expect(item.error).toContain('Sign in under Settings');
     expect(await call('needsYou.done', { keys: [item.key] })).toEqual({
       done: 1,
       keys: [item.key],

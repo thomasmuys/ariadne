@@ -422,7 +422,7 @@ describe('AgentRuns', () => {
     });
     const run = await settled(runs, id);
     expect(run.status).toBe('failed');
-    expect(run.error).toContain('claude auth login');
+    expect(run.error).toContain('Sign in under Settings');
   });
 
   it('ends a run at once when Claude Code would sign in with an API key', async () => {

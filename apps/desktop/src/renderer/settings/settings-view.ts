@@ -250,12 +250,17 @@ function findAnchor(
 }
 
 /**
- * Takes the keyboard to the part of `pane` named `anchor`: the element
- * itself, or the first control in it. `found` marks it a moment, for a
+ * Takes the keyboard to the part of `pane` named `anchor` (or the first of
+ * several, by spaces, that is drawn): the element itself, or the first
+ * control in it. `found` marks it a moment, for a
  * setting opened from search.
  */
 function reveal(pane: HTMLElement, anchor: string, found = false): void {
-  const target = findAnchor(pane, anchor);
+  // Several anchors, by spaces: the first one drawn.
+  const target = anchor
+    .split(' ')
+    .map((one) => findAnchor(pane, one))
+    .find((one) => one !== undefined);
   if (!target) return;
   target.scrollIntoView({ block: 'center' });
   focusIn(target);
