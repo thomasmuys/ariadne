@@ -19,6 +19,11 @@ import { PROJECT_SETTINGS_GROUPS } from './groups.ts';
 /** What Settings › Projects needs from the window's projects. */
 export interface ProjectSettingsLink {
   readonly api: Pick<AriadneBridge, 'call' | 'pickFolders'>;
+  /** Each project's instructions and its repositories' own files. */
+  readonly instructions: {
+    readonly follower: ProjectSettingsContext['instructions'];
+    readonly repositories: ProjectSettingsContext['repositories'];
+  };
   /** The projects in use, as last loaded. */
   projects(): readonly Project[];
   /** The archived projects, as last loaded. */
@@ -42,12 +47,14 @@ export interface ProjectSettingsLink {
 }
 
 /** The setting `open` puts the keyboard on. */
-export type ProjectSettingsField = 'name' | 'folders' | 'identity';
+export type ProjectSettingsField =
+  'name' | 'folders' | 'identity' | 'repositories';
 
 const FIELD_ANCHORS: Readonly<Record<ProjectSettingsField, string>> = {
   name: 'project-settings-name',
   folders: 'project-settings-link-folder',
   identity: 'project-settings-identity',
+  repositories: 'project-settings-repository-instructions',
 };
 
 export interface ProjectSettings {
@@ -107,7 +114,7 @@ export function createProjectSettings(
     label: 'Projects',
     group: 'General',
     description:
-      'Each project’s name, tile, folders, AI model, identity and cloud runs. Create projects in the project rail’s +.',
+      'Each project’s name, tile, folders, repository instructions, AI model, identity and cloud runs. Create projects in the project rail’s +.',
     keywords: ['project', 'edit project', 'rename', 'folders', 'archive'],
     settings: [
       {
@@ -191,6 +198,8 @@ function mountSection(
 
   const groupContext: ProjectSettingsContext = {
     api: link.api,
+    instructions: link.instructions.follower,
+    repositories: link.instructions.repositories,
     save: (id, changes) =>
       link.api.call('projects.update', { id, ...changes }).then((saved) => {
         link.take(saved);

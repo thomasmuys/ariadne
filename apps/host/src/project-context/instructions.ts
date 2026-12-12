@@ -188,8 +188,38 @@ export class ProjectInstructionsStore {
     }).trim();
   }
 
+  /** Whether the user chose to use the repository's file only. */
+  #fileOnly(projectId: string): boolean {
+    return (
+      this.#db
+        .select({ fileOnly: projectContext.repositoryFileOnly })
+        .from(projectContext)
+        .where(eq(projectContext.projectId, projectId))
+        .get()?.fileOnly ?? false
+    );
+  }
+
+  /**
+   * Stops sending the page to chats and runs (`fileOnly`), once the
+   * repository's AGENTS.md holds the instructions, or sends it again.
+   */
+  setFileOnly(projectId: string, fileOnly: boolean): ProjectInstructions {
+    // Refuses a project that is gone.
+    this.#projects.get(projectId);
+    this.#db
+      .insert(projectContext)
+      .values({ projectId, repositoryFileOnly: fileOnly })
+      .onConflictDoUpdate({
+        target: projectContext.projectId,
+        set: { repositoryFileOnly: fileOnly },
+      })
+      .run();
+    return this.read(projectId);
+  }
+
   /** The project's instructions and their size, as the app shows them. */
   read(projectId: string): ProjectInstructions {
+    const fileOnly = this.#fileOnly(projectId);
     const page = this.page(projectId);
     if (!page)
       return {
@@ -198,29 +228,44 @@ export class ProjectInstructionsStore {
         chars: 0,
         level: 'ok',
         followed: false,
+        fileOnly,
         digest: null,
       };
     const markdown = this.#markdown(page.id);
-    const followed = saysSomething(markdown);
+    const followed = !fileOnly && saysSomething(markdown);
     return {
       projectId,
       pageId: page.id,
       chars: [...markdown].length,
       level: instructionsLevel(markdown),
       followed,
+      fileOnly,
       digest: followed ? digestOf(markdown) : null,
     };
   }
 
   /**
-   * The instructions' text, cut to the limit, or undefined for none. Keeps
-   * the page as it is as a version, which What it was told opens.
+   * The page's Markdown, for saving into a repository's AGENTS.md, or
+   * undefined when it says nothing (or is in the trash). Sent or not.
+   */
+  markdownOf(projectId: string): string | undefined {
+    const pageId = this.#liveId(projectId);
+    if (pageId === undefined) return undefined;
+    const markdown = this.#markdown(pageId);
+    return saysSomething(markdown) ? markdown : undefined;
+  }
+
+  /**
+   * The instructions' text, cut to the limit, or undefined for none (or
+   * when the repository's file is used instead). Keeps the page as it is
+   * as a version, which What it was told opens.
    */
   #text(
     projectId: string,
   ):
     | { pageId: string; text: string; cut: boolean; told: ToldInstructions }
     | undefined {
+    if (this.#fileOnly(projectId)) return undefined;
     const pageId = this.#liveId(projectId);
     if (pageId === undefined) return undefined;
     const markdown = this.#markdown(pageId);

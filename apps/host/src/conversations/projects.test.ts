@@ -2,6 +2,9 @@ import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { OWN_CONNECTIONS, PAGE_CONTENT_FIELD } from '@ariadne/contracts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { RunQuery } from '../claude-code/claude-code.ts';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
@@ -10,6 +13,7 @@ import { editPage, paragraph } from '../page-edit.ts';
 import { Memory } from '../memory.ts';
 import { PageStore } from '../pages.ts';
 import { ProjectInstructionsStore } from '../project-context/instructions.ts';
+import { RepositoryInstructionsStore } from '../project-context/repositories.ts';
 import { ProjectStore } from '../projects.ts';
 import { TaskStore } from '../tasks/store.ts';
 import { AiService } from '../ai/ai.ts';
@@ -25,6 +29,7 @@ let database: OpenedDatabase;
 let projects: ProjectStore;
 let pages: PageStore;
 let instructions: ProjectInstructionsStore;
+let repositories: RepositoryInstructionsStore;
 let memory: Memory;
 let service: Conversations;
 let changes: ConversationChange[];
@@ -71,6 +76,11 @@ beforeEach(() => {
     tasks,
     projects,
   });
+  repositories = new RepositoryInstructionsStore({
+    db: database.db,
+    projects,
+    instructions,
+  });
   changes = [];
   calls = [];
   duringReply = undefined;
@@ -83,6 +93,7 @@ beforeEach(() => {
     comments: new CommentStore(database.db),
     memory: (memory = new Memory({ db: database.db, pages, tasks })),
     instructions,
+    repositories,
     tools: (around) => workspaceServer({ pages, tasks, around }),
     ai: new AiService({ db: database.db }),
     query,
@@ -197,6 +208,41 @@ describe('Conversations in projects', () => {
     expect(pages.history(page.id).map((v) => v.id)).toContain(
       told?.memory?.versionId,
     );
+  });
+
+  it('follows the repository’s AGENTS.md once the user said so, as it is now', async () => {
+    const top = mkdtempSync(join(tmpdir(), 'ariadne-chat-repo-'));
+    try {
+      mkdirSync(join(top, '.git'));
+      writeFileSync(join(top, 'AGENTS.md'), 'Use tabs.');
+      const game = projects.create('Game', '', [top]);
+      await ask(ID, 'Hello', game.id);
+      // Not asked yet: not followed.
+      expect(calls[0]!.options.systemPrompt).not.toContain('Use tabs.');
+      expect(service.get(ID).messages.at(-1)?.told?.files).toEqual([]);
+
+      await repositories.follow(game.id, top, true);
+      await ask(ID, 'Again', game.id);
+      expect(calls[1]!.options.systemPrompt).toContain(
+        `<repository-file repository=${JSON.stringify(top.split(/[\\/]/).pop())} path="AGENTS.md">\nUse tabs.\n</repository-file>`,
+      );
+      expect(service.get(ID).messages.at(-1)?.told?.files).toEqual([
+        'AGENTS.md',
+      ]);
+
+      // Editing the file changes the next reply.
+      writeFileSync(join(top, 'AGENTS.md'), 'Use spaces.');
+      await ask(ID, 'And now?', game.id);
+      expect(calls[2]!.options.systemPrompt).toContain('Use spaces.');
+      expect(calls[2]!.options.systemPrompt).not.toContain('Use tabs.');
+
+      // Switched off: not sent.
+      await repositories.follow(game.id, top, false);
+      await ask(ID, 'Last', game.id);
+      expect(calls[3]!.options.systemPrompt).not.toContain('Use spaces.');
+    } finally {
+      rmSync(top, { recursive: true, force: true });
+    }
   });
 
   it('keeps a conversation in the project chosen when it started', async () => {

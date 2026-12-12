@@ -53,6 +53,7 @@ function setup() {
   const strip = createWorkspaceStrip({
     api: { call: host.call } as never,
     instructions: instructions.follower,
+    repositories: instructions.repositories,
     editFolders,
     restore,
     openInstructions,
@@ -135,6 +136,7 @@ describe('the Workspace strip', () => {
       chars: 0,
       level: 'ok',
       followed: false,
+      fileOnly: false,
       digest: null,
     });
     expect(status()).toBe(
@@ -154,6 +156,7 @@ describe('the Workspace strip', () => {
       chars: 0,
       level: 'ok',
       followed: false,
+      fileOnly: false,
       digest: null,
     });
     expect(status()).toBe('Not written yet: chats and runs get nothing');
@@ -163,6 +166,7 @@ describe('the Workspace strip', () => {
       chars: 1_234,
       level: 'ok',
       followed: true,
+      fileOnly: false,
       digest: null,
     });
     expect(status()).toBe('1,234 characters, followed in every chat and run');
@@ -172,6 +176,7 @@ describe('the Workspace strip', () => {
       chars: 9_000,
       level: 'long',
       followed: true,
+      fileOnly: false,
       digest: null,
     });
     expect(status()).toBe('9,000 characters: longer than advised');
@@ -185,6 +190,7 @@ describe('the Workspace strip', () => {
       chars: 40_000,
       level: 'cut',
       followed: true,
+      fileOnly: false,
       digest: null,
     });
     expect(status()).toBe('9,000 characters: longer than advised');
@@ -362,5 +368,38 @@ describe('the Workspace strip', () => {
     strip.hide();
     void strip.refresh();
     expect(host.call).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks once whether to follow a repository’s instruction files, with their first lines', () => {
+    const { strip, instructions, texts } = setup();
+    strip.show(project(['/work/game']));
+    const repo = {
+      root: '/work/game',
+      name: 'game',
+      files: ['CLAUDE.md', 'AGENTS.md'],
+      chars: 20,
+      preview: '# Game\nUse tabs.',
+      follow: 'ask' as const,
+    };
+    instructions.tellRepositories({
+      projectId: ID,
+      repositories: [
+        repo,
+        { ...repo, root: '/work/empty', name: 'empty', files: [] },
+      ],
+    });
+    expect(texts('.workspace-ask h3')).toEqual(['Follow game’s instructions?']);
+    expect(texts('.workspace-ask-preview')).toEqual(['# Game\nUse tabs.']);
+    const yes = strip.element.querySelector<HTMLButtonElement>(
+      'button[data-focus-key="ask:yes:/work/game"]',
+    )!;
+    yes.focus();
+    yes.click();
+    expect(instructions.followed).toEqual([
+      { projectId: ID, root: '/work/game', follow: true },
+    ]);
+    // Answered: the question goes, and the keyboard stays in the strip.
+    expect(strip.element.querySelector('.workspace-ask')).toBeNull();
+    expect(document.activeElement?.id).toBe('workspace-title');
   });
 });

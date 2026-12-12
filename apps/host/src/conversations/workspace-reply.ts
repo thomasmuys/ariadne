@@ -1,4 +1,6 @@
 import type { AssistantChoice, Told, ToldPage } from '@ariadne/contracts';
+import type { InstructionsPrompt } from '../project-context/instructions.ts';
+import type { RepositoryPrompt } from '../project-context/repositories.ts';
 import { answerWith } from './answer-with.ts';
 import type { Picture } from './attachments.ts';
 import { recordChanges, type NewChange } from './changes.ts';
@@ -44,10 +46,10 @@ export async function replyWithTools(
   // refused, since nothing would show or undo what it changed.
   const testing = changes === undefined;
   const memory = testing ? undefined : deps.memory.forPrompt();
-  const instructions =
-    testing || !request.project
-      ? undefined
-      : deps.instructions.forChat(request.project.id);
+  const { instructions, repositoryFiles } = await projectRules(
+    deps,
+    testing ? undefined : request.project,
+  );
   // Kept as a version now, so it is the one the reply got.
   const memoryTold = memory ? toldPage(deps, memory) : null;
   const server = deps.tools(
@@ -62,6 +64,7 @@ export async function replyWithTools(
       memory: memory?.text,
       project: request.project,
       instructions: instructions?.text,
+      repositoryFiles: repositoryFiles?.text,
     }),
     memoryPageId: memory?.pageId,
     prompt,
@@ -75,13 +78,49 @@ export async function replyWithTools(
   // Spent even when the conversation was deleted meanwhile.
   recordReplyUsage(deps.usage, result, { ai, ...request.spender });
   if (testing) return result;
-  const told: Told = {
-    at: deps.now().toISOString(),
-    instructions: instructions?.told ?? null,
-    memory: memoryTold,
-    files: [],
+  return {
+    ...result,
+    told: toldOf(deps.now(), { instructions, repositoryFiles }, memoryTold),
   };
-  return { ...result, told };
+}
+
+/** What a reply was told, to show under it. */
+function toldOf(
+  now: Date,
+  { instructions, repositoryFiles }: ProjectRules,
+  memory: ToldPage | null,
+): Told {
+  return {
+    at: now.toISOString(),
+    instructions: instructions?.told ?? null,
+    memory,
+    files: repositoryFiles?.files ?? [],
+    ...(repositoryFiles?.leftOut.length
+      ? { leftOut: repositoryFiles.leftOut }
+      : {}),
+  };
+}
+
+/** The rules a reply in a project follows. */
+interface ProjectRules {
+  instructions: InstructionsPrompt | undefined;
+  repositoryFiles: RepositoryPrompt | undefined;
+}
+
+/**
+ * The rules a reply in `project` follows: its Instructions page and its
+ * followed repositories' own files, read afresh for each reply so editing
+ * a file changes the next one. None outside a project.
+ */
+async function projectRules(
+  deps: ConversationDeps,
+  project: ReplyProject | undefined,
+): Promise<ProjectRules> {
+  if (!project) return { instructions: undefined, repositoryFiles: undefined };
+  return {
+    instructions: deps.instructions.forChat(project.id),
+    repositoryFiles: await deps.repositories.forChat(project.id),
+  };
 }
 
 /** The Memory page as a reply got it, kept as a version to open later. */

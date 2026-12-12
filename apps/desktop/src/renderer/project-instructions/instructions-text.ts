@@ -39,6 +39,12 @@ export function instructionsTile(
       empty: true,
       warn: false,
     };
+  if (state.fileOnly)
+    return {
+      status: 'Not sent: the repository’s file is used instead',
+      empty: false,
+      warn: false,
+    };
   if (!state.followed)
     return {
       status: 'Not written yet: chats and runs get nothing',
@@ -74,6 +80,8 @@ export function instructionsTile(
  */
 export function sizeNote(state: ProjectInstructions): string {
   const who = 'Followed in every chat and run in this project';
+  if (state.fileOnly)
+    return 'Not sent to chats and runs: the project uses the repository’s AGENTS.md instead (Settings › Projects)';
   if (!state.followed) return `${who}, once you write under the headings`;
   const size = plural(state.chars, 'character');
   switch (state.level) {

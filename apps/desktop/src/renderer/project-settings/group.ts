@@ -1,5 +1,7 @@
 import type { Project, RpcInput } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
+import type { InstructionsFollower } from '../project-instructions/follow-instructions.ts';
+import type { RepositoryFollower } from '../project-instructions/follow-repositories.ts';
 import type { ShowNotice } from '../notice.ts';
 import type { SettingEntry } from '../settings/settings-section.ts';
 
@@ -12,6 +14,16 @@ export type ProjectChanges = Omit<RpcInput<'projects.update'>, 'id'>;
  */
 export interface ProjectSettingsContext {
   readonly api: Pick<AriadneBridge, 'call' | 'pickFolders'>;
+  /** Each project's instructions as the window last heard them. */
+  readonly instructions: Pick<
+    InstructionsFollower,
+    'get' | 'load' | 'onChange'
+  >;
+  /** Each project's repositories' own instruction files. */
+  readonly repositories: Pick<
+    RepositoryFollower,
+    'get' | 'load' | 'onChange' | 'follow'
+  >;
   /**
    * Saves `changes` to project `id`, and shows the host's answer in every
    * view of this window. Errors are reported for the caller; it settles

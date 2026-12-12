@@ -1,0 +1,320 @@
+import {
+  AGENTS_FILE,
+  isArchived,
+  type Project,
+  type RepositoryInstructions,
+} from '@ariadne/contracts';
+import { button, el } from '../dom.ts';
+import { errorText } from '../error-text.ts';
+import type {
+  ProjectSettingsContext,
+  ProjectSettingsGroup,
+} from '../project-settings/group.ts';
+import { askSaveAgentsFile } from './save-agents-dialog.ts';
+
+/**
+ * Settings › Projects › Repository instructions: whether chats follow each
+ * linked repository's own instruction files (AGENTS.md, CLAUDE.md), **Save
+ * as AGENTS.md…** to write the project's instructions into one, and **Use
+ * the repository's file only**.
+ */
+export const repositoryInstructionsGroup: ProjectSettingsGroup = {
+  id: 'repository-instructions',
+  title: 'Repository instructions',
+  settings: [
+    {
+      label: 'Follow a repository’s instructions',
+      help: 'Whether chats in the project follow a linked repository’s AGENTS.md and CLAUDE.md.',
+      keywords: ['AGENTS.md', 'CLAUDE.md', 'repository', 'rules', 'follow'],
+      anchor: 'project-settings-repository-instructions',
+    },
+    {
+      label: 'Save as AGENTS.md',
+      help: 'Write the project’s instructions into a repository’s AGENTS.md, to share them with others.',
+      keywords: ['export', 'instructions', 'AGENTS.md', 'share'],
+      anchor: 'project-settings-repository-instructions',
+    },
+    {
+      label: 'Use the repository’s file only',
+      help: 'Stop sending the Instructions page once the repository’s AGENTS.md holds it.',
+      keywords: ['instructions', 'AGENTS.md', 'file only'],
+      // Drawn once the repositories are read: the group stands for it.
+      anchor: 'project-settings-repository-instructions',
+    },
+  ],
+  mount(context) {
+    /** Projects asked about while the section shows. */
+    const asked = new Set<string>();
+    const failed = new Map<string, string>();
+    let stops: (() => void)[] = [];
+
+    function load(projectId: string): void {
+      context.repositories.load(projectId).then(
+        () => failed.delete(projectId),
+        (error: unknown) => {
+          failed.set(projectId, errorText(error));
+          context.redraw();
+        },
+      );
+      context.instructions.load(projectId).catch(() => {
+        // The switch keeps its last state; the instructions tile says why.
+      });
+    }
+
+    function draw(project: Project): Node[] {
+      if (!asked.has(project.id)) {
+        asked.add(project.id);
+        load(project.id);
+      }
+      const intro = el('p', {
+        className: 'settings-intro',
+        textContent:
+          'Chats in this project follow a linked repository’s own instruction files (CLAUDE.md, AGENTS.md and the files they import) once you say so; the project’s Instructions page wins where they disagree. Agents in runs read the files themselves, as in a terminal, and Gemini CLI reads AGENTS.md too.',
+      });
+      const state = context.repositories.get(project.id);
+      const why = failed.get(project.id);
+      if (!state)
+        return [
+          intro,
+          why === undefined
+            ? el('p', {
+                className: 'hint',
+                textContent: 'Looking at the repositories…',
+              })
+            : retryRow(why, () => load(project.id)),
+        ];
+      if (state.repositories.length === 0)
+        return [
+          intro,
+          el('p', {
+            className: 'hint',
+            textContent:
+              'No linked folders on this computer. Link a folder above to follow its instruction files.',
+          }),
+        ];
+      const list = el('ul', { className: 'repository-instructions' });
+      list.setAttribute('aria-label', `Repositories of ${project.name}`);
+      list.append(
+        ...state.repositories.map((repository) =>
+          repositoryRow(context, project, repository),
+        ),
+      );
+      return [intro, list, fileOnlyRow(context, project)];
+    }
+
+    return {
+      draw,
+      show() {
+        asked.clear();
+        stops = [
+          context.repositories.onChange(() => context.redraw()),
+          context.instructions.onChange(() => context.redraw()),
+        ];
+      },
+      hide() {
+        for (const stop of stops) stop();
+        stops = [];
+      },
+    };
+  },
+};
+
+/** Why the repositories couldn't be read, with Try again. */
+function retryRow(why: string, retry: () => void): HTMLElement {
+  const again = button('Try again', retry, { className: 'small' });
+  again.dataset.focusKey = 'repositories:retry';
+  return el(
+    'p',
+    { className: 'hint' },
+    `Couldn’t read the repositories: ${why} `,
+    again,
+  );
+}
+
+/** One repository: its files, Follow in chats, and Save as AGENTS.md…. */
+function repositoryRow(
+  context: ProjectSettingsContext,
+  project: Project,
+  repository: RepositoryInstructions,
+): HTMLElement {
+  const key = repository.root;
+  const box = el('input', {
+    type: 'checkbox',
+    checked: repository.follow === 'yes',
+    disabled: isArchived(project),
+  });
+  box.id = `project-settings-follow-${encodeURIComponent(key)}`;
+  box.dataset.focusKey = `follow:${key}`;
+  box.addEventListener('change', () => {
+    const follow = box.checked;
+    context.repositories
+      .follow(project.id, repository.root, follow)
+      .then(() =>
+        context.showNotice(
+          follow
+            ? `Chats follow ${repository.name}’s instructions.`
+            : `Chats no longer follow ${repository.name}’s instructions.`,
+        ),
+      )
+      .catch((error: unknown) => {
+        box.checked = !follow;
+        context.onError(error);
+      });
+  });
+  const files =
+    repository.files.length === 0
+      ? 'No instruction files yet.'
+      : `${repository.files.join(', ')}${repository.follow === 'ask' ? ' · Not answered yet: not followed' : ''}`;
+  const save = button(`Save as ${AGENTS_FILE}…`, () =>
+    saveAgentsFile(context, project, repository, save),
+  );
+  save.className = 'small';
+  save.disabled = isArchived(project);
+  save.dataset.focusKey = `save:${key}`;
+  save.setAttribute(
+    'aria-label',
+    `Save the project’s instructions as ${AGENTS_FILE} in ${repository.name}`,
+  );
+  return el(
+    'li',
+    {},
+    el(
+      'div',
+      { className: 'repository-instructions-head' },
+      el('span', {
+        className: 'repository-instructions-name',
+        textContent: repository.name,
+      }),
+      el('span', { className: 'folder-path', textContent: repository.root }),
+    ),
+    el('p', { className: 'hint', textContent: files }),
+    el(
+      'div',
+      { className: 'repository-instructions-actions' },
+      el(
+        'label',
+        { className: 'setting-check', htmlFor: box.id },
+        box,
+        'Follow in chats',
+      ),
+      save,
+    ),
+  );
+}
+
+/** Use the repository's file only, with Undo. */
+function fileOnlyRow(
+  context: ProjectSettingsContext,
+  project: Project,
+): HTMLElement {
+  const state = context.instructions.get(project.id);
+  const box = el('input', {
+    type: 'checkbox',
+    checked: state?.fileOnly ?? false,
+    disabled: state === undefined || isArchived(project),
+  });
+  box.id = 'project-settings-file-only';
+  box.dataset.focusKey = 'file-only';
+  box.addEventListener('change', () => {
+    const fileOnly = box.checked;
+    setFileOnly(context, project, fileOnly).catch((error: unknown) => {
+      box.checked = !fileOnly;
+      context.onError(error);
+    });
+  });
+  return el(
+    'div',
+    {},
+    el(
+      'label',
+      { className: 'setting-check', htmlFor: box.id },
+      box,
+      'Use the repository’s file only',
+    ),
+    el('p', {
+      className: 'hint',
+      textContent:
+        'Chats and runs stop getting the Instructions page, for when a repository’s AGENTS.md holds the instructions. Follow that repository in chats too.',
+    }),
+  );
+}
+
+/** Saves whether only the repository's file is used, offering Undo. */
+async function setFileOnly(
+  context: ProjectSettingsContext,
+  project: Project,
+  fileOnly: boolean,
+): Promise<void> {
+  await context.api.call('projects.useRepositoryFileOnly', {
+    projectId: project.id,
+    fileOnly,
+  });
+  context.showNotice(
+    fileOnly
+      ? 'Chats and runs no longer get the Instructions page.'
+      : 'Chats and runs get the Instructions page again.',
+    {
+      label: 'Undo',
+      name: fileOnly
+        ? 'Send the Instructions page again'
+        : 'Use the repository’s file only again',
+      run: () =>
+        void context.api
+          .call('projects.useRepositoryFileOnly', {
+            projectId: project.id,
+            fileOnly: !fileOnly,
+          })
+          .catch(context.onError),
+    },
+  );
+}
+
+/**
+ * Save as AGENTS.md…: asks first, saying what happens to the file, then
+ * writes it and offers Undo, which also takes back the switches it set.
+ */
+function saveAgentsFile(
+  context: ProjectSettingsContext,
+  project: Project,
+  repository: RepositoryInstructions,
+  opener: HTMLButtonElement,
+): void {
+  const params = { projectId: project.id, root: repository.root };
+  const wasFileOnly = context.instructions.get(project.id)?.fileOnly ?? false;
+  const wasFollowed = repository.follow;
+  void (async () => {
+    const save = await context.api.call('projects.instructionsFile', params);
+    const choice = await askSaveAgentsFile(save, opener);
+    if (!choice) return;
+    await context.api.call('projects.saveInstructionsFile', params);
+    if (choice.fileOnly) {
+      if (wasFollowed !== 'yes')
+        await context.repositories.follow(project.id, repository.root, true);
+      if (!wasFileOnly)
+        await context.api.call('projects.useRepositoryFileOnly', {
+          projectId: project.id,
+          fileOnly: true,
+        });
+    }
+    context.showNotice(`Saved the instructions to ${save.path}.`, {
+      label: 'Undo',
+      name: `Put ${AGENTS_FILE} back as it was`,
+      run: () =>
+        void (async () => {
+          await context.api.call('projects.undoInstructionsFile', params);
+          if (!choice.fileOnly) return;
+          if (!wasFileOnly)
+            await context.api.call('projects.useRepositoryFileOnly', {
+              projectId: project.id,
+              fileOnly: false,
+            });
+          if (wasFollowed !== 'yes')
+            await context.repositories.follow(
+              project.id,
+              repository.root,
+              false,
+            );
+        })().catch(context.onError),
+    });
+  })().catch(context.onError);
+}

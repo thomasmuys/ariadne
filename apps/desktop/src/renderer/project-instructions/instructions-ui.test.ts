@@ -21,6 +21,7 @@ const told = (
   chars: 9_000,
   level,
   followed,
+  fileOnly: false,
   digest: null,
 });
 
@@ -54,7 +55,10 @@ function setup() {
     showError: vi.fn(),
   } as unknown as Shell;
   const opened: string[] = [];
-  const ui = createInstructionsUi(shell, { openPage: (id) => opened.push(id) });
+  const ui = createInstructionsUi(shell, {
+    openRepositorySettings: () => {},
+    openPage: (id) => opened.push(id),
+  });
   const note = document.querySelector<HTMLElement>('#page-instructions-size')!;
   const tell = (state: ProjectInstructions) => {
     for (const listener of listeners)

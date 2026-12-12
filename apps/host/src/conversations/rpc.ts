@@ -52,6 +52,7 @@ export function conversationFeature(
     activity,
     memory,
     instructions,
+    repositories,
     artifacts,
     files,
     connections,
@@ -76,6 +77,7 @@ export function conversationFeature(
     files,
     memory,
     instructions,
+    repositories,
     mail: mailAgent,
     tools: (around) =>
       workspaceServer({

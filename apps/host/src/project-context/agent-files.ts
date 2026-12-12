@@ -19,7 +19,9 @@ import { dirname, join, relative, sep } from 'node:path';
 const NAMES: Record<RunHarness, readonly (readonly string[])[]> = {
   claude: [['CLAUDE.md'], ['.claude/CLAUDE.md'], ['CLAUDE.local.md']],
   codex: [['AGENTS.override.md', 'AGENTS.md']],
-  gemini: [['GEMINI.md']],
+  // Ariadne adds AGENTS.md to Gemini CLI's context files for runs
+  // (`geminiRunEnv`), so it follows the file as the other agents do.
+  gemini: [['GEMINI.md'], ['AGENTS.md']],
   antigravity: [['GEMINI.md'], ['AGENTS.md']],
   copilot: [
     ['AGENTS.md'],
@@ -49,7 +51,7 @@ const isFile = (path: string): boolean => {
  * The folders from the repository's top down to `folder`; only `folder`
  * when it is in no repository.
  */
-function foldersDown(folder: string): string[] {
+export function foldersDown(folder: string): string[] {
   const up: string[] = [];
   let at = folder;
   for (let depth = 0; depth < MAX_DEPTH; depth += 1) {

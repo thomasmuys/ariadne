@@ -11,6 +11,7 @@ import { Memory } from './memory.ts';
 import { PageStore } from './pages.ts';
 import { ProjectActivity } from './project-activity/store.ts';
 import { ProjectInstructionsStore } from './project-context/instructions.ts';
+import { RepositoryInstructionsStore } from './project-context/repositories.ts';
 import { ProjectStore } from './projects.ts';
 import { SemanticIndex } from './semantic.ts';
 import { TaskStore } from './tasks/store.ts';
@@ -40,6 +41,8 @@ export interface Workspace {
   memory: Memory;
   /** How work is done in each project: its Instructions page. */
   instructions: ProjectInstructionsStore;
+  /** Each project's repositories and their own instruction files. */
+  repositories: RepositoryInstructionsStore;
   /** Small HTML pages the chat and agents make, which pages embed. */
   artifacts: ArtifactStore;
   /** The tokens agent runs and assistant answers spent. */
@@ -89,6 +92,12 @@ export function openWorkspace(
     db,
     dataFolder: options.dataFolder,
   });
+  const instructions = new ProjectInstructionsStore({
+    db,
+    pages,
+    tasks,
+    projects,
+  });
   return {
     pages,
     databases: new Databases(db, pages, tasks),
@@ -103,7 +112,12 @@ export function openWorkspace(
     files,
     linkPreviewer: new LinkPreviewer({ db, files }),
     memory: new Memory({ db, pages, tasks }),
-    instructions: new ProjectInstructionsStore({ db, pages, tasks, projects }),
+    instructions,
+    repositories: new RepositoryInstructionsStore({
+      db,
+      projects,
+      instructions,
+    }),
     artifacts: new ArtifactStore(db),
     usage: new UsageStore(db),
   };
