@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { localDay } from '@ariadne/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createDatePicker, DatePicker } from './date-picker.ts';
 import { shortDay } from './short-day.ts';
@@ -72,6 +73,15 @@ describe('date picker', () => {
     // A name that already holds the words shown is kept as it is.
     picker.label = 'No date set for T-1';
     expect(picker.getAttribute('aria-label')).toBe('No date set for T-1');
+  });
+
+  it('takes only its label while it shows no words', () => {
+    const picker = createDatePicker({ label: 'T-1 Launch', placeholder: '—' });
+    expect(picker.getAttribute('aria-label')).toBe('T-1 Launch');
+    picker.value = '2026-12-14';
+    expect(picker.getAttribute('aria-label')).toBe(
+      `${shortDay('2026-12-14', localDay(new Date()))}, T-1 Launch`,
+    );
   });
 
   it('opens on a click with the words field focused, and Esc goes back', () => {

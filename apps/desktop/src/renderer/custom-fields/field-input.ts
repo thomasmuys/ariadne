@@ -108,9 +108,15 @@ export function createFieldInputs(context: TasksContext): FieldInputs {
   }
 
   /** A day, set when picked; the picked day shows until it is stored. */
-  function dayPicker(task: Task, field: CustomField): DatePicker {
+  function dayPicker(
+    task: Task,
+    field: CustomField,
+    label: string,
+  ): DatePicker {
     const key = `${task.id}:${field.id}`;
     const picker = createDatePicker({
+      // Named by the day it shows, then this (axe's label-content-name-mismatch).
+      label,
       value: typing.get(key) ?? stored(task, field),
       placeholder: '—',
       today: context.today,
@@ -163,16 +169,18 @@ export function createFieldInputs(context: TasksContext): FieldInputs {
   }
 
   const input = (task: Task, field: CustomField, prefix: string) => {
+    const name = `${task.key} ${field.name}`;
     const control =
       field.type === 'choice'
         ? choicePicker(task, field)
         : field.type === 'date'
-          ? dayPicker(task, field)
+          ? dayPicker(task, field, name)
           : typedInput(task, field);
     control.classList.add('task-field-value');
     control.dataset.type = field.type;
     control.dataset.focusKey = `${prefix}:field:${field.id}`;
-    control.setAttribute('aria-label', `${task.key} ${field.name}`);
+    // A date picker names itself from its label and the day it shows.
+    if (field.type !== 'date') control.setAttribute('aria-label', name);
     return control;
   };
   return Object.assign(input, {

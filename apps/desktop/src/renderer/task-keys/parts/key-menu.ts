@@ -1,6 +1,6 @@
+import { makeCombobox, showComboboxOpen } from '../../combobox/combobox.ts';
 import { el } from '../../dom.ts';
 import { icon } from '../../icons.ts';
-import { makeCombobox, showComboboxOpen } from '../../combobox/combobox.ts';
 import { choiceIcon } from '../../picker/picker.ts';
 import { placeMenu } from '../../menu-button.ts';
 import type { KeyChoice } from './key-choices.ts';

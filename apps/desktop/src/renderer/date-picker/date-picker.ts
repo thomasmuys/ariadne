@@ -16,7 +16,8 @@ export interface DatePickerOptions {
   readonly value?: string;
   /**
    * What it sets ("T-1 due date"), when no label names it. Its accessible
-   * name starts with the words it shows, then this; its popover takes this.
+   * name is the words it shows, then this, unless this already holds them;
+   * its popover takes this.
    */
   readonly label?: string;
   /** What the button shows while no day is set. */
@@ -130,7 +131,7 @@ export class DatePicker extends HTMLButtonElement {
     return this.#label;
   }
 
-  set label(label: string | undefined) {
+  set label(label: string) {
     this.#label = label;
     this.#draw();
   }
@@ -177,11 +178,13 @@ export class DatePicker extends HTMLButtonElement {
     this.#text.textContent = text;
     // Voice control finds a button by the words it shows (axe's
     // label-content-name-mismatch), so the name holds them.
+    // Shown text with no words ("—") is no name to say.
     const label = this.#label;
     if (label !== undefined)
       this.setAttribute(
         'aria-label',
-        label.toLowerCase().includes(text.toLowerCase())
+        !/[\p{L}\p{N}]/u.test(text) ||
+          label.toLowerCase().includes(text.toLowerCase())
           ? label
           : `${text}, ${label}`,
       );
