@@ -222,6 +222,7 @@ export class CalendarStore {
         ...EVENT_FIELDS,
         description: calendarEvents.description,
         organizer: calendarEvents.organizer,
+        row: calendars,
       })
       .from(calendarEvents)
       .innerJoin(calendars, eq(calendars.id, calendarId))
@@ -241,7 +242,11 @@ export class CalendarStore {
       .orderBy(start, calendarId, id)
       .limit(limit)
       .offset(offset)
-      .all();
+      .all()
+      .map(({ row, ...event }) => ({
+        ...event,
+        calendar: calendarOf(row).name,
+      }));
   }
 
   /** One event occurrence, or undefined once a fetch dropped it. */

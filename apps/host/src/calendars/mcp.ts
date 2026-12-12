@@ -35,6 +35,7 @@ function eventData(
   calendar: string,
   cap: number,
 ) {
+  const description = event.description.slice(0, cap);
   return {
     calendar_id: event.calendarId,
     calendar,
@@ -46,8 +47,8 @@ function eventData(
     location: event.location,
     organizer: event.organizer,
     attendees: event.attendees,
-    description: event.description.slice(0, cap),
-    description_truncated: event.description.length > cap,
+    description,
+    ...(event.description.length > cap && { description_truncated: true }),
     call_url: event.callUrl,
   };
 }
@@ -62,20 +63,17 @@ export function registerCalendarTools(
     'list_calendar_events',
     {
       title: 'Read the agenda',
-      description: `List events on shown calendars for a local date range. Give from and to as YYYY-MM-DD, inclusive, at most ${MAX_EVENT_DAYS} days apart. Times are UTC. All-day events end on the first day they no longer cover. Pass next_offset as offset for more. Use read_calendar_event for descriptions longer than ${PREVIEW} characters. ${WARNING}`,
+      description: `List events on shown calendars for a local date range. Give from and to as YYYY-MM-DD, inclusive, at most ${MAX_EVENT_DAYS} days apart. Start and end times are UTC (time_zone in the answer is the user's), so convert local dates and times yourself. All-day events end on the first day they no longer cover. Pass next_offset as offset for more. Use read_calendar_event for descriptions longer than ${PREVIEW} characters. ${WARNING}`,
       inputSchema: { ...range.shape, offset: z.int().nonnegative().optional() },
       annotations: readOnly,
     },
     ({ from, to, offset = 0 }) => {
       const parsed = range.safeParse({ from, to });
       if (!parsed.success) return failure(parsed.error.issues[0]!.message);
-      const names = new Map(store.list().map((c) => [c.id, c.name]));
       const rows = store.agenda(from, to, offset, PAGE_SIZE + 1);
       const events = rows
         .slice(0, PAGE_SIZE)
-        .map((event) =>
-          eventData(event, names.get(event.calendarId) ?? 'Calendar', PREVIEW),
-        );
+        .map((event) => eventData(event, event.calendar, PREVIEW));
       return text(
         JSON.stringify({
           warning: WARNING,
@@ -135,7 +133,7 @@ export function registerCalendarTools(
     'set_meeting_alert',
     {
       title: 'Change meeting notifications',
-      description: `Only when the user asks, set Notify before meetings in Settings to ${MEETING_ALERT_MINUTES.join(', ')} minutes or null for Off. This applies to all meetings.`,
+      description: `Only when the user asks, set Notify before meetings in Settings to ${MEETING_ALERT_MINUTES.join(', ')} minutes or null for Off. This applies to all meetings. The answer gives the new minutes and was, the earlier value, so you can say what changed and set it back if asked.`,
       inputSchema: { minutes: MeetingAlertSetting },
       annotations: {
         readOnlyHint: false,
@@ -144,6 +142,9 @@ export function registerCalendarTools(
         openWorldHint: false,
       },
     },
-    ({ minutes }) => text(JSON.stringify(setAlertSetting({ minutes }))),
+    ({ minutes }) => {
+      const { minutes: was } = alertSetting();
+      return text(JSON.stringify({ ...setAlertSetting({ minutes }), was }));
+    },
   );
 }

@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { workspaceServer } from '../mcp.ts';
 import { openWorkspace } from '../workspace.ts';
+import { typicalMs } from '../../../../test-fixtures/timing.ts';
 import { calendarFeature } from './rpc.ts';
 
 let database: OpenedDatabase;
@@ -177,7 +178,11 @@ describe('the agenda over MCP', () => {
     expect(await data('list_calendar_events', day)).toMatchObject({
       warning,
       events: [
-        { description: description.slice(0, 500), description_truncated: true },
+        {
+          description: description.slice(0, 500),
+          description_truncated: true,
+          calendar: 'Work',
+        },
       ],
     });
     expect(
@@ -222,6 +227,7 @@ describe('the agenda over MCP', () => {
     expect(heard).toEqual([]);
     expect(await data('set_meeting_alert', { minutes: 15 })).toEqual({
       minutes: 15,
+      was: 5,
     });
     expect(heard.map((event) => event.event)).toEqual([
       'calendars.alertSettingChanged',
@@ -235,6 +241,7 @@ describe('the agenda over MCP', () => {
     ).toEqual({ minutes: 15 });
     expect(await data('set_meeting_alert', { minutes: null })).toEqual({
       minutes: null,
+      was: 15,
     });
     expect(await data('get_meeting_alert')).toEqual({ minutes: null });
     await feature.handlers['calendars.setAlertSetting'](
@@ -242,5 +249,20 @@ describe('the agenda over MCP', () => {
       undefined as never,
     );
     expect(await data('get_meeting_alert')).toEqual({ minutes: 1 });
+  });
+
+  it('reads a day from a calendar of 20,000 events quickly', () => {
+    const store = feature.agentTools.calendars.store;
+    const events = Array.from({ length: 20_000 }, (_, i) => ({
+      ...meeting,
+      id: `e${i}`,
+      start: new Date(2026, 0, 1 + (i % 700), 9).toISOString(),
+      end: new Date(2026, 0, 1 + (i % 700), 10).toISOString(),
+    }));
+    store.saveFetch(calendarId, { name: 'Work', events });
+    expect(store.agenda('2026-12-11', '2026-12-11', 0, 21).length).toBe(21);
+    expect(
+      typicalMs(() => store.agenda('2026-12-11', '2026-12-11', 0, 21)),
+    ).toBeLessThan(50);
   });
 });
