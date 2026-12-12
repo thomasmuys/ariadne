@@ -20,7 +20,7 @@ Ariadne checks for a newer build every 30 minutes while it runs, and when you co
 2. Check the line under the new build: it says how large the update is (usually a few MB, since only what changed downloads) and whether your drive has room for it. Below it, **New since build N** lists what each build since yours changed.
 3. Choose **Update now**. Ariadne saves your work, closes, installs the new build and opens again, with its window the size and place you left it, maximized or full screen if it was. If no window was open, it comes back in the notification area instead.
 
-Agent runs keep working during an update: their work finishes on the old build in the background. If a new build fails to start, Ariadne goes back to the build you had within a few minutes and says so in **Updates**.
+Agent runs keep working during an update: their work finishes on the old build in the background. If a new build fails to start, Ariadne goes back to the build you had within a few minutes and says so in a notification and in **Updates**.
 
 After an update, the **Settings** button shows a dot until you open **Settings › Ariadne › What's new**, which marks the builds that are new since the one you had. See [What's new](/reference/whats-new) for the full list.
 

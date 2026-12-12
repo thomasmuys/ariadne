@@ -8,6 +8,11 @@ const MAX_SHOWN = 20;
 export interface NoticeText {
   title: string;
   body: string;
+  /**
+   * When the notice stops being worth showing, as an ISO time: one held
+   * back by a pause past it is dropped (a meeting that has started).
+   */
+  staleAt?: string;
 }
 
 /** What a click on a notification opens: `id`, sent to a window on `channel`. */
@@ -36,27 +41,46 @@ export interface Notifier {
   ): void;
 }
 
+interface Held {
+  text: NoticeText;
+  target: NoticeTarget;
+  action: NoticeAction | undefined;
+}
+
 /**
  * The notifications on screen or in the system's list, one per key (a run,
  * a task's reminder). Each is held until replaced or closed here: Windows
  * emits `close` when a toast moves to the Action Center, and a click there
- * must still reach it.
+ * must still reach it. While `paused` says so, notices wait instead, the
+ * latest per key, until `release`.
  */
 export class ShownNotices {
   readonly #byKey = new Map<string, Notification>();
+  readonly #held = new Map<string, Held>();
   readonly #windows: AppWindows;
+  readonly #paused: () => boolean;
 
-  constructor(windows: AppWindows) {
+  constructor(windows: AppWindows, paused: () => boolean = () => false) {
     this.#windows = windows;
+    this.#paused = paused;
   }
 
   show(
     key: string,
-    { title, body }: NoticeText,
+    text: NoticeText,
     target: NoticeTarget,
     action?: NoticeAction,
   ): void {
     this.close(key);
+    if (this.#paused()) {
+      this.#held.set(key, { text, target, action });
+      for (const old of this.#held.keys()) {
+        if (this.#held.size <= MAX_SHOWN) break;
+        this.#held.delete(old);
+      }
+      return;
+    }
+    const { title, body } = text;
     const notification = new Notification({
       title,
       body,
@@ -72,13 +96,31 @@ export class ShownNotices {
     notification.show();
   }
 
+  /** Closes the notice under `key`, shown or held. */
   close(key: string): void {
     this.#byKey.get(key)?.close();
     this.#byKey.delete(key);
+    this.#held.delete(key);
+  }
+
+  /** Drops a held notice under `key`, which no longer applies. */
+  forgetHeld(key: string): void {
+    this.#held.delete(key);
   }
 
   closeAll(): void {
     for (const key of [...this.#byKey.keys()]) this.close(key);
+    this.#held.clear();
+  }
+
+  /** The pause ended: shows what it held, except what went stale meanwhile. */
+  release(now = new Date()): void {
+    const held = [...this.#held];
+    this.#held.clear();
+    for (const [key, { text, target, action }] of held) {
+      if (text.staleAt && Date.parse(text.staleAt) <= now.getTime()) continue;
+      this.show(key, text, target, action);
+    }
   }
 }
 

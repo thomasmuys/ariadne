@@ -62,4 +62,49 @@ describe('ShownNotices', () => {
     );
     expect(made.at(-1)!.options.actions).toBeUndefined();
   });
+
+  it('holds notices back while paused and shows the latest of each on release', () => {
+    const { windows: app } = windows();
+    let paused = true;
+    const notices = new ShownNotices(app, () => paused);
+    const before = made.length;
+    const target = { channel: 'ariadne:open-run', id: 'r1' };
+    notices.show('r1', { title: 'An agent run needs you', body: 'A' }, target);
+    notices.show('r1', { title: 'An agent run finished', body: 'A' }, target);
+    notices.show('r2', { title: 'An agent run needs you', body: 'B' }, target);
+    notices.show(
+      'meeting:m',
+      {
+        title: 'Stand-up',
+        body: 'Starts in 5 minutes',
+        staleAt: '2026-12-10T09:00:00Z',
+      },
+      { channel: 'ariadne:open-event', id: 'm' },
+    );
+    notices.forgetHeld('r2');
+    expect(made.length).toBe(before);
+    paused = false;
+    notices.release(new Date('2026-12-10T10:00:00Z'));
+    expect(made.slice(before).map((n) => n.options.title)).toEqual([
+      'An agent run finished',
+    ]);
+    notices.release();
+    expect(made.length).toBe(before + 1);
+  });
+
+  it('drops a held notice once it is closed', () => {
+    const { windows: app } = windows();
+    let paused = true;
+    const notices = new ShownNotices(app, () => paused);
+    const before = made.length;
+    notices.show(
+      'r1',
+      { title: 'An agent run needs you', body: 'A' },
+      { channel: 'ariadne:open-run', id: 'r1' },
+    );
+    notices.close('r1');
+    paused = false;
+    notices.release();
+    expect(made.length).toBe(before);
+  });
 });

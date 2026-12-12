@@ -25,6 +25,7 @@ import { setUpTaskReminders } from './task-reminders/setup.ts';
 import { setUpSentLaterNotices } from './mail/sent-later.ts';
 import { setUpMeetingAlerts } from './meeting-alerts/setup.ts';
 import { setUpBackground } from './background/setup.ts';
+import { setUpNoticePause } from './notices/pause-setup.ts';
 
 /**
  * Electron main process. Finds or starts the host, keeps one connection to it,
@@ -56,10 +57,12 @@ function run(): void {
   // First, so what the other parts log reaches Settings > Diagnostics.
   setUpDiagnostics({ windows, client });
   const bridge = bridgeHost({ windows, capture, client });
+  const pause = setUpNoticePause(windows);
   const notifier = setUpRunNotices({
     windows,
     client,
     showing: bridge.showing,
+    pause,
   });
   setUpTaskReminders({ client, notifier });
   setUpSentLaterNotices({ client, notifier });
@@ -87,6 +90,7 @@ function run(): void {
     launcher,
     // An update begun in the tray comes back there.
     inTray: () => background.inTray(),
+    notifier,
   });
   /** Set once the app is ready, before the first window. */
   let appMenu: { rebuild(): void } | undefined;
@@ -105,6 +109,8 @@ function run(): void {
     capture,
     quickCapture: () => quickCapture.show(),
     captureKey: () => quickCapture.accelerator(),
+    updates,
+    pause,
   });
   setUpTheme({ windows, capture });
 

@@ -2,7 +2,8 @@
 // macOS and the window icon) and icon.ico (16 to 256 px, for Windows: the
 // app, the installer and the taskbar). It also draws tray.svg into the
 // notification area's icons: tray-light.ico and tray-dark.ico (16 to 48 px,
-// for a light and a dark taskbar) and a 32 px .png of each for Linux. Run it
+// for a light and a dark taskbar) and a 32 px .png of each for Linux, each
+// also with a red dot (-attention) and in grey (-away). Run it
 // after changing either .svg and commit what it writes:
 //
 //   node apps/desktop/icon/make-icon.mjs
@@ -23,6 +24,10 @@ const TRAY_SIZES = [16, 20, 24, 32, 40, 48];
 const TRAY_PNG_SIZE = 32;
 /** The glyph's colour on each taskbar: the light and dark themes' text. */
 const TRAY_COLOURS = { light: '#1f1f1c', dark: '#f7f7f2' };
+/** Grey while the background service restarts: about half as strong. */
+const TRAY_AWAY_COLOURS = { light: '#8c8c86', dark: '#8a8a84' };
+/** The red dot while something needs the user, on both taskbars. */
+const TRAY_DOT = '#e5484d';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const appSvg = readFileSync(join(dir, 'icon.svg'), 'utf8');
@@ -81,18 +86,35 @@ try {
   };
   writeFileSync(join(dir, 'icon.ico'), await icoOf(appSvg, ICO_SIZES));
   for (const [taskbar, colour] of Object.entries(TRAY_COLOURS)) {
-    const svg = traySvg.replaceAll('currentColor', colour);
-    writeFileSync(
-      join(dir, `tray-${taskbar}.ico`),
-      await icoOf(svg, TRAY_SIZES),
-    );
-    writeFileSync(
-      join(dir, `tray-${taskbar}.png`),
-      await render(svg, TRAY_PNG_SIZE),
-    );
+    const states = {
+      '': traySvg.replaceAll('currentColor', colour),
+      '-attention': withDot(traySvg.replaceAll('currentColor', colour)),
+      '-away': traySvg.replaceAll('currentColor', TRAY_AWAY_COLOURS[taskbar]),
+    };
+    for (const [state, svg] of Object.entries(states)) {
+      writeFileSync(
+        join(dir, `tray-${taskbar}${state}.ico`),
+        await icoOf(svg, TRAY_SIZES),
+      );
+      writeFileSync(
+        join(dir, `tray-${taskbar}${state}.png`),
+        await render(svg, TRAY_PNG_SIZE),
+      );
+    }
   }
 } finally {
   await browser.close();
+}
+
+/**
+ * The tray glyph with a red dot in its lower right corner, the glyph cut
+ * away around the dot so it reads at 16 px.
+ * @param {string} svg
+ */
+function withDot(svg) {
+  const [open, ...rest] = svg.split('>');
+  const body = rest.join('>').replace(/<\/svg>\s*$/, '');
+  return `${open}><defs><mask id="cut"><rect width="256" height="256" fill="white"/><circle cx="196" cy="196" r="78" fill="black"/></mask></defs><g mask="url(#cut)">${body}</g><circle cx="196" cy="196" r="58" fill="${TRAY_DOT}"/></svg>`;
 }
 
 /**

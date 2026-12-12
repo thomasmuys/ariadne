@@ -56,6 +56,8 @@ export interface Updates {
   trial?: TrialGuard;
   /** This build came back after an update to another build failed to start. */
   rolledBack?: { version: string; reason: string };
+  /** This very start is the one that came back (said once, not at every start). */
+  justRolledBack?: boolean;
 }
 
 /** How to run the rollback watchdog from outside the install folder. */
@@ -329,5 +331,6 @@ export async function startUpdates(options: {
     controller,
     ...(trial ? { trial } : {}),
     ...(rolledBack ? { rolledBack } : {}),
+    ...(started.kind === 'rolled-back' ? { justRolledBack: true } : {}),
   };
 }

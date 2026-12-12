@@ -129,7 +129,8 @@ function mountBackground(
     states.drop();
     draw(next);
   });
-  api.onOpenBackgroundSettings(() => open('background'));
+  // Main opens Background, or Updates after a rollback (`about`).
+  api.onOpenSettings((id) => open(id === 'about' ? 'about' : 'background'));
   commands.add(
     {
       id: 'app.quit',

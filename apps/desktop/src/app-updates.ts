@@ -13,8 +13,14 @@ import {
   UPDATE_ACTION_CHANNEL,
   UPDATE_STATE_CHANNEL,
 } from './update-channels.ts';
+import type { Notifier } from './notices/shown.ts';
+import { OPEN_SETTINGS_CHANNEL } from './background/channels.ts';
 import type { TrialGuard } from './update-rollback.ts';
-import { isOlderVersion } from './update-state.ts';
+import {
+  buildLabel,
+  isOlderVersion,
+  type UpdateState,
+} from './update-state.ts';
 import { FEED, startUpdates, type Updates } from './updates.ts';
 
 interface AppUpdatesOptions {
@@ -23,6 +29,19 @@ interface AppUpdatesOptions {
   launcher: HostLauncher;
   /** No window shows: an update comes back in the tray. */
   inTray: () => boolean;
+  /** Says when this start went back to the build before a failed update. */
+  notifier: Notifier;
+}
+
+/** What the rest of the app reads of the update flow (the tray). */
+export interface AppUpdates {
+  /** Quitting is not failing: an update's trial goes on at the next start. */
+  pauseTrial(): void;
+  /** The update state, once the flow has started; undefined where none runs. */
+  state(): UpdateState | undefined;
+  onState(listener: () => void): void;
+  /** Starts the offered update: downloads if needed, installs, restarts. */
+  update(): Promise<void>;
 }
 
 /**
@@ -30,11 +49,9 @@ interface AppUpdatesOptions {
  * judges a build that an update just installed, and shows when an older host
  * is still finishing agent work.
  */
-export function setUpUpdates(options: AppUpdatesOptions): {
-  /** Quitting is not failing: an update's trial goes on at the next start. */
-  pauseTrial: () => void;
-} {
+export function setUpUpdates(options: AppUpdatesOptions): AppUpdates {
   const { windows, client } = options;
+  const listeners = new Set<() => void>();
   let updates: Updates | undefined;
   /** The host's build while it is older than the app's: it is finishing agent work. */
   let finishingOn: string | undefined;
@@ -47,6 +64,7 @@ export function setUpUpdates(options: AppUpdatesOptions): {
   const sendState = () => {
     const current = state();
     if (current) windows.send(UPDATE_STATE_CHANNEL, current);
+    for (const listener of listeners) listener();
   };
 
   const ready = app.whenReady().then(async () => {
@@ -66,6 +84,9 @@ export function setUpUpdates(options: AppUpdatesOptions): {
     }
     if (!updates) return;
     if (updates.trial) judgeTrial(updates.trial, windows, client);
+    if (updates.rolledBack && updates.justRolledBack)
+      tellRolledBack(options.notifier, updates.rolledBack);
+    sendState();
     finishingOn = hostBehind(client.state);
     updates.controller.onState(sendState);
     client.onState((connection) => {
@@ -98,7 +119,38 @@ export function setUpUpdates(options: AppUpdatesOptions): {
     releaseChangelog(version),
   );
 
-  return { pauseTrial: () => updates?.trial?.pause() };
+  return {
+    pauseTrial: () => updates?.trial?.pause(),
+    state,
+    onState: (listener) => listeners.add(listener),
+    update: async () => {
+      await ready;
+      await updates?.controller.update();
+    },
+  };
+}
+
+/**
+ * A notification that this start went back to the build before, as
+ * Settings › Updates says: started in the tray, the user would not know.
+ * A click opens Settings › Updates.
+ */
+function tellRolledBack(
+  notifier: Notifier,
+  rolledBack: { version: string; reason: string },
+): void {
+  notifier.notify(
+    'update-rolled-back',
+    {
+      title: 'Ariadne went back to the build you had',
+      body: `${capitalize(buildLabel(rolledBack.version))} did not start (${rolledBack.reason}). Click to see Updates.`,
+    },
+    { channel: OPEN_SETTINGS_CHANNEL, id: 'about' },
+  );
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /**

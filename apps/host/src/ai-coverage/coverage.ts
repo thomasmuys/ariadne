@@ -105,6 +105,7 @@ export const AI_COVERAGE: Record<keyof typeof RpcMethods, Reach> = {
   'tasks.move': tools('update_task'),
   'tasks.setFields': tools('update_task'),
   'tasks.takeReminders': SYNC,
+  'tasks.nextReminder': SYNC,
   'tasks.setBlock': tools('update_task'),
   'tasks.delete': tools('delete_task'),
   'tasks.load': tools('read_task'),

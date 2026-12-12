@@ -37,10 +37,9 @@ afterEach(async () => {
 });
 
 /** Calls a handler the way the server does: params through the contract. */
-async function call<M extends Method | 'tasks.takeReminders'>(
-  method: M,
-  params: RpcInput<M>,
-): Promise<RpcResult<M>> {
+async function call<
+  M extends Method | 'tasks.takeReminders' | 'tasks.nextReminder',
+>(method: M, params: RpcInput<M>): Promise<RpcResult<M>> {
   const parsed = RpcMethods[method].params.parse(params) as RpcParams<M>;
   const handler: (
     params: RpcParams<M>,
@@ -145,5 +144,19 @@ describe('task reminders', () => {
     const copy = moved.find((t) => t.id !== task.id);
     expect(copy?.title).toBe('Weekly review');
     expect(copy?.remindAt).toBeNull();
+  });
+
+  it('names the earliest reminder on a task that is not done', async () => {
+    expect(await call('tasks.nextReminder', undefined)).toBeNull();
+    await reminded('Water the plants', '2026-12-11T09:00:00Z');
+    const done = await reminded('Call the printer', '2026-12-10T15:00:00Z');
+    await reminded('Send the invoice', '2026-12-10T16:30:00Z');
+    expect(await call('tasks.nextReminder', undefined)).toBe(
+      '2026-12-10T15:00:00.000Z',
+    );
+    await call('tasks.move', { id: done.id, status: 'done', index: 0 });
+    expect(await call('tasks.nextReminder', undefined)).toBe(
+      '2026-12-10T16:30:00.000Z',
+    );
   });
 });
