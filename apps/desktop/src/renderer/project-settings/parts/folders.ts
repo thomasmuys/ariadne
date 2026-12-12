@@ -1,12 +1,14 @@
 import type { Project } from '@ariadne/contracts';
 import { button, el } from '../../dom.ts';
 import { createIdentitySuggestions } from '../../identities/identity-suggestions.ts';
+import { createCloneRows } from '../../repository-clone/clone-rows.ts';
 import type { ProjectSettingsContext, ProjectSettingsGroup } from '../group.ts';
 
 /**
  * The folders on disk a project links, where its agent runs work, with
- * Undo after an unlink. Linking one whose GitHub owner another identity
- * knows offers that identity.
+ * Undo after an unlink, and **Add repository…**, which clones one into a
+ * new folder and links it (#1199), with each clone's progress. Linking one
+ * whose GitHub owner another identity knows offers that identity.
  */
 export const foldersGroup: ProjectSettingsGroup = {
   id: 'folders',
@@ -18,6 +20,12 @@ export const foldersGroup: ProjectSettingsGroup = {
       keywords: ['folders', 'repository', 'repo', 'directory', 'unlink'],
       anchor: 'project-settings-link-folder',
     },
+    {
+      label: 'Add repository',
+      help: 'Clones a repository from its address into a new folder, as the project’s identity, and links it.',
+      keywords: ['clone', 'git', 'github', 'repository', 'repo', 'download'],
+      anchor: 'project-settings-add-repository',
+    },
   ],
   mount(context) {
     const suggestions = createIdentitySuggestions({
@@ -26,6 +34,11 @@ export const foldersGroup: ProjectSettingsGroup = {
     });
     const saveIdentity = (project: Project) => (identityId: string) =>
       context.save(project.id, { identityId });
+    const clones = createCloneRows({
+      clones: context.clones,
+      onError: context.onError,
+      focusAfter: () => context.focus('add-repository'),
+    });
 
     function draw(project: Project): Node[] {
       const list = el('ul', { className: 'project-folders' });
@@ -46,6 +59,13 @@ export const foldersGroup: ProjectSettingsGroup = {
         className: 'link-folder',
       });
       add.dataset['focusKey'] = 'link-folder';
+      const clone = button(
+        'Add repository…',
+        () => context.clones.open(project, clone),
+        { id: 'project-settings-add-repository' },
+      );
+      clone.dataset['focusKey'] = 'add-repository';
+      clone.disabled = project.archivedAt !== null;
       const offer = suggestions.element(project, saveIdentity(project));
       return [
         el('p', {
@@ -54,8 +74,9 @@ export const foldersGroup: ProjectSettingsGroup = {
             'Agent runs work in these folders, and see only this project’s pages and tasks there. Ariadne only remembers where they are.',
         }),
         list,
+        clones.element(project),
         ...(offer ? [offer] : []),
-        el('div', { className: 'settings-actions' }, add),
+        el('div', { className: 'settings-actions' }, add, clone),
       ];
     }
 
@@ -98,11 +119,18 @@ function folderRow(
   project: Project,
   folder: Project['folders'][number],
 ): HTMLLIElement {
-  const row = el(
-    'li',
-    {},
-    el('span', { className: 'folder-path', textContent: folder.path }),
-  );
+  const path = el('span', {
+    className: 'folder-path',
+    textContent: folder.path,
+  });
+  const row = el('li', {}, path);
+  if (folder.cloned) {
+    const from = el('span', {
+      className: 'folder-cloned',
+      textContent: clonedText(folder.cloned),
+    });
+    path.append(from);
+  }
   if (folder.missing) {
     row.append(
       el('span', {
@@ -135,4 +163,15 @@ function folderRow(
   unlink.dataset['focusKey'] = `unlink:${folder.path}`;
   row.append(unlink);
   return row;
+}
+
+/** `Cloned from github.com/acme/game · default branch main`. */
+function clonedText({
+  url,
+  defaultBranch,
+}: NonNullable<Project['folders'][number]['cloned']>): string {
+  const from = url.replace(/^https:\/\//, '').replace(/\.git$/, '');
+  return defaultBranch === null
+    ? `Cloned from ${from}`
+    : `Cloned from ${from} · default branch ${defaultBranch}`;
 }

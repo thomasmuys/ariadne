@@ -32,6 +32,16 @@ export const ProjectFolder = z.object({
   path: FolderPath,
   /** The folder was not there when the host last looked. */
   missing: z.boolean(),
+  /**
+   * Where Ariadne cloned it from (#1199): the address and the branch the
+   * server named as its default. Left out for a folder linked by hand.
+   */
+  cloned: z
+    .object({
+      url: z.string().max(2_000),
+      defaultBranch: z.string().max(300).nullable(),
+    })
+    .optional(),
 });
 export type ProjectFolder = z.infer<typeof ProjectFolder>;
 
