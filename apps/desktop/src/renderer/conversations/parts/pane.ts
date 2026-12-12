@@ -3,6 +3,7 @@ import {
   type AssistantChoice,
   type ConnectionId,
   type Conversation,
+  type ConversationMessage,
   type ConversationPage,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../../ipc.ts';
@@ -30,6 +31,8 @@ import {
 } from './memory-suggestions.ts';
 import { createSaveToPage, type SaveToPageOptions } from './save-to-page.ts';
 import { createTranscript, type Transcript } from './transcript.ts';
+import { retryWaits, shownProblem } from './sign-in-problem.ts';
+import { onConnectionChecks } from '../../connection-checks.ts';
 import { createUndo } from './undo.ts';
 import { assistantValue } from '../state/assistant-choice.ts';
 import { latestAnswer, type Asked } from '../../latest-answer.ts';
@@ -156,6 +159,7 @@ export function createConversationPane(
     composer: () => composer,
     changeable: () =>
       !current.isNew && connected && stored()?.status !== 'answering',
+    retryWaits: (answer) => retryWaits(answer, parts.asked.project),
   });
   const stored = () => list.get(current.id);
   const parts = paneParts(options, actions, { redraw, stored });
@@ -180,6 +184,7 @@ export function createConversationPane(
       answering,
       connected,
       replacing: replacingOf(current.messages(), editing),
+      problemShown: shownProblem(current.messages(), asked.project),
     });
   }
 
@@ -225,13 +230,11 @@ export function createConversationPane(
   api.onHostEvent((event) => {
     const change = applyEvent(event, list, current);
     if (change === 'gone') startNew();
-    else if (!visible()) return;
-    if (change === 'list' || change === 'all')
-      choice.learned(current.id, stored());
-    if (change === 'gone') return;
-    else if (change === 'live') transcript.renderLive(current);
-    else if (change === 'list') renderList();
-    else if (change === 'all') render();
+    else if (visible()) {
+      if (change === 'list' || change === 'all')
+        choice.learned(current.id, stored());
+      showChange(change, { transcript, current, renderList, render });
+    }
   });
 
   return {
@@ -291,6 +294,21 @@ function tookAnswer(
   if (!list.get(conversation.id)) list.put(conversation);
   if (conversation.id === openId) choice.asked(conversation);
   redraw();
+}
+
+/** Redraws what a host event changed in the open conversation or the list. */
+function showChange(
+  change: ReturnType<typeof applyEvent>,
+  pane: {
+    transcript: Pick<Transcript, 'renderLive'>;
+    current: OpenConversation;
+    renderList: () => void;
+    render: () => void;
+  },
+): void {
+  if (change === 'live') pane.transcript.renderLive(pane.current);
+  else if (change === 'list') pane.renderList();
+  else if (change === 'all') pane.render();
 }
 
 /**
@@ -446,6 +464,8 @@ function paneParts(
 ) {
   const { projects } = options;
   const asked = askedProject(projects, stored);
+  // A sign-in elsewhere brings Retry back, and the line under the answer says so.
+  onConnectionChecks(redraw);
   const move =
     projects &&
     createMoveToProject({ projects: () => projects.all(), move: actions.move });
@@ -470,6 +490,7 @@ function paneParts(
     });
   const transcript = createTranscript({
     ...actions,
+    project: asked.project,
     saveTo,
     projectId: () => stored()?.projectId ?? null,
   });
@@ -506,6 +527,8 @@ function paneActions(
     composer: () => Composer;
     /** Whether Edit and Retry can work on the open conversation now. */
     changeable: () => boolean;
+    /** Whether Retry on an answer waits for its connection to be fixed. */
+    retryWaits: (answer: ConversationMessage) => boolean;
   },
 ) {
   const { api, onError } = options;

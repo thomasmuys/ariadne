@@ -3,7 +3,11 @@ import type {
   Options,
   SDKMessage,
 } from '@anthropic-ai/claude-agent-sdk';
-import type { ConversationMessage } from '@ariadne/contracts';
+import {
+  CLAUDE_PROBLEM_TEXT,
+  signInProblemOf,
+  type ConversationMessage,
+} from '@ariadne/contracts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -627,6 +631,34 @@ describe('Conversations', () => {
     expect(message.error).toMatch(/API key/);
     expect(message.text).toBe('');
     expect(query.calls).toEqual([]);
+  });
+
+  it('shows a sign-in error in plain words, without the tool’s own line', async () => {
+    const raw = "Authentication error · a retry won't help";
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const conversations = create(
+      fakeClaude(() => [
+        {
+          ...assistant({ type: 'text', text: raw }),
+          error: 'authentication_failed',
+        } as SDKMessage,
+        {
+          type: 'result',
+          subtype: 'success',
+          is_error: true,
+          result: raw,
+        } as unknown as SDKMessage,
+      ]),
+    );
+    const reply = replied(conversations);
+    conversations.send(ID, 'Hello');
+    const message = await reply;
+    expect(message.text).toBe('');
+    expect(message.error).toBe(CLAUDE_PROBLEM_TEXT.signIn);
+    expect(signInProblemOf(message.error)).toBe('signIn');
+    // The tool's line is kept for Diagnostics.
+    expect(warn.mock.calls.flat().join(' ')).toContain(raw);
+    warn.mockRestore();
   });
 
   it('keeps what a stopped reply got so far', async () => {

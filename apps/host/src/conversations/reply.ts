@@ -194,10 +194,11 @@ class ReplyState {
         ...claudeUsage(message.modelUsage),
         sessionId: message.session_id,
       };
+      // A message's error, in the user's words, wins over the tool's own.
       if (message.subtype !== 'success')
-        this.error = message.errors.join('\n') || 'Claude Code failed.';
+        this.error ??= message.errors.join('\n') || 'Claude Code failed.';
       else if (message.is_error)
-        this.error = message.result || 'Claude Code failed.';
+        this.error ??= message.result || 'Claude Code failed.';
     }
   }
 
@@ -229,6 +230,18 @@ class ReplyState {
 
   #assistant(message: Extract<SDKMessage, { type: 'assistant' }>): void {
     if (message.parent_tool_use_id !== null) return;
+    if (message.error) {
+      // Its text is the tool's own line about the error, meant for an
+      // agent ("a retry won't help"): the user gets the error's words only,
+      // and the line goes to the log (Settings › Diagnostics).
+      this.error = claudeErrorText(message.error);
+      const said = message.message.content
+        .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+        .join(' ')
+        .slice(0, 500);
+      console.warn(`[assistant] Claude Code: ${message.error}: ${said}`);
+      return;
+    }
     for (const block of message.message.content) {
       if (block.type === 'text' && block.text.trim()) {
         this.#texts.push(block.text.trim());
@@ -242,7 +255,6 @@ class ReplyState {
         if (step) this.#request.onStep(step);
       }
     }
-    if (message.error) this.error = claudeErrorText(message.error);
   }
 
   #toolResults(message: Extract<SDKMessage, { type: 'user' }>): void {

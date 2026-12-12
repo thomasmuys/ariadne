@@ -8,6 +8,7 @@ import {
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import { armOnce } from './armed-button.ts';
+import { signInAnchor } from './connection-checks.ts';
 import { el } from './dom.ts';
 import { errorText } from './error-text.ts';
 import { latestAnswer } from './latest-answer.ts';
@@ -426,6 +427,8 @@ export function signInButton(
     });
     button.dataset['key'] = 'signIn';
     button.dataset['signIn'] = '';
+    // Where Sign in links elsewhere in the app land (`connectionSettings`).
+    button.id = signInAnchor(id);
     button.addEventListener('click', () => part.start(fix.command));
     return button;
   }

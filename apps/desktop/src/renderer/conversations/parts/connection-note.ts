@@ -67,6 +67,11 @@ export interface ConnectionNote {
   readonly element: HTMLElement;
   /** Shows the picked connection's problem, if it has one. */
   show(): void;
+  /**
+   * Keeps quiet about connection `id`, whose problem the last answer
+   * already shows with its fix; undefined speaks again.
+   */
+  hush(id: ConnectionId | undefined): void;
 }
 
 /**
@@ -84,6 +89,7 @@ export function createConnectionNote(
 ): ConnectionNote {
   const text = el('span');
   let shown: ConnectionId = 'claude';
+  let hushed: ConnectionId | undefined;
   const open = button('Fix in Settings', () => openConnection(shown), {
     className: 'quiet small',
   });
@@ -98,7 +104,7 @@ export function createConnectionNote(
 
   function show(): void {
     const id = connectionOf(picker.value, project);
-    const found = trouble(id);
+    const found = id === hushed ? undefined : trouble(id);
     // Kept while focused, so the keyboard isn't dropped on the way out.
     if (!found && element.contains(document.activeElement)) return;
     shown = id;
@@ -117,5 +123,13 @@ export function createConnectionNote(
     refill('keep');
     show();
   });
-  return { element, show };
+  return {
+    element,
+    show,
+    hush(id) {
+      if (id === hushed) return;
+      hushed = id;
+      show();
+    },
+  };
 }

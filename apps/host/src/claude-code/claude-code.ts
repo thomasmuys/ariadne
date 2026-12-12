@@ -3,6 +3,7 @@ import type {
   SDKMessage,
   SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
+import { CLAUDE_PROBLEM_TEXT, claudeApiKeyText } from '@ariadne/contracts';
 
 /** Starts Claude Code. The real one is the Agent SDK's `query`; tests fake it. */
 export type RunQuery = (params: {
@@ -66,17 +67,14 @@ const SUBSCRIPTION_SOURCES = new Set<string>(['none', 'oauth']);
  */
 export function signInProblem(apiKeySource: string): string | undefined {
   if (SUBSCRIPTION_SOURCES.has(apiKeySource)) return undefined;
-  return `Claude Code would sign in with an API key (${apiKeySource}), not your Claude subscription. Remove the key from Claude Code's settings, run \`claude auth login\`, then reply to try again.`;
+  return claudeApiKeyText(apiKeySource);
 }
 
 /** Words for the user about errors Claude Code reports on its messages. */
 const ERROR_TEXT: Record<string, string> = {
-  authentication_failed:
-    'Claude Code is not signed in. Run `claude auth login` in a terminal, then reply to try again.',
-  oauth_org_not_allowed:
-    'This Claude account cannot use Claude Code. Sign in with another one (`claude auth login`), then reply to try again.',
-  billing_error:
-    'Your Claude plan does not cover this. Check your subscription, then reply to try again.',
+  authentication_failed: CLAUDE_PROBLEM_TEXT.signIn,
+  oauth_org_not_allowed: CLAUDE_PROBLEM_TEXT.account,
+  billing_error: CLAUDE_PROBLEM_TEXT.plan,
   rate_limit:
     'Claude usage limit reached. Reply later to continue where it stopped.',
   overloaded: 'Claude is overloaded right now. Reply to try again.',

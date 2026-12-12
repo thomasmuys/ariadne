@@ -38,9 +38,19 @@ export function connectionAnchor(id: ConnectionId): string {
   return `connection-${id}`;
 }
 
-/** Settings' section and row for connection `id`, for `openSettings`. */
+/** The id of the Sign in button in connection `id`'s row in Settings. */
+export function signInAnchor(id: ConnectionId): string {
+  return `${connectionAnchor(id)}-sign-in`;
+}
+
+/**
+ * Settings' section and row for connection `id`, for `openSettings`: its
+ * Sign in button when the last check offered one, so a link that says
+ * Sign in lands on it, else the row.
+ */
 export function connectionSettings(id: ConnectionId): string {
-  return `assistant#${connectionAnchor(id)}`;
+  const signIn = statusOf(id)?.fixes.some((fix) => fix.kind === 'signIn');
+  return `assistant#${signIn ? signInAnchor(id) : connectionAnchor(id)}`;
 }
 
 /** What the last check found; undefined until one answered. */

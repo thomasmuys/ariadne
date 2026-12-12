@@ -28,6 +28,11 @@ import {
   type AnswerActions,
 } from './answer-bar.ts';
 import type { SaveToPage } from './save-to-page.ts';
+import {
+  answerError,
+  retryWaits,
+  type SignInProblemOptions,
+} from './sign-in-problem.ts';
 import { sentAttachments } from './sent-attachments.ts';
 import {
   usedFiles,
@@ -86,7 +91,8 @@ function refs(
 
 type TranscriptOptions = ReplyChangesOptions &
   MemoryRowOptions &
-  AnswerActions & {
+  AnswerActions &
+  SignInProblemOptions & {
     /** Save to page under answers; left out, answers have none. */
     saveTo?: SaveToPage | undefined;
     /** Opens an attached file with the computer's own app. */
@@ -158,9 +164,7 @@ function answerItem(
     ...usedLine(message, options.openVersion),
     ...replyChanges(message.changes, options),
     ...memorySuggestions(message, options),
-    ...(message.error
-      ? [el('p', { className: 'chat-error', textContent: message.error })]
-      : []),
+    ...answerError(message, options),
   );
 }
 
@@ -291,7 +295,7 @@ export function createTranscript(options: TranscriptOptions): Transcript {
     if (answer)
       items.at(-1)?.append(
         ...answerBar(answers, answer, options, {
-          retry: idle ? retry : undefined,
+          retry: retryFor(answer, idle),
           // Not while it is on its way: it may still change.
           save: last && answering ? undefined : saveButton(answer, options),
         }),
@@ -300,6 +304,10 @@ export function createTranscript(options: TranscriptOptions): Transcript {
       for (const item of items) item.classList.add('chat-replacing');
     return items;
   }
+
+  /** Retry under the last answer, unless a sign-in problem stops every answer. */
+  const retryFor = (answer: ConversationMessage, idle: boolean) =>
+    idle && !retryWaits(answer, options.project) ? retry : undefined;
 
   function liveContent(live: LiveReply | undefined): (Node | string)[] {
     const step = live?.step ?? 'Thinking…';

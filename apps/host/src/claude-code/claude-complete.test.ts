@@ -102,7 +102,7 @@ describe('claudeComplete', () => {
     expect(
       await failure(ask(claude([init, say('', 'authentication_failed')]))),
     ).toBe(
-      'Claude Code is not signed in. Run `claude auth login` in a terminal, then try again.',
+      'Claude Code is not signed in. Sign in under Settings › Assistant and subscriptions, then try again.',
     );
     expect(
       await failure(
