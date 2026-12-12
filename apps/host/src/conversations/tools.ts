@@ -55,6 +55,8 @@ export const TOOLS = {
   suggest: [SUGGEST_MEMORY],
   write: {
     create_page: 'page',
+    duplicate_page: 'page',
+    move_page: 'page',
     append_to_page: 'page',
     replace_in_page: 'page',
     rename_page: 'page',
@@ -193,6 +195,8 @@ const quote = (value: string | undefined) =>
 /** Steps in words for tools whose input says nothing worth showing. */
 const STEPS: Record<string, string | undefined> = {
   list_pages: 'Listing pages',
+  duplicate_page: 'Duplicating a page',
+  move_page: 'Moving a page',
   list_tasks: 'Listing tasks',
   read_page: 'Reading a page',
   page_links: 'Reading a page',

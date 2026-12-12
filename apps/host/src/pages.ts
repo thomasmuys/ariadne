@@ -34,6 +34,7 @@ import {
   type PageRow,
   type Tx,
 } from './page-rows.ts';
+import { pageCopies } from './page-copy.ts';
 import { PageTrash } from './page-trash.ts';
 import { PageSearch } from './search.ts';
 import type { SearchScope } from './search-scope.ts';
@@ -123,6 +124,7 @@ export class PageStore {
     this.#db = db;
     this.databases = new DatabaseStore(db);
     this.changes = pageListChanges(db);
+    this.copies = pageCopies(db, this);
     this.#search = new PageSearch(db);
     this.#links = new PageLinkIndex(db);
     this.#history = new PageHistory(db, {
@@ -140,6 +142,7 @@ export class PageStore {
 
   /** Deleted pages, until restored or deleted for good. */
   readonly trash: PageTrash;
+  readonly copies: ReturnType<typeof pageCopies>;
   /** Which pages are databases of their subpages. */
   readonly databases: DatabaseStore;
 
@@ -210,7 +213,7 @@ export class PageStore {
   ): Page {
     const page = this.#db.transaction((tx) => {
       const project =
-        parentId !== null ? this.#require(parentId, tx).projectId : projectId;
+        parentId !== null ? requireLive(tx, parentId).projectId : projectId;
       if (parentId === null) this.#requireProject(project, tx);
       const row: PageRow = {
         id: randomUUID(),
@@ -314,14 +317,14 @@ export class PageStore {
     projectId?: string | null,
   ): Page[] {
     const moved = this.#db.transaction((tx) => {
-      const page = this.#require(id, tx);
+      const page = requireLive(tx, id);
       let project: string | null;
       if (parentId !== null) {
-        project = this.#require(parentId, tx).projectId;
+        project = requireLive(tx, parentId).projectId;
         // Refuse to move a page under itself or one of its descendants.
         for (let at: string | null = parentId; at !== null;) {
           if (at === id) throw new PageError('Cannot move a page into itself');
-          at = this.#require(at, tx).parentId;
+          at = requireLive(tx, at).parentId;
         }
       } else {
         project = projectId === undefined ? page.projectId : projectId;
@@ -418,7 +421,7 @@ export class PageStore {
 
   /** The page's merged Yjs state. Pages in the trash count as missing. */
   load(id: string): Uint8Array {
-    this.#require(id);
+    requireLive(this.#db, id);
     const state = this.#state(id);
     if (!state) throw new PageError('Page not found');
     return state;
@@ -450,7 +453,7 @@ export class PageStore {
 
   /** The page's saved versions, newest first. */
   history(id: string): PageVersion[] {
-    this.#require(id);
+    requireLive(this.#db, id);
     return this.#history.list(id);
   }
 
@@ -461,7 +464,7 @@ export class PageStore {
 
   /** One saved version's Yjs state. */
   version(id: string, versionId: number): Uint8Array {
-    this.#require(id);
+    requireLive(this.#db, id);
     const version = this.#history.get(id, versionId);
     if (!version) throw new PageError('Version not found');
     return new Uint8Array(version.state);
@@ -591,10 +594,5 @@ export class PageStore {
       .where(eq(projects.id, id))
       .get();
     if (!row) throw new PageError('Project not found');
-  }
-
-  /** The page, unless it is missing or in the trash. */
-  #require(id: string, tx: Pick<WorkspaceDb, 'select'> = this.#db): PageRow {
-    return requireLive(tx, id);
   }
 }

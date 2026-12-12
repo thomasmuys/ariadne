@@ -1,4 +1,4 @@
-import { PageId } from '@ariadne/contracts';
+import { PageId, PAGE_LINK_PREFIX } from '@ariadne/contracts';
 import { Extension, type Editor, type Range } from '@tiptap/core';
 import { insertLinkChip, linkChipNode, refreshLinkChips } from './link-chip.ts';
 import {
@@ -27,6 +27,22 @@ export const PageLink = linkChipNode({
   goneTitle: 'This page was deleted',
   openTitle: 'Open page',
 });
+
+/** A link copied from the page menu becomes a chip in this workspace. */
+export function pastePageLink(
+  editor: Editor,
+  data: DataTransfer | null,
+  titleOf: ((id: string) => string | undefined) | undefined,
+): boolean {
+  const text = data?.getData('text/plain').trim();
+  if (!text?.startsWith(PAGE_LINK_PREFIX)) return false;
+  const id = text.slice(PAGE_LINK_PREFIX.length);
+  const title = PageId.safeParse(id).success ? titleOf?.(id) : undefined;
+  return (
+    title !== undefined &&
+    insertPageLink(editor, editor.state.selection, { id, title })
+  );
+}
 
 /** Shows every chip's current title again, after pages were renamed. */
 export function refreshPageLinks(editor: Editor): void {

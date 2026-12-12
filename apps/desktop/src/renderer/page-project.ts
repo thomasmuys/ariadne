@@ -81,15 +81,6 @@ export function createPageProject(
       busy = false;
       shell.renderPageProject();
     }
-    if (
-      shell.selectedProject !== undefined &&
-      projectId !== shell.selectedProject
-    ) {
-      const to = shell.projects.find((p) => p.id === projectId);
-      shell.showNotice(
-        `Moved to ${to ? to.name : 'no project'}. It stays open here; choose All projects to find it in the list.`,
-      );
-    }
   }
 
   picker.addEventListener('change', () => run(moveTo(picker.value || null)));

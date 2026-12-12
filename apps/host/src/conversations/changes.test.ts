@@ -64,6 +64,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await client.close();
+  pages.flushHistory();
   database.close();
 });
 
@@ -94,6 +95,47 @@ function pageText(id: string): string {
 }
 
 describe('recordChanges and undoChange', () => {
+  it('duplicates a whole page and moves it via MCP, with one undo each', async () => {
+    const root = pages.create(null, 'Plan');
+    const child = pages.create(root.id, 'Notes');
+    const target = pages.create(null, 'Archive');
+    expect(
+      (await call('move_page', { id: root.id, parent_id: child.id })).isError,
+    ).toBe(true);
+    expect(recorded).toEqual([]);
+    await call('duplicate_page', { id: root.id });
+    expect(recorded).toHaveLength(1);
+    const copy = recorded[0]!.ref.id;
+    expect(pages.list().find((p) => p.parentId === copy)?.title).toBe('Notes');
+    await call('move_page', { id: copy, parent_id: target.id });
+    expect(pages.list().find((p) => p.id === copy)?.parentId).toBe(target.id);
+    expect(recorded).toHaveLength(2);
+    undoLast();
+    expect(
+      pages
+        .list()
+        .filter((p) => !p.parentId)
+        .map((p) => p.id),
+    ).toEqual([root.id, copy, target.id]);
+    recorded.pop();
+    undoLast();
+    expect(
+      pages
+        .list()
+        .map((p) => p.id)
+        .sort(),
+    ).toEqual([root.id, child.id, target.id].sort());
+  });
+
+  it('does not trash a page added to a copy after the assistant made it', async () => {
+    const page = pages.create(null, 'Plan');
+    await call('duplicate_page', { id: page.id });
+    const copy = recorded[0]!.ref.id;
+    const added = pages.create(copy, 'Keep');
+    expect(undoLast).toThrow(/subpages have changed/);
+    expect(pages.list()).toContainEqual(added);
+  });
+
   it('moves a page the chat created to the trash', async () => {
     await call('create_page', { title: 'Week plan', markdown: 'Monday' });
     const page = pages.list()[0]!;

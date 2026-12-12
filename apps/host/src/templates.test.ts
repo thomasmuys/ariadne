@@ -1,13 +1,18 @@
-import { PAGE_CONTENT_FIELD, STARTER_TEMPLATES } from '@ariadne/contracts';
+import {
+  MAX_TEMPLATE_TASKS,
+  PAGE_CONTENT_FIELD,
+  STARTER_TEMPLATES,
+} from '@ariadne/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { fromMarkdown } from './markdown/parse.ts';
 import { toMarkdown } from './markdown/write.ts';
+import { ProjectStore } from './projects.ts';
 import { PageError, PageStore, type PageChange } from './pages.ts';
 import { TaskStore, type TaskChange } from './tasks/store.ts';
 import { TASK_MENTION_NODE } from './page-links.ts';
-import { MAX_TEMPLATE_TASKS, TemplateService } from './templates.ts';
+import { TemplateService } from './templates.ts';
 
 let database: OpenedDatabase;
 let pages: PageStore;
@@ -20,7 +25,10 @@ beforeEach(() => {
   tasks = new TaskStore(database.db);
   templates = new TemplateService(database.db, pages, tasks);
 });
-afterEach(() => database.close());
+afterEach(() => {
+  pages.flushHistory();
+  database.close();
+});
 
 function docOf(state: Uint8Array): Y.Doc {
   const doc = new Y.Doc();
@@ -72,6 +80,109 @@ const markdownOf = (id: string) => {
   doc.destroy();
   return text;
 };
+
+describe('duplicating a page tree', () => {
+  it('copies a branch next to its source, sharing one fresh task across its pages, and undoes it together', () => {
+    const project = new ProjectStore(database.db, pages, tasks).create('Game');
+    const folder = pages.create(null, 'Plans', undefined, project.id);
+    const plan = pages.create(folder.id, 'Release');
+    pages.setIcon(plan.id, '🚀');
+    pages.create(folder.id, 'Later');
+    const first = pages.create(plan.id, 'First');
+    pages.create(plan.id, 'Second');
+    const nested = pages.create(first.id, 'Nested');
+    pages.setTemplate(nested.id, true);
+    pages.delete(pages.create(plan.id, 'Gone').id);
+    const task = tasks.create('Pack', 'done');
+    write(plan.id, 'Launch', [task.id]);
+    write(nested.id, 'Inventory', [task.id]);
+    const changes: string[] = [];
+    pages.onChange((c) => {
+      if (c.kind === 'tree') changes.push('pages');
+    });
+    tasks.onChange((c) => {
+      if (c.kind === 'list') changes.push('tasks');
+    });
+    const { page, undo } = pages.copies.duplicate(plan.id, tasks);
+    const taskIds = undo.tasks.map((task) => task.id);
+    expect(changes.sort()).toEqual(['pages', 'tasks']);
+    expect(page).toMatchObject({
+      title: 'Release copy',
+      icon: '🚀',
+      parentId: folder.id,
+      projectId: project.id,
+    });
+    const children = (id: string) =>
+      pages.list().filter((p) => p.parentId === id);
+    expect(children(folder.id).map((p) => p.title)).toEqual([
+      'Release',
+      'Release copy',
+      'Later',
+    ]);
+    expect(children(page.id).map((p) => p.title)).toEqual(['First', 'Second']);
+    const [leaf] = children(children(page.id)[0]!.id);
+    expect(leaf).toMatchObject({
+      title: 'Nested',
+      isTemplate: true,
+      projectId: project.id,
+    });
+    expect(pages.search('Inventory').map((p) => p.id)).toContain(leaf!.id);
+    expect(taskIds).toHaveLength(1);
+    expect(tasks.get(taskIds[0]!)).toMatchObject({
+      title: 'Pack',
+      status: 'todo',
+      projectId: project.id,
+    });
+    expect(chipsIn(page.id)[0]?.[0]).toBe(taskIds[0]);
+    expect(chipsIn(leaf!.id)[0]?.[0]).toBe(taskIds[0]);
+    expect(chipsIn(nested.id)[0]?.[0]).toBe(task.id);
+    expect(pages.copies.undo(page.id, tasks, undo)).toHaveLength(4);
+    expect(children(folder.id).map((p) => p.id)).not.toContain(page.id);
+    expect(tasks.list().map((t) => t.id)).toEqual([task.id]);
+    expect(tasks.trash.list()[0]?.id).toBe(taskIds[0]);
+  });
+
+  it('undo still takes back unused tasks when the copy was already trashed', () => {
+    const page = pages.create(null, 'Plan');
+    write(page.id, 'Tasks', [tasks.create('Pack').id, tasks.create('Send').id]);
+    const copy = pages.copies.duplicate(page.id, tasks);
+    pages.delete(copy.page.id);
+    const [pack, send] = copy.undo.tasks;
+    write(page.id, 'Keep this task', [pack!.id]);
+    expect(pages.copies.undo(copy.page.id, tasks, copy.undo)).toEqual([]);
+    expect(tasks.trash.list().map((task) => task.id)).toEqual([send!.id]);
+    expect(tasks.get(pack!.id).title).toBe('Pack');
+  });
+
+  it('keeps the suffix within the title limit and refuses a trashed source', () => {
+    const page = pages.create(null, 'x'.repeat(500));
+    expect(pages.copies.duplicate(page.id, tasks).page.title).toBe(
+      'x'.repeat(495) + ' copy',
+    );
+    pages.delete(page.id);
+    expect(() => pages.copies.duplicate(page.id, tasks)).toThrow(PageError);
+  });
+
+  it('rolls back earlier pages and tasks when a later subpage fails', () => {
+    const page = pages.create(null, 'Plan');
+    const child = pages.create(page.id, 'Child');
+    write(page.id, 'Start', [tasks.create('Write').id]);
+    const load = pages.load.bind(pages);
+    vi.spyOn(pages, 'load').mockImplementation((id) => {
+      if (id === child.id) throw new Error('Could not read');
+      return load(id);
+    });
+    const heard = vi.fn();
+    pages.onChange(heard);
+    tasks.onChange(heard);
+    expect(() => pages.copies.duplicate(page.id, tasks)).toThrow(
+      'Could not read',
+    );
+    expect(heard).not.toHaveBeenCalled();
+    expect(pages.list()).toHaveLength(2);
+    expect(tasks.list()).toHaveLength(1);
+  });
+});
 
 describe('PageStore templates', () => {
   it('marks pages as templates and back', () => {

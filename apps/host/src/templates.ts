@@ -1,4 +1,5 @@
 import {
+  MAX_TEMPLATE_TASKS,
   PAGE_CONTENT_FIELD,
   STARTER_TEMPLATES,
   TaskId,
@@ -12,11 +13,9 @@ import type { WorkspaceDb } from './db/index.ts';
 import { fromMarkdown } from './markdown/parse.ts';
 import { copyContent } from './page-edit.ts';
 import { TASK_MENTION_NODE } from './page-links.ts';
-import { PageError, type PageStore } from './pages.ts';
+import { PageError } from './page-rows.ts';
+import type { PageStore } from './pages.ts';
 import type { TaskStore } from './tasks/store.ts';
-
-/** Most tasks one new page may copy from its template. */
-export const MAX_TEMPLATE_TASKS = 50;
 
 /** A starter's content as Markdown, and the tasks it comes with. */
 interface Starter {
@@ -217,65 +216,71 @@ export class TemplateService {
     if (!template) throw new PageError('Page not found');
     if (!template.isTemplate)
       throw new PageError('That page is not a template');
-    const doc = copyContent(this.#pages.load(id));
-    try {
-      const chips = taskChips(doc);
-      const ids = [
-        ...new Set(
-          chips
-            .map((chip) => chip.getAttribute('taskId') as unknown)
-            .filter((value) => TaskId.safeParse(value).success),
-        ),
-      ] as string[];
-      const known = new Map(this.#tasks.list().map((task) => [task.id, task]));
-      const originals = ids.flatMap((taskId) => known.get(taskId) ?? []);
-      if (originals.length > MAX_TEMPLATE_TASKS) {
-        throw new PageError(
-          `A template can bring at most ${MAX_TEMPLATE_TASKS} tasks; this one mentions ${originals.length}.`,
-        );
-      }
-      const created = this.#pages.create(
-        parentId,
-        title ?? template.title,
-        undefined,
-        projectId,
-      );
-      // The new page looks like its template in the tree too.
-      const page = template.icon
-        ? this.#pages.setIcon(created.id, template.icon)
-        : created;
-      const copies = new Map<string, Task>();
-      for (const original of originals) {
-        const copy = this.#tasks.create(original.title, 'todo', undefined, {
-          projectId: page.projectId,
-        });
-        const description = copyContent(this.#tasks.load(original.id));
-        try {
-          if (description.getXmlFragment(PAGE_CONTENT_FIELD).length > 0) {
-            this.#tasks.applyUpdate(
-              copy.id,
-              Y.encodeStateAsUpdate(description),
-            );
-          }
-        } finally {
-          description.destroy();
-        }
-        copies.set(original.id, copy);
-      }
-      // Chips for tasks that no longer exist stay as they are.
-      doc.transact(() => {
-        for (const chip of chips) {
-          const copy = copies.get(chip.getAttribute('taskId') as string);
-          if (!copy) continue;
-          chip.setAttribute('taskId', copy.id);
-          chip.setAttribute('key', copy.key);
-          chip.setAttribute('title', copy.title);
-        }
-      });
-      this.#pages.applyUpdate(page.id, Y.encodeStateAsUpdate(doc));
-      return { page, tasksCreated: copies.size };
-    } finally {
-      doc.destroy();
-    }
+    const created = this.#pages.create(
+      parentId,
+      title ?? template.title,
+      undefined,
+      projectId,
+    );
+    const page = template.icon
+      ? this.#pages.setIcon(created.id, template.icon)
+      : created;
+    const copies = taskCopies(this.#tasks, page.projectId);
+    copies.copyBody(this.#pages, id, page.id);
+    return { page, tasksCreated: copies.ids().length };
   }
+}
+
+/** One fresh task per original, even across several pages of a copy. */
+export function taskCopies(
+  tasks: TaskStore,
+  projectId: string | null,
+  origin?: unknown,
+) {
+  const copies = new Map<string, Task>();
+  let known: Map<string, Task> | undefined;
+  function copyTask(id: string) {
+    known ??= new Map(tasks.list().map((task) => [task.id, task]));
+    const original = known.get(id);
+    if (!original) return undefined;
+    if (copies.size >= MAX_TEMPLATE_TASKS)
+      throw new PageError(
+        `A copy can bring at most ${MAX_TEMPLATE_TASKS} tasks.`,
+      );
+    const copy = tasks.create(original.title, 'todo', origin, { projectId });
+    const description = copyContent(tasks.load(id));
+    try {
+      if (description.getXmlFragment(PAGE_CONTENT_FIELD).length > 0) {
+        tasks.applyUpdate(copy.id, Y.encodeStateAsUpdate(description), origin);
+      }
+    } finally {
+      description.destroy();
+    }
+    copies.set(id, copy);
+    return copy;
+  }
+  return {
+    ids: () => [...copies.values()].map((task) => task.id),
+    copyBody(pages: PageStore, from: string, to: string) {
+      const doc = copyContent(pages.load(from));
+      try {
+        if (!doc.getXmlFragment(PAGE_CONTENT_FIELD).length) return;
+        doc.transact(() => {
+          for (const chip of taskChips(doc)) {
+            const id = TaskId.safeParse(chip.getAttribute('taskId'));
+            if (!id.success) continue;
+            const copy = copies.get(id.data) ?? copyTask(id.data);
+            // Chips for tasks that no longer exist stay as they are.
+            if (!copy) continue;
+            chip.setAttribute('taskId', copy.id);
+            chip.setAttribute('key', copy.key);
+            chip.setAttribute('title', copy.title);
+          }
+        });
+        pages.applyUpdate(to, Y.encodeStateAsUpdate(doc), origin);
+      } finally {
+        doc.destroy();
+      }
+    },
+  };
 }

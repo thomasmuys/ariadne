@@ -1,4 +1,7 @@
 import {
+  pagePlace,
+  PageCopyUndo,
+  PageId,
   CommentId,
   MailMessageId,
   MailReplyHead,
@@ -16,6 +19,7 @@ import type { CommentStore } from '../comments.ts';
 import type { MailAgent } from '../mail/agent.ts';
 import type { ToolHook } from '../mcp-hook.ts';
 import type { Databases } from '../databases/databases.ts';
+import { copyUndo } from '../page-copy.ts';
 import type { PageStore } from '../pages.ts';
 import type { TaskStore } from '../tasks/store.ts';
 import { TaskDiff, taskDiffs, type TrackedFields } from '../tasks/task-undo.ts';
@@ -34,6 +38,16 @@ import { field } from './tools.ts';
 /** What takes a change back, stored as JSON with the change, by its kind. */
 export const Undo = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('page-created') }),
+  z.object({ kind: z.literal('page-duplicated'), copy: PageCopyUndo }),
+  z.object({
+    kind: z.literal('page-moved'),
+    parentId: PageId.nullable(),
+    projectId: z.uuid().nullable(),
+    index: z.number(),
+    position: z.number(),
+    movedParent: PageId.nullable(),
+    movedProject: z.uuid().nullable(),
+  }),
   /** The Yjs update that reverses the edit, in base64. */
   z.object({ kind: z.literal('page-edited'), update: z.string() }),
   /** The title before, and the one the chat gave. */
@@ -212,6 +226,60 @@ type Watcher = (
 ) => () => NewChange | NewChange[] | undefined;
 
 const WATCHERS: Record<string, Watcher | undefined> = {
+  duplicate_page: ({ pages, tasks }) => {
+    const before = new Set(pages.list().map((p) => p.id));
+    const known = new Set(tasks.list().map((t) => t.id));
+    return () => {
+      const added = pages.list().filter((page) => !before.has(page.id));
+      const root = added.find(
+        (page) => !page.parentId || before.has(page.parentId),
+      );
+      if (!root) return undefined;
+      const taskIds = tasks
+        .list()
+        .filter((t) => !known.has(t.id))
+        .map((t) => t.id);
+      return {
+        ref: { kind: 'page', id: root.id, title: root.title },
+        summary: 'Duplicated',
+        undo: {
+          kind: 'page-duplicated',
+          copy: copyUndo(
+            added.map((p) => p.id),
+            tasks,
+            taskIds,
+          ),
+        },
+      };
+    };
+  },
+  move_page: (stores, args) => {
+    const id = field(args, 'id');
+    const all = stores.pages.list();
+    const before = all.find((p) => p.id === id);
+    return () => {
+      const after = stores.pages.list().find((p) => p.id === id);
+      if (
+        !before ||
+        !after ||
+        (before.parentId === after.parentId &&
+          before.projectId === after.projectId &&
+          before.position === after.position)
+      )
+        return undefined;
+      return {
+        ref: pageRef(stores, after.id),
+        summary: 'Moved',
+        undo: {
+          kind: 'page-moved',
+          ...pagePlace(all, before),
+          position: after.position,
+          movedParent: after.parentId,
+          movedProject: after.projectId,
+        },
+      };
+    };
+  },
   create_page: ({ pages }) => {
     const before = new Set(pages.list().map((p) => p.id));
     return () => {

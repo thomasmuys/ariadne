@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { Editor, getSchema } from '@tiptap/core';
+import { Slice } from '@tiptap/pm/model';
+import { createPageEditor } from './index.ts';
 import { NodeSelection } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import {
@@ -85,6 +87,27 @@ describe('findLinkQuery', () => {
 });
 
 describe('PageLink', () => {
+  it('pastes the address from Copy link as a live chip only for a known page', () => {
+    const element = document.createElement('div');
+    const editor = createPageEditor({
+      element,
+      doc: new Y.Doc(),
+      pageTitle: (id) => (id === A ? 'Game' : undefined),
+    });
+    editors.push(editor);
+    const { view } = editor;
+    const paste = (text: string) => {
+      const data = new DataTransfer();
+      data.setData('text/plain', text);
+      return view.someProp('handlePaste', (handle) =>
+        handle(view, { clipboardData: data } as ClipboardEvent, Slice.empty),
+      );
+    };
+    expect(paste('ariadne:page/' + B)).toBeFalsy();
+    expect(paste('ariadne:page/' + A)).toBe(true);
+    expect(element.querySelector('[data-page-link]')?.textContent).toBe('Game');
+  });
+
   it('shows the page’s current title and follows renames', () => {
     const titles: Record<string, string> = { [A]: 'Combat' };
     const { editor, element } = setup(titles);

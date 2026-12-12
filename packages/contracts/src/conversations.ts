@@ -144,6 +144,8 @@ export const ReplyChangeKind = z.enum([
   'page-edited',
   /** Undo gives the page its old title. */
   'page-renamed',
+  'page-duplicated',
+  'page-moved',
   /** Undo deletes the task. */
   'task-created',
   /** Undo puts back the fields, title and place the update changed. */

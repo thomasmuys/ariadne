@@ -65,6 +65,8 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `append_to_page`        | Markdown added to the end of a page                                                                                                                     |
 | `replace_in_page`       | One exact piece of text replaced, keeping its formatting                                                                                                |
 | `rename_page`           | A new title                                                                                                                                             |
+| `duplicate_page`        | A copy beside the page with its subpages and fresh tasks                                                                                                |
+| `move_page`             | Move a page with its subpages to a parent page or project, with an optional position                                                                    |
 | `delete_page`           | A page and its subpages moved to the trash, restorable for 30 days                                                                                      |
 | `list_databases`        | Databases with ids and their numbers of rows and properties                                                                                             |
 | `get_database`          | A database's properties (name, type, options and id), its views and its row templates                                                                   |

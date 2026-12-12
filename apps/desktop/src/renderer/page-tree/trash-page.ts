@@ -1,3 +1,4 @@
+import type { PageCopyUndo } from '@ariadne/contracts';
 import type { Shell } from '../shell.ts';
 import { withLocalTitle } from './local-title.ts';
 
@@ -11,13 +12,16 @@ import { withLocalTitle } from './local-title.ts';
 export async function trashPage(
   shell: Shell,
   id: string,
+  undo?: PageCopyUndo,
 ): Promise<{ title: string; deleted: string[] }> {
   const page = shell.pages.find((p) => p.id === id);
   const title = (page && withLocalTitle(shell, page).title) || 'Untitled';
   if (!(await shell.saveAll())) {
     throw new Error('Could not save the page; try again in a moment.');
   }
-  const { deleted } = await shell.api.call('pages.delete', { id });
+  const { deleted } = undo
+    ? await shell.api.call('pages.undoDuplicate', { id, undo })
+    : await shell.api.call('pages.delete', { id });
   await forgetTrashed(shell, deleted);
   return { title, deleted };
 }

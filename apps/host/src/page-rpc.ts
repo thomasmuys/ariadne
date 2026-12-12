@@ -3,7 +3,7 @@ import type { Clients, HostContext, HostFeature } from './host-feature.ts';
 import { isAutomated, senderOf, TakenSuggestion } from './origins.ts';
 import type { PageStore } from './pages.ts';
 import type { RpcHandlers } from './rpc.ts';
-import type { TemplateService } from './templates.ts';
+import type { Workspace } from './workspace.ts';
 
 type PageMethod = Extract<RpcMethodName, `pages.${string}`>;
 
@@ -13,7 +13,7 @@ export function pageFeature({
   clients,
 }: HostContext): HostFeature<PageMethod> {
   tellClients(workspace.pages, clients);
-  return { handlers: pageHandlers(workspace.pages, workspace.templates) };
+  return { handlers: pageHandlers(workspace) };
 }
 
 /** Tells every other client about a change, so open windows stay current. */
@@ -71,11 +71,18 @@ function tellClients(pages: PageStore, clients: Clients): void {
 }
 
 /** The `pages.*` RPC methods: thin adapters over the page store and trash. */
-function pageHandlers<C extends { watching: Set<string> }>(
-  pages: PageStore,
-  templates: TemplateService,
-): Pick<RpcHandlers<C>, PageMethod> {
+function pageHandlers<C extends { watching: Set<string> }>({
+  pages,
+  templates,
+  tasks,
+  databases,
+}: Workspace): Pick<RpcHandlers<C>, PageMethod> {
   return {
+    'pages.duplicate': ({ id }) =>
+      pages.copies.duplicate(id, tasks, databases.rows),
+    'pages.undoDuplicate': ({ id, undo }) => ({
+      deleted: pages.copies.undo(id, tasks, undo),
+    }),
     'pages.list': () => pages.list(),
     'pages.create': ({ parentId, title, projectId }, connection) =>
       pages.create(parentId, title, connection, projectId),

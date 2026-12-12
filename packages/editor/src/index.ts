@@ -25,7 +25,7 @@ import { MathNodes } from './math.ts';
 import { PageImage } from './image.ts';
 import { LinkCard } from './link-card.ts';
 import { itemLinks } from './item-links.ts';
-import { PageLinkSuggest } from './page-link.ts';
+import { pastePageLink, PageLinkSuggest } from './page-link.ts';
 import { offeredCommands, SlashMenu } from './slash-menu.ts';
 import { TaskMention, TaskMentionSuggest } from './task-mention.ts';
 import { TasksBlock } from './tasks-block.ts';
@@ -282,8 +282,13 @@ export function createPageEditor({
         };
       },
       handlePaste: (view, event) => {
-        // A pasted YouTube or Vimeo link becomes a player.
         const inCode = view.state.selection.$from.parent.type.spec.code;
+        if (
+          !inCode &&
+          pastePageLink(editor, event.clipboardData, links.pageTitle)
+        )
+          return true;
+        // A pasted YouTube or Vimeo link becomes a player.
         const video = inCode ? undefined : videoOnlyPaste(event.clipboardData);
         if (video) {
           const node = editor.schema.nodes.videoEmbed!.create({

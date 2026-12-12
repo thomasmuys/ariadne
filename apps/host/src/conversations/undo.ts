@@ -109,9 +109,11 @@ function undoOne(
   if (isMailUndo(undo)) return undoMail(stores.mail, id, undo);
   switch (undo.kind) {
     case 'page-created':
+    case 'page-duplicated':
+    case 'page-moved':
     case 'page-edited':
     case 'page-renamed':
-      undoPage(stores.pages, id, undo);
+      undoPage(stores, id, undo);
       return;
     case 'task-created':
     case 'task-updated':
@@ -130,11 +132,24 @@ function undoOne(
 }
 
 function undoPage(
-  pages: PageStore,
+  { pages, tasks }: UndoStores,
   id: string,
   undo: Extract<Undo, { kind: `page-${string}` }>,
 ): void {
   switch (undo.kind) {
+    case 'page-duplicated':
+      pages.copies.undo(id, tasks, undo.copy);
+      return;
+    case 'page-moved': {
+      const page = pages.list().find((p) => p.id === id);
+      if (
+        page?.parentId === undo.movedParent &&
+        page.projectId === undo.movedProject &&
+        page.position === undo.position
+      )
+        pages.move(id, undo.parentId, undo.index, AGENT_ORIGIN, undo.projectId);
+      return;
+    }
     case 'page-created':
       // Already in the trash is as good as undone.
       if (pages.list().some((p) => p.id === id)) pages.delete(id, AGENT_ORIGIN);

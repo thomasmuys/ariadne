@@ -30,6 +30,8 @@ export const RENDERER_METHODS = [
   'pages.list',
   'pages.create',
   'pages.createFromTemplate',
+  'pages.duplicate',
+  'pages.undoDuplicate',
   'pages.setTemplate',
   'pages.setDatabase',
   'databases.row',

@@ -2,6 +2,7 @@
 import type { ListChange, Page, Project } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createCommandRegistry } from '../commands/registry.ts';
+import type { NoticeAction } from '../notice.ts';
 import { latestAnswer } from '../latest-answer.ts';
 import { createPageSidebar } from './page-sidebar.ts';
 import type { Shell } from '../shell.ts';
@@ -43,16 +44,17 @@ function setup() {
       <p id="empty" hidden></p>
       <details id="trash"></details>
     </nav>
-    <article id="page">
+    <main><article id="page">
       <button id="page-icon"></button>
       <button id="add-page-icon"></button>
+      <button id="page-actions"></button>
       <button id="page-template" aria-pressed="false">Template</button>
       <button id="page-database" aria-pressed="false">Database</button>
       <textarea id="page-title"></textarea>
       <section id="row-properties" hidden></section>
       <section id="database-table" hidden></section>
       <aside id="row-peek" hidden></aside>
-    </article>`;
+    </article></main>`;
   let stored: Page[] = [
     page(GAME, 'Game', { projectId: LOOM, position: 0 }),
     page(LEVELS, 'Levels', { parentId: GAME, projectId: LOOM, position: 0 }),
@@ -73,6 +75,7 @@ function setup() {
   const calls: { method: string; params: unknown }[] = [];
   const hostEvents: ((event: unknown) => void)[] = [];
   const notices: string[] = [];
+  const undo: NoticeAction[] = [];
   const opened: string[] = [];
   const errors: unknown[] = [];
   const call = (method: string, params: Record<string, unknown> = {}) => {
@@ -100,6 +103,14 @@ function setup() {
         stored = [...stored, made];
         return Promise.resolve(made);
       }
+      case 'pages.duplicate': {
+        const made = page(NEW, 'Game copy', { projectId: LOOM });
+        stored.push(made);
+        return Promise.resolve({
+          page: made,
+          undo: { branch: 'x'.repeat(64), tasks: [] },
+        });
+      }
       case 'pages.createFromTemplate': {
         const made = page(NEW, 'Notes', { position: 9 });
         stored = [...stored, made];
@@ -116,6 +127,7 @@ function setup() {
         stored = stored.map((p) => (p.id === moved.id ? moved : p));
         return Promise.resolve([moved]);
       }
+      case 'pages.undoDuplicate':
       case 'pages.delete': {
         const gone = stored
           .filter((p) => p.id === params.id || p.parentId === params.id)
@@ -130,6 +142,7 @@ function setup() {
   const shell = {
     api: {
       call,
+      copyText: vi.fn(() => Promise.resolve()),
       onHostEvent: (listener: (event: unknown) => void) => {
         hostEvents.push(listener);
         return () => {};
@@ -139,7 +152,10 @@ function setup() {
     connected: true,
     run: (work: Promise<unknown>) =>
       void work.catch((error: unknown) => errors.push(error)),
-    showNotice: (text: string) => notices.push(text),
+    showNotice: (text: string, action?: NoticeAction) => {
+      notices.push(text);
+      if (action) undo.push(action);
+    },
     showError: (error: unknown) => errors.push(error),
     pages: [] as Page[],
     projects: [loom],
@@ -153,6 +169,7 @@ function setup() {
     focusedId: undefined as string | undefined,
     opening: 0,
     renames: latestAnswer(),
+    opens: latestAnswer(),
     dailyNotes: [],
     pagesById: new Map(),
     shown: [] as (string | undefined)[],
@@ -199,6 +216,7 @@ function setup() {
     tree,
     calls,
     notices,
+    undo,
     opened,
     errors,
     item,
@@ -292,6 +310,154 @@ describe('page sidebar', () => {
     t.key(GAME, 'Enter');
     await t.settle();
     expect(t.opened.at(-1)).toBe(GAME);
+  });
+
+  it('offers the same actions for the open page and a different tree row, restoring focus', async () => {
+    const t = setup();
+    await t.sidebar.refresh();
+    const actions = () => [
+      ...document.querySelectorAll<HTMLElement>(
+        '.page-action-menu:not([hidden]) [role=menuitem]',
+      ),
+    ];
+    const labels = ['Duplicate', 'Move to…', 'Copy link', 'Move to trash'];
+    const header = document.querySelector<HTMLButtonElement>('#page-actions')!;
+    header.click();
+    expect(actions().map((item) => item.textContent)).toEqual(labels);
+    actions()[2]!.click();
+    expect(t.shell.api.copyText).toHaveBeenCalledWith('ariadne:page/' + GAME);
+    expect(document.activeElement).toBe(header);
+    t.item(NOTES).dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true }),
+    );
+    expect(actions().map((item) => item.textContent)).toEqual(labels);
+    actions()[2]!.click();
+    expect(t.shell.api.copyText).toHaveBeenLastCalledWith(
+      'ariadne:page/' + NOTES,
+    );
+    expect(document.activeElement).toBe(t.item(NOTES));
+    t.key(GAME, 'F10', { shiftKey: true });
+    actions()[0]!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    expect(document.activeElement).toBe(t.item(GAME));
+    expect(t.item(GAME).getAttribute('aria-expanded')).toBe('true');
+    const commands = () => t.shell.commands.list().map((c) => c.title);
+    expect(commands()).toEqual(
+      expect.arrayContaining([
+        'Duplicate page',
+        'Move page to…',
+        'Copy page link',
+        'Move page to trash',
+      ]),
+    );
+    document.querySelector('main')!.dataset.view = 'tasks';
+    expect(commands()).not.toContain('Move page to trash');
+  });
+
+  it('opens the duplicate after saving, and one Undo takes back the page and its tasks', async () => {
+    const t = setup();
+    await t.sidebar.refresh();
+    t.shell.commands.run('page.duplicate');
+    await t.settle();
+    expect(t.calls).toContainEqual({
+      method: 'pages.duplicate',
+      params: { id: GAME },
+    });
+    expect(t.opened.at(-1)).toBe(NEW);
+    t.undo.at(-1)!.run();
+    await t.settle();
+    expect(t.calls).toContainEqual({
+      method: 'pages.undoDuplicate',
+      params: { id: NEW, undo: { branch: 'x'.repeat(64), tasks: [] } },
+    });
+    expect(t.titles()).not.toContain('Game copy');
+    t.shell.saveAll = async () => false;
+    t.shell.commands.run('page.duplicate');
+    await t.settle();
+    expect(t.errors).toHaveLength(1);
+    expect(t.calls.filter((c) => c.method === 'pages.duplicate')).toHaveLength(
+      1,
+    );
+  });
+
+  it('filters out the branch, searches pages and projects, and restores the original place on Undo', async () => {
+    const t = setup();
+    await t.sidebar.refresh();
+    t.shell.commands.run('page.move');
+    const input = document.querySelector<HTMLInputElement>('.dialog input')!;
+    const search = (query: string) => {
+      input.value = query;
+      input.dispatchEvent(new Event('input'));
+    };
+    expect(document.activeElement).toBe(input);
+    expect(
+      document.querySelector('.page-destinations')!.textContent,
+    ).not.toContain('Levels');
+    search('game');
+    expect(
+      document.querySelector('.dialog [role=status]')!.textContent,
+    ).toContain('No matching');
+    search('noTEs');
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    );
+    await t.settle();
+    expect(t.calls.at(-1)).toMatchObject({
+      method: 'pages.move',
+      params: { id: GAME, parentId: NOTES },
+    });
+    t.undo.at(-1)!.run();
+    await t.settle();
+    expect(t.calls.at(-1)).toMatchObject({
+      method: 'pages.move',
+      params: { id: GAME, parentId: null, index: 0, projectId: LOOM },
+    });
+    t.key(NOTES, 'ContextMenu');
+    document
+      .querySelectorAll<HTMLElement>(
+        '.page-action-menu:not([hidden]) [role=menuitem]',
+      )[1]!
+      .click();
+    const field = document.querySelector<HTMLInputElement>('.dialog input')!;
+    field.value = 'looM';
+    field.dispatchEvent(new Event('input'));
+    document
+      .querySelector<HTMLElement>('.page-destinations [role=option]')!
+      .click();
+    expect(t.calls.at(-1)).toMatchObject({
+      method: 'pages.move',
+      params: { id: NOTES, parentId: null, projectId: LOOM },
+    });
+  });
+
+  it('rechecks a changed destination and returns focus to the replacement tree row', async () => {
+    const t = setup();
+    await t.sidebar.refresh();
+    t.key(NOTES, 'F10', { shiftKey: true });
+    document
+      .querySelectorAll<HTMLElement>(
+        '.page-action-menu:not([hidden]) [role=menuitem]',
+      )[1]!
+      .click();
+    const input = document.querySelector<HTMLInputElement>('.dialog input')!;
+    input.value = 'Game';
+    input.dispatchEvent(new Event('input'));
+    t.shell.pages = t.shell.pages.map((page) =>
+      page.id === GAME ? { ...page, projectId: null } : page,
+    );
+    t.sidebar.renderTree();
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    );
+    expect(t.calls.some((c) => c.method === 'pages.move')).toBe(false);
+    expect(
+      document.querySelector('.dialog [role=status]')!.textContent,
+    ).toContain('changed');
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    expect(document.activeElement).toBe(t.item(NOTES));
   });
 
   it('moves a page with Alt and the arrows, keeping its title', async () => {
@@ -419,6 +585,11 @@ describe('page sidebar', () => {
     await t.settle();
     expect(t.titles()).toEqual(['Notes', 'Recipes']);
     expect(t.shell.focusedId).toBe(NOTES);
+    t.undo.at(-1)!.run();
+    expect(t.calls.at(-1)).toEqual({
+      method: 'pages.untrash',
+      params: { id: GAME },
+    });
     expect(t.notices.at(-1)).toBe(
       'Moved “Game” and its subpages to the trash. Restore it from Trash at the bottom of the sidebar.',
     );
