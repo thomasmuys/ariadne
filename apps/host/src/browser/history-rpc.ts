@@ -63,7 +63,8 @@ export function browserHistoryFeature({
         });
         return { removed };
       },
-      'browserHistory.newTab': ({ profile }) => topSites.newTab(profile),
+      'browserHistory.newTab': ({ profile, closedOrigins }) =>
+        topSites.newTab(profile, closedOrigins),
       'browserHistory.removeTopSite': ({ url }, connection) => {
         const removed = topSites.remove(url);
         if (removed) tilesChanged(connection);

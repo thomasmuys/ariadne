@@ -144,9 +144,9 @@ describe('history and bookmarks over RPC', () => {
       }),
     ).toMatchObject({ error: { code: 'invalid_params' } });
 
-    const newTab = () =>
+    const newTab = (closedOrigins?: string[]) =>
       app
-        .call('browserHistory.newTab', { profile: 'personal' })
+        .call('browserHistory.newTab', { profile: 'personal', closedOrigins })
         .then((answer) => result<NewTabSites>(answer));
     expect(await newTab()).toEqual({
       topSites: [
@@ -160,10 +160,17 @@ describe('history and bookmarks over RPC', () => {
       ],
       removed: 0,
       bookmarks: [],
+      closedIcons: {},
     });
 
     await app.call('browserHistory.removeTopSite', { url });
-    expect(await newTab()).toMatchObject({ topSites: [], removed: 1 });
+    const closed = ['https://godotengine.org', 'https://unknown.example'];
+    expect(await newTab(closed)).toEqual({
+      topSites: [],
+      removed: 1,
+      bookmarks: [],
+      closedIcons: { 'https://godotengine.org': icon },
+    });
     await app.call('browserHistory.restoreTopSites', { urls: [url] });
     expect(await newTab()).toMatchObject({ removed: 0 });
 
@@ -184,6 +191,7 @@ describe('history and bookmarks over RPC', () => {
       removed: 0,
     });
     expect((await newTab()).topSites[0]?.icon).toBeUndefined();
+    expect((await newTab(closed)).closedIcons).toEqual({});
 
     await other.call('health');
     expect(

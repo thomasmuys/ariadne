@@ -34,7 +34,7 @@ A new tab shows your **Top sites**, your newest **Bookmarks** and the tabs you *
 - **Top sites** are the eight sites you visit most in the tab's profile, each with the site's icon (or its first letter until Ariadne has seen its icon). Click one to open it in this tab; Ctrl+click it (⌘-click on a Mac) or middle-click it to open it in another new tab.
 - To take a site off, hover its tile and click **×**, or go to the tile with Tab and press **Delete**. **Undo** in the notice at the bottom puts it back. Removed sites stay off the tiles in every profile until you click **Restore** at the top right of Top sites, which says how many you removed. **←** and **→** move between the tiles.
 - **Bookmarks** lists the ones you added last. **All bookmarks** opens the full list.
-- **Recently closed** lists the tabs you closed in this window. Click one to open it here, with its back and forward pages, in place of the new tab.
+- **Recently closed** lists the tabs you closed in this window. Each row shows the site's icon or its first letter if Ariadne hasn't seen the icon yet. Click a row to reopen the tab here with its back and forward pages.
 - Sites you visit and bookmarks you add show here the next time you open a new tab. Clearing your history also clears its sites from the tiles.
 
 ![A new tab with top sites, bookmarks and recently closed tabs](/shots/browser-new-tab.png)
