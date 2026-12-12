@@ -60,10 +60,7 @@ const databaseTarget = (options: PropertyOptions) =>
  * The other side of two-way relation `property`, while both name each
  * other: a partner deleted or repaired elsewhere makes it one-way.
  */
-function partnerOf(
-  tx: Reader,
-  property: Property,
-): Property | undefined {
+function partnerOf(tx: Reader, property: Property): Property | undefined {
   const target = databaseTarget(property.options);
   if (property.type !== 'relation' || !target?.partnerId) return undefined;
   const row = propertyRow(tx, target.partnerId);
