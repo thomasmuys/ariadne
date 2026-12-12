@@ -17,7 +17,11 @@ export type SignInProblemKind = 'signIn' | 'account' | 'apiKey' | 'plan';
 /** Where Settings keeps the Sign in and Sign out buttons, as the app names it. */
 const SETTINGS = 'Settings › Assistant and subscriptions';
 
-/** What the user is told about each problem, besides an API key's. */
+/**
+ * What the user is told about each problem, besides an API key's. The app
+ * reads the kind back from these words: when you change one, add the old
+ * words to `EARLIER_TEXT`, so answers stored before still show their fix.
+ */
 export const CLAUDE_PROBLEM_TEXT = {
   signIn: `Claude Code is not signed in. Sign in under ${SETTINGS}, then try again.`,
   account: `This Claude account cannot use Claude Code. Sign out under ${SETTINGS} and sign in with another account, then try again.`,
@@ -58,9 +62,10 @@ export function signInProblemOf(
 }
 
 /**
- * Whether asking again can only work once the connection is fixed: a plan
- * may change on claude.ai without Ariadne knowing, so Retry stays for it.
+ * Whether asking again can only work once the connection's check says it is
+ * fixed. A check can't tell an account that may use Claude Code, or a plan
+ * that covers a question, so Retry stays for those.
  */
 export function blocksRetry(kind: SignInProblemKind | undefined): boolean {
-  return kind !== undefined && kind !== 'plan';
+  return kind === 'signIn' || kind === 'apiKey';
 }

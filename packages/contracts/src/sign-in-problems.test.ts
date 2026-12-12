@@ -44,9 +44,9 @@ describe('sign-in problems', () => {
     );
   });
 
-  it('holds Retry back except for a plan', () => {
+  it('holds Retry back only where a check can tell it is fixed', () => {
     expect(blocksRetry('signIn')).toBe(true);
-    expect(blocksRetry('account')).toBe(true);
+    expect(blocksRetry('account')).toBe(false);
     expect(blocksRetry('apiKey')).toBe(true);
     expect(blocksRetry('plan')).toBe(false);
     expect(blocksRetry(undefined)).toBe(false);

@@ -23,6 +23,19 @@ import {
   type ToolCall,
 } from './tools.ts';
 
+/**
+ * Errors whose message text is only the tool's own line about how it
+ * signed in, never the model's words.
+ */
+const SIGN_IN_ERRORS = new Set<string>([
+  'authentication_failed',
+  'oauth_org_not_allowed',
+  'account_on_hold',
+  'verification_required',
+  'billing_error',
+  'cloud_credential_error',
+]);
+
 /** Longest reply kept, in characters. */
 export const MAX_REPLY_CHARS = 50_000;
 
@@ -194,11 +207,10 @@ class ReplyState {
         ...claudeUsage(message.modelUsage),
         sessionId: message.session_id,
       };
-      // A message's error, in the user's words, wins over the tool's own.
       if (message.subtype !== 'success')
-        this.error ??= message.errors.join('\n') || 'Claude Code failed.';
+        this.error = message.errors.join('\n') || 'Claude Code failed.';
       else if (message.is_error)
-        this.error ??= message.result || 'Claude Code failed.';
+        this.error = message.result || 'Claude Code failed.';
     }
   }
 
@@ -230,11 +242,12 @@ class ReplyState {
 
   #assistant(message: Extract<SDKMessage, { type: 'assistant' }>): void {
     if (message.parent_tool_use_id !== null) return;
-    if (message.error) {
+    if (message.error) this.error = claudeErrorText(message.error);
+    if (message.error && SIGN_IN_ERRORS.has(message.error)) {
       // Its text is the tool's own line about the error, meant for an
       // agent ("a retry won't help"): the user gets the error's words only,
-      // and the line goes to the log (Settings › Diagnostics).
-      this.error = claudeErrorText(message.error);
+      // and the line goes to the log (Settings › Diagnostics). Other errors
+      // keep what the model wrote.
       const said = message.message.content
         .flatMap((block) => (block.type === 'text' ? [block.text] : []))
         .join(' ')

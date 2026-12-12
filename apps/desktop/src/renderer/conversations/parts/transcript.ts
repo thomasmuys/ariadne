@@ -31,6 +31,7 @@ import type { SaveToPage } from './save-to-page.ts';
 import {
   answerError,
   retryWaits,
+  type ProblemChecks,
   type SignInProblemOptions,
 } from './sign-in-problem.ts';
 import { sentAttachments } from './sent-attachments.ts';
@@ -101,6 +102,8 @@ type TranscriptOptions = ReplyChangesOptions &
     edit(question: ConversationMessage): void;
     /** Opens a page the reply was told at that version; left out, no Used line. */
     openVersion?: OpenVersion | undefined;
+    /** Checks the connections when a sign-in problem shown waits on one. */
+    problemChecks?: ProblemChecks | undefined;
   };
 
 /** A question, with Edit when it is the last one and nothing answers. */
@@ -369,6 +372,7 @@ export function createTranscript(options: TranscriptOptions): Transcript {
         found.mark();
       }),
     );
+    options.problemChecks?.drawn(conversation.messages());
     if (follow) element.scrollTop = element.scrollHeight;
   }
 

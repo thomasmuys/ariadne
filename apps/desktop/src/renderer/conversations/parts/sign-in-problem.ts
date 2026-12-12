@@ -8,7 +8,13 @@ import {
   type ConversationMessage,
   type SignInProblemKind,
 } from '@ariadne/contracts';
-import { connectionWords } from '../../connection-checks.ts';
+import type { AriadneBridge } from '../../../ipc.ts';
+import {
+  checkConnections,
+  checkConnectionsUnlessRecent,
+  connectionWords,
+  lastCheckStarted,
+} from '../../connection-checks.ts';
 import { nameOf } from '../../connection-names.ts';
 import { button, el } from '../../dom.ts';
 import { connectionIn } from '../../identities/identity-setup.ts';
@@ -18,8 +24,9 @@ import type { ProjectOf } from './connection-note.ts';
  * An answer that failed because of how its tool signed in (not signed in,
  * an account that can't use it, an API key, a plan that doesn't cover it):
  * one line in plain words with the one action that fixes it, in place of
- * the host's longer words. Retry waits until the connection works again,
- * by the window's last check, which a sign-in from Settings runs.
+ * the host's longer words. Retry waits until a check that started after
+ * the answer says the connection works again; a sign-in from Settings runs
+ * one, and so does the pane when such an answer shows.
  */
 
 /** Where Claude's plan is managed, for a plan that doesn't cover a question. */
@@ -44,12 +51,41 @@ function answerConnection(
   return provider === 'local' ? 'local' : connectionIn(project?.(), provider);
 }
 
-/** An answer's sign-in problem, and whether it still stands. */
+/**
+ * Where an answer's problem stands, by the checks since it came:
+ * - `unchecked`: no check has started since, so none can say;
+ * - `problem`: a check since says the connection still can't answer;
+ * - `fixed`: a check said so, and a later one that it works now;
+ * - `unsure`: the first check since already said it works, though the tool
+ *   refused the answer (a sign-in that ended, the window's check out of date).
+ * Problems no check can tell (an account, a plan) stay `problem`.
+ */
+type Standing = 'unchecked' | 'problem' | 'fixed' | 'unsure';
+
+/** An answer's sign-in problem, and where it stands. */
 interface Problem {
   kind: SignInProblemKind;
   connection: ConnectionId;
-  /** The connection works again, by the last check. */
-  fixed: boolean;
+  standing: Standing;
+}
+
+/**
+ * Answers whose connection a check since said can't answer, newest last,
+ * so a later check that says it works means it was fixed. A few at most.
+ */
+const SEEN_PROBLEM: number[] = [];
+const SEEN_LIMIT = 20;
+
+function standingOf(answer: ConversationMessage, ready: boolean): Standing {
+  if (lastCheckStarted() <= Date.parse(answer.at)) return 'unchecked';
+  if (!ready) {
+    if (!SEEN_PROBLEM.includes(answer.id)) {
+      SEEN_PROBLEM.push(answer.id);
+      if (SEEN_PROBLEM.length > SEEN_LIMIT) SEEN_PROBLEM.shift();
+    }
+    return 'problem';
+  }
+  return SEEN_PROBLEM.includes(answer.id) ? 'fixed' : 'unsure';
 }
 
 function problemOf(
@@ -59,12 +95,15 @@ function problemOf(
   const kind = signInProblemOf(answer.error);
   if (!kind) return undefined;
   const connection = answerConnection(answer.ai, project);
-  return {
-    kind,
-    connection,
-    fixed: connectionWords(connection).state === 'ready',
-  };
+  const standing = blocksRetry(kind)
+    ? standingOf(answer, connectionWords(connection).state === 'ready')
+    : 'problem';
+  return { kind, connection, standing };
 }
+
+/** Whether a problem still stops the connection, as far as is known. */
+const stands = (problem: Problem) =>
+  problem.standing === 'unchecked' || problem.standing === 'problem';
 
 /** Whether Retry on `answer` can't work until its connection is fixed. */
 export function retryWaits(
@@ -72,7 +111,15 @@ export function retryWaits(
   project: ProjectOf | undefined,
 ): boolean {
   const problem = problemOf(answer, project);
-  return !!problem && blocksRetry(problem.kind) && !problem.fixed;
+  return !!problem && blocksRetry(problem.kind) && stands(problem);
+}
+
+/** The last answer shown, if the open conversation has one. */
+function lastShown(
+  messages: readonly ConversationMessage[],
+): ConversationMessage | undefined {
+  const last = answerGroups(messages).at(-1);
+  return last && shownAnswer(last.answers);
 }
 
 /**
@@ -83,34 +130,52 @@ export function shownProblem(
   messages: readonly ConversationMessage[],
   project: ProjectOf | undefined,
 ): ConnectionId | undefined {
-  const last = answerGroups(messages).at(-1);
-  const answer = last && shownAnswer(last.answers);
+  const answer = lastShown(messages);
   const problem = answer && problemOf(answer, project);
-  return problem && !problem.fixed ? problem.connection : undefined;
+  return problem && stands(problem) ? problem.connection : undefined;
+}
+
+/**
+ * Whether the last answer shown holds Retry back until a check runs: the
+ * pane checks the connections then, and again when the window comes back.
+ */
+export function waitsOnCheck(
+  messages: readonly ConversationMessage[],
+  project: ProjectOf | undefined,
+): 'unchecked' | 'problem' | undefined {
+  const answer = lastShown(messages);
+  const problem = answer && problemOf(answer, project);
+  if (!problem || !blocksRetry(problem.kind) || !stands(problem)) return;
+  return problem.standing === 'unchecked' ? 'unchecked' : 'problem';
 }
 
 /** What the line says and the button it offers, for each kind. */
 function wordsFor(
-  { kind, connection, fixed }: Problem,
+  { kind, connection, standing }: Problem,
   options: SignInProblemOptions,
 ): { text: string; action?: HTMLButtonElement } {
   const name = nameOf(connection);
-  if (fixed && blocksRetry(kind))
-    return { text: `${name} is ready now. Retry to ask again.` };
-  const settings = (label: string) => {
+  const settings = (label: string, focusKey = 'retry') => {
     const action = button(label, () => options.openConnection(connection), {
       className: 'small',
     });
     // Retry takes its place once fixed, and keeps the keyboard there.
-    action.dataset['focusKey'] = 'retry';
+    action.dataset['focusKey'] = focusKey;
     return action;
   };
+  if (standing === 'fixed')
+    return { text: `${name} is ready now. Retry to ask again.` };
+  if (standing === 'unsure')
+    return {
+      text: `${name} says it is signed in now. Retry to ask again, or sign in once more if it fails.`,
+      action: settings('Sign in', 'sign-in'),
+    };
   if (kind === 'signIn')
     return { text: `${name} is not signed in.`, action: settings('Sign in') };
   if (kind === 'account')
     return {
-      text: `This account can't use ${name}. Sign in with another one.`,
-      action: settings('Change account'),
+      text: `This account can't use ${name}. Sign in with another one, then retry.`,
+      action: settings('Change account', 'change-account'),
     };
   if (kind === 'apiKey')
     return {
@@ -142,6 +207,41 @@ export function answerError(
     el('span', { textContent: text }),
     ...(action ? [action] : []),
   );
-  line.dataset['state'] = problem.fixed ? 'fixed' : 'problem';
+  line.dataset['state'] = stands(problem) ? 'problem' : 'fixed';
   return [line];
+}
+
+export interface ProblemChecks {
+  /** The transcript drew `messages`. */
+  drawn(messages: readonly ConversationMessage[]): void;
+}
+
+/**
+ * Checks the connections when the last answer shown waits on a check: at
+ * once for one no check has seen yet, and when the window comes back for
+ * one whose problem still stands (the user may have signed in in a
+ * terminal). Each such answer asks once, so a failing check doesn't repeat
+ * with every redraw. It lives as long as its pane, which is the window's.
+ */
+export function followProblemChecks(
+  api: Pick<AriadneBridge, 'call'>,
+  project: ProjectOf | undefined,
+): ProblemChecks {
+  let shown: readonly ConversationMessage[] = [];
+  let asked: number | undefined;
+  const ignore = () => {};
+  window.addEventListener('focus', () => {
+    if (waitsOnCheck(shown, project))
+      checkConnectionsUnlessRecent(api).catch(ignore);
+  });
+  return {
+    drawn(messages) {
+      shown = messages;
+      if (waitsOnCheck(messages, project) !== 'unchecked') return;
+      const id = lastShown(messages)?.id;
+      if (id === asked) return;
+      asked = id;
+      checkConnections(api).catch(ignore);
+    },
+  };
 }

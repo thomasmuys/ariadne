@@ -87,11 +87,11 @@ When the assistant opens, Ariadne checks each connection the same way **Settings
 If an answer stops because of how Claude Code signs in, the answer says so in one line with the button that fixes it:
 
 - **Claude Code is not signed in.** **Sign in** opens **Settings › AI › Assistant and subscriptions** on Claude Code's **Sign in** button. Press it, and finish signing in in your browser.
-- **This account can't use Claude Code.** **Change account** opens the same place, to sign out and sign in with another account.
+- **This account can't use Claude Code.** **Change account** opens the same place, to sign out and sign in with another account. **Retry** stays, to ask again once you have.
 - **Claude Code is set up with an API key.** Ariadne only uses your Claude subscription. **Fix in Settings** opens Claude Code's row, which says where the key comes from.
 - **Your Claude plan does not cover this.** **Check your plan** opens your plan on claude.ai. **Retry** stays, to ask again once your plan covers it.
 
-Until you've signed in, **Retry** is hidden, since asking again can't work yet. Once Settings sees Claude Code signed in, the line says it is ready and **Retry** comes back. The tool's own message about the problem goes to the log in [Settings › Diagnostics](/settings/ariadne#diagnostics).
+Until you've signed in, **Retry** is hidden, since asking again can't work yet. Ariadne checks Claude Code again when such an answer comes and when you come back to the window, so signing in from a terminal works too. Once it sees Claude Code signed in, the line says it is ready and **Retry** comes back. If Claude Code already said it was signed in when the answer failed (a sign-in that ran out, for example), the line keeps **Sign in** beside **Retry**. The tool's own message about the problem goes to the log in [Settings › Diagnostics](/settings/ariadne#diagnostics).
 
 ![An answer that stopped because Claude Code isn't signed in, with Sign in](/shots/assistant-sign-in.png)
 

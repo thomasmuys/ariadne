@@ -75,6 +75,12 @@ const ERROR_TEXT: Record<string, string> = {
   authentication_failed: CLAUDE_PROBLEM_TEXT.signIn,
   oauth_org_not_allowed: CLAUDE_PROBLEM_TEXT.account,
   billing_error: CLAUDE_PROBLEM_TEXT.plan,
+  account_on_hold:
+    'Your Claude account is on hold. Check it on claude.ai, then try again.',
+  verification_required:
+    'Claude needs you to verify your account. Do that on claude.ai, then try again.',
+  cloud_credential_error:
+    "Claude Code is set up for a cloud provider's account, which Ariadne doesn't use. Sign in with your Claude subscription under Settings › Assistant and subscriptions, then try again.",
   rate_limit:
     'Claude usage limit reached. Reply later to continue where it stopped.',
   overloaded: 'Claude is overloaded right now. Reply to try again.',

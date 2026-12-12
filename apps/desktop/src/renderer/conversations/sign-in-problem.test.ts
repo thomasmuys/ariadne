@@ -47,9 +47,9 @@ const message = (
   ...fields,
 });
 
-const failed = (error: string) => [
+const failed = (error: string, fields: Partial<ConversationMessage> = {}) => [
   message(1),
-  message(2, { role: 'assistant', text: '', error }),
+  message(2, { role: 'assistant', text: '', error, ...fields }),
 ];
 
 const SIGNED_OUT: ConnectionStatus = {
@@ -72,8 +72,11 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 afterEach(() => resetConnectionChecks());
 
-async function opened(messages: ConversationMessage[]) {
-  let statuses = [SIGNED_OUT];
+async function opened(
+  messages: ConversationMessage[],
+  first: ConnectionStatus = SIGNED_OUT,
+) {
+  let statuses = [first];
   const listeners = new Set<(event: HostEvent) => void>();
   const call = vi.fn(async (method: string) => {
     await Promise.resolve();
@@ -136,7 +139,7 @@ describe('a sign-in problem under an answer', () => {
     expect(t.openConnection).toHaveBeenCalledWith('claude');
     // It lands on the Sign in button in Settings.
     expect(connectionSettings('claude')).toBe(
-      'assistant#connection-claude-sign-in',
+      'assistant#connection-claude-sign-in connection-claude',
     );
 
     await t.signIn(READY);
@@ -150,6 +153,29 @@ describe('a sign-in problem under an answer', () => {
     expect(connectionSettings('claude')).toBe('assistant#connection-claude');
   });
 
+  it('keeps Sign in beside Retry when the first check already says signed in', async () => {
+    const t = await opened(
+      failed(CLAUDE_PROBLEM_TEXT.signIn, { id: 42 }),
+      READY,
+    );
+    expect(t.errors()[0]).toContain('says it is signed in now');
+    expect(t.named('Sign in')).toBeDefined();
+    expect(t.named('Retry')).toBeDefined();
+  });
+
+  it('checks again for an answer newer than the last check', async () => {
+    const later = new Date(Date.now() + 60_000).toISOString();
+    const t = await opened(
+      failed(CLAUDE_PROBLEM_TEXT.signIn, { id: 43, at: later }),
+      READY,
+    );
+    const checks = () =>
+      t.call.mock.calls.filter(([m]) => m === 'connections.status').length;
+    // The check before it can't vouch for it: Retry waits, and one more runs.
+    expect(t.named('Retry')).toBeUndefined();
+    expect(checks()).toBe(2);
+  });
+
   it('reads the words earlier builds stored', async () => {
     const t = await opened(
       failed(
@@ -161,10 +187,11 @@ describe('a sign-in problem under an answer', () => {
   });
 
   it('offers a change of account, or Settings for an API key', async () => {
-    const account = await opened(failed(CLAUDE_PROBLEM_TEXT.account));
+    // Signed in, so no check can tell: the button and Retry both stay.
+    const account = await opened(failed(CLAUDE_PROBLEM_TEXT.account), READY);
     account.named('Change account')!.click();
     expect(account.openConnection).toHaveBeenCalledWith('claude');
-    expect(account.named('Retry')).toBeUndefined();
+    expect(account.named('Retry')).toBeDefined();
 
     const key = await opened(failed(claudeApiKeyText('ANTHROPIC_API_KEY')));
     expect(key.errors()[0]).toContain('API key');

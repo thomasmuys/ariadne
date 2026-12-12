@@ -82,6 +82,12 @@ describe('settings view', () => {
     expect(document.activeElement?.id).toBe('settings-appearance-title');
   });
 
+  it('lands on the first of several parts that is there', () => {
+    const t = setUp([section('backups', 'Data')]);
+    t.view.show('backups#gone backups-control');
+    expect(document.activeElement?.id).toBe('backups-control');
+  });
+
   it('lists the sections under their groups and shows the first one', () => {
     const t = setUp([
       section('backups', 'Data'),

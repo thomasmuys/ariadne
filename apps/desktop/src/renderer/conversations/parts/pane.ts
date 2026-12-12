@@ -31,6 +31,7 @@ import {
 } from './memory-suggestions.ts';
 import { createSaveToPage, type SaveToPageOptions } from './save-to-page.ts';
 import { createTranscript, type Transcript } from './transcript.ts';
+import { followProblemChecks } from './sign-in-problem.ts';
 import { retryWaits, shownProblem } from './sign-in-problem.ts';
 import { onConnectionChecks } from '../../connection-checks.ts';
 import { createUndo } from './undo.ts';
@@ -464,7 +465,8 @@ function paneParts(
 ) {
   const { projects } = options;
   const asked = askedProject(projects, stored);
-  // A sign-in elsewhere brings Retry back, and the line under the answer says so.
+  // A sign-in elsewhere brings Retry back, and the line under the answer
+  // says so. The pane lives as long as its window, so this is never undone.
   onConnectionChecks(redraw);
   const move =
     projects &&
@@ -491,6 +493,7 @@ function paneParts(
   const transcript = createTranscript({
     ...actions,
     project: asked.project,
+    problemChecks: followProblemChecks(options.api, asked.project),
     saveTo,
     projectId: () => stored()?.projectId ?? null,
   });

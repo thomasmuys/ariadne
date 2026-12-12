@@ -642,12 +642,6 @@ describe('Conversations', () => {
           ...assistant({ type: 'text', text: raw }),
           error: 'authentication_failed',
         } as SDKMessage,
-        {
-          type: 'result',
-          subtype: 'success',
-          is_error: true,
-          result: raw,
-        } as unknown as SDKMessage,
       ]),
     );
     const reply = replied(conversations);
@@ -659,6 +653,23 @@ describe('Conversations', () => {
     // The tool's line is kept for Diagnostics.
     expect(warn.mock.calls.flat().join(' ')).toContain(raw);
     warn.mockRestore();
+  });
+
+  it('keeps what the model wrote before another error', async () => {
+    const conversations = create(
+      fakeClaude(() => [
+        {
+          ...assistant({ type: 'text', text: 'Half of it' }),
+          error: 'max_output_tokens',
+        } as SDKMessage,
+      ]),
+    );
+    const reply = replied(conversations);
+    conversations.send(ID, 'Hello');
+    expect(await reply).toMatchObject({
+      text: 'Half of it',
+      error: 'Claude Code reported max_output_tokens.',
+    });
   });
 
   it('keeps what a stopped reply got so far', async () => {
