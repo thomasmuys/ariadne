@@ -9,8 +9,8 @@ followThemeColours(window.ariadne);
 const root = document.getElementById('capture-root')!;
 const capture = createCapture(root, window.ariadne);
 // The window grows for the page list and chips, and shrinks back. Only a new
-// height is sent: the window's width is fixed, and answering a width change
-// with a resize is how the box once grew wider each time it opened.
+// height is sent: the window's width is fixed, so a width change needs no
+// answer (see docs/lessons.md).
 let sentHeight = 0;
 new ResizeObserver(() => {
   // Its 1 px border, above and below.

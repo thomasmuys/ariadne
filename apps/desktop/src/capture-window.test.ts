@@ -39,6 +39,8 @@ class FakeWindow extends EventEmitter {
   }
   setBounds(bounds: Rect): void {
     this.asked.push(bounds);
+    // A window that keeps resizing itself fails here, not with a stack overflow.
+    if (this.asked.length > 200) throw new Error('The window keeps resizing.');
     const before = this.bounds;
     this.bounds = {
       x: bounds.x,
@@ -139,7 +141,32 @@ describe('quick capture window', () => {
     expect(window.asked.at(-1)?.height).toBe(420);
     fit(capture, 10);
     expect(window.asked.at(-1)?.height).toBe(104);
+    const asked = window.asked.length;
     fit(capture, Number.NaN);
-    expect(window.asked.at(-1)?.height).toBe(104);
+    expect(window.asked).toHaveLength(asked);
+  });
+
+  it('keeps the place the box was dragged to when it grows', () => {
+    const capture = new CaptureWindow();
+    const window = open(capture);
+    window.bounds = { ...window.bounds, x: 100, y: 50 };
+    fit(capture, 300);
+    expect(window.asked.at(-1)).toEqual({
+      x: 100,
+      y: 50,
+      width: 560,
+      height: 300,
+    });
+  });
+
+  it('asks again when it came out far from the size asked', () => {
+    const capture = new CaptureWindow();
+    const window = open(capture);
+    // Moved to a display with other scaling, Windows resized it.
+    window.bounds = { ...window.bounds, width: 700, height: 130 };
+    const asked = window.asked.length;
+    fit(capture, 104);
+    expect(window.asked).toHaveLength(asked + 1);
+    expect(window.asked.at(-1)).toMatchObject({ width: 560, height: 104 });
   });
 });

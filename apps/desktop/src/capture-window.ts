@@ -13,10 +13,26 @@ const WIDTH = 560;
 const HEIGHT = 104;
 /** Tallest the window grows, for the list `>` opens. */
 const MAX_HEIGHT = 420;
+/** How many pixels larger than asked the window may come out (see setHeight). */
+const SIZE_SLACK = 4;
 
 /** The window's height for `height` pixels of content, within its bounds. */
 function clampHeight(height: number): number {
   return Math.round(Math.min(MAX_HEIGHT, Math.max(HEIGHT, height)));
+}
+
+/**
+ * Whether the window shows at about the size asked for. Windows' rounding at
+ * 125 % or 150 % scaling makes it a few pixels larger, which is fine.
+ */
+function isNearSize(
+  bounds: { width: number; height: number },
+  height: number,
+): boolean {
+  return (
+    Math.abs(bounds.width - WIDTH) <= SIZE_SLACK &&
+    Math.abs(bounds.height - height) <= SIZE_SLACK
+  );
 }
 
 /**
@@ -53,20 +69,21 @@ export class CaptureWindow {
    * Grows or shrinks the window to `height` pixels of content, within its
    * bounds, keeping its top left corner where it is.
    *
-   * The size it sets is always its own (`WIDTH` and the height it last set),
-   * never one read back from the window: on Windows at 125 % or 150 %
-   * scaling a frameless, non-resizable window comes out a little larger
-   * than asked, and writing that size back made the box grow wider each time
-   * the page's `ResizeObserver` answered the new width.
+   * The size it asks for is always its own (`WIDTH` and the height it last
+   * set), never one read back from the window: on Windows at 125 % or 150 %
+   * scaling a frameless, non-resizable window comes out a little larger than
+   * asked, and writing that back makes it grow (see docs/lessons.md). A size
+   * far from the one asked for (a move between displays with different
+   * scaling) is asked for again.
    */
   setHeight(height: number): void {
     const window = this.#window;
     if (!Number.isFinite(height) || !window || window.isDestroyed()) return;
     const next = clampHeight(height);
-    if (next === this.#height) return;
+    const bounds = window.getBounds();
+    if (next === this.#height && isNearSize(bounds, next)) return;
     this.#height = next;
-    const { x, y } = window.getBounds();
-    window.setBounds({ x, y, width: WIDTH, height: next });
+    window.setBounds({ x: bounds.x, y: bounds.y, width: WIDTH, height: next });
   }
 
   show(): void {
