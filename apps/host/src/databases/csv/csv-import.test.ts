@@ -20,7 +20,10 @@ beforeEach(() => {
   pages = new PageStore(database.db);
   databases = new Databases(database.db, pages);
 });
-afterEach(() => database.close());
+afterEach(() => {
+  pages.flushHistory();
+  database.close();
+});
 
 const BOOKS = toCsv([
   ['Book', 'Pages', 'Read', 'Shelf', 'Tags', 'Out', 'Site', 'Mail', 'Notes'],
@@ -112,6 +115,23 @@ describe('importing a CSV', () => {
       ['Notes', 'text'],
     ]);
     expect(preview.columns[1]?.samples).toEqual(['412', '474', '202']);
+  });
+
+  it('imports 10,000 rows in file order and reports overflow in the preview', () => {
+    const text = `Book,Pages\nFirst,42\n${'Middle,\n'.repeat(9_998)}Last,77\nExtra,1\n`;
+    expect(databases.previewCsv(text)).toMatchObject({
+      rows: 10_000,
+      leftOut: 1,
+    });
+    const made = import_(text);
+    expect(made.rows).toBe(10_000);
+    const { rows, properties } = databases.table(made.database.id);
+    expect(rows).toHaveLength(10_000);
+    expect(rows[0]?.title).toBe('First');
+    expect(rows.at(-1)).toMatchObject({
+      title: 'Last',
+      values: { [properties[0]!.id]: 77 },
+    });
   });
 
   it('makes a database with a row per line and a property per column', () => {

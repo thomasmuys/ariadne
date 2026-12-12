@@ -6,27 +6,6 @@ import { sliced } from '../page-rows.ts';
 
 type Writer = Pick<WorkspaceDb, 'insert'>;
 
-/**
- * Notes that `author` changed page `id`; with `created`, that they made it.
- * Call inside the transaction that makes the change.
- */
-export function noteAuthor(
-  tx: Writer,
-  id: string,
-  author: RowAuthor,
-  created = false,
-): void {
-  tx.insert(pageAuthors)
-    .values({ pageId: id, createdBy: author, editedBy: author })
-    .onConflictDoUpdate({
-      target: pageAuthors.pageId,
-      set: created
-        ? { createdBy: author, editedBy: author }
-        : { editedBy: author },
-    })
-    .run();
-}
-
 /** Notes that `author` changed pages `ids`, in a statement per slice. */
 export function noteAuthors(
   tx: Writer,

@@ -29,7 +29,7 @@ import {
 import type { PageStore } from '../pages.ts';
 import type { RowPropertyStore, RowChange } from './properties.ts';
 import { oneWay } from './relation-pairs.ts';
-import { copyBody } from './row-copy.ts';
+import { copyBody, copyRowPages } from './row-copy.ts';
 import { rowsUnder, templatesUnder } from './row-pages.ts';
 import { propertiesOf } from './row-values.ts';
 
@@ -210,12 +210,8 @@ export function duplicateDatabase(
         )
         .orderBy(asc(pageRows.position))
         .all();
-      for (const child of children) {
-        const childCopy = pages.create(copy.id, child.title, origin);
-        if (child.isTemplate) pages.setTemplate(childCopy.id, true, origin);
-        copyBody(pages, child, childCopy.id, origin);
-        ids.set(child.id, childCopy.id);
-      }
+      const copies = copyRowPages({ tx, pages }, copy.id, children, origin);
+      children.forEach((child, at) => ids.set(child.id, copies[at]!));
       const changes = copyDatabaseSettings(
         tx,
         id,
@@ -223,7 +219,7 @@ export function duplicateDatabase(
         ids,
       );
       // Last, so nothing after it can roll back what it told views.
-      if (changes.length > 0) rows.setValues(changes, origin);
+      if (changes.length > 0) rows.setInitialValues(changes, origin);
       return made;
     }),
   );
