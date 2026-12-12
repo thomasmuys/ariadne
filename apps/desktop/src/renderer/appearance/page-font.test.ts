@@ -131,6 +131,28 @@ describe('createPageFontChoice', () => {
     expect(part.row.textContent).not.toContain("Couldn't read");
   });
 
+  it('says it is reading fonts while the list loads', async () => {
+    let answer: (families: string[]) => void = () => undefined;
+    const { part, button } = setup(
+      DEFAULT_APPEARANCE,
+      vi.fn(() => new Promise<string[]>((resolve) => (answer = resolve))),
+    );
+    button('installed').click();
+    expect(part.row.textContent).toContain('Reading fonts…');
+    answer(['Arial']);
+    await tick();
+    expect(part.row.textContent).not.toContain('Reading fonts…');
+  });
+
+  it('hides the font row again when closed without a font picked', async () => {
+    const { part, button, family } = setup();
+    button('installed').click();
+    await tick();
+    expect(family.hidden).toBe(false);
+    part.row.querySelector<HTMLButtonElement>('#page-family')!.click();
+    expect(family.hidden).toBe(true);
+  });
+
   it('adds Ctrl+K commands for the other presets', () => {
     const { part } = setup();
     expect(part.commands().map((command) => command.title)).toEqual([

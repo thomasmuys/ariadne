@@ -8,7 +8,8 @@ import { setUpEmbeddedViews } from './embedded-views.ts';
 import { serveFiles } from './files/handlers.ts';
 import type { HostClient } from './host-client.ts';
 import { serveMail } from './mail/scheme.ts';
-import { APP_REFERER, isPlayerUrl, PLAYER_URLS } from './web-links.ts';
+import { APP_REFERER, PLAYER_URLS } from './web-links.ts';
+import { grantsWindowPermission } from './window-permissions.ts';
 
 /**
  * Pages show stored files from ariadne-file:// URLs, artifacts from
@@ -45,10 +46,7 @@ export function setUpSession(
   session.defaultSession.setPermissionRequestHandler(
     (contents, permission, callback, details) =>
       callback(
-        (permission === 'fullscreen' && isPlayerUrl(details.requestingUrl)) ||
-          (permission === 'local-fonts' &&
-            details.isMainFrame &&
-            isAppWindow(contents)),
+        grantsWindowPermission(permission, details, isAppWindow(contents)),
       ),
   );
   // Pages load from disk, so players get no Referer. YouTube refuses to play

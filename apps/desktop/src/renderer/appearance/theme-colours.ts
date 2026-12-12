@@ -34,9 +34,10 @@ export interface ThemeColours {
  * Paints the chosen accent and contrast over theme.css's default colours, in
  * a constructed sheet (the window's policy refuses inline styles), sets the
  * page font as `data-page-font` on the root (theme.css picks the family; the
- * sheet names an installed one), and keeps both in step with main. The last choice is kept in `localStorage`, so a
- * window opens in it without a flash of the default; the default itself
- * needs no sheet, since theme.css already has it.
+ * sheet names an installed one), and keeps both in step with main. The
+ * last choice is kept in `localStorage`, so a window opens in it without a
+ * flash of the default; the default itself needs no sheet, since theme.css
+ * already has it.
  */
 export function followThemeColours(
   api: AppearanceApi,

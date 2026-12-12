@@ -304,14 +304,14 @@ main[data-view='settings'] > #empty {
   font-size: var(--text-base);
 }
 
-/* The labels line up, so the three controls start in one column. */
+/* The labels line up, so the controls start in one column. */
 #theme > label,
-.appearance-setting[hidden] {
-  display: none;
+.appearance-label {
+  min-width: 64px;
 }
 
-.appearance-label {
-  min-width: 96px;
+.appearance-setting[hidden] {
+  display: none;
 }
 
 /* The installed fonts: a picker wide enough for most names. */
